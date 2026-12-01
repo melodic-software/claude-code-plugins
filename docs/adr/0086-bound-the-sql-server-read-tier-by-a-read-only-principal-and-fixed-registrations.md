@@ -297,7 +297,8 @@ Sources read on 2026-12-01: [Claude Code MCP](https://code.claude.com/docs/en/mc
 
 ## Amendment B (2026-12-01): read mode per environment
 
-Amends section 1. The owner chose to reproduce today's access exactly before tightening it, and
+Amends section 1, and for `filtered-admin` environments the 2026-11-01 amendment's refusal of a
+`write` block that names the read principal. The owner chose to reproduce today's access exactly before tightening it, and
 today's environments use logins with more than read grants.
 
 - **`readMode` per environment.** `read-only-principal`, section 1's guarantee, is the default.
@@ -320,7 +321,8 @@ Sources read on 2026-12-01:
 Amends section 4, which assumed one environment per process.
 
 - **One pool per environment and principal**, created on first use. Connections are reset before
-  reuse, validated at checkout, discarded after an error, closed when idle and optionally after a
+  reuse, validated at checkout, discarded after an error, closed when idle (the idle bound stays
+  below 30 minutes) and optionally after a
   maximum lifetime.
 - **Bounded load.** A session's connection count is the sum of each used environment's pool cap,
   with optional per-host and total caps. Waiting callers are served first in, first out, each with a
@@ -349,9 +351,11 @@ meaning.
   SYSTEM, verified on every read, and the cache is refused if broader. On POSIX the file is mode
   0600.
 - **Setup applies config through `apply_config`.** It carries the approval flag on every
-  registration, so each change is approved by a person and is refused in `dontAsk` mode. A permission
-  rule on a shell command is not relied on, because it matches command text and is not a security
-  boundary.
+  registration, so each change waits on the client's permission prompt and is refused in `dontAsk`
+  mode. A host whose prompt handler approves every request approves config changes too; amendment
+  E's limit on such hosts applies to `apply_config` as well. A permission rule on a shell command is
+  not relied on, because it matches command text and is not a security boundary. Edit-deny rules on
+  the config path and the config bound are heuristics.
 - **Hot reload narrows, never widens.** A narrowing change applies on the next call. A widening
   change, including any key not classified as narrowing, waits for the next server start. While the
   file is invalid, reads continue under the last valid config and report why; writes and scripts
@@ -361,7 +365,7 @@ meaning.
 
 Sources read on 2026-12-01:
 [Permissions: Bash rule limits](https://code.claude.com/docs/en/permissions#bash-rule-limits),
-[Node.js child_process](https://github.com/nodejs/node/blob/v26.x/doc/api/child_process.md),
+[Node.js child_process](https://raw.githubusercontent.com/nodejs/node/v26.x/doc/api/child_process.md),
 [icacls](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/icacls),
 [TDS 8.0](https://learn.microsoft.com/en-us/sql/relational-databases/security/networking/tds-8).
 
@@ -384,16 +388,18 @@ Amends the 2026-11-01 amendment.
   only when every write-enabled environment in its allow-list declares `local: true`; otherwise the
   flag stays fixed on `write`, `script_dry_run` and `script_commit`. The opt-out never removes the
   flag from `apply_config`, whose flag is fixed on every registration.
-- **Where the flag holds, as probed.** On Claude Code 2.1.333, with an allow rule naming every
-  probe tool:
+- **Where the flag holds, as probed.** On Claude Code 2.1.333, a tool carrying
+  `_meta["anthropic/requiresUserInteraction"]: true`, beside an unflagged control tool:
   - Through the SDK prompt channel (`claude -p --input-format stream-json --permission-prompt-tool
-    stdio`), a tool carrying `_meta["anthropic/requiresUserInteraction"]: true` raised a permission
-    request in `default`, `auto` and `bypassPermissions` modes and ran only after the request was
-    answered allow. The terminal interface itself was not driven.
-  - Under `claude -p` with no prompt handler it was refused in `default`, `auto` and `dontAsk`
-    modes, from a subagent, with a `PermissionRequest` hook that answered allow, and with
-    `--permission-prompt-tool` naming an MCP tool, which reports the flagged tool "not supported".
-  - An unflagged control tool ran in every context without a request.
+    stdio`, the channel the docs' SDK `canUseTool` callback answers), with an allow rule naming both tools, the flagged tool raised a permission request in
+    `default`, `auto` and `bypassPermissions` modes and ran only after the request was answered
+    allow; the control ran without a request. The terminal interface itself was not driven.
+  - Under `claude -p` with no prompt handler and an allow rule naming both tools, the flagged tool
+    was refused in `default`, `auto` and `dontAsk` modes, from a subagent, and with a
+    `PermissionRequest` hook that answered allow; the control ran.
+  - With `--permission-prompt-tool` naming an MCP tool that approves every request, and no allow
+    rule, the flagged tool was refused as "not supported via --permission-prompt-tool"; the
+    control ran after that tool approved it.
 - **Hosts that answer the prompt automatically are unsupported for remote writes.** An SDK or IDE
   host receives the request through its own prompt handler, and a handler that approves every
   request approves writes. Remote write environments are supported only where a person answers the
