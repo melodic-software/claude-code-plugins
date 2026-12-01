@@ -613,7 +613,7 @@
       },
       "verdict": "defer",
       "integration": "route",
-      "reason": "Deliberately undetermined. The design-sync family (design-sync skill with disableModelInvocation, hidden design-consent/design-revoke commands managing a durable agent-access grant, design-login credential flow, DesignSync tool) is registered in the binary but documented nowhere through v2.1.251, and no operator of this marketplace uses claude.ai/design design-system projects. Real enough to record next to the canvas integration it ships beside; too thin to rule on, and design-system sync is publishing, not visualization, so no integration text ships anywhere.",
+      "reason": "Deferred: the commands page now documents /design-sync as a bundled skill that publishes a repository's React design system to claude.ai as a Design System artifact, and no operator of this marketplace keeps work in claude.ai artifacts; visualize keeps its own rendering. Re-rule when an operator adopts design-system artifacts.",
       "evidence": [
         "binary extraction v2.1.251 (2026-08-31): design-sync registered with disableModelInvocation true; design-consent/design-revoke registered as hidden commands ('Grant/Revoke Claude agent access to your Design projects'); design-login flow strings present",
         "docs and changelog through v2.1.251 carry none of the four names (checked 2026-08-31)",
@@ -3091,7 +3091,7 @@
       },
       "verdict": "defer",
       "integration": "route",
-      "reason": "Undetermined until the owner trials it on a pull request: opening, reviewing and watching a pull request overlaps the pull-request skill's monitor and watch-handoff routing, but the five ordered tests of ADR 0137 cannot be run from docs alone, and the surface registers only behind a feature gate. Its alias is `ship`.",
+      "reason": "Undetermined until the owner trials it on a pull request: opening, reviewing and watching a pull request overlaps the pull-request skill's monitor and watch-handoff routing; the ship command now has a docs page, but the five ordered tests of ADR 0137 still need that trial, and the surface registers only behind a feature gate. Its alias is `ship`.",
       "evidence": [
         "`ship-local` registered as a bundled skill behind a feature gate, off under CLAUDE_CODE_DISABLE_SHIP and never under CLAUDE_CODE_REMOTE (Claude Code 2.1.332 binary)",
         "user-typed only: the skill text says \"Never call it yourself: only a line that the user types starts it\"",
@@ -3130,7 +3130,7 @@
       },
       "verdict": "defer",
       "integration": "route",
-      "reason": "Undetermined until the owner trials it on a pull request: watching an open pull request for checks, conflicts and comments overlaps the pull-request skill's monitor and watch-handoff routing, but the five ordered tests of ADR 0137 cannot be run from docs alone, and the surface registers only behind a feature gate. Its alias is `ship:steward`.",
+      "reason": "Undetermined until the owner trials it on a pull request: watching an open pull request for checks, conflicts and comments overlaps the pull-request skill's monitor and watch-handoff routing; the ship command now has a docs page, but the five ordered tests of ADR 0137 still need that trial, and the surface registers only behind a feature gate. Its alias is `ship:steward`.",
       "evidence": [
         "`steward` registered as a bundled skill behind a feature gate, off under CLAUDE_CODE_DISABLE_SHIP and never under CLAUDE_CODE_REMOTE (Claude Code 2.1.332 binary)",
         "user-typed only: the skill text says \"Never call it yourself: only a line that the user types starts it\"",

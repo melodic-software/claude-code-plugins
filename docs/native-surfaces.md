@@ -748,7 +748,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `design-sync` → `visualization:visualize`
 
-- **Verdict:** `defer`: Deliberately undetermined. The design-sync family (design-sync skill with disableModelInvocation, hidden design-consent/design-revoke commands managing a durable agent-access grant, design-login credential flow, DesignSync tool) is registered in the binary but documented nowhere through v2.1.251, and no operator of this marketplace uses claude.ai/design design-system projects. Real enough to record next to the canvas integration it ships beside; too thin to rule on, and design-system sync is publishing, not visualization, so no integration text ships anywhere.
+- **Verdict:** `defer`: Deferred: the commands page now documents /design-sync as a bundled skill that publishes a repository's React design system to claude.ai as a Design System artifact, and no operator of this marketplace keeps work in claude.ai artifacts; visualize keeps its own rendering. Re-rule when an operator adopts design-system artifacts.
 - **Integration:** `route`
 - **Native surface:** `design-sync` (bundled skill; markers: gated, model-invocation-disabled)
 - **Our component:** `visualization:visualize` (skill)
@@ -974,7 +974,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `ship-local` → `source-control:pull-request`
 
-- **Verdict:** `defer`: Undetermined until the owner trials it on a pull request: opening, reviewing and watching a pull request overlaps the pull-request skill's monitor and watch-handoff routing, but the five ordered tests of ADR 0137 cannot be run from docs alone, and the surface registers only behind a feature gate. Its alias is `ship`.
+- **Verdict:** `defer`: Undetermined until the owner trials it on a pull request: opening, reviewing and watching a pull request overlaps the pull-request skill's monitor and watch-handoff routing; the ship command now has a docs page, but the five ordered tests of ADR 0137 still need that trial, and the surface registers only behind a feature gate. Its alias is `ship`.
 - **Integration:** `route`
 - **Native surface:** `ship-local` (bundled skill; markers: gated, model-invocation-disabled)
 - **Our component:** `source-control:pull-request` (skill)
@@ -1021,7 +1021,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `steward` → `source-control:pull-request`
 
-- **Verdict:** `defer`: Undetermined until the owner trials it on a pull request: watching an open pull request for checks, conflicts and comments overlaps the pull-request skill's monitor and watch-handoff routing, but the five ordered tests of ADR 0137 cannot be run from docs alone, and the surface registers only behind a feature gate. Its alias is `ship:steward`.
+- **Verdict:** `defer`: Undetermined until the owner trials it on a pull request: watching an open pull request for checks, conflicts and comments overlaps the pull-request skill's monitor and watch-handoff routing; the ship command now has a docs page, but the five ordered tests of ADR 0137 still need that trial, and the surface registers only behind a feature gate. Its alias is `ship:steward`.
 - **Integration:** `route`
 - **Native surface:** `steward` (bundled skill; markers: gated, model-invocation-disabled)
 - **Our component:** `source-control:pull-request` (skill)
