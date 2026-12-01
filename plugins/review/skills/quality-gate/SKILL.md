@@ -113,13 +113,13 @@ is an explicitly passed `--container` ref that does not resolve
 
 In `self` and `code` modes, when the bundled `code-review` skill resolves in this session, Step 2
 invokes it as a first pass before the mode's own reviewer runs, then folds its findings into the
-same report. It never replaces that reviewer: the native pass does not ground in `REVIEW.md` or the
-standards index, and this skill's report-only contract and severity vocabulary still apply. One
-call per run, with an explicit effort level (`high`), never `max` or `ultra`, and never `--fix`,
-`--comment` or `--post`. Target: on a clean tree, the revision range `<review diff base>..HEAD`;
-with uncommitted changes, no target, and the result block says the native pass covered the
-skill's default scope. The decisions and their live pointers are in
-[reference/native-surfaces.md](reference/native-surfaces.md).
+same report. We never let it replace that reviewer, which grounds in the project's standards, and
+this skill's report-only contract and severity vocabulary still apply. One call per run, with an
+explicit effort level (`high`), never `max` or `ultra`, and never `--fix`, `--comment` or `--post`.
+Target: on a clean tree, the revision range `<review diff base>..HEAD`; with uncommitted changes,
+no target, and the result block says so. Before invoking, read the pointers in
+[reference/native-surfaces.md](reference/native-surfaces.md) for what the skill reviews, which
+arguments edit or post, and how a target and an effort level are read.
 
 **Identity check.** The name is in the skill listing; the description is advisory. A description
 that reads as a different surface is a likely user or project shadow: skip with a warning. A name
@@ -132,8 +132,8 @@ reviewer's severity.
 
 **Skip report.** When the step does not run, the state names why: `did not resolve in this
 session`, invocation refused (the reason, never retried), identity mismatch, or a phase-boundary
-input (`--worktree`, `--base`, `--report-only`), since those review a diff that is not the
-session's own branch.
+input (`--worktree`, `--base`, `--report-only`): we run the native pass only on the session's own
+branch.
 
 **Result block.** The Step 3 report opens with this block, whichever state the step ended in:
 
@@ -152,7 +152,9 @@ records `State: skipped (unattended)`.
 In `security` mode, when the plugin-backed `security-review` command resolves in this session,
 Step 2 runs it as a first pass over the session's own branch, then dispatches the
 `security-reviewer` agent as [context/security.md](context/security.md) says and folds both into
-one report. The command takes no target, so the step is skipped under any phase-boundary input.
+one report. We pass it no argument, and the step is skipped under any phase-boundary input; before
+invoking, read its pointer in [reference/native-surfaces.md](reference/native-surfaces.md) for
+what it reviews.
 The identity check, the findings handling, the skip report and `--unattended` are those of the
 `code-review` step above; the result block reads `Native step: security-review`, with
 `Target: current branch` or `none`. A whole-repository or threat-model-depth scan is not this
@@ -219,10 +221,10 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
 
 Two native Claude Code surfaces review the same change as `code`, `self` and `security` modes:
 
-- **`code-review` (bundled skill)**: a correctness pass over a diff, grounded in `CLAUDE.md`, with
-  flags that edit the working tree or post to a pull request.
-- **`security-review` (plugin-backed built-in)**: a security pass over the session's current
-  branch, with no target argument.
+- **`code-review` (bundled skill)**: a native review of a diff; what it reads and which arguments
+  edit or post are in the pointer records.
+- **`security-review` (plugin-backed built-in)**: a native security review; what it reviews is in
+  the pointer records.
 - **This skill (marketplace plugin).** One lens per run, grounded in the project's standards and
   `REVIEW.md`, report-only, with verified findings in one severity vocabulary.
 
@@ -231,8 +233,10 @@ it first and this skill's reviewer still runs. A request for a review with no pr
 and no gate report can go to `/code-review` or `/security-review` directly. A whole-repository
 security scan goes to `/claude-security:claude-security` (if enabled).
 
-**Mutation gate.** The step passes no flag that edits or posts, so the gate stays report-only; a
-person who wants `--fix` or `--comment` runs `/code-review` themselves.
+**Mutation gate.** We pass `code-review` an effort level and a target only, never `--fix`,
+`--comment` or `--post`, and `security-review` nothing; before invoking, read the pointer records
+for which arguments edit or post. A person who wants an edit or a posted review runs `/code-review`
+themselves.
 
 **Availability is never assumed.** This section states what to do when a native surface resolves,
 never that it is present. The pointer records live in
