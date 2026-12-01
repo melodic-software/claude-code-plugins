@@ -16,6 +16,7 @@ convention setup. The PR lifecycle also resolves merge conflicts.
 - [Hooks](#hooks)
   - [`pr-body-linkage-gate`](#pr-body-linkage-gate)
   - [`pr-linkage-mcp-gate`](#pr-linkage-mcp-gate)
+  - [`monitor-poll-background-gate`](#monitor-poll-background-gate)
   - [`worktree-add-claim`](#worktree-add-claim)
 - [Works in any repo](#works-in-any-repo)
 - [Install](#install)
@@ -270,6 +271,18 @@ Telemetry matches the sibling's: one envelope per run (`ok`/`blocked`,
 `duration_ms`, and the tool name as its only data label), only when
 `HOOK_TELEMETRY_SINK` is set.
 
+### `monitor-poll-background-gate`
+
+A `PreToolUse` hook on the Bash tool. It blocks a Bash call with `run_in_background: true` that
+runs the pull-request skill's `monitor-poll.sh` without `--once`. A background Bash command
+notifies the session only when it exits, and a PR watch runs until the PR merges or closes, so
+the lines it prints sit unread. The block message points at the Monitor tool, with the arming
+call's `timeout_ms: 1800000` and the re-arm on the deadline notice, per §3.0.1 of the skill's
+`reference/monitor.md`. A foreground call, a call with `--once`, and a `--snapshot` or
+`--verdict` run, which exit on their own, pass. The `if` filter `Bash(*monitor-poll.sh*)` spawns
+the hook only for a command whose text names the script. Set `monitor_poll_background_gate_enabled`
+to `false` to turn it off.
+
 ### `worktree-add-claim`
 
 A `PostToolUse` hook on the Bash tool. After a raw `git worktree add` it
@@ -421,6 +434,7 @@ repo's owner.
 | `issue_status_app_login` | string | none: only a person's Work status values count |
 | `pr_body_linkage_gate_enabled` | boolean | `true` (the PR-body hook above; inert in a repo with no workflow matching `linkage_gate_uses_pattern`) |
 | `pr_linkage_mcp_gate_enabled` | boolean | `true` (the MCP-surface sibling; inert in a repo with no workflow matching `linkage_gate_uses_pattern`) |
+| `monitor_poll_background_gate_enabled` | boolean | `true` (the background `monitor-poll.sh` hook above) |
 | `linkage_gate_uses_pattern` | string (ERE) | unset: neither PR-linkage hook gates any repository; a repository's `docs/conventions/source-control.yaml` value wins |
 | `babysit_watched_owners` | string (multiple) | infer the current repo's owner |
 | `babysit_self_logins` | string (multiple) | your `gh api user` login (extras add to it) |
@@ -591,6 +605,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `worktree_stale_days` | number, *min 1* | `14` | Days since last commit before /worktree status classifies a worktree as stale. Default 14. |
 | `worktree_reap_after_hours` | number, *min 1* | `48` | Hours since last commit before /worktree cleanup proposes an already-safe worktree for removal by default. Default 48. |
 | `leave_merged_worktree_to_reaper` | boolean | `false` | When /source-control:pull-request merges a PR whose branch is checked out in a linked worktree, it leaves that worktree and branch for scripts/worktree-reap.sh to remove instead of deleting the branch itself. Off by default: the merge deletes the branch. |
+| `monitor_poll_background_gate_enabled` | boolean | `true` | Blocks a Bash call that starts the pull-request skill's monitor-poll.sh with run_in_background and no --once, pointing at the Monitor tool. On by default. A foreground call, a --once call, and a --snapshot or --verdict run pass. |
 | `worktree_add_containment_gate_enabled` | boolean | `true` | Blocks a raw Bash git worktree add whose resolved target lands inside a git repository (a working tree, or a .git or bare directory), naming the configured external root. On by default. A conforming target, or one the hook cannot resolve statically, passes silently. |
 | `worktree_add_claim_enabled` | boolean | `true` | After a raw Bash git worktree add, locks the parsed add target with a session-distinct claim (host, session id, timestamp) so concurrent adds cannot steal each other's trees. On by default. Off leaves plain-add trees unclaimed. |
 | `babysit_watched_owners` | string (multiple) | *(none)* | GitHub owners (users or orgs) babysit-prs may act under. Absent: the current repo's owner is inferred per run. |

@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.31.2] - 2026-12-01
+
+### Fixed
+
+- `design` no longer states who starts `/claude-api build-eval`; it only hands the step to that bundled skill.
+
 ## [0.31.1] - 2026-11-30
 
 ### Fixed

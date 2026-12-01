@@ -3,6 +3,16 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.19.0] - 2026-12-01
+
+### Added
+
+- The `monitor-poll-background-gate` hook blocks a Bash call that starts the pull-request skill's `monitor-poll.sh` with `run_in_background` and no `--once`. That call notifies only when the command exits, and a PR watch runs until the PR merges, so its failure lines sat unread. The block message points at the Monitor tool with `timeout_ms: 1800000` and a re-arm on the deadline notice, per `reference/monitor.md` §3.0.1. A foreground call, a `--once` call, and a `--snapshot` or `--verdict` run pass. Set the new `monitor_poll_background_gate_enabled` option to `false` to turn it off.
+
+### Fixed
+
+- The GitHub merge reference runs every waiting block in the background or under the Monitor tool, and its waits poll every 90 s, matching the API budget the file already cites, instead of 60 s.
+
 ## [17.18.1] - 2026-12-01
 
 ### Fixed
