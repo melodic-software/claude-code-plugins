@@ -833,20 +833,6 @@
       ]
     },
     {
-      "name": "session-telemetry",
-      "source": "./plugins/session-telemetry",
-      "category": "claude-code",
-      "defaultEnabled": false,
-      "tags": [
-        "claude-code",
-        "telemetry",
-        "hooks",
-        "observability",
-        "skill-usage",
-        "audit"
-      ]
-    },
-    {
       "name": "plugin-diagnostics",
       "source": "./plugins/plugin-diagnostics",
       "category": "claude-code",
