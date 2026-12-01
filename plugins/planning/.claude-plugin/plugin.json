@@ -1,6 +1,6 @@
 {
   "name": "planning",
-  "version": "7.4.1",
+  "version": "7.5.0",
   "userConfig": {
     "surface": {
       "type": "string",
@@ -32,6 +32,16 @@
         "full",
         "standard",
         "minimal"
+      ]
+    },
+    "ask_when": {
+      "type": "string",
+      "title": "Interview ask filter",
+      "description": "Which choices /planning:interview asks in the terminal: decision (default, every choice with a live alternative) or stop-list (only the interview's stop list; the rest is decided from evidence and shown as one line you can reopen). A session request or planning.yaml overrides it.",
+      "default": "decision",
+      "options": [
+        "decision",
+        "stop-list"
       ]
     },
     "interview_style": {

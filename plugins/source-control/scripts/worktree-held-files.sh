@@ -6,6 +6,7 @@ PROG=${0##*/}
 usage() {
   cat >&2 <<EOF
 Usage: $PROG <worktree> [--main-root DIR] [--regenerable NAME]... [--newest-ctime]
+       $PROG --print-regenerable [--regenerable NAME]...
 
 Lists the worktree's held files, one path per line relative to the worktree:
 untracked or ignored files whose status-change time (ctime) is at or after the
@@ -21,6 +22,7 @@ them can set ctime.
 Regenerable folders, skipped at any depth: $(printf '%s ' "${DEFAULT_REGENERABLE[@]}")
 --regenerable NAME adds a folder name (repeatable): letters, digits, '.', '_'
 and '-' only, not '.' or '..'.
+--print-regenerable prints every regenerable folder name, one per line, and exits.
 --newest-ctime ends a non-empty list with '# newest-ctime <epoch>', the newest
 held file's ctime.
 
@@ -44,7 +46,7 @@ die() {
   exit "${2:-3}"
 }
 
-wt="" main_root="" newest_flag=false
+wt="" main_root="" newest_flag=false print_regen=false
 regenerable=("${DEFAULT_REGENERABLE[@]}")
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -62,6 +64,10 @@ while [[ $# -gt 0 ]]; do
       newest_flag=true
       shift
       ;;
+    --print-regenerable)
+      print_regen=true
+      shift
+      ;;
     -h | --help) usage ;;
     -*) usage ;;
     *)
@@ -71,6 +77,10 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+if $print_regen; then
+  printf '%s\n' "${regenerable[@]}"
+  exit 0
+fi
 [[ -n "$wt" ]] || usage
 
 top="$(git -C "$wt" rev-parse --show-toplevel 2>/dev/null)" || die "not a git worktree: $wt"

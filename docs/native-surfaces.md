@@ -19,7 +19,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
 | Built-in CLI commands | 26 | 25 | route 4, suggest 22 | complementary 25, defer 1 |
-| Bundled skills | 33 | 25 | route 21, suggest 9, wrap 3 | complementary 26, defer 7 |
+| Bundled skills | 35 | 27 | route 23, suggest 9, wrap 3 | complementary 28, defer 7 |
 | Bundled workflows | 1 | 1 | suggest 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 4 | route 5, wrap 1 | complementary 5, defer 1 |
 | Built-in subagents | 3 | 2 | route 3 | complementary 3 |
@@ -918,6 +918,21 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
+### `fewer-permission-prompts` → `session-flow:audit-friction`
+
+- **Verdict:** `complementary`: Both reduce permission prompts, at different depths. The bundled skill scans transcripts for common read-only calls and writes an allowlist into project settings; audit-friction traces every prompt, denial and hand-off to its cause across sessions and writes a decision brief without editing settings. Step 7 hands the read-only allowlist part of the fix to the bundled skill instead of drafting those allow rules into its user-run script, and keeps the other causes and the re-measure (owner ruling A2, 2026-11-30).
+- **Integration:** `route`
+- **Native surface:** `fewer-permission-prompts` (bundled skill; markers: none)
+- **Our component:** `session-flow:audit-friction` (skill)
+- **Evidence:**
+  - `fewer-permission-prompts` present in the v2.1.333 extraction as bundled-skill, model- and user-invocable
+  - the `/fewer-permission-prompts` row of commands#all-commands: scans transcripts for common read-only Bash and MCP tool calls and adds a prioritized allowlist to project `.claude/settings.json` (read 2026-12-01)
+  - audit-friction step 7 already named `/fewer-permission-prompts` for allowlist fixes while its first bullet scripted every blocked settings edit (plugins/session-flow/skills/audit-friction/SKILL.md, step 7)
+  - REPORT.md row A2 of the native-surface review
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the bundled `fewer-permission-prompts` skill, changes which settings file it writes, or widens it past read-only calls (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+
 ### `pr` → `source-control:pull-request`
 
 - **Verdict:** `complementary`: Ours runs the full pull-request lifecycle (prep, draft, ready, monitor, merge, CI logs) under the repo's PR contract; the bundled skill creates one PR generically. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.
@@ -1005,18 +1020,19 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `simplify` → `code-tidying:batch-simplify`
 
-- **Verdict:** `complementary`: Scale is the whole difference. The bundled skill handles the change in front of it; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description already sends single-file cleanup to the native surface.
+- **Verdict:** `complementary`: Scale is the whole difference. The bundled skill handles one target; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description sends a request to clean up one file or path to the native surface, but a path passed to batch-simplify stays a 48h sweep over that path: what the native skill reviews under a path target is not documented, so an automatic hand-off could widen the sweep.
 - **Integration:** `wrap`
 - **Native surface:** `simplify` (bundled skill; markers: none)
 - **Our component:** `code-tidying:batch-simplify` (skill)
 - **Evidence:**
   - `simplify` present in the extraction as bundled-skill
   - native description: Clean up the changed code without changing behavior
-  - our description already carries `Skip for single-file cleanup. Use /simplify instead`
+  - our description carries `prefer it when asked to clean up one file or path; this skill for batch sweeps`
   - seeded rationale: same cleanup job at batch scale across many files
   - invocation mode (2026-09-11, Claude Code 2.1.263): model-invocable (no invocation-control field); takes a [`<target>`] argument so a wrap scopes it per file set
+  - the `/simplify [target]` row of commands#all-commands says it takes a path or PR reference and does not say whether a path limits it to changed code (read 2026-12-01); the 2.1.333 prompt adds only a `Review target:` line ahead of its changed-code instructions
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
-- **Recheck trigger:** a Claude Code release gives the bundled `simplify` skill a time-window argument form, a repository mode, or ecosystem grouping (the multi-file half of this trigger fired by 2026-09-11: the skill accepts a path or PR reference target, so the remaining distinction is the sweep discipline, recorded in the skill's context/bundled-simplify.md) (verified 2026-09-11)
+- **Recheck trigger:** a Claude Code release gives the bundled `simplify` skill a time-window argument form, a repository mode, or ecosystem grouping, or documents what a path target reviews (the multi-file half of this trigger fired by 2026-09-11: the skill accepts a path or PR reference target, so the remaining distinction is the sweep discipline, recorded in the skill's context/bundled-simplify.md) (verified 2026-12-01)
 - **Baked:** description phrase yes · Boundary section yes · Native step yes · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -1067,6 +1083,21 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Recheck trigger:** a Claude Code release renames or removes the bundled `update-config` skill, changes what it writes, or changes its invocability (verified 2026-09-29)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `update-config` → `harness-config:audit-automation-gaps`
+
+- **Verdict:** `complementary`: audit-automation-gaps decides which automations a repository should add; its --implement phase then writes them, and some of those writes are settings edits (hook entries, permission rules, MCP toggles). Those settings edits now go through the bundled update-config skill when it resolves, the same split harness-config:audit already uses for --fix; skill, agent, script and .mcp.json files are still written directly. harness-config:audit owns the plugin's description phrase and Boundary for update-config; this skill's Boundary points at it (owner ruling A6, 2026-11-30).
+- **Integration:** `route`
+- **Native surface:** `update-config` (bundled skill; markers: none)
+- **Our component:** `harness-config:audit-automation-gaps` (skill)
+- **Evidence:**
+  - `update-config` present in the v2.1.333 extraction as bundled-skill, model- and user-invocable
+  - harness-config:audit Phase 5 already routes each confirmed settings edit through update-config (plugins/harness-config/skills/audit/SKILL.md, Boundary section)
+  - audit-automation-gaps Phase 4 step 4 implemented chosen items with no named path for settings edits (plugins/harness-config/skills/audit-automation-gaps/SKILL.md, Phase 4)
+  - REPORT.md row A6 of the native-surface review
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the bundled `update-config` skill, or narrows which settings files it edits (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 
 ### `verify` → `verification:confirm`
 

@@ -3068,13 +3068,14 @@ def joined(seg):
 
 
 def alt_labels(seg):
-    """`a <label>` for each `(a) <label>. <tradeoff>` alternative under an Alternatives: line."""
+    """`a <label>` for each `(a) <label>. <tradeoff>` or `(a) <label>: gains ...` alternative
+    under an Alternatives: line."""
     out = []
     for line in seg[1:]:
         m = ALT_ITEM.match(line.rstrip("\r\n"))
         if m:
             label = (
-                re.split(r"\.(?:\s|$)", m.group(2).strip(), maxsplit=1)[0]
+                re.split(r"\.(?:\s|$)|:\s+gains\b", m.group(2).strip(), maxsplit=1)[0]
                 .strip()
                 .rstrip(".")
             )
