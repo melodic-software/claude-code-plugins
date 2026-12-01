@@ -379,7 +379,7 @@ Amends the 2026-11-01 amendment.
   These checks apply when `write.mode` is set. A `write` block
   without `write.mode` keeps the 2026-11-01 behavior, so existing configs keep working.
 - **The server bounds the rows a write touches** by adding `TOP (expectedRows+1)`. User-written
-  `TOP` and `OUTPUT` stay refused. Optional before-images use a server-added `OUTPUT deleted.* INTO`.
+  `OUTPUT` stays refused, and user-written `TOP` is refused so it cannot change the server's bound. Optional before-images use a server-added `OUTPUT deleted.* INTO`.
 - **Optional read hints.** `limits.maxDop` and `limits.maxGrantPercent` append
   `OPTION (MAXDOP n, MAX_GRANT_PERCENT = p)` to reads after the classifier has refused any
   user-written `OPTION`. They are unset by default.
@@ -392,8 +392,8 @@ Amends the 2026-11-01 amendment.
   `_meta["anthropic/requiresUserInteraction"]: true`, beside an unflagged control tool:
   - Through the SDK prompt channel (`claude -p --input-format stream-json --permission-prompt-tool
     stdio`, the channel the docs' SDK `canUseTool` callback answers), with an allow rule naming both tools, the flagged tool raised a permission request in
-    `default`, `auto` and `bypassPermissions` modes and ran only after the request was answered
-    allow; the control ran without a request. The terminal interface itself was not driven.
+    `default`, `auto` and `bypassPermissions` modes and ran after the request was answered allow
+    (no run answered deny); the control raised no request and ran. The terminal interface itself was not driven.
   - Under `claude -p` with no prompt handler and an allow rule naming both tools, the flagged tool
     was refused in `default`, `auto` and `dontAsk` modes, from a subagent, and with a
     `PermissionRequest` hook that answered allow; the control ran.
