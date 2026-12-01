@@ -3,6 +3,29 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.0.0] - 2026-12-01
+
+### Added
+
+- `scripts/worktree-review-lane.sh` judges the daily worktree reaper's `stranded` and `carried-edited` review rows unattended, oldest last commit first, at most `worktree_review_cap` (default 25) per run. Each worktree gets its own read-only `claude -p` judge, run from outside the worktree with Read, Grep and Glob only, under `dontAsk`, with no session saved and a 10-minute timeout. The judge answers `release` or `keep` with a reason. The lane writes each verdict to `verdicts/<sha256 of path>.json` beside the reaper's log, keyed to the worktree's HEAD, review reason, index, tracked diff, held files, carried-file diff and carried-file contents. It skips rows with uncommitted changes, an operation in progress or a live lock, and never judges `held-files`, `no-manifest` or `unknown-work` rows. A usage limit or any other judge error stops the run, and the lane appends a status line to the run file that the report prints. A `keep` is judged again when the worktree changes or after `worktree_review_recheck_days` (default 14).
+- The reaper removes a `stranded` or `carried-edited` row as `remove released` when a release verdict, at most 30 days old, still matches the worktree's key. Every removal-time check runs first, including the recovery ref and archive, and the verdict and key, carried files included, are re-read after each held-file check: a verdict deleted, changed to `keep` or no longer matching at that point keeps the row in review. A stranded row with uncommitted changes and an `unknown-work` row are never released, and a path with a release verdict skips the verdict cache. The report counts consumed releases.
+
+- The worktree review lane (`scripts/worktree-review-lane.sh`) acts on a `publish` verdict: it pushes the worktree's unlanded commits through `scripts/lane-push.sh` and opens a draft PR labeled `do-not-merge` with `gh pr create`, titled by the first unlanded commit and recorded with its URL. It pushes the commit it scanned, never a later HEAD, and publishes only when origin's GitHub owner is listed in the new `worktree_review_publish_owners` option (empty by default, so publishing is off and the worktree is kept as `publish-disabled`), after `gitleaks git` with the plugin's pinned config (worktree allowlists, ignore files and `gitleaks:allow` comments disregarded) and a home-directory path check over every unlanded commit's patch and message find nothing, when the repository has a `do-not-merge` label (else `label-missing`, nothing pushed), and while fewer than `worktree_review_publish_cap` (default 2) branches were pushed in the last 20 hours, a push whose PR failed included; past the cap the worktree stays unjudged for the next run. A scan hit, a missing scanner, a foreign owner, or a failed push or PR keeps the worktree with that reason. A `publish` answer for a branch with no commit in 30 days is recorded as `release`.
+
+### Changed
+
+- The daily worktree reaper's recovery archive now keeps build output (`bin`, `obj`, `dist`, `build`, `out`, `target`, `coverage`), so a hand-written file under one of those folders can be restored. Only when the archive would pass `worktree_recovery_max_archive_mib` is it written again without build output, so large build output never blocks a removal. Dependency caches and a repository's `worktree_regenerable_folders` stay out. `worktree-held-files.sh --print-build-output` lists the build-output names.
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+### Fixed
+
+- `push-branch.sh --dir`, the push `/source-control:pull-request create` runs, now sets the branch's upstream when it has none and the fetch and push remotes are the same, as the push without `--dir` already did. Before, a branch it pushed had no upstream, so after its PR merged it never read `[gone]`, and `worktree-claim.sh handover` re-locked the merged worktree for the next session instead of releasing it.
+
 ## [17.22.0] - 2026-12-01
 
 ### Added

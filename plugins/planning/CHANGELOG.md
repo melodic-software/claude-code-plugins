@@ -3,6 +3,21 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.0] - 2026-12-01
+
+### Added
+
+- `/planning:interview` keeps its register by script: `round.sh register` appends a saved round's new questions, commitment parts and decided lines (decided ones `answered` with `decided-by: agent`), and `round.sh answer` applies a reply's row changes from a file, each keeping the row grammar the gate grades; the register is never edited by hand.
+- `round.sh fmt` fixes in place the round-check failures a script can decide (a missing or repeated `Scope check:` line, emphasis, a bare `Q<N>` the ledger or round names) before `check-round-codes.sh` runs; the check itself stays read-only.
+
+### Changed
+
+- `/planning:interview`: one setting, `question_detail`, now decides how a round prints: `full`, `standard` or `lightning`. The `interview_style` userConfig option is removed; set `question_detail: lightning` instead. `minimal` reads as `lightning`, and so does `interview_style: lightning` in a `docs/conventions/planning.yaml` that sets no `question_detail`, so a `minimal` setting now also gets lightning's round cap of 8 and its whole round in one message. `round.sh show` and `measures` read `--level minimal` as `lightning`.
+
+### Removed
+
+- `/planning:interview` no longer recommends pairing a faster main model with a stronger `/advisor` model. Its session-config recommendation now covers model and effort only, and the two eval cases that required the pairing advice drop those expectations.
+
 ## [7.5.0] - 2026-12-01
 
 ### Added

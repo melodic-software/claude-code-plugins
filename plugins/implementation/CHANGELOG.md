@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.0] - 2026-12-01
+
+### Removed
+
+- **Breaking:** `/implementation:implement` Step 5 no longer runs the rubber-duck `advisor` checkpoint for HIGH or CRITICAL changes. A repository that set `verification: standard` or `strict`, or `verification_skills.implement`, in `docs/conventions/implementation.yaml` to keep that checkpoint now gets no checkpoint from that setting; the fresh-context phase verifier and the pre-PR review are the independent checks. The `verification` level now governs only the phase-boundary verifier in this skill, and the `implement-light-skips-advisor-checkpoint` eval case is removed with the rule it tested.
+
 ## [0.48.16] - 2026-11-30
 
 ### Fixed
