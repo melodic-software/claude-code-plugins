@@ -51,6 +51,14 @@ call. This paragraph is a boundary, not a routing verdict.
 - **Pointer**: when you need what `/hooks` lists, or what it shows for a selected hook, fetch
   [the /hooks menu](https://code.claude.com/docs/en/hooks#the-/hooks-menu) live.
 
+## Boundary, the bundled `update-config` skill
+
+`/harness-config:audit` owns this plugin's routing for `update-config`; its
+[Boundary section](../audit/SKILL.md#boundary-the-bundled-update-config-skill) names the surfaces
+and the mutation gate. What this skill adds: Phase 4 makes each approved settings edit through
+`update-config` when it resolves in this session, one confirmed item at a time, and outside
+`--implement` never chains into it.
+
 ## Adapting to your environment (graceful degrade)
 
 Where a phase names an adjacent capability (a research skill, an implementation-planning skill, a
@@ -452,7 +460,11 @@ For each user-selected item:
    For a mod, load the built-in `plugin-authoring` skill before planning: its type declarations
    are the authority for the running build, and they win where a docs page disagrees
 3. **Plan**: detailed implementation steps
-4. **Implement**: execute with incremental validation and commit checkpoints
+4. **Implement**: execute with incremental validation and commit checkpoints. An edit to a
+   `settings.json` or `settings.local.json` file (a hook entry, a permission rule, an MCP toggle)
+   goes through the bundled `update-config` skill when it resolves in this session ("Boundary,
+   the bundled `update-config` skill" below); skill, agent, script and `.mcp.json` files are
+   written directly
 5. **Test**: verify the automation works (run hooks, test skills, etc.)
 6. **Review**: dispatch a fresh-context reviewer to check the change against existing patterns,
    since the context that wrote it is a biased judge of it. It lists only problems that should
