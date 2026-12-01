@@ -294,7 +294,7 @@ case "\$1" in
       f="$XDG_STATE_HOME/worktree-reap/verdicts/\$(printf '%s' "\$1" | sha256sum | cut -d ' ' -f 1).json"
       case "\$1" in
         */wt-gone) rm -f -- "\$f" ;;
-        *) sed -i 's/"verdict":"release"/"verdict":"keep"/' "\$f" ;;
+        *) sed 's/"verdict":"release"/"verdict":"keep"/' "\$f" >"\$f.tmp" && mv -- "\$f.tmp" "\$f" ;;
       esac
     fi
     ;;
