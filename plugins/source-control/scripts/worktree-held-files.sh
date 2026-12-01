@@ -64,7 +64,8 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "$wt" ]] || usage
 
-wt="$(git -C "$wt" rev-parse --show-toplevel 2>/dev/null)" || die "not a git worktree: $wt"
+top="$(git -C "$wt" rev-parse --show-toplevel 2>/dev/null)" || die "not a git worktree: $wt"
+wt="$top"
 gd="$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)" || die "cannot resolve the git dir of $wt"
 common="$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || die "cannot resolve the common dir of $wt"
 [[ "$gd" != "$common" ]] || die "$wt is a main checkout, not a linked worktree" 2
@@ -76,22 +77,24 @@ fi
 birth="$(stat -c %W -- "$gd" 2>/dev/null)" || birth=""
 [[ "$birth" =~ ^[1-9][0-9]*$ ]] || die "no birth time for $gd"
 
-declare -A carried=()
-if [[ -e "$gd/carried.index" ]]; then
-  while IFS= read -r -d '' rel; do
-    carried["$rel"]=1
-  done < <(GIT_INDEX_FILE="$gd/carried.index" git -C "$wt" ls-files -z 2>/dev/null) ||
-    die "unreadable carried.index for $wt"
-fi
-
-excl=()
-for name in "${regenerable[@]}"; do excl+=(-x "$name"); done
 list="$(mktemp)" || die "cannot create a temp file"
 stats="$(mktemp)" || {
   rm -f "$list"
   die "cannot create a temp file"
 }
 trap 'rm -f "$list" "$stats"' EXIT
+
+declare -A carried=()
+if [[ -e "$gd/carried.index" ]]; then
+  GIT_INDEX_FILE="$gd/carried.index" git -C "$wt" ls-files -z >"$list" 2>/dev/null ||
+    die "unreadable carried.index for $wt"
+  while IFS= read -r -d '' rel; do
+    carried["$rel"]=1
+  done <"$list"
+fi
+
+excl=()
+for name in "${regenerable[@]}"; do excl+=(-x "$name"); done
 git -C "$wt" ls-files -o -z "${excl[@]}" >"$list" 2>/dev/null || die "git ls-files failed in $wt"
 [[ -s "$list" ]] || exit 0
 # portability-ok: GNU stat only; a failure reads as unreadable and the caller reviews
