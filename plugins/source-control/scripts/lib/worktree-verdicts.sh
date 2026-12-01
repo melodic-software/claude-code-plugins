@@ -107,13 +107,22 @@ lane_held_fingerprint() {
   done < <(printf '%s\n' "$2" | LC_ALL=C sort)
 }
 
+lane_carried_fingerprint() {
+  local wt="$1" rel
+  while IFS=$'\t' read -r _ rel _; do
+    [[ -n "$rel" ]] || continue
+    printf '%s\t%s\n' "$rel" "$({ lane_sha256 <"$wt/$rel"; } 2>/dev/null || printf gone)"
+  done <<<"$2"
+}
+
 lane_verdict_key() {
   local wt="$1" head idx diff
   LANE_KEY=""
   head="$(git -C "$wt" rev-parse -q --verify HEAD)" || return 1
   idx="$(git -C "$wt" ls-files -s | lane_sha256)" || return 1
   diff="$(git -C "$wt" diff HEAD --binary | lane_sha256)" || return 1
-  LANE_KEY="$(printf '%s\n' "$head" "$2" "$idx" "$diff" "$(lane_held_fingerprint "$wt" "$3")" "$4" | lane_sha256)" || return 1
+  LANE_KEY="$(printf '%s\n' "$head" "$2" "$idx" "$diff" "$(lane_held_fingerprint "$wt" "$3")" "$4" \
+    "$(lane_carried_fingerprint "$wt" "$4")" | lane_sha256)" || return 1
   [[ "$LANE_KEY" =~ ^[0-9a-f]{64}$ ]]
 }
 

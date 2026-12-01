@@ -12,6 +12,7 @@ mkdir -p "$STATE/runs"
 STUB="$TEST_TMPDIR/stub"
 mkdir -p "$STUB"
 JUDGE="$STUB/judge"
+JUDGE_RESULT="$SCRIPT_DIR/fixtures/worktree-review-lane/judge-result-release.json"
 cat >"$JUDGE" <<EOF
 #!/usr/bin/env bash
 n=\$((\$(cat "$STUB/count" 2>/dev/null || printf 0) + 1))
@@ -20,11 +21,11 @@ printf '%s\n' "\$@" >"$STUB/argv.\$n"
 printf '%s' "\$PWD" >"$STUB/cwd.\$n"
 cat >"$STUB/prompt.\$n"
 mode="\$(cat "$STUB/mode")"
-ok() { printf '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":%s}\n' "\$1"; }
+ok() { jq -c --argjson so "\$1" '.structured_output = \$so | .result = (\$so | tojson)' "$JUDGE_RESULT"; }
 case "\$mode:\$n" in
   invalid-first:1) ok '{"verdict":"delete","keep_reason":"none","why":"x","evidence":[]}' ;;
   limit-after-1:1 | invalid-first:* | release:*) ok '{"verdict":"release","keep_reason":"none","why":"already on main","evidence":["git cherry -v: - abc st"]}' ;;
-  limit-after-1:*) printf '{"type":"result","subtype":"success","is_error":true,"result":"Claude AI usage limit reached, try again later"}\n' ;;
+  limit-after-1:*) jq -c '.is_error = true | del(.structured_output) | .result = "Claude AI usage limit reached, try again later"' "$JUDGE_RESULT" ;;
   crash:*) printf 'segfault\n' >&2; exit 1 ;;
   publish:*) ok '{"verdict":"publish","keep_reason":"distinct-change","why":"new feature","evidence":["git log: abc feat"]}' ;;
   uncited:*) ok '{"verdict":"release","keep_reason":"none","why":"looks done","evidence":[]}' ;;

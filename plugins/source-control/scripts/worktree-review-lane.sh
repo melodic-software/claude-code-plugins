@@ -17,10 +17,10 @@ the git evidence, asks a read-only judge (claude -p from a directory outside
 the worktree, Read, Grep and Glob only, dontAsk, no session saved, 10-minute
 timeout) for a JSON verdict, and writes it to verdicts/<sha256 of path>.json
 beside the log. A verdict holds the row's key: HEAD, review reason, index,
-git diff HEAD, held files with size and ctime, carried-file diff. A changed
-key, a keep older than worktree_review_recheck_days (14) or a release older
-than 30 days is judged again. The reap removes a row only on a release whose
-key still matches; this script removes nothing.
+git diff HEAD, held files with size and ctime, carried-file diff and
+contents. A changed key, a keep older than worktree_review_recheck_days (14)
+or a release older than 30 days is judged again. The reap removes a row only
+on a release whose key still matches; this script removes nothing.
 
 A judge answer outside the schema writes no verdict and the run goes on. A
 usage or rate-limit error, a timeout or any other judge error stops the run;

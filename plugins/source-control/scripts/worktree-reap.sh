@@ -38,11 +38,11 @@ repository's turn.
 Lane verdicts: worktree-review-lane.sh writes verdicts/<sha256 of path>.json in
 the log's directory. A stranded or carried-edited review row whose release
 verdict, at most 30 days old, matches its current key (HEAD, review reason,
-index, git diff HEAD, held files with size and ctime, carried-file diff) is
-removed as "remove released" after every check above, the key re-read after
-each held-file check. A stranded row with uncommitted changes or an operation
-in progress, and an unknown-work row, are never released. A path with a release
-verdict skips the verdict cache.
+index, git diff HEAD, held files with size and ctime, carried-file diff and
+contents) is removed as "remove released" after every check above, the verdict
+and key re-read after each held-file check. A stranded row with uncommitted
+changes or an operation in progress, and an unknown-work row, are never
+released. A path with a release verdict skips the verdict cache.
 
 Options:
   --dry-run             Report what would be removed; remove nothing.
@@ -523,14 +523,23 @@ held_check() {
 
 lane_release() {
   local rel=stale
-  lane_verdict_get "$(lane_verdict_file "$state_dir" "$1")" "$now" 1 && [[ "$LANE_V_VERDICT" == release ]] || return 1
+  if ! lane_verdict_get "$(lane_verdict_file "$state_dir" "$1")" "$now" 1 || [[ "$LANE_V_VERDICT" != release ]]; then
+    [[ -n "${2:-}" && -n "${FACT["$1|release"]+x}" ]] || return 1
+    FACT["$1|release"]=stale
+    DETAIL["$1"]="its lane release verdict is gone or no longer a release"
+    return 1
+  fi
   [[ -n "${2:-}" ]] || return 0
   REL_FOR["$1"]="$2"
   lane_verdict_key "$1" "$2" "${HELD_LIST[$1]:-}" "${INC_OUT[$1]:-}" && [[ "$LANE_KEY" == "$LANE_V_HASH" ]] && rel=yes
   if [[ -n "${FACT["$1|release"]+x}" ]]; then FACT["$1|release"]="$rel"; else set_fact "$1" worktree-reap release "$rel"; fi
   [[ "$rel" == yes ]] || DETAIL["$1"]="its lane release verdict no longer matches the worktree"
 }
-release_recheck() { [[ -z "${REL_FOR[$1]+x}" ]] || lane_release "$1" "${REL_FOR[$1]}"; }
+release_recheck() {
+  [[ -n "${REL_FOR[$1]+x}" ]] || return 0
+  INC_OUT["$1"]="$(bash "$scripts/worktree-include.sh" diff "$1" --main-root "$repo" --worktree-only 2>/dev/null)"
+  lane_release "$1" "${REL_FOR[$1]}"
+}
 
 declare -A PHASE_US=([fetch]=0 ["landed-work"]=0 [carried]=0 ["held-files"]=0 [stale]=0 [remove]=0)
 phase_add() {
