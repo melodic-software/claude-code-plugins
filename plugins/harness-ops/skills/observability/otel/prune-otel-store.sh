@@ -52,8 +52,8 @@ Env:
                                over the cap drops its oldest lines, via cold, until it fits
   CC_OTEL_HOT_TOTAL_MAX_MB     size cap across all hot files in MiB (default: 1024; 0 disables):
                                over it, the oldest lines across the files drop, via cold, until they fit
-  CC_OTEL_COLD_RETENTION_DAYS  delete cold files compacted more than N days ago (default: 30,
-                               Claude Code's default transcript cleanup period; 0 disables)
+  CC_OTEL_COLD_RETENTION_DAYS  delete cold files compacted more than N days ago (default: 30;
+                               0 disables)
   CC_OTEL_STORE                absolute store dir (default: <repo-root>/.claude/observability/otel)
   CC_OTEL_COLD_KEEP_USER_PROMPTS
                                =1 keeps user_prompt bodies + prompt/prompt_text attributes in cold (default: off)
