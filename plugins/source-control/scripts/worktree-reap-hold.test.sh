@@ -236,7 +236,7 @@ cat >/dev/null
 jq -c . "$SCRIPT_DIR/fixtures/worktree-review-lane/judge-result-release.json"
 EOF2
 chmod +x "$JUDGE_REL"
-rel_row() { jq -rs --arg p "/$2" '.[] | select(.type == "worktree" and (.path | endswith($p))) | "\(.verdict) \(.reason) \(.outcome) \(.facts["worktree-reap"].cache // "full")"' "$1"; }
+rel_row() { jq -rs --arg p "$2" '.[] | select(.type == "worktree" and (.path | endswith("/" + $p))) | "\(.verdict) \(.reason) \(.outcome) \(.facts["worktree-reap"].cache // "full")"' "$1"; }
 reap_rel() { run_reap --root "$ROOT_REL" "$@"; }
 reap_rel --dry-run >/dev/null
 RUN_REL0="$(reap_rel --dry-run)"
@@ -314,8 +314,8 @@ assert_eq "release: a verdict rewritten as keep between the analysis and the rem
   "review stranded kept" "$(row "$RUN_REV" /wt-revoked)"
 assert_dir_exists "release: the worktree whose verdict file was deleted mid-run stays on disk" "$ROOT_REV/wt-gone"
 assert_dir_exists "release: the worktree whose verdict became keep mid-run stays on disk" "$ROOT_REV/wt-revoked"
-assert_eq "release: the revoke stub ran at the removal-time recheck" "gone keep" \
-  "$(cat "$XDG_STATE_HOME/worktree-reap/verdicts/$(printf '%s' "$ROOT_REV/wt-gone" | sha256sum | cut -d ' ' -f 1).json" 2>/dev/null || printf gone) $(jq -r .verdict "$XDG_STATE_HOME/worktree-reap/verdicts/$(printf '%s' "$ROOT_REV/wt-revoked" | sha256sum | cut -d ' ' -f 1).json")"
+assert_eq "release: the revoke stub ran at the removal-time recheck" "0 keep" \
+  "$(cat "$XDG_STATE_HOME"/worktree-reap/verdicts/*.json | jq -rs '"\([.[] | select(.path | endswith("/wt-gone"))] | length) \(.[] | select(.path | endswith("/wt-revoked")) | .verdict)"')"
 
 IFS=$'\t' read -r REPO_CAR _ORIGIN_CAR <<<"$(mkrepo_with_origin)"
 printf '*.env\n.work/\n' >"$REPO_CAR/.gitignore"

@@ -234,7 +234,7 @@ trap 'rm -rf -- "$work"' EXIT
 
 mapfile -t rows < <(
   jq -r 'select(.type == "worktree" and .verdict == "review" and (.reason == "stranded" or .reason == "carried-edited"))
-    | [.path, .repo, .branch, .head, .reason] | @tsv' "$run_file" 2>/dev/null |
+    | [.path, .repo, .branch, .head, .reason] | @tsv' "$run_file" 2>/dev/null | tr -d '\r' |
     while IFS=$'\t' read -r p r b h why; do
       printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(git -C "$p" log -1 --format=%ct HEAD 2>/dev/null || printf 0)" "$p" "$r" "$b" "$h" "$why"
     done | LC_ALL=C sort -n -k1,1
