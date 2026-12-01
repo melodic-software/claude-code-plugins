@@ -672,8 +672,8 @@ mkdir -p "$TEST_TMPDIR/lone-reap"
 cp -p "$REAP" "$TEST_TMPDIR/lone-reap/"
 LONE_ERR="$(reap_env env WORKTREE_REAP_SCRIPTS="$SCRIPT_DIR" WORKTREE_REAP_PROC_ROOT="$PROC_HELD" \
   bash "$TEST_TMPDIR/lone-reap/worktree-reap.sh" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1 >/dev/null)"
-assert_exit "a reap without lib/worktree-holders.sh beside it refuses with exit 2" 2 "$?"
-assert_contains "the refusal names the missing holder library" "$LONE_ERR" "lib/worktree-holders.sh not found"
+assert_exit "a reap without its lib/ directory beside it refuses with exit 2" 2 "$?"
+assert_contains "the refusal names the first missing library" "$LONE_ERR" "lib/worktree-verdicts.sh not found"
 assert_dir_exists "the refused reap leaves the held worktree" "$ROOT_PROC/wt-held"
 
 path_without() {
