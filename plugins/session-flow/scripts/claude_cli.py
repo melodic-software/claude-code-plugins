@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Claude Code CLI version gate for the session-flow scripts.
+"""Claude Code CLI version gate and account read for the session-flow scripts.
 
 `harness/hop_chain.py` and the running-retro observer both start `claude -p`
 runs and pass `--permission-prompts none` only where the CLI knows the flag.
@@ -8,7 +8,9 @@ The gate lives here so the two cannot drift. Stdlib only; Python 3.10+.
 
 from __future__ import annotations
 
+import json
 import re
+import shutil
 import subprocess
 
 _PERMISSION_PROMPTS_FLOOR = (2, 1, 259)
@@ -40,6 +42,70 @@ def claude_version_at_least(claude: str, floor: tuple[int, int, int]) -> bool:
         except (OSError, subprocess.TimeoutExpired):
             _CLAUDE_VERSION_CACHE = None
     return isinstance(_CLAUDE_VERSION_CACHE, tuple) and _CLAUDE_VERSION_CACHE >= floor
+
+
+ORG_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}")
+ACCOUNT_PREFIX = "- Claude account at handoff: orgId "
+
+
+def account_line(org_id: str | None, reason: str) -> str:
+    """The handoff's Environment line recording the account's orgId."""
+    return ACCOUNT_PREFIX + (org_id or f"unknown ({reason})")
+
+
+def org_id_from_handoff(text: str) -> tuple[str | None, str]:
+    """The orgId a handoff recorded with `account_line`, or None and the reason."""
+    for line in text.splitlines():
+        if line.startswith(ACCOUNT_PREFIX):
+            value = line[len(ACCOUNT_PREFIX) :].strip()
+            if ORG_ID_RE.fullmatch(value) and value != "unknown":
+                return value, ""
+            return None, f"handoff recorded {value}"
+    return None, "handoff records no account line"
+
+
+def auth_status_text(claude: str = "claude") -> tuple[str | None, str]:
+    """Whole stdout of `claude auth status --json`, or None and the reason."""
+    resolved = shutil.which(claude)
+    if resolved is None:
+        return None, f"{claude} is not on PATH"
+    try:
+        proc = subprocess.run(
+            [resolved, "auth", "status", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, f"{claude} auth status failed: {type(exc).__name__}"
+    if proc.returncode != 0 and not proc.stdout.strip():
+        return None, f"{claude} auth status exited {proc.returncode}"
+    return proc.stdout, ""
+
+
+def org_id_from_status(text: str | None, reason: str = "") -> tuple[str | None, str]:
+    """The `orgId` of an auth status JSON document, or None and the reason.
+
+    Only `orgId` is read: the email and other identity fields never leave here.
+    """
+    if text is None:
+        return None, reason or "no auth status"
+    try:
+        status = json.loads(text)
+    except ValueError:
+        return None, "auth status is not JSON"
+    if not isinstance(status, dict):
+        return None, "auth status is not a JSON object"
+    if status.get("loggedIn") is False:
+        return None, "not logged in"
+    org_id = status.get("orgId")
+    if not isinstance(org_id, str) or not org_id:
+        return None, "auth status has no orgId"
+    if not ORG_ID_RE.fullmatch(org_id):
+        return None, "orgId has an unexpected shape"
+    return org_id, ""
 
 
 def permission_prompts_args(claude: str) -> list[str]:
