@@ -6207,8 +6207,6 @@ ROUND_NEW = FIXTURES / "round-file" / "round-new.md"
 NEW_HEADER = [
     "Round 4",
     "Scope check: 12 questions asked so far",
-    "Wayfind: the last two rounds each opened more questions than they settled; "
-    "/planning:wayfind chart can map what is left.",
     "Open: the queue choice, waiting on the queue lookup",
     "Next round (over the cap of 4): alert routing",
     "Later: the on-call rota",
@@ -6460,24 +6458,6 @@ EXPOSING_ROUNDS = {
     ),
 }
 
-SKIPPING_LEDGER = register(
-    answered(1, 4, 1)
-    + [(5, "answered", 2, "Question 5?"), (6, "answered", 2, "Question 6?")]
-    + [(7, "answered", 2, "Question 7?"), (8, "open", 3, "Question 8?")]
-)
-SKIPPING_ROUNDS = {
-    1: round_text(
-        1,
-        [(n, f"Question {n}?") for n in range(1, 5)],
-        [(f"Question {n}?", "next") for n in range(5, 9)],
-    ),
-    2: round_text(
-        2,
-        [(n, f"Question {n}?") for n in range(4, 8)],
-        [("Question 8?", "next")],
-    ),
-    3: round_text(3, [(7, "Question 7?"), (8, "Question 8?")], []),
-}
 
 LIGHTNING = [
     "**Round 3.** The retry budget is three tries, and a failed retry pages no one.",
@@ -6629,244 +6609,62 @@ class TestRoundShowLightning(unittest.TestCase):
         )
 
 
-WAYFIND_LINE = (
-    "Wayfind: the last two rounds each opened more questions than they settled; "
-    "/planning:wayfind chart can map what is left.\n"
-)
-
-
 class TestScopeCheck(unittest.TestCase):
-    """scope-check prints the round header's Scope check: line, records the two rounds before
-    it and this one under the ledger's `## Round counts`, and adds a Wayfind: line when each of
-    those two rounds opened more questions than it settled. A round opens the questions it first
-    names, asked or held back; it closes the rows settled while it was the last round to show
-    them."""
+    """scope-check prints the round header's Scope check: line and writes nothing; no round prints
+    a wayfind suggestion."""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="iv-scope-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.ledger = self.tmp / "interview-checklist.md"
-        self.rounds = self.tmp / "rounds"
-        self.rounds.mkdir()
-
-    def given(self, ledger, rounds):
-        self.ledger.write_bytes(ledger.encode("utf-8"))
-        for n, text in rounds.items():
-            (self.rounds / f"round-{n}.md").write_bytes(text.encode("utf-8"))
+        self.ledger.write_bytes(EXPOSING_LEDGER.encode("utf-8"))
 
     def run_ok(self, *args):
         rc, out, err = run_bytes(*args)
         self.assertEqual(rc, 0, err)
         return out.decode("utf-8").replace("\r\n", "\n")
 
-    def scope(self, *args):
-        return self.run_ok(
-            "scope-check",
-            "--ledger",
-            str(self.ledger),
-            "--rounds-dir",
-            str(self.rounds),
-            *args,
-        )
-
-    def next_ids(self, *args):
-        return self.run_ok("next-id", "--ledger", str(self.ledger), *args)
-
-    def counts(self):
-        return self.ledger.read_bytes().decode("utf-8").split("## Round counts\n", 1)[1]
-
-    def test_rounds_whose_answers_expose_more_than_they_settle_print_a_wayfind_line(
-        self,
-    ):
-        """Every question asked is answered. Round 2 asks Q5-Q8 and holds back two (6 opened,
-        4 closed); round 3 asks those two as Q9 and Q10 plus Q11 and Q12, and holds back three
-        (2 new rows + 3 held = 5 opened, 4 closed)."""
-        self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
-        self.assertEqual(
-            self.scope("--round", "4"),
-            "Scope check: 12 questions asked so far\n" + WAYFIND_LINE,
-        )
-        self.assertEqual(
-            self.counts(),
-            "\nround 2 | opened 6 | closed 4\n"
-            "round 3 | opened 5 | closed 4\n"
-            "round 4 | opened unknown | closed 0\n",
-        )
-
-    def test_one_skipped_question_per_round_with_nothing_new_is_not_the_signal(self):
-        """Round 1 already holds back Q5-Q8; round 2 restates the skipped Q4 and asks Q5-Q7
-        (0 opened, Q4-Q6 closed); round 3 restates the skipped Q7 and asks Q8, which is skipped
-        (0 opened, Q7 closed)."""
-        self.given(SKIPPING_LEDGER, SKIPPING_ROUNDS)
-        self.assertEqual(
-            self.scope("--round", "4"), "Scope check: 8 questions asked so far\n"
-        )
-        self.assertEqual(
-            self.counts(),
-            "\nround 2 | opened 0 | closed 3\n"
-            "round 3 | opened 0 | closed 1\n"
-            "round 4 | opened unknown | closed 0\n",
-        )
-
-    def test_round_two_has_one_earlier_round_and_round_one_none(self):
-        """Round 1 asks Q1-Q4 and holds back one (5 opened, 4 closed), but one round is not
-        two."""
-        held = [("Who reads the log?", "later")]
-        self.given(
-            register(answered(1, 4, 1)),
-            {1: round_text(1, [(n, f"Question {n}?") for n in range(1, 5)], held)},
-        )
-        for rnd in ("2", "1"):
-            with self.subTest(round=rnd):
-                self.assertEqual(
-                    self.scope("--round", rnd),
-                    "Scope check: 4 questions asked so far\n",
-                )
-                self.assertEqual(
-                    self.counts(),
-                    "\nround 1 | opened 5 | closed 4\nround 2 | opened unknown | closed 0\n",
-                )
-
-    def test_the_rounds_dir_names_the_rounds_that_were_shown(self):
-        """Rounds 1 and 3 each ask two and hold back one (3 opened, 2 closed); round 4 was never
-        shown."""
-        self.given(
-            register(answered(1, 2, 1) + answered(3, 4, 3)),
-            {
-                1: round_text(
-                    1,
-                    [(1, "Question 1?"), (2, "Question 2?")],
-                    [("Who reads the log?", "later")],
-                ),
-                3: round_text(
-                    3,
-                    [(3, "Question 3?"), (4, "Question 4?")],
-                    [("Who may delete it?", "later")],
-                ),
-                5: round_text(5, [], []),
-            },
-        )
-        self.assertEqual(
-            self.scope("--round", "5"),
-            "Scope check: 4 questions asked so far\n" + WAYFIND_LINE,
-        )
-        self.assertEqual(
-            self.counts(),
-            "\nround 1 | opened 3 | closed 2\nround 3 | opened 3 | closed 2\nround 5 | opened 0 | closed 0\n",
-        )
-
-    def test_a_held_back_question_asked_in_the_next_round_counts_once(self):
-        self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
-        self.scope("--round", "3")
-        self.assertIn("round 2 | opened 6 | closed 4\n", self.counts())
-        self.assertIn("round 3 | opened 5 | closed 4\n", self.counts())
-
-    def test_a_rerun_rewrites_each_round_line(self):
-        self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
-        self.ledger.write_bytes(
-            (
-                EXPOSING_LEDGER
-                + "\n## Round counts\n\nround 2 | opened 9 | closed 9\n\n## Notes\n\n- keep me\n"
-            ).encode("utf-8")
-        )
-        for _ in range(2):
-            self.scope("--round", "4")
-        self.assertEqual(
-            self.counts(),
-            "\nround 2 | opened 6 | closed 4\n"
-            "round 3 | opened 5 | closed 4\n"
-            "round 4 | opened unknown | closed 0\n"
-            "\n## Notes\n\n- keep me\n",
-        )
-
-    def test_round_files_without_a_held_back_list_record_opened_unknown(self):
-        old = {
-            n: re.sub(r"```held-back\n.*?\n```\n", "", t, flags=re.S)
-            for n, t in EXPOSING_ROUNDS.items()
-        }
-        self.given(EXPOSING_LEDGER, old)
-        self.assertEqual(
-            self.scope("--round", "4"), "Scope check: 12 questions asked so far\n"
-        )
-        self.assertEqual(
-            self.counts(),
-            "\nround 2 | opened unknown | closed 4\n"
-            "round 3 | opened unknown | closed 4\n"
-            "round 4 | opened unknown | closed 0\n",
-        )
-        out = self.run_ok(
-            "show", "--level", "standard", str(self.rounds / "round-2.md")
-        )
-        self.assertTrue(
-            out.startswith("Round 2\nScope check: 1 questions asked so far\n\n❓ Q5:"),
-            out,
-        )
-
-    def test_without_a_rounds_dir_no_round_has_a_list_and_nothing_fires(self):
-        self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
-        out = self.run_ok("scope-check", "--ledger", str(self.ledger), "--round", "4")
-        self.assertEqual(out, "Scope check: 12 questions asked so far\n")
-        self.assertIn("round 3 | opened unknown | closed 4\n", self.counts())
-
-    def test_next_id_with_round_prints_the_ids_then_the_line_counting_them(self):
-        self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
-        self.assertEqual(
-            self.next_ids(
-                "--count", "2", "--round", "4", "--rounds-dir", str(self.rounds)
-            ),
-            "Q13\nQ14\nScope check: 14 questions asked so far\n" + WAYFIND_LINE,
-        )
-        self.assertIn("round 4 | opened unknown | closed 0\n", self.counts())
-
-    def test_the_current_rounds_saved_list_counts_its_new_ids(self):
-        rounds = dict(EXPOSING_ROUNDS)
-        rounds[4] = round_text(4, [], [("Who signs off?", "later")])
-        self.given(EXPOSING_LEDGER, rounds)
-        self.next_ids("--count", "2", "--round", "4", "--rounds-dir", str(self.rounds))
-        self.assertIn("round 4 | opened 3 | closed 0\n", self.counts())
-
-    def test_next_id_without_round_leaves_the_ledger_alone(self):
-        self.given(EXPOSING_LEDGER, {})
-        self.assertEqual(self.next_ids("--count", "1"), "Q13\n")
+    def unchanged(self):
         self.assertEqual(self.ledger.read_bytes(), EXPOSING_LEDGER.encode("utf-8"))
 
+    def test_prints_only_the_scope_check_line_and_writes_nothing(self):
+        out = self.run_ok("scope-check", "--ledger", str(self.ledger), "--round", "4")
+        self.assertEqual(out, "Scope check: 12 questions asked so far\n")
+        self.unchanged()
+
+    def test_next_id_with_round_prints_the_ids_then_the_line_counting_them(self):
+        out = self.run_ok(
+            "next-id", "--ledger", str(self.ledger), "--count", "2", "--round", "4"
+        )
+        self.assertEqual(out, "Q13\nQ14\nScope check: 14 questions asked so far\n")
+        self.unchanged()
+
+    def test_next_id_without_round_leaves_the_ledger_alone(self):
+        self.assertEqual(
+            self.run_ok("next-id", "--ledger", str(self.ledger), "--count", "1"),
+            "Q13\n",
+        )
+        self.unchanged()
+
     def test_a_round_below_one_is_refused(self):
-        self.given(EXPOSING_LEDGER, {})
         rc, out, err = run_bytes(
             "scope-check", "--ledger", str(self.ledger), "--round", "0"
         )
         self.assertNotEqual(rc, 0)
         self.assertEqual(out, b"")
         self.assertIn("--round", err)
-        self.assertEqual(self.ledger.read_bytes(), EXPOSING_LEDGER.encode("utf-8"))
+        self.unchanged()
 
-    def test_a_malformed_held_back_list_is_refused(self):
-        rounds = dict(EXPOSING_ROUNDS)
-        rounds[3] = round_text(3, [], [("Which log format?", "soon")])
-        self.given(EXPOSING_LEDGER, rounds)
-        rc, out, err = run_bytes(
-            "scope-check",
-            "--ledger",
-            str(self.ledger),
-            "--rounds-dir",
-            str(self.rounds),
-            "--round",
-            "4",
-        )
-        self.assertNotEqual(rc, 0)
-        self.assertIn("held-back", err)
-        self.assertEqual(self.ledger.read_bytes(), EXPOSING_LEDGER.encode("utf-8"))
-
-    def test_limit_is_no_longer_an_option(self):
-        self.given(EXPOSING_LEDGER, {})
+    def test_removed_options_are_refused(self):
         for cmd in ("next-id", "scope-check"):
-            with self.subTest(cmd=cmd):
-                rc, out, err = run_bytes(
-                    cmd, "--ledger", str(self.ledger), "--round", "4", "--limit", "12"
-                )
-                self.assertNotEqual(rc, 0)
-                self.assertEqual(out, b"")
-                self.assertIn("--limit", err)
+            for flag, value in (("--limit", "12"), ("--rounds-dir", str(self.tmp))):
+                with self.subTest(cmd=cmd, flag=flag):
+                    rc, out, err = run_bytes(
+                        cmd, "--ledger", str(self.ledger), "--round", "4", flag, value
+                    )
+                    self.assertNotEqual(rc, 0)
+                    self.assertEqual(out, b"")
+                    self.assertIn(flag, err)
 
 
 class TestHeldBackHeader(unittest.TestCase):

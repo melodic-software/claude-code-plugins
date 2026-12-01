@@ -57,9 +57,7 @@ ops, and supersede and resolve read their text from a file.
                   lightning (each question as a condensed entry), its
                   citation labels per --links plain|vscode|file, its held-back block as the
                   Next round and Later: lines
-  scope-check     print a round header's Scope check: line from --ledger F, a Wayfind: line on the
-                  two-round signal from the round files' held-back blocks (--rounds-dir), and
-                  record the round counts under F's ## Round counts
+  scope-check     print a round header's Scope check: line from --ledger F
                   (next-id --round n prints the same after the ids, the new rows counted)
   measures        print rounds, median lines per shown round, reopened rows and those after a
                   lookup, from --ledger F and --rounds-dir D (show, scope-check and measures need no
@@ -3662,131 +3660,12 @@ def shown_rounds(rounds_dir):
     }
 
 
-ROUND_COUNTS_HEADING = "## Round counts"
-ROUND_COUNT = re.compile(
-    r"^(?:[-*+][ \t]+)?round ([0-9]+) \| opened ([0-9]+|unknown) \| closed ([0-9]+)[ \t]*$"
-)
-WAYFIND = (
-    "Wayfind: the last two rounds each opened more questions than they settled; "
-    "/planning:wayfind chart can map what is left."
-)
-
-
-def title_key(title):
-    return (
-        re.sub(r"\s+", " ", title.replace("*", ""))
-        .strip()
-        .rstrip("?.!:")
-        .strip()
-        .casefold()
-    )
-
-
-def saved_rounds(rounds_dir):
-    """Round number -> (held-back entries or None, question ids asked) for each round file in
-    rounds_dir; {} without one."""
-    out = {}
-    for n, path in (shown_rounds(rounds_dir) if rounds_dir else {}).items():
-        entries, _, _, asked = read_held_back(read_round(path), path)
-        out[n] = (entries, asked)
-    return out
-
-
-def round_counts(rows, saved, n, new=0):
-    """(opened, closed) of round n. opened counts the questions round n first names: its new
-    register rows (plus `new` not yet registered) and its held-back entries, less those an
-    earlier round's held-back list already named; None when round n has no saved list. closed
-    counts the rows settled while round n was the last round to show them (a row no round file
-    shows, while its register round)."""
-    last = {}
-    for k in sorted(saved):
-        for qid in saved[k][1]:
-            last[qid] = k
-    closed = sum(
-        status in exporters.SETTLED and last.get(f"Q{qn}", rnd) == n
-        for qn, status, rnd, _, _, _ in rows
-    )
-    held = saved.get(n, (None,))[0]
-    if held is None:
-        return None, closed
-    waiting = {
-        title_key(x["title"]) for k, (h, _) in saved.items() if k < n and h for x in h
-    }
-    fresh = [
-        t for _, _, rnd, t, _, _ in rows if rnd == n and title_key(t) not in waiting
-    ]
-    named = {title_key(x["title"]) for x in held} - waiting
-    return len(fresh) + new + len(named), closed
-
-
-def upsert_round_counts(text, counts):
-    """`text` with one `round N | opened A | closed S` line per entry of `counts` (round ->
-    (opened, closed)) under `## Round counts`, merged with the lines already there and kept in
-    round order; the heading is appended at the end when the ledger has none."""
-    lines = text.splitlines(keepends=True)
-    eol = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
-    at = next(
-        (
-            i
-            for i, line in enumerate(lines)
-            if line.rstrip("\r\n").strip() == ROUND_COUNTS_HEADING
-        ),
-        None,
-    )
-    if at is None:
-        if lines and not lines[-1].endswith("\n"):
-            lines[-1] += eol
-        lines += [eol, ROUND_COUNTS_HEADING + eol, eol]
-        at, end = len(lines) - 2, len(lines)
-    else:
-        end = next(
-            (i for i in range(at + 1, len(lines)) if re.match(r"^#{1,6}\s", lines[i])),
-            len(lines),
-        )
-    merged, keep, slot = {}, [], None
-    for i in range(at + 1, end):
-        m = ROUND_COUNT.match(lines[i].rstrip("\r\n"))
-        if m:
-            opened = None if m.group(2) == "unknown" else int(m.group(2))
-            merged[int(m.group(1))] = (opened, int(m.group(3)))
-            slot = len(keep) if slot is None else slot
-        else:
-            keep.append(lines[i])
-    merged.update(counts)
-    if slot is None:
-        slot = 1 if keep and not keep[0].strip() else 0
-    body = [
-        f"round {n} | opened {'unknown' if o is None else o} | closed {c}{eol}"
-        for n, (o, c) in sorted(merged.items())
-    ]
-    return "".join(lines[: at + 1] + keep[:slot] + body + keep[slot:] + lines[end:])
-
-
 def scope_lines(text, a, new=0):
-    """The round header's `Scope check:` line for round a.round, then a `Wayfind:` line when
-    each of the two rounds before it opened more questions than it settled. Writes those rounds'
-    counts and this round's to the ledger's `## Round counts`."""
+    """The round header's `Scope check:` line for round a.round."""
     if a.round < 1:
         sys.exit(f"refused: --round must be 1 or more, not {a.round}")
     rows = exporters.parse_register(text)
-    saved = saved_rounds(a.rounds_dir)
-    if a.rounds_dir:
-        earlier = sorted((n for n in saved if n < a.round), reverse=True)
-    else:
-        earlier = range(a.round - 1, 0, -1)
-    counts = {n: round_counts(rows, saved, n) for n in list(earlier)[:2]}
-    fog = len(counts) == 2 and all(o is not None and o > c for o, c in counts.values())
-    counts[a.round] = round_counts(rows, saved, a.round, new)
-    path = Path(a.ledger)
-    replace_text(
-        path,
-        upsert_round_counts(read_input(path, "ledger", newline=""), counts),
-        "counts",
-    )
-    return [
-        f"Scope check: {len(rows) + new} questions asked so far",
-        *([WAYFIND] if fog else []),
-    ]
+    return [f"Scope check: {len(rows) + new} questions asked so far"]
 
 
 def cmd_scope_check(d, a):
@@ -4322,11 +4201,8 @@ def main(argv=None):
     s.add_argument(
         "--round",
         type=int,
-        help="also print the round's Scope check: line (and any Wayfind: line) after the ids, "
-        "and record the round counts, as scope-check does with the --count new rows counted in",
-    )
-    s.add_argument(
-        "--rounds-dir", dest="rounds_dir", help="as scope-check --rounds-dir"
+        help="also print the round's Scope check: line after the ids, as scope-check does "
+        "with the --count new rows counted in",
     )
     s.set_defaults(fn=cmd_next_id)
 
@@ -4355,20 +4231,10 @@ def main(argv=None):
     s = sub.add_parser(
         "scope-check",
         help="print the round header's Scope check: line (every register row, as questions "
-        "asked so far), then a Wayfind: line when each of the two rounds before --round opened "
-        "more questions (new rows and held-back entries no earlier round named) than it settled "
-        "(answered, deferred, withdrawn or blocked); record those rounds' counts and this one's "
-        "under the ledger's ## Round counts (no data dir needed)",
+        "asked so far; no data dir needed)",
     )
     s.add_argument("--ledger", required=True, help="ledger markdown file")
     s.add_argument("--round", type=int, required=True, help="the round being shown")
-    s.add_argument(
-        "--rounds-dir",
-        dest="rounds_dir",
-        help="count the two highest rounds below --round that have a round-<N>.md here, "
-        "instead of the two numbers below it, reading each file's held-back block (without "
-        "one, a round's opened count is unknown)",
-    )
     s.set_defaults(fn=cmd_scope_check)
 
     s = sub.add_parser(

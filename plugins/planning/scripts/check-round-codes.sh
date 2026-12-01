@@ -81,7 +81,7 @@ Structure checks run beside the bare-code check:
                   line naming an open/unknown fact on a recommended question
                   requires one (`missing=<line>:flips-if`)
   header          a header line shaped like a label (up to four words, then
-                  `:`) other than `Scope check:`, `Wayfind:`, `Open:`,
+                  `:`) other than `Scope check:`, `Open:`,
                   `Next round:` (`Next round (over the cap of N):` too),
                   `Later:` and `Term:` prints `extra=<line>:header`, so a
                   `Held:` or `Settled by evidence:` line fails
@@ -690,7 +690,7 @@ LC_ALL=C awk '
     return line ~ /^[^ -~]*[ \t]*(\*\*|__)?(My recommendation|Withheld|Discovery|Strong answer|No recommendation)(\*\*|__)?:/
   }
   function header_ok(line) {
-    return line ~ /^[^ -~]*[ \t]*(\*\*|__)?(Scope check|Wayfind|Open|Next round( \([^)]*\))?|Later|Term)(\*\*|__)?:/
+    return line ~ /^[^ -~]*[ \t]*(\*\*|__)?(Scope check|Open|Next round( \([^)]*\))?|Later|Term)(\*\*|__)?:/
   }
   # A line shaped like a label: up to four words, the first capitalized, then `:`.
   function label_shaped(line) {

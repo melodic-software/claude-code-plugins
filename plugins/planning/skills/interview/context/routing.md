@@ -1,8 +1,8 @@
 # Routing by size and fog
 
-Reference detail for the `## Routing by size and fog` section of `SKILL.md`. Read it at entry
-and at every round boundary: it owns the entry gate's thresholds, the round-1 wayfind question,
-the problems list, the round header's scope-check line, the bigger-than-you-thought check, what the handoff to `/planning:wayfind` carries, and the "this
+Reference detail for the `## Routing by size and fog` section of `SKILL.md`: the entry gate's
+thresholds, the round-1 wayfind question, the problems list, the round header's scope-check line,
+the bigger-than-you-thought check, what the handoff to `/planning:wayfind` carries, and the "this
 is small, ship it" exit.
 
 ## Entry: diff size and retry cost, not behavior change
@@ -41,12 +41,11 @@ stays the entry either way:
 - Accepted: write the ledger as "The handoff to wayfind" below says, and name
   `/planning:wayfind chart` with the ledger path for the user to run.
 - Declined: record the decline as the row's resolution and carry on with the rounds. Raise wayfind
-  again only on the fog trigger or the confirmation trigger below.
+  again only on the confirmation trigger below.
 - When the scope cut above also applies, it goes first and this question moves to round 2, after
   the cut's answer, counting only the areas the cut keeps.
 
-Unknowns in two areas or fewer, or unknowns the request does not state, are not this trigger: fog
-that surfaces during the rounds is the fog trigger's.
+Unknowns in two areas or fewer, or unknowns the request does not state, are not this trigger.
 
 ## Problems
 
@@ -62,48 +61,33 @@ registered after that carries `problem:: P<n>` for the problem it serves (loop.m
 and every line the user reads pairs the code with its words (`problem P2 (late invoices)`).
 
 A problem set that will not fit one session goes to `/planning:wayfind chart` only through the
-triggers below, which stay too big AND too foggy: the problem count is evidence for them, never a
-trigger of its own.
+wayfind triggers: the problem count is evidence for them, never a trigger of its own.
 
 ## The scope-check line
 
 Every round header, the intake round's included, carries one `Scope check:` line. Once round
 `<N>`'s questions are drafted and before its file is written, take its ids and this line in one
 call:
-`bash "<plugin-root>/surface/round.sh" next-id --ledger <memory_dir>/<topic-slug>/interview-checklist.md --count <n> --round <N> --rounds-dir <memory_dir>/<topic-slug>`.
+`bash "<plugin-root>/surface/round.sh" next-id --ledger <memory_dir>/<topic-slug>/interview-checklist.md --count <n> --round <N>`.
 `<n>` is the round's new rows (SKILL.md, the `Q<N>` numbering paragraph). The first `<n>` output
 lines are the new ids; the next line is `Scope check: <n> questions asked so far`, every register
-row with this round's new rows counted in, and a `Wayfind:` line follows it when the fog trigger
-below fired. Paste both into the round header as printed. The same call records the round's
-counts as `round <n> | opened <a> | closed <s>` lines under the ledger's `## Round counts`,
-rewriting a round's line on a rerun; `<a>` is `unknown` for a round whose file has no held-back
-block (SKILL.md "The round header"). On the page lane the call adds `--dir '<data_dir>'`. For a
-round that adds no row, `round.sh scope-check` with the same `--round` and `--rounds-dir` prints
-and records the same lines. With no Bash, count the same from the ledger by the rules of
-`scope-check` in [`../../../surface/README.md`](../../../surface/README.md) and write the lines
-yourself.
+row with this round's new rows counted in. Paste it into the round header as printed. On the page
+lane the call adds `--dir '<data_dir>'`. For a round that adds no row, `round.sh scope-check` with
+the same `--round` prints the same line. With no Bash, count the register's rows and write the
+line yourself.
 
-## Bigger than you thought? Check at every round boundary
+## Bigger than you thought?
 
-After each reply is recorded and before the next round is written, answer one question: did this
-turn out larger or foggier than it looked at entry? Wayfind has three triggers, the round-1
-question above and the first and third below; the second recommends `/session-flow:workflow`:
+Wayfind has two triggers, the round-1 question above and the confirmation check below; a worsened
+context zone recommends `/session-flow:workflow` instead:
 
-- **Fog: two rounds running opened more than they closed → `/planning:wayfind chart`.** `round.sh`
-  decides it from the round files and the ledger: a round opens the questions it first names,
-  asked as new rows or held back in its file's held-back block, and closes the rows settled
-  (answered, deferred, withdrawn or blocked) while it was the last round to show them. When each
-  of the last two rounds opened more than it closed, its `Scope check:` call prints the `Wayfind:`
-  line, which goes in the round header as printed. One round is noise. This
-  is the fog evidence wayfind's too-big AND foggy stop rule needs, so a recommendation to chart
-  always rests on it.
 - **Size alone: the context zone has worsened → `/session-flow:workflow`.** The session's
   context-usage report (the zone line the module injects, or its `mcp__context-usage__status`
   tool) puts the session in a worse zone than the one it reported at entry. Use only a report the
   harness already surfaced or that tool; do not poll your own context statistics, and write no
   token or percentage figure here, because the zone thresholds belong to context-usage. No report,
-  or `unknown`, is not a trigger. With no fog trigger, this recommends routing the continuation
-  through `/session-flow:workflow` (Step 5), not wayfind. When both hold, recommend wayfind.
+  or `unknown`, is not a trigger. This recommends routing the continuation through
+  `/session-flow:workflow` (Step 5), not wayfind.
 - **At the confirmation: topics are left → suggest `/planning:wayfind chart`.** When the
   confirmation is written and the last round's `Later:` line was not empty, or a register row is
   `deferred` to an arbiter outside the pipeline skills (a person or team, not `/planning:design`,
@@ -112,10 +96,9 @@ question above and the first and third below; the second recommends `/session-fl
   this ledger over. It is a pointer, not a question: the confirmation goes out as usual, and a
   reply asking for wayfind takes the handoff below.
 
-On a fog or context-zone trigger, recommend its route to the user in one short block (the trigger
-and its evidence, what it would carry over); never switch on your own. If neither fired, ask the
-next round. After the user declines, raise it again only when it escalates: the zone worsens
-further, or the other of those two triggers fires.
+On a context-zone trigger, recommend its route to the user in one short block (the trigger and its
+evidence, what it would carry over); never switch on your own. After the user declines, raise it
+again only when the zone worsens further.
 
 ## The handoff to wayfind
 

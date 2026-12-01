@@ -377,7 +377,6 @@ runx "under round pacing the same header note passes" 0 ledger.md single-preambl
 round single-header.md \
   '## Round 2, one question at a time' \
   'Scope check: 4 of 27 questions registered' \
-  'Wayfind: the last two rounds each opened more questions than they settled; /planning:wayfind chart can map what is left.' \
   'Open: the alert threshold, waiting on the principle map' \
   'Next round (over the cap of 4): the log format' \
   'Later: replay controls' \
@@ -390,6 +389,16 @@ round single-header.md \
 runx "under single pacing the prescribed header lines pass" 0 ledger.md single-header.md 'structure=0$' --pacing single
 runx "single pacing prints its self-check at line 1" 0 ledger.md single-header.md '^check=1:single-pacing$' --pacing single
 nox "round pacing prints no single-pacing self-check" ledger.md single-header.md 'single-pacing'
+round wayfind-header.md \
+  'Round 3' \
+  'Scope check: 4 questions asked so far' \
+  'Wayfind: the last two rounds each opened more questions than they settled.' \
+  '' \
+  '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
+  'Context:' \
+  '- Webhooks are delivered at least once (user, round 1).' \
+  '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+runx "a Wayfind: header line is no longer an allowed label" 1 ledger.md wayfind-header.md '^extra=3:header$'
 Q4_BLOCK=(
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**'
   'Context:'

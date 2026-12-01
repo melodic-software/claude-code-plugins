@@ -40,7 +40,7 @@ delivered, is the effort cancelled or worked around?): cancelled makes it a Must
 puts it in a lower bucket. Ask it as one question whose recommendation lists each capability's
 MoSCoW bucket (Must, Should, Could, or Won't this time) under `Commits you to:` (SKILL.md Stance),
 so the user can overturn any one. Keep Must to about 60% of the effort or less, and route the rest
-to later work, or to `/planning:wayfind` once the fog trigger in [`routing.md`](routing.md) holds.
+to later work, or to `/planning:wayfind` through a trigger in [`routing.md`](routing.md) "Bigger than you thought?".
 Eval evidence: case `interview-scope-cut-moscow`.
 
 ## Mid-interview composition
