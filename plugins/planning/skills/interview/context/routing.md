@@ -52,8 +52,12 @@ that surfaces during the rounds is the fog trigger's.
 
 The problems the work serves are agreed in round 1: from the intake answers, or from the request
 when it states them. Write each to the ledger's `## Problems` section as
-`- P<n> | <one-line problem> | proposed`, numbered from P1 in the order they were given, restate
-them at the top of the next round, and mark each `agreed` once the user confirms it. Each question
+`- P<n> | <one-line problem> | proposed`, numbered from P1 in the order they were given, and mark
+each `agreed` once the user confirms it. Problems the request states are restated for confirmation
+in round 1 itself, on the first line after its title:
+`Problem, as I read it: <problem>. Goal: <goal>. Correct either, or answer below.` That line takes
+no id and replaces any question that would only confirm them. Problems from the intake answers are
+restated the same way at the top of the next round. Each question
 registered after that carries `problem:: P<n>` for the problem it serves (loop.md "Register tags"),
 and every line the user reads pairs the code with its words (`problem P2 (late invoices)`).
 

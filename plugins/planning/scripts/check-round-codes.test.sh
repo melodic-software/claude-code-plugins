@@ -402,6 +402,10 @@ round single-term.md "$TERM_LINE" '### Round 2' '' "$SCOPE_LINE" '' "${Q4_BLOCK[
 runx "under single pacing a Term: line above the title passes" 0 ledger.md single-term.md 'structure=0$' --pacing single
 round single-restate.md '### Round 2' 'The retry budget is three tries.' "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
 runx "under single pacing one restate line directly after the title passes" 0 ledger.md single-restate.md 'structure=0$' --pacing single
+PROBLEM_LINE='Problem, as I read it: retries drop events after the last attempt. Goal: no event is lost. Correct either, or answer below.'
+round problem-line.md 'Round 1' "$PROBLEM_LINE" "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
+runx "round 1's problem line passes the header check" 0 ledger.md problem-line.md 'structure=0$'
+runx "round 1's problem line passes the header check under single pacing" 0 ledger.md problem-line.md 'structure=0$' --pacing single
 round single-restate-gap.md '### Round 2' '' 'The retry budget is three tries.' '' "$TERM_LINE" "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
 runx "under single pacing a restate after a blank line, then a Term: line, passes" 0 ledger.md single-restate-gap.md 'structure=0$' --pacing single
 round single-two-lines.md '### Round 2' 'The retry budget is three tries.' 'Next comes the dead-letter queue.' "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
