@@ -463,7 +463,7 @@ For each user-selected item:
 4. **Implement**: execute with incremental validation and commit checkpoints. An edit to a
    `settings.json` or `settings.local.json` file (a hook entry, a permission rule, an MCP toggle)
    goes through the bundled `update-config` skill when it resolves in this session ("Boundary,
-   the bundled `update-config` skill" below); skill, agent, script and `.mcp.json` files are
+   the bundled `update-config` skill" above); skill, agent, script and `.mcp.json` files are
    written directly
 5. **Test**: verify the automation works (run hooks, test skills, etc.)
 6. **Review**: dispatch a fresh-context reviewer to check the change against existing patterns,
