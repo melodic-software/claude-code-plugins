@@ -374,7 +374,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   - `CRIT`: any record in the last 7 days whose `SourceName` matches
     `hardware|disk|memory|bugcheck|kernel-power|WER-SystemErrorReporting`.
   - `WARN`: the average `SystemStabilityIndex` of the last 7 daily rows is below 7.
-  - `WARN`: any `ProductName` has 5 or more records in the last 7 days.
+  - `WARN`: any `ProductName` has 5 or more `Application Error` or `Application Hang` records in
+    the last 7 days. Install and update records (`MsiInstaller`, `WindowsUpdateClient`) are not
+    failures and never count.
   - `INFO`: any record in the last 7 days, or neither the stability table nor the records
     populated.
   - `OK`: no record in the last 7 days and the stability average is 7 or higher.
@@ -1050,7 +1052,10 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 
 - **Severity rubric** (owner-approved judgment rules):
   - `WARN`: an unmuted extension that is any of: loaded unpacked or from the command line;
-    installed at the store location but not from the web store; a Chromium store, external or
+    installed at the store location but not from the web store (Edge records `from_webstore`
+    false for its own Add-ons store and for the Chrome Web Store, so an Edge extension whose
+    manifest `update_url` is either store's update endpoint counts as from the store; a manifest
+    can name a store URL it was not installed from, which this reading accepts); a Chromium store, external or
     policy extension whose install path is absolute (the browser keeps those relative to the
     profile); a Chromium policy extension that no forcelist or ExtensionSettings entry names; a
     Chromium component whose path is not inside the browser's own install folder, or whose install
