@@ -149,6 +149,19 @@ for n in aged recent big dist; do
   } >/dev/null 2>&1
   touch -d "@$OLD_TS" "$wt/.git"
 done
+for b in feat/coll feat-coll; do
+  wt="$ROOT_AGE/wt-${b//\//_}"
+  git -C "$REPO_HOLD" worktree add -q -b "$b" "$wt" origin/main >/dev/null 2>&1
+  commit_at "$wt" "${b//\//_}.txt" "$b" "$b" "$OLD_TS"
+  {
+    git -C "$wt" push -q -u origin "$b"
+    git -C "$wt" push -q origin "HEAD:refs/heads/keep-$b"
+    git -C "$REPO_HOLD" push -q origin --delete "$b"
+  } >/dev/null 2>&1
+  touch -d "@$OLD_TS" "$wt/.git"
+  mkdir -p "$wt/dist"
+  printf '%s\n' "$b" >"$wt/dist/out.txt"
+done
 mkdir -p "$ROOT_AGE/wt-aged/.work" "$ROOT_AGE/wt-recent/.work" "$ROOT_AGE/wt-big/dist" "$ROOT_AGE/wt-dist/dist" "$ROOT_AGE/wt-dist/node_modules/x"
 printf 'aged plan\n' >"$ROOT_AGE/wt-aged/.work/PLAN.md"
 printf 'recent plan\n' >"$ROOT_AGE/wt-recent/.work/PLAN.md"
@@ -194,10 +207,16 @@ assert_eq "recovery: build output is archived and dependency caches are not" "di
   "$(tar -tzf "$DIST_ARCHIVE" | grep -v MANIFEST.txt | paste -sd ' ')"
 assert_eq "recovery: a ref past 90 days is deleted" "" "$(git -C "$REPO_HOLD" for-each-ref --format=x refs/reaped/20200101T000000Z/)"
 assert_dir_absent "recovery: an archive past 30 days is deleted" "$REPO_HOLD/.work/reaped/20200101T000000Z-old.tar.gz"
-assert_eq "recovery: the run line counts refs, archives and expiries" "3 3 true" \
+COLL_A="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat_coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
+COLL_B="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat-coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
+assert_eq "recovery: branches that slug alike get separate archives" "feat/coll|feat-coll" \
+  "$(tar -xzOf "$COLL_A" dist/out.txt)|$(tar -xzOf "$COLL_B" dist/out.txt)"
+assert_eq "recovery: the run line counts refs, archives and expiries" "5 5 true" \
   "$(tail -n 1 "$RUN_AGE" | jq -r '.recovery | "\(.refs) \(.archives) \(.expired_refs >= 1 and .expired_archives >= 1)"')"
 
 [[ $FAILED -eq 0 ]] || exit 1
-assert_contains "recovery: the report names the recovery refs and archives" "$(bash "$REAP" --report "$RUN_AGE" 2>&1)" "recovery: 3 ref(s)"
+assert_contains "recovery: the report names the recovery refs and archives" "$(bash "$REAP" --report "$RUN_AGE" 2>&1)" "recovery: 5 ref(s)"
+assert_eq "recovery: a run with nothing to remove still counts the stored recovery" "5 5" \
+  "$(tail -n 1 "$(reap_age --dry-run)" | jq -r '.recovery | "\(.refs) \(.archives)"')"
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -17,14 +17,16 @@ recovery_dir() {
 }
 
 recovery_write() {
-  local repo="$1" wt="$2" branch="$3" head="$4" dir="$5" stamp list tmp archive n entries kib pct excl=() name
+  local repo="$1" wt="$2" branch="$3" head="$4" dir="$5" stamp list tmp archive n entries kib pct excl=() name id
   stamp="$(recovery_stamp "$6")"
   RECOVERY_REASON="recovery-failed"
   for name in "${RECOVERY_CACHE_DIRS[@]}"; do excl+=(-x "$name"); done
+  id="$(printf '%s' "$branch" | git hash-object --stdin)" || return 1
+  archive="$dir/$stamp-${branch//[^A-Za-z0-9._-]/-}-${id:0:12}.tar.gz"
+  [[ ! -e "$archive" ]] || return 1
   mkdir -p -- "$dir" || return 1
   tmp="$(mktemp -d)" || return 1
   list="$tmp/list"
-  archive="$dir/$stamp-${branch//[^A-Za-z0-9._-]/-}.tar.gz"
   if ! git -C "$wt" ls-files -o -z "${excl[@]}" >"$list" 2>/dev/null ||
     ! { printf 'worktree\t%s\nhead\t%s\nbranch\t%s\n' "$wt" "$head" "$branch" &&
       (cd -- "$wt" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list"; } >"$tmp/MANIFEST.txt" 2>/dev/null || # portability-ok: GNU stat only; elsewhere the write fails and the worktree is kept
@@ -46,9 +48,12 @@ recovery_write() {
     RECOVERY_REASON="archive-too-large"
   elif [[ ! "$pct" =~ ^[0-9]+$ ]] || ((pct < $8)); then
     RECOVERY_REASON="low-disk"
-  elif git -C "$repo" update-ref "refs/reaped/$stamp/$branch" "$head" 2>/dev/null; then
+  elif git -C "$repo" update-ref "refs/reaped/$stamp/$branch" "$head" "" 2>/dev/null; then
     RECOVERY_REASON=""
     RECOVERY_ARCHIVE="$archive"
+    RECOVERY_REFS=$((RECOVERY_REFS + 1))
+    RECOVERY_ARCHIVES=$((RECOVERY_ARCHIVES + 1))
+    RECOVERY_ARCHIVES_KIB=$((RECOVERY_ARCHIVES_KIB + kib))
     return 0
   fi
   rm -f -- "$archive"

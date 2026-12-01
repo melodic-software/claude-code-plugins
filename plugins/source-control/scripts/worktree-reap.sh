@@ -609,6 +609,7 @@ for repo in "${repo_list[@]}"; do
   cache_repo_ids "$repo"
   recovery_dir="$(recovery_dir "$repo" "$state_dir")"
   $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
+  recovery_count "$repo" "$recovery_dir"
   regen_args=()
   if [[ -n "$base" ]]; then
     while IFS= read -r name; do
@@ -948,7 +949,6 @@ for repo in "${repo_list[@]}"; do
   phase_add remove "$t_remove"
 
   $dry_run || git -C "$repo" worktree prune
-  recovery_count "$repo" "$recovery_dir"
   unset cand_branch cand_locked cand_reason cand_head stale_note
 done
 
