@@ -116,6 +116,39 @@ class NotObservableDefaultTest(unittest.TestCase):
         )
         self.assertTrue(all(w.get("reason") for w in model["withheld"]))
 
+    def test_unused_skill_below_exposure_floor_cites_the_floor(self):
+        now = _utc(2026, 8, 18)
+        model = engine.classify(
+            denominator=[_skill("a:one")],
+            events=[],
+            config=engine.Config(),
+            clock=now,
+            horizons={"native": now - timedelta(days=2)},
+        )
+        reasons = [w["reason"] for w in model["withheld"] if w["skill"] == "a:one"]
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("below the 30d exposure floor", reasons[0])
+
+    def test_used_skill_below_dormant_window_cites_the_window_and_its_use(self):
+        now = _utc(2026, 8, 18)
+        last_used = now - timedelta(days=45)
+        model = engine.classify(
+            denominator=[_skill("a:one")],
+            events=[{"skill": "a:one", "ts": last_used, "source": "native"}],
+            config=engine.Config(),
+            clock=now,
+            horizons={"native": now - timedelta(days=74)},
+        )
+        row = model["skills"][0]["observation"]
+        self.assertEqual(row["value"], "not-observable")
+        self.assertEqual(row["count"], 1)
+        reasons = [w["reason"] for w in model["withheld"] if w["skill"] == "a:one"]
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("74d, below the 90d dormant window", reasons[0])
+        self.assertIn("`a:one` has recorded use (1 use", reasons[0])
+        self.assertIn(last_used.isoformat(), reasons[0])
+        self.assertNotIn("exposure floor", reasons[0])
+
 
 class ObservationTierTest(unittest.TestCase):
     """With a horizon wide enough to support them, the tiers do resolve."""

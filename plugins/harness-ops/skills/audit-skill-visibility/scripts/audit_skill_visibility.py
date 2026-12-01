@@ -2443,7 +2443,7 @@ def classify(
         count = _reconcile(own_events)
         last_used = max((e["ts"] for e in own_events), default=None)
 
-        value, backed_by = _observation_value(
+        value, backed_by, threshold = _observation_value(
             count=count,
             last_used=last_used,
             clock=clock,
@@ -2457,9 +2457,13 @@ def classify(
                 {
                     "skill": name,
                     "claim": "observation",
-                    "reason": (
-                        f"observable span is {observable_days}d, below the "
-                        f"{config.exposure_floor_days}d exposure floor"
+                    "reason": _not_observable_reason(
+                        name=name,
+                        threshold=threshold,
+                        observable_days=observable_days,
+                        config=config,
+                        count=count,
+                        last_used=last_used,
                     ),
                 }
             )
@@ -2513,22 +2517,44 @@ def _observation_value(
     config: Config,
     observable_days: int,
     own_events: list[dict],
-) -> tuple[str, str | None]:
+) -> tuple[str, str | None, str | None]:
     backed_by = own_events[0].get("source") if own_events else None
 
     if count == 0:
         if observable_days < config.exposure_floor_days:
-            return "not-observable", backed_by
-        return "no-observation-in-horizon", backed_by
+            return "not-observable", backed_by, "exposure-floor"
+        return "no-observation-in-horizon", backed_by, None
 
     age_days = (clock - last_used).days
     if age_days <= config.active_days:
-        return "active", backed_by
+        return "active", backed_by, None
     if observable_days < config.dormant_days:
-        return "not-observable", backed_by
+        return "not-observable", backed_by, "dormant-window"
     if age_days <= config.dormant_days:
-        return "cooling", backed_by
-    return "dormant", backed_by
+        return "cooling", backed_by, None
+    return "dormant", backed_by, None
+
+
+def _not_observable_reason(
+    *,
+    name: str,
+    threshold: str | None,
+    observable_days: int,
+    config: Config,
+    count: int,
+    last_used: datetime | None,
+) -> str:
+    if threshold == "dormant-window":
+        return (
+            f"observable span is {observable_days}d, below the "
+            f"{config.dormant_days}d dormant window, so cooling cannot be told "
+            f"from dormant; `{name}` has recorded use ({count} "
+            f"{_plural(count, 'use')}, last used {last_used.isoformat()})"
+        )
+    return (
+        f"observable span is {observable_days}d, below the "
+        f"{config.exposure_floor_days}d exposure floor"
+    )
 
 
 def _plural(count: int, noun: str) -> str:
