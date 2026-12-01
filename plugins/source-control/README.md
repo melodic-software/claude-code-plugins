@@ -18,6 +18,7 @@ convention setup. The PR lifecycle also resolves merge conflicts.
   - [`pr-linkage-mcp-gate`](#pr-linkage-mcp-gate)
   - [`monitor-poll-background-gate`](#monitor-poll-background-gate)
   - [`worktree-add-claim`](#worktree-add-claim)
+  - [`session-end-release-claims`](#session-end-release-claims)
 - [Works in any repo](#works-in-any-repo)
 - [Install](#install)
 - [Configuration](#configuration)
@@ -351,6 +352,17 @@ third time, and a block message that names a configured root reads the
 numbers as ceilings, proves itself non-vacuous against seven mutants, one per change, and
 fails when a gate feeds its payload to a reader by here-string.
 
+### `session-end-release-claims`
+
+A `SessionEnd` hook. It runs `worktree-claim.sh release` on every worktree whose lock reason
+names the ending session, so a claim ends with its session and never blocks cleanup of a
+merged worktree. It reads the lock files of the session's working repository and of every
+repository with a worktree under a worktree root (the `worktreeroot.path` git config, the
+`worktree_root` option, or the plugin-data default `<data-dir>/worktrees`), and leaves other sessions' claims
+and reasonless locks alone. A crashed or killed session fires no `SessionEnd`; its claim waits
+for `worktree-claim.sh stale`, which the reaper and `cleanup` apply. Set
+`session_end_release_claims_enabled` to `false` to turn it off.
+
 ### `worktree-remove-gate`
 
 A `WorktreeRemove` hook. When Claude Code removes a worktree the `WorktreeCreate` gate created
@@ -608,6 +620,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `monitor_poll_background_gate_enabled` | boolean | `true` | Blocks a Bash call that starts the pull-request skill's monitor-poll.sh with run_in_background and no --once, pointing at the Monitor tool. On by default. A foreground call, a --once call, and a --snapshot or --verdict run pass. |
 | `worktree_add_containment_gate_enabled` | boolean | `true` | Blocks a raw Bash git worktree add whose resolved target lands inside a git repository (a working tree, or a .git or bare directory), naming the configured external root. On by default. A conforming target, or one the hook cannot resolve statically, passes silently. |
 | `worktree_add_claim_enabled` | boolean | `true` | After a raw Bash git worktree add, locks the parsed add target with a session-distinct claim (host, session id, timestamp) so concurrent adds cannot steal each other's trees. On by default. Off leaves plain-add trees unclaimed. |
+| `session_end_release_claims_enabled` | boolean | `true` | At SessionEnd, releases every worktree lock whose reason names the ending session. On by default. Off leaves a session's claims locked until the stale-lock proof clears them. |
 | `babysit_watched_owners` | string (multiple) | *(none)* | GitHub owners (users or orgs) babysit-prs may act under. Absent: the current repo's owner is inferred per run. |
 | `babysit_self_logins` | string (multiple) | *(none)* | Extra GitHub posting identities (for example a project bot account) added to your gh api user login to form the self set babysit-prs treats as its own. Not a discovery filter. Absent: your gh login alone. |
 | `babysit_intended_write_identity` | string | *(none)* | The single GitHub login babysit-prs's own writes should land under, typically the bot posting identity; a recorded write landing under a different self login surfaces an attribution-drift finding. Set it to one of your self logins. Absent: the check is dormant. |
