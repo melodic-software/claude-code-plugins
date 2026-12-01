@@ -91,13 +91,14 @@
       },
       "verdict": "complementary",
       "integration": "wrap",
-      "reason": "Scale is the whole difference. The bundled skill handles the change in front of it; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description already sends single-file cleanup to the native surface.",
+      "reason": "Scale is the whole difference. The bundled skill handles one target; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description sends a request to clean up one file or path to the native surface, but a path passed to batch-simplify stays a 48h sweep over that path: what the native skill reviews under a path target is not documented, so an automatic hand-off could widen the sweep.",
       "evidence": [
         "`simplify` present in the extraction as bundled-skill",
         "native description: Clean up the changed code without changing behavior",
-        "our description already carries `Skip for single-file cleanup. Use /simplify instead`",
+        "our description carries `prefer it when asked to clean up one file or path; this skill for batch sweeps`",
         "seeded rationale: same cleanup job at batch scale across many files",
-        "invocation mode (2026-09-11, Claude Code 2.1.263): model-invocable (no invocation-control field); takes a [<target>] argument so a wrap scopes it per file set"
+        "invocation mode (2026-09-11, Claude Code 2.1.263): model-invocable (no invocation-control field); takes a [<target>] argument so a wrap scopes it per file set",
+        "the `/simplify [target]` row of commands#all-commands says it takes a path or PR reference and does not say whether a path limits it to changed code (read 2026-12-01); the 2.1.333 prompt adds only a `Review target:` line ahead of its changed-code instructions"
       ],
       "observation": {
         "class": "extraction",
@@ -105,8 +106,8 @@
         "date": "2026-09-29"
       },
       "recheck": {
-        "trigger": "a Claude Code release gives the bundled `simplify` skill a time-window argument form, a repository mode, or ecosystem grouping (the multi-file half of this trigger fired by 2026-09-11: the skill accepts a path or PR reference target, so the remaining distinction is the sweep discipline, recorded in the skill's context/bundled-simplify.md)",
-        "verified": "2026-09-11"
+        "trigger": "a Claude Code release gives the bundled `simplify` skill a time-window argument form, a repository mode, or ecosystem grouping, or documents what a path target reviews (the multi-file half of this trigger fired by 2026-09-11: the skill accepts a path or PR reference target, so the remaining distinction is the sweep discipline, recorded in the skill's context/bundled-simplify.md)",
+        "verified": "2026-12-01"
       },
       "baked": {
         "description_phrase": true,
