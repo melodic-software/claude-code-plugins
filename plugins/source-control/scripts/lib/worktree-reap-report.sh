@@ -9,6 +9,7 @@ REPORT_JQ='
   | ($w | map(select(.outcome == "remove-failed" or .outcome == "husk")) | length) as $fl
   | ($r.memory_cgroup // "unknown") as $cg
   | ($r.stale_work // []) as $sw
+  | "gh calls \($r.gh_calls)" as $gc
   | "verdicts: \(if $vc == "" then "none" else $vc end)",
     "phases: \(($r.phases_ms // {}) | to_entries | map("\(.key)=\(.value)ms") | join(" "))",
     "cached verdicts: \($r.cached // 0) of \($w | length)",
@@ -16,9 +17,9 @@ REPORT_JQ='
     "stale .work: \($sw | length) item(s), \($sw | map(.kib) | add // 0) KiB",
     ($sw[] | "  \(.kib) KiB \(.path)"),
     (if $r.mode == "dry-run" then
-      "\($r.end) total: would remove \($r.would) worktrees, \($r.would_kib) KiB (\($r.would_kib / 1048576 | floor) GiB); gh calls \($r.gh_calls); skipped: \(if $sk == "" then "none" else $sk end)"
+      "\($r.end) total: would remove \($r.would) worktrees, \($r.would_kib) KiB (\($r.would_kib / 1048576 | floor) GiB); \($gc); skipped: \(if $sk == "" then "none" else $sk end)"
     else
-      "\($r.end) total: removed \($r.removed) worktrees, \($r.removed_kib) KiB by du (\($r.removed_kib / 1048576 | floor) GiB); free space on \($r.root) went \($r.avail_before) -> \($r.avail_after) KiB; \($fl) failed; gh calls \($r.gh_calls); skipped: \(if $sk == "" then "none" else $sk end)"
+      "\($r.end) total: removed \($r.removed) worktrees, \($r.removed_kib) KiB by du (\($r.removed_kib / 1048576 | floor) GiB); free space on \($r.root) went \($r.avail_before) -> \($r.avail_after) KiB; \($fl) failed; \($gc); skipped: \(if $sk == "" then "none" else $sk end)"
     end)'
 REPORT_PY='
 import json, sys
@@ -42,10 +43,11 @@ print("memory peak: %s bytes%s" % (r.get("memory_peak", "unknown"), scope))
 sw = r.get("stale_work") or []
 print("stale .work: %d item(s), %d KiB" % (len(sw), sum(x["kib"] for x in sw)))
 for x in sw: print("  %s KiB %s" % (x["kib"], x["path"]))
+gc = "gh calls %s" % r.get("gh_calls")
 if r.get("mode") == "dry-run":
-    print("%s total: would remove %s worktrees, %s KiB (%d GiB); gh calls %s; skipped: %s" % (r.get("end"), r.get("would"), r.get("would_kib"), r.get("would_kib", 0) // 1048576, r.get("gh_calls"), sk))
+    print("%s total: would remove %s worktrees, %s KiB (%d GiB); %s; skipped: %s" % (r.get("end"), r.get("would"), r.get("would_kib"), r.get("would_kib", 0) // 1048576, gc, sk))
 else:
-    print("%s total: removed %s worktrees, %s KiB by du (%d GiB); free space on %s went %s -> %s KiB; %d failed; gh calls %s; skipped: %s" % (r.get("end"), r.get("removed"), r.get("removed_kib"), r.get("removed_kib", 0) // 1048576, r.get("root"), r.get("avail_before"), r.get("avail_after"), fl, r.get("gh_calls"), sk))
+    print("%s total: removed %s worktrees, %s KiB by du (%d GiB); free space on %s went %s -> %s KiB; %d failed; %s; skipped: %s" % (r.get("end"), r.get("removed"), r.get("removed_kib"), r.get("removed_kib", 0) // 1048576, r.get("root"), r.get("avail_before"), r.get("avail_after"), fl, gc, sk))
 '
 report() {
   local f="$1"
