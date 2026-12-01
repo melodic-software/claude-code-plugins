@@ -3,6 +3,12 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.0] - 2026-12-01
+
+### Changed
+
+- `/bugs:scan` now recommends `/claude-security:claude-security` (if enabled) for a verified security-relevant finding in resting code, and keeps `/review:security-review` (if enabled) for a finding inside an open pull request's changes. It still files the finding and never starts either one. A `## Boundary` section and `reference/native-surfaces.md` hold the decision and its live pointers.
+
 ## [2.0.5] - 2026-11-30
 
 ### Fixed
