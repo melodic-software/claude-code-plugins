@@ -22,6 +22,7 @@
       "kind": "cli",
       "need": "required",
       "for": [
+        "hook:monitor-poll-background-gate.sh",
         "hook:pr-body-linkage-gate.sh",
         "hook:pr-linkage-mcp-gate.sh",
         "hook:worktree-add-claim.sh",
