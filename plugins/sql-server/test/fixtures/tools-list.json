@@ -1,0 +1,139 @@
+[
+  {
+    "name": "query",
+    "title": "Run one read query",
+    "description": "Runs one read statement: a single SELECT, optionally led by WITH. Any other statement, a batch, SELECT ... INTO, an OPTION clause, OPENROWSET, OPENQUERY, OPENDATASOURCE and lock-holding table hints are refused. Returns columns, rows, rowCount and truncated: rows stop at the registration row cap (1,000 by default) with truncated true, and a call that runs past the request timeout (30 seconds by default) is cancelled and returns an error.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sql"
+      ],
+      "properties": {
+        "sql": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The SELECT statement to run."
+        },
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database from this registration's allow-list. Defaults to the first one."
+        }
+      }
+    }
+  },
+  {
+    "name": "list_objects",
+    "title": "List schemas, tables and views",
+    "description": "Lists the schemas, tables and views in one database, or in one schema when schema is given, as far as this registration's read login can see. Returns schemas (names) and objects (schema, name, type), with truncated true when a list stopped at the registration row cap. It returns no columns; describe_object gives those.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database from this registration's allow-list. Defaults to the first one."
+        },
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "description": "List only objects in this schema."
+        }
+      }
+    }
+  },
+  {
+    "name": "describe_object",
+    "title": "Describe a table or view",
+    "description": "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema. Returns columns (name, type, maxLength, precision, scale, nullable, default), keys, indexes and truncated; a table or view this registration's read login cannot see is an error.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database from this registration's allow-list. Defaults to the first one."
+        },
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A schema name, such as dbo."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The table or view name."
+        }
+      }
+    }
+  },
+  {
+    "name": "preview_write",
+    "title": "Preview what a write to a table sets off",
+    "description": "Lists the triggers on one table and the foreign keys whose ON DELETE or ON UPDATE action cascades from it, with the triggers on each table a cascade reaches. Run it before write and show it to the person approving: the write's row-count check counts only the target table's rows. It lists only what this registration's read login can see.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database from this registration's allow-list. Defaults to the first one."
+        },
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A schema name, such as dbo."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The table the write targets."
+        }
+      }
+    }
+  },
+  {
+    "name": "write",
+    "title": "Run one approved write",
+    "description": "Runs one INSERT, UPDATE, DELETE or MERGE, optionally led by WITH, in one batch that commits only when the statement affects exactly expectedRows rows and rolls back otherwise. A person approves every call. Refused unless this registration was started with --write and a write login. Returns committed and rowCount; a rollback on a row-count mismatch is an error naming both counts. An OUTPUT clause, a batch and SELECT ... INTO are refused. After a timeout, or when a trigger returns more rows than the row cap, whether it committed is not known: read the table before trying again.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sql",
+        "expectedRows"
+      ],
+      "properties": {
+        "sql": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The write statement to run."
+        },
+        "expectedRows": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "description": "How many rows of the target table the statement must affect for the batch to commit."
+        },
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database from this registration's allow-list. Defaults to the first one."
+        }
+      }
+    },
+    "_meta": {
+      "anthropic/requiresUserInteraction": true
+    }
+  }
+]
