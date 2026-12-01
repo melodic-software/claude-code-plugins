@@ -1,6 +1,6 @@
 ---
 name: compare-labeler
-description: "Read-only labeler for /docs-hygiene:compress compare: labels every difference between two versions of a skill directory and returns rows plus a VERDICT line. Dispatched by /docs-hygiene:compress; not intended for direct ad-hoc use."
+description: "Read-only labeler for /docs-hygiene:compress: labels every difference between two versions (a skill directory in compare, a file in the default action's semantic diff) and returns what its dispatch prompt asks for. Dispatched by /docs-hygiene:compress; not intended for direct ad-hoc use."
 tools: "Read, Grep, Glob"
 model: inherit # reason: the dispatching session sets the model, and that choice must hold
 maxTurns: 30 # reason: bounds a runaway compare; what happens at the limit: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields

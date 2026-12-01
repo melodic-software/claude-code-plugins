@@ -4,7 +4,7 @@ Agent tool prompt body + return-format contract for the default action's compari
 
 ## Dispatch shape
 
-Spawn one `general-purpose` subagent per target file via `Agent` tool. Pass two file paths (original snapshot + condensed candidate) plus the prompt body below verbatim. The subagent returns categorized findings; the main session decides revert vs ship.
+Spawn one read-only `docs-hygiene:compare-labeler` agent (Read, Grep, Glob) per target file via the `Agent` tool; never substitute `general-purpose`, which can edit. Pass two file paths (original snapshot + condensed candidate) plus the prompt body below verbatim. The subagent returns categorized findings; the main session decides revert vs ship.
 
 ## Prompt body (paste into Agent tool `prompt` field verbatim, with `{ORIG}` / `{COND}` / `{ARTICLES}` substituted)
 
