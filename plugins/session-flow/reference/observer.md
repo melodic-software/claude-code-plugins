@@ -111,7 +111,10 @@ one observer turn when it ends, except one the person disputed, dismissed or sen
 to stop sending, turn auto-send off.
 
 **Gate.** With `observer_gate_check` on, a Bash command matching `observer_gate_pattern` waits for a
-check that sees the command. A finding refuses the command, and the agent reads the observer's note
+check that sees the command. The check reads the transcript as the main thread last sent it, which
+ends before the message that made the command, so it is also given the calls that message made
+before the command, each marked `ok`, `pending` or `failed` (refused or errored), and told to count
+only an `ok` one as a step the command needs. A finding refuses the command, and the agent reads the observer's note
 as the error; the same command is refused at most `observer_gate_refusals` times (default 1), after
 which it runs and its row carries `repeat: true`, so the usage file shows refused commands retried
 unchanged. No finding, a fork error or `observer_gate_timeout_seconds` (default 30) lets the command
