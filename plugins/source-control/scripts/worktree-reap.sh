@@ -116,74 +116,6 @@ except Exception:
   printf '48'
 }
 
-# Prints the run report from a run file: verdict counts, then the closing total line.
-# shellcheck disable=SC2016 # jq variables, not shell expansions
-REPORT_JQ='
-  (map(select(.type == "worktree"))) as $w
-  | ((map(select(.type == "run")) | .[0]) // {}) as $r
-  | ($w | map(select(.outcome == "kept")) | group_by(.reason)
-      | map("\(.[0].reason)=\(length)") | join(" ")) as $sk
-  | ($w | group_by(.verdict) | map("\(.[0].verdict)=\(length)") | join(" ")) as $vc
-  | ($w | map(select(.outcome == "remove-failed" or .outcome == "husk")) | length) as $fl
-  | ($r.memory_cgroup // "unknown") as $cg
-  | ($r.stale_work // []) as $sw
-  | "verdicts: \(if $vc == "" then "none" else $vc end)",
-    "phases: \(($r.phases_ms // {}) | to_entries | map("\(.key)=\(.value)ms") | join(" "))",
-    "cached verdicts: \($r.cached // 0) of \($w | length)",
-    "memory peak: \($r.memory_peak // "unknown") bytes\(if $cg == "unknown" then "" elif ($cg | endswith(".service")) then " (cgroup \($cg))" else " (cgroup \($cg), not the reap service own scope)" end)",
-    "stale .work: \($sw | length) item(s), \($sw | map(.kib) | add // 0) KiB",
-    ($sw[] | "  \(.kib) KiB \(.path)"),
-    (if $r.mode == "dry-run" then
-      "\($r.end) total: would remove \($r.would) worktrees, \($r.would_kib) KiB (\($r.would_kib / 1048576 | floor) GiB); gh calls \($r.gh_calls); skipped: \(if $sk == "" then "none" else $sk end)"
-    else
-      "\($r.end) total: removed \($r.removed) worktrees, \($r.removed_kib) KiB by du (\($r.removed_kib / 1048576 | floor) GiB); free space on \($r.root) went \($r.avail_before) -> \($r.avail_after) KiB; \($fl) failed; gh calls \($r.gh_calls); skipped: \(if $sk == "" then "none" else $sk end)"
-    end)'
-REPORT_PY='
-import json, sys
-w, r = [], {}
-for line in open(sys.argv[1]):
-    d = json.loads(line)
-    if d.get("type") == "worktree": w.append(d)
-    elif d.get("type") == "run": r = d
-def counts(rows, key):
-    c = {}
-    for x in rows: c[x[key]] = c.get(x[key], 0) + 1
-    return " ".join("%s=%d" % kv for kv in sorted(c.items())) or "none"
-sk = counts([x for x in w if x["outcome"] == "kept"], "reason")
-fl = sum(1 for x in w if x["outcome"] in ("remove-failed", "husk"))
-print("verdicts: " + counts(w, "verdict"))
-print("phases: " + " ".join("%s=%sms" % kv for kv in (r.get("phases_ms") or {}).items()))
-print("cached verdicts: %s of %d" % (r.get("cached", 0), len(w)))
-cg = r.get("memory_cgroup") or "unknown"
-scope = "" if cg == "unknown" else " (cgroup %s)" % cg if cg.endswith(".service") else " (cgroup %s, not the reap service own scope)" % cg
-print("memory peak: %s bytes%s" % (r.get("memory_peak", "unknown"), scope))
-sw = r.get("stale_work") or []
-print("stale .work: %d item(s), %d KiB" % (len(sw), sum(x["kib"] for x in sw)))
-for x in sw: print("  %s KiB %s" % (x["kib"], x["path"]))
-if r.get("mode") == "dry-run":
-    print("%s total: would remove %s worktrees, %s KiB (%d GiB); gh calls %s; skipped: %s" % (r.get("end"), r.get("would"), r.get("would_kib"), r.get("would_kib", 0) // 1048576, r.get("gh_calls"), sk))
-else:
-    print("%s total: removed %s worktrees, %s KiB by du (%d GiB); free space on %s went %s -> %s KiB; %d failed; gh calls %s; skipped: %s" % (r.get("end"), r.get("removed"), r.get("removed_kib"), r.get("removed_kib", 0) // 1048576, r.get("root"), r.get("avail_before"), r.get("avail_after"), fl, r.get("gh_calls"), sk))
-'
-report() {
-  local f="$1"
-  if [[ ! -f "$f" || ! -r "$f" ]]; then
-    printf '%s: no readable run file: %s\n' "$PROG" "$f"
-    return 1
-  fi
-  if ! grep -q '"type":"run"' "$f"; then
-    printf '%s: run did not finish (no closing run line), so it has no totals: %s\n' "$PROG" "$f"
-    return 1
-  fi
-  if command -v jq >/dev/null 2>&1; then
-    jq -rs "$REPORT_JQ" "$f"
-  elif command -v python3 >/dev/null 2>&1; then
-    python3 -I -c "$REPORT_PY" "$f"
-  else
-    printf '%s: report unavailable (needs jq or python3); run file %s\n' "$PROG" "$f"
-  fi
-}
-
 dry_run=false
 hours=""
 idle_minutes=120
@@ -280,9 +212,16 @@ fi
   exit 2
 }
 
+lib_missing() {
+  printf '%s: source-control script lib/%s not found under %s; refusing\n' "$PROG" "$1" "$SCRIPT_DIR" >&2
+  exit 2
+}
+
 state_dir="$(dirname -- "$log")"
 runs_dir="$state_dir/runs"
 if $report_only; then
+  # shellcheck source=lib/worktree-reap-report.sh
+  . "$SCRIPT_DIR/lib/worktree-reap-report.sh" 2>/dev/null || lib_missing worktree-reap-report.sh
   if [[ -z "$report_file" ]]; then
     report_file="$(find "$runs_dir" -maxdepth 1 -type f -name '*.jsonl' 2>/dev/null | sort | tail -n 1)"
   fi
@@ -354,10 +293,11 @@ with_timeout() {
 }
 
 # shellcheck source=lib/worktree-holders.sh
-. "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || {
-  printf '%s: source-control script lib/worktree-holders.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
-  exit 2
-}
+. "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || lib_missing worktree-holders.sh
+# shellcheck source=lib/worktree-reap-report.sh
+. "$SCRIPT_DIR/lib/worktree-reap-report.sh" 2>/dev/null || lib_missing worktree-reap-report.sh
+# shellcheck source=lib/worktree-reap-cache.sh
+. "$SCRIPT_DIR/lib/worktree-reap-cache.sh" 2>/dev/null || lib_missing worktree-reap-cache.sh
 win_processes=""
 if $on_windows; then
   win_processes="$(holders_win_listing with_timeout 120)"
@@ -436,49 +376,8 @@ TZ=UTC0 printf -v run_stamp '%(%Y%m%dT%H%M%S)T' "${t_now%[.,]*}"
 run_file="$runs_dir/$run_stamp.${t_now#*[.,]}Z.jsonl"
 : >"$run_file"
 
-cache_file="$state_dir/verdict-cache.tsv"
-cache_max_age=$((7 * 86400))
-cached=0
-declare -A CACHE_ROW=() CACHE_NEW=() CACHE_SEEN=() cache_cand=()
-logic_id="$(cat -- "${BASH_SOURCE[0]}" "$scripts/landed-work.sh" "$scripts/worktree-include.sh" \
-  "$scripts/lib/worktree-facts.sh" "$scripts/../lib/gh.sh" 2>/dev/null | cksum)" || logic_id=""
-logic_id="${logic_id// /:}"
-proof_mode=proof
-$no_pr_proof && proof_mode=offline
-if [[ -n "$logic_id" && -f "$cache_file" && -r "$cache_file" ]]; then
-  while IFS=$'\t' read -r c_path c_rest; do
-    IFS=$'\t' read -r _ c_stamp _ <<<"$c_rest"
-    [[ -n "$c_path" && "$c_stamp" =~ ^[0-9]+$ ]] || continue
-    ((c_stamp <= now && now - c_stamp < cache_max_age)) || continue
-    CACHE_ROW["$c_path"]="$c_rest"
-  done <"$cache_file"
-fi
-
-file_id() {
-  if [[ -e "$1" ]]; then
-    stat -c '%i:%s:%Y:%Z' -- "$1" 2>/dev/null || stat -f '%i:%z:%m:%c' -- "$1" 2>/dev/null
-  else
-    printf 'none'
-  fi
-}
-
-verdict_key() {
-  local p="$1" gd idx
-  VKEY=""
-  [[ -n "$logic_id" && "$p" != *[$'\t\n']* ]] || return 1
-  gd="$(git -C "$p" rev-parse --absolute-git-dir 2>/dev/null)" || return 1
-  gd="${gd%$'\r'}"
-  idx="$(file_id "$gd/index")"
-  [[ -n "$idx" && "$idx" != none ]] || return 1
-  VKEY="$2|${FACT["$p|upstream"]:-}|$proof_mode|$idx|$(file_id "$gd/carried.index")|$(file_id "$p/.worktreeinclude")|$repo_inc_id|$logic_id"
-  case "$3" in
-    "review stranded" | "keep not-landed")
-      [[ -n "$repo_refs_id" ]] || return 1
-      VKEY+="|$repo_refs_id"
-      ;;
-    *) ;;
-  esac
-}
+cache_init "$state_dir" "$now" "$run_file" "$use_cache" "$no_pr_proof" "${BASH_SOURCE[0]}" "$SCRIPT_DIR/lib/worktree-reap-cache.sh" \
+  "$scripts/landed-work.sh" "$scripts/worktree-include.sh" "$scripts/lib/worktree-facts.sh" "$scripts/../lib/gh.sh"
 
 mode=reap
 $dry_run && mode=dry-run
@@ -567,7 +466,7 @@ set_fact() {
 }
 
 emit_record() {
-  local p="$1" line owner frag sep="" detail
+  local p="$1" line owner frag sep=""
   json_str "$p"
   line="{\"type\":\"worktree\",\"path\":$REPLY"
   json_str "$2"
@@ -584,17 +483,7 @@ emit_record() {
   done
   printf '%s}}\n' "$line" >>"$run_file"
   [[ "$7" == kept ]] || return 0
-  if [[ -n "${cache_cand[$p]+x}" ]]; then
-    case "$5 $6" in
-      "review stranded" | "review no-manifest" | "review carried-edited" | "keep dirty" | "keep not-landed")
-        detail="${DETAIL[$p]:-}"
-        detail="${detail//$'\t'/ }"
-        verdict_key "$p" "$4" "$5 $6" &&
-          CACHE_NEW["$p"]="$VKEY"$'\t'"$now"$'\t'"${run_file##*/}"$'\t'"$5"$'\t'"$6"$'\t'"${detail//$'\n'/ }"
-        ;;
-      *) ;;
-    esac
-  fi
+  cache_store "$p" "$4" "$5" "$6"
   case "$6" in
     remote-not-gone | detached | under-age | fetch-failed | workspace-down | landed-work-failed) ;;
     *) printf '  skip %-16s %s%s\n' "$6" "$p" "${DETAIL[$p]:+ (${DETAIL[$p]})}" ;;
@@ -789,9 +678,7 @@ for repo in "${repo_list[@]}"; do
     repo_keep "$repo" workspace-down
     continue
   fi
-  repo_inc_id="$(file_id "$repo/.worktreeinclude")"
-  repo_refs_id="$(git -C "$repo" for-each-ref --format='%(objectname) %(refname)' refs/remotes | cksum)" || repo_refs_id=""
-  repo_refs_id="${repo_refs_id// /:}"
+  cache_repo_ids "$repo"
 
   declare -A gone=() own=()
   while IFS= read -r b; do
@@ -853,16 +740,7 @@ for repo in "${repo_list[@]}"; do
       emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
       continue
     fi
-    CACHE_SEEN["$path"]=1
-    if $use_cache && [[ -n "${CACHE_ROW[$path]+x}" ]] &&
-      IFS=$'\t' read -r c_key c_stamp c_run c_verdict c_reason c_detail <<<"${CACHE_ROW[$path]}" &&
-      verdict_key "$path" "$head" "$c_verdict $c_reason" && [[ "$c_key" == "$VKEY" ]]; then
-      DETAIL["$path"]="$c_detail"
-      set_fact "$path" worktree-reap cache hit
-      set_fact "$path" worktree-reap cached_at "$c_stamp"
-      set_fact "$path" worktree-reap cached_from "$c_run"
-      CACHE_NEW["$path"]="${CACHE_ROW[$path]}"
-      cached=$((cached + 1))
+    if cache_hit "$path" "$head"; then
       emit_record "$path" "$repo" "$branch" "$head" "$c_verdict" "$c_reason" kept
       continue
     fi
@@ -1106,20 +984,7 @@ for repo in "${repo_list[@]}"; do
   unset cand_branch cand_locked cand_reason cand_head stale_note
 done
 
-if [[ -n "$logic_id" ]]; then
-  cache_tmp="$cache_file.$$"
-  if ! {
-    for p in "${!CACHE_ROW[@]}"; do
-      [[ -n "${CACHE_SEEN[$p]+x}" ]] || printf '%s\t%s\n' "$p" "${CACHE_ROW[$p]}"
-    done
-    for p in "${!CACHE_NEW[@]}"; do
-      printf '%s\t%s\n' "$p" "${CACHE_NEW[$p]}"
-    done
-  } >"$cache_tmp" || ! mv -f -- "$cache_tmp" "$cache_file"; then
-    rm -f -- "$cache_tmp"
-    printf '  could not write the verdict cache %s\n' "$cache_file"
-  fi
-fi
+cache_write
 
 record_roots=("${roots[@]}")
 for repo in "${repo_list[@]}"; do record_roots+=("$repo/.claude/worktrees"); done
