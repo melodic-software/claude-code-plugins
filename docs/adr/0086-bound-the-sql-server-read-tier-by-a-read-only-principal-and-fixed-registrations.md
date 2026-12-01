@@ -266,3 +266,138 @@ tool"](https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool)
 [@@ROWCOUNT](https://learn.microsoft.com/en-us/sql/t-sql/functions/rowcount-transact-sql) (an
 `int`; `BEGIN TRANSACTION` and `COMMIT TRANSACTION` reset it to 0, so the batch reads it straight
 after the statement).
+
+## Amendment A (2026-12-01): one registration serves an allow-list of environments
+
+Supersedes section 2's one-environment-per-registration rule and the matching Alternatives and
+Consequences lines. The owner chose capability parity with the server this plugin replaces, which
+switches environments within one session.
+
+- **The launch arguments are the allow-list.** A registration names its config file and one or
+  more `--environment` values. One value binds one environment, as before.
+- **An optional `environment` argument on every tool.** It is checked against the allow-list before
+  any connection opens, the same way `database` is checked against its patterns. A registration with
+  one environment needs no argument.
+- **A reload never adds an environment.** A config reload can change an allowed environment's
+  values. Reaching a new environment still takes a registration a person makes, so #5940 S5's intent
+  holds: the agent cannot widen what it may reach at runtime.
+- **Nine fixed tools.** The list becomes `describe_environments`, `query`, `list_objects`,
+  `describe_object`, `preview_write`, `write`, `script_dry_run`, `script_commit` and
+  `apply_config` on every registration. `describe_environments` returns the allow-list with each
+  environment's database patterns, read mode, write and script modes and effective limits.
+  `tools/list` stays the same across calls and across reloads.
+- **Client-side gating per environment is optional.** A PreToolUse hook receives `tool_input` for
+  MCP tools, so a consumer may gate calls on `tool_input.environment`. Permission rules do not match
+  tool parameters, so they cannot.
+
+Sources read on 2026-12-01: [Claude Code MCP](https://code.claude.com/docs/en/mcp),
+[Permissions](https://code.claude.com/docs/en/permissions),
+[Hooks: PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control).
+
+## Amendment B (2026-12-01): read mode per environment
+
+Amends section 1. The owner chose to reproduce today's access exactly before tightening it, and
+today's environments use logins with more than read grants.
+
+- **`readMode` per environment.** `read-only-principal`, section 1's guarantee, is the default.
+  `filtered-admin` names a login with more than read grants, where the read reject list is the read
+  control. That list is a heuristic, so a `filtered-admin` environment is not read-only, and the
+  README says so.
+- **The assertion follows the mode.** Under `read-only-principal` the read-principal assertion is on
+  by default and the 2026-11-01 amendment's separate write principal stands. Under `filtered-admin`
+  the assertion is off and a `write` block may name the read login.
+- **`local: true` gates every relaxation.** An environment may declare the database is on this
+  machine. The server refuses that unless the host is loopback and an `expect` identity is set, so a
+  loopback tunnel to a remote server cannot claim it. `read.validate: false` (reads sent without the
+  reject list) and `trustServerCertificate` are allowed only with `local: true`.
+
+Sources read on 2026-12-01:
+[Database-level roles](https://learn.microsoft.com/en-us/sql/relational-databases/security/authentication-access/database-level-roles?view=sql-server-ver17).
+
+## Amendment C (2026-12-01): process topology for many environments
+
+Amends section 4, which assumed one environment per process.
+
+- **One pool per environment and principal**, created on first use. Connections are reset before
+  reuse, validated at checkout, discarded after an error, closed when idle and optionally after a
+  maximum lifetime.
+- **Bounded load.** A session's connection count is the sum of each used environment's pool cap,
+  with optional per-host and total caps. Waiting callers are served first in, first out, each with a
+  deadline inside the call's time budget. A shared process across sessions stays deferred.
+- **Retries only where they are safe.** Connect and login failures on the driver's transient list
+  retry with backoff and jitter inside the call's time budget. Writes and scripts never retry. Each
+  environment has one circuit breaker.
+- **Target differences live in one table** keyed by `SERVERPROPERTY('EngineEdition')` and checked
+  against `expect.engineEdition`. SQL Server and Azure SQL Database are in scope.
+
+Sources read on 2026-12-01:
+[SQL Server connection pooling](https://learn.microsoft.com/en-us/sql/connect/ado-net/sql-server-connection-pooling),
+[Configurable retry logic](https://learn.microsoft.com/en-us/sql/connect/ado-net/configurable-retry-logic),
+[tedious Connection API](https://tediousjs.github.io/tedious/api-connection.html).
+
+## Amendment D (2026-12-01): config, secrets, reload and TLS
+
+Amends section 5. The schema stays version 1; every new key is optional and keeps an old config's
+meaning.
+
+- **Secret references by provider kind.** A secret is `{ env }` or `{ command: [...] }`. A command
+  runs as an argument array with no shell, and `.bat` and `.cmd` targets are refused. Provider kinds
+  are declarative; the server never loads code a config names.
+- **An optional last-known-good cache**, off by default, used only after a fetch fails softly. On
+  Windows its directory and file carry a protected DACL granting only the current user's SID and
+  SYSTEM, verified on every read, and the cache is refused if broader. On POSIX the file is mode
+  0600.
+- **Setup applies config through `apply_config`.** It carries the approval flag on every
+  registration, so each change is approved by a person and is refused in `dontAsk` mode. A permission
+  rule on a shell command is not relied on, because it matches command text and is not a security
+  boundary.
+- **Hot reload narrows, never widens.** A narrowing change applies on the next call. A widening
+  change, including any key not classified as narrowing, waits for the next server start. While the
+  file is invalid, reads continue under the last valid config and report why; writes and scripts
+  refuse.
+- **TLS per environment.** `encrypt` (strict, mandatory or optional), `hostNameInCertificate`,
+  `caFile`, and `trustServerCertificate` only with `local: true`.
+
+Sources read on 2026-12-01:
+[Permissions: Bash rule limits](https://code.claude.com/docs/en/permissions#bash-rule-limits),
+[Node.js child_process](https://github.com/nodejs/node/blob/v26.x/doc/api/child_process.md),
+[icacls](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/icacls),
+[TDS 8.0](https://learn.microsoft.com/en-us/sql/relational-databases/security/networking/tds-8).
+
+## Amendment E (2026-12-01): write tier additions and where the approval flag holds
+
+Amends the 2026-11-01 amendment.
+
+- **`--write` stays the ceiling.** Per-environment config only adds checks: `write.mode`,
+  `write.maxRows` (refused before connecting), `write.confirmAbove` (a preview token required above
+  it), and an `expect` identity assertion. These apply when `write.mode` is set. A `write` block
+  without `write.mode` keeps the 2026-11-01 behavior, so existing configs keep working.
+- **The server bounds the rows a write touches** by adding `TOP (expectedRows+1)`. User-written
+  `TOP` and `OUTPUT` stay refused. Optional before-images use a server-added `OUTPUT deleted.* INTO`.
+- **Optional read hints.** `limits.maxDop` and `limits.maxGrantPercent` append
+  `OPTION (MAXDOP n, MAX_GRANT_PERCENT = p)` to reads after the classifier has refused any
+  user-written `OPTION`. They are unset by default.
+- **`acceptedClients` is a heuristic**, never a control.
+- **A no-prompt opt-out only for local writes.** A registration may launch with `--no-approval`
+  only when every write-enabled environment in its allow-list declares `local: true`. The opt-out
+  never removes the flag from `apply_config`.
+- **Where the flag holds, as probed.** On Claude Code 2.1.333, a tool carrying
+  `_meta["anthropic/requiresUserInteraction"]: true` raised a permission request in `default`,
+  `auto` and `bypassPermissions` modes even when an allow rule named it, and ran only after the
+  request was answered. Under `claude -p` it was refused in every mode tried, including with a
+  `PermissionRequest` hook that answered allow and with `--permission-prompt-tool`, which reports the
+  tool "not supported". An unflagged control tool ran in every context.
+- **Hosts that answer the prompt automatically are unsupported for remote writes.** An SDK or IDE
+  host receives the request through its own prompt handler, and a handler that approves every
+  request approves writes. Remote write environments are supported only where a person answers the
+  prompt.
+
+Recheck trigger: a Claude Code changelog entry touching `requiresUserInteraction`,
+`PermissionRequest` or `--permission-prompt-tool`.
+
+Sources read on 2026-12-01: [Claude Code MCP, "Require approval for a specific
+tool"](https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool),
+[Permission modes](https://code.claude.com/docs/en/permission-modes),
+[Hooks](https://code.claude.com/docs/en/hooks),
+[TOP](https://learn.microsoft.com/en-us/sql/t-sql/queries/top-transact-sql?view=sql-server-ver17),
+[OUTPUT clause](https://learn.microsoft.com/en-us/sql/t-sql/queries/output-clause-transact-sql?view=sql-server-ver17).
