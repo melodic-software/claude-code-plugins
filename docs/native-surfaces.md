@@ -1054,7 +1054,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `slides` → `visualization:present`
 
-- **Verdict:** `complementary`: The bundled slides skill makes a new Slides Artifact from a brief; ours writes the outline as the record, classifies its content, and fills a deck only behind its own publish gate. slides is model-invocation-disabled, and it publishes without that gate, so present offers it to the person for a K0 or K1 outline and never runs it or hands it K2 text (owner ruling A16, 2026-11-30, applied as a suggest line under rule R2).
+- **Verdict:** `complementary`: The bundled slides skill builds a Slides Artifact from a brief; ours writes the outline as the record, classifies its content, and fills a deck only behind its own publish gate. slides is model-invocation-disabled and runs none of our publish checks, so present offers it to the person only for a K0 or K1 outline from a public source or none, with nothing credential-shaped in it, and never runs it (owner ruling A16, 2026-11-30, applied as a suggest line under rule R2).
 - **Integration:** `suggest`
 - **Native surface:** `slides` (bundled skill; markers: model-invocation-disabled)
 - **Our component:** `visualization:present` (skill)

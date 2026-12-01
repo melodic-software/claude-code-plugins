@@ -100,21 +100,22 @@ notice. Deliver by the output's `publishes`:
 
 A request for a deck can mean either surface.
 
-- **`slides` (bundled skill)**: `/slides <brief>` makes a new Slides Artifact filled from a brief
-  (what it publishes and where:
-  [Artifacts: Start from a Slides, Design, or Docs template](https://code.claude.com/docs/en/artifacts#start-from-a-slides-design-or-docs-template)).
-  It is reserved for the person to run; the model does not invoke it.
+- **`slides` (bundled skill)**: a native command reserved for the person to run; the model does
+  not invoke it. What it builds and where it publishes is
+  [Artifacts: Start from a Slides, Design, or Docs template](https://code.claude.com/docs/en/artifacts#start-from-a-slides-design-or-docs-template)'s
+  to say; fetch it before describing `/slides` to the person.
 - **This skill (marketplace plugin).** Writes the outline as the record, classifies it, and fills
   a deck only behind step 4's gate.
 
-**Routing.** After step 1, when the outline is K0 or K1 and step 2 did not stop at the outline,
-tell the person: If /slides is available in your session (gate basis: the verification record
-below), you can run `/slides` with the outline as its brief instead of steps 3 and 4. Never make
-the offer for a K2 outline: `/slides` publishes without step 4's gate. When the caller passes
-`--unattended`, record the line in the run's output instead of telling the person.
+**Routing.** After step 2, offer `/slides` only when all of these hold: the outline is K0 or K1,
+step 2 did not stop at the outline, its visibility is `PUBLIC` or `NONE`, and the outline holds
+nothing credential-shaped (a token, key, password or connection string). Then tell the person: If
+/slides is available in your session (gate basis: the verification record below), you can run
+`/slides` with the outline as its brief instead of steps 3 and 4; it runs none of this skill's
+publish checks. When the caller passes `--unattended`, record the line in the run's output instead.
 
-**Mutation gate.** `/slides` publishes an Artifact under the person's account and runs no
-publish gate of ours, so this skill never runs it and never passes it K2 text.
+**Mutation gate.** This skill never runs `/slides`, and never offers it for K2 text, a source that
+is not public, or credential-shaped text.
 
 **Verification record, `slides`.** Our binary extraction of Claude Code 2.1.285 read the bundled
 `slides` registration as model-invocation-disabled, which is why this skill only ever offers it.
@@ -122,7 +123,7 @@ publish gate of ours, so this skill never runs it and never passes it K2 text.
 - **Pointer**: probe: the `slides` record in `docs/native-surfaces/records.json`.
 - **As of**: 2026-09-30
 - **Recheck trigger**: a release makes the `slides` registration model-invocable, renames or
-  removes it, or the Artifacts page changes what `/slides` publishes.
+  removes it.
 
 ## Next
 
