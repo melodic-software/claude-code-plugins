@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { askedRow, band } from './observer-band.tsx'
 import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.ts'
-import { about, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.ts'
+import { about, buildPrompt, type Call, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, siblingsOf, summarize, type Trigger } from './observer-live.ts'
 import { accountScan, codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
 import { teamLayer } from './observer-team.ts'
 import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.ts'
@@ -22,6 +22,7 @@ let hs = harnessInitial()
 let opts: Options
 let me: Peer | undefined
 let notified: string[] = []
+let batch: { calls?: readonly Call[]; seen: readonly Call[] } = { seen: [] }
 
 const list = async ($: EngineInterface, key: string) => {
   const v = await $.store.get(key)
@@ -217,6 +218,7 @@ const gate = async ($: EngineInterface, command: string) => {
     fieldMax: opts.fieldMax,
     override: opts.checkPrompt,
     heldCommand: command,
+    batch: siblingsOf(batch.calls ?? batch.seen, command),
   })
   const timeout = new Promise<'timeout'>(resolve => $.clock.after(opts.gateTimeoutMs, () => resolve('timeout')))
   const r = await Promise.race([$.model.fork({ prompt }), timeout]).catch(() => 'error' as const)
@@ -443,6 +445,7 @@ export const register: Register = (on, options) => {
     const main = e.agentId === undefined
     await run($, { kind: 'tool-called', main, name: e.tool })
     const command = (e as { command?: unknown }).command
+    if (main) batch = { ...batch, seen: [...batch.seen, { name: e.tool, input: e }] }
     if (main && me !== undefined) await checkPeers($, e.tool, e as unknown as Record<string, unknown>).catch(() => undefined)
     if (main && e.tool === 'Bash' && typeof command === 'string') {
       const deny = await gate($, command.trim())
@@ -454,7 +457,11 @@ export const register: Register = (on, options) => {
   on('turn.step', async function* ($, e, next) {
     await run($, { kind: 'step', main: e.agentId === undefined, turnId: e.turnId, index: e.index })
     if (e.agentId === undefined && opts.harnessCheck) await runHarness($, { kind: 'step', at: await $.clock.now() })
-    return yield* next(e)
+    if (e.agentId !== undefined) return yield* next(e)
+    batch = { seen: [] }
+    const result = yield* next(e)
+    batch = { ...batch, calls: result.toolUses }
+    return result
   })
 
   on('turn.complete', async ($, e, next) => {

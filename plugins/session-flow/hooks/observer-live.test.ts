@@ -733,6 +733,37 @@ test('the gate refuses a push on a finding with the plugin-voice note, and lets 
   ])
 })
 
+test('the gate check is told about the other calls in the held command\'s message, and forgets them at the next step', GATE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  w.toolUses = [
+    { name: 'Read', input: { file_path: '/repo/policies/merging.md' } },
+    { name: 'Bash', input: { command: 'git push origin feat/x' } },
+    { name: 'Bash', input: { command: 'gh pr view 12\n  --json state' } },
+  ]
+  await step($, 't1', 0)
+  await push($)
+  expect(w.forks[0]).toContain('also called these tools')
+  expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md\n- Bash: gh pr view 12 --json state\n')
+  expect(w.forks[0]).not.toContain('- Bash: git push origin feat/x')
+  w.toolUses = []
+  await step($, 't1', 1)
+  await push($)
+  expect(w.forks[1]).toContain('git push origin feat/x')
+  expect(w.forks[1]).not.toContain('also called these tools')
+})
+
+test('before the step that made a held command returns, the gate check is told about the calls already made in it', GATE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  await $.tool.call({ tool: 'Read', file_path: '/repo/AGENTS.md' })
+  await push($)
+  expect(w.forks[0]).toContain('- Read: /repo/AGENTS.md\n')
+  expect(w.forks[0]).not.toContain('- Bash: git push origin feat/x')
+})
+
 test('with observer_gate_refusals 2 an unchanged retry is refused once more', { options: { observer_gate_check: true, observer_gate_refusals: 2 } }, async ($, on) => {
   const w = world(on)
   await start($)
