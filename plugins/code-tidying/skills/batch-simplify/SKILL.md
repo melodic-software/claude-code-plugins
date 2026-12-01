@@ -1,5 +1,5 @@
 ---
-description: "When bundled simplify resolves in this session, prefer it for single-file cleanup; this skill for batch sweeps. Runs simplification over a time window, branch, directory, or repository, grouped by ecosystem in dependency order. Use when: 'batch simplify', 'simplify recent changes', or catch up after a multi-session sprint."
+description: "When bundled simplify resolves in this session, prefer it for a single file or path; this skill for batch sweeps. Runs simplification over a time window, branch, directory, or repository, grouped by ecosystem in dependency order. Use when: 'batch simplify', 'simplify recent changes', or catch up after a multi-session sprint."
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[time-window|branch|repo] [--unattended] [path...] [in-place[=commit]] [--repo <repo> ...]"
@@ -112,6 +112,16 @@ Resolve each path against the **invocation directory**, then express it **repo-r
 A token counts as a path only if it **resolves** to an existing file or directory. A token that resolves to nothing is neither a path nor a scope, so it falls through to the ask-the-user rule, which is what keeps a mistyped scope or path an explicit question instead of a silent sweep of nothing.
 
 `repo <area>` is deliberately **not** accepted; use a path. Rationale in [context/reference.md](context/reference.md) "Why narrowing is a path, not a focus area".
+
+### One path and nothing else: hand off to `simplify`
+
+When the whole argument is one path (no scope token, no flag, no second path) and the bundled
+`simplify` skill resolves in this session, invoke it with that path as its target and stop: one
+target is its job, not a batch sweep's. The identity check of the Native step applies first; on a
+mismatch, or when `simplify` does not resolve, run the default `48h` scope narrowed to the path as
+before. Under `--unattended` this rule never fires. Report one line, `Handed off: /simplify
+<path>`, so the reader knows no batch ran. A person who wants the batch over that path names a
+scope: `48h <path>`.
 
 ### Over several repositories
 
@@ -324,8 +334,9 @@ conflated whenever the request is "run simplify":
   and a docs mode for factual staleness.
 
 **Routing.** When the bundled `simplify` skill resolves in this session, prefer it for a single
-file or one diff. Prefer this skill when the scope is a window of sessions, a whole branch, or a
-repository, or when the passes need grouping and tracking.
+file, a single path or one diff; an invocation of this skill with one path and nothing else hands
+off to it ("One path and nothing else"). Prefer this skill when the scope is a window of sessions,
+a whole branch, or a repository, or when the passes need grouping and tracking.
 
 **Mutation gate.** Both edit the working tree. Each group gets one mutating pass, `simplify`
 through the Native step or this skill's simplifier agent, never both; two passes over one file in

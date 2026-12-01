@@ -91,13 +91,14 @@
       },
       "verdict": "complementary",
       "integration": "wrap",
-      "reason": "Scale is the whole difference. The bundled skill handles the change in front of it; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description already sends single-file cleanup to the native surface.",
+      "reason": "Scale is the whole difference. The bundled skill handles one target; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description sends a single file or path to the native surface, and an invocation with one path and nothing else hands that path to `simplify` (owner ruling A5, 2026-11-30).",
       "evidence": [
         "`simplify` present in the extraction as bundled-skill",
         "native description: Clean up the changed code without changing behavior",
-        "our description already carries `Skip for single-file cleanup. Use /simplify instead`",
+        "our description carries `prefer it for a single file or path; this skill for batch sweeps`",
         "seeded rationale: same cleanup job at batch scale across many files",
-        "invocation mode (2026-09-11, Claude Code 2.1.263): model-invocable (no invocation-control field); takes a [<target>] argument so a wrap scopes it per file set"
+        "invocation mode (2026-09-11, Claude Code 2.1.263): model-invocable (no invocation-control field); takes a [<target>] argument so a wrap scopes it per file set",
+        "the `/simplify [target]` row of commands#all-commands takes a path or PR reference as its target (read 2026-12-01)"
       ],
       "observation": {
         "class": "extraction",
@@ -106,7 +107,7 @@
       },
       "recheck": {
         "trigger": "a Claude Code release gives the bundled `simplify` skill a time-window argument form, a repository mode, or ecosystem grouping (the multi-file half of this trigger fired by 2026-09-11: the skill accepts a path or PR reference target, so the remaining distinction is the sweep discipline, recorded in the skill's context/bundled-simplify.md)",
-        "verified": "2026-09-11"
+        "verified": "2026-12-01"
       },
       "baked": {
         "description_phrase": true,
