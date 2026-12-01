@@ -737,8 +737,8 @@ TWEOF
         _HOOK_UTR_TARGET_PHYSICAL=0
         if hook::under_temp_root "$3"; then echo in; else echo out; fi
       ' _ "$ostype" "$HOOK_DIR/hook-utils.sh" "$TW_DIR/long/f"
-      local calls=0 line
-      while IFS= read -r line; do calls=$((calls + 1)); done <"$TW_DIR/log"
+      local calls=0
+      while IFS= read -r _; do calls=$((calls + 1)); done <"$TW_DIR/log"
       printf '%s\n' "$calls"
     }
     tw_case() {
