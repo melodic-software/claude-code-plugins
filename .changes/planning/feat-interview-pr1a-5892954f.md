@@ -9,6 +9,8 @@ bump: minor
 - `/planning:interview` never re-sends a round that waits for the user's reply: a background result or a correction that changes a question re-sends that question alone, in full, marked changed, and any other return gets at most one line; a released held question goes out alone.
 - The interview's confirmation follows the new recap parts (Needs your eye, Decided, Deferred, Changed after you first saw it, Out of scope, Terms and ADRs, Next) and drops its Checks part: the register gate and procedure check still run, and a non-zero exit still halts the confirmation. It closes with "Confirm this, or name the Q numbers or topics to change."
 
+- Eval cases follow the new rules: `interview-confirmation-part-order` grades the Decided part and the absence of a Checks part, `interview-final-brief-changes-only` grades one topic line per decision and the changed item under its changed part, and the interview skill's legacy cases 25, 43 and 44 now expect only the changed or released question to be re-sent. New cases `interview-correction-resends-one-question` and `interview-seeded-premise-corrected` cover a one-word correction and a wrong premise caught before round 1 goes out.
+
 ### Removed
 
 - The `interview-recommender` agent.
