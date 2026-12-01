@@ -5425,7 +5425,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_new.add_argument("--now", help="ISO-8601 UTC timestamp override (tests)")
     p_new.add_argument(
         "--auth-status",
-        help="file holding `claude auth status --json` output, read instead of running claude (tests)",
+        default=os.environ.get("SESSION_FLOW_AUTH_STATUS") or None,
+        help="file holding `claude auth status --json` output, read instead of running claude (tests; default $SESSION_FLOW_AUTH_STATUS)",
     )
     p_new.add_argument(
         "--shape",

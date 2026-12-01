@@ -30,6 +30,7 @@ NEUTRAL_PROJECTS = "/work/projects"
 
 FIXTURE_MANIFEST = (
     ".markdownlint-cli2.jsonc",
+    "claude-auth-status.json",
     "projects/-work-repo/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jsonl",
     "projects/-work-repo/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jsonl",
     "projects/-work-repo/cccccccc-cccc-4ccc-8ccc-cccccccccccc.jsonl",
@@ -81,8 +82,13 @@ def test_fixture_manifest_is_complete():
     assert on_disk == sorted(FIXTURE_MANIFEST)
 
 
+AUTH_STATUS_FIXTURE = FIXTURES / "claude-auth-status.json"
+
+
 def _base_env() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_")}
+    env["SESSION_FLOW_AUTH_STATUS"] = str(AUTH_STATUS_FIXTURE)
+    return env
 
 
 @functools.lru_cache(maxsize=1)
@@ -1015,9 +1021,7 @@ ORG_ID = "11111111-1111-4111-8111-111111111111"
     ("status", "line"),
     [
         (
-            json.dumps(
-                {"loggedIn": True, "email": "person@example.com", "orgId": ORG_ID}
-            ),
+            AUTH_STATUS_FIXTURE.read_text(encoding="utf-8"),
             f"- Claude account at handoff: orgId {ORG_ID}",
         ),
         (

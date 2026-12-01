@@ -7,14 +7,21 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / "compare-account.py"
-ORG_A = "11111111-1111-4111-8111-111111111111"
+FIXTURE = (
+    Path(__file__).resolve().parents[3]
+    / "scripts"
+    / "tests"
+    / "fixtures"
+    / "claude-auth-status.json"
+)
+CAPTURED = json.loads(FIXTURE.read_text(encoding="utf-8"))
+ORG_A = CAPTURED["orgId"]
 ORG_B = "22222222-2222-4222-8222-222222222222"
 
 
 def _status(**fields: object) -> str:
-    return json.dumps(
-        {"loggedIn": True, "email": "person@example.com", **fields}, indent=2
-    )
+    status = {k: v for k, v in CAPTURED.items() if k != "orgId"}
+    return json.dumps({**status, **fields}, indent=2)
 
 
 def _handoff(line: str) -> str:
