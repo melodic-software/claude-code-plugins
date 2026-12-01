@@ -102,7 +102,7 @@ your own repository's context:
 - **Observability data locations.** The OTEL store defaults to
   `<project-root>/.claude/observability/otel` and is overridable via the
   `CC_OTEL_STORE` env var (retention windows via `CC_OTEL_RETENTION_DAYS` /
-  `CC_OTEL_BODY_RETENTION_DAYS`). The hook-event JSONL source is read from
+  `CC_OTEL_BODY_RETENTION_DAYS` / `CC_OTEL_COLD_RETENTION_DAYS`). The hook-event JSONL source is read from
   the hook log root (`<project-root>/.observability/claude` by default, the
   `session_event_log_dir` option moves it): `sessions/<session_id>.jsonl`
   when the per-session event log is on or the sink is wired, and the shared

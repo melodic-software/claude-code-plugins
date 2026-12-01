@@ -467,6 +467,68 @@ echo stopped >"$SVC"
 out="$(CC_OTEL_COLD_KEEP_USER_PROMPTS=1 run_svc "$TMP/store-absent-missing" --scrub-cold)"
 assert_eq "scrub-cold no-op, no store dir: Collector running" "running" "$(cat "$SVC")"
 
+utc_stamp() { TZ=UTC0 printf '%(%Y%m%dT%H%M%SZ)T' "$((NOW - $1 * 86400))"; }
+cold_present() { [[ -e "$1/cold/$2" ]] && echo yes || echo no; }
+OLD_COLD="cc-logs-$(utc_stamp 40).parquet"
+OLD_COLD_SUFFIXED="cc-traces-$(utc_stamp 31)-2.parquet"
+NEW_COLD="cc-logs-$(utc_stamp 10).parquet"
+cold_store() {
+  local s
+  s="$(new_store "$1")"
+  mkdir -p "$s/cold"
+  : >"$s/cold/$OLD_COLD"
+  : >"$s/cold/$OLD_COLD_SUFFIXED"
+  : >"$s/cold/$NEW_COLD"
+  : >"$s/cold/cc-metrics-20000101T000000Z.parquet"
+  : >"$s/cold/unstamped-old.parquet"
+  : >"$s/cold/unstamped-new.parquet"
+  : >"$s/cold/cc-logs-20000101T000000Z.parquet.tmp"
+  touch -t 200001010000 "$s/cold/unstamped-old.parquet" "$s/cold/$NEW_COLD"
+  printf '%s' "$s"
+}
+
+S="$(cold_store cold-expiry-dry)"
+out="$(run_prune "$S" --dry-run)"
+assert_contains "cold expiry: default window reported" "$out" "cold_retention_days=30"
+assert_contains "cold expiry dry run: 40-day file would expire" "$out" "cold/$OLD_COLD: would_expire"
+assert_contains "cold expiry dry run: counts the four expired files" "$out" "cold: would_expire_files=4"
+assert_eq "cold expiry dry run: deletes nothing" "7" "$(find "$S/cold" -type f | wc -l | tr -d ' ')"
+
+S="$(cold_store cold-expiry)"
+out="$(run_prune "$S")"
+rc=$?
+assert_eq "cold expiry: run exits 0" "0" "$rc"
+assert_contains "cold expiry: reports the count" "$out" "cold: expired_files=4 failed_files=0"
+assert_eq "cold expiry: 40-day file deleted" "no" "$(cold_present "$S" "$OLD_COLD")"
+assert_eq "cold expiry: 31-day suffixed file deleted" "no" "$(cold_present "$S" "$OLD_COLD_SUFFIXED")"
+assert_eq "cold expiry: year-2000 stamp deleted" "no" "$(cold_present "$S" cc-metrics-20000101T000000Z.parquet)"
+assert_eq "cold expiry: 10-day file kept despite an old mtime" "yes" "$(cold_present "$S" "$NEW_COLD")"
+assert_eq "cold expiry: unstamped file with old mtime deleted" "no" "$(cold_present "$S" unstamped-old.parquet)"
+assert_eq "cold expiry: unstamped file with new mtime kept" "yes" "$(cold_present "$S" unstamped-new.parquet)"
+assert_eq "cold expiry: non-parquet file untouched" "yes" "$(cold_present "$S" cc-logs-20000101T000000Z.parquet.tmp)"
+assert_eq "cold expiry: sentinel released" "no" "$([[ -e "$S/.prune-in-progress" ]] && echo yes || echo no)"
+
+S="$(cold_store cold-expiry-window)"
+CC_OTEL_COLD_RETENTION_DAYS=5 run_prune "$S" >/dev/null
+assert_eq "cold expiry window 5: 10-day file deleted" "no" "$(cold_present "$S" "$NEW_COLD")"
+
+S="$(cold_store cold-expiry-off)"
+out="$(CC_OTEL_COLD_RETENTION_DAYS=0 run_prune "$S")"
+assert_contains "cold expiry 0: reported" "$out" "cold_retention_days=0"
+assert_eq "cold expiry 0: nothing deleted" "7" "$(find "$S/cold" -type f | wc -l | tr -d ' ')"
+
+S="$(cold_store cold-expiry-locked)"
+mkdir "$S/.prune-in-progress"
+out="$(run_prune "$S")"
+assert_contains "cold expiry, lock held: deferred" "$out" "cold: expiry deferred"
+assert_eq "cold expiry, lock held: 40-day file kept" "yes" "$(cold_present "$S" "$OLD_COLD")"
+rmdir "$S/.prune-in-progress"
+
+out="$(CC_OTEL_COLD_RETENTION_DAYS=-1 run_prune "$S" --dry-run)"
+rc=$?
+assert_eq "cold expiry: negative window exits 2" "2" "$rc"
+assert_contains "cold expiry: negative window reported" "$out" "CC_OTEL_COLD_RETENTION_DAYS must be"
+
 S="$(new_store restore-startfail)"
 log_line "$RECENT" "$RECENT" >"$S/cc-logs.json"
 echo stopped >"$SVC"

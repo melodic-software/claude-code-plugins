@@ -17,7 +17,10 @@ bodies, so retention is also a privacy bound (see [operator-setup-emission-priva
 - **Cold tier**: `cold/*.parquet` (ZSTD, structure-only). Lines aged past the structure
   window are compacted to a new cold file **before** the hot trim drops them, one file per
   prune run, append-only, so a failed compaction can never corrupt prior cold history and
-  always aborts the trim (hot store untouched). Cold is unbounded by design. Measured: 72 MB
+  always aborts the trim (hot store untouched). Each prune deletes the cold files compacted
+  more than `CC_OTEL_COLD_RETENTION_DAYS` ago (knob table below), judged by the UTC stamp in the
+  file name (`cc-logs-20261111T080014Z.parquet`; the file's mtime when a name has none), under
+  the prune sentinel. Measured: 72 MB
   over about 5 weeks (1.38M log rows, 2026-08-16 to 2026-09-22); recheck if `cold/` exceeds ~2 GB. Content boundary: no `api_*_body`
   rows ever reach cold; `user_prompt` rows survive with `body` NULLed and the `prompt` and
   `prompt_text` attributes scrubbed unless the prompt-keep knob is on. We scrub `prompt_text` as
@@ -49,6 +52,7 @@ line is inside the age windows.
 | `CC_OTEL_BODY_RETENTION_DAYS` | `2` | Hot window for `api_request_body` / `api_response_body` records. Must not exceed the structure window (exit 2, reject rather than clamp). Aged body records are stripped in place; they never reach cold. |
 | `CC_OTEL_HOT_MAX_MB` | `1024` | Size cap per hot file in MiB; `0` disables. A file over the cap drops its oldest lines, compacted to cold first, until it fits, even inside the age windows. Must be a non-negative integer (exit 2 otherwise). |
 | `CC_OTEL_HOT_TOTAL_MAX_MB` | `1024` | Size cap in MiB on the three hot files together, the budget provisioning's `-Test` checks; `0` disables. Over it, the oldest lines across all three drop, compacted to cold first, until the files together fit, even inside the age windows. Each file is cut at the latest of its age cutoff, its per-file cap cutoff and this cap's cutoff, so whichever bound is tightest wins. Must be a non-negative integer (exit 2 otherwise). |
+| `CC_OTEL_COLD_RETENTION_DAYS` | `30` | Cold window: a cold file compacted more than N days ago is deleted, so a cold row lives at most the structure window plus N days. The default matches Claude Code's default transcript cleanup ([`cleanupPeriodDays`](https://code.claude.com/docs/en/settings-reference#cleanupperioddays)), so tool inputs kept in cold outlive the transcripts by no more than the hot window. `0` disables (cold kept forever). Must be a non-negative integer (exit 2 otherwise). |
 | `CC_OTEL_COLD_KEEP_USER_PROMPTS` | off | `=1` keeps `user_prompt` bodies + the `prompt` and `prompt_text` attributes un-scrubbed in the cold tier. Default scrubs both (prompt frequency/timing analytics survive either way). |
 | `CC_OTEL_COLD_KEEP_CONTENT` | `1` (keep) | `=0` NULLs the other content-class columns (response text, tool payloads, command strings, error text, configuration text, `user_email`, absolute paths; listed in [privacy.md](privacy.md#otel-cold-tier-content-boundary)) and scrubs their attributes in the cold tier, logs, spans and metrics alike. Any other value keeps them. |
 
@@ -71,7 +75,11 @@ line when the total cap moves the cutoff past the age cutoff, and, per file that
 the age windows to fit a size cap, a `size_prune cutoff_epoch_seconds=` line, plus `size_pruned_files=`
 in the final `action=dry-run` line. It reports per file: `kept=` / `dropped=` (whole-line drops) / `surgery=` (lines
 that would lose their body records) / `body_dropped=` (whole-line drops that carried bodies)
-/ `would_compact=` (parseable dropped lines, what the cold COPY would receive).
+/ `would_compact=` (parseable dropped lines, what the cold COPY would receive). It prints
+`cold_retention_days=` and, per cold file past that window, a `cold/<file>: would_expire` line
+and a `cold: would_expire_files=` total; a real run prints `expired` lines and
+`cold: expired_files= failed_files=` (a file it cannot delete, such as one a reader holds open on
+Windows, is retried next run), or `cold: expiry deferred` when another prune holds the sentinel.
 
 ### Overriding the windows machine-wide (setx recipe)
 
