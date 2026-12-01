@@ -292,7 +292,7 @@ Python 3.11+ is the only requirement. No third-party packages, matching
 ### Skill usage: OTEL, else transcripts
 
 `scripts/skill-events.sh` prints one JSON line per skill invocation, and both scripts here read
-that one output. It reads Claude Code's `skill_activated` OTEL event from the hot OTEL store, which
+that one output. It reads Claude Code's `skill_activated` OTEL event from the OTEL store, hot and cold tiers, which
 carries `invocation_trigger`; where the store is missing or holds no such event, as on a lane that
 exports no OTEL, it reads Skill tool calls and typed slash commands from the session transcripts
 under the config directory instead. The OTEL path needs `duckdb`; the transcript path needs no

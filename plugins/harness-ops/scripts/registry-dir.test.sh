@@ -5,7 +5,6 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 READER="$SCRIPT_DIR/registry-dir.mjs"
-HOOK_DIR="$SCRIPT_DIR/../hooks"
 
 FAILED=0
 CASE_NUM=0
@@ -170,22 +169,17 @@ team 'tools/known-issues_v2/reg.d'
 run "$R"
 check "safe nested path: accepted" test "$(got '"\(.layer) \(.data_dir)"')" == "team $R/tools/known-issues_v2/reg.d"
 
-# shellcheck source=../hooks/hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
-# shellcheck source=../hooks/harness-ops-paths.sh
-source "$HOOK_DIR/harness-ops-paths.sh"
 new_repo
 mkdir -p "$TEST_TMPDIR/far"
 ln -s "$TEST_TMPDIR/far" "$R/out"
-for value in 'a/b' 'a\b' './a' '/tmp/x' 'C:\x' 'C:x' '\\server\share' '../x' '..\x' 'a/../b' 'out/x' 'out'; do # portability-ok: Windows path fixtures, not grep classes
-  if harness_ops::resolve_project_relative_dir "$R" "$value" >/dev/null; then hooks=ok; else hooks=rejected; fi
+for pair in 'a/b ok' 'a\b ok' './a ok' '/tmp/x rejected' 'C:\x rejected' 'C:x rejected' '\\server\share rejected' '../x rejected' '..\x rejected' 'a/../b rejected' 'out/x rejected' 'out rejected'; do # portability-ok: Windows path fixtures, not grep classes
+  value="${pair% *}" want="${pair##* }"
   run "$R" "$value"
   if [[ "$(got .layer)" == "userConfig" ]]; then mine=ok; else mine=rejected; fi
-  check "parity with the hooks' rule: $value ($hooks)" test "$mine" == "$hooks"
+  check "containment: $value is $want" test "$mine" == "$want"
 done
-harness_ops::resolve_project_relative_dir "$R" 'a b' >/dev/null && hooks=ok || hooks=rejected
 run "$R" 'a b'
-check "stricter than the hooks on purpose: 'a b' (hooks: $hooks) is rejected here" test "$(got .layer)" == "default"
+check "a space is rejected: 'a b'" test "$(got .layer)" == "default"
 
 node "$READER" --no-such-flag >/dev/null 2>"$TEST_TMPDIR/err"
 RC=$?

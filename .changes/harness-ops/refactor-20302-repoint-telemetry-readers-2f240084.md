@@ -6,7 +6,7 @@ bump: major
 
 - **Breaking: harness-ops no longer reads session-telemetry's records.** The readers now use
   Claude Code's own OTEL export, and session transcripts where a lane exports no OTEL:
-  - `/harness-ops:audit-skill-visibility` reads skill use from OTEL `skill_activated` events (with
+  - `/harness-ops:audit-skill-visibility` reads skill use from OTEL `skill_activated` events, hot and cold tiers (with
     `invocation_trigger`), else from Skill tool calls and typed slash commands in session
     transcripts, through the new `scripts/skill-events.sh`. `audit_skill_visibility.py
     --skill-usage <store>` is replaced by `--skill-events <file|->`, and

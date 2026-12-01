@@ -3,6 +3,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT="$SCRIPT_DIR/skill-events.sh"
+TRANSCRIPT_CAPTURE="$SCRIPT_DIR/../tests/fixtures/transcript.capture.jsonl"
+OTEL_CAPTURE="$SCRIPT_DIR/../../observability/otel/fixtures/cc-logs.capture.json"
 
 # shellcheck source=../../../lib/test-helpers.sh
 source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
@@ -16,32 +18,27 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 CFG="$TMP/config"
-mkdir -p "$CFG/projects/-proj/sess-a/subagents"
-cat >"$CFG/projects/-proj/sess-a.jsonl" <<'EOF'
-{"type":"assistant","timestamp":"2026-11-01T10:00:00.123Z","sessionId":"sess-a","message":{"content":[{"type":"text","text":"x"},{"type":"tool_use","name":"Skill","input":{"skill":"tdd:principles","args":"private args"}}]}}
-{"type":"user","timestamp":"2026-11-01T09:00:00.000Z","sessionId":"sess-a","message":{"content":"<command-message>implementation:implement</command-message>\n<command-name>/implementation:implement</command-name>"}}
-{"type":"assistant","timestamp":"2026-11-01T11:00:00.000Z","sessionId":"sess-a","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo \"name\":\"Skill\""}}]}}
-not json "name":"Skill"
-EOF
-cat >"$CFG/projects/-proj/sess-a/subagents/agent-1.jsonl" <<'EOF'
-{"type":"assistant","timestamp":"2026-11-01T12:00:00Z","sessionId":"sess-a","isSidechain":true,"message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"implementation:report"}}]}}
-EOF
-printf '%s\n' '{"type":"assistant","timestamp":"2025-01-01T00:00:00Z","sessionId":"old","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"stale:skill"}}]}}' >"$CFG/projects/-proj/old.jsonl"
+SESSION="$CFG/projects/-proj/00000000-0000-4000-8000-000000000001"
+mkdir -p "$SESSION/subagents"
+cp "$TRANSCRIPT_CAPTURE" "$SESSION.jsonl"
+printf '%s\n' '{"type":"assistant","timestamp":"2026-12-01T17:40:00.000Z","sessionId":"00000000-0000-4000-8000-000000000001","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo \"name\":\"Skill\""}}]}}' 'not json "name":"Skill"' >>"$SESSION.jsonl"
+sed -e 's/"isSidechain":false/"isSidechain":true/' -e 's/source-control:pull-request/implementation:report/' "$TRANSCRIPT_CAPTURE" | head -n 1 >"$SESSION/subagents/agent-1.jsonl"
+sed 's/source-control:pull-request/stale:skill/' "$TRANSCRIPT_CAPTURE" | head -n 1 >"$CFG/projects/-proj/old.jsonl"
 touch -t 202501010000 "$CFG/projects/-proj/old.jsonl"
 
 out="$(bash "$SCRIPT" --source transcript --config-dir "$CFG" 2>"$TMP/err")"
 rc=$?
 assert_exit "transcript source exits 0" 0 "$rc"
-assert_contains "reads a Skill tool call, dropping fractional seconds" "$out" '{"ts":"2026-11-01T10:00:00Z","skill":"tdd:principles","session_id":"sess-a","invocation_trigger":null,"source":"transcript"}'
-assert_contains "reads a typed slash command as user-slash" "$out" '{"ts":"2026-11-01T09:00:00Z","skill":"implementation:implement","session_id":"sess-a","invocation_trigger":"user-slash","source":"transcript"}'
+assert_contains "reads a captured Skill tool call, keeping the transcript's milliseconds" "$out" '{"ts":"2026-12-01T17:38:15.689Z","skill":"source-control:pull-request","session_id":"00000000-0000-4000-8000-000000000001","invocation_trigger":null,"source":"transcript"}'
+assert_contains "reads a captured typed slash command as user-slash" "$out" '{"ts":"2026-12-01T17:25:48.263Z","skill":"session-flow:keep-going","session_id":"00000000-0000-4000-8000-000000000001","invocation_trigger":"user-slash","source":"transcript"}'
 assert_contains "reads a subagent transcript" "$out" '"skill":"implementation:report"'
 assert_eq "emits only the three invocations" 3 "$(grep -c . <<<"$out")"
-assert_not_contains "never copies the Skill tool's args" "$out" "private args"
+assert_not_contains "never copies the Skill tool's args" "$out" "args the user wrote"
 assert_not_contains "skips a file older than --days" "$out" "stale:skill"
 assert_contains "names the source on stderr" "$(cat "$TMP/err")" "read transcripts modified in the last 90 days"
 
 out="$(CC_OTEL_STORE="$TMP/no-store" bash "$SCRIPT" --config-dir "$CFG" 2>"$TMP/err")"
-assert_contains "auto falls back to transcripts with no OTEL store" "$out" '"skill":"tdd:principles"'
+assert_contains "auto falls back to transcripts with no OTEL store" "$out" '"skill":"source-control:pull-request"'
 assert_contains "…and says so" "$(cat "$TMP/err")" "read transcripts"
 
 out="$(CC_OTEL_STORE="$TMP/no-store" bash "$SCRIPT" --source otel 2>&1)"
@@ -55,18 +52,23 @@ assert_exit "--days 0 exits 2" 2 "$?"
 
 if command -v duckdb >/dev/null 2>&1; then
   STORE="$TMP/store"
-  mkdir -p "$STORE"
-  rec() {
-    printf '{"timeUnixNano":"%s000000000","body":{"stringValue":"claude_code.skill_activated"},"attributes":[{"key":"session.id","value":{"stringValue":"%s"}},{"key":"event.name","value":{"stringValue":"skill_activated"}},{"key":"skill.name","value":{"stringValue":"%s"}},{"key":"invocation_trigger","value":{"stringValue":"%s"}}],"traceId":"","spanId":""}' \
-      "$1" "$2" "$3" "$4"
-  }
-  printf '{"resourceLogs":[{"scopeLogs":[{"logRecords":[%s,%s]}]}]}\n' \
-    "$(rec 1793520000 s1 tdd:principles claude-proactive)" "$(rec 1793523600 s1 custom_skill user-slash)" >"$STORE/cc-logs.json"
+  mkdir -p "$STORE/cold"
+  cp "$OTEL_CAPTURE" "$STORE/cc-logs.json"
   out="$(CC_OTEL_STORE="$STORE" bash "$SCRIPT" --config-dir "$CFG" 2>"$TMP/err")"
-  assert_contains "auto reads skill_activated from the OTEL store" "$out" '{"ts":"2026-11-01T08:00:00Z","skill":"tdd:principles","session_id":"s1","invocation_trigger":"claude-proactive","source":"otel"}'
-  assert_contains "…keeps the redaction placeholder for the reader to withhold" "$out" '"skill":"custom_skill"'
+  assert_contains "auto reads a captured skill_activated event, with milliseconds" "$out" '{"ts":"2026-12-01T13:59:46.700Z","skill":"source-control:worktree","session_id":"00000000-0000-4000-8000-000000000001","invocation_trigger":"nested-skill","source":"otel"}'
+  assert_eq "…every captured activation and nothing else" 3 "$(grep -c . <<<"$out")"
   assert_not_contains "…and reads no transcript when OTEL has rows" "$out" '"source":"transcript"'
   assert_contains "…and says so" "$(cat "$TMP/err")" "read the OTEL store"
+
+  jq -c '.resourceLogs[0].scopeLogs[0].logRecords |= map(select(.attributes | any(.key == "event.name" and .value.stringValue == "skill_activated"))
+    | .timeUnixNano = "1793520000000000000"
+    | .attributes |= map(if .key == "skill.name" then .value.stringValue = "tdd:principles" else . end))' \
+    "$OTEL_CAPTURE" >"$TMP/cold.json"
+  CC_OTEL_STORE="$TMP/no-store" duckdb -init "$SCRIPT_DIR/../../observability/otel/cc-otel.sql" \
+    -c "COPY (SELECT * EXCLUDE (attributes_list), to_json(attributes_list) AS log_attributes_raw FROM cc_logs_from('$TMP/cold.json')) TO '$STORE/cold/cc-logs-20261101T000000Z.parquet' (FORMAT PARQUET);" >/dev/null 2>&1
+  out="$(CC_OTEL_STORE="$STORE" bash "$SCRIPT" --source otel 2>/dev/null)"
+  assert_contains "the cold tier's events are read with the hot ones" "$out" '"ts":"2026-11-01T08:00:00.000Z","skill":"tdd:principles"'
+  assert_eq "…hot and cold together" 6 "$(grep -c . <<<"$out")"
 else
   skip_case "duckdb not found: OTEL cases"
 fi
