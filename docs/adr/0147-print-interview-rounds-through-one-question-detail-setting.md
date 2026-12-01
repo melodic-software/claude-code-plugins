@@ -18,8 +18,9 @@ sessions, `minimal` was printed in 1 and `lightning` in 1.
 One setting, `question_detail`, decides how a round prints: `full`, `standard` or `lightning`.
 `lightning` keeps everything the lightning style did (condensed entries, major tags, a round cap of
 8, the whole round in one message, every gate). The `interview_style` userConfig option and the
-`minimal` level are removed. `minimal`, and `interview_style: lightning` in a repository's
-`planning.yaml`, are read as `lightning`, so a team file that set either keeps a condensed print.
+`minimal` level are removed. `minimal` reads as `lightning` everywhere, `round.sh` included, and so
+does `interview_style: lightning` in a `planning.yaml` that sets no `question_detail` at the same or
+a higher layer, so a team file that set either keeps a condensed print.
 The session words ("lightning", "stop lightning", the `lightning` argument) set `question_detail`
 for the session.
 
@@ -35,4 +36,5 @@ for the session.
 - A `userConfig` `interview_style` value is no longer read, since the option is no longer declared;
   such a user sets `question_detail: lightning` once.
 - A `minimal` setting now also raises the round cap to 8 and sends the whole round in one message.
-- `round.sh show` and `measures` refuse `--level minimal`.
+- `round.sh show` and `measures` read `--level minimal` as `lightning`.
+- The planning plugin takes a major version bump: a saved userConfig value stops applying.

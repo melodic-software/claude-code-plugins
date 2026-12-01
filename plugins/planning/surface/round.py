@@ -3147,6 +3147,13 @@ def cmd_fmt(d, a):
 
 
 LEVELS = ("full", "standard", "lightning")
+
+
+def level_arg(value):
+    """`--level`: the removed `minimal` level reads as `lightning`."""
+    return "lightning" if value == "minimal" else value
+
+
 BULLET_LABELS = ("Why", "Gains", "Costs", "Evidence", "Flips if")
 ROUND_LABELS = (
     "My recommendation",
@@ -4241,7 +4248,13 @@ def main(argv=None):
         help="print a saved round file at a detail level, its held-back block as the Next "
         "round and Later: lines; full keeps every other line (no data dir needed)",
     )
-    s.add_argument("--level", required=True, choices=LEVELS, help="detail level")
+    s.add_argument(
+        "--level",
+        required=True,
+        type=level_arg,
+        choices=LEVELS,
+        help="detail level (minimal reads as lightning)",
+    )
     s.add_argument(
         "--links",
         choices=LINK_FORMS,
@@ -4285,7 +4298,13 @@ def main(argv=None):
         required=True,
         help="dir holding round-<N>.md",
     )
-    s.add_argument("--level", required=True, choices=LEVELS, help="detail level")
+    s.add_argument(
+        "--level",
+        required=True,
+        type=level_arg,
+        choices=LEVELS,
+        help="detail level (minimal reads as lightning)",
+    )
     s.set_defaults(fn=cmd_measures)
 
     s = sub.add_parser("import-ledger", help="seed an empty data dir from a ledger")

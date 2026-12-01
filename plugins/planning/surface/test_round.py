@@ -6398,10 +6398,8 @@ class TestRoundShow(unittest.TestCase):
             self.show("standard", ROUND_NEW).decode("utf-8").splitlines(), NEW_STANDARD
         )
 
-    def test_the_removed_minimal_level_is_refused(self):
-        rc, out, err = run_bytes("show", "--level", "minimal", str(ROUND_FULL))
-        self.assertNotEqual(rc, 0)
-        self.assertIn("invalid choice", err)
+    def test_minimal_reads_as_lightning(self):
+        self.assertEqual(self.show("minimal"), self.show("lightning"))
 
 
 def register(rows):
