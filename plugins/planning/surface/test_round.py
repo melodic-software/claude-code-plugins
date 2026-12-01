@@ -7428,6 +7428,22 @@ class TestRegister(LedgerCase):
         self.assertIn("Q5", err)
         self.assertIn("topic", err)
 
+    def test_a_pipe_in_a_title_becomes_a_slash(self):
+        self.file(
+            "round-2.md",
+            ROUND_TWO.replace(
+                "**How many retries before a job fails?**",
+                "**Retry A | B before a job fails?**",
+            ),
+        )
+        rc, out, err = self.register()
+        self.assertEqual(rc, 0, out + err)
+        import exporters
+
+        rows = exporters.parse_register(self.text())
+        self.assertEqual(rows[2][3], "Retry A / B before a job fails?")
+        self.assertEqual(rows[2][4], "topic:: retry ceiling")
+
 
 class TestAnswer(LedgerCase):
     """answer applies one reply's row changes from a file in one write, keeping each tag tail."""
@@ -7558,6 +7574,63 @@ class TestFmt(LedgerCase):
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(Path(path).read_text(encoding="utf-8"), ROUND_TWO)
         self.assertRegex(out, r"fixed=0$")
+
+    def test_single_pacing_keeps_the_restate_line_under_the_title(self):
+        single = (
+            "Round 2\n"
+            "You asked about retries; this round asks one question.\n\n"
+            + ROUND_TWO.split("\n\n", 1)[1].split("\n---\n")[0]
+            + "\n"
+        )
+        path = self.file("round-2.md", single)
+        rc, out, err = self.run_cmd(
+            "fmt",
+            "--ledger",
+            str(self.ledger),
+            "--round",
+            "2",
+            "--pacing",
+            "single",
+            path,
+        )
+        self.assertEqual(rc, 0, out + err)
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            lines[1], "You asked about retries; this round asks one question."
+        )
+        self.assertTrue(lines[2].startswith("Scope check: "), lines[:4])
+        p = subprocess.run(
+            [
+                shutil.which("bash") or "bash",
+                str(self.CHECK),
+                "--ledger",
+                str(self.ledger),
+                "--pacing",
+                "single",
+                path,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+        )
+        self.assertNotIn("single-header", p.stdout)
+        self.assertNotIn("scope-check", p.stdout)
+
+    def test_emphasis_fix_leaves_a_cited_path_alone(self):
+        path = self.file(
+            "round-2.md",
+            ROUND_TWO.replace(
+                "1. Jobs fail on the first network error today (src/jobs.ts:40)",
+                "1. Jobs *never* retry today (src/pkg/__init__.py:12, src/_gen_/a.py:3)",
+            ),
+        )
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn(
+            "1. Jobs never retry today (src/pkg/__init__.py:12, src/_gen_/a.py:3)",
+            Path(path).read_text(encoding="utf-8"),
+        )
 
     def test_a_judgment_failure_is_left_for_the_author(self):
         path = self.file(

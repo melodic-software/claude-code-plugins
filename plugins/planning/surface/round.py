@@ -2865,12 +2865,22 @@ ROW_STATUSES = ("open", "discussing", "answered", "deferred", "withdrawn", "bloc
 RETIRED = ("answered", "deferred", "withdrawn", "blocked")
 
 
-def cell_text(s, what, where):
-    """`s` as one register cell: stripped, `|` escaped; refuses an empty or multi-line value."""
+def cell_text(s, what, where, title=False):
+    """`s` as one register cell, refusing an empty or multi-line value. A title goes through
+    exporters.clean, as the page export writes titles, since the register parser splits on every
+    `|`; a resolution keeps its text with `|` escaped."""
     s = s.strip()
     if not s or "\n" in s or "\r" in s:
         sys.exit(f"refused: {what} must be one non-empty line, in {where}")
-    return s.replace("|", "\\|")
+    return exporters.clean(s) if title else s.replace("|", "\\|")
+
+
+def topic_text(s, what, where):
+    """A `topic::` tag value: a cleaned title cell the tag grammar reads back whole."""
+    s = cell_text(s, what, where, title=True)
+    if not re.fullmatch(exporters.TOPIC, s):
+        sys.exit(f"refused: {what} {s!r} cannot hold `;` or a backslash, in {where}")
+    return s
 
 
 def round_entries(text, where):
@@ -2889,7 +2899,7 @@ def round_entries(text, where):
             m = DECIDED_LINE.match(line)
             if m:
                 qid, topic, answer = m.groups()
-                topic = cell_text(topic, f"{qid} topic", where)
+                topic = topic_text(topic, f"{qid} topic", where)
                 res = f"{cell_text(answer, f'{qid} answer', where)}; decided-by: agent"
                 out.append((qid, no, topic, f"topic:: {topic}", "answered", res))
                 continue
@@ -2904,12 +2914,12 @@ def round_entries(text, where):
                 sys.exit(
                     f"refused: {qid} (line {no}) names no (<topic>) in its title, in {where}"
                 )
-            topic = cell_text(topic.group(1), f"{qid} topic", where)
+            topic = topic_text(topic.group(1), f"{qid} topic", where)
             title = re.sub(r"\*\*|__", "", line[m.end() :])
             cur = [
                 qid,
                 no,
-                cell_text(title, f"{qid} title", where),
+                cell_text(title, f"{qid} title", where, title=True),
                 f"topic:: {topic}",
                 topic,
             ]
@@ -2926,7 +2936,7 @@ def round_entries(text, where):
             continue
         pm = PART_LINE.match(line) if label == "Commits you to" else None
         if pm:
-            part = cell_text(pm.group(2), f"{pm.group(1)} part", where)
+            part = cell_text(pm.group(2), f"{pm.group(1)} part", where, title=True)
             out.append(
                 (pm.group(1), no, f"(part of {cur[0]}) {part}", f"topic:: {cur[4]}")
             )
@@ -3010,7 +3020,7 @@ def cmd_answer(d, a):
 ROUND_CHECK = HERE.parent / "scripts" / "check-round-codes.sh"
 ROUND_FIX = re.compile(r"^(bare|emphasis|missing)=([0-9]+)(?::(\S+))?$")
 SCOPE_LINE = re.compile(r"^[^ -~]*[ \t]*(?:\*\*|__)?Scope check(?:\*\*|__)?:")
-CODE_SPAN = re.compile(r"(`[^`]*`)")
+EMPHASIS_SKIP = re.compile(r"(`[^`]*`|[^ \t()`]*[/.][^ \t()`]*:[0-9][0-9,-]*)")
 BOLD = re.compile(r"\*\*(.+?)\*\*|(?<![A-Za-z0-9_])__(?=[^ _])(.+?)__")
 ITALIC = re.compile(
     r"(?<![*A-Za-z0-9])\*([^ *](?:[^*]*[^ *])?)\*(?![*A-Za-z0-9])"
@@ -3020,8 +3030,9 @@ ITALIC = re.compile(
 
 
 def plain_emphasis(line, keep_bold):
-    """`line` with the emphasis check-round-codes.sh fails removed outside inline code."""
-    parts = CODE_SPAN.split(line)
+    """`line` with the emphasis check-round-codes.sh fails removed outside inline code and
+    `path:line` citations, which the check skips too."""
+    parts = EMPHASIS_SKIP.split(line)
     for i in range(0, len(parts), 2):
         s = parts[i]
         if not keep_bold:
@@ -3123,8 +3134,9 @@ def cmd_fmt(d, a):
                 if e[0] not in {f"Q{n}" for n, *_ in exporters.parse_register(ledger)}
             )
             count = len(exporters.parse_register(ledger)) + new
-            title = next((i for i in range(first) if lines[i].strip()), None)
-            pos = 0 if title is None or title == first else title + 1
+            heads = [i for i in range(first) if lines[i].strip()]
+            keep = 2 if a.pacing == "single" else 1
+            pos = heads[min(keep, len(heads)) - 1] + 1 if heads else 0
             lines.insert(pos, f"Scope check: {count} questions asked so far")
             fixed.append(f"fixed={pos + 1}:scope-check")
     if fixed:
