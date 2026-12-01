@@ -19,7 +19,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
 | Built-in CLI commands | 26 | 25 | route 4, suggest 22 | complementary 25, defer 1 |
-| Bundled skills | 35 | 27 | route 23, suggest 9, wrap 3 | complementary 28, defer 7 |
+| Bundled skills | 36 | 28 | route 23, suggest 10, wrap 3 | complementary 29, defer 7 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 4 | route 5, wrap 1 | complementary 5, defer 1 |
 | Built-in subagents | 3 | 2 | route 3 | complementary 3 |
@@ -1051,6 +1051,20 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Recheck trigger:** a Claude Code release adds, removes, or changes the invocation mode of the bundled `simplify` skill, or the skill gains a lane-scoped mode that overlaps tidy's proactive hunt (verified 2026-09-11)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `slides` → `visualization:present`
+
+- **Verdict:** `complementary`: The bundled slides skill builds a Slides Artifact from a brief; ours writes the outline as the record, classifies its content, and fills a deck only behind its own publish gate. slides is model-invocation-disabled and runs none of our publish checks, so present offers it to the person only after its own gate has passed a K0 or K1 deck for publishing, and never runs it (owner ruling A16, 2026-11-30, applied as a suggest line under rule R2).
+- **Integration:** `suggest`
+- **Native surface:** `slides` (bundled skill; markers: model-invocation-disabled)
+- **Our component:** `visualization:present` (skill)
+- **Evidence:**
+  - targeted string search of the 2.1.285 binary (2026-09-30), recorded on the `design` row: the `slides` sibling registers with disableModelInvocation true
+  - v2.1.333 inventory (2026-12-01): `slides` listed by the docs as a skill, 'Make a new presentation as a Claude Slides artifact filled from your brief', and not resolved in the binary extraction (docs_only)
+  - REPORT.md row A16 of the native-surface review
+- **Observation:** extraction: string search of binary v2.1.285 on 2026-09-30 (the `slides` registration's model-invocation flag), with the v2.1.333 inventory's docs_only listing on 2026-12-01 (2026-12-01)
+- **Recheck trigger:** a Claude Code release makes the `slides` registration model-invocable, renames or removes it, or changes what it publishes (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 
 ### `steward` → `source-control:pull-request`
 

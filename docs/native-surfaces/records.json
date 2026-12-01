@@ -3336,6 +3336,44 @@
         "suggest_sentence": false
       },
       "budget_caveat": false
+    },
+    {
+      "native": {
+        "name": "slides",
+        "class": "bundled-skill",
+        "markers": [
+          "model-invocation-disabled"
+        ]
+      },
+      "component": {
+        "plugin": "visualization",
+        "skill": "present",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "The bundled slides skill builds a Slides Artifact from a brief; ours writes the outline as the record, classifies its content, and fills a deck only behind its own publish gate. slides is model-invocation-disabled and runs none of our publish checks, so present offers it to the person only after its own gate has passed a K0 or K1 deck for publishing, and never runs it (owner ruling A16, 2026-11-30, applied as a suggest line under rule R2).",
+      "evidence": [
+        "targeted string search of the 2.1.285 binary (2026-09-30), recorded on the `design` row: the `slides` sibling registers with disableModelInvocation true",
+        "v2.1.333 inventory (2026-12-01): `slides` listed by the docs as a skill, 'Make a new presentation as a Claude Slides artifact filled from your brief', and not resolved in the binary extraction (docs_only)",
+        "REPORT.md row A16 of the native-surface review"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "string search of binary v2.1.285 on 2026-09-30 (the `slides` registration's model-invocation flag), with the v2.1.333 inventory's docs_only listing on 2026-12-01",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release makes the `slides` registration model-invocable, renames or removes it, or changes what it publishes",
+        "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": true
+      },
+      "budget_caveat": false
     }
   ],
   "dismissals": [

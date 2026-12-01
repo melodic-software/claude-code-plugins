@@ -96,6 +96,35 @@ notice. Deliver by the output's `publishes`:
 - Exit 1 (a deck refused) or 2 with JSON on stdout: publish nothing; fix the named title or rewrite the named slide as
   text, or keep the outline.
 
+## Boundary, the bundled `slides` skill
+
+A request for a deck can mean either surface.
+
+- **`slides` (bundled skill)**: a native command reserved for the person to run; the model does
+  not invoke it. What it builds and where it publishes is
+  [Artifacts: Start from a Slides, Design, or Docs template](https://code.claude.com/docs/en/artifacts#start-from-a-slides-design-or-docs-template)'s
+  to say; fetch it before describing `/slides` to the person.
+- **This skill (marketplace plugin).** Writes the outline as the record, classifies it, and fills
+  a deck only behind step 4's gate.
+
+**Routing.** Name `/slides` only when step 4's gate has returned `publishes` true for a K0 or K1
+deck; the gate is what checks visibility, credential-shaped text and the medium. Do not wait for an
+answer: create the deck as step 4 says, and add one line to the report beside its link:
+If /slides is available in your session (gate basis: the verification record below), you can run
+`/slides` with the outline as its brief next time; it runs none of this skill's publish checks.
+When the caller passes `--unattended`, record the line in the run's output instead.
+
+**Mutation gate.** This skill never runs `/slides`, and never offers it for K2 text or for a deck
+the gate keeps local.
+
+**Verification record, `slides`.** Our binary extraction of Claude Code 2.1.285 read the bundled
+`slides` registration as model-invocation-disabled, which is why this skill only ever offers it.
+
+- **Pointer**: probe: the `slides` record in `docs/native-surfaces/records.json`.
+- **As of**: 2026-09-30
+- **Recheck trigger**: a release makes the `slides` registration model-invocable, renames or
+  removes it.
+
 ## Next
 
 /visualization:visualize
