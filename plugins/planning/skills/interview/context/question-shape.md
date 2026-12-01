@@ -44,7 +44,7 @@ SKILL.md's "Recommended answers" owns both rules.
 
 | Lane | Where each field goes |
 |---|---|
-| terminal | SKILL.md's per-question template ("The round layout"): the title line's question is `text`, the numbered `Context:` block and `Source:` block are `context`, `My recommendation:` with its `Why:`, `Gains:`, `Costs:` and `Evidence:` lines, `Origin:`, `Basis:`, and `Flips if:` and `Checked against:` when shown, are `recommendation` and `basis`, `Alternatives:` lists `alternatives` |
+| terminal | SKILL.md's per-question template ("The round layout"): the title line's question is `text`, the numbered `Context:` block and `Source:` block are `context`, `My recommendation:` with its `Why:` and `Evidence:` lines, `Origin:`, `Basis:`, and `Flips if:` and `Checked against:` when shown, are `recommendation` and `basis`, `Alternatives:` lists `alternatives` |
 | page | the round file fields in [`surface.md`](surface.md): `title` is `text`, `context` is `context` (the card shows it above the recommendation), `facts` carries the `Checked against:` line, then any `Source:` block; `commits` holds the `Commits you to:` parts |
 | shared | the fields above as written, plus `purpose`, `format`, `answerScope` and `references` ([`lane-shared.md`](lane-shared.md)) |
 | document | the template in [`../templates/document.md`](../templates/document.md): `### Q<N>:` is `text`, then `Context:`, `My recommendation:` or `Withheld:`, `Basis:` and `Alternatives:`, with an answer stub under each question ([`lane-document.md`](lane-document.md)) |

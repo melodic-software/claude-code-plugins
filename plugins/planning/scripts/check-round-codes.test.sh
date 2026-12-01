@@ -77,6 +77,26 @@ round named.md \
   '➡️ My recommendation: no; the alert threshold stays as it is (verified, src/retry.ts:12).'
 run "a round that names every code passes" 0 named.md 'bare=0 status=ok'
 
+round decided.md \
+  'Round 2' \
+  'Scope check: 2 of 27 questions registered' \
+  '' \
+  '❓ Q15 (paging): **Should a failed retry page the on-call?**' \
+  '' \
+  'Context:' \
+  '1. Each lane (one parallel builder session) retries alone (`src/retry.ts:12`).' \
+  '' \
+  '➡️ My recommendation: **no; a lane retries silently.**' \
+  'Basis: verified, `src/retry.ts:12`' \
+  '- Why: retries are silent today (`src/retry.ts:12`).' \
+  '' \
+  'Alternatives:' \
+  '- (a) Page on every failure: gains fast response; costs noisy nights (judgment).' \
+  '' \
+  'Decided (say Q<N> to reopen):' \
+  '- Q14, retry budget: three tries (the client gives up after three, `src/retry.ts:9`)'
+run "a Decided block of comma-form lines after the asked questions passes" 0 decided.md 'bare=0 status=ok'
+
 round bare.md \
   'Q15: Should a failed retry page the on-call?' \
   'Context: this follows Q14 and each lane retries alone.' \
@@ -382,6 +402,10 @@ round single-term.md "$TERM_LINE" '### Round 2' '' "$SCOPE_LINE" '' "${Q4_BLOCK[
 runx "under single pacing a Term: line above the title passes" 0 ledger.md single-term.md 'structure=0$' --pacing single
 round single-restate.md '### Round 2' 'The retry budget is three tries.' "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
 runx "under single pacing one restate line directly after the title passes" 0 ledger.md single-restate.md 'structure=0$' --pacing single
+PROBLEM_LINE='Problem, as I read it: retries drop events after the last attempt. Goal: no event is lost. Correct either, or answer below.'
+round problem-line.md 'Round 1' "$PROBLEM_LINE" "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
+runx "round 1's problem line passes the header check" 0 ledger.md problem-line.md 'structure=0$'
+runx "round 1's problem line passes the header check under single pacing" 0 ledger.md problem-line.md 'structure=0$' --pacing single
 round single-restate-gap.md '### Round 2' '' 'The retry budget is three tries.' '' "$TERM_LINE" "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
 runx "under single pacing a restate after a blank line, then a Term: line, passes" 0 ledger.md single-restate-gap.md 'structure=0$' --pacing single
 round single-two-lines.md '### Round 2' 'The retry budget is three tries.' 'Next comes the dead-letter queue.' "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"

@@ -31,7 +31,8 @@ solution", and is never a question in any round.
 
 ## The intake round
 
-When the triage leaves discovery questions, round 1 is the intake round. It asks only those, each
+Round 1 opens with the problem line of [`routing.md`](routing.md) "Problems" when the request
+states a problem. When the triage leaves discovery questions, round 1 is the intake round. It asks only those, each
 registered `open` with `kind:: discovery`, and keeps the round header and the closing probe of any
 round. Decision questions wait for round 2, because their recommendations rest on the intake
 answers. The one exception is the quality bar when the survey holds evidence for one: it goes out
@@ -144,7 +145,8 @@ hands off.
 ## A returned fact that contradicts an answer
 
 A fact from any source (a lookup's return, the user relaying one, a later read) that contradicts an
-`answered` row reopens that row under its own number. Never change the answer yourself, and never
+`answered` row reopens that row under its own number; a fact that leaves the answer's own fact
+standing reopens nothing and gets at most one line. Never change the answer yourself, and never
 ask the question again under a new id:
 
 1. Write the fact and its source on one line to `<memory_dir>/<topic-slug>/reopen-Q<N>.txt`.

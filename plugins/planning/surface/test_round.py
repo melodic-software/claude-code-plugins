@@ -6575,6 +6575,23 @@ class TestRoundShowLightning(unittest.TestCase):
         ):
             self.assertIn(line, out)
 
+    def test_lightning_labels_one_line_gains_and_costs_alternatives(self):
+        text = ROUND_FULL.read_text(encoding="utf-8").replace(
+            "- (a) Log only the final failure.\n"
+            "  The log stays short, but the retry history is lost.\n"
+            "- (b) Log nothing for retries.",
+            "- (a) Log only the final failure: gains a short log; costs the retry history "
+            "(judgment; origin: new (ours))\n"
+            "- (b) Log nothing for retries: gains no writes; costs every retry trace "
+            "(judgment; origin: new (ours))",
+        )
+        self.assertIn("costs the retry history", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "round-3.md"
+            path.write_text(text, encoding="utf-8")
+            out = self.show(path)
+        self.assertEqual(out, LIGHTNING)
+
     def test_lightning_drops_context_and_full_alternatives(self):
         out = self.show()
         self.assertNotIn("Context:", out)

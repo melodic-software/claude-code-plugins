@@ -34,6 +34,16 @@
         "minimal"
       ]
     },
+    "ask_when": {
+      "type": "string",
+      "title": "Interview ask filter",
+      "description": "Which choices /planning:interview asks in the terminal: decision (default, every choice with a live alternative) or stop-list (only the interview's stop list; the rest is decided from evidence and shown as one line you can reopen). A session request or planning.yaml overrides it.",
+      "default": "decision",
+      "options": [
+        "decision",
+        "stop-list"
+      ]
+    },
     "interview_style": {
       "type": "string",
       "title": "Interview style",

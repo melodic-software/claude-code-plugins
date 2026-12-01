@@ -141,6 +141,9 @@ recorded again.
   never replaces the row. With no candidate, ask the question withheld. When the user does not
   own the value, the row is `deferred` to the Brief's `### Deferred questions` with its arbiter
   tag. The confirmed literal is written into the resolution of the row that relied on it.
+- **`ask_when: stop-list`:** an item off the stop list (SKILL.md, the first Gate) is decided,
+  never written `open`: its row takes that Gate's decided shape and reaches the user as its own
+  line in the confirmation's Decided part.
 - **Unattended:** an item that is the user's decision is `blocked` with **arbiter:
   USER-RESERVED**, per loop.md "Unattended path".
 
