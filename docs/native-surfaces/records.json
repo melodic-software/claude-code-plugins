@@ -3303,6 +3303,43 @@
         "suggest_sentence": false
       },
       "budget_caveat": false
+    },
+    {
+      "native": {
+        "name": "update-config",
+        "class": "bundled-skill",
+        "markers": []
+      },
+      "component": {
+        "plugin": "harness-config",
+        "skill": "audit-automation-gaps",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "audit-automation-gaps decides which automations a repository should add; its --implement phase then writes them, and some of those writes are settings edits (hook entries, permission rules, MCP toggles). Those settings edits now go through the bundled update-config skill when it resolves, the same split harness-config:audit already uses for --fix; skill, agent, script and .mcp.json files are still written directly. harness-config:audit owns the plugin's description phrase and Boundary for update-config; this skill's Boundary points at it (owner ruling A6, 2026-11-30).",
+      "evidence": [
+        "`update-config` present in the v2.1.333 extraction as bundled-skill, model- and user-invocable",
+        "harness-config:audit Phase 5 already routes each confirmed settings edit through update-config (plugins/harness-config/skills/audit/SKILL.md, Boundary section)",
+        "audit-automation-gaps Phase 4 step 4 implemented chosen items with no named path for settings edits (plugins/harness-config/skills/audit-automation-gaps/SKILL.md, Phase 4)",
+        "REPORT.md row A6 of the native-surface review"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok)",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the bundled `update-config` skill, or narrows which settings files it edits",
+        "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
     }
   ],
   "dismissals": [

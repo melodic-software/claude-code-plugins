@@ -51,6 +51,11 @@ call. This paragraph is a boundary, not a routing verdict.
 - **Pointer**: when you need what `/hooks` lists, or what it shows for a selected hook, fetch
   [the /hooks menu](https://code.claude.com/docs/en/hooks#the-/hooks-menu) live.
 
+## Boundary, the bundled `update-config` skill
+
+[`audit`'s Boundary](../audit/SKILL.md#boundary-the-bundled-update-config-skill) owns the surfaces and mutation gate.
+Phase 4 makes each approved settings-file edit through `update-config` when it resolves; other files it writes directly.
+
 ## Adapting to your environment (graceful degrade)
 
 Where a phase names an adjacent capability (a research skill, an implementation-planning skill, a
@@ -452,7 +457,8 @@ For each user-selected item:
    For a mod, load the built-in `plugin-authoring` skill before planning: its type declarations
    are the authority for the running build, and they win where a docs page disagrees
 3. **Plan**: detailed implementation steps
-4. **Implement**: execute with incremental validation and commit checkpoints
+4. **Implement**: execute with incremental validation and commit checkpoints; make settings-file
+   edits through `update-config` per the Boundary section above
 5. **Test**: verify the automation works (run hooks, test skills, etc.)
 6. **Review**: dispatch a fresh-context reviewer to check the change against existing patterns,
    since the context that wrote it is a biased judge of it. It lists only problems that should

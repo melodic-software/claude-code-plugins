@@ -19,7 +19,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
 | Built-in CLI commands | 26 | 25 | route 4, suggest 22 | complementary 25, defer 1 |
-| Bundled skills | 34 | 26 | route 22, suggest 9, wrap 3 | complementary 27, defer 7 |
+| Bundled skills | 35 | 27 | route 23, suggest 9, wrap 3 | complementary 28, defer 7 |
 | Bundled workflows | 1 | 1 | suggest 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 4 | route 5, wrap 1 | complementary 5, defer 1 |
 | Built-in subagents | 3 | 2 | route 3 | complementary 3 |
@@ -1083,6 +1083,21 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Recheck trigger:** a Claude Code release renames or removes the bundled `update-config` skill, changes what it writes, or changes its invocability (verified 2026-09-29)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `update-config` → `harness-config:audit-automation-gaps`
+
+- **Verdict:** `complementary`: audit-automation-gaps decides which automations a repository should add; its --implement phase then writes them, and some of those writes are settings edits (hook entries, permission rules, MCP toggles). Those settings edits now go through the bundled update-config skill when it resolves, the same split harness-config:audit already uses for --fix; skill, agent, script and .mcp.json files are still written directly. harness-config:audit owns the plugin's description phrase and Boundary for update-config; this skill's Boundary points at it (owner ruling A6, 2026-11-30).
+- **Integration:** `route`
+- **Native surface:** `update-config` (bundled skill; markers: none)
+- **Our component:** `harness-config:audit-automation-gaps` (skill)
+- **Evidence:**
+  - `update-config` present in the v2.1.333 extraction as bundled-skill, model- and user-invocable
+  - harness-config:audit Phase 5 already routes each confirmed settings edit through update-config (plugins/harness-config/skills/audit/SKILL.md, Boundary section)
+  - audit-automation-gaps Phase 4 step 4 implemented chosen items with no named path for settings edits (plugins/harness-config/skills/audit-automation-gaps/SKILL.md, Phase 4)
+  - REPORT.md row A6 of the native-surface review
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the bundled `update-config` skill, or narrows which settings files it edits (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 
 ### `verify` → `verification:confirm`
 
