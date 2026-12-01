@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.19.1] - 2026-12-01
+
+### Changed
+
+- `babysit_verify_evidence.verdict_exemption` now makes the one decision on whether a pull request needs a verifier verdict, and returns the detail text for it. A dependency manager's pull request, a `merge.synced-copy` App's sync, and the agent identity's change to `merge.baseline-file` alone need no verdict. The merge gate, the dequeue judge (`Reader.queued_hold`) and the `evidence` command all call it, so they now exempt the same three kinds. The `evidence` command also exempts dependency managers, and exempts the baseline change outside lane runs too. The merge gate reads no verdict for the baseline change but still scores its diff. A `Reader` takes the merge config only through `configured_reader` or `Reader.configure`, both built on `reader_settings`, in place of five call sites that copied the fields by hand. Its tests check Dependabot and Renovate bots, and a `User` with either login, on every one of those paths. They also check that the agent identity's change to one other file, and the baseline change and the synced copy with their keys unset, still need a verdict on every path. The earlier tests of the dequeue judge's and the merge gate's exemptions stay next to the new ones. A count of the five places that build a `Reader` from the config catches a place that is dropped or added.
+
 ## [17.19.0] - 2026-12-01
 
 ### Added
