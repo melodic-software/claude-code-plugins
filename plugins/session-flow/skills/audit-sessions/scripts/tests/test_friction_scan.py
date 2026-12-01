@@ -1,8 +1,10 @@
 """Unit tests for the friction parsing: transcript_reader's permission helpers and friction_scan's shapes.
 
-Records are synthetic, written from the transcript shapes the reader documents, except the observer
-refusal, a captured Claude Code 2.1.332 record (ids and paths replaced) replayed from
-`fixtures/friction/observer-denial.jsonl`. The end-to-end path
+Records are synthetic, written from the transcript shapes the reader documents, except two captured
+fixtures replayed with ids and paths replaced: the observer refusal (Claude Code 2.1.332,
+`fixtures/friction/observer-denial.jsonl`), and three `user-rejected` denials (2.1.319 to 2.1.330,
+`fixtures/friction/user-rejected-kinds.jsonl`): a headless no-rule-match refusal, a headless hook
+refusal, and a person declining at a prompt. The end-to-end path
 (collect.py writing a record's `friction` block) is covered by the audit-friction suite.
 """
 
@@ -146,44 +148,25 @@ def test_user_rejection_is_its_own_cause():
     assert denied_event(record)["cause"] == "user-rejected"
 
 
-@pytest.mark.parametrize(
-    ("reason_code", "text", "cause", "reason"),
-    [
-        (
-            "bashMiss:no-rule-match",
-            "Error: This Bash command contains multiple operations. The following parts require approval: git push",
-            "rule",
-            "bashMiss:no-rule-match",
-        ),
-        (
-            "hook:PreToolUse",
-            "Error: This command is not on the gate's read-only list.",
-            "hook",
-            "Error: This command is not on the gate's read-only list.",
-        ),
-    ],
-)
-def test_a_no_prompt_refusal_marked_user_rejected_is_not_a_person(
-    reason_code, text, cause, reason
-):
+def test_only_the_persons_own_rejection_counts_as_user_rejected():
+    lines = (
+        (FIXTURES / "friction" / "user-rejected-kinds.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
+    no_rule, hook, person = (json.loads(line) for line in lines)
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("sub", "a")
-    scan.add(call("t1", "Bash", command="git push"))
-    scan.add(
-        denial_record(
-            text,
-            kind="user-rejected",
-            decision={
-                "decision": "reject",
-                "source": "config",
-                "reasonCode": reason_code,
-            },
-            use_id="t1",
-        )
-    )
-    (event,) = scan.events
-    assert (event["cause"], event["reason"]) == (cause, reason)
-    assert ("sub", "denied/user-rejected") not in scan.counts
+    for n, record in enumerate((no_rule, hook, person), 1):
+        scan.add(call(f"toolu_01Example00000000000{n}", "Bash", command="git diff"))
+        scan.add(record)
+    assert [(e["cause"], e["hook"]) for e in scan.events] == [
+        ("rule", None),
+        ("hook", "unattributed"),
+        ("user-rejected", None),
+    ]
+    assert scan.events[0]["reason"] == "bashMiss:no-rule-match"
+    assert scan.counts[("sub", "denied/user-rejected")] == 1
 
 
 def test_a_prompt_the_person_approved_is_an_allowed_event():
