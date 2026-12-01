@@ -3369,29 +3369,21 @@ def score_unattended(
         details["risk"] = {"score": None, "reason": "not-scored:dependabot"}
         return replace(policy, details=details)
     config = inputs["config"]
-    if config is not None and merge_policy.synced_copy(
-        pr, config.synced_copy_apps, config.synced_copy_branch
-    ):
-        details["risk"] = {"score": None, "reason": "not-scored:synced-copy"}
-        details["verify"] = {
-            "detail": verify_evidence.synced_copy_detail(str(config.synced_copy_branch))
-        }
-        return replace(policy, details=details)
+    exempt = (
+        None if config is None else verify_evidence.verdict_exemption(repo, pr, config)
+    )
+    if exempt is not None:
+        details["verify"] = {"detail": exempt.detail}
+        if exempt.kind == verify_evidence.SYNCED_COPY:
+            details["risk"] = {"score": None, "reason": "not-scored:synced-copy"}
+            return replace(policy, details=details)
     reader: verify_evidence.Reader | None = None
     if (
-        inputs.get("authority") == merge_policy.PR_MERGE
+        exempt is None
+        and inputs.get("authority") == merge_policy.PR_MERGE
         and config.require_verifier_verdict
     ):
-        reader = verify_evidence.Reader(
-            repo,
-            str(inputs["branch"]),
-            max_fails=config.max_verify_fails,
-            earlier_fail_supersede=config.earlier_fail_supersede,
-            agent_identity=config.agent_identity,
-            baseline_file=config.baseline_file,
-            synced_copy_apps=config.synced_copy_apps,
-            synced_copy_branch=config.synced_copy_branch,
-        )
+        reader = verify_evidence.configured_reader(repo, str(inputs["branch"]), config)
         verdict = reader.evidence(number, str(details["headSha"]), pr, provisional=True)
         details["verify"] = verdict.report()
         inputs["verify_reader"] = reader
@@ -3857,12 +3849,8 @@ def close_capped(
         role=merge_policy.ADMISSION_ROLE,
         default=verify_evidence.AGENT_READY,
     )
-    reader = verify_evidence.Reader(
-        repo,
-        branch,
-        max_fails=config.max_verify_fails,
-        earlier_fail_supersede=config.earlier_fail_supersede,
-        agent_identity=identity,
+    reader = verify_evidence.configured_reader(
+        repo, branch, config, agent_identity=identity
     )
     return verify_evidence.capped_close(
         reader,
@@ -4545,16 +4533,7 @@ def unattended_writes(
         else:
             queued, _ = postmerge.identity_queue(repo, branch, identity)
             verifier = inputs.get("verify_reader") or (
-                verify_evidence.Reader(
-                    repo,
-                    branch,
-                    max_fails=config.max_verify_fails,
-                    earlier_fail_supersede=config.earlier_fail_supersede,
-                    agent_identity=config.agent_identity,
-                    baseline_file=config.baseline_file,
-                    synced_copy_apps=config.synced_copy_apps,
-                    synced_copy_branch=config.synced_copy_branch,
-                )
+                verify_evidence.configured_reader(repo, branch, config)
                 if inputs.get("authority") == merge_policy.PR_MERGE
                 and config is not None
                 and config.require_verifier_verdict
