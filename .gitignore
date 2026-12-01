@@ -9,7 +9,6 @@ Thumbs.db
 *.swp
 
 .claude/observability/
-.observability/
 .claude/worktrees/
 .claude/lane-escalations/
 .claude/**/*.local.*

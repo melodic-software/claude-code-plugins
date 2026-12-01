@@ -5,6 +5,15 @@ Notable changes to the hook-telemetry envelope contract. The envelope is version
 compatibility"). Removal, rename, or type-change of a field is a major `schema_version` bump; a field is
 marked deprecated here for one minor cycle before removal.
 
+## Reserved sink values retired, envelope unchanged at 1.1 - 2026-12-01
+
+Not an envelope field, so no `schema_version` change (README "Versioning").
+
+- **Breaking for sink wiring:** `@session-telemetry` and its alias `@harness-ops` no longer resolve
+  to a launcher: session-telemetry is removed from the marketplace, and every value starting with
+  `@` is now reserved and skipped. Wire a sink by its path instead.
+- The seven session-telemetry audit-hook `data` schemas are removed with their producer.
+
 ## Sink wiring wording, envelope unchanged at 1.1 - 2026-11-18
 
 Wording only; no envelope field or resolution rule changes.
