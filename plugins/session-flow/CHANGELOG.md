@@ -1,5 +1,15 @@
 # Changelog: session-flow plugin
 
+## [10.17.9] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+### Fixed
+
+- `/session-flow:audit-friction` no longer counts a refusal no person saw as the person declining. Claude Code marks a call refused in a session with no prompt to show (a headless or `dontAsk` run) `toolDenialKind: user-rejected` with decision source `config`; the collector now keys it `denied/rule/<reasonCode>` (such as `bashMiss:no-rule-match`), or `denied/hook` for a `hook:` reason code, instead of `denied/user-rejected`, and the `cause` hint reads `rule-unmatched` instead of `person-declined`. A rule denial with no `reasonType` now carries its `reasonCode` as its reason. The collector digest changes, so the next collect re-reads every session once.
+
 ## [10.17.8] - 2026-12-01
 
 ### Fixed

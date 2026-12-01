@@ -1,5 +1,13 @@
 # Changelog: discovery plugin
 
+## [4.0.12] - 2026-12-01
+
+### Changed
+
+- Shared `transcript_reader.py` synced where this plugin carries it ([#20346](https://github.com/melodic-software/claude-code-plugins/pull/20346)); no other change to this plugin.
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
 ## [4.0.11] - 2026-11-30
 
 ### Fixed
