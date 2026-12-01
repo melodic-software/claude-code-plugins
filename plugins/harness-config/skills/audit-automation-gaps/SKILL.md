@@ -53,11 +53,8 @@ call. This paragraph is a boundary, not a routing verdict.
 
 ## Boundary, the bundled `update-config` skill
 
-`/harness-config:audit` owns this plugin's routing for `update-config`; its
-[Boundary section](../audit/SKILL.md#boundary-the-bundled-update-config-skill) names the surfaces
-and the mutation gate. What this skill adds: Phase 4 makes each approved settings edit through
-`update-config` when it resolves in this session, one confirmed item at a time, and outside
-`--implement` never chains into it.
+[`audit`'s Boundary](../audit/SKILL.md#boundary-the-bundled-update-config-skill) owns the surfaces and mutation gate.
+Phase 4 makes each approved settings-file edit through `update-config` when it resolves; other files it writes directly.
 
 ## Adapting to your environment (graceful degrade)
 
@@ -460,11 +457,8 @@ For each user-selected item:
    For a mod, load the built-in `plugin-authoring` skill before planning: its type declarations
    are the authority for the running build, and they win where a docs page disagrees
 3. **Plan**: detailed implementation steps
-4. **Implement**: execute with incremental validation and commit checkpoints. An edit to a
-   `settings.json` or `settings.local.json` file (a hook entry, a permission rule, an MCP toggle)
-   goes through the bundled `update-config` skill when it resolves in this session ("Boundary,
-   the bundled `update-config` skill" above); skill, agent, script and `.mcp.json` files are
-   written directly
+4. **Implement**: execute with incremental validation and commit checkpoints; make settings-file
+   edits through `update-config` per the Boundary section above
 5. **Test**: verify the automation works (run hooks, test skills, etc.)
 6. **Review**: dispatch a fresh-context reviewer to check the change against existing patterns,
    since the context that wrote it is a biased judge of it. It lists only problems that should
