@@ -16,6 +16,14 @@ recovery_dir() {
   fi
 }
 
+recovery_bytes() {
+  local excl=() name
+  for name in "${@:2}"; do excl+=(-x "$name"); done
+  git -C "$1" ls-files -o -z ${excl[@]+"${excl[@]}"} 2>/dev/null |
+    (cd -- "$1" && xargs -0 -r stat --printf '%s\n' --) 2>/dev/null | # portability-ok: GNU stat only; elsewhere the archive write fails as well
+    awk '{ s += $1 } END { print s + 0 }'
+}
+
 recovery_archive() {
   local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries excl=() name
   for name in "${@:5}"; do excl+=(-x "$name"); done
@@ -50,10 +58,12 @@ recovery_write() {
   archive="$dir/$stamp-${branch//[^A-Za-z0-9._-]/-}-${id:0:12}.tar.gz"
   [[ ! -e "$archive" ]] || return 1
   mkdir -p -- "$dir" || return 1
-  recovery_archive "$wt" "$head" "$branch" "$archive" ${keep[@]+"${keep[@]}"} || return 1
-  kib="$(du -k -- "$archive" | cut -f1)"
-  if ((kib > $7 * 1024 && ${#keep[@]} < $# - 8)); then
-    rm -f -- "$archive"
+  if ((${#keep[@]} < $# - 8 && $(recovery_bytes "$wt" ${keep[@]+"${keep[@]}"}) <= $7 * 1048576)) &&
+    recovery_archive "$wt" "$head" "$branch" "$archive" ${keep[@]+"${keep[@]}"}; then
+    kib="$(du -k -- "$archive" | cut -f1)"
+    ((kib <= $7 * 1024)) || rm -f -- "$archive"
+  fi
+  if [[ ! -e "$archive" ]]; then
     recovery_archive "$wt" "$head" "$branch" "$archive" "${@:9}" || return 1
     kib="$(du -k -- "$archive" | cut -f1)"
   fi
