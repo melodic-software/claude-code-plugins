@@ -631,8 +631,8 @@ win_held_case() {
   )"
   stop_holder "$name"
   case "$(row "$run" "/root-$name/wt")" in
-    "remove rename-refused kept" | "keep recovery-failed kept") pass "native Windows ($what): with /proc showing nothing, the reap keeps the worktree at its rename or its recovery write" ;;
-    *) _fail_with "native Windows ($what): with /proc showing nothing, the reap keeps the worktree at its rename or its recovery write" "$(row "$run" "/root-$name/wt")" ;;
+    "remove rename-refused kept" | "${4:-remove rename-refused kept}") pass "native Windows ($what): with /proc showing nothing, the reap keeps the worktree at its rename${4:+ or its recovery write}" ;;
+    *) _fail_with "native Windows ($what): with /proc showing nothing, the reap keeps the worktree at its rename${4:+ or its recovery write}" "$(row "$run" "/root-$name/wt")" ;;
   esac
   assert_dir_exists "native Windows ($what): the held worktree stays on disk" "$root/wt"
 }
@@ -643,9 +643,11 @@ if $is_windows; then
   # shellcheck disable=SC2016
   win_held_case win-cwd-sub "current directory in a subdirectory" \
     '[IO.Directory]::SetCurrentDirectory((Join-Path $env:HOLD_WT "sub"))'
+  # The open handle can fail the recovery write before the rename; either step keeps the worktree.
   # shellcheck disable=SC2016
   win_held_case win-handle "an open file handle" \
-    '$held = [IO.File]::Open((Join-Path $env:HOLD_WT "README.md"), "Open", "Read", "ReadWrite")'
+    '$held = [IO.File]::Open((Join-Path $env:HOLD_WT "README.md"), "Open", "Read", "ReadWrite")' \
+    "keep recovery-failed kept"
 
   landed_root root-win-cmdline >/dev/null
   ROOT_CMDLINE="$TEST_TMPDIR/root-win-cmdline"
