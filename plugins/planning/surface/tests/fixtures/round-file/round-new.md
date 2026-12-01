@@ -22,7 +22,7 @@ Basis: verified in src/retry.ts and the audit guide
 - Costs: a second write for each failed job.
 - Evidence: the worker writes once per attempt today.
 - Flips if: the audit log starts dropping batched writes.
-Origin: drafted by the recommender from the audit guide
+Origin: drafted from the audit guide
 
 Alternatives:
 - (a) Log only the final failure.

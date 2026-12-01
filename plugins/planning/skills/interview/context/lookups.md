@@ -95,8 +95,8 @@ Hand each brief:
 - what to return: each fact with its source, a `file:line` or a URL read in that run.
 
 Never hand it the Brief to read as its scope, or a draft recommendation: the lookup finds facts,
-and the recommender ([`../../../agents/interview-recommender.md`](../../../agents/interview-recommender.md))
-draws the recommendation from them.
+and you draw the recommendation from them, checking each fact it rests on before the round goes
+out (SKILL.md Step 2).
 
 With no explore or research skill listed, the lookup is an inline read done before the round is
 sent, so no question waits for it.

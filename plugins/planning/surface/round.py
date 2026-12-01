@@ -2868,7 +2868,6 @@ ROUND_LABELS = (
     "Gains",
     "Costs",
     "Evidence",
-    "Second view",
     "Departs from",
     "Flips if",
     "Commits you to",
@@ -2891,7 +2890,7 @@ QUESTION_LINE = re.compile(
 )
 PROTECTED = re.compile(
     r"^[^A-Za-z0-9]*(?:flips if|commits you to|withheld|discovery|no recommendation"
-    r"|your answer settles|second view|departs from)\b",
+    r"|your answer settles|departs from)\b",
     re.IGNORECASE,
 )
 LINK_FORMS = ("plain", "vscode", "file")
@@ -3045,7 +3044,7 @@ LIGHTNING_KEEP = (
     "Your answer settles",
     "Strong answer",
 )
-LIGHTNING_WARN = ("Flips if", "Second view", "Departs from")
+LIGHTNING_WARN = ("Flips if", "Departs from")
 ALT_ITEM = re.compile(r"^[ \t]*[-*+][ \t]+\(([a-z])\)[ \t]*(.*)$")
 BOLD_ANSWER = re.compile(
     r"^(?P<lead>.*?)My recommendation:[ \t]*(?P<bold>\*\*.+?\*\*)(?P<rest>.*)$"
