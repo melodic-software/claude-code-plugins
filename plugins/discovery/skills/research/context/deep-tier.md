@@ -98,8 +98,8 @@ is the parent's call", with the `worker` role's `fanout` variant on the N-topic 
 This plugin ships the engine: the `discovery:research-sweep` workflow sweeps sources by angle,
 deep-reads the best of them, has independent skeptics try to refute each load-bearing claim, runs a
 completeness critic, and returns structured findings. It cannot write files, so this session writes
-the artifact. The bundled `deep-research` workflow is offered to the person, never dispatched here
-(SKILL.md, "Boundary, the bundled `deep-research` workflow").
+the artifact. When SKILL.md's "Boundary, the bundled `deep-research` workflow" routes a topic to
+the bundled workflow, none of the steps below run.
 
 1. **Availability gate, before any launch. Observe the tool; never infer it from settings.** The
    check is whether the Workflow tool is in this session's toolset (listed or loadable). A settings
