@@ -417,6 +417,12 @@ was running, the exact command that restores it, and the observable that confirm
 Covers branch and worktree, services and ports, environment variables, background tasks, and the
 session's task list.
 
+**Claude account.** On shape 3 and later, `new` writes the section's first line,
+`- Claude account at handoff: orgId <id>`, from the `orgId` of `claude auth status --json`, or
+`orgId unknown (<reason>)` when the read fails. It records that ID only, never the email.
+`/session-flow:keep-going` compares it with the account active at resume. Leave the line as `new`
+wrote it.
+
 **Worktree claims.** A worktree lock names the session that holds it, and the resuming session has
 a new session id, so its claim gate reads this session's lock as foreign. Read
 `git worktree list --porcelain` this turn; each `locked` reason containing

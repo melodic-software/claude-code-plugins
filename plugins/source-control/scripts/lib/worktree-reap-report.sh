@@ -15,6 +15,7 @@ REPORT_JQ='
     "cached verdicts: \($r.cached // 0) of \($w | length)",
     "memory peak: \($r.memory_peak // "unknown") bytes\(if $cg == "unknown" then "" elif ($cg | endswith(".service")) then " (cgroup \($cg))" else " (cgroup \($cg), not the reap service own scope)" end)",
     "stale .work: \($sw | length) item(s), \($sw | map(.kib) | add // 0) KiB",
+    (($r.recovery // {}) as $rc | "recovery: \($rc.refs // 0) ref(s) \($rc.refs_kib // 0) KiB, \($rc.archives // 0) archive(s) \($rc.archives_kib // 0) KiB; expired \($rc.expired_refs // 0) ref(s), \($rc.expired_archives // 0) archive(s)"),
     ($sw[] | "  \(.kib) KiB \(.path)"),
     (if $r.mode == "dry-run" then
       "\($r.end) total: would remove \($r.would) worktrees, \($r.would_kib) KiB (\($r.would_kib / 1048576 | floor) GiB); \($gc); skipped: \(if $sk == "" then "none" else $sk end)"
@@ -42,6 +43,8 @@ scope = "" if cg == "unknown" else " (cgroup %s)" % cg if cg.endswith(".service"
 print("memory peak: %s bytes%s" % (r.get("memory_peak", "unknown"), scope))
 sw = r.get("stale_work") or []
 print("stale .work: %d item(s), %d KiB" % (len(sw), sum(x["kib"] for x in sw)))
+rc = r.get("recovery") or {}
+print("recovery: %d ref(s) %d KiB, %d archive(s) %d KiB; expired %d ref(s), %d archive(s)" % tuple(rc.get(k, 0) for k in ("refs", "refs_kib", "archives", "archives_kib", "expired_refs", "expired_archives")))
 for x in sw: print("  %s KiB %s" % (x["kib"], x["path"]))
 gc = "gh calls %s" % r.get("gh_calls")
 if r.get("mode") == "dry-run":
