@@ -14,8 +14,11 @@ only when every guard holds: after one \`git fetch --prune\` per repository the
 branch's upstream is [gone], or the branch has no remote of its own and both the
 worktree and its last commit are older than N hours; landed-work.sh reports a
 safe clean idle verdict (landed, or ok for [gone] only); HEAD has not moved; no
-process holds a path in it; any lock is proven stale by worktree-claim.sh; and
-no .worktreeinclude carried file differs from or is new relative to main.
+process holds a path in it; any lock is proven stale by worktree-claim.sh; no
+.worktreeinclude carried file differs from or is new relative to main; and
+worktree-held-files.sh finds no untracked or ignored file changed since the
+worktree was created (checked again just before removal). Held files, or a
+creation time it cannot read, send the worktree to review.
 
 Options:
   --dry-run             Report what would be removed; remove nothing.
@@ -330,7 +333,7 @@ fi
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
 
 scripts="${WORKTREE_REAP_SCRIPTS:-$SCRIPT_DIR}"
-for s in lib/worktree-facts.sh ../lib/gh.sh landed-work.sh worktree-claim.sh worktree-root-resolve.sh worktree-include.sh; do
+for s in lib/worktree-facts.sh ../lib/gh.sh landed-work.sh worktree-claim.sh worktree-root-resolve.sh worktree-include.sh worktree-held-files.sh; do
   [[ -f "$scripts/$s" ]] || {
     printf '%s: source-control script %s not found under %s; refusing\n' "$PROG" "$s" "$scripts"
     exit 2
@@ -377,7 +380,7 @@ run_file="$runs_dir/$run_stamp.${t_now#*[.,]}Z.jsonl"
 : >"$run_file"
 
 cache_init "$state_dir" "$now" "$run_file" "$use_cache" "$no_pr_proof" "${BASH_SOURCE[0]}" "$SCRIPT_DIR/lib/worktree-reap-cache.sh" \
-  "$scripts/landed-work.sh" "$scripts/worktree-include.sh" "$scripts/lib/worktree-facts.sh" "$scripts/../lib/gh.sh"
+  "$scripts/landed-work.sh" "$scripts/worktree-include.sh" "$scripts/worktree-held-files.sh" "$scripts/lib/worktree-facts.sh" "$scripts/../lib/gh.sh"
 
 mode=reap
 $dry_run && mode=dry-run
@@ -475,7 +478,7 @@ emit_record() {
   line+=",\"branch\":$REPLY"
   json_str "$4"
   line+=",\"head\":$REPLY,\"verdict\":\"$5\",\"reason\":\"$6\",\"outcome\":\"$7\",\"facts\":{"
-  for owner in worktree-reap landed-work worktree-include worktree-claim; do
+  for owner in worktree-reap landed-work worktree-include worktree-held-files worktree-claim; do
     frag="${FRAG["$p|$owner"]:-}"
     [[ -n "$frag" ]] || continue
     line+="$sep\"$owner\":{$frag}"
@@ -590,6 +593,18 @@ decide() {
       return
       ;;
   esac
+  need held_files_rc || return
+  case "${FACT["$p|held_files_rc"]}" in
+    0) ;;
+    1)
+      DECISION="review held-files"
+      return
+      ;;
+    *)
+      DECISION="review held-files-unreadable"
+      return
+      ;;
+  esac
   need branch_ok || return
   [[ "${FACT["$p|branch_ok"]}" == yes ]] || {
     DECISION="keep branch-name"
@@ -603,7 +618,7 @@ decide() {
       return
     }
   fi
-  if [[ "${FACT["$p|carried_rc"]}" == 0 && "${FACT["$p|branch_ok"]}" == yes && "${FACT["$p|inprogress"]}" == none &&
+  if [[ "${FACT["$p|carried_rc"]}" == 0 && "${FACT["$p|held_files_rc"]}" == 0 && "${FACT["$p|branch_ok"]}" == yes && "${FACT["$p|inprogress"]}" == none &&
     "${FACT["$p|changes"]}" == 0000 && ("$risk" == landed || ("$risk" == ok && "$up" == gone)) &&
     ("${FACT["$p|locked"]}" == no || "${FACT["$p|stale_rc"]:-}" == 0) ]]; then
     DECISION="remove landed"
@@ -642,7 +657,24 @@ relock() {
   fi
 }
 
-declare -A PHASE_US=([fetch]=0 [landed-work]=0 [carried]=0 [stale]=0 [remove]=0)
+held_check() {
+  local out rc=0 t0="${EPOCHREALTIME/[.,]/}"
+  out="$(bash "$scripts/worktree-held-files.sh" "$1" --main-root "$repo" 2>&1)" || rc=$?
+  phase_add held-files "$t0"
+  if [[ -n "${FACT["$1|held_files_rc"]+x}" ]]; then
+    FACT["$1|held_files_rc"]="$rc"
+    set_fact "$1" worktree-held-files recheck_rc "$rc"
+  else
+    set_fact "$1" worktree-held-files held_files_rc "$rc"
+  fi
+  case "$rc" in
+    0) ;;
+    1) DETAIL["$1"]="$(printf '%s\n' "$out" | grep -c .) held file(s), first $(printf '%s\n' "$out" | head -n 1)" ;;
+    *) DETAIL["$1"]="held-file check unreadable (exit $rc): $(printf '%s\n' "$out" | tail -n 1)" ;;
+  esac
+}
+
+declare -A PHASE_US=([fetch]=0 ["landed-work"]=0 [carried]=0 ["held-files"]=0 [stale]=0 [remove]=0)
 phase_add() {
   local now_us="${EPOCHREALTIME/[.,]/}"
   PHASE_US[$1]=$((PHASE_US[$1] + now_us - $2))
@@ -836,6 +868,8 @@ for repo in "${repo_list[@]}"; do
       DETAIL["$path"]="${first_rel:-carried file} differs from the main checkout"
     elif ((inc_rc != 0)); then
       DETAIL["$path"]="worktree-include diff unreadable (exit $inc_rc)"
+    else
+      held_check "$path"
     fi
     if branch_ok "$branch"; then
       set_fact "$path" worktree-reap branch_ok yes
@@ -917,6 +951,13 @@ for repo in "${repo_list[@]}"; do
     "$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch")" != "$head" ]]; then
       DETAIL["$path"]="HEAD moved after the analysis of $head"
       emit_record "$path" "$repo" "$branch" "$head" remove head-moved kept
+      continue
+    fi
+
+    held_check "$path"
+    decide "$path" 1
+    if [[ "$DECISION" != "remove landed" ]]; then
+      emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
       continue
     fi
 
@@ -1012,7 +1053,7 @@ if [[ -n "$cgroup" && -r "/sys/fs/cgroup$cgroup/memory.peak" ]]; then
   mem_cgroup="$cgroup"
 fi
 phases=""
-for ph in fetch landed-work carried stale remove; do
+for ph in fetch landed-work carried held-files stale remove; do
   phases+="${phases:+,}\"$ph\":$((PHASE_US[$ph] / 1000))"
 done
 
