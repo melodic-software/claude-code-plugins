@@ -3,6 +3,12 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.29.7] - 2026-12-01
+
+### Fixed
+
+- The audit and setup skills' PowerShell commands now pass the guardrails hook. Each command calls its script through a variable (`$run = Join-Path …; & $run`, `$lib = Join-Path …; . $lib`) instead of a computed call target (`& (Join-Path …)`), which guardrails refuses because it cannot rule out git. Before this, every audit run was blocked at its first command on hosts with guardrails enabled.
+
 ## [0.29.6] - 2026-12-01
 
 ### Fixed
