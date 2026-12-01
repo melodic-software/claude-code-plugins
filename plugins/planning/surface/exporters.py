@@ -1310,7 +1310,7 @@ def bare_answer(answer, n=None):
 
 def first_seen_answer(saved, r):
     """The answer in plain words that a saved recap_state line holds for row r: the text after
-    its current title, else, when the title changed, the line's trailing parenthesised group;
+    its current title, else, when the title changed, the line's trailing parenthesized group;
     None when neither can be read, so no question text stands in for the answer."""
     rest = saved.partition(": ")[2]
     head = f"{r['title']} ("
