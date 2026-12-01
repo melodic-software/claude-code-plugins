@@ -10,8 +10,9 @@ Usage: $PROG <worktree> [--main-root DIR] [--regenerable NAME]...
 Lists the worktree's held files, one path per line relative to the worktree:
 untracked or ignored files whose status-change time (ctime) is at or after the
 birth time of the worktree's admin directory (<common-dir>/worktrees/<name>),
-outside regenerable folders, not recorded in carried.index, and not identical
-to the main checkout's file at the same path. Removing the worktree would lose
+outside regenerable folders, other than .claude/settings.local.json (local
+permission grants), not recorded in carried.index, and not identical to the
+main checkout's file at the same path. Removing the worktree would lose
 only these files' contents.
 
 ctime, not mtime: cp -p, rsync -a and tar keep a source's mtime, and none of
@@ -32,6 +33,7 @@ EOF
 DEFAULT_REGENERABLE=(
   node_modules .venv venv __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox .nox
   .cache .next .turbo .parcel-cache .nyc_output .gradle .terraform
+  bin obj dist build out target coverage
 )
 
 die() {
@@ -107,7 +109,7 @@ while IFS= read -r -d '' line; do
   rel="${line#*$'\t'}"
   [[ "$ct" =~ ^[0-9]+$ ]] || die "unreadable ctime for $rel"
   ((ct >= birth)) || continue
-  [[ -z "${carried[$rel]+x}" ]] || continue
+  [[ -z "${carried[$rel]+x}" && "$rel" != .claude/settings.local.json ]] || continue
   if [[ -f "$main_root/$rel" && ! -L "$wt/$rel" ]] && cmp -s -- "$main_root/$rel" "$wt/$rel"; then
     continue
   fi

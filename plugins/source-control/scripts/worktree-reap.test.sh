@@ -988,7 +988,7 @@ assert_eq "cache: a verdict older than 7 days is checked in full" \
   "wt-b=keep dirty full" "$(cache_rows "$(latest_run)" | tr ',' '\n' | grep '^wt-b=')"
 
 IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD <<<"$(mkrepo_with_origin)"
-printf '.work/\nnode_modules/\n__pycache__/\n*.local\n' >"$REPO_HOLD/.gitignore"
+printf '.work/\nnode_modules/\n__pycache__/\ndist/\n*.local\n.claude/settings.local.json\n' >"$REPO_HOLD/.gitignore"
 git -C "$REPO_HOLD" add .gitignore
 GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_HOLD" commit -qm ignore
 git -C "$REPO_HOLD" push -q origin main >/dev/null 2>&1
@@ -1011,11 +1011,13 @@ hold_wt() {
 }
 for n in plan cp regen same unread recheck; do hold_wt "$n"; done
 mkdir -p "$ROOT_HOLD/wt-plan/.work" "$ROOT_HOLD/wt-cp/.work" "$ROOT_HOLD/wt-regen/node_modules/x" \
-  "$ROOT_HOLD/wt-regen/pkg/__pycache__" "$ROOT_HOLD/wt-recheck/.work"
+  "$ROOT_HOLD/wt-regen/pkg/__pycache__" "$ROOT_HOLD/wt-regen/dist" "$ROOT_HOLD/wt-regen/.claude" "$ROOT_HOLD/wt-recheck/.work"
 printf 'plan\n' >"$ROOT_HOLD/wt-plan/.work/PLAN.md"
 cp -p "$OLD_NOTE" "$ROOT_HOLD/wt-cp/.work/note.md"
 printf 'dep\n' >"$ROOT_HOLD/wt-regen/node_modules/x/index.js"
 printf 'pyc\n' >"$ROOT_HOLD/wt-regen/pkg/__pycache__/m.pyc"
+printf 'bundle\n' >"$ROOT_HOLD/wt-regen/dist/app.js"
+printf '{"permissions":{"allow":["Bash(ls)"]}}\n' >"$ROOT_HOLD/wt-regen/.claude/settings.local.json"
 printf 'same\n' >"$ROOT_HOLD/wt-same/settings.local"
 
 HELD="$SCRIPT_DIR/worktree-held-files.sh"
@@ -1051,7 +1053,7 @@ assert_eq "hold: a plan written after creation sends the worktree to review" \
   "review held-files kept" "$(row "$RUN_HOLD" /wt-plan)"
 assert_eq "hold: a file copied in with cp -p (old mtime) still holds the worktree" \
   "review held-files kept" "$(row "$RUN_HOLD" /wt-cp)"
-assert_eq "hold: files only in regenerable folders do not hold the worktree" \
+assert_eq "hold: regenerable and build-output folders and settings.local.json do not hold the worktree" \
   "remove landed would-remove" "$(row "$RUN_HOLD" /wt-regen)"
 assert_eq "hold: a file identical to the main checkout's does not hold the worktree" \
   "remove landed would-remove" "$(row "$RUN_HOLD" /wt-same)"
