@@ -94,8 +94,9 @@ or as a daily routine. Four properties matter before you rely on it:
 Verified findings leave through one ladder: in an interactive session a local finding (one plugin,
 no documented contract change, a test file to extend) is fixed in that session through the implement
 lane; a non-local or security-relevant one, and every finding from an unattended run, is filed with
-`--track`. Root-causing routes to `/debugging:debug`, and anything security-relevant routes to the
-`review:security-review` lane. On a cloud or scheduled session, pass `--track`: the filed item is
+`--track`. Root-causing routes to `/debugging:debug`. A security-relevant finding in resting code is
+recommended to `/claude-security:claude-security` (if enabled), and one inside an open pull
+request's changes to the `review:security-review` lane. On a cloud or scheduled session, pass `--track`: the filed item is
 the output the plugin relies on to outlive the session, and it is what the next rotation reads
 back. When checking where the plugin data directory lives and how long it is kept, fetch
 [plugins manifest reference: Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables)
