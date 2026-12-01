@@ -7267,6 +7267,109 @@ class LedgerCase(unittest.TestCase):
         return [line for line in self.text().splitlines() if line.startswith("- Q")]
 
 
+class TestInit(LedgerCase):
+    """init creates a topic's ledger claimed by this session, and refuses another session's
+    claim without writing, so two sessions never write one ledger."""
+
+    def init(self, session, *extra):
+        return self.run_cmd(
+            "init", "--ledger", str(self.ledger), "--session", session, *extra
+        )
+
+    def owner(self):
+        lines = self.text().splitlines()
+        return lines[lines.index("## Owner session") + 2]
+
+    def test_creates_the_ledger_with_the_claim_and_the_gated_sections(self):
+        rc, out, err = self.init("s-one")
+        self.assertEqual(rc, 0, out + err)
+        text = self.text()
+        for heading in (
+            "## Steps",
+            "## Constraint ledger",
+            "## Open-question register",
+        ):
+            self.assertIn("\n" + heading + "\n", text)
+        self.assertRegex(
+            self.owner(), r"^- \S.* \| s-one \| \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"
+        )
+        self.assertNotIn("- Q1", text)
+        surface = self.tmp / "interview-surface"
+        rc, out, err = self.run_cmd(
+            "--dir", str(surface), "doctor", "--ledger", str(self.ledger)
+        )
+        self.assertEqual(rc, 0, out + err)
+
+    def test_the_same_session_resumes_without_writing(self):
+        self.init("s-one")
+        before = self.ledger.read_bytes()
+        rc, out, err = self.init("s-one")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.ledger.read_bytes(), before)
+
+    def test_another_session_is_refused_and_the_file_is_unchanged(self):
+        self.init("s-one")
+        before = self.ledger.read_bytes()
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 1)
+        self.assertRegex(out, r"^owner=\S.*\|s-one\|\S+ same-host=yes age-min=0$")
+        self.assertEqual(self.ledger.read_bytes(), before)
+
+    def test_another_host_reads_same_host_no(self):
+        self.write(["- Q1 | open | round 1 | Which store? | topic:: store"])
+        text = self.text().replace(
+            "# Interview ledger\n",
+            "# Interview ledger\n\n## Owner session\n\n- far-host | s-far | 2026-12-01T10:00:00Z\n",
+        )
+        self.ledger.write_text(text, encoding="utf-8")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 1)
+        self.assertIn("owner=far-host|s-far|2026-12-01T10:00:00Z same-host=no", out)
+
+    def test_takeover_replaces_the_claim_and_names_the_previous_owner(self):
+        self.init("s-one")
+        rc, out, err = self.init("s-two", "--takeover")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("| s-two |", self.owner())
+        self.assertIn("previous owner", out)
+        self.assertIn("| s-one |", out)
+        self.assertEqual(self.text().count("## Owner session"), 1)
+
+    def test_an_unclaimed_ledger_is_claimed_keeping_its_rows(self):
+        self.write(["- Q1 | open | round 1 | Which store? | topic:: store"])
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("| s-two |", self.owner())
+        self.assertEqual(
+            self.rows(), ["- Q1 | open | round 1 | Which store? | topic:: store"]
+        )
+        self.assertTrue(self.text().endswith(self.TAIL))
+
+    def test_two_racing_inits_leave_one_owner(self):
+        procs = [
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    str(ROUND),
+                    "init",
+                    "--ledger",
+                    str(self.ledger),
+                    "--session",
+                    s,
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            for s in ("s-a", "s-b")
+        ]
+        codes = sorted(p.wait(timeout=60) for p in procs)
+        for proc in procs:
+            proc.stdout.close()
+            proc.stderr.close()
+        self.assertEqual(codes, [0, 1])
+        self.assertEqual(self.text().count("## Owner session"), 1)
+
+
 ROUND_TWO = """Round 2
 Scope check: 6 questions asked so far
 

@@ -130,6 +130,7 @@ import contextlib
 import json
 import math
 import os
+import platform
 import re
 import secrets
 import shlex
@@ -2802,6 +2803,92 @@ def edit_ledger(a, edit):
         print(r.stderr.strip(), file=sys.stderr)
 
 
+OWNER_HEADING = "## Owner session"
+OWNER_LINE = re.compile(r"^- (.+?) \| (\S+) \| (\S+)\s*$")
+TEMPLATE = HERE.parent / "skills" / "interview" / "templates" / "checklist.md"
+
+
+def ledger_skeleton(owner):
+    """The sections every ledger starts with, from the checklist template: its version line,
+    the owner line, the Steps block, and the Constraint ledger and register headings."""
+    text = read_input(TEMPLATE, "checklist template")
+    steps = re.search(r"^## Steps\n.*?(?=^## )", text, re.M | re.S)
+    if not steps:
+        sys.exit(f"{TEMPLATE}: no ## Steps section")
+    return (
+        "# Interview ledger\n\n"
+        f"Planning version: {plugin_version() or 'unknown'}\n\n"
+        f"{OWNER_HEADING}\n\n{owner}\n\n"
+        f"{steps.group(0).rstrip()}\n\n"
+        "## Constraint ledger\n\n## Open-question register\n"
+    )
+
+
+def owner_of(text):
+    """The ledger's owner line, or None when it has no Owner session section."""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == OWNER_HEADING:
+            for nxt in lines[i + 1 :]:
+                if nxt.startswith("## "):
+                    return None
+                m = OWNER_LINE.match(nxt.strip())
+                if m:
+                    return m
+    return None
+
+
+def with_owner(text, owner):
+    """`text` with its owner line set to `owner`, adding the section after the version line."""
+    lines = text.splitlines(keepends=True)
+    eol = "\r\n" if "\r\n" in text else "\n"
+    for i, line in enumerate(lines):
+        if line.strip() == OWNER_HEADING:
+            for j in range(i + 1, len(lines)):
+                if lines[j].startswith("## "):
+                    break
+                if OWNER_LINE.match(lines[j].strip()):
+                    lines[j] = owner + eol
+                    return "".join(lines)
+            lines.insert(i + 1, eol + owner + eol)
+            return "".join(lines)
+    at = next(
+        (i + 1 for i, x in enumerate(lines) if x.startswith("Planning version:")), 0
+    )
+    lines[at:at] = [eol, OWNER_HEADING + eol, eol, owner + eol]
+    return "".join(lines)
+
+
+def cmd_init(d, a):
+    path = Path(a.ledger)
+    host = platform.node() or "unknown-host"
+    started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    owner = f"- {host} | {a.session} | {started}"
+    try:
+        with open(path, "x", encoding="utf-8", newline="") as f:
+            f.write(ledger_skeleton(owner))
+        print(f"created {path}; owner {host} | {a.session}")
+        return
+    except FileExistsError:
+        pass
+    text = read_input(path, "ledger", newline="")
+    m = owner_of(text)
+    if m and m.group(2) == a.session:
+        print(f"owned by this session ({m.group(1)} | {m.group(2)})")
+        return
+    if m and not a.takeover:
+        age = int((time.time() - path.stat().st_mtime) // 60)
+        same = "yes" if m.group(1) == host else "no"
+        print(
+            f"owner={m.group(1)}|{m.group(2)}|{m.group(3)} same-host={same} age-min={age}"
+        )
+        sys.exit(1)
+    a.qid = "owner session"
+    edit_ledger(a, lambda t, where: with_owner(t, owner))
+    if m:
+        print(f"previous owner {m.group(1)} | {m.group(2)} | {m.group(3)}")
+
+
 def cmd_supersede(d, a):
     proposes = read_input(a.proposes_file, "proposal file").strip()
     edit_ledger(
@@ -4411,6 +4498,22 @@ def main(argv=None):
     s.set_defaults(fn=cmd_register)
 
     s = sub.add_parser(
+        "init",
+        help="create a topic's ledger claimed by this session, or check its claim: exit 1 "
+        "with owner=, same-host= and age-min= when another session holds it "
+        "(no data dir needed)",
+        allow_abbrev=False,
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument("--session", required=True, help="this session's id")
+    s.add_argument(
+        "--takeover",
+        action="store_true",
+        help="replace another session's claim with this one",
+    )
+    s.set_defaults(fn=cmd_init)
+
+    s = sub.add_parser(
         "answer",
         help="apply one reply's register changes from a file in one write, keeping each row's "
         "tag tail (no data dir needed)",
@@ -4511,6 +4614,7 @@ def main(argv=None):
         cmd_register,
         cmd_answer,
         cmd_fmt,
+        cmd_init,
         cmd_show,
         cmd_scope_check,
         cmd_measures,
