@@ -608,11 +608,15 @@ SHELL_FOLDER_NAMES = frozenset(
 
 
 def _same_directory(left: Path, right: Path | None) -> bool:
+    """Filesystem identity, so a symlinked, short or differently cased spelling still matches."""
     if right is None:
         return False
-    return os.path.normcase(os.path.abspath(left)) == os.path.normcase(
-        os.path.abspath(right)
-    )
+    try:
+        return os.path.samefile(left, right)
+    except OSError:
+        return os.path.normcase(os.path.realpath(left)) == os.path.normcase(
+            os.path.realpath(right)
+        )
 
 
 _WINDOWS_SHELL_FOLDER_VALUES = (
@@ -626,14 +630,14 @@ _WINDOWS_SHELL_FOLDER_VALUES = (
 
 
 @functools.cache
-def known_shell_folder_paths() -> frozenset[str]:
+def known_shell_folder_paths() -> frozenset[Path]:
     """Where Windows records the user's shell folders, wherever they were moved."""
     if sys.platform != "win32":
         return frozenset()
     import winreg
 
     key_path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
-    found: set[str] = set()
+    found: set[Path] = set()
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
             for name in _WINDOWS_SHELL_FOLDER_VALUES:
@@ -642,8 +646,9 @@ def known_shell_folder_paths() -> frozenset[str]:
                 except OSError:
                     continue
                 if isinstance(value, str) and value:
-                    expanded = os.path.expandvars(value)
-                    found.add(os.path.normcase(os.path.abspath(expanded)))
+                    expanded = Path(os.path.expandvars(value))
+                    found.add(expanded)
+                    found.add(Path(os.path.realpath(expanded)))
     except OSError:
         return frozenset()
     return frozenset(found)
@@ -653,7 +658,11 @@ def has_placed_protected_name(
     path: Path, exact_names: Iterable[str], target: Path
 ) -> bool:
     """`has_protected_name`, with shell-folder names protected only where one can live."""
-    if os.path.normcase(os.path.abspath(path)) in known_shell_folder_paths():
+    name = path.name.casefold()
+    if any(
+        name == known.name.casefold() and _same_directory(path, known)
+        for known in known_shell_folder_paths()
+    ):
         return True
     if not has_protected_name(path, exact_names):
         return False

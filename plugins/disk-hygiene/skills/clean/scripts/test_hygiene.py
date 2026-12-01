@@ -2556,12 +2556,30 @@ class HygieneTests(unittest.TestCase):
             base = Path(temporary).resolve()
             moved = base / "elsewhere" / "Docs"
             moved.mkdir(parents=True)
-            recorded = frozenset({os.path.normcase(os.path.abspath(moved))})
+            recorded = frozenset({moved})
             with mock.patch.object(
                 hygiene, "known_shell_folder_paths", return_value=recorded
             ):
                 reasons = hygiene.hard_protection(
                     moved / "draft.md", base, hygiene.baseline_protected_names()
+                )
+            self.assertIn("baseline-protected-name", reasons)
+
+    def test_home_shell_folder_matches_through_a_symlinked_home(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            real_home = base / "real-home"
+            (real_home / "Music").mkdir(parents=True)
+            linked_home = base / "linked-home"
+            try:
+                linked_home.symlink_to(real_home, target_is_directory=True)
+            except OSError:
+                self.skipTest("symlinks unavailable")
+            with mock.patch.object(hygiene, "user_home", return_value=linked_home):
+                reasons = hygiene.hard_protection(
+                    real_home / "Music" / "track.tmp",
+                    base,
+                    hygiene.baseline_protected_names(),
                 )
             self.assertIn("baseline-protected-name", reasons)
 
