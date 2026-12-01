@@ -25,8 +25,22 @@ declare -A COMMONS=()
 if [[ -n "$HOOK_CWD" ]] && common=$(git -C "$HOOK_CWD" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
   COMMONS["$common"]=1
 fi
+ROOTS=()
 while IFS= read -r root; do
-  root="${root%$'\r'}"
+  ROOTS+=("${root%$'\r'}")
+done < <(bash "$SCRIPTS/worktree-root-resolve.sh" --all 2>/dev/null)
+option_root="${CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT:-}"
+# shellcheck disable=SC2016  # the unexpanded placeholder is matched literally
+[[ "$option_root" == *'${user_config'* ]] && option_root=""
+# shellcheck disable=SC2088  # a literal leading tilde in the option value is what is matched
+[[ "$option_root" == "~/"* && -n "${HOME:-}" ]] && option_root="$HOME/${option_root#\~/}"
+[[ -n "$option_root" ]] && ROOTS+=("$option_root")
+data_root="${CLAUDE_PLUGIN_DATA:-}"
+# shellcheck disable=SC2016
+[[ "$data_root" == *'${CLAUDE_PLUGIN_DATA'* ]] && data_root=""
+[[ -n "$data_root" ]] && ROOTS+=("$data_root/worktrees")
+
+for root in ${ROOTS[@]+"${ROOTS[@]}"}; do
   for gitfile in "$root"/*/.git; do
     [[ -f "$gitfile" ]] || continue
     IFS= read -r line <"$gitfile" || continue
@@ -35,7 +49,7 @@ while IFS= read -r root; do
     common="${admin%/worktrees/*}"
     [[ "$common" != "$admin" ]] && is_absolute "$common" && COMMONS["$common"]=1
   done
-done < <(bash "$SCRIPTS/worktree-root-resolve.sh" --all 2>/dev/null)
+done
 
 for common in "${!COMMONS[@]}"; do
   for locked in "$common"/worktrees/*/locked; do

@@ -32,7 +32,7 @@ run() {
   payload=$(jq -n --arg cwd "$cwd" --arg sid "$sid" \
     '{session_id:$sid,cwd:$cwd,hook_event_name:"SessionEnd",reason:"other"}')
   OUT=$(cd "$TEST_TMPDIR" && env -u CLAUDE_PLUGIN_OPTION_SESSION_END_RELEASE_CLAIMS_ENABLED \
-    HOME="$FAKE_HOME" GIT_CONFIG_GLOBAL="$GLOBAL_CFG" "$@" bash "$HOOK" <<<"$payload" 2>&1)
+    -u CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT -u CLAUDE_PLUGIN_DATA HOME="$FAKE_HOME" GIT_CONFIG_GLOBAL="$GLOBAL_CFG" "$@" bash "$HOOK" <<<"$payload" 2>&1)
   RC=$?
 }
 
@@ -69,6 +69,28 @@ git -C "$OTHER_REPO" worktree lock --reason "$(reason sess-end)" "$ROOT/mine-roo
 run "$CWD_REPO" 'bad id;rm'
 assert_exit "an invalid session id is a no-op" 0 "$RC"
 assert_contains "an invalid session id releases nothing" "$(stanza "$OTHER_REPO" mine-root)" "session sess-end since"
+
+OPTION_ROOT="$TEST_TMPDIR/option-root"
+DATA_DIR="$TEST_TMPDIR/plugin-data"
+mkdir -p "$OPTION_ROOT" "$DATA_DIR/worktrees"
+OPT_REPO="$(mkrepo)"
+git -C "$OPT_REPO" worktree add -q "$OPTION_ROOT/mine-option" -b feat/mine-option
+git -C "$OPT_REPO" worktree lock --reason "$(reason sess-roots)" "$OPTION_ROOT/mine-option"
+DATA_REPO="$(mkrepo)"
+git -C "$DATA_REPO" worktree add -q "$DATA_DIR/worktrees/mine-data" -b feat/mine-data
+git -C "$DATA_REPO" worktree lock --reason "$(reason sess-roots)" "$DATA_DIR/worktrees/mine-data"
+
+run "$CWD_REPO" sess-roots
+assert_contains "without the plugin root sources the option-root claim is out of reach" "$(stanza "$OPT_REPO" mine-option)" "session sess-roots since"
+run "$CWD_REPO" sess-roots CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT="$OPTION_ROOT" CLAUDE_PLUGIN_DATA="$DATA_DIR"
+assert_exit "the hook exits 0 with plugin root sources" 0 "$RC"
+assert_not_contains "the claim under the worktree_root plugin option is released" "$(stanza "$OPT_REPO" mine-option)" "locked"
+assert_not_contains "the claim under the plugin-data default root is released" "$(stanza "$DATA_REPO" mine-data)" "locked"
+
+git -C "$OPT_REPO" worktree lock --reason "$(reason sess-roots)" "$OPTION_ROOT/mine-option"
+# shellcheck disable=SC2016  # the unexpanded placeholder is the input under test
+run "$CWD_REPO" sess-roots CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT='${user_config.worktree_root}'
+assert_contains "an unexpanded worktree_root placeholder scans nothing" "$(stanza "$OPT_REPO" mine-option)" "session sess-roots since"
 
 run "$CWD_REPO" sess-end CLAUDE_PLUGIN_OPTION_SESSION_END_RELEASE_CLAIMS_ENABLED=false
 assert_exit "the disabled hook exits 0" 0 "$RC"
