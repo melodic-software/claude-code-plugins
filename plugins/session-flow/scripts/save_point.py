@@ -18,7 +18,7 @@ Usage:
     save_point.py new --topic <slug> (--previous <file> | --no-previous)
                       [--memory-dir <root>] [--session-id <uuid>]
                       [--projects-root <dir>] [--repo-root <dir>] [--now <iso>]
-                      [--shape 2|3|4|5] [--purpose <text>]
+                      [--auth-status <file>] [--shape 2|3|4|5] [--purpose <text>]
                       [--start-command [<command>]] [--launch-dir <checkout>]
     save_point.py fill <file> --slots <json>
     save_point.py amend <file> --json <json> [--now <iso>]
@@ -176,6 +176,7 @@ from handoff_chain import (  # noqa: E402  (handoff_chain.py beside this script)
     standing_rel,
     standing_rels,
 )
+import claude_cli  # noqa: E402  (claude_cli.py beside this script)
 import dialect  # noqa: E402  (dialect.py beside this script)
 import handoff_fit  # noqa: E402  (handoff_fit.py beside this script)
 from handoff_fit import PURPOSE_PREFIX, REOPEN_PREFIX  # noqa: E402
@@ -4365,6 +4366,17 @@ def _fill(name: str, instruction: str) -> str:
     return f"<!-- FILL: {name} — {instruction} -->"
 
 
+def _account_line(status_file: str | None) -> str:
+    if status_file is None:
+        text, reason = claude_cli.auth_status_text()
+    else:
+        try:
+            text, reason = Path(status_file).read_text(encoding="utf-8"), ""
+        except (OSError, UnicodeDecodeError) as exc:
+            text, reason = None, f"--auth-status unreadable: {type(exc).__name__}"
+    return claude_cli.account_line(*claude_cli.org_id_from_status(text, reason))
+
+
 def _goal_slot_instruction(order: str, edge: str) -> str:
     return (
         "optional: when a goal applies and save-point.md's order rule puts the goal region "
@@ -4740,6 +4752,7 @@ def build_skeleton_3(
     gone: tuple[str, str] | None = None,
     shape: int = 3,
     standing: bool = False,
+    account: str | None = None,
 ) -> str:
     root, hop, start = _chain_position(pred, target.name)
     hop_rel = hop_file_path(Path(), root, hop, session_id).as_posix()
@@ -4999,7 +5012,8 @@ def build_skeleton_3(
             REWRITTEN["Suggested skills"][1] + (PURPOSE_SKILLS if purpose else ""),
         ),
     ):
-        section(title, id_body(title, name, instruction))
+        lead = [account] if account and name == "environment" else []
+        section(title, [*lead, *id_body(title, name, instruction)])
 
     section("This session", _this_session_lines())
 
@@ -5274,7 +5288,12 @@ def cmd_new(args: argparse.Namespace) -> int:
     if args.shape == 2:
         content = build_skeleton(**common, pred_failed=pred_failed)
     else:
-        content = build_skeleton_3(**common, shape=args.shape, standing=standing)
+        content = build_skeleton_3(
+            **common,
+            shape=args.shape,
+            standing=standing,
+            account=_account_line(args.auth_status),
+        )
         root, hop, _ = _chain_position(pred, target.name)
         if not HANDOFF_NAME_RE.match(root):
             return _die(
@@ -5404,6 +5423,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="destination checkout for a new session (default: the producing checkout)",
     )
     p_new.add_argument("--now", help="ISO-8601 UTC timestamp override (tests)")
+    p_new.add_argument(
+        "--auth-status",
+        help="file holding `claude auth status --json` output, read instead of running claude (tests)",
+    )
     p_new.add_argument(
         "--shape",
         type=int,
