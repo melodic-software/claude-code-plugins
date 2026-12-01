@@ -440,11 +440,11 @@ Section schema: write the literal `## Brief` template (TLDR / Problem / Goal / W
 
 Route the handoff by what the session produced. Do not auto-clear or auto-invoke. Recommend; let the user pull the trigger. Read [`context/handoff.md`](context/handoff.md) at the stop boundary, before recommending: it owns the route for a mid-flow arrival, a general session, an engineering Brief by task shape, a question only another person can answer, and an interview that outgrew the session.
 
-## Session-config recommendation (model, effort, advisor)
+## Session-config recommendation (model and effort)
 
 Turn the interview's read of complexity and ambiguity into a recommendation for how the session carrying the work forward should be configured. *When* it lands follows from *what* it configures: an engineering interview recommends at the stop/handoff boundary, for the downstream execution session; a terminal interview (a general decision, per Step 5) recommends at the early post-survey surface and again at the stop boundary, for the current session.
 
-Read [`context/session-config.md`](context/session-config.md) at that boundary, before forming the recommendation: it owns the two orthogonal knobs and their picking signals, the advisor pairing, the rule that current model and effort names are fetched live and never pinned (and that a failed fetch degrades rather than halts), the advisory framing, and the per-surface wording. Do not form the recommendation from this summary.
+Read [`context/session-config.md`](context/session-config.md) at that boundary, before forming the recommendation: it owns the two orthogonal knobs and their picking signals, the rule that current model and effort names are fetched live and never pinned (and that a failed fetch degrades rather than halts), the advisory framing, and the per-surface wording. Do not form the recommendation from this summary.
 
 ## Routing by size and fog
 
