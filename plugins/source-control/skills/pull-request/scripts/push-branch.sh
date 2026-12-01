@@ -364,7 +364,12 @@ push_then_note() {
 
 if [[ -n "$DIR" ]]; then
   sync_stale_base "$(pwd -P)"
-  push_then_note "$(git rev-parse HEAD 2>/dev/null)" "$PUSH_REMOTE" "HEAD:refs/heads/$BRANCH"
+  UPSTREAM=()
+  if [[ "$(git branch --show-current 2>/dev/null)" == "$BRANCH" && "$FETCH_REMOTE" == "$PUSH_REMOTE" &&
+  -z "$(git config "branch.${BRANCH}.remote" 2>/dev/null)$(git config "branch.${BRANCH}.merge" 2>/dev/null)" ]]; then
+    UPSTREAM=(-u)
+  fi
+  push_then_note "$(git rev-parse HEAD 2>/dev/null)" ${UPSTREAM[@]+"${UPSTREAM[@]}"} "$PUSH_REMOTE" "HEAD:refs/heads/$BRANCH"
   exit
 fi
 [[ -z "$BRANCH" ]] || sync_stale_base "$(worktree_of "$BRANCH")"
