@@ -1,3 +1,4 @@
+# test-scope: plugins/session-flow/.claude-plugin/plugin.json
 """The condensed permission log: friction_scan's uncapped rows, collect's separate store file and its retention.
 
 Transcript records are synthetic, built from the shapes transcript_reader documents and the field
