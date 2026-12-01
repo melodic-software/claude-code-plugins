@@ -207,8 +207,11 @@ on-demand tasks FLEET.md lists.
 ## Permission and safety posture
 
 - Every verb except running a script starts an agent on another host or platform, same host included, and
-  these prompt under auto mode by design; let them prompt, and say so with every such command you
-  run, delegate or hand over. A script is judged on its own content.
+  these may prompt under auto mode; let them prompt, and say so with every such command you
+  run, delegate or hand over. A script is judged on its own content. Whether a turn prompts is the
+  consumer's permission configuration and hooks to decide, and some consumers let a plain relay
+  through, so give a relay only `-p` and its prompt: no permission-mode, skip-permissions,
+  allowed-tools, settings, MCP-config or extra-directory flag.
   When a prompt's cause is in doubt, fetch
   [Eliminate prompts with auto mode](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode)
   live.
