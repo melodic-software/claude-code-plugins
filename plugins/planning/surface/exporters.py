@@ -1175,7 +1175,13 @@ def decision_words(answer):
     if alt:
         return alt.group(2) or f"option {alt.group(1)}"
     word, sep, rest = answer.partition(": ")
-    if sep and word in ("accepted", "hedged", "free-text", "deferred"):
+    if sep and word in (
+        "accepted",
+        "hedged",
+        "free-text",
+        "deferred",
+        "auto-resolved (unattended)",
+    ):
         return rest
     return "" if answer == "deferred" else answer
 

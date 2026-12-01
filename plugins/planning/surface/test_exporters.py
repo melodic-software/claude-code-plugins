@@ -1965,6 +1965,18 @@ class TestChangedRowsRecap(SessionCase):
         for hidden in ("runner image", "decided-by", "Decided by the agent"):
             self.assertNotIn(hidden, recap)
 
+    def test_an_unattended_agent_row_shows_its_answer_without_the_marker(self):
+        ledger = self.register(
+            "- Q4 | answered | round 2 | Retry ceiling? | auto-resolved (unattended): 3, "
+            "the sender's current config value; decided-by: agent; topic:: retry ceiling",
+        )
+        recap, _ = exporters.confirmation_recap(None, 20000, ledger)
+        self.assertEqual(
+            self.sections(recap)["Decided"],
+            ["retry ceiling: 3, the sender's current config value (Q4)"],
+        )
+        self.assertNotIn("auto-resolved", recap)
+
     def test_rows_with_the_same_topic_and_answer_keep_a_line_each(self):
         ledger = self.register(
             "- Q1 | answered | round 1 | Cache build output? | accepted: yes; "
