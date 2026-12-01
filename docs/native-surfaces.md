@@ -1005,14 +1005,14 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `simplify` → `code-tidying:batch-simplify`
 
-- **Verdict:** `complementary`: Scale is the whole difference. The bundled skill handles one target; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description sends a single file or path to the native surface, but a path passed to batch-simplify stays a 48h sweep over that path: what the native skill reviews under a path target is not documented, so an automatic hand-off could widen the sweep.
+- **Verdict:** `complementary`: Scale is the whole difference. The bundled skill handles one target; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description sends a request to clean up one file or path to the native surface, but a path passed to batch-simplify stays a 48h sweep over that path: what the native skill reviews under a path target is not documented, so an automatic hand-off could widen the sweep.
 - **Integration:** `wrap`
 - **Native surface:** `simplify` (bundled skill; markers: none)
 - **Our component:** `code-tidying:batch-simplify` (skill)
 - **Evidence:**
   - `simplify` present in the extraction as bundled-skill
   - native description: Clean up the changed code without changing behavior
-  - our description carries `prefer it for a single file or path; this skill for batch sweeps`
+  - our description carries `prefer it when asked to clean up one file or path; this skill for batch sweeps`
   - seeded rationale: same cleanup job at batch scale across many files
   - invocation mode (2026-09-11, Claude Code 2.1.263): model-invocable (no invocation-control field); takes a [`<target>`] argument so a wrap scopes it per file set
   - the `/simplify [target]` row of commands#all-commands says it takes a path or PR reference and does not say whether a path limits it to changed code (read 2026-12-01); the 2.1.333 prompt adds only a `Review target:` line ahead of its changed-code instructions
