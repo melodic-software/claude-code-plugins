@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.6.12] - 2026-12-01
+
+### Fixed
+
+- `block-pr-poller` blocks a `gh event listen` on a pull request whose `--event` list is not the full set the PR monitor uses (review submitted, state changed, head changed, merge conflict, check suite status changed). A smaller set sleeps through a check finishing, a hold label clearing or a new push. Both of its reasons now print that full command.
+
 ## [5.6.11] - 2026-11-30
 
 ### Changed
