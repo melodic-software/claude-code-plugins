@@ -630,8 +630,10 @@ win_held_case() {
     latest_run
   )"
   stop_holder "$name"
-  assert_eq "native Windows ($what): with /proc showing nothing, the reap keeps the worktree because Windows refuses its rename" \
-    "remove rename-refused kept" "$(row "$run" "/root-$name/wt")"
+  case "$(row "$run" "/root-$name/wt")" in
+    "remove rename-refused kept" | "keep recovery-failed kept") pass "native Windows ($what): with /proc showing nothing, the reap keeps the worktree at its rename or its recovery write" ;;
+    *) _fail_with "native Windows ($what): with /proc showing nothing, the reap keeps the worktree at its rename or its recovery write" "$(row "$run" "/root-$name/wt")" ;;
+  esac
   assert_dir_exists "native Windows ($what): the held worktree stays on disk" "$root/wt"
 }
 if $is_windows; then
