@@ -1107,7 +1107,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **Category:** `security`
 - **Needs admin:** no, but an unelevated run cannot open other accounts' processes, so a listener
   whose program neither the process nor its service resolves stays unresolved and the check reads
-  `UNKNOWN`. The elevated pass decides how that changes.
+  `UNKNOWN`. Such listeners are typically system processes (`wininit`, `services`) and service
+  child processes. The elevated pass runs the check again with an admin token, which opens them
+  (`Get-ElevationMatrix.ps1`).
 - **Commands:**
 
   ```powershell
