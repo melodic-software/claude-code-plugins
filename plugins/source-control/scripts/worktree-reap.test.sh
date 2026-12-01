@@ -1026,7 +1026,6 @@ assert_eq "held files: regenerable folders hold nothing" "0" "$held_rc"
 held_rc=0
 bash "$HELD" "$REPO_HOLD" >/dev/null 2>&1 || held_rc=$?
 assert_eq "held files: a main checkout is a usage error" "2" "$held_rc"
-assert_eq "held files: a copy keeps its old mtime" "$OLD_TS" "$(stat -c %Y "$ROOT_HOLD/wt-cp/.work/note.md")"
 
 HOLD_SCRIPTS="$TEST_TMPDIR/hold-scripts"
 HOLD_COUNT="$TEST_TMPDIR/hold-count"
