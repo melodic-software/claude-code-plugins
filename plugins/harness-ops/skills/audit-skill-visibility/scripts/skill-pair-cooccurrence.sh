@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Exit:
-#   0  a reading was produced — a VERDICT or an honest WITHHELD — or, with
-#      --print-store, the resolved store path was printed
-#   2  the store is missing, unreadable, or its destination cannot be resolved
+#   0  a reading was produced: a VERDICT or an honest WITHHELD
+#   2  the events file is missing or unreadable, or jq is missing
 #   3  invoked with bad arguments
 set -uo pipefail
 
@@ -10,42 +9,20 @@ EX_OK=0
 EX_NO_STORE=2
 EX_USAGE=3
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+USAGE='usage: skill-pair-cooccurrence.sh --events PATH [--pair CALLER,CALLEE]
+                                  [--floor-days N] [--floor-groups N] [--json]
 
-DEFAULT_SCOPE="repo"
-DEFAULT_REL_DIR=".claude/observability"
-STORE_FILE="skill-usage.jsonl"
-
-# shellcheck disable=SC2016  # the ${...} tokens are literal help text, never expansions
-USAGE='usage: skill-pair-cooccurrence.sh [--store PATH | --scope SCOPE --dir REL --data-root PATH]
-                                  [--pair CALLER,CALLEE] [--floor-days N]
-                                  [--floor-groups N] [--json] [--print-store]
-
-  --store PATH        skill-usage.jsonl to read; an explicit override that skips the
-                      scope resolution below
-  --scope SCOPE       skill_usage_scope the hooks write under: repo (default), user,
-                      or data-dir. Resolved by the resolver the hooks themselves
-                      call, so the store read is the store written. Empty or an
-                      unrendered ${user_config.*} placeholder reads as the default,
-                      as it does in the hooks
-  --dir REL           skill_usage_dir: the contained relative directory under the
-                      scope root (default .claude/observability; ignored by data-dir)
-  --data-root PATH    the plugin data root the hooks write under. REQUIRED by the
-                      data-dir scope and ignored by the others; never read from
-                      CLAUDE_PLUGIN_DATA, which a skill subprocess was observed
-                      carrying for an unrelated plugin
-  --print-store       print the resolved store path and exit 0. Hand it to
-                      audit_skill_visibility.py --skill-usage so both read ONE store
+  --events PATH       skill invocations as skill-events.sh prints them (OTEL
+                      skill_activated, else transcripts); - reads stdin
   --pair A,B          ordered pair. Default: implementation:implement,tdd:principles
   --floor-days N      minimum observed span before any rate is reportable (default 30,
                       matching audit_skill_visibility.py exposure_floor_days)
-  --floor-groups N    minimum CALLER-bearing groups (the denominator) before any rate
+  --floor-groups N    minimum CALLER-bearing sessions (the denominator) before any rate
                       is reportable (default 5)
   --json              emit the report as one JSON object instead of prose
 
-exit: 0 a reading, a WITHHELD, or the --print-store path; 2 the store is missing,
-      unreadable or unresolvable, or jq is missing; 3 bad arguments'
+exit: 0 a reading or a WITHHELD; 2 the events file is missing or unreadable, or jq
+      is missing; 3 bad arguments'
 
 die_usage() {
   printf 'skill-pair-cooccurrence.sh: %s\n\n%s\n' "$1" "$USAGE" >&2
@@ -54,14 +31,7 @@ die_usage() {
 
 need_value() { [[ "$2" -ge 2 ]] || die_usage "$1 needs a value"; }
 
-# shellcheck disable=SC2016  # the literal placeholder text is the thing matched
-unset_value() { [[ -z "$1" || "$1" == '${user_config.'* ]]; }
-
-STORE=""
-SCOPE=""
-REL_DIR=""
-DATA_ROOT=""
-PRINT_STORE=0
+EVENTS=""
 PAIR="implementation:implement,tdd:principles"
 FLOOR_DAYS=30
 FLOOR_GROUPS=5
@@ -73,29 +43,10 @@ while [[ $# -gt 0 ]]; do
       printf '%s\n' "$USAGE"
       exit "$EX_OK"
       ;;
-    --store)
+    --events)
       need_value "$1" "$#"
-      STORE="$2"
+      EVENTS="$2"
       shift 2
-      ;;
-    --scope)
-      need_value "$1" "$#"
-      SCOPE="$2"
-      shift 2
-      ;;
-    --dir)
-      need_value "$1" "$#"
-      REL_DIR="$2"
-      shift 2
-      ;;
-    --data-root)
-      need_value "$1" "$#"
-      DATA_ROOT="$2"
-      shift 2
-      ;;
-    --print-store)
-      PRINT_STORE=1
-      shift
       ;;
     --pair)
       need_value "$1" "$#"
@@ -129,68 +80,17 @@ CALLEE="${PAIR#*,}"
 [[ -n "$CALLER" && -n "$CALLEE" ]] || die_usage "--pair needs a non-empty name on both sides: $PAIR"
 [[ "$CALLEE" != *,* ]] || die_usage "--pair takes exactly two names: $PAIR"
 
-resolve_store_from_scope() {
-  local project_dir store_dir rc
-  # shellcheck source=../../../hooks/hook-utils.sh
-  . "$PLUGIN_ROOT/hooks/hook-utils.sh"
-  # shellcheck source=../../../hooks/harness-ops-paths.sh
-  . "$PLUGIN_ROOT/hooks/harness-ops-paths.sh"
-
-  unset_value "$SCOPE" && SCOPE="$DEFAULT_SCOPE"
-  unset_value "$REL_DIR" && REL_DIR="$DEFAULT_REL_DIR"
-  unset_value "$DATA_ROOT" && DATA_ROOT=""
-  case "$SCOPE" in
-    repo | user | data-dir) ;;
-    *)
-      printf 'skill-pair-cooccurrence.sh: unknown skill_usage_scope "%s" (valid: repo, user, data-dir); reading the default %s scope, as the hooks write to it\n' \
-        "$SCOPE" "$DEFAULT_SCOPE" >&2
-      SCOPE="$DEFAULT_SCOPE"
-      ;;
-  esac
-
-  project_dir=$(hook::repo_root "${CLAUDE_PROJECT_DIR:-.}") || true
-  store_dir=$(CLAUDE_PLUGIN_DATA="$DATA_ROOT" harness_ops::resolve_skill_usage_dir "$SCOPE" "$project_dir" "$REL_DIR")
-  rc=$?
-  case "$rc" in
-    0) ;;
-    1)
-      printf 'skill-pair-cooccurrence.sh: the skill-usage destination is invalid for scope "%s": skill_usage_dir "%s" must be a contained relative path (no absolute, drive, UNC, traversal, or escaping symlink path), so the hooks write nothing there either\n' \
-        "$SCOPE" "$REL_DIR" >&2
-      exit "$EX_NO_STORE"
-      ;;
-    *)
-      if [[ "$SCOPE" == "data-dir" ]]; then
-        printf 'skill-pair-cooccurrence.sh: scope "data-dir" needs the plugin data root: pass --data-root <the harness-ops plugin data directory>. It is not taken from CLAUDE_PLUGIN_DATA, which a skill subprocess can carry for an unrelated plugin\n' >&2
-      else
-        printf 'skill-pair-cooccurrence.sh: scope "%s" needs HOME to name an existing directory\n' "$SCOPE" >&2
-      fi
-      exit "$EX_NO_STORE"
-      ;;
-  esac
-  STORE="${store_dir}/${STORE_FILE}"
-  STORE_ORIGIN="scope ${SCOPE}"
-}
-
-if [[ -n "$STORE" ]]; then
-  STORE_ORIGIN="explicit --store"
-else
-  resolve_store_from_scope
-fi
-
-if ((PRINT_STORE)); then
-  printf '%s\n' "$STORE"
-  exit "$EX_OK"
-fi
+[[ -n "$EVENTS" ]] || die_usage "--events is required"
 
 command -v jq >/dev/null 2>&1 || {
-  printf 'skill-pair-cooccurrence.sh: jq is required to read the JSONL store\n' >&2
+  printf 'skill-pair-cooccurrence.sh: jq is required to read the events\n' >&2
   exit "$EX_NO_STORE"
 }
 
-if [[ ! -r "$STORE" ]]; then
-  printf 'skill-pair-cooccurrence.sh: no readable skill-usage store at %s (%s)\n' "$STORE" "$STORE_ORIGIN" >&2
-  printf 'Nothing has been observed. This is the normal state before the harness-ops skill-usage hooks have run in this repo; it is not evidence about %s or %s.\n' \
-    "$CALLER" "$CALLEE" >&2
+if [[ "$EVENTS" == - ]]; then
+  EVENTS=/dev/stdin
+elif [[ ! -r "$EVENTS" ]]; then
+  printf 'skill-pair-cooccurrence.sh: no readable events file at %s\n' "$EVENTS" >&2
   exit "$EX_NO_STORE"
 fi
 
@@ -209,11 +109,8 @@ REPORT="$(
     [ inputs
       | fromjson?
       | select(type == "object")
-      | select((.event // "") == "SkillUse")
-      | select((.skill // "") != "" and (.ts // "") != "")
-      | { skill: .skill,
-          ts: .ts,
-          group: ((.project_id // "unknown") + " " + (.branch // "unknown")) }
+      | select((.skill // "") != "" and (.ts // "") != "" and (.session_id // "") != "")
+      | { skill: .skill, ts: .ts, group: .session_id }
     ] as $events
     | ($events | map(.ts) | min) as $first
     | ($events | map(.ts) | max) as $last
@@ -248,46 +145,43 @@ REPORT="$(
     | . + (
         if .events_read == 0 then
           { verdict: "WITHHELD",
-            reason: "the store holds no SkillUse events." }
+            reason: "the events hold no skill invocation with a session id." }
         elif .denominator == 0 then
           { verdict: "WITHHELD",
             reason: ($caller + " was never observed, so there is no denominator to take a fraction of. An empty denominator is not a rate of zero.") }
         elif (.span_days < $floor_days) then
           { verdict: "WITHHELD",
-            reason: ("the observed span is " + (.span_days | tostring) + "d, below the " + ($floor_days | tostring) + "d exposure floor; a store this young cannot distinguish never-invoked from never-observed.") }
+            reason: ("the observed span is " + (.span_days | tostring) + "d, below the " + ($floor_days | tostring) + "d exposure floor; a span this short cannot distinguish never-invoked from never-observed.") }
         elif (.denominator < $floor_groups) then
           { verdict: "WITHHELD",
-            reason: ("only " + (.denominator | tostring) + " group(s) carry " + $caller + ", below the floor of " + ($floor_groups | tostring) + "; a rate over that denominator would be noise reported as a finding.") }
+            reason: ("only " + (.denominator | tostring) + " session(s) carry " + $caller + ", below the floor of " + ($floor_groups | tostring) + "; a rate over that denominator would be noise reported as a finding.") }
         else
           { verdict: "READING",
             reason: "",
             rate: ((.numerator * 100 / .denominator) | floor) }
         end)
-  ' < <(
-      cat -- "$STORE.1" 2>/dev/null
-      cat -- "$STORE"
-    ) 2>/dev/null
+  ' <"$EVENTS" 2>/dev/null
 )" || true
 
 if [[ -z "$REPORT" ]]; then
-  printf 'skill-pair-cooccurrence.sh: %s could not be parsed as a JSONL store\n' "$STORE" >&2
+  printf 'skill-pair-cooccurrence.sh: %s could not be parsed as skill events\n' "$EVENTS" >&2
   exit "$EX_NO_STORE"
 fi
 
 if ((AS_JSON)); then
-  jq -c '. + {proxy_limit: "Co-occurrence within a (project_id, branch) group, NOT caller attribution: the SkillUse record has no field naming the invoking skill, and no session id. Consistent with causation; does not demonstrate it."}' <<<"$REPORT"
+  jq -c '. + {proxy_limit: "Co-occurrence within a session, NOT caller attribution: no skill event names the skill that invoked another. Consistent with causation; does not demonstrate it."}' <<<"$REPORT"
   exit "$EX_OK"
 fi
 
 jq -r '
   "Skill-pair co-occurrence — " + .caller + " -> " + .callee,
   "",
-  "Store read:        " + (.events_read | tostring) + " SkillUse event(s) across " + (.groups_total | tostring) + " (project_id, branch) group(s)",
+  "Events read:       " + (.events_read | tostring) + " skill invocation(s) across " + (.groups_total | tostring) + " session(s)",
   "Observed horizon:  " + ((.horizon_start // "none")) + " .. " + ((.horizon_end // "none")) + "  (" + (.span_days | tostring) + "d, floor " + (.floor_days | tostring) + "d)",
-  "Denominator:       " + (.denominator | tostring) + " group(s) where " + .caller + " fired (floor " + (.floor_groups | tostring) + ")",
+  "Denominator:       " + (.denominator | tostring) + " session(s) where " + .caller + " fired (floor " + (.floor_groups | tostring) + ")",
   "",
   (if .verdict == "READING" then
-     "VERDICT: " + (.rate | tostring) + "% — " + (.numerator | tostring) + " of " + (.denominator | tostring) + " group(s) carrying " + .caller + " also carry " + .callee + ".",
+     "VERDICT: " + (.rate | tostring) + "% — " + (.numerator | tostring) + " of " + (.denominator | tostring) + " session(s) carrying " + .caller + " also carry " + .callee + ".",
      "  ordering: " + (.order_callee_first | tostring) + " with " + .callee + " first, "
        + (.order_caller_first | tostring) + " with " + .caller + " first, "
        + (.order_same_timestamp | tostring) + " at the same timestamp."
@@ -296,10 +190,8 @@ jq -r '
    end),
   "",
   "PROXY LIMIT — this reading is co-occurrence, not attribution.",
-  "  The SkillUse record carries no field naming the skill that invoked another,",
-  "  and no session id. Groups are keyed on (project_id, branch), so two sessions",
-  "  on one branch collapse and one session across a branch switch splits. A " + .callee,
-  "  the user invoked by hand is indistinguishable here from one " + .caller + " caused.",
+  "  No skill event names the skill that invoked another. A " + .callee + " the user",
+  "  invoked by hand in the same session is indistinguishable here from one " + .caller + " caused.",
   "  Read this as consistent with causation, never as demonstrating it."
 ' <<<"$REPORT"
 
