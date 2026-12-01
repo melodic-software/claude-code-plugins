@@ -9,8 +9,7 @@ default. Choose this mode when the user asks for it, and recommend it for:
 
 - **Unattended work** (a loop, a dispatched worker, a run nobody reviews until the PR), where no
   human reads the tests before they are trusted.
-- **HIGH-risk work**: the cases the `advisor` checkpoint in SKILL.md names (new domain logic,
-  security-critical behavior, regression-prone paths).
+- **HIGH-risk work**: new domain logic, security-critical behavior, regression-prone paths.
 
 Skip it for trivial changes and for work with no written acceptance criteria, which leaves the
 blind author nothing independent to write from. Get the criteria first (`/planning:interview`

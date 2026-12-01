@@ -102,7 +102,6 @@ every run.
 | `/bugs:scan` | the Step 4 gate, the product: `light` reports candidates as `unverified` |
 | `/mutation-testing:audit` | the Phase 4 survivor classification, the product: `light` reports survivors as unclassified |
 | `/testing:cleanup` | the Cannot-fail-only mode's step 2 skeptic: `light` clears no row, so that mode deletes nothing |
-| `/testing:write` | the Handoff advisor checkpoint for a HIGH or CRITICAL suite; `strict` calls it for every suite |
 | `/debugging:debug` | the fresh-context outcome verifier when no outcome-verification capability is used |
 | `/implementation:implement` | the fresh-context verifier at each phase boundary (item 1 of the ritual) |
 | `/docs-hygiene:compress` | the semantic-diff subagent and its revert pass (Hard rules); `compare` is not governed |
