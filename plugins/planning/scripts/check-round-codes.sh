@@ -445,7 +445,7 @@ LC_ALL=C awk '
         if (nw >= 1 && nw <= 4 && length(t) >= 3 &&
           t !~ /^[qcfsp][0-9]+$/ && t !~ /^q[0-9]+\.s[0-9]+$/ &&
           t !~ /^(the|a|an|this|that|these|those|your|our|my|today|if|when|after|before|how|what|why|where|who)[ \t]/ &&
-          t !~ /^(gap|note|example|today|upstream|current|problem|context|basis|why|gains|costs|evidence|flips if|origin|source|alternatives|my recommendation|recommendation|withheld|discovery|no recommendation|your answer settles|checked against|second view|departs from|commits you to|scope check|wayfind|open|later|term|summary|result|warning|caveat|tradeoff|trade-off|status|default|option|answer)$/) {
+          t !~ /^(gap|note|example|today|upstream|current|problem|context|basis|why|gains|costs|evidence|flips if|origin|source|alternatives|my recommendation|recommendation|withheld|discovery|no recommendation|your answer settles|checked against|departs from|commits you to|scope check|wayfind|open|later|term|summary|result|warning|caveat|tradeoff|trade-off|status|default|option|answer)$/) {
           add_term(t)
         }
       }

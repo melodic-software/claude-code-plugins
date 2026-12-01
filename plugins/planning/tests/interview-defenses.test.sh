@@ -309,7 +309,9 @@ pin "SKILL.md: a sweep that adds an open row returns the run to Step 2" "$SKILL"
   "Step 3 is reached when a sweep adds no \`open\` row"
 pin "SKILL.md: the confirmation restatement carries a recap generated from the register on disk" "$SKILL" \
   "generated from the register on disk, never from the transcript, so it survives a compaction"
-pin "SKILL.md: each recap line carries the question text, not only its id and resolution" "$SKILL" \
+pin "SKILL.md: the terminal recap is one outcome line per row with no question text" "$SKILL" \
+  "one line per row and no question text"
+pin "SKILL.md: a lane spoke's own surface may keep the one-line-per-Q<N> form" "$SKILL" \
   "shaped \`Q<N> <status>: <question text> (<resolution>)\`"
 pin "SKILL.md: the Step 4 cross-check names the nine Brief template headings it requires" "$SKILL" \
   "the Brief carries all nine template headings"

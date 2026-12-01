@@ -1737,9 +1737,9 @@ class TestChangedRowsRecap(SessionCase):
     """confirmation_recap read from the ledger alone (the terminal lane) prints, in order, Needs
     your eye, Decided, Deferred, Changed after you first saw it, and Terms and ADRs, each part
     only when it has a line. A row's line names its topic (its topic:: tag, else its title's
-    first six words) and never its question text, carries Q<N> only where the user can change
-    the row, and self-answered facts and agent-decided rows are one count line each. A data dir
-    keeps the page's line per row."""
+    first clause within eight words) and never its question text or who answered it, carries
+    Q<N> only where the user can change the row, and self-answered facts and agent-decided rows
+    are one count line each. A data dir keeps the page's line per row."""
 
     LEDGER = (
         "# Interview ledger\n\n## Terminology matrix\n\n"
@@ -1885,22 +1885,46 @@ class TestChangedRowsRecap(SessionCase):
         recap, _ = exporters.confirmation_recap(None, 20000, ledger)
         self.assertEqual(recap, "**Decided**\n- Share the cache: share it (Q1)\n")
 
-    def test_a_topic_is_the_tag_else_the_first_six_words_of_the_title(self):
+    def test_a_topic_is_the_tag_else_the_title_cut_at_a_clause_or_eight_words(self):
         title = "Should the nightly build keep its cache between separate runner pools?"
         ledger = self.register(
             f"- Q1 | answered | round 1 | {title} | accepted: keep it",
             f"- Q2 | answered | round 1 | {title.replace('nightly', 'weekly')} | "
             "accepted: drop it; topic:: weekly cache",
+            "- Q3 | answered | round 1 | Highlight block: bold headline, then labeled "
+            "bullets? | accepted: yes",
+            "- Q4 | answered | round 1 | Cache the lock file, or rebuild it each run? | "
+            "accepted: cache it",
         )
         recap, _ = exporters.confirmation_recap(None, 20000, ledger)
         self.assertEqual(
             self.sections(recap)["Decided"],
             [
-                "Should the nightly build keep its: keep it (Q1)",
+                "Should the nightly build keep its cache between: keep it (Q1)",
                 "weekly cache: drop it (Q2)",
+                "Highlight block: yes (Q3)",
+                "Cache the lock file: cache it (Q4)",
             ],
         )
         self.assertNotIn("runner pools", recap)
+
+    def test_answers_carry_no_provenance_quote_or_repeated_id(self):
+        ledger = self.register(
+            '- Q1 | answered | round 1 | Share the cache? | share it (user, round 1: "go '
+            'with it")',
+            "- Q2 | answered | round 1 | Cap its size? (part of Q1) | yes, 5 GB (accepted "
+            "with Q1)",
+            '- Q3 | answered | round 2 | Name the job? | ci, as the "build" lane (user, '
+            "round 2) (Q3)",
+        )
+        recap, _ = exporters.confirmation_recap(None, 20000, ledger)
+        self.assertEqual(
+            self.sections(recap)["Decided"],
+            [
+                "Share the cache: share it; Cap its size: yes, 5 GB (Q1)",
+                "Name the job: ci, as the build lane (Q3)",
+            ],
+        )
 
     def test_a_deferred_row_shows_its_arbiter(self):
         ledger = self.register(
@@ -2009,6 +2033,9 @@ class TestChangedRowsRecap(SessionCase):
             None, 20000, text, ledger="interview-checklist.md"
         )
         self.assertLess(len(recap), 2500)
+        self.assertNotIn("(user,", recap)
+        self.assertNotIn("accepted with", recap)
+        self.assertNotIn('"', recap)
         got = self.sections(recap)
         self.assertEqual(
             list(got),
@@ -2017,8 +2044,8 @@ class TestChangedRowsRecap(SessionCase):
         self.assertEqual(
             [x.split(":", 1)[0] for x in got["Needs your eye"]],
             [
-                "Q7 Which team owns the cache dashboard",
-                "Q8 Report the hit rate per pipeline",
+                "Q7 Which team owns the cache dashboard after launch",
+                "Q8 Report the hit rate per pipeline in the",
                 "Runner disks keep at least 20 GB free; revisit if a runner image grows past that.",
             ],
         )
@@ -2027,7 +2054,7 @@ class TestChangedRowsRecap(SessionCase):
         )
         self.assertEqual(
             got["Deferred"],
-            ["Which storage tier holds the shared -> the platform team"],
+            ["Which storage tier holds the shared bucket -> the platform team"],
         )
         self.assertEqual(
             got["Terms and ADRs"],
@@ -2069,9 +2096,11 @@ class TestChangedRowsRecap(SessionCase):
         )
         self.assertEqual(
             got["Deferred"],
-            ["Layout and template details the sweep -> /planning:design"],
+            ["Layout and template details the sweep found -> /planning:design"],
         )
         self.assertNotIn("…", recap)
+        answers = got["Needs your eye"] + got["Decided"] + got["Deferred"]
+        self.assertFalse([x for x in answers if "(user," in x or '"' in x], answers)
         for marker in (
             "::",
             "answered through",
@@ -2085,10 +2114,12 @@ class TestChangedRowsRecap(SessionCase):
             f"Q{n}": (title, res)
             for n, _, _, title, res, _ in exporters.parse_register(text)
         }
-        q31_answer = rows["Q31"][1]
+        q31_answer = rows["Q31"][1].split(" (user,")[0]
         (q31,) = [x for x in got["Needs your eye"] if x.startswith("Q31 ")]
         self.assertIn(f": {q31_answer}; ", q31)
-        cited = rows["Q18"][1].removeprefix("answered through Q31: ")
+        cited = (
+            rows["Q18"][1].removeprefix("answered through Q31: ").split(" (user,")[0]
+        )
         self.assertGreater(q31.index(cited), q31.index(q31_answer))
         self.assertNotIn("Q18", recap)
         self.assertIn(
@@ -2097,7 +2128,7 @@ class TestChangedRowsRecap(SessionCase):
             got["Decided"],
         )
         for n, (title, _) in rows.items():
-            if len(title.split()) > 6:
+            if len(title.split()) > 8 or "," in title:
                 self.assertNotIn(title.rstrip("?"), recap, n)
         said = [x for lines in got.values() for x in lines]
         self.assertEqual(len(said), len(set(said)), said)

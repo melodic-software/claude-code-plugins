@@ -379,7 +379,7 @@ Exit 1 (a row is `open`, `discussing` or `superseded-by-plan`, or the verdict ca
 
 1. **Problem**: the one-line problem ("Where the one-line problem comes from"), then the goal in one line with its Finish line ([`context/loop.md`](context/loop.md) "Brief template (the literal shape)").
 2. **Needs your eye**: `Q<N> <topic>: <what is needed>` for each row whose answer is not a firm yes (unanswered, blocked, hedged and reopened rows, rows deferred to the user, unconfirmed commitments), then the captured assumptions with their revisit triggers.
-3. **Decided**: `<topic>: <answer> (Q<N>)` for every other answered row, its topic being its register row's `topic::` tag or its title's first six words, never the question text; then one count line each for the self-answered facts and the rows decided by the agent, naming the ledger. The user can reopen any line by its topic or `Q<N>`.
+3. **Decided**: `<topic>: <answer> (Q<N>)` for every other answered row, its topic being its register row's `topic::` tag, else its title up to the first comma, colon or question mark within eight words, never the question text, and its answer carrying no provenance or quoted words; then one count line each for the self-answered facts and the rows decided by the agent, naming the ledger. The user can reopen any line by its topic or `Q<N>`.
 4. **Deferred**: `<topic> -> <arbiter>` for each row deferred to someone other than the user.
 5. **Changed after you first saw it**: `Q<N> <topic>: <now> (changed from <was>)` for each answer whose status, question or answer changed since the first confirmation showed it.
 6. **Out of scope**: every item not already an accepted answer, with where it goes (an issue, the PRD, later).

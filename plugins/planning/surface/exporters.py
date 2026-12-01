@@ -1277,12 +1277,34 @@ def fact_count(text):
 
 
 DECIDED_BY_AGENT = re.compile(r"(?:^|[;\s])decided-by::? agent\b")
-TOPIC_WORDS = 6
+TOPIC_WORDS = 8
+PROVENANCE = re.compile(
+    r"\s*\((?:[^()]*\bround [0-9]+\b|accepted with Q[0-9]+)[^()]*\)"
+)
 
 
 def title_words(title):
-    """A row's title cut to its first TOPIC_WORDS words, the topic of a row with no tag."""
-    return " ".join(plain_title(title).split()[:TOPIC_WORDS]).rstrip(",;:")
+    """The topic of a row with no tag: its title up to the first comma, colon or question mark
+    within TOPIC_WORDS words, else its first TOPIC_WORDS words."""
+    words = plain_title(title).split()[:TOPIC_WORDS]
+    for i, word in enumerate(words):
+        if word[-1] in ",:?":
+            return " ".join([*words[:i], word[:-1]])
+    return " ".join(words)
+
+
+def bare_answer(answer, n=None):
+    """An answer without who said it when, the user's quotes or a closing `(Q<N>)` naming its
+    own row: the confirmation shows the outcome only."""
+    text = (
+        PROVENANCE.sub("", answer)
+        .replace('"', "")
+        .replace("\u201c", "")
+        .replace("\u201d", "")
+    )
+    if n:
+        text = re.sub(rf"\s*\({n}\)$", "", text.rstrip())
+    return re.sub(r"\s+([;,.])", r"\1", re.sub(r"\s{2,}", " ", text)).strip()
 
 
 def first_seen_answer(saved, r):
@@ -1290,7 +1312,7 @@ def first_seen_answer(saved, r):
     rest = saved.partition(": ")[2]
     head = f"{r['title']} ("
     was = rest[len(head) : -1] if rest.startswith(head) and rest.endswith(")") else rest
-    return decision_words(was) or NO_ANSWER
+    return bare_answer(decision_words(was), r["n"]) or NO_ANSWER
 
 
 def plain_recap(text, since=None, ledger=None):
@@ -1299,8 +1321,9 @@ def plain_recap(text, since=None, ledger=None):
     commitments, then the ledger's `## Captured assumptions`), Decided (`<topic>: <answer>
     (Q<N>)` per other answered row, then one count line each for self-answered facts and
     `decided-by: agent` rows, naming `ledger`), Deferred (`<topic> -> <arbiter>`), Changed after
-    you first saw it, and Terms and ADRs. A row's topic is its `topic::` tag, else its title's
-    first six words; no line holds its question text. A commitment part (`(part of Q<N>)`) and
+    you first saw it, and Terms and ADRs. A row's topic is its `topic::` tag, else title_words
+    of its title; no line holds its question text, and bare_answer drops each answer's
+    provenance and quotes. A commitment part (`(part of Q<N>)`) and
     a row whose answer opens by citing Q<N> (`answered through Q<N>: ...`) join Q<N>'s line,
     withdrawn rows are left out, and no answer is cut. With `since` (first_recap_state's saved
     rows) a line holding a row whose recap_state differs from its saved one moves to Changed
@@ -1310,7 +1333,7 @@ def plain_recap(text, since=None, ledger=None):
     by_n = {r["n"]: r for r in rows if r["status"] != "withdrawn"}
     was = {}
     for n, _, before, _ in reopened_entries(text or ""):
-        was[n] = decision_words(row_tags(before)[0].strip())
+        was[n] = bare_answer(decision_words(row_tags(before)[0].strip()), n)
     state = recap_state(rows)
     since = since or {}
     agent = 0
@@ -1334,6 +1357,7 @@ def plain_recap(text, since=None, ledger=None):
         answer, unconfirmed = plain_answer(
             r, body[cited.end() :] if cited and not own else body
         )
+        answer = bare_answer(answer, key)
         unsettled = r["status"] in (*UNSETTLED, "discussing")
         reopened = "reopened" in tags or r["n"] in was
         if reopened:
