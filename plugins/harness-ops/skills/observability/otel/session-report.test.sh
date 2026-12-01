@@ -2,6 +2,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CAPTURE="$SCRIPT_DIR/fixtures/cc-logs.capture.json"
+SID=00000000-0000-4000-8000-000000000001
 
 # shellcheck source=../../../lib/test-helpers.sh
 source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
@@ -11,54 +13,36 @@ fail() {
   FAILED=$((FAILED + 1))
 }
 
-if ! command -v duckdb >/dev/null 2>&1; then
-  echo "SKIP: duckdb not found"
+if ! command -v duckdb >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+  echo "SKIP: duckdb or jq not found"
   exit 0
 fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-attr() { printf '{"key":"%s","value":{"stringValue":"%s"}}' "$1" "$2"; }
-rec() {
-  local t="$1" sid="$2" event="$3" seq="$4"
-  shift 4
-  local extra=""
-  while (($#)); do
-    extra+=",$(attr "$1" "$2")"
-    shift 2
-  done
-  printf '{"timeUnixNano":"%s000000000","body":{"stringValue":"claude_code.%s"},"attributes":[%s,%s,{"key":"event.sequence","value":{"intValue":"%s"}}%s],"traceId":"","spanId":""}' \
-    "$t" "$event" "$(attr session.id "$sid")" "$(attr event.name "$event")" "$seq" "$extra"
-}
-records=(
-  "$(rec 1793520000 s1 hook_execution_complete 1 hook_event PreToolUse total_duration_ms 100)"
-  "$(rec 1793520001 s1 hook_execution_complete 2 hook_event PreToolUse total_duration_ms 300)"
-  "$(rec 1793520002 s1 hook_execution_complete 3 hook_event Stop total_duration_ms 50)"
-  "$(rec 1793520003 s1 tool_decision 4 tool_name Bash decision reject source hook)"
-  "$(rec 1793520004 s1 tool_decision 5 tool_name Read decision accept source config)"
-  "$(rec 1793520005 s1 tool_result 6 tool_name Bash success false error_type ShellError)"
-  "$(rec 1793520006 s1 skill_activated 7 skill.name tdd:principles invocation_trigger claude-proactive)"
-  "$(rec 1793520007 s2 tool_decision 1 tool_name Write decision reject source config)"
-)
-(
-  IFS=,
-  printf '{"resourceLogs":[{"scopeLogs":[{"logRecords":[%s]}]}]}\n' "${records[*]}"
-) >"$TMP/cc-logs.json"
+cp "$CAPTURE" "$TMP/cc-logs.json"
+jq -c '.resourceLogs[0].scopeLogs[0].logRecords |= map(select(.attributes | any(.key == "decision" and .value.stringValue == "reject")))
+  | .resourceLogs[0].scopeLogs[0].logRecords |= map(.attributes |= map(if .key == "session.id" then .value.stringValue = "00000000-0000-4000-8000-000000000002" elif .key == "tool_name" then .value.stringValue = "OtherSessionTool" else . end))' \
+  "$CAPTURE" >>"$TMP/cc-logs.json"
 
 out="$(CC_OTEL_STORE="$TMP/no-store" duckdb -list -noheader -separator $'\t' \
   -init "$SCRIPT_DIR/cc-otel.sql" \
-  -cmd "SET VARIABLE src = '$TMP/cc-logs.json'; SET VARIABLE sid = 's1';" \
+  -cmd "SET VARIABLE src = '$TMP/cc-logs.json'; SET VARIABLE sid = '$SID';" \
   -f "$SCRIPT_DIR/session-report.sql" 2>/dev/null | tr -d '\r')"
 
-assert_contains "hooks: PreToolUse firings, p50, max and total" "$out" $'hooks\tPreToolUse\t2\t200.0\t300.0\t400.0'
-assert_contains "hooks: Stop is its own row" "$out" $'hooks\tStop\t1\t50.0\t50.0\t50.0'
-assert_contains "refused: the reject with its source" "$out" $'refused\t2026-11-01 08:00:03\tBash\thook'
-assert_not_contains "refused: an accept is not a refusal" "$out" $'refused\t2026-11-01 08:00:04'
-assert_contains "failed: the failed tool call with its error type" "$out" $'failed\t2026-11-01 08:00:05\tBash\tShellError'
-assert_contains "skills: the activation with its trigger" "$out" $'skills\t2026-11-01 08:00:06\ttdd:principles\tclaude-proactive'
-assert_not_contains "another session's rows stay out" "$out" "Write"
-assert_contains "events: counts per event name" "$out" $'events\thook_execution_complete\t3'
+assert_contains "events: tool_decision count from the capture" "$out" $'events\ttool_decision\t6'
+assert_contains "events: skill_activated count from the capture" "$out" $'events\tskill_activated\t3'
+assert_contains "hooks: PreToolUse total_duration_ms, a string in the capture" "$out" $'hooks\tPreToolUse\t1\t98.0\t98.0\t98.0'
+assert_contains "hooks: SessionStart is its own row" "$out" $'hooks\tSessionStart\t1\t194.0\t194.0\t194.0'
+assert_contains "refused: a config reject" "$out" $'refused\t2026-12-01 14:02:51.731\tBash\tconfig'
+assert_contains "refused: a hook reject" "$out" $'refused\t2026-12-01 14:04:08.087\tMonitor\thook'
+assert_eq "refused: accepts are not refusals" 3 "$(grep -c $'^refused\t' <<<"$out")"
+assert_contains "failed: a failed tool call with its error type" "$out" $'failed\t2026-12-01 13:59:07.636\tBash\tShellError'
+assert_eq "failed: successful results are left out" 3 "$(grep -c $'^failed\t' <<<"$out")"
+assert_contains "skills: the activation with its trigger" "$out" $'skills\t2026-12-01 13:59:46.7\tsource-control:worktree\tnested-skill'
+assert_contains "api_errors: the status code, an int in the capture" "$out" $'api_errors\t2026-12-01 15:45:03.555\tclaude-opus-5-5\t429'
+assert_not_contains "another session's rows stay out" "$out" "OtherSessionTool"
 
 printf '\n%d case(s), %d failed\n' "$CASE_NUM" "$FAILED"
 ((FAILED == 0))

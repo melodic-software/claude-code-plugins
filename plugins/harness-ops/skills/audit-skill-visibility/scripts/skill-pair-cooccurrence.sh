@@ -101,6 +101,7 @@ REPORT="$(
     --argjson floor_days "$FLOOR_DAYS" \
     --argjson floor_groups "$FLOOR_GROUPS" '
     def count($o): map(select(. == $o)) | length;
+    def epoch: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
     # earliest timestamp of skill $s in a group; null when it never fired there
     def first_ts($s): map(select(.skill == $s) | .ts) | min;
     # Raw input plus `fromjson?` is what makes a bad row cost only itself.
@@ -115,7 +116,7 @@ REPORT="$(
     | ($events | map(.ts) | min) as $first
     | ($events | map(.ts) | max) as $last
     | (if $first == null then 0
-       else (($last | fromdateiso8601) - ($first | fromdateiso8601)) / 86400
+       else (($last | epoch) - ($first | epoch)) / 86400
        end) as $span_days
     | ($events | group_by(.group)) as $groups
     # one entry per group where CALLER fired: where CALLEE stands relative to it

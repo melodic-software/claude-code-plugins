@@ -16,7 +16,8 @@ and skill-pair-cooccurrence.sh --events. Read-only.
 Usage:
   bash skill-events.sh [--source auto|otel|transcript] [--config-dir DIR] [--days N]
 
-  --source      otel reads claude_code.skill_activated from the hot OTEL store ($CC_OTEL_STORE);
+  --source      otel reads claude_code.skill_activated from the OTEL store ($CC_OTEL_STORE), hot
+                and cold tiers;
                 transcript reads Skill tool calls and typed slash commands from session
                 transcripts; auto (default) reads OTEL when it holds skill_activated rows,
                 else transcripts
@@ -60,14 +61,17 @@ done
 command -v jq >/dev/null 2>&1 || die "jq not found"
 
 otel_events() {
-  local store=""
+  local store="" from
   otel_store_to store
   [[ -f "$store/cc-logs.json" ]] || return 1
   command -v duckdb >/dev/null 2>&1 || return 1
+  from="SELECT event_time, event_name, skill_name, session_id, invocation_trigger FROM cc_logs_from('$(sql_path "$store/cc-logs.json")')"
+  compgen -G "$store/cold/cc-logs-*.parquet" >/dev/null &&
+    from+=" UNION ALL SELECT event_time, event_name, skill_name, session_id, invocation_trigger FROM cc_logs_cold(src := '$(sql_path "$store")/cold/cc-logs-*.parquet')"
   CC_OTEL_STORE="$SCRIPT_DIR/.no-store" duckdb -list -noheader -separator $'\t' -nullvalue '' \
     -init "$(sql_path "$OTEL_DIR/cc-otel.sql")" \
-    -c "SELECT strftime(event_time, '%Y-%m-%dT%H:%M:%SZ'), skill_name, session_id, invocation_trigger
-FROM cc_logs_from('$(sql_path "$store/cc-logs.json")')
+    -c "SELECT strftime(event_time, '%Y-%m-%dT%H:%M:%S.%gZ'), skill_name, session_id, invocation_trigger
+FROM ($from)
 WHERE event_name = 'skill_activated' AND skill_name IS NOT NULL
 ORDER BY event_time;" 2>/dev/null | tr -d '\r' | jq -cR '
     split("\t") | select(length >= 2 and .[0] != "")
@@ -91,7 +95,7 @@ transcript_events() {
             | capture("<command-name>/?(?<s>[^<[:space:]]+)</command-name>")? | {skill: .s, invocation_trigger: "user-slash"})
         else empty end
       | select(.skill != "")
-      | {ts: ($r.timestamp | sub("\\.[0-9]+Z$"; "Z")), skill, session_id: ($r.sessionId // null), invocation_trigger, source: "transcript"}'
+      | {ts: $r.timestamp, skill, session_id: ($r.sessionId // null), invocation_trigger, source: "transcript"}'
 }
 
 if [[ "$source_sel" != transcript ]]; then

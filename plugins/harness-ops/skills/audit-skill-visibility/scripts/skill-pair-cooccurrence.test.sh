@@ -138,6 +138,12 @@ SPLIT="$TMP/two-sessions.jsonl"
 out="$(bash "$SUT" --events "$SPLIT" --floor-groups 1)"
 assert_contains "two sessions do not merge" "$out" "VERDICT: 0% — 0 of 1"
 
+MS="$TMP/milliseconds.jsonl"
+sed 's/T\([0-9:]*\)Z/T\1.250Z/' "$FULL" >"$MS"
+out="$(bash "$SUT" --events "$MS")"
+assert_contains "millisecond timestamps, as OTEL and transcripts carry them, read the same" "$out" "VERDICT: 80% — 4 of 5"
+assert_contains "…and give the same span" "$out" "(50d, floor 30d)"
+
 DIRTY="$TMP/dirty.jsonl"
 cp "$FULL" "$DIRTY"
 {
