@@ -3,6 +3,12 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.12] - 2026-12-01
+
+### Changed
+
+- Corrected the rule count that introduces the numbered list in the `ratio.py` module docstring.
+
 ## [0.17.11] - 2026-11-30
 
 ### Fixed
