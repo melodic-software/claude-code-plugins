@@ -1142,7 +1142,7 @@ while IFS=$'\t' read -r pkey pstatus ppath; do
     m_base="${m_hook##*/}"
     live_match=0
     [[ -n "$m_base" ]] && live_match="$(jqs -r --arg s "plugin:$pkey" --arg m "$m_matcher" --arg h "$m_base" \
-      '[.hooks[]? | select(.source==$s and .event=="PreToolUse" and .matcher==$m and (.command | contains($h)))] | length' <<<"$INVENTORY_JSON")"
+      '[.hooks[]? | select(.source==$s and .event=="PreToolUse" and .matcher==$m and (([.command] + ((.args // []) | if type == "array" then . else [.] end)) | map(tostring) | any(contains($h))))] | length' <<<"$INVENTORY_JSON")"
     if [[ "${live_match:-0}" == "0" ]]; then
       row D coverage-manifest finding warning "plugin:$pkey" "manifest-hook-not-inventoried:$m_hook:$m_matcher" "coverage.json names $m_hook on PreToolUse/$m_matcher, but no enumerated hook of this plugin matches; no narrowing taken from this entry" hooks/coverage.json
       continue
@@ -1362,7 +1362,7 @@ while IFS=$'\t' read -r src event matcher cmd timeout htype hif hargs; do
     cmd_ref="cmd:$cmd_ref"
     cmd_public=0
   fi
-  key="$src|$event|$matcher|$cmd|$hif"
+  key="$src|$event|$matcher|$cmd|$hif|$hargs"
   if [[ -n "${HOOK_SEEN[$key]:-}" ]]; then
     row D duplicate-hook finding info "$surface" "duplicate-hook:$event:$matcher:$cmd_ref" "the same command is registered twice for $event/$matcher" "$event/$matcher/$cmd"
   fi
