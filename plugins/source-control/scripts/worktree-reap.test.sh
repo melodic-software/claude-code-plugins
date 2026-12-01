@@ -450,6 +450,8 @@ assert_eq "record: dry run writes one line per examined worktree (8)" "8" "$(wt_
 assert_eq "record: dry run records 4 would-remove outcomes" "4" \
   "$(jq -s '[.[] | select(.outcome == "would-remove")] | length' "$RUN_DRY")"
 assert_eq "record: a carried worktree with no manifest is review" "review no-manifest kept" "$(row "$RUN_DRY" /wt-carried)"
+assert_eq "record: a no-manifest row records its held-file age" "number" \
+  "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-carried"))) | .facts["worktree-held-files"].held_age_days | tonumber | type' "$RUN_DRY")"
 assert_eq "record: workspace-down records the repo's worktree" "keep workspace-down kept" "$(row "$RUN_DOWN" /wt-down)"
 assert_eq "record: a failed remove records its outcome" "remove landed remove-failed" "$(row "$RUN_ROLL" /wt-roll)"
 assert_eq "record: the run line closes the file" "run" "$(tail -n 1 "$RUN_DRY" | jq -r .type)"
@@ -988,8 +990,10 @@ assert_eq "cache: a verdict older than 7 days is checked in full" \
   "wt-b=keep dirty full" "$(cache_rows "$(latest_run)" | tr ',' '\n' | grep '^wt-b=')"
 
 IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD <<<"$(mkrepo_with_origin)"
-printf '.work/\nnode_modules/\n__pycache__/\ndist/\n*.local\n.claude/settings.local.json\n' >"$REPO_HOLD/.gitignore"
-git -C "$REPO_HOLD" add .gitignore
+printf '.work/\nnode_modules/\n__pycache__/\ndist/\nscratch/\n*.local\n.claude/settings.local.json\n' >"$REPO_HOLD/.gitignore"
+mkdir -p "$REPO_HOLD/docs/conventions"
+printf 'worktree_regenerable_folders:\n  - scratch\n  - "*"\n' >"$REPO_HOLD/docs/conventions/source-control.yaml"
+git -C "$REPO_HOLD" add .gitignore docs/conventions/source-control.yaml
 GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_HOLD" commit -qm ignore
 git -C "$REPO_HOLD" push -q origin main >/dev/null 2>&1
 printf 'same\n' >"$REPO_HOLD/settings.local"
@@ -1009,7 +1013,7 @@ hold_wt() {
   } >/dev/null 2>&1
   touch -d "@$OLD_TS" "$wt/.git"
 }
-for n in plan cp regen same unread recheck; do hold_wt "$n"; done
+for n in plan cp regen same unread recheck scratch; do hold_wt "$n"; done
 mkdir -p "$ROOT_HOLD/wt-plan/.work" "$ROOT_HOLD/wt-cp/.work" "$ROOT_HOLD/wt-regen/node_modules/x" \
   "$ROOT_HOLD/wt-regen/pkg/__pycache__" "$ROOT_HOLD/wt-regen/dist" "$ROOT_HOLD/wt-regen/.claude" "$ROOT_HOLD/wt-recheck/.work"
 printf 'plan\n' >"$ROOT_HOLD/wt-plan/.work/PLAN.md"
@@ -1019,6 +1023,8 @@ printf 'pyc\n' >"$ROOT_HOLD/wt-regen/pkg/__pycache__/m.pyc"
 printf 'bundle\n' >"$ROOT_HOLD/wt-regen/dist/app.js"
 printf '{"permissions":{"allow":["Bash(ls)"]}}\n' >"$ROOT_HOLD/wt-regen/.claude/settings.local.json"
 printf 'same\n' >"$ROOT_HOLD/wt-same/settings.local"
+mkdir -p "$ROOT_HOLD/wt-scratch/scratch"
+printf 'tmp\n' >"$ROOT_HOLD/wt-scratch/scratch/out.txt"
 
 HELD="$SCRIPT_DIR/worktree-held-files.sh"
 assert_eq "held files: a plan written after creation is listed" ".work/PLAN.md" "$(bash "$HELD" "$ROOT_HOLD/wt-plan")"
@@ -1028,6 +1034,14 @@ assert_eq "held files: regenerable folders hold nothing" "0" "$held_rc"
 held_rc=0
 bash "$HELD" "$REPO_HOLD" >/dev/null 2>&1 || held_rc=$?
 assert_eq "held files: a main checkout is a usage error" "2" "$held_rc"
+PLAN_CT="$(stat -c %Z "$ROOT_HOLD/wt-plan/.work/PLAN.md")"
+assert_eq "held files: --newest-ctime ends the list with the newest held ctime" \
+  ".work/PLAN.md|# newest-ctime $PLAN_CT" "$(bash "$HELD" "$ROOT_HOLD/wt-plan" --newest-ctime | paste -sd '|')"
+assert_eq "held files: --newest-ctime prints nothing when nothing is held" \
+  "" "$(bash "$HELD" "$ROOT_HOLD/wt-regen" --newest-ctime)"
+held_rc=0
+bash "$HELD" "$ROOT_HOLD/wt-plan" --regenerable '*' >/dev/null 2>&1 || held_rc=$?
+assert_eq "held files: a glob as a regenerable name is a usage error" "2" "$held_rc"
 
 HOLD_SCRIPTS="$TEST_TMPDIR/hold-scripts"
 HOLD_COUNT="$TEST_TMPDIR/hold-count"
@@ -1059,6 +1073,10 @@ assert_eq "hold: a file identical to the main checkout's does not hold the workt
   "remove landed would-remove" "$(row "$RUN_HOLD" /wt-same)"
 assert_eq "hold: an unreadable creation time sends the worktree to review" \
   "review held-files-unreadable kept" "$(row "$RUN_HOLD" /wt-unread)"
+assert_eq "hold: a repository's worktree_regenerable_folders entry does not hold the worktree" \
+  "remove landed would-remove" "$(row "$RUN_HOLD" /wt-scratch)"
+assert_eq "hold: a held row records the newest held file's age in days" "$(((NOW_TS - PLAN_CT) / 86400))" \
+  "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-plan"))) | .facts["worktree-held-files"].held_age_days' "$RUN_HOLD")"
 
 : >"$HOLD_COUNT"
 RUN_HOLD2="$(WORKTREE_REAP_SCRIPTS="$HOLD_SCRIPTS" run_reap --root "$ROOT_HOLD" --no-cache)"
