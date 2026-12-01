@@ -78,6 +78,7 @@ PULLS = {
     ),
     ORDINARY: pull(LANES_USER),
 }
+DEPENDENCY_MANAGERS = ("dependabot[bot]", "renovate[bot]")
 DETAILS = {
     ve.DEPENDENCY_MANAGER: ve.DEPENDENCY_MANAGER_DETAIL,
     ve.NATIVE_BASELINE: ve.baseline_detail(BASELINE),
@@ -168,6 +169,24 @@ class EveryPathAsksOneExemption(unittest.TestCase):
                 self.assertEqual(PATHS[path](PULLS[kind]), want)
                 self.assertEqual(read.called, kind == ORDINARY)
 
+    def test_every_dependency_manager_and_a_user_named_like_one(self) -> None:
+        """Each dependency manager's Bot gets the `DEP` row on every path; a
+        User with its login gets the `ORDINARY` one."""
+        files = ((mock.Mock(path=BASELINE, previous_path=None),), True)
+        for login in DEPENDENCY_MANAGERS + ("renovate",):
+            for kind, user_type in ((DEP, "Bot"), (ORDINARY, "User")):
+                pr = pull({"login": login, "type": user_type, "id": 9})
+                for path in PATHS:
+                    with (
+                        self.subTest(login=login, type=user_type, path=path),
+                        mock.patch.object(policy, "changed_files", return_value=files),
+                        mock.patch.object(
+                            ve.Reader, "evidence", return_value=MISSING
+                        ) as read,
+                    ):
+                        self.assertEqual(PATHS[path](pr), TABLE[(kind, path)])
+                        self.assertEqual(read.called, kind == ORDINARY)
+
 
 class TheExemptionReadsItsSettings(unittest.TestCase):
     def test_a_reader_and_its_config_decide_alike(self) -> None:
@@ -190,9 +209,20 @@ class TheExemptionReadsItsSettings(unittest.TestCase):
             with self.subTest(kind=kind):
                 self.assertIsNone(ve.verdict_exemption(REPO, PULLS[kind], unset))
 
+    def test_every_dependency_manager_is_exempt(self) -> None:
+        reader = ve.configured_reader(REPO, "main", CONFIG)
+        want = ve.Exemption(DEP, DETAILS[DEP])
+        for login in DEPENDENCY_MANAGERS:
+            bot = pull({"login": login, "type": "Bot", "id": 9})
+            with self.subTest(login=login):
+                self.assertEqual(ve.verdict_exemption(REPO, bot, CONFIG), want)
+                self.assertEqual(ve.verdict_exemption(REPO, bot, reader), want)
+
     def test_a_user_named_like_a_dependency_manager_is_not_exempt(self) -> None:
-        person = pull({"login": "dependabot[bot]", "type": "User", "id": 9})
-        self.assertIsNone(ve.verdict_exemption(REPO, person, CONFIG))
+        for login in DEPENDENCY_MANAGERS + ("renovate",):
+            person = pull({"login": login, "type": "User", "id": 9})
+            with self.subTest(login=login):
+                self.assertIsNone(ve.verdict_exemption(REPO, person, CONFIG))
 
 
 if __name__ == "__main__":
