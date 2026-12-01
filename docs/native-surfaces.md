@@ -25,7 +25,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Built-in subagents | 3 | 2 | route 3 | complementary 3 |
 | Built-in tools | 7 | 7 | route 7 | complementary 7 |
 | Session-provided skills (observation-only) | 1 | 0 | route 1 | defer 1 |
-| First-party marketplace plugins | 2 | 2 | route 2 | complementary 2 |
+| First-party marketplace plugins | 3 | 3 | route 3 | complementary 3 |
 
 ## Built-in CLI commands
 
@@ -1409,6 +1409,21 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
 
 ## First-party marketplace plugins
+
+### `claude-security` → `bugs:scan`
+
+- **Verdict:** `complementary`: Both hunt resting code, but for different defects. bugs:scan is a read-only hunt for general defects filed as intake; the official Claude Security plugin is the on-demand deep security scan of a repository, path or diff. bugs:scan keeps general defects and, for a verified security-relevant finding in resting code, recommends /claude-security:claude-security (if enabled) for that path, since /review:security-review is a pull request lane. It never starts the plugin itself.
+- **Integration:** `route`
+- **Native surface:** `claude-security` (first-party marketplace plugin; markers: none)
+- **Our component:** `bugs:scan` (skill)
+- **Evidence:**
+  - upstream docs list the Claude Security plugin as the 'On demand, deep scan' stage: a scan of a repository or diff with independently reviewed findings and patches (claude-security#how-the-plugin-fits-with-other-security-tools, read 2026-12-01)
+  - review:security-review describes itself as the CI security lane for a GitHub PR (plugins/review/skills/security-review/SKILL.md description)
+  - REPORT.md rows A7 and A8 of the native-surface review: route bugs:scan's security-relevant findings to claude-security (if enabled) for resting code
+  - the plugin's scan workflow refuses a bare call and points at /claude-security (its skill listing in a Claude Code 2.1.333 session, 2026-12-01)
+- **Observation:** upstream-source: anthropics/claude-plugins-official plugins/claude-security at commit 0fbfda5a91f4adc311daca25acc99132f40f0b6e (version 0.13.1, the installed copy read 2026-12-01); skills/claude-security/SKILL.md description: 'scan the codebase (the whole repository or a scoped part of it), scan changes ...' (2026-12-01)
+- **Recheck trigger:** the plugin moves past the pinned commit with changes to skills/claude-security, is renamed, removed or absorbed into the CLI as a bundled surface, or review:security-review gains a resting-code mode (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 
 ### `playground` → `prototype:explore-directions`
 
