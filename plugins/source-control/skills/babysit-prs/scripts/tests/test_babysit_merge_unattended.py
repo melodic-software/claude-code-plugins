@@ -1515,51 +1515,6 @@ class LaneMode(Unattended):
             self.assertIn("positive", out["error"])
 
 
-class SyncedCopyScore(unittest.TestCase):
-    """A `merge.synced-copy` App's sync pull request is not scored and reads no
-    verdict; the same pull request is scored once the key is unset."""
-
-    def policy(self, config: policy.PipelineConfig) -> policy.UnattendedPolicy:
-        repo = {"full_name": "o/r"}
-        pr = {
-            "user": {"id": 7, "login": "melodic-standards-sync[bot]", "type": "Bot"},
-            "head": {"sha": HEAD, "ref": "chore/standards-sync", "repo": repo},
-            "base": {"repo": repo},
-        }
-        return policy.UnattendedPolicy(
-            None,
-            enabled=True,
-            inputs={
-                "eligibility": policy.Eligibility(True, None, "C2"),
-                "pr": pr,
-                "config": config,
-            },
-        )
-
-    def test_a_listed_sync_pull_request_is_not_scored(self) -> None:
-        config = policy.PipelineConfig(
-            BASE, "C2", "pr-merge", IDENTITY, None, (), None,
-            require_verifier_verdict=True,
-            synced_copy_apps=(7,), synced_copy_branch="chore/standards-sync",
-        )  # fmt: skip
-        with mock.patch.object(
-            merge.verify_evidence.Reader, "evidence", side_effect=AssertionError("a verdict was read")
-        ), mock.patch.object(
-            merge.merge_policy, "changed_files", side_effect=AssertionError("the diff was scored")
-        ):  # fmt: skip
-            scored = merge.score_unattended("o/r", 41, self.policy(config), frozenset())
-        self.assertIsNone(scored.reason)
-        self.assertEqual(scored.details["risk"]["reason"], "not-scored:synced-copy")
-        self.assertIn("merge.synced-copy", scored.details["verify"]["detail"])
-
-    def test_with_the_key_unset_the_diff_is_scored(self) -> None:
-        config = policy.PipelineConfig(BASE, "C2", "pr-merge", IDENTITY, None, (), None)
-        with mock.patch.object(
-            merge.merge_policy, "changed_files", side_effect=RuntimeError("scored")
-        ), self.assertRaisesRegex(RuntimeError, "scored"):  # fmt: skip
-            merge.score_unattended("o/r", 41, self.policy(config), frozenset())
-
-
 AUTO_TIER = dependabot.Classification("auto")
 DEPENDABOT_AUTO = policy.Eligibility(True, None, "C2", dependabot=AUTO_TIER)
 

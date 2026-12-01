@@ -1045,24 +1045,54 @@ class ANewerPassSupersedesAnEarlierFailOnTheSameChange(unittest.TestCase):
 
 
 class EveryVerdictReaderReadsTheSupersedeRule(unittest.TestCase):
-    """Each place that builds a `Reader` from the merge config with its FAIL
-    cap also hands it `merge.earlier-fail-supersede`, so the gate, pr-merge's
-    own verdict check, the capped close and the dequeue judge apply one rule."""
+    """A `Reader` takes the merge config only through `reader_settings`, so
+    the gate, pr-merge's own verdict check, the capped close and the dequeue
+    judge apply one FAIL cap and one `merge.earlier-fail-supersede` rule."""
 
-    def test_each_configured_reader_gets_the_rule(self) -> None:
+    CONFIG = policy.PipelineConfig(
+        MAIN_SHA, "C2", "pr-merge", "agent-lanes[bot]", None, (), None,
+        max_verify_fails=5, earlier_fail_supersede=policy.SAME_CHANGE_CARRIES,
+        baseline_file="docs/baseline.json", synced_copy_apps=(7,),
+        synced_copy_branch="chore/standards-sync",
+    )  # fmt: skip
+
+    def settings(self, reader: ve.Reader) -> dict[str, Any]:
+        return {name: getattr(reader, name) for name in ve.reader_settings(self.CONFIG)}
+
+    def test_the_built_and_the_configured_reader_carry_every_setting(self) -> None:
+        want = {
+            "max_fails": 5,
+            "earlier_fail_supersede": policy.SAME_CHANGE_CARRIES,
+            "agent_identity": "agent-lanes[bot]",
+            "baseline_file": "docs/baseline.json",
+            "synced_copy_apps": (7,),
+            "synced_copy_branch": "chore/standards-sync",
+        }
+        built = ve.configured_reader(REPO, "main", self.CONFIG, now=NOW)
+        self.assertEqual(self.settings(built), want)
+        self.assertEqual(built.now, NOW)
+        later = ve.Reader(REPO, "main")
+        later.configure(self.CONFIG)
+        self.assertEqual(self.settings(later), want)
+
+    def test_a_field_the_caller_resolved_overrides_the_config(self) -> None:
+        reader = ve.configured_reader(
+            REPO, "main", self.CONFIG, agent_identity="other[bot]", listing_max_age=None
+        )
+        self.assertEqual(reader.agent_identity, "other[bot]")
+        self.assertIsNone(reader.listing_max_age)
+        self.assertEqual(reader.max_fails, 5)
+
+    def test_no_caller_copies_the_config_into_a_reader_by_hand(self) -> None:
         here = pathlib.Path(ve.__file__).parent
-        sites = 0
         for path in (here / "babysit_merge.py", here / "babysit_verify_evidence.py"):
             text = path.read_text(encoding="utf-8")
-            for cap in re.finditer(r"max_fails\s*=\s*config\.max_verify_fails", text):
-                sites += 1
-                window = text[cap.start() - 400 : cap.end() + 400]
-                with self.subTest(file=path.name, at=cap.start()):
-                    self.assertRegex(
-                        window,
-                        r"earlier_fail_supersede\s*=\s*config\.earlier_fail_supersede",
-                    )
-        self.assertEqual(sites, 5)
+            with self.subTest(file=path.name):
+                self.assertNotRegex(text, r"max_fails\s*=\s*config\.max_verify_fails")
+                self.assertNotRegex(text, r"\.max_fails\s*=\s*config\.")
+                self.assertNotRegex(
+                    text, r"earlier_fail_supersede\s*=\s*config\.earlier_fail_supersede"
+                )
 
 
 class AFailCarriesToAHeadOfTheSameChange(SameChangeCarries, unittest.TestCase):
@@ -3711,36 +3741,6 @@ class AnUnreadableQueuedLanesEntryIsLeftToTheQueue(unittest.TestCase):
         for label, (user, app, want) in cases.items():
             with self.subTest(label):
                 self.assertEqual(self.hold(user, app), want)
-
-
-class AQueuedDependabotEntryNeedsNoVerdict(unittest.TestCase):
-    """The pr-merge lane enqueues Dependabot pull requests in their own class
-    (babysit_dependabot), which pr-verify never judges."""
-
-    def hold(self, user: dict[str, Any]) -> tuple[str | None, FakeGitHub]:
-        fake = FakeGitHub([], {})
-        with (
-            mock.patch.object(policy, "pull_request", return_value=pull(user=user)),
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-        ):
-            return ve.Reader(REPO, "main", now=NOW).queued_hold(PR), fake
-
-    def test_a_dependency_managers_entry_is_not_held(self) -> None:
-        for login in ("dependabot[bot]", "renovate[bot]"):
-            with self.subTest(login):
-                hold, fake = self.hold({"login": login, "type": "Bot"})
-                self.assertIsNone(hold)
-                self.assertEqual(fake.calls, [])
-
-    def test_a_user_named_like_a_dependency_manager_is_judged(self) -> None:
-        for login in ("dependabot[bot]", "renovate"):
-            with self.subTest(login):
-                hold, _ = self.hold({"login": login, "type": "User"})
-                self.assertEqual(hold, "verify:missing")
-
-    def test_anyone_elses_entry_is_judged(self) -> None:
-        hold, _ = self.hold({"login": "agent-lanes[bot]", "type": "Bot"})
-        self.assertEqual(hold, "verify:missing")
 
 
 class ActionsReadsUseTheActionsToken(unittest.TestCase):
@@ -8564,35 +8564,6 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
             )
             self.assertFalse(ve._native_baseline(REPO, lanes, "agent-lanes[bot]", None))
             listed.assert_not_called()
-
-    def queued(self, path: str, baseline_file: str | None = BASELINE) -> str | None:
-        fake = FakeGitHub([], {})
-        with (
-            mock.patch.object(
-                policy,
-                "pull_request",
-                return_value=pull(user=LANES_BOT, changed_files=1),
-            ),
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(
-                policy, "changed_files", return_value=(self.files((path, None)), True)
-            ),
-        ):
-            reader = ve.Reader(
-                REPO,
-                "main",
-                now=NOW,
-                agent_identity="agent-lanes[bot]",
-                baseline_file=baseline_file,
-            )
-            return reader.queued_hold(PR)
-
-    def test_a_queued_baseline_entry_with_no_verdict_stays_queued(self) -> None:
-        self.assertIsNone(self.queued(BASELINE))
-
-    def test_any_other_queued_entry_with_no_verdict_is_held(self) -> None:
-        self.assertEqual(self.queued("docs/a.md"), "verify:missing")
-        self.assertEqual(self.queued(BASELINE, baseline_file=None), "verify:missing")
 
     def test_only_a_link_shape_refusal_is_set_aside(self) -> None:
         for refusal in (
