@@ -1733,7 +1733,10 @@ class PresenceMentionTests(unittest.TestCase):
 class NativeSuggestionsSettingTests(unittest.TestCase):
     """A plugin carrying a suggest sentence declares `native_suggestions` (advisory)."""
 
-    SENTENCE = "\nIf /export is available in your session (basis), run it for a copy.\n"
+    SENTENCE = (
+        "\nNative suggestions resolve from ${user_config.native_suggestions}.\n"
+        "If /export is available in your session (basis), run it for a copy.\n"
+    )
 
     def setUp(self):
         self.repo = TempRepo()
@@ -1761,6 +1764,19 @@ class NativeSuggestionsSettingTests(unittest.TestCase):
             "flow", {"native_suggestions": {"type": "string", "default": "on"}}
         )
         self.assertEqual(overlap.check_native_suggestions_setting(self.repo.root), [])
+
+    def test_a_suggesting_skill_without_the_token_is_an_advisory(self):
+        self.repo.write_skill(
+            "flow",
+            "handoff",
+            extra="\nIf /export is available in your session (basis), run it.\n",
+        )
+        self.write_manifest("flow", {"native_suggestions": {}})
+        advisories = overlap.check_native_suggestions_setting(self.repo.root)
+        self.assertEqual(len(advisories), 1)
+        self.assertIn(
+            "flow:handoff carries a suggest sentence but never names", advisories[0]
+        )
 
     def test_a_plugin_without_a_suggest_sentence_needs_no_option(self):
         self.repo.write_skill(
@@ -1802,7 +1818,7 @@ class SuggestAndNativeStepParityTests(unittest.TestCase):
             extra=(
                 "\n## Boundary, the built-in `export` command\n\nDetail.\n\n"
                 "If /export is available in your session (gate basis: recorded here), "
-                "run it for a durable copy.\n"
+                "run it for a durable copy. ${user_config.native_suggestions}\n"
             ),
         )
         manifest = (

@@ -11,6 +11,8 @@ metadata:
 ---
 ## Run-start suggestion
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/harness-ops.local.yaml` value wins over the team `docs/conventions/harness-ops.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the sentence below and write nothing in its place.
+
 Relay the sentence below to the user and do not run `/skill-doctor` yourself: it is the user's command to type (what it reports: [find unused skills](https://code.claude.com/docs/en/skills#find-unused-skills)).
 
 If /skill-doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill and `/skill-doctor`** below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for the one-shot unused-versus-context-cost report when that is the whole ask.
@@ -459,6 +461,8 @@ section states what to do when one resolves, never that it is present. What hide
 records, live in [reference/bundled-doctor.md](reference/bundled-doctor.md).
 
 ## Run-end suggestion
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/harness-ops.local.yaml` value wins over the team `docs/conventions/harness-ops.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the sentence below and write nothing in its place.
 
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 

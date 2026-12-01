@@ -99,6 +99,7 @@ SUGGEST_SHAPE_RE = re.compile(
     r"If /([A-Za-z0-9][A-Za-z0-9-]*) is available in your session \("
 )
 NATIVE_SUGGESTIONS_KEY = "native_suggestions"
+NATIVE_SUGGESTIONS_TOKEN = "${user_config.native_suggestions}"
 NATIVE_STEP_HEADING_RE = re.compile(
     r"^## Native step: (.+?) \(([^)\n]+)\)\s*$",
     re.MULTILINE,
@@ -1247,14 +1248,20 @@ def check_native_suggestions_setting(repo: Path) -> list[str]:
     plugins_dir = repo / "plugins"
     if not plugins_dir.is_dir():
         return advisories
-    suggesting = sorted(
-        {
-            skill_md.parents[2].name
-            for skill_md in plugins_dir.glob("*/skills/*/SKILL.md")
-            if SUGGEST_SHAPE_RE.search(_read_text_or_empty(skill_md))
-        }
-    )
-    for plugin in suggesting:
+    suggesting: set[str] = set()
+    for skill_md in sorted(plugins_dir.glob("*/skills/*/SKILL.md")):
+        body = _read_text_or_empty(skill_md)
+        if not SUGGEST_SHAPE_RE.search(body):
+            continue
+        plugin = skill_md.parents[2].name
+        suggesting.add(plugin)
+        if NATIVE_SUGGESTIONS_TOKEN not in body:
+            advisories.append(
+                f"{plugin}:{skill_md.parent.name} carries a suggest sentence but never names "
+                f"`{NATIVE_SUGGESTIONS_TOKEN}`, so the per-user value never reaches the model "
+                "(native-references contract, the suggest sentence)"
+            )
+    for plugin in sorted(suggesting):
         manifest = plugins_dir / plugin / ".claude-plugin" / "plugin.json"
         try:
             user_config = (
