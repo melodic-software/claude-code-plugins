@@ -33,7 +33,7 @@ schema refuses, can serve as the no-control baseline.
 |---|---|---|
 | `requestTimeoutMs` | 30000 | Reads without contention finish well inside it (row cap and topology tables), so it only stops a runaway query. In the read-controls table each request timeout cancels within tens of milliseconds of its value and leaves no transaction open |
 | `lockTimeoutMs` | 5000 | In the read-controls table each lock timeout ends the read within tens of milliseconds of its value and leaves no transaction open. The isolation table shows a `READ COMMITTED` reader barely holds up a writer, so the value mainly sets how long the agent waits; 5000 ms is well above the writer's slowest update in the topology table |
-| `rowCap` | 1000 | The row-cap table shows a capped read returning faster than the full 200000 rows, with no transaction left open. The server process reads the rows itself and cancels at the cap, so no client can pause the stream while locks are held (`src/executor.mjs`, `run`) |
+| `rowCap` | 1000 | The row-cap table shows a capped read returning faster than the full 200000 rows, with no transaction left open. The server process reads the rows itself and cancels at the cap, so no client can pause the stream while locks are held (`src/kernel/session/session.mjs`, `run`) |
 | `isolation` | READ COMMITTED | The isolation table: a writer waits a few milliseconds on a `READ COMMITTED` reader transaction, and the full hold under `REPEATABLE READ` and `SERIALIZABLE` |
 | `POOL_MAX` | 2 | The topology table: peak agent sessions are exactly 2 per busy process, so a pool of 2 bounds each session's load on the server |
 | `IDLE_TIMEOUT_MS` | 30000 | Not stressed by this measurement; kept, since an idle session holds no locks |
