@@ -323,12 +323,13 @@ scan() {
 }
 commit_list() { unlanded log --reverse --format='- %h %s' | head -n 50; }
 write_issue_body() {
-  printf '## Summary\n\n'
-  printf 'The nightly worktree review lane found commits on %s that no remote held and judged them a distinct change that still merges cleanly into the base branch. It recovered them; the pull request that closes this issue carries them.\n\n' "\`$branch\`"
-  printf '## Acceptance criteria\n\n'
-  printf '%s\n\n' '- [ ] The commits below land on the base branch, adjusted as review requires, or the pull request closes as superseded.'
-  printf '## Commits\n\n'
+  printf '## Context\n\n'
+  printf 'The nightly worktree review lane found commits on %s that no remote held and judged them a distinct change that still merges cleanly into the base branch.\n\n' "\`$branch\`"
+  printf '## Proposed work\n\n'
+  printf 'Land these commits through the pull request that closes this issue:\n\n'
   commit_list
+  printf '\n## Acceptance criteria\n\n'
+  printf '%s\n' '- [ ] The commits land on the base branch, adjusted as review requires, or the pull request closes as superseded.'
 }
 write_body() {
   if [[ "$mode" == ready ]]; then
