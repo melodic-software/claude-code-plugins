@@ -69,7 +69,7 @@ secrets::may_match() {
       break
     fi
   done
-  { if [[ -n "$lc_set" ]]; then LC_ALL=$lc; else unset LC_ALL; fi; } 2>/dev/null
+  { if [[ -n "$lc_set" ]]; then export LC_ALL=$lc; else unset LC_ALL; fi; } 2>/dev/null
   return "$rc"
 }
 

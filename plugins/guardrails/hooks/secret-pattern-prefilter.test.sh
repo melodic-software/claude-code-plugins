@@ -89,11 +89,11 @@ assert_eq "prefilter: an unset LC_ALL stays unset" "unset" \
     secrets::may_match hello
     printf '%s' "${LC_ALL-unset}"
   )"
-assert_eq "prefilter: a set LC_ALL is restored" "POSIX" \
+assert_eq "prefilter: an exported LC_ALL is restored and stays exported" "LC_ALL=POSIX" \
   "$(
-    LC_ALL=POSIX
+    export LC_ALL=POSIX
     secrets::may_match hello
-    printf '%s' "$LC_ALL"
+    env | grep '^LC_ALL='
   )"
 assert_exit "prefilter: a readonly LC_ALL leaves the decision to grep" 0 \
   "$( (
