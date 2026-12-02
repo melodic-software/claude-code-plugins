@@ -1,6 +1,6 @@
 ---
-description: "Audit tracked markdown for prose restating content an external source owns without a pointer or a stamped record, and convert copies into links, citations, or stamped pointer records. Breadcrumb-first, then budgeted search. Two rubrics: copy, and restated fact (a default or limit, any wording). Evidence-gated tiers; only fingerprint-confirmed near-verbatim copies are fix-eligible. Only a unanimous restated fact that survives refutation relays, report-only. Also flags verification stamps past their expiry window. Use when: 'find copied content', 'is this copied from the docs', 'check our docs for copied text', 'replace copies with links', 'find stale verification stamps', 'audit provenance', 'where did this paragraph come from', or before publishing prose that restates an upstream page. Read-only by default; explicit 'fix' applies dispositions behind a semantic-diff guard and live pointer checks, and 'sweep' adds per-file closure. Empty target audits tracked markdown."
-argument-hint: "[audit|fix|sweep] [target]"
+description: "Audit tracked markdown doc (breadcrumb-first) for copied text, paragraph, restated fact from external source/upstream page without pointer or stamped record; read-only, guarded fix/sweep replaces copy with link/citation/stamp, flags expired stamp. Use when 'find copied content', 'stale verification stamps', 'audit provenance', copied from docs."
+argument-hint: "[audit|fix|sweep] [target] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/list-corpus.sh:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/list-corpus.sh\":*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/extract-breadcrumbs.sh:*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/check-stamps.sh:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/check-stamps.sh\":*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/emit-findings.sh:*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/score-golden.sh:*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/sweep-ledger.sh:*)", "Bash(node ${CLAUDE_SKILL_DIR}/scripts/fingerprint.mjs:*)", "Bash(git:*)", "Bash(jq:*)", "Bash(grep:*)", "Bash(head:*)", "Bash(wc:*)"]
@@ -10,17 +10,7 @@ metadata:
   summary: Find prose copied from external sources and convert it into pointers
 ---
 
-## Repository context. Gather first
-
-Collect these with **individual** Bash calls, one command per call, never combined into a single
-invocation:
-
-- Current branch, `git branch --show-current`
-
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-separate body Bash calls rather than pre-compute lines: the harness runs a skill's whole pre-compute
-block as one shell invocation, and a worktree-isolated session refuses a compound command that
-contains git.
+# Audit
 
 ## Pre-computed context
 
@@ -53,6 +43,7 @@ external source owns, is model work against [`reference/rubric.md`](reference/ru
 | *(empty)* or `audit [target]` | Read-only audit (default). Empty target = repo-wide |
 | `fix [target]` | Explicit fix pass over the target's fix-eligible findings (guarded; below) |
 | `sweep [target]` | The fix pipeline under per-file closure accounting, for a repo-wide pass |
+| Any action with `--repo`, `--repos-from`, `--owner`, `--fleet` or `--skip` | The same action once per selected repository, per [Several repositories](#several-repositories); `fix` and `sweep` write one pull request per repository |
 
 `audit` never edits. Mutation rides only the explicit `fix` or `sweep` argument.
 
@@ -61,7 +52,8 @@ external source owns, is model work against [`reference/rubric.md`](reference/ru
 1. **Scope the corpus.** `${CLAUDE_SKILL_DIR}/scripts/list-corpus.sh [target]` gives tracked
    markdown minus the categorical carve-outs, plus a declined block naming what was excluded and
    why. Report the declined counts; never silently skip. Write the file list to a temp path with
-   `jq -r '.files[]'` so later steps read a list rather than re-deriving one.
+   `jq -r '.files[]'` so later steps read a list rather than re-deriving one. A target form runs
+   this flow once per repository, per [Several repositories](#several-repositories).
 
 2. **Inventory breadcrumbs, per directory.**
    `${CLAUDE_SKILL_DIR}/scripts/extract-breadcrumbs.sh --dir <D>` for each directory in scope.
@@ -155,7 +147,7 @@ external source owns, is model work against [`reference/rubric.md`](reference/ru
    **The verification level** governs the review pass, the refutation pass and fix mode's
    semantic-diff check, not the judges. Resolve it once before step 8 with
    `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin attribution --skill audit` and
-   report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). This skill's `allowed-tools` does not grant the reader, so the call may prompt; a refused or denied call resolves `standard`.
+   report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). This skill's `allowed-tools` does not grant the reader, so the call may prompt; a refused or denied call resolves `light`.
    `strict` runs the review pass even when `accuracy.review_agents` is 0, with one agent. Under
    `light`, and `off`, which acts as `light` here, dispatch neither pass and never grade a
    verdict yourself in its place: each finding that would have taken one carries
@@ -169,12 +161,14 @@ external source owns, is model work against [`reference/rubric.md`](reference/ru
     slice so scoring never parses prose. A restated-fact finding records its `class`,
     `rubric.unanimous`, `rubric.verdict` and `review.verdict`: the relay reads exactly those
     ([`context/persist-findings.md`](context/persist-findings.md)), and a finding missing one is
-    withheld and counted, never relayed.
+    withheld and counted, never relayed. A finding a detector script emitted names its `rule`
+    value in full, as the script printed it (`attribution/audit/rule-stamp-expired`).
 
 11. **Persist the findings file** per
     [`context/persist-findings.md`](context/persist-findings.md) whenever the audit examined
     tracked files. Resolve the producer contract first and refuse to write when it cannot be
-    resolved, reporting report-only as the outcome. Relay-eligible findings only.
+    resolved, reporting report-only as the outcome. Relay-eligible findings only. With files
+    examined and zero relay-eligible findings, still write it, with an empty `## Findings` section.
 
 12. **Recommend, never auto-run.** Report each finding as fix-eligible or report-only by
     [`reference/dispositions.md`](reference/dispositions.md) "Fix eligibility". Recommend the
@@ -229,7 +223,10 @@ reported and routed to the human, and its finding names the generator's input as
 
 **`${CLAUDE_SKILL_DIR}/scripts/sweep-ledger.sh --topic <topic-slug>` keeps that ledger:** `init`
 (creates it under a sweep id, or reports that it exists on a resume), `close <file>`, `spend <n>`,
-`cache-add`, `cache-check`, and `status`, which lists the closed files a resume skips. It checks an entry's shape and the spend's arithmetic, and nothing
+`cache-add`, `cache-check`, and `status`, which lists the closed files a resume skips. Add
+`--user-config budgets.corpus_fetch_ceiling=<value>` to every call, `<value>` being
+`${user_config.budgets_corpus_fetch_ceiling}`; leave the flag off when that reads empty or
+unsubstituted, and never put a `${user_config.*}` string in a shell command. It checks an entry's shape and the spend's arithmetic, and nothing
 more. It cannot tell whether a disposition is right or whether every finding in a file is
 accounted for, so each field stays the run's own claim.
 
@@ -249,20 +246,98 @@ there says so, it carries no closures, no spend, and no cache, and the report sa
 presenting itself as a continuation. The ledger names the sweep id and the checkout it started
 in, so a copy carried to another checkout is refused (exit 3) rather than resumed.
 
+## Several repositories
+
+A target form from [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md)
+(`--repo <repo>` and the others its "Target forms" lists, or the same request in words) runs
+`audit`, `fix` or `sweep` once per repository. Its "Target forms", "Resolving repositories",
+"Fan-out", "Merging findings" and "Writes stay per repository" sections own how. With no target
+form, nothing in this skill changes. What differs here:
+
+- **The target is per repository.** A target form takes an empty target or a path, the path read
+  relative to each repository root.
+- **Anchor every script at the repository's tree.** `check-stamps.sh`, `sweep-ledger.sh` and
+  `read-verification.sh` read their config layers from `CLAUDE_PROJECT_DIR`, else the working
+  directory's git top level, and `list-corpus.sh` from `CLAUDE_PROJECT_DIR`, else its target's top
+  level, so an unanchored run in another repository configures from the session's own project. For
+  an audit, the tree is the session's own checkout, read in place; another clone when it has no
+  uncommitted change and its `HEAD` is `origin/HEAD` after the fetch; otherwise a detached
+  worktree of `origin/HEAD` under the session scratchpad (`git -C <root> worktree add --detach
+  <scratch path> origin/HEAD`), removed after the pass. For `fix` and `sweep`, the tree is the
+  worktree that pass writes to. Pass `list-corpus.sh` the tree's absolute path, or the path under
+  it, as its target, and run each bundled script and `read-verification.sh` as
+  `CLAUDE_PROJECT_DIR=<tree> <script> ...`. `allowed-tools` does not grant that prefixed form, so
+  the call may prompt.
+- **Config per repository.** The pre-computed config lines are the session's project. Per
+  repository, run `CLAUDE_PROJECT_DIR=<tree> list-corpus.sh --show-config` and read step 7's
+  `.separation` and the per-candidate budgets from the layers it lists.
+- **Paths.** `list-corpus.sh` lists files relative to its `.root`. Prefix each with that root
+  before writing the list `check-stamps.sh --paths-file` reads, and pass `extract-breadcrumbs.sh
+  --dir` an absolute directory, since both resolve a relative path against the working directory.
+  `sweep-ledger.sh close` takes the repository-relative path. Write the sidecar's file paths
+  relative to the repository root, since `emit-findings.sh` relativizes only against the working
+  directory's repository.
+- **State per repository.** Each repository gets its own corpus list, breadcrumb inventories,
+  report sidecar and fetch cache. Its findings file resolves under that repository's clone root
+  (`git -C <clone root>`), never inside a scratch worktree. Pass `emit-findings.sh --branch
+  <branch>`: the branch `fix` or `sweep` works on; for an audit, the clone's current branch when
+  the tree is the clone or the session's checkout and that branch has a name, else the default
+  branch `origin/HEAD` names.
+- **In-estate copies name the owner.** When step 5 resolves a passage's source to a file in
+  another in-scope repository, the passage is an in-estate copy: read that file from its
+  repository's tree in place of a fetch, and report the owning repository and path as the source.
+  The disposition is chosen by `reference/dispositions.md` as usual, with the owner's file as the
+  pointer target, never a second copy. A tree read is not an identity-checked live fetch, so an
+  in-estate finding never reaches `fingerprint-confirmed` and stays report-only. The contract's
+  "Cross-repository signals" says which copies a mechanism owns, and whole-file duplicates across
+  repositories are measured by `/coupling:reduce` (if enabled).
+- **Report.** One report across all repositories, merged as "Merging findings" says. Declined
+  counts, stamp declines, budget telemetry and the verification line are stated per repository,
+  since each reads its own config.
+- **`fix` and `sweep` per repository.** Each runs in that repository's own worktree, with its own
+  pull request, as "Writes stay per repository" says; a scratch worktree is never edited. Run
+  `sweep-ledger.sh` with that worktree as the working directory, because it keeps the ledger under
+  the working directory's checkout, so each repository's ledger, spend and cache stay its own.
+
 ## Configuration
 
 `<home>/attribution.yaml` and `<home>/attribution.local.yaml` per the config-cascade convention,
-over the user-global `~/.claude/attribution.json`; keys and layers are
+over this plugin's `userConfig` options; keys and layers are
 documented in the plugin README, and `/attribution:setup` manages the YAML files. Each detector's `--show-config` names the
 layer supplying every effective value. The accuracy dials (`nomination_passes`,
 `judge_lens_diversity`, `review_agents`, `deep_research_on_exhaustion`) and the budgets are
 tunable per repo; the gates bind fix eligibility and release readiness only, and never filter
 what the report shows.
 
-When `deep_research_on_exhaustion` is on and a research-capable skill is installed, a
-budget-exhausted candidate may escalate to `/discovery:research` (if that plugin is installed).
-When it is not installed, the run says so once and takes the ordinary neutral disposition
+The per-user keys also take a `userConfig` value, the layer below the team file. A value that
+reads empty or unsubstituted is unset:
+
+| Key | `userConfig` value |
+|---|---|
+| `budgets.searches_per_candidate` | `${user_config.budgets_searches_per_candidate}` |
+| `budgets.fetches_per_candidate` | `${user_config.budgets_fetches_per_candidate}` |
+| `budgets.corpus_fetch_ceiling` | `${user_config.budgets_corpus_fetch_ceiling}` |
+| `judge_samples` | `${user_config.judge_samples}` |
+| `accuracy.nomination_passes` | `${user_config.accuracy_nomination_passes}` |
+| `accuracy.judge_lens_diversity` | `${user_config.accuracy_judge_lens_diversity}` |
+| `accuracy.review_agents` | `${user_config.accuracy_review_agents}` |
+| `accuracy.deep_research_on_exhaustion` | `${user_config.accuracy_deep_research_on_exhaustion}` |
+
+Old `~/.claude/attribution.json` files are not read. For a key you read yourself, the order is
+`userConfig`, the team file, then the personal override, a later layer winning; `--show-config`
+lists the file layers.
+
+When `deep_research_on_exhaustion` is on and a research-capable skill is enabled, a
+budget-exhausted candidate may escalate to `/discovery:research` (if enabled).
+When it is not enabled, the run says so once and takes the ordinary neutral disposition
 instead; it never refuses and never silently skips the escalation.
+
+## Related
+
+- Work through persisted findings in a review relay: /review:fanout fix.
+- Tune carve-outs or stamp config: /attribution:setup.
+- In-repo doc duplication: /docs-hygiene:extract-ssot.
+- AI-writing tells on same corpus: /ai-slop:audit.
 
 ## Gotchas
 
@@ -270,7 +345,7 @@ Real failure history, each with the symptom it presents as, in
 [`context/gotchas.md`](context/gotchas.md): a detector's surprising zero, a stamp finding that
 fired on an identifier, a test runner exiting non-zero without failing.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Does not fix on bare invocation.** Mutation rides only the explicit `fix` or `sweep`
   argument.

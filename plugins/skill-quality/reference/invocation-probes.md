@@ -1,6 +1,6 @@
 # Invocation probes
 
-On-demand harness for #3526: whether a skill's `description` would win the
+On-demand harness: whether a skill's `description` would win the
 requests it should, and stay quiet on the ones it should not.
 
 ## What this measures
@@ -53,7 +53,9 @@ One JSON file per skill under `probes/` (not `probes/baselines/`):
 - `competitors[]`: rival `plugin:skill` ids. The floor reads each rival's listing from
   `plugins/<plugin>/skills/<skill>`, derived from the id, and fails the skill when that directory
   holds no `SKILL.md`. An optional `competitor_dirs` map of id to directory overrides the derived path, for a
-  rival outside this repository's `plugins/` tree.
+  rival outside this repository's `plugins/` tree. Competitors whose `SKILL.md` sets
+  `disable-model-invocation: true` never enter the model listing, so `validate` warns on them and
+  `score` and `emit-plugin-eval` skip them.
 - `queries[]`: `id`, `split` (`train` or `validation`), `expect_trigger`, `request`
 
 Target: roughly 20 labeled queries, both polarities, both splits. `validate`
@@ -176,10 +178,12 @@ skill's folder (each row 27 runs per arm, 9 should-trigger probes at 3 runs, all
 | `code-metrics:audit-duplication` | 27/27 / 27/27 / 0/27 |
 | `code-metrics:audit-suppressions` | 27/27 / 27/27 / 0/27 |
 
-A renaming control shows that a probe set can fail, and nothing about the description: it removes
-the skill from view, so it falls all or nothing and never certifies a cut. These three are
-unmeasurable and keep the before text. `naming:name-it-better` above shows the description control
-can still drop, on Sonnet 5.5.
+A renaming control shows that a probe set can fail, and nothing about the description, because it
+removes the skill from view, so it falls all or nothing and never certifies a cut. Those three
+`code-metrics` skills remain unmeasurable under this rule; they shipped trimmed (#19592) as a
+recorded exception on the owner's decision (`kyle-sexton`, `2026-11-28T13:43:02Z`, #19475) to
+eliminate `> 419c` descriptions, where frozen probes showed no regression but cannot certify the
+cut. `naming:name-it-better` above shows the description control can still drop, on Sonnet 5.5.
 
 ## Outside the marketplace checkout
 
@@ -214,10 +218,8 @@ interval has zero width, so read the probe count before trusting it.
 - **Pointer**: for what one `claude plugin eval` run loads, the case-level `plugins` field, and
   how many times a case runs by default, fetch
   <https://code.claude.com/docs/en/plugin-evals#choose-what-to-evaluate>,
-  <https://code.claude.com/docs/en/plugin-evals#prompt-md-frontmatter> and
-  <https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored> live. **As of**:
-  2026-11-02. **Recheck trigger**: any of those sections changing what one run loads, how
-  `plugins` paths resolve, or the default run count.
+  <https://code.claude.com/docs/en/plugin-evals#prompt-md-fields> and
+  <https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored> live.
 - **Pointer**: the plugin-evals page does not say which directories a case's `plugins` may name;
   the CLI's load error does ("outside the containment root ... Only plugins under it can be
   loaded"), so a case naming a sibling plugin runs against the directory holding `plugins/`.

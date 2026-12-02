@@ -3,6 +3,123 @@
 All notable changes to the `kindle-dedrm` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.41] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.8.40] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.8.39] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.8.38] - 2026-11-28
+
+### Changed
+
+- Trimmed `kindle-dedrm` skill frontmatter descriptions (`manage` 621 -> 339 chars, `setup` 618 -> 148 chars; total 1239 -> 487 chars, -752 chars) while preserving Windows-only personal-use owned-book scope, all actions, per-item cleanup confirmation, and `/kindle-dedrm:setup` delegation.
+
+## [0.8.37] - 2026-11-26
+
+### Changed
+
+- Tidied the sync-finalize, check-drift and status scripts: named the expected Kindle version and moved the drift-check helpers above the report.
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.8.36] - 2026-11-23
+
+### Changed
+
+- `manage` gains a `## Related` section per the accepted skill-link table.
+
+## [0.8.35] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.8.34] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.8.33] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.8.32] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.8.31] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.8.30] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.8.29] - 2026-11-15
+
+### Changed
+
+- The manage and setup instructions use plain emphasis instead of capital letters, and the reference notes on sources, versions and troubleshooting are corrected.
+- The manage skill says it never runs, writes or hands over a command that deletes the Calibre Library, and troubleshooting checks `dedrm.json` without printing it.
+
+## [0.8.28] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.8.27] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.8.26] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.8.25] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.8.24] - 2026-11-11
+
+### Changed
+
+- The manage skill describes the `update` action as HEAD-probing the pinned URLs, and its auto-detect as reading the `status.sh` JSON. `sources.md` shows the drift report line a 404 tutorial now prints and the DeDRM_tools re-fetch date from `versions.md`; `workflow.md` names the Key_Finder bundle's own extractor. No behavior change.
+
+## [0.8.23] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
 ## [0.8.22] - 2026-11-05
 
 ### Changed

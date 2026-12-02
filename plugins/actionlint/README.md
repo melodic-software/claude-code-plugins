@@ -1,7 +1,7 @@
 # actionlint
 
 A Claude Code plugin that lints GitHub Actions workflow files with
-[actionlint](https://github.com/rhysd/actionlint) at git pre-commit, for every author.
+[actionlint](https://github.com/kjanat/actionlint) at git pre-commit, for every author.
 actionlint only reports, so nothing runs per edit or per batch of tool calls and no finding
 reaches Claude while it edits. An opt-in end-of-turn check shows a session its findings before
 it commits.
@@ -10,6 +10,13 @@ It ships no rules of its own and no binary. It runs the `actionlint` already on 
 
 ## Behavior
 
+- **Every workflow file, with or without a config.** The hooks lint each GitHub Actions workflow
+  file a change touches. When the repository commits `.github/actionlint.yaml` or
+  `.github/actionlint.yml` at its root, the config actionlint itself reads, actionlint applies it;
+  without one it runs on its built-in defaults. A repository with no workflow files gets nothing.
+  The hooks never run a command from the repository's github-actions record
+  (`docs/conventions/ecosystems/github-actions.yaml`); `/toolchain:lint` and `/toolchain:check` run that on
+  request. `/actionlint:setup check` reports which applies.
 - **Report only.** The check never rewrites a file. A finding prints as
   `<path>:<line>: <message>` on stderr and exits `1`. A finding about a whole workflow (a job
   with no `runs-on`) carries the line actionlint names for it.
@@ -19,24 +26,27 @@ It ships no rules of its own and no binary. It runs the `actionlint` already on 
   `.github/workflows/*.yaml` are linted. Other YAML is left alone, and files under `.githooks/`
   (installed copies) are skipped.
 - **A partly staged file is linted as staged.** The check reads the index, so the lint matches
-  what the commit records.
+  what the commit records, under the config's `paths:` rules for that file.
+- **Fails closed.** When actionlint exits non-zero without a `<path>:<line>` finding (a config it
+  cannot parse, for example), the commit is blocked and actionlint's output shown.
 - **External run-block linters disabled (`-shellcheck= -pyflakes=`).**
   actionlint's embedded-bash ShellCheck and `shell: python` pyflakes integrations are turned off
   at commit time; run the full integrations in CI. For how the integration runs, see
-  [actionlint checks: ShellCheck integration for `run:`](https://github.com/rhysd/actionlint/blob/main/docs/checks.md#shellcheck-integration-for-run)
-  (as of 2026-11-03; recheck when that section changes how ShellCheck is invoked per `run:` block).
+  [actionlint checks: ShellCheck integration for `run:`](https://github.com/rhysd/actionlint/blob/main/docs/checks.md#shellcheck-integration-for-run).
 - **Opt-in end-of-turn check.** With `actionlint_end_of_turn` on, a Stop row runs the same check
   over the uncommitted workflow changes (untracked files included) when a turn ends and hands
   findings back to Claude once per turn. Nothing is rewritten. Off by default.
 
 ## Git pre-commit entry
 
-The plugin ships one git-hook entry, `actionlint-check` (`git-hooks/entries.json`). It reaches
+The plugin ships one git-hook entry, `lint` (`git-hooks/entries.json`). It reaches
 every author, not only Claude, once `/actionlint:setup apply install-git-hooks [scope=local|shared]`
 registers it with the repository's hook manager (lefthook, husky or plain git hooks). Local scope
 stays in this clone; shared scope commits the copy under `.githooks/actionlint/`.
 `/actionlint:setup check` reports drift, and the SessionStart probe prints one line when the
-entry is missing, stale or edited.
+entry is missing, stale or edited. An installed copy of the earlier `actionlint-check` entry is
+reported as superseded until `apply install-git-hooks` retires it, and a decline of
+`actionlint-check` carries over to `lint`.
 
 When `actionlint` is missing, an agent's commit fails with the install command; a person's commit
 gets a one-line notice and goes through. `git -c checks.skipmissing=actionlint commit ...` skips the
@@ -51,10 +61,14 @@ marketplace repository.
 - **Node.js** on `PATH`. Every hook row launches through `node hooks/exec-bash.mjs`, which
   finds Bash and runs the script, and the git-hook installer is a Node script. Absent: the hooks
   do not launch. `/actionlint:setup check` reports it. [Install Node.js](https://nodejs.org/en/download).
-- **actionlint** on `PATH`. The linter itself. Absent: see the commit behavior above. See the
-  [actionlint install guide](https://github.com/rhysd/actionlint/blob/main/docs/install.md).
+- **actionlint** on `PATH`. The linter itself. Absent: see the commit behavior above. Install the
+  [kjanat/actionlint](https://github.com/kjanat/actionlint) fork, the release melodic-software CI
+  pins: it accepts `$/` refs and `concurrency.queue`, which rhysd/actionlint 1.7.12 rejects. See
+  its [install guide](https://github.com/kjanat/actionlint/blob/v1.17.0/docs/install.md); the
+  unqualified `actionlint` package in Homebrew core, Scoop and most registries installs upstream.
   A SessionStart probe reports a missing `actionlint` once per session, from
-  `prerequisites.json`, and a drifted git-hook entry. `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether
+  `prerequisites.json`, only where git tracks a workflow file under a `.github/workflows/`
+  directory, and a drifted git-hook entry. `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether
   the binary resolves and installs nothing.
 
 ### Hook budget accounting
@@ -85,10 +99,15 @@ Then verify prerequisites with `/actionlint:setup check` and register the pre-co
 
 ## Configuration
 
-For actionlint's own configuration file, see
-[actionlint configuration: Configuration file](https://github.com/rhysd/actionlint/blob/main/docs/config.md#configuration-file)
-(as of 2026-11-03; recheck when that section changes where the file is read from). Two
-`userConfig` options tune the hooks themselves:
+A repository whose `docs/conventions/source-control.yaml` names a `standards_repository`
+(`<owner>/<repo>`) uses that repository's `.github/actionlint.yaml`, read from a local checkout: `STANDARDS_DIR`
+when set, else `<ghq root>/github.com/<owner>/<repo>` (`git config ghq.root`, default `~/ghq`).
+It is passed with `-config-file` when the repository has no actionlint config of its own;
+actionlint reads one config and has no extends, so the repository's own file replaces it whole. With no such checkout or file, actionlint's defaults apply.
+
+The repository's own actionlint configuration file, when present, tunes actionlint; see
+[actionlint configuration: Configuration file](https://github.com/kjanat/actionlint/blob/v1.17.0/docs/config.md#configuration-file).
+Two `userConfig` options tune the hooks themselves:
 
 - **`actionlint_enabled`** (boolean, default `true`). Kill switch for the plugin's Claude Code
   hooks (the end-of-turn row and the SessionStart probe). It does not govern the git pre-commit
@@ -115,7 +134,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `actionlint_enabled` | boolean | `true` | Turn the plugin's Claude Code hooks (the opt-in end-of-turn check and the session-start probe) on or off |
-| `actionlint_end_of_turn` | boolean | `false` | At the end of each turn, run the pre-commit actionlint check over the workflow lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Off by default. |
+| `actionlint_end_of_turn` | boolean | `false` | At the end of each turn, run the pre-commit lint entry over the workflow lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Off by default. |
 
 ### How to set these
 
@@ -138,9 +157,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

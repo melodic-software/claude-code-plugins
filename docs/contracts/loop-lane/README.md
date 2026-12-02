@@ -9,10 +9,12 @@
 - [3. Capability tiers](#3-capability-tiers)
 - [4. Loop-layer invariants](#4-loop-layer-invariants)
 - [5. Consumers and launch surfaces](#5-consumers-and-launch-surfaces)
-- [6. Rate-limit guard binding](#6-rate-limit-guard-binding)
+- [Permission modes](#permission-modes)
+- [6. Rate-limits binding](#6-rate-limits-binding)
 - [7. Operator steering through GitHub state](#7-operator-steering-through-github-state)
 - [Confirm-then-record](#confirm-then-record)
 - [8. Scheduled reader](#8-scheduled-reader)
+- [9. Designing a new pipeline](#9-designing-a-new-pipeline)
 - [Versioning](#versioning)
 
 Owner doc for the concerns shared by every **loop lane**: a session that wraps a single-pass
@@ -36,11 +38,11 @@ contract that operates within that policy.
 
 A drained repository runs three cooperating sessions, each with exactly one authority:
 
-| Session | Authority | Never does |
-|---|---|---|
-| Worker loop (`work-loop`) | Claims items, authors PRs | Merges |
-| Babysit lane (`babysit-loop`) | Advances and merges PRs within the matrix's merge-policy column | Decides operator-owned questions |
-| Attended queue (`attend-queue`) | Human-in-the-loop triage and escalation answers | Runs unattended |
+| Session | Authority | Never does | Brake or accelerator |
+|---|---|---|---|
+| Worker loop (`work-loop`) | Claims items, authors PRs | Merges | Accelerator: claims and builds items with no person |
+| Babysit lane (`babysit-loop`) | Advances and merges PRs within the matrix's merge-policy column | Decides operator-owned questions | Accelerator: merges with no person, up to its merge rung |
+| Attended queue (`attend-queue`) | Human-in-the-loop triage and escalation answers | Runs unattended | Neither: a person works the held items; the holds are the brakes |
 
 The worker loop is PR-only; merge authority belongs to the babysit lane; judgment belongs to the
 attended queue. No lane crosses into another's authority.
@@ -290,14 +292,14 @@ App installed on that repository only: a machine user is a `User` and would pass
 
 A lane escalates by creating or labeling a tracker item that carries the **`needs-human` role
 label**, resolved through the consumer's tracker binding (`config.role_labels` of the `tracker`
-mapping in `<home>/work-items.yaml`, else of the legacy `.work-item-tracker.json`) and
+mapping in `<home>/work-items.yaml`) and
 never compared as a string literal
 ([`label-taxonomy.md`](../../../plugins/work-items/reference/label-taxonomy.md#canonical-roles) owns
 the canonical roles and the resolution). A machine-marked bot comment discriminates a
 worker-*escalated* item from an operator-*parked* one. Both carry the same role label, so the marker,
 not a second label, carries the distinction. No lane creates labels; the label set is IaC-owned.
 The same step that files the escalation writes the local escalation record (below), the
-deterministic surface for out-of-band notification.
+deterministic channel for out-of-band notification.
 
 The event classes that oblige escalation are governing policy owned by
 [`guardrails.md`](../../../plugins/autonomy/reference/guardrails.md#escalation) (gate failure,
@@ -310,20 +312,21 @@ new signal, and each carries the `needs-human` role label only for a reason or k
 [When work stops for the owner](#when-work-stops-for-the-owner) names. Structural-plan approval
 stops only when the plan changes intent or the primary design; untrusted-provenance is a kept
 trust control (below). The post-merge demotion alert
-([`post-merge-demotion-alert.yml`](../../../.github/workflows/post-merge-demotion-alert.yml))
+([`post-merge-file-demotion-issues.yml`](../../../.github/workflows/post-merge-file-demotion-issues.yml))
 follows the record rules [#11022](https://github.com/melodic-software/claude-code-plugins/issues/11022)
 set and the pr-pipeline "Demotion issue" rule
 ([the local babysit lane](../../conventions/pr-pipeline/README.md#the-local-babysit-lane)) states: a
-red-main record carries no label and clears once main is green at a later commit; a canary,
+red-main record carries no label, clears once main is green at a later commit, and is then closed
+by the alert's `close-cleared` job; a canary,
 revert or read-back record, which a green main does not clear, keeps `needs-human` only until it
 lifts on its own lane-verifiable condition, when the alert's `close-cleared` job closes it and
 removes the label; a fix or quarantine issue intake triage did not receive gets a marker comment
 each later alert run retries, with no label; and a red-main record gets `needs-human` when a failing
 check got no fix issue because it was over the cap or outside the name charset, which no retry can
 file. This convention adds no second escalation channel; the telemetry comment (§4)
-is the report surface, never the sole path when human action is required. The escalation record
-write and the out-of-band notification seam below are notification depth on the one filed
-escalation, the fan-out posture the runner design
+is where the lane reports, never the sole path when human action is required. The escalation record
+write and the out-of-band notification section below are further ways to notify about the one
+filed escalation, the fan-out posture the runner design
 ([`escalation.md`](../../../plugins/autonomy/reference/runner/escalation.md)) names, never a
 second channel: the tracker item remains the single escalation of record.
 
@@ -339,10 +342,14 @@ The owner's rule, 2026-10-27, verbatim, with reason 3 as the owner reworded it o
 
 | Reason | Label | Lane that decides |
 |---|---|---|
-| Original intent or vision changes, or the item cannot answer an intent question | `status: needs-decision`, `Flags: intent` | Intake triage ([`intake-triage.yml`](../../../.github/workflows/intake-triage.yml)) |
+| Original intent or vision changes, or the item cannot answer an intent question | `needs-owner-decision`, `Flags: intent` | Intake triage ([`intake-triage.yml`](../../../.github/workflows/intake-triage.yml)) |
 | A finding during implementation alters intent, vision or the primary design | human-gated role label (`needs-human` by default) | The lane doing the work: `work-loop`, `work-resolve-issue`, or pr-verify once address-feedback's [round cap](../../conventions/pr-pipeline/README.md#loop-caps) is spent |
-| A HIGH or CRITICAL security issue, such as leaked tokens or secrets, an account compromise, or real money at risk (the repository is public) | human-gated role label for an existing weakness; `status: needs-decision`, `Flags: security` for work whose result would carry one | Intake triage for issues; the security review lane for pull requests |
-| Anything that can bill the owner | human-gated role label, `Flags: cost` | Intake triage for issues; the pr-merge lane's cost hold for pull requests |
+| A HIGH or CRITICAL security issue, such as leaked tokens or secrets, an account compromise, or real money at risk (the repository is public) | human-gated role label for an existing weakness; `needs-owner-decision`, `Flags: security` for work whose result would carry one | Intake triage for issues; the security review lane for pull requests |
+| Anything that can bill the owner | human-gated role label, `Flags: cost` | Intake triage for issues; the pr-merge lane's cost hold for pull requests, which clears only on an owner cost decision comment that quotes the owner verbatim ([the cost hold](../../conventions/pr-pipeline/README.md#the-local-babysit-lane)) |
+
+Before a security concern is raised as a question, a plan or a stop, it names the surface that runs
+today, or that the work would ship, and is exposed, and in what mode. With none, it is recorded in one line with the condition
+that would make it matter, and nothing is asked.
 
 A choice of means or a design detail is none of these reasons: the lane doing the work decides it
 on evidence, as the owner's standing direction "Decide from evidence" says. The issue lane's pre-edit pushback reaches the owner only when the run
@@ -409,7 +416,7 @@ loosening a security control stays with the owner (owner decision 2026-10-29, #1
 the hold on such an escalated verdict, though it carries no flag.
 
 The pr-merge gate keeps two more holds for the owner, each a reason
-[`babysit_risk.person_reasons`](../../../plugins/source-control/skills/babysit-prs/scripts/babysit_risk.py)
+[`diff_risk.person_reasons`](../../../plugins/source-control/skills/babysit-prs/scripts/diff_risk.py)
 names (owner decision 2026-10-30, #11020):
 
 - A trusted-actor widening (`trust-gate:trusted-actors`): a newly trusted login is a path to
@@ -429,15 +436,38 @@ Three labels take work off the unattended path, and each means one thing (owner 
 
 | Label | Meaning | Who lifts it |
 |---|---|---|
-| human-gated role label (`needs-human`) | An owner decision: one of the reasons above | A listed human, by answering |
+| human-gated role label (`needs-human`) | An owner decision: one of the reasons above | A listed human, by answering; on a pull request a lane escalated, also a session acting on a recorded owner decision (below the table) |
 | `attended` | The owner must be present: a manual step on external state an agent cannot safely run or test, of a class [`pr-pipeline.yaml`](../../conventions/pr-pipeline.yaml) `attended.classes` lists, such as a DNS or registrar change, a cloud resource outside an IaC repository's preview and deploy flow, a new key or secret, an elevated pass, or a network registration. It asks no decision | Only a listed human, once the step is done |
 | `host-run` | Work an agent run or builder session on a host takes, which the issue lane cannot make: an unattended host run, or a change to a path the lane cannot push. Builder items are worked one at a time: interview, plan, implement (owner decision Q-host-run, 2026-11-04) | Removed, with `agent-ready` added again, to hand the work back to the lane |
 
 On an issue, the holds live on its Work status field: `needs-human`, `needs-owner-decision`,
 `needs-reporter-info` and `needs-spec` are field states (`models.issue-status` in
 [`pr-pipeline.yaml`](../../conventions/pr-pipeline.yaml)). A hold label such as `needs-human` or
-`status: needs-decision` still holds on top of the field, so a listed human lifts a hold by
+`needs-owner-decision` still holds on top of the field, so a listed human lifts a hold by
 changing the field and removing any hold label.
+
+On a pull request, a recorded owner decision lifts a lane's escalation. When a lane put the
+human-gated label on with a trusted escalation marker
+([`escalation-marker.md`](../../../plugins/work-items/reference/escalation-marker.md)) and each
+reason the escalation names is an intent, vision or primary-design question (a disputed finding
+that turns on what the change is meant to do included), a session removes the label once the
+owner's words quoted verbatim cover every one of those reasons. In the same pass it comments on the
+pull request with the quote and the escalation it answers, then takes the
+resume step the escalation comment names. Where no recorded decision covers a reason, the label
+stays the owner's to remove. The rule reaches no hold the owner keeps: an operator-parked item,
+which carries no marker; a review-lane hold
+([Review-lane holds](../../conventions/pr-pipeline/README.md#review-lane-holds)), whose
+`critical-security` lift stays a listed human's and whose `cost` hold clears only on
+[the cost hold](../../conventions/pr-pipeline/README.md#the-local-babysit-lane)'s own decision
+comment; a HIGH or CRITICAL security stop; an item carrying `security: outside-actor`; and the
+trust, credential, injection and pr-merge person holds above. ci-status cannot tell this removal from the owner's, since a session acts
+under the owner's GitHub login: the comment makes the lift auditable, not provable. Asked on
+2026-11-19 whether a session may remove a machine-escalated `needs-human` label from a pull request
+on such a record, with that recommended, the owner answered, recorded as a row in that record:
+
+<!-- spellchecker:off -->
+> go w/ recommendations
+<!-- spellchecker:on -->
 
 `needs-session` is the session-builder queue, not an owner stop: a pr-unblock stop on a change the
 lane cannot make (a protected path, a weakened required check, a check the `fix-ci` rung-up could
@@ -450,28 +480,29 @@ goes to an agent session, which removes the label once it has made the change; p
 Intake admission refuses `attended` and `host-run` alike, parked at Work status confirmed, and adds
 `host-run` itself when every done-when item is one an unattended lane run cannot perform, none is a
 paid eval, and nothing else refuses, waits or holds the issue. It adds `host-run` the same way to a
-refusal that says a builder session takes it: a protected path the issue lane cannot push, or a
-size-split sub-issue whose patch is over the scan job's cap. That is the label a resolve-issue
-run's own `patch-protected-path` stop adds (`stop-routes.json`); `needs-session` stays the queue
-for pull requests pr-unblock stops on. It maps a
+size-split sub-issue whose patch is over the scan job's cap, which a builder session takes.
+Admission does not read the paths an issue names: a resolve-issue run whose change needs a path
+the issue lane cannot push stops with `patch-protected-path`, which adds `host-run`
+(`stop-routes.json`); `needs-session` stays the queue for pull requests pr-unblock stops on. It maps a
 refinement's `External state: manual (...)` line to `attended`; a resolve-issue run that reaches
 such a step stops with the `manual-external` code, which routes to `attended`
 ([Attended work](../../conventions/pr-pipeline/README.md#attended-work)). An issue that mixes
 such items with items the lane can do also parks at `status: confirmed`, with no `host-run`, for
-refine.mjs to split: no person answers a split. Every intake hold for a person
-(`status: needs-decision`) names its owner reason in a `stop-reason lane=intake-triage` marker.
+refine.mjs to split in the same intake run; refused for that reason only by work-unblock's
+admission, outside an intake run, it parks at Work status needs-triage, so the triage sweep sends it
+to intake first: no person answers a split. Every intake hold for a person
+(`needs-owner-decision`) names its owner reason in a `stop-reason lane=intake-triage` marker.
 
 A session does not hold a pull request that a lane already judges (a Dependabot tier, the security
 review lane's verdict), or ask the owner about it, on its own concern. It routes the concern to that lane's owner as an issue,
 and labels the pull request only for a HIGH or CRITICAL risk it can evidence (a published advisory
-or malicious-package report, a leaked secret, a compromised publisher). A held Dependabot update
-went to the owner on 2026-10-28 although its tier was `auto`.
+or malicious-package report, a leaked secret, a compromised publisher).
 
 ### The owner's standing direction
 
 The owner's standing direction for every session and lane, 2026-10-28, verbatim. Sections 2, 3
 and 10 (2026-10-29) are quoted in [When work stops for the owner](#when-work-stops-for-the-owner); section 6 is
-[design-for-change](../../standards/design-for-change.md).
+[design-for-change](https://github.com/melodic-software/standards/blob/main/standards/engineering/design-for-change.md).
 
 <!-- spellchecker:off -->
 > **1. Decide from evidence**
@@ -501,26 +532,18 @@ and 10 (2026-10-29) are quoted in [When work stops for the owner](#when-work-sto
 Holding a **pull request** is a different act from escalating a tracker item, and this section owns
 it separately because the two acts fail differently: a tracker escalation waits for the attended
 queue, while a merge-capable lane may act on a PR within minutes, so a hold carries a hard
-real-time deadline. A hold that lands after the merge is not a hold (the incident behind this
-clause: an escalating lane decided to hold, drafted its explanation first, and applied the label
-~30 minutes later, 3 minutes *after* the PR had merged).
+real-time deadline. A hold that lands after the merge is not a hold.
 
-- **The `do-not-merge` label is the only cross-lane hold.** A lanes App hold line, a member's veto
-  comment on a lanes App pull request and a person merging by hand use it; ci-status reads no body
-  hold text or `pr-unblock/*` stop status. pr-merge's enable-auto-merge job labels a member's veto
-  on the next scheduled run that reads the pull request's discussion, at the latest before any
-  run arms it, and takes that label off once a later comment by each vetoing member
-  lifts it, never a `do-not-merge` anyone else added. ci-status's merge-holds step still fails a
-  lanes App pull request on the veto comment itself, so the veto holds before the label lands and
-  if the label is removed. The label is the one hold mechanism enforced
+- **The `do-not-merge` label is the only cross-lane hold.** Lanes, sessions and people set it; a
+  PR held from creation opens with it (`gh pr create --label do-not-merge`). ci-status reads no
+  body or comment text and no `pr-unblock/*` stop status. The label is enforced
   server-side: the org ruleset requires the `ci-status` check, whose `check-contract` step fails on the
   `do-not-merge` label and re-evaluates on `labeled`/`unlabeled`, so applying the label flips a
   SHA-bound required check with no bypass actors. A PR already in the merge queue is held by the
   same check: its merge-group run's `ci-status` re-reads the label and fails, and the queue removes
   the PR. A label that lands after that run's `ci-status` passed does not stop the merge, so on a
   queued PR also dequeue it (the `dequeuePullRequest` command under **Hold a PR** in
-  [§7](#7-operator-steering-through-github-state)). A PR **comment is advisory, except a member's
-  veto comment, which holds a lanes App pull request and gets the label** (above): an escalation
+  [§7](#7-operator-steering-through-github-state)). A PR **comment is advisory**: an escalation
   comment on the PR obliges nothing until the label is on.
 - **Hold first, explain second.** The moment a lane decides a PR must not merge, it applies
   `do-not-merge`, before drafting the escalation comment and before assembling the supporting
@@ -536,12 +559,35 @@ clause: an escalating lane decided to hold, drafted its explanation first, and a
   loss ([skills and agents](../../review/skills-and-agents.md)) uses `reason=eval`, and the session
   that posts the paired result adds a line
   `<!-- eval-pair verdict=no-loss validity=VALID head=<40-hex head SHA> -->` when the run is VALID
-  and shows no loss. pr-merge's scheduled run then removes `do-not-merge`, after a comment naming
-  the record and the head, when that record is the newest since the label went on and names the
-  current head, both lines are by a listed human, on a line of their own outside a quote or fence,
-  and no other reason, body hold or member veto stands
-  ([`release-eval-hold.mjs`](../../../.github/scripts/pr-merge/release-eval-hold.mjs)). Keep "do not
-  merge" and `do-not-merge` out of the record comment: they read as a veto.
+  and shows no loss. `pr-run-plugin-evals.yml`'s compare mode posts the same line, with
+  `<!-- eval-pair-run id=<run id> -->` beside it, as `github-actions[bot]`. work-resolve-issue opens a lane PR whose issue carries `eval-gated` with
+  `do-not-merge` and a `reason=eval` comment in the same step; a lane PR it holds for a person gets
+  a `reason=person` line too, eval-gated or not, so no eval evidence releases it. The same pr-merge step that releases
+  the hold also adds it, label first, to any open PR that closes an `eval-gated` issue, whoever
+  opened it, unless the PR already carries `do-not-merge`, was held for eval before, or its newest
+  record names its head. pr-merge's scheduled run or sweep dispatch (one with no `pr` input) then
+  removes `do-not-merge`, after a comment naming the record and the head, when that record is the
+  newest since the label went on and names the current head, the record is by a listed human or
+  is a compare record whose cited run reads back as a successful dispatch of that workflow on the
+  default branch with this PR and this head in its run name and its Compare Record job run to
+  success (the author alone counts for nothing),
+  the reason line by a listed human or the lanes App, both on a
+  line of their own outside a quote or fence, no other reason stands, and the label is the eval
+  hold's own: the newest label event and an eval reason line are by the same listed human or by the
+  lanes App, the line posted within 10 minutes after the label. A label anyone else added stays
+  ([`release-eval-hold.mjs`](../../../.github/scripts/pr-merge/release-eval-hold.mjs)). With no
+  record at the head, the same step also removes it when, for every plugin whose skill, agent or
+  context text the PR changes (or, when it changes none, every plugin it changes), the newest compare run naming this PR, its head and that plugin as
+  its target reads back the same way but ran its `Compare Cannot Start: <cause>` job to success
+  instead, the run's own record that compare mode refused the PR (`compare-refused`) or that every
+  deterministic case in the plugin's whole suite needs a tool compare mode does not grant
+  (`compare-tool-not-granted`), or that the evals key is off, empty or at its credit stop for arms
+  that may not move to the subscription token (`compare-key-stopped`; a run whose selected cases
+  alone need an ungranted tool records
+  `compare-selection-not-granted`, which releases nothing);
+  its comment carries `<!-- eval-hold-released head=<sha> cannot-start=<cause> run=<run ids> -->`,
+  and the PR merges first and owes the default-branch run in
+  [evals.md](../../review/evals.md#where-and-on-what). A missing record alone releases nothing.
 
 ### Escalation record write
 
@@ -560,12 +606,12 @@ escalation the tracker item already holds:
  "summary":"<the marker comment's one-line question>","written_at":"<UTC ISO-8601>"}
 ```
 
-`kind` mirrors the marker comment's `kind` token. The write is signal, not storage: no lane reads
+`kind` mirrors the marker comment's `kind` token. The write is a signal. No lane reads
 the record back, and the tracker item stays the escalation of record.
 
 **Ignoring the record directory is the lane's own preflight, not a consumer obligation.** Because
 the write is unconditional, an unignored directory strands an untracked file in the working tree a
-lane runs its gates against, and escalation detail sits one careless stage from being committed.
+lane runs its gates against, and a careless `git add` could commit the escalation detail.
 Nothing delivers a tracked ignore rule into a consuming repo, since this marketplace's root rule
 covers only its own dogfooding checkout and a plugin ships no consumer-side `.gitignore`, so a lane that
 depended on the consumer having added one would break for every existing consumer that upgrades
@@ -615,7 +661,7 @@ larger than the record; see the egress note below.
 
 The local channels (OS toast, terminal bell/OSC 9, in the `autonomy` plugin's `lane-notify.sh`)
 reach only an operator at the machine running the lane. The escalation record write gives a
-consuming repo a deterministic surface that reaches one who is not: a `PostToolUse` hook in the
+consuming repo a deterministic trigger that reaches an operator who is not: a `PostToolUse` hook in the
 consuming repo's own tracked `.claude/settings.json`, matched on the `Write` tool, filtered to the
 record directory, with a `type: "http"` handler that POSTs the hook event's JSON, whose
 `tool_input.content` carries the record, to the repo's chosen endpoint. Documented default shape:
@@ -652,9 +698,6 @@ is read live at the pointer.
   [Read and Edit](https://code.claude.com/docs/en/permissions#read-and-edit); for the POST body,
   see [Common input fields](https://code.claude.com/docs/en/hooks#common-input-fields); for
   failures, see [HTTP response handling](https://code.claude.com/docs/en/hooks#http-response-handling).
-- **As of**: 2026-07-27
-- **Recheck trigger**: a Claude Code release note or docs change touching HTTP hook handlers, the
-  `if` field, header interpolation, or how edit rules anchor their paths.
 
 - The hook is an `http` handler on `PostToolUse` in the consuming repo's project
   `.claude/settings.json`: per-consuming-repo configuration that no plugin ships. We rely on it as
@@ -694,9 +737,6 @@ Only the http hook is the deterministic leg.
   [Mobile push notifications](https://code.claude.com/docs/en/remote-control#mobile-push-notifications);
   for the variables that turn fetching off, see
   [Features that need feature-flag fetching](https://code.claude.com/docs/en/env-vars#features-that-need-feature-flag-fetching).
-- **As of**: 2026-08-04
-- **Recheck trigger**: a Claude Code release note changes `PushNotification` or the Remote Control
-  requirements.
 
 **The hook binds to the session's project, never to the repository a lane targets.** The record
 path is relative to the session's checkout, and the hook that fires is the one in that session's
@@ -722,13 +762,12 @@ closed laptop or a dead process emits no hook event at all; the record write cov
 running but unattended, and lane-down detection stays with the stop gate and telemetry freshness
 (§4).
 
-**A configured hook can also fail silently.** We treat a header variable missing from
-`allowedEnvVars` as interpolating to an empty string (for the rule, see
-[HTTP hook fields](https://code.claude.com/docs/en/hooks#http-hook-fields), as of 2026-07-27;
-recheck when that section changes how an unlisted header variable is interpolated), and
-a listed variable unset in the operator's environment as doing the same, an applied inference.
-Either way a failed POST is non-blocking, so a misconfigured hook can 401 on
-every escalation while the lane runs on with nothing surfaced outside debug logs. Verify the leg
+**A configured hook can also fail silently.** A header credential that does not resolve, or a
+POST the endpoint rejects, can leave the hook failing on every escalation while the lane runs on
+and surfaces nothing. Pointer: for header interpolation, see
+[HTTP hook fields](https://code.claude.com/docs/en/hooks#http-hook-fields); for what a failed POST
+does, see [HTTP response handling](https://code.claude.com/docs/en/hooks#http-response-handling).
+Verify the leg
 when wiring it, by writing a throwaway record file with the Write tool and confirming the endpoint
 received the POST, and treat webhook silence across cycles that filed escalations as a
 check-the-hook signal, never as proof of health.
@@ -737,20 +776,25 @@ check-the-hook signal, never as proof of health.
 
 Model selection is expressed as **capability tiers defined by order, never by family name**.
 Capability does not track family across generations (a current mid-tier model can equal a prior
-top-tier one), so a tier named for a family silently rots. Three ordered tiers, each bound to a
+top-tier one), so a tier named for a family goes wrong without anyone editing it. Three ordered tiers, each bound to a
 Claude Code alias (see "Alias binding" below):
 
 | Tier | Role | Alias |
 |---|---|---|
-| frontier | Complex-stamped items; every security-surface work class, always; orchestrator where the organization chooses it | `best` |
-| strong | Orchestrator by default; default implementer / worker for unrouted or complex work | `opus` |
+| frontier | Complex-stamped items; all security-surface work, always; orchestrator where the organization chooses it | `best` |
+| strong | Orchestrator by default ([`defaults.yaml`](../../../plugins/multi-agent/reference/defaults.yaml) orchestrator row); default implementer / worker for unrouted or complex work | `opus` |
 | fast | Mechanical items an objective check backs (a build, a test run, a schema or exit-code check), and phases a plan routes `sonnet` as well-scoped | `sonnet` |
+
+**Security-surface work** is work that changes authentication, authorization, the handling of
+tokens or secrets, permissions, or a network boundary. It is a property of the work, judged beside
+its work class, not one of the work classes. This is the one statement of its scope; other
+surfaces point here.
 
 Fixed rules: the orchestrator runs at the strong or frontier tier, in the coordinator shape where
 the larger model plans and coordinates and the workers execute; workers stay strong, and a
 mechanical item drops to the fast tier only when an objective check decides whether its output is
 correct; a reviewer or verifier is never on a weaker model than the implementer it checks (equal
-pairings are valid); a security-surface work class routes to the frontier tier unconditionally.
+pairings are valid); security-surface work routes to the frontier tier unconditionally.
 
 - **Pointer:** for the coordinator shape and when delegation pays, see
   [optimizing for cost and intelligence: orchestrator strategy](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#orchestrator-strategy-delegate-bulk-work);
@@ -758,8 +802,6 @@ pairings are valid); a security-surface work class routes to the frontier tier u
   [advisor tool: model compatibility](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool#model-compatibility)
   and the warning about a checker that passes bad work in
   [re-run failures at higher effort](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#re-run-failures-at-higher-effort).
-- **As of:** 2026-10-10.
-- **Recheck trigger:** next model release.
 - **Judgment:** the sources state a model-capability rule only. That a reviewer or verifier also
   runs at an effort level no lower than the implementer's is our judgment, as is reading the
   advisor pairing rule onto a reviewer subagent.
@@ -774,36 +816,41 @@ from the model page whenever it matters, and never restated in this convention.
   [Model aliases](https://code.claude.com/docs/en/model-config#model-aliases); for each model's
   position and capabilities, see
   [models overview: compare models](https://platform.claude.com/docs/en/about-claude/models/overview#latest-models-comparison).
-- **As of:** 2026-10-10.
-- **Recheck trigger:** any new model on Claude Code's model page.
 
 The reasons behind each binding:
 
 - **frontier binds `best`, not `fable`.** We bind the frontier tier to `best` because that alias
-  already carries the tier's meaning, Fable where the organization has it and Opus otherwise, so a
-  frontier dispatch self-heals where Fable is unavailable instead of failing or silently running a
-  stale pin. For Fable's access, version and billing requirements, see
+  names the tier rather than a model family, so the binding does not pin a stale model; what it
+  resolves to today is in the 2026-11-09 note below. For Fable's access, version and billing
+  requirements, see
   [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable).
 
   *Note, 2026-11-01:* `best` is a launch alias, not a value the Agent tool's per-invocation
   `model` takes
-  ([subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model); recheck
-  when that list changes). A lane's frontier-tier Agent dispatch, the security-surface rule's
-  included, therefore names `opus` while the Fable rung waits on an owner decision and a per-week Fable
-  allowance, as the CI lane profiles' ladder paragraph under "Models" in
+  ([subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)). A
+  lane's frontier-tier Agent dispatch, the security-surface rule's included, therefore names `opus`
+  while the Fable rung waits on an owner decision and a per-week Fable allowance, as the CI lane profiles' ladder paragraph under "Models" in
   `docs/conventions/pr-pipeline/README.md` records, and `fable` once both are set. The lane prompts follow this note.
   One exception: the explicit-`autopilot` pre-escalation resolver (babysit-loop's
   `reference/pre-escalation-dispatch.md`) does not take `opus`, because `opus` is also the strong
   tier's alias and adds no capability over the review-work model that reference rules out; while
   the Fable rung is off, that run escalates instead of dispatching.
+
+  *Note, 2026-11-09:* from Claude Code v2.1.321, `best` resolves to the same model as `opus`, so
+  a frontier launch on `best` runs Opus. The binding stays `best` by owner decision (2026-11-09): lane dispatch already
+  names `opus` while the Fable rung waits on the owner, so nothing a lane runs changes. Binding the
+  frontier tier to `fable` is part of that same pending decision. Pointer:
+  [Model aliases](https://code.claude.com/docs/en/model-config#model-aliases). As of: 2026-11-09.
+  Recheck trigger: that table changing what `best` resolves to.
 - **strong binds `opus`.** We bind the strong tier to `opus` because the models overview names the
   model it resolves to as the general starting point; raw capability order (Fable above Opus) does
   not decide the binding alone.
 - **fast binds `sonnet`.** We bind the fast tier to `sonnet` for mechanical items whose output an
   objective check decides, where its speed and cost against the tiers above (see the models
   overview) pay. The tier has nothing to do with Claude Code's fast mode, a separate speed setting
-  for Opus (for fast mode, see
-  [Speed up responses with fast mode](https://code.claude.com/docs/en/fast-mode)).
+  on the models its page lists. Pointer:
+  [Speed up responses with fast mode](https://code.claude.com/docs/en/fast-mode) (the supported
+  models sit in the page's opening).
 - **`haiku` is admissible nowhere in these lanes today, and no tier binds it.** Four grounds, each
   our reading of the source it points at; the release figures behind them are in
   [docs/upstream/haiku-5-5-launch.md](../../upstream/haiku-5-5-launch.md):
@@ -832,19 +879,14 @@ The reasons behind each binding:
 **Known gaps carried with the binding.** No lane detects either of these today, so each is recorded
 here rather than left as an unstated assumption:
 
-- **Classifier fallback, on every tier.** The models the `best`, `opus` and `sonnet` aliases
-  resolve to run safety classifiers. A flagged request can re-run on a different model, after
-  which the session stays there, or end in a refusal for a category with nowhere to fall back
-  to. Security work trips them most often, and frontier is the tier every security-surface work
-  class routes to, but the strong and fast tiers carry the same gap: a lane's tier can drop
-  mid-run, or a cycle can stop on a refusal, with nothing in the lane noticing.
+- **Classifier fallback, on every tier.** A lane's tier can drop mid-run, or a cycle can stop on
+  a refusal, with nothing in the lane noticing. Security work trips the classifiers most often,
+  and frontier is the tier all security-surface work routes to, but the strong and fast tiers
+  carry the same gap.
 - **Pointer:** for the fallback targets, the categories without one, and the provider setup, see
   [Automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback)
   and
   [Security research and biology workloads](https://code.claude.com/docs/en/model-config#security-research-and-biology-workloads).
-- **As of:** 2026-10-10.
-- **Recheck trigger:** a model gains or loses a fallback target, or a new model on Claude Code's
-  model page runs safety classifiers.
 - **Usage-credit consent, by launch shape.** We treat only a CI lane (`claude-code-action` or
   `claude -p`) as able to spend usage credits on Fable unasked. A local lane launches with
   `claude --bg` (`lane-launcher.sh`), so we treat a usage-credit stop there as a turn that ended
@@ -853,7 +895,6 @@ here rather than left as an unstated assumption:
 - **Pointer:** when judging whether a lane can bill usage credits unasked, fetch
   [Fable and usage credits](https://code.claude.com/docs/en/model-config#fable-and-usage-credits)
   live.
-- **As of:** 2026-11-04.
 - **Recheck trigger:** that section changes which session shapes hold or skip the consent prompt,
   or a lane changes its launch shape.
 
@@ -863,8 +904,8 @@ additionally requires the frontier-tier subagent to be a **fresh context sharing
 history with whatever produced or previously reviewed the PR**: not a continuation of the PR-authoring
 session, and not the same subagent instance that already replied on the thread being resolved. A
 same-context or self-continuation dispatch does not satisfy this requirement even at the frontier
-tier. The point of the tier is capability, while the point of this rule is that the resolution is a
-genuinely independent second opinion, not the original author or reviewer re-affirming itself.
+tier. The point of the tier is capability, while the point of this rule is that the resolution is an
+independent second opinion, not the original author or reviewer re-affirming itself.
 
 **Where independence stops is a decision, not an omission.** The fresh-context requirement above is
 the *only* one this contract imposes, and there is deliberately **no** routine per-cycle independent
@@ -886,9 +927,7 @@ follows the provider's recommendation while a model ID is a pinned snapshot. We 
 the only handle that works under subscription OAuth, so they are the runtime path; the Models API
 list endpoint is the **build/audit-time** verification path, since it may require an API key a loop
 session lacks. No lane hard-codes a model ID (Pointer: for alias semantics, see
-[Model aliases](https://code.claude.com/docs/en/model-config#model-aliases). As of: 2026-10-01.
-Recheck trigger: the model page stops describing aliases as moving with the provider's
-recommendation).
+[Model aliases](https://code.claude.com/docs/en/model-config#model-aliases)).
 
 The binding is built from a live official-docs read at authoring time, never from recall. Any new
 model on Claude Code's model page re-reads the reasons under "Alias binding"; a binding that
@@ -898,7 +937,7 @@ changes is recorded in this convention's [`CHANGELOG.md`](CHANGELOG.md).
 
 The lanes model subscription (Pro/Max) usage as two limits, one over the last five hours and one
 over the week, and
-act only on the operable pause floor in the rate-limit guard binding (§6); the cap's scoping and
+act only on the operable pause floor in the rate-limits binding (§6); the cap's scoping and
 limits are not restated here.
 
 - **Pointer**: for the subscription usage windows and caps, see the
@@ -918,10 +957,13 @@ reports and stops cleanly rather than idling forever. Without it, an overnight d
 the first unanswered escalation. An issue in a cordoned milestone (§2, "The phase's zero") is not
 backlog to either exit; a repository without `admission-rules.json` has no cordoned milestones.
 
-A standing lane is additionally bounded by the `/loop` launch surface's **seven-day expiry**,
-which we treat as binding both launch shapes (§5), idle backoff notwithstanding. Pointer:
-[Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry). As of:
-2026-07-27. Recheck trigger: a Claude Code release note changes `/loop` expiry. A standing lane
+A standing lane is additionally bounded by the `/loop` launch surface's **expiry**, which we treat
+as binding both launch shapes (§5), idle backoff notwithstanding: a `/loop` or recurring scheduled
+task created on Claude Code 2.1.330 or later runs up to 30 days while its session keeps running, and
+one created before 2.1.330 still ends at 7 days. Pointer: when the expiry matters, fetch the
+[2.1.330 changelog entry](https://code.claude.com/docs/en/changelog#2-1-330) and
+[Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry) live; the
+changelog entry governs where the two disagree on the figure. As of: 2026-11-21. Recheck trigger: a Claude Code release note changes `/loop` expiry. A standing lane
 therefore requires a relaunch owner, today always the operator, for whom `harness-ops` `lanes`
 `restart` is a one-command path (operator-initiated by contract; see the cycle-budget paragraph
 below). The lane records its loop-started timestamp in the lane's #502 telemetry block so the
@@ -933,9 +975,7 @@ next iteration with `ScheduleWakeup`, and no lane expects an operator to call it
 delay toward the ceiling. Pointer: for the delay bounds and who calls the tool, see
 [Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval)
 and the `ScheduleWakeup` row of the [Tools reference](https://code.claude.com/docs/en/tools-reference).
-As of: 2026-07-27. Recheck trigger: a Claude Code release note changes `ScheduleWakeup` or
-self-paced `/loop`. The self-pacing section the
-`source-control:babysit-prs` skill owns is the worked precedent.
+The self-pacing section the `source-control:babysit-prs` skill owns is the worked precedent.
 
 **The prompt runs fresh; the session does not.** Each cycle re-sends the lane's prompt verbatim into
 the **same** session, so "runs fresh every time" describes the prompt and never the context: a lane
@@ -960,13 +1000,15 @@ emits a restart-request into the #502 telemetry block and stops the loop cleanly
 cannot `/clear` or relaunch itself, since a relaunch is the only context reset a lane gets (the
 `harness-ops:lanes` skill owns the mechanism). What happens next is launcher-relative. Under a
 launcher that acts on restart-requests, the lane is relaunched and the loop continues: the budget
-restarts the **session**, never ends the **loop**. **No such automatic launcher exists today**:
-`harness-ops` `lanes` is operator-initiated by contract ("no scheduler runs `restart` for you today",
-per its SKILL.md), so until an automatic relaunch trigger exists, *every* budget hit, under `lanes`
-or a bare interactive `/loop` alike, is a **terminal** manual-restart state: the stop is reported
+restarts the **session**, never ends the **loop**. `harness-ops` `lanes` ships that launcher as
+`consume-restarts`: each `run` relaunches, through `lanes restart`, every configured lane that is
+stopped and whose telemetry carries a non-null `restart_request`. It runs only on an OS schedule the
+operator registers from `consume-restarts print-schedule`; the skill never registers one. Until the
+operator registers it, every budget hit, under `lanes` or a bare interactive `/loop` alike, is a
+**terminal** manual-restart state: the stop is reported
 in lane telemetry, and the operator owns the restart (`lanes` `restart` is the operator's
-one-command path). The restart-request in the #502 block is written so that the operator today, and
-an automatic trigger when one exists, can act on the same surface.
+one-command path). The restart-request in the #502 block is written so that the operator, or
+`consume-restarts` once its OS schedule is registered, can act on the same request.
 
 **Telemetry comment (#502).** Each lane **instance** maintains exactly **one** status comment on a
 tracking item, identified by a machine sentinel marker and **edited in place** every cycle, never a
@@ -977,7 +1019,7 @@ item, one each, and no instance ever edits another's.
 (`/work-items:morning-brief` reads the same surface); an installed plugin cannot invoke a sibling plugin's
 script, so each lane **inlines** the small `gh api` upsert and the coupling to `harness-ops` stays
 one-directional. An inlined upsert is bound by the `@path`-as-body rule in `/harness-ops:lanes`,
-section "Never pass a body as an `@path` string", and encodes that rule mechanically in its own
+section "Never pass a body as an `@path` string" of its `context/per-cycle-scripts.md`, and encodes that rule mechanically in its own
 block (#943) as three checks. A **pre-write gate** refuses a body that is empty, a literal `@path`,
 not sentinel-prefixed, or under a 16-byte payload floor measured below the sentinel line, before any
 API call. The **write's own exit status** is then checked, because a failed write leaves the previous
@@ -1030,13 +1072,15 @@ state block carries `lane_instance`, a
 per-session random `writer_nonce`, an ISO-8601 UTC `heartbeat_at` rewritten every cycle, and
 `paused_until`. At cycle start, after reading its own block:
 
-- `writer_nonce` matches mine → ordinary continuation.
+- `writer_nonce` matches mine: this is ordinary continuation.
 - `writer_nonce` differs **and** the block is stale (`heartbeat_at` older than **2 hours**, and past
-  `paused_until` when set) → a previous session of this same instance restarted or died. Adopt the
+  `paused_until` when set): a previous session of this same instance restarted or died. Adopt the
   block, write my nonce, continue. This is the ordinary restart path. Two hours is twice the
-  one-hour `ScheduleWakeup` ceiling above, so a healthy lane at maximum idle backoff can never look
-  stale.
-- `writer_nonce` differs **and** the block is fresh → **another live lane is using my instance id.**
+  one-hour `ScheduleWakeup` delay ceiling (Pointer:
+  [Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval);
+  as of 2026-11-15; recheck trigger: that section changes the ceiling), so a healthy lane at
+  maximum idle backoff can never look stale.
+- `writer_nonce` differs **and** the block is fresh: **another live lane is using my instance id.**
   Write nothing to the block, escalate per §2 (role label + machine-marked comment), and stop the
   loop cleanly.
 
@@ -1058,30 +1102,30 @@ threshold, because nothing is writing it.
 adaptive-cap streak counter, its rate-limit-warning latch, its consecutive-no-progress counter, its
 cycle count, and its instance-identity fields in a machine-readable block of that same #502
 telemetry comment, and re-reads them at each cycle start. Every counter in the block is
-**per-instance**: each measures the experience of one lane instance, which averaging two instances'
-experience into one block never did.
+**per-instance**, because each measures the experience of one lane instance, which averaging two
+instances' experience into one block never did.
 
 **No-progress detector.** Every stall mechanism below the loop layer is per-PR or per-item, so a
-lane cycling repeatedly while accomplishing nothing in aggregate is invisible to itself: each gate
-correctly declines to spend a worker, and nothing notices the aggregate is zero. Each unattended
+lane cycling repeatedly with no aggregate progress goes undetected: each gate correctly declines to
+spend a worker, and nothing counts the aggregate. Each unattended
 lane (worker and merge; the attended queue is exempt, its operator being present by definition)
 therefore persists a consecutive-no-progress counter, `no_progress_streak`, beside its other
-durable counters in the #502 state block (absent from a re-read block = 0). What counts as a
+durable counters in the #502 state block (a counter absent from a re-read block counts as 0). What counts as a
 qualifying progress event is lane-specific and defined in each lane body; the semantics here are
 shared. A cycle whose cycle-start snapshot held actionable work for the lane and that ended with no
 qualifying progress increments the counter; an idle cycle, with nothing actionable in view, leaves it
 unchanged (idle is not stalled); any qualifying progress resets it to zero. A **held** cycle is a
-third state and also leaves the counter unchanged: whenever the rate-limit guard (§6) bars the lane
+third state and also leaves the counter unchanged: whenever the rate-limits floor (§6) bars the lane
 from claiming new work, the lane declines mutating work *by design*, so however much sits in its
 snapshot, no qualifying progress was available to make. The **bar** is what the hold keys on, never
 the pause window alone. A lane whose inlined floor latches that suppression in durable state stays
 barred after the pause ends, and a latch no fresh healthy snapshot ever clears would otherwise trip
-the threshold by itself. Held is not stalled: guard suppression outlasting three cycles would
+the threshold by itself. A held lane is not a stalled one, because guard suppression outlasting three cycles would
 otherwise escalate a lane for obeying the guard exactly. Only cycles the lane was free to act in are
 counted, so the detector measures a lane failing to move a queue it could have moved.
 When an increment
 brings the counter to the stall threshold, default **3** consecutive no-progress cycles (a lane
-may expose the threshold as its own config key), the lane **escalates and keeps looping**: a
+may expose the threshold as its own config key), the lane **escalates and keeps looping**, because a
 stalled lane is usually a signal about the queue, not a reason to terminate. The stall escalation
 rides §2's contract unchanged (role label + machine-marked comment), a loop-health signal on the
 one channel, not a second channel and not a new guardrail event class. At most one stall escalation
@@ -1094,9 +1138,9 @@ detector measures the queue moving, not the lane retrying. When progress resumes
 escalation is still open, the lane records the resumption as a comment on it and leaves the
 disposition to the operator.
 
-**Per-cycle usage sample (measure-only).** No lane's spend was measured: nothing recorded how much
-of the shared subscription windows a cycle consumed. Each lane therefore records a `usage_sample` in
-that same durable-state block every cycle, holding the two window percentages the rate-limit guard
+**Per-cycle usage sample (measure-only).** So that a cycle's share of the shared subscription
+windows is measured, each lane records a `usage_sample` in
+that same durable-state block every cycle, holding the two window percentages the rate-limits floor
 (§6) already read that cycle plus each window's rise since the previous sample. The reading is
 already in hand, so measuring costs nothing beyond the write. **The one permitted readback.** The
 previous cycle's sample is read back for exactly one purpose: deriving the new sample's
@@ -1113,35 +1157,32 @@ reading and this one: it covers the interval **preceding** the cycle whose repor
 that cycle's own consumption lands in the next cycle's sample. Read the series as a lagging one. Measure first; whether the data supports acting on it is a later,
 separately decided question. Three properties bound that decision, stated here once and held by
 citation from each lane body: the reading is a snapshot no fresher than the guard's staleness rule
-allows, from a **machine-local**, last-writer-wins file that rate-limit-guard's mod writes in
+allows, from a **machine-local**, last-writer-wins file that rate-limits's mod writes in
 interactive and headless sessions alike, so an unattended lane samples wherever the guard is
 installed and mods are on, and an empty sample means unobserved rather than zero; the figures are **account-scope**, so the three-lane topology means
 concurrent lanes move the same windows and a per-cycle rise is one lane's own consumption only when
 that lane is the sole active session; and they are a **percentage of a subscription window, not a
-token count**, absent entirely for non-subscription auth. No lane claims a token count, because we
-found no session-total token field readable at a cycle boundary. The status line's cumulative
-*cost* field would attribute to a lane, but the guard's snapshot does not carry it; widening the
-snapshot is a guard-side change this invariant deliberately does not make. Pointer: for the fields a
-session exposes, see [Available data](https://code.claude.com/docs/en/statusline#available-data).
-As of: 2026-07-28. Recheck trigger: a Claude Code release adds or changes a token or cost field in
-the status line input.
+token count**, absent entirely for non-subscription auth. No lane claims a token count,
+because we found no session-total token count readable at a cycle boundary. No lane claims a
+per-lane cost either: the guard's snapshot carries no cost, and widening the snapshot is a
+guard-side change this invariant deliberately does not make. Pointer: for the fields a session exposes, see
+[Available data](https://code.claude.com/docs/en/statusline#available-data).
 
 **Headless-config floor.** A headless lane launch never blocks on an interview and never reads run
 config back from its own telemetry state block, which the lane can edit. The work-loop lane takes run
 config from its launch args only; when the stop mode (`--drain` or `--standing`) is absent it stops
 before any cycle work with a message naming the relaunch tokens, and only `shard`, `scope` and
 `ordering` fall back to their defaults. The babysit loop takes launch args, then its tracked config
-seam, then tier defaults, and logs the assumption. The interactive path may run a mini-interview and
+layer, then tier defaults, and logs the assumption. The interactive path may run a mini-interview and
 offer to persist the answer; the headless path never waits on one.
 
 **Lane-editable config and the four sandbox conditions.** Every local lane reads some config at run
 time that the lane's own process could edit (audited in #7680). work-loop and attend-queue read
-the tracker binding (`docs/conventions/work-items.yaml`'s `tracker` mapping, else the legacy
-`.work-item-tracker.json`) from the checkout, including the role labels that
+the tracker binding (`docs/conventions/work-items.yaml`'s `tracker` mapping) from the checkout, including the role labels that
 admission matches on. The triage step they run reads `docs/conventions/work-items.yaml` and
 `docs/conventions/pr-pipeline.yaml` from the working tree when no `--config-ref` is given, and
 both lanes read that `work-items.yaml` for `ai_disclaimer` the same way. The
-babysit loop reads its `babysit_loop_*` keys from the `source-control` config seam's user-global,
+babysit loop reads its `babysit_loop_*` keys from the `source-control` config's user-global,
 team and local layers, and reads the team layer from the working tree when the checkout is the
 target repository. A deny rule makes such a file read-only to a lane only when at least these four
 conditions hold for that lane's session:
@@ -1154,7 +1195,7 @@ conditions hold for that lane's session:
 The deny rule itself is an `Edit` deny on the file, which the sandbox merges into its own write
 boundary; a sandbox `denyWrite` entry names the same path explicitly. The other escape surfaces,
 such as `failIfUnavailable` and `filesystem.disabled`, are in the
-[harness-config audit's escape-surface table](../../../plugins/harness-config/skills/audit/reference/required-permissions.md),
+`/harness-config:audit`'s escape-surface table,
 which owns the full sandbox-boundary check. No tracked settings file or launch surface in this
 repository sets these for a local lane. The `lanes` launcher starts each lane with
 `--permission-mode auto` plus any per-lane `--settings` the operator adds. So treat each of these
@@ -1168,8 +1209,7 @@ none of them depends on the sandbox:
 
 Pointer: when judging whether a deny rule stops a lane writing a file, fetch [Configure sandboxing](https://code.claude.com/docs/en/sandboxing#configure-sandboxing)
 and [How permissions interact with sandboxing](https://code.claude.com/docs/en/permissions#how-permissions-interact-with-sandboxing)
-live. As of: 2026-10-26. Recheck trigger: either page changes which tools or processes the sandbox or
-a deny rule covers, or a lane launch surface starts setting sandbox settings.
+live.
 
 **Provider backoff (seam exit 8).** A tracker-seam exit 8, meaning the provider is unavailable or
 secondary forge limits are hit under one credential, is handled as backoff-and-retry and counted as a **dirty** signal for
@@ -1183,13 +1223,17 @@ bot cannot hold a drain open indefinitely.
 **Autonomous-pipeline reminder.** An autonomous lane carries standing clauses of its own against the
 two stopping failures a pipeline cannot recover from: a turn ending on unexecuted intent, and a turn
 stopping to ask permission nobody is there to give. In this repository those clauses are
-hand-authored inline in each autonomous lane's launch prompt, and **deliberately so**: a launch
+hand-authored inline in each autonomous lane's launch prompt, **deliberately**, because a launch
 prompt is pasted into a terminal that may have no plugin installed, so it stays self-contained.
-**Pointer-not-copy does not reach them**, and this is the one place in this doc where that is true:
+**Pointer-not-copy does not reach them**, the one place in this doc where that holds, because
 the rule governs a *mechanism* a plugin owns, and a self-contained paste block owns its own text.
 
 The `autonomy` plugin's `reference/autonomous-pipeline-reminder.md` states the same clause set once,
-with its provenance, as the artifact an adopting org drops into **its own** pipeline. No lane
+with its provenance, as the artifact an adopting org drops into **its own** pipeline. The Worker and
+Merge lane prompts in `prompts/loops/loop-lane-prompts.md` carry the first failure's clause
+(never end a turn on a status summary or an offer to continue), "speak to me only when fully
+blocked", and the reminder's recovery clause, its deliberate-block sentence included, each in the
+lane's own voice. No lane
 consumes that file, and a lane author changing these clauses should read it as the reference wording
 rather than as a source the prompts import.
 
@@ -1199,18 +1243,16 @@ posture; and the `lane-stop-gate` hook mechanizes exactly one of them, so the cl
 redundant with a lane that has the gate armed.
 
 **Subagent discipline preamble.** Every subagent a lane dispatches carries a standing discipline
-preamble, because a dispatched non-fork subagent runs in a fresh, non-inherited context: it inherits no
-posture from the cycle root's own sweep and has to set its own. A fork inherits the root's
-context instead
-([subagents: how forks differ from other subagents](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents),
-as of 2026-11-01; recheck when that section changes what a fork inherits). When the `discipline` plugin is
-installed, the dispatch prompt invokes its sweep skill, which resolves its own membership. The
+preamble, so that it sets its own posture rather than relying on the cycle root's sweep. Pointer:
+for what a subagent and a fork inherit, see
+[subagents: how forks differ from other subagents](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents).
+When the `discipline` plugin is enabled, the dispatch prompt invokes its sweep skill, which resolves its own membership. The
 preamble never enumerates the individual disciplines, per this doc's own **Pointer-not-copy** rule:
 a hand-copied list drifts from the plugin that owns it. Invoked at the subagent's conversation
 start, that skill reports its cheap posture digest rather than running its audit fan-out, so the
 preamble costs one skill read per dispatch and does not
 recurse; the fan-out belongs to the cycle root's once-per-cycle pass, and the skill's own audit forks
-never re-invoke it. When the plugin is absent, the dispatch prompt inlines the equivalent standing
+never re-invoke it. When the plugin is not enabled, the dispatch prompt inlines the equivalent standing
 instructions (verify claims against authoritative sources before acting, prefer installed skills
 over ad-hoc approaches, and re-check work against the active conventions). The reference is
 presence-gated with this inline fallback per the
@@ -1224,46 +1266,42 @@ presence-gated with this inline fallback per the
 | `attend-queue` | `work-items` | attended triage / escalation queue |
 | `babysit-loop` | `source-control` | merge lane over `/source-control:babysit-prs` |
 
-All three adopters have shipped. This owner doc landed ahead of them, per the convention-registry
-rule; the table above is a live consumer list, not a forward reference.
-
-**Launch surfaces.** A lane launches interactively via `/loop`, the primary surface and a bundled
-skill needing no install (Pointer: [Bundled skills](https://code.claude.com/docs/en/skills#bundled-skills).
-As of: 2026-08-02. Recheck trigger: `/loop` leaves the bundled set), or headless via the `harness-ops` `lanes` launcher, which stores the one-line lane
-prompt through its `prompt_dir` interface (#480). `lanes` is a **supporting, strictly one-directional**
+**Launch surfaces.** A lane launches interactively via `/loop`, the primary surface because it
+ships with Claude Code and so is present wherever `lanes` is not (Pointer: for what ships bundled,
+see [Bundled skills](https://code.claude.com/docs/en/skills#bundled-skills)),
+or headless via the `harness-ops` `lanes` launcher, which stores the one-line lane prompt through its `prompt_dir` interface (#480). `lanes` is a **supporting, strictly one-directional**
 launcher: it launches the lane; no lane body ever requires, imports, or degrades without
 `harness-ops`. Every mention of `lanes` in a lane body is presence-gated with the `/loop` fallback
 documented at the site, per the [seam-phrasing convention](../seam-phrasing/README.md).
 
 **Two launch shapes, selected per invocation, and neither deprecates the other.** Supplying an interval
-(`/loop 15m …`) gives a fixed, jittered cron schedule; omitting it gives the self-paced shape, where
-Claude picks each delay within the §4 bounds. We treat `ScheduleWakeup` as the pacing mechanism of
-the self-paced shape only. The §4 seven-day expiry binds both shapes. Both are current; this note
-reconciles which applies where and changes neither. Pointer: for both shapes, see
+(`/loop 15m …`) gives the fixed-interval shape, a cron schedule; omitting it gives the self-paced shape, with
+each delay inside the §4 bounds. We treat `ScheduleWakeup` as the pacing mechanism of
+the self-paced shape only. The §4 `/loop` expiry (30 days for a loop created on 2.1.330 or later, 7
+days for an older one) binds both shapes. Both are current; this note reconciles which applies
+where and changes neither. Pointer: for both shapes, see
 [Run on a fixed interval](https://code.claude.com/docs/en/scheduled-tasks#run-on-a-fixed-interval)
 and
 [Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval);
-for the size of the offset a cron task gets, see
-[Jitter](https://code.claude.com/docs/en/scheduled-tasks#jitter). As of: 2026-07-27. Recheck
-trigger: a Claude Code release note changes either `/loop` shape or the jitter rule.
+for when each fixed-interval run starts, see
+[Jitter](https://code.claude.com/docs/en/scheduled-tasks#jitter).
 
 - **A lane always omits the interval.** Two §4 invariants need the self-paced shape and neither
   survives a cron schedule. *Idle backoff*, the standing shape's "idle backs off toward longer
   wakeups", derives the next delay from what the cycle just observed, which a fixed cadence cannot
   consume. And a self-paced loop can **end itself** (Claude calls `ScheduleWakeup` with
-  `stop: true`), which is how the drain shape's terminal state stops a lane cleanly; we treat a
-  fixed-interval loop as running until stopped by hand or until the seven-day expiry, so a drain
-  lane launched that way cannot honor its own stop condition (Pointer:
-  [Stop a loop](https://code.claude.com/docs/en/scheduled-tasks#stop-a-loop). As of: 2026-07-27.
-  Recheck trigger: that section changes how a fixed-interval or self-paced loop ends).
+  `stop: true`), which is how the drain shape's terminal state stops a lane cleanly; a drain lane
+  launched with an interval lacks that stop, so its terminal state cannot end it
+  (Pointer: for how each shape stops, see
+  [Stop a loop](https://code.claude.com/docs/en/scheduled-tasks#stop-a-loop)).
   The lane shape
   is therefore self-paced because those two invariants require it. Two of the lane's other per-cycle signals,
   the adaptive-cap streak and seam exit 8 counted as dirty, govern *how much work a cycle takes
   on*, not when the next one fires, and are unaffected by either shape. The drain-exit snapshot is
-  not one of them: it is the pacing signal named above, the input deciding whether the cycle calls
+  not one of them. It is the pacing signal named above, the input deciding whether the cycle calls
   `ScheduleWakeup` with `stop: true` instead of scheduling another run at all.
 - **A fixed interval is the operator's shape for invoking a single-pass mechanic directly.** The
-  interval chosen once *is* the whole cadence policy: no per-cycle state derives a better one, so
+  interval chosen once *is* the whole cadence policy. No per-cycle state derives a better one, so
   there is nothing for the cron schedule to discard. `babysit-prs`'s documented
   `/loop 15m /source-control:babysit-prs worker --unattended` line is that shape.
 
@@ -1280,29 +1318,87 @@ version at or above the floor the scheduled-tasks page names for those providers
 it runs without it. Pointer: for the provider and version conditions on a dynamic `/loop`, see
 [Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval)
 and the `ScheduleWakeup` row of the [Tools reference](https://code.claude.com/docs/en/tools-reference).
-As of: 2026-10-01. Recheck trigger: a Claude Code release note changes `/loop` on a non-first-party
-provider or the version floor. A lane launched below the floor keeps
-the loop but loses both properties the bullet above depends on: idle backoff cannot lengthen the
+A lane launched below the floor keeps the loop but loses both properties the bullet above depends on: idle backoff cannot lengthen the
 wake, and the lane cannot end itself, so a **drain** lane there deadlocks on the first unanswered
 escalation exactly as §4's terminal state exists to prevent, and runs until stopped by hand or until
-the seven-day expiry. No lane detects the provider or the version today, so this is recorded as a
-known gap rather than left as an unstated assumption, on the model §6 uses for the single-account
-assumption.
+the §4 `/loop` expiry (30 days for a loop created on 2.1.330 or later, 7 days for an older one). No
+lane detects the provider or the version today, so this is recorded as a known gap rather than left
+as an unstated assumption, on the model §6 uses for the single-account assumption.
 
-## 6. Rate-limit guard binding
+### Permission modes
 
-All three lanes consume the shared subscription rate-limit windows (§3). An installed plugin cannot
+Root `AGENTS.md` ("Unattended lanes") holds the rules every session loads: no bypass mode and no
+hook `ask` in a lane. This subsection holds which mode each lane runs in.
+
+- **Local lanes** launch with `--permission-mode auto`. When the auto-mode classifier denies a
+  lane's action, the denial comes back to the session as an error tool result and the session
+  moves on; it shows in the transcript and in `claude logs <id>`. Whether it reaches lane
+  telemetry is unprobed.
+- **CI lanes** run with no prompt handler, so an unlisted tool is denied. Intake triage and the
+  review lanes pass `--permission-mode dontAsk` with a fixed tool allowlist. Read-runner
+  activities (`fix-ci`, `fix-docs`) run `dontAsk` with explicit allow rules and no write token;
+  `permission-mode: auto` there fails red, because under the launcher's subprocess env scrub the
+  CLI starts in the default mode and prints "Permission mode forced to default", naming
+  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` and the `allowed_non_write_users` hardening (Claude Code
+  2.1.304 in [run 39723040443](https://github.com/melodic-software/claude-code-plugins/actions/runs/39723040443/job/119640730523)
+  and a local probe at 2.1.326, 2026-11-17). The scrub stays on, so no CI lane runs in auto
+  mode. Recheck when a Claude Code release changes how the scrub sets the permission mode. All
+  run under the hardening in
+  [ADR 0049](../../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md),
+  which also covers the untrusted-text risk for them.
+- **`--permission-prompts none`.** A host run on 2026-10-28 (Claude Code 2.1.312,
+  the denial probe record of `/session-flow:continue-in-background`)
+  launched `claude --bg --permission-mode auto` without that flag: one classifier denial came back
+  to the session as a tool error and it went on to its next step. What a `--bg` lane does with the
+  flag is UNVERIFIED.
+- **Pointer:** for the flag, fetch
+  [CLI flags](https://code.claude.com/docs/en/cli-reference#cli-flags) live.
+- **As of:** 2026-11-01.
+- **Recheck trigger:** that page's `--permission-prompts` row changes.
+
+**A `/loop` lane in an interactive session is attended-only.** Someone must be watching the
+session and able to stop it. Such a lane runs unattended only under the owner exemption below
+while it holds; after that, an unattended local lane needs an `L2` launch or runs as a CI lane.
+
+**Owner exemption below `L2`.** Local unattended runs need the `L2` isolation floor
+([isolation ladder, "Local lanes"](../../../plugins/autonomy/reference/guardrails/isolation-ladder.md#local-lanes)).
+The owner granted this exemption from that floor on 2026-11-18:
+
+- **Paths:** `/loop` lanes in an interactive session; the `claude-oom-notify` job in the
+  provisioning repository; and the `lanes` launcher's `--bg` launches, its `run-once` pass and its
+  restart consumer.
+- **Ends:** when this repository has no open issues and no open pull requests. The `L2` floor then
+  applies to these paths again.
+- **Still required:** no path uses bypass mode or `--dangerously-skip-permissions`. The lane
+  launches keep the permission modes this section records.
+
+**Launch options.** An unattended Claude Code launch passes this set, drawn from what the lanes
+launcher builds. Other headless launchers adopt it when next touched. A flag whose effect no probe
+has shown stays out of the table. The lanes launcher also passes `--permission-prompts none` on
+`--bg` launches; that use stays until a probe settles the UNVERIFIED bullet above.
+
+| Option | Applies to | Value |
+|---|---|---|
+| `--permission-mode` | Every launch | By lane kind, per the bullets above: `auto` for local lanes, `dontAsk` for CI lanes |
+| `--model` | Every launch whose lane sets a model | The lane's configured model |
+| `--effort` | Every launch | The lane's configured effort |
+| `-n <name>` | `--bg` launches | The lane's name |
+| `--permission-prompts none` | `-p` launches on Claude Code 2.1.259 or later | Passed; older CLIs reject the flag |
+
+## 6. Rate-limits binding
+
+Every adopting lane consumes the shared subscription rate-limit windows (§3). An installed plugin cannot
 read a sibling plugin's files or this repo's `docs/` at runtime, so each consuming lane body
 **inlines the operable floor**, the fixed snapshot-file path, the pause threshold, the staleness rule,
 and drain-then-pause, and cites the guard's reader contract for provenance only. This section names
-those four items and deliberately restates none of their values: a number written here would be a
-seventh copy, outside the block the check below compares.
+those four items and deliberately restates none of their values: a number written here would be
+one more copy, outside the block the check below compares.
 That reader contract is
-[`plugins/rate-limit-guard/reference/reader-contract.md`](../../../plugins/rate-limit-guard/reference/reader-contract.md),
-shipped with the `rate-limit-guard` plugin. This convention records the inline-floor rule so the
+[`plugins/rate-limits/reference/reader-contract.md`](../../../plugins/rate-limits/reference/reader-contract.md),
+shipped with the `rate-limits` plugin. This convention records the inline-floor rule so the
 values stay byte-identical across lanes and to that contract's own floor block.
 
-**Who writes the file, and what wakes a paused lane.** rate-limit-guard's mod writes the fixed-path
+**Who writes the file, and what wakes a paused lane.** rate-limits's mod writes the fixed-path
 file in interactive and headless sessions alike. A paused lane's Monitor on that file wakes on the
 mod's writes, and a machine-wide write floor bounds them: a reading whose whole-point percentages
 have not moved is rewritten no sooner than the floor interval after the file's last write, whichever
@@ -1317,7 +1413,7 @@ and reports the window, its percentage and reset time, and the operator's option
 opt-in variable in the lane session's environment, for example through an `env` entry in
 `--settings` at launch. The rest of the floor (pause end, Monitor, account switch, latch) applies
 only to an opted-in lane. Reactive-only backoff on a rate-limit error the session itself hits is
-unchanged: that is the API refusing, not a lane choosing to stop. A default pause stopped every
+unchanged, since there the API is refusing and no lane is choosing to stop. A default pause stopped every
 lane at the threshold and led sessions to read a usage reading as a reason to stop or to ration
 quality ([#7118](https://github.com/melodic-software/claude-code-plugins/issues/7118)).
 
@@ -1340,7 +1436,7 @@ dropping `either` from the pause threshold or weakening `must` to `may` is not. 
 runs in CI as the `loop-lane-floor-drift-gate` lane, with its own suite
 `scripts/check-loop-lane-floor-drift.test.sh`.
 
-**The registry does not decide what gets checked; the corpus does.** Before comparing anything, the
+**What gets checked comes from the tracked files, not from the registry.** Before comparing anything, the
 check scans every tracked file for the floor's opening bullet and fails on any carrier its registry
 does not name. That is what keeps registration from being optional: a new lane that inlines the
 floor and forgets the entry turns the lane red on the pull request that adds it, rather than passing
@@ -1352,50 +1448,46 @@ registered consumer, compared on every run, or a member of the check's own `DATA
 which is what a file holding the marker as test data or illustration goes on. Both lists live in the
 check, both are printed on every run including `--check`, and both fail on an entry that has gone
 stale. So the checked set equals the carried set minus a finite, enumerated, reviewed exception
-list. It is deliberately not phrased as an equality: an exception list exists, and a claim of
+list. It is deliberately not phrased as an equality, because an exception list exists and a claim of
 "provably equal" would be exactly the unbacked assurance this section was rewritten to remove.
 
 **A file cannot excuse itself, and that is why the exception list is not an in-file annotation.**
-The first version of this check used one, on the shape `# lane-coverage-ok:` and `# silent-skip-ok:`
-use. Those anchor to a syntactic site, a job key or a guard line, which bounds what the annotation
-can excuse; a file has no such site, so any file mentioning the token anywhere, in prose or in a
-fixture string, silently exempted its own floor copy. A real lane could inline the floor, apply it,
-name the token in a sentence, and drift unwatched. Moving the exception list into the check removes
-that: a new data carrier costs an edit to the gate, which is the review the exception needs.
+An annotation on the shape `# lane-coverage-ok:` uses anchors to a syntactic site, a job key,
+which bounds what it can excuse: `scripts/check-lane-coverage.sh` reads it only as a trailing
+comment on the key line or inside the contiguous 2-space comment block directly above the key, where
+a blank or any other line ends the block. A file has no such site, so any file mentioning the token anywhere, in prose or in a fixture string, would exempt its own floor
+copy and drift unwatched. With the exception list in the check, a new data carrier costs an edit to
+the gate, which is the review the exception needs.
 
 **Neither half is optional, and path shape cannot supply either.**
-`scripts/check-cross-plugin-source-drift.sh`, the repo's general copy-drift gate, is blind here by
-construction: it skips `SKILL.md` by basename, and it clusters copies by identical
-path-within-plugin, while these six sit at six unrelated paths. Until the check above landed, this
-section claimed conformance was audited per consumer and nothing audited it. What that cost is on
-the record: two uncoordinated de-slop shards rewrote punctuation inside the staleness bullet of all
-three lane bodies and touched neither the reader contract nor the other copies, so the lanes stayed
-identical to each other, which is the half a reviewer notices, while all three drifted from their
-source. The scan exists because a registry alone repeats that shape one level up: the first report
-of this coupling named five copies, and building the registry found six.
+`scripts/check-cross-plugin-source-drift.sh`, the repo's general copy-drift gate, cannot catch this
+case: it skips `SKILL.md` by basename, and it clusters copies by identical
+path-within-plugin, while these copies sit at unrelated paths. Copies can stay identical to each
+other, which is the half a reviewer notices, while all of them drift from the reader contract, so
+the check compares each copy against the contract. The scan exists because a registry alone can
+miss a copy nobody registered.
 
 **Single-account-per-machine is a known gap, not a safe assumption.** The snapshot file is
 last-writer-wins, and before it carried an account identifier a machine running lanes under more
 than one account fed one account's healthy windows to lanes running on the exhausted one, with no
-way for the guard to detect it. Same-machine account rotation is real operating practice, not a
-hypothetical.
+way for the guard to detect it. Same-machine account rotation happens because the owner rotates accounts
+by hand on the rate-limit alerts.
 
-This is recorded as a **gap** rather than as an invariant because the previous framing, "operation
-assumes one account per machine", was descriptive of how the guard happened to be built rather
-than normative, and it fail-**opened** in a contract that fail-closes on every other unresolvable
-input. It also baked a solo-operator posture into a contract whose sibling states that it "assumes
-no machine, org size, or budget"
+This is a **gap**, not an invariant. Assuming one account per machine describes how the guard is
+built, not a rule, and it fails open in a contract that fails closed on every other unresolvable
+input. It would also build a solo-operator assumption into a contract whose sibling "assumes no
+machine, org size, or budget"
 ([`routines.md`](../../../plugins/autonomy/reference/routines.md) §Hosting stance): a
-multi-account machine is an ordinary team and multi-tenant shape, not an exotic one. Naming it a
-gap removes the false assurance that nothing is missing.
+multi-account machine is an ordinary team and multi-tenant shape. Calling it a gap keeps anyone
+from assuming nothing is missing.
 
 **The resolution is account identity, and all three sides have landed.** The snapshot file carries an
 `account.email` field naming the account whose windows a snapshot describes, present whenever the
 writer could attribute the observation and absent rather than wrong when it could not
-(`plugins/rate-limit-guard/reference/reader-contract.md`, "Snapshot file shape"). Reader-side
+(`plugins/rate-limits/reference/reader-contract.md`, "Snapshot file shape"). Reader-side
 invalidation of latched state is a **MUST** in the inlined floor's "Account switch" bullet: a paused
 lane records the account of the snapshot that tripped the pause (not the account `.claude.json`
-names at pause entry, because the snapshot can be up to 10 minutes old), reads
+names at pause entry, because the snapshot can be as old as the floor's staleness rule allows), reads
 `.oauthAccount.emailAddress` directly from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json` at pause entry
 and on every wake and Monitor tick, and on a change drops the latch and resumes when the new account is
 below the pause threshold, or re-latches against the new account's `resets_at`. One branch goes
@@ -1413,8 +1505,8 @@ no latched account and adopts the first account it reads, so a switch before tha
 All three depend on an internal `.claude.json` key or on the writer's attribution.
 
 **Guard-mode telemetry.** Each lane records the guard's mode, proactive, reactive, or unknown, in
-its #502 telemetry block every cycle, so a silent degradation to reactive-only stays visible on the
-tracking surface.
+its #502 telemetry block every cycle, so a silent degradation to reactive-only stays visible in
+that block.
 
 ## 7. Operator steering through GitHub state
 
@@ -1441,12 +1533,16 @@ not stale, takes the live-collision branch (§4, instance-collision detection), 
 
 **Skip an issue (worker lane).** Apply the human-gated role label, resolved from the binding rather
 than typed as a literal (§2), and say why in a plain comment. Run it from a checkout of `$R`: the
-binding resolves from the same root the tracker seam uses.
+binding resolves from the same root the tracker seam uses. Resolve that root in its own Bash calls
+first (`printenv CLAUDE_PROJECT_DIR`, and when that prints nothing, `git rev-parse --show-toplevel`)
+and write the printed path in place of `<project root>`, so a worktree-isolated session can run the
+snippet as written
+([Project root](../../../plugins/work-items/reference/tracker-seam.md#project-root)).
 
 ```bash
-root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
-L=$({ yq -o=json -e '.tracker' "$root/docs/conventions/work-items.yaml" 2>/dev/null || cat "$root/.work-item-tracker.json"; } |
-  jq -r '.config.role_labels["human-gated"] // "needs-human"' 2>/dev/null || echo needs-human)
+L=$(yq -o=json -e '.tracker' "<project root>/docs/conventions/work-items.yaml" 2>/dev/null |
+  jq -r '.config.role_labels["human-gated"] // empty' 2>/dev/null)
+L=${L:-needs-human}
 gh issue edit <n> -R "$R" --add-label "$L"
 gh issue comment <n> -R "$R" --body "Parked by operator: <reason>."
 ```
@@ -1471,6 +1567,23 @@ claims.
 Neither step recalls a worker already dispatched on the item: `/work-items:work` checks the
 frontier at selection, not after its claim. To keep that work from merging, hold its PR.
 
+**Keep the lanes off work a local session owns.** When a local Claude Code session will do the work
+itself, apply the session-owned role label, not the human-gated one (default `session-owned`, key
+`config.role_labels["session-owned"]`), resolved from the binding the same way. The human-gated
+label means an owner decision is needed; the session-owned label means no decision is pending and
+the lanes skip the item. Intake triage,
+the triage sweep, intake re-entry, the WIP cap, the issue lane's admission and the unblock sweep
+skip it (`.github/actions/check-born-triaged`), and `list-frontier --autonomous` excludes it, so
+`work-loop` never admits it, while the interactive frontier keeps it for the owning session. The
+label is about ownership only. Whether a person drives a run stays `attended` or unattended.
+
+```bash
+L=$(yq -o=json -e '.tracker' "<project root>/docs/conventions/work-items.yaml" 2>/dev/null |
+  jq -r '.config.role_labels["session-owned"] // empty' 2>/dev/null)
+L=${L:-session-owned}
+gh issue edit <n> -R "$R" --add-label "$L"
+```
+
 **Hold a PR (merge lane).** `do-not-merge` is the only cross-lane hold, and
 [Cross-lane PR hold](#cross-lane-pr-hold) owns its rules. The commands, in the order that section
 requires (freshness read, hold, then explanation):
@@ -1487,10 +1600,11 @@ gh pr comment <n> -R "$R" --body "Held by operator: <reason>.
 
 `babysit-loop` respects the label at every tier and rung; only `--strip-do-not-merge` typed into
 that lane's own invocation overrides it. Remove the label to release the PR; an eval hold is
-released by its record ([Cross-lane PR hold](#cross-lane-pr-hold)).
+released by its record or by a compare run that recorded it cannot start
+([Cross-lane PR hold](#cross-lane-pr-hold)).
 
 **Run a PR's plugin evals.** The `eval: run` label runs
-[`eval-browser-dispatch.yml`](../../../.github/workflows/eval-browser-dispatch.yml) on a
+[`pr-run-plugin-evals.yml`](../../../.github/workflows/pr-run-plugin-evals.yml) on a
 same-repository, non-draft PR: the suite of each plugin whose `skills/`, `agents/` or `evals/` the
 PR changes, deterministic graders only, under `--max-cost-usd`, with a PASS or NOT COMPARABLE
 verdict per case in the job summary. Only a listed human's label starts a run, and a selected plugin
@@ -1541,15 +1655,32 @@ a checklist of its own:
 
 | Rule | Mechanism that meets it |
 |---|---|
-| Bookmark per source | `/work-items:morning-brief`'s per-repo bookmark ("What each section reports"); for ai-briefing, the mechanism tracked in #7678; for state a cloud routine keeps between runs, a tracker comment read back on the next run (the §4 "Telemetry comment" carrier), confirmed by a live run on Claude Code 2.1.314 (#8991) and rerunnable with `/harness-ops:behavior-probes`'s `cloud-routine/state-read-back-next-run` case. A routine's comments post as the account owner's GitHub login, so the reader finds them by sentinel marker, never by author |
-| Failed read reported as unreadable | `/work-items:morning-brief` "Degraded sections"; for ai-briefing and a headless lane's MCP load check, the mechanism tracked in #7678 |
+| Bookmark per source | `/work-items:morning-brief`'s per-repo bookmark ("What each section reports"); for ai-briefing, `/ai-briefing:generate`'s per-source bookmarks ("Source bookmarks"); for state a cloud routine keeps between runs, a tracker comment read back on the next run (the §4 "Telemetry comment" carrier), confirmed by a live run on Claude Code 2.1.314 (#8991) and rerunnable with `/harness-ops:behavior-probes`'s `cloud-routine/state-read-back-next-run` case. A routine's comments post as the account owner's GitHub login, so the reader finds them by sentinel marker, never by author |
+| Failed read reported as unreadable | `/work-items:morning-brief` "Degraded sections"; for ai-briefing, `/ai-briefing:generate`'s `unreadable` source state |
 | Live re-check before posting | [`pr-run-activity.md`](../../conventions/pr-pipeline/pr-run-activity.md) "prepare: review-threads" |
 | Post confirmed before it is recorded | §2 "Escalation record write" (record first, marker second); §4 "Telemetry comment" (post-write read-back); for overlapping runs, [`posting-lanes.md`](posting-lanes.md) |
-| Config re-read each run from a store the lane cannot edit | §4 "Headless-config floor"; base-SHA config in `.github/workflows/pr-run-activity-read.yml`; [ADR 0049](../../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md) decision 4, with the review and intake lanes tracked in #7234. Not met for local lanes: each reads config it can edit, and §4 "Lane-editable config and the four sandbox conditions" names what makes a deny rule hold |
-| Read-only access, and a cap on each run | Not met for read-only access: CI lanes hold the write token their job needs and every tool, the gap [ADR 0049](../../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md) accepts and bounds with short-lived, scoped tokens (decision 3); for run limits per task class, the mechanism tracked in #7677 |
+| Config re-read each run from a store the lane cannot edit | §4 "Headless-config floor"; base-SHA config in `.github/workflows/pr-run-activity-read.yml`; [ADR 0049](../../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md) decision 4; the review, security-review and intake callers run the `check-kill-switch` job before their lane jobs. Not met for local lanes: each reads config it can edit, and §4 "Lane-editable config and the four sandbox conditions" names what makes a deny rule hold |
+| Read-only access, and a cap on each run | Not met for read-only access: CI lanes hold the write token their job needs and every tool, the gap [ADR 0049](../../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md) accepts and bounds with short-lived, scoped tokens (decision 3). Run limits per task class are met: each `models.profiles` entry in `docs/conventions/pr-pipeline.yaml` sets `max-turns`, `turn-cap-restarts` bounds restarts, and `maintenance-monitor-signals.yml` alerts on a lane stop |
 
 Two related items sit outside the six rules: an external heartbeat for scheduled lanes (#7673) and
 the time zone a scheduled prompt names for dates (#7679).
+
+## 9. Designing a new pipeline
+
+Before a new lane, workflow or pipeline is built, its design answers seven questions, each in a line
+of its plan or PR body, naming the mechanism that answers it:
+
+| Question | What the answer names |
+|---|---|
+| What starts it? | The event that triggers a run; a schedule only where no event exists, with the reason (§4 "Self-pacing" for a session loop) |
+| What does a run change? | The forge state or files it leaves, written so a rerun converges (§4 "Forge writes converge on rerun") |
+| What starts the next run? | The event or wakeup that follows, and what stops the chain when there is nothing left (§4 "Stop shapes") |
+| Where does a person re-enter? | The hold, label or queue a stopped item lands in, and who reads it (§2 "When work stops for the owner", §7) |
+| What stops a duplicate run? | The `concurrency:` group or atomic claim, listed in [`posting-lanes.md`](posting-lanes.md) when the lane posts |
+| How does a person do what the agent does? | The manual way in beside each agent way in: a dispatch input, a label or a skill a person can run on the same item |
+| What does it look like drawn? | A diagram with one lane per place a step runs (person, tracker, runner, git host, orchestrator, token broker), each step in the lane where it happens, not where it was decided, and the person's way in drawn |
+
+A question the plan or PR body cannot answer is a gap to close before the build starts.
 
 ## Versioning
 
@@ -1562,10 +1693,11 @@ trigger discipline). Two. A firing that finds drift lands its outcome as a chang
 no-drift firing refreshes the record's as-of date in place, with no entry and no bump:
 
 - Any new model on Claude Code's model page re-reads the §3 alias binding and its known gaps.
-- Any change to this convention, or to a consuming lane, that RELIES on an upstream-pointed record
+- Any change to this convention, or to a consuming lane, that relies on an upstream-pointed record
   re-reads that record's pointer first and refreshes its as-of date with the outcome.
 
-The upstream surfaces these records point at, the `/loop` seven-day expiry, the `ScheduleWakeup`
-bounds, model-alias semantics, and the rate-limit windows, move on a research-preview cadence. Where
+The upstream surfaces these records point at, the `/loop` expiry (30 days for a loop created on
+2.1.330 or later, 7 days for an older one), the `ScheduleWakeup` bounds, model-alias semantics,
+and the rate-limit windows, move on a research-preview cadence. Where
 re-verification finds drift, the changed value lands here as a recorded entry rather than silently
 inside a lane body.

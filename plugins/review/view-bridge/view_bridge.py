@@ -51,7 +51,6 @@ import session_bridge as bridge
 HERE = Path(__file__).resolve().parent
 NAME = "view"
 START_SECONDS = 10
-# No watcher wait for this long ends the server, and its token with it.
 IDLE_SECONDS = bridge.LEASE_TIMEOUT
 KEY = re.compile(r"[a-z0-9-]{1,32}")
 ROW_ID = re.compile(r"[a-z0-9-]{1,128}")
@@ -68,6 +67,10 @@ def load_json(path, default):
         return json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return default
+
+
+def load_log(path):
+    return load_json(path, {"seq": 0, "events": []})
 
 
 def write_json(path, value):
@@ -133,7 +136,6 @@ class ViewHub(bridge.LoopbackWatcher):
         self.replies = self.dir / "replies.json"
         self.page = self.dir / "page.html"
         self.idle = idle
-        # The page gets only self.token (at /api/token); the watcher token stays in the 0600 env file.
         self.watch_token = secrets.token_urlsafe(32)
         self.started = time.time()
 
@@ -144,7 +146,7 @@ class ViewHub(bridge.LoopbackWatcher):
             return self.waiters == 0 and quiet > self.idle
 
     def read_log(self):
-        return load_json(self.actions, {"seq": 0, "events": []})
+        return load_log(self.actions)
 
     def write_log(self, log):
         write_json(self.actions, log)
@@ -205,7 +207,6 @@ class ViewHandler(bridge.LoopbackHandler):
     """The built page, its token, and its actions; session_bridge serves the rest."""
 
     hub: ViewHub
-    # The page carries its own policy (the builder's meta); this one adds what a meta cannot.
     page_csp = "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
     def route_get(self, url, query):
@@ -216,12 +217,6 @@ class ViewHandler(bridge.LoopbackHandler):
                 return self.send(404, {"error": "no page.html in the data dir yet"})
             return self.send(200, raw, "text/html")
         if url.path == "/api/token":
-            # Only the page's own script gets the token: a browser sets Sec-Fetch-Site and no page
-            # can forge it, and do_GET already refused a foreign Host or Origin. The token never
-            # enters the page's markup, so a saved or published copy holds none. This stops a
-            # browser page from another origin, not a local process: curl can send the header. The
-            # token opens POST /api/action only; /api/wait and the lease release need the watcher
-            # token, which this route never serves.
             if self.headers.get("Sec-Fetch-Site") != "same-origin":
                 return self.send(403, {"error": "same-origin page script only"})
             return self.send(200, {"token": self.hub.token})
@@ -237,9 +232,6 @@ class ViewHandler(bridge.LoopbackHandler):
         return self.send(
             200, {"ok": True, "seq": seq, "listening": self.hub.listener()["state"]}
         )
-
-
-# Control half: what the skill and wake.sh run.
 
 
 def parse_ops(raw, seqs):
@@ -273,7 +265,7 @@ def cmd_apply(d, a):
     if not f.exists():
         print("nothing to apply")
         return
-    log = load_json(d / "actions.json", {"seq": 0, "events": []})
+    log = load_log(d / "actions.json")
     try:
         done, out = parse_ops(
             json.loads(f.read_text(encoding="utf-8")), {e["seq"] for e in log["events"]}
@@ -291,29 +283,27 @@ def cmd_apply(d, a):
 def page_input(event, record_id):
     """The PageInput entries one logged action carries: locks or unlocks, then comments."""
     at = event.get("at")
-    entries = []
-    if event.get("action") in ("lock", "unlock"):
-        for choice, option in event.get("choices", {}).items():
-            entries.append(
-                {
-                    "kind": event["action"],
-                    "recordId": record_id,
-                    "choiceId": choice,
-                    "optionId": option,
-                    "at": at,
-                }
-            )
-    for text in event.get("notes", {}).values():
-        entries.append(
-            {"kind": "comment", "recordId": record_id, "text": text, "at": at}
-        )
-    return entries
+    kind = event.get("action")
+    locks = event.get("choices", {}) if kind in ("lock", "unlock") else {}
+    return [
+        {
+            "kind": kind,
+            "recordId": record_id,
+            "choiceId": choice,
+            "optionId": option,
+            "at": at,
+        }
+        for choice, option in locks.items()
+    ] + [
+        {"kind": "comment", "recordId": record_id, "text": text, "at": at}
+        for text in event.get("notes", {}).values()
+    ]
 
 
 def cmd_status(d, a):
     if not KEY.fullmatch(a.record_id):
         sys.exit("status: --record-id must be a builder key")
-    log = load_json(d / "actions.json", {"seq": 0, "events": []})
+    log = load_log(d / "actions.json")
     handled = set(load_json(d / "replies.json", {}).get("handled", []))
     events = [
         {"seq": e["seq"], "input": page_input(e, a.record_id)}
@@ -365,7 +355,6 @@ def cmd_ensure_running(d, a):
     live = bool(s and bridge.running(d, s))
     stale = live and bridge.stale_build(s)
     if stale:
-        # A server started before a plugin update runs the old code: start this build in its place.
         end_server(d, s)
         print(f"restarted the {NAME} server: {stale}", file=sys.stderr)
         live = False
@@ -374,22 +363,18 @@ def cmd_ensure_running(d, a):
         port = next((p for p in ports if p and bridge.port_free(p)), 0)
         nonce = secrets.token_hex(8)
         cmd = [bridge.interpreter(), str(HERE / "view_bridge.py"), "--dir", str(d)]
-        idle = ["--idle-seconds", str(a.idle_seconds)]
+        cmd += ["serve", "--port", str(port), "--nonce", nonce]
+        cmd += ["--idle-seconds", str(a.idle_seconds)]
         with bridge.open_server_log(d, NAME) as log:
-            proc = bridge.spawn(
-                [*cmd, "serve", "--port", str(port), "--nonce", nonce, *idle],
-                stderr=log,
-            )
+            proc = bridge.spawn(cmd, stderr=log)
         s = bridge.wait_started(d, NAME, nonce, proc, START_SECONDS)
         if s is None:
             code = proc.poll()
             if code is None:
                 proc.kill()
-            why = (
-                f"the server exited with status {code}"
-                if code is not None
-                else f"the server did not start within {START_SECONDS} s"
-            )
+                why = f"the server did not start within {START_SECONDS} s"
+            else:
+                why = f"the server exited with status {code}"
             tail = bridge.log_tail(bridge.server_log(d, NAME))
             sys.exit(
                 f"{why} (data dir {d})"

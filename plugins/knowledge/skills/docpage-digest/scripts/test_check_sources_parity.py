@@ -18,8 +18,6 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "check-sources-parity.py")
 
-# Line numbers matter: 1-2 introduction, 3 H2 (markdown), 5 H2 (HTML tag),
-# 7 H3 (HTML tag), 8-11 a fence holding a fake heading of each form.
 SOURCE = (
     "# Title\n"
     "Intro text.\n"
@@ -67,7 +65,9 @@ class Slice(unittest.TestCase):
         with open(path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
 
-    def build(self, source=SOURCE, headings=HEADINGS, map_=MAP, status=STATUS, files=FILES):
+    def build(
+        self, source=SOURCE, headings=HEADINGS, map_=MAP, status=STATUS, files=FILES
+    ):
         self.write("source.md", source)
         self.write("SOURCES.md", "---\nabstract: x\n---\n\n" + headings + map_ + status)
         for name in files:
@@ -87,10 +87,12 @@ class TestParity(Slice):
         self.assertIn("PASS heading and unit parity", proc.stdout)
 
     def test_fenced_headings_are_not_counted(self):
-        # The fence at lines 8-11 holds a `##` line and an `<h2 id>` tag; listing
-        # either in the Headings table is a mismatch, so they must stay uncounted.
-        proc = self.build(headings=HEADINGS + "| 9 | H2 | not a heading |\n| 10 | H2 | Fake |\n")
-        self.assert_fails(proc, "SOURCES.md Headings row is no source heading: line 9 H2")
+        proc = self.build(
+            headings=HEADINGS + "| 9 | H2 | not a heading |\n| 10 | H2 | Fake |\n"
+        )
+        self.assert_fails(
+            proc, "SOURCES.md Headings row is no source heading: line 9 H2"
+        )
         self.assertIn("line 10 H2", proc.stdout)
 
     def test_tilde_fence_hides_html_heading(self):
@@ -101,7 +103,10 @@ class TestParity(Slice):
 
 class TestHeadingForms(Slice):
     def test_seven_hashes_and_data_id_are_not_headings(self):
-        source = SOURCE.replace("End.\n", '####### seven\n<h2 class="x" data-id="y">Not</h2>\n#######\nEnd.\n')
+        source = SOURCE.replace(
+            "End.\n",
+            '####### seven\n<h2 class="x" data-id="y">Not</h2>\n#######\nEnd.\n',
+        )
         map_ = MAP.replace("5-12", "5-15")
         proc = self.build(source=source, map_=map_)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -117,7 +122,9 @@ class TestHtmlHeadingOmitted(Slice):
         )
         status = "\n## Status\n\n- [x] 01-intro.md\n- [x] 02-first.md\n"
         proc = self.build(headings=headings, map_=map_, status=status, files=FILES[:2])
-        self.assert_fails(proc, "source heading missing from SOURCES.md Headings: line 5 H2 'Second'")
+        self.assert_fails(
+            proc, "source heading missing from SOURCES.md Headings: line 5 H2 'Second'"
+        )
         self.assertIn("no digest unit starts at line 5 (H2 'Second')", proc.stdout)
 
     def test_html_h2_in_headings_but_merged_in_map(self):
@@ -131,7 +138,9 @@ class TestHtmlHeadingOmitted(Slice):
 class TestUnitRanges(Slice):
     def test_gap_between_units(self):
         proc = self.build(map_=MAP.replace("3-4", "3-3"))
-        self.assert_fails(proc, "digest map gap before 03-second.md: expected line 4, got 5")
+        self.assert_fails(
+            proc, "digest map gap before 03-second.md: expected line 4, got 5"
+        )
 
     def test_overlap_between_units(self):
         proc = self.build(map_=MAP.replace("1-2", "1-3"))
@@ -144,7 +153,9 @@ class TestUnitRanges(Slice):
     def test_unit_starting_off_a_heading(self):
         map_ = MAP.replace("3-4", "3-3").replace("5-12", "4-12")
         proc = self.build(map_=map_)
-        self.assert_fails(proc, "digest unit starts at line 4, which is neither line 1 nor an H2")
+        self.assert_fails(
+            proc, "digest unit starts at line 4, which is neither line 1 nor an H2"
+        )
 
     def test_source_opening_on_an_h2_has_no_introduction_unit(self):
         source = "## First\nBody.\n## Second\nEnd.\n"
@@ -152,7 +163,10 @@ class TestUnitRanges(Slice):
         map_ = "\n## Digest map\n\n| file | lines |\n|---|---|\n| 01-first.md | 1-2 |\n| 02-second.md | 3-4 |\n"
         status = "\n## Status\n\n- [ ] 01-first.md\n- [ ] 02-second.md\n"
         proc = self.build(
-            source=source, headings=headings, map_=map_, status=status,
+            source=source,
+            headings=headings,
+            map_=map_,
+            status=status,
             files=("01-first.md", "02-second.md"),
         )
         self.assertEqual(proc.returncode, 0, proc.stdout)
@@ -162,7 +176,9 @@ class TestCounts(Slice):
     def test_digest_file_missing_on_disk(self):
         proc = self.build(files=FILES[:2])
         self.assert_fails(proc, "03-second.md is in digest map but not in digests/")
-        self.assertIn("digest map rows: 3, digest files: 2, status rows: 3", proc.stdout)
+        self.assertIn(
+            "digest map rows: 3, digest files: 2, status rows: 3", proc.stdout
+        )
 
     def test_extra_digest_file_on_disk(self):
         proc = self.build(files=FILES + ("04-extra.md",))
@@ -206,12 +222,16 @@ class TestUnparsed(Slice):
 
 class TestCliSurface(Slice):
     def test_help_exits_zero(self):
-        proc = subprocess.run([sys.executable, GATE, "--help"], capture_output=True, encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, GATE, "--help"], capture_output=True, encoding="utf-8"
+        )
         self.assertEqual(proc.returncode, 0)
         self.assertIn("exit codes:", proc.stdout)
 
     def test_missing_argument_is_usage_error(self):
-        proc = subprocess.run([sys.executable, GATE], capture_output=True, encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, GATE], capture_output=True, encoding="utf-8"
+        )
         self.assertEqual(proc.returncode, 2)
 
     def test_missing_source_exits_two_without_traceback(self):

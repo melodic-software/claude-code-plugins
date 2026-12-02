@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/disk-hygiene/*.py plugins/disk-hygiene/*.sh plugins/disk-hygiene/*.mjs plugins/disk-hygiene/*.ps1 plugins/disk-hygiene/hooks/hooks.json
-"""Tests for the bundled managed-state owner registry."""
 
 from __future__ import annotations
 
@@ -41,6 +40,8 @@ EXPECTED_IDS = {
     "openai-codex-cli",
     "chezmoi",
     "pulumi",
+    "claude-code-plugin-eval-run-roots",
+    "claude-code-plugin-eval-docker-link-swap",
 }
 JSON_TYPES = {
     "object": dict,
@@ -123,7 +124,7 @@ class OwnerRegistryTest(unittest.TestCase):
             bad["entries"][index]["verification"]["basis"] = []
             self.assertEqual(len(validate(bad, SCHEMA)), 2, entry["id"])
 
-    def test_seeds_the_six_owners(self) -> None:
+    def test_seeds_the_expected_owners(self) -> None:
         ids = [entry["id"] for entry in REGISTRY["entries"]]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(set(ids), EXPECTED_IDS)
@@ -202,8 +203,6 @@ class RegistryGrantsNoApprovalTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name)
         self.home = self.base / "home"
-        # Each registry path gets a control: same parent, same content shape,
-        # a name no registry entry mentions.
         self.controls: dict[str, str] = {}
         for index, (path, _) in enumerate(registry_matches()):
             control = str(PurePosixPath(path).parent / f"control-{index}")
@@ -350,17 +349,7 @@ class RegistryGrantsNoApprovalTest(unittest.TestCase):
 PLUGIN = Path(__file__).resolve().parents[3]
 TELEMETRY_PATH = PLUGIN / "lib" / "hook_telemetry.py"
 EXECUTORS = {ENGINE_PATH, TELEMETRY_PATH}
-# The read-only inventory names products as /tmp producer labels. It stays subject to every
-# deletion and process-runner check; only the tool-name constant check is skipped for it.
 LABEL_ONLY = {SCRIPTS / "deep_inventory.py"}
-# The engine functions that may delete. `apply_plan` and `handoff_apply` are the two
-# lanes, each reached only from the CLI behind its own gates. `anchored_remove`, and
-# `purge_directory_contents` beneath it, are the removers both lanes share; the
-# handoff lane reaches it through `unlink_handoff_path`, and recycles through
-# `recycle_handoff_path` and `windows_recycle` on Windows.
-# `write_text_atomic` and `run_inventory` remove only the temporary file they wrote themselves,
-# and `close_clean_runs` only the calling session's clean-belt run marker under the data
-# root.
 DELETERS = {
     "apply_plan",
     "handoff_apply",
@@ -369,9 +358,9 @@ DELETERS = {
     "write_text_atomic",
     "run_inventory",
     "close_clean_runs",
+    "sweep_orphaned_inventory_partials",
+    "prune_inventory_reports",
 }
-# The only function that may name a registry command or tool: `apply_plan` carries
-# the plan's owner claim, which `handoff_apply` has no parameter to receive.
 REGISTRY_NAMERS = {"apply_plan"}
 FENCED = (
     "apply_plan",
@@ -406,9 +395,6 @@ ACTIONS = re.compile(
     r"\b(?:rm|rmdir|unlink|rimraf|rmSync|unlinkSync|Remove-Item|child_process)\b"
     r"|\s-delete\b"
 )
-# What the launchers already do: remove a cache temp file or a verdict-marker
-# directory, spawn bash. The shared prerequisites checker spawns each declared
-# detect command.
 LAUNCHER_ACTIONS = {
     PLUGIN / "hooks" / "run-python-hook.sh": 2,
     PLUGIN / "hooks" / "exec-bash.mjs": 3,
@@ -658,8 +644,8 @@ class EngineSourceTest(unittest.TestCase):
             self.callers("purge_directory_contents"),
         )
         for lane, keywords in (
-            ("apply_plan", []),
-            ("unlink_handoff_path", ["purge_protected"]),
+            ("apply_plan", ["resolved_parents"]),
+            ("unlink_handoff_path", ["purge_protected", "resolved_parents"]),
         ):
             (call,) = (
                 node for _, node in self.calls("anchored_remove", self.function(lane))
@@ -701,6 +687,31 @@ class EngineSourceTest(unittest.TestCase):
         self.assertIn("engine_grammar.RUN_MARKER_DIRNAME", source)
         self.assertIn("engine_grammar.run_marker_filename(session_id)", source)
         self.assertNotIn("glob(", source)
+
+    def test_the_inventory_sweep_and_prune_remove_only_inventory_files(self) -> None:
+        for function, removal, guards in (
+            (
+                "sweep_orphaned_inventory_partials",
+                "path.unlink",
+                ("INVENTORY_PARTIAL.fullmatch", "process_alive"),
+            ),
+            (
+                "prune_inventory_reports",
+                "(directory / f'{stem}{suffix}').unlink",
+                ("INVENTORY_STEM.fullmatch", "INVENTORY_REPORTS_KEPT"),
+            ),
+        ):
+            node = self.function(function)
+            removals = [
+                ast.unparse(call.func)
+                for call in ast.walk(node)
+                if isinstance(call, ast.Call)
+                and ast.unparse(call.func).rpartition(".")[2] in DELETIONS | {"remove"}
+            ]
+            self.assertEqual([removal], removals, function)
+            source = ast.unparse(node)
+            for guard in guards:
+                self.assertIn(guard, source, function)
 
 
 class BaselinePolicyUnchangedTest(unittest.TestCase):

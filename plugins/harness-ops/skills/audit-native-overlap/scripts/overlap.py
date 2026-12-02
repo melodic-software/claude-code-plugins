@@ -49,6 +49,8 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -56,8 +58,6 @@ _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-# `lib/registrations.py` is shared with the sibling extractor that writes the
-# shape, so a consumer can never read it by a rule of its own.
 from registrations import registrations_of  # noqa: E402  (path set above; plugin-bundled module)
 
 import discover  # noqa: E402  (sibling module; the script's own directory is on sys.path)
@@ -68,10 +68,6 @@ STORE_SCHEMA = 1
 PAIRS_SCHEMA = 1
 INVENTORY_SCHEMA = 1
 
-# Keys the detector reads out of the inventory JSON. The extractor's integrity
-# block guards extraction-level drift, NOT its own top-level key names, so a
-# renamed key would read here as an empty surface rather than an error. Each
-# one is presence-checked and a miss is reported as broken, consumer-side.
 INVENTORY_KEYS = ("builtin_commands", "bundled_skills", "plugin_backed", "integrity")
 
 VERDICTS = ("prefer-native", "prefer-ours", "complementary", "superseded", "defer")
@@ -89,28 +85,21 @@ OBSERVATION_CLASSES = ("extraction", "live-roster", "upstream-source")
 COMPONENT_KINDS = ("skill", "agent")
 NATIVE_MARKERS = ("hidden", "gated", "model-invocation-disabled")
 INTEGRATIONS = ("route", "wrap", "suggest")
-# Classes that may take route or wrap when the row is not defer and, for a
-# bundled skill, not model-invocation-disabled. The marker and defer rules
-# below replace this set rather than adding to it.
 ROUTE_OR_WRAP_CLASSES = (
     "bundled-skill",
     "plugin-backed-builtin",
     "marketplace-plugin",
 )
-# A wrap or suggest row names how the surface is actually invoked. The class
-# rules are a floor; Skill-tool reach is per surface, so the evidence line is
-# what a later reader re-derives from.
 INVOCATION_MODE_RE = re.compile(
     r"model[- ]invoc|disableModelInvocation|Skill[- ]tool|local-jsx|"
     r"invocation mode|non-prompt|command type",
     re.IGNORECASE,
 )
-# Suggest parity keys on this sentence shape, never the bare phrase
-# "available in your session": that phrase already occurs in unrelated prose
-# (harness-ops:changelog) and must not count as a baked suggestion.
 SUGGEST_SHAPE_RE = re.compile(
     r"If /([A-Za-z0-9][A-Za-z0-9-]*) is available in your session \("
 )
+NATIVE_SUGGESTIONS_KEY = "native_suggestions"
+NATIVE_SUGGESTIONS_TOKEN = "${user_config.native_suggestions}"
 NATIVE_STEP_HEADING_RE = re.compile(
     r"^## Native step: (.+?) \(([^)\n]+)\)\s*$",
     re.MULTILINE,
@@ -122,16 +111,6 @@ BAKED_FLAGS = (
     "suggest_sentence",
 )
 
-# Extraction lanes the sibling extractor reports integrity for, and the
-# native class each one carries. Session-provided and marketplace classes have
-# no lane: nothing about them is derivable from the binary.
-# `bundled_workflows`, `builtin_agents`, `builtin_tools`, and `builtin_plugins`
-# are optional: an extraction that predates a lane lacks its key, and the lane
-# is then not scored or reported rather than read as broken.
-# `builtin_plugins` (the `cc-plugin-*@builtin` plugins) is keyed by plugin, not
-# by surface: `_lane_payloads` flattens each plugin and each of its skills,
-# agents and commands into a plugin-backed-builtin surface, scored after every
-# other lane so a name another lane already holds is not scored twice.
 PLUGIN_COMPONENT_LANE = "builtin_plugins"
 LANE_ORDER = (
     "builtin_commands",
@@ -150,17 +129,11 @@ LANE_OF_CLASS = {
     "builtin-agent": "builtin_agents",
     "builtin-tool": "builtin_tools",
 }
-# Classes the model reaches by name (a subagent type, a tool) rather than
-# through the Skill tool: nothing wraps them and no user types them as a
-# command, so a component only routes to them.
 ROUTE_ONLY_CLASSES = ("session-skill", "builtin-agent", "builtin-tool")
 CLASS_OF_LANE = {lane: klass for klass, lane in LANE_OF_CLASS.items()}
 CLASS_OF_LANE[PLUGIN_COMPONENT_LANE] = "plugin-backed-builtin"
 
 
-# Lane order in the generated view: (class, section heading, singular noun used
-# in a row's own prose). Provenance classes are never merged into one list -
-# they carry different disable switches and different rosters per host.
 LANES: tuple[tuple[str, str, str], ...] = (
     ("builtin-command", "Built-in CLI commands", "built-in command"),
     ("bundled-skill", "Bundled skills", "bundled skill"),
@@ -180,22 +153,10 @@ LANES: tuple[tuple[str, str, str], ...] = (
     ),
 )
 
-# The canonical presence-gate token owned by docs/contracts/native-references.
-# A baked description phrase carries it; the reverse-parity scan keys on it.
 GATE_TOKEN = "resolves in this session"
 
-# The parity token for marketplace-plugin rows (a first-party plugin skill is
-# not a native surface, so its routing lines phrase per seam-phrasing, not
-# native-references). A baked description phrase for that class carries this
-# token instead; the reverse-parity scan keys on both, per class.
 MARKETPLACE_GATE_TOKEN = "installed from its marketplace"
 
-# A description that names a native surface by class and kind inside a
-# presence clause (`when|where|if ... the bundled design skill is available`)
-# without the gate token is routing on a presence condition the registry
-# cannot see: no store row records it and no parity check protects it. The
-# availability word is what separates a presence condition from a plain
-# mention ("Not for: the bundled doctor skill's fix pass").
 PRESENCE_MENTION_RE = re.compile(
     r"\b(?:when|where|if)\b[^.;()]{0,80}?"
     r"\b(?:bundled|built-in|plugin-backed built-in|session-provided)\s+"
@@ -204,40 +165,34 @@ PRESENCE_MENTION_RE = re.compile(
     re.IGNORECASE,
 )
 
-START_MARKER = "<!-- native-surfaces:start -->"
-END_MARKER = "<!-- native-surfaces:end -->"
+START_PREFIX = "<!-- BEGIN GENERATED: native-surfaces."
+START_MARKER = (
+    f"{START_PREFIX} Edit the native-overlap store, then run "
+    "python3 ${CLAUDE_PLUGIN_ROOT}/skills/audit-native-overlap/scripts/overlap.py generate -->"
+)
+END_MARKER = "<!-- END GENERATED: native-surfaces -->"
+LEGACY_START_MARKER = "<!-- native-surfaces:start -->"
+LEGACY_END_MARKER = "<!-- native-surfaces:end -->"
+MARKER_FORMS = (
+    (START_PREFIX, START_MARKER, END_MARKER),
+    (LEGACY_START_MARKER, LEGACY_START_MARKER, LEGACY_END_MARKER),
+)
 
-# A `native description:` evidence line quotes the native text verbatim, so one carrying an em dash
-# keeps it and tells the ai-slop audit to skip each physical line that carries one. Authored
-# evidence lines are never marked. Applied with `fullmatch`.
 VERBATIM_LINE_RE = re.compile(r"(\[\d+\] )?native description: .*—.*", re.DOTALL)
 VERBATIM_MARKER = " <!-- ai-slop-ignore: verbatim native text -->"
 
-# Every pattern below is applied with `fullmatch`, so a trailing newline fails.
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 AS_OF_RE = re.compile(r"\d+\.\d+\.\d+")
-# One plugin or component name segment: never `.`/`..`, never a path separator.
 SEGMENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-# A dismissed native surface name, rendered into a generated markdown table.
 NATIVE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._: -]*")
 REASON_MAX = 300
-# A fingerprint: the first 32 hex chars of the SHA-256 of the whitespace-collapsed
-# text, so a reflowed line never resurfaces a pair. The native side hashes the
-# text detection scores (discover.scored_text); the component side, its description.
-# Shorter digests trip the typos spell check on word-like hex fragments.
 FINGERPRINT_LEN = 32
 FINGERPRINT_RE = re.compile(rf"[0-9a-f]{{{FINGERPRINT_LEN}}}")
 RESURFACED = "resurfaced: description changed"
-# A trigger that is nothing but a date (however spelled) fails the observability
-# bar: a date alone is not an observable event.
 BARE_DATE_TRIGGER_RE = re.compile(
     r"^\W*(?:by|after|before|on|from)?\W*\d{4}(?:-\d{2}(?:-\d{2})?)?\W*$", re.IGNORECASE
 )
 VERSION_RE = re.compile(r"(\d+\.\d+\.\d+)")
-# An upstream commit in an observation detail: 8-40 hex chars with at least one
-# letter, so a bare numeric run (a date, a count) never reads as a commit. A
-# genuinely all-digit real SHA prefix is possible in principle; cite more of
-# the SHA in the detail and the lookahead is satisfied.
 UPSTREAM_SHA_RE = re.compile(r"\b(?=[0-9a-f]*[a-f])[0-9a-f]{8,40}\b")
 
 VIEW_HEADER = """# Native surfaces registry
@@ -256,17 +211,11 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 """
 
 
-# ---------------------------------------------------------------------------
-# Small helpers
-# ---------------------------------------------------------------------------
-
-
 def _fail(message: str) -> None:
     print(f"error: {message}", file=sys.stderr)
 
 
 def fingerprint(text: str | None) -> str | None:
-    """Short digest of a description; None when that side was not observed."""
     if text is None:
         return None
     normalized = " ".join(text.split())
@@ -274,7 +223,6 @@ def fingerprint(text: str | None) -> str | None:
 
 
 def pair_key(name: Any, component: dict[str, Any]) -> tuple[str, str, str, str]:
-    """Store identity of a (native surface, component) pair."""
     return (
         str(name),
         str(component.get("plugin")),
@@ -284,7 +232,6 @@ def pair_key(name: Any, component: dict[str, Any]) -> tuple[str, str, str, str]:
 
 
 def load_json(path: Path) -> tuple[Any | None, str | None]:
-    """Read a JSON file, returning (data, error-message)."""
     try:
         with path.open(encoding="utf-8") as handle:
             return json.load(handle), None
@@ -297,11 +244,6 @@ def load_json(path: Path) -> tuple[Any | None, str | None]:
 
 
 def split_frontmatter(text: str) -> tuple[str, str]:
-    """Split a markdown file into (frontmatter, body).
-
-    Deliberately minimal: enough to read a description and find headings, not a
-    YAML parser. A file with no frontmatter yields an empty first element.
-    """
     if not text.startswith("---"):
         return "", text
     end = text.find("\n---", 3)
@@ -311,19 +253,6 @@ def split_frontmatter(text: str) -> tuple[str, str]:
 
 
 def frontmatter_description(frontmatter: str) -> str:
-    """Extract the `description:` scalar from a frontmatter block.
-
-    Line-based on purpose: PyYAML is not provisioned here (stdlib-only, matching
-    the sibling extractor), and the parity check needs one field's value, not a
-    document model. Handles the scalar styles this repo's SKILL.md files use -
-    quoted, plain, and block (`|`, `>`, with chomping/indent indicators) - and
-    reads only a TOP-LEVEL `description` key, so a nested one under `metadata:`
-    is never mistaken for the routing-effective field.
-
-    The returned value is whitespace-normalized to a single line, so a phrase
-    that wraps across a folded or literal block still reads as one string.
-    Returns "" when the block carries no top-level description.
-    """
     lines = frontmatter.split("\n")
     for index, line in enumerate(lines):
         if not re.match(r"^description[ \t]*:", line):
@@ -340,8 +269,6 @@ def frontmatter_description(frontmatter: str) -> str:
             return collected
 
         if remainder[:1] in ("|", ">"):
-            # Block scalar: the header line carries only style/chomping/indent
-            # indicators; the value is the more-indented lines beneath it.
             parts = _indented_block()
         elif remainder[:1] in ('"', "'"):
             quote = remainder[0]
@@ -349,7 +276,6 @@ def frontmatter_description(frontmatter: str) -> str:
             if body.endswith(quote):
                 parts = [body[:-1]]
             else:
-                # A quoted scalar may span lines; consume until the closing quote.
                 parts = [body]
                 for candidate in rest:
                     stripped = candidate.strip()
@@ -358,7 +284,6 @@ def frontmatter_description(frontmatter: str) -> str:
                         break
                     parts.append(stripped)
         elif remainder:
-            # Plain scalar, possibly continued on more-indented lines.
             parts = [remainder, *_indented_block()]
         else:
             parts = _indented_block()
@@ -367,13 +292,6 @@ def frontmatter_description(frontmatter: str) -> str:
 
 
 def boundary_sections(body: str) -> list[str]:
-    """Every `## Boundary...` section in a body, heading line included.
-
-    A section runs from its heading to the next `## ` heading. All of them are
-    collected rather than the first one taken: a component that overlaps several
-    native surfaces may carry one section covering them all, and it may also
-    carry a Boundary section written for something this registry has no row for.
-    """
     sections: list[str] = []
     current: list[str] | None = None
     for line in body.split("\n"):
@@ -389,17 +307,6 @@ def boundary_sections(body: str) -> list[str]:
 
 
 def boundary_names_surface(sections: list[str], name: str) -> bool:
-    """Does any Boundary section name this native surface as a code span?
-
-    Identity, not presence. The heading alone proves nothing about the row being
-    checked: a component can carry a `## Boundary` section for an unrelated
-    surface, and a component with several rows carries one section that must
-    name each of them. The code span is the marker the convention's heading
-    shape and every worked example already use, and it keeps a native name that
-    is also a common English word (`run`, `design`) from being satisfied by
-    ordinary prose. A leading slash is accepted so a surface written as a
-    command (`/skill-doctor`) counts for a row whose name carries no slash.
-    """
     pattern = re.compile(r"`/?" + re.escape(name) + r"`")
     return any(pattern.search(section) for section in sections)
 
@@ -411,11 +318,6 @@ def component_path(repo: Path, plugin: str, name: str, kind: str) -> Path:
 
 
 def scan_components(repo: Path) -> dict[str, list[str]]:
-    """Target-side substrate: this repo's own plugin tree.
-
-    The sibling extractor scans INSTALLED trees, which are not necessarily the
-    repository being audited - using it here would audit the wrong fleet.
-    """
     found: dict[str, list[str]] = {"skills": [], "agents": []}
     plugins_dir = repo / "plugins"
     if not plugins_dir.is_dir():
@@ -435,7 +337,6 @@ def scan_components(repo: Path) -> dict[str, list[str]]:
 
 
 def load_components(repo: Path) -> list[discover.Component]:
-    """The target side with its routing text, for discovery scoring."""
     found = scan_components(repo)
     corpus: list[discover.Component] = []
     for kind, ids in (("skill", found["skills"]), ("agent", found["agents"])):
@@ -455,19 +356,14 @@ def load_components(repo: Path) -> list[discover.Component]:
 
 
 def is_filtered(entry: Any) -> bool:
-    """An entry with no registration, or an `internal` one, is never scored."""
     registrations = registrations_of(entry)
     return not registrations or any(r.get("internal") for r in registrations)
 
 
 def native_surfaces(lane_payloads: dict[str, Any]) -> list[discover.Surface]:
-    """Every scorable native surface. An `internal` registration is skipped:
-    it is plumbing the product never offers anyone to type or call."""
     plugin_backed = lane_payloads.get("plugin_backed") or {}
     surfaces: list[discover.Surface] = []
     seen: set[str] = set()
-    # A filtered name still keeps the plugin_backed fallback from fabricating
-    # an unmarked surface for it, but does not claim a built-in plugin's name.
     filtered: set[str] = set()
     for lane, payload in lane_payloads.items():
         if lane == "plugin_backed":
@@ -480,8 +376,6 @@ def native_surfaces(lane_payloads: dict[str, Any]) -> list[discover.Surface]:
                 continue
             registrations = registrations_of(entry)
             seen.add(name)
-            # A plugin-backed name the extractor enriched in this lane is one
-            # surface, scored once, under the plugin-backed class.
             klass, source = (
                 (CLASS_OF_LANE["plugin_backed"], "plugin_backed")
                 if name in plugin_backed
@@ -500,7 +394,6 @@ def native_surfaces(lane_payloads: dict[str, Any]) -> list[discover.Surface]:
 
 
 def registration_evidence(registrations: list[dict[str, Any]]) -> list[str]:
-    """Per-registration evidence lines: markers, aliases, description, invocability."""
     evidence: list[str] = []
     if len(registrations) > 1:
         evidence.append(
@@ -537,8 +430,6 @@ def registration_evidence(registrations: list[dict[str, Any]]) -> list[str]:
 
 
 def _store_verdicts(store_path: Path) -> dict[tuple[str, str, str, str], Any]:
-    """Store identity -> verdict. An absent or unreadable store yields none:
-    detect then reports every pair as NEW, and self-check owns store health."""
     store, _error = load_json(store_path)
     rows = store.get("rows") if isinstance(store, dict) else None
     verdicts: dict[tuple[str, str, str, str], Any] = {}
@@ -558,8 +449,6 @@ def _store_verdicts(store_path: Path) -> dict[tuple[str, str, str, str], Any]:
 
 
 def _store_dismissals(store_path: Path) -> dict[tuple[str, str, str, str], Any]:
-    """Store identity -> dismissal record. Malformed entries are skipped here;
-    self-check owns store health."""
     store, _error = load_json(store_path)
     entries = store.get("dismissals") if isinstance(store, dict) else None
     dismissals: dict[tuple[str, str, str, str], Any] = {}
@@ -575,11 +464,6 @@ def _store_dismissals(store_path: Path) -> dict[tuple[str, str, str, str], Any]:
 def dismissal_drift(
     dismissal: dict[str, Any], native_text: str | None, component_text: str | None
 ) -> list[str]:
-    """The sides whose fingerprint moved since the dismissal.
-
-    A side this run did not observe (None) is not comparable and never counts
-    as drift: absence from an extraction proves nothing about the product.
-    """
     recorded = dismissal.get("fingerprint")
     recorded = recorded if isinstance(recorded, dict) else {}
     drift: list[str] = []
@@ -591,11 +475,6 @@ def dismissal_drift(
 
 
 def current_cli_version() -> tuple[str | None, str]:
-    """Best-effort current CLI version from a cheap `claude --version` call.
-
-    Never re-extracts the binary: a gate run that costs a 323 MB read is a gate
-    nobody keeps. Returns (version, how) where a None version carries the reason.
-    """
     exe = shutil.which("claude")
     if exe is None:
         return None, "claude not on PATH"
@@ -617,11 +496,6 @@ def current_cli_version() -> tuple[str | None, str]:
     return match.group(1), f"claude --version ({exe})"
 
 
-# ---------------------------------------------------------------------------
-# Store validation
-# ---------------------------------------------------------------------------
-
-
 def _row_label(row: Any, index: int) -> str:
     try:
         native = row["native"]["name"]
@@ -632,7 +506,6 @@ def _row_label(row: Any, index: int) -> str:
 
 
 def _native_problems(native: Any, label: str, *, markers: bool) -> list[str]:
-    """Well-formedness of a `native` block. A store row also carries markers."""
     if not isinstance(native, dict):
         return [f"{label}: missing or malformed `native`"]
     problems: list[str] = []
@@ -651,8 +524,6 @@ def _native_problems(native: Any, label: str, *, markers: bool) -> list[str]:
                 f"{label}: `native.markers` must be a list drawn from "
                 f"{', '.join(NATIVE_MARKERS)}"
             )
-        # Markers whose basis is the docs, not the extraction: the changelog's
-        # native-drift pass does not compare them, so each must be recorded.
         docs_sourced = native.get("docs_markers", [])
         if not isinstance(docs_sourced, list) or any(
             m not in (recorded if isinstance(recorded, list) else [])
@@ -676,12 +547,6 @@ def valid_segment(value: Any) -> bool:
 def _component_problems(
     component: Any, label: str, *, kind_required: bool
 ) -> list[str]:
-    """Well-formedness of a `component` block.
-
-    A store row must name its kind; a seeded pair need not, because the detect
-    loop defaults it to "skill" - but a kind present in either must name a kind
-    this repo actually has.
-    """
     if not isinstance(component, dict):
         return [f"{label}: missing or malformed `component`"]
     problems: list[str] = []
@@ -705,7 +570,6 @@ def _component_problems(
 
 
 def validate_row(row: Any, index: int) -> list[str]:
-    """Well-formedness of one store row. Returns a list of problems."""
     label = _row_label(row, index)
     problems: list[str] = []
     if not isinstance(row, dict):
@@ -720,8 +584,6 @@ def validate_row(row: Any, index: int) -> list[str]:
     if verdict not in VERDICTS:
         problems.append(f"{label}: `verdict` must be one of {', '.join(VERDICTS)}")
     if not isinstance(row.get("reason"), str) or not row.get("reason", "").strip():
-        # Required for every verdict, not only prefer-ours: a verdict with no
-        # stated reason cannot be re-derived when its trigger fires.
         problems.append(f"{label}: `reason` must be a non-empty string")
 
     evidence = row.get("evidence")
@@ -742,13 +604,12 @@ def validate_row(row: Any, index: int) -> list[str]:
                 f"{', '.join(OBSERVATION_CLASSES)} - an observation record states its "
                 "evidence class, never a bare availability assertion"
             )
-        if not isinstance(observation.get("detail"), str) or not observation.get(
-            "detail"
-        ):
+        detail = observation.get("detail")
+        if not isinstance(detail, str) or not detail:
             problems.append(f"{label}: `observation.detail` must be a non-empty string")
-        elif observation.get(
-            "class"
-        ) == "upstream-source" and not UPSTREAM_SHA_RE.search(observation["detail"]):
+        elif observation.get("class") == "upstream-source" and not (
+            UPSTREAM_SHA_RE.search(detail)
+        ):
             problems.append(
                 f"{label}: an `upstream-source` observation names the upstream commit "
                 "in its `detail` (8+ hex chars) - source evidence without a pin cannot "
@@ -798,13 +659,6 @@ def validate_row(row: Any, index: int) -> list[str]:
 
 
 def _integration_problems(row: dict[str, Any], label: str) -> list[str]:
-    """The runtime-relationship axis. Separate from `verdict`.
-
-    `defer` forces `route` and wins over the model-disabled `suggest`-only
-    rule: nothing is baked from a defer row, and a suggest sentence would be
-    baked. `design-sync` is the row that carries both (model-disabled and
-    defer); the confirmed verdict table records `route`.
-    """
     integration = row.get("integration")
     if integration not in INTEGRATIONS:
         return [f"{label}: `integration` must be one of {', '.join(INTEGRATIONS)}"]
@@ -812,6 +666,7 @@ def _integration_problems(row: dict[str, Any], label: str) -> list[str]:
     native = row.get("native") if isinstance(row.get("native"), dict) else {}
     klass = native.get("class")
     markers = native.get("markers") if isinstance(native.get("markers"), list) else []
+    baked = row.get("baked") if isinstance(row.get("baked"), dict) else {}
     verdict = row.get("verdict")
     if verdict == "defer":
         if integration != "route":
@@ -835,8 +690,7 @@ def _integration_problems(row: dict[str, Any], label: str) -> list[str]:
                 "takes `integration` `suggest` (a route phrase on a surface the "
                 "model never lists is dead text)"
             )
-        baked = row.get("baked")
-        if isinstance(baked, dict) and baked.get("description_phrase") is True:
+        if baked.get("description_phrase") is True:
             problems.append(
                 f"{label}: a `suggest` row for a bundled skill marked "
                 "`model-invocation-disabled` never bakes a description phrase "
@@ -856,7 +710,6 @@ def _integration_problems(row: dict[str, Any], label: str) -> list[str]:
                 f"{label}: a `{integration}` row carries an evidence line naming "
                 "the observed invocation mode"
             )
-    baked = row.get("baked") if isinstance(row.get("baked"), dict) else {}
     if baked.get("native_step") is True and integration != "wrap":
         problems.append(
             f"{label}: `baked.native_step` is true only when `integration` is `wrap`"
@@ -880,10 +733,6 @@ def validate_store(store: Any) -> list[str]:
     rows = store.get("rows")
     if not isinstance(rows, list):
         return problems + ["store `rows` must be a list"]
-    # Identity includes `component.kind`: a skill and an agent may share a name
-    # inside one plugin, and they are distinct components resolving to distinct
-    # paths (`skills/<name>/SKILL.md` vs `agents/<name>.md`). Keying without kind
-    # would report two legitimate rows as a duplicate.
     seen: set[tuple[str, str, str, str]] = set()
     for index, row in enumerate(rows):
         problems.extend(validate_row(row, index))
@@ -893,8 +742,6 @@ def validate_store(store: Any) -> list[str]:
                     row["native"]["name"],
                     row["component"]["plugin"],
                     row["component"]["skill"],
-                    # `.get` so a row whose kind is missing (already reported by
-                    # validate_row) still participates in duplicate detection.
                     str(row["component"].get("kind", "")),
                 )
             except (KeyError, TypeError):
@@ -905,8 +752,6 @@ def validate_store(store: Any) -> list[str]:
                 )
             seen.add(key)
 
-    # A dismissal is a ruling that a pair is NOT an overlap; a verdict row is a
-    # ruling that it is. One pair never carries both.
     dismissals = store.get("dismissals", [])
     if not isinstance(dismissals, list):
         return problems + ["store `dismissals` must be a list when present"]
@@ -930,7 +775,6 @@ def validate_store(store: Any) -> list[str]:
 
 
 def validate_dismissal(entry: Any, index: int) -> list[str]:
-    """Well-formedness of one dismissal record."""
     label = f"dismissal {index}"
     if not isinstance(entry, dict):
         return [f"{label}: not an object"]
@@ -969,21 +813,13 @@ def validate_dismissal(entry: Any, index: int) -> list[str]:
         for side in ("native", "component")
     ):
         problems.append(
-            f"{label}: `fingerprint` must carry `native` and `component`, each 16 "
+            f"{label}: `fingerprint` must carry `native` and `component`, each {FINGERPRINT_LEN} "
             "lowercase hex chars (use `overlap.py dismiss` to compute them)"
         )
     return problems
 
 
 def validate_pairs(pairs_data: dict[str, Any]) -> list[str]:
-    """Well-formedness of a schema-checked canonical-pairs payload.
-
-    Runs before the detect loop reads it. A `"pairs": null`, a non-list, or an
-    entry that is not an object would otherwise pass the schema gate and then
-    surface as an uncaught TypeError/AttributeError mid-loop - a traceback is
-    never this script's contract, so every violation is reported here as broken
-    and names the offending entry's index.
-    """
     problems: list[str] = []
     pairs = pairs_data.get("pairs")
     if not isinstance(pairs, list):
@@ -1003,11 +839,6 @@ def validate_pairs(pairs_data: dict[str, Any]) -> list[str]:
     return problems
 
 
-# ---------------------------------------------------------------------------
-# Rendering
-# ---------------------------------------------------------------------------
-
-
 _CELL_BREAKS = re.compile("[\r\n  ]")
 _CELL_SPECIALS = re.compile(r"([\\`<>\[\]|])")
 
@@ -1018,38 +849,65 @@ def _escape_cell(text: str) -> str:
     return _CELL_SPECIALS.sub(r"\\\1", _CELL_BREAKS.sub(" ", str(text))).strip()
 
 
+# A `<name>` placeholder and the non-space text joined to it; an autolink such
+# as <https://example.com> and an HTML comment are left alone.
+_NAME = r"<(?![A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>)[^\s<>!][^<>]*>"
+_PLACEHOLDER = re.compile(rf"(?:[^\s<]|{_NAME})*{_NAME}(?:[^\s<]|{_NAME})*")
+_CODE_SPAN = re.compile(r"(`[^`]*`)")
+_PAIRS = {"(": ")", "[": "]"}
+_CLOSERS = {")": "(", "]": "["}
+
+
+def _wrap_placeholder(match: re.Match[str]) -> str:
+    token, head, tail = match.group(0), "", ""
+    while True:
+        last, first = token[-1], token[0]
+        if last in ".,;:" or (
+            last in _CLOSERS and token.count(last) > token.count(_CLOSERS[last])
+        ):
+            token, tail = token[:-1], last + tail
+        elif first in _PAIRS and (
+            last == _PAIRS[first] or token.count(first) > token.count(_PAIRS[first])
+        ):
+            if last == _PAIRS[first]:
+                token, tail = token[:-1], last + tail
+            token, head = token[1:], head + first
+        else:
+            return f"{head}`{token}`{tail}"
+
+
+def _code_span_placeholders(text: str) -> str:
+    """Put each `<name>` placeholder outside a code span into one, since markdown
+    reads it bare as an HTML tag; trailing punctuation and enclosing or
+    unbalanced brackets stay outside the span."""
+    return "".join(
+        part if i % 2 else _PLACEHOLDER.sub(_wrap_placeholder, part)
+        for i, part in enumerate(_CODE_SPAN.split(str(text)))
+    )
+
+
+def _tally(values: Iterable[str]) -> str:
+    return ", ".join(f"{k} {v}" for k, v in sorted(Counter(values).items())) or "none"
+
+
 def render_block(
     rows: list[dict[str, Any]], dismissals: list[dict[str, Any]] | None = None
 ) -> str:
-    """Render the marker-fenced body: a summary table, per-lane sections, and
-    the dismissed pairs."""
     dismissals = dismissals or []
-    lines: list[str] = []
-    lines.append("## Summary")
-    lines.append("")
-    lines.append("| Lane | Rows | Baked | Integration | Verdicts |")
-    lines.append("|---|---|---|---|---|")
+    by_lane = {
+        lane: [r for r in rows if r["native"]["class"] == lane] for lane, _, _ in LANES
+    }
+    lines = [
+        "## Summary",
+        "",
+        "| Lane | Rows | Baked | Integration | Verdicts |",
+        "|---|---|---|---|---|",
+    ]
     for lane, heading, _noun in LANES:
-        lane_rows = [r for r in rows if r["native"]["class"] == lane]
-        baked = sum(
-            1
-            for r in lane_rows
-            if r["baked"]["description_phrase"]
-            or r["baked"]["boundary_section"]
-            or r["baked"]["native_step"]
-            or r["baked"]["suggest_sentence"]
-        )
-        tally: dict[str, int] = {}
-        integrations: dict[str, int] = {}
-        for row in lane_rows:
-            tally[row["verdict"]] = tally.get(row["verdict"], 0) + 1
-            integrations[row["integration"]] = (
-                integrations.get(row["integration"], 0) + 1
-            )
-        verdicts = ", ".join(f"{k} {v}" for k, v in sorted(tally.items())) or "none"
-        integration = (
-            ", ".join(f"{k} {v}" for k, v in sorted(integrations.items())) or "none"
-        )
+        lane_rows = by_lane[lane]
+        baked = sum(1 for r in lane_rows if any(r["baked"][k] for k in BAKED_FLAGS))
+        integration = _tally(r["integration"] for r in lane_rows)
+        verdicts = _tally(r["verdict"] for r in lane_rows)
         lines.append(
             f"| {_escape_cell(heading)} | {len(lane_rows)} | {baked} | "
             f"{_escape_cell(integration)} | {_escape_cell(verdicts)} |"
@@ -1058,13 +916,11 @@ def render_block(
 
     for lane, heading, noun in LANES:
         lane_rows = sorted(
-            (r for r in rows if r["native"]["class"] == lane),
+            by_lane[lane],
             key=lambda r: (
                 r["native"]["name"],
                 r["component"]["plugin"],
                 r["component"]["skill"],
-                # Same identity tuple validation keys on, so a same-named
-                # skill/agent pair renders in a stable, total order.
                 r["component"]["kind"],
             ),
         )
@@ -1081,7 +937,10 @@ def render_block(
             lines.append(f"### `{native['name']}` → `{target}`")
             lines.append("")
             markers = ", ".join(native.get("markers") or []) or "none"
-            lines.append(f"- **Verdict:** `{row['verdict']}`: {row['reason']}")
+            lines.append(
+                f"- **Verdict:** `{row['verdict']}`: "
+                f"{_code_span_placeholders(row['reason'])}"
+            )
             lines.append(f"- **Integration:** `{row['integration']}`")
             lines.append(
                 f"- **Native surface:** `{native['name']}` ({noun}; markers: {markers})"
@@ -1089,7 +948,9 @@ def render_block(
             lines.append(f"- **Our component:** `{target}` ({component['kind']})")
             lines.append("- **Evidence:**")
             for item in row["evidence"]:
-                if VERBATIM_LINE_RE.fullmatch(item):
+                verbatim = VERBATIM_LINE_RE.fullmatch(item)
+                item = _code_span_placeholders(item)
+                if verbatim:
                     item = "\n".join(
                         f"{part}{VERBATIM_MARKER}" if "—" in part else part
                         for part in item.split("\n")
@@ -1097,12 +958,13 @@ def render_block(
                 lines.append(f"  - {item}")
             observation = row["observation"]
             lines.append(
-                f"- **Observation:** {observation['class']}: {observation['detail']} "
+                f"- **Observation:** {observation['class']}: "
+                f"{_code_span_placeholders(observation['detail'])} "
                 f"({observation['date']})"
             )
             recheck = row["recheck"]
             lines.append(
-                f"- **Recheck trigger:** {recheck['trigger']} "
+                f"- **Recheck trigger:** {_code_span_placeholders(recheck['trigger'])} "
                 f"(verified {recheck['verified']})"
             )
             baked = row["baked"]
@@ -1126,7 +988,6 @@ def render_block(
 
 
 def render_dismissals(dismissals: list[dict[str, Any]]) -> list[str]:
-    """The Dismissed section: pairs ruled not an overlap."""
     lines = [
         "## Dismissed",
         "",
@@ -1165,53 +1026,77 @@ def render_view(
     existing: str | None,
     dismissals: list[dict[str, Any]] | None = None,
 ) -> tuple[str | None, str | None]:
-    """Compose the full view text. Returns (text, error)."""
     block = render_block(rows, dismissals or [])
+    stray = [m for starts, ends in _scan_markers(block) for m in (*starts, *ends)]
+    if stray:
+        return (
+            None,
+            f"the view would get generated content holding the marker line {stray[0][1]}",
+        )
     if existing is None:
         return f"{VIEW_HEADER}\n{START_MARKER}\n\n{block}\n{END_MARKER}\n", None
-    start = existing.find(START_MARKER)
-    end = existing.find(END_MARKER)
-    if start == -1 or end == -1 or end < start:
-        return None, (
-            f"the view is missing the markers ({START_MARKER} … {END_MARKER}); "
-            "add them once, or delete the file and regenerate it"
+    present = [
+        (form, starts, ends)
+        for form, (starts, ends) in zip(
+            MARKER_FORMS, _scan_markers(existing), strict=True
         )
-    head = existing[: start + len(START_MARKER)]
-    tail = existing[end:]
+        if starts or ends
+    ]
+    if not present:
+        pairs = " or ".join(f"{start} … {end}" for _, start, end in MARKER_FORMS)
+        return None, (
+            f"the view is missing the markers ({pairs}); "
+            "add one pair once, or delete the file and regenerate it"
+        )
+    if len(present) > 1:
+        found = "; ".join(
+            ", ".join(dict.fromkeys(text for _, text in (*starts, *ends)))
+            for _, starts, ends in present
+        )
+        return (
+            None,
+            f"the view carries markers of more than one form ({found}); keep one form",
+        )
+    (_, start_marker, end_marker), starts, ends = present[0]
+    odd = [text for _, text in starts if text != start_marker]
+    if odd:
+        return None, (
+            f"the view has the start marker line {odd[0]}, "
+            f"which differs from the expected line {start_marker}"
+        )
+    if len(starts) != 1 or len(ends) != 1 or ends[0][0] < starts[0][0]:
+        return None, (
+            f"the view has unbalanced markers ({len(starts)} of {start_marker}, "
+            f"{len(ends)} of {end_marker}); it needs exactly one of each, start first"
+        )
+    head = existing[: starts[0][0] + len(start_marker)]
+    tail = existing[ends[0][0] :]
     return f"{head}\n\n{block}\n{tail}", None
 
 
-# ---------------------------------------------------------------------------
-# Baked-line parity
-# ---------------------------------------------------------------------------
+def _scan_markers(
+    text: str,
+) -> list[tuple[list[tuple[int, str]], list[tuple[int, str]]]]:
+    found: list[tuple[list[tuple[int, str]], list[tuple[int, str]]]] = [
+        ([], []) for _ in MARKER_FORMS
+    ]
+    at = 0
+    for raw in text.split("\n"):
+        line = raw.strip()
+        offset = at + raw.find(line)
+        for (prefix, _, end_marker), (starts, ends) in zip(
+            MARKER_FORMS, found, strict=True
+        ):
+            if line.startswith(prefix):
+                starts.append((offset, line))
+            elif line == end_marker:
+                ends.append((offset, line))
+        at += len(raw) + 1
+    return found
 
 
 def check_baked_parity(repo: Path, rows: list[dict[str, Any]]) -> list[str]:
-    """Store <-> component parity, direction-sensitively.
-
-    Forward: a row claiming a baked line must have that line in the component.
-    A claimed Boundary section must also NAME this row's native surface, because
-    a generic `## Boundary` heading is satisfied by any prose: one component may
-    carry a section for a surface this registry has no row for, and a component
-    with several rows carries one section that owes each of them a mention.
-    Reverse: a description carrying the gate token must have a store row.
-
-    The reverse scan keys on the frontmatter description ONLY. `## Boundary` is
-    an organic pattern that predates this registry - several skills carry one
-    for reasons the registry has no row for - so a reverse scan on headings
-    would flag legitimate prose. The description is the routing-effective
-    surface and is the thing this parity exists to protect.
-
-    Both directions parse the `description` field out of the frontmatter rather
-    than searching the frontmatter text: the gate token is only load-bearing
-    where the router reads it, so the same token sitting in `argument-hint` or
-    `metadata` neither satisfies a baked claim nor counts as an orphan.
-    """
     problems: list[str] = []
-    # Parity is keyed per token: native rows bake the native-references gate,
-    # marketplace-plugin rows bake the seam-phrasing marketplace gate. One
-    # description may legitimately carry both (one skill, two rows of the two
-    # classes), so each token's orphan scan consults its own claimed set.
     baked_desc: dict[str, set[tuple[str, str]]] = {
         GATE_TOKEN: set(),
         MARKETPLACE_GATE_TOKEN: set(),
@@ -1228,10 +1113,9 @@ def check_baked_parity(repo: Path, rows: list[dict[str, Any]]) -> list[str]:
             if row["native"].get("class") == "marketplace-plugin"
             else GATE_TOKEN
         )
-        wants_desc = row["baked"]["description_phrase"]
-        wants_boundary = row["baked"]["boundary_section"]
-        wants_step = row["baked"]["native_step"]
-        wants_suggest = row["baked"]["suggest_sentence"]
+        wants_desc, wants_boundary, wants_step, wants_suggest = (
+            row["baked"][key] for key in BAKED_FLAGS
+        )
         if not (wants_desc or wants_boundary or wants_step or wants_suggest):
             continue
         if component["kind"] == "agent":
@@ -1253,9 +1137,6 @@ def check_baked_parity(repo: Path, rows: list[dict[str, Any]]) -> list[str]:
         frontmatter, body = split_frontmatter(text)
         native_name = row["native"]["name"]
         if wants_desc:
-            # Scoped to the description field, never the whole frontmatter: the
-            # description is the routing-effective surface, so the same token in
-            # `argument-hint` or `metadata` must not satisfy a baked claim.
             if row_token not in frontmatter_description(frontmatter):
                 problems.append(
                     f"{label}: `baked.description_phrase` is true but the description in "
@@ -1288,17 +1169,9 @@ def check_baked_parity(repo: Path, rows: list[dict[str, Any]]) -> list[str]:
             )
 
     claimed_suggest = {
-        (
-            row["component"]["plugin"],
-            row["component"]["skill"],
-            row["native"]["name"],
-        )
+        (row["component"]["plugin"], row["component"]["skill"], row["native"]["name"])
         for row in rows
-        if isinstance(row, dict)
-        and isinstance(row.get("baked"), dict)
-        and row["baked"].get("suggest_sentence")
-        and isinstance(row.get("component"), dict)
-        and isinstance(row.get("native"), dict)
+        if row["baked"]["suggest_sentence"]
     }
 
     plugins_dir = repo / "plugins"
@@ -1335,23 +1208,17 @@ def check_baked_parity(repo: Path, rows: list[dict[str, Any]]) -> list[str]:
 
 
 def _body_has_native_step(body: str, name: str) -> bool:
-    """True when the body has `## Native step: <name> (<class>)` for this surface."""
-    for match in NATIVE_STEP_HEADING_RE.finditer(body):
-        if match.group(1).strip() == name:
-            return True
-    return False
+    return any(
+        match.group(1).strip() == name
+        for match in NATIVE_STEP_HEADING_RE.finditer(body)
+    )
 
 
 def _body_has_suggest_sentence(body: str, name: str) -> bool:
-    """True when the body has the suggest sentence shape for this surface."""
-    for match in SUGGEST_SHAPE_RE.finditer(body):
-        if match.group(1) == name:
-            return True
-    return False
+    return any(match.group(1) == name for match in SUGGEST_SHAPE_RE.finditer(body))
 
 
 def _presence_descriptions(plugins_dir: Path) -> list[tuple[str, str]]:
-    """(label, description) for every skill and plugin manifest under plugins/."""
     found: list[tuple[str, str]] = []
     for skill_md in sorted(plugins_dir.glob("*/skills/*/SKILL.md")):
         try:
@@ -1375,24 +1242,55 @@ def _presence_descriptions(plugins_dir: Path) -> list[tuple[str, str]]:
     return found
 
 
-def check_presence_mentions(repo: Path) -> list[str]:
-    """Descriptions routing on a native surface's presence without the gate token.
+def check_native_suggestions_setting(repo: Path) -> list[str]:
+    """Problems: a plugin whose skills carry a suggest sentence declares `native_suggestions`."""
+    problems: list[str] = []
+    plugins_dir = repo / "plugins"
+    if not plugins_dir.is_dir():
+        return problems
+    suggesting: set[str] = set()
+    for skill_md in sorted(plugins_dir.glob("*/skills/*/SKILL.md")):
+        body = _read_text_or_empty(skill_md)
+        if not SUGGEST_SHAPE_RE.search(body):
+            continue
+        plugin = skill_md.parents[2].name
+        suggesting.add(plugin)
+        if NATIVE_SUGGESTIONS_TOKEN not in body:
+            problems.append(
+                f"{plugin}:{skill_md.parent.name} carries a suggest sentence but never names "
+                f"`{NATIVE_SUGGESTIONS_TOKEN}`, so the per-user value never reaches the model "
+                "(native-references contract, the suggest sentence)"
+            )
+    for plugin in sorted(suggesting):
+        manifest = plugins_dir / plugin / ".claude-plugin" / "plugin.json"
+        try:
+            user_config = (
+                json.loads(manifest.read_text(encoding="utf-8")).get("userConfig") or {}
+            )
+        except (OSError, ValueError, AttributeError):
+            user_config = {}
+        if NATIVE_SUGGESTIONS_KEY not in user_config:
+            problems.append(
+                f"{plugin} carries a suggest sentence but its plugin.json userConfig declares no "
+                f"`{NATIVE_SUGGESTIONS_KEY}` option (native-references contract, the suggest sentence)"
+            )
+    return problems
 
-    Scans skill descriptions and plugin manifest descriptions. Advisory, never
-    a break: the two shapes it catches on a real tree are legitimate pending
-    rows, and the fix is a store row plus a baked phrase (or dropping the
-    condition), not a red gate. A description carrying a gate token anywhere
-    is left to the parity checks, which own it.
-    """
+
+def _read_text_or_empty(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def check_presence_mentions(repo: Path) -> list[str]:
     advisories: list[str] = []
     plugins_dir = repo / "plugins"
     if not plugins_dir.is_dir():
         return advisories
     for label, description in _presence_descriptions(plugins_dir):
         for match in PRESENCE_MENTION_RE.finditer(description):
-            # Token presence is judged per clause, not per description: one
-            # skill may carry a gated marketplace clause and an ungated native
-            # clause, and the second is the one this check exists to find.
             clause_end = len(description)
             for stop in ".;)":
                 at = description.find(stop, match.start())
@@ -1409,19 +1307,15 @@ def check_presence_mentions(repo: Path) -> list[str]:
     return advisories
 
 
-# ---------------------------------------------------------------------------
-# Subcommands
-# ---------------------------------------------------------------------------
+def _failed(problems: list[str]) -> bool:
+    for problem in problems:
+        _fail(problem)
+    return bool(problems)
 
 
 def build_native_index(
     inventory: dict[str, Any], lane_payloads: dict[str, Any]
 ) -> dict[str, dict[str, Any]]:
-    """Native name -> {class, lane, entry}: the first entry that is not
-    filtered, in LANE_ORDER, the registration native_surfaces scores first; a
-    name whose every entry is filtered keeps its first. Plugin-backed built-ins
-    override. `lane` is the lane the entry was read from: two lanes share the
-    plugin-backed-builtin class, so the class alone cannot name it."""
     native_index: dict[str, dict[str, Any]] = {}
     for lane in LANE_ORDER:
         if lane == "plugin_backed":
@@ -1435,8 +1329,6 @@ def build_native_index(
                     "entry": entry,
                 }
     for name, plugin in (inventory.get("plugin_backed") or {}).items():
-        # The extractor enriches a same-named command or skill with the plugin;
-        # reclassify that registration rather than replace it with a bare one.
         enriched = native_index.get(name)
         native_index[name] = {
             "class": "plugin-backed-builtin",
@@ -1449,27 +1341,18 @@ def build_native_index(
 
 
 def lane_of(seen: dict[str, Any]) -> str | None:
-    """The lane an index entry was read from; the class's lane only for an
-    entry that carries none."""
     return seen.get("lane") or LANE_OF_CLASS.get(seen.get("class"))
 
 
 def lanes_of_class(klass: Any) -> set[str]:
-    """Every lane that can carry a class: a seeded pair absent from the
-    extraction could have been read from any of them."""
     return {lane for lane, c in CLASS_OF_LANE.items() if c == klass}
 
 
 def plugin_component_payload(
     plugins: dict[str, Any],
 ) -> dict[str, list[dict[str, Any]]]:
-    """The `builtin_plugins` lane as surfaces: each plugin under its own name,
-    and each skill, agent and command under the component's name, every
-    registration carrying the owning plugin as `plugin_name`."""
     out: dict[str, list[dict[str, Any]]] = {}
     for plugin, rec in plugins.items():
-        # `in_loader: false` is a registration the loader never requires: not
-        # proven live, so not a native surface to rule against.
         if not isinstance(rec, dict) or rec.get("in_loader") is False:
             continue
         base = {"plugin_name": plugin, "gated": rec.get("gated") is True}
@@ -1502,8 +1385,6 @@ def plugin_component_payload(
 
 
 def _lane_payloads(inventory: dict[str, Any]) -> dict[str, Any]:
-    # The workflow lane is optional: an extraction that predates it simply
-    # has no such lane, which is not a missing consumed key.
     return {
         lane: plugin_component_payload(inventory[lane])
         if lane == PLUGIN_COMPONENT_LANE
@@ -1543,21 +1424,13 @@ def cmd_detect(args: argparse.Namespace) -> int:
     if not isinstance(pairs_data, dict) or pairs_data.get("schema") != PAIRS_SCHEMA:
         _fail(f"canonical-pairs `schema` must be {PAIRS_SCHEMA}")
         return 1
-    pair_problems = validate_pairs(pairs_data)
-    if pair_problems:
-        for problem in pair_problems:
-            _fail(problem)
+    if _failed(validate_pairs(pairs_data)):
         return 1
 
-    # A malformed integrity block reads as an empty one: every field below then
-    # falls back to the same "unknown" it would have reported field by field.
     integrity = inventory["integrity"]
     if not isinstance(integrity, dict):
         integrity = {}
     status = integrity.get("status", "unknown")
-    # Per-lane floors, when the extractor reports them. An older inventory
-    # without `lanes` is read through the top-level status alone, so a
-    # consumer on a newer plugin against an older extraction still parses.
     lanes = integrity.get("lanes")
     if not isinstance(lanes, dict):
         lanes = None
@@ -1567,6 +1440,9 @@ def cmd_detect(args: argparse.Namespace) -> int:
             return None
         entry = lanes.get(lane)
         return entry if isinstance(entry, dict) else None
+
+    def lane_broken(lane: str) -> bool:
+        return (lane_state(lane) or {}).get("status") == "broken"
 
     components = scan_components(repo)
     known_skills = set(components["skills"])
@@ -1583,13 +1459,9 @@ def cmd_detect(args: argparse.Namespace) -> int:
 
     def broken_lane_evidence(lanes_in_play: set[str]) -> tuple[bool | None, list[str]]:
         if not lanes_in_play:
-            return None, []  # session-provided and marketplace rows have no lane
+            return None, []
         notes: list[str] = []
-        broken = [
-            lane
-            for lane in sorted(lanes_in_play)
-            if (lane_state(lane) or {}).get("status") == "broken"
-        ]
+        broken = [lane for lane in sorted(lanes_in_play) if lane_broken(lane)]
         for lane in broken:
             problems = (lane_state(lane) or {}).get("problems") or []
             notes.append(
@@ -1619,19 +1491,20 @@ def cmd_detect(args: argparse.Namespace) -> int:
             "invocable_by": who["invocable_by"],
         }
 
-    key_of = pair_key
     corpus = load_components(repo)
     surfaces = native_surfaces(lane_payloads)
     component_text = {(c.plugin, c.name, c.kind): c.description for c in corpus}
 
+    def native_text(registrations: list[dict[str, Any]] | None) -> str | None:
+        if registrations is None:
+            return None
+        return discover.scored_text(registrations)
+
     def fingerprints(
         key: tuple[str, str, str, str], registrations: list[dict[str, Any]] | None
     ) -> dict[str, str | None]:
-        native_text = (
-            discover.scored_text(registrations) if registrations is not None else None
-        )
         return {
-            "native": fingerprint(native_text),
+            "native": fingerprint(native_text(registrations)),
             "component": fingerprint(component_text.get(key[1:])),
         }
 
@@ -1640,16 +1513,13 @@ def cmd_detect(args: argparse.Namespace) -> int:
         klass: str,
         registrations: list[dict[str, Any]] | None,
     ) -> tuple[bool, dict[str, Any] | None]:
-        """(suppress, resurfaced). A verdict row always wins over a dismissal:
-        a ruled overlap is reported as such and never resurfaces."""
         entry = store_dismissals.get(key)
         if entry is None or key in store_verdicts:
             return False, None
         examined.add(key)
-        native_text = (
-            discover.scored_text(registrations) if registrations is not None else None
+        drift = dismissal_drift(
+            entry, native_text(registrations), component_text.get(key[1:])
         )
-        drift = dismissal_drift(entry, native_text, component_text.get(key[1:]))
         dismissed = {
             "reason": entry.get("reason"),
             "as_of": entry.get("as_of"),
@@ -1678,16 +1548,12 @@ def cmd_detect(args: argparse.Namespace) -> int:
         ]
 
     def keyed(scored: list[discover.Scored]) -> dict[tuple[str, str, str, str], Any]:
-        # A name scored in two lanes keeps its first surface's pair, the
-        # registration the native index holds.
         out: dict[tuple[str, str, str, str], Any] = {}
         for s, c, score, matched in scored:
-            key = key_of(s.name, {"plugin": c.plugin, "skill": c.name, "kind": c.kind})
-            out.setdefault(key, (s, score, matched))
+            component = {"plugin": c.plugin, "skill": c.name, "kind": c.kind}
+            out.setdefault(pair_key(s.name, component), (s, score, matched))
         return out
 
-    # Seeds read their score from every scored pair, so a seed below the
-    # discovery cut still shows how far lexical evidence alone would carry it.
     all_scored = discover.score_all(surfaces, corpus)
     seed_scores = keyed(all_scored)
     scores = keyed(
@@ -1695,26 +1561,21 @@ def cmd_detect(args: argparse.Namespace) -> int:
     )
 
     candidates: list[dict[str, Any]] = []
-    for pair in pairs_data["pairs"]:  # shape guaranteed by validate_pairs above
+    for pair in pairs_data["pairs"]:
         native = pair.get("native", {})
         component = pair.get("component", {})
         target = f"{component.get('plugin')}:{component.get('skill')}"
-        seen = native_index.get(native.get("name"))
+        name = native.get("name")
+        seen = native_index.get(name)
         evidence: list[str] = []
         if seen is None:
             evidence.append(
-                f"`{native.get('name')}` is absent from this extraction - absence from "
+                f"`{name}` is absent from this extraction - absence from "
                 "the extraction is a statement about the extraction, not the product"
             )
         else:
-            evidence.append(
-                f"`{native.get('name')}` present in the extraction as {seen['class']}"
-            )
+            evidence.append(f"`{name}` present in the extraction as {seen['class']}")
             evidence.extend(registration_evidence(registrations_of(seen["entry"])))
-        # The lane a candidate's re-derivability depends on: the seeded class
-        # when the name is absent from the extraction, the observed class when
-        # present, and both when the two disagree (a class collision), so a
-        # broken lane on either side marks the candidate.
         observed_lane = lane_of(seen) if seen else None
         seeded_lanes = (
             {observed_lane}
@@ -1732,7 +1593,7 @@ def cmd_detect(args: argparse.Namespace) -> int:
             evidence.append(f"target `{target}` not found in the repo tree at {repo}")
         if pair.get("why"):
             evidence.append(f"seeded rationale: {pair['why']}")
-        key = key_of(native.get("name"), component)
+        key = pair_key(name, component)
         scores.pop(key, None)
         _surface, score, matched = seed_scores.get(key, (None, None, None))
         klass = (seen or {}).get("class", native.get("class"))
@@ -1741,7 +1602,7 @@ def cmd_detect(args: argparse.Namespace) -> int:
         if suppress:
             continue
         evidence.extend(resurfaced_evidence(resurfaced))
-        block = native_block(native.get("name"), klass, seen)
+        block = native_block(name, klass, seen)
         block["seeded_class"] = native.get("class")
         candidates.append(
             {
@@ -1839,9 +1700,6 @@ def cmd_detect(args: argparse.Namespace) -> int:
             resurfaced,
         )
 
-    # Every dismissal is checked against the current descriptions, not only the
-    # pairs that scored above the cut: a description that drifted far enough to
-    # drop a pair out of discovery is exactly the change a dismissal must catch.
     for key, entry in sorted(store_dismissals.items()):
         if key in examined or key in store_verdicts:
             continue
@@ -1889,11 +1747,6 @@ def cmd_detect(args: argparse.Namespace) -> int:
         "counts_are": "floors" if status != "ok" else "totals",
     }
     if lanes is not None:
-        # A run-wide advisory (an unvalidated CLI version) applies to every
-        # lane's numbers, so an ok lane under it still reports floors. A lane
-        # -attributed advisory (prefixed with the lane name by the extractor)
-        # degrades only its own lane: a healthy lane beside a broken one keeps
-        # its totals, which is the point of reporting per lane.
         lane_prefixes = tuple(f"{lane}:" for lane in LANE_ORDER) + tuple(
             f"{lane} lane broken:" for lane in LANE_ORDER
         )
@@ -1904,17 +1757,17 @@ def cmd_detect(args: argparse.Namespace) -> int:
         ]
         report_integrity["lanes"] = {
             lane: {
-                "status": (lane_state(lane) or {}).get("status", "unknown"),
+                "status": state.get("status", "unknown"),
                 "counts_are": (
                     "not reportable"
-                    if (lane_state(lane) or {}).get("status") == "broken"
+                    if state.get("status") == "broken"
                     else "floors"
-                    if (lane_state(lane) or {}).get("status") != "ok" or run_wide
+                    if state.get("status") != "ok" or run_wide
                     else "totals"
                 ),
             }
             for lane in LANE_ORDER
-            if lane_state(lane) is not None
+            if (state := lane_state(lane)) is not None
         }
 
     report = {
@@ -1959,11 +1812,7 @@ def cmd_detect(args: argparse.Namespace) -> int:
         _fail("inventory integrity is broken - no native-side counts are reportable")
         return 1
     if status != "ok":
-        broken_lanes = [
-            lane
-            for lane in LANE_ORDER
-            if (lane_state(lane) or {}).get("status") == "broken"
-        ]
+        broken_lanes = [lane for lane in LANE_ORDER if lane_broken(lane)]
         detail = (
             f"; lane(s) {', '.join(broken_lanes)} broken, their counts are not "
             "reportable and their candidates are marked re_derivable: false"
@@ -1982,10 +1831,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
     if error is not None:
         _fail(error)
         return 1
-    problems = validate_store(store)
-    if problems:
-        for problem in problems:
-            _fail(problem)
+    if _failed(validate_store(store)):
         return 1
     rows = store["rows"]
     dismissals = store.get("dismissals") or []
@@ -2025,8 +1871,6 @@ def cmd_self_check(args: argparse.Namespace) -> int:
     advisories: list[str] = []
 
     if not store_path.is_file():
-        # Foreign-repo posture: a repository with no store is not a broken
-        # repository, it is one that never adopted the registry.
         print(
             f"degraded: no store at {store_path} - nothing to check "
             "(report-only mode; the apply machinery is unavailable here)"
@@ -2038,9 +1882,7 @@ def cmd_self_check(args: argparse.Namespace) -> int:
         _fail(error)
         return 1
     problems.extend(validate_store(store))
-    if problems:
-        for problem in problems:
-            _fail(problem)
+    if _failed(problems):
         print(f"SELF-CHECK broken: {len(problems)} problem(s) in {store_path}")
         return 1
 
@@ -2062,16 +1904,8 @@ def cmd_self_check(args: argparse.Namespace) -> int:
 
     problems.extend(check_baked_parity(repo, rows))
     advisories.extend(check_presence_mentions(repo))
+    problems.extend(check_native_suggestions_setting(repo))
 
-    # A verdict lives for the model only once the component's body carries its
-    # Boundary section; the store alone ships to nobody. Broken, not degraded:
-    # degraded is reserved for what this repository cannot fix by editing its
-    # own files (an upstream release it does not own, a comparison with no local
-    # basis), and a consumer gate passes a degraded run for exactly that reason.
-    # A missing section is repairable in the change that adds the row, and the
-    # section is invocation-loaded, so it spends no listing budget and moves no
-    # routing: nothing the description phrase's separate gate protects against
-    # applies to it.
     unbaked_boundary = [
         _row_label(row, index)
         for index, row in enumerate(rows)
@@ -2129,17 +1963,10 @@ def cmd_self_check(args: argparse.Namespace) -> int:
         }
     )
     if recorded_shas:
-        # Mirrors the --cli-version seam: the registry never fetches upstream
-        # itself, so without the flag the comparison is honestly undecidable.
-        # The flag repeats, one value per upstream repository the store cites
-        # (a changelog commit in one repository, a plugin commit in another),
-        # and a recorded commit matches when any provided value matches it.
         current_shas: list[str] = []
         for raw in args.upstream_sha or []:
             candidate = raw.strip().lower()
             if not re.fullmatch(r"[0-9a-f]{8,40}", candidate):
-                # A malformed value must not silently pass: an empty or short
-                # prefix would match every recorded SHA via startswith.
                 advisories.append(
                     f"--upstream-sha {raw!r} is not an 8-40 character "
                     "hex commit prefix; the recorded upstream commit(s) "
@@ -2169,9 +1996,7 @@ def cmd_self_check(args: argparse.Namespace) -> int:
                 "checked"
             )
 
-    if problems:
-        for problem in problems:
-            _fail(problem)
+    if _failed(problems):
         print(
             f"SELF-CHECK broken: {len(problems)} problem(s), {len(rows)} row(s) checked"
         )
@@ -2197,10 +2022,7 @@ def cmd_dismiss(args: argparse.Namespace) -> int:
     if error is not None:
         _fail(error)
         return 1
-    problems = validate_store(store)
-    if problems:
-        for problem in problems:
-            _fail(problem)
+    if _failed(validate_store(store)):
         return 1
     inventory, error = load_json(Path(args.inventory))
     if error is not None:
@@ -2272,10 +2094,7 @@ def cmd_dismiss(args: argparse.Namespace) -> int:
     dismissals.append(entry)
     dismissals.sort(key=lambda d: pair_key(d["native"]["name"], d["component"]))
     store["dismissals"] = dismissals
-    problems = validate_store(store)
-    if problems:
-        for problem in problems:
-            _fail(problem)
+    if _failed(validate_store(store)):
         return 1
     store_path.write_text(
         json.dumps(store, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
@@ -2286,11 +2105,6 @@ def cmd_dismiss(args: argparse.Namespace) -> int:
         f"{store_path}; run `overlap.py generate`"
     )
     return 0
-
-
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
 
 
 def build_parser(default_repo: Path, default_pairs: Path) -> argparse.ArgumentParser:
@@ -2431,13 +2245,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.view is None:
         args.view = str(repo / "docs" / "native-surfaces.md")
 
-    if args.command == "detect":
-        return cmd_detect(args)
-    if args.command == "generate":
-        return cmd_generate(args)
-    if args.command == "dismiss":
-        return cmd_dismiss(args)
-    return cmd_self_check(args)
+    commands = {
+        "detect": cmd_detect,
+        "generate": cmd_generate,
+        "dismiss": cmd_dismiss,
+        "self-check": cmd_self_check,
+    }
+    return commands[args.command](args)
 
 
 if __name__ == "__main__":

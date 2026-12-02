@@ -61,8 +61,6 @@ Beyond the terminal, run additional sessions on claude.ai/code:
 > covers a later pick). For which model to run and how thinking works on it now, see
 > [Claude Code model config](https://code.claude.com/docs/en/model-config) and its
 > ["Extended thinking"](https://code.claude.com/docs/en/model-config#extended-thinking) section.
-> **As of:** 2026-11-01. **Recheck trigger:** that section is renamed or removed, or changes which
-> models can turn thinking off.
 
 ### Use Opus 4.5 with Thinking for Everything
 
@@ -180,7 +178,6 @@ Think of subagents as automations for the most common PR workflows:
 > [permission modes](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode)),
 > and the model this tip names is a legacy model. For current models, see
 > [available models](https://code.claude.com/docs/en/model-config#available-models).
-> As of 2026-10-02; recheck when either linked section changes.
 
 ---
 
@@ -190,20 +187,7 @@ Think of subagents as automations for the most common PR workflows:
 
 A hook auto-formats Claude's code. Claude generates well-formatted code 90% of the time; the hook catches edge cases preventing CI failures.
 
-Run it once per batch of edits rather than after every edit: a formatter that rewrites the file between edits Claude sent together can break the later ones. A `PostToolBatch` hook fires after the whole batch, so every edit lands first:
-
-```json
-"PostToolBatch": [
-  {
-    "hooks": [
-      {
-        "type": "command",
-        "command": "bun run format || true"
-      }
-    ]
-  }
-]
-```
+Run it once per batch of edits rather than after every edit: a formatter that rewrites the file between edits Claude sent together can break the later ones. Use a `PostToolBatch` hook for that (for when it fires, see the hooks pointer below).
 
 Keep it only while it stays fast (this marketplace's line is a 1 s median per fire); a slower formatter belongs in a git `pre-commit` hook only. Run the formatter in a git `pre-commit` hook as well, so humans and other agents get the same formatting.
 
@@ -212,7 +196,6 @@ Keep it only while it stays fast (this marketplace's line is a 1 s median per fi
 > [hooks: PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch); for this
 > marketplace's placement rules, see
 > [check-placement](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md#formatters).
-> As of 2026-10-15; recheck when that hooks section adds a matcher or stops firing once per batch.
 
 ### Stop Hooks for Long-Running Tasks
 

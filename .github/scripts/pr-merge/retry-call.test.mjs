@@ -1,7 +1,3 @@
-// retry-call.bash's contract, on a stub call, a real rate guard and a clock
-// the `sleep` stub moves: at most three runs, a recorded stop waited out, full
-// jitter otherwise, nothing slept past the budget, and a call without --read
-// never run twice.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,9 +10,6 @@ import { throttleFindings } from "../maintenance-monitor-signals/signals.mjs";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const NOW = 2000000000;
 
-// Runs `retry_call <args> call`, where `call` fails `failures` times with
-// `failure` on stderr, then succeeds; `failures` -1 fails every time.
-// `jumpAt` n moves the clock 10 s forward from the nth `date +%s` on.
 const run = ({ args, failures, failure = "HTTP 502: Bad Gateway", stop, unreadableStop, jumpAt }) => {
   const dir = tempDir("retry-call-");
   try {
@@ -49,7 +42,7 @@ const run = ({ args, failures, failure = "HTTP 502: Bad Gateway", stop, unreadab
       `. ${join(root, ".github/actions/log-api-budget/api-budget.bash")}\n` +
       `. ${join(root, ".github/scripts/pr-merge/rate-stop.bash")}\n` +
       `. ${join(root, ".github/scripts/pr-merge/retry-call.bash")}\n` +
-      `set -euo pipefail\nrc=0\nretry_call ${args} call || rc=$?\necho "rc=$rc"\necho "unknown=\${retry_call_unknown:-}"\n`;
+      `set -euo pipefail\nrc=0\nretry_call ${args} call || rc=$?\necho "rc=$rc"\necho "unknown=\${retry_call_unknown:-}"\necho "waited=\${retry_call_waited-unset}"\n`;
     const result = spawnSync("bash", ["-c", script], {
       encoding: "utf8",
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir },
@@ -135,9 +128,6 @@ test("signal 3 reads retry_call's own rate-limit reason, and not its other reaso
   assert.deepEqual(keys(reasonOf(run({ args: "--read 60", failures: -1 }))), []);
 });
 
-// The stop is read as live, then the clock passes it before the wait is
-// worked out: date call 5 is retry_call's own, after rate_stop_label's three
-// reads (any, *, core) and retry_call's api_budget_stop_until.
 test("a stop that passes between the two clock reads is waited out as zero, then retried", () => {
   const out = run({ args: "--read 60", failures: 1, stop: `core ${NOW + 5}\n`, jumpAt: 5 });
   assert.match(out.stdout, /^rc=0$/m);
@@ -146,8 +136,31 @@ test("a stop that passes between the two clock reads is waited out as zero, then
   assert.equal(out.calls, 2);
 });
 
+test("retry_call_waited is the seconds it slept, summed, and 0 when it slept nothing", () => {
+  assert.match(run({ args: "--read 60", failures: 1, stop: `core ${NOW + 40}\n` }).stdout, /^waited=40$/m);
+  const backedOff = run({ args: "--read 60", failures: 2 });
+  assert.match(backedOff.stdout, new RegExp(`^waited=${backedOff.sleeps[0] + backedOff.sleeps[1]}$`, "m"));
+  assert.match(run({ args: "--read 60", failures: 0 }).stdout, /^waited=0$/m);
+  assert.match(run({ args: "--read 60", failures: -1, stop: `core ${NOW + 3600}\n` }).stdout, /^waited=0$/m);
+  assert.match(run({ args: "60", failures: -1 }).stdout, /^waited=0$/m);
+});
+
+test("a header stop that has passed by the time it is read is retried, not guessed an hour", () => {
+  const out = run({
+    args: "--read 60",
+    failures: 1,
+    failure:
+      "::error::'gh api x' hit GitHub's core API rate limit: no call to it before 2033-05-18T03:33:25Z (x-ratelimit-reset); the call returns 1\ngh: API rate limit exceeded (HTTP 403)",
+    stop: `core ${NOW + 5}\n`,
+    jumpAt: 1,
+  });
+  assert.match(out.stdout, /^rc=0$/m);
+  assert.equal(out.calls, 2);
+  assert.equal(out.sleeps.length, 1);
+  assert.ok(out.sleeps[0] <= 15, String(out.sleeps));
+});
+
 test("the budget counts every wait together, not each alone", () => {
-  // 20 s of the 30 s go on the stop, so a backoff over 10 s does not fit.
   for (let i = 0; i < 10; i += 1) {
     const { stdout, sleeps } = run({ args: "--read 30", failures: -1, stop: `core ${NOW + 20}\n` });
     assert.match(stdout, /^rc=2$/m);

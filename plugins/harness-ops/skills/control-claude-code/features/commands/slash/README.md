@@ -24,13 +24,19 @@ None: the menu keeps no state. Clear the prompt with `type --key Escape --sessio
 
 ## Drive
 
-1. Read the plugin's skills and mods for the command names.
-2. `type "/<first letters of the name>" --session <session>`.
-3. `wait-for "<command name>" --session <session>`, then capture `screenshot`.
-4. `type --key Escape --session <session>`.
+First read the plugin's skills and mods for the command names.
+
+1. `type "/<first letters of the name>" --session <session>`. Result: the driver prints `typed`,
+   and the slash menu opens.
+2. `wait-for "<command name>" --session <session>`, then capture `screenshot`. Result: the menu,
+   narrowed by the typed letters, lists the command, the driver prints `seen: <command name>`,
+   and `screenshot` prints the `.png` path; with no such name by `stepMs`, `wait-for` exits 1.
+3. **Proof.** Result: the slash menu, narrowed by the typed letters, lists the plugin's command.
+   Captures: screenshot
+
+Then clear the prompt as Reset says.
 
 ## Gotchas
 
 - Wait for the prompt before typing `/`: a mod registers its commands as the session starts. Where
-  a mod registers them: <https://code.claude.com/docs/en/plugins/mods/api#add-a-command-or-a-tool>
-  (as of 2026-10-26; recheck when that section changes when registered commands appear).
+  a mod registers them: <https://code.claude.com/docs/en/plugins/mods/api#add-a-command-or-a-tool>.

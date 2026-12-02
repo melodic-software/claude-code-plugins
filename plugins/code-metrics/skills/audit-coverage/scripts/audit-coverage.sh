@@ -1,66 +1,78 @@
 #!/usr/bin/env bash
-# /code-metrics:audit-coverage entry point: line coverage per file and per
-# function, and CRAP per function, read from coverage artifacts a build
-# already produced. It never runs a test command.
-#
-#   audit-coverage.sh [--json] [--all] [--base <ref>] [--config <resolved.json>] [--artifacts <path>]... [<path>...]
-#
-# Prints the markdown report; `--json` prints the `code-metrics/v2` document
-# instead. Artifacts come from every `--artifacts` and from
-# `coverage.artifacts` in the config; with none named, well-known names are
-# looked for under the repository root, at most two directory levels deep.
-# Complexity for the CRAP formula comes from the audit skill's complexity
-# entry script, run over the same scope. Exit codes: 0 report
-# produced, including an empty one; 2 usage error, which includes a named
-# artifact or scope path that does not exist; 3 a collector ran and produced
-# nothing parseable.
 set -uo pipefail
+
+USAGE="$(
+  cat <<'EOF'
+/code-metrics:audit-coverage entry point: line coverage per file and function, and CRAP per
+function, read from coverage artifacts a build already produced.
+  audit-coverage.sh [--json] [--all] [--base <ref>] [--repo <dir>] [--config <resolved.json>] [--artifacts <path>]... [<path>...]
+  --json                    print the code-metrics/v3 document instead of the report
+  --all                     measure every file, not the change
+  --base <ref>              measure the change from the merge-base with <ref>
+  --repo <dir>              anchor the scan inside <dir>
+  --config <resolved.json>  a resolved configuration
+  --artifacts <path>        a coverage artifact to read (repeatable)
+Exit: 0 report produced, including an empty one; 2 usage error, including a named artifact or
+scope path that does not exist; 3 a collector ran and produced nothing parseable.
+EOF
+)"
 
 SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$SCRIPT_DIR/../../.." && pwd)}"
 REPORT="$PLUGIN_ROOT/scripts/report.py"
 PARSERS="$PLUGIN_ROOT/scripts/parsers"
 COMPLEXITY="$PLUGIN_ROOT/skills/audit/scripts/audit-complexity.sh"
-# Well-known artifact names, in the order they are looked for. Directories
-# excluded from the walk: node_modules, .git, vendor.
 WELL_KNOWN=(coverage/lcov.info lcov.info coverage.xml cobertura.xml coverage.json coverage.out cover.out)
 # shellcheck source=../../../scripts/entry-common.sh
 source "$PLUGIN_ROOT/scripts/entry-common.sh"
 
 JSON=0
 CONFIG=""
+CM_REPO=""
 NAMED=()
 ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --json)
-    JSON=1
-    shift
-    ;;
-  --artifacts)
-    if [[ $# -lt 2 ]]; then
-      echo "audit-coverage.sh: --artifacts needs a path" >&2
-      exit 2
-    fi
-    NAMED+=("$2")
-    shift 2
-    ;;
-  --config)
-    if [[ $# -lt 2 ]]; then
-      echo "audit-coverage.sh: --config needs a path" >&2
-      exit 2
-    fi
-    CONFIG="$2"
-    shift 2
-    ;;
-  --help | -h)
-    cm_usage_banner "${BASH_SOURCE[0]}" 17
-    exit 0
-    ;;
-  *)
-    ARGS+=("$1")
-    shift
-    ;;
+    --json)
+      JSON=1
+      shift
+      ;;
+    --repo)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "audit-coverage.sh: --repo needs a directory path" >&2
+        exit 2
+      fi
+      CM_REPO="$2"
+      shift 2
+      ;;
+    --artifacts)
+      if [[ $# -lt 2 ]]; then
+        echo "audit-coverage.sh: --artifacts needs a path" >&2
+        exit 2
+      fi
+      NAMED+=("$2")
+      shift 2
+      ;;
+    --config)
+      if [[ $# -lt 2 ]]; then
+        echo "audit-coverage.sh: --config needs a path" >&2
+        exit 2
+      fi
+      CONFIG="$2"
+      shift 2
+      ;;
+    --user-file)
+      cm_set_user_file "$@" || exit 2
+      shift 2
+      ;;
+    --help | -h)
+      cm_usage_banner --usage "$USAGE"
+      exit 0
+      ;;
+    *)
+      ARGS+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -68,9 +80,24 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 # shellcheck source=../../../scripts/python-resolve.sh
 source "$PLUGIN_ROOT/scripts/python-resolve.sh"
-if ! cm_resolve_python; then
-  echo "audit-coverage.sh: Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); it is a required prerequisite" >&2
-  exit 2
+cm_require_python audit-coverage.sh
+
+if [[ -n "$CM_REPO" ]]; then
+  [[ -z "$CONFIG" ]] || CONFIG="$(cm_abs_path "$CONFIG")"
+  if [[ ${#NAMED[@]} -gt 0 ]]; then
+    ABS_NAMED=()
+    for n in "${NAMED[@]}"; do
+      if [[ -f "$n" ]]; then
+        ABS_NAMED+=("$(cm_abs_path "$n")")
+      else
+        ABS_NAMED+=("$n")
+      fi
+    done
+    NAMED=("${ABS_NAMED[@]}")
+  fi
+  cm_abs_forwarded_args "${ARGS[@]}"
+  ARGS=("${CM_NORMALIZED_ARGS[@]}")
+  cm_enter_repo "$CM_REPO"
 fi
 
 if [[ -z "$CONFIG" ]]; then
@@ -81,8 +108,6 @@ fi
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)"
 [[ -n "$ROOT" ]] || ROOT="$PWD"
 
-# `coverage.artifacts` and `coverage.path_prefix_strip` from the resolved
-# config, one entry per line.
 config_list() {
   "${PY[@]}" -I -c '
 import json, sys
@@ -102,8 +127,6 @@ while IFS= read -r line; do
   [[ -n "$line" ]] && PREFIX_ARGS+=(--prefix-strip "$line")
 done < <(config_list path_prefix_strip)
 
-# An explicitly named artifact that does not exist is a usage error, so a
-# stale path never degrades silently into "no coverage".
 ARTIFACT_PATHS=()
 SEARCHED=()
 for named in ${NAMED[@]+"${NAMED[@]}"}; do
@@ -118,18 +141,19 @@ for named in ${NAMED[@]+"${NAMED[@]}"}; do
 done
 
 if [[ ${#ARTIFACT_PATHS[@]} -eq 0 ]]; then
+  FIND_PRED=()
   for name in "${WELL_KNOWN[@]}"; do
     SEARCHED+=("$name")
-    while IFS= read -r found; do
-      [[ -n "$found" ]] && ARTIFACT_PATHS+=("$found")
-    done < <(find "$ROOT" -maxdepth 3 \
-      \( -name node_modules -o -name .git -o -name vendor \) -prune -o \
-      -type f -path "*/$name" -print 2>/dev/null)
+    [[ ${#FIND_PRED[@]} -eq 0 ]] || FIND_PRED+=(-o)
+    FIND_PRED+=(-path "*/$name")
   done
+  while IFS= read -r found; do
+    [[ -n "$found" ]] && ARTIFACT_PATHS+=("$found")
+  done < <(find "$ROOT" -maxdepth 3 \
+    \( -name node_modules -o -name .git -o -name vendor \) -prune -o \
+    -type f \( "${FIND_PRED[@]}" \) -print 2>/dev/null)
 fi
 
-# Format detection by content, never by extension: lcov section headers, a
-# Cobertura root element, a coverage.py JSON report, a Go cover profile.
 detect_format() {
   local artifact="$1" first
   first="$(grep -v '^[[:space:]]*$' "$artifact" 2>/dev/null | head -n 1)"
@@ -137,7 +161,7 @@ detect_format() {
     printf 'go_cover\n'
     return 0
   fi
-  if grep -q '^SF:' < <(head -n 200 "$artifact") || grep -q '^TN:' < <(head -n 200 "$artifact"); then
+  if grep -qE '^(SF|TN):' < <(head -n 200 "$artifact"); then
     printf 'lcov\n'
     return 0
   fi
@@ -161,10 +185,6 @@ for artifact in ${ARTIFACT_PATHS[@]+"${ARTIFACT_PATHS[@]}"}; do
     continue
   fi
   parsed="$WORK/parsed-$index.json"
-  # A parser that resolves a report path against the tree on disk (Cobertura
-  # chooses among several declared source roots that way) is told which tree
-  # that is. The session's working directory need not be the measured tree,
-  # and a probe run in the wrong place answers "absent" for every candidate.
   if ! CODE_METRICS_SCAN_ROOT="$ROOT" "${PY[@]}" "$PARSERS/$format.py" "$artifact" >"$parsed"; then
     echo "audit-coverage.sh: $format parser produced nothing for $artifact, skipped" >&2
     continue
@@ -178,28 +198,26 @@ for entry in ${SEARCHED[@]+"${SEARCHED[@]}"}; do
   SEARCHED_ARGS+=(--searched "$entry")
 done
 
-# The complexity rows come uncollapsed so every copy of a replicated file
-# gets its coverage looked up; the joined document is collapsed below. They
-# come cwd-relative too, because the join keys them against the artifacts and
-# the scope; the joined document is anchored once, after the collapse.
-bash "$COMPLEXITY" --json --config "$CONFIG" --no-collapse --no-anchor ${ARGS[@]+"${ARGS[@]}"} >"$WORK/complexity.json"
-rc=$?
-if [[ $rc -ne 0 && $rc -ne 3 ]]; then
-  exit "$rc"
-fi
-
-# The scope block travels with the report. The file list the join keys on is
-# the dispatcher's own resolved scope (same arguments, same exclusions), not
-# the files a complexity collector happened to emit rows for: a file with no
-# functions, or a lane whose collector is absent, still gets its file-level
-# coverage; complexity is needed only for CRAP.
-"${PY[@]}" -I -c '
+if [[ ${#ARTIFACT_ARGS[@]} -eq 0 ]]; then
+  printf '{"measures": [], "run": []}\n' >"$WORK/complexity.json"
+  bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-coverage --measures coverage --config "$CONFIG" \
+    --print-scope --scope-json "$WORK/scope.json" ${ARGS[@]+"${ARGS[@]}"} >"$WORK/scope-files.txt"
+  rc=$?
+  [[ $rc -eq 0 ]] || exit "$rc"
+else
+  bash "$COMPLEXITY" --json --config "$CONFIG" --no-collapse --no-anchor ${ARGS[@]+"${ARGS[@]}"} >"$WORK/complexity.json"
+  rc=$?
+  if [[ $rc -ne 0 && $rc -ne 3 ]]; then
+    exit "$rc"
+  fi
+  "${PY[@]}" -I -c '
 import json, sys
 document = json.load(open(sys.argv[1]))
 json.dump(document.get("scope") or {}, open(sys.argv[2], "w"))
 ' "$WORK/complexity.json" "$WORK/scope.json" || exit 2
-bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-coverage --measures coverage --config "$CONFIG" \
-  --print-scope ${ARGS[@]+"${ARGS[@]}"} >"$WORK/scope-files.txt" || exit 2
+  bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-coverage --measures coverage --config "$CONFIG" \
+    --print-scope ${ARGS[@]+"${ARGS[@]}"} >"$WORK/scope-files.txt" || exit 2
+fi
 
 "${PY[@]}" "$SCRIPT_DIR/join.py" --complexity "$WORK/complexity.json" \
   --scope "$WORK/scope-files.txt" --root "$ROOT" \
@@ -211,9 +229,6 @@ bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-coverage --measures coverage --con
 "${PY[@]}" "$REPORT" assemble --skill audit-coverage --scope "$WORK/scope.json" \
   --run "$WORK/run.jsonl" --measures "$WORK/rows.jsonl" \
   --thresholds "$WORK/thresholds.json" >"$WORK/assembled.json" || exit 2
-# This document is assembled here rather than by the dispatcher, so the
-# sanctioned-replication collapse the dispatcher applies to every other audit
-# is applied here explicitly, from the same library.
 # shellcheck source=../../../scripts/replica-collapse.sh
 source "$PLUGIN_ROOT/scripts/replica-collapse.sh"
 cm_collapse_replicas "$CONFIG" "$WORK/assembled.json" "$WORK/report.json" || exit 2

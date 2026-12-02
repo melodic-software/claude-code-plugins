@@ -5,6 +5,8 @@ run over a set.
 
 ## 1. Present, before asking
 
+This step runs for a finding the operator already accepted as well: print the block, the review sites and the form table first, then apply.
+
 Print this block from the record, not from your own reading of the tree:
 
 ```text
@@ -35,8 +37,12 @@ Ask for this finding, by id. Nothing else.
 
 ```bash
 ${CLAUDE_SKILL_DIR}/scripts/apply-rename.sh \
-  --artifact <resolved>/file-names.md --id FN-9a1c4e70 --root <repo>
+  --artifact <resolved>/file-names.md --id FN-9a1c4e70 --root <repo> \
+  --user-config '<option>'
 ```
+
+`<option>` is the `file_names` option value the skill's "Run the loop" section
+names.
 
 `--dry-run` prints the same decisions without touching the tree, plus a
 `WOULD-TIER` row per tier naming which reference forms it would rewrite and
@@ -63,7 +69,7 @@ The audit's sweep found the sites it knows how to classify. Forms outside that
 set exist in any real tree. For every pair whose record reached `applying` or
 `applied`, including one whose apply was interrupted, sweep as follows.
 
-If `docs-hygiene` is installed, invoke its sibling through the Skill tool:
+If `docs-hygiene` is enabled, invoke its sibling through the Skill tool:
 
 ```text
 /docs-hygiene:rename-references audit orphans <old> to <new>

@@ -22,27 +22,18 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import sys
 
 BEGIN = "<!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->"
-# The marker this one replaced. `split_block` accepts either, so a README still carrying the old
-# text is rewritten in place rather than growing a second block: `splice` only finds the region to
-# replace when it can match the marker already in the file. Drop this once no README carries it.
 LEGACY_BEGIN = "<!-- BEGIN GENERATED: plugin options — edit plugin.json, then run scripts/sync-plugin-options-docs.py -->"
 END = "<!-- END GENERATED: plugin options -->"
 
-# CHECK_DATA_ROOT: the tree to check, when it is not the one holding this script
-# (the pre-push hook runs a merge-base copy against the branch).
 REPO = pathlib.Path(
-    os.environ.get("CHECK_DATA_ROOT")
-    or pathlib.Path(__file__).resolve().parent.parent
+    os.environ.get("CHECK_DATA_ROOT") or pathlib.Path(__file__).resolve().parent.parent
 )
 PLUGINS = REPO / "plugins"
 
-# A placeholder, deliberately, not this repository's marketplace name. Plugin-facing docs are
-# marketplace-agnostic: a plugin can be installed from a fork, a mirror, or a private catalog
-# under a different name, and `plugins/github/github.test.sh` enforces that its docs never
-# hardcode one. The reader substitutes whatever they installed from.
 MARKETPLACE = "<marketplace>"
 
 
@@ -54,13 +45,6 @@ CONVENTION_URL = (
 
 
 def convention_cite(plugin: str) -> str:
-    """Where the verified-version record lives, as inline markdown.
-
-    Installed plugins cannot read this tree, so most generated READMEs cite the
-    published URL. Two plugins forbid the publisher org name in shipped
-    markdown (github's agnosticism sweep; autonomy's binding-seam contract), so
-    those cite the in-repo path instead.
-    """
     if plugin in {"github", "autonomy"}:
         return f"this marketplace's plugin-reconfiguration convention (`{CONVENTION_PATH}`)"
     return f"the [plugin-reconfiguration convention]({CONVENTION_URL})"
@@ -70,12 +54,63 @@ UNINSTALL_DOCS = (
     "https://code.claude.com/docs/en/plugins/cli-reference"
     "#what-an-uninstall-deletes-and-keeps"
 )
-CONFIGURE_DOCS = "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure"
+CONFIGURE_DOCS = (
+    "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure"
+)
 INSTALL_DOCS = "https://code.claude.com/docs/en/plugins/cli-reference#plugin-install"
-SESSION_DOCS = "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
-USER_CONFIG_DOCS = "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+SESSION_DOCS = (
+    "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+)
+USER_CONFIG_DOCS = (
+    "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+)
 PLUGIN_CONFIGS_DOCS = "https://code.claude.com/docs/en/settings-reference#pluginconfigs"
-POINTERS_AS_OF = "2026-11-04"
+
+
+CODE_SPAN = re.compile(r"(`[^`]*`)")
+# A `<name>` placeholder and the non-space text joined to it; an autolink such
+# as <https://example.com> and an HTML comment are left alone.
+_NAME = r"<(?![A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>)[^\s<>!][^<>]*>"
+PLACEHOLDER = re.compile(rf"(?:[^\s<]|{_NAME})*{_NAME}(?:[^\s<]|{_NAME})*")
+CLOSERS = {")": "(", "]": "["}
+OPENERS = {"(": ")", "[": "]"}
+
+
+def _code_span(match: re.Match[str]) -> str:
+    """Wrap one placeholder token in a code span, leaving trailing punctuation,
+    enclosing brackets and unbalanced brackets outside it."""
+    token, head, tail = match.group(0), "", ""
+    while True:
+        if token[-1] in ".,;:" or (
+            token[-1] in CLOSERS
+            and token.count(token[-1]) > token.count(CLOSERS[token[-1]])
+        ):
+            token, tail = token[:-1], token[-1] + tail
+        elif token[0] in OPENERS and (
+            token[-1] == OPENERS[token[0]]
+            or token.count(token[0]) > token.count(OPENERS[token[0]])
+        ):
+            if token[-1] == OPENERS[token[0]]:
+                token, tail = token[:-1], token[-1] + tail
+            token, head = token[1:], head + token[0]
+        else:
+            return f"{head}`{token}`{tail}"
+
+
+def escape_cell(text: str) -> str:
+    """Neutralize prose for one table cell: a `<name>` placeholder outside a code
+    span goes into one (bare, markdown reads it as an HTML tag), `|` is escaped
+    everywhere, and `[`, `]` and `$` (math) outside code spans."""
+    text = "".join(
+        part if i % 2 else PLACEHOLDER.sub(_code_span, part)
+        for i, part in enumerate(CODE_SPAN.split(text))
+    )
+    return "".join(
+        part
+        if i % 2
+        else part.replace("[", "\\[").replace("]", "\\]").replace("$", "\\$")
+        for i, part in enumerate(CODE_SPAN.split(text))
+    ).replace("|", "\\|")
 
 
 def render(plugin: str, marketplace: str, options: dict) -> str:
@@ -92,36 +127,29 @@ def render(plugin: str, marketplace: str, options: dict) -> str:
     ]
     for key, spec in options.items():
         typ = spec.get("type", "string")
-        # `multiple: true` means the option takes an array of that type, and the
-        # constraint keys bound it. Rendering only `type` would make a repeated option
-        # indistinguishable from a scalar one.
         if spec.get("multiple"):
             typ = f"{typ} (multiple)"
         bounds = [f"{k} {spec[k]}" for k in ("min", "max") if k in spec]
         if spec.get("required"):
             bounds.insert(0, "required")
         if bounds:
-            typ = f"{typ}<br>*{', '.join(bounds)}*"
+            typ = f"{typ}, *{', '.join(bounds)}*"
         default = spec.get("default", "")
-        # MD049: this repo's markdownlint requires asterisk emphasis, not underscore.
-        default = "*(none)*" if default == "" else f"`{json.dumps(default)}`"
-        desc = " ".join(str(spec.get("description", spec.get("title", ""))).split())
-        # A description is arbitrary prose from the manifest and lands inside a table
-        # cell. Escape the characters that would otherwise be read as markdown: a pipe
-        # ends the cell, and a bracketed run such as `[a-z0-9-]` in a regex reads as an
-        # undefined reference link (MD052).
-        desc = desc.replace("|", "\\|").replace("[", "\\[").replace("]", "\\]")
+        default = (
+            "*(none)*"
+            if default == ""
+            else "`" + json.dumps(default).replace("|", "\\|") + "`"
+        )
+        desc = escape_cell(
+            " ".join(str(spec.get("description", spec.get("title", ""))).split())
+        )
         if spec.get("sensitive"):
             desc = f"**Sensitive.** {desc}"
         lines.append(f"| `{key}` | {typ} | {default} | {desc} |")
 
-    # Pointer-only: this block states no Claude Code CLI or settings behavior as
-    # fact. Each upstream specific is a link to the docs section that owns it, and
-    # what this repository measured lives only in the plugin-reconfiguration
-    # convention, which carries the dated record. Do not restate either here: a copy
-    # in every README is drift waiting to happen.
     cite = convention_cite(plugin)
     sensitive = [k for k, s in options.items() if s.get("sensitive")]
+    settable_by_hand = len(sensitive) < len(options)
     sensitive_note = (
         [
             "",
@@ -143,24 +171,21 @@ def render(plugin: str, marketplace: str, options: dict) -> str:
         f"  [`claude plugin configure`]({CONFIGURE_DOCS}). The configure command is the preferred",
         f"  headless route in {cite}, which records its limits.",
         *(
-            [f"- **By hand:** under [`pluginConfigs`]({PLUGIN_CONFIGS_DOCS}) in your **user** settings."]
-            if len(sensitive) < len(options)
+            [
+                f"- **By hand:** under [`pluginConfigs`]({PLUGIN_CONFIGS_DOCS}) in your **user** settings."
+            ]
+            if settable_by_hand
             else []
         ),
         *sensitive_note,
         "",
         f"Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps]({UNINSTALL_DOCS}).",
         f"For a Claude Code release without `plugin configure`, see [Plugin install]({INSTALL_DOCS})."
-        if len(sensitive) < len(options)
+        if settable_by_hand
         else "Every option here is `sensitive`, so the install fallback for a release without `plugin configure` does not apply.",
         "",
         "### Upstream documentation",
         "",
-        # The settings page keeps bare backward-compatibility `<span id=…>` stubs
-        # (`#plugin-settings`, `#configuration-scopes`): lychee's fragment check passes a
-        # link to a stub id, but a reader following it lands on blank space, so these
-        # anchors must target the live headings. A link CI accepts is not the same as a
-        # link that works.
         f"- [User configuration]({USER_CONFIG_DOCS})",
         f"- [Plugin configure]({CONFIGURE_DOCS})",
         f"- [Plugin install options]({INSTALL_DOCS})",
@@ -168,16 +193,12 @@ def render(plugin: str, marketplace: str, options: dict) -> str:
         "- [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)",
         "- [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)",
         "",
-        f"As of {POINTERS_AS_OF}. Recheck trigger: one of these sections moves, or a Claude Code",
-        "release note changes how plugin options are set or stored.",
-        "",
         END,
     ]
     return "\n".join(lines)
 
 
 def split_block(readme: str) -> tuple[str, str] | None:
-    """Text before and after the generated block, or None when there is none."""
     if END not in readme:
         return None
     begin = BEGIN if BEGIN in readme else LEGACY_BEGIN
@@ -191,7 +212,6 @@ def splice(readme: str, block: str) -> str:
     if halves is not None:
         head, tail = halves
         return head + block + tail
-    # First insertion: before the License heading when there is one, else at the end.
     marker = "\n## License"
     if marker in readme:
         i = readme.index(marker)
@@ -200,21 +220,15 @@ def splice(readme: str, block: str) -> str:
 
 
 def strip_stale_block(readme: pathlib.Path, check: bool) -> str | None:
-    """Drop the generated block from a plugin that declares no options any more.
-
-    Returns "stale" when --check found a block to remove, "wrote" when one was
-    removed, and None when there was nothing to remove -- no README, or a README
-    that never carried a block.
-    """
     if not readme.exists():
         return None
     halves = split_block(readme.read_text(encoding="utf-8"))
     if halves is None:
         return None
-    head, tail = halves
-    stripped = (head.rstrip("\n") + "\n" + tail.lstrip("\n")).rstrip("\n") + "\n"
     if check:
         return "stale"
+    head, tail = halves
+    stripped = (head.rstrip("\n") + "\n" + tail.lstrip("\n")).rstrip("\n") + "\n"
     readme.write_text(stripped, encoding="utf-8", newline="\n")
     print(f"  removed stale block: plugins/{readme.parent.name}/README.md (0 options)")
     return "wrote"
@@ -236,11 +250,6 @@ def main() -> int:
             print(f"  MANIFEST UNPARSABLE: {d.name}: {exc}", file=sys.stderr)
             return 2
         if not options:
-            # A plugin that removed its LAST option must lose its generated block too.
-            # Skipping here would leave a stale block documenting options that no longer
-            # exist, and --check would never read the README on this branch, so the gate
-            # would report it as up to date -- the one path where the gate silently
-            # fails at its own job.
             removal = strip_stale_block(readme, check)
             if removal is None:
                 skipped += 1

@@ -8,13 +8,7 @@ the App token is minted.
 
 ## Inputs
 
-| Input | Default | Meaning |
-|---|---|---|
-| `pr-number` | required | The PR, normally `check-trusted-trigger`'s `pr-number` output |
-| `repository` | `${{ github.repository }}` | owner/name of the PR's repository |
-| `trusted-actors-path` | `.base/.github/standards/trusted-actors/trusted-actors.json` | The list, from the base-SHA checkout |
-| `output-path` | required | Where the `TrustedContext` JSON file is written |
-| `github-token` | required | The lane's App token, or the job's `GITHUB_TOKEN` for a `read` activity |
+[`action.yml`](action.yml) declares each input with its default and description.
 
 ## What it reads and keeps
 

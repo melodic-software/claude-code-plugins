@@ -1,7 +1,17 @@
 # Permission Hygiene Criteria
 
+## Contents
+
+- [The denominator, and the limits of the exclusion set](#the-denominator-and-the-limits-of-the-exclusion-set)
+- [P1: Interpreter-wildcard / blanket allow rule [warning]](#p1-interpreter-wildcard--blanket-allow-rule-warning)
+- [P2: Hardcoded absolute machine/user path [error]](#p2-hardcoded-absolute-machineuser-path-error)
+- [P4: Inert substitution token in a `Bash(...)` rule [error]](#p4-inert-substitution-token-in-a-bash-rule-error)
+- [P3: Plugin self-granted permissions [warning]](#p3-plugin-self-granted-permissions-warning)
+- [P5: Malformed Tool(content) rule [error]](#p5-malformed-toolcontent-rule-error)
+- [Related but out of scope (route elsewhere)](#related-but-out-of-scope-route-elsewhere)
+- [Output format](#output-format)
+
 Version: 1.4.0
-Last updated: 2026-09-13
 Synced from: permission-rule-hygiene convention 1.4.0 (`0a9bae33`)
 
 This file defines the checks the `audit-permission-grants` audit runs. The **principle, the three
@@ -23,8 +33,7 @@ project-only scan would miss every grant kept there, and a user-global finding n
 absolute path rather than `~/.claude/settings.json`. When deciding where prompt approvals are saved
 and where the user settings file lives, fetch
 [settings: find or create your settings files](https://code.claude.com/docs/en/settings#find-or-create-your-settings-files)
-live (as of 2026-11-03; recheck when that section changes the user file's location or what writes
-to it). Frontmatter files under a `vendor/` path segment are skipped: they are
+live. Frontmatter files under a `vendor/` path segment are skipped: they are
 vendored upstream references, not loadable skills/agents/commands, so their `allowed-tools` never take
 effect and a finding on them would be a false positive. Findings are advisory in the default report
 mode and under `--count`, which always exit 0 however many findings they print. They are gating under
@@ -36,9 +45,9 @@ recognize. Under a gate flag, exit 2 also covers the two results a gate must nev
 `NOTHING TO AUDIT` run, and one that saw no gate-firing finding but could not read an input. There is no fallback to the current directory, because outside
 a repository that is usually the user profile and scanning it would walk the whole home tree and still
 exit 0. To scan an explicit directory, set **`$PERMISSION_HYGIENE_SCAN_ROOT`**, a sanctioned
-operator lever and the documented remedy for that exit 2, not a test-only override. Its predecessor
-`$PERMISSION_HYGIENE_FIXTURE_DIR` still resolves as a back-compatible alias; the new name wins when
-both are set.
+operator lever and the documented remedy for that exit 2, not a test-only override.
+`$PERMISSION_HYGIENE_FIXTURE_DIR` is an alias for it; `$PERMISSION_HYGIENE_SCAN_ROOT` wins when both
+are set.
 
 `settings.local.json` is parsed for its `permissions.allow` array only, never read or echoed wholesale
 (it may hold tokens).
@@ -60,9 +69,6 @@ same record).
   live; for other settings files, fetch
   [settings: fix a broken settings file](https://code.claude.com/docs/en/settings#fix-a-broken-settings-file)
   live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: either section changes what Claude Code does when a settings source fails to
-  parse.
 
 The coverage block also counts plugin manifests and plugin `settings.json` files parsed, paths the
 walk could not open, and files an exclusion rule removed. `No fragile permission grants found.` is printed only against a non-zero
@@ -74,11 +80,17 @@ None of these may be relayed as clean.
 
 **The exclusion set is disclosed rather than extended by path segment, and here is why.** A
 blanket `vendor/` or `node_modules/` exclusion would make an `error`-tier check silently blind to
-live grants under nested `.claude/skills/` paths, which Claude Code loads the moment it touches a
-file in that subdirectory (<https://code.claude.com/docs/en/skills>, fetched 2026-08-12; recheck
-when the skills page changes how nested `.claude/skills/` directories are discovered). The
+live grants under nested `.claude/skills/` paths, which we treat as live grants because Claude
+Code can load them during a session (Pointer: when deciding whether a nested `.claude/skills/`
+directory is loadable, fetch
+[skills: load skills in monorepos and subdirectories](https://code.claude.com/docs/en/skills#discovery-from-parent-and-nested-directories)
+live, with the [changelog entry](https://code.claude.com/docs/en/changelog#2-1-321) for the user
+plugins directory. As of: 2026-11-11. Recheck trigger: either section changes which directories
+load nested skills). The
 detector instead applies a **loadability model**: only frontmatter at documented discovery paths is
-audited, meaning project or nested `.claude/skills/<name>/SKILL.md`, plugin `skills/<name>/SKILL.md`, and
+audited, meaning the scan root's own `.claude/skills/<name>/SKILL.md`, nested ones below it (we treat
+a nested one inside the user plugins directory, `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/`, as
+non-loadable), plugin `skills/<name>/SKILL.md`, and
 the parallel agents/commands paths. A plugin root is `plugins/<name>/`, or any directory at or below
 the scan root that holds `.claude-plugin/plugin.json`, which covers an installed cache root
 (`cache/<marketplace>/<plugin>/<version>/`) and a single-plugin repository
@@ -86,6 +98,13 @@ the scan root that holds `.claude-plugin/plugin.json`, which covers an installed
 when that table moves `skills/`, `agents/` or `commands/` off the plugin root). Everything else is
 excluded and counted. Filtering to *installed* plugin versions needs an `installed_plugins.json`
 oracle this detector does not consult.
+A nested `.claude/skills/` inside a plugin root stays audited, though
+[2.1.325](https://code.claude.com/docs/en/changelog#2-1-325) stopped loading one inside a plugin
+passed to `--plugin-dir` from a session started above it. The tree does not record whether a root
+was passed to `--plugin-dir`; that is a launch flag. Without the flag, the same directory is an
+ordinary subdirectory whose nested skills do load, so the detector keeps auditing it. The cost is an
+over-report on a `--plugin-dir` root, which is the safe direction for an `error`-tier check. As of
+2026-11-21. Recheck trigger: the skills page section above names a `--plugin-dir` exception.
 An exclusion whose count is printed cannot suppress anything silently, which is the property that
 matters.
 
@@ -96,13 +115,16 @@ matters.
 **What**: An `allowed-tools` or `permissions.allow` entry in a class auto mode drops on entry, or a
 wider form of one. The detector flags blanket Bash and PowerShell rules, wildcarded interpreters,
 package-manager runner subcommands, bare package-manager wildcards (deliberately wider than the
-dropped package-manager class: same anti-pattern, same fix), script-glob commands, and `Agent`
-allow rules.
+dropped package-manager class: same anti-pattern, same fix) with their path and version forms
+([changelog 2.1.327](https://code.claude.com/docs/en/changelog)), script-glob commands, a process
+wrapper followed only by a wildcard, rules that start with a wildcard, wildcarded paths that start
+with `$HOME` or name a Windows backslash program (not a `.\` path), and `Agent` allow rules. The
+page's "some wildcarded paths" names only those two path forms, so the detector flags no others.
 
 - **Pointer**: when deciding which allow rules auto mode drops, fetch
   [permission modes: how auto mode evaluates actions](https://code.claude.com/docs/en/permission-modes#how-auto-mode-evaluates-actions)
   live for the current list.
-- **As of**: 2026-11-03
+- **As of**: 2026-11-21
 - **Recheck trigger**: that section adds, removes or narrows a dropped class.
 
 This detector does not scan `Monitor` allow rules, and that division of labor is deliberate:
@@ -110,16 +132,17 @@ This detector does not scan `Monitor` allow rules, and that division of labor is
 P1 result as evidence that a repo's Monitor grants are sound.
 
 **How to check**: run the detector. Each P1 alternative requires a wildcard, so an exact narrow rule
-(`Bash(npm test)`, `Bash(npm run build)`, `Bash(cargo build)`, `Bash(babysit_merge.sh:*)`) is not
-flagged, matching the official "narrow rules carry over" behavior.
+(`Bash(git status)`, `Bash(git diff --stat)`, `Bash(babysit_merge.sh:*)`) is not flagged, matching
+the official "narrow rules carry over" behavior.
 
-**Why**: every P1 shape is interpreter/runner-led rather than the portable bare-name pattern, and the
-**broad forms**, blanket rules, package-manager runners, and interpreters with a wildcarded or
-globbed script target (e.g. `Bash(python "*helper.py":*)`), are the ones auto mode drops, after which
-the grant does nothing and the action falls to the classifier. A grant that invokes one fixed script
-via an interpreter (`Bash(bash <fixed-path>:*)`) is flagged as the same authoring anti-pattern even
-where the doc's dropped-category wording does not clearly reach it; the fix (a bare PATH command) is
-the same. See convention anti-pattern 1.
+**Why**: every P1 shape is interpreter-, runner- or wildcard-led rather than the portable bare-name
+pattern, and the **broad forms**, blanket rules, package-manager runners, interpreters with a
+wildcarded or globbed script target (e.g. `Bash(<interpreter> "*<script>":*)`), wrapper-only and
+leading wildcards, and the `$HOME` and Windows backslash wildcarded paths, are the ones auto mode drops,
+after which the grant does nothing and the action falls to the classifier. A grant that invokes one
+fixed script via an interpreter (`Bash(bash <fixed-path>:*)`) is flagged as the same authoring
+anti-pattern even where the doc's dropped-category wording does not clearly reach it; the fix (a
+bare PATH command) is the same. See convention anti-pattern 1.
 
 **Recommend**: where the convention's bare-name-on-PATH end state is reachable (see its **Known gap**
 section on step 1's plugin `bin/` delivery), expose the helper as a bare command on PATH and allow the
@@ -162,7 +185,7 @@ blanket form is false for the file tools. Match the mechanism to the rule class:
 
 | Rule class | What actually happens |
 | --- | --- |
-| `Bash(...)` | Read how it matches from [permissions: Bash](https://code.claude.com/docs/en/permissions#bash) live (as of 2026-11-03; recheck when that section changes how a Bash rule matches), and the two exceptions below. |
+| `Bash(...)` | Read how it matches from [permissions: Bash](https://code.claude.com/docs/en/permissions#bash) live, and the two exceptions below. |
 | `Read(...)` / `Edit(...)` | gitignore pattern syntax, which **does** resolve anchors: `~/path` from the home directory, `//path` from the filesystem root, `/path` from the settings source ([permissions](https://code.claude.com/docs/en/permissions#read-and-edit)). The page's own example: `Read(~/Documents/*.pdf)` matches `<home>/Documents/*.pdf`. |
 
 The two exceptions on Bash rules:
@@ -170,16 +193,14 @@ The two exceptions on Bash rules:
 1. **Token substitution in `allowed-tools`.** Some `${CLAUDE_*}` tokens are substituted in Bash rules
    in `allowed-tools`, some only in a plugin skill, and one only from a minimum Claude Code version.
    Read which tokens, where, and from which version live from
-   [skills](https://code.claude.com/docs/en/skills#available-string-substitutions), as of 2026-10-07;
-   recheck trigger: that section changes which tokens it substitutes in `allowed-tools`. A grant whose
+   [skills](https://code.claude.com/docs/en/skills#available-string-substitutions). A grant whose
    token that section substitutes in the grant's own context is the documented way to run a bundled
    script without a prompt, e.g. `allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/render.sh *)`; a
    token it does not substitute there, or below its version floor, stays a literal string, and the
    grant never matches.
 2. **Leading env-assignment stripping**, which is scoped, and scoped differently for allow rules than
    for deny or ask rules. Read which variables are stripped and how each rule kind matches live from
-   [permissions](https://code.claude.com/docs/en/permissions#process-wrappers), as of 2026-10-07;
-   recheck trigger: that section's env-assignment paragraph changes. Never assume an allow rule
+   [permissions](https://code.claude.com/docs/en/permissions#process-wrappers). Never assume an allow rule
    matches past an assignment that section does not cover.
 
 Full doctrine, and the source this row syncs from: the
@@ -194,8 +215,7 @@ bare-name command on PATH, or for `Read`/`Edit` rules the `~/` home anchor.
 **What**: A `Bash(...)` allow rule whose payload begins a path with `~username/` (not the portable
 `~/` home anchor). We treat such a payload as naming one account, whatever the shell would expand.
 When deciding how a Bash rule reads a tilde, fetch
-[permissions: Bash](https://code.claude.com/docs/en/permissions#bash) live (as of 2026-11-03;
-recheck when that section changes how a Bash rule matches a path).
+[permissions: Bash](https://code.claude.com/docs/en/permissions#bash) live.
 
 **How to check**: run the detector. `Read(~/notes.md)` and other `~/` anchors are not flagged. A URL
 user-directory segment such as `Bash(curl https://example.com/~alice/index.html)` is not flagged.
@@ -256,8 +276,10 @@ declares a `permissions` block.
 **Why**: we treat a self-granted permission rule as inert, so the operative rule must be added by
 the operator to user settings. See convention anti-pattern 3. When deciding which keys a plugin
 `settings.json` honors, fetch
-[plugin manifest reference: settings](https://code.claude.com/docs/en/plugins/manifest-reference#settings) live (as
-of 2026-11-03; recheck when that section adds `permissions` to the keys it honors).
+[changelog 2.1.323](https://code.claude.com/docs/en/changelog#2-1-323) live, and the `settings`
+section of the
+[manifest reference, archived 2026-10-30](https://web.archive.org/web/20261030112732/https://code.claude.com/docs/en/plugins/manifest-reference.md)
+for the keys listed before that release.
 
 **Recommend**: remove the inert block; document an operator-setup note for the bare-name rule instead.
 
@@ -266,17 +288,17 @@ of 2026-11-03; recheck when that section adds `permissions` to the keys it honor
 ## P5: Malformed Tool(content) rule [error]
 
 **What**: A `permissions.allow` entry with text after the closing parenthesis, such as `Bash(ls) x`.
-Parentheses inside the specifier are literal (`Edit(./Finance (2024)/**)` is one rule). Text after
-the specifier is not.
+The detector reads parentheses inside the specifier as part of it (`Edit(./Finance (2024)/**)` is
+one rule) and text after the specifier as a malformed rule.
 
 **How to check**: the detector walks each allow rule with the shared token grammar and reports a
 remainder that is not another rule.
 
-**Why**: Claude Code reports this shape as invalid settings. A scan that kept only the token would
-call `Bash(ls) x` a narrow `Bash(ls)` grant. Pointer: when deciding a rule's shape, fetch
+**Why**: a scan that kept only the token would call `Bash(ls) x` a narrow `Bash(ls)` grant, which
+is not the rule the file holds. Pointer: when deciding a rule's shape, and how Claude Code treats a
+malformed one, fetch
 [permissions: permission rule syntax](https://code.claude.com/docs/en/permissions#permission-rule-syntax)
-live. As of: 2026-10-11. Recheck trigger: that section changes how parentheses in a specifier or
-trailing text after one are read.
+live.
 
 **Recommend**: delete the trailing text, or rewrite the rule as one `Tool(specifier)`.
 

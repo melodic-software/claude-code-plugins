@@ -1,6 +1,3 @@
-// The lane sweep's finding rules, shared by the judge's writer and the filer:
-// shape checks, the claim check against main, the dedup fingerprint, and
-// the digest issue's body and plan. No model, no network.
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { join, normalize } from "node:path";
@@ -11,7 +8,6 @@ const TEXT_FIELDS = ["title", "problem", "root_cause", "proposed_fix", "workflow
 
 const squash = (text) => String(text).replace(/\s+/g, " ").trim();
 
-// Field names that fail, empty when the finding is well formed.
 export function validateFinding(finding) {
   const bad = [];
   if (!SLICES.has(finding?.slice)) bad.push("slice");
@@ -30,8 +26,6 @@ export function validateFinding(finding) {
   return [...new Set(bad)];
 }
 
-// A claim holds when its path is a regular file under base (no symlink, no
-// escape) and its quote, whitespace squashed, is on that 1-based line.
 export function checkClaim(base, { path, line, quote }) {
   if (
     !/^[A-Za-z0-9._@+-][A-Za-z0-9._@+/-]*$/.test(path) ||
@@ -68,9 +62,6 @@ export const fingerprint = ({ slice, workflow, job, signature }) =>
     .digest("hex")
     .slice(0, 16);
 
-// Model text is data. Every free-text field renders inside a fence longer
-// than any backtick run it holds, so no link, image, mention or reference
-// works; an HTML comment cannot open even there.
 const fenced = (text) => {
   const body = String(text).replace(/<!--/g, "<\u200b!--");
   const longest = Math.max(0, ...(body.match(/`+/g) ?? []).map((run) => run.length));
@@ -78,8 +69,6 @@ const fenced = (text) => {
   return `${fence}text\n${body}\n${fence}`;
 };
 
-// The entry title, which renders outside any fence: one line, no mention,
-// link, autolink, reference or HTML.
 export const inertTitle = (text) =>
   squash(text)
     .replace(/</g, "&lt;")
@@ -91,13 +80,13 @@ export const inertTitle = (text) =>
 
 const claimsOf = (finding) => finding.evidence.map((c) => `${c.path}:${c.line}: ${c.quote}`).join("\n");
 
-// The digest: one rolling issue holding the newest sweep's findings, found by
-// its first line. Its last line keeps the lane-sweep fingerprint form, so
-// scripts that skip the sweep's issues by that line still skip it, and holds
-// the fingerprint of the entry set. Each entry opens with its own marker.
 export const DIGEST_MARKER = "<!-- lane-sweep-digest -->";
-export const DIGEST_TITLE = "Lane sweep: open findings";
-const ENTRY = /^<!-- lane-sweep-entry fp=([0-9a-f]{16})(?: tracked=([1-9][0-9]*))? -->$/;
+export const DIGEST_TITLE = "Review the open findings from the lane sweep";
+const ENTRY = /^<!-- lane-sweep-entry fp=([0-9a-f]{16})(?: tracked=([1-9][0-9]*))?(?: slice=([ACD]))?(?: wf=(\S+))? -->$/;
+const WORKFLOW_PATH = /^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/;
+const workflowPath = (path) => (typeof path === "string" && WORKFLOW_PATH.test(path) ? path : null);
+const entryMarker = ({ fingerprint: fp, tracked, slice, workflow }) =>
+  `<!-- lane-sweep-entry fp=${fp}${tracked ? ` tracked=${tracked}` : ""}${SLICES.has(slice) ? ` slice=${slice}` : ""}${workflowPath(workflow) ? ` wf=${workflow}` : ""} -->`;
 const END = "<!-- lane-sweep-end -->";
 export const MAX_FIELD = 2000;
 export const BODY_LIMIT = 60000;
@@ -110,10 +99,9 @@ const clip = (text) => {
   return chars.length > MAX_FIELD ? `${chars.slice(0, MAX_FIELD).join("")} [cut at ${MAX_FIELD} characters]` : String(text);
 };
 
-// One entry's section, model text inside fences. A finding an earlier sweep
-// filed an open issue for points at that issue instead of repeating it.
 export function renderEntry({ fingerprint: fp, finding, tracked = null }) {
-  const head = [`<!-- lane-sweep-entry fp=${fp}${tracked ? ` tracked=${tracked}` : ""} -->`, `### ${inertTitle(finding.title)}`, ""];
+  const marker = entryMarker({ fingerprint: fp, tracked, slice: finding.slice, workflow: finding.workflow });
+  const head = [marker, `### ${inertTitle(finding.title)}`, ""];
   if (tracked) return [...head, `Slice ${finding.slice}, fingerprint \`${fp}\`. Tracked in #${tracked}.`].join("\n");
   return [
     ...head,
@@ -140,13 +128,8 @@ export function renderEntry({ fingerprint: fp, finding, tracked = null }) {
 }
 
 const shortEntry = (entry) =>
-  [entry.text.split("\n", 2).join("\n"), "", `Fingerprint \`${entry.fingerprint}\`; details left out to fit the issue body limit.`].join(
-    "\n",
-  );
+  `${entry.text.split("\n", 2).join("\n")}\n\nFingerprint \`${entry.fingerprint}\`; details left out to fit the issue body limit.`;
 
-// The entry set and which issue tracks each entry. An entry's details are not
-// in it, so a reworded problem or a shifted quote writes nothing; a tracking
-// issue opening or closing rewrites the body.
 const entryKey = (e) => `${e.fingerprint}:${e.tracked ?? ""}`;
 export const digestFingerprint = (entries) =>
   createHash("sha256")
@@ -162,8 +145,6 @@ export function renderDigest(entries, runUrl) {
     entries.length === 0 ? "No open finding." : `${entries.length} open finding${entries.length === 1 ? "" : "s"}.`,
   ].join("\n");
   const tail = `\n\n${END}\n<!-- lane-sweep:fp=${digestFingerprint(entries)} -->`;
-  // Room is kept for every later entry's short form, so the body stays under
-  // the limit whichever entries are cut.
   const short = entries.map((e) => `\n\n${shortEntry(e)}`);
   let rest = short.reduce((n, s) => n + s.length, 0);
   let body = head;
@@ -175,13 +156,45 @@ export function renderDigest(entries, runUrl) {
   return `${body}${tail}`;
 }
 
-// The entries a digest body holds, each with its rendered text and title.
+const FENCE = /^(`{3,})text$/;
+const SLICE_LINE = /^Slice ([ACD]), fingerprint `[0-9a-f]{16}`/;
+
+function entryWhere(lines) {
+  const slice = SLICE_LINE.exec(lines[3] ?? "")?.[1] ?? null;
+  let fence = null;
+  let armed = false;
+  let workflow = null;
+  for (const line of lines) {
+    if (fence) {
+      if (line === fence.close) fence = null;
+      else if (fence.where && fence.first) workflow = /^workflow (.+)$/.exec(line)?.[1] ?? null;
+      if (fence) fence.first = false;
+      continue;
+    }
+    const open = FENCE.exec(line);
+    if (open) {
+      fence = { close: open[1], where: armed, first: true };
+      armed = false;
+      continue;
+    }
+    if (line === "**Where**") armed = true;
+  }
+  return { slice, workflow };
+}
+
 export function readEntries(body) {
   const entries = [];
   let current = null;
+  let fence = null;
   for (const line of String(body ?? "").split("\n")) {
+    if (fence) {
+      if (line === fence) fence = null;
+      current?.lines.push(line);
+      continue;
+    }
     const m = ENTRY.exec(line);
     if (!m && line !== END) {
+      fence = FENCE.exec(line)?.[1] ?? null;
       current?.lines.push(line);
       continue;
     }
@@ -190,15 +203,20 @@ export function readEntries(body) {
       current = null;
       break;
     }
-    current = { fingerprint: m[1], tracked: m[2] ? Number(m[2]) : null, lines: [line] };
+    current = { fingerprint: m[1], tracked: m[2] ? Number(m[2]) : null, slice: m[3] ?? null, wf: m[4] ?? null, lines: [line] };
   }
   if (current) entries.push(current);
-  return entries.map(({ fingerprint: fp, tracked, lines }) => ({
-    fingerprint: fp,
-    tracked,
-    title: (lines[1] ?? "").replace(/^### /, ""),
-    text: lines.join("\n").trimEnd(),
-  }));
+  return entries.map(({ fingerprint: fp, tracked, slice, wf, lines }) => {
+    const where = entryWhere(lines);
+    return {
+      fingerprint: fp,
+      tracked,
+      title: (lines[1] ?? "").replace(/^### /, ""),
+      text: lines.join("\n").trimEnd(),
+      slice: slice ?? where.slice,
+      workflow: wf !== null ? workflowPath(wf) : workflowPath(where.workflow),
+    };
+  });
 }
 
 export function renderDigestComment({ added, dropped, retracked = [] }, runUrl) {
@@ -214,23 +232,11 @@ export function renderDigestComment({ added, dropped, retracked = [] }, runUrl) 
   ].join("\n");
 }
 
-const lastLineFp = (body) =>
-  MARKER.exec(
-    String(body ?? "")
-      .trimEnd()
-      .split("\n")
-      .at(-1) ?? "",
-  )?.[1] ?? null;
+const lastLineFp = (body) => MARKER.exec(String(body ?? "").trimEnd().split("\n").at(-1))?.[1] ?? null;
 
-// The fingerprint from the body's last line, for the per-finding issues
-// earlier sweeps filed; the digest is not one of them.
 export const readFingerprint = (body) => (isDigest(body) ? null : lastLineFp(body));
 
-// items: [{fingerprint, finding}]; existing: sweep issues of any state, with
-// no time window, with body; openNumbers: open issue and PR numbers; complete:
-// every unit's findings were read, so an entry not seen in this sweep is gone
-// rather than unread.
-export function planDigest({ items, existing, openNumbers, complete = true }) {
+export function planDigest({ items, existing, openNumbers, complete = true, carry = () => "unread" }) {
   const byFp = new Map();
   let digest = null;
   for (const issue of existing) {
@@ -239,8 +245,7 @@ export function planDigest({ items, existing, openNumbers, complete = true }) {
       continue;
     }
     const fp = readFingerprint(issue.body);
-    if (fp && !byFp.has(fp)) byFp.set(fp, issue);
-    if (fp && issue.state === "open") byFp.set(fp, issue);
+    if (fp && (!byFp.has(fp) || issue.state === "open")) byFp.set(fp, issue);
   }
   const skip = [];
   const entries = [];
@@ -256,7 +261,6 @@ export function planDigest({ items, existing, openNumbers, complete = true }) {
       skip.push({ fingerprint: fp, reason: "muted" });
       continue;
     }
-    // The digest never covers its own entries.
     if (finding.covered_by !== null && finding.covered_by !== digest?.number && openNumbers.has(finding.covered_by)) {
       skip.push({ fingerprint: fp, reason: "covered" });
       continue;
@@ -265,10 +269,15 @@ export function planDigest({ items, existing, openNumbers, complete = true }) {
     entries.push({ fingerprint: fp, tracked, title: inertTitle(finding.title), text: renderEntry({ fingerprint: fp, finding, tracked }) });
   }
   const before = digest ? readEntries(digest.body) : [];
+  const carried = [];
   if (!complete) {
     for (const entry of before.filter((e) => !seen.has(e.fingerprint))) {
-      entries.push(entry);
+      const reason = carry(entry);
+      if (!reason) continue;
+      const [, ...rest] = entry.text.split("\n");
+      entries.push({ ...entry, text: [entryMarker(entry), ...rest].join("\n") });
       seen.add(entry.fingerprint);
+      carried.push({ fingerprint: entry.fingerprint, reason });
     }
   }
   const was = new Map(before.map((e) => [e.fingerprint, e]));
@@ -279,6 +288,7 @@ export function planDigest({ items, existing, openNumbers, complete = true }) {
     added: entries.filter((e) => !was.has(e.fingerprint)),
     dropped: before.filter((e) => !seen.has(e.fingerprint)),
     retracked: entries.filter((e) => was.has(e.fingerprint) && was.get(e.fingerprint).tracked !== e.tracked),
+    carried,
     skip,
   };
   const unchanged = digest !== null && lastLineFp(digest.body) === digestFingerprint(entries);

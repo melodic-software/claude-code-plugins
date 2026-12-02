@@ -1,26 +1,10 @@
 #!/usr/bin/env bash
-# Regression tests for findings-state.sh (self-contained, ships with the plugin).
-#
-# THE CASE THIS SUITE EXISTS FOR is case 8: two repositories writing the same run
-# id into one plugin data root must not collide. That is rule 1 of
-# docs/contracts/plugin-data-report-keying/README.md, and an unkeyed
-# implementation would serve one project's approved items and evidence to
-# another. It is demonstrated with two real git fixtures rather than asserted.
-#
-# Three cases are NEGATIVE in the sense this repo means it: they mutate a copy of
-# the script to delete exactly one check and assert the mutated copy reaches the
-# outcome the real one refuses. A test that would still pass with the check
-# deleted proves nothing.
-#
-# File-scoped: `read` is one of findings-state.sh's SUBCOMMAND NAMES, so every
-# `run read ...` here is an argument word, never the bash builtin. This suite
-# calls the builtin nowhere.
+# `read` in this suite is findings-state.sh's subcommand name, never the bash builtin.
 # shellcheck disable=SC2162
 set -uo pipefail
 
-# Fixture git isolation: an inherited GIT_DIR/GIT_WORK_TREE/GIT_CONFIG would
-# redirect `git init` / `git config` into the caller's repository.
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/findings-state.sh"
@@ -29,25 +13,14 @@ PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
+# shellcheck source=../../../lib/test-helpers.sh
+source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
 SKIPPED=0
 
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-# A host-capability skip is reported as itself and never through pass(), so a
-# proof this host could not run can never be read off the summary as one that
-# did.
 skip() {
   SKIPPED=$((SKIPPED + 1))
   printf 'SKIP (host: %s): %s\n' "$2" "$1"
 }
-# Under MSYS without winsymlinks, `ln -s` COPIES the target instead of linking
-# it. Two cases below need a real symlink: one plants a dangling link to make an
-# append fail, the other plants a link to prove the pointer is replaced rather
-# than written through. Probe the round trip rather than the OS name.
 host_makes_symlinks() {
   local d rc=1
   d="$(mktemp -d)"
@@ -59,29 +32,6 @@ host_makes_symlinks() {
   rm -rf "$d"
   return "$rc"
 }
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: $2, actual: $3"; fi
-}
-assert_exit() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected exit $2, got $3"; fi
-}
-assert_contains() {
-  case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-  *"$3"*) fail "$1" "unexpected substring: $3" ;;
-  *) pass "$1" ;;
-  esac
-}
 assert_file() {
   if [[ -f "$2" ]]; then pass "$1"; else fail "$1" "no such file: $2"; fi
 }
@@ -91,8 +41,6 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-# Every invocation runs with CLAUDE_PLUGIN_ROOT pinned, so a copy of the script
-# placed outside the plugin tree still resolves lib/state-key.sh.
 run() {
   CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPT" "$@"
 }
@@ -143,14 +91,10 @@ cat >"$EMPTY" <<'EOF'
 {"candidates": [], "maturity": "A clean bill of health."}
 EOF
 
-# --- Case 1: --help ---------------------------------------------------------
-
 rc=0
 OUT=$(run --help 2>&1) || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
 assert_contains "--help names every subcommand" "$OUT" "findings-state.sh list"
-
-# --- Case 2: paths, and the keyed shape it reports --------------------------
 
 rc=0
 OUT=$(run paths --plugin-data "$DATA" --root "$REPO_A" 2>&1) || rc=$?
@@ -165,12 +109,6 @@ rc=0
 OUT=$(run paths --plugin-data "$DATA" --root "$TEST_TMPDIR" 2>&1) || rc=$?
 assert_exit "a non-repository directory still keys" 0 "$rc"
 assert_contains "the non-repository rung is used" "$OUT" "state_key=nonrepo/"
-
-# --- Case 3: the missing-plugin-data failure must be LOUD -------------------
-#
-# ${CLAUDE_PLUGIN_DATA} is not exported to the Bash tool, so the resolved path
-# arrives as an argument. Guessing a directory here would write one project's
-# verdicts somewhere nothing reads them back.
 
 rc=0
 OUT=$(env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
@@ -196,7 +134,6 @@ OUT=$(env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
   bash "$SCRIPT" list --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "list exits 2 with no --plugin-data" 2 "$rc"
 
-# An exported value is still honored where one genuinely exists (a hook context).
 rc=0
 OUT=$(CLAUDE_PLUGIN_DATA="$DATA" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
   bash "$SCRIPT" paths --root "$REPO_A" 2>&1) || rc=$?
@@ -211,11 +148,6 @@ rc=0
 OUT=$(run paths --plugin-data "/tmp/../etc" --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "a --plugin-data containing '..' is refused" 2 "$rc"
 
-# --- Case 4: run-id validation, the path-safety control ---------------------
-#
-# A run id becomes a filename under the plugin's own tree. lib/state-key.sh
-# documents the traversal it defends its half against; this is the other half.
-
 rc=0
 OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id "a..b" 2>&1) || rc=$?
 assert_exit "a run id containing '..' is refused" 2 "$rc"
@@ -229,8 +161,6 @@ rc=0
 OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id "" 2>&1) || rc=$?
 assert_exit "an empty run id is refused" 2 "$rc"
 
-# A DIRECTORY may legitimately be named `a..b`; a run id may not. The two rules
-# differ on purpose, and each message says which rule it is enforcing.
 mkdir -p "$TEST_TMPDIR/a..b/data"
 rc=0
 OUT=$(run paths --plugin-data "$TEST_TMPDIR/a..b/data" --root "$REPO_A" 2>&1) || rc=$?
@@ -243,10 +173,6 @@ assert_exit "a real '..' path component is still refused" 2 "$rc"
 assert_contains "the refusal names the component, not a substring" "$OUT" \
   "must not contain a '..' path component"
 
-# 4a: NEGATIVE. Delete the '..' arm and the dot-run id must reach the filename it
-# would become. Asserting only that a message disappears would also pass if the
-# id were refused a line later for some unrelated reason; the constructed path in
-# the output is what shows the id actually got through to path construction.
 DOTS_DATA="$TEST_TMPDIR/dots-data"
 mkdir -p "$DOTS_DATA"
 DOTS_KEY=$(run paths --plugin-data "$DOTS_DATA" --root "$REPO_A" | sed -n 's/^state_key=//p')
@@ -267,11 +193,6 @@ else
     "$broken_out" "findings-a..b.json"
 fi
 
-# --- Case 5: read and list before anything is written -----------------------
-#
-# Rule 3: an artifact that cannot be attributed to this project is never served,
-# and absence is reported rather than papered over with an unkeyed fallback.
-
 rc=0
 OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "read exits 4 when this project has no artifact" 4 "$rc"
@@ -284,8 +205,6 @@ rc=0
 OUT=$(run list --plugin-data "$DATA" --root "$REPO_A" 2>/dev/null) || rc=$?
 assert_exit "list exits 0 when this project has no artifact" 0 "$rc"
 assert_eq "list prints nothing on stdout when there is nothing" "" "$OUT"
-
-# --- Case 6: write, then read it back ---------------------------------------
 
 rc=0
 OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" --run-id run-0001 --findings "$GOOD" 2>&1) || rc=$?
@@ -310,8 +229,6 @@ assert_eq "the envelope records the state key it was written under" "$A_KEY" \
 assert_eq "counts are derived from the verdict column" "2 1 0 1" \
   "$(printf '%s' "$ENVELOPE" | jq -r '[.counts.total, .counts.pass, .counts.conditional, .counts.reject] | join(" ")')"
 
-# The three payload parts this store exists to persist: the verdict table, the
-# evidence behind each verdict, and the implementation plans.
 assert_eq "the verdict table survives the round trip" "PASS REJECT" \
   "$(printf '%s' "$ENVELOPE" | jq -r '[.findings.candidates[].verdict] | join(" ")')"
 assert_eq "the evidence survives the round trip" "2" \
@@ -328,8 +245,6 @@ assert_exit "read accepts an explicit --run-id" 0 "$rc"
 rc=0
 OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id no-such-run 2>&1) || rc=$?
 assert_exit "read exits 4 for a run id with no file" 4 "$rc"
-
-# --- Case 7: stdin, the default run id, and non-overwrite -------------------
 
 rc=0
 OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" --findings - <"$EMPTY" 2>&1) || rc=$?
@@ -352,12 +267,6 @@ assert_eq "every history line parses as JSON" "3" \
 assert_eq "the newest run is last" "run-0001-2" \
   "$(printf '%s\n' "$OUT" | jq -s -r '.[-1].run_id')"
 
-# --- Case 8: THE COLLISION PROOF --------------------------------------------
-#
-# Two repositories, one plugin data root, the SAME run id, different payloads.
-# Under an unkeyed layout the second write replaces the first and the first
-# project is then served the second's approved items.
-
 rc=0
 OUT=$(run write --plugin-data "$DATA" --root "$REPO_B" --run-id run-0001 --findings "$EMPTY" 2>&1) || rc=$?
 assert_exit "repo B writes the same run id without error" 0 "$rc"
@@ -376,7 +285,6 @@ assert_eq "repo B still serves ITS OWN verdict count" "0" \
 assert_eq "repo B's history holds only its own run" "1" \
   "$(run list --plugin-data "$DATA" --root "$REPO_B" 2>/dev/null | wc -l | tr -d ' ')"
 
-# 8a: NEGATIVE. Drop the state key out of the path and the two collide.
 BROKEN_KEY="$TEST_TMPDIR/broken-key.sh"
 # shellcheck disable=SC2016 # sed program text: the $ are literal characters in the script being mutated
 sed 's|BASE_DIR="\$PLUGIN_DATA/\$COMPONENT/\$STATE_KEY"|BASE_DIR="$PLUGIN_DATA/$COMPONENT"|' \
@@ -392,16 +300,11 @@ else
     --run-id shared --findings "$GOOD" >/dev/null 2>&1
   run_copy "$BROKEN_KEY" write --plugin-data "$UNKEYED" --root "$REPO_B" \
     --run-id shared --findings "$EMPTY" >/dev/null 2>&1
-  # Repo B's write landed beside repo A's under one unkeyed directory, so repo A
-  # is now served an artifact it did not produce: the `latest` pointer names
-  # repo B's run.
   broken_latest=$(run_copy "$BROKEN_KEY" read --plugin-data "$UNKEYED" --root "$REPO_A" |
     jq -r '.state_key')
   assert_eq "with the state key deleted, repo A is served repo B's artifact" \
     "$B_KEY" "$broken_latest"
 fi
-
-# --- Case 9: payload rejection ----------------------------------------------
 
 BAD="$TEST_TMPDIR/bad.json"
 cat >"$BAD" <<'EOF'
@@ -442,14 +345,10 @@ OUT=$(printf '{"maturity":"none"}' | run write --plugin-data "$DATA" --root "$RE
 assert_exit "a payload with no candidates key exits 3" 3 "$rc"
 assert_contains "the refusal names the missing verdict table" "$OUT" 'must carry a "candidates" array'
 
-# An empty verdict table is a RESULT, not a rejection: the skill's own quality
-# principles make a clean bill of health a valid outcome.
 rc=0
 OUT=$(run write --plugin-data "$DATA" --root "$REPO_B" --run-id clean --findings "$EMPTY" 2>&1) || rc=$?
 assert_exit "an empty candidates array is accepted" 0 "$rc"
 
-# 9a: the plan requirement, and its NEGATIVE. A PASS with no plan is the state
-# that leaves --implement holding a verdict and nothing to act on.
 NO_PLAN="$TEST_TMPDIR/no-plan.json"
 cat >"$NO_PLAN" <<'EOF'
 {"candidates": [{"id":"1","candidate":"x","category":"hooks","verdict":"PASS","evidence":["e"]}]}
@@ -470,11 +369,26 @@ else
   assert_exit "with the plan requirement inverted, a PASS with no plan is accepted" 0 "$rc"
 fi
 
-# --- Case 10: argument surface ----------------------------------------------
-
 rc=0
 OUT=$(run 2>&1) || rc=$?
 assert_exit "no command exits 2" 2 "$rc"
+
+UNVERIFIED="$TEST_TMPDIR/unverified.json"
+cat >"$UNVERIFIED" <<'EOF'
+{"candidates": [
+  {"id": "1", "candidate": "shfmt hook", "category": "hooks", "verdict": "unverified", "evidence": ["light run"]}
+]}
+EOF
+UNV_DATA="$TEST_TMPDIR/unverified-data"
+mkdir -p "$UNV_DATA" "$REPO_A/sub"
+rc=0
+OUT=$(cd "$TEST_TMPDIR" && run write --plugin-data "$UNV_DATA" --root "$REPO_A/sub" --findings "$UNVERIFIED" 2>&1) || rc=$?
+assert_exit "a light run's unverified verdict is stored" 0 "$rc"
+assert_contains "--root from a non-repository directory keys to the audited repository" "$OUT" \
+  "state_key=github.com/example/alpha/"
+assert_not_contains "--root from a non-repository directory is not keyed nonrepo" "$OUT" "state_key=nonrepo/"
+assert_eq "an unverified verdict is counted as unverified" "1 0 1" \
+  "$(run read --plugin-data "$UNV_DATA" --root "$REPO_A" | jq -r '[.counts.total, .counts.pass, .counts.unverified] | join(" ")')"
 
 rc=0
 OUT=$(run bogus 2>&1) || rc=$?
@@ -509,15 +423,6 @@ rc=0
 OUT=$(run paths --plugin-data "$DATA" --root "$TEST_TMPDIR/not-there" 2>&1) || rc=$?
 assert_exit "a --root that is not a directory exits 2" 2 "$rc"
 
-# --- Case 11: CONCURRENCY, the never-overwritten promise under a real race ----
-#
-# Five writers, ONE run id, five DISTINCT payloads, all in flight at once. A
-# check-then-publish implementation passes every earlier case in this file and
-# still loses four verdict sets here while reporting success five times, which is
-# the worst thing a persistence layer can do. The claim under test is not "it
-# does not crash": it is that every payload that was reported written is on disk
-# under the id that was reported back.
-
 CDATA="$TEST_TMPDIR/concurrent-data"
 mkdir -p "$CDATA"
 for i in 1 2 3 4 5; do
@@ -551,12 +456,6 @@ assert_eq "the history carries one row per surviving run, not five claiming one 
 assert_eq "read serves a real per-run file after the race" "1" \
   "$(run read --plugin-data "$CDATA" --root "$REPO_A" | jq -r '.findings.candidates | length')"
 
-# --- Case 12: one payload document, because only one can be persisted ---------
-#
-# jq accepts a stream of concatenated documents, so a two-document payload used
-# to validate in full and persist only the first. A stream whose second half
-# holds the real verdicts then reported success with counts of zero.
-
 MULTI="$TEST_TMPDIR/multi.json"
 cat >"$MULTI" <<'EOF'
 {"candidates": [], "maturity": "a clean bill of health"}
@@ -571,8 +470,6 @@ assert_contains "the refusal says which half would have been kept" "$OUT" \
 assert_eq "a multi-document payload writes no findings file" "" \
   "$(find "$A_DIR" -name 'findings-multi*.json')"
 
-# --- Case 13: a publish is all or nothing, and an orphan is not an absence ----
-
 ODATA="$TEST_TMPDIR/orphan-data"
 ODIR="$ODATA/audit-automation-gaps/$A_KEY"
 mkdir -p "$ODIR/history.jsonl"
@@ -583,8 +480,6 @@ assert_contains "the refusal says nothing was written" "$OUT" "nothing was writt
 assert_eq "and nothing was: no orphan findings file is left on disk" "" \
   "$(find "$ODIR" -name 'findings-*.json')"
 
-# A findings file whose pointers are gone is an INCOMPLETE PUBLISH. Reporting it
-# as "no findings are persisted" denies a verdict set that is sitting on disk.
 PDATA="$TEST_TMPDIR/partial-data"
 mkdir -p "$PDATA"
 run write --plugin-data "$PDATA" --root "$REPO_A" --run-id partial --findings "$GOOD" >/dev/null 2>&1
@@ -605,10 +500,6 @@ rc=0
 OUT=$(run read --plugin-data "$PDATA" --root "$REPO_A" --run-id partial 2>&1) || rc=$?
 assert_exit "the orphaned run is still readable by its id" 0 "$rc"
 
-# The pre-flight cannot see every failure, so the publish is also rolled back
-# when the append fails anyway. A DANGLING symlink is the reproduction: `-e` is
-# false for one, so it passes the pre-flight, and the append into a directory
-# that does not exist then fails with the findings file already published.
 if host_makes_symlinks; then
   RBDATA="$TEST_TMPDIR/rollback-data"
   RBDIR="$RBDATA/audit-automation-gaps/$A_KEY"
@@ -626,12 +517,6 @@ if host_makes_symlinks; then
 else
   skip "a failed history append rolls the findings file back" "ln -s copies here"
 fi
-
-# --- Case 14: UNREADABLE IS NOT ABSENT ---------------------------------------
-#
-# Directories stand in for the unreadable file here because the suite may run as
-# root, where a chmod 000 file is still readable and the case would pass without
-# testing anything.
 
 BDATA="$TEST_TMPDIR/broken-state-data"
 BDIR="$BDATA/audit-automation-gaps/$A_KEY"
@@ -675,10 +560,6 @@ rc=0
 OUT=$(run list --plugin-data "$FDATA" --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "list exits 5 when the keyed directory is a regular file" 5 "$rc"
 
-# A payload that exists, is readable, is not empty, and still does not parse.
-# Publication stages and renames, so this script cannot leave one behind; a
-# foreign writer or a stray editor can. Serving those bytes under exit 0 would
-# hand the caller something unusable, which is what exit 5 exists to prevent.
 CDATA="$TEST_TMPDIR/corrupt-payload-data"
 CDIR="$CDATA/audit-automation-gaps/$A_KEY"
 mkdir -p "$CDIR"
@@ -690,8 +571,6 @@ OUT=$(run read --plugin-data "$CDATA" --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "read exits 5 when the findings payload does not parse" 5 "$rc"
 assert_contains "the report says the payload cannot be trusted" "$OUT" "cannot be trusted"
 assert_not_contains "the corrupt bytes are never served" "$OUT" "corrupt-not-json"
-
-# --- Case 15: the suffix cap is state exhaustion, not a usage error -----------
 
 CAPDATA="$TEST_TMPDIR/cap-data"
 CAPDIR="$CAPDATA/audit-automation-gaps/$A_KEY"
@@ -707,12 +586,6 @@ OUT=$(run write --plugin-data "$CAPDATA" --root "$REPO_A" --run-id cap --finding
 assert_exit "an exhausted suffix range exits 5, not the usage code" 5 "$rc"
 assert_contains "the refusal names the run id whose names are taken" "$OUT" "run id: cap"
 
-# --- Case 16: what the envelope records, and how the pointer is replaced ------
-#
-# repo_root and written_at are both derived per run. A constant in either place
-# is invisible to a round-trip assertion that only checks the field is present,
-# so both are compared against a value computed OUTSIDE the script.
-
 ENVELOPE=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id run-0001)
 assert_eq "the envelope records the repo root it was derived from" \
   "$(git -C "$REPO_A" rev-parse --show-toplevel)" \
@@ -727,17 +600,15 @@ run write --plugin-data "$DATA" --root "$REPO_A" --run-id stamped --findings "$G
 stamp_after=$(date -u +%Y-%m-%d)
 stamped=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id stamped | jq -r '.written_at')
 case "$stamped" in
-"$stamp_before"T*Z | "$stamp_after"T*Z)
-  pass "written_at is stamped when the run is written"
-  ;;
-*)
-  fail "written_at is stamped when the run is written" \
-    "expected a UTC stamp dated $stamp_before or $stamp_after, got: $stamped"
-  ;;
+  "$stamp_before"T*Z | "$stamp_after"T*Z)
+    pass "written_at is stamped when the run is written"
+    ;;
+  *)
+    fail "written_at is stamped when the run is written" \
+      "expected a UTC stamp dated $stamp_before or $stamp_after, got: $stamped"
+    ;;
 esac
 
-# The `latest` pointer is a file under a directory anything with write access can
-# reach, so the run id it yields is a caller-supplied id by another route.
 POISON="$TEST_TMPDIR/poison-data"
 PODIR="$POISON/audit-automation-gaps/$A_KEY"
 mkdir -p "$PODIR"
@@ -748,8 +619,6 @@ OUT=$(run read --plugin-data "$POISON" --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "a poisoned latest pointer is refused" 2 "$rc"
 assert_contains "the refusal names the plain-segment rule" "$OUT" "plain path segment"
 
-# 16a: NEGATIVE. Delete the validation on the pointer path and the poisoned id
-# reaches path construction.
 BROKEN_PTR="$TEST_TMPDIR/broken-pointer.sh"
 # shellcheck disable=SC2016 # sed program text: the $ is a literal character in the script being mutated
 sed 's@validate_run_id "$run_id"@:@' "$SCRIPT" >"$BROKEN_PTR"
@@ -766,8 +635,6 @@ else
     "$broken_out" "findings-../../etc/passwd.json"
 fi
 
-# `latest` is REPLACED, never written through. A `cp` would follow whatever the
-# name already is and clobber it, and would let a reader see a half pointer.
 PTRDATA="$TEST_TMPDIR/pointer-data"
 PTRDIR="$PTRDATA/audit-automation-gaps/$A_KEY"
 mkdir -p "$PTRDIR"
@@ -790,29 +657,12 @@ fi
 assert_eq "no staged pointer temporary is left behind" "0" \
   "$(find "$PTRDIR" -name 'latest.*' | wc -l | tr -d ' ')"
 
-# --- Case 17: A MISSING TOOL IS NOT A DAMAGED ARTIFACT ------------------------
-#
-# `read` parses the stored envelope with `jq` before serving it. On a host with
-# no `jq` that command fails with exit 127, which is indistinguishable from a
-# document that did not parse unless the prerequisite is checked first. Without
-# the check a perfectly valid persisted run is reported under exit 5 as state an
-# external writer corrupted, which is the script lying about the operator's
-# data: the artifact is fine, the machine is missing a tool. The contract puts a
-# missing prerequisite at exit 2, so that is what this asserts.
-#
-# `jq` is made unavailable by running the script under a PATH holding symlinks
-# to the tools it needs and nothing else. Uninstalling `jq` is not an option and
-# a wrapper that fails would still satisfy `command -v`.
-
 NOJQ_BIN="$TEST_TMPDIR/nojq-bin"
 mkdir -p "$NOJQ_BIN"
 for tool in bash sh git date sha256sum shasum tr sed cut head cat mv rm mkdir find wc ln chmod grep; do
   tool_path="$(command -v "$tool" 2>/dev/null)" || continue
   ln -s "$tool_path" "$NOJQ_BIN/$tool" 2>/dev/null || true
 done
-# Probe the shim rather than trust it: a host where `ln -s` copies, or where a
-# needed tool is a shell function or builtin alias, would otherwise turn this
-# case into a meaningless failure.
 if PATH="$NOJQ_BIN" bash -c 'command -v git >/dev/null 2>&1 && ! command -v jq >/dev/null 2>&1' 2>/dev/null; then
   NOJQ_DATA="$TEST_TMPDIR/nojq-data"
   run write --plugin-data "$NOJQ_DATA" --root "$REPO_A" --run-id nojq --findings "$GOOD" >/dev/null 2>&1
@@ -830,9 +680,6 @@ if PATH="$NOJQ_BIN" bash -c 'command -v git >/dev/null 2>&1 && ! command -v jq >
   assert_not_contains "and nothing claims an outside writer touched the artifact" \
     "$OUT" "something outside this script wrote it"
 
-  # The gate belongs only where jq is actually used. `list` serves the history
-  # file with `cat` and `paths` computes a path, so requiring jq for either
-  # would break a host that can still answer both.
   rc=0
   OUT=$(PATH="$NOJQ_BIN" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPT" \
     list --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
@@ -844,8 +691,6 @@ if PATH="$NOJQ_BIN" bash -c 'command -v git >/dev/null 2>&1 && ! command -v jq >
     paths --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
   assert_exit "paths still answers with no jq, because it uses none" 0 "$rc"
 
-  # `write` composes the envelope with jq and already gated on it. Asserted here
-  # so the three subcommands are judged against one another in one place.
   rc=0
   OUT=$(PATH="$NOJQ_BIN" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPT" \
     write --plugin-data "$NOJQ_DATA" --root "$REPO_A" --run-id nojq-2 --findings "$GOOD" 2>&1) || rc=$?

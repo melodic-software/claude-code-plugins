@@ -1,94 +1,34 @@
 #!/usr/bin/env node
-// apply-patch.mjs: the one script that applies a read model job's patch and
-// commits it, with no model and no producer code run. Its target picks the row
-// of patch-rules.json, read from the trusted base checkout (BASE_DIR), never
-// from the head: a pull request target takes the producer's prepare-mode row
-// (`default` for none) and moves the PR branch on from the gated head; the
-// issue target takes the `issue` row and makes a new lane branch at the commit
-// the producer started from. A lane changes what is admitted by registering a
-// row or a predicate, never by a branch here.
-//
-//   select  before the mint and the head checkout, with no token: checks the
-//           downloaded artifact (exactly one regular patch.diff, at most 1 MiB,
-//           with the model job's SHA-256 and no credential shape) and reads the
-//           row's producer report. An empty, invalid or credential-shaped patch
-//           stops with the row's reason, and the lane's routes for that reason
-//           decide whether it retries or a person holds it.
-//   (none)  after the checkout of the start commit, with the lane token:
-//           checks the row and builds its allow predicates (an unknown name
-//           throws before any write), checks the row's requirements and the
-//           patch again, applies it to the index with git's hooks and config
-//           off, and refuses the whole patch when any change matches a
-//           refusal, exceeds max-files, fails an allow predicate or the row's
-//           content rule, or a new blob carries a credential shape. On a PR, a
-//           head that moved since
-//           the model job skips superseded-sha under a skip-moved-head row,
-//           and otherwise takes the patch with --3way only when the moved
-//           commits touch no patched path, else it skips superseded-sha; an
-//           issue patch applies only to the commit it was made on. It then
-//           re-reads the holds (a PR's labels and draft state, or an issue's
-//           hold and required labels), commits the tree through the Git Data
-//           API, checks the tree hash, and moves the PR branch with
-//           force: false or creates the new branch, which fails if it exists.
-//           A PR branch another push moved past the gated head, before the
-//           write or by the write's 422, skips superseded-sha.
-//           Under a merge row (parents [head, base]) the checkout holds the
-//           merge of the pinned base the write runner just ran (prepare.sh):
-//           the patch applies to the conflict tree T0, never the head; only
-//           its own changes face the refusals, max-files, merge-result and
-//           the credential and size checks, while the merge's base-side
-//           changes pass through. Every originally conflicted path must be
-//           left marker-free, a workflow change must be exactly the base's,
-//           and the commit has the head and the base as parents. A clean
-//           merge needs no patch.
-//
-// Environment, both: BASE_DIR, PATCH_PREPARE (empty for none), PATCH_TARGET
-// (pr, the default, or issue). Select: GITHUB_OUTPUT, PATCH_STATE,
-// PATCH_SHA256, PATCH_HEAD_SHA, HEAD_SHA, PATCH_DIR, REPORT_DIR. Script step:
-// GH_TOKEN, GITHUB_REPOSITORY, PR_NUMBER (pr) or ISSUE_NUMBER,
-// REQUIRED_LABELS (a JSON list) and PATCH_BASE_SHA (the default-branch commit
-// the refusals measure from) (issue), HEAD_SHA, PATCH_HEAD_SHA, HEAD_REF (the
-// PR branch, or the new `<lane>/issue-<n>-<run id>-<attempt>` branch), LANE,
-// PATCH_ACTIVITY, PATCH_FILE, PATCH_SHA256, HOLD_LABELS, SKIP_REASON_FILE,
-// ESCALATION_REASON_FILE; optional BASE_REF, KEPT_THREADS_FILE (the select
-// job's threads.json, whose threads' path and named_paths the kept-threads
-// predicate reads), PATCH_REPLIES_FILE (a thread-trailer row's scanned
-// replies.jsonl, whose VALID replies name the kept threads the commit's
-// Lane-Thread lines name), DEPENDENCY_VERDICT (the scanned verdict the
-// dependency-verdict requirement reads) and GITHUB_OUTPUT (gets commit=<sha>
-// and branch=<ref>). A row that allows dependency-manifests reads the
-// [ecosystem, directory] pairs from BASE_DIR's .github/dependabot.yml. A merge
-// row: select reads MERGE_STATE (clean or conflicted); the script step also
-// MERGE_BASE_SHA (the pinned base, the second parent), CONFLICT_TREE (T0,
-// which the runner checked against the select job's), BASE_REF, and
-// TREE_ENTRIES_SCRIPT with TREE_ENTRIES_SHA256 (the base copy of
-// tree-entries.sh); it reads the conflicted paths from the checkout's index.
-
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, closeSync, existsSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
-import { BODY_HOLD, LANES_APP_LOGIN } from "../pr-merge/merge-holds.mjs";
+import { laneFamily } from "../../actions/check-kill-switch/lane-family.mjs";
+import { laneBranch, laneBranchPattern } from "../lib/lane-branch.mjs";
+import { runAsScript } from "../lib/run-main.mjs";
+import { CDN_MANIFEST, CDN_RECORD, CDN_SCRIPT, cdnPaths } from "./cdn-paths.mjs";
 import { fixRefusal, installScriptPinRefusal, parseConfig } from "../pr-unblock/dependency-classify.mjs";
 import { stopSkip } from "../pr-unblock/escalation-routes.mjs";
+import { declarationRefusal } from "../pr-unblock/test-scope.mjs";
 import { NOTE_ID, sharedCopyPairs, THREAD_ID, threadTrailerLines } from "../pr-unblock/thread-scope.mjs";
 import { PREDICATES } from "./predicates.mjs";
 import { PROTECTED_REFUSALS, segments } from "./protected-paths.mjs";
-import { retryFetch } from "./retry-fetch.mjs";
+import { retryFetch } from "../lib/retry-fetch.mjs";
 
 export { segments } from "./protected-paths.mjs";
 
 export const MAX_PATCH_BYTES = 1024 * 1024;
-// A compressed binary patch inflates: any one patched blob, and all of them
-// together, are capped once leakedBlob has scanned them.
 export const MAX_BLOB_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_BLOB_BYTES = 20 * 1024 * 1024;
+export const MAX_TREE_ENTRIES_PER_REQUEST = 100;
 export const RULES_PATH = ".github/actions/resolve-config/patch-rules.json";
 export const DEPENDABOT_PATH = ".github/dependabot.yml";
 const SHA = /^[0-9a-f]{40}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
 const NAME = /^[a-z][a-z0-9-]*$/;
 const SYMLINK = "120000";
 const GITLINK = "160000";
@@ -100,24 +40,15 @@ const lefthookConfigs = (...stems) => new Set(stems.flatMap((stem) => ["yml", "y
 const LEFTHOOK_ROOT_CONFIGS = lefthookConfigs("lefthook", ".lefthook", "lefthook-local", ".lefthook-local");
 const LEFTHOOK_DOT_CONFIGS = lefthookConfigs("lefthook", "lefthook-local");
 
-// Path refusals a row may add to the universal set, in any case and through
-// any .. segment; rename-into-refused does not read them.
 const ROW_PATH_RULES = {
-  // A path under a skills/ directory at any depth.
   skills: (s) => s.slice(0, -1).includes("skills"),
   "skill-md": (s) => s.at(-1) === "skill.md",
-  // Files that change what git, or a hook it runs, does on the next checkout
-  // or commit on any machine.
   gitattributes: (s) => s.at(-1) === ".gitattributes",
   husky: (s) => s[0] === ".husky",
   lefthook: (s) => s[0] === ".lefthook" || s[0] === ".lefthook-local" || (s.length === 1 && LEFTHOOK_ROOT_CONFIGS.has(s[0])) || (s.length === 2 && s[0] === ".config" && LEFTHOOK_DOT_CONFIGS.has(s[1])),
 };
 const rowPathRule = (name) => (entry) => ROW_PATH_RULES[name](segments(entry.path));
 
-// The refusal table. Every row must name every refusal but those in ALWAYS,
-// which apply to every row unnamed, and the `optional` ones, which apply only
-// to a row that names them; any match refuses the whole patch, and `kind`
-// picks the row's escalation reason.
 export const ALWAYS = ["backslash"];
 export const REFUSALS = {
   backslash: PROTECTED_REFUSALS.backslash,
@@ -134,29 +65,18 @@ export const REFUSALS = {
   gitattributes: { kind: "protected-path", optional: true, test: rowPathRule("gitattributes") },
   husky: { kind: "protected-path", optional: true, test: rowPathRule("husky") },
   lefthook: { kind: "protected-path", optional: true, test: rowPathRule("lefthook") },
-  // A mode that gains the executable bit: a new file at 100755, or a change
-  // to it. Optional, so the issue row's script-exec-bit and the ci-context
-  // row's script fixes keep working.
+  "claude-protected": PROTECTED_REFUSALS["claude-protected"],
   "new-exec-bit": { kind: "protected-path", optional: true, test: (entry) => entry.newMode === EXECUTABLE && entry.oldMode !== EXECUTABLE },
 };
 
-// The names of the refusals that match one changed entry; by default all but
-// the optional ones, which apply only to a row that names them.
 export const refusalsOf = (entry, names = Object.keys(REFUSALS).filter((name) => !REFUSALS[name].optional)) => names.filter((name) => REFUSALS[name].test(entry));
 
-// Credential shapes: any match in the patch or a patched blob refuses it all.
-// The source is lib/publish-gate.mjs CREDENTIAL_SHAPES, the read runner's scan
-// job's list. This script runs from a staged copy that cannot reach root lib/,
-// so it keeps this copy; apply-patch.test.mjs fails when the two differ.
 export const CREDENTIAL_SHAPES = Object.freeze([
   ["GitHub token", /\b(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})/],
   ["Anthropic key", /sk-ant-[A-Za-z0-9_-]{20,}/],
 ]);
 export const credentialIn = (text) => CREDENTIAL_SHAPES.find(([, pattern]) => pattern.test(text))?.[0] ?? "";
 
-// The whole file is scanned in chunks that overlap by far more than the
-// shortest text `find` matches (a shape's prefix and minimum run, at most 40
-// bytes, or a binary hunk's line), so no match is cut at a chunk's edge.
 const SCAN_CHUNK_BYTES = MAX_PATCH_BYTES;
 const SCAN_OVERLAP_BYTES = 4096;
 function findInFile(file, find) {
@@ -173,58 +93,39 @@ function findInFile(file, find) {
   }
 }
 
-// A binary hunk's bytes are compressed in the patch text, so only the file the
-// hunk makes shows them. A patch refused or unapplied before that file exists
-// is therefore not proven clear when it holds a binary hunk: `kind` becomes
-// `credential`. A text-only patch keeps `kind`, since every added byte of it
-// was scanned as text.
 const BINARY_HUNK = /^GIT binary patch$/m;
 const unscannedKind = (file, kind) => (existsSync(file) && lstatSync(file).isFile() && findInFile(file, (text) => BINARY_HUNK.test(text)) ? "credential" : kind);
 
 const REASONS = "not-reproducible|flaky|protected-path|weaken-required|unfixed";
-const ESCALATED_LINE = new RegExp(`^(.+?): escalated (?:${REASONS})(?: |$)`);
-
-const ESCALATED_REASON = new RegExp(`^.+?: escalated (${REASONS})(?: |$)`);
-// The reasons a fix-ci retry one model rung up may answer; protected-path,
-// weaken-required and flaky stay with a person.
+const ESCALATED = new RegExp(`^(.+?): escalated (${REASONS})(?: |$)`);
 const RUNG_UP_REASONS = new Set(["unfixed", "not-reproducible"]);
 
-const reportLines = (text) => String(text).split("\n").map((line) => line.replace(/\r$/, ""));
+const escalations = (text) =>
+  String(text).split("\n").flatMap((line) => {
+    const match = ESCALATED.exec(line.replace(/\r$/, ""));
+    return match ? [{ check: match[1], reason: match[2] }] : [];
+  });
+const escalatedReasons = (text) => escalations(text).map(({ reason }) => reason);
 
-// The checks a report escalated, one per `<check>: escalated <reason>
-// <sentence>` line. The report is model output: only this shape is read.
 export function escalatedChecks(text) {
-  return reportLines(text)
-    .map((line) => ESCALATED_LINE.exec(line)?.[1])
-    .filter(Boolean);
+  return escalations(text).map(({ check }) => check);
 }
 
-// Whether a report escalated at least one check and every escalation is one
-// a stronger model may answer.
 export function rungUpEscalation(text) {
-  const reasons = reportLines(text).flatMap((line) => ESCALATED_REASON.exec(line)?.[1] ?? []);
-  return reasons.length > 0 && reasons.length === escalatedChecks(text).length && reasons.every((reason) => RUNG_UP_REASONS.has(reason));
+  const reasons = escalatedReasons(text);
+  return reasons.length > 0 && reasons.every((reason) => RUNG_UP_REASONS.has(reason));
 }
 
-// An escalation the lane cannot settle, and the reason it stops with: a fix
-// that needs a path the lane token may not push, or one that would weaken a
-// required check after its fresh fixer round (weakenStop; escalation-routes.json
-// routes both to the session-builder queue).
 const HELD_ESCALATIONS = [
   ["protected-path", "ci-fix-protected-path"],
   ["weaken-required", "ci-fix-weaken-required"],
 ];
 
-// The held reason a report's escalations name, or "".
 export function heldEscalation(text) {
-  const reasons = reportLines(text).flatMap((line) => ESCALATED_REASON.exec(line)?.[1] ?? []);
+  const reasons = escalatedReasons(text);
   return HELD_ESCALATIONS.find(([reason]) => reasons.includes(reason))?.[1] ?? "";
 }
 
-// The first weaken-required stop on a head stops for one fresh fixer round
-// instead of the session-builder queue: a fail-routed reason, whose lane-stopped check the
-// fix-ci dispatcher retries on the same head with the no-weaken brief
-// (fix-ci-context.mjs). The guard itself stays: the round still may not weaken.
 export const WEAKEN_RETRY = "ci-fix-weaken-retry";
 const weakenStop = (held, weakenRetry) => (held === "ci-fix-weaken-required" && weakenRetry ? WEAKEN_RETRY : held);
 
@@ -233,8 +134,6 @@ const reportText = (reportDir) => {
   return Boolean(file) && existsSync(file) && lstatSync(file).isFile() ? readFileSync(file, "utf8") : "";
 };
 
-// The producer reports a row may read: each says whether the model escalated,
-// and whether a retry one model rung up may answer every escalation.
 const REPORTS = {
   "ci-escalations": {
     escalated: (reportDir) => escalatedChecks(reportText(reportDir)).length > 0,
@@ -243,39 +142,36 @@ const REPORTS = {
   },
 };
 
-// What the producer's output must say before anything applies.
 const REQUIREMENTS = {
   "dependency-verdict: fix": (context) => context.dependencyVerdict === "fix",
 };
 
-// git's raw status letter as the REST file listing names it.
 const STATUS = { M: "modified", A: "added", D: "removed", T: "changed" };
 
-// The mode of `path` in the tree `treeSha`, walked one directory at a time
-// through the Git trees API; null when it is absent.
-async function modeAt(api, treeSha, path) {
+const blobText = (git, sha) => (ZERO.test(sha) ? null : git(["cat-file", "blob", sha]).toString("utf8"));
+
+async function entryAt(api, treeSha, path) {
   const parts = path.split("/");
   let sha = treeSha;
   for (const [i, name] of parts.entries()) {
     const item = ((await api.getTree(sha))?.tree ?? []).find((row) => row?.path === name);
-    if (!item || (i < parts.length - 1 && item.type !== "tree")) {
-      return null;
-    }
     if (i === parts.length - 1) {
-      return item.type === "blob" ? item.mode : null;
+      return item ?? null;
+    }
+    if (item?.type !== "tree") {
+      return null;
     }
     sha = item.sha;
   }
   return null;
 }
 
-// A row's content rule: what each changed file's bytes must also meet, read
-// from the local objects. It returns the first refusal, or null.
+async function modeAt(api, treeSha, path) {
+  const item = await entryAt(api, treeSha, path);
+  return item?.type === "blob" ? item.mode : null;
+}
+
 export const CONTENT_RULES = {
-  // A file mode changes only back to the one the path has at the merge base
-  // of the PR head and its base: a mode the PR itself introduced is reverted,
-  // and no other is changed; a file the PR added may drop to 100644, the
-  // default mode. Content-only changes read nothing.
   "pr-mode-revert": async ({ entries, api, pr, headSha }) => {
     const changed = entries.filter((entry) => [REGULAR, EXECUTABLE].includes(entry.oldMode) && [REGULAR, EXECUTABLE].includes(entry.newMode) && entry.oldMode !== entry.newMode);
     if (changed.length === 0) {
@@ -297,12 +193,8 @@ export const CONTENT_RULES = {
     }
     return null;
   },
-  // A version change of a regular npm or pip manifest or lock file modified in
-  // place, as dependency-classify.mjs's fixRefusal decides; the verdict job
-  // runs the same rule again on what landed.
   "dependency-version-change": async ({ entries, git, context }) => {
     const byPath = new Map(entries.map((entry) => [entry.path, entry]));
-    const blob = (sha) => (ZERO.test(sha) ? null : git(["cat-file", "blob", sha]).toString("utf8"));
     return fixRefusal(
       entries.map((entry) => ({ filename: entry.path, status: STATUS[entry.status?.[0]] ?? String(entry.status) })),
       context.dependabotConfig,
@@ -311,22 +203,222 @@ export const CONTENT_RULES = {
           const mode = byPath.get(path).newMode;
           return { type: mode === GITLINK ? "commit" : "blob", mode: Number.parseInt(mode, 8) };
         },
-        text: async (side, path) => blob(side === "before" ? byPath.get(path).oldSha : byPath.get(path).newSha),
+        text: async (side, path) => blobText(git, side === "before" ? byPath.get(path).oldSha : byPath.get(path).newSha),
       },
     );
   },
-  // The root package.json alone, modified in place, with one install-script
-  // pin moved to the version the manifest pins and nothing else
-  // (dependency-classify.mjs installScriptPinRefusal): review-dependency
-  // select's patch, made with no model.
+  "cdn-pins-sync": async ({ entries, git, context, headSha }) => {
+    const wrong = entries.find(({ path, status, oldMode, newMode }) =>
+      !context.cdnPins?.has(path) || status !== "M" || oldMode !== REGULAR || newMode !== REGULAR);
+    if (wrong) return `${wrong.path} is not an in-place modification of a regular CDN pin file`;
+    const root = mkdtempSync(join(tmpdir(), "cdn-pins-check-"));
+    try {
+      const base = JSON.parse(readFileSync(join(context.baseDir, CDN_RECORD), "utf8"));
+      const patched = new Map(entries.map(({ path, newSha }) => [path, newSha]));
+      for (const path of [CDN_MANIFEST, ...cdnPaths(base)]) {
+        const dest = join(root, path);
+        mkdirSync(dirname(dest), { recursive: true });
+        writeFileSync(dest, git(["cat-file", "blob", patched.get(path) ?? `${headSha}:${path}`]));
+      }
+      const record = JSON.parse(readFileSync(join(root, CDN_RECORD), "utf8"));
+      if (!isDeepStrictEqual(record.targets, base.targets)) return "the CDN pin targets changed";
+      const { check } = await import(pathToFileURL(resolve(context.baseDir, CDN_SCRIPT)).href);
+      const messages = check(root);
+      return messages.length === 0 ? null : messages.join("\n");
+    } catch {
+      return "the CDN pins could not be checked with the base sync script";
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
   "install-script-pin": async ({ entries, git, context }) => {
     if (entries.length !== 1 || entries[0].path !== "package.json") {
       return `the patch changes ${entries.map((entry) => entry.path).join(", ") || "nothing"}, not package.json alone`;
     }
     const [entry] = entries;
-    const blob = (sha) => (ZERO.test(sha) ? null : git(["cat-file", "blob", sha]).toString("utf8"));
     const scope = await CONTENT_RULES["dependency-version-change"]({ entries, git, context });
-    return scope ?? installScriptPinRefusal(blob(entry.oldSha), blob(entry.newSha));
+    return scope ?? installScriptPinRefusal(blobText(git, entry.oldSha), blobText(git, entry.newSha));
+  },
+  "test-scope-lines": async ({ entries, git }) => {
+    for (const entry of entries) {
+      if (entry.status?.[0] !== "M" || entry.oldMode !== entry.newMode || ![REGULAR, EXECUTABLE].includes(entry.newMode)) {
+        return `${entry.path} is not a file modified in place`;
+      }
+      const why = declarationRefusal(entry.path, blobText(git, entry.oldSha), blobText(git, entry.newSha));
+      if (why) {
+        return `${entry.path}: ${why}`;
+      }
+    }
+    return null;
+  },
+};
+
+export const FROZEN_TIERS = Object.freeze({
+  historical: Object.freeze(["docs/adr/**", "docs/upstream/**", ".claude/unhobble/**"]),
+  released: Object.freeze(["**/CHANGELOG.md"]),
+});
+const FROZEN_WHY = {
+  historical: "a historical record (docs/conventions/docs-naming.yaml tier historical) whose narrative stays as written",
+  released: "a released changelog (docs/conventions/docs-naming.yaml tier released) the release tooling writes",
+};
+const tierGlob = (glob) => {
+  const parts = segments(glob);
+  if (parts.length === 2 && parts[0] === "**" && parts[1] !== "**") {
+    return (path) => path.at(-1) === parts[1];
+  }
+  if (parts.at(-1) === "**" && !parts.slice(0, -1).includes("**")) {
+    const prefix = parts.slice(0, -1);
+    return (path) => path.length > prefix.length && prefix.every((part, i) => path[i] === part);
+  }
+  throw new Error(`FROZEN_TIERS holds a glob apply-patch cannot read: ${glob}`);
+};
+const FROZEN_MATCHERS = Object.entries(FROZEN_TIERS).map(([tier, globs]) => [tier, globs.map(tierGlob)]);
+const frozenTier = (path) => FROZEN_MATCHERS.find(([, tests]) => tests.some((matches) => matches(segments(path))))?.[0];
+
+const BEGIN_GENERATED = /^[ \t]*<!-- BEGIN GENERATED:(.*)-->[ \t]*$/;
+const END_GENERATED = /^[ \t]*<!-- END GENERATED:.*-->[ \t]*$/;
+const linesOf = (bytes) => (bytes.length === 0 ? [] : bytes.toString("latin1").split(/(?<=\n)/));
+const markerText = (line) => line.replace(/\r?\n$/, "");
+
+export function generatedRegions(bytes) {
+  const regions = [];
+  let open = null;
+  for (const [index, line] of linesOf(bytes).entries()) {
+    const begin = BEGIN_GENERATED.exec(markerText(line));
+    if (begin) {
+      if (open) {
+        return { error: "its generated-region markers do not pair" };
+      }
+      open = { begin: index, generator: Buffer.from(begin[1], "latin1").toString("utf8").trim() };
+    } else if (END_GENERATED.test(markerText(line))) {
+      if (!open) {
+        return { error: "its generated-region markers do not pair" };
+      }
+      regions.push({ ...open, end: index });
+      open = null;
+    }
+  }
+  return open ? { error: "its generated-region markers do not pair" } : { regions };
+}
+
+const commandText = (text, property = false) => {
+  const escaped = String(text)
+    .replace(/[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]+/g, " ")
+    .slice(0, 300)
+    .replaceAll("%", "%25")
+    .replaceAll("\r", "%0D")
+    .replaceAll("\n", "%0A");
+  return property ? escaped.replaceAll(":", "%3A").replaceAll(",", "%2C") : escaped;
+};
+const fileWarning = (path, why) => `::warning file=${commandText(path, true)}::${commandText(`apply-patch dropped the change to ${path}, ${why}`)}`;
+const regionWarning = (path, line, generator) =>
+  `::warning file=${commandText(path, true)},line=${line}::${commandText(`apply-patch dropped a change to the generated region of ${path} (${generator}); change the generator's inputs and regenerate`)}`;
+
+function lineStarts(bytes) {
+  const starts = [];
+  for (let at = 0; at < bytes.length; at = bytes.indexOf(10, at) + 1 || bytes.length) {
+    starts.push(at);
+  }
+  return starts;
+}
+
+function hunksOf(git, entry, oldCount, newCount) {
+  if (ZERO.test(entry.oldSha) || ZERO.test(entry.newSha)) {
+    return [{ oldStart: 0, oldCount, newStart: 0, newCount }];
+  }
+  const diff = git(["diff", "-U0", "--inter-hunk-context=0", "-a", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", entry.oldSha, entry.newSha]).toString("latin1");
+  const at = (start, count) => (count === 0 ? start : start - 1);
+  return diff.split("\n").flatMap((line) => {
+    const header = line.startsWith("@@ -") ? /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line) : null;
+    if (!header) {
+      return [];
+    }
+    const [, a, b = "1", c, d = "1"] = header;
+    return [{ oldStart: at(Number(a), Number(b)), oldCount: Number(b), newStart: at(Number(c), Number(d)), newCount: Number(d) }];
+  });
+}
+
+const regionBytes = (lines, regions) => JSON.stringify(regions.map((region) => lines.slice(region.begin, region.end + 1).join("")));
+
+export function protectedRegions(git, entry, hunks = hunksOf) {
+  const restore = (why) => ({ sha: entry.oldSha, mode: entry.oldMode, warnings: [fileWarning(entry.path, why)] });
+  const tier = frozenTier(entry.path);
+  if (tier) {
+    return restore(FROZEN_WHY[tier]);
+  }
+  const blob = (sha) => (ZERO.test(sha) ? Buffer.alloc(0) : git(["cat-file", "blob", sha]));
+  const [before, after] = [blob(entry.oldSha), blob(entry.newSha)];
+  const [head, patched] = [generatedRegions(before), generatedRegions(after)];
+  if (head.error || patched.error) {
+    return restore("whose generated-region markers do not pair");
+  }
+  if (head.regions.length === 0 && patched.regions.length === 0) {
+    return { sha: entry.newSha, mode: entry.newMode, warnings: [] };
+  }
+  if (ZERO.test(entry.newSha)) {
+    return restore(`which it deletes though it holds a generated region (${head.regions[0].generator})`);
+  }
+  const headRegions = regionBytes(linesOf(before), head.regions);
+  const keepPatched = () =>
+    regionBytes(linesOf(after), patched.regions) === headRegions ? { sha: entry.newSha, mode: entry.newMode, warnings: [] } : restore("whose generated regions the patch would change");
+  const [oldStarts, newStarts] = [lineStarts(before), lineStarts(after)];
+  const slice = (bytes, starts, from, count) => bytes.subarray(starts[from] ?? bytes.length, starts[from + count] ?? bytes.length);
+  const isMarker = (line) => BEGIN_GENERATED.test(markerText(line)) || END_GENERATED.test(markerText(line));
+  const warnings = [];
+  const parts = [];
+  let cursor = 0;
+  for (const hunk of hunks(git, entry, oldStarts.length, newStarts.length)) {
+    const last = hunk.oldStart + hunk.oldCount - 1;
+    let region = hunk.oldCount > 0 ? head.regions.find((r) => r.begin <= last && hunk.oldStart <= r.end) : head.regions.find((r) => r.begin < hunk.oldStart && hunk.oldStart <= r.end);
+    if (!region) {
+      for (let j = hunk.newStart; j < hunk.newStart + hunk.newCount && !region; j += 1) {
+        const line = slice(after, newStarts, j, 1).toString("latin1");
+        if (isMarker(line)) {
+          region = patched.regions.find((r) => r.begin === j || r.end === j) ?? { generator: "a generated-region marker" };
+        }
+      }
+    }
+    parts.push(slice(before, oldStarts, cursor, hunk.oldStart - cursor));
+    if (region) {
+      warnings.push(regionWarning(entry.path, Math.max(1, hunk.oldCount > 0 ? hunk.oldStart + 1 : hunk.oldStart), region.generator));
+      parts.push(slice(before, oldStarts, hunk.oldStart, hunk.oldCount));
+    } else {
+      parts.push(slice(after, newStarts, hunk.newStart, hunk.newCount));
+    }
+    cursor = hunk.oldStart + hunk.oldCount;
+  }
+  if (warnings.length === 0) {
+    return keepPatched();
+  }
+  parts.push(slice(before, oldStarts, cursor, oldStarts.length - cursor));
+  const rebuilt = Buffer.concat(parts);
+  const check = generatedRegions(rebuilt);
+  if (check.error || regionBytes(linesOf(rebuilt), check.regions) !== headRegions) {
+    return restore("whose generated regions its kept hunks would change");
+  }
+  if (rebuilt.equals(before)) {
+    return { sha: entry.oldSha, mode: ZERO.test(entry.oldSha) ? entry.oldMode : entry.newMode, warnings };
+  }
+  return { sha: git(["hash-object", "-w", "--no-filters", "--stdin"], { input: rebuilt, stdio: ["pipe", "pipe", "pipe"] }).toString("utf8").trim(), mode: entry.newMode, warnings };
+}
+
+export const CONTENT_DROPS = {
+  "protected-content": ({ entries, git }) => {
+    const updates = [];
+    const warnings = [];
+    for (const entry of entries) {
+      const outcome = protectedRegions(git, entry);
+      for (const warning of outcome.warnings) {
+        warnings.push(warning);
+      }
+      if (outcome.sha !== entry.newSha || outcome.mode !== entry.newMode) {
+        if (!ZERO.test(outcome.sha) && ![REGULAR, EXECUTABLE].includes(outcome.mode)) {
+          throw new Error(`protected-content would set ${entry.path} to blob ${outcome.sha} at mode ${outcome.mode}`);
+        }
+        updates.push(ZERO.test(outcome.sha) ? `0 ${"0".repeat(40)}\t${entry.path}` : `${outcome.mode} ${outcome.sha}\t${entry.path}`);
+      }
+    }
+    return { updates, warnings };
   },
 };
 
@@ -337,16 +429,8 @@ export function loadRules(baseDir) {
   return JSON.parse(readFileSync(join(baseDir, RULES_PATH), "utf8"));
 }
 
-const laneBranch = (lane, issue) => new RegExp(`^${lane}/issue-${issue}-[1-9][0-9]*-[1-9][0-9]*$`);
-
 const movedFrom = (head, tip) => `the PR branch moved from ${head} to ${tip}; the patch is superseded`;
 
-// Where a target's commit goes. `row` names the row it reads; `number` the
-// push argument that names its PR or issue, and `env` the script step
-// variables it needs past the shared ones (its number first); `held` re-reads
-// what stops the commit; `ready` checks the ref before any write and answers
-// why the patch is superseded when another push moved it, else nothing; `write`
-// moves or makes it.
 export const TARGETS = {
   pr: {
     row: (prepare) => prepare || "default",
@@ -354,16 +438,12 @@ export const TARGETS = {
     env: ["PR_NUMBER"],
     movedHead: true,
     checkRef: () => "",
-    // The push goes to this repository's branch only: a fork head throws.
-    // A body hold (merge-holds.mjs BODY_HOLD) stops a push to a PR the lanes
-    // App did not open; on the App's own PR it holds the merge, not a fix.
     async held(api, number, { holds, repository }) {
       const [pull, labels] = [await api.getPull(number), await api.listLabels(number)];
       if (pull.head?.repo?.full_name !== repository) {
         throw new Error(`the PR head is ${pull.head?.repo?.full_name ?? "unreadable"}, not ${repository}; the patch is not pushed`);
       }
-      const lanesApp = pull.user?.type === "Bot" && pull.user?.login === LANES_APP_LOGIN;
-      return pull.draft !== false || labels.some((label) => holds.has(label.name)) || (!lanesApp && BODY_HOLD.test(String(pull.body ?? "")));
+      return pull.draft !== false || labels.some((label) => holds.has(label.name));
     },
     async ready(api, ref, head) {
       const tip = await api.readBranch(ref);
@@ -372,7 +452,6 @@ export const TARGETS = {
       }
       return tip === head ? "" : movedFrom(head, tip);
     },
-    // force: false refuses anything but a fast-forward from the gated head.
     write: (api, ref, commit) => api.updateRef(`heads/${ref}`, commit, false),
   },
   issue: {
@@ -380,28 +459,19 @@ export const TARGETS = {
     number: "issue",
     env: ["ISSUE_NUMBER", "REQUIRED_LABELS", "PATCH_BASE_SHA"],
     movedHead: false,
-    checkRef: (ref, { lane, issue }) => (laneBranch(lane, issue).test(String(ref)) ? "" : `${ref} is not a ${lane}/issue-${issue}-<run id>-<attempt> branch`),
-    // A hold label added, or a required label (agent-ready) removed, while
-    // the model worked stops the commit.
+    checkRef: (ref, { lane, issue }) => (laneBranchPattern(lane, issue).test(String(ref)) ? "" : `${ref} is not a ${laneBranch(lane, issue, "<run id>", "<attempt>")} branch`),
     async held(api, number, { holds, required }) {
       const names = new Set((await api.listLabels(number)).map((label) => label.name));
       return [...names].some((name) => holds.has(name)) || required.some((name) => !names.has(name));
     },
-    // The branch is new: creating it fails when it exists, so nothing is read first.
     ready: async () => {},
     write: (api, ref, commit) => api.createRef(`refs/heads/${ref}`, commit),
   },
 };
 
-// A target's write, answering why the patch is superseded, else nothing. On a
-// target whose ref can move, a 422 is superseded only when a re-read shows
-// another commit on the branch, and the line keeps GitHub's answer, which may
-// be more than the race; any other refusal, or a re-read that fails or names
-// no commit, throws it.
-async function land(target, api, ref, commit, head) {
+async function landed(target, api, ref, commit, head, log) {
   try {
     await target.write(api, ref, commit);
-    return "";
   } catch (error) {
     if (!target.movedHead || error.status !== 422) {
       throw error;
@@ -410,12 +480,16 @@ async function land(target, api, ref, commit, head) {
     if (!SHA.test(String(tip)) || tip === head || tip === commit) {
       throw error;
     }
-    return `${movedFrom(head, tip)} (${error.message})`;
+    log(`${movedFrom(head, tip)} (${error.message})`);
+    return false;
   }
+  const after = await api.readBranch(ref);
+  if (after !== commit) {
+    throw new Error(`${ref} reads ${after} after the write of ${commit}`);
+  }
+  return true;
 }
 
-// The producer's row: the target's, which for a PR is its prepare mode's, or
-// `default` when it has none.
 export function rowFor(rules, { prepare = "", target = "pr" } = {}) {
   if (!Object.hasOwn(TARGETS, target)) {
     throw new Error(`unknown patch target ${target}`);
@@ -431,8 +505,6 @@ export function rowFor(rules, { prepare = "", target = "pr" } = {}) {
   return { name, target, ...rules[name] };
 }
 
-// Every name the row uses is known and the universal refusals are all there;
-// otherwise it throws, before anything is applied or written.
 export function checkRow(row) {
   const unknown = (names, known) => names.filter((name) => !Object.hasOwn(known, name));
   const fail = (message) => {
@@ -442,7 +514,6 @@ export function checkRow(row) {
   if (missing.length > 0) {
     fail(`does not refuse ${missing.join(", ")}`);
   }
-  // push reads every requirement before anything applies.
   if (!Array.isArray(row.requires)) {
     fail("has no requires list");
   }
@@ -459,8 +530,11 @@ export function checkRow(row) {
   if (!Array.isArray(row.allow) || row.allow.length === 0) {
     fail("allows nothing");
   }
-  if (row["content-rule"] !== undefined && !Object.hasOwn(CONTENT_RULES, String(row["content-rule"]))) {
+  if (row["content-rule"] !== undefined && !Object.hasOwn(CONTENT_RULES, String(row["content-rule"])) && !Object.hasOwn(CONTENT_DROPS, String(row["content-rule"]))) {
     fail(`names an unknown content rule: ${row["content-rule"]}`);
+  }
+  if (isMerge(row) && Object.hasOwn(CONTENT_DROPS, String(row["content-rule"]))) {
+    fail(`names the drop rule ${row["content-rule"]} on a merge row`);
   }
   if (row["reads-report"] !== null && !Object.hasOwn(REPORTS, row["reads-report"])) {
     fail(`reads an unknown report: ${row["reads-report"]}`);
@@ -470,8 +544,6 @@ export function checkRow(row) {
   }
   const parents = JSON.stringify(row.commit?.parents);
   if (parents === '["head","base"]') {
-    // A merge commit only for a PR, and only of the conflicted paths' resolutions.
-    // A clean-patch row takes a patch on a clean merge, of registered copies only.
     const only = row["clean-patch"] === true ? '["shared-copies"]' : '["merge-result"]';
     if (JSON.stringify(row.allow) !== only || row.target !== "pr") {
       fail(`commits a merge but does not allow ${JSON.parse(only)[0]} alone on a pull request`);
@@ -490,27 +562,32 @@ export function checkRow(row) {
   if (!Object.hasOwn(TARGETS, String(row.target))) {
     fail(`names an unknown target: ${row.target}`);
   }
-  // Lane-Thread lines name kept threads, so only a kept-threads row writes them.
   if (row["thread-trailer"] !== undefined && (row["thread-trailer"] !== true || !row.allow.includes("kept-threads"))) {
     fail("sets thread-trailer but does not allow kept-threads");
+  }
+  if (
+    row["api-only"] !== undefined &&
+    (row["api-only"] !== true ||
+      row.target !== "pr" ||
+      isMerge(row) ||
+      row["skip-moved-head"] !== true ||
+      row["script-exec-bit"] === true ||
+      row["thread-trailer"] !== undefined ||
+      row["reads-report"] !== null ||
+      !Object.hasOwn(CONTENT_RULES, String(row["content-rule"])))
+  ) {
+    fail("sets api-only but is not a pull request row that skips a moved head and checks content with a refusing rule");
   }
   return row;
 }
 
-// A merge row commits with the head and the base as parents.
 export const isMerge = (row) => row.commit?.parents?.length === 2;
 
-// The row's reason for a kind of outcome, else its -invalid reason.
 export const reasonFor = (row, kind) =>
   row.escalations.find((reason) => reason.endsWith(`-${kind}`)) ?? row.escalations.find((reason) => reason.endsWith("-invalid"));
 
-// The reason the push writes to the escalation file for a kind: a patch that
-// applies but changes nothing is the row's empty-at-push kind (ci-context:
-// invalid, since the producer said it wrote a change), else its empty reason.
 export const pushReason = (row, kind) => reasonFor(row, kind === "empty" ? (row["empty-at-push"] ?? "empty") : kind);
 
-// The commit message with the row's placeholders filled, then a Lane-Thread
-// line for each of `threads`; a placeholder with no value throws.
 export function commitMessage(row, values, threads = []) {
   const fill = (text) =>
     text.replace(/\{(ref|base|lane|activity|issue)\}/g, (_, key) => {
@@ -524,7 +601,6 @@ export function commitMessage(row, values, threads = []) {
 
 const sha256Of = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-// At most `cap` bytes from the start of a regular file.
 function readCapped(file, cap) {
   const fd = openSync(file, "r");
   try {
@@ -535,13 +611,6 @@ function readCapped(file, cap) {
   }
 }
 
-// The first written blob of `entries` that carries a credential shape, or
-// undefined. Each blob is read whole, so the size refusals come after it, as
-// does every invalid refusal once the patch applies (a symlink, a path count,
-// a blob's size, a patch made on another commit), so a fault beside a
-// credential never turns its hold into a retry. A blob too large for the
-// runner's buffer cannot be cleared, so it counts as leaked (`unread`). A
-// gitlink names a commit, not a blob, and is skipped.
 export function leakedBlob(git, entries) {
   for (const entry of entries) {
     if (ZERO.test(entry.newSha) || entry.newMode === GITLINK) continue;
@@ -554,15 +623,8 @@ export function leakedBlob(git, entries) {
   }
   return undefined;
 }
-// The log line for a leakedBlob hit.
 const leakWhy = (leaked) => `the patched ${leaked.path} ${leaked.unread ? "is too large to scan, so it may carry" : "carries"} a credential shape`;
 
-// Why the patch file is not to be applied, as {kind, why}, or null when it is:
-// a regular file of at most MAX_PATCH_BYTES with the SHA-256 given and no
-// credential shape. A credential shape anywhere in a regular file's bytes,
-// past the size cap included, is kind `credential` whatever else is wrong with
-// it, and so is any refusal of a patch with a binary hunk (unscannedKind);
-// anything else is `invalid`.
 export function patchProblem(file, expected) {
   const invalid = (why) => ({ kind: "invalid", why });
   if (!existsSync(file)) {
@@ -577,7 +639,7 @@ export function patchProblem(file, expected) {
   }
   const refused = (why) => ({ kind: unscannedKind(file, "invalid"), why });
   const bytes = readCapped(file, MAX_PATCH_BYTES + 1);
-  if (!/^[0-9a-f]{64}$/.test(String(expected))) {
+  if (!SHA256.test(String(expected))) {
     return refused("the patch or its SHA-256 is missing");
   }
   if (bytes.length === 0 || bytes.length > MAX_PATCH_BYTES) {
@@ -586,23 +648,13 @@ export function patchProblem(file, expected) {
   return sha256Of(bytes) === expected ? null : refused("the patch does not match its SHA-256");
 }
 
-// `rung` is the producer's model rung (0 or 1): at 0, an empty patch whose
-// report escalated only checks a stronger model may answer skips rung-up, and
-// the caller runs the producer once more at rung 1, instead of escalating.
-// `weakenRetry` is true when the head has had no lane stop yet, so a
-// weaken-required stop there takes its one fresh fixer round (weakenStop).
 export function select({ row, patchState, patchSha256, patchHeadSha, headSha, patchDir, reportDir, rung = 0, weakenRetry = false, mergeState = "" }) {
   checkRow(row);
-  // A stop routed to a failing status skips lane-stopped (escalation-routes.mjs).
   const decide = (proceed, skipReason, escalationReason) => ({
     proceed,
     skipReason: skipReason === "awaiting-human" && escalationReason ? stopSkip(escalationReason) : skipReason,
     escalationReason,
   });
-  // A merge row: a clean merge commits with no patch; a conflicted one needs
-  // the model's patch, and an empty one leaves the conflicts as git left them.
-  // A clean-patch row takes a clean merge alone: with its producer's patch,
-  // or with none when the producer found nothing to change (empty).
   if (isMerge(row)) {
     if (mergeState !== "clean" && mergeState !== "conflicted") {
       return decide(false, "awaiting-human", reasonFor(row, "invalid"));
@@ -638,29 +690,21 @@ export function select({ row, patchState, patchSha256, patchHeadSha, headSha, pa
     const held = escalated ? weakenStop(report.held(reportDir), weakenRetry) : "";
     return decide(false, "awaiting-human", held || reasonFor(row, escalated ? "escalated" : "empty"));
   }
-  let names = [];
+  let names;
   try {
     names = readdirSync(patchDir);
   } catch {
     names = [];
   }
-  // A patch.diff not proven clear holds even with another file beside it.
   const patch = join(patchDir, "patch.diff");
   const found = names.includes("patch.diff") ? patchProblem(patch, patchSha256) : null;
   const problem = found?.kind === "credential" ? found : names.length === 1 && names[0] === "patch.diff" ? found : { kind: unscannedKind(patch, "invalid") };
   if (problem) {
     return decide(false, "awaiting-human", reasonFor(row, problem.kind));
   }
-  // A written patch pushes a new head, and the report's escalations are about
-  // the old one: the new head's CI decides. A red new head gets its own run,
-  // which escalates what it cannot fix, and the round cap ends the rounds.
   return decide(true, "", "");
 }
 
-// git with an allowlisted environment, so nothing the job's env or the
-// checkout's config names runs. `extra` adds variables: a merge row reads
-// attributes from the base tree and works in a scratch index, never the
-// merge's own.
 function gitRunner(cwd, gitBin, extra = {}) {
   const env = {
     PATH: "/usr/bin:/bin",
@@ -675,8 +719,6 @@ function gitRunner(cwd, gitBin, extra = {}) {
   return (args, options = {}) => execFileSync(gitBin, [...flags, ...args], { cwd, env, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"], ...options });
 }
 
-// `git diff-tree -r -z` raw output: one entry per changed path, with the old
-// path of a rename when rename detection ran.
 function changes(raw) {
   const fields = raw.toString("utf8").split("\0");
   const entries = [];
@@ -693,7 +735,32 @@ function changes(raw) {
   return entries;
 }
 
-// The tree the patch makes on a commit's tree, or "" when it does not apply.
+const diffEntries = (git, from, to, flags = ["--no-renames"]) => changes(git(["diff-tree", "-r", "-z", ...flags, from, to]));
+
+const fieldsAndPath = (record) => {
+  const tab = record.indexOf("\t");
+  return [record.slice(0, tab).split(" "), record.slice(tab + 1)];
+};
+
+function firstRefusal(checks) {
+  for (const [entry, names] of checks) {
+    const [refusal] = refusalsOf(entry, names);
+    if (refusal) {
+      return { kind: REFUSALS[refusal].kind, why: `refused (${refusal}): ${entry.path}` };
+    }
+  }
+  return null;
+}
+
+function oversizeBlobs(git, written) {
+  const sizes = written.map((entry) => Number(git(["cat-file", "-s", entry.newSha]).toString("utf8").trim()));
+  const big = sizes.findIndex((size) => !(size <= MAX_BLOB_BYTES));
+  if (big !== -1) {
+    return `the patched ${written[big].path} is over ${MAX_BLOB_BYTES} bytes`;
+  }
+  return sizes.reduce((sum, size) => sum + size, 0) > MAX_TOTAL_BLOB_BYTES ? `the patched blobs total over ${MAX_TOTAL_BLOB_BYTES} bytes` : "";
+}
+
 function applyOnto(git, sha, patchFile, threeWay) {
   try {
     git(["read-tree", sha]);
@@ -706,9 +773,6 @@ function applyOnto(git, sha, patchFile, threeWay) {
   }
 }
 
-// A script by the exec-bit rule: a regular file that ends in .sh or whose
-// blob starts with #!. The mode is checked first, so no gitlink's commit or
-// symlink is read as a blob.
 const isScript = (git, entry) =>
   [REGULAR, EXECUTABLE].includes(entry.newMode) &&
   (entry.path.endsWith(".sh") || git(["cat-file", "blob", entry.newSha]).subarray(0, 2).toString("latin1") === "#!");
@@ -722,9 +786,6 @@ const hasCommit = (git, sha) => {
   }
 };
 
-// Marker lines in order, any length from seven (conflict-marker-size): a run of
-// <, then a run of =, then a run of >, the outer two followed by a space or the
-// line end. prepare.sh holds the same rule as an awk program.
 export function hasConflictMarkers(text) {
   let state = 0;
   for (const line of String(text).replaceAll("\r", "").split("\n")) {
@@ -740,22 +801,16 @@ export function hasConflictMarkers(text) {
 }
 
 const WORKFLOWS = ".github/workflows/";
-// git ls-tree -r -z records under .github/workflows/ as "<mode> <oid> <path>".
 const workflowEntries = (git, tree) =>
   git(["ls-tree", "-r", "-z", tree, "--", WORKFLOWS])
     .toString("utf8")
     .split("\0")
     .filter(Boolean)
     .map((record) => {
-      const tab = record.indexOf("\t");
-      const [mode, , oid] = record.slice(0, tab).split(" ");
-      return `${mode} ${oid} ${record.slice(tab + 1)}`;
+      const [[mode, , oid], path] = fieldsAndPath(record);
+      return `${mode} ${oid} ${path}`;
     });
 
-// A merge tree whose workflows differ from the head's is admitted only when
-// the PR's own diff against every merge base touches no workflow and the
-// workflows are exactly the base's. A head workflow the base deleted or
-// renamed is then dropped with the base's own change.
 function workflowsAreBaseOwn(git, headSha, baseSha, tree) {
   const head = workflowEntries(git, headSha);
   const merged = workflowEntries(git, tree);
@@ -781,9 +836,6 @@ function workflowsAreBaseOwn(git, headSha, baseSha, tree) {
   return JSON.stringify(workflowEntries(git, baseSha)) === JSON.stringify(merged);
 }
 
-// A merge row's push. `merge` is { baseSha, conflictTree, state, unmerged
-// (a Set of the paths the merge left conflicted), treeEntries: { script,
-// sha256 } }.
 async function pushMerge({ api, cwd, gitBin, row, context, number, target, headSha, patchHeadSha, headRef, message, patchFile, patchSha256, holdLabels, repository, escalate, log }) {
   const merge = context.merge;
   if (
@@ -793,11 +845,10 @@ async function pushMerge({ api, cwd, gitBin, row, context, number, target, headS
     !["clean", "conflicted"].includes(merge.state) ||
     !(merge.unmerged instanceof Set) ||
     !merge.treeEntries?.script ||
-    !/^[0-9a-f]{64}$/.test(String(merge.treeEntries?.sha256))
+    !SHA256.test(String(merge.treeEntries?.sha256))
   ) {
     throw new Error("a merge row needs the pinned base, the conflict tree, the merge state, the conflicted paths and tree-entries.sh");
   }
-  // A row names a merge reason as is or under its own prefix (shared-copy-).
   const reason = (name, why) => {
     const named = row.escalations.find((listed) => listed === name || listed.endsWith(`-${name}`));
     if (!named) {
@@ -823,9 +874,6 @@ async function pushMerge({ api, cwd, gitBin, row, context, number, target, headS
     if (!hasCommit(git, headSha) || !hasCommit(git, merge.baseSha) || git(["cat-file", "-t", merge.conflictTree]).toString("utf8").trim() !== "tree") {
       throw new Error("the head, the base or the conflict tree is not in the checkout");
     }
-    // P: the patch on T0, or T0 itself for a clean merge. A clean-patch row's
-    // patch is the one the select step checked: given a file or a SHA-256, it
-    // must apply; given neither, the producer's run was empty.
     let tree = merge.conflictTree;
     let entries = [];
     if (merge.state === "conflicted" || (row["clean-patch"] === true && (patchFile || patchSha256))) {
@@ -837,7 +885,7 @@ async function pushMerge({ api, cwd, gitBin, row, context, number, target, headS
       if (!tree) {
         return escalate("not-applied", "the patch does not apply to the conflict tree");
       }
-      entries = changes(git(["diff-tree", "-r", "-z", "--no-renames", merge.conflictTree, tree]));
+      entries = diffEntries(git, merge.conflictTree, tree);
       if (entries.length === 0) {
         return escalate("empty", "the patch changes nothing in the conflict tree");
       }
@@ -848,14 +896,11 @@ async function pushMerge({ api, cwd, gitBin, row, context, number, target, headS
     } else if (patchFile) {
       return escalate("invalid", "a clean merge takes no patch");
     }
-    // Only the patch's own changes face the rules; one refused entry refuses it whole.
-    const renames = changes(git(["diff-tree", "-r", "-z", "-M", "--diff-filter=R", merge.conflictTree, tree]));
+    const renames = diffEntries(git, merge.conflictTree, tree, ["-M", "--diff-filter=R"]);
     const refuse = [...row.refuse, ...ALWAYS];
-    for (const [entry, names] of [...renames.map((item) => [item, ["rename-into-refused"]]), ...entries.map((item) => [item, refuse])]) {
-      const [refusal] = refusalsOf(entry, names);
-      if (refusal) {
-        return escalate(REFUSALS[refusal].kind, `refused (${refusal}): ${entry.path}`);
-      }
+    const refused = firstRefusal([...renames.map((item) => [item, ["rename-into-refused"]]), ...entries.map((item) => [item, refuse])]);
+    if (refused) {
+      return escalate(refused.kind, refused.why);
     }
     if (row["max-files"] !== null && entries.length > row["max-files"]) {
       return escalate("invalid", `the patch changes ${entries.length} paths; the row allows ${row["max-files"]}`);
@@ -865,29 +910,20 @@ async function pushMerge({ api, cwd, gitBin, row, context, number, target, headS
     if (outside) {
       return reason("unexpected-path-staged", `not a conflicted path: ${outside.path}`);
     }
-    const written = entries.filter((entry) => !ZERO.test(entry.newSha));
-    const sizes = written.map((entry) => Number(git(["cat-file", "-s", entry.newSha]).toString("utf8").trim()));
-    const big = sizes.findIndex((size) => !(size <= MAX_BLOB_BYTES));
-    if (big !== -1) {
-      return escalate("invalid", `the patched ${written[big].path} is over ${MAX_BLOB_BYTES} bytes`);
+    const oversize = oversizeBlobs(git, entries.filter((entry) => !ZERO.test(entry.newSha)));
+    if (oversize) {
+      return escalate("invalid", oversize);
     }
-    if (sizes.reduce((sum, size) => sum + size, 0) > MAX_TOTAL_BLOB_BYTES) {
-      return escalate("invalid", `the patched blobs total over ${MAX_TOTAL_BLOB_BYTES} bytes`);
-    }
-    // Every conflicted path still in the tree is resolved.
     const listed = merge.unmerged.size === 0 ? [] : git(["ls-tree", "-z", "--full-tree", "-r", tree, "--", ...merge.unmerged]).toString("utf8").split("\0").filter(Boolean);
     for (const record of listed) {
-      const tab = record.indexOf("\t");
-      const [mode, , oid] = record.slice(0, tab).split(" ");
+      const [[mode, , oid], path] = fieldsAndPath(record);
       if (mode !== GITLINK && hasConflictMarkers(git(["cat-file", "blob", oid]).toString("latin1"))) {
-        return reason("unresolved-conflict", `a conflicted path still holds conflict markers: ${record.slice(tab + 1)}`);
+        return reason("unresolved-conflict", `a conflicted path still holds conflict markers: ${path}`);
       }
     }
     if (!workflowsAreBaseOwn(git, headSha, merge.baseSha, tree)) {
       return reason("workflow-staged", "the merge changes .github/workflows/ by more than the base's own workflows");
     }
-    // The tree as entries against the head, from the base's tree-entries.sh:
-    // only a blob neither parent holds is uploaded, at most max-blobs.
     const script = readFileSync(merge.treeEntries.script);
     if (sha256Of(script) !== merge.treeEntries.sha256) {
       throw new Error("tree-entries.sh does not match the SHA-256 recorded when it was copied from the base");
@@ -902,9 +938,7 @@ async function pushMerge({ api, cwd, gitBin, row, context, number, target, headS
     const treeEntries = [];
     const uploads = [];
     for (const line of listing.split("\n").filter(Boolean)) {
-      const tab = line.indexOf("\t");
-      const [mode, sha, flag] = line.slice(0, tab).split(" ");
-      const path = line.slice(tab + 1);
+      const [[mode, sha, flag], path] = fieldsAndPath(line);
       const type = mode === GITLINK ? "commit" : "blob";
       treeEntries.push({ path, mode, type, sha: sha === "null" ? null : sha });
       if (flag === "create-blob") {
@@ -930,24 +964,163 @@ async function pushMerge({ api, cwd, gitBin, row, context, number, target, headS
       }
     }
     const headTree = git(["rev-parse", `${headSha}^{tree}`]).toString("utf8").trim();
-    const built = treeEntries.length > 0 ? await api.createTree(headTree, treeEntries) : headTree;
+    const built = await buildTree(api, headTree, treeEntries);
     if (built !== tree) {
       throw new Error(`GitHub built tree ${built}, not the merge tree ${tree}; nothing is committed`);
     }
     const commit = await api.createCommit(message, tree, [headSha, merge.baseSha]);
-    const movedLate = await land(target, api, headRef, commit, headSha);
-    if (movedLate) {
-      log(movedLate);
+    if (!(await landed(target, api, headRef, commit, headSha, log))) {
       return { outcome: "superseded" };
-    }
-    const after = await api.readBranch(headRef);
-    if (after !== commit) {
-      throw new Error(`${headRef} reads ${after} after the write of ${commit}`);
     }
     log(`pushed merge ${commit} (${entries.length} patched path(s), ${uploads.length} new blob(s)) onto ${headRef}`);
     return { outcome: "pushed", commit, branch: headRef };
   } finally {
     rmSync(scratchDir, { recursive: true, force: true });
+  }
+}
+
+const DEPENDABOT_LOGIN = "dependabot[bot]";
+
+function numstatPaths(git, patchFile) {
+  const fields = git(["apply", "--numstat", "-z", patchFile]).toString("utf8").split("\0");
+  const paths = [];
+  for (let i = 0; i < fields.length; i += 1) {
+    const path = fields[i].split("\t")[2];
+    if (path === "") {
+      paths.push(fields[i + 1], fields[i + 2]);
+      i += 2;
+    } else if (path !== undefined) {
+      paths.push(path);
+    }
+  }
+  return [...new Set(paths)];
+}
+
+async function pushApiOnly({ api, gitBin, row, context, allow, number, target, headSha, patchHeadSha, headRef, message, patchFile, patchSha256, holdLabels, repository, escalate, log }) {
+  const problem = patchProblem(patchFile, patchSha256);
+  if (problem) {
+    return escalate(problem.kind, problem.why);
+  }
+  if (patchHeadSha !== headSha) {
+    log("the head moved since the producer's run; the row takes no moved head");
+    return { outcome: "superseded" };
+  }
+  const head = await api.getCommit(headSha);
+  const headTree = head?.tree?.sha;
+  if (!SHA.test(String(headTree ?? ""))) {
+    throw new Error(`the head commit ${headSha} names no tree`);
+  }
+  const trailer = message.split("\n")[2];
+  if (String(head.message ?? "").split("\n").some((line) => line.trim() === trailer)) {
+    log(`the head is this activity's own commit (${trailer}); nothing is pushed`);
+    return { outcome: "not-applicable" };
+  }
+  const scratch = mkdtempSync(join(tmpdir(), "apply-patch-api-"));
+  try {
+    const git = gitRunner(scratch, gitBin, { GIT_DIR: join(scratch, "git"), GIT_INDEX_FILE: join(scratch, "index"), GIT_LITERAL_PATHSPECS: "1" });
+    git(["init", "-q"]);
+    git(["read-tree", "--empty"]);
+    let paths;
+    try {
+      paths = numstatPaths(git, patchFile);
+    } catch {
+      return escalate("not-applied", "the patch does not parse");
+    }
+    const records = [];
+    for (const path of paths) {
+      const item = await entryAt(api, headTree, path);
+      if (item === null) {
+        continue;
+      }
+      if (item.type !== "blob") {
+        return escalate("invalid", `${path} is not a file at the head`);
+      }
+      const bytes = Buffer.from(String((await api.getBlob(item.sha))?.content ?? ""), "base64");
+      const sha = git(["hash-object", "-w", "--no-filters", "--stdin"], { input: bytes, stdio: ["pipe", "pipe", "pipe"] }).toString("utf8").trim();
+      if (sha !== item.sha) {
+        throw new Error(`the head blob of ${JSON.stringify(path)} reads as ${sha}, not ${item.sha}`);
+      }
+      records.push(`${item.mode} ${item.sha}\t${path}\0`);
+    }
+    if (records.length > 0) {
+      git(["update-index", "--add", "-z", "--index-info"], { input: records.join(""), stdio: ["pipe", "pipe", "pipe"] });
+    }
+    const partial = git(["write-tree"]).toString("utf8").trim();
+    let tree;
+    try {
+      git(["apply", "--cached", "--check", patchFile]);
+      git(["apply", "--cached", patchFile]);
+      tree = git(["write-tree"]).toString("utf8").trim();
+    } catch {
+      return escalate("not-applied", "the patch does not apply to the gated head");
+    }
+    const entries = diffEntries(git, partial, tree);
+    if (entries.length === 0) {
+      return escalate("empty", "the patch changes nothing");
+    }
+    const leaked = leakedBlob(git, entries);
+    if (leaked) {
+      return escalate("credential", leakWhy(leaked));
+    }
+    const refuse = [...row.refuse, ...ALWAYS];
+    const renames = diffEntries(git, partial, tree, ["-M", "--diff-filter=R"]);
+    const refused = firstRefusal([...renames.map((entry) => [entry, ["rename-into-refused"]]), ...entries.map((entry) => [entry, refuse])]);
+    if (refused) {
+      return escalate(refused.kind, refused.why);
+    }
+    if (row["max-files"] !== null && entries.length > row["max-files"]) {
+      return escalate("invalid", `the patch changes ${entries.length} paths; the row allows ${row["max-files"]}`);
+    }
+    const outside = entries.find((entry) => !allow.every((admits) => admits(entry.path, entry)));
+    if (outside) {
+      return escalate("protected-path", `not allowed by ${row.allow.join(", ")}: ${outside.path}`);
+    }
+    const written = entries.filter((entry) => !ZERO.test(entry.newSha));
+    const oversize = oversizeBlobs(git, written);
+    if (oversize) {
+      return escalate("invalid", oversize);
+    }
+    const contentRefusal = await CONTENT_RULES[row["content-rule"]]({ entries, git, context, api, pr: number, headSha });
+    if (contentRefusal) {
+      return escalate("protected-path", `refused by the ${row["content-rule"]} rule (${String(contentRefusal).slice(0, 200)})`);
+    }
+    if ((await api.getPull(number))?.user?.login === DEPENDABOT_LOGIN) {
+      log("Dependabot opened the pull request; the patch is dropped");
+      return { outcome: "held" };
+    }
+    if (await target.held(api, number, { holds: new Set(holdLabels), required: [], repository })) {
+      log(`the ${row.target} is held; the patch is dropped`);
+      return { outcome: "held" };
+    }
+    const movedEarly = await target.ready(api, headRef, headSha);
+    if (movedEarly) {
+      log(movedEarly);
+      return { outcome: "superseded" };
+    }
+    const treeEntries = entries.filter((entry) => ZERO.test(entry.newSha)).map((entry) => ({ path: entry.path, mode: entry.oldMode, type: "blob", sha: null }));
+    for (const entry of written) {
+      const sha = await api.createBlob(git(["cat-file", "blob", entry.newSha]).toString("base64"));
+      if (sha !== entry.newSha) {
+        throw new Error(`GitHub stored a blob as ${sha}, not ${entry.newSha}`);
+      }
+      treeEntries.push({ path: entry.path, mode: entry.newMode, type: "blob", sha });
+    }
+    const built = await buildTree(api, headTree, treeEntries);
+    for (const entry of entries) {
+      const item = await entryAt(api, built, entry.path);
+      const ok = ZERO.test(entry.newSha) ? item === null : item?.sha === entry.newSha && item?.mode === entry.newMode;
+      if (!ok) {
+        throw new Error(`GitHub built tree ${built} without the patched ${JSON.stringify(entry.path)}; nothing is committed`);
+      }
+    }
+    const commit = await api.createCommit(message, built, [headSha]);
+    if (!(await landed(target, api, headRef, commit, headSha, log))) {
+      return { outcome: "superseded" };
+    }
+    log(`pushed ${commit} (${entries.length} path(s)) onto ${headRef} over the API`);
+    return { outcome: "pushed", commit, branch: headRef };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
   }
 }
 
@@ -973,13 +1146,9 @@ export async function push({
   refusalBase = "",
   log = () => {},
 }) {
-  // Everything the row names resolves before any git or API work.
   checkRow(row);
   const target = TARGETS[row.target];
-  // A merge row builds its predicates once the conflict tree is checked.
   const allow = isMerge(row) ? [] : row.allow.map((name) => PREDICATES[name](context));
-  // A commit naming no thread would land no reply, so a thread-trailer row
-  // writes nothing without the threads the replies fix.
   if (row["thread-trailer"] === true && !Array.isArray(context.fixedThreads)) {
     throw new Error("the thread-trailer row needs the model job's scanned replies");
   }
@@ -994,7 +1163,7 @@ export async function push({
   if (badRef) {
     throw new Error(badRef);
   }
-  const message = commitMessage(row, { ref: headRef, base: baseRef, lane, activity, [target.number]: String(number) }, context.fixedThreads);
+  const message = commitMessage(row, { ref: headRef, base: baseRef, lane: laneFamily(lane), activity, [target.number]: String(number) }, context.fixedThreads);
   const escalate = (kind, why) => {
     log(why);
     return { outcome: "escalate", escalationReason: pushReason(row, kind) };
@@ -1005,6 +1174,9 @@ export async function push({
   }
   if (isMerge(row)) {
     return pushMerge({ api, cwd, gitBin, row, context, number, target, headSha, patchHeadSha, headRef, message, patchFile, patchSha256, holdLabels, repository, escalate, log });
+  }
+  if (row["api-only"] === true) {
+    return pushApiOnly({ api, gitBin, row, context, allow, number, target, headSha, patchHeadSha, headRef, message, patchFile, patchSha256, holdLabels, repository, escalate, log });
   }
   const problem = patchProblem(patchFile, patchSha256);
   if (problem) {
@@ -1017,24 +1189,19 @@ export async function push({
     return { outcome: "superseded" };
   }
   if (moved && !target.movedHead) {
-    // Refused, but only once its blobs on the commit it was made on are
-    // scanned. With that commit missing, or the patch not applying to it, a
-    // binary hunk's blob cannot be read, so, as leakedBlob counts an unread
-    // blob, it holds.
     const elsewhere = `the patch was made on ${patchHeadSha}, not the start commit ${headSha}`;
     const atProducer = SHA.test(String(patchHeadSha)) && hasCommit(git, patchHeadSha) ? applyOnto(git, patchHeadSha, patchFile, false) : "";
     if (!atProducer) {
       const kind = unscannedKind(patchFile, "invalid");
       return escalate(kind, kind === "credential" ? `the patch's blobs cannot be read on ${patchHeadSha}, so they may carry a credential shape` : elsewhere);
     }
-    const leaked = leakedBlob(git, changes(git(["diff-tree", "-r", "-z", "--no-renames", patchHeadSha, atProducer])));
+    const leaked = leakedBlob(git, diffEntries(git, patchHeadSha, atProducer));
     if (leaked) {
       return escalate("credential", leakWhy(leaked));
     }
     return escalate("invalid", elsewhere);
   }
   if (moved) {
-    // The moved commits may touch no path the patch changes.
     if (!SHA.test(String(patchHeadSha)) || !hasCommit(git, patchHeadSha)) {
       return { outcome: "superseded" };
     }
@@ -1042,7 +1209,7 @@ export async function push({
     if (!atProducer) {
       return escalate("not-applied", "the patch does not apply to the head it was made on");
     }
-    const patched = new Set(changes(git(["diff-tree", "-r", "-z", "--no-renames", patchHeadSha, atProducer])).map((entry) => entry.path));
+    const patched = new Set(diffEntries(git, patchHeadSha, atProducer).map((entry) => entry.path));
     const touched = git(["diff-tree", "-r", "-z", "--no-renames", "--name-only", patchHeadSha, headSha]).toString("utf8").split("\0");
     if (touched.some((path) => patched.has(path))) {
       log("commits since the model's head touch a patched path; the patch is superseded");
@@ -1051,11 +1218,10 @@ export async function push({
   }
   let tree = applyOnto(git, headSha, patchFile, moved);
   if (!tree) {
-    // A row with no credential reason keeps its not-applied reason.
     const holds = row.escalations.some((reason) => reason.endsWith("-credential"));
     return escalate(holds ? unscannedKind(patchFile, "not-applied") : "not-applied", "the patch does not apply to the gated head");
   }
-  const entries = changes(git(["diff-tree", "-r", "-z", "--no-renames", headSha, tree]));
+  let entries = diffEntries(git, headSha, tree);
   if (entries.length === 0) {
     return escalate("empty", "the patch changes nothing");
   }
@@ -1063,10 +1229,6 @@ export async function push({
   if (leaked) {
     return escalate("credential", leakWhy(leaked));
   }
-  // A start commit that is not on the default branch (a resumed lane
-  // branch's tip) brings its own commits to the new branch, so the refusals
-  // also cover what the final tree changes since the default-branch commit it
-  // forked from, the diff the pull request shows.
   let from = headSha;
   if (refusalBase && refusalBase !== headSha) {
     if (!SHA.test(String(refusalBase)) || !hasCommit(git, refusalBase)) {
@@ -1074,21 +1236,16 @@ export async function push({
     }
     from = git(["merge-base", refusalBase, headSha]).toString("utf8").trim();
   }
-  const reaching = from === headSha ? entries : changes(git(["diff-tree", "-r", "-z", "--no-renames", from, tree]));
-  const renames = changes(git(["diff-tree", "-r", "-z", "-M", "--diff-filter=R", from, tree]));
-  // One refused entry refuses the whole patch, before anything is written.
-  // A rename is checked as one first; every entry then meets the rest.
+  const reaching = from === headSha ? entries : diffEntries(git, from, tree);
+  const renames = diffEntries(git, from, tree, ["-M", "--diff-filter=R"]);
   const refuse = [...row.refuse, ...ALWAYS];
-  const checks = [
+  const refused = firstRefusal([
     ...renames.map((entry) => [entry, ["rename-into-refused"]]),
     ...entries.map((entry) => [entry, refuse]),
     ...(reaching === entries ? [] : reaching.map((entry) => [entry, refuse])),
-  ];
-  for (const [entry, names] of checks) {
-    const [refusal] = refusalsOf(entry, names);
-    if (refusal) {
-      return escalate(REFUSALS[refusal].kind, `refused (${refusal}): ${entry.path}`);
-    }
+  ]);
+  if (refused) {
+    return escalate(refused.kind, refused.why);
   }
   if (row["max-files"] !== null && entries.length > row["max-files"]) {
     return escalate("invalid", `the patch changes ${entries.length} paths; the row allows ${row["max-files"]}`);
@@ -1097,25 +1254,40 @@ export async function push({
   if (outside) {
     return escalate("protected-path", `not allowed by ${row.allow.join(", ")}: ${outside.path}`);
   }
-  const written = entries.filter((entry) => !ZERO.test(entry.newSha));
-  const sizes = written.map((entry) => Number(git(["cat-file", "-s", entry.newSha]).toString("utf8").trim()));
-  const big = sizes.findIndex((size) => !(size <= MAX_BLOB_BYTES));
-  if (big !== -1) {
-    return escalate("invalid", `the patched ${written[big].path} is over ${MAX_BLOB_BYTES} bytes`);
+  let written = entries.filter((entry) => !ZERO.test(entry.newSha));
+  const oversize = oversizeBlobs(git, written);
+  if (oversize) {
+    return escalate("invalid", oversize);
   }
-  if (sizes.reduce((sum, size) => sum + size, 0) > MAX_TOTAL_BLOB_BYTES) {
-    return escalate("invalid", `the patched blobs total over ${MAX_TOTAL_BLOB_BYTES} bytes`);
+  if (Object.hasOwn(CONTENT_DROPS, String(row["content-rule"]))) {
+    const { updates, warnings } = CONTENT_DROPS[row["content-rule"]]({ entries, git });
+    for (const warning of warnings) {
+      log(warning);
+    }
+    if (updates.length > 0) {
+      git(["update-index", "-z", "--index-info"], { input: updates.map((update) => `${update}\0`).join(""), stdio: ["pipe", "pipe", "pipe"] });
+      tree = git(["write-tree"]).toString("utf8").trim();
+      entries = diffEntries(git, headSha, tree);
+      if (entries.length === 0) {
+        log("the patch changes nothing outside protected content; nothing is pushed");
+        return { outcome: "not-applicable" };
+      }
+      const rebuiltLeak = leakedBlob(git, entries);
+      if (rebuiltLeak) {
+        return escalate("credential", leakWhy(rebuiltLeak));
+      }
+      written = entries.filter((entry) => !ZERO.test(entry.newSha));
+      const rebuiltOversize = oversizeBlobs(git, written);
+      if (rebuiltOversize) {
+        return escalate("invalid", rebuiltOversize);
+      }
+    }
   }
   const blobs = written.map((entry) => ({ entry, bytes: git(["cat-file", "blob", entry.newSha]) }));
-  // Before any tree or commit is built: each file's change must also meet the
-  // row's content rule.
-  const contentRefusal = row["content-rule"] === undefined ? null : await CONTENT_RULES[row["content-rule"]]({ entries, git, context, api, pr, headSha });
+  const contentRefusal = Object.hasOwn(CONTENT_RULES, String(row["content-rule"])) ? await CONTENT_RULES[row["content-rule"]]({ entries, git, context, api, pr, headSha }) : null;
   if (contentRefusal) {
     return escalate("protected-path", `refused by the ${row["content-rule"]} rule (${String(contentRefusal).slice(0, 200)})`);
   }
-  // The model's tools set no file mode, so under script-exec-bit each new or
-  // changed script, a .sh file or one starting with #!, is made executable
-  // here, in the index the patch was applied to.
   if (row["script-exec-bit"] === true) {
     const scripts = blobs.filter(({ entry }) => entry.newMode !== EXECUTABLE && isScript(git, entry));
     if (scripts.length > 0) {
@@ -1126,7 +1298,6 @@ export async function push({
       }
     }
   }
-  // A hold set while the model worked stops the commit.
   if (await target.held(api, number, { holds: new Set(holdLabels), required: requiredLabels, repository })) {
     log(`the ${row.target} is held; the patch is dropped`);
     return { outcome: "held" };
@@ -1145,28 +1316,27 @@ export async function push({
     treeEntries.push({ path: entry.path, mode: entry.newMode, type: "blob", sha });
   }
   const headTree = git(["rev-parse", `${headSha}^{tree}`]).toString("utf8").trim();
-  const built = await api.createTree(headTree, treeEntries);
+  const built = await buildTree(api, headTree, treeEntries);
   if (built !== tree) {
     throw new Error(`GitHub built tree ${built}, not the applied tree ${tree}; nothing is committed`);
   }
   const commit = await api.createCommit(message, tree, [headSha]);
-  const movedLate = await land(target, api, headRef, commit, headSha);
-  if (movedLate) {
-    log(movedLate);
+  if (!(await landed(target, api, headRef, commit, headSha, log))) {
     return { outcome: "superseded" };
-  }
-  const after = await api.readBranch(headRef);
-  if (after !== commit) {
-    throw new Error(`${headRef} reads ${after} after the write of ${commit}`);
   }
   log(`pushed ${commit} (${entries.length} path(s)) onto ${headRef}`);
   return { outcome: "pushed", commit, branch: headRef };
 }
 
-// What GitHub answered a failed call, for its error: the JSON body's message
-// and errors, else the text, with the token and any credential shape
-// redacted, control characters dropped (it lands in one ::error:: line), and
-// capped. An unreadable body is empty.
+export async function buildTree(api, baseTree, entries, max = MAX_TREE_ENTRIES_PER_REQUEST) {
+  const deletionsFirst = entries.length > max ? [...entries.filter((item) => item.sha === null), ...entries.filter((item) => item.sha !== null)] : entries;
+  let built = baseTree;
+  for (let start = 0; start < deletionsFirst.length; start += max) {
+    built = await api.createTree(built, deletionsFirst.slice(start, start + max));
+  }
+  return built;
+}
+
 const MAX_ANSWER = 500;
 export async function failedAnswer(response, token) {
   let text = await response.text().catch(() => "");
@@ -1176,7 +1346,6 @@ export async function failedAnswer(response, token) {
       text = JSON.stringify({ message: body.message, errors: body.errors });
     }
   } catch {
-    // Not JSON: the text as it came.
   }
   if (token) {
     text = text.split(token).join("[redacted]");
@@ -1187,13 +1356,10 @@ export async function failedAnswer(response, token) {
   return text.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, MAX_ANSWER);
 }
 
-// The REST calls apply-patch makes. GitHub signs a commit made with no author
-// or committer as the App. A read, and a write marked safeToResend, is sent
-// again after a network error or a 5xx (retry-fetch.mjs). A blob, a tree and
-// a commit are used only by the sha their answer names, and a ref update
-// carries the sha it sets, so each repeats to the same state. createRef is
-// sent once: a resend after a create that landed answers 422.
-export function createGitHubApi({ token, repository, apiUrl, fetch: rawFetch = globalThis.fetch, sleep }) {
+export function createGitHubApi({ token, repository, apiUrl, fetch: rawFetch, sleep }) {
+  if (typeof rawFetch !== "function") {
+    throw new TypeError("createGitHubApi needs a fetch: an importer run from a checkout passes the rate guard's");
+  }
   const fetch = retryFetch(rawFetch, { sleep });
   const repo = `${apiUrl}/repos/${repository}`;
   const headers = { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" };
@@ -1213,9 +1379,10 @@ export function createGitHubApi({ token, repository, apiUrl, fetch: rawFetch = g
   const refPath = (ref) => ref.split("/").map(encodeURIComponent).join("/");
   return {
     getPull: async (pr) => (await request(`pulls/${pr}`)).data,
-    // The merge base and a tree, for the pr-mode-revert content rule (contents read).
     compare: async (base, head) => (await request(`compare/${base}...${head}`)).data,
     getTree: async (sha) => (await request(`git/trees/${sha}`)).data,
+    getCommit: async (sha) => (await request(`git/commits/${sha}`)).data,
+    getBlob: async (sha) => (await request(`git/blobs/${sha}`)).data,
     async listLabels(pr) {
       const { data, link } = await request(`issues/${pr}/labels?per_page=100`);
       if (/rel="next"/.test(link)) {
@@ -1223,7 +1390,6 @@ export function createGitHubApi({ token, repository, apiUrl, fetch: rawFetch = g
       }
       return data;
     },
-    // From git/ref, which GET /pulls can lag behind after a push.
     readBranch: async (ref) => (await request(`git/ref/heads/${refPath(ref)}`)).data.object.sha,
     createBlob: async (content) => (await request("git/blobs", "POST", { content, encoding: "base64" }, true)).data.sha,
     createTree: async (baseTree, tree) => (await request("git/trees", "POST", { base_tree: baseTree, tree }, true)).data.sha,
@@ -1231,7 +1397,6 @@ export function createGitHubApi({ token, repository, apiUrl, fetch: rawFetch = g
     async updateRef(ref, sha, force) {
       await request(`git/refs/${refPath(ref)}`, "PATCH", { sha, force }, true);
     },
-    // GitHub answers 422 when the ref already exists.
     async createRef(ref, sha) {
       await request("git/refs", "POST", { ref, sha });
     },
@@ -1245,11 +1410,6 @@ function need(env, keys) {
   }
 }
 
-// The kept threads of a threads.json: each a path and, when a fix request
-// named files, its named_paths; the files the PR already changes, its
-// pr_paths; the shared copies of canonicals it changes, its copy_paths; and the thread ids of the select job's shape, in its order. A
-// pr-verify note of an earlier FAIL (verify_notes) counts as a thread on its
-// path, by its note id.
 export function keptThreadsFrom(file) {
   if (!file) {
     return undefined;
@@ -1282,13 +1442,8 @@ export function keptThreadsFrom(file) {
   };
 }
 
-// replies.jsonl's cap, as publish-feedback.mjs reads it.
 const MAX_REPLIES_BYTES = 49152;
 
-// The kept threads (keptThreadsFrom's ids, in their order) that a VALID reply
-// in the scanned replies.jsonl names: only those ids, never text copied from a
-// reply, reach the commit message. A line that is not a reply names nothing;
-// publish-feedback.mjs judges the whole file.
 export function fixedThreadsFrom(file, kept) {
   if (!file) {
     return undefined;
@@ -1305,14 +1460,11 @@ export function fixedThreadsFrom(file, kept) {
         valid.add(reply.thread);
       }
     } catch {
-      // Not a reply.
     }
   }
   return (kept?.ids ?? []).filter((id) => valid.has(id));
 }
 
-// The copies the base checkout's scripts/shared-copies.txt registers: the
-// second field of each sharedCopyPairs pair.
 export function sharedCopiesFrom(baseDir) {
   if (!baseDir) {
     throw new Error("BASE_DIR is not set; the shared-copies allow reads the base registry");
@@ -1320,8 +1472,15 @@ export function sharedCopiesFrom(baseDir) {
   return new Set(sharedCopyPairs(readFileSync(join(baseDir, "scripts/shared-copies.txt"), "utf8")).map(([, copy]) => copy));
 }
 
-// The base dependabot.yml's [ecosystem, directory] pairs, or null when the
-// file does not read; the dependency-manifests predicate then throws.
+export function cdnPinsFrom(baseDir) {
+  if (!baseDir) return null;
+  try {
+    return new Set(cdnPaths(JSON.parse(readFileSync(join(baseDir, CDN_RECORD), "utf8"))));
+  } catch {
+    return null;
+  }
+}
+
 export function dependabotPairs(baseDir) {
   try {
     return parseConfig(readFileSync(join(baseDir, DEPENDABOT_PATH), "utf8"));
@@ -1330,17 +1489,10 @@ export function dependabotPairs(baseDir) {
   }
 }
 
-// A merge row's inputs: the step's own, and the paths the checkout's merge left
-// conflicted, read from its index (`git ls-files -u`), which no model touched.
 export function mergeFrom(env, { cwd = process.cwd(), gitBin = "/usr/bin/git" } = {}) {
   need(env, ["MERGE_BASE_SHA", "CONFLICT_TREE", "MERGE_STATE", "TREE_ENTRIES_SCRIPT", "TREE_ENTRIES_SHA256"]);
   const raw = gitRunner(cwd, gitBin)(["ls-files", "-u", "-z"]).toString("utf8");
-  const unmerged = new Set(
-    raw
-      .split("\0")
-      .filter(Boolean)
-      .map((record) => record.slice(record.indexOf("\t") + 1)),
-  );
+  const unmerged = new Set(raw.split("\0").filter(Boolean).map((record) => fieldsAndPath(record)[1]));
   return {
     baseSha: env.MERGE_BASE_SHA,
     conflictTree: env.CONFLICT_TREE,
@@ -1358,8 +1510,6 @@ function labelList(env, key) {
   return labels;
 }
 
-// The producer's model rung from MODEL_RUNG: empty or 0 is the route's own
-// profile, 1 the rung above it; anything else is refused.
 function modelRung(value = "") {
   if (!["", "0", "1"].includes(value)) {
     throw new Error("MODEL_RUNG must be empty, 0 or 1");
@@ -1367,8 +1517,6 @@ function modelRung(value = "") {
   return value === "1" ? 1 : 0;
 }
 
-// WEAKEN_RETRY from fix-ci-context's weaken-retry output: `true`, or empty or
-// `false`; anything else is refused.
 function weakenRetryFrom(value = "") {
   if (!["", "true", "false"].includes(value)) {
     throw new Error("WEAKEN_RETRY must be empty, true or false");
@@ -1424,7 +1572,7 @@ export async function main(argv, env, { api, cwd = process.cwd(), gitBin, log = 
   const merge = isMerge(row) ? mergeFrom(env, { cwd, gitBin }) : undefined;
   const keptThreads = keptThreadsFrom(env.KEPT_THREADS_FILE);
   const result = await push({
-    api: api ?? createGitHubApi({ token: env.GH_TOKEN, repository: env.GITHUB_REPOSITORY, apiUrl: env.GITHUB_API_URL ?? "https://api.github.com" }),
+    api: api ?? createGitHubApi({ token: env.GH_TOKEN, repository: env.GITHUB_REPOSITORY, apiUrl: env.GITHUB_API_URL ?? "https://api.github.com", fetch: globalThis.fetch }),
     cwd,
     gitBin,
     row,
@@ -1432,8 +1580,9 @@ export async function main(argv, env, { api, cwd = process.cwd(), gitBin, log = 
       keptThreads,
       fixedThreads: row["thread-trailer"] === true ? fixedThreadsFrom(env.PATCH_REPLIES_FILE, keptThreads) : undefined,
       dependencyVerdict: env.DEPENDENCY_VERDICT ?? "",
-      // Read from the trusted base copy, and only for a row that needs it.
       dependabotConfig: row.allow.includes("dependency-manifests") ? dependabotPairs(env.BASE_DIR) : undefined,
+      baseDir: env.BASE_DIR,
+      cdnPins: row.allow.includes("cdn-pins") ? cdnPinsFrom(env.BASE_DIR) : undefined,
       sharedCopies: row.allow.includes("shared-copies") ? sharedCopiesFrom(env.BASE_DIR) : undefined,
       merge,
     },
@@ -1444,7 +1593,6 @@ export async function main(argv, env, { api, cwd = process.cwd(), gitBin, log = 
     baseRef: env.BASE_REF ?? "",
     lane: env.LANE,
     activity: env.PATCH_ACTIVITY,
-    // A clean merge has no patch, but for a clean-patch row's checked one.
     patchFile: merge?.state === "clean" && !(row["clean-patch"] === true && env.PATCH_SHA256) ? "" : env.PATCH_FILE,
     patchSha256: env.PATCH_SHA256 ?? "",
     holdLabels: ["do-not-merge", ...labelList(env, "HOLD_LABELS")],
@@ -1460,21 +1608,11 @@ export async function main(argv, env, { api, cwd = process.cwd(), gitBin, log = 
     appendFileSync(env.GITHUB_OUTPUT, `commit=${result.commit}\nbranch=${result.branch}\n`);
   }
   if (result.outcome !== "pushed") {
-    const skip = result.outcome === "superseded" ? "superseded-sha" : result.outcome === "escalate" ? stopSkip(result.escalationReason) : "awaiting-human";
+    const skip = { superseded: "superseded-sha", "not-applicable": "not-applicable" }[result.outcome] ?? (result.outcome === "escalate" ? stopSkip(result.escalationReason) : "awaiting-human");
     writeFileSync(env.SKIP_REASON_FILE, `${skip}\n`);
   }
   log(`apply-patch (${row.name}): ${result.outcome}${result.escalationReason ? ` (${result.escalationReason})` : ""}`);
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv.slice(2), process.env).then(
-    (code) => {
-      process.exitCode = code;
-    },
-    (error) => {
-      console.log(`::error::apply-patch failed: ${error.message}`);
-      process.exitCode = 1;
-    },
-  );
-}
+runAsScript(import.meta.url, "apply-patch", () => main(process.argv.slice(2), process.env));

@@ -4,7 +4,6 @@ The skills of `plugins/desktop-notification`. Each one is driven with `<plugin-d
 
 ## Parts
 
-- `check`: Report whether node and jq resolve for the desktop-notification hooks. Never installs.
 - `setup`: Verify the desktop-notification hook's runtime prerequisites and per-OS channel configuration for this machine. No plain-words entry.
 
 ## Sub-features
@@ -15,7 +14,7 @@ none
 
 - `/desktop-notification:<skill> <args>` as the `logs` prompt, in print mode | driven
 - `/desktop-notification:<skill> <args>`, typed at the prompt of the terminal session | driven
-- A request in plain words that names the skill's job, typed at the prompt | driven
+- A request in plain words that names the skill's job, typed at the prompt | not driven: the only skill, setup, has no plain-words entry
 - The same skill in Claude Desktop | not driven: terms
 
 ## Reset

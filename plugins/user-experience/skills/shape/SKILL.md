@@ -1,5 +1,5 @@
 ---
-description: "Shape the user experience of the app being built, idea to legacy: states its stage and the project's own evidence, then chains research, synthesis, flows and evaluation. Use when: 'start UX work on this app', 'who are the users and what do they need', 'users drop off at checkout, why'. One job alone: /user-experience:plan-user-research, synthesize, structure or evaluate."
+description: "Shape app UX (idea to legacy): states stage and project evidence, then chains research, synthesis, flows, and evaluation. Use when: 'start UX work on this app', 'who are the users and what do they need', 'users drop off at checkout, why'. Not for one job: /user-experience:plan-user-research, synthesize, structure, or evaluate."
 argument-hint: "[the app or the UX question]"
 user-invocable: true
 disable-model-invocation: false
@@ -49,7 +49,7 @@ State these few lines before recommending anything:
   label every claim about users an assumption to test.
 - **Audience**: when the users are developers, say so. Journeys, flows and research stay here; CLI
   content, help text, errors, developer onboarding and API or SDK ergonomics belong to
-  developer-experience tooling, and how a CLI looks to `/user-interface:design`.
+  developer-experience tooling, and how a CLI looks to `/user-interface:design` (if enabled).
 - **Evidence**: each source from `project.research`, `project.personas`, `team.research_paths`,
   `team.persona_paths` and `project.analytics`, with its kind (research, persona, analytics,
   journey, flow) and trust untrusted; or "none found". Use it before generic guidance.
@@ -83,8 +83,8 @@ Pick the jobs the question needs and invoke each via the Skill tool, in this ord
   skip new research; an existing synthesis skips synthesize.
 - **Args for each skill**: the stage with its signals, the audience, the evidence list, the team
   settings (`jtbd_school`, `research_paths`, `persona_paths`, `output_home`, and `loaded` or the
-  skipped reason), the usable routes for that skill's `job` values in the table (rows with `present: true`, a `status` other than
-  `deferred` and `reachable` not `false`, in rank order, or "none usable"), the user's question, and
+  skipped reason), the usable routes for that skill's `job` values in the table (the rows
+  `${CLAUDE_PLUGIN_ROOT}/reference/context-and-route.md` "Route" would use, in rank order, or "none usable"), the user's question, and
   the previous step's deliverable path when there is one. The skill then states none of it again.
 - **Multi-job cases**: "who is it for" at `idea` runs plan-user-research for the research
   questions and the assumptions to test, then synthesize for proto-personas labeled
@@ -93,7 +93,7 @@ Pick the jobs the question needs and invoke each via the Skill tool, in this ord
   a fair-choice check. A legacy redesign runs evaluate alone for the UX-debt inventory and
   baselines; the other jobs wait until the user picks what to redesign.
 - **Look and response** (layout, controls, wording, accessibility conformance) are not a UX job:
-  when the `handoff-ui` route is present, invoke `/user-interface:design` via the Skill tool with
+  when the `handoff-ui` route is present, invoke `/user-interface:design` (if enabled) via the Skill tool with
   the flow's path; otherwise say that skill owns it.
 - Every method or tool you recommend carries `Basis:` per
   `${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md` (verified, judgment, or withheld as an
@@ -131,4 +131,5 @@ something is reported to the user; it gets this plugin's evidence labels and cha
 - Synthesis at `idea` has no data: its personas are proto-personas labeled assumption-based.
 - Instrumenting analytics, recruiting participants and running sessions are out of scope; say so
   and select, plan or write the instrument instead.
-- "Discovery" is never used bare: say "discovery phase" or "user research".
+- "Discovery" is never used bare: say "discovery phase" or "user research"
+  (`${CLAUDE_PLUGIN_ROOT}/reference/deliverable.md` "Body" gives the reason).

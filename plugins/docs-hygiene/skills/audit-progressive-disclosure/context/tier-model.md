@@ -62,13 +62,13 @@ and upstream ownership overrides the local treatment (the finding stays): see
   [Token budgets](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#token-budgets),
   [How Skills work](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview#how-skills-work),
   [Avoid deeply nested references](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#avoid-deeply-nested-references)
-  and [Structure longer reference files with table of contents](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#structure-longer-reference-files-with-table-of-contents).
+  and [Structure longer reference files with a table of contents](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#structure-longer-reference-files-with-table-of-contents).
 - **As of**: 2026-10-11
 - **Recheck trigger**: an owning section changes or drops a value a row grades against, which
   re-derives that row; each fleet audit re-runs the whole table.
 
 **TOC threshold conflict.** The platform best-practices section
-[Structure longer reference files with table of contents](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#structure-longer-reference-files-with-table-of-contents)
+[Structure longer reference files with a table of contents](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#structure-longer-reference-files-with-table-of-contents)
 and skill-creator's
 [Progressive Disclosure](https://github.com/anthropics/skills/blob/main/skills/skill-creator/SKILL.md#progressive-disclosure)
 disagree on the reference-file length above which a TOC is expected.
@@ -102,8 +102,6 @@ disagree on the reference-file length above which a TOC is expected.
   [When to add to CLAUDE.md](https://code.claude.com/docs/en/memory#when-to-add-to-claude-md); for
   the ignored-rule symptom, see
   [Keep CLAUDE.md short](https://code.claude.com/docs/en/best-practices#keep-claude-md-short).
-- **As of**: 2026-10-30
-- **Recheck trigger**: one of those sections stops supporting the trigger that cites it.
 
 Mixed-concern signals *(corroborated)*: one category per skill (a skill that straddles several
 is confused), one topic per rules file, cross-file contradiction as a smell, one topic per
@@ -118,10 +116,9 @@ A pointer is good when *(Anthropic-prescribed unless noted)*:
 
 1. **Direct from the hub** (depth rule: `/playbooks:skill-authoring` `## Reference files`): we treat a chained pointer as inviting a partial
    preview read of the deeper file instead of a full read.
-2. **Condition attached**: the pointer states WHEN to read the target ("For a schema change:
+2. **Condition attached**: the pointer states when to read the target ("For a schema change:
    read MIGRATIONS.md"); Claude may never follow a bare link.
-3. **Intent marked**: execute vs read ("Run `fetch.py` to pull the rows" vs "Read `fetch.py`
-   for the retry rules").
+3. **Intent marked**: the pointer says whether to execute the target or read it.
 4. **Self-describing target name**: `retry_policy.md`, not `notes2.md` / `helper` / `utils`;
    organize by domain.
 5. **Navigable target**: long references open with a TOC so partial reads still see the scope;
@@ -131,7 +128,7 @@ A pointer is good when *(Anthropic-prescribed unless noted)*:
    and `mcp__plugin_<plugin>_<server>__<tool>` for a server a plugin bundles.
    Pointer: [permissions, "MCP"](https://code.claude.com/docs/en/permissions#mcp) and
    [MCP, "Plugin-provided MCP servers"](https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers).
-   As of: 2026-09-10. Recheck trigger: either page changes the form. The platform page's
+ The platform page's
    [MCP tool references](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#mcp-tool-references)
    form applies to other surfaces; we grade against the harness form.
 
@@ -139,19 +136,16 @@ A pointer is good when *(Anthropic-prescribed unless noted)*:
   [Progressive disclosure patterns](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#progressive-disclosure-patterns),
   [Provide utility scripts](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#provide-utility-scripts),
   [Runtime environment](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#runtime-environment)
-  and [Structure longer reference files with table of contents](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#structure-longer-reference-files-with-table-of-contents).
-- **As of**: 2026-10-01
-- **Recheck trigger**: one of those sections stops supporting the criterion that cites it.
+  and [Structure longer reference files with a table of contents](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#structure-longer-reference-files-with-table-of-contents).
 
-Description-as-trigger (the always-loaded pointer to a skill body): name the skill's job AND the
+Description-as-trigger (the always-loaded pointer to a skill body): name the skill's job and the
 situations that call for it, third person, key use case first (tail-first truncation strips
-trailing keywords; the cap is `/playbooks:skill-authoring` `## Descriptions`). A when-NOT-to-use clause in descriptions is *(community)* guidance: surface it as advisory color only, never as an official requirement.
+trailing keywords; the cap is `/playbooks:skill-authoring` `## Descriptions`). A when-not-to-use clause in descriptions is *(community)* guidance: surface it as advisory color only, never as an official requirement.
 
 **Observed-navigation diagnostics** *(Anthropic-prescribed method)*: repeatedly re-read spoke →
 promote its content to the hub; never-read spoke → demote, re-signal, or delete; failed
 reference-follow → make the link more explicit. Pointer:
 [Observe how Claude navigates Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#observe-how-claude-navigates-skills).
-As of: 2026-10-01. Recheck trigger: that section is removed or changes the method.
 
 ## Boundaries this audit honors
 

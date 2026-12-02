@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Request a whole review of a lane or adopted pull request's head when the
 only thing holding it is findings on its review chain that an incremental
-review cannot clear (`LaneEvidence.whole_review_clears`).
+review cannot clear (`LaneEvidence.whole_review_clears`), or review evidence
+unbound because the newest run is a re-run the gate does not accept or
+predates the newest base change (`NEW_RUN_CLEARS`).
 
 A whole review runs on `ready_for_review`, so the request converts the pull
 request to a draft and marks it ready again, with the lane token (an App
@@ -12,9 +14,10 @@ token's events start workflows; GITHUB_TOKEN's do not). Bounds:
 - `MAX_TOGGLES` per pull request, counted from the record lines and from the
   lane identity's conversions to draft on the timeline, which the lane token
   cannot delete as it can edit the comment;
-- at most one request per pr-merge sweep: the first candidate to reach
-  `limits` claims the `SPENT_ENV` file, whatever its answer; with no
-  `SPENT_ENV` (the local babysit loop) nothing is requested;
+- at most one request per pr-merge sweep: the first candidate to pass every
+  limit in `limits` claims the `SPENT_ENV` file, and a refused one leaves it
+  to the next; with no `SPENT_ENV` (the local babysit loop) nothing is
+  requested;
 - only while fewer than `MAX_RUNNING_JOBS` jobs run in the repository and
   both the lane token and the job's own token have `MIN_SHARE` of each
   bucket's hourly limit left.
@@ -30,17 +33,17 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-import babysit_risk
+import diff_risk
 from babysit_gh import fetch_paginated_api, gh_capture
 
-# The reasons comment babysit_merge.py writes; the record lives in it.
 RISK_MARKER = "<!-- babysit-merge-risk -->"
 RECORD_PREFIX = "Whole review requested at head `"
 RECORD_RE = re.compile(
@@ -48,23 +51,18 @@ RECORD_RE = re.compile(
     r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ): .*$",
     re.MULTILINE,
 )
-# Whole reviews a pull request may request; past that a person decides.
 MAX_TOGGLES = 2
-# A lane conversion to draft this long after a record belongs to its toggle.
 CONVERT_WINDOW = timedelta(minutes=10)
 CONVERT_SKEW = timedelta(minutes=1)
 SPENT_ENV = "BABYSIT_WHOLE_REVIEW_SPENT"
-# The job's own token (GITHUB_TOKEN), which also reads the runs.
 JOB_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"
 MAX_RUNNING_JOBS = 35
-# The share of each rate-limit bucket that must be left: 1,500 of 5,000, 300
-# of GITHUB_TOKEN's 1,000 outside GitHub Enterprise Cloud.
 MIN_SHARE = 0.3
 READY_TRIES = 3
 RECOVER_HOURS = 24
-FINDING_CODES = frozenset(code for code, _ in babysit_risk.LANES.values())
-# The lane whose clean review clears a `review-path:` hold.
+FINDING_CODES = frozenset(code for code, _ in diff_risk.LANES.values())
 SECURITY_LANE = "claude-security-review"
+NEW_RUN_CLEARS = frozenset({"rerun-not-allowed", "base-retargeted"})
 CONVERT = (
     "mutation($id: ID!) { convertPullRequestToDraft(input: {pullRequestId: $id})"
     " { pullRequest { isDraft } } }"
@@ -79,8 +77,8 @@ def record_line(head: str, at: datetime) -> str:
     """One request's line; `at` is when the gate wrote it, before the toggle."""
     stamp = at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return (
-        f"{RECORD_PREFIX}{head}` at {stamp}: an incremental review cannot "
-        "clear the findings below."
+        f"{RECORD_PREFIX}{head}` at {stamp}: a whole review of this head "
+        "can clear the reasons below."
     )
 
 
@@ -88,8 +86,6 @@ _FENCE_RE = re.compile(r"^```[^\n]*\n.*?^```[ \t]*$", re.MULTILINE | re.DOTALL)
 
 
 def _unfenced(body: Any) -> str:
-    """`body` without its fenced blocks, where a reason quotes changed paths:
-    a record line counts only outside them."""
     return _FENCE_RE.sub("", str(body or "").replace("\r\n", "\n"))
 
 
@@ -113,31 +109,46 @@ def record_lines(body: Any) -> list[str]:
     return [m[0] for m in RECORD_RE.finditer(_unfenced(body))]
 
 
+def _new_run_clears(lanes: Sequence[diff_risk.LaneEvidence]) -> set[str]:
+    names = [lane.lane for lane in lanes]
+    return {
+        f"evidence-unbound:{lane.lane}"
+        for lane in lanes
+        if lane.lane in diff_risk.LANES
+        and names.count(lane.lane) == 1
+        and lane.unbound_reason in NEW_RUN_CLEARS
+    }
+
+
 def wanted(
     reason: str | None,
-    risk: babysit_risk.RiskResult,
-    lanes: Sequence[babysit_risk.LaneEvidence],
+    risk: diff_risk.RiskResult,
+    lanes: Sequence[diff_risk.LaneEvidence],
 ) -> bool:
     """Every other gate passed (`reason` is None), the only reasons holding
-    the score are open findings and `review-path:` holds, and a clean whole
-    review would close each lane's. A `review-path:` hold stands while the
-    security lane's bound review counts an open finding of any tier
-    (`babysit_risk.security_review_clean`), so that lane must be one a whole
-    review clears."""
-    held_by = babysit_risk.holding(risk)
+    the score are open findings, `review-path:` holds and lanes unbound for a
+    reason in `NEW_RUN_CLEARS`, and a clean whole review would close each lane's. A
+    `review-path:` hold stands while the security lane's bound review counts
+    an open finding of any tier (`diff_risk.security_review_clean`), so
+    that lane must be one a whole review clears."""
+    held_by = diff_risk.holding(risk)
     if reason is not None or not held_by:
         return False
-    path = babysit_risk.REVIEW_PATH_PREFIX
-    if not all(r.code in FINDING_CODES or r.code.startswith(path) for r in held_by):
-        return False
+    path = diff_risk.REVIEW_PATH_PREFIX
     codes = {r.code for r in held_by}
+    rerun = _new_run_clears(lanes) & codes
+    if not all(
+        code in FINDING_CODES or code.startswith(path) or code in rerun
+        for code in codes
+    ):
+        return False
     review_path = any(code.startswith(path) for code in codes)
     held = [
         lane
         for lane in lanes
         if (
-            babysit_risk.LANES.get(lane.lane, ("",))[0] in codes
-            and (babysit_risk.blocking(lane) or 0) > 0
+            diff_risk.LANES.get(lane.lane, ("",))[0] in codes
+            and (diff_risk.blocking(lane) or 0) > 0
         )
         or (
             review_path
@@ -149,7 +160,7 @@ def wanted(
     ]
     if review_path and not any(lane.lane == SECURITY_LANE for lane in held):
         return False
-    return bool(held) and all(lane.whole_review_clears for lane in held)
+    return bool(held or rerun) and all(lane.whole_review_clears for lane in held)
 
 
 def request(
@@ -165,7 +176,6 @@ def request(
         return lines, None
     if len(lines) >= MAX_TOGGLES:
         return lines, {"toggled": False, "skipped": f"toggle-cap:{len(lines)}"}
-    # The timeline, not the comment the lane token can edit, holds the count.
     toggled = lane_toggles(node_id, identity)
     if toggled is None:
         return lines, {"toggled": False, "skipped": "toggle-cap:unread"}
@@ -191,15 +201,12 @@ def _short_bucket(env: Mapping[str, str] | None) -> str | None:
     for bucket in ("core", "graphql"):
         left = int(resources[bucket]["remaining"])
         limit = int(resources[bucket]["limit"])
-        # A limit of zero or less is no budget to judge against, so it refuses.
         if limit <= 0 or left < MIN_SHARE * limit:
             return f"{bucket}:{left}/{limit}"
     return None
 
 
 def _running_jobs(repo: str, env: Mapping[str, str]) -> int:
-    """Unfinished jobs of the in-progress and queued runs, counted up to the
-    cap; a run holds at least one, so that many runs needs no job read."""
     runs = [
         item
         for status in ("in_progress", "queued")
@@ -219,19 +226,12 @@ def _running_jobs(repo: str, env: Mapping[str, str]) -> int:
 
 
 def limits(repo: str) -> str | None:
-    """None when this sweep may request one whole review, else why not. The
-    first call in a sweep claims it, so a refusal also spends the sweep."""
     spent = os.environ.get(SPENT_ENV)
     if not spent:
         return "not-pr-merge"
     path = Path(spent)
-    try:
-        with path.open("x"):
-            pass
-    except FileExistsError:
+    if path.exists():
         return "sweep-limit"
-    except OSError as exc:
-        return f"sweep-claim: {exc}"
     token = os.environ.get(JOB_TOKEN_ENV)
     if not token:
         return "job-token-missing"
@@ -246,58 +246,68 @@ def limits(repo: str) -> str | None:
         return f"limits-unread: {exc}"
     if running >= MAX_RUNNING_JOBS:
         return f"running-jobs:{running}"
+    try:
+        with path.open("x"):
+            pass
+    except FileExistsError:
+        return "sweep-limit"
+    except OSError as exc:
+        return f"sweep-claim: {exc}"
     return None
 
 
+def _graphql_capture(query: str, node_id: str) -> subprocess.CompletedProcess[str]:
+    return gh_capture(["api", "graphql", "-f", f"query={query}", "-f", f"id={node_id}"])
+
+
 def _graphql(query: str, node_id: str) -> bool:
-    proc = gh_capture(["api", "graphql", "-f", f"query={query}", "-f", f"id={node_id}"])
-    return proc.returncode == 0
+    return _graphql_capture(query, node_id).returncode == 0
 
 
 HOLD_STATE = (
     "query($id: ID!) { node(id: $id) { ... on PullRequest {"
-    " isDraft body labels(first: 100) { totalCount nodes { name } } } } }"
+    " isDraft labels(first: 100) { totalCount nodes { name } } } } }"
 )
 
 
-def _held(node_id: str, human_gated: str) -> str | None:
+def _held(node_id: str, human_gated: str, holds: Iterable[str]) -> str | None:
     """Why the pull request, read now, must not be toggled, or None: it is
     already a draft (a person's, whose hold a mark-ready would undo), carries
-    a merge-hold label, the tracker's `human_gated` role label or a body hold,
-    or did not read whole."""
-    import babysit_merge_policy as merge_policy  # noqa: PLC0415 - import cycle
-
-    proc = gh_capture(
-        ["api", "graphql", "-f", f"query={HOLD_STATE}", "-f", f"id={node_id}"]
-    )
+    one of `holds` (the merge-hold labels) or the tracker's `human_gated` role
+    label, or did not read whole."""
+    proc = _graphql_capture(HOLD_STATE, node_id)
     try:
         node = json.loads(proc.stdout)["data"]["node"] if proc.returncode == 0 else None
         labels = node["labels"]
         names = {str(n["name"]).casefold() for n in labels["nodes"]}
         whole = labels["totalCount"] == len(labels["nodes"])
-        draft, body = node["isDraft"], str(node["body"] or "")
+        draft = node["isDraft"]
     except (KeyError, TypeError, ValueError):
         return "hold-state-unread"
     if draft is not False:
         return "already-draft"
     if not whole:
         return "hold-state-unread"
-    holds = {*merge_policy.MERGE_HOLD_LABELS, human_gated}
-    if names & {label.casefold() for label in holds}:
+    if names & {label.casefold() for label in (*holds, human_gated)}:
         return "hold-label"
-    if merge_policy.BODY_MERGE_HOLD_RE.search(body):
-        return "body-hold"
     return None
 
 
 def toggle(
-    node_id: str, *, human_gated: str, sleep: Any = time.sleep
+    node_id: str,
+    *,
+    human_gated: str,
+    holds: Iterable[str] = (),
+    sleep: Any = time.sleep,
 ) -> dict[str, Any]:
     """Draft, then ready again; `ready_for_review` runs a whole review. The
-    draft state and holds, `human_gated` (the tracker's role label) among
-    them, are read just before, so a person's draft or hold set since the
-    caller's listing is never undone."""
-    held = _held(node_id, human_gated)
+    draft state and holds, `human_gated` (the tracker's role label) and the
+    merge-hold labels among them (`merge_policy.merge_hold_labels` over
+    `holds`, the tracker binding's), are read just before, so a person's
+    draft or hold set since the caller's listing is never undone."""
+    import babysit_merge_policy as merge_policy  # noqa: PLC0415 - import cycle
+
+    held = _held(node_id, human_gated, merge_policy.merge_hold_labels(holds))
     if held is not None:
         return {"toggled": False, "skipped": held}
     if not _graphql(CONVERT, node_id):
@@ -310,7 +320,6 @@ def toggle(
     return {"toggled": False, "error": "stranded-draft: mark-ready failed"}
 
 
-# The newest 100: past that the cap is long reached.
 CONVERSIONS = (
     "query($id: ID!) { node(id: $id) { ... on PullRequest {"
     " timelineItems(itemTypes: [CONVERT_TO_DRAFT_EVENT], last: 100)"
@@ -324,11 +333,7 @@ def _login(value: Any) -> str:
 
 
 def _conversions(node_id: str) -> list[dict[str, Any]] | None:
-    """The pull request's conversions to draft, oldest first, or None when
-    unread."""
-    proc = gh_capture(
-        ["api", "graphql", "-f", f"query={CONVERSIONS}", "-f", f"id={node_id}"]
-    )
+    proc = _graphql_capture(CONVERSIONS, node_id)
     if proc.returncode != 0:
         return None
     try:
@@ -339,8 +344,6 @@ def _conversions(node_id: str) -> list[dict[str, Any]] | None:
 
 
 def lane_toggles(node_id: str, identity: str) -> int | None:
-    """How many conversions to draft `identity` made, or None when unread.
-    Any lane conversion counts, a toggle's or not."""
     nodes = _conversions(node_id)
     if nodes is None:
         return None
@@ -353,8 +356,6 @@ def lane_toggles(node_id: str, identity: str) -> int | None:
 
 
 def _converter(node_id: str) -> tuple[str, datetime] | None:
-    """Who made the newest conversion to draft and when (server time), or
-    None when unread."""
     nodes = _conversions(node_id)
     if not nodes:
         return None
@@ -457,6 +458,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     for cmd in (req, tog):
         cmd.add_argument("--node-id", required=True)
     tog.add_argument("--human-gated", required=True)
+    tog.add_argument(
+        "--hold-label",
+        action="append",
+        default=[],
+        help="a merge-hold label beyond the built-in ones (repeatable)",
+    )
     for name in ("--repo", "--identity", "--head"):
         req.add_argument(name, required=True)
     args = parser.parse_args(argv)
@@ -472,7 +479,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps({"line": lines[-1]} if answer == {"toggle": True} else answer))
         return 0
     if args.command == "toggle":
-        result = toggle(args.node_id, human_gated=args.human_gated)
+        result = toggle(
+            args.node_id, human_gated=args.human_gated, holds=args.hold_label
+        )
         print(json.dumps(result))
         return 0 if result["toggled"] else 1
     drafts = json.loads(Path(args.drafts).read_text())

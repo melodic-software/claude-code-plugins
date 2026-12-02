@@ -1,43 +1,15 @@
 #!/usr/bin/env bash
-# Check that every tracked test that creates a temp path also removes it on every
-# exit path: a *.test.sh that uses mktemp installs a `trap ... EXIT`, and a
-# *.test.mjs/js/cjs that makes a folder under os.tmpdir() registers its removal.
-#
-#   scripts/check-test-tmp-cleanup.sh          discover: list every offender
-#   scripts/check-test-tmp-cleanup.sh --check  same, explicit form matching the
-#                                              sibling gates (exit 1 on any offender)
-#
-# The rule: a suite whose non-comment lines mention `mktemp` and none of whose
-# non-comment lines match `trap ... EXIT` leaves its fixtures behind on every
-# run, and on an early exit or a failed assertion. Any offender is a fail: fix
-# a suite by adding the trap. The match is lexical: `trap ... EXIT` inside a
-# string a suite runs in a child shell also counts, so a passing suite still
-# needs its own trap.
-#
-# A JS suite offends when a non-comment line passes os.tmpdir() to mkdtemp or
-# mkdtempSync and the file never registers a removal that runs on failure too:
-# an after/afterAll/afterEach/onTestFinished/t.after hook, a finally block, or a
-# process exit handler. tempDir from lib/test-tmp.mjs needs none of these, but
-# importing it does not cover a bare call in the same file. A folder whose only
-# handle is the join(mkdtempSync(...), "file") expression can never be removed
-# by name, so that shape offends whatever else the file does. Both are lexical:
-# a file with a hook still has to remove every folder in it.
-#
-# Output follows the check-script contract (README.md, "The check-script
-# contract"): one finding per line on stderr, the clean-run statement on
-# stdout. Exit: 0 clean, 1 any offender, 2 environment or usage (git or awk
-# missing, bad argument).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 cd "$SCRIPT_DIR/.." || exit 2
 
 case "${1:-}" in
-'' | --check) ;;
-*)
-  printf 'usage: %s [--check]\n' "${0##*/}" >&2
-  exit 2
-  ;;
+  '' | --check) ;;
+  *)
+    printf 'usage: %s [--check]\n' "${0##*/}" >&2
+    exit 2
+    ;;
 esac
 
 for tool in git awk; do
@@ -47,9 +19,6 @@ for tool in git awk; do
   fi
 done
 
-# offends <file>: true when the file mentions mktemp and has no EXIT trap,
-# ignoring comment lines. fixture_tree::build installs its own EXIT trap that
-# removes every tree it built (scripts/lib/fixture-tree.sh), so it counts.
 offends() {
   awk '
     /^[[:space:]]*#/ { next }
@@ -60,7 +29,6 @@ offends() {
   ' "$1"
 }
 
-# offends_js <file>: see the header.
 offends_js() {
   awk '
     /^[[:space:]]*(\/\/|\*|\/\*)/ { next }
@@ -74,9 +42,9 @@ offends_js() {
 }
 
 findings=()
-tracked=()
+sh_tracked=0
 while IFS= read -r -d '' path; do
-  tracked+=("$path")
+  sh_tracked=$((sh_tracked + 1))
   # shellcheck disable=SC2310  # offends only tests; nothing inside can fail the script
   if offends "$path"; then
     findings+=("$path: mktemp without a trap ... EXIT; add the trap")
@@ -92,10 +60,10 @@ while IFS= read -r -d '' path; do
 done < <(git ls-files -z -- '*.test.mjs' '*.test.js' '*.test.cjs')
 
 if ((${#findings[@]} == 0)); then
-  printf 'check-test-tmp-cleanup: %d tracked *.test.sh and %d JS tests checked; every temp-folder user removes it.\n' "${#tracked[@]}" "$js_tracked"
+  printf 'check-test-tmp-cleanup: %d tracked *.test.sh and %d JS tests checked; every temp-folder user removes it.\n' "$sh_tracked" "$js_tracked"
   exit 0
 fi
 
 printf '%s\n' "${findings[@]}" | sort -u >&2
-printf 'check-test-tmp-cleanup: %d finding(s); see the header of scripts/%s.\n' "${#findings[@]}" "${0##*/}" >&2
+printf 'check-test-tmp-cleanup: %d finding(s); give a shell suite a trap ... EXIT, and a JS suite a removal that runs on failure (an after hook, a finally block, or tempDir from lib/test-tmp.mjs).\n' "${#findings[@]}" >&2
 exit 1

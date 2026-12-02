@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# create-item — CONTRACT.md "Verbs (core public surface)". Writes one markdown file
-# per item under storage_dir with JSON-valued frontmatter; --parent lands as a
-# frontmatter field, --blocked-by ids as "Blocked by:" body lines.
 set -uo pipefail
 # shellcheck source=common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
@@ -11,42 +8,42 @@ wit_help_if_requested "usage: create-item --title <t> [--body <b>] [--labels a,b
 title="" body="" labels="" type="" parent="" blocked_by="" repo_override=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --title)
-    [[ $# -ge 2 ]] || wit_usage_error "--title needs a value"
-    title="$2"
-    shift 2
-    ;;
-  --type)
-    [[ $# -ge 2 ]] || wit_usage_error "--type needs a value"
-    type="$2"
-    shift 2
-    ;;
-  --body)
-    [[ $# -ge 2 ]] || wit_usage_error "--body needs a value"
-    body="$2"
-    shift 2
-    ;;
-  --labels)
-    [[ $# -ge 2 ]] || wit_usage_error "--labels needs a value"
-    labels="$2"
-    shift 2
-    ;;
-  --parent)
-    [[ $# -ge 2 ]] || wit_usage_error "--parent needs a value"
-    parent="$2"
-    shift 2
-    ;;
-  --blocked-by)
-    [[ $# -ge 2 ]] || wit_usage_error "--blocked-by needs a value"
-    blocked_by="$2"
-    shift 2
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
-    repo_override="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --title)
+      [[ $# -ge 2 ]] || wit_usage_error "--title needs a value"
+      title="$2"
+      shift 2
+      ;;
+    --type)
+      [[ $# -ge 2 ]] || wit_usage_error "--type needs a value"
+      type="$2"
+      shift 2
+      ;;
+    --body)
+      [[ $# -ge 2 ]] || wit_usage_error "--body needs a value"
+      body="$2"
+      shift 2
+      ;;
+    --labels)
+      [[ $# -ge 2 ]] || wit_usage_error "--labels needs a value"
+      labels="$2"
+      shift 2
+      ;;
+    --parent)
+      [[ $# -ge 2 ]] || wit_usage_error "--parent needs a value"
+      parent="$2"
+      shift 2
+      ;;
+    --blocked-by)
+      [[ $# -ge 2 ]] || wit_usage_error "--blocked-by needs a value"
+      blocked_by="$2"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
+      repo_override="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 [[ -n "$title" ]] || wit_usage_error "--title is required"
@@ -69,9 +66,6 @@ fi
 
 wit_need_storage
 
-# Referenced parent/blockers must exist (parity with the GitHub adapter, whose gh
-# call rejects an unknown parent/blocker) — otherwise create-item would persist a
-# dead edge that get-item/list-frontier silently ignore.
 if [[ -n "$parent" ]]; then
   wit_item_exists "${parent##*#}" || {
     printf 'create-item: --parent %s not found\n' "$parent" >&2
@@ -85,9 +79,6 @@ for blocker in "${blocker_ids[@]+"${blocker_ids[@]}"}"; do
   }
 done
 
-# Sibling dedupe (CONTRACT.md "Verbs"): a child of the parent with the same trimmed title,
-# open or closed within 24 hours by its `closed_at`, is returned instead of a new item. A
-# closed child with no `closed_at` counts as closed earlier. An open match wins over a closed one.
 if [[ -n "$parent" ]]; then
   sibling="" sibling_state=""
   for n in $(wit_item_numbers); do
@@ -113,8 +104,6 @@ if [[ -n "$parent" ]]; then
 fi
 
 ns="${repo_override:-$WIT_LOCAL_DEFAULT_NS}"
-# owner/repo must match the ID grammar's char class (lib/id.sh); an out-of-grammar
-# --repo would otherwise mint an ID that get-item and later verbs cannot parse.
 [[ "$ns" == */* && "${ns%%/*}" =~ ^[A-Za-z0-9_.-]+$ && "${ns##*/}" =~ ^[A-Za-z0-9_.-]+$ ]] ||
   wit_usage_error "--repo must be <owner>/<repo> matching [A-Za-z0-9_.-] (got: $ns)"
 
@@ -123,8 +112,6 @@ id="$(wit_make_id local-markdown "${ns%%/*}" "${ns##*/}" "$number")"
 file="$(wit_item_file "$number")"
 
 labels_json="$(jq -cn --arg s "$labels" '$s | split(",") | map(select(length > 0))')"
-# Type-axis parity with the GitHub adapter: an optional scalar (null when unset).
-# This adapter is offline, so there is no native type registry to validate against.
 type_json="$(jq -cn --arg s "$type" 'if $s == "" then null else $s end')"
 
 {

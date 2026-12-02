@@ -30,8 +30,6 @@ function Get-TemperatureSeverity {
     )
     if ($null -eq $Temperature) { return 'OK' }
 
-    # Relative to the drive's own TemperatureMax (at max: throttle/damage territory);
-    # the fixed 55/65 C fallback applies only when that max is missing or nonsensical.
     if ($null -ne $TemperatureMax -and $TemperatureMax -gt 0) {
         if ($Temperature -ge $TemperatureMax) { return 'CRIT' }
         if ($Temperature -ge ($TemperatureMax * 0.9)) { return 'WARN' }
@@ -55,29 +53,20 @@ $FailureSummary = 'Disk health check failed.'
 $PassThru = $false
 $CheckBody = {
     $volumes = [System.Collections.Generic.List[pscustomobject]]::new()
-    # One ladder for volume and physical-disk sub-severities; Get-WorstSeverity
-    # takes the max, so a single seeded 'OK' covers both empty collections.
     $allSeverities = [System.Collections.Generic.List[string]]::new()
     $allSeverities.Add('OK')
 
     try {
         Get-Volume -ErrorAction Stop |
-            # DriveLetter excludes the Recovery Environment partition and other unlettered
-            # fixed volumes, which report a blank drive and an always-high used %.
             Where-Object { $_.DriveType -eq 'Fixed' -and $_.FileSystem -in 'NTFS', 'ReFS' -and $_.DriveLetter } |
             ForEach-Object {
                 $sizeGB = if ($_.Size) { [math]::Round($_.Size / 1GB, 1) } else { 0 }
-                $freeGB = if ($_.SizeRemaining) {
-                    [math]::Round($_.SizeRemaining / 1GB, 1)
-                } else { 0 }
+                $freeGB = if ($_.SizeRemaining) { [math]::Round($_.SizeRemaining / 1GB, 1) } else { 0 }
                 $usedPct = if ($_.Size -gt 0) {
                     [math]::Round((($_.Size - $_.SizeRemaining) / $_.Size) * 100, 1)
                 } else { 0 }
                 $freePct = 100 - $usedPct
-
-                $sev = 'OK'
-                if ($freePct -lt 5) { $sev = 'CRIT' }
-                elseif ($freePct -lt 15) { $sev = 'WARN' }
+                $sev = if ($freePct -lt 5) { 'CRIT' } elseif ($freePct -lt 15) { 'WARN' } else { 'OK' }
 
                 $allSeverities.Add($sev)
                 $volumes.Add([pscustomobject]@{
@@ -97,11 +86,9 @@ $CheckBody = {
     try {
         Get-PhysicalDisk -ErrorAction Stop | ForEach-Object {
             $disk = $_
-            $healthSev = 'OK'
-            if ($disk.HealthStatus -ne 'Healthy') { $healthSev = 'CRIT' }
-            if ($disk.OperationalStatus -and $disk.OperationalStatus -notin @('OK', 'Online')) {
-                $healthSev = 'CRIT'
-            }
+            $unhealthy = $disk.HealthStatus -ne 'Healthy' -or
+                ($disk.OperationalStatus -and $disk.OperationalStatus -notin @('OK', 'Online'))
+            $healthSev = $unhealthy ? 'CRIT' : 'OK'
 
             $counter = Get-PhysicalDiskReliability -Disk $disk
 
@@ -154,21 +141,15 @@ $CheckBody = {
     $detail = @{
         volumes        = $volumes
         physical_disks = $disks
-        # Must stay a scalar: the history flattener persists only scalars, and
-        # Invoke-TrendAnalysis reads top_metrics 'disk-space.used_pct'.
         used_pct       = $worstVolumeUsedPct
     }
 
-    # Non-elevated runs silently miss Get-StorageReliabilityCounter data on most
-    # drives, so declare admin_fields and note it in the summary.
     $adminFields = @()
     $adminNote = $null
     if (-not (Test-IsElevated)) {
         $adminFields = @('temp_c', 'wear_pct', 'read_errors', 'write_errors')
         $adminNote = 'SMART temp/wear counters require admin; re-run elevated for full coverage.'
-        if ($summary) {
-            $summary = "$summary (SMART skipped -- run elevated for wear/temp)"
-        }
+        $summary = "$summary (SMART skipped -- run elevated for wear/temp)"
     }
 
     $result = New-HealthResult -Id $id -Category $category -Os 'windows' `

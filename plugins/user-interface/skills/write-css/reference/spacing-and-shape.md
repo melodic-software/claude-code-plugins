@@ -1,11 +1,10 @@
 # Spacing and shape
 
-The project's design system, tokens and conventions override everything in this file. Literal
-values in the examples are this skill's defaults: use one only where the project has no token for
-it, and name each default you used.
+The project's design system, tokens and conventions override everything in this file. Fill each
+`{{key}}` placeholder as [`values.md`](../../../reference/values.md) says. Other numbers in the
+examples illustrate the technique.
 
-Each `Baseline:` line links the live compat entry; never copy version numbers from it. As of
-2026-10-11; recheck when that entry's Baseline status changes or the project's browser target moves.
+Each `Baseline:` line links the live compat entry; never copy version numbers from it.
 
 Contents: `section-spacing-that-depends-on-its-neighbors`,
 `space-between-siblings-set-by-the-parent`, `push-one-item-away-with-an-auto-margin`,
@@ -17,21 +16,21 @@ Why: when two particular sections meet, the spacing between them changes on its 
 needs no spacer or per-page override.
 
 Baseline: [`:has()`](https://developer.mozilla.org/en-US/docs/Web/CSS/:has#browser_compatibility);
-the `+` combinator is widely available. As of 2026-10-11, recheck on a status change.
+the `+` combinator is widely available.
 
 Use it on any page built from reorderable sections, above all in a CMS where an editor decides the
 order.
 
 ```css
-section { padding-block: var(--space-section, 6rem); }
+section { padding-block: var(--space-section, {{spacing.section[1]}}); }
 
-.logos:has(+ .features) { padding-block-end: 2rem; }
+.logos:has(+ .features) { padding-block-end: {{spacing.l}}; }
 .features:has(+ .cta) { padding-block-end: 0; }
 
-.hero + .logos { padding-block-start: 2rem; }
+.hero + .logos { padding-block-start: {{spacing.l}}; }
 .features + .faq { padding-block-start: 3rem; }
 
-.logos:where(.hero + *) { border-block-start: 1px solid; }
+.logos:where(.hero + *) { border-block-start: {{css.border_px.standard}}px solid; }
 ```
 
 Rules:
@@ -55,7 +54,6 @@ moved or removed child never leaves a stray gap.
 
 Baseline: [`gap` in flex layout](https://developer.mozilla.org/en-US/docs/Web/CSS/gap#browser_compatibility),
 [`:is()`](https://developer.mozilla.org/en-US/docs/Web/CSS/:is#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it wherever elements sit one above another: form fields, the parts of a card, the blocks of an
 article.
@@ -64,14 +62,14 @@ article.
 .fields {
   display: flex;
   flex-direction: column;
-  gap: var(--space-s, 1rem);
+  gap: var(--space-s, {{spacing.s}});
 }
 
 .prose > * { margin-block: 0; }
-.prose > * + * { margin-block-start: var(--flow-space, 1em); }
+.prose > * + * { margin-block-start: var(--flow-space, {{spacing.flow[0]}}); }
 
-.prose > :is(h2, h3) { --flow-space: 2em; }
-.prose > :is(h2, h3) + * { --flow-space: 0.5em; }
+.prose > :is(h2, h3) { --flow-space: {{spacing.flow[1]}}; }
+.prose > :is(h2, h3) + * { --flow-space: {{spacing.flow[2]}}; }
 ```
 
 Rules:
@@ -94,7 +92,6 @@ over three or more children, or a wrapper around the group.
 Baseline: auto margins work wherever flexbox does;
 [`margin-block`](https://developer.mozilla.org/en-US/docs/Web/CSS/margin-block#browser_compatibility),
 [`svh`](https://developer.mozilla.org/en-US/docs/Web/CSS/length#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it when one item in a flex row or column sits apart: the actions at the bottom of a card, the
 account link at the end of a toolbar, a title centered in a full-height section between a header
@@ -104,14 +101,14 @@ and a footer.
 .card {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: {{spacing.xs}};
 }
 
 .card > .actions { margin-block-start: auto; }
 
 .toolbar {
   display: flex;
-  gap: 1rem;
+  gap: {{spacing.s}};
 }
 
 .toolbar > .account { margin-inline-start: auto; }
@@ -119,7 +116,7 @@ and a footer.
 .hero {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: {{spacing.s}};
   min-block-size: 100svh;
 }
 
@@ -143,17 +140,16 @@ the two curves sharing a center, so the corner gap stays even all the way around
 
 Baseline: [`border-radius`](https://developer.mozilla.org/en-US/docs/Web/CSS/border-radius#browser_compatibility),
 [`max()`](https://developer.mozilla.org/en-US/docs/Web/CSS/max#browser_compatibility).
-As of 2026-10-29, recheck on a status change.
 
 Use it wherever a rounded element sits inside a padded rounded parent: an image in a card, a
 button in an input.
 
 ```css
 .card {
-  --radius: var(--radius-l, 1.25rem);
-  --border: 1px;
+  --radius: var(--radius-l, {{radius.l}});
+  --border: {{css.border_px.standard}}px;
   --pad: 0.5rem;
-  border: var(--border) solid var(--border-subtle, oklch(0 0 none / 0.08));
+  border: var(--border) solid var(--border-subtle, oklch(0 0 none / {{color.border.light_alpha}}));
   padding: var(--pad);
   border-radius: var(--radius);
 }

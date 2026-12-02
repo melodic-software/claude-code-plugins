@@ -1,11 +1,10 @@
 # Foundations
 
-The project's design system, tokens and conventions override everything in this file. Literal
-values in the examples are this skill's defaults: use one only where the project has no token for
-it, and name each default you used.
+The project's design system, tokens and conventions override everything in this file. Fill each
+`{{key}}` placeholder as [`values.md`](../../../reference/values.md) says. Other numbers in the
+examples illustrate the technique.
 
-Each `Baseline:` line links the live compat entry; never copy version numbers from it. As of
-2026-10-11; recheck when that entry's Baseline status changes or the project's browser target moves.
+Each `Baseline:` line links the live compat entry; never copy version numbers from it.
 
 Contents: `the-reset`, `logical-properties`, `oklch-color`,
 `one-set-of-color-tokens-for-light-and-dark`, `fluid-sizes-with-clamp`,
@@ -18,7 +17,7 @@ Why: one base stylesheet removes the layout, font and touch defaults that every 
 Baseline: [`text-wrap`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-wrap#browser_compatibility),
 [`scrollbar-gutter`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scrollbar-gutter#browser_compatibility),
 [`interpolate-size`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/interpolate-size#browser_compatibility);
-the rest is widely available. As of 2026-10-11, recheck on a status change.
+the rest is widely available.
 
 Start a new project with it. In an existing project add one rule at a time and look at the result:
 `min-width: 0` and the font rules change how things already render.
@@ -79,19 +78,19 @@ Rules:
   `press-feedback` (`interaction.md`).
 - Never fix input zoom with `user-scalable=no` or `maximum-scale=1`; that takes zoom from people
   who need it.
-- `max(16px, 1rem)` keeps input text at 16px even when the root font size is set lower. If the
-  design needs smaller input text on desktop, set the smaller size outside
-  `@media (pointer: coarse)` and keep 16px inside it; why is the `touch` concern's.
+- `max(16px, 1rem)` keeps input text at the input floor even when the root font size is set lower.
+  If the design needs smaller input text on desktop, set the smaller size outside
+  `@media (pointer: coarse)` and keep the floor inside it; the floor and why are the `touch`
+  concern's.
 - Keep `user-select: none` to controls, never on `body` or links: people copy text. Extend the
   selector to the project's other controls (tabs, chips, drag handles), and give a link or image
   used as a control `-webkit-touch-callout: none` so a long press opens no callout.
 - In an app shell with its own scroll areas, add the root rule of
   `no-rubber-band-bounce-on-desktop` (`scroll-and-viewport.md`); a scrolling document leaves it
   out.
-- `text-wrap: pretty` on `:root` is deliberate, and long-form body text keeps it; the pointer
-  below records what the value is for and what it costs. Where layout speed matters more than the
-  last line, as in a long text that re-lays often, such as a live log, set `text-wrap: wrap` on
-  that element.
+- `text-wrap: pretty` on `:root` is deliberate, and long-form body text keeps it. Where layout
+  speed matters more than the last line, as in a long text that re-lays often, such as a live log,
+  set `text-wrap: wrap` on that element.
 - Typed text inherits `pretty` in `textarea` and `contenteditable`. If lines shift while typing,
   set `text-wrap: stable` on that element.
 - The reserved gutter puts centered content slightly off-center on a page too short to scroll.
@@ -100,12 +99,11 @@ Rules:
   `height: 100dvh`, so it tracks the browser toolbar
   (`full-height-that-browser-chrome-cannot-cover`, `scroll-and-viewport.md`).
 
-- **Pointer**: MDN, `text-wrap-style`, "Values" (`pretty`) and "Selecting a value" (its
-  performance note),
+- **Pointer**: when choosing between `pretty` and `wrap` for an element, fetch MDN,
+  `text-wrap-style`, "Values" and "Selecting a value",
   <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-wrap-style#values> and
-  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-wrap-style#selecting_a_value>
-- **As of**: 2026-10-29
-- **Recheck trigger**: either section changes what `pretty` is intended for or what it costs.
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-wrap-style#selecting_a_value>,
+  live.
 
 ## Logical properties: `logical-properties`
 
@@ -114,15 +112,14 @@ right-to-left and vertical text.
 
 Baseline: [`margin-inline`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/margin-inline#browser_compatibility),
 [`inset-inline`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/inset-inline#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use them in place of every left, right, top and bottom: spacing, borders, offsets, alignment.
 
 ```css
 .card {
   position: relative;
-  padding-inline: var(--space-m, 1.5rem);
-  margin-block-end: var(--space-l, 2rem);
+  padding-inline: var(--space-m, {{spacing.m}});
+  margin-block-end: var(--space-l, {{spacing.l}});
   border-inline-start: 4px solid;
   text-align: start;
 }
@@ -146,7 +143,6 @@ lightness steps look equal.
 
 Baseline: [`oklch()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/oklch#browser_compatibility),
 [`color-mix()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/color-mix#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Write colors in `oklch()` and derive every related color from a base with
 `color-mix(in oklch, …)`. Never hardcode a second hex or `rgba()` for a hover, tint or transparent
@@ -154,8 +150,8 @@ version.
 
 ```css
 :root {
-  --primary-hover: color-mix(in oklch, var(--primary), black 15%);
-  --primary-subtle: color-mix(in oklch, var(--primary) 12%, transparent);
+  --primary-hover: color-mix(in oklch, var(--primary), black {{color.hover_mix_percent}}%);
+  --primary-subtle: color-mix(in oklch, var(--primary) {{color.subtle_mix_percent}}%, transparent);
 }
 ```
 
@@ -174,7 +170,7 @@ Why: each token holds both values, so there is no second variable block under a 
 `.dark` class to drift out of sync.
 
 Baseline: [`light-dark()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark#browser_compatibility);
-the image form has its own compat row. As of 2026-10-29, recheck on a status change.
+the image form has its own compat row.
 
 Use it in an app with two designed themes. A single-theme app declares its one scheme instead (the
 `theming` concern), and a project with its own theme mechanism keeps it.
@@ -195,32 +191,28 @@ Rules:
 
 - Switch themes by setting `color-scheme`.
 - Grays use `none` for the hue so they mix without drifting toward red (`oklch-color`).
-- `light-dark()` takes two colors, or two images such as `url()` values or gradients. Check the
-  image form's own compat row before relying on it. Anything else that differs by theme needs its
-  own rule.
+- Before passing `light-dark()` anything but two colors, read its syntax (the pointer below) and
+  the image form's own compat row. Anything else that differs by theme needs its own rule.
 - In a two-theme app, add `<meta name="color-scheme" content="light dark">` so the browser paints
   the right background before the CSS loads. A single-theme app's tag names its one scheme.
 
-- **Pointer**: MDN, `light-dark()`, "Syntax" (the color and image forms),
-  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark#syntax>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page changes the forms it accepts, or the image form's compat row
-  reaches Baseline.
+- **Pointer**: when a theme value is not a plain color, fetch MDN, `light-dark()`, "Syntax",
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark#syntax>,
+  live.
 
 ## Fluid sizes with `clamp()`: `fluid-sizes-with-clamp`
 
 Why: one declaration that grows with the screen replaces a ladder of breakpoint overrides.
 
 Baseline: [`clamp()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/clamp#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it for anything that should grow with the screen, starting with font sizes and section
 spacing.
 
 ```css
 :root {
-  --text-body: clamp(1rem, 0.75rem + 1vw, 1.75rem);
-  --space-section: clamp(3rem, 1rem + 6vw, 8rem);
+  --text-body: clamp({{typography.fluid_body.min_rem}}rem, {{typography.fluid_body.preferred_rem}}rem + {{typography.fluid_body.preferred_vw}}vw, {{typography.fluid_body.max_rem}}rem);
+  --space-section: {{spacing.section[0]}};
 }
 ```
 
@@ -231,9 +223,9 @@ Rules:
 - Work the preferred value out from two points. The slope is `(max - min) / (wide - narrow)` in px
   over px; times 100 it is the `vw` number. The `rem` part is `min - slope × narrow`.
 - Keep both bounds in `rem` so they follow the reader's font size.
-- For a font size, keep the maximum at or below 2.5 times the minimum. The `vw` part does not grow
-  with zoom; past 2.5 times, 500% zoom cannot double the text at some widths, which fails WCAG
-  1.4.4.
+- For a font size, keep the maximum at or below `typography.fluid_max_ratio` times the minimum.
+  The key can only lower the WCAG limit of 2.5: the `vw` part does not grow with zoom, so past 2.5
+  times, 500% zoom cannot double the text at some widths, which fails WCAG 1.4.4.
 - Put fluid values in tokens. Components use the token and never repeat the math.
 - For more than two or three sizes, derive a scale: `one-fluid-scale-for-type-and-space`.
 
@@ -243,18 +235,17 @@ Why: six numbers describe every size and the browser derives the steps, replacin
 size table and a generator someone must rerun.
 
 Baseline: [`pow()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/pow#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it when a design has more than two or three font sizes.
 
 ```css
 :root {
-  --narrow: 20;
-  --wide: 77.5;
-  --size-narrow: 1.125;
-  --size-wide: 1.25;
-  --ratio-narrow: 1.2;
-  --ratio-wide: 1.25;
+  --narrow: {{typography.fluid_scale.narrow_rem}};
+  --wide: {{typography.fluid_scale.wide_rem}};
+  --size-narrow: {{typography.fluid_scale.size_narrow_rem}};
+  --size-wide: {{typography.fluid_scale.size_wide_rem}};
+  --ratio-narrow: {{typography.fluid_scale.ratio_narrow}};
+  --ratio-wide: {{typography.fluid_scale.ratio_wide}};
 
   --fluid: clamp(0rem, (100vw - var(--narrow) * 1rem) / (var(--wide) - var(--narrow)), 1rem);
   --at-narrow: calc(var(--size-narrow) * (1rem - var(--fluid)));
@@ -268,9 +259,9 @@ Use it when a design has more than two or three font sizes.
   --step-4: calc(var(--at-narrow) * pow(var(--ratio-narrow), 4) + var(--at-wide) * pow(var(--ratio-wide), 4));
 
   --space-s: var(--step-0);
-  --space-m: calc(1.5 * var(--step-0));
-  --space-l: calc(2 * var(--step-0));
-  --space-s-l: calc(var(--at-narrow) + 2 * var(--at-wide));
+  --space-m: calc({{typography.fluid_scale.space_m_factor}} * var(--step-0));
+  --space-l: calc({{typography.fluid_scale.space_l_factor}} * var(--step-0));
+  --space-s-l: calc(var(--at-narrow) + {{typography.fluid_scale.space_l_factor}} * var(--at-wide));
 }
 
 body { font-size: var(--step-0); }
@@ -293,9 +284,9 @@ Rules:
   so a ratio set on a descendant changes nothing below it.
 - Derive sizes below step 0 from step 0 and the narrow ratio, as `--step--1` does. With both ratios
   a small size can shrink as the screen grows.
-- Check the top step against the 2.5 limit in `fluid-sizes-with-clamp`: step `n` passes when
-  `(size-wide / size-narrow) × (ratio-wide / ratio-narrow)ⁿ` is 2.5 or less. The example gives
-  1.31 at step 4.
+- Check the top step against the `typography.fluid_max_ratio` limit in `fluid-sizes-with-clamp`,
+  never above 2.5: step `n` passes when `(size-wide / size-narrow) × (ratio-wide / ratio-narrow)ⁿ`
+  is at or below it. The shipped defaults give 1.31 at step 4.
 - Write a space pair only where a layout uses it, and never for a font size: a pair is steep on
   purpose and breaks that limit.
 - For a scale that follows the container, write `100cqi` in place of `100vw`

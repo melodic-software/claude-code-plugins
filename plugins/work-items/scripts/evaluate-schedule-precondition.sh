@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# evaluate-schedule-precondition.sh — evaluate a recurring schedule row precondition.
-#
-# Prints: met | unmet | needs-confirmation | no-precondition
 # Exit: 0 met/no-precondition; 1 unmet; 2 needs-confirmation
 
 set -euo pipefail
@@ -12,14 +9,14 @@ OPERATOR_CONFIRMED=0
 shift 2 || true
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --operator-confirmed)
-    OPERATOR_CONFIRMED=1
-    shift
-    ;;
-  *)
-    echo "ERROR: unknown flag: $1" >&2
-    exit 1
-    ;;
+    --operator-confirmed)
+      OPERATOR_CONFIRMED=1
+      shift
+      ;;
+    *)
+      echo "ERROR: unknown flag: $1" >&2
+      exit 1
+      ;;
   esac
 done
 
@@ -52,26 +49,21 @@ precond_id="$(jq -r '.precondition.id // empty' <<<"$row")"
 requires_confirm="$(jq -r '.precondition.requires_operator_confirmation // false' <<<"$row")"
 
 case "$precond_id" in
-frontier-release-since-last-checked)
-  if [[ "$requires_confirm" == "true" && "$OPERATOR_CONFIRMED" -eq 0 ]]; then
-    # Keep the printf wrapper: command substitution strips the prompt's trailing
-    # newlines, so a blank line never lands before the marker below.
-    printf '%s\n' "$(jq -r '.precondition.prompt // "precondition unmet"' <<<"$row")"
-    echo "needs-confirmation"
-    exit 2
-  fi
-  # With no operator gate the caller settles the check itself, so it gets the
-  # prompt's steps (standing-item-preconditions.md) ahead of the marker.
-  if [[ "$requires_confirm" != "true" ]]; then
-    prompt="$(jq -r '.precondition.prompt // empty' <<<"$row")"
-    [[ -z "$prompt" ]] || printf '%s\n' "$prompt"
-  fi
-  echo "met"
-  exit 0
-  ;;
-*)
-  printf 'ERROR: unknown precondition id: %s\n' "$precond_id" >&2
-  echo "unmet"
-  exit 1
-  ;;
+  frontier-release-since-last-checked)
+    if [[ "$requires_confirm" != "true" ]]; then
+      prompt="$(jq -r '.precondition.prompt // empty' <<<"$row")"
+      [[ -z "$prompt" ]] || printf '%s\n' "$prompt"
+    elif [[ "$OPERATOR_CONFIRMED" -eq 0 ]]; then
+      printf '%s\n' "$(jq -r '.precondition.prompt // "precondition unmet"' <<<"$row")"
+      echo "needs-confirmation"
+      exit 2
+    fi
+    echo "met"
+    exit 0
+    ;;
+  *)
+    printf 'ERROR: unknown precondition id: %s\n' "$precond_id" >&2
+    echo "unmet"
+    exit 1
+    ;;
 esac

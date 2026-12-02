@@ -6,12 +6,13 @@ characters belong in them. The rules these explain are in `../typography.md` "Li
 
 ## Measure
 
-The measure is the character count per line, and it has a comfort zone: roughly 45-75 characters
-for sustained reading, with the mid-60s as the classic target. Beyond it, the eye struggles to
-track back and find the next line's start; far below it, reading turns choppy.
+The measure is the character count per line, and it has a comfort zone around
+`typography.measure_ch` characters for sustained reading. Far beyond it, the eye struggles to track
+back and find the next line's start; far below it, reading turns choppy.
 
-The direct way to state it is `max-width: 65ch`: the `ch` unit equals the width of the font's `0`,
-so it counts characters natively. A rem-based cap can land in the same zone; the unit is
+The direct way to state it is `max-width: {{typography.measure_ch}}ch`, filled as
+[`values.md`](../../../values.md) says: the `ch` unit equals the width of the font's `0`, so it
+counts characters natively. A rem-based cap can land in the same zone; the unit is
 unimportant so long as a cap exists, and it should be rechecked whenever the body size or family
 changes, since the same width holds a different character count in a different font.
 
@@ -39,7 +40,6 @@ trades away width that reading actually uses. `pretty` is the exception for long
 Sometimes a manual break wins.
 
 Baseline: [`text-wrap`](https://developer.mozilla.org/en-US/docs/Web/CSS/text-wrap#browser_compatibility).
-As of 2026-10-29, recheck on a status change.
 
 ## Overflow protection
 
@@ -47,7 +47,7 @@ Two failure modes, two pins:
 
 - A long unbroken token (a URL, a hash, a compound German noun) will escape its container unless
   `overflow-wrap: break-word` grants permission to split it.
-- A short label that wraps mid-phrase (a badge reading "In<br>progress") looks broken.
+- A short label that wraps mid-phrase (a badge reading `In<br>progress`) looks broken.
   `white-space: nowrap` forbids the wrap; combine with truncation if space is genuinely tight.
 
 For justified or very narrow columns, `hyphens: auto` lets the browser break words at
@@ -73,9 +73,6 @@ twice.
 
 - **Pointer**: MDN, `line-clamp`, Description, the legacy prefixed form and what it needs,
   <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/line-clamp#description>
-- **As of**: 2026-10-29
-- **Recheck trigger**: that section changes what the prefixed form needs, or unprefixed
-  `line-clamp` reaches Baseline.
 
 Truncation deletes information from view. That's acceptable only when the reader has another route
 to the whole string: a tooltip, a `title` attribute, an expandable row, a detail page. A clipped ID

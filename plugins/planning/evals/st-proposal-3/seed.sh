@@ -7,7 +7,7 @@ git config user.email eval@example.invalid
 
 mkdir -p src migrations deploy .work/review-target/design
 
-cat > package.json <<'EOF'
+cat >package.json <<'EOF'
 {
   "name": "billing-runner",
   "version": "2.7.0",
@@ -31,7 +31,7 @@ cat > package.json <<'EOF'
 }
 EOF
 
-cat > src/db.ts <<'EOF'
+cat >src/db.ts <<'EOF'
 import pg from "pg";
 
 export const pool = new pg.Pool({
@@ -40,7 +40,7 @@ export const pool = new pg.Pool({
 });
 EOF
 
-cat > src/delivery.ts <<'EOF'
+cat >src/delivery.ts <<'EOF'
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -67,7 +67,7 @@ export async function emailInvoice(tenantId: string, invoiceId: number, pdfKey: 
 }
 EOF
 
-cat > src/invoice.ts <<'EOF'
+cat >src/invoice.ts <<'EOF'
 import { PDFDocument } from "pdf-lib";
 import { pool } from "./db.js";
 import { emailInvoice, storePdf } from "./delivery.js";
@@ -104,7 +104,7 @@ export async function createInvoice(tenantId: string, period: string): Promise<n
 }
 EOF
 
-cat > src/web.ts <<'EOF'
+cat >src/web.ts <<'EOF'
 import express from "express";
 import { pool } from "./db.js";
 import { createInvoice } from "./invoice.js";
@@ -138,7 +138,7 @@ app.get("/health", (_req, res) => {
 app.listen(8080);
 EOF
 
-cat > migrations/001_init.sql <<'EOF'
+cat >migrations/001_init.sql <<'EOF'
 CREATE TABLE tenants (
   id     text PRIMARY KEY,
   name   text NOT NULL,
@@ -165,7 +165,7 @@ CREATE TABLE invoices (
 CREATE INDEX invoices_tenant_period ON invoices (tenant_id, period);
 EOF
 
-cat > deploy/compose.yml <<'EOF'
+cat >deploy/compose.yml <<'EOF'
 services:
   web:
     image: registry.example.invalid/billing-runner:2.7.0
@@ -187,7 +187,7 @@ volumes:
   pgdata: {}
 EOF
 
-cat > deploy/pgbouncer.ini <<'EOF'
+cat >deploy/pgbouncer.ini <<'EOF'
 [databases]
 billing = host=postgres port=5432 dbname=billing
 
@@ -201,7 +201,7 @@ default_pool_size = 20
 max_client_conn = 200
 EOF
 
-cat > .work/review-target/PLAN.md <<'EOF'
+cat >.work/review-target/PLAN.md <<'EOF'
 # Plan: a durable invoice job queue
 
 ## Brief
@@ -309,7 +309,7 @@ night and has no latency requirement beyond finishing by morning.
 4. Enable the scheduler and delete `monthlyRun` and the `setInterval` from `src/web.ts`.
 EOF
 
-cat > .work/review-target/design/design-resolution.md <<'EOF'
+cat >.work/review-target/design/design-resolution.md <<'EOF'
 outcome: early-exit
 tier: C
 reason: One table and one worker service behind the existing invoice function.

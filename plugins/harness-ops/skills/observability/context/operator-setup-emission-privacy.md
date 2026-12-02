@@ -4,7 +4,7 @@ Parent: [`operator-setup.md`](operator-setup.md). Retention: [`operator-setup-re
 
 ## Emission profile (where each key lives)
 
-CC reads these at session start. Two homes: each developer's **user scope** (user settings
+Two homes: each developer's **user scope** (user settings
 `~/.claude/settings.json` `env`, or the shell) for every key that turns telemetry on, picks its
 destination, or captures content, and the committed project `.claude/settings.json` `env` for
 structure-only keys. Health check: if startup or `/status` reports ignored variables, move them
@@ -15,31 +15,25 @@ to user scope.
   [settings reference: variables Claude Code ignores in env](https://code.claude.com/docs/en/settings-reference#variables-claude-code-ignores-in-env)
   and [monitoring: administrator configuration](https://code.claude.com/docs/en/monitoring-usage#administrator-configuration)
   live.
-- **As of**: 2026-10-10
-- **Recheck trigger**: that settings-reference section changes its list of ignored telemetry
-  variables or its version floor.
 
 ### Structure-only baseline (user scope, always on)
 
 `CLAUDE_CODE_ENABLE_TELEMETRY`, `OTEL_LOGS_EXPORTER`, `OTEL_METRICS_EXPORTER`,
 `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` in user settings or the shell.
-Captures span/event names, durations, counts, and identity attributes, with **no** prompt / tool
-/ API-body content. Which identity attributes ride on metrics by default, and which appear only
+We treat this baseline as structure-only, with **no** prompt / tool / API-body content. What it
+emits, and which identity attributes ride on metrics by default, and which appear only
 under OAuth, are read live.
 
 - **Pointer**: when stating which identity attributes are emitted or on by default, fetch
   [monitoring: standard attributes](https://code.claude.com/docs/en/monitoring-usage#standard-attributes)
   and [metrics cardinality control](https://code.claude.com/docs/en/monitoring-usage#metrics-cardinality-control)
-  live. **As of**: 2026-10-11. **Recheck trigger**: either section changes an attribute's default
-  or adds an identity attribute.
+  live.
 
 ### Traces (user scope)
 
 The span-tracing variables go beside the baseline in user scope. Which variables enable traces,
 and what the spans carry, are read live from
-[monitoring: traces (beta)](https://code.claude.com/docs/en/monitoring-usage#traces-beta)
-(as of 2026-11-03; recheck when that section changes the variables that enable tracing or the
-span attributes).
+[monitoring: traces (beta)](https://code.claude.com/docs/en/monitoring-usage#traces-beta).
 
 ### Structure-only keys (committed project `env`)
 
@@ -64,10 +58,10 @@ committed file. To capture one project only, export them in the shell that launc
 
 | Key | Effect |
 |---|---|
-| `OTEL_LOG_USER_PROMPTS=1` | prompt text in events/spans (else `<REDACTED>`) |
+| `OTEL_LOG_USER_PROMPTS=1` | see the pointer below |
 | `OTEL_LOG_TOOL_DETAILS=1` | see the pointer below; needed in user scope for the `vcs_ref_head_*` columns |
-| `OTEL_LOG_TOOL_CONTENT=1` | tool content in spans |
-| `OTEL_LOG_RAW_API_BODIES=1` | raw API request/response bodies |
+| `OTEL_LOG_TOOL_CONTENT=1` | see the pointer below |
+| `OTEL_LOG_RAW_API_BODIES=1` | see the pointer below |
 
 - **Pointer**: when stating what each content key adds or what it requires, fetch
   [Agent SDK observability: control sensitive data in exports](https://code.claude.com/docs/en/agent-sdk/observability#control-sensitive-data-in-exports)
@@ -77,38 +71,37 @@ committed file. To capture one project only, export them in the shell that launc
   or adds a fifth.
 
 Exact flag names, accepted values, redaction and truncation limits: [monitoring: common
-configuration variables](https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables)
-(as of 2026-10-11; recheck when that table renames a content flag or changes a truncation limit).
+configuration variables](https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables).
 
 - **Pointer**: when checking what `OTEL_LOG_TOOL_DETAILS` adds, fetch
   [monitoring: cost counter](https://code.claude.com/docs/en/monitoring-usage#cost-counter) and
   [monitoring: tool result event](https://code.claude.com/docs/en/monitoring-usage#tool-result-event)
   live.
-- **As of**: 2026-10-10
-- **Recheck trigger**: either section changes what the flag adds.
 
-- `OTEL_LOG_RAW_API_BODIES` inline versus on-disk modes are in the common configuration variables
-  page linked above. The on-disk mode writes a **separate** directory that must ALSO be gitignored.
+- `OTEL_LOG_RAW_API_BODIES` modes are in the common configuration variables page linked above.
+  Gitignore any directory its on-disk mode writes, **too**.
 - **Traces** persist to `cc-traces.json` (query via `cc_spans` / `cc_traces`) and optionally
   fan out to the Aspire dashboard for live UI. Historical queries:
   [`otel-queries.md`](otel-queries.md).
 
 ## Privacy consequence (read before leaving full capture ON)
 
-With the content-capture keys active, the persistent store (`.claude/observability/otel/cc-logs.json`)
+With the content-capture keys active, the persistent store (`$CC_OTEL_STORE/cc-logs.json`, or `.claude/observability/otel/cc-logs.json` when `CC_OTEL_STORE` is unset)
 holds **real prompt text, tool input/output, and raw API bodies**, the full conversation history,
 which can include secrets pasted into prompts. Barriers:
 
-- **Gitignored**: the store is under `.claude/observability/` (never committed). Verify:
+- **Gitignored**: the provisioned store is the absolute `$CC_OTEL_STORE` path; the development
+  fallback under `.claude/observability/` is never committed. Verify the fallback:
   `git check-ignore .claude/observability/otel/`.
 - **Per-developer-local**: each contributor's store is their own machine only; nothing shared.
-- **NOT secret-scanned**: the `secret-pattern-detection` hook does not scan Collector-written
+- **Not secret-scanned**: the `secret-pattern-detection` hook does not scan Collector-written
   files; gitignore + per-dev + retention is the whole barrier.
 - **Retention**: `/harness-ops:observability clean` (or `otel/prune-otel-store.sh` in this skill)
   prunes the store to `CC_OTEL_RETENTION_DAYS` (default 7; `api_*_body` records age out at
   `CC_OTEL_BODY_RETENTION_DAYS`, default 2), bounding the full-capture exposure window. The
   cold Parquet tier keeps structure only, with no `api_*_body` rows and prompts scrubbed unless
   `CC_OTEL_COLD_KEEP_USER_PROMPTS=1`, so content exposure stays bounded by the hot windows.
+  Cold files are deleted `CC_OTEL_COLD_RETENTION_DAYS` (default 30) after their compaction.
   See [operator-setup-retention.md](operator-setup-retention.md) "Pruning the store (retention): two tiers".
 
 ## Reverting to structure-only
@@ -118,4 +111,4 @@ profile. To turn one off for a single project, check the ignored-variables point
 which off values a project or local settings file honors. The user-scope baseline and traces keep emitting, and the committed `settings.json` carries no
 content keys to remove.
 
-Changes take effect on the **next** CC session (env is read at session start).
+Start a **new** CC session after a change.

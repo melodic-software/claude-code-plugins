@@ -1,24 +1,18 @@
 #!/usr/bin/env bash
-# Render data-model.md (and data-model.dbml) from a collect-data.sh record.
-#
-# Usage:
-#   render-data.sh --record <data-model.json> --out <dir>
-#       [--dialect mermaid|dbml] [--scope module|all|<module>] [--include-columns]
-#   render-data.sh --help
-#
-# The record is schema_version 1, one object per line. Any other layout exits 1
-# and writes nothing.
-#
-# --scope module (the default) draws the only module. Several modules write a
-# refusal that names them and exit 3. No diagram is drawn until the scope is
-# one module or all.
-#
-# Exit: 0 = artifact written (a collected refusal is still exit 0); 1 = the
-# record is unreadable; 2 = usage; 3 = scope unresolved, refusal written.
 set -uo pipefail
 
 usage() {
-  sed -n '2,${/^#/!q;p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+Render data-model.md (and data-model.dbml) from a collect-data.sh record.
+Usage: render-data.sh --record <data-model.json> --out <dir> [options]
+  --record <file>      data-model.json from collect-data.sh
+  --out <dir>          directory the artifacts are written into
+  --dialect <d>        mermaid or dbml
+  --scope <s>          module (default), all, or a module name
+  --include-columns    draw columns as well as entities
+Exit: 0 written (a collected refusal is still 0); 1 unreadable record; 2 usage;
+3 scope unresolved, refusal written.
+EOF
 }
 
 die() {
@@ -34,37 +28,37 @@ columns=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --record)
-    [[ $# -ge 2 ]] || die "--record needs a path" 2
-    record="$2"
-    shift 2
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a path" 2
-    out="$2"
-    shift 2
-    ;;
-  --dialect)
-    [[ $# -ge 2 ]] || die "--dialect needs a value" 2
-    dialect="$2"
-    shift 2
-    ;;
-  --scope)
-    [[ $# -ge 2 ]] || die "--scope needs a value" 2
-    scope="$2"
-    shift 2
-    ;;
-  --include-columns)
-    columns=1
-    shift
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a path" 2
+      record="$2"
+      shift 2
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out="$2"
+      shift 2
+      ;;
+    --dialect)
+      [[ $# -ge 2 ]] || die "--dialect needs a value" 2
+      dialect="$2"
+      shift 2
+      ;;
+    --scope)
+      [[ $# -ge 2 ]] || die "--scope needs a value" 2
+      scope="$2"
+      shift 2
+      ;;
+    --include-columns)
+      columns=1
+      shift
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 
@@ -127,6 +121,7 @@ summary="$(
       return "(" out ")"
     }
     function take_array(first, key, prefix,    line, item) {
+      nkey = 0
       line = trim(first)
       if (line == "\"" key "\": []" || line == "\"" key "\": [],") return
       if (line != "\"" key "\": [") die(key " is not one object per line or []")
@@ -185,12 +180,12 @@ summary="$(
         else if (t ~ /^"reason":/) reason = jget(t, "reason")
         else if (t ~ /^"source_tier":/) tier = jget(t, "source_tier")
         else if (t ~ /^"source_tool":/) tool = jget(t, "source_tool")
-        else if (t ~ /^"mechanisms":/) { nkey = 0; take_array(t, "mechanisms", "{\"name\":") }
-        else if (t ~ /^"modules":/) { nkey = 0; take_array(t, "modules", "{\"id\":") }
-        else if (t ~ /^"entities":/) { nkey = 0; take_array(t, "entities", "{\"id\":") }
-        else if (t ~ /^"attributes":/) { nkey = 0; take_array(t, "attributes", "{\"entity\":") }
-        else if (t ~ /^"relationships":/) { nkey = 0; take_array(t, "relationships", "{\"from\":") }
-        else if (t ~ /^"mismatches":/) { nkey = 0; take_array(t, "mismatches", "{\"kind\":") }
+        else if (t ~ /^"mechanisms":/) take_array(t, "mechanisms", "{\"name\":")
+        else if (t ~ /^"modules":/) take_array(t, "modules", "{\"id\":")
+        else if (t ~ /^"entities":/) take_array(t, "entities", "{\"id\":")
+        else if (t ~ /^"attributes":/) take_array(t, "attributes", "{\"entity\":")
+        else if (t ~ /^"relationships":/) take_array(t, "relationships", "{\"from\":")
+        else if (t ~ /^"mismatches":/) take_array(t, "mismatches", "{\"kind\":")
         else if (t ~ /^"[a-z_]+": \[$/) die("unknown array " t)
       }
       if (status != "drawn" && status != "refused") die("status is missing")
@@ -344,11 +339,9 @@ summary="$(
         print "" > md
         # select entities
         for (i = 1; i <= ne; i++) if (nm == 0 || (emod[i] in in_scope) || scope_out == "all") {
-          if (scope_out == "all" || nm == 0 || (emod[i] in in_scope)) {
-            drawn_e++
-            keep_e[eid[i]] = 1
-            show_e[drawn_e] = i
-          }
+          drawn_e++
+          keep_e[eid[i]] = 1
+          show_e[drawn_e] = i
         }
         next_r = 0
         for (i = 1; i <= nr; i++) {
@@ -466,9 +459,8 @@ summary="$(
           print "" > md
         }
       }
-      colflag = (columns ? "yes" : "no")
       printf "data: status=%s reason=%s tier=%s tool=%s modules=%d entities=%d relationships=%d mismatches=%d columns=%s dialect=%s scope=%s\n", \
-        status, (reason == "" ? "none" : reason), (tier == "" ? "none" : tier), (tool == "" ? "none" : tool), nm, drawn_e + 0, drawn_r + 0, nmis, colflag, dialect, scope_out
+        status, (reason == "" ? "none" : reason), (tier == "" ? "none" : tier), (tool == "" ? "none" : tool), nm, drawn_e + 0, drawn_r + 0, nmis, (columns ? "yes" : "no"), dialect, scope_out
       exit exit_code
     }
   ' "$record"

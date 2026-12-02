@@ -12,9 +12,12 @@ was made:
             pass over 300+ languages. No byte counts.
   pygments  per-file comment BYTES and lines from the token stream, so the
             token estimate is real text, not a line-count multiplied by a
-            guess. Correct on heredocs, trailing comments, block comments, and
+            guess. Correct on trailing comments, block comments, and
             documentation strings (`String.Doc`, including Python docstrings).
-            Ordinary string literals are not comments.
+            Ordinary string literals are not comments. Shell scripts are read
+            by POSIX and Bash token rules (`tokens`) in place of pygments'
+            Bash lexer, so here-document bodies and a quoted or mid-word '#'
+            are not comments.
 
 Both present: lines and complexity from scc, bytes from pygments. Neither
 present: exit 3 naming what to install. A line-prefix grep is never used,
@@ -29,7 +32,12 @@ Tokens are estimated as bytes / 4 and labeled as an estimate throughout.
 
 Usage: comment-census.py [PATH ...] [--top N] [--json] [--baseline FILE]
                          [--layer auto|scc|pygments]
-Exit: 0 counted; 3 no reading layer available; 2 usage.
+Code files are those whose extension is in code-extensions.txt beside this
+script, the list the code-tidying scoping scripts share, and files with no
+extension whose first line matches code-shebang.ere beside it.
+
+Exit: 0 counted; 3 no reading layer available; 2 usage; 4 the extension list
+cannot be read (its path is named on stderr).
 """
 
 from __future__ import annotations
@@ -38,52 +46,64 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-CODE_EXT = {
-    ".cs",
-    ".ts",
-    ".tsx",
-    ".mts",
-    ".cts",
-    ".js",
-    ".jsx",
-    ".mjs",
-    ".cjs",
-    ".py",
-    ".pyi",
-    ".sh",
-    ".bash",
-    ".ps1",
-    ".psm1",
-    ".go",
-    ".rs",
-    ".java",
-    ".rb",
-    ".lua",
-    ".sql",
-    ".c",
-    ".h",
-    ".cpp",
-    ".hpp",
-    ".yaml",
-    ".yml",
-    ".toml",
-}
+CODE_EXT_FILE = Path(__file__).with_name("code-extensions.txt")
+SHEBANG_FILE = Path(__file__).with_name("code-shebang.ere")
+SHEBANG_LEXERS = {"node": "javascript", "python3": "python"}
 EXIT_NO_LAYER = 3
 EXIT_USAGE = 2
+EXIT_NO_EXTENSION_LIST = 4
 
 
-def tracked_files(roots: list[Path]) -> list[Path]:
-    """Code files under each root: git-tracked when inside a repo, else walked."""
+def code_extensions() -> set[str]:
+    exts = {
+        "." + line.strip().lower()
+        for line in CODE_EXT_FILE.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+    if not exts:
+        raise OSError(f"{CODE_EXT_FILE} lists no extension")
+    return exts
+
+
+def _suffix(name: str) -> str:
+    return "." + name.rsplit(".", 1)[1].lower() if "." in name else ""
+
+
+def shebang_lexer(first_line: str) -> str | None:
+    """The pygments lexer name for a first line code-shebang.ere admits, else None."""
+    pattern = SHEBANG_FILE.read_text(encoding="utf-8").strip()
+    for posix, chars in (("[:blank:]", " \\t"), ("[:space:]", "\\s")):
+        pattern = pattern.replace(posix, chars)
+    if not re.match(pattern, first_line):
+        return None
+    words = first_line[2:].split()
+    if words[0].rsplit("/", 1)[-1] == "env":
+        words = [w for w in words[1:] if not w.startswith("-")]
+    return SHEBANG_LEXERS.get(words[0].rsplit("/", 1)[-1], "bash")
+
+
+def is_code_file(path: Path, code_ext: set[str]) -> bool:
+    if _suffix(path.name) in code_ext:
+        return True
+    if "." in path.name or not path.is_file():
+        return False
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        return shebang_lexer(handle.readline()) is not None
+
+
+def tracked_files(roots: list[Path], code_ext: set[str] | None = None) -> list[Path]:
+    code_ext = code_ext or code_extensions()
     out: list[Path] = []
     for root in roots:
         if root.is_file():
-            if root.suffix.lower() in CODE_EXT:
+            if is_code_file(root, code_ext):
                 out.append(root)
             continue
         try:
@@ -94,12 +114,10 @@ def tracked_files(roots: list[Path]) -> list[Path]:
                 cwd=str(root),
             ).stdout
             names = [n for n in listing.decode(errors="replace").split("\0") if n]
-            # Pathspec `.` with cwd=root: a repo-relative pathspec run from
-            # inside that directory would look for root/root and match nothing.
             found = [root / n for n in names]
         except (subprocess.CalledProcessError, FileNotFoundError):
             found = [p for p in root.rglob("*") if p.is_file()]
-        out.extend(p for p in found if p.suffix.lower() in CODE_EXT and p.is_file())
+        out.extend(p for p in found if p.is_file() and is_code_file(p, code_ext))
     seen: set[Path] = set()
     uniq = []
     for p in out:
@@ -119,8 +137,6 @@ def scc_counts(files: list[Path]) -> dict[str, dict] | None:
     exe = shutil.which("scc")
     if not exe or not files:
         return None
-    # `git ls-files` names are attacker-chosen (`-o=evil.json`): `--` ends scc's flag
-    # parsing, and the `./` prefix keeps a bare relative name from reading as a flag.
     proc = subprocess.run(
         [
             exe,
@@ -151,12 +167,6 @@ def scc_counts(files: list[Path]) -> dict[str, dict] | None:
 
 
 def pygments_available() -> bool:
-    """Whether the pygments layer can be used at all, independent of any file.
-
-    `pygments_counts` answers this only as a side effect of reading a file, so a
-    scope with no readable files cannot distinguish "nothing to read" from "no
-    analyzer installed" without asking separately.
-    """
     try:
         import pygments  # noqa: F401
     except ImportError:
@@ -165,13 +175,6 @@ def pygments_available() -> bool:
 
 
 def scc_available() -> bool:
-    """Whether the scc layer can be used at all, independent of any file.
-
-    The counterpart to `pygments_available`, and needed for the same reason:
-    `scc_counts` returns None both when the binary is missing AND when the file
-    list is empty, so its result cannot answer "is scc installed" on an empty
-    scope. Reusing it as that proxy reports an installed scc as unavailable.
-    """
     return shutil.which("scc") is not None
 
 
@@ -190,16 +193,618 @@ def is_comment_token(tok) -> bool:
     return tok in String.Doc
 
 
-def pygments_counts(path: Path) -> dict | None:
-    try:
-        from pygments import lex
-        from pygments.lexers import get_lexer_for_filename
-        from pygments.util import ClassNotFound
-    except ImportError:
+def tokens(text: str, lexer) -> list:
+    """(token type, text) pairs for <text>: pygments' own, except for its Bash lexer.
+
+    pygments' BashLexer ends a here-document at the first place its delimiter
+    appears, inside a word included, misses a quoted delimiter (<<"EOF"), and
+    takes a '#' inside a word for a comment; each mistake can flip its quote
+    state for the rest of the file. Shell files are read by _ShellComments. A template is
+    read with its actions blanked, each of its shebang_lines a Comment.Hashbang token and the
+    text between them lexed apart.
+    """
+    if not lexer.options.get("template"):
+        return _lexed(text, lexer)
+    from pygments.token import Comment
+
+    out, at, blank = [], 0, blank_actions(text)
+    for start, line in shebang_lines(text, True):
+        out += _lexed(blank[at:start], lexer, ensurenl=False)
+        out.append((Comment.Hashbang, line))
+        at = start + len(line)
+    return out + _lexed(blank[at:], lexer)
+
+
+def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
+    if lexer.name == "Bash":
+        return _ShellComments(text).tokens()
+    from pygments import lex
+    from pygments.lexers.javascript import JavascriptLexer
+
+    if isinstance(lexer, JavascriptLexer) or not ensurenl:
+        base = type(lexer)
+        if isinstance(lexer, JavascriptLexer):
+            base = _regex_after_arrow(base)
+        lexer = base(**{**lexer.options, "ensurenl": ensurenl})
+    return list(lex(text, lexer))
+
+
+_ARROW_LEXERS: dict[type, type] = {}
+
+
+def _regex_after_arrow(base: type) -> type:
+    """<base> with a regular expression literal read after `=>`, where pygments' JavaScript
+    lexers read its slashes as division and its `//` as a comment."""
+    if base not in _ARROW_LEXERS:
+        from pygments.lexer import inherit
+        from pygments.token import Punctuation
+
+        _ARROW_LEXERS[base] = type(
+            base.__name__,
+            (base,),
+            {"tokens": {"root": [(r"=>", Punctuation, "slashstartsregex"), inherit]}},
+        )
+    return _ARROW_LEXERS[base]
+
+
+NAME_LEXERS = {
+    ".mts": "typescript",
+    ".cts": "typescript",
+    ".jsonc": "json",
+    ".psd1": "powershell",
+    ".csproj": "xml",
+    ".props": "xml",
+    ".targets": "xml",
+}
+
+TEMPLATE_SUFFIX = ".tmpl"
+CHEZMOI_DROPPED_PREFIXES = (
+    "create_",
+    "encrypted_",
+    "private_",
+    "executable_",
+    "readonly_",
+    "empty_",
+    "modify_",
+    "symlink_",
+    "run_",
+    "once_",
+    "onchange_",
+    "before_",
+    "after_",
+)
+ACTION_PART = re.compile(
+    r'"(?:\\.|[^"\\])*"|`[^`]*`|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/|\}\}', re.DOTALL
+)
+BLOCK_ACTION = re.compile(r"\{\{-?\s*(else|end|if|with|range|block|define)\b")
+SILENT_ACTION = re.compile(
+    r"\{\{-?\s*(?:(?:else|end|if|with|range|block|define|break|continue)\b|/\*|\$\w*\s*:?=)"
+)
+
+
+def template_target(base: str) -> str:
+    """The name a template file <base> renders to (chezmoi_source)."""
+    return chezmoi_source(base)[1]
+
+
+def chezmoi_source(base: str) -> tuple[set[str], str]:
+    """The chezmoi source prefixes (https://www.chezmoi.io/reference/source-state-attributes/)
+    of template file <base> and the name it renders to: its .tmpl suffix dropped, dot_ mapped
+    to a leading dot, literal_ dropped with the mapping stopped, the others dropped."""
+    name, prefixes = base[: -len(TEMPLATE_SUFFIX)], set()
+    while name.startswith(CHEZMOI_DROPPED_PREFIXES):
+        prefix, name = name.split("_", 1)
+        prefixes.add(prefix + "_")
+    if name.startswith("literal_"):
+        return prefixes, name[len("literal_") :]
+    return prefixes, "." + name[len("dot_") :] if name.startswith("dot_") else name
+
+
+def blank_actions(text: str) -> str:
+    """<text> with each {{ }} template action (https://pkg.go.dev/text/template#hdr-Actions),
+    delimiters included, turned to spaces and its newlines kept, so every other character
+    keeps its line and column. A string or comment in an action may hold }}; an action left
+    open runs to the end of the text. An action that renders a value (not SILENT_ACTION) and
+    ends against a non-space character other than the next action ends in _ instead, so the
+    value stays joined to that character: value={{ .v }}#x renders no comment."""
+    out, at = [], 0
+    for start, end in _action_spans(text):
+        blank = re.sub(r"[^\n]", " ", text[start:end])
+        if (
+            text[end : end + 1].strip()
+            and not text.startswith("{{", end)
+            and not SILENT_ACTION.match(text, start)
+            and blank.endswith(" ")
+        ):
+            blank = blank[:-1] + "_"
+        out += [text[at:start], blank]
+        at = end
+    return "".join(out) + text[at:]
+
+
+def _action_spans(text: str):
+    at = 0
+    while (start := text.find("{{", at)) >= 0:
+        at = next(
+            (
+                m.end()
+                for m in ACTION_PART.finditer(text, start + 2)
+                if m.group() == "}}"
+            ),
+            len(text),
+        )
+        yield start, at
+
+
+def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
+    """(offset, text) of each #! line a render can emit first, the only place a shebang
+    counts: line 1, or in a template (actions blanked) its first non-blank line and the first
+    one in each branch (after a block's opening action or an {{ else }}) that can open the
+    render, since trimmed actions drop the blank lines before it. A branch can open the
+    render when its block opens in one that can, before any text outside a nested block
+    rendered there; a nested block may render nothing, so it never counts as rendered.
+    blocks holds, per open block, [can open the render, has rendered in this branch]."""
+    starts = [0]
+    if template:
+        blanked = blank_actions(text)
+        blocks, at = [[True, False]], 0
+        for start, end in _action_spans(text):
+            if blanked[at:start].strip():
+                blocks[-1][1] = True
+            at = end
+            keyword = BLOCK_ACTION.match(text, start)
+            keyword = keyword and keyword.group(1)
+            if keyword in ("else", "end") and len(blocks) == 1:
+                continue
+            if keyword == "else":
+                blocks[-1][1] = False
+            elif keyword == "end":
+                blocks.pop()
+                continue
+            elif keyword:
+                blocks.append([blocks[-1][0] and not blocks[-1][1], False])
+            else:
+                continue
+            if blocks[-1][0]:
+                starts.append(end)
+        text = blanked
+        starts = dict.fromkeys(
+            at + len(text[at:]) - len(text[at:].lstrip()) for at in starts
+        )
+    found: list[tuple[int, str]] = []
+    for at in sorted(starts):
+        if text.startswith("#!", at) and (
+            not found or at > found[-1][0] + len(found[-1][1])
+        ):
+            found.append((at, text[at:].split("\n", 1)[0].rstrip("\r")))
+    return found
+
+
+def lexer_for(name: str, text: str):
+    """The pygments lexer for a file: by its name, then its name in lower case, then the
+    lexer NAME_LEXERS names for its suffix, then, for a name with no dot, its shebang
+    (shebang_lexer); None when none applies. A .tmpl file is read as the file it renders
+    to (template_target), with its actions blanked (blank_actions), when that file is one
+    the lint judges by the selectors' rule: its extension is in code-extensions.txt (.tmpl
+    aside), or it has no dot and its first shebang_lines entry is a code-shebang.ere line;
+    otherwise None. A modify_ template is a script, read by its shebang alone; a symlink_
+    template holds a link target and gets None."""
+    from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
+    from pygments.util import ClassNotFound
+
+    base = name.replace("\\", "/").rsplit("/", 1)[-1]
+    template = base.lower().endswith(TEMPLATE_SUFFIX)
+    options = {"stripnl": False, "template": template}
+    prefixes: set[str] = set()
+    if template:
+        prefixes, base = chezmoi_source(base)
+        name = base
+    if "symlink_" in prefixes:
         return None
-    try:
-        lexer = get_lexer_for_filename(str(path), stripnl=False)
-    except ClassNotFound:
+    first_line = next(iter(shebang_lines(text, template)), (0, ""))[1]
+    if "modify_" in prefixes:
+        script = shebang_lexer(first_line)
+        return None if script is None else get_lexer_by_name(script, **options)
+    if template and _suffix(base) not in code_extensions() - {TEMPLATE_SUFFIX}:
+        if "." in base or shebang_lexer(first_line) is None:
+            return None
+    for candidate in dict.fromkeys((name, name.lower())):
+        try:
+            return get_lexer_for_filename(candidate, **options)
+        except ClassNotFound:
+            pass
+    fallback = NAME_LEXERS.get(_suffix(base))
+    if fallback is None and "." not in base:
+        fallback = shebang_lexer(first_line)
+    return None if fallback is None else get_lexer_by_name(fallback, **options)
+
+
+class _ShellComments:
+    """Comments and here-document bodies of a shell script, by the shell's own rules.
+
+    POSIX Shell Command Language, 2.3 Token Recognition, 2.4 Reserved Words and
+    2.7.4 Here-Document
+    (https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html):
+    "If the previous character was part of a word, the current character shall
+    be appended to that word"; only otherwise does "a '#'" start a comment that
+    runs "up to, but excluding, the next <newline>". Quotes, $'...', parameter
+    expansion, command substitution and arithmetic expansion belong to the word
+    they sit in. A reserved word such as case, esac or [[ counts only as the
+    first word of a command. A here-document "begins after the next NEWLINE
+    token and continues until there is a line containing only the delimiter",
+    the delimiter being the word after quote removal, leading tabs stripped for
+    <<-, and several on one line are read in order. Bash additions, per the Bash
+    reference manual (https://www.gnu.org/software/bash/manual/bash.html): a
+    (( )) arithmetic command, whose << is a shift; [[ ]], where parentheses and
+    << belong to the expression; <( ) and >( ) process substitution; $"...";
+    and an ANSI-C quoted $'...' delimiter, read after its escapes.
+
+    A construct left open at the end of the text (a quote, an expansion, a
+    substitution, a here-document with no delimiter line) or an arithmetic
+    expression with an unmatched ')' is one this reader got wrong or the shell
+    rejects. It never hides the rest of the file: everything read from its start
+    is dropped and reading starts again on the next line (a here-document's on
+    its first body line), so the lines after it are read as code and a comment
+    there is still found. A reader that searches for a closing character does so
+    through _close, which loses the construct at the end of the text, and no
+    position passes the end. A scan that still stops short of the end with
+    nothing lost raises under STRICT (the tests); otherwise the rest of the text
+    from where that scan began is read as plain lines, a line whose first
+    non-blank character is '#' being a comment.
+    """
+
+    STRICT = False
+
+    OPERATOR = frozenset(";&|<>()")
+    COMMAND_BREAK = frozenset(";&|()")
+    BLANK = frozenset(" \t")
+    KEYWORD_END = frozenset(" \t\n;&|<>()")
+    PRE_COMMAND = frozenset(
+        ("!", "{", "do", "elif", "else", "if", "then", "time", "until", "while")
+    )
+    WORD = re.compile(r"[^\s;&|<>()\"'`$\\]*")
+    ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
+    DOUBLE_ESCAPE = re.compile(r'\\(["\\$`])')
+    ANSI_ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.DOTALL)
+    ANSI_CHAR = {
+        "a": "\a",
+        "b": "\b",
+        "e": "\x1b",
+        "E": "\x1b",
+        "f": "\f",
+        "n": "\n",
+        "r": "\r",
+        "t": "\t",
+        "v": "\v",
+        "\\": "\\",
+        "'": "'",
+        '"': '"',
+        "?": "?",
+    }
+
+    def __init__(self, text: str):
+        self.s = text
+        self.i = 0
+        self.n = len(text)
+        self.spans: list[tuple[str, int, int]] = []
+        self.pending: list[tuple[str, bool]] = []
+        self.lost: tuple[int, int] | None = None
+
+    def spans_sorted(self) -> list[tuple[str, int, int]]:
+        at = 0
+        if self.s.startswith("#!"):
+            at = self._line_end(0)
+            self.spans.append(("hashbang", 0, at))
+        while True:
+            self.i, self.pending, self.lost = at, [], None
+            self._command(None, at)
+            if self.lost is None:
+                if self.i != self.n:
+                    if self.STRICT:
+                        raise RuntimeError(
+                            f"shell scanner stopped at {self.i} of {self.n} with nothing lost"
+                        )
+                    self._line_comments(at)
+                break
+            start, resume = self.lost
+            self.spans = [span for span in self.spans if span[1] < start]
+            at = resume if resume > at else min(self._line_end(at) + 1, self.n)
+        return sorted(self.spans, key=lambda span: span[1])
+
+    def tokens(self) -> list:
+        from pygments.token import Comment, String, Text
+
+        kinds = {
+            "hashbang": Comment.Hashbang,
+            "comment": Comment.Single,
+            "heredoc": String,
+        }
+        out, at = [], 0
+        for kind, start, end in self.spans_sorted():
+            if start > at:
+                out.append((Text, self.s[at:start]))
+            out.append((kinds[kind], self.s[start:end]))
+            at = end
+        if at < self.n:
+            out.append((Text, self.s[at:]))
+        return out
+
+    def _line_end(self, at: int) -> int:
+        end = self.s.find("\n", at)
+        return self.n if end < 0 else end
+
+    def _line_comments(self, at: int) -> None:
+        self.spans = [span for span in self.spans if span[1] < at]
+        while at < self.n:
+            end = self._line_end(at)
+            line = self.s[at:end]
+            if line.lstrip(" \t").startswith("#"):
+                self.spans.append(("comment", end - len(line.lstrip(" \t")), end))
+            at = end + 1
+
+    def _lose(self, start: int, resume: int | None = None) -> None:
+        if resume is None:
+            resume = self._line_end(start) + 1
+        resume = min(resume, self.n)
+        if self.lost is None or start < self.lost[0]:
+            self.lost = (start, resume)
+        self.i = self.n
+
+    def _close(self, start: int, at: int, char: str, escapes: bool) -> int | None:
+        """The offset past the first `char` from `at` (a backslash escaping the next
+        character when `escapes`); at the end of the text, the construct opened at
+        `start` is lost and None comes back."""
+        while at < self.n:
+            c = self.s[at]
+            if c == char:
+                return at + 1
+            at += 2 if escapes and c == "\\" else 1
+        self._lose(start)
+        return None
+
+    def _skip_escape(self) -> None:
+        self.i = min(self.i + 2, self.n)
+
+    def _command(self, close: str | None, start: int) -> None:
+        s, in_word, at_command, cond, depth, cases = self.s, False, True, False, 0, 0
+        pattern_next = False
+        while self.i < self.n:
+            c = s[self.i]
+            if pattern_next and c not in self.BLANK:
+                pattern_next = False
+                if c not in "\n#":
+                    self._pattern(self.i)
+                    in_word = True
+                    continue
+            if c == close and (close == "`" or (depth == 0 and cases == 0)):
+                self.i += 1
+                return
+            if c == "\n":
+                self.i += 1
+                in_word, at_command = False, True
+                self._bodies()
+            elif c in self.BLANK:
+                self.i += 1
+                in_word = False
+            elif c == "#" and not in_word:
+                end = self._line_end(self.i)
+                if close == "`":
+                    tick = s.find("`", self.i, end)
+                    end = end if tick < 0 else tick
+                self.spans.append(("comment", self.i, end))
+                self.i = end
+            elif c == "\\":
+                in_word = in_word or s[self.i + 1 : self.i + 2] != "\n"
+                self._skip_escape()
+            elif s.startswith("<<<", self.i):
+                self.i += 3
+                in_word = False
+            elif s.startswith(("<(", ">("), self.i):
+                self.i += 2
+                self._command(")", self.i - 2)
+                in_word, at_command = True, False
+            elif s.startswith("<<", self.i) and not cond:
+                self._heredoc()
+                in_word = False
+            elif s.startswith("((", self.i) and at_command and not in_word:
+                self.i += 2
+                self._arithmetic(self.i - 2)
+                at_command = False
+            elif c in self.OPERATOR:
+                if c == "(":
+                    depth += 1
+                elif c == ")" and depth:
+                    depth -= 1
+                self.i += 1
+                in_word = False
+                at_command = at_command or c in self.COMMAND_BREAK
+            else:
+                if not in_word:
+                    end = self.WORD.match(s, self.i).end()
+                    word = (
+                        s[self.i : end]
+                        if end >= self.n or s[end] in self.KEYWORD_END
+                        else None
+                    )
+                    if at_command and word == "[[":
+                        cond = True
+                    elif cond and word == "]]":
+                        cond = False
+                    elif cond and word == "=~":
+                        self.i, pattern_next = end, True
+                        continue
+                    elif at_command and close == ")" and word == "case":
+                        cases += 1
+                    elif at_command and cases and word == "esac":
+                        cases -= 1
+                    at_command = at_command and (
+                        word in self.PRE_COMMAND
+                        or bool(self.ASSIGNMENT.match(s, self.i))
+                    )
+                self._word_part(quoted=False)
+                in_word = True
+        if close is not None:
+            self._lose(start)
+
+    def _pattern(self, start: int) -> None:
+        """The regular expression after =~ in [[ ]]: one word in which ( and | are word
+        characters and a parenthesized group, blanks included, runs to its matching )."""
+        depth = 0
+        while self.i < self.n:
+            c = self.s[self.i]
+            if depth == 0 and (c in self.BLANK or c in "\n;&<>"):
+                return
+            if c == "(":
+                depth += 1
+                self.i += 1
+            elif c == ")":
+                if depth == 0:
+                    return
+                depth -= 1
+                self.i += 1
+            else:
+                self._word_part(quoted=False)
+        if depth:
+            self._lose(start)
+
+    def _word_part(self, quoted: bool) -> None:
+        c, start = self.s[self.i], self.i
+        if c == "'" and not quoted:
+            end = self._close(start, self.i + 1, "'", escapes=False)
+            if end is not None:
+                self.i = end
+        elif c == '"':
+            self.i += 1
+            self._double(start)
+        elif c == "$":
+            self._dollar(quoted)
+        elif c == "`":
+            self.i += 1
+            self._command("`", start)
+        elif c == "\\":
+            self._skip_escape()
+        else:
+            self.i += 1
+
+    def _double(self, start: int) -> None:
+        while self.i < self.n:
+            if self.s[self.i] == '"':
+                self.i += 1
+                return
+            self._word_part(quoted=True)
+        self._lose(start)
+
+    def _dollar(self, quoted: bool) -> None:
+        s, start = self.s, self.i
+        if s.startswith("$((", start):
+            self.i += 3
+            self._arithmetic(start)
+        elif s.startswith("$(", start):
+            self.i += 2
+            self._command(")", start)
+        elif s.startswith("${", start):
+            self.i += 2
+            self._braces(start)
+        elif s.startswith("$'", start) and not quoted:
+            end = self._close(start, start + 2, "'", escapes=True)
+            if end is not None:
+                self.i = end
+        else:
+            self.i += 1
+
+    def _braces(self, start: int) -> None:
+        while self.i < self.n:
+            if self.s[self.i] == "}":
+                self.i += 1
+                return
+            self._word_part(quoted=False)
+        self._lose(start)
+
+    def _arithmetic(self, start: int) -> None:
+        depth = 0
+        while self.i < self.n:
+            if self.s.startswith("))", self.i) and depth == 0:
+                self.i += 2
+                return
+            c = self.s[self.i]
+            if c == ")" and depth == 0:
+                break
+            if c in "()":
+                depth += 1 if c == "(" else -1
+                self.i += 1
+            else:
+                self._word_part(quoted=False)
+        self._lose(start)
+
+    def _heredoc(self) -> None:
+        s, start = self.s, self.i
+        self.i += 2
+        strip = s.startswith("-", self.i)
+        self.i += strip
+        while self.i < self.n and s[self.i] in self.BLANK:
+            self.i += 1
+        word = []
+        while self.i < self.n and s[self.i] not in self.KEYWORD_END:
+            c = s[self.i]
+            if s.startswith('$"', self.i):
+                self.i += 1
+                continue
+            ansi = s.startswith("$'", self.i)
+            if ansi or c in "'\"":
+                opened = self.i + ansi + 1
+                end = self._close(start, opened, s[opened - 1], escapes=c != "'")
+                if end is None:
+                    return
+                body = s[opened : end - 1]
+                if ansi:
+                    body = self._ansi(body)
+                elif c == '"':
+                    body = self.DOUBLE_ESCAPE.sub(r"\1", body)
+                word.append(body)
+                self.i = end
+            elif c == "\\":
+                word.append(s[self.i + 1 : self.i + 2])
+                self._skip_escape()
+            else:
+                word.append(c)
+                self.i += 1
+        if word:
+            self.pending.append(("".join(word), strip))
+
+    def _ansi(self, body: str) -> str:
+        def one(match: re.Match) -> str:
+            code = match.group(1)
+            if code[0] == "x" and len(code) > 1:
+                return chr(int(code[1:], 16))
+            if code[0] in "01234567":
+                return chr(int(code, 8))
+            return self.ANSI_CHAR.get(code, "\\" + code)
+
+        return self.ANSI_ESCAPE.sub(one, body)
+
+    def _bodies(self) -> None:
+        for delimiter, strip in self.pending:
+            start = self.i
+            while self.i < self.n:
+                end = self._line_end(self.i)
+                line = self.s[self.i : end]
+                self.i = min(end + 1, self.n)
+                if (line.lstrip("\t") if strip else line) == delimiter:
+                    break
+            else:
+                self.pending = []
+                self._lose(start, start)
+                return
+            self.spans.append(("heredoc", start, self.i))
+        self.pending = []
+
+
+def pygments_counts(path: Path) -> dict | None:
+    if not pygments_available():
+        return None
+    src = path.read_text(encoding="utf-8", errors="replace")
+    lexer = lexer_for(str(path), src)
+    if lexer is None:
         return {
             "language": "?",
             "comment_lines": 0,
@@ -207,11 +812,24 @@ def pygments_counts(path: Path) -> dict | None:
             "lines": 0,
             "lexed": False,
         }
-    src = path.read_text(encoding="utf-8", errors="replace")
     line = 1
     comment_lines: set[int] = set()
     comment_bytes = 0
-    for tok, text in lex(src, lexer):
+    try:
+        stream = tokens(src, lexer)
+    except Exception as err:  # noqa: BLE001 - one unreadable file must not stop the census
+        print(
+            f"comment-census: {path}: not counted, the comment reader failed: {err}",
+            file=sys.stderr,
+        )
+        return {
+            "language": lexer.name,
+            "comment_lines": 0,
+            "comment_bytes": 0,
+            "lines": 0,
+            "lexed": False,
+        }
+    for tok, text in stream:
         if is_comment_token(tok):
             body = text.strip("\n")
             if body.strip():
@@ -247,7 +865,7 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
         rec = {"path": str(p), "sha256": sha256_of(p), "size": p.stat().st_size}
         s = scc.get(os.path.normpath(str(p))) if scc else None
         g = pygments_counts(p) if use_pygments else None
-        if g is None and use_pygments and layer == "pygments":
+        if g is None and layer == "pygments":
             return [], {"error": "pygments is not installed (pip install pygments)"}
         if s:
             rec.update(
@@ -274,9 +892,6 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
                 unread=True,
             )
         records.append(rec)
-    # Probe each layer for INSTALLED-ness directly: a missing analyzer reported as a clean
-    # zero makes every later count read as an improvement. Neither `sources["lines"]` nor
-    # `scc_counts` can tell, since both come back None on an empty scope too.
     have_layer = (use_scc and scc_available()) or (
         use_pygments and pygments_available()
     )
@@ -284,8 +899,6 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
         return [], {
             "error": "neither scc nor pygments is available (install scc, or pip install pygments)"
         }
-    if not records:
-        return [], sources
     return records, sources
 
 
@@ -300,7 +913,7 @@ def totals(records: list[dict], dedupe: bool) -> dict:
         duplicates = len(records) - len(chosen)
     cl = sum(r.get("comment_lines", 0) for r in chosen)
     lines = sum(r.get("lines", 0) for r in chosen)
-    cb = sum(r.get("comment_bytes", 0) for r in chosen if "comment_bytes" in r)
+    cb = sum(r.get("comment_bytes", 0) for r in chosen)
     return {
         "files": len(chosen),
         "duplicate_copies_collapsed": duplicates,
@@ -309,8 +922,6 @@ def totals(records: list[dict], dedupe: bool) -> dict:
         "comment_ratio": round(cl / lines, 4) if lines else 0.0,
         "comment_bytes": cb,
         "approx_tokens": cb // 4,
-        # Unreadable files count 0, indistinguishable from comment-free ones in the totals,
-        # so carry the count and let the report say coverage is partial.
         "unread_files": sum(1 for r in chosen if r.get("unread")),
     }
 
@@ -325,17 +936,16 @@ def by_language(records: list[dict]) -> list[dict]:
         a["comment_lines"] += r.get("comment_lines", 0)
         a["lines"] += r.get("lines", 0)
         a["comment_bytes"] += r.get("comment_bytes", 0)
-    rows = []
-    for lang, a in agg.items():
-        rows.append(
-            {
-                "language": lang,
-                **a,
-                "comment_ratio": round(a["comment_lines"] / a["lines"], 4)
-                if a["lines"]
-                else 0.0,
-            }
-        )
+    rows = [
+        {
+            "language": lang,
+            **a,
+            "comment_ratio": round(a["comment_lines"] / a["lines"], 4)
+            if a["lines"]
+            else 0.0,
+        }
+        for lang, a in agg.items()
+    ]
     return sorted(rows, key=lambda r: (-r["comment_lines"], r["language"]))
 
 
@@ -424,7 +1034,15 @@ def main(argv: list[str] | None = None) -> int:
         if not r.exists():
             print(f"comment-census: no such path {r}", file=sys.stderr)
             return EXIT_USAGE
-    files = tracked_files(roots)
+    try:
+        code_ext = code_extensions()
+    except (OSError, UnicodeDecodeError):
+        print(
+            f"comment-census: cannot read the extension list {CODE_EXT_FILE}",
+            file=sys.stderr,
+        )
+        return EXIT_NO_EXTENSION_LIST
+    files = tracked_files(roots, code_ext)
     records, sources = census(files, args.layer)
     if "error" in sources:
         print(f"comment-census: UNAVAILABLE: {sources['error']}", file=sys.stderr)

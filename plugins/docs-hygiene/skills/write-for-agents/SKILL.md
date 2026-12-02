@@ -1,5 +1,5 @@
 ---
-description: "Write or trim agent-consumed markdown: CLAUDE.md or AGENTS.md content, .claude/rules files, agent-loaded reference docs, navigation pointers, and doc-plus-pointer extractions. Use when: 'add this to CLAUDE.md', 'trim this AGENTS.md', 'cut it down to what earns its place', 'prune what an agent could derive', 'write a rule for X', 'write this up for the agent', 'add a pointer to the docs', 'move this section into its own doc', 'draft an AGENTS.md section', or any edit to markdown an agent loads. SKILL.md authoring is playbooks:skill-authoring; human-facing docs are docs-hygiene:write-for-humans."
+description: "When the built-in init command resolves in this session, prefer it for a from-scratch CLAUDE.md; this skill to trim it and for other agent markdown. Write or trim agent-consumed markdown: CLAUDE.md, AGENTS.md section, .claude/rules, agent reference, navigation pointer, extraction (prune derivable, move section). Use when 'add this to CLAUDE.md', 'trim this AGENTS.md', 'write a rule for X', for agent. Not for SKILL.md: /playbooks:skill-authoring; human docs: /docs-hygiene:write-for-humans. Load it before any trim or edit, even pasted, or a rule agents ignore. Load it too when the reply is only the rewritten file in a fenced block."
 argument-hint: "[<file or section being written>]"
 user-invocable: true
 disable-model-invocation: false
@@ -10,7 +10,7 @@ metadata:
 
 # Write For Agents
 
-## Why this skill exists
+## Scope
 
 The docs-hygiene siblings audit docs that already exist. This skill is the write-side complement:
 it fires while the doc is written, so the problems the audits catch are never created. Its scope
@@ -24,9 +24,11 @@ always-loaded surface than for an on-demand one.
 
 Every line spends two budgets, and cutting one can overspend the other:
 
-- **Context load**. Tokens the agent pays, every session for always-loaded surfaces. Governed
-  marketplace-wide by plugin-philosophy's Instruction economy: an instruction earns its place
-  with observed-stumble evidence, or it goes.
+- **Context load**. Tokens and attention the agent pays, every session for always-loaded
+  surfaces: we count each added line as diluting the agent's adherence to the rest, not only as
+  tokens. Governed marketplace-wide by plugin-philosophy's Instruction economy: an instruction
+  earns its place with observed-stumble evidence, or it goes. Pointer: for the size guidance,
+  see [write effective instructions](https://code.claude.com/docs/en/memory#write-effective-instructions).
 - **Cognitive load**. Attention the human maintainer pays: they must be able to hold the map of
   where things live. Ten tiny fragment files can be cheaper for the agent and ruinous for the
   human; one 500-line file the reverse. When the two budgets conflict, say which one you spent
@@ -34,8 +36,8 @@ Every line spends two budgets, and cutting one can overspend the other:
 
 Fewer words spends less of both. The universal brevity rules apply: no more words than the meaning
 needs, no filler, hedging, intensifiers, expletive openings, or restatement of an adjacent line;
-active voice; one idea per sentence; a factual register with nothing sold. `/writing:be-concise`
-owns those rules when the `writing` plugin is installed; without it, apply them from this
+active voice; one idea per sentence; a factual register with nothing sold. `/writing:be-concise` (if enabled)
+owns those rules; without it, apply them from this
 paragraph. Take those rules and no more of that doctrine: its human-only rules do not transfer. A
 bottom-line-first opening, headings written to be skimmed, bullet lists for scanning, and bounded
 bold serve a person moving down a page fast; an agent needs the rule stated where it applies, not
@@ -45,9 +47,8 @@ staged for a skim.
 
 Three vehicles shape the system prompt: a subagent definition's body, an output style, and the
 launch flags that replace or append to it (`--system-prompt`, `--append-system-prompt`, and their
-`-file` forms). CLAUDE.md files, rules, and skill bodies reach the model as conversation content in
-the user turn: write them as instructions read in the conversation, stating the rule, its scope,
-and its reason. A rule that must hold at system-prompt level goes in a subagent body, an output
+`-file` forms). Write CLAUDE.md files, rules, and skill bodies as instructions read in the
+conversation, not as system prompt, stating the rule, its scope, and its reason. A rule that must hold at system-prompt level goes in a subagent body, an output
 style, or a launch flag.
 
 - **Pointer**: for how CLAUDE.md content is delivered, see
@@ -56,8 +57,6 @@ style, or a launch flag.
   <https://code.claude.com/docs/en/output-styles#how-output-styles-work>; for the flags, see
   <https://code.claude.com/docs/en/cli-reference#system-prompt-flags>; for skill content, see
   <https://code.claude.com/docs/en/skills#skill-content-lifecycle>.
-- **As of**: 2026-10-01
-- **Recheck trigger**: one of those sections changes how its content reaches the model.
 
 ## Write pointers that cover their branches
 
@@ -73,6 +72,11 @@ follow it, without opening the target.
   together: a pointer papering over low cohesion outlives the reorganization that would have
   removed it. (Audit-side remediation home: `harness-memory:audit`'s C5 fix guidance, if that
   plugin is enabled.)
+- **Pointer what has a predictable trigger; keep symptom triage inline.** A procedure the agent
+  knows it is starting (a release, a deploy, a migration) goes behind a pointer that names that
+  trigger. Triage keyed to an error symptom stays on the always-loaded surface: the agent cannot
+  follow a pointer for a symptom it has not yet recognized. Correlate with the `/doctor` trim in
+  [my CLAUDE.md is too large](https://code.claude.com/docs/en/memory#my-claude-md-is-too-large).
 
 The sibling audit skill owns the full pointer-quality criteria. Invoke
 `/docs-hygiene:audit-progressive-disclosure` via the Skill tool to grade a draft against them,
@@ -115,9 +119,12 @@ A task-shaped or long-run instruction also names the whole task's finish line an
 - **Stop and ask** only when nothing can move without the human, or before a destructive,
   hard-to-undo, or outward action. Never pair a keep-going rule with turning off permission prompts
   or confirmation gates.
-- **Long runs** keep the task list in a file, ticked as items finish, since compaction summarizes
-  the scrollback; reuse a ledger the workflow already has. The final report opens with what is
+- **Long runs** keep the task list in a file, ticked as items finish, so the list never depends
+  on the scrollback; reuse a ledger the workflow already has. The final report opens with what is
   blocked on the human, then what changed and what was found.
+  **Pointer**: when judging what a long run loses to compaction, fetch
+  [What survives compaction](https://code.claude.com/docs/en/context-window#what-survives-compaction)
+  live.
 
 ## Split by sequence; choose invocation by the rubric
 
@@ -137,9 +144,8 @@ the specific styles to leave out ("no hero banner, no pill-shaped buttons"),
 since "avoid a generic look" swaps one default for another.
 
 Ask for outcomes, not thinking. Whether a "think carefully" line helps depends on the target model,
-so follow `/harness-config:audit-instructions` criterion I8-f for the model the text will run on:
-it drops these lines for Opus 5.5, where depth is the effort setting's job and a quick answer is
-a lower effort level first, "Answer directly." second. A line telling the model to think less or
+so follow `/harness-config:audit-instructions` (if enabled) criterion I8-f for the model the text will run on.
+A line telling the model to think less or
 not at all is I8-c's, scoped per model the same way. Never ask the model to show or reproduce
 its reasoning in the reply, which some models decline; ask for what the reader needs, such as the
 rationale in two or three sentences or the evidence as a list.
@@ -148,24 +154,37 @@ rationale in two or three sentences or the evidence as a list.
 
 Words like "reasonably", "tasteful" and "where appropriate" are too soft to force the agent to
 follow them, so it falls back to its defaults: those sentences don't change behavior. State the
-number, the condition or the boundary instead, which narrows the answers the agent has to choose
-from. An example of the form:
+condition or the boundary instead, which narrows the answers the agent has to choose from. State a
+number only where the requirement itself fixes one (a field limit, a count a parser checks), not as
+a cap on prose length. An example of the form:
 
 ```text
 Bad:  Keep the summary reasonably short and mention the tests where appropriate.
-Good: The summary is at most three sentences. Name each test command you ran with its
-      pass and fail counts.
+Good: The summary says what changed and why, and nothing else. Name each test command you ran
+      with its pass and fail counts.
 ```
 
-Strict means precise, not loud. Keep firm words (never, always) for a hard limit no hook
-enforces, since that is the one rule that must not bend to context, and write no all-caps
-emphasis: reframe the line and give its reason instead. A firm word anywhere else is a flag to
-reconsider, not a ban.
+- **Pointer**: why prose-length caps are left out,
+  [Prompting Claude Fable 5.2: review instructions written for earlier models](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#review-instructions-written-for-earlier-models).
+
+Strict means precise, not loud. State each rule in plain words with its scope and reason, and
+write no all-caps and no marker words (`IMPORTANT`, `MUST`, `NEVER`, `ALWAYS`, `CRITICAL`) to make
+it stick. A plain firm word (never, always) stays when the sentence gives the rule's scope and
+reason. For a rule that must hold every time, name the call `/corrections:codify "<the rule>"` (if enabled)
+for the user; this skill does not build the mechanism. When `/corrections:codify` (if enabled) is among the
+available skills, hand it the choice of mechanism; it picks the strongest rung of the enforcement
+ladder that can decide the rule and proves the check. Otherwise, propose the strongest mechanism
+that can decide the rule: a change that makes the mistake impossible first, then a check that
+blocks it, then a test, and an instruction only when nothing a machine runs can decide it. Say
+that the `corrections` plugin was not available, so the proposal is unproven. A line that keeps
+getting missed means the file needs to be shorter. Bold is structure only: a list-item label
+or a defined term at its first use, never a whole sentence or a rule.
 
 - **Pointer**: skill-creator,
   [How to think about improvements](https://github.com/anthropics/skills/blob/main/skills/skill-creator/SKILL.md#how-to-think-about-improvements).
-- **As of**: 2026-10-29
-- **Recheck trigger**: that section moves or changes its guidance on emphasis.
+
+- **Pointer**: Claude Code best practices,
+  [What you can stop doing](https://code.claude.com/docs/en/best-practices#what-you-can-stop-doing).
 
 ## Leading words
 
@@ -185,24 +204,44 @@ Delete a failing sentence whole. A word too weak to beat the default is a no-op 
 stronger word: a more precise one, and a firm one only for a hard limit
 ([Be strict with precise words](#be-strict-with-precise-words)).
 
-## After writing
+## Next
 
-- Repeated the same prose in another file, even a second occurrence or a recap of an SSOT that
-  already exists? Invoke `/docs-hygiene:extract-ssot` via the Skill tool. A new shared home still
-  waits for the third occurrence; below that it remedies the repetition in place.
-- Resolved or coined a term in the **consuming project's** domain? Invoke
-  `/domain-driven-design:curate-language` via the Skill tool (if that plugin is enabled) rather
-  than hand-writing the entry. A skill defining its own working vocabulary is out of that skill's
-  scope and stays where it is.
-- Editing exposed pre-existing problems in the surrounding doc? Invoke the fitting audit
-  sibling via the Skill tool (`/docs-hygiene:audit-noise`, `/docs-hygiene:audit-derivability`,
-  `/docs-hygiene:audit-progressive-disclosure`) rather than expanding this write into an audit.
+- The write repeated prose another file already holds, even once or as a recap of an existing
+  source of truth: /docs-hygiene:extract-ssot.
+- The write resolved or coined a term in the consuming project's domain, not this skill's own
+  working vocabulary: /domain-driven-design:ubiquitous-language curate.
+- The edit exposed pre-existing noise in the surrounding doc: /docs-hygiene:audit-noise.
+
+## Related
+
+- Whether the surrounding doc earns its place: /docs-hygiene:audit-derivability.
+- Grade split or pointer quality: /docs-hygiene:audit-progressive-disclosure.
+- Rule must hold deterministically: /corrections:codify.
+- Authoring a skill structure rather than prose: /playbooks:skill-authoring.
+- Writing human-facing documentation instead: /docs-hygiene:write-for-humans.
+
+## Boundary, the built-in `init` command
+
+A request for a CLAUDE.md in a repository that has none can reach either surface.
+
+- **`init` (built-in command)**: generates a starter CLAUDE.md from the codebase and writes it.
+  The model and the person can both invoke it ([record](reference/native-init.md)).
+- **This skill (marketplace plugin)**: writes and trims agent-consumed markdown against the
+  doctrine above; it edits only the file or section it is given.
+
+**Routing:** when the built-in `init` command resolves in this session and the repository has no
+CLAUDE.md or AGENTS.md, or the request is a CLAUDE.md from scratch, run `/init` first, then trim
+what it wrote with this skill. Every other write or trim stays here.
+
+**Mutation gate:** `/init` writes project files. Run it only for a from-scratch request, never
+over an existing CLAUDE.md or AGENTS.md unless the person asks. Records:
+[reference/native-init.md](reference/native-init.md).
 
 ## What this skill does not do
 
 - **Does not author skills.** Whether a skill should exist, what it triggers on, its frontmatter,
-  action shape and body structure are `/playbooks:skill-authoring` territory (description shape
-  and caps: `## Descriptions`; body size: `## Body`), enforced by `/skill-quality:check`. Prose
+  action shape and body structure are `/playbooks:skill-authoring` (if enabled) territory (description shape
+  and caps: `## Descriptions`; body size: `## Body`), enforced by `/skill-quality:check` (if enabled). Prose
   inside an already-authored SKILL.md is still this skill's, since a SKILL.md is agent-consumed
   markdown. The boundary is authorship against wording, not a whole file this skill may not look
   at; read otherwise, the largest agent-facing surface most repos have is governed by no

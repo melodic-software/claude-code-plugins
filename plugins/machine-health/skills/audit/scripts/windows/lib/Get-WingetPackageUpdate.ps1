@@ -63,16 +63,12 @@ function ConvertFrom-WingetTextOutput {
 
         try {
             $name = $line.Substring(0, $idxId).Trim()
-            # The $line.Length -lt $idxVer rows are skipped above, so this
-            # substring is always in range.
             $ident = $line.Substring($idxId, $idxVer - $idxId).Trim()
             $ver = if ($idxAvail -gt $idxVer -and $line.Length -ge $idxAvail) {
                 $line.Substring($idxVer, $idxAvail - $idxVer).Trim()
             } elseif ($line.Length -gt $idxVer) {
                 $line.Substring($idxVer).Trim()
             } else { '' }
-            # Length-guard every later column: a short row would throw in Substring
-            # and the row-level catch would silently drop the package.
             $avail = if ($idxSource -gt $idxAvail -and $idxAvail -ge 0 -and $line.Length -ge $idxSource) {
                 $line.Substring($idxAvail, $idxSource - $idxAvail).Trim()
             } elseif ($idxAvail -ge 0 -and $line.Length -gt $idxAvail) {
@@ -120,25 +116,20 @@ function Get-WingetPackageUpdate {
     if ($module) {
         try {
             Import-Module Microsoft.WinGet.Client -ErrorAction Stop
-            # IsUpdateAvailable gates "upgrade is pending"; AvailableVersions is
-            # ordered newest-first.
-            $candidates = @(Get-WinGetPackage -ErrorAction Stop |
-                    Where-Object { $_.IsUpdateAvailable })
-            $mapped = @($candidates | ForEach-Object {
-                    [pscustomobject]@{
-                        name              = $_.Name
-                        id                = $_.Id
-                        current_version   = $_.InstalledVersion
-                        available_version = $_.AvailableVersions?[0]
-                        source            = $_.Source
-                    }
-                })
+            $mapped = @(Get-WinGetPackage -ErrorAction Stop |
+                    Where-Object { $_.IsUpdateAvailable } |
+                    ForEach-Object {
+                        [pscustomobject]@{
+                            name              = $_.Name
+                            id                = $_.Id
+                            current_version   = $_.InstalledVersion
+                            available_version = $_.AvailableVersions?[0]
+                            source            = $_.Source
+                        }
+                    })
             return (New-WingetUpgradeResult -Upgrades $mapped -ErrorMessage $null)
         } catch {
-            $msg = "Microsoft.WinGet.Client module path failed: $($_.Exception.Message)"
-            Write-Verbose "Get-WingetPackageUpdate: $msg"
-            # Fall through to text-parse fallback; the error is only surfaced
-            # if the fallback also fails.
+            Write-Verbose "Get-WingetPackageUpdate: Microsoft.WinGet.Client module path failed: $($_.Exception.Message)"
         }
     }
 

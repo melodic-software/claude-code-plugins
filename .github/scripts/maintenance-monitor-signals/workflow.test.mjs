@@ -1,10 +1,8 @@
-// maintenance-monitor-signals.yml's hardening, from docs/conventions/pr-pipeline/README.md
-// ("Every lane" and "The monitoring lane"): only a schedule or a manual run
-// starts it, on main; it holds the job's own token, writes only issues, runs
-// no model and mints no token; and it checks the kill switch before it reads.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+
+import { STATE_ARTIFACT } from "./monitor.mjs";
 
 const text = readFileSync(new URL("../../workflows/maintenance-monitor-signals.yml", import.meta.url), "utf8");
 
@@ -47,9 +45,20 @@ test("the kill switch is checked before the script reads anything", () => {
   assert.match(text, /\n {8}if: steps\.kill\.outputs\.proceed == 'true'\n {8}env:\n {10}GITHUB_TOKEN/);
 });
 
-test("every action is pinned to a full commit", () => {
+test("the state lines the script writes are scanned, then uploaded under the name the brief reads", () => {
+  const path = "${{ runner.temp }}/monitor-state/state-lines.jsonl";
+  assert.ok(text.includes(`STATE_LINES_PATH: ${path}`));
+  const scan = text.indexOf("id: scan-state");
+  const upload = text.indexOf(`name: ${STATE_ARTIFACT}\n`);
+  assert.ok(scan > text.indexOf("node .base/.github/scripts/maintenance-monitor-signals/monitor.mjs") && upload > scan);
+  assert.ok(text.slice(scan, upload).includes(`path: ${path}`));
+  assert.match(text.slice(scan, upload), /steps\.scan-state\.outputs\.clean == 'true'/);
+  assert.ok(text.slice(upload).startsWith(`name: ${STATE_ARTIFACT}\n          path: ${path}\n`));
+});
+
+test("every action ref follows the pin rule", () => {
   for (const [, ref] of text.matchAll(/uses: ([^\s]+)/g)) {
     if (ref.startsWith("./")) continue;
-    assert.match(ref, /@[0-9a-f]{40}$/, ref);
+    assert.match(ref, /^(?:melodic-software\/\S+@main|(?:actions|github|dependabot|microsoft|azure|Azure|anthropics|openai)\/\S+@v\d+(?:\.\d+){0,2}|(?!(?:melodic-software|actions|github|dependabot|microsoft|azure|Azure|anthropics|openai)\/)\S+@[0-9a-f]{40})$/, ref);
   }
 });

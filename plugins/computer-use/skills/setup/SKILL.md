@@ -1,9 +1,11 @@
 ---
-description: "Verify the computer-use plugin's prerequisites and report the environment settings that end a screen-control session mid-run. Use when: 'set up computer use', 'is computer use working', 'why did my computer use session die', 'check computer use', 'computer use preflight', or before a long unattended screen-control run. Action: check (read-only, default). It probes the surface, the tool availability, and the idle/screensaver/sleep timeouts that no amount of Claude activity can hold off, then reports PASS/FAIL/INFO with one remediation line each. Check-only by contract: every prerequisite is external or a system setting this plugin must not write."
+description: "Check-only preflight for computer-use: probes surface, tools, and idle/screensaver/sleep timeouts without modifying any system settings."
 argument-hint: "[check]"
 user-invocable: true
 disable-model-invocation: true
 ---
+
+# Setup
 
 ## Purpose
 
@@ -34,8 +36,6 @@ Determine which surface is in play, because the answer changes what is even poss
   - **Pointer**: when deciding the surface, fetch
     [Computer use: Differences from the Desktop app](https://code.claude.com/docs/en/computer-use#differences-from-the-desktop-app)
     live.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: that section's Platforms or Enable row changes.
 
 Report the surface as INFO. It is context for everything below, not a pass/fail.
 
@@ -44,8 +44,7 @@ Report the surface as INFO. It is context for everything below, not a pass/fail.
 Confirm the computer-use tools are actually reachable in this session. Call
 `list_granted_applications`: it is this check's probe. For what it returns, read its
 description in the `computer-use` server's tool listing (`/mcp`); no docs page names the
-computer-use tools (as of 2026-11-03; recheck when a docs page documents them, or the server
-renames or drops `list_granted_applications`).
+computer-use tools.
 
 - Tools reachable → PASS, and report what the probe returned as INFO.
 - Tools absent → FAIL. Remediation: enable the `computer-use` MCP server for this project, and
@@ -56,23 +55,19 @@ renames or drops `list_granted_applications`).
     live for the CLI's eligibility checks, and
     [Desktop: Let Claude use your computer](https://code.claude.com/docs/en/desktop#let-claude-use-your-computer)
     for the Desktop surface.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: either section changes which plans, providers or session modes it names.
 
 Do **not** call `request_access` during a check: a check stays read-only, and an access request
 is not.
 
 - **Pointer**: for what an app-access request does, see
   [Computer use: Approve apps per session](https://code.claude.com/docs/en/computer-use#approve-apps-per-session).
-- **As of**: 2026-11-03
-- **Recheck trigger**: that section changes how an app is approved for a session.
 
 ### 3. Session-killing timeouts (the one that actually bites)
 
 This is why the skill exists. In our measurement, Claude's synthesized input did not hold off
 the OS idle timeout, so a session dies on schedule regardless of how busy Claude is (the
 measurement:
-[failure-diagnostics.md](../diagnose/reference/failure-diagnostics.md#the-idle-timer-does-not-see-claude),
+[failure-diagnostics.md](../diagnose/reference/failure-diagnostics.md), "The idle timer does not see Claude",
 measured 2026-08-10 on Windows 11; recheck when a release changes how synthesized input
 interacts with the OS idle timer). Probe and report the **measured numbers**:
 
@@ -114,12 +109,10 @@ class of confusion, and knowing it up front is cheaper than diagnosing it later.
 If any known focus-stealing utility is running (peripheral suites, overlays, launchers), report
 it as INFO with the retry pattern from the diagnostics reference. This is a nuisance, not a
 blocker: in our measurement the gate refused the action rather than sending it to the wrong app
-([failure-diagnostics.md](../diagnose/reference/failure-diagnostics.md#x-is-not-in-the-allowed-applications-and-is-currently-in-front)).
+([failure-diagnostics.md](../diagnose/reference/failure-diagnostics.md), "'X is not in the allowed applications and is currently in front'").
 
 - **Pointer**: for the per-app approval gate such a window runs into, see
   [Computer use: Approve apps per session](https://code.claude.com/docs/en/computer-use#approve-apps-per-session).
-- **As of**: 2026-11-03
-- **Recheck trigger**: that section changes which apps Claude may act on in a session.
 
 ## Reporting
 

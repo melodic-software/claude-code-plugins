@@ -1,22 +1,11 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-run-activity-read.yml .github/actions/request-lane-token/action.yml .github/standards/runner-policy/package.json plugins/work-items/tools/work-item-tracker/adapters/github/claim.sh plugins/work-items/tools/work-item-tracker/work-item-tracker.sh docs/conventions/work-items.yaml .github/workflows/work-resolve-issue.yml .github/workflows/pr-run-activity-write.yml
-# Runs the shell of two read-lane broker-check steps, lifted from their YAML,
-# against the cases the contract states
-# (docs/conventions/pr-pipeline/pr-run-activity.md, "The broker-check job"):
-#   - the run job's "Assert the broker allowed this attempt" step passes only
-#     when broker-check allowed this same run attempt;
-#   - request-lane-token's check mode accepts only an https URL whose last path
-#     segment is /token;
-#   - broker-check's issue lease step backs off as already-leased on a live
-#     lease older than its own, and the run job's go step then runs no model;
-#   - exactly one of the read runner's report job and the caller's write runner
-#     report job releases each lease, the write side after the PR opens.
-# Needs node and the yaml package (npm ci --prefix .github/standards/runner-policy).
+# test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/capabilities.json plugins/work-items/tools/work-item-tracker/adapters/github/release.sh
+# test-scope: .github/workflows/pr-run-activity-read.yml .github/actions/request-lane-token/action.yml scripts/ci-deps/package.json plugins/work-items/tools/work-item-tracker/adapters/github/claim.sh plugins/work-items/tools/work-item-tracker/work-item-tracker.sh docs/conventions/work-items.yaml .github/workflows/work-resolve-issue.yml .github/workflows/pr-run-activity-write.yml .github/scripts/pr-run-activity-read/claim-lease.sh
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$SCRIPT_DIR/.."
-POLICY_DIR="$ROOT/.github/standards/runner-policy"
+DEPS_DIR="$ROOT/scripts/ci-deps"
 
 # shellcheck source=lib/test-harness.sh
 . "$SCRIPT_DIR/lib/test-harness.sh"
@@ -24,8 +13,6 @@ POLICY_DIR="$ROOT/.github/standards/runner-policy"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# lift <yaml-file> <js-path-expression> <out>: writes the run block found at
-# the expression (evaluated on the parsed document `d`) as a bash script.
 lift() {
   node -e '
     const { createRequire } = require("node:module");
@@ -36,7 +23,7 @@ lift() {
     const run = eval(process.argv[3]);
     if (typeof run !== "string") process.exit(1);
     fs.writeFileSync(process.argv[4], "#!/usr/bin/env bash\n" + run);
-  ' "$POLICY_DIR" "$1" "$2" "$3"
+  ' "$DEPS_DIR" "$1" "$2" "$3"
 }
 
 GATE="$WORK/gate.sh"
@@ -47,7 +34,6 @@ lift "$ROOT/.github/workflows/pr-run-activity-read.yml" \
 lift "$ROOT/.github/actions/request-lane-token/action.yml" 'd.runs.steps[0].run' "$ACTION" ||
   fail "request-lane-token has no run block"
 
-# gate_case <label> <expected-rc> <allowed> <allowed-attempt> <run-attempt>
 gate_case() {
   local out rc
   out="$(ALLOWED="$3" ALLOWED_ATTEMPT="$4" RUN_ATTEMPT="$5" bash "$GATE" 2>&1)"
@@ -64,10 +50,8 @@ gate_case() {
 gate_case "an allow from this attempt proceeds" 0 true 1 1
 gate_case "an allow reused from an earlier attempt fails" 1 true 1 2
 gate_case "no allow (the broker was skipped) fails" 1 false 2 2
-gate_case "no broker-check outputs at all fails" 1 "" "" 1
+gate_case "no check-broker outputs at all fails" 1 "" "" 1
 
-# url_case <label> <url> <must-name> [dispatcher-run-id] [release]: runs check mode with no OIDC
-# grant, so a URL that passes validation stops at the OIDC check instead.
 url_case() {
   local out
   out="$(MODE=check BROKER_URL="$2" AUDIENCE=aud LANE=pr-review ACTIVITY=claude \
@@ -88,24 +72,22 @@ url_case "check mode refuses a host with no path" "https://h.example" "$REFUSED"
 url_case "check mode refuses a last segment that only ends in token" "https://h.example/api/xtoken" "$REFUSED"
 url_case "check mode accepts https://<host>/api/token" "https://h.example/api/token" "$ACCEPTED"
 url_case "check mode accepts https://<host>/token" "https://h.example/token" "$ACCEPTED"
-CHECK_ONLY="check mode takes no effect, grant, PR or issue number, release, or dispatcher run id"
+CHECK_ONLY="check mode takes no effect, grant, PR number, release, or dispatcher run id"
 url_case "check mode refuses a dispatcher run id" "https://h.example/api/token" "$CHECK_ONLY" 123
 url_case "check mode refuses a release" "https://h.example/api/token" "$CHECK_ONLY" "" 2.1.312
 
-# --- Issue lease (#9791): broker-check's claim step against a stub gh. ---
-LEASE_STEP="$WORK/lease.sh"
+LEASE_STEP="$ROOT/.github/scripts/pr-run-activity-read/claim-lease.sh"
 GO_STEP="$WORK/go.sh"
-lift "$ROOT/.github/workflows/pr-run-activity-read.yml" \
-  'd.jobs["broker-check"].steps.find((s) => s.name === "Claim the issue with a lane lease")?.run' "$LEASE_STEP" ||
-  fail "broker-check has no 'Claim the issue with a lane lease' step"
+{ lift "$ROOT/.github/workflows/pr-run-activity-read.yml" \
+  'd.jobs["check-broker"].steps.find((s) => s.name === "Claim the issue with a lane lease")?.run' "$WORK/lease-run.sh" &&
+  grep -qx 'bash .base/.github/scripts/pr-run-activity-read/claim-lease.sh' "$WORK/lease-run.sh"; } ||
+  fail "check-broker's 'Claim the issue with a lane lease' step does not run claim-lease.sh"
 lift "$ROOT/.github/workflows/pr-run-activity-read.yml" \
   'd.jobs.run.steps.find((s) => s.id === "go")?.run' "$GO_STEP" ||
   fail "the run job has no go step"
 
 STUB_BIN="$WORK/bin"
 mkdir -p "$STUB_BIN"
-# The lease list this stub returns is $LEASES; a POST returns comment id 2, and
-# `gh api user` is recorded so the test can show the step never needs it.
 cat >"$STUB_BIN/gh" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
@@ -124,7 +106,6 @@ lease_body() {
   printf '<!-- work-item-lease v1 {"schema_version":"1.0","holder":"%s","acquired_at":"%s","renewed_at":"%s","ttl_hours":2} -->' "$1" "$now" "$now"
 }
 
-# lease_case <label> <leases-json> <expected-lease> <expected-go-run>
 lease_case() {
   local out rc
   : >"$WORK/output" && : >"$WORK/stub.log"
@@ -168,16 +149,13 @@ fi
 lease_case "a claimed run posts no back-off comment" "$OURS" held true
 if grep -q 'already-leased' "$WORK/stub.log"; then fail "a claimed run posted a back-off comment"; else ok "a claimed run posts no back-off comment (log)"; fi
 
-# --- Caller-side release (#9791): the lease outlives the read run until the
-# caller has opened the PR and reported. ---
-# holds <label> <yaml-file> <js-boolean-expression on d>
 holds() {
   if node -e '
     const { createRequire } = require("node:module");
     const yaml = createRequire(process.argv[1] + "/package.json")("yaml");
     const d = yaml.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
     process.exit(eval(process.argv[3]) === true ? 0 : 1);
-  ' "$POLICY_DIR" "$2" "$3" 2>/dev/null; then
+  ' "$DEPS_DIR" "$2" "$3" 2>/dev/null; then
     ok "$1"
   else
     fail "$1"
@@ -189,7 +167,7 @@ holds "the read runner takes caller-releases-lease, a boolean defaulting to fals
   'const i = d.on.workflow_call.inputs["caller-releases-lease"]; i?.type === "boolean" && i.default === false'
 # shellcheck disable=SC2016 # the ${{ }} text is a literal the workflow must hold, compared as a string
 holds "the read runner hands its lease handle to the caller" "$READ_YML" \
-  'const o = d.on.workflow_call.outputs; o.lease?.value === "${{ jobs.broker-check.outputs.lease }}" && o["lease-comment-id"]?.value === "${{ jobs.broker-check.outputs.lease-comment-id }}"'
+  'const o = d.on.workflow_call.outputs; o.lease?.value === "${{ jobs.check-broker.outputs.lease }}" && o["lease-comment-id"]?.value === "${{ jobs.check-broker.outputs.lease-comment-id }}"'
 # portability-ok: \s is in a JavaScript regex run by node, not a shell tool
 holds "every read call of work-resolve-issue.yml runs in caller-releases mode" "$CALLER_YML" \
   'Object.values(d.jobs).filter((j) => /pr-run-activity-read\.yml/.test(j.uses ?? "")).every((j) => j.with["caller-releases-lease"] === true)'
@@ -197,15 +175,8 @@ holds "work-resolve-issue.yml has no job of its own that releases" "$CALLER_YML"
 holds "the read runner has no separate release job" "$READ_YML" '!("lease-release" in d.jobs)'
 # shellcheck disable=SC2016 # the ${{ }} text is a literal the workflow must hold
 holds "report-outcome and apply-issue-patch pass the selected read call's lease handle" "$CALLER_YML" \
-  'const want = "${{ needs.resolve-issue-fallback.result != '"'skipped'"' && needs.resolve-issue-fallback.outputs.lease-comment-id || needs.resolve-issue-fallback.result == '"'skipped'"' && needs.resolve-issue-subscription.result != '"'skipped'"' && needs.resolve-issue-subscription.outputs.lease-comment-id || needs.resolve-issue-fallback.result == '"'skipped'"' && needs.resolve-issue-subscription.result == '"'skipped'"' && needs.resolve-issue.outputs.lease-comment-id || '"''"' }}"; const selected = want.replace(/^\$\{\{ /, "").replace(/ \|\| '"''"' \}\}$/, ""); d.jobs["report-outcome"].with["lease-comment-id"] === "${{ needs.resolve-issue-stale.outputs.stale != '"'true'"' && (" + selected + ") || '"''"' }}" && d.jobs["apply-issue-patch"].with["lease-comment-id"] === want'
+  'const want = "${{ needs.resolve-issue-fallback.result != '"'skipped'"' && needs.resolve-issue-fallback.outputs.lease-comment-id || needs.resolve-issue-fallback.result == '"'skipped'"' && needs.resolve-issue-subscription.result != '"'skipped'"' && needs.resolve-issue-subscription.outputs.lease-comment-id || needs.resolve-issue-fallback.result == '"'skipped'"' && needs.resolve-issue-subscription.result == '"'skipped'"' && needs.resolve-issue.outputs.lease-comment-id || '"''"' }}"; const selected = want.replace(/^\$\{\{ /, "").replace(/ \|\| '"''"' \}\}$/, ""); const skipped = selected.replaceAll("lease-comment-id", "scan-skip-reason"); d.jobs["report-outcome"].with["lease-comment-id"] === "${{ needs.resolve-issue-stale.outputs.stale != '"'true'"' && (" + skipped + " || '"''"') != '"'closed-by-open-pr'"' && (" + selected + ") || '"''"' }}" && d.jobs["apply-issue-patch"].with["lease-comment-id"] === want'
 
-# Who releases (#9791), and whether the caller's report-outcome runs. Every
-# gate is the real YAML: the run job's issue-prior `if`, its go step's shell
-# and issue-run-started output, both report jobs' `if`, and the caller's
-# apply-issue-patch and report-outcome `if` and lease-comment-id inputs, with
-# resolve-issue as the selected call (its later calls skipped).
-# who <label> <expected: read|write|both|none> <expected report-outcome: yes|no>
-#     <lease> <caller-releases-lease> <handed-off> <prior: none|stop|branch> <patch-state> <apply-skip>
 who() {
   local got
   # shellcheck disable=SC2016  # node source with JS template expressions, never shell-expanded
@@ -229,9 +200,9 @@ who() {
     const step = (pred) => read.jobs.run.steps.find(pred);
     const leaseId = lease === "held" ? "41" : "";
     const runCtx = {
-      "inputs.issue-number": "7", "steps.config.outputs.applies": "true", "steps.config.outputs.kind": "skill",
-      "steps.workflow-current.outputs.stale": "", "needs.broker-check.outputs.lease": lease,
-      "needs.broker-check.outputs.blocked": blocked,
+      "inputs.issue-number": "7", "inputs.issue-verdict": false, "steps.config.outputs.applies": "true", "steps.config.outputs.kind": "skill",
+      "steps.workflow-current.outputs.stale": "", "needs.check-broker.outputs.lease": lease,
+      "needs.check-broker.outputs.blocked": blocked,
     };
     const priorRuns = on(step((s) => s.id === "issue-prior").if, runCtx);
     const reuse = priorRuns && prior === "branch" ? "work-resolve-issue/issue-7-1-1" : "";
@@ -245,19 +216,22 @@ who() {
     const started = String(expr(read.jobs.run.outputs["issue-run-started"], { ...runCtx, "steps.go.outputs.run": go }));
     const readReleases = on(read.jobs.report.if, {
       "github.event_name": "issues", "github.event.pull_request.head.repo.full_name": "", "github.repository": "acme/widgets", "github.event.sender.id": "", "vars.AUTOMATION_LANES_APP_SENDER_ID": "987654", "inputs.issue-number": "7", "inputs.caller-releases-lease": crl === "true",
-      "needs.broker-check.outputs.lease": lease, "needs.broker-check.outputs.lease-comment-id": leaseId,
-      "needs.run.outputs.handed-off": handedOff, "needs.issue-fields.outputs.issue-run-started": started,
-      "needs.issue-fields.outputs.reuse-branch": reuse,
+      "needs.check-broker.outputs.lease": lease, "needs.check-broker.outputs.lease-comment-id": leaseId,
+      "needs.check-broker.outputs.skip-run": "false",
+      "needs.run.outputs.handed-off": handedOff, "needs.check-issue-fields.outputs.issue-run-started": started,
+      "needs.check-issue-fields.outputs.reuse-branch": reuse,
     });
     const callerCtx = {
       "needs.resolve-issue-fallback.result": "skipped", "needs.resolve-issue-subscription.result": "skipped",
       "needs.resolve-issue.result": "success", "needs.resolve-issue.outputs.scan-issue-run-started": started,
       "needs.resolve-issue.outputs.scan-reuse-branch": reuse, "needs.resolve-issue.outputs.scan-patch-state": patchState,
-      "needs.resolve-issue.outputs.lease-comment-id": leaseId, "needs.resolve-issue-stale.outputs.stale": "",
+      "needs.resolve-issue.outputs.lease-comment-id": leaseId, "needs.resolve-issue.outputs.scan-skip-reason": "",
+      "needs.resolve-issue-stale.outputs.stale": "",
+      "needs.check-human-pull.result": "success", "needs.check-human-pull.outputs.pull": "",
     };
     // The skipped later calls output nothing.
     for (const call of ["resolve-issue-subscription", "resolve-issue-fallback"]) {
-      for (const name of ["scan-issue-run-started", "scan-reuse-branch", "scan-patch-state", "lease-comment-id"]) {
+      for (const name of ["scan-issue-run-started", "scan-reuse-branch", "scan-patch-state", "scan-skip-reason", "lease-comment-id"]) {
         callerCtx[`needs.${call}.outputs.${name}`] = "";
       }
     }
@@ -271,7 +245,7 @@ who() {
     });
     const writes = (applyRuns && writeReleases(apply, "apply-issue-patch", skip)) || (reportRuns && writeReleases(report, "report-outcome", ""));
     console.log(`${readReleases && writes ? "both" : readReleases ? "read" : writes ? "write" : "none"} ${reportRuns ? "yes" : "no"}`);
-  ' "$POLICY_DIR" "$READ_YML" "$ROOT/.github/workflows/pr-run-activity-write.yml" "$CALLER_YML" "${@:4}")"
+  ' "$DEPS_DIR" "$READ_YML" "$ROOT/.github/workflows/pr-run-activity-write.yml" "$CALLER_YML" "${@:4}")"
   if [[ $got == "$2 $3" ]]; then ok "$1"; else fail "$1: got '$got', expected '$2 $3'"; fi
 }
 export WORK
@@ -283,17 +257,18 @@ who "a started run whose apply-issue-patch failed still releases in report-outco
 who "an already-leased run releases nothing and reports nothing" none no already-leased true false none none ""
 who "an already-leased run with a lane branch opens no PR from it" none no already-leased true false branch none ""
 who "caller-releases-lease=false: the read run releases, and report-outcome's release is a no-op" both yes held false false none written ""
-who "a broker-check that posted no lease releases nothing" none yes "" true false none written ""
+who "a check-broker that posted no lease releases nothing" none yes "" true false none written ""
 who "a run the in-slot blocker re-check stopped releases its own lease and reports nothing" read no held true false branch none "" true
 who "a handed-off call that started: both sides release, the second a no-op" both yes held true true none written ""
 
-# The second release of one lease finds it superseded: exit 0, nothing written.
 SUPERSEDED="$(jq -cn --arg b '<!-- work-item-lease v1 {"schema_version":"1.0","holder":"987654","acquired_at":"2026-01-01T00:00:00Z","renewed_at":"2026-01-01T00:00:00Z","ttl_hours":2,"superseded_at":"2026-01-01T00:10:00Z"} -->' '{body:$b, issue:"7"}')"
 cat >"$STUB_BIN/gh" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
 *"--method PATCH"*) echo PATCH >>"$STUB_LOG"; echo 41 ;;
 *"issues/comments/41"*) printf '%s\n' "$COMMENT" ;;
+*"issues/7/comments?per_page=100"*) printf '[]\n' ;;
+*".assignees[].login"*) printf '[]\n' ;;
 *) echo "gh-stub: unhandled: $*" >&2; exit 90 ;;
 esac
 STUB
@@ -313,5 +288,23 @@ holds "the read release step validates the handle, warns and stays green on fail
   'const r = Object.values(d.jobs).flatMap((j) => j.steps ?? []).find((s) => s.name === "Release the lane lease"); r?.["continue-on-error"] === true && /::warning::.*TTL/.test(r.run) && /\^\[1-9\]\[0-9\]\*\$/.test(r.run)'
 holds "the write release step warns and stays green on failure" "$ROOT/.github/workflows/pr-run-activity-write.yml" \
   'const r = Object.values(d.jobs).flatMap((j) => j.steps ?? []).find((s) => s.name === "Release the lane lease"); r?.["continue-on-error"] === true && /::warning::.*TTL/.test(r.run) && /\^\[1-9\]\[0-9\]\*\$/.test(r.run)'
+
+COPY_STEP="$WORK/copy-setup.sh"
+lift "$READ_YML" 'd.jobs.run.steps.find((s) => s.id === "setup-env")?.run' "$COPY_STEP" ||
+  fail "the run job has no setup-env copy step"
+base="$WORK/copy/.base"
+mkdir -p "$base/scripts/ci-deps" "$base/.github"
+for f in scripts/setup-env.sh .python-version .github/requirements-ci.txt package.json package-lock.json \
+  scripts/ci-deps/package.json scripts/ci-deps/package-lock.json; do
+  echo "$f" >"$base/$f"
+done
+out="$(cd "$WORK/copy" && DEST="$WORK/copy-dest" GITHUB_OUTPUT="$WORK/copy-output" bash "$COPY_STEP" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && -f "$WORK/copy-dest/.github/requirements-ci.txt" && -f "$WORK/copy-dest/scripts/ci-deps/package-lock.json" ]] &&
+  grep -q 'ready=true' "$WORK/copy-output"; then
+  ok "the setup-env copy step copies every file setup-env.sh installs from"
+else
+  fail "the setup-env copy step: rc=$rc out=$out"
+fi
 
 test_harness::report

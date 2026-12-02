@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/cache.md <<'MD'
+cat >docs/cache.md <<'MD'
 # Build cache
 
 The shared build cache went live on 3 March. It holds the last 30 days of artifacts, and a cold

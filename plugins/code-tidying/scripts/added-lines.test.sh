@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Self-contained contract tests for added-lines.sh (runs against throwaway git
-# repos under mktemp; never touches the enclosing repository).
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/added-lines.sh"
@@ -46,8 +45,6 @@ commit_all() {
   git -C "$1" commit -qm "$2"
 }
 
-# --- Usage contract -------------------------------------------------------------
-
 REPO="$TEST_TMPDIR/usage"
 make_repo "$REPO"
 printf 'a\n' >"$REPO/a.txt"
@@ -69,15 +66,12 @@ rc=0
 (cd "$TEST_TMPDIR" && bash "$SCRIPT" HEAD >/dev/null 2>&1) || rc=$?
 assert_exit "outside a repository exits 2" 2 "$rc"
 
-# --- Hunks: start, count, path last -----------------------------------------------
-
 REPO="$TEST_TMPDIR/hunks"
 make_repo "$REPO"
 printf '%s\n' one two three four five six seven eight >"$REPO/app.py"
 printf 'keep\n' >"$REPO/gone.py"
 commit_all "$REPO" base
 base="$(git -C "$REPO" rev-parse HEAD)"
-# Insert two lines after line 1 and replace line 8; delete gone.py entirely.
 printf '%s\n' one new-a new-b two three four five six seven EIGHT >"$REPO/app.py"
 rm "$REPO/gone.py"
 commit_all "$REPO" change
@@ -86,14 +80,10 @@ out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
 expected="2${TAB}2${TAB}app.py"$'\n'"10${TAB}1${TAB}app.py"
 assert_equal "one row per added hunk, start then count then path" "$expected" "$out"
 
-# Uncommitted edits count too: the diff is the working tree against the base. The
-# appended line 11 sits next to the committed line 10, so the two form one hunk.
 printf 'tail\n' >>"$REPO/app.py"
 out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
 assert_equal "an uncommitted added line is reported" "10${TAB}2${TAB}app.py" "$(tail -n 1 <<<"$out")"
 
-# A base whose history moved on is read from the merge base, so lines added on the
-# base side never appear as this branch's additions.
 REPO="$TEST_TMPDIR/mergebase"
 make_repo "$REPO"
 printf 'shared\n' >"$REPO/s.py"
@@ -108,8 +98,6 @@ git -C "$REPO" checkout -q -
 out="$(cd "$REPO" && bash "$SCRIPT" basebranch)"
 assert_equal "only the branch's own additions, read from the merge base" "2${TAB}1${TAB}s.py" "$out"
 
-# --- Path forms -----------------------------------------------------------------
-
 REPO="$TEST_TMPDIR/spaces"
 make_repo "$REPO"
 printf 'x\n' >"$REPO/seed.txt"
@@ -121,7 +109,6 @@ commit_all "$REPO" add
 out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
 assert_equal "a file name with a space survives whole" "1${TAB}2${TAB}sub dir/my file.py" "$out"
 
-# A rename with one edited line reports the edit under the new path, not the whole file.
 REPO="$TEST_TMPDIR/rename"
 make_repo "$REPO"
 printf '%s\n' l1 l2 l3 l4 l5 l6 l7 l8 l9 l10 >"$REPO/old.py"
@@ -133,7 +120,6 @@ commit_all "$REPO" rename
 out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
 assert_equal "a rename reports only its added lines, under the new path" "11${TAB}1${TAB}new.py" "$out"
 
-# A path carrying a control character cannot be printed unambiguously, so the run fails.
 REPO="$TEST_TMPDIR/control"
 make_repo "$REPO"
 printf 'x\n' >"$REPO/seed.txt"
@@ -150,11 +136,6 @@ if : >"$REPO/$bad" 2>/dev/null && [[ -f "$REPO/$bad" ]]; then
 else
   skip "a path with a control character exits 2" "cannot create a file name holding a tab"
 fi
-
-# --- A configured external diff never reaches the parser ---------------------------
-# diff.external set to a driver that prints the new file verbatim: the file's text is a
-# crafted hunk header whose count is an array subscript holding a command. Parsing it as
-# arithmetic would create the marker file. The run must exit 0 or 2 and never execute it.
 
 REPO="$TEST_TMPDIR/extdiff"
 make_repo "$REPO"
@@ -196,13 +177,8 @@ for compat in default 51; do
   done
 done
 
-# The external driver is ignored, so the crafted file reads as one ordinary added line.
 out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
 assert_equal "with diff.external set, rows come from git's own diff" "1${TAB}1${TAB}evil.txt" "$out"
-
-# --- A failing git diff fails the run ----------------------------------------------
-# A git wrapper prints the real output of one diff call and then exits 128, as a git
-# that dies partway would. Neither the listing nor a per-file diff may pass as success.
 
 REPO="$TEST_TMPDIR/gitfail"
 make_repo "$REPO"
@@ -221,8 +197,6 @@ for flag in --name-status -U0; do
   (cd "$REPO" && FAIL_ON="$flag" PATH="$FAILGIT:$PATH" bash "$SCRIPT" "$base" >/dev/null 2>&1) || rc=$?
   assert_exit "a git diff $flag failure exits 2" 2 "$rc"
 done
-
-# --- Final report ---------------------------------------------------------------
 
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed, %d host skip(s).\n' "$CASE_NUM" "$SKIPPED"

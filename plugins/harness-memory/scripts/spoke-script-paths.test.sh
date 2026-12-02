@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Gate for the <skill-dir> spoke-script convention: spokes under skills/*/context and
-# skills/*/reference are read by the Read tool, which substitutes no variables, so they name
-# bundled scripts as <skill-dir>/scripts/<name>.sh and SKILL.md renders the placeholder.
 # shellcheck disable=SC2016,SC2013  # the dollar-brace tokens are literal text; script names hold no spaces
 # test-scope: plugins/harness-memory/skills/*
 set -uo pipefail
@@ -12,7 +9,6 @@ SKILLS="$SCRIPT_DIR/../skills"
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-# check_skills <skills-root>: print one line per violation; exit 1 when any.
 check_skills() {
   local root="$1" bad=0 spoke skill ref
   for spoke in "$root"/*/context/* "$root"/*/reference/*; do
@@ -43,8 +39,6 @@ OUT=$(check_skills "$SKILLS") || rc=$?
 assert_exit "shipped skills satisfy the spoke-script convention" 0 "$rc"
 assert_eq "no violations reported" "" "$OUT"
 
-# The gate must be able to fail: inject each defect into a copy of the shipped tree.
-# inject <label> <expected-substring> <file under the copy> <sed expression>
 inject() {
   local copy="$TEST_TMPDIR/$1"
   mkdir -p "$copy"

@@ -25,15 +25,15 @@ gh repo view --json owner,name
 ```
 
 That is the same derivation the adapter's repo-scope resolution makes for every repo-scoped verb.
-Report the `owner/repo` it returns. **That one call is the operative test, and it subsumes
-authentication**: it fails unauthenticated even against a public repository, so succeeding proves
-`gh` is authenticated for the host this checkout uses.
+Report the `owner/repo` it returns. **That one call is the operative test**: its success shows
+this checkout resolves to a repository the seam can address, through the `gh` session the verbs
+will use.
 
 `gh auth status` is **not** the test. It is an account fact, not a repository one: a local-only or
-non-GitHub checkout passes it and still has no repository for the seam to address. It also tests
-every account on every known host, exiting 1 if any has an issue (`gh auth status --help`), so an
-unrelated stale credential would condemn a good checkout. Run it to explain a failure, never to
-gate the choice.
+non-GitHub checkout passes it and still has no repository for the seam to address. The gate is
+about this repository, never the health of every account `gh` holds; what the command checks is
+[`gh auth status`](https://cli.github.com/manual/gh_auth_status)'s to state. Run it to explain a
+failure, never to gate the choice.
 
 ## `local-markdown`
 
@@ -54,14 +54,12 @@ Requires `config.jira` (`site`, non-empty `project_keys[]`, `auth_email`, `auth_
 The API token is referenced by env-var name only, never stored. Binding shape and the deferred
 live-instance facts are CONTRACT.md's "jira adapter".
 
-**Listing resolutions for the won't-do classification.** The instance's resolutions come from
-`GET https://<site>/rest/api/3/resolution/search`, paginated with `startAt` / `maxResults` until
-`isLast` is true; each value carries `id`, `name`, `description`, and `default` (true on the
-instance's default resolution). The older `GET /rest/api/3/resolution` is deprecated
-([Issue resolutions API](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-resolutions/)
-and its OpenAPI spec, as of 2026-10-10; recheck when that page changes the search endpoint
-or its fields). Call it
-with the same Basic auth the adapter uses (`auth_email` plus the token from `auth_env`), and
+**Listing resolutions for the won't-do classification.** Call
+`GET https://<site>/rest/api/3/resolution/search`, never the deprecated `GET /rest/api/3/resolution`,
+and read every page. The path stays here because no adapter script makes this call and setup cannot
+count on fetching Atlassian's page at run time; paging and response fields are that page's to state:
+[Search resolutions](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-resolutions/#api-rest-api-3-resolution-search-get).
+Call it with the same Basic auth the adapter uses (`auth_email` plus the token from `auth_env`), and
 write ids, never names, into `config.jira.resolutions`: admins can rename a resolution, and an id
 survives that.
 
@@ -87,11 +85,11 @@ claim/renew/reclaim lease protocol, native sub-items, and dependency edges. Unli
 `gitea`, then, it *is* a coordination surface: `/work-items:work` can claim on it.
 
 Issue numbering lives outside the repository, so GitHub's shared PR/issue numbering never
-bites. Free tier is generous enough for solo use.
+bites. Whether its free plan covers solo use is Linear's to state: [Linear pricing](https://linear.app/pricing).
 
 Auth is a **personal API key**, referenced by env-var name only. That is the deliberate
-posture for headless and cloud agents: OAuth needs an interactive grant no unattended
-session can complete. The host is pinned to `.linear.app`.
+posture for headless and cloud agents: the key is set once and read from the environment, with no
+step a person must take during the session. The host is pinned to `.linear.app`.
 
 Requires `config.linear` (`host`, non-empty `scopes[]` of `<workspace>/<TEAMKEY>`,
 `auth_env`) and `curl`. Optional `done_state_types`, `page_size`, `host_suffix`,
@@ -106,12 +104,13 @@ pass has been run**.
 ## Another provider
 
 Supply the adapter consumer-local at
-`${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/tools/work-item-tracker/adapters/<provider>/`.
+`<project root>/tools/work-item-tracker/adapters/<provider>/`
+([`tracker-seam.md`](../../../reference/tracker-seam.md) "Project root").
 The seam resolves consumer-local adapters ahead of the bundled pair, so a repo can add an unshipped
 provider, or shadow a bundled one, without forking the plugin. Set `provider` to its name in the
 binding.
 
-`/work-items:onboard-adapter` (if installed) generates one: interview, live-instance exploration, a
+`/work-items:onboard-adapter` (if enabled) generates one: interview, live-instance exploration, a
 hardened security skeleton, an honest capability manifest, and the conformance binding, rather
 than starting from a blank file.
 
@@ -122,7 +121,7 @@ than starting from a blank file.
 | `lease_ttl_hours` | every provider | Claim-lease lifetime in hours. RECOMMENDED `24`. |
 | `storage_dir` | `local-markdown` | The item-store directory. |
 | `github` | optional, `github` | `wont_do_labels` (label names, no default, matched case-insensitively): a closed blocker carrying one counts as won't-do whatever its close reason. Written by the "Won't-do classification" pass. |
-| `jira` | `jira` | `site` (Cloud host), non-empty `project_keys[]`, `auth_email`, `auth_env` (env-var NAME holding the token). Optional `blocked_by_link_type` / `done_category_keys` override the deferred live-instance defaults; optional `resolutions` (`{"completed":[ids],"wont_do":[ids]}`, no default, absent = won't-do detection off) classifies resolution ids, written by the "Won't-do classification" pass. |
+| `jira` | `jira` | `site` (Cloud host), non-empty `project_keys[]`, `auth_email`, `auth_env` (env-var name holding the token). Optional `blocked_by_link_type` / `done_category_keys` override the deferred live-instance defaults; optional `resolutions` (`{"completed":[ids],"wont_do":[ids]}`, no default, absent = won't-do detection off) classifies resolution ids, written by the "Won't-do classification" pass. |
 | `gitea` | `gitea` | `host` (bare hostname), non-empty `scopes[]` (each `owner/repo`, the declared read scope **and** the authorization boundary), `auth_env`. Optional `page_size` (default 50, which you lower if the instance sets `api.MAX_RESPONSE_ITEMS` below that), `host_suffix` (your own egress pin; Gitea is self-hosted, so there is no vendor-domain default), `allow_custom_domain`. |
 | `linear` | `linear` | `host` (`api.linear.app`), non-empty `scopes[]` (each `<workspace>/<TEAMKEY>`, all sharing one workspace), `auth_env`. Optional `done_state_types` (which `WorkflowState.type` values count as closed; default `completed`/`canceled`/`duplicate`), `page_size`, `host_suffix`, `allow_custom_domain`. |
 

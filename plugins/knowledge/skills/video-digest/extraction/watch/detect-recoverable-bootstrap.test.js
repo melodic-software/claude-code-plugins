@@ -36,7 +36,6 @@ function makeWorkDir(vttName) {
   return workDir;
 }
 
-/** Fresh temp frames + contact-sheets dirs, one surviving artifact each. */
 function makeFrameAndSheetDirs() {
   const framesDir = mkTmp("video-frames-");
   const sheetsDir = mkTmp("video-sheets-");
@@ -126,6 +125,18 @@ describe("detectRecoverableBootstrap", () => {
     expect(detectRecoverableBootstrap(tmp).recoverable).toBe(true);
   });
 
+  it("offers recovery for a ranged slice, which re-applies the recorded offset", () => {
+    const { framesDir, sheetsDir } = makeFrameAndSheetDirs();
+    const tmp = makeSliceDir({
+      phases: {},
+      timeRange: { fromSec: 3600, toSec: 4800, offsetSec: 3600, cut: "keyframe" },
+      tempSession: { workDir: makeWorkDir("captions.vtt"), framesDir, contactSheetsDir: sheetsDir },
+    });
+
+    expect(detectRecoverableBootstrap(tmp).recoverable).toBe(true);
+    expect(formatRecoverCommand(tmp)).toContain("recover-watch-bootstrap.js");
+  });
+
   it("is not recoverable when workDir is gone even if frames+sheets survive", () => {
     const { framesDir, sheetsDir } = makeFrameAndSheetDirs();
     const tmp = makeSliceDir({
@@ -147,7 +158,6 @@ describe("run.mjs hands its child only the resolved data dir", () => {
   const launcher = path.join(import.meta.dirname, "..", "run.mjs");
   const codex = "/var/fixture/claude/plugins/data/codex-openai-codex";
 
-  /** The recover command the CLI prints when run through the launcher with these args. */
   function recoverCommandVia(launcherArgs) {
     const { framesDir, sheetsDir } = makeFrameAndSheetDirs();
     const slice = makeSliceDir({
@@ -191,7 +201,6 @@ describe("resolveWorkArtifacts", () => {
   });
 
   describe("with info.json subtitles", () => {
-    /** A workDir holding both English tracks and an info.json with the given `subtitles`. */
     function makeWorkDirWithSubtitles(subtitles) {
       const workDir = makeWorkDir("x.en-orig.vtt");
       fs.writeFileSync(path.join(workDir, "x.en.vtt"), "WEBVTT\n");

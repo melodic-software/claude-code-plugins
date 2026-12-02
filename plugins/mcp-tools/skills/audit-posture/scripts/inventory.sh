@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# Inventory every MCP server in the resolved Claude Code configuration for audit-posture.
-#
-# Static only: reads config files, never runs anything a config names, never touches the network.
-# Output (stdout): a dated title line, a TSV header, one row per server sorted by scope then
-# name, a provided_by column (organization for managedMcpServers, managed-mcp.json
-# for that file, otherwise -), `# source <scope> <path> <status>` lines (found, found-empty, skipped (...), absent),
-# then `# not read:` and `# not evaluated:` footer lines. Output is allowlisted: a config value
-# reaches stdout only when the raw value fully matches a strict package, image, URL, path, or
-# name grammar; anything else prints as "-" (pin "unparsed") or redacted-name(<length>).
-# Usage: inventory.sh [--claude-json F] [--project D] [--mcp-json F] [--managed-dir D]
-#                     [--config F]... [--date YYYY-MM-DD] | --help
 # Exit: 0 ok; 2 on a usage error, jq missing, unparsable JSON, or a number/boolean server map.
 set -uo pipefail
 export LC_ALL=C
@@ -55,27 +44,27 @@ need_value() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --claude-json | --project | --mcp-json | --managed-dir | --config | --date)
-    need_value "$1" $#
-    case "$1" in
-    --claude-json) CLAUDE_JSON="$2" ;;
-    --project) PROJECT="$2" ;;
-    --mcp-json) MCP_JSON="$2" ;;
-    --managed-dir) MANAGED_DIR="$2" ;;
-    --config) CONFIGS+=("$2") ;;
-    --date) DATE="$2" ;;
-    *) ;;
-    esac
-    shift 2
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "inventory.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
+    --claude-json | --project | --mcp-json | --managed-dir | --config | --date)
+      need_value "$1" $#
+      case "$1" in
+        --claude-json) CLAUDE_JSON="$2" ;;
+        --project) PROJECT="$2" ;;
+        --mcp-json) MCP_JSON="$2" ;;
+        --managed-dir) MANAGED_DIR="$2" ;;
+        --config) CONFIGS+=("$2") ;;
+        --date) DATE="$2" ;;
+        *) ;;
+      esac
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "inventory.sh: unknown arg '$1'" >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -94,9 +83,9 @@ fi
 [[ -z "$MCP_JSON" ]] && MCP_JSON="${PROJECT%/}/.mcp.json"
 if [[ -z "$MANAGED_DIR" ]]; then
   case "$(uname -s 2>/dev/null)" in
-  Darwin) MANAGED_DIR="/Library/Application Support/ClaudeCode" ;;
-  MINGW* | MSYS* | CYGWIN*) MANAGED_DIR="C:/Program Files/ClaudeCode" ;;
-  *) MANAGED_DIR="/etc/claude-code" ;;
+    Darwin) MANAGED_DIR="/Library/Application Support/ClaudeCode" ;;
+    MINGW* | MSYS* | CYGWIN*) MANAGED_DIR="C:/Program Files/ClaudeCode" ;;
+    *) MANAGED_DIR="/etc/claude-code" ;;
   esac
 fi
 
@@ -106,8 +95,6 @@ if command -v cygpath >/dev/null 2>&1; then
   [[ -n "$converted" ]] && PROJECT_KEY="$converted"
 fi
 
-# Path normalization shared by the local-scope key match: backslash to slash, trailing
-# slashes dropped, lowercased when the path starts with a drive letter.
 JQ_NORM='def norm: gsub("\\\\"; "/") | sub("/+$"; "") | if test("^[A-Za-z]:") then ascii_downcase else . end;'
 
 SOURCES=""
@@ -117,15 +104,6 @@ MANAGED_PRESENT=false
 META_LOCAL='{"matched": false, "disabled": [], "disabledJson": [], "enabledJson": [], "enableAll": false}'
 SKIPPED_TEXT="skipped (mcpServers is a path; pass that file as --config)"
 
-# Value filter applied to every emitted package, publisher, name, and drop-in file name:
-# split on / @ : = # . _ - [ ] and space; reject a value over 100 characters, a segment over
-# 40, a known secret prefix at the start or after a non-alphanumeric character, or a segment
-# of 20+ characters holding at least three digits and three letters. A segment that is
-# exactly a 64-hex digest or 40-hex commit passes. AWS key prefixes (AKIA, ASIA) match only
-# in upper case, since AWS key ids are upper case and lower-case "asia" is an ordinary word.
-# A UUID anywhere, or a run of 32+ hex digits other than a trailing #<40 hex> git commit or
-# @sha256:<64 hex> digest, is also rejected, as is a value with three or more segments that
-# are each 6+ characters holding at least two digits and two letters.
 # shellcheck disable=SC2016
 JQ_VF='def vf:
   (length <= 100)
@@ -151,14 +129,6 @@ die_json() {
   exit 2
 }
 
-# check_json <file> <shown>: exit 2 unless the file parses as JSON.
-check_json() {
-  jq empty <"$1" >/dev/null 2>&1 || die_json "unparsable JSON" "$2"
-}
-
-# dropin_shown <path>: the path to print for a managed-settings.d drop-in; a file name holding
-# any byte outside printable ASCII (LC_ALL=C makes the match bytewise), or failing the value
-# filter, prints as redacted-file.
 dropin_shown() {
   if [[ "${1##*/}" != *[!\ -~]* ]] && jq -en --arg f "${1##*/}" "$JQ_VF"' $f | vf' >/dev/null 2>&1; then
     printf '%s' "$1"
@@ -167,9 +137,6 @@ dropin_shown() {
   fi
 }
 
-# add_rows <file> <scope> <filter> <shown>: append {scope,name,cfg} JSON lines for the server
-# map the filter selects and set STATUS: found, found-empty (no map), or the skipped text
-# (a string or array map). A number or boolean map exits 2.
 add_rows() {
   local out
   out="$(jq -rc --arg s "$2" --arg p "$PROJECT_KEY" "$JQ_NORM"'
@@ -190,8 +157,6 @@ add_rows() {
 # shellcheck disable=SC2016
 LOCAL_FILTER='[(.projects // {}) | to_entries[] | select((.key | norm) == ($p | norm))] | first | .value'
 
-# add_file_source <scope> <file> <filter> [shown]: read one file-backed source or report it
-# absent. A path holding a control character exits 2 without echoing it.
 add_file_source() {
   local shown="${4:-$2}"
   if [[ "$2" == *[[:cntrl:]]* ]]; then
@@ -199,7 +164,7 @@ add_file_source() {
     exit 2
   fi
   if [[ -f "$2" ]]; then
-    check_json "$2" "$shown"
+    jq empty <"$2" >/dev/null 2>&1 || die_json "unparsable JSON" "$shown"
     add_rows "$2" "$1" "$3" "$shown"
     add_source "$1" "$shown" "$STATUS"
     return 0
@@ -208,7 +173,6 @@ add_file_source() {
   return 1
 }
 
-# User and local scope: ~/.claude.json.
 if add_file_source user "$CLAUDE_JSON" '.mcpServers'; then
   META_LOCAL="$(jq -c --arg p "$PROJECT_KEY" "$JQ_NORM"'
     ('"$LOCAL_FILTER"') as $v
@@ -219,12 +183,10 @@ if add_file_source user "$CLAUDE_JSON" '.mcpServers'; then
      enabledJson: ($v.enabledMcpjsonServers // [] | names),
      enableAll: ($v.enableAllProjectMcpServers == true)}' <"$CLAUDE_JSON" 2>/dev/null | tr -d '\r')" ||
     die_json "non-object projects map" "$CLAUDE_JSON"
-  if [[ "$META_LOCAL" == '{"matched":true'* ]]; then
-    add_rows "$CLAUDE_JSON" local "($LOCAL_FILTER).mcpServers" "$CLAUDE_JSON"
-    add_source local "$CLAUDE_JSON" "$STATUS"
-  else
-    add_source local "$CLAUDE_JSON" absent
-  fi
+fi
+if [[ "$META_LOCAL" == '{"matched":true'* ]]; then
+  add_rows "$CLAUDE_JSON" local "($LOCAL_FILTER).mcpServers" "$CLAUDE_JSON"
+  add_source local "$CLAUDE_JSON" "$STATUS"
 else
   add_source local "$CLAUDE_JSON" absent
 fi
@@ -232,7 +194,6 @@ fi
 add_file_source project "$MCP_JSON" '.mcpServers'
 add_file_source managed "$MANAGED_DIR/managed-mcp.json" '.mcpServers' && MANAGED_PRESENT=true
 
-# managed-settings.json first, then drop-ins in name order; a later file wins per name.
 add_file_source managed-settings "$MANAGED_DIR/managed-settings.json" '.managedMcpServers'
 shopt -s nullglob
 for dropin in "$MANAGED_DIR"/managed-settings.d/*.json; do
@@ -244,12 +205,6 @@ for config in ${CONFIGS[@]+"${CONFIGS[@]}"}; do
   add_file_source file "$config" '.mcpServers'
 done
 
-# Classification. Output is allowlisted: a package, image, URL, path, or host reaches stdout
-# only when the raw value fully matches one of the grammars below, with nothing stripped
-# first except URL userinfo. Anything else prints package "-", pin "unparsed", publisher "-".
-# Wrapper strings (bash -c, cmd /c, pwsh -Command, env -S) are parsed conservatively: exact
-# assignment prefixes are dropped from the start, and any quote, escape, or shell operator
-# left over makes the row unparsed.
 # shellcheck disable=SC2016
 CLASSIFY='
 def clean: tostring | gsub("[[:cntrl:]]"; "");

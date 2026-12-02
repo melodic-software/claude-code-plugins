@@ -7,7 +7,23 @@ decision leaves no row. The harness facts a skill restates stay in that skill un
 upstream-drift convention; a correction to one of them is recorded in the owning plugin's
 CHANGELOG, and this file points at it rather than repeating it.
 
-**Last audited upstream state:** changelog through `2.1.318` (published 2026-11-04). Releases
+**Last audited upstream state:** changelog through `2.1.326` (published 2026-11-16). `2.1.326`
+was not read release by release: it was past the replay cap, so on 2026-11-18 the components were
+rechecked against the current docs instead
+([#16655](https://github.com/melodic-software/claude-code-plugins/issues/16655)). That recheck
+checked every tracked link into the docs against the page and its rendered anchors, checked each
+Claude Code environment variable the repository names against the docs, and searched the
+repository for the identifiers named by the `2.1.323` through `2.1.326` items that removed,
+deprecated or re-defaulted a setting, key or flag. It read against their records only the pages
+behind the 2.1.319 and 2.1.321 docs-lag rows, the 296-003 row, the userConfig gotcha, the
+`--resume --bg` decline, and the open `2.1.325` handoffs; every other page got the link check
+only. `2.1.323` and `2.1.325` were read by the release lane, their handoffs open in
+[#15693](https://github.com/melodic-software/claude-code-plugins/issues/15693) and
+[#16035](https://github.com/melodic-software/claude-code-plugins/issues/16035); the changelog has
+no `2.1.324` block. `2.1.321` and
+`2.1.322` were read release by release as raw markdown on 2026-11-11; no `2.1.320` was published.
+`2.1.319` was read by the release lane, its handoffs in
+[#14033](https://github.com/melodic-software/claude-code-plugins/issues/14033). Releases
 `2.1.257` through `2.1.296` were read release by release as raw markdown. Releases `2.1.297` through
 `2.1.318` were not: that range was past the replay cap, so on 2026-11-04 the components were
 rechecked against the current docs instead
@@ -21,7 +37,7 @@ it to the newest published release.
 
 - **Pointer**: for what a release after the marker changed, fetch
   <https://code.claude.com/docs/en/changelog> live.
-- **As of**: 2026-11-04
+- **As of**: 2026-11-18
 - **Recheck trigger:** a new release block appears above the version on the marker line. Nothing
   before `2.1.257` was read release by release; the fleet's coverage of older releases, and of the
   rechecked range, rests on each skill's own verification stamps and the docs-conformance rechecks
@@ -29,7 +45,10 @@ it to the newest published release.
 
 Rows below are the decisions from the `2.1.257` through `2.1.296` read. The recheck added no rows:
 its fixes are in the pull requests that
-[#13286](https://github.com/melodic-software/claude-code-plugins/issues/13286) lists. A record names
+[#13286](https://github.com/melodic-software/claude-code-plugins/issues/13286) lists. The 2026-11-18
+recheck added no rows either; it updated the 296-003 docs-lag row, removed the 319-005 docs-lag
+row because settings-reference now lists `permissions.denyInsteadOfPrompting`, and routed what it
+did not fix in the pull request that moved the marker. A record names
 the pull request that first carried the apply, or this file when the apply is on the branch that
 introduces the ledger. Pages fetched again on 2026-09-28 for the rows in this file did not move the
 marker: later releases were not read as a range.
@@ -45,8 +64,8 @@ with "Deferred" names the issue that tracks it.
 | Model ladder: `fable` resolves to Fable 5.1; gateway sessions still resolve to Fable 5 | 257-001, 257-090, 260-015 | `docs/plugin-philosophy.md`; playbooks boris | [#5154](https://github.com/melodic-software/claude-code-plugins/pull/5154) |
 | On Fable 5.1, an effort change keeps the prompt cache | 260-049, 257-005 | `docs/plugin-philosophy.md` | [#5154](https://github.com/melodic-software/claude-code-plugins/pull/5154) |
 | Opus 5.5 starts at `medium` unless an explicit choice (`CLAUDE_CODE_EFFORT_LEVEL`, `--effort`, `/effort`) or a saved level sets one; a top-level `effortLevel` in the user settings file does not count for Opus 5.5 and still applies on Opus 5, Fable 5.1 and earlier; `effortLevel` in project, local or managed settings or via `--settings` applies to every model | 257-083 | playbooks boris autonomy | [#5154](https://github.com/melodic-software/claude-code-plugins/pull/5154) |
-| Bundled `claude-api`: prompt-audit steps held through the 2.1.282 read; model-migration gained an eval section and refreshed samples in 2.1.260 | 260-050 | audit-instructions criteria; ADR-0028 | this file |
-| 1M-context compact happens shortly before the limit | 260-047 | context-guard README | [#5156](https://github.com/melodic-software/claude-code-plugins/pull/5156) |
+| Bundled `claude-api`: prompt-audit steps held through the 2.1.282 read; model-migration gained an eval section and refreshed samples in 2.1.260 | 260-050 | audit-instructions criteria | this file |
+| 1M-context compact happens shortly before the limit | 260-047 | context-usage README | [#5156](https://github.com/melodic-software/claude-code-plugins/pull/5156) |
 | Read/Edit deny covers redirect targets; the reverted 2.1.259 Bash-argument widening stays out | 257-052, 259-007, 260-040 | harness-config `required-permissions.md` | [#5156](https://github.com/melodic-software/claude-code-plugins/pull/5156) |
 | Project `defaultMode: "bypassPermissions"` is ignored, like `"auto"` | 257-089 | audit-permission-state C2 | [#5154](https://github.com/melodic-software/claude-code-plugins/pull/5154) |
 | Under `allowManagedPermissionRulesOnly`, `--allowedTools` is ignored and `--disallowedTools` plus session deny/ask survive reload | 257-034 | audit-permission-state criteria; `permission-merge.sh` | [#5159](https://github.com/melodic-software/claude-code-plugins/pull/5159) |
@@ -67,7 +86,7 @@ with "Deferred" names the issue that tracks it.
 | The pull-request monitor finds and stops its watch by the task id it got when arming, not through `TaskList` | 268-016 | source-control pull-request `monitor.md` | [#6753](https://github.com/melodic-software/claude-code-plugins/pull/6753) |
 | Monitor watches pass `timeout_ms` and re-arm on expiry; no watch is described as session-persistent | 271-015 | source-control pull-request, babysit-prs | [#6753](https://github.com/melodic-software/claude-code-plugins/pull/6753) |
 | The `--bare` lever names every bucket bare mode drops, not only memory files | 286-012 | context-budget `levers.json` | [#6778](https://github.com/melodic-software/claude-code-plugins/pull/6778) |
-| The auto-compact window has a per-model settings surface that outranks the top-level key | 288-014, 288-066 | context-guard `reader-contract.md` | [#6777](https://github.com/melodic-software/claude-code-plugins/pull/6777) |
+| The auto-compact window has a per-model settings surface that outranks the top-level key | 288-014, 288-066 | context-usage `reader-contract.md` | [#6777](https://github.com/melodic-software/claude-code-plugins/pull/6777) |
 | Nested CLAUDE.md and path-scoped rules load on Read, Write, or Edit in scope | 288-061 | docs-hygiene `agent-doc-surfaces.md` | [#6770](https://github.com/melodic-software/claude-code-plugins/pull/6770) |
 | Path-scoped rules load on Read, Write, or Edit of a matching file | 288-061 | harness-memory audit `official-guidance.md` | [#6754](https://github.com/melodic-software/claude-code-plugins/pull/6754) |
 | The rendered instruction index says surfaces load on Read, Write, or Edit | 288-061 | instruction-placement `render-index.sh`; root `AGENTS.md` | [#6780](https://github.com/melodic-software/claude-code-plugins/pull/6780), tracked in [#6199](https://github.com/melodic-software/claude-code-plugins/issues/6199) |
@@ -92,6 +111,21 @@ with "Deferred" names the issue that tracks it.
 | The `/code-review` boundary follows the code-review page's effort text | 290-030 | review quality-gate code mode | [#6766](https://github.com/melodic-software/claude-code-plugins/pull/6766) |
 | The artifact script-host list follows the artifacts page; the inline-everything policy is unchanged | 281-025 | visualization `decision-matrix.md` | [#6769](https://github.com/melodic-software/claude-code-plugins/pull/6769) |
 | Deferred until a fetched page states the price relation: the observer default's cheapest-tier wording | 293-002 | session-flow `observer_analysis_model` | [#6759](https://github.com/melodic-software/claude-code-plugins/issues/6759) |
+| A self-paced `/loop` ends when a finished iteration made no reschedule, unless `CLAUDE_CODE_LOOP_KEEPALIVE=1`; a fixed-interval loop stops only when Claude cancels it | 319-115 | session-flow `reference/save-point.md` loop-aware re-arm | [#14040](https://github.com/melodic-software/claude-code-plugins/pull/14040) |
+| With the Bash sandbox on, nested `.claude/skills` load only from the start folder or after `/cd`; they stay audited as live grants | 319-114 | harness-config audit-permission-grants `reference/criteria.md` | [#14040](https://github.com/melodic-software/claude-code-plugins/pull/14040) |
+| The cloud-session note also points at `/permissions`, which now says where the session's rules live | 319-072 | harness-config audit-permission-state `scripts/permission-state.sh` | [#14040](https://github.com/melodic-software/claude-code-plugins/pull/14040) |
+| Model ladder: `fable` resolves to Fable 5.2; gateway sessions still resolve to Fable 5. Supersedes the 257-001 row ([model-config, Model aliases](https://code.claude.com/docs/en/model-config#model-aliases), as of 2026-11-11) | 321-001, 321-096 | this file | this file |
+| Nested `.claude/skills` folders inside `~/.claude/plugins` no longer load; the detector counts them as non-loadable | 321-098 | harness-config audit-permission-grants `scripts/permission-rule-check.sh`, `reference/criteria.md` | [#15413](https://github.com/melodic-software/claude-code-plugins/pull/15413) |
+| Fast mode also covers Fable 5.2; the fast-tier note points at the fast mode page instead of naming Opus | 321-001, 322-001 | `docs/contracts/loop-lane/README.md` | [#15422](https://github.com/melodic-software/claude-code-plugins/pull/15422) |
+| The Sonnet 5.5 chapter's fast mode pointer still holds after Fable 5.2 fast mode; only its as-of date moved | 321-001 | playbooks model-adaptation `sonnet-5-5.md` | [#15414](https://github.com/melodic-software/claude-code-plugins/pull/15414) |
+| The Read-deny scope reads `cp` and `mv` coverage, and the sandbox's read-only command escape, from the 2.1.321 release by client version; a spelling or file the sources do not name is reported uncovered, and the file a `cp` or `mv` reads stays unverified. The mods item 321-094 in the same handoff is out of scope by the owner decision below | 321-004, 321-005, 321-006, 321-111 | harness-config `required-permissions.md` | [#17793](https://github.com/melodic-software/claude-code-plugins/pull/17793) |
+| After removing its own worktree, the session runs later commands with `git -C` or an absolute path and re-issues a command that failed because its directory is gone | 325-010 | source-control worktree `context/cleanup.md` Step 4b | [#17591](https://github.com/melodic-software/claude-code-plugins/pull/17591) |
+| The sandbox auto-allow remedy names `sandbox.autoAllowBashIfSandboxed: true`, in the highest-ranked managed source under managed settings, and stays flag-only. [settings-reference, `sandbox.autoAllowBashIfSandboxed`](https://code.claude.com/docs/en/settings-reference#sandbox-autoallowbashifsandboxed) states the new default, so the docs-lag pair for these items is settled | 325-096, 325-097 | performance go-faster `reference/catalog/harness.md` | [#17591](https://github.com/melodic-software/claude-code-plugins/pull/17591) |
+| A remote-marketplace plugin counts as the organization's once managed settings enable it, declare its marketplace and list it in `prependPlugins` or `appendPlugins`. [mods admin, Install your organization's mods](https://code.claude.com/docs/en/plugins/mods/admin#install-your-organizations-mods) states it, so the docs-lag pair is settled | 325-104 | `docs/adr/0052-adopt-claude-code-mods.md` | [#17591](https://github.com/melodic-software/claude-code-plugins/pull/17591) |
+| The `CLAUDE_CODE_MAX_CONTEXT_TOKENS` rule assumes a recognized model ID; a gateway alias is pinned with `--context-window`, and the window arithmetic is unchanged. [model-config, Which IDs `CLAUDE_CODE_MAX_CONTEXT_TOKENS` applies to](https://code.claude.com/docs/en/model-config#which-ids-claude_code_max_context_tokens-applies-to) states the `claude-` case, so the docs-lag pair is settled | 325-111 | harness-ops audit-skill-visibility `SKILL.md`, `scripts/audit_skill_visibility.py` | [#17591](https://github.com/melodic-software/claude-code-plugins/pull/17591) |
+| The `sandbox.failIfUnavailable` startup exit holds for local sessions; Anthropic-hosted sessions start anyway | 325-117 | autonomy setup `context/windows-surfaces.md` | [#17591](https://github.com/melodic-software/claude-code-plugins/pull/17591) |
+| Probe record 8 says sandboxed Bash follows the normal permission flow unless `sandbox.autoAllowBashIfSandboxed` is true; the two auto-mode sandbox cases set it, and a default-mode pair measures the default. A 2.1.329 live run passed all four | 325-096, 325-097 | harness-ops behavior-probes `records.md` record 8, `cases/sandbox/` | [#17615](https://github.com/melodic-software/claude-code-plugins/pull/17615) |
+| The work-item rollup counts turns as `user_prompt` events less those marked `delivery.mode` `mid_turn`, which the live store showed reusing the running turn's `prompt.id` | 325-060 | harness-ops observability `otel/item-rollup.sql`, `scripts/item-rollup.sh`, `SKILL.md` | [#17615](https://github.com/melodic-software/claude-code-plugins/pull/17615) |
 
 ## Nominated
 
@@ -116,7 +150,7 @@ The store verdict is human-written. No row was written to `docs/native-surfaces/
 | `/status` and `claude doctor` carry policy load, helper refresh, and which credential is in use | 257-074, 260-013, 260-012, 261-001 | audit-permission-state completeness note; audit-pass doctor handoff | this file |
 | `managedMcpServers` is attributed when present; no `claude mcp list` label is invented | 259-001 | mcp-tools audit-posture | [#5161](https://github.com/melodic-software/claude-code-plugins/pull/5161) |
 | `bashOutputMaxChars` is a documented lever and is not raised by default. `taskOutputMaxChars` was recorded removed in 2.1.277 | 261-002, 257-002 | harness-config audit checklist | [#5156](https://github.com/melodic-software/claude-code-plugins/pull/5156) |
-| Prompt-cache miss cause routes to `/usage` and `prompt_cache.last_miss_cause` | 260-002 | observability read-routing; context-guard reader | [#5156](https://github.com/melodic-software/claude-code-plugins/pull/5156) |
+| Prompt-cache miss cause routes to `/usage` and `prompt_cache.last_miss_cause` | 260-002 | observability read-routing; context-usage reader | [#5156](https://github.com/melodic-software/claude-code-plugins/pull/5156) |
 | A `disable-web-fetch` lever; a 2.1.296 probe showed the variable removes WebFetch from the tool list, and its size depends on whether WebFetch is deferred | 285-002 | context-budget `levers.json` | [#6778](https://github.com/melodic-software/claude-code-plugins/pull/6778) |
 | The WebFetch truncation hook matches the read-on note (captured by a 2.1.296 probe) and points at the note's offset, with `/discovery:read-docs` as the other route | 290-047 | discovery `webfetch-truncation.mjs` | [#6776](https://github.com/melodic-software/claude-code-plugins/pull/6776) |
 | `omitClaudeMd: true` on the gated fetch and web-only stage agents | 271-006 | discovery docs-fetcher, sweep-worker; multi-agent docs-fetcher, drift-checker | [#6776](https://github.com/melodic-software/claude-code-plugins/pull/6776), [#6763](https://github.com/melodic-software/claude-code-plugins/pull/6763) |
@@ -143,11 +177,16 @@ The store verdict is human-written. No row was written to `docs/native-surfaces/
 
 | Capability | Items | Reason | Record |
 |---|---|---|---|
-| `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` in lanes | 257-004 | Lanes keep every agent definition's own `model:` pin. The reopen condition was met on 2026-09-29, when the env-vars and sub-agents pages began documenting FORCE and its `inherit` interaction. The owner kept it declined on 2026-10-01 ([opus-5-5-task-cost.md](opus-5-5-task-cost.md)). When checking what FORCE overrides and what the single-model variable leaves alone, fetch [sub-agents: Run every subagent on one model](https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model) live (as of 2026-11-03; recheck trigger: that section changes what FORCE overrides or which subagents the single-model variable moves) | [#5156](https://github.com/melodic-software/claude-code-plugins/pull/5156) |
-| `/advisor` text form as a headless lane default | 260-004 | Declined while no doc page stated it. The reopen condition is met: the advisor page now documents `/advisor <model>` in non-interactive `-p` mode ([advisor: Use the `/advisor` command](https://code.claude.com/docs/en/advisor#use-the-/advisor-command), as of 2026-10-11; recheck when that section stops listing `-p`). The owner has not re-decided | [#5156](https://github.com/melodic-software/claude-code-plugins/pull/5156) |
+| `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` in lanes | 257-004 | Lanes keep every agent definition's own `model:` pin. The reopen condition was met on 2026-09-29, when the env-vars and sub-agents pages began documenting FORCE and its `inherit` interaction. The owner kept it declined on 2026-10-01 ([opus-5-5-task-cost.md](opus-5-5-task-cost.md)). When checking what FORCE overrides and what the single-model variable leaves alone, fetch [sub-agents: Run every subagent on one model](https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model) live | [#5156](https://github.com/melodic-software/claude-code-plugins/pull/5156) |
+| `/advisor` text form as a headless lane default | 260-004 | Declined while no doc page stated it. The reopen condition is met, and the owner has not re-decided. When checking whether the text form runs in `-p` mode, fetch [advisor: Use the `/advisor` command](https://code.claude.com/docs/en/advisor#use-the-/advisor-command) live | [#5156](https://github.com/melodic-software/claude-code-plugins/pull/5156) |
 | `claude --resume <id> --bg` for `lanes restart` | 257-087 | Absent from cli-reference. Reopen when cli-reference documents it, or a probe settles prompt and name handling | [#5156](https://github.com/melodic-software/claude-code-plugins/pull/5156) |
 | `omitClaudeMd` on testing `green-runner` | 271-006 | The agent holds an ungated Bash shell, and the field also drops the user CLAUDE.md where operators keep shell safety rules; the context saving does not outweigh that. Reopen if the workflow gates its Bash the way the docs-fetchers are gated | this file |
 | OSC 7501 or `$.ui.notify` in place of desktop-notification | 295-003, 295-013 | Neither is a routable native replacement for a permission or idle alert today; the plugin stays. Reopen when the mods reference lists `$.ui.notify` or terminal-config names a Windows notification path | [#6228](https://github.com/melodic-software/claude-code-plugins/issues/6228) |
+| `permissions.denyInsteadOfPrompting` in lanes | 319-005 | Lane sessions carry no hook `ask` or `permissions.ask` rule and run in auto or dontAsk mode, where a denied call already returns to the session as a tool error (`AGENTS.md`, "Unattended lanes", and the [loop-lane convention, "Permission modes"](../contracts/loop-lane/README.md#permission-modes)), so the setting adds no cover a lane lacks. Reopen when a lane shows a permission prompt waiting on no one | [#14033](https://github.com/melodic-software/claude-code-plugins/issues/14033) |
+
+Not in scope for the `2.1.321` through `2.1.322` read, by owner decision on 2026-11-11: the mods items
+321-094, 321-095 and 321-108. No change to `audit-mod-posture`, the lanes or ADR 0052. Reopen when
+the owner scopes a mods-posture review.
 
 No change for 280-030: a 2.1.296 probe showed PreToolUse and PostToolUse hooks receive a Write sent with alias keys as the normalized `file_path` and `content`, so guards keyed on `.tool_input.file_path` see those writes.
 
@@ -158,6 +197,8 @@ Gotcha, no upstream report (owner decision): a 2.1.312 probe ([#9886](https://gi
 | Question | Result | Claude Code | Owner surface | Record |
 |---|---|---|---|---|
 | Does a single-prompt `-p` run clamp or reject a Monitor `timeout_ms` above its cap? | Clamped to the run's cap, not rejected; the run stays up to deliver the deadline notice. No guidance change: the same arming call and re-arm rule hold in `-p` | 2.1.312 | source-control pull-request `monitor.md` §3.0.1 | [#6877](https://github.com/melodic-software/claude-code-plugins/issues/6877) |
+| Does headless `claude -p "/context"` keep only each list's 10 largest rows (319-104)? | No: a run listed 43 custom-agent rows; the release scopes the cap to the terminal. No change to context-budget `reference/engine.md`. The Skills table was not printed in that run, so its row count is unverified | 2.1.319 | context-budget audit `reference/engine.md` | [#14033](https://github.com/melodic-software/claude-code-plugins/issues/14033) |
+| Is the inventory extraction broken, as the 2.1.325 release lane's native-drift note said? | Not settled. Not on a host: `inventory.py --self-check` reports `degraded`, not `broken` (the build differs from the last validated one; the bundled-skills and built-in-plugins lanes are floors). The lane's note carried no CLI version and no advisory, so its own extraction read nothing; that cause is open, and the same drift key recurs on 2.1.329, where a host run also finds the built-in tools lane `broken` (a canary tool absent). Both go with [#17555](https://github.com/melodic-software/claude-code-plugins/issues/17555) | 2.1.328, 2.1.329 | harness-ops inventory `scripts/inventory.py`; changelog `scripts/native_drift.py` | [#17615](https://github.com/melodic-software/claude-code-plugins/pull/17615) |
 
 ## Docs lag
 
@@ -178,7 +219,7 @@ docs index.
 | `$.ui.notify` in the mods API | 295-013 | [2.1.295](https://code.claude.com/docs/en/changelog#2-1-295) | [mods reference, API methods](https://code.claude.com/docs/en/plugins/mods/reference#mods-api-methods) |
 | Terminals that implement OSC 7501 | 295-003 | [2.1.295](https://code.claude.com/docs/en/changelog#2-1-295) | [terminal-config, See session status in your terminal](https://code.claude.com/docs/en/terminal-config#see-session-status-in-your-terminal) |
 | `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL` | 296-004 | [2.1.296](https://code.claude.com/docs/en/changelog#2-1-296) | [env-vars](https://code.claude.com/docs/en/env-vars); [workflows](https://code.claude.com/docs/en/workflows) |
-| `autoCompactWindow` in subagent frontmatter and `--agents` | 296-003 | [2.1.296](https://code.claude.com/docs/en/changelog#2-1-296) | [sub-agents, Supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields); as of 2026-10-11 that section lists no `autoCompactWindow`; recheck when it does or the anchor stops resolving |
+| `autoCompactWindow` in subagent frontmatter and `--agents` | 296-003 | [2.1.296](https://code.claude.com/docs/en/changelog#2-1-296) | [sub-agents, Supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields); as of 2026-11-18 its frontmatter table lists `autoCompactWindow`, and the page names it for no `--agents` JSON; recheck when it names it there or the anchor stops resolving |
 | WebFetch read-on notice and `offset` input | 290-047 | [2.1.290](https://code.claude.com/docs/en/changelog#2-1-290) | [tools-reference, WebFetch tool behavior](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior) |
 | What attaches a subdirectory AGENTS.md | 290-132 | [2.1.290](https://code.claude.com/docs/en/changelog#2-1-290) | [memory, AGENTS.md](https://code.claude.com/docs/en/memory#agents-md) |
 | `/code-review` effort coverage per model | 290-030 | [2.1.290](https://code.claude.com/docs/en/changelog#2-1-290) | [code-review](https://code.claude.com/docs/en/code-review) |
@@ -206,3 +247,45 @@ docs index.
 | The pinned-effort exception | 267-020 | [2.1.267](https://code.claude.com/docs/en/changelog#2-1-267) | [model-config, Set the effort level](https://code.claude.com/docs/en/model-config#set-the-effort-level) |
 | Version floor of the task-tool default set and `CLAUDE_CODE_ENABLE_TODO_TOOLS` | 268-016 | [2.1.268](https://code.claude.com/docs/en/changelog#2-1-268) | [env-vars](https://code.claude.com/docs/en/env-vars); [tools-reference, Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability) |
 | The auto-mode classifier billing page in the docs index | 278-001 | [2.1.278](https://code.claude.com/docs/en/changelog#2-1-278) | [auto-mode-classifier-billing](https://code.claude.com/docs/en/auto-mode-classifier-billing) |
+
+The `2.1.319` read, on 2026-11-07, recorded the topics below. Each page was fetched that day and did
+not yet state the release's behavior; recheck a row when its page does.
+
+| Topic | Items | Release | Page |
+|---|---|---|---|
+| `/permissions` in cloud sessions | 319-072 | [2.1.319](https://code.claude.com/docs/en/changelog#2-1-319) | [claude-code-on-the-web, Manage context](https://code.claude.com/docs/en/claude-code-on-the-web#manage-context); recheck when it names `/permissions` |
+| Nested skill loading under the Bash sandbox | 319-114 | [2.1.319](https://code.claude.com/docs/en/changelog#2-1-319) | [skills, Discovery from parent and nested directories](https://code.claude.com/docs/en/skills#discovery-from-parent-and-nested-directories); recheck when it states the sandbox condition |
+| Self-paced `/loop` end and `CLAUDE_CODE_LOOP_KEEPALIVE` | 319-115 | [2.1.319](https://code.claude.com/docs/en/changelog#2-1-319) | [scheduled-tasks, Stop a loop](https://code.claude.com/docs/en/scheduled-tasks#stop-a-loop); [env-vars](https://code.claude.com/docs/en/env-vars); recheck when the section drops its fallback-wakeup sentence |
+| `/context` row cap at the terminal | 319-104 | [2.1.319](https://code.claude.com/docs/en/changelog#2-1-319) | [commands, All commands](https://code.claude.com/docs/en/commands#all-commands); recheck when the `/context` row states the cap |
+
+The `2.1.321` through `2.1.322` read, on 2026-11-11, recorded the topic below. The page was fetched that day
+and did not yet state the release's behavior; recheck the row when it does.
+
+| Topic | Items | Release | Page |
+|---|---|---|---|
+| Nested `.claude/skills` inside `~/.claude/plugins` | 321-098 | [2.1.321](https://code.claude.com/docs/en/changelog#2-1-321) | [skills, Discovery from parent and nested directories](https://code.claude.com/docs/en/skills#discovery-from-parent-and-nested-directories); recheck when it states the plugins-directory exception |
+
+The rest of the `2.1.321` docs-lag handoffs in
+[#14843](https://github.com/melodic-software/claude-code-plugins/issues/14843) were recorded on
+2026-11-21. Each page was fetched that day and did not yet state the release's behavior; recheck a
+row when its page does. The `best` row runs the other way: the page states the alias move and the
+`2.1.321` changelog block does not. The mods admin handoff (321-095) is out of scope by the
+2026-11-11 owner decision above.
+
+| Topic | Items | Release | Page |
+|---|---|---|---|
+| Deny rules and protected-file prompts on the file a `cp` or `mv` into a directory writes, and on a `cp` or `mv` spelled by a path | 321-006, 321-111 | [2.1.321](https://code.claude.com/docs/en/changelog#2-1-321) | [permissions, Read and Edit](https://code.claude.com/docs/en/permissions#read-and-edit); recheck when its list of recognized file commands names `cp` or `mv` |
+| Long background commands shortened in notifications and TaskStop results | 321-112 | [2.1.321](https://code.claude.com/docs/en/changelog#2-1-321) | [tools-reference, Background commands](https://code.claude.com/docs/en/tools-reference#background-commands); recheck when it states the shortening |
+| Options and secrets kept from a managed `extraKnownMarketplaces` take-over until `claude plugin restore-set-aside` | 321-116 | [2.1.321](https://code.claude.com/docs/en/changelog#2-1-321) | [claude-directory, Cleaned up automatically](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically); it lists `plugins/data/.set-aside/` for the set-aside data, and names neither the kept options and secrets nor `claude plugin restore-set-aside`; recheck when it does |
+| `best` resolving to the same model as `opus` | 321-001 | [2.1.321](https://code.claude.com/docs/en/changelog#2-1-321) | [model-config, Version history](https://code.claude.com/docs/en/model-config#version-history) states it; recheck when a changelog entry lists the alias move |
+
+The `2.1.325` read, on 2026-11-20, recorded the topics below. Each page was fetched that day and did
+not yet state the release's behavior; recheck a row when its page does. The `failIfUnavailable` row
+is a disagreement between two docs pages: the settings reference already states the exception.
+
+| Topic | Items | Release | Page |
+|---|---|---|---|
+| A shell command after its working directory was deleted | 325-010 | [2.1.325](https://code.claude.com/docs/en/changelog#2-1-325) | [tools-reference, Bash tool behavior](https://code.claude.com/docs/en/tools-reference#bash-tool-behavior); recheck when it states what a command does once its working directory is deleted |
+| `user_prompt` events for messages sent mid-turn (`delivery.mode`) | 325-060 | [2.1.325](https://code.claude.com/docs/en/changelog#2-1-325) | [monitoring-usage, User prompt event](https://code.claude.com/docs/en/monitoring-usage#user-prompt-event); recheck when it names `delivery.mode` |
+| Nested `.claude/skills` inside `--plugin-dir` plugins | 325-106 | [2.1.325](https://code.claude.com/docs/en/changelog#2-1-325) | [skills, Discovery from parent and nested directories](https://code.claude.com/docs/en/skills#discovery-from-parent-and-nested-directories); recheck when it states the `--plugin-dir` exception |
+| Hosted sessions starting despite `sandbox.failIfUnavailable` | 325-117 | [2.1.325](https://code.claude.com/docs/en/changelog#2-1-325) | [sandboxing, Enforce sandboxing with managed settings](https://code.claude.com/docs/en/sandboxing#enforce-sandboxing-with-managed-settings); [settings-reference, `sandbox.failIfUnavailable`](https://code.claude.com/docs/en/settings-reference#sandbox-failifunavailable) states it; recheck when the sandboxing page names the hosted exception |

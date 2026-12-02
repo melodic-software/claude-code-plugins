@@ -21,16 +21,11 @@
 - [HTML comments](#html-comments)
 - [Boris Cherny (CC creator)](#boris-cherny-cc-creator)
 - [Style enforcement](#style-enforcement)
-- [Compaction by steering method (June 2026)](#compaction-by-steering-method-june-2026)
+- [Compaction by steering method](#compaction-by-steering-method)
 - [No official scoring rubric](#no-official-scoring-rubric)
 
 Each section states what this audit does, in our words, and points at the section of the official
 page that covers the topic. Read the page there for its wording; this file stores none of it.
-
-Last researched: 2026-06-20; the memory page pointers re-verified 2026-08-10 (the other sources
-below were not re-checked on that date). Unless a section says otherwise, each pointer's as-of date
-is 2026-06-20 and its recheck trigger is a Claude Code release note or docs change touching the
-section it points at.
 
 Refresh this file from current official docs via the skill's `update` action.
 
@@ -93,13 +88,16 @@ those commands to be discovered per session rather than read. Backs C9.
 
 The audit treats `@path/to/import` content as loaded at launch with the file that imports it, so an
 import never saves context. It resolves and follows imports the way the page describes (path
-resolution, recursion depth, approval of an external import); the scripts' import walker
-(`scripts/lib/imports.sh`) carries the depth it stops at and cites this pointer.
+resolution, recursion depth, approval of an external import). The scripts' import walker
+(`scripts/lib/imports.sh`) resolves a path against the importing file, stops at four hops, and
+skips fenced code and code spans. A backslash keeps a space inside a path, a bare space ends it,
+and a quoted path is not an import. The four-hop bound is written twice, in `il_walk` and in
+`il_reaches`; change both together.
 
 - **Pointer**: [Import additional files](https://code.claude.com/docs/en/memory#import-additional-files).
-- **As of**: 2026-10-11
-- **Recheck trigger**: the section changes how a path resolves, the recursion depth, or what an
-  external import asks for.
+- **As of**: 2026-11-04
+- **Recheck trigger**: that section changes path resolution, the recursion depth, what import
+  parsing skips, or how spaces or quotes in a path are read.
 
 ## claudeMdExcludes setting
 
@@ -119,9 +117,6 @@ The audit reads the patterns from every settings layer as one combined list. Wha
 matches, which layers may set it and which files it cannot exclude are read at the pointer.
 
 - **Pointer**: [Exclude specific CLAUDE.md files](https://code.claude.com/docs/en/memory#exclude-specific-claude-md-files).
-- **As of**: 2026-10-11
-- **Recheck trigger**: the section changes what a pattern matches against, which settings layers
-  merge, or which files cannot be excluded.
 
 ## Skills vs CLAUDE.md
 
@@ -133,16 +128,16 @@ and unscoped rules into a skill, which loads on demand.
 
 ## Hooks vs CLAUDE.md
 
-The audit recommends a hook, not a CLAUDE.md line, for anything that must happen every time: a
-CLAUDE.md line is advisory and a hook is deterministic.
+The audit recommends a check, not a CLAUDE.md line, for anything that must happen every time: a
+CLAUDE.md line is advisory and a hook is deterministic. C8 item 3 in
+[criteria.md](criteria.md) picks the mechanism.
 
 - **Pointer**: [Enforce steps with hooks](https://code.claude.com/docs/en/best-practices#enforce-steps-with-hooks).
 
 ## InstructionsLoaded hook
 
 To debug which instruction files load, when and why (path-scoped rules, lazy-loaded subdirectory
-files), the audit points to the `InstructionsLoaded` hook. It only observes: it cannot block
-loading or change content.
+files), the audit points to the `InstructionsLoaded` hook, for debugging only.
 
 - **Pointer**: [`InstructionsLoaded`](https://code.claude.com/docs/en/hooks#instructionsloaded) and
   [Troubleshoot memory issues](https://code.claude.com/docs/en/memory#troubleshoot-memory-issues).
@@ -176,9 +171,6 @@ read at the pointer.
   [Path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules),
   [Share rules across projects with symlinks](https://code.claude.com/docs/en/memory#share-rules-across-projects-with-symlinks),
   [User-level rules](https://code.claude.com/docs/en/memory#user-level-rules).
-- **As of**: 2026-10-11
-- **Recheck trigger**: any of those sections changes where rules live, their load order, or the
-  frontmatter key that scopes them.
 
 **Path scoping status (verified working 2026-07-24 on Claude Code 2.1.219):** Path scoping defers as
 documented. The audit treats a path-scoped rule as absent at session start and loaded once Claude
@@ -195,8 +187,6 @@ loading, or any session in which a path-scoped rule is present at session start.
 - **Pointer**: when a finding depends on what loads a path-scoped rule or a nested CLAUDE.md, fetch
   [Path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules) and
   [How CLAUDE.md files load](https://code.claude.com/docs/en/memory#how-claude-md-files-load) live.
-- **As of**: 2026-10-10
-- **Recheck trigger**: either section changes the tools or commands that load the file.
 
 Caveats that do survive, each verified:
 
@@ -222,22 +212,17 @@ Caveats that do survive, each verified:
   injects nothing.
 - A session whose `--setting-sources` leaves out `project` is a session where the audit does not
   count on on-demand rules loading; which rules that drops is read at
-  [Set up rules](https://code.claude.com/docs/en/memory#set-up-rules) (as of 2026-10-11; recheck
-  when that section changes what `--setting-sources` controls).
+  [Set up rules](https://code.claude.com/docs/en/memory#set-up-rules).
 
 ## Auto-memory limits
 
 The audit's size gate treats only the start of `MEMORY.md`, up to the documented load limit, as
 loaded at session start, and everything after it as unread. It applies that limit to `MEMORY.md`
 only, never to a CLAUDE.md. The gate's firing values and its counting rule live in
-[criteria.md, M1](criteria.md#m1-index-size-fail) (relayed 2026-10-11; recheck when that section
-is renamed or stops holding the gate's values). Stripping YAML frontmatter and block-level HTML comments before
-counting is our gate's rule, not a documented load behavior.
+[criteria.md, M1](criteria.md#m1-index-size-fail). Stripping YAML frontmatter and block-level HTML
+comments before counting is our gate's rule, not a documented load behavior.
 
 - **Pointer**: [How it works](https://code.claude.com/docs/en/memory#how-it-works) (auto memory).
-- **As of**: 2026-10-11
-- **Recheck trigger**: the section changes the `MEMORY.md` load limit, or what it says about loading
-  a CLAUDE.md.
 
 ## Auto-memory storage
 
@@ -247,10 +232,7 @@ model.
 
 - **Pointer**: [Storage location](https://code.claude.com/docs/en/memory#storage-location), and
   for our model of it, the stateless reference's
-  [Storage location](../../stateless/reference/official-guidance.md#storage-location).
-- **As of**: 2026-10-11
-- **Recheck trigger**: the docs section moves the default directory or changes which scopes may
-  set `autoMemoryDirectory`, or the stateless section is renamed or stops holding that model.
+  [official-guidance](../../stateless/reference/official-guidance.md), "Storage location".
 
 ## Subagent persistent memory
 
@@ -260,8 +242,6 @@ applies to auto memory. It recommends `project` unless the agent's learnings mus
 version control.
 
 - **Pointer**: [Enable persistent memory](https://code.claude.com/docs/en/sub-agents#enable-persistent-memory).
-- **As of**: 2026-10-01
-- **Recheck trigger**: the section adds or renames a scope, moves a directory, or changes its load limit.
 
 ## HTML comments
 
@@ -270,8 +250,6 @@ that should spend no context, and does not count them toward the file's loaded s
 comments are stripped, and where they stay visible, are read at the pointer.
 
 - **Pointer**: [How CLAUDE.md files load](https://code.claude.com/docs/en/memory#how-claude-md-files-load).
-- **As of**: 2026-10-11
-- **Recheck trigger**: the section changes which HTML comments are stripped before injection.
 
 ## Boris Cherny (CC creator)
 
@@ -292,21 +270,22 @@ Practices we take from Boris Cherny's published workflow, in our words:
   [Add supporting files](https://code.claude.com/docs/en/skills#add-supporting-files). No docs
   section covers Auto-Dream; correlate with
   [howborisusesclaudecode.com](https://howborisusesclaudecode.com) for the practices themselves.
-- **As of**: 2026-10-11
-- **Recheck trigger**: either docs section is renamed or moved, or a docs page starts covering
-  memory consolidation.
 
 ## Style enforcement
 
-The audit flags a CLAUDE.md line that asks the model to do a linter's job and recommends a linter
-or hook instead: a model is slower and costlier than a linter at that.
+The audit flags a CLAUDE.md line that asks the model to do a linter's job and recommends a check
+instead: a model is slower and costlier than a linter at that. C8 item 3 in
+[criteria.md](criteria.md) picks the mechanism.
 
 - **Pointer**: [humanlayer.dev, writing a good CLAUDE.md](https://humanlayer.dev/blog/writing-a-good-claude-md).
 
-## Compaction by steering method (June 2026)
+## Compaction by steering method
 
-The audit models what survives `/compact` and what reloads on demand per destination as follows,
-and prices a recommended move with that destination's row:
+The table is the audit's own pricing model, not a copy of a docs page. C3 prices every recommended
+move with the destination's row, because a move that saves session-start context can lose the
+content after `/compact`, and the recommendation has to state that cost. Before a finding rests on
+a row, read the pointers below it; where a section there disagrees with the row, the section wins
+and the row is fixed:
 
 | Method | Session start | After compaction | On-demand trigger |
 |--------|---------------|------------------|-------------------|
@@ -326,25 +305,23 @@ comes back, and which bodies come back at all, is read at the pointer at run tim
   [Instructions seem lost after `/compact`](https://code.claude.com/docs/en/memory#instructions-seem-lost-after-/compact),
   and [Skill content lifecycle](https://code.claude.com/docs/en/skills#skill-content-lifecycle)
   (correlate with [Steering Claude Code](https://claude.com/blog/steering-claude-code-skills-hooks-rules-subagents-and-more)).
-- **As of**: 2026-10-11
-- **Recheck trigger**: any of those sections changes what a mechanism in the table gets back after
-  compaction, or the skill re-attach budget; or the [Auto-memory limits](#auto-memory-limits)
-  section the table relays to is renamed.
 
-`AGENTS.md` is its own row's worth of behavior, and the row depends on the repository. The memory
-page changed its `AGENTS.md` guidance between 2026-06-20 and 2026-09-19, so the row below is
-derived from the page as of 2026-09-29, not from the earlier shim-only guidance. Recheck when the
-memory page's `AGENTS.md` section changes again.
+`AGENTS.md` is its own row's worth of behavior, and the row depends on the repository.
 
 The audit models an `AGENTS.md` as loading either directly, where no `CLAUDE.md`,
 `.claude/CLAUDE.md` or `CLAUDE.local.md` in the working directory or above it displaces it and
 `AGENTS.md` support is available, or through a `CLAUDE.md` that imports or symlinks it, on that
-`CLAUDE.md`'s row. Read directly, it differs from a `CLAUDE.md` in the ways the pointer lists;
-imported, it behaves as part of its `CLAUDE.md`. No hooks setting makes direct
-support unavailable: the loader is a built-in mod, and the audit never counts `disableAllHooks` or
-`allowManagedHooksOnly` against it. The model assumes the default value of the setting that chooses
-which instruction files load; a repository on another value is outside it, and the audit says so
-rather than pricing it, the same stated assumption `scripts/lib/agents-md.sh` carries.
+`CLAUDE.md`'s row. The displacement walk continues above the repository root, because a
+`CLAUDE.md` up there displaces the file as one beside it does. A user-scope `~/.claude/CLAUDE.md`
+and `.claude/rules/` files load alongside an `AGENTS.md` and never displace it; a bare `CLAUDE.md`
+in the home directory is not the user-scope file and does displace it. Both `AGENTS.md` names load,
+with no precedence between them. `scripts/lib/agents-md.sh` applies this condition for every audit
+script. Read directly, it differs from a `CLAUDE.md` in the ways the pointer lists;
+imported, it behaves as part of its `CLAUDE.md`. The audit never counts `disableAllHooks` or
+`allowManagedHooksOnly` against direct support. The model assumes the default value
+(`claude-md-or-agents-md`) of the setting that chooses which instruction files load, and a session
+able to read `AGENTS.md` at all; a repository on another value is outside it, and the audit says so
+rather than pricing it.
 
 - **Pointer**: for when an `AGENTS.md` is read, the setting that changes it, when support is
   unavailable, and how it differs from `CLAUDE.md`, see
@@ -358,16 +335,21 @@ rather than pricing it, the same stated assumption `scripts/lib/agents-md.sh` ca
   for which settings stop built-in mods,
   [Mods built into Claude Code](https://code.claude.com/docs/en/plugins/mods/overview#mods-built-into-claude-code).
 - **As of**: 2026-10-11 for the memory page; 2026-10-18 for the mods overview
-- **Recheck trigger**: those sections change which file names displace an `AGENTS.md`, the setting's
-  values or default, or which sessions lack support, the `/memory` listing or the difference table
+- **Recheck trigger**: those sections change which file names displace an `AGENTS.md`, name a
+  precedence between `AGENTS.md` and `.claude/AGENTS.md`, change the setting's values or default
+  (`claude-md-or-agents-md`) or which sessions lack support, the `/memory` listing or the difference table
   changes, the mods overview changes which settings stop a built-in mod, or a release note names
   `AGENTS.md`.
 
 ## No official scoring rubric
 
-We use no scoring rubric for CLAUDE.md quality, because no official one exists. The 6-category,
-100-point rubric shipped by the `claude-md-improver` skill of the `claude-md-management` plugin
-(Anthropic's `claude-plugins-official` marketplace, not this one) is invented by the plugin author,
-not derived from official documentation.
+We use no scoring rubric for CLAUDE.md quality, because no official one exists. The
+`claude-md-improver` skill of the `claude-md-management` plugin (Anthropic's
+`claude-plugins-official` marketplace, not this one) reports quality scores its author devised, not
+ones derived from official documentation.
+
+- **Pointer**: when someone asks about that skill's scores, fetch
+  [README: Skill: claude-md-improver](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/claude-md-management#skill-claude-md-improver)
+  live.
 
 The quality measure the audit uses is the [deletion test](#the-deletion-test).

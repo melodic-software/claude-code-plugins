@@ -1,11 +1,13 @@
 ---
-description: "Maintainer-facing drift-check and upstream sync for the firecrawl plugin's wrapper skill. Tracks the firecrawl-cli npm release and the upstream SKILL.md source. Run only from a working-tree checkout. Actions: --check (read-only drift report) and a bare invocation (the full gated update: npm upgrade plus advisory skill-content integration). Not for consumers. Consumers update via /plugin marketplace update."
+description: "Maintainer drift check (--check, read-only) and gated upstream/npm sync (bare) for firecrawl; working-tree checkout only."
 argument-hint: "[--check]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools: Bash(grep -m1 *upstream.md*)
 shell: bash
 ---
+
+# Update
 
 ## Pre-computed context
 
@@ -14,8 +16,8 @@ Last upstream sync: !`grep -m1 '^- Last sync:' "${CLAUDE_SKILL_DIR}/upstream.md"
 ## Purpose
 
 Keep the `/firecrawl:firecrawl` wrapper skill in sync with its two upstream dependencies: the
-`firecrawl-cli` npm package (ships new versions roughly weekly) and the upstream canonical skill at
-`https://www.firecrawl.dev/agent-onboarding/SKILL.md` (evolves alongside it). The wrapper skill
+`firecrawl-cli` npm package and the upstream canonical skill at
+`https://www.firecrawl.dev/agent-onboarding/SKILL.md`. The wrapper skill
 **owns** its content. Upstream is a *source*, not a parallel install.
 
 Maintainer-facing: run this in a working-tree checkout of this plugin (the marketplace clone, or a
@@ -42,7 +44,7 @@ These are the invariants an integration run must keep in the `/firecrawl:firecra
 in this exact form:
 
 - Single-line YAML `description` with `Use when:` and skip guidance phrase lists
-- Frontmatter fields: `description`, `argument-hint`, `user-invocable: true`, `disable-model-invocation: false` (no `name`; the skill takes its name from the directory, per the `name` row of [Frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference), as of 2026-10-11; recheck when that row's default changes)
+- Frontmatter fields: `description`, `argument-hint`, `user-invocable: true`, `disable-model-invocation: false` (no `name`; how a skill is named without it: the `name` row of [Frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference))
 - Pre-computed context block at top, using `firecrawl --status` for the health line
 - "Core pattern. Write to disk, Read selectively" rule: every non-trivial example writes to a `mktemp`-created spill file with `-o`, `Read`s selectively, and the spill file is removed after the Read (kept only when the user asked for the file itself)
 - "When NOT to use this skill" section with the doc-site-reader-first and synthesis-tool escalation ordering
@@ -53,7 +55,7 @@ in this exact form:
 The helper at `scripts/update.sh` does the deterministic parts (fetch, SHA, diff); this skill body
 does the Claude-facing decisions (integration and approval). For a non-trivial content delta, the
 `skill-creator` skill of the `skill-creator` plugin (Anthropic's `claude-plugins-official`
-marketplace, not this one), when installed, can drive the rewrite under the preservation rules
+marketplace, not this one), when enabled, can drive the rewrite under the preservation rules
 above; otherwise inline-edit.
 
 ## Safety
@@ -77,14 +79,14 @@ Nothing destructive happens without explicit approval. Four guarantees:
    flagged before the skill-content integration step begins.
 
 **Network requirement.** The update path needs `registry.npmjs.org` and `www.firecrawl.dev`
-reachable. Some sandboxed/cloud egress proxies intermittently 503 with "DNS cache overflow". Retry
+reachable. When a sandboxed or cloud egress proxy answers a fetch with an intermittent 503, retry
 after ~30s, or run the update from an unrestricted session.
 
 **Idempotency.** Running the update action with `--check` twice with no upstream change: "no drift,
 current." Running a full update when already at latest: reports "no drift" and exits before Gate 1.
 Safe to schedule or re-run.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Does not run against an installed marketplace copy**. Maintainer-facing; the apply path writes
   `upstream.md` in this skill directory. Consumers update via `/plugin marketplace update`.
@@ -92,9 +94,13 @@ Safe to schedule or re-run.
   (`upstream.md`); skill-content integration is Claude's step behind Gate 2, governed by the
   Preservation rules above.
 - **Does not run `firecrawl init` or `firecrawl login`**. Those install a parallel shadow copy /
-  second auth source of truth. This plugin IS the maintained integration.
+  second auth source of truth. This plugin is the maintained integration.
 
 ## Related
+
+- The user-facing wrapper skill this maintains: `/firecrawl:firecrawl`.
+
+## See also
 
 - `upstream.md` (this skill root). Sync-state anchor (last sync date, upstream SHA, CLI version,
   previous CLI version for rollback). Updated only by the update action: `--apply` writes the CLI
@@ -102,5 +108,4 @@ Safe to schedule or re-run.
 - `scripts/update.sh`. Deterministic helper invoked by the update flow (npm version lookup, install,
   upstream fetch + SHA, the `upstream.md` record). Regression tests: `scripts/update.test.sh`.
 - `context/update-flow.md`, when to invoke, the modes, and the full pipeline.
-- The user-facing wrapper skill this maintains: `/firecrawl:firecrawl`.
 - Firecrawl docs: <https://docs.firecrawl.dev/sdks/cli>. Upstream skill source: <https://www.firecrawl.dev/agent-onboarding/SKILL.md>.

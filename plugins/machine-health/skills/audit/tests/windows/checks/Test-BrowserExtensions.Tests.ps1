@@ -1,11 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-BrowserExtensions.ps1, with the three
-adapters mocked. Expected severities follow the rubric in check-catalog.md
-section 23 (owner-approved judgment rules).
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-BrowserExtensions' `
@@ -38,7 +32,6 @@ BeforeAll {
         param([string] $Browser, [object[]] $Extensions = @(), [string] $ReadState = 'ok', [int] $Stubs = 0)
         [pscustomobject]@{
             Browser = $Browser; ReadState = $ReadState; ProfileCount = 1; StubsSkipped = $Stubs
-            # A browser-level failure (Local State unread) lists no profiles, as the adapter does.
             Profiles = @(if ($ReadState -eq 'ok') { [pscustomobject]@{ ProfileDir = 'Default'; ReadState = 'ok' } }); Extensions = $Extensions
         }
     }
@@ -62,8 +55,6 @@ BeforeAll {
         }
     }
 
-    # Mock bodies run inside the check script, where $script: names the check's
-    # scope, so the fake reads live in one table the mock reaches by closure.
     $script:Reads = @{}
     $reads = $script:Reads
     Set-Item -Path function:Get-FakeRead -Value ({ param([string] $Name) $reads[$Name] }.GetNewClosure())
@@ -107,6 +98,50 @@ Describe 'Test-BrowserExtensions' -Tag 'check' {
         $item.profile | Should -Be 'Default'
         $item.title | Should -Be 'Ext name (edge, Default)'
         @($item.high_attention).Count | Should -Be 0
+    }
+
+    It 'reports an Edge extension that names a store as <Expected> when the store reads it <Listing>' -ForEach @(
+        @{ Listing = 'listed'; Expected = 'INFO'; Reason = $null }
+        @{ Listing = 'unlisted'; Expected = 'WARN'; Reason = 'not from the web store: the store it names does not list it' }
+        @{ Listing = 'unknown'; Expected = 'WARN'; Reason = 'not from the web store: the store it names could not confirm it' }
+    ) {
+        $url = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx'
+        $ext = Get-TestExtension -Browser 'edge' -FromWebstore $false
+        $ext | Add-Member -NotePropertyName StoreUpdateUrl -NotePropertyValue $url -Force
+        Register-FakeRead -Edge @($ext)
+        $listing = $Listing
+        Mock Get-StoreListing { @{ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' = $listing } }
+
+        $r = Invoke-BrowserExtensionsAsObject
+
+        $r.detail.items[0].severity | Should -Be $Expected
+        $r.detail.items[0].store_listing | Should -Be $Listing
+        if ($Reason) { $r.detail.items[0].reasons | Should -Contain $Reason } else { @($r.detail.items[0].reasons).Count | Should -Be 0 }
+        Should -Invoke Get-StoreListing -Times 1 -Exactly -ParameterFilter { $UpdateUrl -eq $url }
+    }
+
+    It 'judges each profile against the store its own manifest names' {
+        $edgeStore = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx'
+        $chromeStore = 'https://clients2.google.com/service/update2/crx'
+        $a = Get-TestExtension -Browser 'edge' -FromWebstore $false
+        $a | Add-Member -NotePropertyName StoreUpdateUrl -NotePropertyValue $edgeStore -Force
+        $b = Get-TestExtension -Browser 'edge' -FromWebstore $false
+        $b.ProfileDir = 'Profile 1'
+        $b | Add-Member -NotePropertyName StoreUpdateUrl -NotePropertyValue $chromeStore -Force
+        Register-FakeRead -Edge @($a, $b)
+        Mock Get-StoreListing { @{ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' = $(if ($UpdateUrl -like '*edge*') { 'unlisted' } else { 'listed' }) } }
+
+        $items = (Invoke-BrowserExtensionsAsObject).detail.items
+
+        ($items | Where-Object profile -EQ 'Default').store_listing | Should -Be 'unlisted'
+        ($items | Where-Object profile -EQ 'Profile 1').store_listing | Should -Be 'listed'
+    }
+
+    It 'makes no store lookup when no extension names a store' {
+        Mock Get-StoreListing { throw 'should not be called' }
+        Register-FakeRead -Edge @(Get-TestExtension -Browser 'edge')
+        $null = Invoke-BrowserExtensionsAsObject
+        Should -Invoke Get-StoreListing -Times 0 -Exactly
     }
 
     It 'flags <Case> as WARN' -ForEach @(

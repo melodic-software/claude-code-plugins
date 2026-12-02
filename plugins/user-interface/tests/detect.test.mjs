@@ -5,42 +5,40 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parse } from "../scripts/lib/yaml-subset.mjs";
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const TESTS = dirname(fileURLToPath(import.meta.url));
 const PLUGIN = join(TESTS, "..");
 const DETECT = join(PLUGIN, "scripts/detect.mjs");
 const FIX = join(TESTS, "fixtures");
 const MCP = join(FIX, "mcp-list.txt");
+const SHIPPED = parse(readFileSync(join(PLUGIN, "reference/defaults.yaml"), "utf8"));
 
 const scratch = mkdtempSync(join(tmpdir(), "ui-detect-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 const HOME = join(scratch, "home");
 mkdirSync(join(HOME, ".claude/skills/vercel-react-view-transitions"), { recursive: true });
 
-/** The convention-home resolver applies only inside a git work tree, so a scratch project that binds a home is one. */
 function gitInit(dir) {
   const r = spawnSync("git", ["init", "-q", dir], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
 }
 
-/** Runs detect.mjs as a CLI; `env` replaces the child's environment when given. */
 function detect(args, env, cwd) {
   const r = spawnSync(process.execPath, [DETECT, ...args], { encoding: "utf8", env, cwd });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 }
-/** A `claude plugin list --json` record, enabled at user scope unless `fields` says otherwise. */
 const record = (id, fields) => ({ id, scope: "user", enabled: true, projectEnabled: false, ...fields });
-/** This plugin's own record: its installPath is this checkout's plugin root. */
 const self = (id = "user-interface@fixture-market", installPath = PLUGIN) => record(id, { installPath });
 let lists = 0;
-/** Writes `records` as a plugin list file and returns its path. */
 function pluginList(records) {
   const file = join(scratch, `plugin-list-${++lists}.json`);
   writeFileSync(file, JSON.stringify(records));
   return file;
 }
-/** detect.mjs output for the no-ds project with `records` as the plugin list. */
 const detectWith = (records) => detect(["--project", join(FIX, "no-ds"), "--home", HOME, "--plugin-list-json", pluginList(records), "--mcp-list", MCP]);
 const PLUGINS = pluginList([...JSON.parse(readFileSync(join(FIX, "plugin-list.json"), "utf8")), self()]);
 const seams = ["--home", HOME, "--plugin-list-json", PLUGINS, "--mcp-list", MCP];
@@ -152,79 +150,33 @@ describe("--config", () => {
     assert.ok(!("config" in detect(["--project", PROJECT, ...seams])));
   });
 
+  const OVERRIDES = {
+    css: { browser_target: "last 2 versions", rules: { disable: ["hover", "motion"] }, important: "utilities-only", layer: META, token_fallback: "literal" },
+    animation: { duration_ms: { large: 400 } },
+    routing: { version: 1, deny: ["superdesign"] },
+  };
+  const OVERRIDE_PROVENANCE = {
+    version: "team",
+    "css.browser_target": "userConfig",
+    "css.rules.disable": ["defaults", "team", "local"],
+    "css.important": "team",
+    "css.layer": "userConfig",
+    "css.token_fallback": "local",
+    "animation.duration_ms.large": "team",
+    routing: "team",
+  };
+  const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const merge = (base, over) => Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(over)])].map((k) => [k, isMap(base[k]) && isMap(over[k]) ? merge(base[k], over[k]) : k in over ? over[k] : base[k]]));
+  const leaves = (obj, prefix = "") => Object.entries(obj).flatMap(([k, v]) => (isMap(v) ? leaves(v, `${prefix}${k}.`) : [`${prefix}${k}`]));
+
   test("each key resolves from the highest layer that sets it validly", () => {
-    assert.deepEqual(config.values, {
-      version: 1,
-      css: {
-        browser_target: "last 2 versions",
-        techniques: { disable: [] },
-        rules: { disable: ["hover", "motion"] },
-        important: "utilities-only",
-        layer: META,
-        token_fallback: "literal",
-        concentric_radius: { max_gap_px: 24 },
-      },
-      animation: {
-        easing: {
-          out: [0.23, 1, 0.32, 1],
-          in: [0.3, 0, 1, 1],
-          in_out: [0.77, 0, 0.175, 1],
-          drawer: [0.32, 0.72, 0, 1],
-        },
-        easing_library: {
-          out: { quad: [0.25, 0.46, 0.45, 0.94], cubic: [0.215, 0.61, 0.355, 1], quart: [0.165, 0.84, 0.44, 1], quint: [0.23, 1, 0.32, 1], expo: [0.19, 1, 0.22, 1], circ: [0.075, 0.82, 0.165, 1] },
-          in_out: { quad: [0.455, 0.03, 0.515, 0.955], cubic: [0.645, 0.045, 0.355, 1], quart: [0.77, 0, 0.175, 1], quint: [0.86, 0, 0.07, 1], expo: [1, 0, 0, 1], circ: [0.785, 0.135, 0.15, 0.86] },
-        },
-        duration_ms: { press: 160, small: 200, medium: 250, large: 400, page: 400, exit_factor: 0.8 },
-        stagger_ms: { interval: 40, max_total: 400 },
-        blur_max_px: 20,
-        gesture: { velocity_threshold: 0.11 },
-      },
-      components: { primitives_default: "base-ui" },
-      routing: { version: 1, deny: ["superdesign"] },
-    });
+    assert.deepEqual(config.values, merge(SHIPPED, OVERRIDES));
   });
 
   test("provenance names the layer of every key across all four layers; the user-home file is not read", () => {
     assert.deepEqual(config.layers.map((l) => l.name), ["defaults", "userConfig", "team", "local"]);
-    assert.deepEqual(config.provenance, {
-      version: "team",
-      "css.browser_target": "userConfig",
-      "css.techniques.disable": ["defaults"],
-      "css.rules.disable": ["defaults", "team", "local"],
-      "css.important": "team",
-      "css.layer": "userConfig",
-      "css.token_fallback": "local",
-      "css.concentric_radius.max_gap_px": "defaults",
-      "animation.easing.out": "defaults",
-      "animation.easing.in": "defaults",
-      "animation.easing.in_out": "defaults",
-      "animation.easing.drawer": "defaults",
-      "animation.easing_library.out.quad": "defaults",
-      "animation.easing_library.out.cubic": "defaults",
-      "animation.easing_library.out.quart": "defaults",
-      "animation.easing_library.out.quint": "defaults",
-      "animation.easing_library.out.expo": "defaults",
-      "animation.easing_library.out.circ": "defaults",
-      "animation.easing_library.in_out.quad": "defaults",
-      "animation.easing_library.in_out.cubic": "defaults",
-      "animation.easing_library.in_out.quart": "defaults",
-      "animation.easing_library.in_out.quint": "defaults",
-      "animation.easing_library.in_out.expo": "defaults",
-      "animation.easing_library.in_out.circ": "defaults",
-      "animation.duration_ms.press": "defaults",
-      "animation.duration_ms.small": "defaults",
-      "animation.duration_ms.medium": "defaults",
-      "animation.duration_ms.large": "team",
-      "animation.duration_ms.page": "defaults",
-      "animation.duration_ms.exit_factor": "defaults",
-      "animation.stagger_ms.interval": "defaults",
-      "animation.stagger_ms.max_total": "defaults",
-      "animation.blur_max_px": "defaults",
-      "animation.gesture.velocity_threshold": "defaults",
-      "components.primitives_default": "defaults",
-      routing: "team",
-    });
+    const fromDefaults = Object.fromEntries(leaves(SHIPPED).map((k) => [k, k.endsWith(".disable") ? ["defaults"] : "defaults"]));
+    assert.deepEqual(config.provenance, { ...fromDefaults, ...OVERRIDE_PROVENANCE });
   });
 
   test("the convention home comes from the project's pointer line", () => {
@@ -484,7 +436,6 @@ describe("--config team routing applied to routes", () => {
     assert.equal(out.routes.length, JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows.length);
   });
 
-  // A plugin list where the team row's own plugin is installed.
   const withBrand = ["--project", PROJECT, "--home", HOME, "--plugin-list-json", pluginList([...JSON.parse(readFileSync(join(FIX, "plugin-list.json"), "utf8")), self(), record("brand-tool@brand-market")]), "--mcp-list", MCP, "--config"];
 
   test("a team row whose id matches no bundled row and no installed plugin or skill is not applied and the note names it", () => {
@@ -699,7 +650,6 @@ describe("installed tools", () => {
   });
 
   test("a local record for this project counts though projectEnabled is false", () => {
-    // `claude plugin list --json` run in the project shows a fresh local install this way.
     const project = join(FIX, "with-ds");
     const list = join(scratch, "local-install.json");
     writeFileSync(list, JSON.stringify([
@@ -712,7 +662,6 @@ describe("installed tools", () => {
   });
 
   test("a record with no project path neither throws nor binds to a project", () => {
-    // The live CLI emits projectPath: null; a scope other than project or local applies everywhere.
     const list = join(scratch, "null-path.json");
     writeFileSync(list, JSON.stringify([
       { id: "playwright@claude-plugins-official", scope: "local", enabled: true, projectEnabled: false, projectPath: null },
@@ -864,7 +813,6 @@ test("without the claude CLI, installed is null with a reason", () => {
 test("the claude CLI runs in the requested project, not the caller's directory", { skip: process.platform === "win32" && "the fake CLI is a sh script" }, () => {
   const bin = join(scratch, "fake-bin");
   mkdirSync(bin, { recursive: true });
-  // Reports the plugin as enabled for a project only when run from with-ds, as the real CLI scopes by cwd.
   writeFileSync(
     join(bin, "claude"),
     `#!/bin/sh\n[ "$1" = plugin ] || exit 0\ncase "$PWD" in */with-ds) e=true ;; *) e=false ;; esac\n` +

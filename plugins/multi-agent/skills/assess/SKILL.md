@@ -1,5 +1,5 @@
 ---
-description: "Workflow, subagent or single-context verdict for a task, with a one-line reason; downgrades `workflow` to `subagent` when workflows are unavailable in this session. Writes nothing. Use when asked 'should this be a workflow', 'workflow or subagents', 'is this worth a workflow', 'how should I orchestrate this', 'fan this out or do it inline' or 'is the Workflow tool available', or before a skill launches a workflow."
+description: "Read-only verdict (`workflow`, `subagent`, or `single`) and run shape for a task; downgrades `workflow` to `subagent` when unavailable. Use when asked 'workflow or subagents', 'how should I orchestrate this', 'is the Workflow tool available'. Not for tier assignment: /multi-agent:route."
 argument-hint: "<task description>"
 user-invocable: true
 disable-model-invocation: false
@@ -9,6 +9,8 @@ metadata:
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/workflow-availability.sh:*)", "Read"]
 shell: bash
 ---
+
+# Assess
 
 ## The rule
 
@@ -38,17 +40,11 @@ The comparison this rule rests on lives upstream; read it there when a case is
 close rather than recalling it:
 
 - Pointer: <https://code.claude.com/docs/en/workflows#when-to-use-a-workflow>
-- As of: 2026-10-02
-- Recheck: the page changes its comparison of subagents, skills, agent teams
-  and workflows, or adds a scale or interruption row.
 
 For a close call between `subagent` and `single`, read the subagent page's
 comparison live:
 
 - Pointer: <https://code.claude.com/docs/en/sub-agents#choose-between-subagents-and-main-conversation>
-- As of: 2026-10-24
-- Recheck: that section changes its criteria for a subagent or the main
-  conversation.
 
 ## Steps
 
@@ -64,9 +60,8 @@ comparison live:
    of them. A name in a grant or in this text does not count. The tool's
    absence covers every switch the script cannot see. Where the switches are
    documented:
-   <https://code.claude.com/docs/en/workflows#turn-workflows-off> (as of
-   2026-10-02; recheck when a new switch appears there). End this step able to
-   say `available` or name the switch or the missing tool.
+   <https://code.claude.com/docs/en/workflows#turn-workflows-off>. End this step
+   able to say `available` or name the switch or the missing tool.
 2. **Size the task.** Name the item count or the context it needs, and whether
    the steps depend on each other. Read only what you need to count.
 3. **Verdict.** Apply the rule. When workflows are unavailable, `workflow`
@@ -90,14 +85,14 @@ reason: <one line naming the size, the dependency shape, and any downgrade>
 shape: <sections|race (<selection rule>)|mixed>
 ```
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Launch a workflow, spawn an agent, or write a file.
 - Pick models or effort. That is `/multi-agent:route`.
 
 ## Next
 
-- workflow: /multi-agent:route all session=<alias>.
+- workflow: /multi-agent:route all `session=<alias>`.
 - subagent or single: /session-flow:orchestrate.
 
 ## Gotchas

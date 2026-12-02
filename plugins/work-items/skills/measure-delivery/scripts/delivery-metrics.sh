@@ -1,44 +1,4 @@
 #!/usr/bin/env bash
-# delivery-metrics.sh: the five DORA delivery metrics for one repository's
-# default branch, as a team trend, read from git history alone.
-#
-# Deploy signal merge-to-default-branch: each commit on the branch's
-# first-parent history is one deployment, at its committer date: a merge commit
-# or a squash landing is one, and a rebase landing is one per commit it lands.
-# A deployment that a later first-parent
-# commit reverts is a failed deployment. A commit reverts a deployment when its
-# message carries `This reverts commit <sha>` for the deployment or for a
-# commit the deployment merged. With no such line, a commit whose subject is a
-# revert (`Revert "<subject>"`, `revert:` or `revert(<scope>):`) reverts the
-# deployment a `Reverts [<owner>/<repo>]#<n>` body line or a `(#<n>` subject
-# group names by its pull request number, else the one its quoted or remaining
-# subject matches. A merge's message includes the messages of the commits it
-# merges, so a revert that lands through a merge commit is seen. Every
-# deployment that reverts an earlier change is a rework deployment; a revert
-# subject that names no deployment is also counted in unresolved_reverts.
-#
-# Change lead time is from the earliest author date among the commits a
-# deployment brings in to the deployment's committer date. Failed deployment
-# recovery time is from a failed deployment to the first deployment that
-# reverts it; reverts after --until still count. The output carries counts,
-# medians and ratios only: no commit, subject, author or committer.
-#
-# Usage:
-#   delivery-metrics.sh [--repo <dir>] [--branch <ref>] [--since <YYYY-MM-DD>]
-#     [--until <YYYY-MM-DD>] [--bucket week|month]
-#     [--deploy-signal merge-to-default-branch]
-#
-#   --repo           repository directory (default: the current directory)
-#   --branch         the default branch ref (default: what origin/HEAD names)
-#   --since          first UTC day of the window (default: the 84 days ending with --until)
-#   --until          last UTC day of the window, inclusive (default: now)
-#   --bucket         trend period: week (ISO weeks, Monday start) or month
-#   --deploy-signal  what counts as a deployment; only merge-to-default-branch
-#
-# Output: one JSON document on stdout, with `totals` for the window and one
-# `trend` row per period, empty periods included. Times are hours, rates are
-# ratios from 0 to 1, and a metric with nothing to measure is null.
-#
 # Exit codes:
 #   0   report written
 #   2   usage: a missing, repeated or unknown argument, or a malformed value
@@ -48,7 +8,21 @@
 set -uo pipefail
 
 err() { printf 'delivery-metrics: %s\n' "$*" >&2; }
-usage() { awk 'NR==1{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "${BASH_SOURCE[0]}"; }
+usage() {
+  cat <<'TXT'
+The five DORA delivery metrics for one repository's default branch, as a team trend, from git history alone.
+
+Usage: delivery-metrics.sh [--repo <dir>] [--branch <ref>] [--since <YYYY-MM-DD>] [--until <YYYY-MM-DD>] [--bucket week|month] [--deploy-signal merge-to-default-branch]
+  --repo           repository directory (default: the current directory)
+  --branch         the default branch ref (default: what origin/HEAD names)
+  --since          first UTC day of the window (default: the 84 days ending with --until)
+  --until          last UTC day of the window, inclusive (default: now)
+  --bucket         trend period: week (ISO weeks, Monday start) or month
+  --deploy-signal  what counts as a deployment; only merge-to-default-branch
+
+Exit 0 report written; 2 usage; 3 a git read failed; 8 git or jq not on PATH.
+TXT
+}
 
 REPO="." BRANCH="" SINCE="" UNTIL="" BUCKET="" SIGNAL="" SEEN=" "
 while (($#)); do
@@ -106,7 +80,6 @@ done
   exit 2
 }
 
-# day_epoch <YYYY-MM-DD>: the UTC midnight that starts the day, as epoch seconds.
 day_epoch() {
   [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
   jq -n --arg d "$1" '$d + "T00:00:00Z" | fromdateiso8601' 2>/dev/null
@@ -151,17 +124,12 @@ git -C "$REPO" rev-parse --verify --quiet "$BRANCH^{commit}" >/dev/null || {
 TMP="$(mktemp -d)" || exit 3
 trap 'rm -rf "$TMP"' EXIT
 
-# Every first-parent commit, newest first: sha, parents, author and committer
-# epochs, subject, body. Fields end in US (0x1f), records in RS (0x1e).
 git -C "$REPO" log --first-parent --format='%H%x1f%P%x1f%at%x1f%ct%x1f%s%x1f%b%x1e' \
   "$BRANCH" -- >"$TMP/deploys" || {
   err "git log failed on $BRANCH"
   exit 3
 }
 
-# The commits each merge in the window brought in: deploy sha, member sha,
-# member author epoch, tab-separated; and each member's message, so a revert
-# that lands through a merge commit is seen.
 git -C "$REPO" log --first-parent --merges --format='%H %ct %P' "$BRANCH" -- >"$TMP/merges" || {
   err "git log failed listing the merges on $BRANCH"
   exit 3
@@ -178,16 +146,11 @@ while read -r sha ct first rest; do
   fi
 done <"$TMP/merges"
 
-# Each `This reverts commit <sha>` a deployment's message (or a commit it merged)
-# names, kept only when the deployment's first parent reaches that sha: a
-# squash body that names a commit which only ever existed on its branch
-# reverts nothing on the default branch. Only deployments in the window are read.
 jq -rn --rawfile raw "$TMP/deploys" --rawfile member_msgs "$TMP/member_msgs" \
   --argjson since "$SINCE_EPOCH" '
-  (($raw | split("\u001e") | map(ltrimstr("\n") | select(length > 0) | split("\u001f")
-     | select((.[3] | tonumber) >= $since) | [.[0], (.[5] // "")]))
-   + ($member_msgs | split("\u001e") | map(ltrimstr("\n") | select(length > 0) | split("\u001f")
-     | [.[0], (.[1] // "")])))[]
+  def records: split("\u001e") | map(ltrimstr("\n") | select(length > 0) | split("\u001f"));
+  (($raw | records | map(select((.[3] | tonumber) >= $since) | [.[0], (.[5] // "")]))
+   + ($member_msgs | records | map([.[0], (.[1] // "")])))[]
   | .[0] as $d | .[1] | scan("This reverts (?:commit )?([0-9a-f]{40})") | "\($d)\t\(.[0])"
 ' >"$TMP/named" || {
   err "could not read the revert lines"
@@ -210,6 +173,8 @@ jq -n \
   --arg bucket "$BUCKET" \
   --arg branch "$BRANCH" \
   --arg signal "$SIGNAL" '
+# The US/RS-delimited git log records, each split into its fields.
+def records: split("\u001e") | map(ltrimstr("\n") | select(length > 0) | split("\u001f"));
 def median: sort | length as $n
   | if $n == 0 then null
     elif $n % 2 == 1 then .[($n - 1) / 2]
@@ -236,8 +201,7 @@ def revert_form: test("^Revert \"") or test("^revert(\\([^)]*\\))?!?: ");
 # A squash subject without its trailing own pull request number.
 def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
 
-($raw | split("\u001e") | map(ltrimstr("\n") | select(length > 0) | split("\u001f")
-  | {sha: .[0], parents: (.[1] | split(" ") | map(select(length > 0))),
+($raw | records | map({sha: .[0], parents: (.[1] | split(" ") | map(select(length > 0))),
      at: (.[2] | tonumber), ct: (.[3] | tonumber), subject: (.[4] // ""), body: (.[5] // "")})) as $all
 | ($all | map(select(.ct >= $since))) as $scope
 # Each squash landing by the pull request number that ends its subject.
@@ -247,10 +211,9 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
 | (reduce $all[] as $d ({}; .[$d.sha] = $d.sha)
    | reduce $mem[] as $m (.; .[$m.sha] //= $m.deploy)) as $owner
 | (reduce $mem[] as $m ({}; .[$m.deploy] += [$m.at])) as $member_at
-| (reduce ($member_msgs | split("\u001e") | map(ltrimstr("\n") | select(length > 0) | split("\u001f")))[] as $m
-    ({}; .[$m[0]] += "\n" + ($m[1] // ""))) as $member_text
-| (reduce ($member_msgs | split("\u001e") | map(ltrimstr("\n") | select(length > 0) | split("\u001f")))[] as $m
-    ({}; .[$m[0]] += [($m[1] // "") | split("\n")[0]])) as $member_subjects
+| ($member_msgs | records) as $msgs
+| (reduce $msgs[] as $m ({}; .[$m[0]] += "\n" + ($m[1] // ""))) as $member_text
+| (reduce $msgs[] as $m ({}; .[$m[0]] += [($m[1] // "") | split("\n")[0]])) as $member_subjects
 | (reduce ($reachable | split("\n") | map(select(length > 0)))[] as $p ({}; .[$p] = true)) as $reach
 | ($scope | map(. as $r
     # The latest earlier deployment, not this one, whose subject, with or

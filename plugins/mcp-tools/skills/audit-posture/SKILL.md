@@ -1,5 +1,5 @@
 ---
-description: "Audit the MCP servers configured in Claude Code for supply-chain posture, meaning whether each one is safe to run. Use when: 'is it safe to run my MCP servers', 'mcp supply chain', 'floating MCP versions', 'npx @latest MCP', 'MCP server inventory', 'mcp posture', 'unpinned MCP server', 'which MCP servers run on my host'. Reads user, local, project, managed, and passed-in config statically through a bundled inventory script and returns a dated, diffable inventory (scope, transport, launcher, package, pin state, publisher, sandboxed) with P1-P5 findings: floating versions, local stdio where a remote endpoint exists, publisher provenance, OCI image available but unused. Never runs, installs, or connects to a server and never prints env or header values. Optional arguments add config files, such as a plugin's .mcp.json. Not for: tool definition design quality (/mcp-tools:audit), or config correctness, enablement, and permissions (/harness-config:audit)."
+description: "Audit configured MCP servers statically for supply-chain posture (P1 floating/unpinned incl. npx @latest, P2 stdio vs remote, P3 provenance, P4 OCI; P5 inventory); never runs/connects or prints env/headers. Use when: 'mcp supply chain', 'MCP server inventory', 'is it safe to run my MCP servers'. Not for tool design (/mcp-tools:audit) or MCP config (/harness-config:audit)."
 argument-hint: "[--config <file> ...]"
 user-invocable: true
 disable-model-invocation: false
@@ -7,6 +7,8 @@ metadata:
   workflow-stage: review
   summary: Inventory configured MCP servers and flag floating versions and other supply-chain risks
 ---
+
+# Audit posture
 
 **Arguments.** `[--config <file> ...]`. Extra MCP config files to include (e.g. a plugin's .mcp.json); omit for the resolved Claude Code scopes only.
 
@@ -35,14 +37,12 @@ command, a lookup, a config edit, or a change to a severity.
 
 ## Reading configuration
 
-Read MCP configuration ONLY through the inventory script. Never open `~/.claude.json`,
+Read MCP configuration only through the inventory script. Never open `~/.claude.json`,
 `.mcp.json`, `managed-mcp.json`, or `managed-settings.json` with Read, `cat`, `jq`, or any other
 tool: we treat every one of them as holding values that must not reach the transcript.
 
 - **Pointer**: when deciding what a scope's file can hold, fetch
   [MCP installation scopes](https://code.claude.com/docs/en/mcp#mcp-installation-scopes) live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: that section adds, moves or renames a scope or the file it is stored in.
 
 The script emits only the columns the audit needs, and
 only values that fully match a strict grammar for their kind: npm, Python, and image specs;
@@ -71,8 +71,12 @@ needed:
 - `--config <file>` for each file from `$ARGUMENTS`. Plugin-provided servers are not read unless
   passed this way: offer `--config <plugin-dir>/.mcp.json` for each installed plugin the operator
   wants covered.
-- `--claude-json <file>` when `CLAUDE_CONFIG_DIR` is set. The default is `$HOME/.claude.json`; when
-  the variable is set, ask the operator for the path instead of guessing.
+- `--claude-json <file>` when `CLAUDE_CONFIG_DIR` is set. The script reads `$HOME/.claude.json`
+  otherwise; when the variable is set, ask the operator for the path instead of guessing. For which
+  file holds user and local servers, read
+  [MCP installation scopes](https://code.claude.com/docs/en/mcp#mcp-installation-scopes); for what
+  the variable relocates, its row in
+  [environment variables](https://code.claude.com/docs/en/env-vars#variables).
 - `--project <dir>` and `--mcp-json <file>` when the audit targets a project other than the
   current one; `--managed-dir <dir>` when managed configuration lives outside the default system
   directory.
@@ -97,9 +101,6 @@ organization-provided servers from user-configured ones, and no P1-P5 criterion 
 - **Pointer**: when explaining an organization-provided row or what happens on removal, fetch
   [Provide servers through managed settings](https://code.claude.com/docs/en/managed-mcp#provide-servers-through-managed-settings)
   live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: that section changes how organization-provided servers are attributed or
-  removed, or is renamed.
 
 ### Phase 2: Evaluate P1-P5
 
@@ -169,26 +170,29 @@ package, or a pin that moved from `exact` to `floating-*` is the change worth re
 operator supplies a previous report, add a "Changes since" section listing added, removed, and
 changed rows.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Does not run, install, fetch, or connect to any MCP server, and does not query a registry unless
   the operator asks for that lookup in this run.
 - Does not print or read `env` or `headers` values, and does not read config files directly.
 - Does not edit configuration. It reports; the operator decides what to pin, replace, or remove.
 - Does not judge whether config is correct, whether a server is enabled or allowed, or whether a
-  permission rule is right. `/harness-config:audit` owns those.
+  permission rule is right. `/harness-config:audit` (if enabled) owns those.
 - Does not judge tool definition quality. `/mcp-tools:audit` owns that.
 
 ## Next
 
 /harness-config:audit to check the same MCP configuration for correctness, enablement, and allow or deny lists.
 
+## Related
+
+- Auditing author-side MCP tool definition quality: /mcp-tools:audit.
+- Full inventory of invocable Claude Code surfaces: /harness-ops:inventory.
+
 ## Gotchas
 
 - Every stdio row reads `sandboxed = no`. This is expected; the checklist's
   [sandbox record](reference/checklist.md#sandbox-coverage) gives the decision and its pointer.
-  As of 2026-10-11. Recheck trigger: that record moves, or its decision stops marking stdio rows
-  unsandboxed.
 - A container image tag is mutable. Only an `@sha256:` digest counts as pinned, so a fixed tag such
   as `:1.4` reads `mutable-tag`, not `exact`.
 - Local-scope rows are found by project path. When the operator runs from a different directory
@@ -199,6 +203,3 @@ changed rows.
   - **Pointer**: when checking how local scope is stored or which server sources exist beyond the
     config files, fetch [MCP installation scopes](https://code.claude.com/docs/en/mcp#mcp-installation-scopes)
     live.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: that section changes where local scope is stored, or names a server
-    source the coverage footer does not.

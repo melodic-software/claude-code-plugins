@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-// Measures the read controls and the process topology of ADR 0086 sections 1
-// and 4 against a local SQL Server Linux container it starts and removes, then
-// rewrites the results block of reference/read-safety-measurement.md.
-//
-//   node scripts/measure-read-safety.mjs [--image <tag>] [--doc <path>] [--runs <n>]
-//
-// Needs Docker, Node 22 and the plugin's dependencies (npm ci). The SA and
-// reader passwords are generated per run and never written or printed. The
-// container's certificate is self-signed, so the measurement connects with a
-// driver whose Connection sets trustServerCertificate; the shipped executor
-// code runs unchanged on top of it.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -24,25 +13,32 @@ const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = fileURLToPath(import.meta.url);
 const DEFAULT_IMAGE = 'mcr.microsoft.com/mssql/server:2025-CU10-ubuntu-24.04';
 const DEFAULT_DOC = join(PLUGIN_ROOT, 'reference', 'read-safety-measurement.md');
-const START = '<!-- measure-read-safety:results:start -->';
-const END = '<!-- measure-read-safety:results:end -->';
+const START = '<!-- BEGIN GENERATED: measure-read-safety-results. Run node plugins/sql-server/scripts/measure-read-safety.mjs -->';
+const END = '<!-- END GENERATED: measure-read-safety-results -->';
+const RETIRED = ['<!-- measure-read-safety:results:start -->', '<!-- measure-read-safety:results:end -->'];
 const DB = 'measure';
 const ROWS = 200_000;
 const LOCKED_ID = 150_000;
 const READER_USER = 'measure_reader';
 const BASELINE_APP = 'measure-baseline';
+const WRITER_APP = 'measure-writer';
+const READER_AUTH = { type: 'sql-login', user: { env: 'MEASURE_SQL_USER' }, password: { env: 'MEASURE_SQL_PASSWORD' } };
 const SCAN = 'SELECT MAX(LEN(payload)) AS longest FROM dbo.items;';
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const now = () => performance.now();
 const password = () => `Aa1!${randomBytes(18).toString('base64url')}`;
+const hasMarkers = (text) => text.includes(START) && text.includes(END);
 
-// Who a session is, from its program name.
-const role = (program) => (program === APP_NAME ? 'agent' : program === 'measure-writer' ? 'writer' : program ? 'other' : 'system');
-// What a waiting task waits on. sys.dm_os_waiting_tasks reports a negative
-// blocking_session_id for an owner SQL Server cannot name (-2 orphaned
-// distributed transaction, -3 deferred recovery, -4 and -5 latch owner), and
-// the task's own session for a parallel query's tasks waiting on each other.
+async function failureOf(fn) {
+  try {
+    await fn();
+  } catch (error) {
+    return error;
+  }
+}
+
+const role = (program) => (program === APP_NAME ? 'agent' : program === WRITER_APP ? 'writer' : program ? 'other' : 'system');
 const blockerOf = (session, blocking, program) =>
   blocking < 0 ? `unidentified (${blocking})` : blocking === session ? 'same session' : role(program);
 const waitClass = (type) => (type?.startsWith('LCK_') ? 'lock' : 'other');
@@ -52,7 +48,6 @@ async function tediousModule() {
   return module.default ?? module;
 }
 
-// tedious with the one change a self-signed container certificate needs.
 async function trustingDriver() {
   const tedious = await tediousModule();
   class Connection extends tedious.Connection {
@@ -85,7 +80,13 @@ async function measure() {
   const runs = Number(values.runs ?? 3);
   if (!Number.isInteger(runs) || runs < 1) throw new Error('--runs takes a whole number of at least 1');
   const doc = readFileSync(docPath, 'utf8');
-  if (!doc.includes(START) || !doc.includes(END)) throw new Error(`${docPath} has no results markers`);
+  if (!hasMarkers(doc)) {
+    const retired = RETIRED.filter((marker) => doc.includes(marker));
+    if (retired.length > 0) {
+      throw new Error(`${docPath} carries the retired results markers ${retired.join(' and ')}; replace them with ${START} and ${END}`);
+    }
+    throw new Error(`${docPath} has no results markers`);
+  }
 
   const name = `sql-server-measure-${randomBytes(4).toString('hex')}`;
   const work = mkdtempSync(join(tmpdir(), 'sql-server-measure-'));
@@ -111,8 +112,6 @@ async function measure() {
     const reader = password();
     const port = await freePort();
     console.error(`starting ${name} from ${image} on 127.0.0.1:${port}`);
-    // Before the run: `docker run -d` creates the container before it starts it,
-    // so a failed start still leaves one for cleanup to remove.
     started = true;
     docker(
       ['run', '-d', '--name', name, '--memory', '2g', '-e', 'ACCEPT_EULA=Y', '-e', 'MSSQL_SA_PASSWORD', '-e', 'MSSQL_MEMORY_LIMIT_MB=1536',
@@ -124,9 +123,8 @@ async function measure() {
     const lines = await runAll(lab, { image, digest, port, reader, work, runs });
     await lab.close();
 
-    // Re-read: the run takes minutes, and an edit to the prose around the block meanwhile must survive.
     const current = readFileSync(docPath, 'utf8');
-    if (!current.includes(START) || !current.includes(END)) throw new Error(`${docPath} lost its results markers during the run`);
+    if (!hasMarkers(current)) throw new Error(`${docPath} lost its results markers during the run`);
     const block = `${START}\n${lines.join('\n')}\n${END}`;
     const updated = current.slice(0, current.indexOf(START)) + block + current.slice(current.indexOf(END) + END.length);
     writeFileSync(docPath, updated);
@@ -141,7 +139,6 @@ async function measure() {
   }
 }
 
-// Raw tedious sessions for setup, the writer, the sampler and the baselines.
 class Lab {
   static async open({ port, sa, reader }) {
     const lab = new Lab(await tediousModule(), port, sa, reader);
@@ -172,6 +169,10 @@ class Lab {
     return new Promise((done, fail) => connection.connect((error) => (error ? fail(error) : done(connection))));
   }
 
+  connectReader() {
+    return this.connect({ appName: BASELINE_APP, database: DB, user: READER_USER, pass: this.reader });
+  }
+
   run(connection, sql) {
     return new Promise((done, fail) => {
       const rows = [];
@@ -185,8 +186,6 @@ class Lab {
     return this.run(this.admin, sql);
   }
 
-  // Open transactions held by sessions with this program name, after giving
-  // a closed session time to end.
   async openTransactions(program) {
     let count;
     for (let i = 0; i < 20; i += 1) {
@@ -198,9 +197,8 @@ class Lab {
     return count;
   }
 
-  // Holds an exclusive row lock from a writer session until released.
   async holdRowLock(id = LOCKED_ID) {
-    const writer = await this.connect({ appName: 'measure-writer', database: DB });
+    const writer = await this.connect({ appName: WRITER_APP, database: DB });
     await this.run(writer, `BEGIN TRAN; UPDATE dbo.items SET payload = REPLICATE(N'y', 100) WHERE id = ${id};`);
     let released = false;
     return async () => {
@@ -211,9 +209,6 @@ class Lab {
     };
   }
 
-  // Samples sessions and waiting tasks of the given programs every interval
-  // until stopped. Each waiting task with a blocking_session_id is attributed
-  // to a waiter and a blocker (see role and blockerOf below), by wait class.
   sampler(programs, intervalMs = 100) {
     const list = programs.map((program) => `N'${program}'`).join(', ');
     const samples = [];
@@ -280,7 +275,7 @@ function registration(lab, limits) {
     server: '127.0.0.1',
     port: lab.port,
     databases: [DB],
-    auth: { type: 'sql-login', user: { env: 'MEASURE_SQL_USER' }, password: { env: 'MEASURE_SQL_PASSWORD' } },
+    auth: READER_AUTH,
     limits,
   };
 }
@@ -301,42 +296,28 @@ const outcome = (error) => {
   return `error: ${String(error.message).split('\n')[0]}`;
 };
 
-// Runs a read through the executor while a writer holds a row lock it scans.
 async function blockedRead(lab, limits, holdMs) {
   const release = await lab.holdRowLock();
   const stopSampler = lab.sampler([APP_NAME]);
   const releaser = setTimeout(release, holdMs);
   const executor = await executorFor(lab, limits);
   const began = now();
-  let error;
-  try {
-    await executor.query({ database: DB, sql: SCAN });
-  } catch (caught) {
-    error = caught;
-  }
+  const error = await failureOf(() => executor.query({ database: DB, sql: SCAN }));
   const blockedMs = Math.round(now() - began);
   clearTimeout(releaser);
   await release();
-  // Sampled before close, so a connection wrongly kept in the pool still counts.
   const open = await lab.openTransactions(APP_NAME);
   await executor.close();
   const sample = await stopSampler();
   return { blockedMs, outcome: outcome(error), lockWaits: sample.lockWaits, open };
 }
 
-// A raw reader session inside a transaction, cancelled on the client side and
-// kept open: what the discard rule guards against.
 async function keptOpenAfterCancel(lab, xactAbort) {
   const release = await lab.holdRowLock();
-  const connection = await lab.connect({ appName: BASELINE_APP, database: DB, user: READER_USER, pass: lab.reader });
+  const connection = await lab.connectReader();
   const cancel = setTimeout(() => connection.cancel(), 2_000);
   const began = now();
-  let error;
-  try {
-    await lab.run(connection, `SET XACT_ABORT ${xactAbort ? 'ON' : 'OFF'}; BEGIN TRAN; ${SCAN}`);
-  } catch (caught) {
-    error = caught;
-  }
+  const error = await failureOf(() => lab.run(connection, `SET XACT_ABORT ${xactAbort ? 'ON' : 'OFF'}; BEGIN TRAN; ${SCAN}`));
   const blockedMs = Math.round(now() - began);
   clearTimeout(cancel);
   await release();
@@ -345,39 +326,27 @@ async function keptOpenAfterCancel(lab, xactAbort) {
   return { blockedMs, outcome: outcome(error), open };
 }
 
-// A statement that opens a transaction, sent past the reject list.
 async function openedTransaction(lab, viaExecutor) {
   const sql = 'BEGIN TRAN; SELECT TOP (1) id FROM dbo.items;';
   if (!viaExecutor) {
-    const connection = await lab.connect({ appName: BASELINE_APP, database: DB, user: READER_USER, pass: lab.reader });
-    let error;
-    try {
-      await lab.run(connection, sql);
-    } catch (caught) {
-      error = caught;
-    }
+    const connection = await lab.connectReader();
+    const error = await failureOf(() => lab.run(connection, sql));
     const open = await lab.openTransactions(BASELINE_APP);
     connection.close();
     await lab.openTransactions(BASELINE_APP);
     return { outcome: outcome(error), open };
   }
   const executor = await executorFor(lab, DEFAULT_LIMITS);
-  let error;
-  try {
-    await executor.query({ database: DB, sql });
-  } catch (caught) {
-    error = caught;
-  }
+  const error = await failureOf(() => executor.query({ database: DB, sql }));
   const open = await lab.openTransactions(APP_NAME);
   await executor.close();
   return { outcome: outcome(error), open };
 }
 
-// How long a writer waits on a reader transaction under each isolation level.
 async function writerWaitUnder(lab, level, holdMs) {
-  const reader = await lab.connect({ appName: BASELINE_APP, database: DB, user: READER_USER, pass: lab.reader });
+  const reader = await lab.connectReader();
   await lab.run(reader, `SET TRANSACTION ISOLATION LEVEL ${level}; BEGIN TRAN; SELECT COUNT(*) FROM dbo.items WHERE id <= 1000;`);
-  const writer = await lab.connect({ appName: 'measure-writer', database: DB });
+  const writer = await lab.connect({ appName: WRITER_APP, database: DB });
   let committed;
   const commit = setTimeout(() => {
     committed = lab.run(reader, 'COMMIT;');
@@ -404,7 +373,7 @@ async function cappedRead(lab, rowCap) {
 
 async function guardOverhead(lab) {
   const executor = await executorFor(lab, DEFAULT_LIMITS);
-  const raw = await lab.connect({ appName: BASELINE_APP, database: DB, user: READER_USER, pass: lab.reader });
+  const raw = await lab.connectReader();
   const time = async (fn, n = 50) => {
     await fn();
     const began = now();
@@ -418,7 +387,6 @@ async function guardOverhead(lab) {
   return { viaExecutor: viaExecutor.toFixed(2), viaRaw: viaRaw.toFixed(2) };
 }
 
-// One stdio server process: initialize, then `calls` concurrent query calls.
 function serverProcess({ config, cwd, reader, calls, sql, children }) {
   const child = spawn(process.execPath, [SELF, '--serve', '--config', config, '--environment', 'local'], {
     cwd,
@@ -478,14 +446,13 @@ async function topology(lab, { work, reader }, processes) {
         server: '127.0.0.1',
         port: lab.port,
         databases: [DB],
-        auth: { type: 'sql-login', user: { env: 'MEASURE_SQL_USER' }, password: { env: 'MEASURE_SQL_PASSWORD' } },
+        auth: READER_AUTH,
       },
     },
   }));
   const sql = 'SELECT COUNT_BIG(*) AS n FROM dbo.items AS a CROSS JOIN (SELECT TOP (40) id FROM dbo.items) AS b WHERE (a.id + b.id) % 7 = 0;';
 
-  // A writer updating single rows in autocommit throughout, timing each.
-  const writer = await lab.connect({ appName: 'measure-writer', database: DB });
+  const writer = await lab.connect({ appName: WRITER_APP, database: DB });
   let writing = true;
   const writes = [];
   let writerError;
@@ -499,13 +466,12 @@ async function topology(lab, { work, reader }, processes) {
   })().catch((error) => {
     writerError = error;
   });
-  const stopSampler = lab.sampler([APP_NAME, 'measure-writer'], 50);
+  const stopSampler = lab.sampler([APP_NAME, WRITER_APP], 50);
   const children = [];
   const began = now();
   let latencies;
   let wallMs;
   let sample;
-  // A failed call must not leave server processes, the writer or the sampler running.
   try {
     latencies = (
       await Promise.all(Array.from({ length: processes }, () => serverProcess({ config, cwd, reader, calls: 4, sql, children })))
@@ -618,12 +584,8 @@ async function runAll(lab, { image, digest, reader, work, runs }) {
   out.push(`- Writer holds a row lock ${d.lockTimeoutMs + 5_000} ms: ${lockForced.outcome} after ${lockForced.blockedMs} ms; open transactions after timeout: ${lockForced.open}`);
   const slow = await executorFor(lab, d);
   const began = now();
-  let slowError;
-  try {
-    await slow.query({ database: DB, sql: 'SELECT COUNT_BIG(*) AS n FROM dbo.items AS a CROSS JOIN dbo.items AS b WHERE (a.id + b.id) % 7 = 0;' });
-  } catch (caught) {
-    slowError = caught;
-  }
+  const slowError = await failureOf(() =>
+    slow.query({ database: DB, sql: 'SELECT COUNT_BIG(*) AS n FROM dbo.items AS a CROSS JOIN dbo.items AS b WHERE (a.id + b.id) % 7 = 0;' }));
   const slowMs = Math.round(now() - began);
   const slowOpen = await lab.openTransactions(APP_NAME);
   await slow.close();
@@ -647,8 +609,6 @@ async function runAll(lab, { image, digest, reader, work, runs }) {
   return out;
 }
 
-// The topology's waiting tasks by waiter, blocker and wait class, the worst
-// case over every run, and the bounded-blocking check.
 function attribution(results, runs) {
   const out = ['', '### Waiting tasks in the topology runs, by waiter and blocker', ''];
   out.push(`Sampled every 50 ms from \`sys.dm_os_waiting_tasks\`, for the agent sessions and the writer. A task counts when its`);
@@ -689,18 +649,12 @@ function attribution(results, runs) {
   const medians = counts.map((n) => `${n}: ${median(results.filter((t) => t.processes === n).map((t) => t.writerMaxMs))} ms`);
   out.push(`${tableLocks}. Median over the runs of the writer's slowest update, by process count: ${medians.join(', ')}.`);
   out.push(`${runs} runs show the worst case; they support no estimate of run-to-run spread.`);
-  // A call whose lock wait hit the lock timeout, or that ran past the request
-  // timeout, fails its query and ends the run before this line (serverProcess
-  // throws). The lock timeout limits each lock wait, not a call's length. The
-  // line judges only what can still differ; the magnitudes are the worst-case
-  // line above.
   out.push('', open === 0
     ? `Topology check: PASS. No agent lock wait reached the lock timeout (${d.lockTimeoutMs} ms), every call returned within the request timeout (${d.requestTimeoutMs} ms), and no transaction was left open. How long anyone waited is the worst-case line above.`
     : `Topology check: FAIL. ${open} transaction(s) left open after a topology run.`);
   return out;
 }
 
-// Child mode: one stdio server process, as a registration launches it.
 if (process.argv[2] === '--serve') {
   const { main } = await import('../src/main.mjs');
   const driver = await trustingDriver();

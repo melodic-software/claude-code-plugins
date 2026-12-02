@@ -61,8 +61,6 @@ class MultimetricAdapterTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            # A launcher whose shebang names an interpreter that answers the
-            # metadata question, the shape pip writes for a console script.
             fake_python = Path(tmp) / "fakepython"
             fake_python.write_text(
                 "#!/usr/bin/env bash\nprintf '9.9.9\\n'\n", encoding="utf-8"
@@ -88,7 +86,7 @@ class MultimetricAdapterTests(unittest.TestCase):
                 (0, "version unavailable (multimetric has no version flag)"),
             )
 
-    def test_measures_lists_every_lane_and_measure_pair(self) -> None:
+    def test_measures_lists_every_language_and_measure_pair(self) -> None:
         self.assertEqual(
             sorted(run("measures").stdout.split()),
             [

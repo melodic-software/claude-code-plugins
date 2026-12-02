@@ -14,30 +14,29 @@ import re
 import sys
 from typing import Callable, Iterator, List, NamedTuple, NoReturn, Optional, Tuple
 
-sys.dont_write_bytecode = True  # the plugin's own tree is not a cache
+sys.dont_write_bytecode = True
 sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib")
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        os.pardir,
+        os.pardir,
+        os.pardir,
+        "lib",
+    ),
 )
 from gates import failures, headings  # noqa: E402  (the plugin's shared gate primitives)
 
 MIN_PYTHON = (3, 9)
 
 CLAIM_LABEL = re.compile(r"^\*\*C(\d+)\.\*\*")
-# Group 2 is the heading text.
-ATX_H2 = headings.atx_heading(level=2, max_indent=0, title_required=True, trail=headings.TRAIL_WHITESPACE)
+ATX_H2 = headings.atx_heading(
+    level=2, max_indent=0, title_required=True, trail=headings.TRAIL_WHITESPACE
+)
 FENCE = headings.fence(chars="`", indent=headings.INDENT_SPACES_TABS)
 NONE_MARKERS = frozenset(
-    {
-        "none",
-        "n/a",
-        "(none)",
-        "no prompt snippets",
-        "no snippets",
-        "none.",
-    }
+    {"none", "n/a", "(none)", "no prompt snippets", "no snippets", "none."}
 )
-
-
 ECHO_LIMIT = 50
 
 
@@ -49,9 +48,9 @@ class Failures(failures.Failures):
 
 
 class Fence(NamedTuple):
-    start_line: int  # 1-based, opener
+    start_line: int
     indented: bool
-    payload: str  # exact body; no strip; no closer-line newline
+    payload: str
 
 
 class Claim(NamedTuple):
@@ -125,8 +124,6 @@ def run_gate(prog: str, main: Callable[[], int]) -> NoReturn:
     use_utf8_streams()
     try:
         sys.exit(main())
-    except SystemExit:
-        raise
     except Exception as exc:
         sys.stderr.write(
             f"{prog}: ERROR: internal failure {type(exc).__name__}: {exc}. "
@@ -150,9 +147,7 @@ def read_text(path: str, prog: str, what: str) -> str:
 
 
 def split_lines(text: str) -> List[str]:
-    if text.endswith("\n"):
-        return text[:-1].split("\n")
-    return text.split("\n")
+    return (text[:-1] if text.endswith("\n") else text).split("\n")
 
 
 def iter_h2_sections(text: str) -> Iterator[Tuple[str, str, int]]:
@@ -194,7 +189,6 @@ def find_section(text: str, prefix: str) -> Optional[Tuple[str, str, int]]:
 
 
 def _is_fence_opener(line: str) -> Tuple[bool, bool, int]:
-    """Return (is_opener, indented, backtick-run-length)."""
     match = FENCE.match(line)
     if not match:
         return False, False, 0
@@ -252,8 +246,6 @@ def parse_claims(section_body: str, *, start_line: int = 1) -> List[Claim]:
             fences = []
         fence = fences[0] if fences else None
         prose = block.split("```", 1)[0] if fences else block
-        # Forbidden carriers are defects even when a later fence is valid —
-        # a leftover blockquote/inline quote is still hook-corruptible.
         has_bq = bool(re.search(r"(?m)^>", prose))
         has_inline = bool(re.search(r"(?<!`)`[^`\n]+`(?!`)", prose))
         claims.append(

@@ -9,6 +9,8 @@ allowed-tools:
 shell: bash
 ---
 
+# Setup
+
 ## Pre-computed context
 
 Installed CLI version: !`ctx7 --version 2>/dev/null || echo "not installed"`
@@ -20,8 +22,8 @@ MCP availability: if `mcp__context7__resolve-library-id` and `mcp__context7__que
 ## Actions
 
 `/context7:lookup` works through either of two paths: the **CLI** (`ctx7` via npm) or the
-**Context7 MCP server** (configured by the consuming project). An optional `CONTEXT7_API_KEY` raises
-rate limits for both.
+**Context7 MCP server** (configured by the consuming project). `CONTEXT7_API_KEY` is optional for
+both; what it changes is [Context7 CLI § When is authentication required?](https://context7.com/docs/clients/cli#when-is-authentication-required).
 
 - No argument or `check`: run the check.
 - `apply`: run the check, then the guidance-only remediations (auth, MCP).
@@ -42,8 +44,8 @@ not install, edit config, or write anything.
    lookup would then be blocked. Remediation: `apply install-cli`, or add the MCP server (routed in
    `apply`).
 4. **Auth**. INFO: whether `CONTEXT7_API_KEY` is set (`[ -n "$CONTEXT7_API_KEY" ]`). Report
-   presence only; never print the value. Anonymous use works at low rates, so absence is never a
-   FAIL.
+   presence only; never print the value. Absence is never a FAIL: a key is optional (pointer in
+   Actions above).
 5. **Windows Git Bash**. INFO: prefix CLI `ctx7 docs /org/project "..."` calls with
    `MSYS_NO_PATHCONV=1` (a no-op elsewhere, so always safe), or the ID gets path-mangled. Detail:
    `${CLAUDE_PLUGIN_ROOT}/skills/lookup/context/cli.md`.
@@ -94,13 +96,14 @@ reason in full: this plugin keeps lookup in one skill, never fragmented across a
 Report every command as it happened: if one ran, say so and give its result, even when it failed;
 never claim a command did not run when it did.
 
-## Boundaries
+## What this skill does not do
 
 - `ctx7 setup`, in any form, and `ctx7 skills install` are refused; the rule is at the top of
   `apply`.
 - Never edit the user's `.mcp.json` without their consent: their MCP configuration is theirs.
 - Never write `CONTEXT7_API_KEY` into the repository, Claude Code settings or any config file, and
   never print it.
-- Never write the plugin cache, Claude Code user settings or `pluginConfigs`: the cache is
-  replaced on the next plugin update, and machine-wide Claude Code state belongs to the user.
+- Never write the plugin cache, Claude Code user settings or `pluginConfigs`: machine-wide Claude
+  Code state belongs to the user. What an update does to the cached copy:
+  [cleanup of previous versions](https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions).
 - Library lookups belong to `/context7:lookup`.

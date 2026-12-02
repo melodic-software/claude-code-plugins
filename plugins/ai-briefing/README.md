@@ -56,8 +56,8 @@ Automated X/Twitter collection is disabled. The plugin does not scrape profiles,
 search results, or following graphs and does not configure a paid X API. If a user supplies
 an X URL, the skill may preserve the URL and user-provided context but must not
 programmatically retrieve the page; it should seek a non-X primary source for corroboration.
-This follows the current [X Terms of Service](https://x.com/en/tos), which prohibit crawling
-or scraping without prior written consent.
+The plugin keeps X collection off because of the [X Terms of Service](https://x.com/en/tos)
+on automated access.
 
 Playwright remains an optional local rendering dependency. It opens generated local HTML for
 deterministic PDF generation and layout validation; it is not a collection provider.
@@ -98,7 +98,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `active_profile` | string | *(none)* | Portable 1-63 character lowercase-kebab name of the ai-briefing profile to use; reserved Windows device names are not allowed. Leave unset when there is a single profile (or only the default). A per-invocation --profile <name> argument overrides this. |
+| `active_profile` | string | *(none)* | Portable 1-63 character lowercase-kebab name of the ai-briefing profile to use; reserved Windows device names are not allowed. Leave unset when there is a single profile (or only the default). A per-invocation --profile `<name>` argument overrides this. |
 
 ### How to set these
 
@@ -121,8 +121,5 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->

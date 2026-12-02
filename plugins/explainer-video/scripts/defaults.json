@@ -11,8 +11,26 @@
     "min_seconds": 0.834,
     "seconds_per_word": 0.3
   },
+  "silent_hold": {
+    "report_over_seconds": 3.0
+  },
   "stills": {
     "min_seconds": 3.0,
     "noise": 0.003
-  }
+  },
+  "captions_only_hold": {
+    "min_seconds": 3.0,
+    "seconds_per_word": 0.3,
+    "extra_seconds": 1.0
+  },
+  "frames": {
+    "width": 1920,
+    "height": 1080,
+    "scale": 2,
+    "min_height": 1080,
+    "min_luma_ssim": 0.999,
+    "caption_band": 0.24
+  },
+  "upload_limit_mb": 10,
+  "contact_sheet_max_bytes": 10000000
 }

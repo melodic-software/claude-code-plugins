@@ -1,6 +1,6 @@
 # Verifying the personal-override ignore state
 
-How `apply` step 5 and `check` probe 2 establish that the personal override
+How "Provider binding" step 5 (which `apply` step 1 runs) and `check` probe 2 establish that the personal override
 `<home>/work-items.local.yaml` is ignored **and** untracked, `<home>` being the convention home
 SKILL.md "Resolving the paths" resolves. Both surfaces assert the same condition, so both run the
 same probes; this file is the single description of them. While a legacy
@@ -10,9 +10,8 @@ same probes; this file is the single description of them. While a legacy
 
 The personal override must be both **ignore-matched** and **absent from the index**, and those are two
 independent facts that need opposite remediations. A bare `git check-ignore` cannot separate
-them: it consults the index first and reports nothing (exit 1, no output) for a path that is
-already tracked, because gitignore rules do not apply to tracked files. So its silence means
-either "no rule covers this" or "a rule covers it but the file was committed anyway".
+them: for an already-tracked path its silence means either "no rule covers this" or "a rule covers it but the file was committed anyway"
+([git check-ignore](https://git-scm.com/docs/git-check-ignore#_description)).
 Reading that silence as the former makes `apply` append an ignore line that changes nothing,
 then announce it as the fix while a credential-bearing file stays in team history.
 
@@ -24,14 +23,14 @@ Sibling `source-control` documents the same trap for its own personal override
 Run both as one Bash tool call:
 
 ```bash
-REPO_ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+REPO_ROOT="<project root>"
 OVERRIDE="<home>/work-items.local.yaml"  # repo-relative; the legacy pass uses .work-item-tracker.local.json
 # Is the path IGNORED? Two flags, and both are required:
 #   --no-index answers on gitignore's terms alone, so an already-tracked file cannot mask
 #              the answer the way it does for a bare check-ignore.
-#   NO -v here. With -v, git reports NEGATION patterns too and still exits 0, so the exit
+#   no -v here. With -v, git reports negation patterns too and still exits 0, so the exit
 #              code would mean "some pattern matched", not "the path is ignored". Under a
-#              `*.yaml` + `!<home>/work-items.local.yaml` pair the personal override is NOT ignored
+#              `*.yaml` + `!<home>/work-items.local.yaml` pair the personal override is not ignored
 #              yet `-v` exits 0. Only the bare exit code is a truth value.
 # The personal override path does not need to exist; the rule must be in place first.
 git -C "$REPO_ROOT" check-ignore --no-index -q -- "$OVERRIDE" && IGNORED=1 || IGNORED=0
@@ -52,6 +51,8 @@ if [ "$IGNORED" -eq 1 ]; then
   esac
 fi
 ```
+
+`<project root>` is the literal path [`tracker-seam.md`](../../../reference/tracker-seam.md) "Project root" resolves, in its own Bash call before this snippet.
 
 ## Branching on the pair
 

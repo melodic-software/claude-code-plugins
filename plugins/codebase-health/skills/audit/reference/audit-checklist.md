@@ -5,16 +5,17 @@ A guide for what kinds of claims to look for in each dimension. The primary meth
 guide helps you recognize claims you might otherwise skip.
 
 The four bundled dimensions (documentation / configuration / code-quality / architecture) are
-universal. Per-dimension `primary-sources`, `verification-sources`, and `example-claims` for THIS
-repo come from the resolved audit config (`.claude/codebase-health.md` and its personal override).
+universal. Per-dimension `primary-sources`, `verification-sources`, and `example-claims` for this
+repo come from the resolved audit config (`<home>/codebase-health.md` and the other layers in
+`reference/config.md`).
 
 ## Documentation Claims to Verify
 
-When reading a doc file, these are claim TYPES that commonly drift:
+When reading a doc file, these are claim types that commonly drift:
 
 - **File/directory references**: "see `<path>`", "in `<module>`" → does that file/directory exist?
 - **Package/tool names**: "uses tool X for Y" → is it in the package manifest? Commented out or
-  active? Referenced by any project? **Check EVERY tool in a bullet list, not just some.** Verify
+  active? Referenced by any project? **Check every tool in a bullet list, not just some.** Verify
   all entries individually.
 - **Ranges and counts**: "rules `<PREFIX>NNN-<PREFIX>MMM`", "N categories", "M libraries" → count
   actual items.
@@ -25,7 +26,7 @@ When reading a doc file, these are claim TYPES that commonly drift:
 - **Tool/installation claims**: "Tool X installed" → run the equivalent `<ecosystem> list` or
   check.
 - **Suppression claims**: "Rule X is suppressed globally" → read the actual disabled-rules list in
-  build config, check ALL entries not just the first.
+  build config, check all entries not just the first.
 - **Test class/location claims**: "Test class T in project P" → grep for the class, check what
   project it's in.
 - **Status claims**: "Steps 1-2 implemented, 3-6 planned" → check if any "planned" items are
@@ -40,8 +41,7 @@ When reading a doc file, these are claim TYPES that commonly drift:
 - **Undocumented settings**: settings in config files no doc mentions.
 - **Cross-file consistency**: does lint config match the convention narrative? Does build config
   match the build-config narrative?
-- **Section scoping**: config files with sectioned scope (e.g. `.editorconfig` `[*.cs]`) can break
-  scope unexpectedly.
+- **Section scoping**: config files with sectioned scope can break scope unexpectedly.
 - **Suppression rationale**: are suppressions documented and justified?
 
 ## Code Quality to Check

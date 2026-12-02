@@ -5,21 +5,19 @@ The house standard for writing a skill or a plugin agent in this marketplace. Ci
 
 Precedence: official Anthropic guidance wins. Where it is silent, follow the concise style of
 Pocock's skills. Upstream-owned specifics (caps, defaults, listing behavior) are never restated
-here: read them live from the pointers [Sources](#sources) holds, each with its as-of date and
-recheck trigger. Where a cap is enforced, `/skill-quality:check` enforces it and its script holds
+here: read them live from the pointers [Sources](#sources) holds. Where a cap is enforced, `/skill-quality:check` enforces it and its script holds
 the constant. Figures this page does state are our own measurements, dated. A house
 setting is named as one: a `/skill-quality:check` setting, or a choice of this page's protocol.
 
 The deletion test governs every line, in the description, the body, a reference file or an agent:
 could the model already know this, or do the job without it? If so, cut it. Cruft is not length:
-never justify a deletion by character count alone, and never keep a line because it is short
-(per the `claude-api` skill's prompt audit, as of 2026-10-06; recheck when that audit's
-cruft criterion changes). Explaining what the agent already knows doesn't just waste space, it
+the test asks whether the model needs a line, not how long it is, so never justify a deletion by
+character count alone, and never keep a line because it is short. Explaining what the agent already knows doesn't just waste space, it
 dilutes the lines that actually matter, because the agent's attention is spread across everything
-you wrote. The agent already knows how to write decent CSS or React; it doesn't know the nuances,
+you wrote. The agent already knows how to write decent UI code; it doesn't know the nuances,
 like increasing the duration of an animation if the object is larger. Domain expertise is what
 belongs in a skill: not how to add padding to a button, but adding a subtle scale down when a
-button is pressed, or preloading a font in React with `ReactDOM`.
+button is pressed.
 
 The deletion test proposes; the evals decide. Whether a model needs a line cannot be read off the
 text: a rule's stated reason can carry behavior, and a plausible explanation for a regression can
@@ -39,8 +37,7 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
   a reason against `true`. The rubric's
   [exception classes](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-mode/README.md#exception-classes-the-only-reasons-to-write-true)
   decide: write `true` only under one of them, and a `setup` skill stays `true` under class (ii)
-  whatever starts it. Listing starvation alone is not a class: listing cost was rejected as one in
-  [#4659](https://github.com/melodic-software/claude-code-plugins/issues/4659). Why: the rule keys
+  whatever starts it. Listing starvation alone is not a class. Why: the rule keys
   on the starter, not on reach. Which starters can reach a user-invoked skill is the rubric's
   [first default bullet](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-mode/README.md#the-default-and-why),
   which carries the probe record and its recheck trigger.
@@ -69,7 +66,8 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
   `Noun phrase. Use when <branch>, <branch>.` (Pocock's shape, as of 2026-10-06; recheck when his repository's descriptions change shape).
   Enumerating
   every phrasing a user might type is the trigger-case defect the prompt audit flags. Use the
-  nouns a user would type, and lead with the main use case: the listing truncates from the end.
+  nouns a user would type, and lead with the main use case. Why:
+  [Skill descriptions are cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short).
 - **Hook terms.** Models latch onto particular words, and which ones is found by trial, not
   guessed. Keep at most three, each a quoted user idiom that shares no word with the rest of the
   description (a jargon or slang name for the job) and that probes show moves triggering
@@ -85,7 +83,7 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
 - Third person. No first or second person in the prose; a quoted user utterance keeps the user's
   voice. Trigger text may keep calibrated urgency.
 - Name a sibling skill only when probes show the two are confused (see [Measurement](#measurement)).
-- Length: aim for the target, 250 characters; above 419 warns, and above the spec's field
+- Length: aim for the target, 250 characters; above 350 warns, and above the spec's field
   maximum fails. The target and the warn threshold are `/skill-quality:check` settings
   (`description_target`, `description_warn`, read from the repository's convention home); the
   field maximum is fixed. The upstream description caps, the listing truncation and the shared
@@ -96,8 +94,7 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
 ## Body
 
 - **Bare invocation.** Run with no action, a skill infers the action and its arguments from the
-  conversation. A read-only action proceeds and names what it inferred; the planned
-  bare-run setting calls this default `proceed`, and no settings key carries it yet. A state
+  conversation. A read-only action proceeds and names what it inferred. A state
   change proposes the action and waits for a yes, a fixed floor. With nothing to infer, ask one multiple-choice question. Unattended, a state change
   stops and reports instead of proposing. Why: a read-only guess costs a rerun at worst, while a
   guessed write needs the person's yes, and an unattended run has no one to give it.
@@ -143,21 +140,38 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
 - **Scope is a vertical slice.** A skill holds what changes together. Grow a well-encapsulated
   skill by progressive disclosure (reference files, scripts, a spoke per use case) instead of
   splitting it. Depth costs nothing until it's used (a file read then meets the deletion test like
-  the body), while every extra model-invoked skill adds a description to the always-loaded
-  listing (a user-invoked one stays out of it). A split is the exception: split only when the
-  parts change independently or answer different requests.
+  the body), while every extra model-invoked skill costs listing context
+  ([Control who invokes a skill](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill)).
+  A split is the exception: split only when the parts change independently or answer different
+  requests.
+- **Layer on a skill, never restate it.** When another skill owns a behavior this skill needs,
+  call that skill by name and write only this skill's own steps around the call. Its
+  instructions, checklist and defaults stay out of this body. Why: a copy goes on being followed
+  after the owning skill changes, so the two then disagree and nothing flags it. When the owning
+  skill may not be installed, one line says what this skill does without it; that line is not a
+  second copy of the procedure.
+- **Config before a generated skill.** A shipped skill generates a repository-specific skill (as
+  `/app-control:map` generates a project's control skill) only where repository configuration
+  cannot express the difference. When config can carry it, such as a tool name the skill reads
+  from the repo's config (`docs/contracts/config-cascade/README.md`), keep one shipped skill and
+  read the config. Why: a generated skill is a copy that stops receiving the shipped skill's
+  fixes, while config is read by the current skill on every run.
 - **SKILL.md is a router, under 5,000 tokens.** It is the hub: it holds the standing rules and
   routes each action to its own spoke under `actions/`, one file per action, so a run loads the
   router and the one action it needs. The cap is a house setting; `/skill-quality:check` estimates the count at 4
   characters per token and WARNs above it (check 30). Every skill carries evals
   ([Measurement](#measurement)).
 - Standing rules go in the body; bulk goes in reference files. Put a workflow or checklist first
-  after the frontmatter: compaction re-attaches only the start of an invoked skill.
+  after the frontmatter, so it survives compaction
+  ([Skill content lifecycle](https://code.claude.com/docs/en/skills#skill-content-lifecycle)).
 - For structured output, the framing sentence sets strictness: an exact template for
   machine-read output, a default with a release line otherwise. Give a few diverse, canonical
   examples that portray the expected behavior, not a laundry list of edge cases that tries to
   state every possible rule; where style matters, make them labeled input/output pairs and add a
-  line naming the rule. Name a default tool, and an escape hatch
+  line naming the rule. Each pair shows the input the skill is given (a described change, a
+  request) and the output it should produce from it, labeled apart, as in `Input:`/`Output:`.
+  A `Bad:`/`Good:` contrast of two outputs is not such a pair, because it never shows which
+  input calls for the good output. Name a default tool, and an escape hatch
   only with its trigger.
 - Deterministic work goes in a bundled script. SKILL.md cites it as
   `${CLAUDE_SKILL_DIR}/scripts/<name>` with the verb ("Run" to execute, "See" to read), forward
@@ -201,6 +215,11 @@ build tool) takes these steps in order:
   practices in [Sources](#sources)).
 - Each pointer says what the file holds and when to read it; a bare "see X" is a missed
   connection.
+- **A reference works without the steps.** Another skill or a person loads it through this
+  skill's invocation or a documented action, never by its path, and acts on it without running
+  the step sequence. So a reference names its own inputs and never leans on a value an earlier
+  step set or on steps having run. Why: a reference that only makes sense mid-sequence cannot be
+  reused, and a caller after one rule has to run steps it does not need.
 - A spoke is read, not rendered, so no substitution variable resolves in it: cite
   `<skill-dir>/scripts/<name>`. `scripts/check-spoke-plugin-root.sh` gates the plugin-root
   and skill-dir variables in this marketplace.
@@ -218,9 +237,10 @@ reads it. A key nothing reads is cut.
 
 - No PR or issue numbers, "added in" notes, incident narratives or date-conditional guidance in a
   skill. Git, the CHANGELOG, issues and ADRs hold history.
-- Exempt: pointer records (pointer, as-of date, recheck trigger, per the
-  [upstream-drift convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#required-parts))
-  and cross-repo `owner/repo#N` pointers to an upstream bug.
+- Exempt: cross-repo `owner/repo#N` pointers to an upstream bug; a bare `#N` its block also cites
+  upstream (as `owner/repo#N` or an `/issues/N` or `/pull/N` URL); and stored-value records
+  carrying an as-of date and recheck trigger, per the
+  [upstream-drift convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#required-parts).
 - A skill whose users still meet renamed names may keep a names-only "Old patterns" table, within
   the upstream-drift convention's limits.
 - Attribution lives outside the skill: README, LICENSE or NOTICE, CHANGELOG.
@@ -241,8 +261,8 @@ reads it. A key nothing reads is cut.
 
 This section runs `/skill-quality:check`, the `/evals:*` skills, `/docs-hygiene:compress` and
 `/skill-creator:skill-creator` when the `skill-quality`, `evals`, `docs-hygiene` and
-`skill-creator` plugins are installed. When one is not, say which check did not run and that
-installing that plugin would run it; never report that check as passed.
+`skill-creator` plugins are enabled. When one is not, say which check did not run and that
+enabling that plugin would run it; never report that check as passed.
 
 **Authoring a new skill.** Write the evals before the body: note what Claude gets wrong without
 the skill, build cases for those gaps, measure a baseline, write the minimum that passes. Draw
@@ -277,7 +297,10 @@ never copy a case's text and never use held-back cases.
    comparable. Read a number only from a run `/evals:plugin-eval` judges valid, and compare the
    versions with its two-version noise report. Trust a pass only from a suite that can detect a
    loss: run the negative control in [rewrite-a-plugin.md](rewrite-a-plugin.md#order-of-work)
-   step 4, and keep the before text of any part it finds unmeasurable.
+   step 4, and keep the before text of any part it finds unmeasurable. A whole-page deletion is
+   proven with a sensitivity control instead, the page replaced by a plausible but wrong version
+   and run beside the before version; a page it finds unmeasurable stays. Every other cut keeps
+   the negative control.
 5. Diff meaning with `/docs-hygiene:compress compare`, labeled by a fresh agent.
 6. Ship on non-inferiority: no lost trigger, case or directive, with a margin of 5 points on
    mean case score and trigger rate (this protocol's house setting), and no single case dropping
@@ -296,7 +319,7 @@ precedence rule at the top of this page). Cut text from a shipped skill by this 
 `/docs-hygiene:compress compare`, then run the skill's cases with the removed text and without it
 (`/evals:plugin-eval --baseline <before.json> --margin <m>`). The cut ships only under step 6's
 non-inferiority rule; otherwise the removed text stays. When the skill-creator plugin is
-installed, its
+enabled, its
 [comparator agent](https://github.com/anthropics/skills/blob/main/skills/skill-creator/agents/comparator.md)
 adds a blind A/B judgment of the two versions' outputs; without it, the eval run above is the
 comparison. Replacing a restated upstream fact with a
@@ -344,7 +367,8 @@ the reviewer's reading list for the rest.
 
 ## Sources
 
-Each record: pointer, as-of date, recheck trigger. Re-read the pointer before acting on a figure.
+Each record is a section-anchored pointer; a record of our own measurement adds its as-of date and
+recheck trigger. Re-read the pointer before acting on a figure.
 
 - **Claude Code skills docs**: listing cap and budget at
   [Skill descriptions are cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short);
@@ -356,8 +380,6 @@ Each record: pointer, as-of date, recheck trigger. Re-read the pointer before ac
   [Skill content lifecycle](https://code.claude.com/docs/en/skills#skill-content-lifecycle); the
   fresh-session loop at
   [Evaluate and iterate on a skill](https://code.claude.com/docs/en/skills#evaluate-and-iterate-on-a-skill).
-  As of 2026-10-06. Recheck: the listing cap, the listing budget, an invocation default, or the
-  user-invoked context rule changes.
 - **Platform best practices**: description cap at
   [YAML frontmatter requirements](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#yaml-frontmatter-requirements);
   voice at
@@ -368,39 +390,29 @@ Each record: pointer, as-of date, recheck trigger. Re-read the pointer before ac
   [Avoid deeply nested references](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#avoid-deeply-nested-references);
   [Evaluation and iteration](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#evaluation-and-iteration);
   [Checklist for effective Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#checklist-for-effective-skills).
-  As of 2026-10-06. Recheck: the description cap, the voice rule, the line limit, the nesting
-  rule, or a checklist item changes.
 - **Agent Skills specification**: the portable `description` limit at
-  [description field](https://agentskills.io/specification#description-field). As of 2026-10-06.
-  Recheck: that field's limit changes.
+  [description field](https://agentskills.io/specification#description-field).
 - **Cursor skills docs**: the skill frontmatter fields at
-  [Frontmatter fields](https://cursor.com/docs/skills#frontmatter-fields). As of 2026-11-04.
-  Recheck: that section's field list changes.
+  [Frontmatter fields](https://cursor.com/docs/skills#frontmatter-fields).
 - **Prompt audit**, `shared/prompt-audit.md` in the `claude-api` skill bundled with Claude Code
   (read at 2.1.292). As of 2026-10-06. Recheck: a Claude Code release changes that file.
 - **Subagent docs**: [Choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)
   for the model resolution order and the Agent-tool alias set,
   [Run every subagent on one model](https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model)
   for the force setting that overrides frontmatter `model`, and
-  [Available tools](https://code.claude.com/docs/en/sub-agents#available-tools). As of 2026-11-01.
-  Recheck: the model resolution order, the omitted-field fallback, the force setting or the
-  Agent-tool alias list changes.
+  [Available tools](https://code.claude.com/docs/en/sub-agents#available-tools).
 - **Pocock's skills**, <https://github.com/mattpocock/skills> at commit `6fd9479`, measured by us
   over 38 skills. As of 2026-10-06. Recheck: a re-measure at a newer commit moves a median or a
   shape.
 - **Skill-creator**, <https://github.com/anthropics/skills/blob/main/skills/skill-creator/SKILL.md>
-  (eval modes, description voice). As of 2026-10-06. Recheck: its eval modes or frontmatter
-  voice change.
+  (eval modes, description voice).
 - **Skill-creator reasons**,
   [How to think about improvements](https://github.com/anthropics/skills/blob/main/skills/skill-creator/SKILL.md#how-to-think-about-improvements).
-  As of 2026-10-29. Recheck: that section moves or changes its guidance on explaining the why.
 - **Skill-creator comparator**,
   [agents/comparator.md](https://github.com/anthropics/skills/blob/main/skills/skill-creator/agents/comparator.md)
-  (blind A/B judgment of two versions' outputs). As of 2026-11-06. Recheck: the file moves or is
-  renamed, or it stops judging the two versions blind.
+  (blind A/B judgment of two versions' outputs).
 - **Context engineering post**,
   [The anatomy of effective context](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents#the-anatomy-of-effective-context).
-  As of 2026-10-29. Recheck: that section moves or changes its guidance on examples.
-- **Vendored playbook**, `vendor/upstream-skill.md`, maintained by `/playbooks:update`. Drift check
-  2026-10-07: frontmatter version 1.0.0 matches upstream; content SHA256 differs (vendored copy
-  7b0923d8…, upstream 05b4e6b7…), sync pending. Recheck: the next `/playbooks:update` run.
+- **Vendored playbook**, `vendor/upstream-skill.md`, maintained by `/playbooks:update`. For its current
+  drift state, read `/playbooks:update --check` and the `SKILL.md` metadata. Recheck: the next
+  `/playbooks:update` run.

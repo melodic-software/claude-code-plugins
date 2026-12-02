@@ -1,7 +1,3 @@
-/**
- * Two-pass watching orchestration: scene-detect → coverage plan → anchors → dedup → contact sheets.
- */
-
 import { createContactSheet } from "@melodic/video-digestion/frames/contact-sheet";
 import { deduplicateFrames } from "@melodic/video-digestion/frames/dedup";
 import { extractSceneFrames } from "@melodic/video-digestion/frames/scene-detect";
@@ -35,6 +31,13 @@ import {
  * @property {number} [contactSheetBatchSize=16]
  * @property {number} [maxFrameGapSec] - Overrides the coverage plan's maximum gap between timed frames
  */
+
+/**
+ * @param {import('@melodic/video-digestion/frames/models').FrameCandidate[]} frames
+ */
+function asAnchorCandidates(frames) {
+  return frames.map((frame) => ({ ...frame, timestampSource: /** @type {const} */ ("anchor") }));
+}
 
 /**
  * Run the deterministic two-pass watching pipeline.
@@ -95,15 +98,10 @@ export async function orchestrateWatching(
   const anchorFrames = await runAnchorExtract(videoPath, framesDir, anchorTimestamps, { log });
   const mergedCandidates = mergeFrameCandidates([
     ...sceneDedup.unique,
-    ...anchorFrames.map((frame) => ({
-      ...frame,
-      timestampSource: /** @type {const} */ ("anchor"),
-    })),
+    ...asAnchorCandidates(anchorFrames),
   ]);
   const dedupResult = await runDedup(mergedCandidates, {}, { log });
 
-  // Gaps are measured over every timed frame examined, before dedup: a frame dedup dropped
-  // still shows the screen at that time, so a static stretch is covered, not a gap to refill.
   const fillTimestamps = gapFillTimestamps(
     [...sceneResult.frames, ...anchorFrames].flatMap(({ timestampSec }) =>
       timestampSec != null && Number.isFinite(timestampSec) ? [timestampSec] : [],
@@ -116,13 +114,7 @@ export async function orchestrateWatching(
   if (fillTimestamps.length > 0) {
     log.info(`watching: gap-fill extraction starting count=${fillTimestamps.length}`);
     const fillFrames = await runAnchorExtract(videoPath, framesDir, fillTimestamps, { log });
-    uniqueFrames = mergeFrameCandidates([
-      ...dedupResult.unique,
-      ...fillFrames.map((frame) => ({
-        ...frame,
-        timestampSource: /** @type {const} */ ("anchor"),
-      })),
-    ]);
+    uniqueFrames = mergeFrameCandidates([...dedupResult.unique, ...asAnchorCandidates(fillFrames)]);
   }
 
   const selection = selectFramesForCoverage(uniqueFrames, {

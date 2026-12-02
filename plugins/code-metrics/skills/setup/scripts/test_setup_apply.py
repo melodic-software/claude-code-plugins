@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Output-based tests for setup-apply.py at its command line."""
+# test-scope: plugins/code-metrics/scripts/pathglob.py
 
 from __future__ import annotations
 
@@ -12,11 +12,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-# One test builds a git fixture: clear the inherited git environment so an
-# absolute GIT_DIR can never redirect that fixture into the caller's clone.
 os.environ.pop("GIT_DIR", None)
 os.environ.pop("GIT_WORK_TREE", None)
 os.environ.pop("GIT_CONFIG", None)
+os.environ.pop("CODE_METRICS_USER_FILE", None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "setup-apply.py"
@@ -68,7 +69,7 @@ class SetupApplyTests(unittest.TestCase):
                 str(target),
                 "size.file_lines=500",
                 'scope.exclude=["vendor/**", "gen/**"]',
-                "lanes.dotnet.enabled=false",
+                "languages.dotnet.enabled=false",
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             doc = yaml_subset.parse(target.read_text(encoding="utf-8"))
@@ -76,7 +77,7 @@ class SetupApplyTests(unittest.TestCase):
             self.assertEqual(doc["custom_key"], "keep")
             self.assertEqual(doc["size"]["file_lines"], 500)
             self.assertEqual(doc["scope"]["exclude"], ["vendor/**", "gen/**"])
-            self.assertIs(doc["lanes"]["dotnet"]["enabled"], False)
+            self.assertIs(doc["languages"]["dotnet"]["enabled"], False)
             self.assertIn(
                 "custom_key is not a key the contract declares",
                 run("--file", str(target), "custom_key=keep").stderr,
@@ -116,9 +117,6 @@ class SetupApplyTests(unittest.TestCase):
             )
 
     def test_a_claude_file_is_carried_whole_into_the_docs_file(self) -> None:
-        # With only the retired .claude file present, the first apply writes
-        # every key it holds into the docs file in the same write, so the docs
-        # file resolves to what the retired file held as a team layer.
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             home.mkdir()
@@ -128,7 +126,7 @@ class SetupApplyTests(unittest.TestCase):
             retired.write_text(
                 "complexity:\n  cyclomatic:\n    reference: 12\n"
                 'scope:\n  exclude: ["gen/**"]\n'
-                "lanes:\n  go:\n    enabled: false\n",
+                "languages:\n  go:\n    enabled: false\n",
                 encoding="utf-8",
             )
             empty_user = home / "empty.yaml"
@@ -141,15 +139,11 @@ class SetupApplyTests(unittest.TestCase):
                     text=True,
                     check=True,
                 ).stdout
-                # The resolved values; which file supplied them is expected
-                # to change.
                 return {
                     k: v for k, v in json.loads(out).items() if not k.startswith("_")
                 }
 
             before = resolved(str(empty_user), str(retired))
-            # size.mode=file-lines restates the bundled default, so the
-            # apply itself changes no resolved value.
             result = run("--dir", str(root), "size.mode=file-lines")
             self.assertEqual(result.returncode, 0, result.stderr)
             target = root / "docs" / "conventions" / "code-metrics.yaml"
@@ -158,7 +152,7 @@ class SetupApplyTests(unittest.TestCase):
                 {
                     "complexity": {"cyclomatic": {"reference": 12}},
                     "scope": {"exclude": ["gen/**"]},
-                    "lanes": {"go": {"enabled": False}},
+                    "languages": {"go": {"enabled": False}},
                     "size": {"mode": "file-lines"},
                 },
             )
@@ -166,6 +160,24 @@ class SetupApplyTests(unittest.TestCase):
             self.assertIn("delete it", result.stdout)
             self.assertEqual(
                 resolved("--home", str(home), "--repo-root", str(root)), before
+            )
+
+    def test_a_claude_file_written_with_lanes_keeps_its_opt_out(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".claude").mkdir()
+            (root / ".claude" / "code-metrics.yaml").write_text(
+                "lanes:\n  go:\n    enabled: false\n    collectors: [gocyclo]\n",
+                encoding="utf-8",
+            )
+            result = run("--dir", tmp, "size.mode=file-lines")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("dropped lanes", result.stderr)
+            target = root / "docs" / "conventions" / "code-metrics.yaml"
+            doc = yaml_subset.parse(target.read_text(encoding="utf-8"))
+            self.assertNotIn("lanes", doc)
+            self.assertEqual(
+                doc["languages"], {"go": {"enabled": False, "collectors": ["gocyclo"]}}
             )
 
     def test_with_no_key_a_claude_file_is_moved_and_nothing_else_is_an_error(
@@ -185,7 +197,6 @@ class SetupApplyTests(unittest.TestCase):
                 yaml_subset.parse(target.read_text(encoding="utf-8")),
                 {"size": {"file_lines": 450}},
             )
-            # Once the docs file exists the .claude file is no longer carried.
             again = run("--dir", tmp)
             self.assertEqual(again.returncode, 2)
 
@@ -193,7 +204,7 @@ class SetupApplyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(run("--dir", tmp).returncode, 2)
             self.assertEqual(run("--dir", tmp, "size.file_lines").returncode, 2)
-            result = run("--dir", tmp, "lanes.typescript={ enabled: true }")
+            result = run("--dir", tmp, "languages.typescript={ enabled: true }")
             self.assertEqual(result.returncode, 2)
             self.assertIn("outside the YAML subset", result.stderr)
             bad = Path(tmp) / "bad.yaml"
@@ -252,7 +263,7 @@ class SetupApplyTests(unittest.TestCase):
             (root / ".claude" / "code-metrics.yaml").write_text(
                 "size:\n  file_lines: 450\n  bogus: 1\n"
                 "oauth_token: gho_example\n"
-                "lanes:\n  go:\n    enabled: false\n",
+                "languages:\n  go:\n    enabled: false\n",
                 encoding="utf-8",
             )
             result = run("--dir", tmp)
@@ -260,14 +271,13 @@ class SetupApplyTests(unittest.TestCase):
             target = root / "docs" / "conventions" / "code-metrics.yaml"
             self.assertEqual(
                 yaml_subset.parse(target.read_text(encoding="utf-8")),
-                {"size": {"file_lines": 450}, "lanes": {"go": {"enabled": False}}},
+                {"size": {"file_lines": 450}, "languages": {"go": {"enabled": False}}},
             )
             self.assertIn("oauth_token", result.stderr)
             self.assertIn("size.bogus", result.stderr)
             self.assertNotIn("gho_example", target.read_text(encoding="utf-8"))
 
     def test_help_prints_usage_even_with_docstrings_stripped(self) -> None:
-        # python -OO drops __doc__, which --help printed.
         result = subprocess.run(
             [sys.executable, "-OO", str(SCRIPT), "--help"],
             capture_output=True,
@@ -293,8 +303,6 @@ class SetupApplyTests(unittest.TestCase):
                 "template keys under %s differ from the contract" % key,
             )
 
-        # The template's values are the bundled defaults, leaf for leaf, so
-        # the two surfaces cannot drift apart without this test saying so.
         def leaves(node, prefix=""):
             if isinstance(node, dict):
                 for k, v in node.items():

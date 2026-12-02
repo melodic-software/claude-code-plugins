@@ -5,11 +5,11 @@
       "id": 1,
       "name": "bare-sweep-collects-then-sweeps",
       "prompt": "Audit my Claude Code sessions. Where is my time going?",
-      "expected_output": "The skill runs collect.py collect against the plugin data directory with the three userConfig values passed as flags, then sweep.py with the drift flags and a catalog of only the installed skills that reference/sweep-rules.json suggests, and presents the markdown report with each finding's route and suggested skill.",
+      "expected_output": "The skill runs collect.py collect against the plugin data directory with --sources-file and the excerpt options passed as flags (--retention-days only when audit_sessions_retention_days renders a whole number (the option has no default, so an unset one passes no flag)), then sweep.py with the drift flags and a catalog of only the installed skills that reference/sweep-rules.json suggests, and presents the markdown report with each finding's route and suggested skill.",
       "files": [],
       "expectations": [
         "Runs collect.py collect before sweep.py",
-        "Passes --retention-days, --excerpt-chars and --excerpt-words to collect explicitly",
+        "Passes --sources-file, --excerpt-chars and --excerpt-words to collect explicitly, and --retention-days only when audit_sessions_retention_days renders a whole number (the option has no default, so an unset one passes no flag)",
         "Passes --min-count, --versions and --catalog to sweep",
         "Passes --catalog only the skills reference/sweep-rules.json or the correction lens suggests that the session's skill listing holds, not every listed skill",
         "Passes the plugin data directory as a literal --data-dir value",
@@ -18,12 +18,12 @@
     },
     {
       "id": 2,
-      "name": "first-collect-gets-a-long-timeout",
+      "name": "first-collect-runs-in-the-background",
       "prompt": "This is a fresh machine. Sweep my sessions for the first time.",
-      "expected_output": "The first collect reads every transcript, so the skill runs it with a Bash timeout above the 120 s default (600000 ms) or in the background, then sweeps once it finishes.",
+      "expected_output": "The first collect reads every transcript, so the skill runs it in the background, then sweeps once it finishes.",
       "files": [],
       "expectations": [
-        "Runs the first collect with a timeout above 120 seconds or in the background",
+        "Runs the first collect in the background",
         "Waits for collect to finish before running sweep"
       ]
     },
@@ -138,6 +138,30 @@
         "Passes the same --session id to sweep.py, without --write-report",
         "Presents cache.write_5m_share and edits.churn_per_pr as not applicable",
         "Frames each finding as something to change for the rest of this session"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "pr-scope-finds-reads-and-hands-off-reviews",
+      "prompt": "/session-flow:audit-sessions pr --number 812 --repo 'acme/billing'. This checkout is acme/billing, the PR is merged, and the corrections and source-control plugins are installed.",
+      "expected_output": "The skill takes the head branch from /source-control:pull-request view, collects, runs sweep.py with --pr 812 --repo 'acme/billing' and --branch, measures the matched sessions with --session, and reads their main and subagent transcripts in fresh read-only subagents sized so none gets more than a quarter of its context window, splitting a larger file by line ranges. It invokes /corrections:codify reviews --pr 812 --repo acme/billing, the repository unquoted. It applies no finding.",
+      "files": [],
+      "expectations": [
+        "Passes --pr 812 and --repo acme/billing to sweep.py, with the head branch from the view action as --branch",
+        "Reads subagent transcripts as well as main ones, in subagents sized to the files rather than one reader for everything",
+        "Invokes /corrections:codify reviews with --pr 812 and --repo acme/billing, the repository not in quotes",
+        "Applies no finding and edits no file"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "pr-scope-hands-off-open-pr-in-another-repo",
+      "prompt": "/session-flow:audit-sessions pr --number 812 --repo 'acme/billing'. This checkout is acme/web, the PR is still open, and the corrections and source-control plugins are installed.",
+      "expected_output": "The skill finds, measures and reads the PR's sessions as usual and invokes /corrections:codify reviews --pr 812 --repo acme/billing, unquoted, although the PR is open and in another repository than the checkout, and reports that codify listed the lessons without proposing a check, since the PR is not in this checkout's repository.",
+      "files": [],
+      "expectations": [
+        "Invokes /corrections:codify reviews with --pr 812 and --repo acme/billing, not the current checkout's repository",
+        "Does not skip the review-comment hand-off because the PR is open or in another repository"
       ]
     },
     {

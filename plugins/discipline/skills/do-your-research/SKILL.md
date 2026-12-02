@@ -1,5 +1,5 @@
 ---
-description: "Re-anchors research discipline: audits and corrects work and pending recommendations, or fans out to verify every session claim. Use when: 'do your research', 'you're guessing', 'cite that', 'stop assuming', 'evidence, not vibes', 'you skipped verification', 'that's training-data recall', 'research this properly', 'fact-check that', 'make sure that's right', 'go research and update your recommendations', 'are these recommendations grounded', 're-check what you recommended', 'fact-check everything', 'verify every claim', 'audit all our claims', 'deep research pass', or at conversation start."
+description: "Re-anchor research discipline: audit/correct work and pending recommendation (research properly, grounded, cite, verify, evidence not vibes, stop assuming, guessing, training-data recall, re-check what you recommended), or deep research pass to audit all claims. Use when 'do your research', 'fact-check that', 'verify every claim', or at start."
 argument-hint: "[tiered|full]"
 user-invocable: true
 disable-model-invocation: false
@@ -22,7 +22,7 @@ Read it; this file adds only what is specific to research discipline.
 Research and verification before assertion. Resolve its source of truth
 per the method doc's ladder: if the consuming project states a
 research/verification discipline in its own `CLAUDE.md` or `.claude/rules/`,
-re-anchor THAT. Otherwise re-anchor this portable baseline:
+re-anchor that. Otherwise re-anchor this portable baseline:
 
 - **Assert nothing you cannot point to a source for.** A claim labeled
   "known", "obvious", or "from memory" is unverified until a fetched
@@ -50,12 +50,11 @@ releases.
 
 What clears each dimension resolves down the same ladder as the discipline
 itself: what the consuming project declares wins; failing that, the contract
-`/discovery:research` states as mandatory disciplines, when the `discovery`
-plugin is installed; failing both, the floor below. The floor is this skill's
+`/discovery:research` (if enabled) states as mandatory disciplines; failing both, the floor below. The floor is this skill's
 own baseline, deliberately lighter than a research pass's numbers, because it
 settles one claim mid-conversation:
 
-- **Tier**. At least one source fetched THIS turn: the live environment, tool
+- **Tier**. At least one source fetched this turn: the live environment, tool
   output, or the upstream artifact itself. Recall, and a summary of a source
   read in place of the source, are both below the floor. An upstream docs
   page is read through the shared docs lookup
@@ -64,7 +63,7 @@ settles one claim mid-conversation:
   `<scripts>` = `${CLAUDE_PLUGIN_ROOT}/scripts` and `<session>` =
   `${CLAUDE_SESSION_ID}`), not a WebFetch summary of it.
 - **Corroboration**, before a claim carries a decision, a second source from a
-  DIFFERENT upstream pool. One pool restated by three intermediaries is one
+  different upstream pool. One pool restated by three intermediaries is one
   source; where no second pool exists, say that instead of counting the
   restatements.
 - **Recency**. For anything that ships releases, a check against the current
@@ -75,13 +74,13 @@ actually applied.
 
 ## Two directions: grounding, and checking what was already said
 
-- **Preventive**. Grounding a claim BEFORE it is asserted. Skipping it ships a
+- **Preventive**. Grounding a claim before it is asserted. Skipping it ships a
   wrong claim.
-- **Detective**. Checking claims ALREADY asserted, which is what "fact-check
+- **Detective**. Checking claims already asserted, which is what "fact-check
   that" asks for. Skipping it leaves a wrong claim standing while later work
   builds on it.
 
-Direction is not the tier boundary. DEPTH is. Both directions run in the
+Direction is not the tier boundary. Depth is. Both directions run in the
 inline audit and in the fan-out tier below.
 
 ## Audit. What to look for
@@ -119,9 +118,8 @@ yet settled is audited too, whether it is an option, verdict, default, or
 next step. Apply the contract in
 [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md):
 ground the affected code and its consumers or blast radius through
-`/discovery:explore`, and the authoritative sources the contract names
-through `/discovery:research`,
-when the `discovery` plugin is installed; without it, do the same reads and
+`/discovery:explore` (if enabled), and the authoritative sources the contract names
+through `/discovery:research` (if enabled); without the `discovery` plugin, do the same reads and
 fetches inline. Report each as old → new → why when the evidence moved it,
 or unchanged with why, in one of the contract's three outcomes:
 `Basis: verified`, `Basis: judgment` (never on a consequential one), or
@@ -133,7 +131,7 @@ step delta.
 
 The inline audit above is the default. Take the fan-out tier instead when the
 invocation argument is `tiered` or `full`, or when your own judgment is the
-suspected source of bias across MANY load-bearing claims, or a request to
+suspected source of bias across many load-bearing claims, or a request to
 "fact-check everything" / "verify every claim" wants provable coverage of the
 whole session. A single fact-check or a short session stays inline: there the
 fan-out's subagent cost buys nothing.
@@ -147,8 +145,6 @@ out.
 
 - **Pointer**: whether a fork's Agent tool can spawn,
   [Available tools](https://code.claude.com/docs/en/sub-agents#available-tools).
-- **As of**: 2026-10-10.
-- **Recheck trigger**: that section changes whether a fork's Agent tool can spawn.
 
 **Depth**, resolved once before enumerating: the invocation argument (`tiered`
 or `full`) wins, except that a `strict` verification level resolves `full` ahead of it; otherwise the configured default,
@@ -167,10 +163,15 @@ comment-hygiene tool fits those.
 
 ## Next
 
-/discovery:research <question>
+/discovery:research `<question>`
 
 When a claim needs a new multi-source research pass rather than a check of
 what the session already said.
+
+## Related
+
+- Ground local code and consumers for pending recommendations: /discovery:explore.
+- Run all core discipline correctors together: /discipline:sweep-all.
 
 ## Gotchas
 

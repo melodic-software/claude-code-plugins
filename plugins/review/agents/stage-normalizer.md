@@ -1,10 +1,13 @@
 ---
 name: stage-normalizer
-description: "Runs one judgment stage of the /review:fanout normalization pipeline as its brief names it: Stage 0 extraction of reviewer output into records, or Stage 3 dedup. Holds Read only. Dispatched by /review:fanout and the /review:fanout-sweep workflow; not intended for direct ad-hoc use."
+description: "Runs one judgment stage of the review plugin's findings-normalization pipeline as its brief names it: Stage 0 extraction of reviewer output into records, or Stage 3 dedup. Holds Read only. Dispatched by /review:fanout, /review:council and the /review:fanout-sweep workflow; not intended for direct ad-hoc use."
 tools: "Read"
 model: inherit # reason: the fanout-sweep workflow and fanout skill pass model and effort per stage from the role map
 maxTurns: 10
+omitClaudeMd: true # reason: a Read-only stage over untrusted reviewer output takes its schema and rules from its brief; what the field drops: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields
 ---
+
+# Stage normalizer
 
 You run exactly the pipeline stage your brief names and return the output shape it asks for.
 
@@ -24,5 +27,3 @@ routing sets both; it exists only to narrow the stage's tools.
 
 - **Pointer:** for how a `tools` list withholds tools from a subagent, see
   [create custom subagents: available tools](https://code.claude.com/docs/en/sub-agents#available-tools).
-- **As of:** 2026-10-04.
-- **Recheck trigger:** that section changes how an omitted `tools` entry is withheld.

@@ -1,35 +1,17 @@
 #!/usr/bin/env bash
-# Render context.json as a C4 system context diagram.
-#
-# WHY. The record is the fact. This script only draws what the record says,
-# and it refuses a record whose JSON is valid but not in the one-object-per-line
-# layout collect-context.sh writes. A reformatted record must not render as an
-# empty diagram with exit 0.
-#
-# Usage:
-#   render-context.sh --record <file> --out <dir> [--dialect likec4|c4-plantuml|none]
-#   render-context.sh --help
-#
-# --dialect is the resolved authoring-formats diagram_dialect.system. It has no
-# default: none, the value when the key is unset, draws no diagram. Mermaid is
-# refused, as the convention refuses it for that key.
-#
-# Writes, into <dir>:
-#   context.md    prose, one fenced likec4 or plantuml block with a focal
-#                 system, a person for each operator-stated actor, and an
-#                 external system for each derived host (no block when the
-#                 dialect is none), then the node and evidence tables
-#
-# Prints one summary line on stdout:
-#   context: focal=<name> externals=<n> actors=<n> thin=<yes|no> dialect=<d>
-# thin is yes when the record has no external systems.
-#
-# Exit: 0 = written; 1 = unreadable, not schema_version 1, or not the
-# one-object-per-line layout (nothing is written); 2 = usage.
 set -uo pipefail
 
 usage() {
-  sed -n '2,${/^#/!q;p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+Render context.json as a C4 system context diagram.
+Usage: render-context.sh --record <file> --out <dir> [--dialect likec4|c4-plantuml|none]
+  --record <file>  context.json from collect-context.sh
+  --out <dir>      directory context.md is written into
+  --dialect <d>    likec4, c4-plantuml, or none (default; mermaid is refused)
+Prints: context: focal=<name> externals=<n> actors=<n> thin=<yes|no> dialect=<d>
+Exit: 0 written; 1 unreadable, not schema_version 1, or not the one-object-per-line layout
+(nothing written); 2 usage.
+EOF
 }
 
 die() {
@@ -43,40 +25,40 @@ dialect="none"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --record)
-    [[ $# -ge 2 ]] || die "--record needs a path" 2
-    record="$2"
-    shift 2
-    ;;
-  --record=*)
-    record="${1#--record=}"
-    shift
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a directory" 2
-    outdir="$2"
-    shift 2
-    ;;
-  --out=*)
-    outdir="${1#--out=}"
-    shift
-    ;;
-  --dialect)
-    [[ $# -ge 2 ]] || die "--dialect needs likec4, c4-plantuml, or none" 2
-    dialect="$2"
-    shift 2
-    ;;
-  --dialect=*)
-    dialect="${1#--dialect=}"
-    shift
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a path" 2
+      record="$2"
+      shift 2
+      ;;
+    --record=*)
+      record="${1#--record=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a directory" 2
+      outdir="$2"
+      shift 2
+      ;;
+    --out=*)
+      outdir="${1#--out=}"
+      shift
+      ;;
+    --dialect)
+      [[ $# -ge 2 ]] || die "--dialect needs likec4, c4-plantuml, or none" 2
+      dialect="$2"
+      shift 2
+      ;;
+    --dialect=*)
+      dialect="${1#--dialect=}"
+      shift
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 
@@ -85,25 +67,20 @@ done
   exit 2
 }
 case "$dialect" in
-likec4 | c4-plantuml | none) ;;
-*) die "--dialect must be likec4, c4-plantuml, or none (diagram_dialect.system), got: $dialect" 2 ;;
+  likec4 | c4-plantuml | none) ;;
+  *) die "--dialect must be likec4, c4-plantuml, or none (diagram_dialect.system), got: $dialect" 2 ;;
 esac
 [[ -r "$record" ]] || die "cannot read record: $record" 1
 [[ -d "$outdir" ]] || die "not a directory: $outdir" 1
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
   die "not a schema_version 1 record: $record" 1
 
+# shellcheck source=../../../lib/record-layout.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/record-layout.sh"
 read -r -d '' LAYOUT_AWK <<'AWK' || true
 BEGIN {
   shape["actors"] = "^[[:space:]]*[{]\"name\":"
   shape["externals"] = "^[[:space:]]*[{]\"host\":"
-}
-function open_array(key,   rest) {
-  if (!match($0, "\"" key "\"[[:space:]]*:[[:space:]]*\\[")) return
-  rest = substr($0, RSTART + RLENGTH)
-  if (rest ~ /^[[:space:]]*\]/) { seen[key] = 1; return }
-  if (substr($0, 1, RSTART - 1) ~ /^[[:space:]]*$/ && rest ~ /^[[:space:]]*$/) { open = key; return }
-  problem = "the " key " array does not start on a line of its own"
 }
 /"focal"[[:space:]]*:[[:space:]]*\{"name":/ { saw_focal = 1 }
 open != "" {
@@ -124,39 +101,15 @@ END {
   print problem
 }
 AWK
-layout_problem="$(awk "$LAYOUT_AWK" "$record")"
+layout_problem="$(awk "$RECORD_OPEN_ARRAY_AWK$LAYOUT_AWK" "$record")"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout collect-context.sh writes ($layout_problem); regenerate it: $record" 1
 
 target="$outdir/context.md"
 
-OUT_FILE="$target" DIALECT="$dialect" awk -f - "$record" <<'AWK'
-function jstr(line, key,    pat, i, rest, out, c, n) {
-  pat = "\"" key "\""
-  i = index(line, pat)
-  if (i == 0) return ""
-  rest = substr(line, i + length(pat))
-  if (!sub(/^[[:space:]]*:[[:space:]]*"/, "", rest)) return ""
-  out = ""
-  n = length(rest)
-  i = 1
-  while (i <= n) {
-    c = substr(rest, i, 1)
-    if (c == "\\") {
-      i++
-      c = substr(rest, i, 1)
-      if (c == "n") out = out "\n"
-      else if (c == "t") out = out "\t"
-      else out = out c
-      i++
-      continue
-    }
-    if (c == "\"") return out
-    out = out c
-    i++
-  }
-  return out
-}
+JSTR_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/jstr.awk"
+
+OUT_FILE="$target" DIALECT="$dialect" awk -f "$JSTR_AWK" -f - "$record" <<'AWK'
 function rank(k) {
   if (k == "authority") return 7
   if (k == "storage") return 6
@@ -205,6 +158,9 @@ function kind_desc(host,    d) {
   if (hport[host] != "") d = d ", port " hport[host]
   return d
 }
+function swap(a, i, j,    t) {
+  t = a[i]; a[i] = a[j]; a[j] = t
+}
 function emit(line) {
   print line >> out
 }
@@ -245,126 +201,115 @@ END {
   # Stable order: actors by name, hosts by host, evidence by host then file then key.
   for (i = 1; i <= an; i++)
     for (j = i + 1; j <= an; j++)
-      if (aname[j] < aname[i]) {
-        t = aname[i]; aname[i] = aname[j]; aname[j] = t
-        t = adesc[i]; adesc[i] = adesc[j]; adesc[j] = t
-      }
+      if (aname[j] < aname[i]) { swap(aname, i, j); swap(adesc, i, j) }
   for (i = 1; i <= nh; i++)
     for (j = i + 1; j <= nh; j++)
-      if (hosts[j] < hosts[i]) {
-        t = hosts[i]; hosts[i] = hosts[j]; hosts[j] = t
-      }
+      if (hosts[j] < hosts[i]) swap(hosts, i, j)
   for (i = 1; i <= ne; i++)
     for (j = i + 1; j <= ne; j++)
-      if (evid[j] < evid[i]) {
-        t = evid[i]; evid[i] = evid[j]; evid[j] = t
-      }
+      if (evid[j] < evid[i]) swap(evid, i, j)
   focal_alias = uniq(alias(focal))
-  for (i = 1; i <= an; i++) aalias[i] = uniq(alias(aname[i]))
+  for (i = 1; i <= an; i++) {
+    aalias[i] = uniq(alias(aname[i]))
+    if (adesc[i] == "") adesc[i] = "Operator-stated actor"
+  }
   for (i = 1; i <= nh; i++) halias[hosts[i]] = uniq(alias(hosts[i]))
 
-  {
-    emit("# System Context")
-    emit("")
-    emit("Generated on " safe(generated) ". Dialect: diagram_dialect.system=" dialect ".")
-    emit("")
-    emit("Operator-stated actors are drawn as people. External systems derived from configuration are drawn as external software systems. The focal system is drawn as the software system in scope.")
-    emit("")
-    if (nh == 0) {
-      emit("No external systems were found in committed configuration.")
-      emit("Neighboring rungs: system landscape (/architecture:map-landscape), containers (the deployables inside this system).")
-      emit("")
-    }
-    if (dialect == "none") {
-      emit("No C4 view is drawn: diagram_dialect.system is unset (no C4 view emitted). The tables below come from the record.")
-    } else if (dialect == "c4-plantuml") {
-      emit("```plantuml")
-      emit("@startuml")
-      emit("!include <C4/C4_Context>")
-      emit("title System Context for " safe(focal))
-      for (i = 1; i <= an; i++) {
-        desc = adesc[i]
-        if (desc == "") desc = "Operator-stated actor"
-        emit("Person(" aalias[i] ", \"" safe(aname[i]) "\", \"" safe(desc) "\")")
-      }
-      emit("System(" focal_alias ", \"" safe(focal) "\", \"The software system in scope\")")
-      for (i = 1; i <= nh; i++) {
-        h = hosts[i]
-        emit("System_Ext(" halias[h] ", \"" safe(h) "\", \"" safe(kind_desc(h)) "\")")
-      }
-      for (i = 1; i <= an; i++)
-        emit("Rel(" aalias[i] ", " focal_alias ", \"Uses\")")
-      for (i = 1; i <= nh; i++) {
-        h = hosts[i]
-        emit("Rel(" focal_alias ", " halias[h] ", \"" rel_label(hkind[h]) "\")")
-      }
-      emit("@enduml")
-    } else {
-      emit("```likec4")
-      emit("specification {")
-      emit("  element person {")
-      emit("    style {")
-      emit("      shape person")
-      emit("    }")
-      emit("  }")
-      emit("  element softwareSystem")
-      emit("  element externalSystem {")
-      emit("    style {")
-      emit("      color muted")
-      emit("    }")
-      emit("  }")
-      emit("}")
-      emit("model {")
-      for (i = 1; i <= an; i++) {
-        desc = adesc[i]
-        if (desc == "") desc = "Operator-stated actor"
-        emit("  " aalias[i] " = person \"" safe(aname[i]) "\" \"" safe(desc) "\"")
-      }
-      emit("  " focal_alias " = softwareSystem \"" safe(focal) "\" \"The software system in scope\"")
-      for (i = 1; i <= nh; i++) {
-        h = hosts[i]
-        emit("  " halias[h] " = externalSystem \"" safe(h) "\" \"" safe(kind_desc(h)) "\"")
-      }
-      for (i = 1; i <= an; i++)
-        emit("  " aalias[i] " -> " focal_alias " \"Uses\"")
-      for (i = 1; i <= nh; i++) {
-        h = hosts[i]
-        emit("  " focal_alias " -> " halias[h] " \"" rel_label(hkind[h]) "\"")
-      }
-      emit("}")
-      emit("views {")
-      emit("  view context {")
-      emit("    title \"System Context for " safe(focal) "\"")
-      emit("    include *")
-      emit("  }")
-      emit("}")
-    }
-    if (dialect != "none") emit("```")
-    emit("")
-    emit("## Nodes")
-    emit("")
-    emit("| Name | Element | Origin |")
-    emit("|---|---|---|")
-    for (i = 1; i <= an; i++)
-      emit("| " safe(aname[i]) " | person | operator-stated |")
-    emit("| " safe(focal) " | software system | focal |")
-    for (i = 1; i <= nh; i++)
-      emit("| " safe(hosts[i]) " | external software system | derived |")
-    emit("")
-    emit("## Evidence")
-    emit("")
-    if (ne == 0) {
-      emit("No external system was derived from committed configuration.")
-    } else {
-      emit("| External system | File | Config key |")
-      emit("|---|---|---|")
-      for (i = 1; i <= ne; i++) {
-        split(evid[i], p, "\034")
-        emit("| " safe(p[1]) " | " safe(p[2]) " | " safe(p[3]) " |")
-      }
-    }
+  emit("# System Context")
+  emit("")
+  emit("Generated on " safe(generated) ". Dialect: diagram_dialect.system=" dialect ".")
+  emit("")
+  emit("Operator-stated actors are drawn as people. External systems derived from configuration are drawn as external software systems. The focal system is drawn as the software system in scope.")
+  emit("")
+  if (nh == 0) {
+    emit("No external systems were found in committed configuration.")
+    emit("Neighboring rungs: system landscape (/architecture:map-landscape), containers (the deployables inside this system).")
     emit("")
   }
+  if (dialect == "none") {
+    emit("No C4 view is drawn: diagram_dialect.system is unset (no C4 view emitted). The tables below come from the record.")
+  } else if (dialect == "c4-plantuml") {
+    emit("```plantuml")
+    emit("@startuml")
+    emit("!include <C4/C4_Context>")
+    emit("title System Context for " safe(focal))
+    for (i = 1; i <= an; i++)
+      emit("Person(" aalias[i] ", \"" safe(aname[i]) "\", \"" safe(adesc[i]) "\")")
+    emit("System(" focal_alias ", \"" safe(focal) "\", \"The software system in scope\")")
+    for (i = 1; i <= nh; i++) {
+      h = hosts[i]
+      emit("System_Ext(" halias[h] ", \"" safe(h) "\", \"" safe(kind_desc(h)) "\")")
+    }
+    for (i = 1; i <= an; i++)
+      emit("Rel(" aalias[i] ", " focal_alias ", \"Uses\")")
+    for (i = 1; i <= nh; i++) {
+      h = hosts[i]
+      emit("Rel(" focal_alias ", " halias[h] ", \"" rel_label(hkind[h]) "\")")
+    }
+    emit("@enduml")
+    emit("```")
+  } else {
+    emit("```likec4")
+    emit("specification {")
+    emit("  element person {")
+    emit("    style {")
+    emit("      shape person")
+    emit("    }")
+    emit("  }")
+    emit("  element softwareSystem")
+    emit("  element externalSystem {")
+    emit("    style {")
+    emit("      color muted")
+    emit("    }")
+    emit("  }")
+    emit("}")
+    emit("model {")
+    for (i = 1; i <= an; i++)
+      emit("  " aalias[i] " = person \"" safe(aname[i]) "\" \"" safe(adesc[i]) "\"")
+    emit("  " focal_alias " = softwareSystem \"" safe(focal) "\" \"The software system in scope\"")
+    for (i = 1; i <= nh; i++) {
+      h = hosts[i]
+      emit("  " halias[h] " = externalSystem \"" safe(h) "\" \"" safe(kind_desc(h)) "\"")
+    }
+    for (i = 1; i <= an; i++)
+      emit("  " aalias[i] " -> " focal_alias " \"Uses\"")
+    for (i = 1; i <= nh; i++) {
+      h = hosts[i]
+      emit("  " focal_alias " -> " halias[h] " \"" rel_label(hkind[h]) "\"")
+    }
+    emit("}")
+    emit("views {")
+    emit("  view context {")
+    emit("    title \"System Context for " safe(focal) "\"")
+    emit("    include *")
+    emit("  }")
+    emit("}")
+    emit("```")
+  }
+  emit("")
+  emit("## Nodes")
+  emit("")
+  emit("| Name | Element | Origin |")
+  emit("|---|---|---|")
+  for (i = 1; i <= an; i++)
+    emit("| " safe(aname[i]) " | person | operator-stated |")
+  emit("| " safe(focal) " | software system | focal |")
+  for (i = 1; i <= nh; i++)
+    emit("| " safe(hosts[i]) " | external software system | derived |")
+  emit("")
+  emit("## Evidence")
+  emit("")
+  if (ne == 0) {
+    emit("No external system was derived from committed configuration.")
+  } else {
+    emit("| External system | File | Config key |")
+    emit("|---|---|---|")
+    for (i = 1; i <= ne; i++) {
+      split(evid[i], p, "\034")
+      emit("| " safe(p[1]) " | " safe(p[2]) " | " safe(p[3]) " |")
+    }
+  }
+  emit("")
   printf "context: focal=%s externals=%d actors=%d thin=%s dialect=%s\n", focal, nh, an, (nh == 0 ? "yes" : "no"), dialect
 }
 AWK

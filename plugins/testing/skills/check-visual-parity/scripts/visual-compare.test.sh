@@ -1,31 +1,13 @@
 #!/usr/bin/env bash
-# Tests for visual-compare.sh and visual-compare.mjs.
-#
-# Two groups. The network-free group always runs: --help, argument errors,
-# install --dry-run, the repair lines, manifest, and the pixel_tolerance config
-# reader. The pixel group needs pixelmatch and pngjs: it runs when
-# VISUAL_COMPARE_DEPS_DIR names an install base whose
-# <base>/visual-compare/<lockfile hash>/ loads, or when VISUAL_COMPARE_REQUIRE=1,
-# which installs them and fails the suite when they cannot be installed.
-# Otherwise it prints one skip line and the suite exits on the first group.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_DATA CLAUDE_CONFIG_DIR VISUAL_COMPARE_PLATFORM
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VC="$HERE/visual-compare.sh"
 MJS="$HERE/visual-compare.mjs"
-FAILED=0
-CASE_NUM=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi; }
+# shellcheck source=../../../lib/test-pass-fail.sh
+source "$HERE/../../../lib/test-pass-fail.sh"
 assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "expected to contain [$3] in [$2]"; fi; }
 assert_not_contains() { if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "expected not to contain [$3] in [$2]"; fi; }
 
@@ -35,7 +17,6 @@ export HOME="$T/home"
 mkdir -p "$HOME"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 
-# run <args...>: rc, out (stdout) and err (stderr) of one script call.
 run() {
   rc=0
   out="$("$BASH" "$VC" "$@" 2>"$T/stderr")" || rc=$?
@@ -43,8 +24,6 @@ run() {
 }
 
 LOCK_HASH="$(sha256sum "$HERE/package-lock.json" | cut -c1-12)"
-
-# --- network-free group -------------------------------------------------------
 
 run --help
 assert_eq "--help exits 0" 0 "$rc"
@@ -54,7 +33,6 @@ assert_eq "no subcommand exits 2" 2 "$rc"
 run frobnicate
 assert_eq "an unknown subcommand exits 2" 2 "$rc"
 
-# install --dry-run reads the lockfile and the install directory, nothing else.
 run install --deps-dir "$T/deps" --dry-run
 assert_eq "install --dry-run exits 0" 0 "$rc"
 assert_contains "it prints the hashed install directory under the base" "$out" "install_dir=$T/deps/visual-compare/$LOCK_HASH"
@@ -65,12 +43,19 @@ run compare --baseline "$T/b" --after "$T/a" --tolerance 0 --diff-dir "$T/d" --d
 assert_eq "compare --dry-run exits 0" 0 "$rc"
 assert_contains "compare --dry-run prints the install directory" "$out" "install_dir=$T/deps/visual-compare/$LOCK_HASH"
 if [[ -e "$T/deps" || -e "$T/d" ]]; then fail "compare --dry-run writes nothing" "a directory was created"; else pass "compare --dry-run writes nothing"; fi
-CLAUDE_PLUGIN_DATA="$T/data/testing-melodic-software" run install --dry-run
-assert_contains "CLAUDE_PLUGIN_DATA naming testing is the base" "$out" "install_dir=$T/data/testing-melodic-software/visual-compare/$LOCK_HASH"
-CLAUDE_PLUGIN_DATA="$T/data/harness-ops-melodic-software" run install --dry-run
+CLAUDE_PLUGIN_DATA="$T/data/testing-acme" run install --dry-run
+assert_contains "CLAUDE_PLUGIN_DATA naming testing is the base" "$out" "install_dir=$T/data/testing-acme/visual-compare/$LOCK_HASH"
+CLAUDE_PLUGIN_DATA="$T/data/harness-ops-acme" run install --dry-run
 assert_not_contains "CLAUDE_PLUGIN_DATA naming another plugin is not the base" "$out" "$T/data/harness-ops"
+for copy in "$T/cfg/plugins/cache/acme.co/testing/1.0.0" "$T/plain/testing"; do
+  mkdir -p "$copy/skills/check-visual-parity"
+  cp -R "$HERE" "$copy/skills/check-visual-parity/scripts"
+done
+out="$(CLAUDE_CONFIG_DIR="$T/cfg" "$BASH" "$T/cfg/plugins/cache/acme.co/testing/1.0.0/skills/check-visual-parity/scripts/visual-compare.sh" install --dry-run 2>&1)"
+assert_contains "a cached install's data id names its marketplace" "$out" "install_dir=$T/cfg/plugins/data/testing-acme-co/visual-compare/$LOCK_HASH"
+out="$(CLAUDE_CONFIG_DIR="$T/cfg" "$BASH" "$T/plain/testing/skills/check-visual-parity/scripts/visual-compare.sh" install --dry-run 2>&1)"
+assert_contains "a copy outside the cache is an inline plugin" "$out" "install_dir=$T/cfg/plugins/data/testing-inline/visual-compare/$LOCK_HASH"
 
-# shim <dir> <command...>: a PATH directory holding only the named commands.
 shim() {
   local d="$1" c p
   shift
@@ -97,7 +82,6 @@ assert_contains "it says to install Node.js" "$err" "install Node.js"
 assert_not_contains "and prints no npm repair line" "$err" "repair:"
 assert_eq "and nothing on stdout" "" "$out"
 
-# Argument errors exit 2 before anything is read or installed.
 run compare --after "$T/a" --tolerance 0 --diff-dir "$T/d" --dry-run
 assert_eq "compare without --baseline exits 2" 2 "$rc"
 run compare --baseline "$T/b" --after "$T/a" --tolerance -1 --diff-dir "$T/d" --dry-run
@@ -117,7 +101,6 @@ assert_eq "manifest with a viewport that is not WxH exits 2" 2 "$rc"
 run config
 assert_eq "config without --repo exits 2" 2 "$rc"
 
-# manifest records a sha256 per image and refuses to replace an existing one.
 mkdir -p "$T/m"
 printf 'not really a png' >"$T/m/home page.png"
 run manifest --dir "$T/m" --browser "chromium 140" --viewport 1280x720 --scale 2
@@ -128,8 +111,6 @@ before="$(cksum "$T/m/manifest.json")"
 run manifest --dir "$T/m" --browser "chromium 141" --viewport 800x600 --scale 1
 assert_eq "a second manifest over an existing one exits 2" 2 "$rc"
 assert_eq "and leaves the manifest byte-identical" "$before" "$(cksum "$T/m/manifest.json")"
-# A value that starts with '-' reaches the .mjs whole: its strict parseArgs
-# refuses one passed as a separate argument.
 mkdir -p "$T/dash"
 printf 'not really a png' >"$T/dash/home.png"
 run manifest --dir "$T/dash" --browser "-headless chromium 140" --viewport 1280x720 --scale 1
@@ -139,9 +120,6 @@ mkdir -p "$T/empty"
 run manifest --dir "$T/empty" --browser "chromium 140" --viewport 1280x720 --scale 1
 assert_eq "manifest over a directory with no PNG exits 2" 2 "$rc"
 
-# --- config: the pixel_tolerance layers ---------------------------------------
-
-# layer <file> <pixels> [reason]: a testing.yaml holding the map.
 layer() {
   mkdir -p "$(dirname "$1")"
   if (($# > 2)); then
@@ -150,14 +128,14 @@ layer() {
     printf 'pixel_tolerance:\n  pixels: %s\n' "$2" >"$1"
   fi
 }
-# repo <dir>: a git repository with no origin and no layers.
 repo() {
   rm -rf "$1"
   mkdir -p "$1"
   git -C "$1" init -q -b main
 }
 TEAM=docs/conventions/testing.yaml
-PERSONAL=.claude/testing.local.yaml
+PERSONAL=docs/conventions/testing.local.yaml
+OLD_PERSONAL=.claude/testing.local.yaml
 UG="$HOME/.claude/testing.yaml"
 R="$T/repo"
 
@@ -178,16 +156,21 @@ assert_contains "with no origin the report says the working-tree file was read" 
 layer "$R/$PERSONAL" 0
 run config --repo "$R"
 assert_eq "team 2, personal override 0: the personal override lowers it" "pixel_tolerance=0 source=personal-override reason=" "$out"
+assert_not_contains "the new personal file alone draws no old-location warning" "$err" "old location"
 rm -f "$R/$PERSONAL"
 
-layer "$UG" 5 "home machine"
-run config --repo "$R"
-assert_contains "user-global 5 over team 2 prints 2" "$out" "pixel_tolerance=2 source=team"
-assert_contains "and reports the raise as ignored" "$err" "ignored"
+layer "$R/$OLD_PERSONAL" 1 "old laptop"
 layer "$UG" 1 "home fonts differ"
 run config --repo "$R"
-assert_eq "user-global 1 over team 2 decides" "pixel_tolerance=1 source=user-global reason=home fonts differ" "$out"
-rm -f "$UG"
+assert_eq "retired .claude/testing.local.yaml and ~/.claude/testing.yaml are ignored" \
+  "pixel_tolerance=2 source=team (working tree, no origin) reason=anti-aliasing on the CI image" "$out"
+assert_eq "with no warning" "" "$err"
+layer "$R/$PERSONAL" 1 "new laptop"
+run config --repo "$R"
+assert_eq "personal override applies quietly beside retired old files" \
+  "pixel_tolerance=1 source=personal-override reason=new laptop" "$out"
+assert_eq "still with no warning" "" "$err"
+rm -f "$R/$PERSONAL" "$R/$OLD_PERSONAL" "$UG"
 
 layer "$R/$TEAM" 3 "subpixel text"
 run config --repo "$R" --user pixel_tolerance=1
@@ -216,7 +199,6 @@ assert_eq "and dropped while the team value still decides" \
   "pixel_tolerance=2 source=team (working tree, no origin) reason=fonts: hinting differs" "$out"
 rm -f "$R/$PERSONAL"
 
-# An invalid layer is named and dropped; the others still decide; never exit 2.
 layer "$R/$TEAM" 2 "team reason"
 layer "$R/$PERSONAL" -1 "x"
 run config --repo "$R"
@@ -243,29 +225,24 @@ run config --repo "$R"
 assert_contains "a map pixels is named too" "$err" "$R/$PERSONAL: pixel_tolerance.pixels: '<list or map>'"
 assert_contains "and dropped" "$out" "pixel_tolerance=2 source=team"
 rm -f "$R/$PERSONAL"
-mkdir -p "$HOME/.claude"
-printf 'pixel_tolerance: 1\n' >"$UG"
-layer "$R/$PERSONAL" 1 "personal reason"
+printf 'pixel_tolerance: 1\n' >"$R/$PERSONAL"
 run config --repo "$R"
-assert_contains "a scalar pixel_tolerance is named as not a map" "$err" "$UG: pixel_tolerance: '1' is not a map"
-assert_eq "and a valid other layer still decides" "pixel_tolerance=1 source=personal-override reason=personal reason" "$out"
-rm -f "$UG" "$R/$PERSONAL"
+assert_contains "a scalar pixel_tolerance is named as not a map" "$err" "$R/$PERSONAL: pixel_tolerance: '1' is not a map"
+assert_eq "and the valid team layer still decides" "pixel_tolerance=2 source=team (working tree, no origin) reason=team reason" "$out"
+rm -f "$R/$PERSONAL"
 layer "$R/$TEAM" x "team reason"
 run config --repo "$R"
 assert_eq "with no valid layer, the default 0" "pixel_tolerance=0 source=default reason=" "$out"
 assert_eq "and exit 0" 0 "$rc"
 
-# A symlinked personal override is skipped with a warning.
 layer "$R/$TEAM" 2 "team reason"
 layer "$T/elsewhere.yaml" 0
-mkdir -p "$R/.claude"
 ln -s "$T/elsewhere.yaml" "$R/$PERSONAL"
 run config --repo "$R"
 assert_contains "a symlinked personal override is skipped" "$out" "pixel_tolerance=2 source=team"
 assert_contains "with a warning" "$err" "symlink"
 rm -f "$R/$PERSONAL"
 
-# The team layer is read from origin's default branch when there is an origin.
 O="$T/origin.git"
 git init -q --bare "$O"
 repo "$R"
@@ -291,8 +268,6 @@ BASH_COMPAT=51 run config --repo "$odd"
 assert_contains "a path holding \$(...) resolves" "$out" "pixel_tolerance=2 source=team"
 if [[ -e "$T/pwned" ]]; then fail "and runs nothing" "$T/pwned exists"; else pass "and runs nothing"; fi
 
-# --- pixel group --------------------------------------------------------------
-
 deps_base="${VISUAL_COMPARE_DEPS_DIR:-}"
 [[ -z "$deps_base" || "$deps_base" == /* ]] || deps_base="$PWD/$deps_base"
 pixel=0
@@ -312,7 +287,6 @@ fi
 
 if ((pixel)); then
   DEPS="$deps_base/visual-compare/$LOCK_HASH"
-  # png <file> <width> <height> [x y]: a black image, one white pixel at x,y.
   png() {
     node -e '
       const { createRequire } = require("node:module");
@@ -324,7 +298,6 @@ if ((pixel)); then
       require("node:fs").writeFileSync(file, PNG.sync.write(img));
     ' "$DEPS" "$@"
   }
-  # capture <dir> <browser> then png specs: a directory of images and its manifest.
   capture() {
     local d="$1" browser="$2"
     rm -rf "$d"

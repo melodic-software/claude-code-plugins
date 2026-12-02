@@ -26,8 +26,6 @@ imposes no rules of its own.
   **Pointer**: when working out how `text`, `-text` and `text=auto` decide
   whether a path is text, fetch
   [gitattributes: text](https://git-scm.com/docs/gitattributes#_text) live.
-  **As of**: 2026-11-03. **Recheck trigger**: that section changes how
-  `text=auto` tells a binary file from text.
 - **Unspecified is a no-op.** A path with no `eol=` attribute is left untouched.
   There is no hardcoded extension list. Resolution is entirely
   `.gitattributes`-driven, so narrow rules (a single `eol=lf` path) correctly
@@ -35,7 +33,7 @@ imposes no rules of its own.
 - **Gitignored is a no-op.** A file the repository gitignores and does not track is
   left alone, since a rewrite of an ignored file has no git checkout to undo it.
   A tracked file matching an ignore pattern stays in scope. Any failure to decide
-  (git absent, no repo, `check-ignore` error) acts as before. Set
+  (git absent, no repo, `check-ignore` error) treats the file as not ignored. Set
   `eol_normalizer_lint_gitignored=true` to act on ignored files (see the Options
   reference).
 - **Reads are never rewritten.** A file that only a `Read` or a shell command
@@ -52,11 +50,11 @@ imposes no rules of its own.
 ## Requirements
 
 - **Node.js** on `PATH`. Every hook row runs through `node hooks/exec-bash.mjs`, which then
-  starts Bash. We do not assume a Claude Code install brings Node, so without `node` the
+  starts Bash. The plugin does not assume a Claude Code install brings Node, so without `node` the
   hook does not launch and nothing is normalized. Pointer: when deciding whether an install
   brings Node, fetch [setup: Install with npm](https://code.claude.com/docs/en/setup#install-with-npm)
-  live. As of: 2026-10-11. Recheck trigger: that section or [System requirements](https://code.claude.com/docs/en/setup#system-requirements) changes which
-  install needs Node at runtime. [Install Node.js](https://nodejs.org/en/download).
+  and [System requirements](https://code.claude.com/docs/en/setup#system-requirements) live.
+  [Install Node.js](https://nodejs.org/en/download).
 - **Bash.** The hook is a Bash script. On native Windows, install
   [Git for Windows](https://code.claude.com/docs/en/setup#set-up-on-windows) so
   Claude Code can run it under Git Bash.
@@ -107,12 +105,13 @@ Then verify prerequisites with `/eol-normalizer:setup check`. `node "<plugin roo
 
 The normalization policy itself is your repository's `.gitattributes`, which the
 hook reads automatically. To change which files normalize to which endings,
-edit your `.gitattributes`. One `userConfig` option tunes the hook's own
+edit your `.gitattributes`. Two `userConfig` options tune the hook's own
 behavior:
 
 | Option | Type | Default | Effect |
 |--------|------|---------|--------|
 | `eol_normalizer_enabled` | boolean | `true` | Toggle the eol-normalizer hook. Set to `false` for a clean no-op. |
+| `eol_normalizer_lint_gitignored` | boolean | `false` | Set to `true` to also normalize files the repository gitignores and does not track. |
 
 Set it interactively with `/plugin configure eol-normalizer@<marketplace>`, or headless on
 the install command:
@@ -154,9 +153,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

@@ -76,10 +76,10 @@
 # `check-silent-revert.sh --verify-restoration [<rev>]` reads EXACTLY the one
 # file each marker names, at that rev, defaulting to the working tree, and exits
 # non-zero for any marker that is absent and undispositioned. A `fires` row
-# carrying NO marker is refused outright (exit 2), so this cannot be satisfied
+# carrying no marker is refused outright (exit 2), so this cannot be satisfied
 # by pinning one historical incident and covering no future one.
 #
-# The path must name ONE FILE. It is resolved with `git cat-file <rev>:<path>`,
+# The path must name one file. It is resolved with `git cat-file <rev>:<path>`,
 # not as a pathspec, and a directory or a glob is refused rather than searched.
 # That is deliberate: a widened path would search a SUPERSET of the bound file,
 # and since every marker string below is also written on this very page, a
@@ -92,7 +92,7 @@
 # with nothing after it is rejected, not read as a mute.
 #
 # PATH-SCOPED is load-bearing, not tidiness. Each marker on the f603880da row
-# also occurs on current main in a file of the same plugin that is NOT the file
+# also occurs on current main in a file of the same plugin that is not the file
 # it binds to -- the README marker in the engine script and in that script's
 # test file, the evals marker in CHANGELOG.md. The sites differ per marker; what
 # both share is a sibling copy, so a repo-wide grep for either one matches today
@@ -104,7 +104,7 @@
 # disposition with a reason, or an updated marker recorded as a decision --
 # never deleting the row, which is the mute button this file exists not to have.
 #
-# Do NOT relax a row to make CI pass, and do NOT loosen a count to a minimum or
+# Do not relax a row to make CI pass, and do not loosen a count to a minimum or
 # a tolerance. A row that no longer holds means the canary stopped detecting the
 # thing it exists to detect; fix the canary. If a number legitimately moves,
 # measure the new one and record why -- that is a decision, not a threshold.
@@ -123,7 +123,7 @@ fires f603880dad4003477ec7cac27654fce92c75eec8 [a95f240f7502ff9f1e5411602e79ccbd
 # restored the INTENT rather than the bytes, so a verbatim-hunk assertion would
 # be red here forever while this line is present in both trees.
 marker f603880dad4003477ec7cac27654fce92c75eec8 plugins/disk-hygiene/README.md Safe tidiness is the primary objective
-marker f603880dad4003477ec7cac27654fce92c75eec8 plugins/disk-hygiene/skills/clean/evals/evals.json empty-directories-remain-first-class-tidiness-findings
+marker f603880dad4003477ec7cac27654fce92c75eec8 plugins/disk-hygiene/evals/cl-root-children-empty-dirs-stay-visible/case.yaml empty-directories-remain-first-class-tidiness-findings
 
 # Ten minutes after that, #2641's squash dropped #2639's guard work.
 # destructive_guard.py went 1643 -> 1424 lines and every #2639 marker string
@@ -147,7 +147,17 @@ fires 9239f1541b1b15a2a183ad6b4067e577f931e3f1 [f603880dad4003477ec7cac27654fce9
 # each is absent at 9239f1541 and present at its parent, so a partial re-land in
 # either direction leaves one of the two red.
 marker 9239f1541b1b15a2a183ad6b4067e577f931e3f1 plugins/disk-hygiene/skills/clean/scripts/destructive_guard.py _FIND_SIDE_EFFECT_PRIMARIES = frozenset(
-marker 9239f1541b1b15a2a183ad6b4067e577f931e3f1 plugins/disk-hygiene/skills/clean/scripts/destructive_guard.py name.casefold() for name in _FIND_SIDE_EFFECT_PRIMARIES
+# DECISION (updated marker, #14546): the use row read
+# `name.casefold() for name in _FIND_SIDE_EFFECT_PRIMARIES` until #14546
+# (55a2f6d69) rewrote the predicate from a casefolded set comprehension to a
+# direct membership test, `token.casefold() in _FIND_SIDE_EFFECT_PRIMARIES for
+# token in tokens[1:]`. Same behavior: every frozenset entry is lowercase ASCII,
+# so casefolding the table was a no-op. The guard is still wired; only its
+# spelling moved. The row now pins `in _FIND_SIDE_EFFECT_PRIMARIES`, the part
+# both spellings share: it occurs exactly once on main, once at 9239f1541's
+# parent, and not at 9239f1541, and it never matches the definition line.
+# --verify-known-incidents skips marker rows; only --verify-restoration reads it.
+marker 9239f1541b1b15a2a183ad6b4067e577f931e3f1 plugins/disk-hygiene/skills/clean/scripts/destructive_guard.py in _FIND_SIDE_EFFECT_PRIMARIES
 
 # The third merge from the same night, surfaced by this canary's own
 # calibration run rather than by the #2691 audit. #2633's squash dropped work
@@ -170,7 +180,7 @@ marker 9239f1541b1b15a2a183ad6b4067e577f931e3f1 plugins/disk-hygiene/skills/clea
 # went 2178 -> 1700 lines with every `rollup` and `graphql` marker at zero;
 # #2640 restored both surfaces by hand.
 #
-# This event was NOT unfiled. Issue #2656 recorded it, pinned to the same
+# This event was not unfiled. Issue #2656 recorded it, pinned to the same
 # commits, roughly 23 hours before this canary merged -- and recorded it AS a
 # silent revert ("#2633 was a stale-base squash that silently reverted two
 # merged features"), though what it ASKED for was the test coverage the hand
@@ -233,3 +243,4 @@ clean c8470efd09d78d924a962483ff8a0b7809180e11 [6370a44e75986a12ec2a79a2e8deec39
 # is left is the one `"version"` line of plugins/evals/.claude-plugin/plugin.json
 # that bb0f08bf8 (#12320, the previous release) had written.
 clean fbdf2ec7e33548d58168a16304771740fcc7253d [bb0f08bf8ebb7db22a145964d54d80f3b92a5a2b=1] chore(release) deleted 56 bump: none fragments #12339 had added
+clean a6c6f1d74a29177290961ec924837cd522c9435d [3ae269a3511ba736df662fb4148b17ca48cf9a0f=167] refactor(evals) moved helpers #18267 had just added into case_skills.py; 216 before moves were discounted

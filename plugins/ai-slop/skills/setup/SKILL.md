@@ -1,10 +1,12 @@
 ---
-description: "Configure the ai-slop plugin for a consumer repository: exemption paths for documents that legitimately need em dashes, excluded paths, AI-vocabulary word-list tuning, and per-rule thresholds, written to the team layer docs/conventions/ai-slop.yaml with the user's confirmation. Use when: 'set up ai-slop', 'configure slop detection', 'exempt this doc from the em-dash rule', 'tune the slop thresholds'."
+description: "Check (read-only) or apply docs/conventions/ai-slop.yaml exemptions, word lists, and thresholds."
 argument-hint: "[check|apply]"
 user-invocable: true
 disable-model-invocation: true
 shell: bash
 ---
+
+# Setup
 
 ## Pre-computed context
 
@@ -14,7 +16,13 @@ layer supplying each effective value; `(detector unavailable)` means it did not 
 !`"${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/detect.sh" --show-config 2>/dev/null || echo "(detector unavailable)"`
 
 When it reads `(detector unavailable)` or `[shell command execution disabled by policy]`, run the
-detector's `--show-config` via Bash or read the three layers directly.
+detector's `--show-config` via Bash or read the two layers directly.
+
+- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
+  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
+  live.
+- **As of**: 2026-11-11
+- **Recheck trigger**: the placeholder text changes.
 
 ## Purpose
 
@@ -25,8 +33,8 @@ where `<home>` is the convention home the repository binds in its instruction fi
 (`docs/conventions` by default). The file is validated by the plugin's
 `schemas/ai-slop.schema.json`. Later layers refine earlier ones per key.
 
-The audit does not read the older JSON files (the same names with a `.json` extension, in
-`.claude/`) that a repository may still keep. `apply` writes the YAML: when the repository has the
+The audit does not read the older JSON files (`.claude/ai-slop.json`, `.claude/ai-slop.local.json`,
+or `~/.claude/ai-slop.json`). `apply` writes the YAML: when the repository has the
 JSON team file and no YAML, offer to carry its values into
 `<home>/ai-slop.yaml` (the JSON `_comment` text becomes YAML comments) and leave the JSON file
 for the repository to delete.
@@ -71,12 +79,12 @@ Everything `check` does, then the confirmed write:
 
 1. Interview the user for what they want changed. For em-dash exemptions, ask for the documents
    that genuinely require em dashes; the default posture is that most work does not.
-2. Write ONLY the team layer (`<home>/ai-slop.yaml`), showing the diff and getting explicit
-   confirmation before writing. Never write the personal override on the user's behalf; name it
-   as an option the user edits themselves.
+2. Write only the team layer (`<home>/ai-slop.yaml`), showing the diff and getting explicit
+   confirmation before writing. Never write the personal override on the user's behalf; name it as
+   an option the user edits themselves.
 3. Re-run `--show-config` via Bash (the pre-computed output predates the write) and report the
    new effective state. Then run the tracked-file pair on
    the written team file: `git check-ignore -v <home>/ai-slop.yaml` reports no match (a match is
-   FAIL with the pattern) AND `git ls-files --error-unmatch <home>/ai-slop.yaml` exits 0
+   FAIL with the pattern) and `git ls-files --error-unmatch <home>/ai-slop.yaml` exits 0
    (non-zero right after a fresh write means "written but untracked: commit it to share with the
    team", never success).

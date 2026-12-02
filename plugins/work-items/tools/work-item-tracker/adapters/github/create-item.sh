@@ -1,71 +1,70 @@
 #!/usr/bin/env bash
-# create-item — CONTRACT.md "Verbs (core public surface)". Creates via bot identity.
 set -uo pipefail
 # shellcheck source=common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
-wit_help_if_requested "usage: create-item --title <t> [--body <b>] [--labels a,b] [--type <name>] [--parent <id>] [--blocked-by <id>[,<id>]] [--repo <owner>/<repo>]" "$@"
+wit_help_if_requested "usage: create-item --title <t> [--body <b>] [--labels a,b] [--type <name>] [--parent <id>] [--blocked-by <id>[,<id>]] [--native-status <name>] [--repo <owner>/<repo>]" "$@"
 
-title="" body="" labels="" type="" parent="" blocked_by="" repo_override=""
+title="" body="" labels="" type="" parent="" blocked_by="" native_status="" repo_override=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --title)
-    [[ $# -ge 2 ]] || wit_usage_error "--title needs a value"
-    title="$2"
-    shift 2
-    ;;
-  --type)
-    [[ $# -ge 2 ]] || wit_usage_error "--type needs a value"
-    type="$2"
-    shift 2
-    ;;
-  --body)
-    [[ $# -ge 2 ]] || wit_usage_error "--body needs a value"
-    body="$2"
-    shift 2
-    ;;
-  --labels)
-    [[ $# -ge 2 ]] || wit_usage_error "--labels needs a value"
-    labels="$2"
-    shift 2
-    ;;
-  --parent)
-    [[ $# -ge 2 ]] || wit_usage_error "--parent needs a value"
-    parent="$2"
-    shift 2
-    ;;
-  --blocked-by)
-    [[ $# -ge 2 ]] || wit_usage_error "--blocked-by needs a value"
-    blocked_by="$2"
-    shift 2
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
-    repo_override="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --title)
+      [[ $# -ge 2 ]] || wit_usage_error "--title needs a value"
+      title="$2"
+      shift 2
+      ;;
+    --type)
+      [[ $# -ge 2 ]] || wit_usage_error "--type needs a value"
+      type="$2"
+      shift 2
+      ;;
+    --body)
+      [[ $# -ge 2 ]] || wit_usage_error "--body needs a value"
+      body="$2"
+      shift 2
+      ;;
+    --labels)
+      [[ $# -ge 2 ]] || wit_usage_error "--labels needs a value"
+      labels="$2"
+      shift 2
+      ;;
+    --parent)
+      [[ $# -ge 2 ]] || wit_usage_error "--parent needs a value"
+      parent="$2"
+      shift 2
+      ;;
+    --blocked-by)
+      [[ $# -ge 2 ]] || wit_usage_error "--blocked-by needs a value"
+      blocked_by="$2"
+      shift 2
+      ;;
+    --native-status)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--native-status needs a non-empty status name"
+      if [[ "$2" =~ ^[0-9]+$ ]]; then
+        wit_usage_error "--native-status must be a status name string (e.g. Backlog, Todo), not a numeric id"
+      fi
+      native_status="$2"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
+      repo_override="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 [[ -n "$title" ]] || wit_usage_error "--title is required"
 
-# wit_resolve_repo may call gh; wit_run_gh exits on API error, but inside $() that
-# only exits the subshell — propagate its code rather than continuing with "".
-target_repo="$(wit_resolve_repo "$repo_override")" || exit "$?"
+target_repo="$(wit_resolve_repo "$repo_override" write)" || exit "$?"
 
-# Native GitHub Issue Type (org-defined Task/Bug/Feature) is a gh 2.94 flag.
-# On older gh, forwarding `--type` dies with `unknown flag` (exit 1) and
-# `/work-items:track add` on an org repo files nothing. Degrade to the same
-# coarse `type:` label personal/non-org repos already use, and say so.
-# Also taken after a native create is refused by the cloud proxy's GraphQL 403.
 degrade_type() {
   type_lc="$(printf '%s' "$type" | tr '[:upper:]' '[:lower:]')"
   case "$type_lc" in
-  bug | fix) type_label="type: bug" ;;
-  feature | feat) type_label="type: feature" ;;
-  *) type_label="type: task" ;;
+    bug | fix) type_label="type: bug" ;;
+    feature | feat) type_label="type: feature" ;;
+    *) type_label="type: task" ;;
   esac
-  # A label the repo lacks makes the REST create fail or file the issue unlabeled.
   wit_run_gh read api --paginate "repos/$target_repo/labels?per_page=100" --jq '.[].name'
   if grep -qixF -- "$type_label" <<<"$WIT_GH_OUT"; then
     printf 'create-item.sh: --type requires gh >= 2.94; applying %s instead\n' \
@@ -79,21 +78,55 @@ degrade_type() {
   fi
 }
 
+requested_labels="$labels"
+status_field="" status_value="" status_named=0
+status_names="$(printf '%s\n' "${WIT_HOLD_STATE_LABELS[@]}" agent-ready needs-triage confirmed ready deferred)"
+IFS=',' read -ra requested <<<"$labels"
+for label in "${requested[@]+"${requested[@]}"}"; do
+  if [[ "$label" == "status: "* ]] || grep -qxF -- "$label" <<<"$status_names"; then
+    status_named=1
+    break
+  fi
+done
+if ((status_named)); then
+  fields=""
+  if wit_gh_capture read api -H "X-GitHub-Api-Version: 2026-03-10" "orgs/${target_repo%%/*}/issue-fields" \
+    --jq '.[] | select(.name == "Work status") | "\(.id) \(.options[]?.name)"'; then
+    fields="$WIT_GH_OUT"
+  elif [[ "$WIT_GH_ERR" != *"HTTP 404"* ]]; then
+    printf 'create-item: could not read the Work status field, so nothing was created: %s\n' "${WIT_GH_ERR:0:300}" >&2
+    exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+  fi
+  if [[ -n "$fields" ]]; then
+    status_field="${fields%% *}"
+    options="$(cut -d' ' -f2- <<<"$fields")"
+    kept="" held="" picked=""
+    IFS=',' read -ra requested <<<"$labels"
+    for label in "${requested[@]+"${requested[@]}"}"; do
+      state="${label#status: }"
+      if grep -qxF -- "$state" <<<"$options"; then
+        [[ -n "$picked" ]] || picked="$state"
+        if [[ -z "$held" ]] && grep -qxF -- "$state" <<<"$(printf '%s\n' "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")"; then
+          held="$state"
+        fi
+      else
+        kept="${kept:+$kept,}$label"
+      fi
+    done
+    status_value="${held:-$picked}"
+    labels="$kept"
+  fi
+fi
+
 native=0
 wit_gh_has_native_surface && native=1
-if [[ -n "$type" ]] && ((!native)); then
+if [[ -n "$type" ]] && ((! native)); then
   degrade_type
 fi
 
-label_list=()
-[[ -z "$labels" ]] || IFS=',' read -ra label_list <<<"$labels"
-
-# Sibling dedupe (CONTRACT.md "Verbs"): a child of the parent in the target repo with the
-# same trimmed title, open or closed within 24 hours, is returned instead of a new issue.
-# One GraphQL read, since the subIssues projection list-sub-items reads has no closedAt.
-# A proxy refusal drops to the REST branch, which refuses --parent.
 if ((native)) && [[ -n "$parent" ]]; then
   wit_require_github_id "$parent" || wit_usage_error "malformed or non-github --parent id: $parent"
+  parent_url="$(wit_issue_url "$WIT_ID_OWNER" "$WIT_ID_REPO" "$WIT_ID_NUMBER")"
   # shellcheck disable=SC2016  # GraphQL query: $o/$r/$n are GraphQL variables
   wit_run_gh_native read api graphql \
     -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){subIssues(first:100){nodes{number title state closedAt repository{nameWithOwner}}}}}}' \
@@ -123,14 +156,11 @@ fi
 if ((native)); then
   args=(issue create -R "$target_repo" --title "$title" --body "$body")
   [[ -z "$type" ]] || args+=(--type "$type")
+  IFS=',' read -ra label_list <<<"$labels"
   for label in ${label_list[@]+"${label_list[@]}"}; do
     args+=(--label "$label")
   done
-
-  if [[ -n "$parent" ]]; then
-    wit_require_github_id "$parent" || wit_usage_error "malformed or non-github --parent id: $parent"
-    args+=(--parent "$(wit_issue_url "$WIT_ID_OWNER" "$WIT_ID_REPO" "$WIT_ID_NUMBER")")
-  fi
+  [[ -z "$parent" ]] || args+=(--parent "$parent_url")
 
   if [[ -n "$blocked_by" ]]; then
     blocker_urls=""
@@ -144,16 +174,10 @@ if ((native)); then
 
   wit_run_gh_native write "${args[@]}"
   if (($? == 10)); then
-    # The proxy refused GraphQL before creating anything: retry over REST below.
     native=0
-    if [[ -n "$type" ]]; then
-      degrade_type
-      # degrade_type may append the type label; rebuild the list the REST branch reads.
-      label_list=()
-      [[ -z "$labels" ]] || IFS=',' read -ra label_list <<<"$labels"
-    fi
+    [[ -z "$type" ]] || degrade_type
   else
-    created_url="${WIT_GH_OUT##*$'\n'}" # last line — gh prints the created URL last
+    created_url="${WIT_GH_OUT##*$'\n'}"
     number="${created_url##*/}"
     [[ "$number" =~ ^[0-9]+$ ]] || {
       printf 'create-item: could not parse created issue URL: %s\n' "$created_url" >&2
@@ -162,15 +186,13 @@ if ((native)); then
   fi
 fi
 
-if ((!native)); then
-  # `gh issue create` resolves through GraphQL, so sandboxed sessions create over
-  # REST (README "View item"). Sub-issue and dependency edges
-  # have no REST form here (the dispatcher gates them on the same gh version).
+if ((! native)); then
   if [[ -n "$parent" || -n "$blocked_by" ]]; then
     wit_require_graphql_session "--parent and --blocked-by"
     wit_usage_error "--parent and --blocked-by require gh >= 2.94 and a session that allows GraphQL"
   fi
   rest_args=(api --method POST "repos/$target_repo/issues" -f "title=$title" -f "body=$body")
+  IFS=',' read -ra label_list <<<"$labels"
   for label in ${label_list[@]+"${label_list[@]}"}; do
     rest_args+=(-f "labels[]=$label")
   done
@@ -180,6 +202,32 @@ if ((!native)); then
     printf 'create-item: could not parse created issue number: %s\n' "$number" >&2
     exit "$EX_INTERNAL"
   }
+fi
+
+if [[ -n "$status_value" ]]; then
+  jq -n -c --argjson field "$status_field" --arg value "$status_value" '{issue_field_values: [{field_id: $field, value: $value}]}' |
+    wit_run_gh write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/$target_repo/issues/$number/issue-field-values" --input - || {
+    printf 'create-item: created %s#%s but could not set its Work status to %s; set it by hand\n' "$target_repo" "$number" "$status_value" >&2
+    exit "$EX_UNAVAILABLE"
+  }
+fi
+
+labels="$requested_labels"
+target_native_status="$native_status"
+if [[ -z "$target_native_status" && -n "$labels" ]]; then
+  ready_a="$(printf '%s' "${WIT_AUTONOMOUS_ELIGIBLE_LABEL:-$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL}" | tr '[:upper:]' '[:lower:]')"
+  ready_s="$(printf '%s' "${WIT_SESSION_OWNED_LABEL:-$WIT_DEFAULT_SESSION_OWNED_LABEL}" | tr '[:upper:]' '[:lower:]')"
+  IFS=',' read -ra created_labels <<<"$labels"
+  for label in ${created_labels[@]+"${created_labels[@]}"}; do
+    label_lc="$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')"
+    if [[ "$label_lc" == "$ready_a" || "$label_lc" == "$ready_s" || "$label_lc" == "status: ready" ]]; then
+      target_native_status="Todo"
+      break
+    fi
+  done
+fi
+if [[ -n "$target_native_status" ]]; then
+  wit_gh_try_set_native_status "${target_repo%%/*}" "${target_repo##*/}" "$number" "$target_native_status" || true
 fi
 
 wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"

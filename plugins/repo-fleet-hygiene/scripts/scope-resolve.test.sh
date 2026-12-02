@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scope-resolve.sh
@@ -8,13 +9,16 @@ source "$SCRIPT_DIR/scope-resolve.sh"
 
 FAILED=0
 pass() { printf 'PASS: %s\n' "$1"; }
-fail() { FAILED=$((FAILED + 1)); printf 'FAIL: %s\n  %s\n' "$1" "$2" >&2; }
+fail() {
+  FAILED=$((FAILED + 1))
+  printf 'FAIL: %s\n  %s\n' "$1" "$2" >&2
+}
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-mkdir -p "$TMP/deep/1/2/3/empty" "$TMP/named"; EMPTY="$TMP/deep/1/2/3/empty"
-# Four directories above SOLO hold no other repository, so the ancestor probe never leaves the fixture.
+mkdir -p "$TMP/deep/1/2/3/empty" "$TMP/named"
+EMPTY="$TMP/deep/1/2/3/empty"
 SOLO="$TMP/iso/a/b/c/repo"
 mkdir -p "$SOLO"
 git -C "$SOLO" init -q -b main
@@ -34,7 +38,6 @@ else
   fail "named path wins" "$out"
 fi
 
-# The stub records its args and prints two roots only for `root --all`.
 cat >"$TMP/ghq" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >"$TMP/ghq-args"
@@ -44,8 +47,8 @@ EOF
 mkdir -p "$TMP/ghq-root" "$TMP/ghq-root2"
 chmod +x "$TMP/ghq"
 out="$(SCOPE_CWD="$EMPTY" REPO_FLEET_GHQ_BIN="$TMP/ghq" scope_resolve_fallback)"
-if [[ "$out" == *"root"$'\t'"$TMP/ghq-root"$'\n'* && "$out" == *"root"$'\t'"$TMP/ghq-root2"* \
-  && "$out" == *provenance$'\t'ghq* && "$(cat "$TMP/ghq-args")" == "root --all" ]]; then
+if [[ "$out" == *"root"$'\t'"$TMP/ghq-root"$'\n'* && "$out" == *"root"$'\t'"$TMP/ghq-root2"* &&
+  "$out" == *provenance$'\t'ghq* && "$(cat "$TMP/ghq-args")" == "root --all" ]]; then
   pass "ghq root --all is the next rung and every root is emitted"
 else
   fail "ghq root is the next rung" "$out"
@@ -66,8 +69,7 @@ else
   fail "a subdirectory of a checkout resolves the checkout top" "$out"
 fi
 
-# Ancestor rung: parents of a non-repo cwd.
-mkfleet() { # dir count
+mkfleet() {
   local i
   for ((i = 1; i <= $2; i++)); do git -C "$1" init -q -b main "$1/r$i"; done
 }
@@ -83,7 +85,6 @@ else
   fail "parent holding 2 repos is emitted as ancestor" "$out"
 fi
 
-# A working directory inside one checkout resolves that checkout's parent as the root.
 mkdir -p "$TMP/fleet"
 git -C "$TMP/fleet" init -q -b main "$TMP/fleet/one"
 git -C "$TMP/fleet" init -q -b main "$TMP/fleet/two"
@@ -96,7 +97,6 @@ else
   fail "cwd at a checkout root resolves its sibling fleet as ancestor" "$out"
 fi
 
-# Dot-prefixed sibling checkouts count toward the ancestor, as the shared walker traverses them.
 mkdir -p "$TMP/hidden"
 git -C "$TMP/hidden" init -q -b main "$TMP/hidden/.one"
 git -C "$TMP/hidden" init -q -b main "$TMP/hidden/.two"
@@ -107,7 +107,6 @@ else
   fail "dot-prefixed sibling checkouts qualify a parent as the ancestor" "$out"
 fi
 
-# 4 directories below the checkout top: counting from the working directory would stop inside the checkout.
 mkdir -p "$TMP/fleet/one/a/b/c/d"
 out="$(SCOPE_CWD="$TMP/fleet/one/a/b/c/d" REPO_FLEET_GHQ_BIN=/nonexistent scope_resolve_fallback)"
 if [[ "$out" == "$want" ]]; then

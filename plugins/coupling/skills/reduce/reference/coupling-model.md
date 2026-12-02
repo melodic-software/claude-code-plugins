@@ -10,7 +10,7 @@ scanning; the scan's job is to emit findings typed against this model, not ad-ho
 - [Connascence](#connascence-the-finer-instrument). Static and dynamic forms; the strength, degree, and locality axes
 - [Volatility weighting](#volatility-weighting-coupling-only-costs-where-change-happens). Co-change evidence, blast radius, the ranking formula
 - [Altitudes](#altitudes). The same model at code, module, application, repository, and document scale
-- [What is NOT a finding](#what-is-not-a-finding). The carve-outs that keep the scan honest
+- [What is not a finding](#what-is-not-a-finding). The carve-outs that keep the scan honest
 
 ## What counts as coupling
 
@@ -46,7 +46,7 @@ coupled several ways at once.
    setter calls); for a literal key, run `value-sites.py find --old '<key>'` and keep the rows
    whose code writes the value. Two or more write sites in different owners make the candidate;
    several writes inside the one owning module are one writer, and any number of readers is not a
-   finding. A duplicate writer is always a structural ledger entry in the route lane, never part
+   finding. A duplicate writer is always a structural ledger entry in the route step, never part
    of the apply batch: picking the owner changes who may write the value, so no consolidation is
    behavior-preserving.
 3. **External coupling**: units share an externally imposed format, protocol, or device
@@ -138,7 +138,7 @@ The same model applies at every altitude; only the mechanisms differ.
   A doc that must be edited whenever code changes, without any check forcing it, is the silent
   form: it does not break, it rots.
 
-## What is NOT a finding
+## What is not a finding
 
 - A dependency on a stable, owned, in-process abstraction. Dependency count is not coupling
   badness; direction, strength, and volatility are.

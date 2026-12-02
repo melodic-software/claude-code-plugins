@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Mechanical audit scan for /docs-hygiene:compress audit action.
-# Implements the six-signal heuristic in context/target-types.md as a script
-# so runs do not re-implement awk/grep counting in-session.
-#
-# Output: one markdown table row per file, then an aggregate line.
 # Exit: 0 on scan paths; 2 on unknown args.
 set -uo pipefail
 
@@ -26,28 +21,28 @@ TARGETS=()
 ARTICLES=keep
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --articles)
-    case "${2:-}" in
-    keep | cut) ARTICLES="$2" ;;
-    *)
-      echo "audit-scan.sh: --articles takes keep or cut" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --articles)
+      case "${2:-}" in
+        keep | cut) ARTICLES="$2" ;;
+        *)
+          echo "audit-scan.sh: --articles takes keep or cut" >&2
+          exit 2
+          ;;
+      esac
+      shift 2
+      ;;
+    -*)
+      echo "audit-scan.sh: unknown arg '$1'" >&2
       exit 2
       ;;
-    esac
-    shift 2
-    ;;
-  -*)
-    echo "audit-scan.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
-  *)
-    TARGETS+=("$1")
-    shift
-    ;;
+    *)
+      TARGETS+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -56,19 +51,15 @@ if [[ ${#TARGETS[@]} -eq 0 ]]; then
   exit 2
 fi
 
-# Curated flavor-token list for signal 6 — OWNED here (superset/subset of
-# Phase A LATITUDE; not claimed to be identical). Keep in sync intentionally.
 FLAVOR_RE='just|really|basically|actually|simply|perhaps|somewhat|very|quite|might|in order to|due to the fact that|make use of|it is important to|note that|keep in mind'
 
 emit_row() {
-  # <target> <expected_yield_pct> <classify> <reason>
   # shellcheck disable=SC2016 # intentional backticks in markdown table cells
   printf '| `%s` | %s | %s | %s |\n' "$1" "$2" "$3" "$4"
 }
 
 is_signal1_path() {
   local f="$1" base="${1##*/}"
-  # Repo-relative `.claude/rules/...` has no leading slash, so both forms match.
   [[ "$f" == '.claude/rules' || "$f" == '.claude/rules/'* ||
     "$f" == *'/.claude/rules' || "$f" == *'/.claude/rules/'* ]] && return 0
   [[ "$base" == 'AGENTS.md' || "$base" == 'CLAUDE.md' || "$base" == 'SKILL.md' ]] && return 0
@@ -76,14 +67,24 @@ is_signal1_path() {
 }
 
 word_count() {
-  # Floor small files: densities on <50 words are unstable.
   local n
   n=$(wc -w <"$1" | tr -d ' ')
-  if [[ "$n" -lt 50 ]]; then
-    echo 50
-  else
-    echo "$n"
-  fi
+  ((n < 50)) && n=50
+  echo "$n"
+}
+
+prose_view() {
+  awk '
+    /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
+    fence { next }
+    /^[[:space:]]*>/ { next }
+    {
+      gsub(/`[^`]*`/, "")
+      gsub(/"[^"]*"/, "")
+      gsub(/“[^”]*”/, "")
+      print
+    }
+  ' "$1" 2>/dev/null
 }
 
 classify_file() {
@@ -108,16 +109,17 @@ classify_file() {
 
   tick_pairs=$(grep -o '`' "$file" 2>/dev/null | wc -l | tr -d ' ')
   tick_pairs=$((tick_pairs / 2))
-  # Occurrence count, not line count: -c would count two refs on one line once.
-  # Longer @-prefixed alternative first so `@docs/a.md` is one hit, not `@`
-  # plus `docs/a.md`.
   path_hits=$(grep -Eo '(@[a-z][a-z0-9._/-]+\.(md|cs|sh|json|yaml)|@[A-Za-z0-9._/-]+|[a-z][a-z0-9._/-]+\.(md|cs|sh|json|yaml))' "$file" 2>/dev/null | wc -l | tr -d ' ')
-  flavor_hits=$(grep -oiwE "$FLAVOR_RE" "$file" 2>/dev/null | wc -l | tr -d ' ')
+  local prose prose_words
+  prose="$(prose_view "$file")"
+  flavor_hits=$(printf '%s\n' "$prose" | grep -oiwE "$FLAVOR_RE" | wc -l | tr -d ' ')
+  prose_words=$(printf '%s\n' "$prose" | wc -w | tr -d ' ')
+  ((prose_words < 50)) && prose_words=50
 
   local tick_dens path_dens flavor_dens
   tick_dens=$((tick_pairs * 1000 / words))
   path_dens=$((path_hits * 1000 / words))
-  flavor_dens=$((flavor_hits * 1000 / words))
+  flavor_dens=$((flavor_hits * 1000 / prose_words))
 
   if [[ "$flavor_dens" -lt 5 ]]; then
     emit_row "$file" '≤3%' 'SKIP' "flavor-token density $flavor_dens/kw < 5; disciplined-by-authorship; empirical baseline 9/9 reverted at 0.02-0.4%"
@@ -127,11 +129,9 @@ classify_file() {
     emit_row "$file" '3-7%' 'UNCERTAIN' "inline-code density $tick_dens/kw AND/OR cross-ref density $path_dens/kw; flavor band narrow"
     return 0
   fi
-  if [[ "$ARTICLES" == cut ]]; then
-    emit_row "$file" '5-15%' 'COMPRESS' 'verbose-prose baseline; expected flavor cuts on filler/hedging/articles'
-  else
-    emit_row "$file" '5-15%' 'COMPRESS' 'verbose-prose baseline; expected flavor cuts on filler/hedging; articles kept (compress_articles: keep)'
-  fi
+  local cuts='filler/hedging; articles kept (compress_articles: keep)'
+  [[ "$ARTICLES" == cut ]] && cuts='filler/hedging/articles'
+  emit_row "$file" '5-15%' 'COMPRESS' "verbose-prose baseline; expected flavor cuts on $cuts"
 }
 
 printf '| target | expected_yield_pct | classify | reason |\n'
@@ -139,17 +139,15 @@ printf '|---|---|---|---|\n'
 
 skips=0 compress=0 uncertain=0
 mapfile -t SORTED < <(printf '%s\n' "${TARGETS[@]}" | LC_ALL=C sort -u)
-rows=()
 for f in "${SORTED[@]}"; do
   row="$(classify_file "$f")"
-  rows+=("$row")
+  printf '%s\n' "$row"
   case "$row" in
-  *'| SKIP |'*) skips=$((skips + 1)) ;;
-  *'| COMPRESS |'*) compress=$((compress + 1)) ;;
-  *'| UNCERTAIN |'*) uncertain=$((uncertain + 1)) ;;
-  *) ;;
+    *'| SKIP |'*) skips=$((skips + 1)) ;;
+    *'| COMPRESS |'*) compress=$((compress + 1)) ;;
+    *'| UNCERTAIN |'*) uncertain=$((uncertain + 1)) ;;
+    *) ;;
   esac
 done
-printf '%s\n' "${rows[@]}"
 printf '\nTotal: %s skips, %s compress-recommended, %s uncertain\n' "$skips" "$compress" "$uncertain"
 exit 0

@@ -29,6 +29,10 @@ vi.mock("../adapters/registry.js", async (importOriginal) => {
   return { ...actual, acquireMedia: vi.fn() };
 });
 
+vi.mock("./temp-space-check.js", () => ({
+  checkTempSpace: vi.fn(async () => ({ state: "enough", message: "" })),
+}));
+
 vi.mock("./post-bootstrap-slice.js", () => ({
   postBootstrapSlice: vi.fn(() => null),
 }));
@@ -61,7 +65,7 @@ describe("storage invariant: mixed-source batches share one queue root", () => {
     workRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mixed-source-root-"));
     fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "mixed-source-fix-"));
     previousTmpdir = process.env.TMPDIR;
-    process.env.TMPDIR = fixtureDir; // run-watch keeps its temp dirs, so they land in a dir removed below
+    process.env.TMPDIR = fixtureDir;
     process.env.VIDEO_DIGEST_WORK_ROOT = workRoot;
     captured.stderr.length = 0;
     captured.stdout.length = 0;
@@ -100,11 +104,9 @@ describe("storage invariant: mixed-source batches share one queue root", () => {
     const ytSlice = path.join(epicDir, "fixture-video-7zZy1QTvokM");
     const xSlice = path.join(epicDir, `fixture-post-${TWID}`);
 
-    // Both slices resolve under the literal epic dir.
     await expect(fs.access(path.join(ytSlice, "run-state", "watch.json"))).resolves.toBeUndefined();
     await expect(fs.access(path.join(xSlice, "run-state", "watch.json"))).resolves.toBeUndefined();
 
-    // One queue root: .work contains ONLY the epic dir — no per-source level.
     expect(await fs.readdir(path.join(workRoot, ".work"))).toEqual([YOUTUBE_WATCH_EPIC_DIR]);
     const epicEntries = await fs.readdir(epicDir);
     expect(epicEntries).toContain("fixture-video-7zZy1QTvokM");
@@ -112,14 +114,12 @@ describe("storage invariant: mixed-source batches share one queue root", () => {
     expect(epicEntries).not.toContain("x");
     expect(epicEntries).not.toContain("youtube");
 
-    // Source lives in slice metadata (watch.json sourceUrl), not in the path.
     const xState = JSON.parse(
       await fs.readFile(path.join(xSlice, "run-state", "watch.json"), "utf8"),
     );
     expect(xState.sourceUrl).toBe(X_URL);
     expect(xSlice).not.toContain("x.com");
 
-    // Shared claims namespace: rows for both sources claim in the SAME claims dir.
     const epicFromRoot = resolveEpicDir(workRoot);
     expect(epicFromRoot).toBe(epicDir);
     claimRow(epicFromRoot, 1, { videoId: "7zZy1QTvokM", claimedBy: "test" });

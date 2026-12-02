@@ -7,19 +7,17 @@ claude.ai account (used by the Claude Desktop app and claude.ai chat), not local
 Because it is account-side, "going stateless" in Claude Code does nothing to it, and vice
 versa. Handle both if you want to be stateless everywhere.
 
-## Guided steps (verify labels in the live app)
+## Direction steps (the current labels are read live)
 
-The exact menu labels are not verified against a fetched doc in this session and the product
-UI changes, so treat these as directions to the right area, and confirm against what you see:
+We direct the user to three things in the account's settings and name no menu label as
+verified, since the product UI changes; the current labels and steps for the first two are in the
+article below, and the app's own privacy settings carry the third:
 
-1. Open **Settings** in Claude Desktop or on claude.ai, and find the **Memory** (or
-   personalization) section.
-2. **Turn the memory toggle off** to stop new memories being saved. Turning it off does
-   **not** delete what is already saved.
-3. **Clear existing saved memories** using the separate "clear"/"delete" control in that
-   section. This is a distinct action from the toggle.
-4. Review the **privacy / model-training** setting while you are there: whether your chats can
-   be used to improve models is a separate control from memory. Adjust it to your preference.
+1. **Turn account memory off**, so no new memories are saved.
+2. **Clear the memories already saved**, as its own step: we never present turning memory off
+   as deleting what is saved, because going stateless means nothing kept.
+3. **Review the chat-data and model-training setting**, because being stateless everywhere
+   reaches past memory, and the choice is the user's.
 
 ## Honesty notes
 
@@ -33,6 +31,3 @@ UI changes, so treat these as directions to the right area, and confirm against 
   the [Turn memory on or off for your account](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context#h_c9b905eb3f)
   and [View and manage your memory](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context#h_463c0c336e)
   sections.
-- **As of**: 2026-10-11
-- **Recheck trigger**: the article is retitled or moved, either section is renamed, or the app's
-  memory controls no longer match the guided steps above.

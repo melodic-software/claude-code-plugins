@@ -1,5 +1,5 @@
 ---
-description: "Verify harness-config's readiness for this repository: the external CLI prerequisites its audit scripts need, jq (the JSON-parsing audit scripts) and curl (the plugin-drift check), and the tracked suppression record in docs/conventions/harness-config.yaml, so the audit skills run instead of failing. Use when: 'set up harness-config', 'configure harness-config', 'is harness-config working', 'set up audit-pass suppressions', or an audit skill reported a missing prerequisite. Actions: check (read-only verification, default) | apply (resolve what check found) | wsl-profile (print an opt-in WSL hardening settings block, writes nothing). Re-runnable and safe."
+description: "Check jq/curl prerequisites and harness-config.yaml suppressions (check, default), apply fixes (apply), or print WSL hardening (wsl-profile)."
 argument-hint: "[check|apply|wsl-profile]"
 user-invocable: true
 disable-model-invocation: true
@@ -11,6 +11,8 @@ allowed-tools:
   - "Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/wsl-profile.sh *)"
 shell: bash
 ---
+
+# Setup
 
 ## Pre-computed context
 
@@ -25,11 +27,19 @@ tool's path when present, or `absent` when missing:
 A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
 `command -v` probe via Bash instead.
 
+- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
+  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
+  live.
+- **As of**: 2026-11-11
+- **Recheck trigger**: the placeholder text changes.
+
 ## Purpose
 
 Setup per the uniform setup contract (`docs/plugin-philosophy.md` "Setup is explicit and repeatable" in
-the marketplace repository): `check` inspects and reports, `apply` resolves. This plugin declares no
-`userConfig`, and has two setup concerns:
+the marketplace repository): `check` inspects and reports, `apply` resolves. This plugin's
+`userConfig` options are set in `/config`, never by this skill. The `audit_pass_suppressions_file`
+option reads `${user_config.audit_pass_suppressions_file}` here; empty or a literal
+`${user_config.…}` placeholder means unset. The skill has two setup concerns:
 
 - the external command-line tools its bundled scripts require, where `apply` is guidance-and-verify
   with no write path: it points at platform install instructions and never installs a system package;
@@ -39,7 +49,8 @@ the marketplace repository): `check` inspects and reports, `apply` resolves. Thi
   (`bash ${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh` prints it), else `docs/conventions`.
 
 Action routing: no argument or `check` runs the check; `apply` runs the check first, then remediation;
-`wsl-profile` runs only its own section. All are non-interactive, so never prompt when the action is given.
+`wsl-profile` runs only its own section. All are non-interactive, so never prompt when the action is
+given.
 
 ## `check` (read-only)
 
@@ -63,14 +74,16 @@ The runtime scripts and their tools:
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`: grep, tr and awk (no jq)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/conflict-scan.sh`: awk **and** sort (no jq)
 
-Only `conflict-scan.sh`, `instruction-scan.sh` and `permission-state.sh` probe for their tools; the rest call them with no
-guard, so read each script's actual calls rather than trusting a single script's prerequisite block to
+Most scripts that need `jq` probe for it, but only `conflict-scan.sh` and `instruction-scan.sh` probe
+for `awk` and `sort`; the rest call those with no guard, so read each script's actual calls rather than trusting a single script's prerequisite block to
 speak for the plugin.
 
 1. **`jq`**, from the pre-computed `jq` row. FAIL if absent: the JSON-parsing scripts need it (`inventory.sh` degrades
-   to an empty inventory; the others `exit 2` with an install remediation). Missing `jq` blocks every
+   to an empty inventory; `run-state.sh` falls back to python3, then to a structural scan that says so;
+   the others `exit 2` with an install remediation). Missing `jq` blocks every
    skill whose scripts parse JSON (`audit`, `audit-automation-gaps`, `audit-permission-grants`,
-   `audit-permission-state`, `draft-auto-mode-rules`, and `audit-pass`'s run-state helper); `audit-instructions` scans markdown and is unaffected.
+   `audit-permission-state` and `draft-auto-mode-rules`); `audit-pass`'s run-state helper degrades
+   rather than stops, and `audit-instructions` scans markdown and is unaffected.
 2. **`curl`**, from the pre-computed `curl` row. FAIL if absent, but scoped: only the plugin-drift check
    (`check-plugin-drift.sh`) uses it and `exit 2`s without it. The rest of `audit` and every other
    skill still run; say so in the remediation line.
@@ -84,8 +97,10 @@ speak for the plugin.
    just `audit-instructions`. Report `awk` and `sort` by name rather than as one row, since a
    minimal shell can carry one and not the other.
 4. **Bash shell**, INFO: the scripts are bash (arrays, `[[ ]]`, process substitution, `BASH_SOURCE`),
-   run through Claude Code's Bash tool, which is the bash shell on every platform and Git Bash on native Windows.
-   Report the resolved interpreter; FAIL only if no bash is resolvable.
+   run through Claude Code's Bash tool. Report the resolved interpreter; FAIL only if no bash is
+   resolvable. Pointer: for which shell a platform's sessions get, native Windows included, fetch
+   [tools reference: PowerShell tool](https://code.claude.com/docs/en/tools-reference#powershell-tool)
+   live.
 5. **Network reachability**, INFO only: `audit`'s drift/freshness fetches read
    `raw.githubusercontent.com`, and a failed fetch degrades to SKIP rather than a setup failure. Do not
    fetch here; `check` performs no network call.
@@ -105,17 +120,25 @@ CWD-relative read, which resolves a different (or missing) file depending on the
 nested worktree the skill was invoked from, then report one row per layer. The same
 tracked/ignored question has opposite correct answers per layer, so verify each on its own terms:
 
-- **user-global** `~/.claude/audit-pass.md`: outside the worktree; no git command applies. INFO only.
+- **userConfig** the file `audit_pass_suppressions_file` names: outside the worktree; no git
+  command applies. INFO only, `unset` when the option is.
 - **team** `<home>/harness-config.yaml`: must be tracked, probed as the pair:
-  `git check-ignore -v` reports no match (a match is FAIL with the pattern) AND
+  `git check-ignore -v` reports no match (a match is FAIL with the pattern) and
   `git ls-files --error-unmatch` exits 0. Untracked while present is a hard STOP:
   teammates never receive the shared suppressions. Parse it with
   `awk -v STRICT=1 -f ${CLAUDE_PLUGIN_ROOT}/lib/yaml-subset.awk <file>`, the parser the audit engine
   uses: a non-zero exit is FAIL with the line it prints, because the engine then drops the whole team
   layer. The common cause is an unquoted `anchor/v1` key; the parser takes a plain key only of
   letters, digits, `_` and `-`, so the key is written `"anchor/v1":`.
-- **personal override** `.claude/audit-pass.local.md`: must be gitignored and never staged. Staged or
+- **personal override** `<home>/audit-pass.local.md`: must be gitignored and never staged. Staged or
   tracked is a FAIL: a personal deviation can reach team history.
+- **retired conventions**: run
+  `bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --manifest "${CLAUDE_PLUGIN_ROOT}/retirements.yaml" --root "<root>"`,
+  with `<root>` the repo root anchored above. Exit 0 → PASS. Exit 1 → one finding per TSV row:
+  `migrate` is FAIL, `delete`/`remove-line` WARN, `report-only` INFO.
+  Exit 2 → FAIL, never silent. Bash unavailable → report the step UNKNOWN with remediation, never
+  green. Record `harness-config-r001` (`.claude/audit-pass.local.md`) is `report-only`:
+  harness-config no longer reads that file. See [config locations](../../reference/config-locations.md).
 
 Parse each present layer and report as malformed any entry missing **any** of its five required
 keys: `check`, `claim`, `sites`, `reason`, `date`. Checking only `reason` and `date` would pass an
@@ -124,7 +147,7 @@ suppress anything. Report as malformed too an entry whose stored constituents do
 key: the constituents are authoritative and the key is derived from them. A malformed entry does not
 suppress, and a silent partial parse would turn a formatting slip into a lost check.
 
-Report a **user-global or personal override entry for an id the team layer does not carry** as INFO
+Report a **`userConfig` or personal override entry for an id the team layer does not carry** as INFO
 `personal-only, not applied`, naming promotion to the team layer as what makes it take effect. The
 team layer is the only one that enacts a suppression, so a personal-only entry that looks live is a
 finding the operator believes is accepted and is not.
@@ -166,8 +189,8 @@ Then converge the one surface this plugin owns, conservatively:
   explicit request.
 - **Team layer present but untracked**: report the STOP and the exact `git add` the operator should
   run. Never stage on their behalf.
-- **Personal override present but not ignored**: recommend the recursive `.claude/**/*.local.*` line and leave
-  the `.gitignore` edit to the consumer.
+- **Personal override present but not ignored**: recommend the recursive `<home>/**/*.local.*` line
+  and leave the `.gitignore` edit to the consumer.
 - **Malformed or unrecognized entries**: report them and stop. Never rewrite, reorder, or drop an
   operator's suppression: an entry this skill cannot reconcile is a question for the operator, and a
   silent rewrite would hide the very finding the entry was suppressing.
@@ -195,18 +218,17 @@ check an edited profile, run `... wsl-profile.sh lint <file>`.
 
 ## Gotchas
 
-- **Never run a git command against the user-global layer.** `~/.claude/audit-pass.md` is outside the
-  worktree, so `git check-ignore` and `git status` return a meaningless verdict there, or a
+- **Never run a git command against the `userConfig` layer.** The option's file sits outside the worktree, so `git check-ignore` and `git status` return a meaningless verdict there, or a
   confidently wrong one when the home directory is itself a git repository.
 - **Missing config is not a failure.** All three suppression layers absent means no suppressions,
   which is the normal state for a repo that has never suppressed a finding. INFO, never FAIL.
-- **Recommend the recursive gitignore line, and leave the edit to the consumer.** `.claude/**/*.local.*`
-  covers flat, folder-form, and profiled personal overrides alike; the narrower `.claude/*.local.*`
+- **Recommend the recursive gitignore line, and leave the edit to the consumer.** `<home>/**/*.local.*`
+  covers flat, folder-form, and profiled personal overrides alike; the narrower `<home>/*.local.*`
   silently misses any nested personal override. The consumer's ignore file is their artifact; this skill never writes it.
 - **An install command's exit code is not verification.** After any install, re-run the probe and
   report its actual result.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Run an audit; that is the plugin's audit and drafting skills (`/harness-config:audit`,
   `audit-automation-gaps`, `audit-instructions`, `audit-pass`, `audit-permission-grants`,

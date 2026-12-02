@@ -29,14 +29,12 @@ const NO_TRANSCRIPT_SUFFIX = /No transcript available for this lesson\.\s*$/m;
 const TRANSCRIPT_TIMESTAMP_LINE = /^\d+:\d{2}$/;
 const TRAILING_LESSON_SLUG = /\/[^/]+\/$/;
 const TRAILING_COURSE_ID_SUFFIX = /-\d+\/$/;
-// Most specific first: "last updated" must win over the bare "updated" pattern.
 const VISIBLE_DATE_PATTERNS = [
   /last\s+updated[:\s]+(\w+\s+\d{1,2},?\s+\d{4})/i,
   /updated[:\s]+(\w+\s+\d{1,2},?\s+\d{4})/i,
   /published[:\s]+(\w+\s+\d{1,2},?\s+\d{4})/i,
   /released[:\s]+(\w+\s+\d{1,2},?\s+\d{4})/i,
 ];
-// Dometrain also publishes its dates through non-og meta properties.
 const DOMETRAIN_META_SUBSTRINGS = ["date", "time", "modified", "published"];
 
 export const defaults = {
@@ -56,12 +54,6 @@ export const defaults = {
   },
 };
 
-// Required adapter methods
-
-/**
- * The configured video-player selector, falling back to the adapter default.
- * Reads the config directly: a nullish `platformCfg` is a caller error here.
- */
 function resolveVideoPlayerSelector(platformCfg) {
   return resolvePlayerSelector(platformCfg, defaults.videoPlayerSelector, {
     optionalConfig: false,
@@ -212,20 +204,17 @@ export function deriveLandingUrl(courseUrl, platformCfg) {
  * Pattern: {baseUrl}{lesson.slug}/
  */
 export function buildLessonUrl(course, lesson, _platformCfg) {
-  const baseUrl = courseBaseUrl(course.url);
-  return `${baseUrl}${lesson.slug}/`;
+  return `${courseBaseUrl(course.url)}${lesson.slug}/`;
 }
-
-// Optional adapter methods
 
 function applyJsonLdMetadata(metadata, jsonLd) {
   if (!jsonLd) return;
   metadata.structuredData = jsonLd;
   if (jsonLd.name) metadata.title = jsonLd.name;
   if (jsonLd.description) metadata.description = jsonLd.description;
-  if (jsonLd.dateCreated) metadata.dateCreated = jsonLd.dateCreated;
-  if (jsonLd.dateModified) metadata.dateModified = jsonLd.dateModified;
-  if (jsonLd.datePublished) metadata.datePublished = jsonLd.datePublished;
+  for (const key of ["dateCreated", "dateModified", "datePublished"]) {
+    if (jsonLd[key]) metadata[key] = jsonLd[key];
+  }
   if (jsonLd.aggregateRating) {
     metadata.rating = {
       value: jsonLd.aggregateRating.ratingValue,
@@ -272,7 +261,6 @@ async function fetchJsonLd(page) {
             if (course) return course;
           }
         } catch {
-          /* ignore parse errors */
         }
       }
       return null;
@@ -331,29 +319,22 @@ export async function authenticate({ context, page, course, storageStatePath, pl
   const envPrefix = platformCfg.authEnvPrefix ?? "COURSE";
 
   await page
-    .goto(`${baseUrl}${firstLesson.slug}/`, {
-      waitUntil: "domcontentloaded",
-      timeout: 15000,
-    })
+    .goto(`${baseUrl}${firstLesson.slug}/`, { waitUntil: "domcontentloaded", timeout: 15000 })
     .catch(() => {});
   await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(2000);
 
-  const hasPlayer = await hasPlayerElement(page, videoSelector);
-
-  if (hasPlayer) {
+  if (await hasPlayerElement(page, videoSelector)) {
     writeStdout("  Already authenticated.\n");
-    return { baseUrl };
+  } else {
+    await loginOrPromptManual({
+      context,
+      page,
+      storageStatePath,
+      envPrefix,
+      loginUrl: platformCfg.loginUrl,
+      login: clerkLogin,
+    });
   }
-
-  await loginOrPromptManual({
-    context,
-    page,
-    storageStatePath,
-    envPrefix,
-    loginUrl: platformCfg.loginUrl,
-    login: clerkLogin,
-  });
-
   return { baseUrl };
 }

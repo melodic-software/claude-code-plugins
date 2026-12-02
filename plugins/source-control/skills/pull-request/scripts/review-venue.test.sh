@@ -1,16 +1,29 @@
 #!/usr/bin/env bash
-# Regression tests for review-venue.sh, black-box with a stubbed `gh` on PATH.
-# Expected verdicts come from the rule the script header and
-# reference/review-venue.md state: healthy only when the newest run with a
-# verdict (completed, not skipped or cancelled, and not a skipped-validation
-# red) succeeded within the window.
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPT="$SCRIPT_DIR/review-venue.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
+TREE="$TEST_TMPDIR/tree/skills"
+mkdir -p "$TREE/pull-request/scripts" "$TREE/babysit-prs/scripts" "$TREE/../lib"
+cp "$SCRIPT_DIR/review-venue.sh" "$TREE/pull-request/scripts/"
+cp "$SCRIPT_DIR/../../../lib/gh.sh" "$TREE/../lib/"
+cp "$SCRIPT_DIR/../../babysit-prs/scripts/babysit-python.sh" "$TREE/babysit-prs/scripts/"
+printf 'import sys\nsys.stdout.write(open(%s).read())\n' "'$TEST_TMPDIR/settings.json'" \
+  >"$TREE/babysit-prs/scripts/babysit_merge_settings.py"
+SCRIPT="$TREE/pull-request/scripts/review-venue.sh"
+settings() {
+  local entry list=()
+  for entry in "$@"; do list+=("$(jq -nc --arg e "$entry" '{lane: ($e | sub("=.*"; "")), workflow: ($e | sub("^[^=]*="; ""))}')"); done
+  jq -sc '{review_lane_workflows: .}' <<<"$(printf '%s\n' "${list[@]}")" >"$TEST_TMPDIR/settings.json"
+}
+REPO_WORKFLOWS=(
+  code-review=melodic-software/ci-workflows/.github/workflows/pr-review.yml
+  security-review=melodic-software/ci-workflows/.github/workflows/pr-review-security.yml
+  either=melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml
+)
+settings "${REPO_WORKFLOWS[@]}"
 
 # shellcheck source=../../../scripts/test-helpers.sh
 source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
@@ -19,14 +32,13 @@ command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
 STUB_DIR="$TEST_TMPDIR/stubs"
 mkdir -p "$STUB_DIR"
-# The repository's run listing page N comes from $TEST_TMPDIR/page-N.json, a
-# lane workflow's runs from $TEST_TMPDIR/wf-<id>.json, a run's jobs from
-# jobs-<run-id>.json, a job's annotations from ann-<job-id>.json and a commit's
-# check runs page N from checks-N.json; a missing file fails.
 cat >"$STUB_DIR/gh" <<STUB_EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$TEST_TMPDIR/calls"
 [[ "\$1" == api ]] || { echo "gh-stub: unrouted \$*" >&2; exit 1; }
+# gh's own --paginate merges REST array pages into one array; without it the stub answers one page of 100.
+pg=0
+[[ "\$2" == --paginate ]] && pg=1 && set -- "\$1" "\${@:3}"
 case "\$2" in
   */actions/runs/*/jobs\?*)
     id="\${2#*/actions/runs/}"; id="\${id%%/*}"
@@ -36,7 +48,7 @@ case "\$2" in
   */check-runs/*/annotations*)
     id="\${2#*/check-runs/}"; id="\${id%%/*}"
     [[ -f "$TEST_TMPDIR/ann-\$id.json" ]] || exit 1
-    cat "$TEST_TMPDIR/ann-\$id.json"
+    if ((pg)); then cat "$TEST_TMPDIR/ann-\$id.json"; else jq -c '.[:100]' "$TEST_TMPDIR/ann-\$id.json"; fi
     ;;
   */commits/*/check-runs\?*)
     page="\${2##*page=}"
@@ -67,7 +79,6 @@ case "\$2" in
 esac
 STUB_EOF
 chmod +x "$STUB_DIR/gh"
-# The pause before a re-read is logged, not waited out.
 cat >"$STUB_DIR/sleep" <<STUB_EOF
 #!/usr/bin/env bash
 printf 'sleep %s\n' "\$*" >>"$TEST_TMPDIR/calls"
@@ -77,18 +88,14 @@ chmod +x "$STUB_DIR/sleep"
 CODE='melodic-software/ci-workflows/.github/workflows/pr-review.yml@a623e29085a3be885718cf9c0c0eca85bb53dd97'
 SEC='melodic-software/ci-workflows/.github/workflows/pr-review-security.yml@a623e29085a3be885718cf9c0c0eca85bb53dd97'
 
-# ago <hours> -> an ISO-8601 UTC time that many hours before now
 ago() { jq -nr --argjson h "$1" '(now - $h * 3600) | floor | todate'; }
 
-# lane_run <workflow-id> <path> <reusable> -> one run of the repository listing
 lane_run() {
   jq -nc --argjson w "$1" --arg p "$2" --arg r "$3" \
     '{id: 1, workflow_id: $w, path: $p, status: "completed", conclusion: "skipped", referenced_workflows: [{path: $r}]}'
 }
 other_run() { jq -nc '{id: 2, workflow_id: 999, path: ".github/workflows/ci.yml", status: "completed", conclusion: "success"}'; }
 
-# page <n> <run-json>... -> page-n.json, whose total_count says the listing ends
-# on this page
 page() {
   local n="$1"
   shift
@@ -96,18 +103,11 @@ page() {
     <<<"$(printf '%s\n' "$@")" >"$TEST_TMPDIR/page-$n.json"
 }
 
-# set_total <file> <count>: overwrite the total_count a stand-in listing reports
 set_total() {
   jq -c --argjson t "$2" '.total_count = $t' "$TEST_TMPDIR/$1" >"$TEST_TMPDIR/total.tmp" &&
     mv "$TEST_TMPDIR/total.tmp" "$TEST_TMPDIR/$1"
 }
 
-# wf <id> <status:conclusion:hours-ago[:event[:class]]>... -> wf-id.json,
-# newest first, event pull_request unless given; the workflow itself reads
-# active. A failed run gets one failed lane job whose annotations carry
-# `failure-class=<class>` as the reusable workflow's last step writes it
-# (ci-workflows .github/workflows/pr-review.yml), class `other` unless given;
-# a startup_failure run has no jobs.
 NEXT_RUN=1000
 wf() {
   local id="$1" spec runs=() rid
@@ -118,26 +118,23 @@ wf() {
     runs+=("$(jq -nc --arg s "$st" --arg c "$co" --arg t "$(ago "$h")" --arg e "${ev:-pull_request}" --argjson i "$rid" \
       '{id: $i, event: $e, status: $s, conclusion: (if $c == "" then null else $c end), created_at: $t}')")
     case "$co" in
-    startup_failure) echo '{"jobs": []}' >"$TEST_TMPDIR/jobs-$rid.json" ;;
-    failure | timed_out)
-      jq -nc --argjson j "$((rid * 10))" --arg c "$co" \
-        '{jobs: [{id: 1, conclusion: "success"}, {id: $j, conclusion: $c}]}' >"$TEST_TMPDIR/jobs-$rid.json"
-      jq -nc --arg c "${cl:-other}" '[
+      startup_failure) echo '{"jobs": []}' >"$TEST_TMPDIR/jobs-$rid.json" ;;
+      failure | timed_out)
+        jq -nc --argjson j "$((rid * 10))" --arg c "$co" \
+          '{jobs: [{id: 1, conclusion: "success"}, {id: $j, conclusion: $c}]}' >"$TEST_TMPDIR/jobs-$rid.json"
+        jq -nc --arg c "${cl:-other}" '[
         {annotation_level: "failure", message: "Process completed with exit code 1."},
         {annotation_level: "failure", message: "failure-class=\($c): why"}]' >"$TEST_TMPDIR/ann-$((rid * 10)).json"
-      ;;
-    *) ;;
+        ;;
+      *) ;;
     esac
   done
   jq -sc '{total_count: length, workflow_runs: .}' <<<"$(printf '%s\n' "${runs[@]}")" >"$TEST_TMPDIR/wf-$id.json"
   wf_state "$id" active
 }
 
-# wf_state <id> <state> -> the workflow's state, as GET .../actions/workflows/<id> returns it
 wf_state() { jq -nc --arg s "$2" '{state: $s}' >"$TEST_TMPDIR/wfmeta-$1.json"; }
 
-# checks <n> <name:status:conclusion[:app-slug]>... -> checks-n.json, the app
-# github-actions unless given; ids rise in call order, so a later spec is newer
 NEXT_CHECK=1
 checks() {
   local n="$1" spec runs=()
@@ -187,8 +184,6 @@ assert_contains "a lane whose newest verdict failed runs locally" "$out" "code-r
 assert_contains "the failing line names the conclusion" "$out" "concluded failure"
 assert_contains "the other lane keeps its own verdict" "$out" "security-review ci healthy"
 
-# #8867: a pull request that edits a review caller workflow ends both lanes red
-# by design (failure-class=skipped-validation); that says nothing about the lane.
 reset
 page 1 "${BOTH_PAGE[@]}"
 wf 11 completed:failure:1::skipped-validation completed:success:3
@@ -197,6 +192,18 @@ out=$(run)
 assert_exit "a skipped-validation red is still a read" 0 "$?"
 assert_contains "a workflow-editing PR's red leaves the code lane healthy" "$out" "code-review ci healthy"
 assert_contains "a workflow-editing PR's red leaves the security lane healthy" "$out" "security-review ci healthy"
+
+reset
+page 1 "${BOTH_PAGE[@]}"
+wf 11 completed:failure:1::skipped-validation completed:success:3
+wf 22 completed:failure:1::skipped-validation completed:success:3
+for f in "$TEST_TMPDIR"/ann-*.json; do
+  jq -c '[range(100) | {annotation_level: "failure", message: "Process completed with exit code 1."}] + .[1:]' "$f" >"$TEST_TMPDIR/ann.tmp" &&
+    mv "$TEST_TMPDIR/ann.tmp" "$f"
+done
+out=$(run)
+assert_contains "a skipped-validation annotation at 101 of 101 is read (all pages)" "$out" "code-review ci healthy"
+assert_eq "the annotation read asks for every page" 2 "$(grep -c 'api --paginate .*/annotations' "$TEST_TMPDIR/calls")"
 
 reset
 page 1 "${BOTH_PAGE[@]}"
@@ -322,6 +329,39 @@ out=$(run)
 assert_contains "a review workflow from another owner is not a lane" "$out" "code-review local absent"
 
 reset
+page 1 "${BOTH_PAGE[@]}"
+wf 11 completed:success:1
+wf 22 completed:success:1
+printf '{"review_lane_workflows": []}\n' >"$TEST_TMPDIR/settings.json"
+out=$(run)
+assert_exit "an unset review_lane_workflows is still a read" 0 "$?"
+assert_contains "unset, the code lane runs locally" "$out" \
+  "code-review local absent: the review_lane_workflows setting names no workflow for the code-review lane"
+assert_contains "unset, the security lane runs locally" "$out" \
+  "security-review local absent: the review_lane_workflows setting names no workflow for the security-review lane"
+assert_not_contains "unset, no run listing is read" "$(cat "$TEST_TMPDIR/calls")" "actions/runs"
+
+settings code-review=acme/reviews/.github/workflows/review.yml
+page 1 "$(other_run)" "$(lane_run 11 .github/workflows/pr-review-hosted.yml "$CODE")" \
+  "$(lane_run 33 .github/workflows/acme.yml 'acme/reviews/.github/workflows/review.yml@v1')"
+wf 33 completed:success:1
+out=$(run)
+assert_contains "a configured workflow is a lane" "$out" "code-review ci healthy"
+assert_contains "the configured lane names its caller" "$out" ".github/workflows/acme.yml"
+assert_contains "a lane the setting leaves out runs locally" "$out" \
+  "security-review local absent: the review_lane_workflows setting names no workflow"
+
+settings code-review=acme/reviews/.github/workflows/review.yml
+page 1 "$(other_run)" "$(lane_run 33 .github/workflows/acme.yml 'acme/reviews/.github/workflows/review.yml.evil@v1')"
+out=$(run)
+assert_contains "a longer workflow name is not the configured one" "$out" "code-review local absent: no recent"
+
+rm -f "$TEST_TMPDIR/settings.json"
+run >/dev/null 2>&1
+assert_exit "an unreadable setting fails closed" 2 "$?"
+settings "${REPO_WORKFLOWS[@]}"
+
+reset
 full=()
 for _ in $(seq 100); do full+=("$(other_run)"); done
 page 1 "${full[@]}"
@@ -355,8 +395,6 @@ echo 'not json' >"$TEST_TMPDIR/page-1.json"
 run >/dev/null 2>&1
 assert_exit "an unparsable run listing fails closed" 2 "$?"
 
-# #9086: a listing page that parses but is not whole says nothing about the
-# lanes: it reads unreadable, never absent or stale.
 reset
 echo '{"total_count": 3}' >"$TEST_TMPDIR/page-1.json"
 out=$(run)
@@ -416,9 +454,6 @@ printf 'null\n' >"$TEST_TMPDIR/page-1.json"
 run >/dev/null 2>&1
 assert_exit "a null run listing fails closed" 2 "$?"
 
-# pr-review-cli.yml serves either lane; it counts for security-review only from
-# a caller whose path names security, so the security lane never takes a
-# code-lane caller of it.
 CLI='melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml@83b739f625b501ad40c65dee7168d836883195e1'
 reset
 page 1 "$(other_run)" "$(lane_run 11 .github/workflows/pr-review-hosted.yml "$CODE")" \
@@ -433,8 +468,6 @@ assert_contains "a security caller of pr-review-cli covers the security lane" "$
 assert_contains "the security line names the pr-review-cli caller" "$out" \
   ".github/workflows/pr-review-security-hosted.yml"
 
-# Both lanes on pr-review-cli: code-review takes the caller whose path does not
-# name security, even when the security caller's run is listed first.
 reset
 page 1 "$(other_run)" "$(lane_run 22 .github/workflows/pr-review-security-hosted.yml "$CLI")" \
   "$(lane_run 11 .github/workflows/pr-review-hosted.yml "$CLI")"
@@ -449,7 +482,6 @@ assert_contains "the code line names its own caller" "$out" \
 assert_contains "the security lane keeps its own caller's verdict" "$out" \
   "security-review local failing"
 
-# pr-review-cli writes the class after the lane id: still a skipped-validation red.
 reset
 page 1 "${BOTH_PAGE[@]}"
 wf 11 completed:success:2
@@ -460,24 +492,21 @@ out=$(run)
 assert_contains "a lane-prefixed skipped-validation red reaches no verdict" "$out" \
   "security-review ci healthy"
 
-# --head adds a tests line from the head's GitHub Actions check runs named test*.
 HEAD_SHA=0123456789abcdef0123456789abcdef01234567
 reset
 page 1 "${BOTH_PAGE[@]}"
 wf 11 completed:success:1
 wf 22 completed:success:1
-checks 1 "lint-repo:completed:success" "test-bash (0):completed:success" "test-bash (1):completed:success" \
-  "test-python:completed:skipped" "test-node:completed:success"
+checks 1 "Lint Repo:completed:success" "Test Bash (0):completed:success" "Test Bash (1):completed:success" \
+  "Test Python:completed:skipped" "Test Node:completed:success"
 out=$(run --head "$HEAD_SHA")
 assert_exit "a head whose test lanes passed exits 0" 0 "$?"
 assert_contains "test lanes that passed on the head are covered by CI" "$out" "tests ci healthy"
 assert_contains "the tests line counts the passing runs" "$out" "3 test-lane check runs succeeded"
-assert_contains "the tests line names each lane once" "$out" "(test-bash, test-node)"
+assert_contains "the tests line names each lane once" "$out" "(Test Bash, Test Node)"
 assert_eq "the tests line comes last" "tests" "$(tail -n1 <<<"$out" | cut -d' ' -f1)"
 assert_contains "every check run on the head is read" "$(cat "$TEST_TMPDIR/calls")" "commits/$HEAD_SHA/check-runs?filter=all"
 
-# A label or body edit re-runs the workflow on the same commit and posts each
-# test lane skipped; that skip must not hide the lane's failure.
 reset
 page 1 "${BOTH_PAGE[@]}"
 wf 11 completed:success:1

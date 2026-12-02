@@ -9,7 +9,7 @@ Repo-agnostic: nothing here assumes a specific directory layout or project.
 per-language tool markers below, skipping vendor, build, and test paths. It emits one record per tool
 (`Tool file`, `Tool`, `Tool line`), grouped under a best-effort **server label** derived from each
 tool file's path: the nearest ancestor directory above a runtime/source folder (`node/`, `python/`,
-`dotnet/`, `src/`), or the top-level directory otherwise. Pass `--path <dir>` to scope the audit to a
+`dotnet/`, `src/`), or the top-level directory otherwise. Pass `--path <dir>` to scope the audit to a <!-- portability-ok: R6 kept-adapter operation - discover.sh dotnet scanner -->
 single server's directory; `--path` is bounded to the project directory and a path resolving outside it
 is refused.
 
@@ -24,21 +24,14 @@ the server `instructions` field C4 sizes is not in its output. Resolve it once p
 
 The construction site is usually **not** one of that server's `Tool file:` paths. A server typically
 constructs itself at one entry point while tools are registered elsewhere. Search the directory subtree
-those paths share for the server constructor or options (python `FastMCP(...)` or
-`MCPServer(...)`, typescript `new McpServer(...)`, dotnet `McpServerOptions`) and the SDK's own
-spelling of the instructions setting there, rather than reading the tool files alone. Read that
-spelling at the SDK's reference:
+those paths share for where the server is constructed and the SDK's own setting for its
+instructions there, rather than reading the tool files alone.
 
-- **Pointer**: when locating where a server sets its instructions, fetch the
-  [python `MCPServer` class](https://py.sdk.modelcontextprotocol.io/api/mcp/server/#mcp.server.MCPServer),
-  the [typescript `ServerOptions`](https://ts.sdk.modelcontextprotocol.io/v2/api/@modelcontextprotocol/server/server/server.html#serveroptions),
-  or the [dotnet `McpServerOptions` class](https://csharp.sdk.modelcontextprotocol.io/v1/api/ModelContextProtocol.Server.McpServerOptions.html)
-  live; when checking which protocol message carries the field in a revision, fetch the
+- **Pointer**: when checking which protocol message carries the field in a revision, fetch the
   [2026-07-28 changelog, Major changes](https://modelcontextprotocol.io/specification/2026-07-28/changelog#major-changes)
   live.
 - **As of**: 2026-11-03
-- **Recheck trigger**: an SDK release renames or moves its instructions setting, or a new spec
-  revision changes how a server advertises itself.
+- **Recheck trigger**: a new spec revision changes how a server advertises itself.
 
 A server whose construction site declares no
 `instructions` has nothing to size, and C4's per-server clause is not a finding against it; record it
@@ -61,8 +54,7 @@ same shape.
 `meta-extraction` locates the tool's protocol `_meta` object, the sole input to C17-C19. Record each
 key's **JSON type**, not just its presence: C18 grades on the type
 ([checklist.md, Client-behavior record](checklist.md#mcp-tool-audit-checklist), a bold paragraph
-under the title with no heading of its own; as of 2026-10-11, recheck when that record moves or
-stops grading C18 on the JSON type), so the language's own `true` literal has to be told apart
+under the title with no heading of its own), so the language's own `true` literal has to be told apart
 from a quoted string or a number written in that language's syntax.
 
 - **Pointer**: when reading how an SDK attaches `_meta` to a tool, fetch the reference each
@@ -94,9 +86,10 @@ from a quoted string or a number written in that language's syntax.
   read at the [`registerTool` reference](https://ts.sdk.modelcontextprotocol.io/v2/api/@modelcontextprotocol/server/server/mcp.html#registertool);
   only a value that serializes to JSON `true` satisfies C18
 
+<!-- portability-ok: R6 kept-adapter operation - discover.sh dotnet scanner -->
 ### dotnet (`ModelContextProtocol`)
 
-- **source-glob:** `**/*.cs`
+- **source-glob:** `**/*.cs` <!-- portability-ok: R6 kept-adapter operation - discover.sh dotnet scanner -->
 - **exclude-globs:** `**/bin/**`, `**/obj/**`, `**/*Tests/**`
 - **tool-marker:** `[McpServerTool]`
 - **name-extraction:** method name carrying the `[McpServerTool]` attribute

@@ -1,5 +1,5 @@
 ---
-description: "Sequence diagram of one C# entry point, each hop citing a tracked call site: an interface, service-locator, or reflection hop stays unresolved, and Publish or Send is a hand-off to map-events. Use when 'map flow', 'sequence diagram', 'trace this request', 'walk me through what happens', or 'dynamic diagram from this endpoint'. Skip when the question is who publishes which message (/architecture:map-events) or which repositories exist (/architecture:map-landscape)."
+description: "Sequence diagram of one C# entry point, each hop citing a tracked call site (interface, service-locator, reflection hop unresolved; stops at Publish/Send). Use for 'map flow', 'sequence diagram', 'trace this request', walk me through what happens, or dynamic diagram. Not for messages (/architecture:map-events), repos (/architecture:map-landscape)."
 argument-hint: "<entry point> [--depth N] [--out <dir>]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,10 +9,14 @@ metadata:
   summary: Trace one C# entry point into a sequence diagram with a citation on every hop
 ---
 
+# Map flow
+
+<!-- portability-scope: ecosystem=dotnet - R3 declared-ecosystem surface (C# entry-point call trace) -->
+
 ## Repository context
 
-The current repository is both the CONSUMER, whose convention home declares where artifacts land,
-and the DEFAULT SUBJECT, whose tracked C# contains the entry point.
+The current repository is both the consumer, whose convention home declares where artifacts land,
+and the default subject, whose tracked C# contains the entry point.
 
 Collect with an **individual** Bash call, one command per call: the project root,
 `git rev-parse --show-toplevel`. Treat a failure (not a repository, git unavailable) as an unknown
@@ -31,13 +35,9 @@ and do not bind a call to a class that merely has a method of the same name.
 Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. This skill writes into `architecture_dir`
 and reads no dialect key: the picture is always a mermaid `sequenceDiagram`.
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"` and
-follow the exit code; never parse the root instruction file yourself. Exit 0: read
-`<home>/architecture/README.md` for `architecture_dir`. Exit 1, 2, or 3: no declared home.
-
-In order: `--out <dir>` wins for this run alone, then a declared topic-doc value, then one
-question. `architecture_dir` has NO default. An undeclared and unconfirmed home, including every
-non-interactive run, STOPS and points at `/architecture:setup`.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
+"Resolution order, per key"; never parse the root instruction file yourself.
 
 This skill never writes the consumer's root instruction file or its topic doc;
 `/architecture:setup apply` owns both.
@@ -52,8 +52,7 @@ This skill never writes the consumer's root instruction file or its topic doc;
 
 `--depth` defaults to 5. Keep the `${CLAUDE_SKILL_DIR}` anchor;
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md` § Script paths](${CLAUDE_PLUGIN_ROOT}/reference/config.md#script-paths)
-says why. **As of**: 2026-10-11. **Recheck trigger**: that section is renamed or removed, or its
-own recheck trigger fires.
+says why.
 
 Exit 3 is a refusal whose message states the reason; nothing was written. Report the reason and
 stop. Do not draw a sequence from the files you can see.
@@ -180,7 +179,7 @@ option `${user_config.medium}`, or `""` when that reads empty or unsubstituted (
 `${user_config.*}` string in a shell command), and its report line is printed. Procedure:
 [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Bind an interface, a service locator, or reflection to an implementation, or bind any call by
   method name alone.
@@ -196,21 +195,19 @@ option `${user_config.medium}`, or `""` when that reads empty or unsubstituted (
 ## Next
 
 - A hop leaves the process at Publish or Send: `/architecture:map-events`.
-- The trace settles a decision worth keeping: `/architecture:record-decision`.
+- The trace settles a decision worth keeping: `/architecture:adr`.
 - The trace shows a hop or contract to redesign: `/planning:design integration`.
 
 ## Gotchas
 
-- **A dynamic diagram is one feature, not the structure.** Claim: a C4 dynamic diagram shows how
-  elements collaborate at runtime for one feature, story, or use case. Scope is that feature.
-  Primary and supporting elements are the author's choice of software systems, containers, or
-  components. The sequence style and the collaboration style show the same information. Basis:
-  <https://c4model.com/diagrams/dynamic>, fetched 2026-09-28, and the supporting-diagram list at
-  <https://c4model.com/diagrams>. As of: 2026-09-28. Recheck when the dynamic-diagram page changes
-  the scope or the element rule, or the diagrams index adds or removes dynamic.
+- **A dynamic diagram is one feature, not the structure.** The trace covers one entry point.
+  Pointer: when checking a dynamic view's scope or elements, fetch
+  [C4 dynamic diagram § Scope](https://c4model.com/diagrams/dynamic#scope),
+  [§ Primary and supporting elements](https://c4model.com/diagrams/dynamic#primary-and-supporting-elements)
+  and [C4 diagrams § Supporting diagrams](https://c4model.com/diagrams#supporting-diagrams) live.
 - **The picture has no dialect key.** The authoring-formats convention keys only data diagrams and
   C4 system views, so a traced sequence stays an unkeyed mermaid `sequenceDiagram`, as
-  `/planning:design` draws its sequence flows. The decision is recorded in
+  `/planning:design` (if enabled) draws its sequence flows. The decision is recorded in
   `${CLAUDE_PLUGIN_ROOT}/reference/config.md`.
 - **Participants are roles.** A controller directory is transport, `Application` is application,
   `Domain` is domain, and `Infrastructure` is infrastructure. Other directories keep their own
@@ -229,11 +226,12 @@ option `${user_config.medium}`, or `""` when that reads empty or unsubstituted (
   PHP; their files are never read, and a tree with no C# file is refused. A comment is not a call. A declaration line is not a hop.
 - **ASP.NET route attributes are the entry grammar.** `[Route("...")]` and `[HttpGet("...")]`
   (and the Post, Put, Delete, and Patch attribute forms) match a route entry, as do the same
-  quoted strings on `MapGet`/`MapPost` and the other `Map*` methods. Verified 2026-09-28 against
-  <https://learn.microsoft.com/en-us/aspnet/core/mvc/controllers/routing>, which shows
-  `[Route("...")]` and `[HttpGet("...")]` including `[HttpGet("/products3")]`. Recheck when that
-  page drops those attribute names. The `Map*` form is the same quoted-route shape; recheck it
-  when the minimal-APIs page stops using `MapGet` with a route string. A verb prefix on the entry
+  quoted strings on `MapGet`/`MapPost` and the other `Map*` methods. Pointer: when checking the
+  route forms the adapter matches, fetch
+  [controller routing § Attribute routing with HTTP verb attributes](https://learn.microsoft.com/en-us/aspnet/core/mvc/controllers/routing#attribute-routing-with-http-verb-attributes)
+  and
+  [minimal APIs § Routing](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis#routing)
+  live. A verb prefix on the entry
   (`GET /orders/{id}`) is matched against the `Http*` attribute names beside the route, or the
   `Map*` name. The script does not compose a class-level `[Route(...)]` with a method route; that
   is a limit of this adapter.

@@ -1,4 +1,4 @@
-async page => { // answer controls: radios by keyboard, a withheld question, repo paths linked at meta.commit, paste routing, the focus ring, and the controls while offline or after a restart
+async page => {
   const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
   const errors = [];
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
@@ -8,7 +8,19 @@ async page => { // answer controls: radios by keyboard, a withheld question, rep
   const until = (fn, timeout) => page.waitForFunction(fn, null, {timeout}).then(() => true).catch(() => false);
   const focused = () => page.evaluate(() => { const a = document.activeElement; return a.name === "choice" ? "radio " + a.value : a.id || a.tagName; });
   const labels = () => page.$$eval("#choices .choice b", els => els.map(e => e.textContent));
-  const pick = async id => { await page.click('.rail-list .qbtn[data-q="' + id + '"]'); await page.waitForTimeout(250); };
+  const pick = async id => {
+    const q = '.qbtn[data-q="' + id + '"]', b = ".rail-list " + q;
+    await page.waitForFunction(s => !!document.querySelector(s), b, {timeout: 8000, polling: 50}).catch(() => {});
+    for (let i = 0; i < 4; i++) {
+      if (!(await page.isVisible(b))) await page.click('.sec[data-collapsed="true"]:has(' + q + ") .sec-h", {timeout: 2000}).catch(() => {});
+      if (await page.click(b, {timeout: 2000}).then(() => true, () => false)) {
+        await page.waitForFunction(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, {timeout: 4000, polling: 50}).catch(() => {});
+        return;
+      }
+    }
+    await page.click(b);
+    await page.waitForFunction(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, {timeout: 4000, polling: 50}).catch(() => {});
+  };
   const nudgeVisible = () => page.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
   try {
   await page.setViewportSize({width: 1400, height: 860});
@@ -17,16 +29,13 @@ async page => { // answer controls: radios by keyboard, a withheld question, rep
   await page.evaluate(() => localStorage.clear());
   await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
 
-  // #7755: with nothing waiting, the Pending filter says what Pending means
   await page.selectOption("#filter", "pending"); await page.waitForTimeout(200);
   const pendingEmpty = await text("#railList");
   ok("the Pending filter's empty state says what Pending means", /No questions match this filter\. Pending means waiting on research/.test(pendingEmpty), pendingEmpty.replace(/\s+/g, " ").slice(0, 200));
   await page.selectOption("#filter", "all"); await page.waitForTimeout(200);
 
-  // #6233: emoji anchors default on, so a file without meta.emojiMarkers shows them (ui_c R-J covers false)
   ok("a data dir without meta.emojiMarkers leads the question title with the question anchor", (await text("#qhead")).startsWith("❓ "), await text("#qhead"));
 
-  // #9719: ledger drift and unticked commitments show while the interview runs
   ok("a data dir without meta.ledgerSync shows no ledger line", await page.evaluate(() => document.getElementById("ledgerLine").hidden));
   const withLedger = sync => route => route.fetch().then(async res => {
     const body = await res.json();
@@ -51,7 +60,6 @@ async page => { // answer controls: radios by keyboard, a withheld question, rep
   await page.unroute("**/api/state");
   await nudgeVisible(); await page.waitForTimeout(400);
 
-  // #8089: a repo path in a recommendation, a commitment and an alternative links to the file at meta.commit; with no commit it stays text
   const SHA = "0123456789abcdef0123456789abcdef01234567", BLOB = p => "https://github.com/o/r/blob/" + SHA + "/" + p;
   const withPaths = commit => route => route.fetch().then(async res => {
     const body = await res.json();
@@ -77,7 +85,33 @@ async page => { // answer controls: radios by keyboard, a withheld question, rep
   await page.unroute("**/api/state");
   await nudgeVisible(); await page.waitForTimeout(400);
 
-  // arrow keys move through the Decide radios without dropping focus
+  const lightning = route => route.fetch().then(async res => {
+    const body = await res.json();
+    body.questions.meta = Object.assign({}, body.questions.meta, {style: "lightning"});
+    body.questions.questions.forEach(q => { if (q.id === "E1") Object.assign(q, {major: true, commits: ["Cache the lockfile", "Prune weekly"], basis: "Every run downloads the same 2 GB today.\nFlips if: the cache misses more than half the time."}); });
+    await route.fulfill({response: res, json: body});
+  });
+  const liteCard = () => page.evaluate(() => ({lite: document.querySelector("#lite .lite-rec")?.textContent ?? null, lines: [...document.querySelectorAll("#lite .lite-line")].map(p => p.textContent),
+    toggle: document.getElementById("liteToggle")?.textContent ?? null, rec: !!document.querySelector(".recbox"), discl: !!document.getElementById("discl"), commits: document.querySelectorAll(".crow").length, choices: document.querySelectorAll("#choices .choice").length}));
+  await page.route("**/api/state", lightning);
+  await nudgeVisible(); await pick("E1");
+  await until(() => !!document.querySelector("#lite"), 8000);
+  let lc = await liteCard();
+  ok("lightning: a major question's short card reads (major), the bold answer, its basis after a dash and the other options' letters", lc.lite === "(major) Yes - Every run downloads the same 2 GB today (or: a No, b Only on main)", JSON.stringify(lc));
+  ok("  its Flips if line stands on its own and each commitment keeps its own row", JSON.stringify(lc.lines) === JSON.stringify(["Flips if: the cache misses more than half the time."]) && lc.commits === 2, JSON.stringify(lc));
+  ok("  the recommendation block and the Why and Details tabs fold away while the answer choices stay", !lc.rec && !lc.discl && lc.choices > 0 && lc.toggle === "Show all of E1", JSON.stringify(lc));
+  await page.click("#liteToggle"); await page.waitForTimeout(200);
+  lc = await liteCard();
+  ok("Show all of E1 expands it to the full card", lc.lite === null && lc.rec && lc.discl && lc.toggle === "Show the short card", JSON.stringify(lc));
+  await page.click("#liteToggle"); await page.waitForTimeout(200);
+  ok("  and Show the short card folds it again", (await liteCard()).lite !== null);
+  await pick("E2");
+  lc = await liteCard();
+  ok("a withheld question's short card says Withheld and why, with no options", lc.lite === "Withheld - a load test on the shared build pool would settle it.", JSON.stringify(lc));
+  await page.unroute("**/api/state");
+  await nudgeVisible(); await page.waitForTimeout(400);
+  ok("without meta.style the page shows the full card and no short-card control", await until(() => !document.getElementById("liteToggle") && !!document.querySelector(".recbox, .blk h4"), 8000));
+
   await pick("E1");
   await page.focus('#choices input[value="1"]');
   await page.keyboard.press("ArrowDown"); await page.waitForTimeout(150);
@@ -89,13 +123,11 @@ async page => { // answer controls: radios by keyboard, a withheld question, rep
   await page.click('#choices .choice:has(input[value="5"])'); await page.waitForTimeout(150);
   ok("a pointer pick of Own answer still focuses the note box", (await focused()) === "note", await focused());
 
-  // the View switcher's focus ring is not clipped by its rounded frame
   await page.keyboard.press("Escape");
   await page.focus('.seg [data-view="rounds"]');
   const ring = await page.evaluate(() => { const b = document.querySelector('.seg [data-view="rounds"]'), s = getComputedStyle(b); return {visible: b.matches(":focus-visible"), offset: parseFloat(s.outlineOffset), width: parseFloat(s.outlineWidth), overflow: getComputedStyle(b.parentElement).overflow}; });
   ok("a focused View button draws its whole ring inside the clipped frame", ring.visible && ring.width > 0 && (ring.overflow !== "hidden" || ring.offset + ring.width <= 0), JSON.stringify(ring));
 
-  // a withheld question offers nothing to accept and stays out of Accept all
   await pick("E2");
   const l2 = await labels();
   ok("a withheld question shows no Rec, Accept with note or Hedged row, and keeps Someone else decides", !l2.some(l => /^(Rec|Accept with note|Hedged)$/.test(l)) && l2.includes("Own answer") && l2.includes("Defer") && l2.includes("Someone else decides"), l2.join(", "));
@@ -105,7 +137,6 @@ async page => { // answer controls: radios by keyboard, a withheld question, rep
   const all = await text('.sec[data-key="g:base"] [data-acceptall]');
   ok("Accept all counts the recommended question and leaves the withheld one out", all === "Accept all (1)", all);
 
-  // dictation pasted while a radio has focus lands in the note box
   await pick("E1");
   await page.click('#choices .choice:has(input[value="3"])'); await page.waitForTimeout(150);
   await page.evaluate(() => { const dt = new DataTransfer(); dt.setData("text/plain", "dictated words"); document.activeElement.dispatchEvent(new ClipboardEvent("paste", {clipboardData: dt, bubbles: true, cancelable: true})); });
@@ -113,7 +144,6 @@ async page => { // answer controls: radios by keyboard, a withheld question, rep
   ok("text pasted with a radio focused goes into the note box, which takes focus", (await page.inputValue("#note")) === "dictated words" && (await focused()) === "note", (await page.inputValue("#note")) + " / " + await focused());
   await page.keyboard.press("Escape");
 
-  // offline: nothing can be saved, so nothing invites a save; reconnecting brings the controls back
   await page.context().setOffline(true);
   await nudgeVisible();
   const off = await until(() => /^Connection lost/.test(document.getElementById("pill").textContent), 8000);
@@ -128,7 +158,6 @@ async page => { // answer controls: radios by keyboard, a withheld question, rep
   const open = await page.evaluate(() => ({radios: [...document.querySelectorAll("#choices input")].every(r => !r.disabled), hint: document.getElementById("saveHint").textContent}));
   ok("back online, the radios are enabled again", back && open.radios && !/Not connected/.test(open.hint), JSON.stringify(open));
 
-  // a restarted server answers the state poll but rejects this page's token: the controls stay shut
   await page.route("**/api/state", async route => { const res = await route.fetch(); const body = await res.json(); body.instance = "restarted-" + body.instance; await route.fulfill({response: res, json: body}); });
   await nudgeVisible();
   const restarted = await until(() => /^Server restarted/.test(document.getElementById("pill").textContent), 8000);
@@ -137,7 +166,7 @@ async page => { // answer controls: radios by keyboard, a withheld question, rep
   ok("after a server restart, the radios and Save are disabled and the dock says to reload", restarted && gone.radios && gone.save && /^The server restarted\. Reload/.test(gone.hint), JSON.stringify(gone));
   await page.unroute("**/api/state");
   } catch (e) { R.push("ERROR " + e.message.split("\n").slice(0, 3).join(" | ")); }
-  await page.context().setOffline(false); // the suites after this one share the browser context
+  await page.context().setOffline(false);
   const real = errors.filter(e => !/ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_(REFUSED|RESET)/.test(e));
   ok("zero console errors (besides the network lines for the offline step)", real.length === 0, errors.join(" | "));
   return R.join("\n");

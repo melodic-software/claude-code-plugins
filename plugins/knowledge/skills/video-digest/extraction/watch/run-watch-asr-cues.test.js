@@ -1,10 +1,3 @@
-/**
- * CLI-level proof that a caption-less run whose transcript came from the
- * optional ASR rung feeds those ASR cues to watching, so frame densification
- * has cues to work from. ASR detection and transcription are stubbed: no real
- * Whisper model runs.
- */
-
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -33,6 +26,10 @@ vi.mock("../adapters/registry.js", async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, acquireMedia: vi.fn() };
 });
+
+vi.mock("./temp-space-check.js", () => ({
+  checkTempSpace: vi.fn(async () => ({ state: "enough", message: "" })),
+}));
 
 vi.mock("../transcript/asr-transcribe.js", async (importOriginal) => {
   const actual = await importOriginal();

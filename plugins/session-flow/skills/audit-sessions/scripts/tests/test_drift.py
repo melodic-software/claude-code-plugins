@@ -18,16 +18,25 @@ from pathlib import Path
 
 import census
 import pytest
-from conftest import FIXTURES, envelope, run_cli
+from conftest import FIXTURES, collect_cli, envelope, run_cli
 
 DRIFT_STORE = FIXTURES / "drift" / "store"
-TOKENS = {"key": "usage_key:input_tokens", "record_type": "assistant", "feeds": ["tokens.main"]}
-REGRESS = {"key": "invariant:usage_regress", "record_type": "assistant", "expect": "absent", "feeds": ["tokens.main"]}
+TOKENS = {
+    "key": "usage_key:input_tokens",
+    "record_type": "assistant",
+    "feeds": ["tokens.main"],
+}
+REGRESS = {
+    "key": "invariant:usage_regress",
+    "record_type": "assistant",
+    "expect": "absent",
+    "feeds": ["tokens.main"],
+}
 
 
 def rec(session_id: str, buckets: dict, unknown: dict | None = None) -> dict:
     return {
-        "schema": "session-record/v1",
+        "schema": "session-record/v2",
         "session_id": session_id,
         "census": buckets,
         "unknown": {"record_types": unknown or {}, "system_subtypes": {}},
@@ -36,7 +45,11 @@ def rec(session_id: str, buckets: dict, unknown: dict | None = None) -> dict:
 
 def drift(records, canaries=(), *, min_count=20, versions=2, session_floor=1):
     return census.drift(
-        records, list(canaries), min_count=min_count, versions=versions, session_floor=session_floor
+        records,
+        list(canaries),
+        min_count=min_count,
+        versions=versions,
+        session_floor=session_floor,
     )
 
 
@@ -58,7 +71,16 @@ def test_aggregate_sums_records_sessions_and_keys():
 
 
 def test_aggregate_filters_by_version_and_model():
-    records = [rec("a", {"1.0.1|*": {"record_type:user": 1}, "1.0.1|m": {"record_type:assistant": 1}, "1.0.2|m": {"record_type:assistant": 2}})]
+    records = [
+        rec(
+            "a",
+            {
+                "1.0.1|*": {"record_type:user": 1},
+                "1.0.1|m": {"record_type:assistant": 1},
+                "1.0.2|m": {"record_type:assistant": 2},
+            },
+        )
+    ]
     assert set(census.aggregate(records, version="1.0.1")) == {"1.0.1|*", "1.0.1|m"}
     assert set(census.aggregate(records, model="m")) == {"1.0.1|m", "1.0.2|m"}
 
@@ -67,7 +89,10 @@ def test_new_needs_min_count_in_newest_and_absence_before():
     base = {"record_type:user": 30}
     records = [
         rec("a", {"1.0.1|*": dict(base)}),
-        rec("b", {"1.0.2|*": {**base, "key_path:user:loud": 25, "key_path:user:quiet": 5}}),
+        rec(
+            "b",
+            {"1.0.2|*": {**base, "key_path:user:loud": 25, "key_path:user:quiet": 5}},
+        ),
     ]
     result = drift(records)
     assert classes(result, "new") == ["key_path:user:loud"]
@@ -77,14 +102,29 @@ def test_new_needs_min_count_in_newest_and_absence_before():
 def test_new_is_not_reported_for_a_model_never_seen_before():
     records = [
         rec("a", {"1.0.1|*": {"record_type:user": 30}}),
-        rec("b", {"1.0.2|*": {"record_type:user": 30}, "1.0.2|fresh-model": {"record_type:assistant": 30}}),
+        rec(
+            "b",
+            {
+                "1.0.2|*": {"record_type:user": 30},
+                "1.0.2|fresh-model": {"record_type:assistant": 30},
+            },
+        ),
     ]
     assert classes(drift(records), "new") == []
 
 
 def test_vanished_needs_min_count_in_the_baseline():
     records = [
-        rec("a", {"1.0.1|*": {"record_type:user": 30, "key_path:user:big": 25, "key_path:user:rare": 5}}),
+        rec(
+            "a",
+            {
+                "1.0.1|*": {
+                    "record_type:user": 30,
+                    "key_path:user:big": 25,
+                    "key_path:user:rare": 5,
+                }
+            },
+        ),
         rec("b", {"1.0.2|*": {"record_type:user": 30}}),
         rec("c", {"1.0.3|*": {"record_type:user": 30}}),
     ]
@@ -105,7 +145,6 @@ def test_vanished_needs_absence_in_every_recent_qualifying_version():
 
 
 def test_vanish_window_skips_versions_below_min_count():
-    # 1.0.3 has too few records to count, so the last two versions are 1.0.2 and 1.0.4.
     records = [
         rec("a", {"1.0.1|*": {"record_type:user": 30, "key_path:user:k": 30}}),
         rec("b", {"1.0.2|*": {"record_type:user": 30}}),
@@ -133,11 +172,13 @@ def test_key_still_seen_in_a_thin_recent_version_has_not_vanished():
     [((), []), (("1.0.5", "1.0.6"), ["key_path:assistant:k"])],
     ids=["one-m-version-without-k", "three-m-versions-without-k"],
 )
-def test_vanish_window_counts_only_versions_where_the_model_has_min_count_records(later_m_versions, vanished):
-    # Other models fill 1.0.2 and 1.0.3, but m has no records there, so with only 1.0.4 after it
-    # m's last three qualifying versions are 1.0.1 and 1.0.4, and k is present in 1.0.1.
+def test_vanish_window_counts_only_versions_where_the_model_has_min_count_records(
+    later_m_versions, vanished
+):
     records = [
-        rec("a", {"1.0.1|m": {"record_type:assistant": 30, "key_path:assistant:k": 30}}),
+        rec(
+            "a", {"1.0.1|m": {"record_type:assistant": 30, "key_path:assistant:k": 30}}
+        ),
         rec("b", {"1.0.2|*": {"record_type:user": 30}}),
         rec("c", {"1.0.3|*": {"record_type:user": 30}}),
         rec("d", {"1.0.4|m": {"record_type:assistant": 30}}),
@@ -147,7 +188,6 @@ def test_vanish_window_counts_only_versions_where_the_model_has_min_count_record
 
 
 def test_unknown_version_bucket_is_outside_every_window():
-    # Were `unknown` a version, it would sort oldest and make `ghost` a vanished baseline key.
     records = [
         rec("u", {"unknown|*": {"record_type:user": 500, "key_path:user:ghost": 500}}),
         rec("a", {"1.0.1|*": {"record_type:user": 30}}),
@@ -162,7 +202,10 @@ def test_unknown_version_bucket_is_outside_every_window():
 
 def test_canary_lost_when_newest_version_has_its_record_type_but_not_the_key():
     records = [
-        rec("a", {"1.0.1|m": {"record_type:assistant": 30, "usage_key:input_tokens": 30}}),
+        rec(
+            "a",
+            {"1.0.1|m": {"record_type:assistant": 30, "usage_key:input_tokens": 30}},
+        ),
         rec("b", {"1.0.2|m": {"record_type:assistant": 30}}),
     ]
     result = drift(records, [TOKENS])
@@ -176,10 +219,21 @@ def test_canary_lost_when_newest_version_has_its_record_type_but_not_the_key():
     [(10, 1), (30, 2)],
     ids=["below-min-count", "below-session-floor"],
 )
-def test_canary_holds_when_the_newest_version_is_too_thin(assistant_records, session_floor):
+def test_canary_holds_when_the_newest_version_is_too_thin(
+    assistant_records, session_floor
+):
     records = [
-        rec("a", {"1.0.1|m": {"record_type:assistant": 30, "usage_key:input_tokens": 30}}),
-        rec("b", {"1.0.2|*": {"record_type:user": 30}, "1.0.2|m": {"record_type:assistant": assistant_records}}),
+        rec(
+            "a",
+            {"1.0.1|m": {"record_type:assistant": 30, "usage_key:input_tokens": 30}},
+        ),
+        rec(
+            "b",
+            {
+                "1.0.2|*": {"record_type:user": 30},
+                "1.0.2|m": {"record_type:assistant": assistant_records},
+            },
+        ),
     ]
     result = drift(records, [TOKENS], session_floor=session_floor)
     assert classes(result, "canary-lost") == []
@@ -194,7 +248,15 @@ def test_session_floor_counts_only_sessions_holding_the_population():
         "feeds": ["hooks.stop_ms"],
     }
     records = [
-        rec("a", {"1.0.2|*": {"record_type:system": 25, "system_subtype:stop_hook_summary": 25}}),
+        rec(
+            "a",
+            {
+                "1.0.2|*": {
+                    "record_type:system": 25,
+                    "system_subtype:stop_hook_summary": 25,
+                }
+            },
+        ),
         rec("b", {"1.0.2|*": {"record_type:user": 30}}),
         rec("c", {"1.0.2|*": {"record_type:user": 30}}),
     ]
@@ -204,7 +266,12 @@ def test_session_floor_counts_only_sessions_holding_the_population():
 def test_malformed_store_values_are_ignored():
     records = [
         rec("a", {"1.0.2|*": {"record_type:user": 30, "key_path:user:flag": True}}),
-        {"schema": "session-record/v1", "session_id": "b", "census": ["not", "a", "map"], "unknown": {"record_types": ["mode"]}},
+        {
+            "schema": "session-record/v2",
+            "session_id": "b",
+            "census": ["not", "a", "map"],
+            "unknown": {"record_types": ["mode"]},
+        },
     ]
     result = drift(records)
     assert census.aggregate(records)["1.0.2|*"]["keys"] == {"record_type:user": 30}
@@ -212,8 +279,6 @@ def test_malformed_store_values_are_ignored():
 
 
 def test_canary_population_narrows_to_its_subtype():
-    # Stop-hook timing is checked only where stop_hook_summary records exist: a machine without
-    # stop hooks never loses the canary.
     hooks = {
         "key": "key_path:system:hookInfos[].durationMs",
         "record_type": "system",
@@ -222,37 +287,98 @@ def test_canary_population_narrows_to_its_subtype():
     }
     without_hooks = [rec("a", {"1.0.2|*": {"record_type:system": 30}})]
     assert drift(without_hooks, [hooks])["degraded_metrics"] == []
-    lost = [rec("a", {"1.0.2|*": {"record_type:system": 30, "system_subtype:stop_hook_summary": 25}})]
+    lost = [
+        rec(
+            "a",
+            {
+                "1.0.2|*": {
+                    "record_type:system": 30,
+                    "system_subtype:stop_hook_summary": 25,
+                }
+            },
+        )
+    ]
     assert drift(lost, [hooks])["degraded_metrics"] == ["hooks.stop_ms"]
 
 
 @pytest.mark.parametrize(("regressions", "lost"), [(0, False), (2, False), (20, True)])
-def test_invariant_canary_lost_when_last_records_regress_at_min_count(regressions, lost):
-    records = [rec("a", {"1.0.2|m": {"record_type:assistant": 30, "invariant:usage_regress": regressions}})]
+def test_invariant_canary_lost_when_last_records_regress_at_min_count(
+    regressions, lost
+):
+    records = [
+        rec(
+            "a",
+            {
+                "1.0.2|m": {
+                    "record_type:assistant": 30,
+                    "invariant:usage_regress": regressions,
+                }
+            },
+        )
+    ]
     result = drift(records, [REGRESS])
-    assert classes(result, "canary-lost") == (["invariant:usage_regress"] if lost else [])
+    assert classes(result, "canary-lost") == (
+        ["invariant:usage_regress"] if lost else []
+    )
     assert result["degraded_metrics"] == (["tokens.main"] if lost else [])
 
 
 def test_bundled_token_canary_checks_regression_not_disagreement():
-    keys = {c["key"]: c for c in census.load_canaries(census.BUNDLED_CANARIES)["canaries"]}
+    keys = {
+        c["key"]: c for c in census.load_canaries(census.BUNDLED_CANARIES)["canaries"]
+    }
     assert "invariant:usage_split" not in keys
     assert keys["invariant:usage_regress"]["expect"] == "absent"
-    assert {"tokens.main", "tokens.sub"} <= set(keys["invariant:usage_regress"]["feeds"])
+    assert {"tokens.main", "tokens.sub"} <= set(
+        keys["invariant:usage_regress"]["feeds"]
+    )
 
 
 @pytest.mark.parametrize(
     ("invariant", "population", "metric"),
     [
         ("invariant:active_over_wall", "record_type:assistant", "time.active_s"),
-        ("invariant:stop_wait_over_sum", "system_subtype:stop_hook_summary", "hooks.stop_ms"),
+        (
+            "invariant:stop_wait_over_sum",
+            "system_subtype:stop_hook_summary",
+            "hooks.stop_ms",
+        ),
     ],
 )
-def test_bundled_time_invariant_canaries_fire_on_a_violating_record(invariant, population, metric):
-    canaries = [c for c in census.load_canaries(census.BUNDLED_CANARIES)["canaries"] if c["key"] == invariant]
+def test_bundled_time_invariant_canaries_fire_on_a_violating_record(
+    invariant, population, metric
+):
+    canaries = [
+        c
+        for c in census.load_canaries(census.BUNDLED_CANARIES)["canaries"]
+        if c["key"] == invariant
+    ]
     assert canaries
-    held = [rec("a", {"1.0.2|*": {"record_type:assistant": 30, "record_type:system": 30, population: 30}})]
-    violating = [rec("a", {"1.0.2|*": {"record_type:assistant": 30, "record_type:system": 30, population: 30, invariant: 1}})]
+    held = [
+        rec(
+            "a",
+            {
+                "1.0.2|*": {
+                    "record_type:assistant": 30,
+                    "record_type:system": 30,
+                    population: 30,
+                }
+            },
+        )
+    ]
+    violating = [
+        rec(
+            "a",
+            {
+                "1.0.2|*": {
+                    "record_type:assistant": 30,
+                    "record_type:system": 30,
+                    population: 30,
+                    invariant: 1,
+                }
+            },
+        )
+    ]
     assert classes(drift(held, canaries, min_count=1), "canary-lost") == []
     result = drift(violating, canaries, min_count=1)
     assert classes(result, "canary-lost") == [invariant]
@@ -261,99 +387,228 @@ def test_bundled_time_invariant_canaries_fire_on_a_violating_record(invariant, p
 
 def test_no_canary_feeds_active_time_from_the_turn_duration_record():
     canaries = census.load_canaries(census.BUNDLED_CANARIES)["canaries"]
-    assert not [c for c in canaries if "time.active_s" in c["feeds"] and "turn_duration" in json.dumps(c)]
+    assert not [
+        c
+        for c in canaries
+        if "time.active_s" in c["feeds"] and "turn_duration" in json.dumps(c)
+    ]
 
 
 def test_unknown_record_types_surface_with_counts():
     records = [
         rec("a", {"1.0.1|*": {"record_type:mode": 3}}, unknown={"mode": 3}),
-        rec("b", {"1.0.2|*": {"record_type:mode": 2, "record_type:relocated": 1}}, unknown={"mode": 2, "relocated": 1}),
+        rec(
+            "b",
+            {"1.0.2|*": {"record_type:mode": 2, "record_type:relocated": 1}},
+            unknown={"mode": 2, "relocated": 1},
+        ),
     ]
     result = drift(records)
-    rows = {c["key"]: c for c in result["changes"] if c["class"] == "unknown-record-type"}
+    rows = {
+        c["key"]: c for c in result["changes"] if c["class"] == "unknown-record-type"
+    }
     assert {k: v["count"] for k, v in rows.items()} == {"mode": 5, "relocated": 1}
     assert rows["mode"]["last_seen_version"] == "1.0.2"
     assert result["counts"]["unknown-record-type"] == 2
 
 
-def test_collector_counts_only_a_last_record_below_an_earlier_one(data_dir, copy_fixture):
+def test_collector_counts_only_a_last_record_below_an_earlier_one(
+    data_dir, copy_fixture
+):
     root = copy_fixture("drift/usage")
-    collected = run_cli("collect.py", "collect", "--data-dir", str(data_dir), "--projects-root", str(root))
+    collected = collect_cli(data_dir, root)
     assert collected.returncode == 0, collected.stderr
-    (stored,) = (data_dir / "audit-sessions" / "store" / "v1" / "sessions").glob("p-*/usage-0001.json")
+    (stored,) = census.store_dir(data_dir).glob("local/p-*/usage-0001.json")
     record = json.loads(stored.read_text(encoding="utf-8"))
-    # msg_M's merged usage raises input and cache counts, and msg_D's last record recovers its
-    # dip: neither counts. Only msg_R does.
     assert record["census"]["2.0.9|model-s"]["invariant:usage_regress"] == 1
     tokens = record["tokens"]["main"]
-    assert (tokens["input"], tokens["cache_read"], tokens["cache_creation"]) == (8 + 5 + 4, 1500 * 3, 350)
+    assert (tokens["input"], tokens["cache_read"], tokens["cache_creation"]) == (
+        8 + 5 + 4,
+        1500 * 3,
+        350,
+    )
 
 
 def write_transcript(path: Path, version: str, records: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = (
-        json.dumps({"sessionId": path.stem, "version": version, "timestamp": f"2026-09-30T10:00:{i:02d}Z", **r})
+        json.dumps(
+            {
+                "sessionId": path.stem,
+                "version": version,
+                "timestamp": f"2026-09-30T10:00:{i:02d}Z",
+                **r,
+            }
+        )
         for i, r in enumerate(records)
     )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def denied(n: int, kind: str) -> dict:
-    return {"type": "user", "uuid": f"u-{n}", "toolDenialKind": kind, "message": {"role": "user", "content": "denied"}}
+    return {
+        "type": "user",
+        "uuid": f"u-{n}",
+        "toolDenialKind": kind,
+        "message": {"role": "user", "content": "denied"},
+    }
 
 
 def agent_call(tool: str) -> dict:
-    block = {"type": "tool_use", "id": "toolu_A1", "name": tool, "input": {"prompt": "look"}}
-    return {"type": "assistant", "uuid": "a-1", "message": {"id": "msg_A", "role": "assistant", "model": "model-s", "content": [block]}}
+    block = {
+        "type": "tool_use",
+        "id": "toolu_A1",
+        "name": tool,
+        "input": {"prompt": "look"},
+    }
+    return {
+        "type": "assistant",
+        "uuid": "a-1",
+        "message": {
+            "id": "msg_A",
+            "role": "assistant",
+            "model": "model-s",
+            "content": [block],
+        },
+    }
 
 
 def agent_result(is_error: bool) -> dict:
-    block = {"type": "tool_result", "tool_use_id": "toolu_A1", "content": "done", "is_error": is_error}
-    return {"type": "user", "uuid": "u-r", "message": {"role": "user", "content": [block]}}
+    block = {
+        "type": "tool_result",
+        "tool_use_id": "toolu_A1",
+        "content": "done",
+        "is_error": is_error,
+    }
+    return {
+        "type": "user",
+        "uuid": "u-r",
+        "message": {"role": "user", "content": [block]},
+    }
 
 
 def collect(data_dir: Path, root: Path) -> dict[str, dict]:
-    collected = run_cli("collect.py", "collect", "--data-dir", str(data_dir), "--projects-root", str(root))
+    collected = collect_cli(data_dir, root)
     assert collected.returncode == 0, collected.stderr
-    stored = census.store_dir(data_dir).glob("p-*/*.json")
+    stored = census.store_dir(data_dir).glob("local/p-*/*.json")
     return {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in stored}
 
 
-def test_drift_cli_reports_a_denial_kind_first_seen_in_the_newest_version(tmp_path, data_dir, canaries_file):
+def test_drift_cli_reports_a_denial_kind_first_seen_in_the_newest_version(
+    tmp_path, data_dir, canaries_file
+):
     root = tmp_path / "projects"
     write_transcript(root / "proj-d" / "deny-0001.jsonl", "1.0.1", [denied(1, "rule")])
-    write_transcript(root / "proj-d" / "deny-0002.jsonl", "1.0.2", [denied(1, "rule"), denied(2, "fresh")])
+    write_transcript(
+        root / "proj-d" / "deny-0002.jsonl",
+        "1.0.2",
+        [denied(1, "rule"), denied(2, "fresh")],
+    )
     collect(data_dir, root)
     result = run_cli(
-        "collect.py", "drift", "--data-dir", str(data_dir), "--min-count", "1", "--versions", "1",
-        "--session-floor", "1", "--canaries", str(canaries_file),
+        "collect.py",
+        "drift",
+        "--data-dir",
+        str(data_dir),
+        "--min-count",
+        "1",
+        "--versions",
+        "1",
+        "--session-floor",
+        "1",
+        "--canaries",
+        str(canaries_file),
     )
     assert result.returncode == 1, result.stdout + result.stderr
-    new = [c for c in envelope(result)["data"]["changes"] if c["class"] == "new" and c["key"].startswith("denial_kind:")]
-    assert [(c["key"], c["first_seen_version"]) for c in new] == [("denial_kind:fresh", "1.0.2")]
+    new = [
+        c
+        for c in envelope(result)["data"]["changes"]
+        if c["class"] == "new" and c["key"].startswith("denial_kind:")
+    ]
+    assert [(c["key"], c["first_seen_version"]) for c in new] == [
+        ("denial_kind:fresh", "1.0.2")
+    ]
 
 
 @pytest.mark.parametrize("tool", ["Agent", "Task"])
-def test_collector_counts_a_returned_agent_call_without_a_subagent_file(tmp_path, data_dir, tool):
+def test_collector_counts_a_returned_agent_call_without_a_subagent_file(
+    tmp_path, data_dir, tool
+):
     root = tmp_path / "projects"
-    write_transcript(root / "proj-g" / "gap-0001.jsonl", "2.0.9", [agent_call(tool), agent_result(False)])
-    write_transcript(root / "proj-g" / "kept-0001.jsonl", "2.0.9", [agent_call(tool), agent_result(False)])
-    write_transcript(root / "proj-g" / "kept-0001" / "subagents" / "agent-a1.jsonl", "2.0.9", [denied(1, "rule")])
-    # A rejected or failed call and one with no result yet leave no subagent file by design.
-    write_transcript(root / "proj-g" / "failed-0001.jsonl", "2.0.9", [agent_call(tool), agent_result(True)])
+    write_transcript(
+        root / "proj-g" / "gap-0001.jsonl",
+        "2.0.9",
+        [agent_call(tool), agent_result(False)],
+    )
+    write_transcript(
+        root / "proj-g" / "kept-0001.jsonl",
+        "2.0.9",
+        [agent_call(tool), agent_result(False)],
+    )
+    write_transcript(
+        root / "proj-g" / "kept-0001" / "subagents" / "agent-a1.jsonl",
+        "2.0.9",
+        [denied(1, "rule")],
+    )
+    write_transcript(
+        root / "proj-g" / "failed-0001.jsonl",
+        "2.0.9",
+        [agent_call(tool), agent_result(True)],
+    )
     write_transcript(root / "proj-g" / "open-0001.jsonl", "2.0.9", [agent_call(tool)])
     write_transcript(root / "proj-g" / "solo-0001.jsonl", "2.0.9", [denied(1, "rule")])
     records = collect(data_dir, root)
-    missing = {s: sum(row.get("invariant:subagent_files_missing", 0) for row in r["census"].values()) for s, r in records.items()}
-    assert missing == {"gap-0001": 1, "kept-0001": 0, "failed-0001": 0, "open-0001": 0, "solo-0001": 0}
-    assert records["gap-0001"]["census"]["2.0.9|model-s"]["invariant:subagent_files_missing"] == 1
+    missing = {
+        s: sum(
+            row.get("invariant:subagent_files_missing", 0)
+            for row in r["census"].values()
+        )
+        for s, r in records.items()
+    }
+    assert missing == {
+        "gap-0001": 1,
+        "kept-0001": 0,
+        "failed-0001": 0,
+        "open-0001": 0,
+        "solo-0001": 0,
+    }
+    assert (
+        records["gap-0001"]["census"]["2.0.9|model-s"][
+            "invariant:subagent_files_missing"
+        ]
+        == 1
+    )
 
 
 def test_bundled_subagent_gap_canary_degrades_the_subagent_count():
-    canaries = [c for c in census.load_canaries(census.BUNDLED_CANARIES)["canaries"] if c["key"] == "invariant:subagent_files_missing"]
+    canaries = [
+        c
+        for c in census.load_canaries(census.BUNDLED_CANARIES)["canaries"]
+        if c["key"] == "invariant:subagent_files_missing"
+    ]
     assert [c["expect"] for c in canaries] == ["absent"]
-    held = [rec("a", {"1.0.2|m": {"record_type:assistant": 30, "invariant:subagent_files_missing": 2}})]
-    gaps = [rec("a", {"1.0.2|m": {"record_type:assistant": 30, "invariant:subagent_files_missing": 20}})]
+    held = [
+        rec(
+            "a",
+            {
+                "1.0.2|m": {
+                    "record_type:assistant": 30,
+                    "invariant:subagent_files_missing": 2,
+                }
+            },
+        )
+    ]
+    gaps = [
+        rec(
+            "a",
+            {
+                "1.0.2|m": {
+                    "record_type:assistant": 30,
+                    "invariant:subagent_files_missing": 20,
+                }
+            },
+        )
+    ]
     assert drift(held, canaries)["degraded_metrics"] == []
     assert drift(gaps, canaries)["degraded_metrics"] == ["subagents.count"]
 
@@ -361,21 +616,39 @@ def test_bundled_subagent_gap_canary_degrades_the_subagent_count():
 @pytest.fixture
 def canaries_file(tmp_path: Path) -> Path:
     path = tmp_path / "canaries.json"
-    path.write_text(json.dumps({"schema": "audit-sessions.canaries/v1", "canaries": [TOKENS]}), encoding="utf-8")
+    path.write_text(
+        json.dumps({"schema": "audit-sessions.canaries/v1", "canaries": [TOKENS]}),
+        encoding="utf-8",
+    )
     return path
 
 
 def test_drift_cli_reports_each_class_and_exits_1(canaries_file):
     result = run_cli(
-        "collect.py", "drift", "--data-dir", str(DRIFT_STORE), "--min-count", "20", "--versions", "2",
-        "--session-floor", "2", "--canaries", str(canaries_file),
+        "collect.py",
+        "drift",
+        "--data-dir",
+        str(DRIFT_STORE),
+        "--min-count",
+        "20",
+        "--versions",
+        "2",
+        "--session-floor",
+        "2",
+        "--canaries",
+        str(canaries_file),
     )
     assert result.returncode == 1, result.stderr
     env = envelope(result)
     assert env["schema"] == "audit-sessions.drift/v1"
     assert env["status"] == "warning"
     data = env["data"]
-    assert data["counts"] == {"new": 1, "vanished": 1, "canary-lost": 1, "unknown-record-type": 1}
+    assert data["counts"] == {
+        "new": 1,
+        "vanished": 1,
+        "canary-lost": 1,
+        "unknown-record-type": 1,
+    }
     assert data["degraded_metrics"] == ["tokens.main"]
     assert data["window"] == {
         "newest_version": "2.0.3",
@@ -386,18 +659,44 @@ def test_drift_cli_reports_each_class_and_exits_1(canaries_file):
 
 
 def test_drift_cli_passes_when_nothing_moved(tmp_path, canaries_file):
-    sessions = tmp_path / "audit-sessions" / "store" / "v1" / "sessions" / "p-0000000000aa"
+    sessions = tmp_path / "audit-sessions" / "store" / "v2" / "local" / "p-0000000000aa"
     sessions.mkdir(parents=True)
     for name in ("drift-s1.json", "drift-s2.json"):
-        source = DRIFT_STORE / "audit-sessions" / "store" / "v1" / "sessions" / "p-0000000000aa" / name
-        (sessions / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
-    result = run_cli("collect.py", "drift", "--data-dir", str(tmp_path), "--canaries", str(canaries_file))
+        source = (
+            DRIFT_STORE
+            / "audit-sessions"
+            / "store"
+            / "v2"
+            / "local"
+            / "p-0000000000aa"
+            / name
+        )
+        (sessions / name).write_text(
+            source.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+    result = run_cli(
+        "collect.py",
+        "drift",
+        "--data-dir",
+        str(tmp_path),
+        "--canaries",
+        str(canaries_file),
+    )
     assert result.returncode == 0, result.stdout
     assert envelope(result)["data"]["changes"] == []
 
 
 def test_census_cli_filters():
-    result = run_cli("collect.py", "census", "--data-dir", str(DRIFT_STORE), "--version", "2.0.3", "--model", "*")
+    result = run_cli(
+        "collect.py",
+        "census",
+        "--data-dir",
+        str(DRIFT_STORE),
+        "--version",
+        "2.0.3",
+        "--model",
+        "*",
+    )
     assert result.returncode == 0, result.stderr
     env = envelope(result)
     assert env["schema"] == "audit-sessions.census/v1"
@@ -418,14 +717,23 @@ def test_cli_missing_store_exits_2(tmp_path, make_store):
 
 @pytest.mark.parametrize(
     "canaries",
-    [{"key": "usage_key:input_tokens", "feeds": ["tokens.main"]}, "not-a-list", [{"key": "x", "record_type": "user", "feeds": "tokens.main"}]],
+    [
+        {"key": "usage_key:input_tokens", "feeds": ["tokens.main"]},
+        "not-a-list",
+        [{"key": "x", "record_type": "user", "feeds": "tokens.main"}],
+    ],
     ids=["no-record-type", "not-a-list", "feeds-not-a-list"],
 )
 def test_drift_cli_malformed_canaries_exit_2(tmp_path, canaries):
     path = tmp_path / "canaries.json"
     entries = canaries if isinstance(canaries, (str, list)) else [canaries]
-    path.write_text(json.dumps({"schema": "audit-sessions.canaries/v1", "canaries": entries}), encoding="utf-8")
-    result = run_cli("collect.py", "drift", "--data-dir", str(DRIFT_STORE), "--canaries", str(path))
+    path.write_text(
+        json.dumps({"schema": "audit-sessions.canaries/v1", "canaries": entries}),
+        encoding="utf-8",
+    )
+    result = run_cli(
+        "collect.py", "drift", "--data-dir", str(DRIFT_STORE), "--canaries", str(path)
+    )
     assert result.returncode == 2, result.stdout + result.stderr
     assert envelope(result)["schema"] == "audit-sessions.drift/v1"
 
@@ -452,4 +760,6 @@ def test_bundled_canaries_watch_the_entrypoint_that_sets_the_sweep_population():
     bundled = census.load_canaries(census.BUNDLED_CANARIES)["canaries"]
     (canary,) = [c for c in bundled if c["key"] == "key_path:user:entrypoint"]
     assert canary["record_type"] == "user"
-    assert {"tokens.main", "tokens.sub", "time.active_s", "human.turns"} <= set(canary["feeds"])
+    assert {"tokens.main", "tokens.sub", "time.active_s", "human.turns"} <= set(
+        canary["feeds"]
+    )

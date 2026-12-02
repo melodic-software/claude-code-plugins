@@ -1,33 +1,15 @@
 #!/usr/bin/env bash
-# Render containers.json as a C4 container diagram.
-#
-# WHY. The record is the fact. This script draws only what the record says,
-# and it refuses a record that is not in the one-object-per-line layout
-# collect-containers.sh writes.
-#
-# Usage:
-#   render-containers.sh --record <file> --out <dir> [--dialect likec4|c4-plantuml|none]
-#   render-containers.sh --help
-#
-# --dialect is the resolved authoring-formats diagram_dialect.system. It has no
-# default: none, the value when the key is unset, draws no diagram. Mermaid is
-# refused, as the convention refuses it for that key.
-#
-# containers.md carries one fenced likec4 or plantuml block (none when the
-# dialect is none), then the uses, shared-infrastructure, findings, and evidence
-# tables. A store shared by three owners is one shared-infrastructure row per
-# owner pair. Contained modules are named on their deployable. They are not
-# containers. The findings array is optional: a record without it renders.
-#
-# Prints:
-#   containers: focal=<name> deployables=<n> stores=<n> modules=<n> edges=<n> shared=<n> unknown_technology=<n> thin=<yes|no> dialect=<d> excluded_tests=<n> dirty_tracked_files=<n>
-#
-# Exit: 0 written; 1 unreadable, not schema_version 1, or wrong layout
-# (nothing written); 2 usage.
 set -uo pipefail
 
 usage() {
-  sed -n '2,${/^#/!q;p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+Render containers.json as a C4 container diagram.
+Usage: render-containers.sh --record <file> --out <dir> [--dialect likec4|c4-plantuml|none]
+  --record <file>  containers.json from collect-containers.sh
+  --out <dir>      directory containers.md is written into
+  --dialect <d>    likec4, c4-plantuml, or none (default; mermaid is refused)
+Exit: 0 written; 1 unreadable, not schema_version 1, or wrong layout (nothing written); 2 usage.
+EOF
 }
 
 die() {
@@ -41,14 +23,38 @@ dialect="none"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h) usage; exit 0 ;;
-  --record) [[ $# -ge 2 ]] || die "--record needs a path" 2; record="$2"; shift 2 ;;
-  --record=*) record="${1#--record=}"; shift ;;
-  --out) [[ $# -ge 2 ]] || die "--out needs a directory" 2; outdir="$2"; shift 2 ;;
-  --out=*) outdir="${1#--out=}"; shift ;;
-  --dialect) [[ $# -ge 2 ]] || die "--dialect needs likec4, c4-plantuml, or none" 2; dialect="$2"; shift 2 ;;
-  --dialect=*) dialect="${1#--dialect=}"; shift ;;
-  *) die "unknown argument: $1" 2 ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a path" 2
+      record="$2"
+      shift 2
+      ;;
+    --record=*)
+      record="${1#--record=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a directory" 2
+      outdir="$2"
+      shift 2
+      ;;
+    --out=*)
+      outdir="${1#--out=}"
+      shift
+      ;;
+    --dialect)
+      [[ $# -ge 2 ]] || die "--dialect needs likec4, c4-plantuml, or none" 2
+      dialect="$2"
+      shift 2
+      ;;
+    --dialect=*)
+      dialect="${1#--dialect=}"
+      shift
+      ;;
+    *) die "unknown argument: $1" 2 ;;
   esac
 done
 
@@ -57,22 +63,17 @@ done
   exit 2
 }
 case "$dialect" in
-likec4 | c4-plantuml | none) ;;
-*) die "--dialect must be likec4, c4-plantuml, or none (diagram_dialect.system), got: $dialect" 2 ;;
+  likec4 | c4-plantuml | none) ;;
+  *) die "--dialect must be likec4, c4-plantuml, or none (diagram_dialect.system), got: $dialect" 2 ;;
 esac
 [[ -r "$record" ]] || die "cannot read record: $record" 1
 [[ -d "$outdir" ]] || die "not a directory: $outdir" 1
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
   die "not a schema_version 1 record: $record" 1
 
-layout_problem="$(awk '
-  function open_array(key,   rest) {
-    if (!match($0, "\"" key "\"[[:space:]]*:[[:space:]]*\\[")) return
-    rest = substr($0, RSTART + RLENGTH)
-    if (rest ~ /^[[:space:]]*\]/) { seen[key] = 1; return }
-    if (substr($0, 1, RSTART - 1) ~ /^[[:space:]]*$/ && rest ~ /^[[:space:]]*$/) { open = key; return }
-    problem = "the " key " array does not start on a line of its own"
-  }
+# shellcheck source=../../../lib/record-layout.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/record-layout.sh"
+layout_problem="$(awk "$RECORD_OPEN_ARRAY_AWK"'
   BEGIN {
     shape["containers"] = "^[[:space:]]*[{]\"id\":"
     shape["modules"] = "^[[:space:]]*[{]\"container\":"
@@ -104,33 +105,9 @@ layout_problem="$(awk '
 
 target="$outdir/containers.md"
 
-OUT_FILE="$target" DIALECT="$dialect" awk '
-function jstr(line, key,    pat, i, rest, out, c, n) {
-  pat = "\"" key "\""
-  i = index(line, pat)
-  if (i == 0) return ""
-  rest = substr(line, i + length(pat))
-  if (!sub(/^[[:space:]]*:[[:space:]]*"/, "", rest)) return ""
-  out = ""
-  n = length(rest)
-  i = 1
-  while (i <= n) {
-    c = substr(rest, i, 1)
-    if (c == "\\") {
-      i++
-      c = substr(rest, i, 1)
-      if (c == "n") out = out "\n"
-      else if (c == "t") out = out "\t"
-      else out = out c
-      i++
-      continue
-    }
-    if (c == "\"") return out
-    out = out c
-    i++
-  }
-  return out
-}
+JSTR_AWK="$(<"$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/jstr.awk")"$'\n'
+
+OUT_FILE="$target" DIALECT="$dialect" awk "$JSTR_AWK"'
 function safe(s) {
   gsub(/\\/, "/", s)
   gsub(/"/, "\047", s)
@@ -203,8 +180,23 @@ END {
   thin = (deployables == 0 ? "yes" : "no")
   out = ENVIRON["OUT_FILE"]
   dialect = ENVIRON["DIALECT"]
-  for (i = 1; i <= cn; i++) calias[i] = uniq(alias(cname[i]))
-  for (i = 1; i <= cn; i++) idalias[cid[i]] = calias[i]
+  for (i = 1; i <= cn; i++) {
+    calias[i] = uniq(alias(cname[i]))
+    idalias[cid[i]] = calias[i]
+    cdesc[i] = (csum[i] == "" ? ckind[i] : csum[i])
+    cel[i] = element(ckind[i], cstore[i])
+  }
+  # The diagram draws each non-shared edge whose two ends are charted containers.
+  for (i = 1; i <= en; i++) {
+    if (ekind[i] == "shared-infrastructure") continue
+    fa = idalias[efrom[i]]
+    ta = idalias[edge_to[i]]
+    if (fa == "" || ta == "") continue
+    rn++
+    rel_from[rn] = fa
+    rel_to[rn] = ta
+    rel_ev[rn] = eev[i]
+  }
   {
     print "# Containers" > out
     print "" > out
@@ -218,20 +210,11 @@ END {
       print "!include <C4/C4_Container>" > out
       print "title Container diagram for " safe(focal) > out
       print "System_Boundary(e_sys, \"" safe(focal) "\") {" > out
-      for (i = 1; i <= cn; i++) {
-        desc = csum[i]
-        if (desc == "") desc = ckind[i]
-        el = element(ckind[i], cstore[i])
-        print "  " el "(" calias[i] ", \"" safe(cname[i]) "\", \"" safe(ctech[i]) "\", \"" safe(desc) "\")" > out
-      }
+      for (i = 1; i <= cn; i++)
+        print "  " cel[i] "(" calias[i] ", \"" safe(cname[i]) "\", \"" safe(ctech[i]) "\", \"" safe(cdesc[i]) "\")" > out
       print "}" > out
-      for (i = 1; i <= en; i++) {
-        if (ekind[i] == "shared-infrastructure") continue
-        fa = idalias[efrom[i]]
-        ta = idalias[edge_to[i]]
-        if (fa == "" || ta == "") continue
-        print "Rel(" fa ", " ta ", \"" "Uses" "\", \"" safe(eev[i]) "\")" > out
-      }
+      for (i = 1; i <= rn; i++)
+        print "Rel(" rel_from[i] ", " rel_to[i] ", \"Uses\", \"" safe(rel_ev[i]) "\")" > out
       print "@enduml" > out
     } else {
       print "```likec4" > out
@@ -252,23 +235,15 @@ END {
       print "model {" > out
       print "  e_sys = softwareSystem \"" safe(focal) "\" {" > out
       for (i = 1; i <= cn; i++) {
-        desc = csum[i]
-        if (desc == "") desc = ckind[i]
-        el = element(ckind[i], cstore[i])
-        lk = (el == "ContainerDb" ? "store" : (el == "ContainerQueue" ? "queue" : "container"))
+        lk = (cel[i] == "ContainerDb" ? "store" : (cel[i] == "ContainerQueue" ? "queue" : "container"))
         print "    " calias[i] " = " lk " \"" safe(cname[i]) "\" {" > out
         print "      technology \"" safe(ctech[i]) "\"" > out
-        print "      description \"" safe(desc) "\"" > out
+        print "      description \"" safe(cdesc[i]) "\"" > out
         print "    }" > out
       }
       print "  }" > out
-      for (i = 1; i <= en; i++) {
-        if (ekind[i] == "shared-infrastructure") continue
-        fa = idalias[efrom[i]]
-        ta = idalias[edge_to[i]]
-        if (fa == "" || ta == "") continue
-        print "  e_sys." fa " -> e_sys." ta " \"" "Uses" "\"" > out
-      }
+      for (i = 1; i <= rn; i++)
+        print "  e_sys." rel_from[i] " -> e_sys." rel_to[i] " \"Uses\"" > out
       print "}" > out
       print "views {" > out
       print "  view containers of e_sys {" > out

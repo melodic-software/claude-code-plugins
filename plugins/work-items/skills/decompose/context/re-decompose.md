@@ -35,7 +35,7 @@ edited spec, never hand-patched into meaning something the spec no longer says.
    **container body** (spec-on-tracker, an ordinary body edit through the bound adapter, behind
    the same user approval as any tracker write) or the **topic Brief** (PLAN.md via the
    tier-selected lookup) when no container was published. Re-run the interview machinery
-   (`/planning:interview` when installed, else a direct question round) or apply the user's
+   (`/planning:interview` when enabled, else a direct question round) or apply the user's
    directed edits. The edited spec is what legitimizes the reroute, never regenerate items
    against a spec that still says the old thing.
 
@@ -49,7 +49,8 @@ edited spec, never hand-patched into meaning something the spec no longer says.
 4. **Regenerate remaining items.** Run this skill's normal Steps 2–4 against the edited spec:
    draft the replacement items, present for approval (the gate is mandatory here exactly as for
    a fresh decomposition), then publish via the seam. `create-item` with
-   `--parent "<container-id>"` (when the container exists) and `--blocked-by` wiring the new
+   `--parent "<container-id>"` (when the container exists; with no container and a tracker-item
+   source, `--parent "<source-item-id>"`, as SKILL.md Step 4 says) and `--blocked-by` wiring the new
    native blocker edges. Replacement items are born triaged like any others. The criterion trace
    counts a criterion an implemented child already carries as carried when the child's
    `## Done when` holds that criterion's text unchanged (a trailing `(passes at base; kept: …)`
@@ -61,7 +62,7 @@ edited spec, never hand-patched into meaning something the spec no longer says.
    frontier ordering). `/work-items:ship` is a router over a container and has nothing to
    stand on without one.
 
-**When NOT to reroute.** A spec that turns out wrong **after ship** is a new idea, not a routing
+**When not to reroute.** A spec that turns out wrong **after ship** is a new idea, not a routing
 error: open a new spec (a new container or a new topic), never patch the closed one, the
 [container-lifecycle.md](container-lifecycle.md) drift doctrine applies (a closed container is
 never edited into a living doc).

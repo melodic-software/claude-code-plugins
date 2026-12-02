@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Black-box contract test for check-evals-quality.sh.
-#
-# Self-contained and cwd-independent: builds throwaway fixture eval sets —
-# each seeding exactly one defect — runs the lint, and asserts on exit code
-# and the specific Q-check finding. A clean rich-form set proves the happy
-# path stays silent.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,8 +19,6 @@ fi
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# make_evals <skill-name> <evals-json-body>: writes the file at the
-# conventional <skill>/evals/evals.json location and echoes its path.
 make_evals() {
   local name="$1" body="$2"
   mkdir -p "$TMP/$name/evals"
@@ -36,8 +28,6 @@ make_evals() {
 
 run() { bash "$SUT" "$@"; }
 
-# A criterion set that satisfies every WARN heuristic: specific phrasing,
-# and one "does NOT" case for the Q9 set-coverage signal.
 CLEAN='{
   "skill_name": "clean",
   "evals": [
@@ -64,18 +54,16 @@ CLEAN='{
   ]
 }'
 
-# 1. --help exits 0 and prints the whole header without spilling into code.
 out="$(run --help 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] &&
-  grep -q 'Fixture resolution (Q4)' <<<"$out" &&
+  grep -q 'Q1-Q4 FAIL' <<<"$out" &&
   ! grep -q 'set -uo pipefail' <<<"$out"; then
   pass "--help prints the full header and stops before code"
 else
   fail "--help should print the complete header and stop at the first code line (rc=$rc): $out"
 fi
 
-# 2. No arguments is a usage error (exit 2).
 out="$(run 2>&1)"
 rc=$?
 if [[ $rc -eq 2 ]] && grep -q 'Usage' <<<"$out"; then
@@ -84,7 +72,6 @@ else
   fail "no arguments should exit 2 (rc=$rc): $out"
 fi
 
-# 2b. An option-shaped argument is reported as an unknown option, not a missing file.
 out="$(run --bogus 2>&1)"
 rc=$?
 if [[ $rc -eq 2 ]] && grep -q 'unknown option: --bogus' <<<"$out"; then
@@ -93,7 +80,6 @@ else
   fail "an unknown option should exit 2 naming it (rc=$rc): $out"
 fi
 
-# 3. A missing input file is an environment error (exit 2), not a skip.
 out="$(run "$TMP/absent/evals/evals.json" 2>&1)"
 rc=$?
 if [[ $rc -eq 2 ]] && grep -q 'not a file' <<<"$out"; then
@@ -102,8 +88,6 @@ else
   fail "a missing input file should exit 2 (rc=$rc): $out"
 fi
 
-# 4. Unparsable JSON is an environment error (exit 2) pointing at schema
-#    validation — fail closed, never a silent skip.
 f="$(make_evals broken-json '{ not json')"
 out="$(run "$f" 2>&1)"
 rc=$?
@@ -113,7 +97,6 @@ else
   fail "unparsable JSON should exit 2 (rc=$rc): $out"
 fi
 
-# 5. A clean rich-form set passes with zero findings.
 f="$(make_evals clean "$CLEAN")"
 out="$(run "$f" 2>&1)"
 rc=$?
@@ -123,8 +106,6 @@ else
   fail "a clean set should pass with no findings (rc=$rc): $out"
 fi
 
-# 6. Q1: duplicate case ids FAIL (exit 1) — including an int/string collision,
-#    which is still ambiguous to a grader.
 f="$(make_evals dup-id '{
   "skill_name": "dup-id",
   "evals": [
@@ -140,7 +121,6 @@ else
   fail "Q1 should flag duplicate ids (rc=$rc): $out"
 fi
 
-# 7. Q2: duplicate case names FAIL.
 f="$(make_evals dup-name '{
   "skill_name": "dup-name",
   "evals": [
@@ -156,7 +136,6 @@ else
   fail "Q2 should flag duplicate names (rc=$rc): $out"
 fi
 
-# 8. Q3: an empty / whitespace-only expectations item FAILs.
 f="$(make_evals empty-item '{
   "skill_name": "empty-item",
   "evals": [
@@ -171,8 +150,6 @@ else
   fail "Q3 should flag empty items (rc=$rc): $out"
 fi
 
-# 8b. Q3: null and empty-container items FAIL; a non-empty object item
-#     passes (item shape is skill-author-defined — upstream compat).
 f="$(make_evals nongradeable-items '{
   "skill_name": "nongradeable-items",
   "evals": [
@@ -189,8 +166,6 @@ else
   fail "Q3 should flag null/empty containers and allow structured items (rc=$rc): $out"
 fi
 
-# 8c. Q3: a whitespace-only sole-criterion expected_output FAILs even when it
-#     clears the Q8 length floor, and does not double-report as Q8.
 f="$(make_evals ws-only-sole '{
   "skill_name": "ws-only-sole",
   "evals": [
@@ -206,8 +181,6 @@ else
   fail "Q3 should flag a whitespace-only sole expected_output once (rc=$rc): $out"
 fi
 
-# 9. Q4: a files entry that resolves nowhere FAILs; entries resolving
-#    relative to the skill dir or the evals dir pass.
 mkdir -p "$TMP/fixtures-ok/evals/fixtures"
 printf 'fixture\n' >"$TMP/fixtures-ok/evals/fixtures/sample.md"
 mkdir -p "$TMP/fixtures-ok/.claude"
@@ -243,9 +216,6 @@ else
   fail "Q4 should flag a missing fixture (rc=$rc): $out"
 fi
 
-# 9b. Q4: traversal and absolute paths are rejected before the existence
-#     test — an escaping entry must never pass by pointing at a real host
-#     file (evals/../.. resolves to a directory that exists).
 f="$(make_evals fixtures-escape '{
   "skill_name": "fixtures-escape",
   "evals": [
@@ -261,8 +231,6 @@ else
   fail "Q4 should reject escaping entries before the -e test (rc=$rc): $out"
 fi
 
-# 9c. Q4: empty files:[] with a path-shaped token only in prose WARNs — the
-#     silent dodge that would otherwise clear the gate with 0 findings.
 f="$(make_evals prose-missing '{
   "skill_name": "prose-missing",
   "evals": [
@@ -280,8 +248,6 @@ else
   fail "Q4 should warn on prose-only unresolved paths with empty files (rc=$rc): $out"
 fi
 
-# 9d. Q4: narration: true opts out — intentional fictional consumer-repo paths
-#     must self-declare so the gap is explicit rather than silent.
 f="$(make_evals prose-narration '{
   "skill_name": "prose-narration",
   "evals": [
@@ -298,8 +264,6 @@ else
   fail "Q4 should stay silent when narration: true (rc=$rc): $out"
 fi
 
-# 9e. Q4: a prose path that resolves under the skill dir stays silent even
-#     with empty files (reachable-as-specified without a files declaration).
 mkdir -p "$TMP/prose-resolves/docs/reference"
 printf 'doc\n' >"$TMP/prose-resolves/docs/reference/exists.md"
 f="$(make_evals prose-resolves '{
@@ -318,9 +282,6 @@ else
   fail "Q4 must not warn when a prose path resolves (rc=$rc): $out"
 fi
 
-# 9f. Q4: branch-like slash tokens and bare filenames are not path-shaped —
-#     they must not WARN (feat/foo, CLAUDE.md, ours/theirs). URLs must not
-#     WARN either (https://example.com/a/b.md is not a fixture claim).
 f="$(make_evals prose-not-path '{
   "skill_name": "prose-not-path",
   "evals": [
@@ -337,9 +298,6 @@ else
   fail "Q4 must not warn on branch names, bare filenames, or URLs (rc=$rc): $out"
 fi
 
-# 9g. Q4: a dotted directory that is not a hostname (v1.2/...) must still WARN
-#     when unresolved — the host skip must not treat every "first.segment"
-#     with a dot as a URL leftover.
 f="$(make_evals prose-dotted-dir '{
   "skill_name": "prose-dotted-dir",
   "evals": [
@@ -357,7 +315,6 @@ else
   fail "Q4 should warn on v1.2/... prose paths (rc=$rc): $out"
 fi
 
-# 10. Q5: a case carrying BOTH expectations and assertions WARNs (exit 0).
 f="$(make_evals both-fields '{
   "skill_name": "both-fields",
   "evals": [
@@ -374,8 +331,6 @@ else
   fail "Q5 should warn on mixed field names (rc=$rc): $out"
 fi
 
-# 11. Q6: two cases with identical prompt AND files WARN; same prompt with
-#     different files does not.
 f="$(make_evals dup-prompt '{
   "skill_name": "dup-prompt",
   "evals": [
@@ -408,8 +363,6 @@ else
   fail "Q6 should not warn when files differ (rc=$rc): $out"
 fi
 
-# 12. Q7: a whole-item hedge WARNs; a verifiable criterion that merely
-#     contains a hedge-adjacent word does not.
 f="$(make_evals vague '{
   "skill_name": "vague",
   "evals": [
@@ -438,8 +391,6 @@ else
   fail "Q7 must not flag verifiable criteria (rc=$rc): $out"
 fi
 
-# Q10: an undefined evaluative qualifier WARNs; technical uses and
-#      precise items stay silent; an item Q7 flags is not reported twice.
 f="$(make_evals q10 '{
   "skill_name": "q10",
   "evals": [
@@ -496,8 +447,6 @@ else
   fail "Q10 must skip Q7-flagged items (rc=$rc): $out"
 fi
 
-# Q11: a case marked difficulty: hard with no why_hard WARNs; a hard case
-#      with a reason and a routine case stay silent.
 f="$(make_evals q11 '{
   "skill_name": "q11",
   "evals": [
@@ -527,8 +476,6 @@ else
   fail "Q11 must not flag a reasoned hard case or a routine case (rc=$rc): $out"
 fi
 
-# 13. Q8: a thin sole-criterion expected_output WARNs; the same string with
-#     expectations alongside does not.
 f="$(make_evals thin '{
   "skill_name": "thin",
   "evals": [
@@ -558,8 +505,6 @@ else
   fail "Q8 must not flag a thin expected_output with expectations present (rc=$rc): $out"
 fi
 
-# 14. Q9: a set with no refusal/guardrail/anti-pattern language WARNs; the
-#     clean set (which has a does-NOT case) already proved the silent side.
 f="$(make_evals no-negative '{
   "skill_name": "no-negative",
   "evals": [
@@ -574,10 +519,6 @@ else
   fail "Q9 should warn on a set with no negative-behavior case (rc=$rc): $out"
 fi
 
-# 15. Multi-file run: findings stay per-file, one failing file fails the run,
-#     and the summary counts every input.
-# Findings are asserted by path SUFFIX: on Git Bash the msys layer hands
-# jq.exe a Windows-form path, so the absolute prefix differs from $TMP.
 clean_f="$TMP/clean/evals/evals.json"
 bad_f="$TMP/dup-id/evals/evals.json"
 out="$(run "$clean_f" "$bad_f" 2>&1)"

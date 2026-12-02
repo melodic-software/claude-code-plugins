@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-// Prints the radius a rounded child needs inside a rounded parent, as JSON:
-//   {"inner_px": n, "gap_px": n, "max_gap_px": n, "past_max_gap": bool}
-// inner_px is the outer radius minus the parent's border width minus the padding, floored at zero;
-// at zero the child's corner is square and the two curves no longer share a center. gap_px is the
-// border width plus the padding. past_max_gap is true when gap_px exceeds max_gap_px: past it the
-// two surfaces read as independent, and each radius is picked on its own merits.
-// Usage: nested-radius.mjs --outer PX --border PX --padding PX [--max-gap-px PX]
-// Without --max-gap-px it reads css.concentric_radius.max_gap_px from reference/defaults.yaml;
-// pass the project's resolved value (detect.mjs --config) when a team layer sets it.
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,7 +18,6 @@ export function innerRadius({ outerPx, borderPx, paddingPx, maxGapPx }) {
   return { inner_px: Math.max(0, outerPx - gap), gap_px: gap, max_gap_px: maxGapPx, past_max_gap: gap > maxGapPx };
 }
 
-/** css.concentric_radius.max_gap_px from the plugin's bundled defaults. */
 function bundledMaxGap() {
   const defaults = parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../reference/defaults.yaml"), "utf8"));
   const value = defaults?.css?.concentric_radius?.max_gap_px;
@@ -35,7 +25,6 @@ function bundledMaxGap() {
   return value;
 }
 
-/** A flag's text as a number, or NaN when it is not one. */
 const number = (text) => (text === undefined || text.trim() === "" ? Number.NaN : Number(text));
 
 function main() {

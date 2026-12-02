@@ -146,7 +146,7 @@ cannot hold a failed gate unseen, and intake's own rules decide whether it stops
 
 ### Fan-out transport grounding
 
-Neither org-bindable leg waits on a primitive that has to be invented. Each binds to a distinct
+Neither org-bindable leg waits on a mechanism that has to be invented. Each binds to a distinct
 transport surface class, and both classes have shipped first-party mechanisms today, adapters to
 compose at build:
 
@@ -171,11 +171,8 @@ order already reflects:* the push leg's delivery depends on an operator opt-in a
 available everywhere the harness runs, a second reason it never substitutes for the channel leg.
 
 - **Pointer**: when binding either leg, read the guardrail slice's
-  [escalation transports record](../../skills/setup/context/guardrail-slice.md#harness-records-for-the-vendor-neutral-leaves)
+  [escalation transports record](../../skills/setup/context/guardrail-slice.md), "Harness records for the vendor-neutral leaves"
   and fetch the sections it names live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: that record's recheck trigger fires, or the linked heading is renamed or
-  removed.
 
 ### Contract-default severities
 
@@ -237,11 +234,8 @@ pause awaiting a human mid-run; resuming a completed or stopped run is a differe
 the two are not interchangeable.
 
 - **Pointer**: when adopting the interrupt shape, read the guardrail slice's
-  [pause and resume record](../../skills/setup/context/guardrail-slice.md#harness-records-for-the-vendor-neutral-leaves)
+  [pause and resume record](../../skills/setup/context/guardrail-slice.md), "Harness records for the vendor-neutral leaves"
   and fetch the sections it names live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: that record's recheck trigger fires, or the linked heading is renamed or
-  removed.
 
 ## Escalation telemetry
 

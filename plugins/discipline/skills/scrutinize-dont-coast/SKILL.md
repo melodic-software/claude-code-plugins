@@ -1,5 +1,5 @@
 ---
-description: "Re-anchor adversarial self-scrutiny: stop coasting on recent output, re-examine whether it is sound (not merely confident) in a fresh-context pass blind to its reasoning, and remediate with the user. Use when: 'scrutinize don't coast', 'wait, stop', 'are you sure about this', 'second-guess this', 'poke holes in what you just did', \"you're steamrolling\", 'push back on yourself', with an optional focus, or at conversation start to set the posture."
+description: "Re-anchor adversarial self-scrutiny: stop coasting on recent output, re-examine soundness in a fresh-context blind pass, and remediate with user (optional focus). Use when 'scrutinize don't coast', 'are you sure about this', 'poke holes in what you just did', second-guess, or at conversation start."
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -24,7 +24,7 @@ but "is this actually right, and would it survive a hostile second look."
 
 Resolve the source of truth per the method doc's ladder: if the consuming project
 states a self-scrutiny / verify-before-acting discipline in its own `CLAUDE.md` or
-`.claude/rules/`, re-anchor THAT. Otherwise re-anchor this portable baseline:
+`.claude/rules/`, re-anchor that. Otherwise re-anchor this portable baseline:
 
 - **Confidence is not correctness.** Output that flows smoothly and reads as
   finished has not thereby been tested. Treat "this looks done" as the cue to
@@ -64,7 +64,7 @@ a PR, issue, or published comment without the user's explicit opt-in.
 ## The adversarial pass runs in a fresh context (mandatory)
 
 For every other corrector the method doc's fresh-context re-derivation is an
-escalation; for this one it is the **core step**. It **must** run as a
+escalation; for this one it is the **core step**. It must run as a
 fresh-context (non-fork) subagent, blind to the reasoning that produced the
 output: handed the artifact and the requirement, not the story of how the work
 was reached, and told to find what is wrong. Never use a fork subagent for this
@@ -76,9 +76,6 @@ exclude it.)
   <https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents>
   live for what a fork inherits; for the skill-side `context: fork` contrast, fetch
   <https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents> live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: either section changes what a fork inherits from the main
-  session, or whether a skill run with `context: fork` starts without conversation history.
 
 The findings return to this thread, and remediation proceeds *with* the user
 (delta 2).
@@ -105,22 +102,28 @@ run there rather than here, so the findings come back concrete and located:
   output;
 - a leap where the reasoning skipped a step and momentum carried it past.
 
-Correct each per the deltas: surface what the pass returns, and work the fix WITH
+Correct each per the deltas: surface what the pass returns, and work the fix with
 the user (fixing trivial mechanical items directly).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Not a pre-implementation plan stress-test.** Attacking a plan or proposal
-  *before* the work is built is `/planning:devils-advocate`. This corrector
+  *before* the work is built is `/planning:devils-advocate` (if enabled). This corrector
   re-examines output *already produced*. Route "poke holes in this plan before
-  we start" to devils-advocate; degrade to prose when it is not installed.
+  we start" to devils-advocate; degrade to prose when it is not enabled.
 - **Not a review checkpoint.** A structured review pass between "code works" and
-  "code is ready" routes to `/review:quality-gate`, invoked via the Skill tool (degrade to
-  prose when it is not installed).
+  "code is ready" routes to `/review:quality-gate` (if enabled), invoked via the Skill tool (degrade to
+  prose when it is not enabled).
 - **Not a single-axis corrector.** It is the *general* adversarial re-look.
   When a flaw is squarely one axis (an unverified claim), hand that part to the
   sibling that owns it (`/discipline:do-your-research`) while keeping the general
   scrutiny here.
+
+## Related
+
+- Stress-test a plan before implementation: /planning:devils-advocate.
+- Structured pre-merge review checkpoint: /review:quality-gate.
+- Single-axis unverified claim audit: /discipline:do-your-research.
 
 ## Gotchas
 

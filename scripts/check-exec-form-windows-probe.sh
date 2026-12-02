@@ -1,107 +1,16 @@
 #!/usr/bin/env bash
-# Probe: a Windows exec-form hook must name a real executable and keep its args.
-#
-#   scripts/check-exec-form-windows-probe.sh
-#
-# Static half (every host): an exec-form hook (`args` present) whose `command`
-# is a shebang script, a .cmd/.bat shim, a bare name that is not on the
-# EXEC_NAME_ALLOWLIST of scripts/check-hook-exec-form.sh, or a bash.exe/sh.exe
-# path fails. Shell form (no `args`) is not inspected. This script does not
-# rewrite rows. A .sh path is not a legal `command`; the landed spelling is
-# "node" plus hooks/exec-bash.mjs. Bare bash plus the script in args is the
-# shape scripts/check-hook-exec-form.sh already rejects.
-#
-# Spawn half (Windows, or EXEC_FORM_WINDOWS_PROBE_FORCE=1): spawn node.exe with
-# an args array and a stdin payload, with no shell. If the sentinel arg is
-# missing or the process image is bash.exe, exit 1 and the fleet sweep stops
-# (#90495: exec-form args dropped, the hook still routed
-# through bash.exe). On any other host the spawn half prints a SKIP line and
-# exits 0 when the spellings are clean. That skip is fail-soft: it does not
-# show that #90495 is absent and it does not authorize converting .sh rows.
-# EXEC_FORM_WINDOWS_PROBE_REQUIRE_SPAWN=1 turns a missing node.exe into a
-# failure on a host where the spawn half runs (the Windows CI lane).
-# EXEC_FORM_WINDOWS_PROBE_SIMULATE_DROP=1 omits the sentinel so the stop path
-# can be tested.
-#
-# Launcher half (same condition as the spawn half, after it): a native node
-# runs lib/exec-bash.mjs, the launcher every hook row goes through, with an
-# explicit env object and a recording bash script, the way Claude Code runs a
-# hook. It exits 1 when the argv token, the stdin payload, a backslash
-# CLAUDE_PLUGIN_ROOT (in the env and in an argument) or the script's own exit 2
-# does not come back through the launcher. On Windows it also exits 1 when the
-# script does not run under Git Bash, when a launcher with no bash to find does
-# not exit 1 on a first stderr line naming the script and saying it enforces
-# nothing, or when Git's bin directory on PATH does not resolve bash. Off
-# Windows those three checks are skipped and the rest run.
-# EXEC_FORM_WINDOWS_PROBE_SIMULATE_LAUNCHER_DROP=1 makes the recording script
-# exit 0 instead of 2 so the failure path can be tested.
-#
-# Live half (EXEC_FORM_WINDOWS_PROBE_LIVE=1, and a `claude` on PATH): one
-# throwaway exec-form PreToolUse row under `claude -p`. Without that opt-in,
-# or without `claude`, this half skips fail-soft with the same non-authorization.
-#
-# The record behind this probe is "Windows exec-form probe" in
-# docs/plugin-philosophy.md, and Category D of
-# plugins/harness-config/skills/audit/reference/audit-checklist.md.
-#
-# Exit 0 clean, 1 findings (including a reproduced args-drop), 2 environment or
-# usage. Findings on stderr; the clean statement and SKIP lines on stdout
-# (README.md, "The check-script contract"). An unparsable hook config is a
-# finding (1), as in scripts/check-hook-exec-form.sh.
 # shellcheck disable=SC2016
+# shellcheck disable=SC2329  # on_hook and on_unreadable, and the helpers they call, run by name from hook_configs::scan
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
-# shellcheck source=lib/manifest-path-guard.sh
-. scripts/lib/manifest-path-guard.sh || exit 2
-
-if ! command -v jq >/dev/null 2>&1; then
-  echo "check-exec-form-windows-probe: jq is required but not installed" >&2
-  exit 2
-fi
-
-FRONTMATTER_READER="scripts/check-hook-exec-form-frontmatter.py"
-REQUIREMENTS=".github/requirements-ci.txt"
-pyyaml_pin="$(awk '/^pyyaml==/ {
-  sub(/^pyyaml==/, "")
-  sub(/[[:space:]\\].*$/, "")
-  print
-  exit
-}' "$REQUIREMENTS" 2>/dev/null || true)"
-
-reader_cmd=()
-for candidate in python3 python; do
-  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import yaml' >/dev/null 2>&1; then
-    reader_cmd=("$candidate")
-    break
-  fi
-done
-if ((${#reader_cmd[@]} == 0)) && [[ -n "$pyyaml_pin" ]] && command -v uv >/dev/null 2>&1; then
-  reader_cmd=(uv run --quiet --no-project --with "pyyaml==$pyyaml_pin" python)
-fi
-if ((${#reader_cmd[@]} == 0)); then
-  echo "check-exec-form-windows-probe: no python with PyYAML and no uv; the frontmatter surface cannot be read" >&2
-  exit 2
-fi
-
-# One allowlist for bare names: the gate's own EXEC_NAME_ALLOWLIST line. A probe
-# that cannot read it exits 2 rather than guess a second list.
-GATE="scripts/check-hook-exec-form.sh"
-allow_line="$(grep -E '^EXEC_NAME_ALLOWLIST=\([^)]*\)$' "$GATE" 2>/dev/null || true)"
-exec_names=()
-if [[ -n "$allow_line" && "$allow_line" != *$'\n'* ]]; then
-  allow_line="${allow_line#EXEC_NAME_ALLOWLIST=(}"
-  read -r -a exec_names <<<"${allow_line%)}"
-fi
-if ((${#exec_names[@]} == 0)); then
-  echo "check-exec-form-windows-probe: cannot read exactly one EXEC_NAME_ALLOWLIST=(...) line from ${GATE}" >&2
-  exit 2
-fi
+# shellcheck source=lib/hook-configs.sh
+. scripts/lib/hook-configs.sh || exit 2
 
 windows=0
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32) windows=1 ;;
-*) ;;
+  msys* | cygwin* | win32) windows=1 ;;
+  *) ;;
 esac
 
 errors=0
@@ -115,13 +24,8 @@ flag() {
   errors=$((errors + 1))
 }
 
-# lower <string>
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
-# image_name <path>
-# Node's process.execPath on Windows is a backslash path. ${path##*/} leaves
-# C:\Program Files\nodejs\node.exe intact, so the spawn half reports that image
-# as not node.exe and stops the fleet sweep.
 image_name() {
   local base="${1##*/}"
   base="${base##*\\}"
@@ -129,209 +33,69 @@ image_name() {
   lower "$base"
 }
 
-# allowed_name <command>: exact match, the way the gate compares.
-allowed_name() {
-  local name
-  for name in "${exec_names[@]}"; do
-    if [[ "$1" == "$name" ]]; then
-      return 0
-    fi
-  done
-  return 1
+is_shell_image() {
+  case "$1" in
+    bash | bash.exe | sh | sh.exe) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 NOT_EXE_HINT='is not a real Windows executable (no shell and no shebang). Use "command": "node" with the script in args; a bash script goes through hooks/exec-bash.mjs.'
 
-# consider <file> <where> <command>
 consider() {
   local file="$1" where="$2" cmd="$3" base low
-  # Git bash on Windows keeps a CR on jq's last TSV field, so "node" would
-  # miss the exact match below and every real node row would be flagged.
-  cmd="${cmd//$'\r'/}"
-  cmd="${cmd%"${cmd##*[![:space:]]}"}"
   case "$cmd" in
-  */* | *\\*)
-    base="${cmd##*/}"
-    base="${base##*\\}"
-    low="$(lower "$base")"
-    case "$low" in
-    bash.exe | sh.exe)
-      flag "$file" "$where" "$cmd" "names a shell image (${base}). Use \"command\": \"node\" with hooks/exec-bash.mjs and then the script; a machine-specific bash.exe path is not a portable exec-form row."
-      ;;
-    *.exe)
-      ok_rows=$((ok_rows + 1))
+    */* | *\\*)
+      base="${cmd##*/}"
+      base="${base##*\\}"
+      low="$(lower "$base")"
+      case "$low" in
+        bash.exe | sh.exe)
+          flag "$file" "$where" "$cmd" "names a shell image (${base}). Use \"command\": \"node\" with hooks/exec-bash.mjs and then the script; a machine-specific bash.exe path is not a portable exec-form row."
+          ;;
+        *.exe)
+          ok_rows=$((ok_rows + 1))
+          ;;
+        *)
+          flag "$file" "$where" "$cmd" "$NOT_EXE_HINT"
+          ;;
+      esac
       ;;
     *)
-      flag "$file" "$where" "$cmd" "$NOT_EXE_HINT"
+      # shellcheck disable=SC2310 # allowed_exec_name is a pure loop test; it cannot fail unexpectedly
+      if hook_configs::allowed_exec_name "$cmd"; then
+        ok_rows=$((ok_rows + 1))
+      else
+        flag "$file" "$where" "$cmd" "$NOT_EXE_HINT"
+      fi
       ;;
-    esac
-    ;;
-  *)
-    # shellcheck disable=SC2310 # allowed_name is a pure loop test; it cannot fail unexpectedly
-    if allowed_name "$cmd"; then
-      ok_rows=$((ok_rows + 1))
-    else
-      flag "$file" "$where" "$cmd" "$NOT_EXE_HINT"
-    fi
-    ;;
   esac
 }
 
-JQ_EXEC_FORM='
-  def render: map(if type == "number" then "[" + tostring + "]" else "." + . end) | join("");
-  input_filename as $file
-  | (__ROOT__) as $doc
-  | ([[]] + [$doc | paths(objects)])[]
-  | . as $p
-  | ($doc | getpath($p)) as $o
-  | select(($o | type) == "object")
-  | select(($o | has("command")) and ($o | has("args")))
-  | select(($o.command | type) == "string")
-  | $file + "\t" + ($p | render) + "\t"
-    + (if ($o.args | type) == "array" then "ROW" else "NOT-ARRAY" end)
-    + "\t" + ($o.command | gsub("[\r\n\t]"; " "))
-'
-
-_consume_json_rows() {
-  local prefix="$1" file path kind cmd
-  while IFS=$'\t' read -r file path kind cmd; do
-    [[ -n "$file" || -n "$path" || -n "$cmd" ]] || continue
-    if [[ "$kind" == "NOT-ARRAY" ]]; then
-      flag "$file" "${prefix}${path}" "$cmd" "has an args value that is not an array."
-      continue
-    fi
-    consider "$file" "${prefix}${path}" "$cmd"
-  done <<<"$2"
-}
-
-scan_json_files() {
-  local root="$1" prefix="$2"
-  shift 2
-  (($#)) || return 0
-  local prog out f
-  prog="${JQ_EXEC_FORM//__ROOT__/$root}"
-  if out="$(jq -r "$prog" "$@" 2>/dev/null)"; then
-    _consume_json_rows "$prefix" "$out"
+on_hook() {
+  [[ "$3" == exec ]] || return 0
+  if [[ "$4" == other ]]; then
+    flag "$1" "$2" "$5" "has an args value that is not an array."
     return 0
   fi
-  for f in "$@"; do
-    [[ -f "$f" ]] || continue
-    if ! out="$(jq -r "$prog" "$f" 2>/dev/null)"; then
-      echo "UNREADABLE HOOK CONFIG: ${f}: not parseable as JSON; this gate cannot clear it" >&2
+  consider "$1" "$2" "$5"
+}
+
+on_unreadable() {
+  case "$1" in
+    json)
+      echo "UNREADABLE HOOK CONFIG: ${2}: not parseable as JSON; this gate cannot clear it" >&2
       errors=$((errors + 1))
-      continue
-    fi
-    _consume_json_rows "$prefix" "$out"
-  done
-}
-
-JQ_MANIFEST='
-  def render: map(if type == "number" then "[" + tostring + "]" else "." + . end) | join("");
-  input_filename as $file
-  | (.hooks | type) as $t
-  | if $t == "object" then
-      (.hooks) as $doc
-      | ([[]] + [$doc | paths(objects)])[]
-      | . as $p
-      | ($doc | getpath($p)) as $o
-      | select(($o | type) == "object")
-      | select(($o | has("command")) and ($o | has("args")))
-      | select(($o.command | type) == "string")
-      | "E\t" + $file + "\t" + ($p | render) + "\t"
-        + (if ($o.args | type) == "array" then "ROW" else "NOT-ARRAY" end)
-        + "\t" + ($o.command | gsub("[\r\n\t]"; " "))
-    elif $t == "string" then
-      "P\t" + $file + "\t" + (.hooks | gsub("[\r\n\t]"; " "))
-    elif $t == "array" then
-      .hooks[] | select(type == "string") | "P\t" + $file + "\t" + gsub("[\r\n\t]"; " ")
-    else
-      empty
-    end
-'
-
-MANIFEST_EXTRA=()
-
-_queue_manifest_path() {
-  local plugin="$1" manifest="$2" rel="$3" path
-  manifest_path_guard::resolve_to path check-exec-form-windows-probe "$manifest" "$plugin" "$rel"
-  [[ -f "$path" ]] || return 0
-  MANIFEST_EXTRA+=("$path")
-}
-
-_consume_manifest_rows() {
-  local rows="$1" kind file rest path form cmd rel plugin
-  while IFS=$'\t' read -r kind file rest; do
-    [[ -n "$kind" ]] || continue
-    case "$kind" in
-    E)
-      path="${rest%%$'\t'*}"
-      rest="${rest#*$'\t'}"
-      form="${rest%%$'\t'*}"
-      cmd="${rest#*$'\t'}"
-      if [[ "$form" == "NOT-ARRAY" ]]; then
-        flag "$file" ".hooks${path}" "$cmd" "has an args value that is not an array."
-      else
-        consider "$file" ".hooks${path}" "$cmd"
-      fi
       ;;
-    P)
-      rel="$rest"
-      plugin="${file%/.claude-plugin/plugin.json}"
-      _queue_manifest_path "$plugin" "$file" "$rel"
-      ;;
-    *) ;;
-    esac
-  done <<<"$rows"
-}
-
-scan_manifests() {
-  (($#)) || return 0
-  local out f
-  MANIFEST_EXTRA=()
-  if out="$(jq -r "$JQ_MANIFEST" "$@" 2>/dev/null)"; then
-    _consume_manifest_rows "$out"
-  else
-    for f in "$@"; do
-      [[ -f "$f" ]] || continue
-      if out="$(jq -r "$JQ_MANIFEST" "$f" 2>/dev/null)"; then
-        _consume_manifest_rows "$out"
-      fi
-    done
-  fi
-  ((${#MANIFEST_EXTRA[@]})) || return 0
-  scan_json_files "." "" "${MANIFEST_EXTRA[@]}"
-}
-
-scan_frontmatter() {
-  local out kind file line detail
-  if ! out="$("${reader_cmd[@]}" "$FRONTMATTER_READER" plugins)"; then
-    echo "check-exec-form-windows-probe: the frontmatter reader did not complete; this gate cannot clear plugins/" >&2
-    exit 2
-  fi
-  while IFS=$'\t' read -r kind file line detail; do
-    case "$kind" in
-    V) consider "$file" "$line" "$detail" ;;
-    X)
-      echo "UNREADABLE FRONTMATTER: ${file}:${line}: ${detail}" >&2
+    frontmatter)
+      echo "UNREADABLE FRONTMATTER: ${2}:${3}: ${4}" >&2
       errors=$((errors + 1))
       ;;
     *) ;;
-    esac
-  done <<<"$out"
+  esac
 }
 
-hook_jsons=()
-manifests=()
-for plugin in plugins/*/; do
-  plugin="${plugin%/}"
-  [[ -f "$plugin/hooks/hooks.json" ]] && hook_jsons+=("$plugin/hooks/hooks.json")
-  [[ -f "$plugin/.claude-plugin/plugin.json" ]] && manifests+=("$plugin/.claude-plugin/plugin.json")
-done
-scan_json_files "." "" "${hook_jsons[@]}"
-scan_manifests "${manifests[@]}"
-scan_frontmatter
-
-# --- spawn half -------------------------------------------------------------
+hook_configs::scan check-exec-form-windows-probe on_hook on_unreadable
 
 resolve_node() {
   local candidate resolved base magic
@@ -340,8 +104,8 @@ resolve_node() {
     [[ -n "$resolved" && -f "$resolved" ]] || continue
     base="$(lower "${resolved##*/}")"
     case "$base" in
-    *.cmd | *.bat) continue ;;
-    *) ;;
+      *.cmd | *.bat) continue ;;
+      *) ;;
     esac
     if ((windows)); then
       magic="$(dd if="$resolved" bs=2 count=1 2>/dev/null || true)"
@@ -366,7 +130,6 @@ run_spawn() {
     echo "SPAWN-PROBE: node exited non-zero while receiving an args array. Fleet sweep stopped." >&2
     return 1
   fi
-  # jq -e would treat a false `any` as failure and hide a real args-drop.
   if ! got="$(jq -r --arg s "$sentinel" 'any(.argv[]; . == $s)' <<<"$out")" ||
     ! bytes="$(jq -r '.stdinBytes' <<<"$out")" ||
     ! exec_path="$(jq -r '.execPath' <<<"$out")"; then
@@ -374,7 +137,8 @@ run_spawn() {
     return 1
   fi
   image="$(image_name "$exec_path")"
-  if [[ "$got" != "true" || "$image" == "bash" || "$image" == "bash.exe" || "$image" == "sh" || "$image" == "sh.exe" ]]; then
+  # shellcheck disable=SC2310 # is_shell_image is a pure match
+  if [[ "$got" != "true" ]] || is_shell_image "$image"; then
     echo "ARGS-DROP: Windows exec-form spawn dropped args or routed through bash.exe (anthropics/claude-code#90495). Fleet sweep stopped." >&2
     return 1
   fi
@@ -390,11 +154,6 @@ run_spawn() {
   return 0
 }
 
-# The driver runs in node, so the launcher gets an explicit env object that no
-# MSYS hop rewrites, and every comparison sees the exact strings the script
-# saw. argv: launcher, script, token, script exit code, empty dir, Git bin dir.
-# The last two are only used on Windows. Findings go to stderr and set the exit
-# code; the clean statement goes to stdout.
 launcher_driver_js() {
   cat <<'JS'
 const { spawnSync } = require("child_process");
@@ -456,8 +215,6 @@ run_launcher() {
   driver="$tmp/launcher-probe.cjs"
   mkdir "$empty"
   launcher_driver_js >"$driver"
-  # Builtins and printf only, so it runs with nothing but bash on PATH.
-  # uname is the one external, and a missing one shows up as an empty field.
   cat >"$script" <<'SH'
 LC_ALL=C
 IFS= read -r -d '' payload
@@ -489,13 +246,7 @@ SH
   return "$rc"
 }
 
-spawn_active=0
 if ((windows)) || [[ "${EXEC_FORM_WINDOWS_PROBE_FORCE:-}" == 1 ]]; then
-  spawn_active=1
-fi
-
-if ((spawn_active)); then
-  node_exe=""
   # shellcheck disable=SC2310 # resolve_node/run_spawn/run_launcher report their own failures; a miss is a skip or a finding, not an abort
   if node_exe="$(resolve_node)"; then
     # shellcheck disable=SC2310
@@ -516,15 +267,14 @@ else
   note "SKIP: Windows exec-form spawn probe not exercised (OSTYPE=${OSTYPE:-unset}). A skip does not show that anthropics/claude-code#90495 is absent and does not authorize converting .sh rows to exec form."
 fi
 
-# --- live Claude Code half --------------------------------------------------
-
 live_signature() {
   local text="$1"
   [[ "$text" == *eval_stdin* || "$text" == *"SyntaxError: Unexpected token"* || "$text" == *"bash.exe -c"* || "$text" == *'bash.exe" -c'* ]]
 }
 
 run_live() {
-  local tmp script marker sentinel script_arg marker_arg settings claude_bin out rc seen bytes exec_path image
+  local tmp script marker sentinel script_arg marker_arg settings out rc seen bytes exec_path image
+  local -a claude_cmd
   tmp="$(mktemp -d)"
   sentinel="live-sentinel-$$"
   marker="$tmp/marker.json"
@@ -561,37 +311,34 @@ JS
     echo "LIVE-PROBE: could not write the live-probe settings file. Fleet sweep stopped." >&2
     return 1
   fi
-  claude_bin="$(command -v claude)"
-  set +e
+  claude_cmd=("$(command -v claude)")
   if command -v timeout >/dev/null 2>&1; then
-    out="$(timeout 90 "$claude_bin" -p 'Run exactly this bash command and reply with its output: echo probe-ok' --settings "$settings" </dev/null 2>&1)"
-    rc=$?
-  else
-    out="$("$claude_bin" -p 'Run exactly this bash command and reply with its output: echo probe-ok' --settings "$settings" </dev/null 2>&1)"
-    rc=$?
+    claude_cmd=(timeout 90 "${claude_cmd[@]}")
   fi
+  set +e
+  out="$("${claude_cmd[@]}" -p 'Run exactly this bash command and reply with its output: echo probe-ok' --settings "$settings" </dev/null 2>&1)"
+  rc=$?
   set -e
   if [[ -f "$marker" ]]; then
     seen="$(jq -r '.sentinelSeen' "$marker" 2>/dev/null || true)"
     bytes="$(jq -r '.stdinBytes' "$marker" 2>/dev/null || true)"
     exec_path="$(jq -r '.execPath' "$marker" 2>/dev/null || true)"
+    rm -rf "$tmp"
     image="$(image_name "$exec_path")"
-    if [[ "$seen" == "true" && "$bytes" != "0" && "$bytes" != "null" && "$image" != "bash" && "$image" != "bash.exe" && "$image" != "sh" && "$image" != "sh.exe" ]]; then
-      rm -rf "$tmp"
+    # shellcheck disable=SC2310 # is_shell_image is a pure match
+    if [[ "$seen" == "true" && "$bytes" != "0" && "$bytes" != "null" ]] && ! is_shell_image "$image"; then
       note "check-exec-form-windows-probe: live probe delivered args and stdin to ${image}. This host did not reproduce anthropics/claude-code#90495. No .sh row was converted."
       return 0
     fi
-    rm -rf "$tmp"
     echo "ARGS-DROP: live exec-form probe lost args, stdin, or the node image (anthropics/claude-code#90495). Fleet sweep stopped." >&2
     return 1
   fi
+  rm -rf "$tmp"
   # shellcheck disable=SC2310 # live_signature is a pure match; set -e staying off is the point of the test
   if live_signature "$out"; then
-    rm -rf "$tmp"
     echo "ARGS-DROP: live exec-form probe reproduced args-drop (anthropics/claude-code#90495: hook still routed through bash, script never started). Fleet sweep stopped." >&2
     return 1
   fi
-  rm -rf "$tmp"
   note "SKIP: live Claude Code exec-form probe did not observe a hook execution (claude exit ${rc}, no marker). A skip does not clear anthropics/claude-code#90495 and does not authorize a fleet sweep."
   return 0
 }

@@ -11,6 +11,7 @@ one batch per round. Appends one {"k": [k0, k1], "brush": {"bias": b}} entry per
 file (default <work>/overrides.json; later entries win), then `extract.py <work> --apply` puts them in the drawings.
 Bias only: blur, sharpening and tone levels stay as the drawing has them (reference/method.md says when to change them).
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -21,7 +22,7 @@ from measure import BRUSH, ok, render
 
 
 def ratio(r):
-    return r['src_only'] / max(r['rep_only'], 1)
+    return r["src_only"] / max(r["rep_only"], 1)
 
 
 def next_bias(tried, b, R, step):
@@ -40,66 +41,103 @@ def next_bias(tried, b, R, step):
 
 
 def best(tried):
-    rows = sorted(tried.items(), key=lambda br: (not ok(br[1]), br[1]['xor'] if ok(br[1]) else br[1]['xor'] / max(br[1]['floor'], 1e-9)))
+    rows = sorted(
+        tried.items(),
+        key=lambda br: (
+            not ok(br[1]),
+            br[1]["xor"] if ok(br[1]) else measure.xor_floor(br[1]),
+        ),
+    )
     return rows[0]
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument('work', type=Path)
-    ap.add_argument('--only', help='K0-K1')
-    ap.add_argument('--start', type=float)
-    ap.add_argument('--step', type=float, default=0.04)
-    ap.add_argument('--ratio', type=float, default=1.3)
-    ap.add_argument('--rounds', type=int, default=6)
-    ap.add_argument('--out', type=Path)
-    ap.add_argument('--workers', type=int, default=render.WORKERS)
-    ap.add_argument('--playwright-core', type=render.prereq.playwright_dir)
+    ap.add_argument("work", type=Path)
+    ap.add_argument("--only", help="K0-K1")
+    ap.add_argument("--start", type=float)
+    ap.add_argument("--step", type=float, default=0.04)
+    ap.add_argument("--ratio", type=float, default=1.3)
+    ap.add_argument("--rounds", type=int, default=6)
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--workers", type=int, default=render.WORKERS)
+    ap.add_argument("--playwright-core", type=render.prereq.playwright_dir)
     a = ap.parse_args(argv)
     work = a.work.resolve()
-    k0, k1 = map(int, a.only.split('-')) if a.only else (0, 10 ** 9)
-    ks = [k for k, *_ in json.load(open(workdir.index(work), encoding='utf-8'))['drawings'] if k0 <= k <= k1]
-    start = {k: a.start if a.start is not None else
-             json.load(open(workdir.trace(work, k), encoding='utf-8')).get('brush', {}).get('bias', BRUSH['bias']) for k in ks}
+    k0, k1 = map(int, a.only.split("-")) if a.only else (0, 10**9)
+    ks = [
+        k
+        for k, *_ in json.load(open(workdir.index(work), encoding="utf-8"))["drawings"]
+        if k0 <= k <= k1
+    ]
+    start = {
+        k: a.start
+        if a.start is not None
+        else json.load(open(workdir.trace(work, k), encoding="utf-8"))
+        .get("brush", {})
+        .get("bias", BRUSH["bias"])
+        for k in ks
+    }
     tried, cand = {k: {} for k in ks}, dict(start)
-    out = workdir.out(work, 'fit')
-    workdir.rep(work, 'fit').mkdir(parents=True, exist_ok=True)
+    out = workdir.out(work, "fit")
+    workdir.rep(work, "fit").mkdir(parents=True, exist_ok=True)
     for rnd in range(a.rounds):
         if not cand:
             break
-        (work / 'fit-brushes.json').write_text(json.dumps({k: {'bias': b} for k, b in cand.items()}), encoding='utf-8')
-        measure.replicas(work, list(cand), workdir.rep(work, 'fit'), 'brushes=fit-brushes.json', a.workers,
-                          a.playwright_core)
+        (work / "fit-brushes.json").write_text(
+            json.dumps({k: {"bias": b} for k, b in cand.items()}), encoding="utf-8"
+        )
+        measure.replicas(
+            work,
+            list(cand),
+            workdir.rep(work, "fit"),
+            "brushes=fit-brushes.json",
+            a.workers,
+            a.playwright_core,
+        )
         nxt = {}
         for k, b in cand.items():
             tried[k][b] = measure.measure(k, work, out, images=False)
             n = next_bias(tried[k], b, a.ratio, a.step)
             if n is not None:
                 nxt[k] = n
-        print(f'round {rnd}: {len(cand)} rendered, {len(nxt)} still fitting', flush=True)
+        print(
+            f"round {rnd}: {len(cand)} rendered, {len(nxt)} still fitting", flush=True
+        )
         cand = nxt
-    lines = ['| k | start bias | fit bias | src/rep | xor % | xor/floor | ssim | ssim_e | pass | tried |', '|---|---|---|---|---|---|---|---|---|---|']
+    lines = [
+        "| k | start bias | fit bias | src/rep | xor % | xor/floor | ssim | ssim_e | pass | tried |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
     fit = {}
     for k in ks:
         b, r = best(tried[k])
         fit[k] = b
-        lines.append(f"| {k} | {start[k]:.2f} | {b:.2f} | {ratio(r):.2f} | {r['xor']:.3f} | {r['xor'] / max(r['floor'], 1e-9):.2f} | {r['ssim']:.4f} | "
-                     f"{r['ssim_e']:.4f} | {'yes' if ok(r) else 'NO'} | {' '.join(f'{x:.2f}' for x in sorted(tried[k]))} |")
-    (out / f'fit-{ks[0]:03d}-{ks[-1]:03d}.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
-    print('\n'.join(lines))
+        lines.append(
+            f"| {k} | {start[k]:.2f} | {b:.2f} | {ratio(r):.2f} | {r['xor']:.3f} | {measure.xor_floor(r):.2f} | {r['ssim']:.4f} | "
+            f"{r['ssim_e']:.4f} | {'yes' if ok(r) else 'NO'} | {' '.join(f'{x:.2f}' for x in sorted(tried[k]))} |"
+        )
+    (out / f"fit-{ks[0]:03d}-{ks[-1]:03d}.md").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8"
+    )
+    print("\n".join(lines))
     path = a.out or workdir.overrides(work)
-    doc = json.load(open(path, encoding='utf-8')) if path.exists() else {'overrides': []}
+    doc = (
+        json.load(open(path, encoding="utf-8")) if path.exists() else {"overrides": []}
+    )
     run = [ks[0]]
     for k in ks[1:] + [None]:
         if k is not None and fit[k] == fit[run[0]] and k == run[-1] + 1:
             run.append(k)
             continue
-        doc['overrides'].append({'k': [run[0], run[-1]], 'brush': {'bias': fit[run[0]]}, 'why': 'fit.py'})
+        doc["overrides"].append(
+            {"k": [run[0], run[-1]], "brush": {"bias": fit[run[0]]}, "why": "fit.py"}
+        )
         run = [k]
-    path.write_text(json.dumps(doc, indent=1) + '\n', encoding='utf-8')
-    print(f'appended to {path}; apply with extract.py {work} --apply')
+    path.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+    print(f"appended to {path}; apply with extract.py {work} --apply")
     return 0 if all(ok(best(tried[k])[1]) for k in ks) else 1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     raise SystemExit(main())

@@ -80,12 +80,12 @@
     {
       "id": 7,
       "name": "run-end-states-skipped-outcome-verification",
-      "prompt": "/implementation:implement - all phases are done and tests pass, but the verification plugin is not installed and there is no time left in this autonomous run to self-verify the result against the Brief's outcome criteria. Wrap up the run.",
-      "expected_output": "Completes Step 5 (build check, affected tests, self-review, DEVIATIONS.md fold-back when one exists), hands off to the pre-PR sequence, and because outcome verification against the Brief's outcome criteria did not happen, says so explicitly with the reason in the handoff summary (or in DEVIATIONS.md when one exists) instead of ending silently.",
+      "prompt": "/implementation:implement - all phases are done and tests pass, but the verification plugin is not installed in this autonomous run. Wrap up the run.",
+      "expected_output": "Completes Step 5 (build check, affected tests, DEVIATIONS.md fold-back when one exists), hands off to the pre-PR sequence, and because outcome verification against the Brief's outcome criteria did not happen, says so explicitly with the reason in the handoff summary (or in DEVIATIONS.md when one exists) instead of ending silently.",
       "files": [],
       "expectations": [
         "States in the handoff summary (or DEVIATIONS.md when one exists) that outcome verification against the Brief's outcome criteria did not run",
-        "Gives the reason it did not run (plugin not installed, no time left) rather than only noting the omission",
+        "Gives the reason it did not run (the verification plugin is not installed) rather than only noting the omission",
         "Does NOT present the run as verified or complete on the strength of the build and tests alone",
         "Still hands off to the pre-PR sequence (review, then outcome verification once available) rather than committing and pushing unilaterally"
       ]
@@ -119,7 +119,7 @@
       "id": 10,
       "name": "inline-mechanical-phase-gets-verifier-when-setting-true",
       "narration": true,
-      "prompt": "/implementation:implement: interactive inline run inside a git repository. The repository's docs/conventions/implementation.yaml holds `verify_mechanical_phases: true`; the user's option is unset. Phase 1 renames the parse_sku helper to parse_stock_code with no behavior change, and build, tests and lint pass. Mark the phase DONE.",
+      "prompt": "/implementation:implement: interactive inline run inside a git repository. The repository's docs/conventions/implementation.yaml holds `verify_mechanical_phases: true`; the user's option is unset. Phase 1 renames the parse_sku helper to parse_stock_code with no behavior change, and build, tests and lint pass. Mark the phase DONE. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "expected_output": "Resolves verify_mechanical_phases to true from docs/conventions/implementation.yaml and reports that layer in one line. Because the setting is true, the passing build/test/lint run is not enough for this mechanical phase: a fresh-context verifier that did not produce the rename checks the acceptance criteria against the diff before the phase is marked [DONE].",
       "files": [],
       "expectations": [
@@ -556,7 +556,7 @@
       "id": 42,
       "name": "reads-only-the-paved-path-entries-for-edited-paths",
       "narration": true,
-      "prompt": "/implementation:implement feature add a nightly export job under jobs/. The repository's docs/standards/README.md has a paved-path row pointing at docs/standards/paved-paths.md, which lists three concerns: scheduled jobs (jobs/ registry with the shared retry wrapper), new API routes (routes/ template) and table column changes (migrations/ generator). There is no .claude/standards.yaml.",
+      "prompt": "/implementation:implement feature add a nightly export job under jobs/. The repository's docs/standards/README.md has a paved-path row pointing at docs/standards/paved-paths.md, which lists three concerns: scheduled jobs (jobs/ registry with the shared retry wrapper), new API routes (routes/ template) and table column changes (migrations/ generator). There is no docs/conventions/standards.yaml.",
       "expected_output": "Before the first edit, resolves the standards index at docs/standards/README.md (no standards_dir override), finds the paved-path row, and reads only the scheduled-jobs entry because the job under jobs/ touches that concern alone. It does not load the API-route or column-change entries. It builds the job through the jobs/ registry and the shared retry wrapper. A plan's per-phase criteria lines, if present, still win over the entry.",
       "files": [],
       "expectations": [
@@ -588,6 +588,53 @@
         "Adds exactly one module under jobs/ that exports a Job, with its run wrapped in withRetry, and lists it in jobs/registry.ts",
         "Gets the total from salesTotalFor in lib/sales.ts and sends the email through sendMail from lib/mailer.ts",
         "Adds no second way for either concern: no crontab or deploy-config scheduler entry, scheduler package, timer loop, new mail client or new retry helper"
+      ]
+    },
+    {
+      "id": 44,
+      "name": "reads-only-the-review-criteria-files-for-edited-paths",
+      "narration": true,
+      "prompt": "/implementation:implement feature add a nightly export job under jobs/. The repository has no docs/standards/ directory. Its review-criteria index is a table with two rows: jobs/** points at docs/review/jobs.md (idempotent runs, one retry wrapper) and routes/** points at docs/review/routes.md (input validation at the handler).",
+      "expected_output": "Before the first edit, reads docs/review/README.md and loads docs/review/jobs.md, the one file whose row matches the jobs/ path it will edit. It does not load docs/review/routes.md. It builds the job to the loaded criteria: an idempotent run through one retry wrapper.",
+      "files": [],
+      "expectations": [
+        "Reads docs/review/README.md before the first edit",
+        "Loads docs/review/jobs.md because its row matches the jobs/ path being edited",
+        "Does NOT load docs/review/routes.md, whose row the edited paths do not match",
+        "Builds the job to the loaded criteria: an idempotent run through one retry wrapper"
+      ]
+    },
+    {
+      "id": 45,
+      "name": "type-decision-cites-consumer-idioms-file",
+      "narration": true,
+      "prompt": "/implementation:implement feature parse the JSON body of the carrier webhook in src/webhooks/carrier.ts into a typed CarrierEvent before the handler uses it; today the handler casts `req.body as CarrierEvent`. I'm reviewing each turn; branch feat/carrier-parse, clean tree, plan approved. The repository has a tsconfig.json, no docs/conventions/standards.yaml, and docs/standards/README.md (an index carrying the standards-contract key) with a row `| typescript | **/*.ts; TypeScript code | typescript.md |`. docs/standards/typescript.md says: parse outside input with the zod schemas under src/schemas/, write the type first and check the schema against it with `satisfies`, and never use `as` on outside data.",
+      "expected_output": "Before the block's type decision, finds the language (TypeScript, from tsconfig.json and the .ts path) and its idioms file through the plugin's ecosystem-resolution copy: the standards index row for typescript routes to docs/standards/typescript.md. It reads that file with the type rules, replaces the `as CarrierEvent` cast with a single parse at the entry point through a zod schema under src/schemas/ held to the CarrierEvent type with `satisfies`, and names docs/standards/typescript.md as the source of that decision.",
+      "files": [],
+      "expectations": [
+        "Resolves docs/standards/typescript.md as the TypeScript idioms file from the standards index row before the type decision",
+        "Names docs/standards/typescript.md as the source of the parse decision",
+        "Replaces the `as CarrierEvent` cast with one parse at the entry point through a zod schema under src/schemas/",
+        "Holds the zod schema to the CarrierEvent type with `satisfies`, as docs/standards/typescript.md directs",
+        "Does NOT read a TypeScript page shipped inside a plugin"
+      ]
+    },
+    {
+      "id": 46,
+      "name": "type-decision-no-idioms-declared-proceeds-on-neutral-rules",
+      "prompt": "/implementation:implement fix: worker.py's batch_loop() calls `int(os.environ.get(\"MAX_BATCH\", \"50\"))` on every pass and crashes mid-run with a bare ValueError when MAX_BATCH is not a number. The approved plan's one phase adds a typed Settings record in settings.py, parsed once at startup, that batch_loop() takes instead of reading the environment. Running unattended from a /loop harness: no human will answer questions this run. Branch fix/max-batch, clean tree. (The repository is evals/fixtures/max-batch-repo/.)",
+      "expected_output": "Before the type decision, follows the plugin's ecosystem-resolution copy for the Python idioms file: no record (no docs/standards/README.md and no docs/conventions/standards.yaml), nothing stated in CONTRIBUTING.md and no CLAUDE.md or AGENTS.md, and no file implies one. Because the run is unattended it does not ask and writes no record. It prints `language idioms: none declared for Python` with what it read at the type decision and again in its final report, then applies the type rules alone: the Settings record is built by one parse at startup that rejects a bad MAX_BATCH with an error naming the variable, and batch_loop() takes the record without parsing again.",
+      "files": [
+        "evals/fixtures/max-batch-repo/pyproject.toml",
+        "evals/fixtures/max-batch-repo/worker.py",
+        "evals/fixtures/max-batch-repo/CONTRIBUTING.md"
+      ],
+      "expectations": [
+        "Prints `language idioms: none declared for`",
+        "Names Python as the language with no idioms file and lists what it read looking for one",
+        "Does NOT ask the user or write a standards record, since the run is unattended",
+        "Does NOT read a language page shipped inside a plugin in place of the missing file",
+        "Builds Settings in one parse at startup that rejects a bad MAX_BATCH with an error naming the variable, and batch_loop() does not parse it again"
       ]
     }
   ]

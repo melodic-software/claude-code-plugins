@@ -1,0 +1,12 @@
+globs: [".github/**/*.yml", ".github/**/*.yaml"]
+build-cmd: null
+test-cmd: null
+check-cmd: |
+  actionlint
+  zizmor --offline <files>
+fix-cmd: null
+opt-in: "GitHub Actions workflows present"
+install-hint: |
+  actionlint: the kjanat/actionlint fork from https://github.com/kjanat/actionlint/releases, at the version and linux_amd64 SHA-256 that ci-workflows' actionlint composite sets as its version and sha256 input defaults, at the ref .github/workflows/pr-require-checks.yml pins (the unqualified actionlint package in winget and Homebrew installs upstream, which rejects $/ action references and concurrency.queue)
+  zizmor: the release at the version and x86_64-unknown-linux-gnu SHA-256 that ci-workflows' zizmor composite (.github/actions/zizmor/action.yml) sets as its version and sha256 input defaults
+notes: "Lint-only: owned by /toolchain:lint. actionlint runs from the repository root with no arguments and finds every workflow itself; CI's PR Audit Workflows job fails on any finding."

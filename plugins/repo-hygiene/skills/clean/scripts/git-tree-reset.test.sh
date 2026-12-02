@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Tests for git-tree-reset.sh — default-preserve semantics, reparse-point
-# data-loss guard, opt-in flags, unpushed-commit + default-branch blocks.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,8 +25,6 @@ git -C "$R" branch -u main >/dev/null 2>&1
 
 run_reset() { bash -c "cd '$R' && bash '$RESET' $*"; }
 
-# mk_feat_repo <dir> <branch> — a committed repo on feature <branch> tracking
-# local main: the shared starting shape for the shim/failure cases below.
 mk_feat_repo() {
   local dir="$1" branch="$2"
   git init "$dir" >/dev/null 2>&1
@@ -42,17 +38,12 @@ mk_feat_repo() {
   git -C "$dir" branch -u main >/dev/null 2>&1
 }
 
-# mk_git_shim <dir> — install an executable PATH shim at <dir>/git from the
-# script body supplied on stdin (a heredoc at the call site). Each shim below
-# intercepts one git subcommand and delegates every other one to the real git.
 mk_git_shim() {
   mkdir -p "$1"
   cat >"$1/git"
   chmod +x "$1/git"
 }
 
-# Create a reparse point at $1 pointing to dir $2 (junction on Windows, symlink
-# on Unix). Echoes kind, or nothing when no primitive is available.
 make_reparse() {
   local link="$1" target="$2"
   if command -v cygpath >/dev/null 2>&1 &&
@@ -63,12 +54,10 @@ make_reparse() {
   fi
 }
 
-# --- 1. --help ---
 rc=0
 bash "$RESET" --help >/dev/null 2>&1 || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
 
-# --- 2. dry-run surfaces new labels ---
 out="$(run_reset 2>&1)" || true
 assert_contains "dry-run lists upstream" "$out" "Upstream:"
 assert_contains "dry-run plans clean" "$out" "PlannedClean: git clean -fdx"
@@ -76,7 +65,6 @@ assert_contains "dry-run preserves secrets by default" "$out" "PreserveSecrets: 
 assert_contains "dry-run preserves deps by default" "$out" "PreserveDeps: yes"
 assert_not_contains "dry-run PRESERVE_ARGS expansion does not unbound-variable abort" "$out" "unbound variable"
 
-# --- 3. default apply preserves secrets + deps, removes plain untracked ---
 echo ignored >"$R/.env"
 echo direnv >"$R/.envrc"
 mkdir -p "$R/node_modules"
@@ -91,7 +79,6 @@ assert_file_exists "default preserves .envrc" "$R/.envrc"
 assert_file_exists "default preserves node_modules" "$R/node_modules/x.js"
 assert_file_absent "default removes plain untracked" "$R/scratch.txt"
 
-# --- 4. reparse point into tracked dir, default preserve (node_modules not traversed) ---
 rm -rf "$R/pkg"
 mkdir -p "$R/pkg/node_modules"
 kind="$(make_reparse "$R/pkg/node_modules/link" "$R/shared")"
@@ -102,7 +89,6 @@ else
   assert_file_exists "tracked file survives reparse traversal (default)" "$R/shared/keep.txt"
   assert_contains "restore guard reports zero on default path" "$out" "RestoredTracked: 0"
 
-  # --- 5. --include-deps traverses node_modules; restore guard recovers ---
   rm -rf "$R/pkg"
   mkdir -p "$R/pkg/node_modules"
   make_reparse "$R/pkg/node_modules/link" "$R/shared" >/dev/null
@@ -111,12 +97,10 @@ else
   assert_file_absent "include-deps removes node_modules" "$R/node_modules/x.js"
 fi
 
-# --- 6. --include-secrets removes .env ---
 echo ignored >"$R/.env"
 run_reset --apply --include-secrets >/dev/null 2>&1 || true
 assert_file_absent "include-secrets removes .env" "$R/.env"
 
-# --- 7. unpushed commit blocks apply (exit 4) unless --allow-unpushed ---
 echo ahead >"$R/ahead.txt"
 git -C "$R" add ahead.txt
 git -C "$R" commit -m "ahead" >/dev/null
@@ -128,7 +112,6 @@ rc=0
 run_reset --apply --allow-unpushed >/dev/null 2>&1 || rc=$?
 assert_exit "allow-unpushed proceeds" 0 "$rc"
 
-# --- 8. default branch blocked (exit 3) ---
 git -C "$R" checkout main >/dev/null 2>&1
 git -C "$R" config branch.main.remote .
 git -C "$R" config branch.main.merge refs/heads/main
@@ -137,11 +120,6 @@ out="$(run_reset 2>&1)" || rc=$?
 assert_exit "blocks default branch" 3 "$rc"
 assert_contains "blocked reason" "$out" "default-branch"
 
-# --- 9. reset --hard failure aborts before clean (no partial destructive op) ---
-# Force git reset --hard to fail via a PATH shim that intercepts only `reset`
-# and delegates every other subcommand to the real git. A failed reset must not
-# fall through to git clean -fdx, so an untracked file clean would have removed
-# must survive, and no AppliedClean success line may be emitted.
 REAL_GIT="$(command -v git)"
 R2="$TEST_TMPDIR/repo-reset-fail"
 mk_feat_repo "$R2" feat/reset-fail
@@ -166,13 +144,6 @@ assert_not_contains "reset failure emits no clean success line" "$out" "AppliedC
 assert_contains "reset failure emits AppliedClean: none" "$out" "AppliedClean: none"
 assert_file_exists "reset failure skips clean (untracked survives)" "$R2/scratch.txt"
 
-# --- 10. unresolvable upstream gated before any destructive op (exit 6) ---
-# Upstream configured (branch.<name>.remote + .merge) but its remote-tracking ref
-# absent — a feature branch whose remote branch was deleted and pruned (squash-
-# merge aftermath). git rev-parse --abbrev-ref '@{u}' degrades to the literal
-# token @{u}; without the resolution gate that literal reaches git reset --hard.
-# Needs a real remote so the config points at an existing remote whose ref was
-# pruned (a config pointing at a non-existent remote gives empty output → exit 2).
 REMOTE="$TEST_TMPDIR/remote.git"
 git init --bare "$REMOTE" >/dev/null 2>&1
 R3="$TEST_TMPDIR/repo-upstream-gone"
@@ -191,15 +162,12 @@ git -C "$R3" push origin --delete feat/gone >/dev/null 2>&1
 git -C "$R3" fetch --prune origin >/dev/null 2>&1
 echo untracked >"$R3/scratch.txt"
 
-# Dry-run gates too (before it would print a misleading PlannedReset to @{u}).
 rc=0
 out="$(bash -c "cd '$R3' && bash '$RESET' --dry-run" 2>&1)" || rc=$?
 assert_exit "unresolvable upstream dry-run exits 6" 6 "$rc"
 assert_contains "unresolvable upstream dry-run reports block" "$out" "Blocked: upstream-unresolved (origin/feat/gone)"
 assert_not_contains "unresolvable upstream dry-run plans no reset to literal @{u}" "$out" "reset --hard @{u}"
 
-# Apply path runs NO destructive command: exit 6, block message, planned none,
-# no AppliedReset/AppliedClean lines, and the untracked file survives.
 rc=0
 out="$(bash -c "cd '$R3' && bash '$RESET' --apply" 2>&1)" || rc=$?
 assert_exit "unresolvable upstream apply exits 6" 6 "$rc"
@@ -210,13 +178,6 @@ assert_not_contains "unresolvable upstream runs no reset --hard" "$out" "reset -
 assert_not_contains "unresolvable upstream runs no clean" "$out" "AppliedClean"
 assert_file_exists "unresolvable upstream skips clean (untracked survives)" "$R3/scratch.txt"
 
-# --- 11. clean failure after a successful reset is not reported as success (exit 7) ---
-# A genuine git clean failure (non-zero exit NOT caused by locked/in-use files) must
-# not print an AppliedClean success line. Force it via a PATH shim intercepting only
-# `clean`, delegating every other subcommand — crucially `reset` — to the real git,
-# so reset genuinely succeeds and its truthful AppliedReset line must still appear
-# alongside AppliedClean: failed. The faked clean never runs, so an untracked file a
-# real clean would have removed must survive (proving no silent success).
 R4="$TEST_TMPDIR/repo-clean-fail"
 mk_feat_repo "$R4" feat/clean-fail
 echo untracked >"$R4/scratch.txt"
@@ -242,14 +203,6 @@ assert_contains "clean failure emits RestoredTracked label" "$out" "RestoredTrac
 assert_contains "clean failure emits Unremovable label (uniform apply-path contract)" "$out" "Unremovable: 0"
 assert_file_exists "clean failure leaves untracked intact (clean did not silently succeed)" "$R4/scratch.txt"
 
-# --- 12. clean failure with restore-guard activity emits the RESTORED>0 warning ---
-# Parity fix (#605): on the exit-7 failure path, when the restore guard recovers a
-# tracked file (a clean that deleted tracked files via reparse-point traversal
-# before erroring), the human-visible `WARNING: restored N tracked file(s)` message
-# the success path prints must also appear — not just the machine-readable
-# RestoredTracked: N line. Simulate a partial clean via a shim that deletes a
-# tracked file and THEN exits non-zero, so `git ls-files --deleted` reports it and
-# the restore guard recovers it (RESTORED>0) on the failure path.
 R5="$TEST_TMPDIR/repo-clean-fail-restore"
 mk_feat_repo "$R5" feat/clean-fail-restore
 
@@ -273,7 +226,6 @@ assert_contains "clean failure reports a positive RestoredTracked count" "$out" 
 assert_contains "clean failure path emits the RESTORED>0 warning (parity with success path)" "$out" "WARNING: restored 1 tracked file(s) deleted via reparse-point traversal"
 assert_file_exists "restore guard recovered the tracked file on the failure path" "$R5/tracked.txt"
 
-# --- 13. mixed locked-file warning + unrelated clean error exits 7 (#602) ---
 R6="$TEST_TMPDIR/repo-mixed-clean-fail"
 mk_feat_repo "$R6" feat/mixed-clean-fail
 echo untracked >"$R6/scratch.txt"
@@ -298,7 +250,6 @@ assert_not_contains "mixed clean failure emits no clean success line" "$out" "Ap
 assert_contains "mixed clean failure preserves locked-path count" "$out" "Unremovable: 1"
 assert_file_exists "mixed clean failure leaves untracked intact" "$R6/scratch.txt"
 
-# --- 14. silent nonzero clean exit with empty stderr exits 7 (#602) ---
 R7="$TEST_TMPDIR/repo-silent-clean-fail"
 mk_feat_repo "$R7" feat/silent-clean-fail
 echo untracked >"$R7/scratch.txt"

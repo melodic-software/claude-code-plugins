@@ -45,12 +45,10 @@ $CheckBody = {
     $needsAdmin = [System.Collections.Generic.List[string]]::new()
     $levels = foreach ($s in $sources) {
         switch ($s.State) {
-            'present' { $present.Add($s.Source); 'OK' }
-            'absent' { 'OK' }
-            'unknown' { 'OK' }
-            'needs-admin' { $needsAdmin.Add($s.Source); 'UNKNOWN' }
-            default { 'UNKNOWN' }
+            'present' { $present.Add($s.Source) }
+            'needs-admin' { $needsAdmin.Add($s.Source) }
         }
+        ($s.State -in 'present', 'absent', 'unknown') ? 'OK' : 'UNKNOWN'
     }
     $severity = Get-WorstSeverity -Levels @($levels)
     if ($severity -eq 'OK' -and $present.Count -eq 0) { $severity = 'WARN' }
@@ -62,7 +60,6 @@ $CheckBody = {
     foreach ($s in $sources) { $byName[$s.Source] = $s }
     $systemImage = $byName[$BackupSourceId.SystemImage]
     $deprecation = 'System Image Backup has been deprecated since Windows 10 version 1709.'
-    # The note rides on the summary only when a system image is what protects the machine.
     $summary = "$lead$adminNote." + ($systemImage -and $systemImage.State -eq 'present' ? " $deprecation" : '')
     $detail = @{
         sources           = @($sources | ForEach-Object {

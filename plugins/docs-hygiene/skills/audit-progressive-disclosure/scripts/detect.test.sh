@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Regression tests for detect.sh (self-contained — no external test lib).
-#
-# detect.sh scans the paths it is handed, so every case runs against a
-# deterministic throwaway fixture tree under mktemp.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,27 +25,19 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "contains: $3" "$2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "contains: $3" "$2" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "does not contain: $3" "$2" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "does not contain: $3" "$2" ;;
+    *) pass "$1" ;;
   esac
 }
 
-# Fixture dirs are tracked in a FILE rather than a shell array. fixture_dir is
-# always called inside a command substitution to capture the path it echoes,
-# and an array append made in that subshell never reaches this shell, so an
-# array-based ledger silently cleans up nothing. A file append survives the
-# subshell, so the trap removes what the run actually created.
 FIXTURE_LIST="$(mktemp)"
 # shellcheck disable=SC2329  # invoked indirectly via the EXIT trap below
-# Records are NUL-delimited, not newline-delimited: a newline inside TMPDIR
-# would otherwise split one path across two records, and the trap would rm -rf
-# the truncated prefix, which is a directory outside the fixture set.
 cleanup_fixtures() {
   local d
   while IFS= read -r -d '' d; do
@@ -66,23 +54,18 @@ fixture_dir() {
   printf '%s' "$d"
 }
 
-# --help exits 0 with usage
 out="$(bash "$SCRIPT" --help 2>&1)"
 code=$?
 assert_exit "--help exits 0" 0 "$code"
 assert_contains "--help prints usage" "$out" "Usage: detect.sh"
 
-# no args exits 2
 out="$(bash "$SCRIPT" 2>&1)"
 code=$?
 assert_exit "no args exits 2" 2 "$code"
 
-# missing path exits 2
 out="$(bash "$SCRIPT" /nonexistent/definitely-missing.md 2>&1)"
 code=$?
 assert_exit "missing path exits 2" 2 "$code"
-
-# --- tier classification -----------------------------------------------------
 
 d="$(fixture_dir)"
 mkdir -p "$d/.claude/rules" "$d/skill/context"
@@ -115,9 +98,6 @@ assert_exit "tier scan exits 0" 0 "$code"
 assert_contains "root CLAUDE.md is always" "$out" "$d/CLAUDE.md	lines=3	words=4	h2=0	tier=always"
 assert_contains "nested subtree CLAUDE.md is invocation" "$(printf '%s\n' "$out" | grep 'packages/api/CLAUDE.md')" "tier=invocation"
 
-# Single-file mode must carry the same nesting semantics: the as-typed path
-# is the tier-relevant form (bare CLAUDE.md = working-dir file; a nested
-# relative path keeps its subtree nesting).
 out_sf="$( (cd "$d" && bash "$SCRIPT" CLAUDE.md) 2>&1)"
 assert_contains "single-file bare CLAUDE.md is always" "$(printf '%s\n' "$out_sf" | grep '^file')" "tier=always"
 out_sf="$( (cd "$d" && bash "$SCRIPT" packages/api/CLAUDE.md) 2>&1)"
@@ -129,10 +109,7 @@ assert_contains "SKILL.md is invocation" "$(printf '%s\n' "$out" | grep 'SKILL.m
 assert_contains "context spoke is on-demand" "$(printf '%s\n' "$out" | grep 'spec.md	')" "tier=on-demand"
 assert_contains "unplaceable file is unknown" "$(printf '%s\n' "$out" | grep 'notes.md')" "tier=unknown"
 
-# resolved pointer with when-clause context emitted
 assert_contains "pointer emitted with ctx" "$out" "pointer	$d/skill/SKILL.md	7	context/spec.md	resolved=yes"
-
-# --- pointer resolution + URL skipping ---------------------------------------
 
 d2="$(fixture_dir)"
 mkdir -p "$d2"
@@ -143,8 +120,6 @@ out="$(bash "$SCRIPT" "$d2" 2>&1)"
 assert_contains "unresolved pointer flagged" "$out" "gone.md	resolved=no"
 assert_not_contains "absolute URL skipped as pointer target" "$out" "	https://example.com/x.md	"
 assert_contains "unresolved counted" "$out" "unresolved=1"
-
-# --- orphan + chain detection ------------------------------------------------
 
 d3="$(fixture_dir)"
 mkdir -p "$d3/skill/context"
@@ -180,12 +155,6 @@ assert_contains "disconnected cycle member B is orphaned" "$out" "orphan	$d3/ski
 assert_contains "spoke-to-spoke chain detected" "$out" "chain	$d3/skill/context/linked.md	3	deep.md"
 assert_contains "summary counts orphans and chains" "$out" "orphans=3	chains=3"
 
-# The backtick assertion above runs against a hub that also carries markdown
-# links, so md_links succeeds and the backtick branch is reached. A hub citing
-# its spokes ONLY in backticks is the case that broke: grep exits 1, and under
-# `set -euo pipefail` that killed ref_candidates before the backtick branch ran,
-# so every spoke of such a hub reported as an orphan. Corpus-wide this was 82 of
-# 133 reported orphans.
 d3b="$(fixture_dir)"
 mkdir -p "$d3b/skill/context"
 {
@@ -198,8 +167,6 @@ out3b="$(bash "$SCRIPT" "$d3b/skill/SKILL.md")"
 assert_not_contains "backtick-only hub does not orphan its spoke" \
   "$out3b" "orphan	$d3b/skill/context/ticked-only.md"
 assert_contains "backtick-only hub reports zero orphans" "$out3b" "orphans=0"
-
-# --- TOC heuristic -----------------------------------------------------------
 
 d4="$(fixture_dir)"
 {
@@ -222,8 +189,6 @@ assert_contains "under 3 anchors = toc no" "$(printf '%s\n' "$out" | grep 'ref2.
 assert_contains "anchors deep in the body = toc no" "$(printf '%s\n' "$out" | grep 'ref3.md	')" "toc=no"
 assert_contains "one-line compact TOC = toc yes" "$(printf '%s\n' "$out" | grep 'ref4.md	')" "toc=yes"
 
-# --- de-duplication when a file arrives twice --------------------------------
-
 out="$(bash "$SCRIPT" "$d4" "$d4/ref.md" 2>&1)"
 n="$(printf '%s\n' "$out" | grep -c "file	$d4/ref.md	")"
 if [[ "$n" == "1" ]]; then
@@ -231,8 +196,6 @@ if [[ "$n" == "1" ]]; then
 else
   fail "duplicate target deduplicated" "1 file record" "$n file records"
 fi
-
-# --- corpus exclusions are scan-root-relative --------------------------------
 
 d5="$(fixture_dir)"
 mkdir -p "$d5/evals/fixtures/sample-skill/context"
@@ -253,14 +216,6 @@ assert_not_contains "corpus sweep excludes evals/fixtures" "$out" "sample-skill"
 out="$(bash "$SCRIPT" "$d5/evals/fixtures/sample-skill" 2>&1)"
 assert_contains "explicit fixture-dir descent scans it" "$out" "file	$d5/evals/fixtures/sample-skill/SKILL.md"
 assert_contains "explicit fixture-dir descent runs hub analysis" "$out" "pointer	$d5/evals/fixtures/sample-skill/SKILL.md"
-
-# --- root AGENTS.md tier -----------------------------------------------------
-#
-# A repository-root AGENTS.md is always-loaded, including when the path is
-# absolute (that form used to compare unequal to the bare basename and land
-# in the invocation tier). A nested AGENTS.md stays invocation: the basename
-# alone does not promote it. The .git entry is what marks the repository root.
-# A root CLAUDE.md that imports @AGENTS.md is the same always-loaded tier.
 
 droot="$(fixture_dir)"
 mkdir -p "$droot/.git" "$droot/pkg"
@@ -288,17 +243,10 @@ out="$(cd "$droot" && bash "$SCRIPT" AGENTS.md)"
 assert_contains "bare root AGENTS.md is always-loaded" \
   "$(printf '%s\n' "$out" | grep '^file')" "tier=always"
 
-# A repository-root MEMORY.md is not session-loaded; only the auto-memory path is.
 printf '# Memory\n' >"$droot/MEMORY.md"
 out="$(cd /tmp && bash "$SCRIPT" "$droot/MEMORY.md")"
 assert_contains "absolute repository-root MEMORY.md is not always-loaded" \
   "$(printf '%s\n' "$out" | grep '^file')" "tier=invocation"
-
-# --- backtick path pointers --------------------------------------------------
-#
-# A backticked repo-relative path is a pointer and resolves like a markdown
-# link (exists beside the linking file, anchor stripped). A command, a flag,
-# and a short token are not pointers.
 
 dptr="$(fixture_dir)"
 mkdir -p "$dptr/docs"
@@ -331,7 +279,6 @@ assert_not_contains "command backtick is not a pointer" "$out" "git status"
 assert_not_contains "flag backtick is not a pointer" "$out" "--force"
 assert_not_contains "short-token backtick is not a pointer" "$out" "SKILL.md"
 
-# A hub citing a spoke as a backticked path with an anchor reaches that spoke.
 dhub="$(fixture_dir)"
 mkdir -p "$dhub/context"
 printf '# Detail\n' >"$dhub/context/detail.md"
@@ -340,7 +287,73 @@ printf '# Hub\n\nSee `context/detail.md#section`.\n' >"$dhub/SKILL.md"
 out="$(cd /tmp && bash "$SCRIPT" "$dhub")"
 assert_not_contains "anchored backtick spoke is not an orphan" "$out" $'orphan\t'"$dhub/context/detail.md"
 
-# --- summary -----------------------------------------------------------------
+drepo="$(fixture_dir)"
+sk="$drepo/plugins/p/skills/s"
+mkdir -p "$drepo/.git" "$drepo/docs" "$drepo/plugins/p/.claude-plugin" "$drepo/plugins/p/reference" "$sk/reference" "$sk/context"
+printf '{}\n' >"$drepo/plugins/p/.claude-plugin/plugin.json"
+printf '# Shared\n' >"$drepo/plugins/p/reference/shared.md"
+printf '# Guide\n' >"$drepo/docs/guide.md"
+printf '# Rooted\n' >"$sk/reference/rooted.md"
+printf '# Skilled\n' >"$sk/context/skilled.md"
+# shellcheck disable=SC2016  # literal tokens and backticks are the pointer forms under test
+cat >"$sk/SKILL.md" <<'EOF'
+# Hub
+
+Read [shared](${CLAUDE_PLUGIN_ROOT}/reference/shared.md) first.
+Then `${CLAUDE_PLUGIN_ROOT}/skills/s/reference/rooted.md` at step 2.
+Then `${CLAUDE_SKILL_DIR}/context/skilled.md` at step 3.
+The repository rule is `docs/guide.md`.
+State lives in `${CLAUDE_PLUGIN_DATA}/state.md`.
+Missing: `${CLAUDE_PLUGIN_ROOT}/reference/gone.md`.
+Plugin-relative: `reference/shared.md` and `skills/s/context/plug.md`.
+EOF
+printf '# Plug\n' >"$sk/context/plug.md"
+mkdir -p "$sk/templates"
+# shellcheck disable=SC2016  # literal backticks are the pointer form under test
+printf '# Template\n\nFill per `context/skilled.md`.\n' >"$sk/templates/t.md"
+# shellcheck disable=SC2016  # literal backticks are the pointer form under test
+printf '# Changelog\n\n- moved `context/never-there.md`\n' >"$drepo/plugins/p/CHANGELOG.md"
+for scan in "$drepo/plugins" "$sk"; do
+  out="$(cd /tmp && bash "$SCRIPT" "$scan")"
+  assert_contains "plugin-root link token resolves ($scan)" "$out" \
+    $'\t3\t${CLAUDE_PLUGIN_ROOT}/reference/shared.md\tresolved=yes'
+  assert_contains "plugin-root backtick token resolves ($scan)" "$out" \
+    $'\t4\t${CLAUDE_PLUGIN_ROOT}/skills/s/reference/rooted.md\tresolved=yes'
+  assert_contains "skill-dir token resolves ($scan)" "$out" \
+    $'\t5\t${CLAUDE_SKILL_DIR}/context/skilled.md\tresolved=yes'
+  assert_contains "repo-root docs path resolves ($scan)" "$out" $'\t6\tdocs/guide.md\tresolved=yes'
+  assert_not_contains "runtime data token is not a pointer ($scan)" "$out" 'CLAUDE_PLUGIN_DATA'
+  assert_contains "missing token target stays unresolved ($scan)" "$out" \
+    $'\t8\t${CLAUDE_PLUGIN_ROOT}/reference/gone.md\tresolved=no'
+  assert_not_contains "plugin-root spoke is not an orphan ($scan)" "$out" $'orphan\t'"$sk/reference/rooted.md"
+  assert_not_contains "skill-dir spoke is not an orphan ($scan)" "$out" $'orphan\t'"$sk/context/skilled.md"
+  assert_contains "plugin-relative path resolves ($scan)" "$out" $'\t9\treference/shared.md\tresolved=yes'
+  assert_not_contains "plugin-relative spoke is not an orphan ($scan)" "$out" $'orphan\t'"$sk/context/plug.md"
+  assert_contains "skill-relative path from a subfolder resolves ($scan)" "$out" \
+    $'pointer\t'"$sk/templates/t.md"$'\t3\tcontext/skilled.md\tresolved=yes'
+done
+out="$(cd /tmp && bash "$SCRIPT" "$drepo/plugins")"
+assert_not_contains "CHANGELOG.md is not scanned" "$out" "never-there.md"
+
+printf '# Spoke\n\nBack to [hub](SKILL.md).\n' >"$sk/context/back.md"
+out="$(cd /tmp && bash "$SCRIPT" "$sk/context/back.md")"
+assert_contains "markdown link resolves only from its own folder" "$out" $'\t3\tSKILL.md\tresolved=no'
+
+dloose="$(fixture_dir)"
+# shellcheck disable=SC2016  # literal tokens are the pointer forms under test
+printf '# Loose\n\nSee [x](${CLAUDE_SKILL_DIR}/context/x.md) and `${CLAUDE_PLUGIN_ROOT}/reference/y.md`.\n' >"$dloose/CLAUDE.md"
+out="$(cd /tmp && bash "$SCRIPT" "$dloose/CLAUDE.md")"
+assert_contains "skill-dir token with no skill root is unresolved" "$out" \
+  $'\t3\t${CLAUDE_SKILL_DIR}/context/x.md\tresolved=no'
+assert_contains "plugin-root token with no plugin root is unresolved" "$out" \
+  $'\t3\t${CLAUDE_PLUGIN_ROOT}/reference/y.md\tresolved=no'
+mkdir -p "$dloose/reference"
+printf '# Y\n' >"$dloose/reference/y.md"
+out="$(cd /tmp && bash "$SCRIPT" "$dloose/CLAUDE.md")"
+assert_contains "rootless token never resolves beside the citing file" "$out" \
+  $'\t3\t${CLAUDE_PLUGIN_ROOT}/reference/y.md\tresolved=no'
+out="$(cd "$drepo" && bash "$SCRIPT" plugins/p/skills/s)"
+assert_not_contains "relative scan: token spoke is not an orphan" "$out" $'orphan\tplugins/p/skills/s/reference/rooted.md'
 
 printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit "$((FAILED > 0 ? 1 : 0))"

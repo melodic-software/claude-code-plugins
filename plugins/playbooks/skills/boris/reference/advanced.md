@@ -17,8 +17,6 @@ Use 'max' for hard debugging, architecture decisions, tricky code where Claude n
 > **Amended:** the levels a model offers and its default level vary by model. For the current
 > levels and defaults, see
 > [Claude Code model config, "Choose an effort level"](https://code.claude.com/docs/en/model-config#choose-an-effort-level).
-> **As of:** 2026-09-30. **Recheck trigger:** that section is renamed or removed, or stops stating
-> each model's default level.
 
 Source: https://x.com/trq212/status/2032632596572811575
 
@@ -38,9 +36,6 @@ Walk away from desk, think of something, kick off task from mobile. Claude runs 
 >
 > - **Pointer**: before relying on Remote Control for a plan or account type, fetch
 >   [Remote Control requirements](https://code.claude.com/docs/en/remote-control#requirements) live.
-> - **As of**: 2026-10-11
-> - **Recheck trigger**: that section changes which plans, versions or account settings it
->   requires.
 
 Source: https://x.com/trq212/status/2032632597843779861
 
@@ -54,13 +49,7 @@ Source: https://x.com/trq212/status/2032632599429136753
 
 ## 37. Setup Scripts for Cloud Environments
 
-Add a setup script in Claude Code on web and desktop. Runs before Claude Code launches on cloud: install dependencies, configure settings, set env vars.
-
-```bash
-# Setup script (runs on new session start, skipped on resume):
-#!/bin/bash
-yarn install
-```
+Add a setup script in Claude Code on web and desktop. Runs before Claude Code launches on cloud: install dependencies, configure settings, set env vars. It runs on new session start and is skipped on resume.
 
 Particularly useful for installing dependencies, settings, configs before Claude starts working.
 
@@ -127,8 +116,6 @@ Instead of approving every file write and bash command, or skipping permissions 
 >
 > - **Pointer**: when starting a session in auto mode from the command line, fetch
 >   [CLI flags](https://code.claude.com/docs/en/cli-reference#cli-flags) live.
-> - **As of**: 2026-10-11
-> - **Recheck trigger**: that table changes the flag that starts a session in auto mode.
 
 Boris's take: "no 👏 more 👏 permission prompts 👏"
 
@@ -164,7 +151,7 @@ Source: https://x.com/trq212/status/2036959638646866021
 
 Claude Code has a built-in memory system. Run `/memory` to configure it.
 
-**Auto-memory:** When enabled, Claude auto-saves preferences, corrections, patterns between sessions. User memory → `~/.claude/CLAUDE.md`, project memory → `./CLAUDE.md`.
+**Auto-memory:** When enabled, Claude auto-saves preferences, corrections, patterns between sessions, in a store of its own separate from CLAUDE.md. For where it stores them, see [Storage location](https://code.claude.com/docs/en/memory#storage-location).
 
 **Auto-dream:** As memory accumulates, it gets messy: outdated assumptions, overlapping notes, low-signal entries. Auto-dream runs a subagent that periodically reviews past sessions, keeps what matters, removes what doesn't, merges insights into cleaner structured memory. Run `/dream` to trigger manually, or enable auto-dream in `/memory` settings.
 

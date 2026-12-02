@@ -33,22 +33,23 @@ def sha256(path: Path) -> str:
 
 def frozen_paths(root: Path, complete: bool) -> list:
     sources = sorted(p for p in root.glob("source.*") if p.is_file())
-    inventory = root / "SOURCES.md"
+    inventory = [p for p in (root / "SOURCES.md",) if p.is_file()]
     digests = sorted(p for p in (root / "digests").glob("*.md") if p.is_file())
-    missing = []
-    if not sources:
-        missing.append("source.*")
-    if not inventory.is_file():
-        missing.append("SOURCES.md")
-    if not digests:
-        missing.append("digests/*.md")
+    groups = (
+        ("source.*", sources),
+        ("SOURCES.md", inventory),
+        ("digests/*.md", digests),
+    )
+    missing = [name for name, found in groups if not found]
     if missing and complete:
         raise ValueError("nothing to pin, missing: " + ", ".join(missing))
-    return [*sources, *([inventory] if inventory.is_file() else []), *digests]
+    return [*sources, *inventory, *digests]
 
 
 def hashes(root: Path, complete: bool) -> dict:
-    return {p.relative_to(root).as_posix(): sha256(p) for p in frozen_paths(root, complete)}
+    return {
+        p.relative_to(root).as_posix(): sha256(p) for p in frozen_paths(root, complete)
+    }
 
 
 def write(root: Path) -> int:
@@ -61,7 +62,9 @@ def write(root: Path) -> int:
     }
     out = root / MANIFEST
     out.parent.mkdir(exist_ok=True)
-    out.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    out.write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
     print(f"PINNED {len(files)} files -> {MANIFEST.as_posix()}")
     return 0
 
@@ -71,7 +74,10 @@ def check(root: Path) -> int:
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as err:
-        print(f"pin-manifest: ERROR: cannot read {MANIFEST.as_posix()}: {err}", file=sys.stderr)
+        print(
+            f"pin-manifest: ERROR: cannot read {MANIFEST.as_posix()}: {err}",
+            file=sys.stderr,
+        )
         return 2
     if manifest.get("schema") != SCHEMA:
         print(f"pin-manifest: ERROR: schema is not {SCHEMA}", file=sys.stderr)

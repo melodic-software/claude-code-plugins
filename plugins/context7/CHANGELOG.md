@@ -3,6 +3,161 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.12] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [1.1.11] - 2026-11-29
+
+### Changed
+
+- Lint exclusions under this plugin carry a linked reason, or are removed where they suppress nothing.
+
+## [1.1.10] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.1.9] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [1.1.8] - 2026-11-28
+
+### Changed
+
+- Trimmed `context7` skill frontmatter description (`lookup`: 491 -> 347 chars, -144 chars) with zero body changes; the exclusion names `ctx7`/MCP setup so third-party CLI and SDK config questions still route to lookup.
+
+## [1.1.7] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [1.1.6] - 2026-11-27
+
+### Changed
+
+- Synced `/context7:lookup` to `upstash/context7@17839096`: refreshed `vendor/find-docs/SKILL.md`, moved versioned lookups to `ctx7 docs --tag <version>` (probed via `ctx7 docs --help` with fallback for older installs) and MCP `query-docs`'s `version` input, and re-verified `context/cli.md` and `context/mcp.md` against `ctx7` 0.13.1 (adding `ctx7 code`, `ctx7 get-upgrade-guide`, `CONTEXT7_BASE_URL`, and updating the MCP API-key header snippet to `Authorization: Bearer`).
+
+## [1.1.5] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [1.1.4] - 2026-11-26
+
+### Changed
+
+- `/context7:setup` boundaries point at the plugin loading reference for what an update does to the cached plugin copy, instead of stating that the cache is replaced.
+
+## [1.1.3] - 2026-11-23
+
+### Changed
+
+- `lookup` gains a `## Related` section per the accepted skill-link table.
+
+## [1.1.2] - 2026-11-22
+
+### Fixed
+
+- The once-a-day CLI version check no longer deletes a lock another session has just created: when the lock it found disappears before its age is read, the shared `cli-version-check.mjs` retries instead of treating it as stale.
+
+## [1.1.1] - 2026-11-22
+
+### Fixed
+
+- The once-a-day CLI version check no longer runs twice when two sessions start at the same moment: the shared `cli-version-check.mjs` now reads the clock after it takes its lock ([#18063](https://github.com/melodic-software/claude-code-plugins/issues/18063)).
+
+## [1.1.0] - 2026-11-21
+
+### Added
+
+- daily latest-release check for context7, firecrawl and playwright
+
+## [1.0.16] - 2026-11-18
+
+### Changed
+
+- `/context7:lookup`'s MCP reference no longer says what an unset `${CONTEXT7_API_KEY}` header variable does. It now says to use the header form only once the variable is set or a fallback is added, and leaves the unset-variable behavior to its pointer to the MCP page.
+
+## [1.0.15] - 2026-11-18
+
+### Changed
+
+- `/context7:lookup` no longer quotes the CLI's invalid-library-ID error text in its Git Bash gotcha. Its MCP reference drops the content-ratio and latency figures, which had no recorded probe. The skill body, the CLI and lookup references and the README stop saying MCP returns more content per call, and the CLI and lookup references stop pointing at the removed ratio. MCP stays the default route for conversational lookups: it returns clean markdown, needs no Windows path prefix and shows up in the tool list.
+
+## [1.0.14] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [1.0.13] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [1.0.12] - 2026-11-16
+
+### Changed
+
+- **`/context7:lookup` synced to upstash/context7 `4087030`.** The vendored `find-docs` and `context7-cli` baselines are refreshed, and `metadata.upstream-version` names that commit. Upstream replaced its `/facebook/react` example library ID with `/reactjs/react.dev`, since `/facebook/react` now returns a redirect and no docs; the examples in the lookup and CLI references use the new ID.
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [1.0.11] - 2026-11-15
+
+### Changed
+
+- Capital-letter emphasis is lower-cased across the lookup skill's context files.
+
+## [1.0.10] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.0.9] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.0.8] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.0.7] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.6] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.5] - 2026-11-11
+
+### Changed
+
+- `lookup` and `setup` point at the Context7 CLI docs sections for `docs` flags, result fields,
+  authentication, telemetry and when a key is needed, instead of restating them. `lookup.md` no
+  longer calls the `library` query argument required; it says to always pass one, as `cli.md`
+  does. No behavior change.
+
 ## [1.0.4] - 2026-11-05
 
 ### Fixed

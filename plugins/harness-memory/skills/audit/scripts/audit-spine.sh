@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# audit-spine.sh — the audit's deterministic spine in one run.
-# One invocation feeds both the skill's header and the report's spine rows, so they
-# cannot disagree. A check that fails to run reports `?` rather than aborting the block.
-
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,20 +7,51 @@ source "$SCRIPT_DIR/lib/rule-scope.sh"
 # shellcheck source=lib/agents-md.sh
 source "$SCRIPT_DIR/lib/agents-md.sh"
 
-if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+usage() {
   cat <<'EOF'
 audit-spine.sh — run every deterministic audit check and print one block.
 
-Usage: audit-spine.sh [--summary|--help]
+Usage: audit-spine.sh [--root <dir>] [--summary|--help]
 
-  (no arg)    the `Label: value` header, then a Findings block
-  --summary   the header only
-  --help      this message
+  (no arg)      the `Label: value` header, then a Findings block
+  --root <dir>  audit <dir> instead of the current directory
+  --summary     the header only
+  --help        this message
 EOF
-  exit 0
-fi
+}
+
 summary=0
-[[ "${1:-}" == "--summary" ]] && summary=1
+root=""
+while (($#)); do
+  case "$1" in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --summary) summary=1 ;;
+    --root)
+      [[ -n "${2:-}" ]] || {
+        echo "audit-spine.sh: --root needs a directory" >&2
+        exit 2
+      }
+      root="$2"
+      shift
+      ;;
+    *)
+      echo "audit-spine.sh: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+if [[ -n "$root" ]]; then
+  cd "$root" 2>/dev/null || {
+    echo "audit-spine.sh: --root is not a readable directory: $root" >&2
+    exit 2
+  }
+fi
 
 stat() { bash "$SCRIPT_DIR/$1" "${@:2}" 2>/dev/null || echo "?"; }
 
@@ -34,9 +61,7 @@ if [[ -d .claude/rules ]]; then
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     rules_total=$((rules_total + 1))
-    if rule_frontmatter_declares "$f" paths; then
-      rules_scoped=$((rules_scoped + 1))
-    fi
+    rule_frontmatter_declares "$f" paths && rules_scoped=$((rules_scoped + 1))
   done < <(find .claude/rules -name '*.md' -type f 2>/dev/null | LC_ALL=C sort)
 fi
 
@@ -47,8 +72,6 @@ for f in CLAUDE.md .claude/CLAUDE.md; do
     break
   }
 done
-# Same fallback instruction-load-stats.sh applies, so the header's name and its
-# line count are about the same file.
 if [[ "$root_file" == "none" ]]; then
   agents_root="$(agents_md_native_files | head -1)"
   [[ -n "$agents_root" ]] && root_file="$agents_root"
@@ -73,13 +96,9 @@ echo "Findings:"
 findings=0
 for script in nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh; do
   while IFS= read -r line; do
-    case "$line" in
-    FAIL* | WARN*)
-      echo "$line"
-      findings=$((findings + 1))
-      ;;
-    *) ;;
-    esac
+    [[ "$line" == FAIL* || "$line" == WARN* ]] || continue
+    echo "$line"
+    findings=$((findings + 1))
   done < <(bash "$SCRIPT_DIR/$script" 2>/dev/null)
 done
 ((findings == 0)) && echo "none from the deterministic spine"

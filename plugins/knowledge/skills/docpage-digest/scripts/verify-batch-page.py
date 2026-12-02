@@ -40,7 +40,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.dont_write_bytecode = True  # the plugin's own tree is not a cache
+sys.dont_write_bytecode = True
 
 SCRIPTS = Path(__file__).resolve().parent
 VERIFIED = "verified"
@@ -51,12 +51,13 @@ CARRIED_STATUS = re.compile(r"^(unverified|failed): [a-z0-9-]+$")
 PIN_TIME = "%Y-%m-%dT%H:%M:%SZ"
 
 VERDICT_LINE = re.compile(
-    r"^\W*(?:overall\s+)?verdict\W+(PASS-WITH-FINDINGS|PASS|FAIL|BLOCKED)\b", re.I | re.M
+    r"^\W*(?:overall\s+)?verdict\W+(PASS-WITH-FINDINGS|PASS|FAIL|BLOCKED)\b",
+    re.I | re.M,
 )
 COUNTS_LINE = re.compile(
-    r"^\W*findings?(?:\s+counts?)?\W+high\W+(\d+)\W+medium\W+(\d+)\W+low\W+(\d+)", re.I | re.M
+    r"^\W*findings?(?:\s+counts?)?\W+high\W+(\d+)\W+medium\W+(\d+)\W+low\W+(\d+)",
+    re.I | re.M,
 )
-# Read loosely on purpose: a false match leaves a page unverified, a miss would hide a high finding.
 HIGH_FINDING = re.compile(
     r"severity[^\w\n]+high\b|\bhigh[^\w\n]+severity\b|\bfinding[^\w\n]+high\b|\[high\]|\(high\)"
     r"|\|[ \t]*high[ \t]*\||^[ \t]*(?:[-*][ \t]*)?\**high\**[ \t]*[:|]|\bhigh[^\w\n]*[1-9]",
@@ -73,7 +74,6 @@ LIST_PREFIX = re.compile(r"^\s*(?:[-*]\s+)?")
 
 
 def decide_page(ev: dict) -> str:
-    """Return `verified` or `unverified: <code>` from facts already read off the disk."""
     if ev["symlink_leaves_root"]:
         return "unverified: symlink-leaves-root"
     if ev["pin"] != "ok":
@@ -81,8 +81,8 @@ def decide_page(ev: dict) -> str:
     for arm, state in ev["arms"].items():
         if state != "pass":
             return f"unverified: verifier-{arm}-{state}"
-    for gate in ev["failed_gates"]:
-        return f"unverified: gate-{gate}-fail"
+    if ev["failed_gates"]:
+        return f"unverified: gate-{ev['failed_gates'][0]}-fail"
     if not ev["checklist"]:
         return "unverified: checklist-missing"
     if not ev["handoff"]:
@@ -105,13 +105,16 @@ def read_text(path: Path) -> str:
 
 
 def containment_refusal(page: dict, slice_arg: str, root_arg: str):
-    """Return the code that refuses this slice before any read or write, or None."""
     work = os.path.join(os.path.realpath(root_arg), ".work")
     if os.path.islink(slice_arg):
         return "slice-symlink"
-    if os.path.dirname(os.path.realpath(slice_arg)) != work or not SLUG.match(os.path.basename(slice_arg)):
+    if os.path.dirname(os.path.realpath(slice_arg)) != work or not SLUG.match(
+        os.path.basename(slice_arg)
+    ):
         return "slice-outside-root"
-    if page.get("slice") != slice_arg or page.get("slug") != os.path.basename(slice_arg):
+    if page.get("slice") != slice_arg or page.get("slug") != os.path.basename(
+        slice_arg
+    ):
         return "slice-mismatch"
     if not os.path.isdir(slice_arg):
         return "slice-missing"
@@ -122,15 +125,18 @@ def symlink_leaves_root(slice_dir: Path, work: str) -> bool:
     for base, dirs, files in os.walk(slice_dir, followlinks=False):
         for name in [*dirs, *files]:
             path = os.path.join(base, name)
-            if os.path.islink(path) and not os.path.realpath(path).startswith(work + os.sep):
+            if os.path.islink(path) and not os.path.realpath(path).startswith(
+                work + os.sep
+            ):
                 return True
     return False
 
 
 def read_pin(slice_dir: Path, started_at: float):
-    """Return (state, pinned_at, hashes); state is ok, missing, before-run or moved."""
     try:
-        manifest = json.loads(read_text(slice_dir / "verification" / "pin-manifest.json"))
+        manifest = json.loads(
+            read_text(slice_dir / "verification" / "pin-manifest.json")
+        )
         pinned_at = parse_time(manifest["pinned_at"])
         hashes = {entry["sha256"] for entry in manifest["files"]}
     except (OSError, ValueError, KeyError, TypeError):
@@ -140,17 +146,21 @@ def read_pin(slice_dir: Path, started_at: float):
     if pinned_at < started_at:
         return "before-run", pinned_at, hashes
     check = subprocess.run(
-        [sys.executable, "-I", "-B", str(SCRIPTS / "pin-manifest.py"), str(slice_dir), "--check"],
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            str(SCRIPTS / "pin-manifest.py"),
+            str(slice_dir),
+            "--check",
+        ],
         capture_output=True,
         check=False,
     )
-    if check.returncode != 0:
-        return "moved", pinned_at, hashes
-    return "ok", pinned_at, hashes
+    return ("ok" if check.returncode == 0 else "moved"), pinned_at, hashes
 
 
 def judge_verdict(text: str) -> str:
-    """Return pass, fail, blocked, high or malformed for one verdict file's text."""
     verdicts = [v.upper() for v in VERDICT_LINE.findall(text)]
     if "FAIL" in verdicts:
         return "fail"
@@ -168,8 +178,11 @@ def judge_verdict(text: str) -> str:
 
 
 def arm_state(slice_dir: Path, arm: str, pinned_at: float, hashes: set) -> str:
-    """Judge every verdict file of this run for one arm; a retry can leave more than one."""
-    files = [p for p in sorted((slice_dir / "verification").glob(f"verifier-{arm}-*.md")) if regular(p)]
+    files = [
+        p
+        for p in sorted((slice_dir / "verification").glob(f"verifier-{arm}-*.md"))
+        if regular(p)
+    ]
     if not files:
         return "missing"
     states = []
@@ -208,22 +221,23 @@ def failed_gates(slice_dir: Path) -> list:
     failed = []
     for gate, args in gate_commands(slice_dir).items():
         try:
-            run = subprocess.run(
-                [sys.executable, "-I", "-B", str(SCRIPTS / f"{gate}.py"), *args],
-                capture_output=True,
-                check=False,
-                timeout=GATE_TIMEOUT_SECONDS,
+            passed = (
+                subprocess.run(
+                    [sys.executable, "-I", "-B", str(SCRIPTS / f"{gate}.py"), *args],
+                    capture_output=True,
+                    check=False,
+                    timeout=GATE_TIMEOUT_SECONDS,
+                ).returncode
+                == 0
             )
         except subprocess.TimeoutExpired:
-            failed.append(gate)
-            continue
-        if run.returncode != 0:
+            passed = False
+        if not passed:
             failed.append(gate)
     return failed
 
 
 def status_spans(lines: list) -> list:
-    """Return (start, end) per status line; a template line may wrap inside its parenthesis."""
     spans = []
     i = 0
     while i < len(lines):
@@ -242,7 +256,9 @@ def status_spans(lines: list) -> list:
 def is_awaiting(path: Path) -> bool:
     lines = read_text(path).splitlines()
     spans = status_spans(lines)
-    return len(spans) == 1 and lines[spans[0][1] - 1].rstrip(" \t`*.").endswith(AWAITING)
+    return len(spans) == 1 and lines[spans[0][1] - 1].rstrip(" \t`*.").endswith(
+        AWAITING
+    )
 
 
 def rewrite_status(text: str, status: str, first_line: bool) -> str:
@@ -272,7 +288,9 @@ def replace_file(path: Path, text: str) -> None:
     """Swap the new text in, so a link at this path is replaced and its target left alone."""
     handle, temp = tempfile.mkstemp(dir=path.parent, prefix=".status-")
     try:
-        with os.fdopen(handle, "w", encoding="utf-8", errors="surrogateescape", newline="") as out:
+        with os.fdopen(
+            handle, "w", encoding="utf-8", errors="surrogateescape", newline=""
+        ) as out:
             out.write(text)
         os.replace(temp, path)
     except OSError:
@@ -297,7 +315,11 @@ def write_status(slice_dir: Path, status: str) -> None:
 def page_status(page: dict, slice_dir: Path, work: str, started_at: float) -> str:
     if page.get("status") != "claimed":
         carried = page.get("verification")
-        return carried if isinstance(carried, str) and CARRIED_STATUS.match(carried) else "unverified: result-malformed"
+        return (
+            carried
+            if isinstance(carried, str) and CARRIED_STATUS.match(carried)
+            else "unverified: result-malformed"
+        )
     checklist = slice_dir / "docpage-digest-checklist.md"
     handoff = slice_dir / "interview-handoff.md"
     ev = {
@@ -311,9 +333,16 @@ def page_status(page: dict, slice_dir: Path, work: str, started_at: float) -> st
     }
     if not ev["symlink_leaves_root"]:
         ev["pin"], pinned_at, hashes = read_pin(slice_dir, started_at)
-        ev["arms"] = {arm: arm_state(slice_dir, arm, pinned_at, hashes) for arm in ("a", "b")}
+        ev["arms"] = {
+            arm: arm_state(slice_dir, arm, pinned_at, hashes) for arm in ("a", "b")
+        }
         ev["failed_gates"] = failed_gates(slice_dir)
-        ev["status_awaiting"] = ev["checklist"] and ev["handoff"] and is_awaiting(checklist) and is_awaiting(handoff)
+        ev["status_awaiting"] = (
+            ev["checklist"]
+            and ev["handoff"]
+            and is_awaiting(checklist)
+            and is_awaiting(handoff)
+        )
     return decide_page(ev)
 
 
@@ -323,11 +352,19 @@ def usage_error(message: str) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="verify-batch-page", description=__doc__.split("\n")[0])
-    parser.add_argument("--result", required=True, help="JSON file holding the page's result entry")
+    parser = argparse.ArgumentParser(
+        prog="verify-batch-page", description=__doc__.split("\n")[0]
+    )
+    parser.add_argument(
+        "--result", required=True, help="JSON file holding the page's result entry"
+    )
     parser.add_argument("--slice", required=True, help="the slice path from that entry")
-    parser.add_argument("--root", required=True, help="the work root the workflow was launched with")
-    parser.add_argument("--started-at", required=True, help="launch time, YYYY-MM-DDTHH:MM:SSZ")
+    parser.add_argument(
+        "--root", required=True, help="the work root the workflow was launched with"
+    )
+    parser.add_argument(
+        "--started-at", required=True, help="launch time, YYYY-MM-DDTHH:MM:SSZ"
+    )
     args = parser.parse_args(argv)
     try:
         page = json.loads(Path(args.result).read_text(encoding="utf-8"))
@@ -338,7 +375,9 @@ def main(argv=None) -> int:
     try:
         started_at = parse_time(args.started_at)
     except ValueError:
-        return usage_error(f"--started-at is not YYYY-MM-DDTHH:MM:SSZ: {args.started_at}")
+        return usage_error(
+            f"--started-at is not YYYY-MM-DDTHH:MM:SSZ: {args.started_at}"
+        )
     if not os.path.isdir(args.root):
         return usage_error(f"--root is not a directory: {args.root}")
 
@@ -360,7 +399,10 @@ def main(argv=None) -> int:
         try:
             write_status(slice_dir, status)
         except OSError as err:
-            print(f"verify-batch-page: ERROR: cannot write the status: {err}", file=sys.stderr)
+            print(
+                f"verify-batch-page: ERROR: cannot write the status: {err}",
+                file=sys.stderr,
+            )
     print(status)
     return 0 if status == VERIFIED else 1
 

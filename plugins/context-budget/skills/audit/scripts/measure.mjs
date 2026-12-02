@@ -1,46 +1,4 @@
 #!/usr/bin/env node
-// context-budget measurement engine.
-//
-// Measures a Claude Code session's fixed startup context payload on THIS
-// machine, at a pinned binary, and attributes the un-itemized built-in tool
-// pools per tool by A/B differencing. Ships no token values of its own: every
-// number it reports was measured by the run that reports it.
-//
-// Modes, in fixed preference order (the degradation ladder):
-//   sdk        Agent SDK getContextUsage() — exact integers. Requires
-//              @anthropic-ai/claude-agent-sdk to be resolvable (see --sdk-dir).
-//   cli-parse  `<binary> -p "/context"` markdown, parsed version-aware, with
-//              display-rounded values. Headless /context is undocumented as a
-//              -p-capable command, so this mode depends on unsanctioned
-//              behavior. The record says so in `caveats`.
-//   (neither)  a structured error naming the remediation, never a wrong
-//              number.
-//
-// Subcommands:
-//   snapshot          one measured snapshot (optionally under --deny);
-//                     --measure-only: sdk mode only, stdout only, no file written
-//   attribute         baseline + one deny run per tool -> ranked per-tool deltas
-//   compare           offline: two snapshot files -> one ledger row
-//   ledger            append a row / list rows under a caller-derived data dir
-//   parse-context     offline: parse a captured /context markdown file
-//   verify-catalogue  grep the stamped binary for each catalogue key/env name
-//
-// Exit codes: 0 success; 2 usage error; 3 measurement unavailable or
-// unparsable (the degradation path — stdout carries a context-budget.error/1
-// record with a remediation); 4 `snapshot --measure-only` found the Agent SDK
-// absent (no cli-parse fallback, no install offer).
-//
-// Comparability rules the engine enforces (measured, see the plugin's
-// reference/engine.md):
-//   - Prefix `System tools` deltas are only meaningful between runs whose
-//     skill listing is identical (listed skill-frontmatter tokens are
-//     subtracted from that bucket). The deferred bucket is a separate pool
-//     and listing drift does not poison it. Every record carries a
-//     skill-listing signature; compare/attribute mark
-//     `systemToolsComparable: false` on mismatch.
-//   - Deltas are computed within one mode and one binary version only. Those
-//     shared checks apply to both attributed buckets.
-
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -62,14 +20,8 @@ const DEFAULT_CATALOGUE = join(SCRIPT_DIR, '..', 'reference', 'levers.json');
 const INTERACTIVE_ONLY_LISTING = join(SCRIPT_DIR, '..', 'reference', 'interactive-only-tools.json');
 const INTERACTIVE_ONLY_SCHEMA = 'context-budget.interactive-only/1';
 
-// Settings keys and env names the catalogue cites. Env vars are the CLAUDE_CODE_
-// / ENABLE_ / DISABLE_ family; settings keys are camelCase identifiers in the
-// row's prose fields. A row may override with `binaryTokens`.
 const ENV_TOKEN_RE = /\b(?:CLAUDE_CODE|ENABLE|DISABLE)_[A-Z0-9_]+\b/g;
 
-// Linear camelCase scan — no nested quantifiers. The regex spelling of this,
-// /\b[a-z][a-zA-Z0-9]*(?:[A-Z][a-zA-Z0-9]*)+\b/g, is ReDoS-vulnerable on a long
-// same-case run that then fails \b (e.g. "a" + "A"*n + "_").
 function extractCamelKeys(text) {
   const out = [];
   const s = String(text);
@@ -99,9 +51,8 @@ function extractCamelKeys(text) {
 
 const SPAWN_TIMEOUT_MS = 180000;
 
-// The two /context buckets a bare-name tool deny moves — the buckets the
-// attribute pipeline sums per-tool and for the additivity check.
 const SYSTEM_TOOL_BUCKETS = ['System tools', 'System tools (deferred)'];
+const [PREFIX_BUCKET, DEFERRED_BUCKET] = SYSTEM_TOOL_BUCKETS;
 
 function usageError(msg) {
   process.stderr.write(`ERROR: ${msg}\n`);
@@ -114,8 +65,6 @@ function degrade(error, detail, remediation, code = 3) {
   process.exit(code);
 }
 
-// Exit code of `snapshot --measure-only` when the Agent SDK is absent; distinct
-// from 3 (measurement unavailable) so a read-only caller can tell the two apart.
 const EXIT_SDK_ABSENT = 4;
 
 function nowUtc() {
@@ -126,11 +75,6 @@ function sha12(text) {
   return createHash('sha256').update(text).digest('hex').slice(0, 12);
 }
 
-// ---------------------------------------------------------------------------
-// Argument parsing (flat flags; every subcommand shares one parser)
-// ---------------------------------------------------------------------------
-
-// Flags that take no value; everything else consumes the next argv element.
 const FLAG_ONLY = ['help', 'verify-additivity', 'list', 'find-unstored', 'measure-only'];
 
 function parseArgs(argv) {
@@ -174,10 +118,6 @@ Exit: 0 success; 2 usage error; 3 measurement unavailable/unparsable
       4 --measure-only and the Agent SDK is absent (same record, no fallback).
 `;
 
-// ---------------------------------------------------------------------------
-// Binary resolution — pin and report the measured binary
-// ---------------------------------------------------------------------------
-
 function resolveBinary(explicit) {
   if (explicit) {
     if (!existsSync(explicit)) {
@@ -186,8 +126,6 @@ function resolveBinary(explicit) {
     }
     return realpathSync(explicit);
   }
-  // .exe before .cmd: a real executable spawns everywhere, while a .cmd shim
-  // needs a shell (see spawnBinary); prefer the form that works unaided.
   const exts = process.platform === 'win32' ? ['.exe', '.cmd', ''] : [''];
   for (const dir of (process.env.PATH || '').split(delimiter)) {
     if (!dir) continue;
@@ -195,15 +133,12 @@ function resolveBinary(explicit) {
       const candidate = join(dir, `claude${ext}`);
       try {
         if (existsSync(candidate) && statSync(candidate).isFile()) return realpathSync(candidate);
-      } catch { /* unreadable PATH entry — keep looking */ }
+      } catch {}
     }
   }
   return null;
 }
 
-// Node cannot execute Windows command shims (.cmd/.bat) directly — they need
-// a shell. Route those through spawnSync's shell mode; real executables spawn
-// unaided on every platform.
 function spawnBinary(bin, args, opts) {
   const needsShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
   return spawnSync(bin, args, { ...opts, ...(needsShell ? { shell: true } : {}) });
@@ -215,10 +150,6 @@ function binaryVersion(bin) {
   return m ? m[1] : null;
 }
 
-// ---------------------------------------------------------------------------
-// SDK resolution
-// ---------------------------------------------------------------------------
-
 function findSdkEntry(dirs) {
   for (const dir of dirs) {
     if (!dir) continue;
@@ -226,14 +157,12 @@ function findSdkEntry(dirs) {
       const req = createRequire(join(resolve(dir), 'resolve-anchor.js'));
       const entry = req.resolve('@anthropic-ai/claude-agent-sdk');
       return { entry, anchor: resolve(dir) };
-    } catch { /* not resolvable from this anchor — next rung */ }
+    } catch {}
   }
   return null;
 }
 
 function sdkVersionFromEntry(entry) {
-  // The package's exports map hides package.json from resolve(); walk up from
-  // the resolved entry file to the package directory instead.
   let dir = dirname(entry);
   const marker = `${sep}@anthropic-ai${sep}claude-agent-sdk`;
   while (dir.includes(marker) && !existsSync(join(dir, 'package.json'))) dir = dirname(dir);
@@ -244,17 +173,9 @@ function sdkVersionFromEntry(entry) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// /context markdown parsing (cli-parse mode and the offline parse-context
-// subcommand). Version-aware: refuses to guess when the expected sections are
-// absent — the format has materially changed several times and carries no
-// stability guarantee.
-// ---------------------------------------------------------------------------
 
 class ParseError extends Error {}
 
-// "11.4k" -> {tokens: 11400, rounded: true}; "8" -> {tokens: 8, rounded: false}
-// "~90" -> {tokens: 90, rounded: true}; "< 20" -> {tokens: 20, rounded: true}
 function parseTokenCell(cell) {
   const t = cell.trim();
   let m = t.match(/^~?\s*([\d.]+)k$/i);
@@ -267,8 +188,6 @@ function parseTokenCell(cell) {
 }
 
 function tableRows(lines, startIdx) {
-  // startIdx points at the header row `| a | b | ... |`; skip it and the
-  // divider, then collect until the first non-row line.
   const rows = [];
   for (let i = startIdx + 2; i < lines.length; i++) {
     const line = lines[i].trim();
@@ -289,14 +208,11 @@ function findSection(lines, heading) {
   return null;
 }
 
-// The disclosure phrase the parser writes into a caveat and compare reads back.
 function absentRowPhrase(bucket) {
   return `"${bucket}" row absent`;
 }
 
 function parseContextMarkdown(text, { binaryVersion: version = null } = {}) {
-  // Trap: unredirected stdin prepends a warning line; anything before the
-  // first markdown heading is not /context output.
   const firstHeading = text.search(/^#/m);
   if (firstHeading < 0) throw new ParseError('no markdown heading found in output');
   const lines = text.slice(firstHeading).split(/\r?\n/);
@@ -315,9 +231,6 @@ function parseContextMarkdown(text, { binaryVersion: version = null } = {}) {
     categories[cells[0]] = tokens;
     anyRounded = anyRounded || rounded;
   }
-  // No system-tool bucket at all is format drift: refuse. One bucket alone is a
-  // shape headless /context has been observed to print; the absent bucket stays
-  // absent (unmeasured, never zero-filled) and a caveat names it.
   const missingBuckets = SYSTEM_TOOL_BUCKETS.filter((b) => !(b in categories));
   if (missingBuckets.length === SYSTEM_TOOL_BUCKETS.length) {
     throw new ParseError('category table parsed but carries neither a "System tools" nor a '
@@ -342,16 +255,12 @@ function parseContextMarkdown(text, { binaryVersion: version = null } = {}) {
     for (const cells of tableRows(lines, agentsTable)) {
       if (cells.length >= 3) {
         let tokens = null;
-        try { tokens = parseTokenCell(cells[2]).tokens; } catch { /* keep null */ }
+        try { tokens = parseTokenCell(cells[2]).tokens; } catch {}
         agents.push({ agentType: cells[0], source: cells[1], tokens });
       }
     }
   }
 
-  // Optional `Caveat:` lines are not part of /context's table. The hermetic
-  // fake binary uses them so a deny run can carry a disclosure the baseline
-  // does not. A real /context render has none, and unknown lines elsewhere
-  // stay ignored.
   const caveats = [...absenceCaveats];
   for (const line of lines) {
     const match = /^Caveat:\s+(.+)$/.exec(line);
@@ -368,10 +277,6 @@ function parseContextMarkdown(text, { binaryVersion: version = null } = {}) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Skill-listing signature — the comparability key for `System tools`
-// ---------------------------------------------------------------------------
-
 function listingSignature(rows) {
   const canon = rows.map((r) => `${r.name} ${r.source}`).sort();
   return sha12(JSON.stringify(canon));
@@ -385,8 +290,7 @@ function skillFrontmatterRow(entry) {
 }
 
 function collapsedSkillCount(total, included) {
-  if (typeof total !== 'number' || typeof included !== 'number') return null;
-  if (total < included) return null;
+  if (typeof total !== 'number' || typeof included !== 'number' || total < included) return null;
   return total - included;
 }
 
@@ -395,10 +299,6 @@ function splitCsv(value) {
   return String(value).split(',').map((s) => s.trim()).filter(Boolean);
 }
 
-// ---------------------------------------------------------------------------
-// Measurement — sdk mode
-// ---------------------------------------------------------------------------
-
 async function sdkSnapshot({ sdk, sdkVersion, sdkEntry, bin, deny, label }) {
   const { query } = sdk;
   const options = {
@@ -406,11 +306,9 @@ async function sdkSnapshot({ sdk, sdkVersion, sdkEntry, bin, deny, label }) {
     pathToClaudeCodeExecutable: bin,
     ...(deny.length ? { disallowedTools: deny } : {}),
   };
-  // "/context" is handled by the CLI itself, so the spawned session makes no
-  // model API call; the structured usage arrives over the control protocol.
   const q = query({ prompt: '/context', options });
 
-  const result = await new Promise((resolvePromise, rejectPromise) => {
+  const { init, usage } = await new Promise((resolvePromise, rejectPromise) => {
     const timer = setTimeout(() => {
       rejectPromise(new Error(`SDK session produced no init message within ${SPAWN_TIMEOUT_MS / 1000}s`));
       q.interrupt().catch(() => {});
@@ -421,25 +319,15 @@ async function sdkSnapshot({ sdk, sdkVersion, sdkEntry, bin, deny, label }) {
           const usage = await q.getContextUsage();
           clearTimeout(timer);
           resolvePromise({ init: msg, usage });
-          try { await q.interrupt(); } catch { /* session may have ended */ }
+          try { await q.interrupt(); } catch {}
           break;
         }
       }
     })().catch((e) => { clearTimeout(timer); rejectPromise(e); });
   });
 
-  const { init, usage } = result;
   const categories = {};
   for (const c of usage.categories ?? []) categories[c.name] = c.tokens;
-  // A deny that empties a bucket makes the SDK omit it rather than report 0.
-  // sdk mode's numbers are exact and its category vocabulary is known, so for
-  // the attributed buckets that absence IS a measured zero — record it, or a
-  // combined deny that empties a bucket yields a null delta downstream where
-  // a real one was measured. cli-parse absence stays genuinely ambiguous
-  // (format drift vs emptied bucket) and is deliberately not zero-filled.
-  // The fill is shared snapshot plumbing (snapshot/compare/ledger see it too);
-  // a caveat names every synthesized zero so a raw consumer can tell a real
-  // reported 0 from a filled-in omission.
   const caveats = [];
   const synthesizedZeroBuckets = [];
   for (const bucket of SYSTEM_TOOL_BUCKETS) {
@@ -491,10 +379,6 @@ async function sdkSnapshot({ sdk, sdkVersion, sdkEntry, bin, deny, label }) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Measurement — cli-parse mode
-// ---------------------------------------------------------------------------
-
 function cliSnapshot({ bin, deny, label }) {
   const args = ['-p', '/context'];
   if (deny.length) args.push('--disallowedTools', ...deny);
@@ -506,15 +390,10 @@ function cliSnapshot({ bin, deny, label }) {
   const version = binaryVersion(bin);
   const parsed = parseContextMarkdown(r.stdout, { binaryVersion: version });
   const synthesizedZeroBuckets = [];
-  // Harness-only marker; contract in the cli-parse paragraph of reference/engine.md.
   for (const match of r.stdout.matchAll(/<!--\s*synthesized-zero:\s*([^>]+?)\s*-->/g)) {
     const name = match[1].trim();
     if (name && !synthesizedZeroBuckets.includes(name)) synthesizedZeroBuckets.push(name);
   }
-  // Match the SDK/renderer headline semantics: deferred pools (any
-  // "... (deferred)" category — built-in and MCP alike) are excluded from the
-  // context-usage total (they ship in the request but sit outside the context
-  // window), as are the free-space and buffer rows.
   const payloadTotal = Object.entries(parsed.categories)
     .filter(([name]) => !name.endsWith('(deferred)') && !['Free space', 'Autocompact buffer'].includes(name))
     .reduce((sum, [, v]) => sum + v, 0);
@@ -556,12 +435,11 @@ function cliSnapshot({ bin, deny, label }) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Shared snapshot driver with the degradation ladder
-// ---------------------------------------------------------------------------
+const GIT_BASH_CONTEXT_HINT = '(from Git Bash run it as `MSYS_NO_PATHCONV=1 claude -p "/context"`, '
+  + 'or path conversion rewrites the command).';
 
 async function takeSnapshot(args) {
-  const deny = args.deny ? args.deny.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  const deny = splitCsv(args.deny);
   const bin = resolveBinary(args.binary);
   if (!bin) {
     degrade('no-binary', 'no `claude` executable found on PATH and no --binary given',
@@ -570,22 +448,26 @@ async function takeSnapshot(args) {
 
   const sdkCandidates = [args['sdk-dir'], process.cwd()];
   const found = findSdkEntry(sdkCandidates);
+  const triedSdkDirs = sdkCandidates.filter(Boolean).join(', ');
+  const sdkRun = async () => sdkSnapshot({
+    sdk: await import(pathToFileURL(found.entry).href),
+    sdkVersion: sdkVersionFromEntry(found.entry),
+    sdkEntry: found.entry,
+    bin,
+    deny,
+    label: args.label,
+  });
   if (args['measure-only']) {
-    // Read-only consumer mode: exact SDK measurement or nothing. No cli-parse
-    // rung, no install offer; main() rejects --out, so no file is written.
     if (!found) {
       process.stderr.write('measure-only: @anthropic-ai/claude-agent-sdk is not installed; nothing was measured or installed.\n');
       degrade('sdk-absent',
-        `@anthropic-ai/claude-agent-sdk is not resolvable (tried: ${sdkCandidates.filter(Boolean).join(', ')})`,
+        `@anthropic-ai/claude-agent-sdk is not resolvable (tried: ${triedSdkDirs})`,
         'Measure-only never installs the Agent SDK. Run /context-budget:audit once to set it up, or pass --sdk-dir '
         + 'naming a directory where it is installed.',
         EXIT_SDK_ABSENT);
     }
     try {
-      const sdk = await import(pathToFileURL(found.entry).href);
-      return await sdkSnapshot({
-        sdk, sdkVersion: sdkVersionFromEntry(found.entry), sdkEntry: found.entry, bin, deny, label: args.label,
-      });
+      return await sdkRun();
     } catch (e) {
       degrade('measurement-failed', `sdk mode failed: ${String(e).slice(0, 300)}`,
         'Verify the binary runs (`claude --version`); measure-only does not fall back to cli-parse.');
@@ -593,13 +475,8 @@ async function takeSnapshot(args) {
   }
   if (found) {
     try {
-      const sdk = await import(pathToFileURL(found.entry).href);
-      return await sdkSnapshot({
-        sdk, sdkVersion: sdkVersionFromEntry(found.entry), sdkEntry: found.entry, bin, deny, label: args.label,
-      });
+      return await sdkRun();
     } catch (e) {
-      // SDK resolved but the measurement failed — fall through to cli-parse,
-      // carrying the reason so the record stays honest about the downgrade.
       try {
         const snap = cliSnapshot({ bin, deny, label: args.label });
         snap.caveats.push(`sdk mode failed and was degraded to cli-parse: ${String(e).slice(0, 200)}`);
@@ -608,7 +485,7 @@ async function takeSnapshot(args) {
         degrade('measurement-failed', `sdk mode failed (${String(e).slice(0, 200)}); `
           + `cli-parse fallback also failed (${String(e2).slice(0, 200)})`,
         'Verify the binary runs (`claude --version`) and that `claude -p "/context"` produces the category table '
-        + '(from Git Bash run it as `MSYS_NO_PATHCONV=1 claude -p "/context"`, or path conversion rewrites the command).');
+        + GIT_BASH_CONTEXT_HINT);
       }
     }
   }
@@ -616,17 +493,13 @@ async function takeSnapshot(args) {
     return cliSnapshot({ bin, deny, label: args.label });
   } catch (e) {
     degrade('measurement-unavailable',
-      `@anthropic-ai/claude-agent-sdk is not resolvable (tried: ${sdkCandidates.filter(Boolean).join(', ')}) `
+      `@anthropic-ai/claude-agent-sdk is not resolvable (tried: ${triedSdkDirs}) `
       + `and cli-parse failed: ${String(e).slice(0, 300)}`,
       'For exact measurement install the Agent SDK (npm install @anthropic-ai/claude-agent-sdk in a directory '
       + 'passed as --sdk-dir). For the fallback, verify `claude -p "/context"` prints the category table at your version '
-      + '(from Git Bash run it as `MSYS_NO_PATHCONV=1 claude -p "/context"`, or path conversion rewrites the command).');
+      + GIT_BASH_CONTEXT_HINT);
   }
 }
-
-// ---------------------------------------------------------------------------
-// compare — two snapshots -> one ledger row
-// ---------------------------------------------------------------------------
 
 function summarize(snap) {
   return {
@@ -643,11 +516,6 @@ function summarize(snap) {
   };
 }
 
-// Mode and binary have to match for any attributed delta: a cross-mode
-// comparison mixes precisions, and a cross-binary comparison measures the
-// upgrade, not the lever. Skill-listing tokens are subtracted from the
-// prefix `System tools` bucket, so listing or Skills-token drift poisons
-// that bucket only; the deferred pool is separate and stays measurable.
 function compareSnapshots(before, after, { lever = null, emittedConfig = null } = {}) {
   const reasons = [];
   const modeMatch = before.mode === after.mode;
@@ -674,20 +542,14 @@ function compareSnapshots(before, after, { lever = null, emittedConfig = null } 
     if (typeof b === 'number' && typeof a === 'number') {
       delta[name] = a - b;
     } else {
-      // Present in one run only: never invent a number, and say why it is null.
       delta[name] = null;
       unmeasured[name] = `"${name}" present in only one run, so its delta is unmeasured, not zero`;
     }
   }
-  // The prefix bucket is the one every /context table was expected to carry,
-  // so when a run's parser disclosed its row as absent it went unmeasured,
-  // even if absent from both runs. A deferred bucket absent from both runs
-  // stays a non-event (a binary without that pool).
-  const prefix = SYSTEM_TOOL_BUCKETS[0];
   const caveats = [...(before.caveats || []), ...(after.caveats || [])];
-  if (!names.has(prefix)
-    && caveats.some((c) => typeof c === 'string' && c.includes(absentRowPhrase(prefix)))) {
-    unmeasured[prefix] = `"${prefix}" row absent from both runs' /context tables, so its delta is unmeasured, not zero`;
+  if (!names.has(PREFIX_BUCKET)
+    && caveats.some((c) => typeof c === 'string' && c.includes(absentRowPhrase(PREFIX_BUCKET)))) {
+    unmeasured[PREFIX_BUCKET] = `"${PREFIX_BUCKET}" row absent from both runs' /context tables, so its delta is unmeasured, not zero`;
   }
   const totalDelta = (typeof before.totalTokens === 'number' && typeof after.totalTokens === 'number')
     ? after.totalTokens - before.totalTokens : null;
@@ -709,33 +571,13 @@ function compareSnapshots(before, after, { lever = null, emittedConfig = null } 
     totalDelta,
     comparability: {
       ok: reasons.length === 0,
-      // Every recorded mismatch poisons the prefix predicate — a reason the
-      // caller could read but a `true` flag would let it ignore is how an
-      // acknowledged-incomparable run gets published as attribution.
       systemToolsComparable: listingOk && sharedOk,
-      // Shared mode/binary checks only: listing drift does not apply.
       modeBinaryComparable: sharedOk,
       reasons,
     },
   };
 }
 
-// ---------------------------------------------------------------------------
-// attribute — per-tool attribution by bare-name deny differencing
-// ---------------------------------------------------------------------------
-
-// Saving across the attributed buckets of one comparison, honoring the
-// three states a bucket delta can be in:
-//   number     measured in both runs — use it;
-//   null       present in one run only (a deny can empty a bucket out of the
-//              snapshot entirely) — a missing measurement, NEVER zero;
-//   undefined  absent from both runs. For the deferred bucket that is a
-//              non-event (no deferred pool at this binary) contributing
-//              nothing. For the prefix bucket a parser-disclosed absent row
-//              lands in cmp.unmeasured and is unmeasured like the null case.
-// `saved` is null when any needed bucket is unmeasured; the record is then
-// published as incomparable with the unmeasured buckets named in `reasons`,
-// never coerced to 0.
 function systemBucketSaving(cmp) {
   const unmeasured = cmp.unmeasured || {};
   const vanished = SYSTEM_TOOL_BUCKETS.filter((b) => b in unmeasured
@@ -744,43 +586,30 @@ function systemBucketSaving(cmp) {
     saved: vanished.length ? null : -SYSTEM_TOOL_BUCKETS.reduce((s, b) => s + (cmp.delta[b] ?? 0), 0),
     comparable: cmp.comparability.systemToolsComparable && !vanished.length,
     reasons: vanished.length
-      ? [...cmp.comparability.reasons, ...vanished.map((b) => unmeasured[b] ?? vanishedReason([b]))]
+      ? [...cmp.comparability.reasons, ...vanished.map((b) => unmeasured[b] ?? vanishedReason(b))]
       : cmp.comparability.reasons,
   };
 }
 
-function vanishedReason(vanished) {
-  return `${vanished.join(' and ')} present in only one run — the bucket was emptied out of one `
+function vanishedReason(bucket) {
+  return `${bucket} present in only one run — the bucket was emptied out of one `
     + 'snapshot, so its delta is unmeasured, not zero';
 }
 
-// Per-bucket additivity, read off the deltas the per-tool rows already carry:
-// no extra measurement pass, just the rows this run produced. The two sides
-// do not compose alike — the deferred side sums to the token while the prefix
-// side double-counts — so one verdict over the pair hides which column an
-// operator can price a basket from.
 const BUCKET_ROW_FIELD = {
-  'System tools': 'prefixDelta',
-  'System tools (deferred)': 'deferredDelta',
+  [PREFIX_BUCKET]: 'prefixDelta',
+  [DEFERRED_BUCKET]: 'deferredDelta',
 };
 
-// Off-by-one is not a verdict. Larger gaps, including a prefix side that
-// double-counts, stay false.
 const ADDITIVITY_EPSILON = 1;
 
 function withinAdditivityEpsilon(combinedSaved, sumOfParts) {
   return Math.abs(combinedSaved - sumOfParts) <= ADDITIVITY_EPSILON;
 }
 
-// A verdict is `true`/`false` only when the bucket was measured on both sides
-// of the comparison; anything unmeasured is `null` — "not measurable" is not
-// the same answer as "measured, and not additive".
 function bucketAdditivity(rows, cmp, synthesized) {
   const perBucket = {};
   for (const bucket of SYSTEM_TOOL_BUCKETS) {
-    // A bucket absent from BOTH runs gets no verdict row at all: for the
-    // deferred bucket a non-event, for the prefix bucket unmeasured (the
-    // per-tool rows already carry that as savedTokens null).
     if (!(bucket in cmp.delta)) continue;
     const parts = rows.map((r) => r[BUCKET_ROW_FIELD[bucket]]);
     const sumOfParts = parts.some((d) => typeof d !== 'number')
@@ -788,9 +617,7 @@ function bucketAdditivity(rows, cmp, synthesized) {
       : -parts.reduce((sum, d) => sum + d, 0);
     const combinedDelta = cmp.delta[bucket];
     const combinedSaved = typeof combinedDelta === 'number' ? -combinedDelta : null;
-    // Skill-listing / Skills-token drift poisons only the prefix bucket; the
-    // deferred bucket stays measurable under the shared mode/binary checks.
-    const runComparable = bucket === 'System tools'
+    const runComparable = bucket === PREFIX_BUCKET
       ? cmp.comparability.systemToolsComparable
       : cmp.comparability.modeBinaryComparable;
     const saturated = synthesized.has(bucket);
@@ -801,12 +628,12 @@ function bucketAdditivity(rows, cmp, synthesized) {
         + 'bucket and the engine filled 0), so additivity is not measurable');
     }
     if (!runComparable) {
-      const gateReasons = bucket === 'System tools'
+      const gateReasons = bucket === PREFIX_BUCKET
         ? cmp.comparability.reasons
         : cmp.comparability.reasons.filter((r) => !r.startsWith('skill listing'));
       reasons.push(...gateReasons);
     }
-    if (combinedSaved === null) reasons.push(vanishedReason([bucket]));
+    if (combinedSaved === null) reasons.push(vanishedReason(bucket));
     if (sumOfParts === null) {
       reasons.push(`${bucket} is unmeasured on at least one per-tool row, so the sum of parts `
         + 'for this bucket is unmeasured, not zero');
@@ -865,7 +692,7 @@ async function runAttribute(args) {
       'Install the Agent SDK for tool enumeration, or pass --tools with an explicit comma-separated list.');
     }
   } else {
-    tools = args.tools.split(',').map((s) => s.trim()).filter(Boolean);
+    tools = splitCsv(args.tools);
   }
   if (!tools.length) usageError('--tools resolved to an empty list');
 
@@ -878,11 +705,8 @@ async function runAttribute(args) {
     const { saved, comparable, reasons } = systemBucketSaving(cmp);
     perTool.push({
       tool,
-      // A deny that saves prints as a NEGATIVE delta (after minus before);
-      // savedTokens flips the sign for ranking and readability. A vanished
-      // bucket makes it null — an unmeasured saving, never a zero.
-      prefixDelta: cmp.delta['System tools'] ?? null,
-      deferredDelta: cmp.delta['System tools (deferred)'] ?? null,
+      prefixDelta: cmp.delta[PREFIX_BUCKET] ?? null,
+      deferredDelta: cmp.delta[DEFERRED_BUCKET] ?? null,
       savedTokens: saved,
       comparable,
       reasons,
@@ -897,9 +721,6 @@ async function runAttribute(args) {
       const combined = await takeSnapshot({ ...args, deny: savers.join(','), label: 'deny:combined' });
       measured.push(combined);
       const cmp = compareSnapshots(baseline, combined, { lever: `deny:${savers.join('+')}` });
-      // Denying every saver at once can empty a bucket out of the combined
-      // snapshot; its delta is then null and the combined saving is
-      // unmeasured — published as incomparable, never coerced to zero.
       const { saved: combinedSaved, comparable, reasons: savingReasons } = systemBucketSaving(cmp);
       const saverRows = perTool.filter((t) => savers.includes(t.tool));
       const sumOfParts = saverRows.reduce((s, t) => s + t.savedTokens, 0);
@@ -914,10 +735,6 @@ async function runAttribute(args) {
         tools: savers,
         sumOfParts,
         combinedSaved,
-        // Tri-state: true/false are measured verdicts, null means the run
-        // could not be measured. A boolean here would publish an unmeasured
-        // reading as a definite "not additive". A synthesized zero is the
-        // saturated case: the numeric comparison is not a verdict.
         additive: comparable && !saturated && typeof combinedSaved === 'number'
           ? withinAdditivityEpsilon(combinedSaved, sumOfParts) : null,
         comparable: comparable && !saturated,
@@ -944,8 +761,6 @@ async function runAttribute(args) {
       loadInteractiveOnly(),
       splitCsv(args['operator-deny']),
     ),
-    // Baseline-only caveats dropped every deny run's disclosures, including the
-    // synthesized-zero note sdk mode writes when it fills an omitted bucket.
     caveats: mergeCaveats(measured),
   };
 }
@@ -964,11 +779,6 @@ function mergeCaveats(snapshots) {
   return merged;
 }
 
-// ---------------------------------------------------------------------------
-// ledger — one file per run plus an appended history line, under a data dir
-// the CALLER derives (state key included); this engine never invents the key.
-// ---------------------------------------------------------------------------
-
 function ledgerAppend(dir, rowFile) {
   let row;
   try {
@@ -983,8 +793,6 @@ function ledgerAppend(dir, rowFile) {
   const base = `${(row.timestampUtc || nowUtc()).replace(/[:-]/g, '')}-${slug}`;
   const runsDir = join(dir, 'runs');
   mkdirSync(runsDir, { recursive: true });
-  // One file per run is the contract: a same-second rerun of the same lever
-  // must not overwrite the earlier point, so collide into a numbered suffix.
   let runId = base;
   let runPath = join(runsDir, `${runId}.json`);
   for (let n = 2; existsSync(runPath); n++) {
@@ -1008,11 +816,6 @@ function ledgerList(dir) {
   process.stdout.write(`${JSON.stringify({ rows }, null, 2)}\n`);
 }
 
-// ---------------------------------------------------------------------------
-// verify-catalogue — binary-strings existence check (no network).
-// Docs fetch remains the authority on semantics; this is the authority on
-// whether each catalogue key/env name exists in the measured binary.
-// ---------------------------------------------------------------------------
 
 function catalogueTokens(lever) {
   if (Array.isArray(lever.binaryTokens) && lever.binaryTokens.length) {
@@ -1032,18 +835,15 @@ function catalogueTokens(lever) {
           if (extractCamelKeys(k).includes(k)) tokens.add(k);
         }
       }
-    } catch { /* emittedConfig is not JSON — prose fields still contribute */ }
+    } catch {}
   }
   return [...tokens];
 }
 
-// Prefer a sibling .exe over a Windows command shim so the scan reads the
-// payload the consumer actually runs, not the wrapper script.
 function binaryScanPath(bin) {
   if (!/\.(cmd|bat)$/i.test(bin)) return { path: bin, viaShim: false };
   const exe = bin.replace(/\.(cmd|bat)$/i, '.exe');
-  if (existsSync(exe)) return { path: realpathSync(exe), viaShim: true };
-  return { path: bin, viaShim: true };
+  return { path: existsSync(exe) ? realpathSync(exe) : bin, viaShim: true };
 }
 
 function countTokenHits(buf, token) {
@@ -1108,7 +908,7 @@ function runVerifyCatalogue(args) {
   if (args['find-unstored']) {
     const seen = new Set();
     const text = buf.toString('latin1');
-    for (const match of text.matchAll(/\b(?:CLAUDE_CODE|ENABLE|DISABLE)_[A-Z0-9_]+\b/g)) {
+    for (const match of text.matchAll(ENV_TOKEN_RE)) {
       if (!storedEnv.has(match[0])) seen.add(match[0]);
     }
     unstored = [...seen].sort();
@@ -1145,15 +945,9 @@ function runVerifyCatalogue(args) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// main
-// ---------------------------------------------------------------------------
-
 function emit(record, outFile) {
   const text = `${JSON.stringify(record, null, 2)}\n`;
   if (outFile) {
-    // A fresh audit's derived data dir does not exist yet; failing ENOENT
-    // after an expensive measurement would discard the result.
     mkdirSync(dirname(resolve(outFile)), { recursive: true });
     writeFileSync(outFile, text);
   }

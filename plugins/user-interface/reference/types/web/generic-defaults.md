@@ -1,5 +1,20 @@
 # Generic defaults
 
+## Contents
+
+- [1. The pass](#1-the-pass)
+- [2. Subtract first](#2-subtract-first)
+- [3. Color](#3-color)
+- [4. Typography](#4-typography)
+- [5. Layout](#5-layout)
+- [6. Decoration](#6-decoration)
+- [7. Iconography](#7-iconography)
+- [8. No placeholder content](#8-no-placeholder-content)
+- [9. No fabricated proof](#9-no-fabricated-proof)
+- [10. Dates, numbers and currency come from the locale](#10-dates-numbers-and-currency-come-from-the-locale)
+- [11. Looking designed by someone](#11-looking-designed-by-someone)
+- [12. Final audit](#12-final-audit)
+
 Read this when a web screen looks generated, generic or templated, when an agent built the screen
 and it is about to ship, or when a marketing page, dashboard or app screen has just been generated.
 The project's own brand, tokens, components and existing screens win over every rule here; suggest a
@@ -9,7 +24,7 @@ look for on a web screen and what to do about it.
 
 Nobody can point at the one element that makes a screen look AI-generated. They recognize the
 accumulation: indigo gradient, glass cards, emoji icons, centered hero, three feature boxes, each
-choice defensible alone, and together a watermark. The cause is mechanical: a model reproduces the
+choice defensible alone, and together they mark the page as generated. The cause is mechanical. A model reproduces the
 statistically most common pattern in its training data, and it does so for every decision on the
 page at once. Fifty median choices don't average out to a median design. They compound into a
 recognizable one.
@@ -28,13 +43,10 @@ checks; other interface copy is the plain-language rule in `../../principles.md`
 stroke weights are the `icons` concern; typeface selection and pairing, missing font weights,
 heading wraps, typographic characters, casing in CSS and the `lang` attribute are the `typography`
 concern; building a palette is the `color` concern, and so is the contrast a gradient headline
-loses; banding, shadows versus borders and nested radii are the `shape-and-depth` concern; dark
-mode surfaces are the `theming` concern; the framework's default page title and favicon are the
+loses; banding, shadows versus borders and nested radii are the `shape-and-depth` concern; the
+colors dark mode surfaces take are the `color` concern, and a surface that breaks or fails to flip in
+the other theme is the `theming` concern; the framework's default page title and favicon are the
 `marketing-pages` concern; alt text that is a file name is the `accessibility` concern.
-
-Contents: 1 the pass, 2 subtract first, 3 color, 4 typography, 5 layout, 6 decoration, 7
-iconography, 8 placeholder content, 9 fabricated proof, 10 dates, numbers and currency from the
-locale, 11 looking designed by someone, 12 final audit.
 
 ## 1. The pass
 
@@ -106,7 +118,7 @@ the palette you actually chose.
 **Audit: Suggestion.** More than one gradient on a screen, or a gradient whose stops are not colors
 from the project's palette.
 
-### Dark-and-neon is a costume
+### Dark-and-neon is a default, not a choice
 
 Dark-by-default with glowing borders and neon accents is the model's idea of "premium tech". Dark
 mode is a real feature with real rules (shadows stop working, surfaces need their own logic; see the
@@ -129,16 +141,14 @@ Hunt for the search tokens `bg-gradient-to-r` and `bg-linear-to-r`, and for `bg-
 
 - **Pointer**: Tailwind CSS, `background-image`, "Adding a linear gradient",
   <https://tailwindcss.com/docs/background-image#adding-a-linear-gradient>
-- **As of**: 2026-10-29
-- **Recheck trigger**: Tailwind renames the linear-gradient utilities again or drops `bg-clip-text`.
 
 **Audit: Suggestion.** A headline filled with a gradient (`background-clip: text` with transparent
 text). The contrast it fails is counted once, by the `color` concern.
 
-### The default stack is a shrug
+### The default stack records no decision
 
 Inter at `font-black tracking-tight`, centered, is what a model writes when nobody chose anything.
-Inter is a fine typeface: as a decision, paired and sized deliberately, not as an absence of one.
+Inter is a fine typeface when it is a decision, paired and sized deliberately, and not an absence of one.
 Make one distinctive typographic choice per project (the `typography` concern covers selection and
 pairing); it does more to de-slop a page than any other single change.
 
@@ -172,15 +182,15 @@ announcement.
 ### Three cards, an icon, a heading, two lines
 
 The icon-title-description grid is the model's answer to "features section" regardless of what the
-features are. The tell isn't the grid: it's that the layout was chosen before the content. Let the
+features are. The tell isn't the grid. It's that the layout was chosen before the content. Let the
 features dictate the form: one feature that matters gets a full-width treatment with a real
 screenshot; six small ones get a compact list; unequal features get unequal space. Symmetry that the
 content didn't ask for is the giveaway.
 
 ### Bento is the new three-card grid
 
-The bento grid became the "I know the three-card grid is slop" alternative, which made it slop with
-better kerning. Same rule: if the cells were sized before anyone knew what goes in them, it's
+The bento grid became the "I know the three-card grid is slop" alternative, which made it the next
+stock template. Same rule: if the cells were sized before anyone knew what goes in them, it's
 decoration.
 
 **Audit: Suggestion.** The assembled template hero (announcement badge with no announcement,
@@ -209,7 +219,7 @@ applying the effect without its reason, which is exactly how a model uses it.
 
 ### Nothing floats behind the hero
 
-Blurred gradient orbs and animated blobs exist to fill space the design didn't know what to do with.
+Blurred gradient orbs and animated blobs exist to fill space nobody decided how to use.
 Delete them. If the background feels empty afterward, the foreground content is too weak: fix that
 instead.
 
@@ -218,7 +228,7 @@ whose only job is filling space.
 
 ### One depth cue per surface
 
-Border, shadow, ring, *and* gradient on the same card is a model hedging. Pick the depth system
+Border, shadow, ring, *and* gradient on the same card is a model failing to commit to one depth system. Pick the depth system
 (shadows or borders, per the `shape-and-depth` concern) and apply it consistently. And stop
 `rounded-2xl` from being the answer to every radius: radii come from a scale, and nested radii are
 derived, not repeated.
@@ -324,7 +334,7 @@ or a plural built by string concatenation.
 
 ## 11. Looking designed by someone
 
-Stripping tells leaves a clean, mute screen. What separates designed from generated is evidence that
+Stripping tells leaves a clean screen with no point of view. What separates designed from generated is evidence that
 somebody made choices only this product would make:
 
 - **Derive the palette from something real.** The product's domain, an existing brand artifact, the
@@ -332,7 +342,7 @@ somebody made choices only this product would make:
   one doesn't.
 - **One distinctive type decision.** A display face with a point of view, an unusual size contrast,
   a deliberate pairing, tied to something in the product rather than the current stock choice. One
-  is enough; three is a costume party.
+  is enough; three dilute each other.
 - **Show the actual product.** A real screenshot, real data, a working embed. Abstract illustration
   is what models reach for because they've never seen your product. You have. Real data on a
   public page means seeded or demo data shaped like real use, never customer records, and an

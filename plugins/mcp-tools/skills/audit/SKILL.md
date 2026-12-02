@@ -1,5 +1,6 @@
 ---
-description: "Audit MCP server tool definitions against design quality criteria. Use when: 'audit MCP tools', 'check MCP tool descriptions', 'review MCP server quality', 'tool annotations', 'readOnlyHint missing', 'parameter descriptions missing', 'check the _meta annotations', 'maxResultSizeChars', 'requiresUserInteraction', 'alwaysLoad', 'are my server instructions too long', 'mcp audit', or before shipping MCP server changes. Optional path argument targets a single server directory; omit to audit the whole project. Produces per-tool PASS/WARN/FAIL scorecard covering description completeness, parameters, naming, annotations, and the Claude Code `_meta` annotations, plus a server-level result for the server `instructions` size budget. Language-agnostic: Python (`mcp`), TypeScript, .NET. Not for: whether configured MCP servers are safe to run (/mcp-tools:audit-posture), or MCP config correctness and connection issues (/harness-config:audit)."
+# portability-ok: R6 kept-adapter language list for discover.sh
+description: "Audit MCP server tool definitions (Python, TypeScript, .NET; optional path): PASS/WARN/FAIL scorecard on descriptions, parameters, naming, annotations, _meta, instructions budget. Use when: 'audit MCP tools', 'check MCP tool descriptions', 'tool annotations'. Not for MCP server safety (/mcp-tools:audit-posture) or config (/harness-config:audit)."
 argument-hint: "[path]"
 user-invocable: true
 disable-model-invocation: false
@@ -10,6 +11,8 @@ metadata:
   summary: Audit MCP tool definitions against design quality criteria
 ---
 
+# Audit
+
 **Arguments.** `[path]`. A directory to scope the audit to (e.g. a single server dir), or omit for the whole project.
 
 ## Purpose
@@ -19,7 +22,7 @@ authorities, cited (not recapped) so the current text always governs:
 
 - [MCP specification 2026-07-28: Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools). The normative protocol (MUST / SHOULD / OPTIONAL requirements for names, schemas, annotations); why this revision is in reference/checklist.md, "Spec revision record".
 - [Define tools: best practices for tool definitions](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#best-practices-for-tool-definitions). Tool-design guidance for descriptions, parameters, namespacing, and workflow-shaped granularity (correlate with [Anthropic: Writing effective tools for AI agents](https://www.anthropic.com/engineering/writing-tools-for-agents)).
-- [Claude Code: Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/mcp). Claude-Code-specific client behavior: `_meta` annotations and result-size limits. The dated pointer records for the values C4 and C17-C19 turn on are in reference/checklist.md, "Client-behavior record" and "Description length record".
+- Claude Code's MCP page, for Claude-Code-specific client behavior: result-size limits in [MCP output limits and warnings](https://code.claude.com/docs/en/mcp#mcp-output-limits-and-warnings), and the `_meta` annotations in [Raise the limit for a specific tool](https://code.claude.com/docs/en/mcp#raise-the-limit-for-a-specific-tool), [Require approval for a specific tool](https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool) and [Tool search for MCP server authors](https://code.claude.com/docs/en/mcp#tool-search-for-mcp-server-authors). The dated pointer records for the values C4 and C17-C19 turn on are in reference/checklist.md, "Client-behavior record" and "Description length record".
 
 Produces a per-tool scorecard with actionable findings. Catches description gaps, missing annotations,
 and naming issues before they degrade LLM tool selection accuracy.
@@ -77,7 +80,7 @@ server. Record each result as:
 - **WARN**. Criterion partially met or could be improved
 - **FAIL**. Criterion not met
 - **info**. An optimization opportunity rather than a defect; the severity `reference/checklist.md`
-  assigns to C8, C11, C14, and by default to C17-C19
+  assigns to C8, C11, C14, C21, and by default to C17-C19
 - **n/a**. The criterion has no subject here, so it cannot pass: a server whose construction site
   declares no `instructions` gives C4's per-server clause nothing to size
 - **undetermined**. The subject was not reachable in the scanned scope (no server construction site
@@ -132,9 +135,15 @@ they appear only in the server-level criterion table and never count as a pass. 
 is never FAIL. Annotations are
 OPTIONAL in the spec (C12-C14) or Claude-Code-specific advisories (C17-C19); only a declared value
 Claude Code silently ignores can FAIL (C18). Likewise an absent `x-mcp-header` passes, and only a
-declared one that breaks the spec's constraints can FAIL (C20).
+declared one that breaks the spec's constraints can FAIL (C20). A destructive tool with no preview
+counterpart is info only (C21).
 
-## What this skill does NOT do
+## Related
+
+- Checking supply-chain safety of configured MCP servers: /mcp-tools:audit-posture.
+- Checking MCP config correctness and enablement: /harness-config:audit.
+
+## What this skill does not do
 
 - Does not modify tool definitions. It reports. Use findings to guide manual improvements.
 - Does not test tool functionality. Use MCP Inspector for that.

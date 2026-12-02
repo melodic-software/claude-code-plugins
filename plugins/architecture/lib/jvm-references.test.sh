@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Self-contained tests for jvm-references.sh, the Gradle and Maven reader
-# map-dependencies uses (assertion primitives are duplicated on purpose, per
-# docs/contracts/shell-test-helpers/README.md).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,35 +6,8 @@ LIB="$SCRIPT_DIR/jvm-references.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_contains() {
-  case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3
-  actual: $2" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-  *"$3"*) fail "$1" "unexpected substring: $3
-  actual: $2" ;;
-  *) pass "$1" ;;
-  esac
-}
-assert_equals() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$3], got [$2]"; fi
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
 # shellcheck source=jvm-references.sh
 source "$LIB"
@@ -48,7 +18,6 @@ assert_contains "the shared reader says it is sourced" "$ran" "sourced"
 
 T=$'\t'
 
-# Groovy settings.
 groovy="$TEST_TMPDIR/settings.gradle"
 cat >"$groovy" <<'EOF'
 rootProject.name = "demo" // the name
@@ -73,7 +42,6 @@ assert_contains "an include after a comment line is read" "$records" "include${T
 assert_contains "a double-quoted literal is read" "$records" "include${T}plain${T}"
 assert_not_contains "a settings file with only literals has no unread line" "$records" "unread"
 
-# Kotlin DSL settings.
 kts="$TEST_TMPDIR/settings.gradle.kts"
 cat >"$kts" <<'EOF'
 rootProject.name = "demo"
@@ -87,7 +55,6 @@ assert_contains "a Kotlin include with two arguments reads both" "$records" "inc
 assert_not_contains "a // inside a string is not a comment" "$records" "include${T}:after${T}"
 assert_contains "a statement that shares a line with other code is unread" "$records" "unread${T}val url = \"http://example.com//path\"; include(\":after\")"
 
-# Settings shapes the reader does not read.
 odd="$TEST_TMPDIR/odd/settings.gradle"
 mkdir -p "$TEST_TMPDIR/odd"
 cat >"$odd" <<'EOF'
@@ -123,7 +90,6 @@ assert_contains "the computed part of a mixed include is unread" "$records" "unr
 assert_contains "an unterminated include is unread" "$records" "unread${T}<unterminated include> include( \"open\""
 assert_not_contains "an unread include gives no include line for its variable" "$records" "include${T}modules"
 
-# Build files.
 build="$TEST_TMPDIR/build.gradle.kts"
 cat >"$build" <<'EOF'
 dependencies {
@@ -172,7 +138,6 @@ assert_contains "project() used as a receiver in a statement is unread" "$record
 assert_contains "a project( that leaves the line is unread" "$records" "unread${T}implementation(project("
 assert_not_contains "an unread receiver reference draws no project line" "$records" "project${T}:a${T}"
 
-# Maven.
 pom="$TEST_TMPDIR/pom.xml"
 cat >"$pom" <<'EOF'
 <?xml version="1.0"?>

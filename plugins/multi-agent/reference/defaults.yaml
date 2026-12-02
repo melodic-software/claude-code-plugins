@@ -1,59 +1,37 @@
-# Bundled role map: the bottom layer of the multi-agent cascade.
-# Keys and layering: reference/config.md. A consumer layer overrides per key.
-#
-# model: an alias (opus, sonnet, haiku, fable) or `inherit`. `inherit`
-#   means a workflow omits opts.model on a generic agent() call
-#   (reference/config.md).
-# effort: low | medium | high | xhigh | max. Always passed explicitly.
-# pointer*, as_of, recheck: where the default's basis lives, read by
-#   /multi-agent:audit-defaults. The resolver never emits them.
-# basis_<field>: per role, `upstream` or `judgment` for that role's <field>
-#   (model or effort). `upstream` names pointer_<field>, the section whose
-#   statement sets the value or the rule it follows from, and claim_<field>,
-#   which statement in it. `judgment` names reason_<field>: no upstream
-#   statement sets the value, and why it is what it is. The resolver emits the
-#   basis beside each value; the audit checks that an upstream pointer states it.
-#   A workloads.<w>.<field> value records its basis on the role as
-#   basis_<w>_<field>, with pointer_<w>_<field> and claim_<w>_<field> or
-#   reason_<w>_<field>.
-# Which roles may route to haiku, and at what effort: reference/routing-rubric.md.
 schema: 1
 
-# Workloads a role may set values for (roles.<r>.workloads.<w>). A consumer
-# layer declares its own the same way, or withdraws one with false.
 workloads:
   code: true
   research: true
   mechanical: true
 
-# Session model aliases treated as frontier by the fan-out guard.
 frontier: fable
 
-# The fan-out guard: the resolver names no frontier model for a stage that runs
-# more than one agent. Under a frontier session, or when the caller does not name
-# the session model, every role's fan-out variant names fanout.model where it
-# would otherwise inherit (or name) a frontier model. Single-agent stages keep
-# the role's own model. Turning frontier_guard off is an explicit opt-in to
-# frontier fan-outs.
 fanout:
   frontier_guard: true
   model: opus
   pointer: https://code.claude.com/docs/en/workflows#cost
   pointer_cost: https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#orchestrator-strategy-delegate-bulk-work
-  as_of: 2026-10-10
+  as_of: 2026-11-09
   recheck: a new model named on the cost page, or a workflows Cost section change to how a stage's model is chosen
+
+vendors:
+  routing: true
+  trials: false
+  auto_delegation: false
 
 roles:
   orchestrator:
     model: inherit
     effort: high
     basis_model: judgment
-    reason_model: the orchestrator is the session itself, so it runs on the model the user chose; the cost page's orchestrator strategy puts a frontier model in the loop, which inherit follows only when the session is frontier, and no upstream statement sets the orchestrator's model for other sessions
+    reason_model: the orchestrator is the session itself, so it runs on the model the user chose; the cost page's orchestrator strategy puts a frontier model in the loop, which inherit follows only when the session is frontier, and no upstream statement sets the orchestrator's model for other sessions; the owner's decision is the session model, Opus by default, Fable for long-horizon work
     basis_effort: judgment
-    reason_effort: no upstream statement sets an orchestrator effort; it plans the run and merges every worker's result, so it stays a level above the worker's
+    reason_effort: no upstream statement sets this orchestrator's effort; the model guide's task table (https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task) starts a Fable lead of many subagents at medium, then high, while this orchestrator inherits the session model and merges every worker's result, so it takes the second step, which pointer_levels' effort table gives to work where verification matters or edge cases are likely
+    pointer_levels: https://code.claude.com/docs/en/model-config#choose-an-effort-level
     pointer_skill: /workflow-authoring (bundled first-party skill, agent() opts.model and opts.effort)
-    as_of: 2026-10-11
-    recheck: the cost page's orchestrator-strategy section changes which model holds the loop, an upstream page states an effort for an orchestrator or lead agent, or a Claude Code release edits the bundled /workflow-authoring skill
+    as_of: 2026-11-09
+    recheck: the guide's task table changes the starting effort for leading many subagents, model-config's effort table changes the row for verification-heavy work, the cost page's orchestrator-strategy section changes which model holds the loop, the Projects page's coordinator default changes (https://code.claude.com/docs/en/claude-projects#choose-models-and-let-claude-manage-context; the CLI changelog does not track Projects), or a Claude Code release edits the bundled /workflow-authoring skill
   worker:
     model: inherit
     effort: medium
@@ -66,32 +44,36 @@ roles:
     pointer_effort: https://code.claude.com/docs/en/model-config#choose-an-effort-level
     claim_effort: the effort table's row for day-to-day engineering work with a clear scope
     basis_mechanical_model: judgment
-    reason_mechanical_model: mechanical work needs no Opus-level reasoning, and the costs page's general model split is the context for that choice; its subagent line names a smaller model and does not set this value
-    pointer_mechanical_model: https://code.claude.com/docs/en/costs#choose-the-right-model
+    reason_mechanical_model: mechanical work needs no Opus-level reasoning; the model guide's task table (https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task) starts well-scoped coding, such as bug fixes, feature iteration and spec-driven work, on Sonnet, but sits on a host the drift audit does not fetch, so it is recorded as context rather than an upstream pointer. A separate, directional measurement on five cases, taken 2026-11-14 on Claude Code 2.1.325 for the fix-docs lane activity, had Sonnet 5.5 at medium effort score 1.00 on all 15 runs of the ai-slop plugin's five audit-fix eval cases (3 runs each, deterministic graders only). The planned Opus arm was not run, a deviation from the plan made after the Sonnet result, because at that ceiling no Opus score could move the default. The result compares no models and is no pass rate for production fix-docs runs, and none of the measured cases checked whether a fix changed what a sentence means. A second directional measurement, started 2026-11-14 on the same version, effort and graders, added the audit-fix-keeps-referent case and ran both models on the six cases, 3 runs each, with its decision rule written before the first run. Sonnet 5.5 had a mean case score of 0.96 and Opus 5.5 had 1.00, so by that rule the suite sat at its ceiling and the default stays. Sonnet failed the added case on all 3 runs by leaving the figure of speech in place, and Opus passed it on all 3. The paired difference over the six cases was -0.04 with a 95% interval of -0.12 to +0.04, which does not show Sonnet within 0.05 of Opus. A third directional measurement, taken 2026-11-15 on the same version, effort and graders after the ai-slop fix guidance for a figure of speech changed, had Sonnet 5.5 pass that case on 4 of 5 runs against 0 of 5 on the earlier guidance run beside it, pass the other five cases on 25 of 25, and pass a new case that checks a fix leaves plain idioms alone on 5 of 5; its rule, written before the first run, allowed one revision of the guidance, and the result comes from the revised text
     pointer_skill: /workflow-authoring (bundled first-party skill, agent() opts.model and opts.effort)
     pointer_spawn: https://code.claude.com/docs/en/sub-agents#choose-an-effort-level
-    as_of: 2026-10-13
-    recheck: model-config's effort table changes the row for clear-scope engineering work, the cost page's orchestrator strategy changes its worker-model advice, a new model is named on the cost page, the costs page changes its model split, the Agent tool's per-spawn effort parameter changes, or a role is proposed for haiku (see routing-rubric.md)
+    pointer_subagent_effort: https://code.claude.com/docs/en/model-config#effort-level-of-subagents-and-teammates
+    as_of: 2026-11-16
+    recheck: model-config's effort table changes the row for clear-scope engineering work, the cost page's orchestrator strategy changes its worker-model advice, a new model is named on the cost page, the guide's task table changes its row for well-scoped coding, the Agent tool's per-spawn effort parameter changes, a role is proposed for haiku (see routing-rubric.md), pointer_subagent_effort or the sub-agents page documents CLAUDE_CODE_SUBAGENT_EFFORT (added in Claude Code 2.1.316, https://code.claude.com/docs/en/changelog, for subagents no other source names a level for) or a release lets it outrank a definition's or a call's effort, or an ai-slop audit-fix eval case fails a majority of its runs on Sonnet (the mechanical-model measurement, which carries its own date)
   verifier:
     model: inherit
     effort: high
     basis_model: judgment
-    reason_model: no upstream statement sets a verifier model; a verifier judges the other stages' work, so it is not one of the stages that can drop to a smaller model
+    reason_model: no upstream statement sets a verifier model; a verifier judges the other stages' work, so it is not one of the stages that can drop to a smaller model. pointer_completion_check suggests a separate, smaller model that checks an unattended conversation against a stated completion condition at each end of turn and sends the reason back as the next user message; that check decides whether the loop sends another turn, capped at two or three automatic continuations, and does not judge whether another stage's output is correct, so it is not this role
+    pointer_completion_check: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#unattended-agentic-runs
     basis_effort: upstream
     pointer_effort: https://code.claude.com/docs/en/model-config#choose-an-effort-level
     claim_effort: the effort table's row for work where verification matters or edge cases are likely
     pointer_skill: /workflow-authoring (bundled first-party skill, agent() opts.model and opts.effort)
     pointer_spawn: https://code.claude.com/docs/en/sub-agents#choose-an-effort-level
-    as_of: 2026-10-11
-    recheck: model-config's effort table changes the row for verification-heavy work, an upstream page states a model for a verifying or judging agent, or the Agent tool's per-spawn effort parameter changes
+    pointer_subagent_effort: https://code.claude.com/docs/en/model-config#effort-level-of-subagents-and-teammates
+    as_of: 2026-11-16
+    recheck: model-config's effort table changes the row for verification-heavy work, an upstream page states a model for an agent that judges whether another stage's output is correct, the Agent tool's per-spawn effort parameter changes, or pointer_subagent_effort or the sub-agents page documents CLAUDE_CODE_SUBAGENT_EFFORT (added in Claude Code 2.1.316, https://code.claude.com/docs/en/changelog, for subagents no other source names a level for) or a release lets it outrank a definition's or a call's effort
   retrieval:
     model: sonnet
     effort: medium
     basis_model: judgment
-    reason_model: the workflows Cost section advises a smaller model for stages that do not need the strongest one but names none; sonnet is the smaller alias chosen because no role routes to haiku until it passes the routing eval (see routing-rubric.md)
-    basis_effort: judgment
-    reason_effort: no upstream statement sets an effort for read-only lookup; it stays at the sonnet alias's default level rather than dropping to the quick-exchange level, because a lookup's result feeds other agents without a person reviewing it
+    reason_model: the model guide's task table (https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task) starts subagents that search files, read logs or summarize on Haiku or Sonnet; Haiku is excluded by owner rule (routing-rubric.md), so sonnet; the guide sits on a host the drift audit does not fetch, so it is recorded as context rather than an upstream pointer. A directional measurement, taken 2026-11-29 on Claude Code 2.1.332 at medium effort with deterministic regex graders only, ran the multi-agent plugin's three rt-hard-* retrieval cases (conflicting sources, a fact that changed across versions, a primary source against misleading summaries) 3 runs each with and without the plugin loaded, under a decision rule written before the first run that would move this default to opus only if Opus 5.5 beat Sonnet 5.5 by at least 0.25 in pass rate. Both models passed all 18 of their runs (pass rate 1.00, difference 0.00; both runs are linked from https://github.com/melodic-software/claude-code-plugins/issues/17732#issuecomment-7252041109). The result is inconclusive, because every case sat at its ceiling for both models, so these cases cannot detect a difference between them. Sonnet stays the default as the status quo, with no evidence against it; this run is not evidence for sonnet, and it gives no pass rate for production retrieval runs. A second run the same day, on the same version and setup and under the same rule plus a ceiling clause (both models at 0.95 or more is inconclusive), used the three harder rt-hard2-* cases, where no file names the answer (a chain of five or more files, a merged flag set scored all-or-nothing, and an effective-time rule applied across about 6,000 near-identical log lines). Both models again passed all 18 runs (pass rate 1.00, difference 0.00; https://github.com/melodic-software/claude-code-plugins/issues/17732#issuecomment-7253943418), so that result is inconclusive too, and sonnet stays the default
+    basis_effort: upstream
+    pointer_effort: https://code.claude.com/docs/en/model-config#choose-an-effort-level
+    claim_effort: the effort table's medium row names it the default on the Sonnet 5.5 model
     pointer_skill: /workflow-authoring (bundled first-party skill, agent() opts.model and opts.effort)
     pointer_spawn: https://code.claude.com/docs/en/sub-agents#choose-an-effort-level
-    as_of: 2026-10-11
-    recheck: the workflows Cost section changes its smaller-model advice, a model-config change to the sonnet alias or its default effort, an upstream page states an effort for lookup or search agents, the Agent tool's per-spawn effort parameter changes, or a role is proposed for haiku (see routing-rubric.md)
+    pointer_subagent_effort: https://code.claude.com/docs/en/model-config#effort-level-of-subagents-and-teammates
+    as_of: 2026-11-16
+    recheck: the guide's task table changes its row for search, log and summary subagents, the workflows Cost section changes its smaller-model advice, a model-config change to the sonnet alias or its default effort, the Agent tool's per-spawn effort parameter changes, a role is proposed for haiku (see routing-rubric.md), pointer_subagent_effort or the sub-agents page documents CLAUDE_CODE_SUBAGENT_EFFORT (added in Claude Code 2.1.316, https://code.claude.com/docs/en/changelog, for subagents no other source names a level for) or a release lets it outrank a definition's or a call's effort, or an rt-hard-* or rt-hard2-* retrieval eval case fails a majority of its runs on sonnet-medium

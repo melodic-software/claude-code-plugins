@@ -1,5 +1,5 @@
 ---
-description: "Read-only audit of the GitHub settings/admin plane through the user's own gh CLI: current-state review, drift vs declared conventions, standards conformance, and cost signals over any coverage area (rulesets, billing, security model, Actions policy, webhooks, PATs, apps, and more). Use when: 'audit my GitHub org', 'check billing', 'review repo settings', 'GitHub drift', 'are my rulesets consistent', 'what does our Actions policy allow', 'review org security posture'. NOT for forward-looking design ('how should I configure X', 'walk me through setting up Y'). That is the advise skill. Bare invocation performs zero mutations. Findings only; grounded in live gh state and freshly fetched official GitHub docs, never recall."
+description: "Read-only GitHub admin audit via live gh and docs (findings only, zero mutations): current state, drift, conventions, consistency, and cost signals for rulesets, billing, org security posture, what Actions policy allows, webhooks, PATs, apps. Use when: 'audit my GitHub org', 'check billing', 'review repo settings'. Not for design: /github:advise."
 argument-hint: "[area ...] [--apply]"
 user-invocable: true
 disable-model-invocation: false
@@ -49,10 +49,11 @@ deep link. Non-negotiables from the ladder:
 
 ## 4. Compare against declared conventions
 
-When the consumer has declared GitHub conventions (a `.claude/github/conventions.md` in the
-project or user config), audit findings compare current state against them and cite the convention
-being applied. Absent declared conventions, compare against current official-docs recommendations
-and name that provenance instead. Never a from-memory "best practice".
+When the consumer has declared GitHub conventions (any layer in
+`${CLAUDE_PLUGIN_ROOT}/reference/conventions-file.md`: user-global, team or personal override), audit
+findings compare current state against them and cite the convention and its layer. Absent declared
+conventions, compare against current official-docs recommendations and name that provenance
+instead. Never a from-memory "best practice".
 
 ## 5. Report
 
@@ -90,9 +91,8 @@ A bare invocation of this skill performs zero mutations, stated in write-capabil
 - No `gh` native subcommand that writes (create/edit/delete/enable/disable verbs).
 - No browser automation fires from this skill on a bare invocation.
 
-Verified 2026-09-05 against `gh api --help` on gh 2.97.0: the write-capable surfaces of `gh api`
-are the field flags (`-f`/`--raw-field`, `-F`/`--field`), `--input`, and a non-GET `--method`/`-X`.
-Recheck when a `gh` release note names a new `gh api` request-body or request-method flag, or when
+Which `gh api` flags send a request body or set the method: [`gh api` options](https://cli.github.com/manual/gh_api#options).
+As of 2026-11-10. Recheck when a `gh` release note names a new `gh api` request-body or request-method flag, or when
 a read from this skill returns a non-GET method the list above does not explain.
 
 Requests to "just fix it" mid-audit do not override this: emit the exact proposed change and state
@@ -106,6 +106,10 @@ extend no offer and fall through to guided manual steps with a deep link. An exe
 additionally requires the consumer's resolved change routing for the target to be `guided-apply`.
 Under `propose` or `handoff` (including the unconfigured default), report the UI-only status
 and route per that posture instead; never execute.
+
+## Related
+
+- Forward-looking GitHub configuration design: /github:advise.
 
 ## Standing security posture
 

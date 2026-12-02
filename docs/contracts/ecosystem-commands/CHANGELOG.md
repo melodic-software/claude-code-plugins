@@ -1,5 +1,67 @@
 # Changelog for the ecosystem-commands convention
 
+## [1.8.1] - 2026-11-22
+
+Docs-only, no schema shape change: a record sets `tool-pin` only for a tool whose version the
+repository owns itself (a manifest, lockfile, or version input or env its own workflow sets), and
+omits it when the version comes from a shared default, since a copy drifts. This replaces "a pin
+typically mirrors the repo's own CI pin" in the README "Command prerequisites" text and the schema
+description (melodic-software/claude-code-plugins#17311).
+
+## [1.8.0] - 2026-11-22
+
+Additive schema change: a prerequisite entry may carry an optional `install` object,
+`{manager: npm, lockfile: <repo-relative path>}` and no other key. The provisioning step runs
+`npm ci --ignore-scripts --no-audit --no-fund` in that lockfile's directory, at worktree creation
+and never inside a check; an entry without `install` stays report-only. Resolvers still never
+install a declared prerequisite. Before this, a record could say a command's prerequisite was
+missing but nothing could install it (melodic-software/claude-code-plugins#16683). While no record
+in a repository declares an `install` entry, the step installs a root `npm-shrinkwrap.json` or
+`package-lock.json` the same way, with a notice to declare it; that fallback ends in the next major
+version, with the legacy-location read.
+
+## [1.7.0] - 2026-11-22
+
+Location change, additive for readers: records move from `.claude/ecosystems/` to the convention
+home, `docs/conventions/ecosystems/<ecosystem>.yaml`, with the personal override beside them as
+`<ecosystem>.local.yaml`; the user-global `~/.claude/ecosystems/` stays a declared deviation.
+"Location (recorded deviations)" replaces the seam-classification note. Readers try the new home
+first and read the legacy `.claude/ecosystems/` file of the same name when it is absent there, so a
+repository not yet moved keeps its commands; with both present the new file wins and a warning names
+both ("Legacy location"). Migration: `git mv .claude/ecosystems docs/conventions/ecosystems`, or
+`/toolchain:setup apply`, and change the `.gitignore` line to `docs/conventions/**/*.local.*`. The
+legacy read ends in the next major version. No schema change. The Consumers section drops the
+fail-hard divergence 1.3.1 recorded for `code-metrics`: its resolver reads an ecosystem file outside
+the YAML subset as absent, with a warning.
+
+## [1.6.0] - 2026-11-17
+
+Additive schema change: new optional `test-changed-cmd` key, a change-scoped test command over
+`<files>`, also accepted as a `requires` key. `/toolchain:check` runs it for a change and runs
+the full `test-cmd` under `all` or when `<files>` is empty; a repository's CI calls the same
+recorded command for its change-scoped run. No bundled default sets it, so no existing record
+changes. Tolerant readers ignore the key until they upgrade.
+
+## [1.5.0] - 2026-11-17
+
+Additive schema change: new optional `lint-cmd` key, the report-only lint command, separate from
+formatting. `check-cmd` keeps its meaning, so no existing record changes. `/toolchain:lint` and
+`/toolchain:check` run `lint-cmd` in place of `check-cmd` when it is set. No hook runs a record's
+command: the format and lint plugins' hooks run only the adapter each plugin ships (the
+check-placement convention's "Hooks run the shipped adapter"). Tolerant readers ignore the key
+until they upgrade.
+
+## [1.4.0] - 2026-11-17
+
+Additive schema change: an optional top-level `requires` key, keyed by command key, and an
+optional `gates[].requires` list. Each entry names what a command needs beyond its tool on `PATH`
+(a runtime package, or a tool at the build the repo pins for CI) with a `name`, a read-only `probe`
+whose exit 0 means present, an optional `hint`, and an optional `run-from`. With any entry absent,
+the command does not run and reads `skip (prerequisite missing: <name>)`, an environment skip that
+makes the overall line `INCOMPLETE`. Resolvers never install a declared prerequisite. Before this,
+a record had no way to say a command cannot run on this host, so the command ran and read `FAIL`
+for the wrong reason, or `PASS` from the wrong build of a tool (melodic-software/claude-code-plugins#16646).
+
 ## [1.3.1] - 2026-09-29
 
 Docs-only, no schema shape change: the Consumers section records that `code-metrics` reads `globs`

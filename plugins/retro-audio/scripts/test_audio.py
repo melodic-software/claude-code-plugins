@@ -1,7 +1,3 @@
-"""Checks for wav.py, tone.py, presets.py, sfx.py, and mml.py.
-
-Sound effects and MML render to WAV with the standard library only.
-"""
 import contextlib
 import io
 import pathlib
@@ -32,11 +28,18 @@ class AudioTest(unittest.TestCase):
                 self.assertGreater(max(abs(sample) for sample in samples), 0.05)
 
     def test_square_wave_period(self):
-        samples = sfx.render_sfx({
-            "wave": "square", "freq": 440, "duty": 0.5,
-            "attack": 0, "sustain": 0.1, "decay": 0, "volume": 1,
-        }, rate=44100)
-        # 440 Hz at 44100 is about 100 samples per cycle. Count rising edges.
+        samples = sfx.render_sfx(
+            {
+                "wave": "square",
+                "freq": 440,
+                "duty": 0.5,
+                "attack": 0,
+                "sustain": 0.1,
+                "decay": 0,
+                "volume": 1,
+            },
+            rate=44100,
+        )
         edges = 0
         for previous, current in zip(samples, samples[1:]):
             if previous < 0 <= current:
@@ -55,13 +58,20 @@ class AudioTest(unittest.TestCase):
 
     def test_sine_is_not_the_stepped_triangle(self):
         self.assertAlmostEqual(tone.oscillate("sine", 0.25, 0.5), 1.0)
-        self.assertNotEqual(tone.oscillate("sine", 0.1, 0.5), tone.oscillate("triangle", 0.1, 0.5))
+        self.assertNotEqual(
+            tone.oscillate("sine", 0.1, 0.5), tone.oscillate("triangle", 0.1, 0.5)
+        )
 
     def test_bad_params_exit_one_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = str(pathlib.Path(tmp) / "x.wav")
             self.assertEqual(sfx.main(["--params", "{bad", "--out", out]), 1)
-            self.assertEqual(sfx.main(["--params", str(pathlib.Path(tmp) / "missing.json"), "--out", out]), 1)
+            self.assertEqual(
+                sfx.main(
+                    ["--params", str(pathlib.Path(tmp) / "missing.json"), "--out", out]
+                ),
+                1,
+            )
 
     def test_non_object_or_null_field_params_exit_one(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -78,7 +88,9 @@ class AudioTest(unittest.TestCase):
             mml.render_mml(score, "gameboy")
 
     def test_presets_cap_channels_and_noise_but_not_the_voice_mix(self):
-        self.assertTrue(mml.render_mml("@1 c | @1 d | @1 e | @1 f", "gameboy", rate=22050))
+        self.assertTrue(
+            mml.render_mml("@1 c | @1 d | @1 e | @1 f", "gameboy", rate=22050)
+        )
         for chip in ("gameboy", "nes", "pico-8"):
             with self.assertRaises(ValueError):
                 mml.render_mml("c | d | e | f | g", chip)

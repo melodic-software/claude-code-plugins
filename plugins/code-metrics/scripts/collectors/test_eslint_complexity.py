@@ -45,8 +45,6 @@ def make_stub(
     )
 
 
-# ESLint's own wording, verbatim from a live run with no configuration file
-# anywhere above the target (fixtures/tool-output/eslint-no-config.txt).
 NO_CONFIG_LINE = "ESLint couldn't find an eslint.config.(js|mjs|cjs) file."
 
 
@@ -63,8 +61,6 @@ class EslintComplexityAdapterTests(unittest.TestCase):
         self.assertIn("eslint", result.stderr)
 
     def test_probe_prints_the_version_when_the_stub_resolves(self) -> None:
-        # The probe does not look for a configuration file: whether ESLint
-        # can run over the target files is ESLint's own call, made in collect.
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
             bare = Path(tmp) / "bare"
@@ -132,7 +128,7 @@ class EslintComplexityAdapterTests(unittest.TestCase):
             self.assertIsNone(row["end_line"])
             self.assertEqual(row["labels"], ["start-line-only"])
             self.assertEqual(row["collector"], "eslint-complexity")
-            self.assertEqual(row["lane"], "typescript")
+            self.assertEqual(row["language"], "typescript")
 
     def test_collect_reports_unparsable_output_as_exit_3(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,5 +1,5 @@
 ---
-description: "Emit the file-name gate into a consuming repository: a standalone bash checker plus its own test suite, with the casing rule, roots, and exemptions inlined from the resolved docs-naming configuration, and optionally the path-scoped rule file. The emitted pair carries no dependency on this plugin at run time. Refuses to overwrite without --force, and states the wiring it deliberately leaves to the consumer. Use when: 'generate the file-name gate', 'add a CI check for doc filenames', 'enforce the naming rule', 'emit the naming checker', 'we need a gate for this convention', 'write the file-names rule file', or after docs-naming:setup apply has written the configuration."
+description: "Emit a standalone bash file-name gate checker + test suite (inlined rule, roots, exemptions; --rule; no overwrite without --force; unwired steps). Use when: 'generate the file-name gate', 'add a CI check for doc filenames', 'enforce the naming rule'. Not for auditing: /docs-naming:audit-file-names; renaming: /docs-naming:realign-file-names."
 argument-hint: "[--out-dir <dir>] [--rule] [--force]"
 user-invocable: true
 disable-model-invocation: false
@@ -20,24 +20,34 @@ every exemption are inlined at emission, so a checkout with the plugin
 uninstalled, or a CI runner that never had it, still enforces what the team
 agreed.
 
-**A path-scoped rule file is not a substitute.** A rule is guidance Claude
-reads during its own session: it blocks nothing, binds no human editor or other
-tool, and never runs in CI. The gate runs over the whole tracked set wherever it
-is invoked. That is why the gate is the deliverable and the rule is the option.
+The gate is the deliverable. Whether a path-scoped rule file should also carry
+the naming rule is a separate choice: when `/corrections:codify` (if enabled) is among the
+available skills, hand it the choice of mechanism; it picks the strongest rung
+of the enforcement ladder that can decide the rule and proves the check. Name
+the call, `/corrections:codify "<the naming rule>"` (if enabled), for the operator to run;
+never make it. When the `corrections` plugin is not enabled, propose the strongest mechanism that can decide the
+rule: a change that makes the mistake impossible first, then a check that blocks
+it, then a test, and an instruction only when nothing a machine runs can decide
+it. Say that the `corrections` plugin was not available, so the proposal is
+unproven.
 
 - **Pointer**: when weighing whether a rule could stand in for the gate, fetch
   [memory § Path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules)
   live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: that section gives a path-scoped rule a way to block a
-  tool call, or to apply outside a Claude session.
 
 ## Emit
 
 ```bash
-${CLAUDE_SKILL_DIR}/scripts/emit-gate.sh --root <repo> [--out-dir <dir>] [--rule] [--force]
+${CLAUDE_SKILL_DIR}/scripts/emit-gate.sh --root <repo> --user-config '<option>' [--out-dir <dir>] [--rule] [--force]
 ```
 
+- `--user-config` takes this plugin's `file_names` option,
+  `${user_config.file_names}`, on every call, as one single-quoted argument
+  (escape any single quote in it). An empty value or the literal
+  `${user_config.…}` placeholder means unset. **Pointer**: when checking where a
+  saved option value reaches, fetch
+  [plugins manifest reference § Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)
+  live.
 - `--out-dir` places the pair somewhere other than `scripts/`. The emitted
   checker resolves the repository from its own location, so any depth works.
 - `--rule` also writes `.claude/rules/file-names.md`.
@@ -68,11 +78,11 @@ repository-shaped decision with no single right answer:
   operator place it in their own workflow.
 - **A registry row**, if the repository keeps a list of its gates.
 - **An architecture decision record** for the rule itself. Offer
-  `/architecture:record-decision`; do not write one unprompted.
+  `/architecture:adr` (if enabled); do not write one unprompted.
 
 If a `REINDEX` row appeared, the repository's `AGENTS.md` or `CLAUDE.md` carries
 a generated instruction-placement rules index, and the new rule file is not in
-it yet. Say so and name `/instruction-placement:check`; do not edit the block.
+it yet. Say so and name `/instruction-placement:check` (if enabled); do not edit the block.
 
 ## Verify before handing back
 
@@ -107,16 +117,22 @@ exits 0, the checker has been run once and its verdict reported, and every
 
 ## Next
 
-`/architecture:record-decision`
+`/architecture:adr`
 
 For the rule itself, once the gate is wired and green.
+
+## Related
+
+- REINDEX row emitted for rules index: /instruction-placement:check.
+- Choosing whether a rule file should accompany the gate: /corrections:codify.
 
 ## Gotchas
 
 - **A rule file is a pointer surface a repository may deliberately not carry.**
   Some trees strip pointer rules that already have an owner document and a
   deterministic oracle, on the argument that the gate is the oracle. `--rule` is
-  opt-in for exactly that reason; offer it and let the operator decide.
+  opt-in for exactly that reason. When you offer it, give the route Purpose
+  names for the rule-file question (the `/corrections:codify` (if enabled) call, else the fallback proposal), and let the operator decide.
 - **A configuration value is untrusted text, and the emitted gate runs in CI.**
   Three hazards, each closed at a different layer: rendering is a literal splice
   rather than a `sed` substitution, so an `&` or a `|` in a regex cannot be

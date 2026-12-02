@@ -30,19 +30,10 @@ from babysit_util import (
     parse_timestamp,
 )
 
-# Stamped by every writer; readers refuse a mismatch instead of guessing at a
-# foreign layout. A state file from a different engine generation must be
-# migrated deliberately, never reinterpreted silently.
 STATE_SCHEMA_VERSION = 1
 STATE_FILE_NAME = "queue-state.json"
-# A PR that errors this many consecutive snapshot cycles is quarantined: its
-# errors stop forcing the recommended cadence to "active" (they remain visible
-# in the snapshot's error list) until the quarantine TTL lapses, at which point
-# it gets a fresh chance to prove itself fixed.
 ERROR_QUARANTINE_THRESHOLD = 3
 ERROR_QUARANTINE_TTL_SECONDS = 24 * 60 * 60
-# Reruns allowed for one failing check at one PR head. A check that fails again
-# after its rerun is a real failure, fixed or reported, never rerun again.
 FLAKE_RERUN_CAP = 1
 
 
@@ -128,14 +119,7 @@ def state_lock(path: Path, timeout_seconds: float = 90.0) -> Any:
     while True:
         try:
             handle.seek(0)
-            if os.name == "nt":
-                import msvcrt
-
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _lock_first_byte(handle.fileno(), unlock=False)
             break
         except (BlockingIOError, OSError) as exc:
             if time.monotonic() >= deadline:
@@ -149,15 +133,19 @@ def state_lock(path: Path, timeout_seconds: float = 90.0) -> Any:
         yield
     finally:
         handle.seek(0)
-        if os.name == "nt":
-            import msvcrt
-
-            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        _lock_first_byte(handle.fileno(), unlock=True)
         handle.close()
+
+
+def _lock_first_byte(fileno: int, *, unlock: bool) -> None:
+    if os.name == "nt":
+        import msvcrt
+
+        msvcrt.locking(fileno, msvcrt.LK_UNLCK if unlock else msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(fileno, fcntl.LOCK_UN if unlock else fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 def write_state(path: Path, state: dict[str, Any]) -> None:
@@ -304,8 +292,6 @@ def record_mutation_ledger_entry(
 
 
 def _check_rerun_key(check: dict[str, Any]) -> str:
-    # babysit_checks decides what one check is; serialized so no separator
-    # inside a check name can collide two checks.
     return json.dumps(list(babysit_checks.check_identity_key(check)))
 
 
@@ -345,15 +331,12 @@ def record_rerun(
             "time(s) at this head; treat the failure as real"
         )
     entry = ledger.setdefault(key, {})
-    # Only the head being judged keeps records: an older head's counts can
-    # never apply again, so they are dropped rather than kept forever.
     by_check = json_object(json_object(entry.get("check_reruns")).get(head_sha))
     entry["check_reruns"] = {head_sha: by_check}
     by_check[_check_rerun_key(check)] = {
         "check": {
-            "type": str(check.get("type") or ""),
-            "name": str(check.get("name") or ""),
-            "workflow_name": str(check.get("workflow_name") or ""),
+            field: str(check.get(field) or "")
+            for field in ("type", "name", "workflow_name")
         },
         "count": count + 1,
         "last_rerun_at": recorded_at,
@@ -382,12 +365,8 @@ def previous_with_ledger(
     merged["advisory_fix_rounds"] = dict(entry.get("advisory_fix_rounds") or {})
     checkin_fields = ("last_worker_checkin_at", "last_worker_checkin_head_sha")
     if any(field in entry for field in checkin_fields):
-        merged["last_worker_checkin_at"] = str(
-            entry.get("last_worker_checkin_at") or ""
-        )
-        merged["last_worker_checkin_head_sha"] = str(
-            entry.get("last_worker_checkin_head_sha") or ""
-        )
+        for field in checkin_fields:
+            merged[field] = str(entry.get(field) or "")
     merged["human_feedback_ids"] = sorted(
         {
             *merged.get("human_feedback_ids", []),
@@ -426,8 +405,6 @@ def update_error_quarantine(
             and now is not None
             and quarantined_until <= now
         ):
-            # Quarantine lapsed: restart the streak rather than resuming it, so
-            # re-entry requires the same sustained evidence as first entry.
             entry = {}
             quarantined_until = None
         consecutive = int(entry.get("consecutive_errors") or 0) + 1
@@ -481,9 +458,6 @@ def save_state(
         snapshot_prs = [
             pr for pr in json_array(snapshot.get("prs")) if is_json_object(pr)
         ]
-        # An unscoped queue run is the only one that owns every record in the
-        # file: it discovered against the whole watched surface, so what it did
-        # not observe is genuinely gone.
         unscoped_queue_run = mode == "queue" and scope is None
         if unscoped_queue_run:
             in_scope_keys = set(current_prs)
@@ -520,16 +494,11 @@ def save_state(
             if is_json_object(current_pr):
                 record_mutation_ledger_entry(ledger, key, current_pr)
 
-        # A complete sweep visited and classified every PR. The snapshot's own
-        # `complete` flag already excludes advisory-only errors (a degraded
-        # head-ref alias cross-check leaves per-PR state intact), so an
-        # advisory-only run still advances the full sweep; deriving it from raw
-        # `errors` here would wrongly hold the sweep back. The fallback keeps
-        # callers that omit `complete` on the pre-split "no errors" meaning.
         complete_queue = mode == "queue" and snapshot.get(
             "complete", not snapshot["errors"]
         )
-        if complete_queue and unscoped_queue_run:
+        full_sweep = complete_queue and unscoped_queue_run
+        if full_sweep:
             prs: dict[str, Any] = {}
         elif complete_queue:
             prs = {
@@ -559,7 +528,7 @@ def save_state(
                 ]
             )
         )
-        if complete_queue and unscoped_queue_run:
+        if full_sweep:
             last_full_sweep_generated_at = str(snapshot["generated_at"])
             cycles_since_full_sweep = 0
         else:
@@ -569,8 +538,6 @@ def save_state(
             cycles_since_full_sweep = (
                 int(current.get("cycles_since_full_sweep") or 0) + 1
             )
-        # An unscoped queue run owns the whole error map; scoped and single
-        # runs replace only the keys they observed and preserve the rest.
         if unscoped_queue_run:
             merged_errors: dict[str, Any] = {}
         elif mode == "queue":

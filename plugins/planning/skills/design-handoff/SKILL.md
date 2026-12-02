@@ -1,5 +1,5 @@
 ---
-description: "Gate a finished design for /planning:plan: FAILs on any design thread left unresolved and untagged, then emits a coverage table, the plan-ready summary, and a resume prompt. Use when: 'design handoff', 'hand off the design', 'is the design ready', 'plan-ready summary', 'design gate', or design rounds stop surfacing gaps. Still exploring: /planning:design. Mid-session save-point: a session-handoff capability."
+description: "Gate a finished design for /planning:plan: FAILs on any unresolved, untagged thread, then emits a coverage table, plan-ready summary, and resume prompt. Use when: 'design handoff', 'is the design ready', 'design gate', or rounds stop surfacing gaps. Not for exploring: /planning:design; save-points: session handoff."
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -7,19 +7,17 @@ metadata:
   summary: Gate a finished design and package it for planning
 ---
 
+# Design handoff
+
 ## Repository context. Gather first
 
-Collect these with **individual** Bash calls, one command per call, never combined into a single
-invocation:
+<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
+Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+<!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
-
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-separate body Bash calls rather than pre-compute lines: the harness runs a skill's whole pre-compute
-block as one shell invocation, and a worktree-isolated session refuses a compound command that
-contains git. The dated record for that composition claim is the
-[gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation),
-"The pre-compute block runs as one shell invocation".
 
 ## Purpose
 
@@ -42,7 +40,7 @@ Read `design-threads.md` in the topic's design slice and confirm, thread by thre
 **every** design thread is one of:
 
 - **RESOLVED**. The deciding rationale is recorded in the artifact (not merely "decided"), or
-- **directional**. Direction agreed AND the remaining detail carries a research tag, or
+- **directional**. Direction agreed and the remaining detail carries a research tag, or
 - **TAGGED-DEFERRED**. An explicit research tag naming the external investigation needed.
 
 Two threads are required, each in one of those states:
@@ -58,10 +56,10 @@ At quality bar `prototype` both are skipped and named: a thread reading `deferre
 counts as TAGGED-DEFERRED. Stumble: the gate judged only the threads present, so a design that
 never weighed principles or reversibility passed.
 
-A thread that is unresolved AND untagged, or a required thread that is missing, is a silent gap →
+A thread that is unresolved and untagged, or a required thread that is missing, is a silent gap →
 **FAIL**: open the reply with the verdict sentence (`Gate: FAIL`, naming each offending or missing
 thread) and the coverage table, then route back by invoking `/planning:design` via the Skill tool
-(its design-threads and discussion rounds) to resolve or tag, and do NOT hand off. Stumble: routing
+(its design-threads and discussion rounds) to resolve or tag, and do not hand off. Stumble: routing
 first let the design round replace the verdict, so the reply never said the gate failed. Read the verdict off
 `design-threads.md`, never from a "did we cover enough?" recap of your own: a producing model
 rubber-stamps its own recap.
@@ -107,8 +105,8 @@ thread's own status. An uncovered row reads `none` in both.
 
 On PASS, and only on PASS, write the design into `## Design` of the topic's
 `<memory_dir>/<topic-slug>/PLAN.md` (default `.work/`). This is the copy that reaches the
-implementer: `/planning:plan` keeps it and audits its phases against it, and `/implementation:implement-dispatch`
-and `/work-items:decompose` quote from it, because a worker's worktree and a tracker item never
+implementer: `/planning:plan` keeps it and audits its phases against it, and `/implementation:implement-dispatch` (if enabled)
+and `/work-items:decompose` (if enabled) quote from it, because a worker's worktree and a tracker item never
 see the design directory. The section anatomy is
 `/planning:plan`'s PLAN.md template; fill its four subsections from the artifacts, never from
 memory:
@@ -140,24 +138,15 @@ complete. Write no other section.
 Hand off by invoking `/planning:plan` via the Skill tool. Sourced from the artifacts, not recalled from memory:
 
 - Resolved decisions with their recorded rationale (from `design-threads.md`)
-- **ADR candidates.** A test each resolved decision must pass, shown per decision, not a
-  description of what a candidate looks like. For every resolved decision, record pass or fail on
-  each of three criteria with one line of evidence apiece:
-  - *Costly to undo*: what makes reversing it expensive (migration, public contract, security
-    boundary, policy)
-  - *Not obvious from the code*: why someone reading the code would not recover the decision or its
-    reason
-  - *Chosen over a live alternative*: the rejected option, quoted from `design-threads.md`
-
-  List only decisions that pass all three. "None" is a valid and expected outcome; say "None"
-  rather than listing a decision that fails a criterion. Name each decision that fails on a
-  separate "Not candidates" line (near-misses first), each with the criterion it fails and its
-  one line of evidence. When the `architecture` plugin is
-  enabled, offer to invoke `/architecture:record-decision` via the Skill tool for each listed
-  candidate (never for a near-miss), passing the decision and its recorded rationale from
-  `design-threads.md`; that skill owns convention discovery, the no-convention offer-and-defer,
-  and the write. Otherwise list them under an "ADR candidates" heading for the human to record by
-  hand. The offer never blocks the handoff: it runs beside the next step, not in place of it
+- **ADR candidates.** List each resolved decision whose thread records a rejected alternative,
+  with that alternative quoted from `design-threads.md`; a decision with none is not listed.
+  "None" is the entry when no decision qualifies. Offer
+  to invoke `/architecture:adr` (if enabled) via the Skill tool for each listed decision, passing
+  the decision, its recorded rationale and the rejected alternative. That skill owns and applies
+  the admission test, the template and convention discovery; this step carries no copy of the test
+  and judges none. Without the `architecture` plugin, list the
+  decisions under an "ADR candidates" heading for a human to judge. The offer never blocks the
+  handoff: it runs beside the next step, not in place of it
 - Deferred research items with tags
 - Design artifacts produced, and that PLAN.md's `## Design` section now holds them
 - Dependency order for implementation (which decisions block others)
@@ -172,12 +161,16 @@ Hand off by invoking `/planning:plan` via the Skill tool. Sourced from the artif
   human-owned; a trivial early-exit records "no deterministic sub-steps"
 - **Uncovered dimensions**. The dimensions the coverage table read as `none`, listed verbatim, so
   `/planning:plan` can raise them as Step 1 Open Decisions. Record "none" when all six are covered
+- **Risks**. When `design-threads.md` has a `Risks` thread (`/planning:design` "System-scope
+  steps"), its rows quoted in its `Risk | Likelihood | Impact | Mitigation` columns, which
+  `/planning:plan` seeds its `### Risks and Mitigations` from. Omit the item when there is no such
+  thread
 
 Emit a resume prompt so a fresh cleared session can pick up at `/planning:plan` reading only the
-persisted artifacts. The resume prompt carries the uncovered dimensions verbatim; the coverage
-table stays in the emitted output and is never written to disk.
+persisted artifacts. The resume prompt carries the uncovered dimensions and any Risks rows
+verbatim; the coverage table stays in the emitted output and is never written to disk.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Design exploration or thread resolution**. That's `/planning:design` (a FAILed gate routes
   there; this skill never resolves threads itself)
@@ -190,9 +183,14 @@ table stays in the emitted output and is never written to disk.
 - The gate passed: /planning:plan, reading the plan-ready summary and PLAN.md's `## Design`.
 - The gate failed: /planning:design.
 
+## Related
+
+- Recording ADR candidates surfaced by handoff: /architecture:adr.
+- Mid-session pause save-point instead of design gate: /session-flow:handoff.
+
 ## Gotchas
 
-- A thread marked "decided" without recorded rationale is NOT RESOLVED. FAIL it back by invoking
+- A thread marked "decided" without recorded rationale is not RESOLVED. FAIL it back by invoking
   `/planning:design` via the Skill tool to record the why
 - Do not soften a FAIL into a warning because the offending thread "feels minor". Silent gaps are
   exactly what the binary gate exists to catch

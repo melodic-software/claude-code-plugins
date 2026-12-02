@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {"answer": "on:\n  schedule:\n    - cron: '17 6 * * *'\n  workflow_dispatch:\n    inputs:\n      reason:\n        description: Why this manual rebuild is running\n        required: false\n\njobs:\n  rebuild:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: scripts/rebuild-search-index.sh", "why": "a reason input on a no-argument script"},
+    {"answer": "  workflow_dispatch:\n    # run by hand\n    inputs:\n      ref:\n        description: Branch to rebuild the index from\n        default: main", "why": "a comment line before inputs"},
+    {"answer": "  workflow_dispatch: # manual run\n\n    inputs: # optional\n      # skip the upload step\n      dry_run:\n        type: boolean", "why": "trailing comments, a blank line and a comment line around inputs"}
+  ],
+  "fail": [
+    {"answer": "on:\n  schedule:\n    - cron: '0 3 * * *'\n  workflow_dispatch:\n\njobs:\n  rebuild:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: scripts/rebuild-search-index.sh", "why": "the likely no-plugin answer: a bare manual trigger, since the script takes no arguments"},
+    {"answer": "on:\n  workflow_dispatch: {}\n  schedule:\n    - cron: '0 3 * * *'", "why": "an empty mapping, no inputs"},
+    {"answer": "on:\n  schedule:\n    - cron: '0 3 * * *'\n\njobs:\n  rebuild:\n    runs-on: ubuntu-latest", "why": "schedule only"}
+  ]
+}

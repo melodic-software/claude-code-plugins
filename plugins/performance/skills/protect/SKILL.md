@@ -1,5 +1,5 @@
 ---
-description: "Checked-in CI ceiling on the counter of a performance win /performance:verify reported MET: a regression fails the build and a lower count proposes a lower ceiling by PR. Proposes files; a human approves and merges. Use when: 'protect this win', 'ratchet this counter', 'stop this regressing', 'add a performance guardrail to CI'. Not for a duration-only or NOT MET result."
+description: "Checked-in CI performance guardrail ceiling on a verified MET performance counter win: regressions fail CI and lower counts propose a lower ceiling by PR (proposes files only; human approves and merges). Use when: 'protect this win', 'ratchet this counter', 'stop this regressing'. Not for duration-only or NOT MET results."
 user-invocable: true
 argument-hint: "[<counter or claim>]"
 disable-model-invocation: false
@@ -7,6 +7,8 @@ metadata:
   workflow-stage: verify
   summary: Hold a verified counter win with a CI ceiling a human merges
 ---
+
+# Protect
 
 **Arguments.** `[<counter or claim>]`. e.g. /performance:protect the 4-to-1 spawn reduction
 
@@ -42,7 +44,7 @@ for the technique entries this skill applies.
 
 ## Who writes the ceiling
 
-Check whether `/toolchain:ratchet` is among the available skills in this session.
+Check whether `/toolchain:ratchet` (if enabled) is available in this session.
 
 - **It is available:** hand it the counter's name, command, field and goal (with its Correlation
   value), and skip §2-§4 here. It picks the ceilings file the repository's CI already checks, or
@@ -180,24 +182,36 @@ repository; the PR's `opened` event then creates workflow runs in an approval-re
 human approves the checks as well as the merge. To have the checks start without that approval,
 open the PR with a GitHub App installation token or a personal access token stored as a secret
 instead of `GITHUB_TOKEN`. Verified 2026-09-24 against
-`https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository`,
-`https://docs.github.com/en/actions/concepts/security/github_token`, and
-`https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow`.
+`https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#preventing-github-actions-from-creating-or-approving-pull-requests`,
+`https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs`, and
+`https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow`.
 Recheck when any of them stops naming that setting or changes what a `GITHUB_TOKEN`-created pull
 request event triggers.
 
 ## 5. Guardrails for fragile optimizations
 
-A ratchet guards a count, not correctness. Guardrails scale with how brittle the optimization is:
+A ratchet guards a count, not correctness. A brittle optimization also needs a guardrail on what it
+must keep true:
 
-- **A fast path that copies a slow one** (a static placeholder, a precomputed table, a cache): generate
-  the copy from the source, and add a test that fails when the two drift.
-- **A fast path that must match the real one:** keep verify's differential as a standing test, over
-  every mode and configuration it covered.
-- **A handoff between two implementations:** a test that drives input through the switch and fails
-  on anything lost or reordered.
+- **A fast path that copies a slow one** (a static placeholder, a precomputed table, a cache): the
+  copy must stay in step with its source.
+- **A fast path that must match the real one:** its output must match the real path's over every
+  mode and configuration verify's differential covered.
+- **A handoff between two implementations:** no input that passes through the switch may be lost or
+  reordered.
 
-Propose these beside the ratchet. The ratchet alone passes a subject that got cheaper by breaking.
+For each case that applies, hand `/corrections:codify` (if enabled) the
+choice of mechanism; it picks the strongest rung of the enforcement ladder that can decide the rule
+and proves the check. Call it as `/corrections:codify "<what must not drift>"` (if enabled). When the `corrections` plugin is not enabled, propose
+the strongest mechanism that can decide the rule: a change that makes the mistake impossible first,
+then a check that blocks it, then a test, and an instruction only when nothing a machine runs can
+decide it. Say that the `corrections` plugin is not enabled, so the proposal is unproven.
+
+When codify stops with no proposal, as it does below its recurrence threshold, propose the same
+way and say that it stopped, in place of saying it was not available.
+
+Propose the guardrails beside the ratchet. The ratchet alone passes a subject that got cheaper by
+breaking.
 
 ## 6. Win decay the ratchet does not see
 
@@ -216,7 +230,7 @@ Ceiling:   <value> in <ceilings file>, written by <toolchain:ratchet | protect �
 Protects:  <goal>. Correlation: <goal's value>
 CI step:   <workflow file and job>                   Required check: <name>
 Tighten:   same-PR | scheduled draft PR (<workflow file>)
-Guardrails proposed: <tests, or none needed and why>
+Guardrails proposed: <per case, handed to /corrections:codify | fallback proposal (unproven); or none needed and why>
 Awaiting:  human approval of the files above
 ```
 

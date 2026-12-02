@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Networked git stays non-interactive and keeps the configured ssh command.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,12 +8,10 @@ source "$SCRIPT_DIR/lib/test-helpers.sh"
 PRUNE="$SCRIPT_DIR/git-prune.sh"
 RESET="$SCRIPT_DIR/git-tree-reset.sh"
 AUDIT="$SCRIPT_DIR/git-branch-audit.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(test_native_path "$(mktemp -d)")"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
 
-# run_bounded <seconds> <command...> — stdout+stderr of the command.
-# Exit 124 when it is still running after <seconds> (the command is killed).
 run_bounded() {
   local seconds="$1"
   shift
@@ -53,9 +50,6 @@ init_repo() {
   git -C "$dir" commit -qm init
 }
 
-# Shim stands in for core.sshCommand. It records its arguments and, when those
-# arguments omit BatchMode=yes, sleeps: a helper that drops the configured
-# command or forgets BatchMode fails the bounded run.
 SSH_LOG="$TEST_TMPDIR/ssh.log"
 mkdir -p "$TEST_TMPDIR/shim"
 SSH_SHIM="$TEST_TMPDIR/shim/ssh"
@@ -79,7 +73,6 @@ run_shimmed() {
   run_bounded 15 env -u GIT_SSH_COMMAND GIT_CONFIG_GLOBAL="$CFG" "$@"
 }
 
-# --- file:// remotes are contacted and do not invoke ssh ---
 BARE="$TEST_TMPDIR/origin.git"
 WORK="$TEST_TMPDIR/prune-work"
 git init -q --bare "$BARE"
@@ -131,7 +124,6 @@ else
   fail "file:// fetch moved HEAD to the remote tip" "$NEW" "$(git -C "$WORK2" rev-parse HEAD)"
 fi
 
-# --- unreachable ssh: the configured command runs, with BatchMode, and returns ---
 make_unreachable() {
   local dir="$1" track="${2:-}"
   init_repo "$dir"
@@ -179,11 +171,6 @@ assert_contains "unreachable ssh tree reset reports remote unreachable" "$out" "
 assert_contains "unreachable ssh tree reset still resets" "$out" "AppliedReset: git reset --hard"
 assert_shim_ran "unreachable ssh tree reset"
 
-# --- ssh variants: git's own resolution decides which options the command takes ---
-# make_recorder <path> <openssh|plain> — records each call ("$0 $*") as one line
-# of <path>.log. openssh: -G succeeds, and the first BatchMode value wins, as in
-# ssh_config(5); a value other than yes waits the way a prompt would. plain: any
-# -o is rejected (exit 2), as Plink and a simple wrapper reject it.
 make_recorder() {
   local path="$1" kind="$2"
   mkdir -p "$(dirname "$path")"
@@ -222,8 +209,6 @@ VAR_REPO="$TEST_TMPDIR/variant-repo"
 make_unreachable "$VAR_REPO"
 VAR_DIR="$TEST_TMPDIR/variants dir"
 
-# run_variant <gitconfig> [VAR=value...] — the helper's ls-remote on VAR_REPO,
-# with only the given ssh settings in effect.
 run_variant() {
   local cfg="$1"
   shift
@@ -248,7 +233,6 @@ log_of() {
   return 0
 }
 
-# Configured OpenSSH options come after the enforced ones, so they cannot win.
 OSSH="$VAR_DIR/openssh/ssh"
 make_recorder "$OSSH" openssh
 git config --file "$VAR_DIR/first.cfg" core.sshCommand "'$OSSH' -o BatchMode=no -o ConnectTimeout=30"
@@ -258,7 +242,6 @@ log="$(log_of "$OSSH")"
 assert_not_exit "configured BatchMode=no does not reach a prompt" 124 "$rc"
 assert_contains "enforced options precede the configured ones" "$log" "-o BatchMode=yes -o ConnectTimeout=5 -o BatchMode=no -o ConnectTimeout=30"
 
-# plink (by basename, or GIT_SSH naming plink.exe): -batch, never -o.
 PLINK="$VAR_DIR/plink/plink"
 make_recorder "$PLINK" plain
 git config --file "$VAR_DIR/plink.cfg" core.sshCommand "'$PLINK'"
@@ -278,7 +261,6 @@ assert_contains "GIT_SSH plink.exe still runs" "$log" "$PLINK_EXE"
 assert_contains "GIT_SSH plink.exe gets -batch" "$log" " -batch "
 assert_not_contains "GIT_SSH plink.exe gets no OpenSSH option" "$log" " -o "
 
-# tortoiseplink: git passes -batch itself; nothing is added.
 TPLINK="$VAR_DIR/tortoise/TortoisePlink.exe"
 make_recorder "$TPLINK" plain
 git config --file "$VAR_DIR/tortoise.cfg" core.sshCommand "'$TPLINK'"
@@ -288,7 +270,6 @@ log="$(log_of "$TPLINK")"
 assert_contains "tortoiseplink runs with git's -batch" "$log" " -batch "
 assert_not_contains "tortoiseplink gets no OpenSSH option" "$log" " -o "
 
-# simple, from ssh.variant or GIT_SSH_VARIANT: nothing is added, even to an ssh basename.
 WRAP="$VAR_DIR/wrap/ssh-wrap"
 make_recorder "$WRAP" plain
 git config --file "$VAR_DIR/simple.cfg" core.sshCommand "'$WRAP'"
@@ -308,7 +289,6 @@ log="$(log_of "$PLAIN_SSH")"
 assert_contains "GIT_SSH_VARIANT=simple command runs" "$log" "$PLAIN_SSH"
 assert_not_contains "GIT_SSH_VARIANT=simple command gets no OpenSSH option" "$log" " -o "
 
-# An unrecognized basename gets OpenSSH options only when it passes git's -G probe with them.
 AUTO_NO="$VAR_DIR/auto-no/my-transport"
 make_recorder "$AUTO_NO" plain
 git config --file "$VAR_DIR/auto-no.cfg" core.sshCommand "'$AUTO_NO'"
@@ -327,7 +307,6 @@ log="$(log_of "$AUTO_YES")"
 assert_not_exit "auto OpenSSH wrapper does not reach a prompt" 124 "$rc"
 assert_contains "auto OpenSSH wrapper gets the enforced options first" "$log" "-o BatchMode=yes -o ConnectTimeout=5 -o BatchMode=no"
 
-# An explicit ssh variant is trusted without the -G probe, as git trusts it.
 EXPLICIT_ENV="$VAR_DIR/explicit-env/my-transport"
 make_recorder "$EXPLICIT_ENV" plain
 git config --file "$VAR_DIR/explicit-env.cfg" core.sshCommand "'$EXPLICIT_ENV'"
@@ -349,7 +328,6 @@ connect="$(printf '%s\n' "$log" | grep 'git-upload-pack' || true)"
 assert_not_contains "ssh.variant=ssh skips the -G probe" "$log" " -G "
 assert_contains "ssh.variant=ssh wrapper connects with the ssh options" "$connect" "-o BatchMode=yes -o ConnectTimeout=5"
 
-# GIT_SSH is a path, not a command line: an apostrophe and a space stay in the one word.
 QUOTED_SSH="$VAR_DIR/it's here/ssh"
 make_recorder "$QUOTED_SSH" openssh
 rc=0

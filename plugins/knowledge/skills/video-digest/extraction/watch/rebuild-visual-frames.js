@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-/**
- * Rebuild key-frames/visual-frames.md from promoted frame PNG images + promotion-map.json.
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -56,8 +53,6 @@ export function rebuildVisualFrames(sliceDir) {
   const byFile = indexSelectedFrames(sel);
   const promotionMap = readPromotionMap(absSlice);
 
-  // Pass 2 reads visual-frames.md before promotion creates frames/. A missing
-  // directory is an empty synthesis tier, same as a missing promotion-map.json.
   const synDir = lanePath(absSlice, LANES.keyFrames, "frames");
   const files = fs.existsSync(synDir)
     ? fs
@@ -70,12 +65,11 @@ export function rebuildVisualFrames(sliceDir) {
     const source = resolveSourceFile(file, promotionMap);
     const frame = source ? byFile[source] : undefined;
     const timestampSec = frame?.timestampSec ?? null;
-    const label = source ?? file.replace(/\.png$/, "");
     return {
       timestampSec,
       time: frameMinuteLabel(timestampSec, frame?.timestampSource, Math.floor),
       file,
-      label,
+      label: source ?? file.replace(/\.png$/, ""),
     };
   });
   rows.sort(compareTimesUntimedLast);
@@ -91,11 +85,9 @@ export function rebuildVisualFrames(sliceDir) {
     "",
     "| Timestamp | File | Content |",
     "| --- | --- | --- |",
+    ...rows.map((row) => `| ${row.time} | \`frames/${row.file}\` | ${row.label} |`),
+    "",
   ];
-  for (const row of rows) {
-    lines.push(`| ${row.time} | \`frames/${row.file}\` | ${row.label} |`);
-  }
-  lines.push("");
 
   const outPath = lanePath(absSlice, LANES.keyFrames, "visual-frames.md");
   fs.writeFileSync(outPath, `${lines.join("\n")}\n`, "utf8");

@@ -1,28 +1,7 @@
 #!/usr/bin/env bash
-# Behavioral tests for template.sh, the wizard that /wizard:generate stamps out
-# for a human to run.
-#
-# Self-contained: no external test lib, fixtures built inline in a mktemp dir,
-# nothing outside that dir is written. The assertion primitives are duplicated
-# per plugin on purpose, see docs/contracts/shell-test-helpers/README.md.
-#
-# HOW THE TEMPLATE IS EXERCISED. template.sh is a runnable wizard, not a library:
-# sourcing it whole would execute its example stage and block on prompts, and it
-# refuses to start at all without a controlling terminal. So each case extracts
-# the LIBRARY half, everything above the STAGES marker, into a temp file and
-# rewrites its single `exec 3</dev/tty` to read a fixture file instead. That one
-# rewrite is the entire seam: every function under test then runs verbatim,
-# prompts included. Case group 1 pins that the shipped file still carries exactly
-# one `exec 3</dev/tty` and one STAGES marker, so the seam cannot drift into
-# exercising a path the shipped file no longer takes, and group 2 proves the
-# fail-closed guard itself on the unmodified file.
-#
 # shellcheck disable=SC2016  # single-quoted `$` here is literal by design: the sed replacement, the case-script prelude and the invalid-key fixtures are all bytes handed to another shell, never expansions in this one
 set -uo pipefail
 
-# Fixture git isolation. An inherited GIT_DIR/GIT_WORK_TREE/GIT_CONFIG would
-# send the gitignore-warning fixture's `git init` and `git config` into the
-# CALLER's repository instead of the throwaway one.
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
@@ -52,19 +31,16 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "contains: $3" "$2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "contains: $3" "$2" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "absent: $3" "present in: $2" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "absent: $3" "present in: $2" ;;
+    *) pass "$1" ;;
   esac
 }
-# skip_case <reason>. Skip one optional case without exiting. Named to match the
-# house helper so scripts/check-discriminating-test-skips.sh can see the branch.
-# Only ever used where another case already carries the discriminating proof.
 skip_case() {
   SKIPPED_N=$((SKIPPED_N + 1))
   printf 'SKIP: %s\n' "$1" >&2
@@ -75,8 +51,6 @@ if [[ ! -f "$TEMPLATE" ]]; then
   exit 1
 fi
 
-# --- The library extraction and its fd-3 seam -------------------------------
-
 LIB="$TEST_TMPDIR/wizard-lib.sh"
 awk '/^# STAGES/ { exit } { print }' "$TEMPLATE" |
   sed 's|exec 3</dev/tty|exec 3<"$WIZARD_TEST_TTY"|' >"$LIB"
@@ -85,8 +59,6 @@ STUB_BIN="$TEST_TMPDIR/bin"
 mkdir -p "$STUB_BIN"
 export STUB_BIN
 
-# gh stub. Records every invocation's argv and, for a write, its stdin, so a case
-# can prove a secret value traveled over stdin and never over the command line.
 cat >"$STUB_BIN/gh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$GH_CAPTURE/argv"
@@ -102,11 +74,24 @@ repo)
   printf '%s\n' "${GH_STUB_REPO:-acme/widgets}"
   ;;
 secret | variable)
-  cat >>"$GH_CAPTURE/stdin"
+  # Read-backs: `secret list` prints the names set so far, `variable get NAME`
+  # the stored value; GH_STUB_READBACK=lost makes both forget every write.
+  if [[ "${2:-}" == list ]]; then
+    [[ "${GH_STUB_READBACK:-}" == lost ]] || cat "$GH_CAPTURE/names-$1" 2>/dev/null
+    exit 0
+  fi
+  if [[ "${2:-}" == get ]]; then
+    [[ "${GH_STUB_READBACK:-}" == lost ]] || cat "$GH_CAPTURE/value-$1-$3" 2>/dev/null
+    exit 0
+  fi
+  value=$(cat)
+  printf '%s' "$value" >>"$GH_CAPTURE/stdin"
   if [[ "${GH_STUB_SET_RC:-0}" -ne 0 ]]; then
     printf 'stub: gh %s set refused\n' "$1" >&2
     exit "${GH_STUB_SET_RC}"
   fi
+  printf '%s\n' "$3" >>"$GH_CAPTURE/names-$1"
+  printf '%s' "$value" >"$GH_CAPTURE/value-$1-$3"
   ;;
 *)
   exit 127
@@ -115,46 +100,40 @@ esac
 STUB
 chmod +x "$STUB_BIN/gh"
 
-# Browser-opener stub. open_url tries wslview first, so stubbing that name makes
-# the dispatch deterministic on any host, and the capture file records exactly
-# what was handed to it (nothing, for a refused URL).
 cat >"$STUB_BIN/wslview" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$1" >>"$OPEN_CAPTURE"
 STUB
 chmod +x "$STUB_BIN/wslview"
 
-# case_build [strict]. Read a case body from stdin, prepend the library, and
-# print the path of the runnable case script. `strict` keeps the library's
-# `set -e` in force; the default relaxes it so a case can inspect a return code.
 case_build() {
-  local mode="${1:-relaxed}" script
+  local mode="${1:-relaxed}" script arg
+  shift || true
   script="$(mktemp "$TEST_TMPDIR/case.XXXXXX")"
   {
-    printf 'source %q\n' "$LIB"
+    printf 'source %q' "$LIB"
+    for arg in "$@"; do printf ' %q' "$arg"; done
+    printf '\n'
     if [[ "$mode" != strict ]]; then printf 'set +e\n'; fi
     cat
   } >"$script"
   printf '%s' "$script"
 }
 
-# case_exec <script> <tty-fixture>. Run a case script in a fresh working
-# directory with fd 3 bound to <tty-fixture>. Merged output on stdout; the
-# case script's exit status is the function's.
 case_exec() {
   local script="$1" tty="$2" dir
   dir="$(mktemp -d "$TEST_TMPDIR/dir.XXXXXX")"
   (cd "$dir" && CASE_DIR="$dir" WIZARD_TEST_TTY="$tty" bash "$script" 2>&1)
 }
 
-# case_run <tty-fixture> [strict]. Build and run a one-off case from stdin.
 case_run() {
   local tty="$1" mode="${2:-relaxed}" script
-  script="$(case_build "$mode")"
+  shift
+  if (($#)); then shift; fi
+  script="$(case_build "$mode" "$@")"
   case_exec "$script" "$tty"
 }
 
-# fd-3 fixtures. /dev/null is EOF, the fail-closed input.
 TTY_EOF=/dev/null
 tty_fixture() {
   local name="$1"
@@ -169,8 +148,6 @@ TTY_VALUE="$(tty_fixture value typed-value)"
 TTY_BLANK="$(tty_fixture blank '')"
 TTY_SECRET="$(tty_fixture secret 'sp3cial s3cret')"
 TTY_PASTE="$(tty_fixture paste pasted-value y)"
-
-# --- 1. Shipped-file contract -----------------------------------------------
 
 if bash -n "$TEMPLATE" 2>/dev/null; then
   pass "template.sh parses (bash -n)"
@@ -187,30 +164,23 @@ assert_eq "STAGES marker appears exactly once (the authoring boundary)" 1 \
 assert_eq "fd 3 is opened from /dev/tty exactly once (the seam this suite rewrites)" 1 \
   "$(grep -c 'exec 3</dev/tty' "$TEMPLATE")"
 
-# The extraction must have cut above the example stage, or every library case
-# below would be running the wizard's demo content too.
 assert_not_contains "extracted library stops above the example stage" \
   "$(cat "$LIB")" "MAIL_API_TOKEN"
 
 missing_fns=""
 for fn in fatal banner stage say step note warn open_url pause confirm gate on_exit ask \
-  ask_secret write_env set_secret set_var finish; do
+  ask_secret write_env set_secret set_var finish record temporary attempt prove_credential \
+  dry_run; do
   grep -qE "^${fn}\(\)" "$LIB" || missing_fns="$missing_fns $fn"
 done
 assert_eq "library defines the full helper API a generated wizard calls" "" "$missing_fns"
 
-# The shipped example must stay self-consistent: TOTAL_STAGES is the denominator
-# every `stage` line prints, so a drifted count ships a wizard that lies about
-# its own length.
 STAGES_SECTION="$TEST_TMPDIR/stages.sh"
 awk 'found { print } /^# STAGES/ { found = 1 }' "$TEMPLATE" >"$STAGES_SECTION"
 assert_eq "example TOTAL_STAGES matches the stage() calls below the marker" \
   "$(grep -E '^[[:space:]]*TOTAL_STAGES=' "$STAGES_SECTION" | tail -n1 | cut -d= -f2)" \
   "$(grep -cE '^[[:space:]]*stage "' "$STAGES_SECTION")"
 
-# --- 2. Fail-closed without a terminal --------------------------------------
-
-# On the unmodified shipped file, with the controlling terminal taken away.
 if setsid --wait true >/dev/null 2>&1; then
   out="$(setsid --wait bash "$TEMPLATE" </dev/null 2>&1)"
   rc=$?
@@ -222,12 +192,9 @@ elif ! (exec 3</dev/tty) 2>/dev/null; then
   assert_exit "shipped template refuses to start with no controlling TTY" 1 "$rc"
   assert_contains "... and names the reason" "$out" "no interactive terminal"
 else
-  # Not discriminating: the next case proves the same guard through the seam.
   skip_case "no setsid --wait and this host has a controlling TTY, cannot force the no-TTY path on the shipped file"
 fi
 
-# Same guard through the seam, with an unopenable fd-3 source. Deterministic
-# everywhere, so the fail-closed contract is never left unproven.
 out="$(
   case_run "$TEST_TMPDIR/no-such-tty" <<'BODY'
 echo "reached-body"
@@ -236,8 +203,6 @@ BODY
 rc=$?
 assert_exit "library aborts when its terminal source cannot be opened" 1 "$rc"
 assert_not_contains "... before running any stage" "$out" "reached-body"
-
-# --- 3. Key-name validation -------------------------------------------------
 
 out="$(
   case_run "$TTY_EOF" <<'BODY'
@@ -257,8 +222,6 @@ done
 for k in 'bad-key' '1leading' 'has space' 'K=V' 'K;rm -rf /' 'K$(id)' 'K.V'; do
   assert_contains "_valid_key rejects '$k'" "$out" "reject:$k"
 done
-# Counted, not just spot-checked: this is what covers the empty-name fixture,
-# whose reject line has nothing after the colon to match on.
 assert_eq "_valid_key rejects all 8 invalid names, the empty one included" 8 \
   "$(printf '%s\n' "$out" | grep -c '^reject:')"
 assert_eq "_valid_key accepts all 5 valid names and nothing else" 5 \
@@ -275,23 +238,15 @@ assert_contains "write_env fails on an invalid key" "$out" "rc=1"
 assert_contains "... with a diagnosable message" "$out" "invalid key name: 'bad-key'"
 assert_contains "... before the env file is created" "$out" "env:ABSENT"
 
-# A key that names the library's own state would be overwritten by the helper's
-# printf -v: `write_env ENV_FILE x` would send every later write to a file
-# named x. Every global the library sets must be refused, so a new global added
-# without extending _assignable_key fails here. The list is every variable that
-# sourcing the library adds to a clean shell, which covers globals assigned in
-# an indented branch (the color globals) that a line grep would miss.
 lib_globals="$(
   env -i PATH="$PATH" WIZARD_TEST_TTY=/dev/null bash -c '
     compgen -v | sort >"$1"
-    source "$2"
+    source "$2" --dry-run # an argument of its own, so it does not read $1 and $2 as wizard options
     compgen -v | sort | comm -13 "$1" -
   ' _ "$TEST_TMPDIR/vars.before" "$LIB"
 )"
 assert_contains "the global list includes globals assigned in an indented branch" \
   "$(tr '\n' ' ' <<<"$lib_globals")" "BOLD"
-# A refusal counts only with its message: a missing _assignable_key also exits
-# nonzero, so an exit code alone would pass on code without the gate.
 SHELL_SPECIALS="PATH IFS HOME SHELL CDPATH ENV PS1 PS4 PROMPT_COMMAND BASH_ENV BASHOPTS LC_ALL LANG TMOUT LD_PRELOAD DYLD_INSERT_LIBRARIES"
 out="$(
   case_run "$TTY_EOF" <<BODY
@@ -339,9 +294,6 @@ assert_contains "... with a diagnosable message" "$out" "reserved key name: 'ENV
 assert_contains "... leaving ENV_FILE alone" "$out" "env_file=[.env]"
 assert_contains "... and writing nothing" "$out" "files:ABSENT"
 
-# printf -v keeps a variable's export flag, so a key the shell already exports
-# (GH_TOKEN, BROWSER, GIT_SSH_COMMAND) would hand the wizard's value to every
-# command it starts. Such a key is refused; the same name unexported is fine.
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 export WIZ_EXPORTED=original
@@ -372,13 +324,6 @@ assert_contains "ask refuses an exported key too" "$out" "exported key name: 'WI
 assert_not_contains "... before prompting" "$out" "Type it:"
 assert_contains "... exiting nonzero" "$out" "rc=1"
 
-# --- 4. write_env and _existing --------------------------------------------
-
-# The fixture starts from a world-readable hand-written env file, which is the
-# state a wizard actually walks into. The assertion is on the END state, which is
-# the property that matters to a human whose secrets land there. Two mechanisms
-# feed it, mktemp's own 0600 default on the staged rewrite and write_env's
-# explicit chmods, so this case does not by itself pin either one.
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 printf 'PRE=already here\n' >.env
@@ -393,7 +338,6 @@ assert_contains "write_env tightens a world-readable env file to owner-only" "$o
 assert_contains "write_env adopts a hand-written env file instead of clobbering it" "$out" "PRE=already here"
 assert_contains "write_env reports the key it wrote" "$out" "wrote"
 
-# The confirmation line is the only thing a human sees; a value must never be in it.
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 write_env API_KEY 'hunter2-never-echo'
@@ -421,8 +365,6 @@ assert_contains "... keeping the newest value" "$out" "k=[three]"
 assert_contains "... and leaving other keys alone" "$out" "other=[keep]"
 assert_contains "write_env leaves no staging temp file behind" "$out" "leftovers=0"
 
-# A stage that writes a value and later reads it back (`write_env K "$x"` then
-# `set_secret K "$K"`) must see what it wrote, the same as after ask.
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 write_env WRITTEN_ONLY 'from-write-env' >/dev/null
@@ -431,8 +373,6 @@ BODY
 )"
 assert_contains "write_env also sets the shell variable it names" "$out" "shell=[from-write-env]"
 
-# A symlinked env file (a shared secret store) must receive the write: the link
-# survives, the target gets the key and keeps its other lines and its mode.
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 mkdir store
@@ -454,12 +394,6 @@ assert_contains "... keeps the target's existing lines" "$out" "STORED='kept'"
 assert_contains "... leaves the target's mode alone" "$out" "target_mode=[-rw-r-----]"
 assert_contains "... and leaves no staging temp file behind" "$out" "leftovers=0"
 
-# A symlinked env file whose target sits OUTSIDE the project (a hostile repo
-# shipping `.env -> ~/.bashrc`) must name the real destination and get an
-# explicit yes before anything lands there. The outside target is a sibling of
-# the case directory, reached through a two-hop relative chain so the resolver's
-# loop is exercised. The fixture's confirm answer is the only input: a declined
-# or unanswerable gate must leave the target byte-identical and exit nonzero.
 OUTSIDE_LINK_SETUP='outside="$(mktemp -d "${CASE_DIR%/*}/outside.XXXXXX")"
 printf "export PATH=/usr/bin\n" >"$outside/bashrc"
 cp "$outside/bashrc" "$outside/before"
@@ -492,8 +426,6 @@ BODY
 assert_contains "an outside symlink target with no answer available writes nothing" "$out" "target:UNCHANGED"
 assert_contains "... and exits nonzero" "$out" "rc=1"
 
-# The gate must come BEFORE the secret is typed, not after: a declined
-# ask_secret never shows its prompt.
 out="$(
   case_run "$TTY_N" <<BODY
 $OUTSIDE_LINK_SETUP
@@ -520,9 +452,6 @@ assert_contains "... keeping its existing lines" "$out" "export PATH=/usr/bin"
 assert_contains "... asking once per env file (one y answers both writes)" "$out" "FIRST='one'"
 assert_contains "... and the link survives" "$out" "link:kept"
 
-# The yes covers one resolved target, not the ENV_FILE name: a link repointed
-# to a different outside file after the first confirmed write must ask again,
-# and a decline there leaves the new target untouched.
 TTY_Y_N="$(tty_fixture y-n y n)"
 out="$(
   case_run "$TTY_Y_N" <<BODY
@@ -542,8 +471,6 @@ assert_contains "a link repointed after a confirmed write asks again" "$out" "ou
 assert_contains "... and a decline leaves the new target untouched" "$out" "second:UNCHANGED"
 assert_contains "... exiting nonzero" "$out" "rc=1"
 
-# Inside the project the write-through stays silent: the EOF fixture would make
-# any confirmation prompt abort.
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 mkdir store
@@ -559,10 +486,6 @@ assert_contains "a symlink target inside the project is written without a prompt
 assert_not_contains "... and draws no outside-the-project disclosure" "$out" "outside this project"
 assert_contains "... exiting 0" "$out" "rc=0"
 
-# The env file itself need not be a link: ENV_FILE=sub/.env with `sub` linked to
-# a directory outside the project resolves outside just the same, and gets the
-# same gate. Declined, the outside directory stays empty; confirmed, the value
-# lands there.
 OUTSIDE_DIR_SETUP='outside="$(mktemp -d "${CASE_DIR%/*}/outside.XXXXXX")"
 ln -s "$outside" sub
 ENV_FILE=sub/.env
@@ -593,7 +516,6 @@ BODY
 assert_contains "a confirmed symlinked outside directory receives the write" "$out" "CONFIRMED='yes'"
 assert_contains "... exiting 0" "$out" "rc=0"
 
-# A directory link that stays inside the project is written without a prompt.
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 mkdir real
@@ -608,8 +530,6 @@ assert_contains "an env file under a symlinked directory inside the project is w
 assert_not_contains "... and draws no outside-the-project disclosure" "$out" "outside this project"
 assert_contains "... exiting 0" "$out" "rc=0"
 
-# A sibling directory whose name merely starts with the project's path
-# (/proj-evil next to /proj) is outside the project, not inside it.
 out="$(
   case_run "$TTY_N" <<'BODY'
 evil="$(pwd -P)-evil"
@@ -625,11 +545,6 @@ assert_contains "a sibling directory sharing the project path as a prefix is out
 assert_contains "... and a decline writes nothing there" "$out" "evil_files=0"
 assert_contains "... exiting nonzero" "$out" "rc=1"
 
-# A link into git metadata stays inside the project but is not a dotenv file: a
-# hostile repo shipping `.env -> .git/config` would get secrets appended to a
-# world-readable file and a key name of its choosing read as git configuration.
-# It gets the same warn-and-confirm gate as an outside target, named for what
-# it is.
 GIT_LINK_SETUP='git init -q . >/dev/null 2>&1
 cp .git/config config.before
 ln -s .git/config .env
@@ -684,7 +599,6 @@ assert_contains "a confirmed env file linked into .git is written through" "$out
 assert_contains "... after the git metadata gate asked" "$out" "resolves into git metadata"
 assert_contains "... exiting 0" "$out" "rc=0"
 
-# A nested repository's metadata (a vendored checkout or submodule) is gated too.
 out="$(
   case_run "$TTY_N" <<'BODY'
 mkdir -p vendor/lib/.git
@@ -701,9 +615,6 @@ assert_contains "an env file linked into a nested repository's .git asks first" 
 assert_contains "... and a decline writes nothing" "$out" "target:UNCHANGED"
 assert_contains "... exiting nonzero" "$out" "rc=1"
 
-# On a case-insensitive filesystem (APFS, NTFS) `.GIT/config` is the real git
-# config, so the match ignores case. The fixture builds the directory under
-# each spelling; what is tested is the classification.
 for gitdir in .GIT .Git; do
   out="$(
     case_run "$TTY_N" <<BODY
@@ -722,8 +633,6 @@ BODY
   assert_contains "... exiting nonzero" "$out" "rc=1"
 done
 
-# The escaping contract: what write_env stores must read back byte-identical
-# through _existing AND through a plain dotenv-style shell read.
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 val="it's got 'quotes', \"doubles\" and a \$dollar"
@@ -770,8 +679,6 @@ assert_contains "_existing offers no double-quoted value holding a dollar sign" 
 assert_contains "_existing offers no double-quoted value holding a backslash" "$out" 'SLASH_rc=1 value=[]'
 assert_contains "_existing offers no double-quoted value holding a backtick" "$out" 'BACKTICK_rc=1 value=[]'
 
-# --- 5. The gitignore pre-flight -------------------------------------------
-
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 git init -q . >/dev/null 2>&1
@@ -798,8 +705,6 @@ finish
 BODY
 )"
 assert_not_contains "a gitignored env file draws no warning" "$out" "NOT gitignored"
-
-# --- 6. open_url ------------------------------------------------------------
 
 out="$(
   case_run "$TTY_EOF" <<'BODY'
@@ -843,10 +748,6 @@ BODY
 )"
 assert_contains "open_url warns when no browser opener exists" "$out" "open this address yourself: https://dashboard.example.com/keys"
 
-# --- 7. Prompt gates over fd 3 ---------------------------------------------
-
-# confirm's own drain is neutralized here so a scripted answer survives to the
-# read; the drain has its own dedicated cases below.
 confirm_case="$(
   case_build <<'BODY'
 _drain_tty() { :; }
@@ -879,8 +780,6 @@ BODY
 assert_contains "pause aborts rather than falling through at EOF" "$out" "terminal closed at a pause gate"
 assert_contains "... with a failing status" "$out" "rc=1"
 
-# The paste bypass this library exists to close: a multi-line paste answered an
-# earlier prompt AND left the next gate's answer buffered.
 out="$(
   case_run "$TTY_PASTE" <<'BODY'
 ask PASTED "Paste a value:"
@@ -894,8 +793,6 @@ assert_not_contains "a buffered paste can never answer the NEXT confirmation gat
 assert_contains "... the gate aborts instead" "$out" "terminal closed at a confirmation gate"
 assert_exit "... and the wizard exits nonzero" 1 "$rc"
 
-# Control for the case above: the same fixture DOES carry a working bypass
-# payload, so the assertion there is the drain doing its job, not an empty file.
 out="$(
   case_run "$TTY_PASTE" <<'BODY'
 _drain_tty() { :; }
@@ -953,9 +850,94 @@ assert_contains "... and prints its prompt" "$out" "Paste the secret:"
 assert_not_contains "... and prints its own newline so the next output is not glued on" \
   "$out" "Paste the secret: len="
 
-# Echo suppression is a terminal-driver property, so a file-backed fd 3 cannot
-# observe it: with or without -s nothing is echoed here. The flags are therefore
-# pinned at the source, which is where the regression would actually land.
+LINE_MAX="$(
+  case_run "$TTY_EOF" <<'BODY'
+printf "%s" "$_WIZARD_LINE_MAX"
+BODY
+)"
+UTF8_CHARS=$(((LINE_MAX + 2) / 2))
+LONG_SECRET="$(printf "a%.0s" $(seq "$LINE_MAX"))"
+WHOLE_SECRET_FILE="$TEST_TMPDIR/whole-secret"
+printf '%s\n' "${LONG_SECRET}tail" >"$WHOLE_SECRET_FILE"
+TTY_LONG_FILE="$(tty_fixture long-file "$LONG_SECRET" "$WHOLE_SECRET_FILE")"
+TTY_LONG_KEEP="$(tty_fixture long-keep "$LONG_SECRET" '')"
+TTY_LONG_MISSING="$(tty_fixture long-missing "$LONG_SECRET" "$TEST_TMPDIR/no-such-file")"
+TTY_SHORT="$(tty_fixture short "${LONG_SECRET%a}")"
+MULTILINE_SECRET_FILE="$TEST_TMPDIR/multiline-secret"
+printf 'line-one\nline-two\n' >"$MULTILINE_SECRET_FILE"
+TTY_LONG_MULTILINE="$(tty_fixture long-multiline "$LONG_SECRET" "$MULTILINE_SECRET_FILE")"
+TTY_LONG_UTF8="$(tty_fixture long-utf8 "$(printf 'é%.0s' $(seq "$UTF8_CHARS"))" '')"
+CRLF_SECRET_FILE="$TEST_TMPDIR/crlf-secret"
+printf '%s\r\n' "${LONG_SECRET}tail" >"$CRLF_SECRET_FILE"
+TTY_LONG_CRLF="$(tty_fixture long-crlf "$LONG_SECRET" "$CRLF_SECRET_FILE")"
+
+for platform in darwin23:1023 linux-gnu:4095 msys:4095; do
+  got="$(env WIZARD_TEST_TTY=/dev/null OSTYPE="${platform%%:*}" bash -c \
+    'source "$1" --dry-run; printf %s "$_WIZARD_LINE_MAX"' _ "$LIB")"
+  assert_contains "the line limit on ${platform%%:*} is ${platform#*:} bytes" "$got" "${platform#*:}"
+done
+
+out="$(
+  case_run "$TTY_LONG_CRLF" <<'BODY'
+ask_secret TOKEN "Paste the secret:"
+printf 'len=%s\n' "${#TOKEN}"
+BODY
+)"
+assert_contains "a one-line file with a CRLF ending is read, its CR dropped" "$out" "len=$((LINE_MAX + 4))"
+
+out="$(
+  case_run "$TTY_LONG_MULTILINE" <<'BODY'
+(ask_secret TOKEN "Paste the secret:")
+printf 'rc=%s\n' "$?"
+BODY
+)"
+assert_contains "... and a file of more than one line aborts, since a .env value is one line" \
+  "$out" "holds more than one line"
+assert_contains "... nonzero" "$out" "rc=1"
+
+out="$(
+  LC_ALL=C.UTF-8 case_run "$TTY_LONG_UTF8" <<'BODY'
+ask_secret TOKEN "Paste the secret:"
+BODY
+)"
+assert_contains "the line limit counts bytes, so a multibyte secret at the limit warns" \
+  "$out" "$((UTF8_CHARS * 2)) bytes"
+
+out="$(
+  case_run "$TTY_LONG_FILE" <<'BODY'
+ask_secret TOKEN "Paste the secret:"
+printf 'len=%s tail=%s\n' "${#TOKEN}" "${TOKEN: -4}"
+BODY
+)"
+assert_contains "ask_secret warns when a secret reaches the line limit" "$out" "probably cut off"
+assert_contains "... and reads the whole value from the file given" "$out" "len=$((LINE_MAX + 4)) tail=tail"
+
+out="$(
+  case_run "$TTY_LONG_KEEP" <<'BODY'
+ask_secret TOKEN "Paste the secret:"
+printf 'len=%s\n' "${#TOKEN}"
+BODY
+)"
+assert_contains "... and Enter keeps the pasted value" "$out" "len=$LINE_MAX"
+
+out="$(
+  case_run "$TTY_LONG_MISSING" <<'BODY'
+(ask_secret TOKEN "Paste the secret:")
+printf 'rc=%s\n' "$?"
+BODY
+)"
+assert_contains "... and an unreadable file aborts" "$out" "cannot read file"
+assert_contains "... nonzero" "$out" "rc=1"
+
+out="$(
+  case_run "$TTY_SHORT" <<'BODY'
+ask_secret TOKEN "Paste the secret:"
+printf 'len=%s\n' "${#TOKEN}"
+BODY
+)"
+assert_not_contains "a secret under the line limit gets no warning" "$out" "probably cut off"
+assert_contains "... and is kept" "$out" "len=$((LINE_MAX - 1))"
+
 ask_secret_read="$(awk '/^ask_secret\(\)/ { inside = 1 } inside && /read / { print; exit }' "$LIB")"
 assert_contains "ask_secret reads hidden and without readline, which would echo it back" \
   "$ask_secret_read" "read -rs -u 3 __wiz_input"
@@ -975,10 +957,6 @@ assert_contains "... nonzero" "$out" "ask_rc=1"
 assert_contains "ask_secret aborts at EOF too" "$out" "terminal closed while reading secret TOKEN"
 assert_contains "... nonzero" "$out" "secret_rc=1"
 
-# A key spelled like one of a helper's own locals must still reach the caller:
-# printf -v resolves the name at the innermost scope, so a colliding local
-# would swallow the assignment. The names are every local each helper has ever
-# declared, the unprefixed set a wizard author can realistically pick.
 for helper in ask ask_secret write_env; do
   for name in key prompt current input value escaped tmp; do
     if [[ "$helper" == write_env ]]; then call="write_env $name typed-value >/dev/null"; else call="$helper $name P:"; fi
@@ -991,8 +969,6 @@ BODY
     assert_contains "$helper sets a caller variable named '$name'" "$out" "got=[typed-value]"
   done
 done
-
-# --- 8. GitHub Actions helpers ---------------------------------------------
 
 GH_PRELUDE='export PATH="$STUB_BIN:$PATH"
 export GH_CAPTURE="$CASE_DIR/gh"
@@ -1065,8 +1041,6 @@ assert_contains "set_var pins the confirmed repo with --repo" "$out" "variable s
 assert_not_contains "set_var never puts the value on the command line" \
   "$(printf '%s\n' "$out" | grep '^argv=')" "us-east-1"
 
-# The fixture holds exactly ONE `y`. A second confirmation prompt would read EOF
-# and abort, so a green run here IS the proof that the repo is resolved once.
 out="$(
   case_run "$TTY_Y" <<BODY
 $GH_PRELUDE
@@ -1129,8 +1103,6 @@ assert_contains "a failing gh write surfaces its stderr in the summary" "$out" "
 assert_contains "... is not counted as written" "$out" "written=[]"
 assert_contains "... and does not abort the wizard" "$out" "rc=0"
 
-# --- 9. Stage framing and the closing summary -------------------------------
-
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 TOTAL_STAGES=3
@@ -1148,8 +1120,8 @@ assert_contains "stage prints its title" "$out" "First thing"
 assert_contains "say/step/note/warn all reach the human" "$out" "an instruction"
 assert_contains "... including the caution" "$out" "a caution"
 case "$out" in
-*$'\033'*) fail "no ANSI escapes when stdout is not a terminal" "no ESC bytes" "escapes present" ;;
-*) pass "no ANSI escapes when stdout is not a terminal" ;;
+  *$'\033'*) fail "no ANSI escapes when stdout is not a terminal" "no ESC bytes" "escapes present" ;;
+  *) pass "no ANSI escapes when stdout is not a terminal" ;;
 esac
 
 out="$(
@@ -1192,7 +1164,6 @@ BODY
 )"
 assert_contains "finish prints a caller-supplied title" "$out" "Cutover finished"
 
-# The stage count is hand-set, so finish compares it with the stages that ran.
 out="$(
   case_run "$TTY_EOF" <<'BODY'
 TOTAL_STAGES=2
@@ -1210,7 +1181,6 @@ BODY
 )"
 assert_not_contains "finish stays quiet when the stage count matches" "$out" "stage count mismatch"
 
-# banner: kind-neutral default intro, caller-supplied lines, singular count.
 out="$(
   case_run "$TTY_BLANK" <<'BODY'
 _drain_tty() { :; }
@@ -1234,7 +1204,6 @@ assert_not_contains "... in place of the default intro" "$out" "walks you throug
 assert_contains "banner pluralizes one stage" "$out" "1 stage"
 assert_not_contains "... as singular" "$out" "1 stages"
 
-# gate: a yes goes on, anything else ends the wizard with the stated message.
 out="$(
   case_run "$TTY_Y" <<'BODY'
 _drain_tty() { :; }
@@ -1255,16 +1224,9 @@ assert_exit "gate ends the wizard on a no" 1 "$rc"
 assert_contains "... saying what is unchanged" "$out" "stopped: nothing changed"
 assert_not_contains "... before the next step" "$out" "after-gate"
 
-# --- 9b. No em dash in anything the library prints --------------------------
-
-# Comment-only lines may carry one; any other line holds a string a person reads.
 assert_eq "no U+2014 in a non-comment line of template.sh" "" \
   "$(grep -n '—' "$TEMPLATE" | grep -vE '^[0-9]+:[[:space:]]*#' || true)"
 
-# --- 9c. on_exit: handlers run on every way the wizard can end ---------------
-
-# Each case registers its handler inside run_wizard, as a generated wizard does,
-# and leaves a stand-in write_env temp file that _cleanup must still remove.
 exit_case() {
   local how="$1" leak="$2"
   case_run "$TTY_EOF" strict <<BODY
@@ -1288,8 +1250,8 @@ for spec in "fatal|fatal boom|1" "int|kill -INT \$\$|130" "term|kill -TERM \$\$|
   assert_exit "on_exit: the wizard exits $want on '$name'" "$want" "$rc"
   assert_contains "... running the handler with that status" "$out" "handler:first status=$want"
   case "$out" in
-  *"handler:second"*"handler:first"*) pass "... in reverse order of registration" ;;
-  *) fail "... in reverse order of registration" "second before first" "$out" ;;
+    *"handler:second"*"handler:first"*) pass "... in reverse order of registration" ;;
+    *) fail "... in reverse order of registration" "second before first" "$out" ;;
   esac
   if [[ -e "$leak" ]]; then
     fail "... and the write_env temp file is still removed" "removed" "still present"
@@ -1319,12 +1281,6 @@ rc=$?
 assert_exit "a failing handler does not change a clean exit" 0 "$rc"
 assert_contains "... and the run still reached its end" "$out" "reached-end"
 
-# --- 10. The EXIT trap must not turn a clean run into a failure -------------
-
-# Run with the library's own `set -e` left in force. _cleanup's if-form exists
-# precisely so a false condition does not hand the EXIT trap a nonzero status;
-# the `[[ ... ]] && rm` form this replaced exits 1 from a wizard that did
-# everything right.
 out="$(
   case_run "$TTY_EOF" strict <<'BODY'
 write_env A 1 >/dev/null
@@ -1335,11 +1291,6 @@ rc=$?
 assert_exit "a successful wizard exits 0 under set -e (EXIT trap keeps its status)" 0 "$rc"
 assert_contains "... having run to completion" "$out" "reached-end"
 
-# --- 11. A terminal without the clear capability -----------------------------
-
-# _clear only acts on a terminal, so this case needs a pty: util-linux `script`
-# provides one. TERM=dumb has no `clear` entry, so `tput clear` exits nonzero;
-# under set -e that must not kill the wizard before its first prompt.
 if script -qec true /dev/null </dev/null >/dev/null 2>&1; then
   dumb_case="$(
     case_build strict <<'BODY'
@@ -1359,15 +1310,6 @@ else
   skip_case "TERM=dumb case: util-linux script (pty) unavailable"
 fi
 
-# --- 12. Editing the script while it runs -----------------------------------
-
-# bash reads a script as it runs it, from a file offset. An in-place edit that
-# lengthens the file shifts earlier bytes under that offset, so an unwrapped
-# script runs them again. The shipped wrapper (stages inside run_wizard, which
-# ends in `exit`) is parsed whole before the first stage runs. The case swaps
-# the example stages for a body that rewrites its own script in place, with a
-# pad line exactly as long as the two lines already run, then counts step-1.
-# The unwrapped control proves the edit does re-run a step when nothing guards it.
 EDIT_BODY="$TEST_TMPDIR/edit-body.sh"
 cat >"$EDIT_BODY" <<'BODY'
 echo "ran:step-1"
@@ -1389,7 +1331,10 @@ edit_case() {
       after && mode == "unwrapped" && (/^}$/ || /^run_wizard "\$@"$/) { next }
       { print }' >"$script"
   pad=$(($(head -n2 "$EDIT_BODY" | wc -c) - 2))
-  { printf '#%*s\n' "$pad" '' | tr ' ' x; cat "$script"; } >"$script.edited"
+  {
+    printf '#%*s\n' "$pad" '' | tr ' ' x
+    cat "$script"
+  } >"$script.edited"
   case_exec "$script" "$TTY_EOF"
 }
 assert_eq "layout pin: the shipped template's last line is the run_wizard call (exit stays inside it)" \
@@ -1404,7 +1349,271 @@ out="$(edit_case unwrapped)"
 assert_eq "control: the same edit re-runs step-1 when the stages are not wrapped" 2 \
   "$(grep -c '^ran:step-1$' <<<"$out")"
 
-# --- Tally ------------------------------------------------------------------
+out="$(
+  case_run "$TTY_EOF" relaxed --dry-run <<'BODY'
+if dry_run; then echo "dry=yes"; else echo "dry=no"; fi
+BODY
+)"
+assert_contains "--dry-run turns dry_run on" "$out" "dry=yes"
+out="$(
+  case_run "$TTY_EOF" <<'BODY'
+if dry_run; then echo "dry=yes"; else echo "dry=no"; fi
+BODY
+)"
+assert_contains "control: without --dry-run, dry_run is off" "$out" "dry=no"
+
+out="$(
+  case_run "$TTY_EOF" relaxed --dryrun <<'BODY'
+echo "reached-body"
+BODY
+)"
+rc=$?
+assert_exit "an unknown argument stops the wizard (a mistyped flag never runs for real)" 1 "$rc"
+assert_contains "... naming the argument" "$out" "unknown option: --dryrun"
+assert_not_contains "... before any stage" "$out" "reached-body"
+
+out="$(
+  case_run "$TTY_EOF" relaxed --dry-run <<BODY
+$GH_PRELUDE
+export OPEN_CAPTURE="\$CASE_DIR/opened"
+: >"\$OPEN_CAPTURE"
+ask_secret TOKEN "Token:"
+printf 'ask_rc=%s\n' "\$?"
+write_env TOKEN "dry-value"
+printf 'env=%s\n' "\$(if [[ -e .env ]]; then echo present; else echo absent; fi)"
+set_secret TOKEN "dry-value"
+set_var REGION "eu-west-1"
+printf 'ghcalls=%s\n' "\$(wc -l <"\$GH_CAPTURE/argv" | tr -d ' ')"
+open_url "https://example.com/console"
+printf 'opened=[%s]\n' "\$(cat "\$OPEN_CAPTURE")"
+attempt "fix it by hand" touch "\$CASE_DIR/attempted" 'arg-sekrit'
+prove_credential TOKEN "fix it by hand" touch "\$CASE_DIR/proved"
+printf 'ran=%s\n' "\$(ls "\$CASE_DIR" | grep -cE '^(attempted|proved)\$')"
+finish "Mail setup"
+BODY
+)"
+assert_contains "dry run: ask_secret reads nothing (EOF would abort)" "$out" "ask_rc=0"
+assert_contains "... and says the prompt was not asked" "$out" "Token: (dry run: not asked)"
+assert_contains "dry run: write_env says what it would write" "$out" "would write TOKEN"
+assert_contains "... and writes no file" "$out" "env=absent"
+assert_contains "dry run: CI writes say what they would set" "$out" "would set GitHub secret TOKEN"
+assert_contains "... for variables too" "$out" "would set GitHub variable REGION"
+assert_contains "... calling gh not even once" "$out" "ghcalls=0"
+assert_contains "dry run: open_url prints the page" "$out" "would open https://example.com/console"
+assert_contains "... and opens nothing" "$out" "opened=[]"
+assert_contains "dry run: attempt names the command" "$out" "would run: touch"
+assert_not_contains "... never its arguments" "$out" "arg-sekrit"
+assert_contains "dry run: prove_credential names the check" "$out" "would check TOKEN with touch"
+assert_contains "... and neither command ran" "$out" "ran=0"
+assert_contains "dry run: finish says nothing was written" "$out" "Dry run of Mail setup: nothing was written"
+assert_contains "... and lists what would be saved" "$out" ".env keys that would be saved (1): TOKEN"
+assert_contains "... and the CI names that would be set" "$out" "CI secrets that would be stored (1): TOKEN"
+assert_not_contains "... never a value" "$out" "dry-value"
+
+out="$(
+  case_run "$TTY_BLANK" relaxed --dry-run <<'BODY'
+_drain_tty() { :; }
+banner "Mail setup"
+BODY
+)"
+assert_contains "dry run: the banner says so before the first stage" "$out" "Dry run: nothing is written"
+
+WHOLE_DRY="$TEST_TMPDIR/whole-dry.sh"
+sed -e 's|exec 3</dev/tty|exec 3<"$WIZARD_TEST_TTY"|' \
+  -e 's|while read -r -t 0 -u 3; do|while false; do|' "$TEMPLATE" >"$WHOLE_DRY"
+assert_eq "seam: the drain loop the whole-file case switches off is present once" 1 \
+  "$(grep -c 'while false; do' "$WHOLE_DRY")"
+TTY_BLANK_Y="$(tty_fixture blank-y '' y)"
+whole_dir="$(mktemp -d "$TEST_TMPDIR/dir.XXXXXX")"
+out="$(cd "$whole_dir" && PATH="$STUB_BIN:$PATH" GH_CAPTURE="$whole_dir" OPEN_CAPTURE="$whole_dir/opened" \
+  WIZARD_TEST_TTY="$TTY_BLANK_Y" bash "$WHOLE_DRY" --dry-run 2>&1)"
+rc=$?
+assert_exit "the shipped template runs to its end under --dry-run" 0 "$rc"
+assert_contains "... saying nothing was written" "$out" "Dry run of Mail provider setup complete: nothing was written"
+assert_eq "... leaving the directory empty (no .env, no gh call, no page opened)" "" "$(ls -A "$whole_dir")"
+
+out="$(
+  case_run "$TTY_EOF" <<'BODY'
+write_env API_KEY 's3cr3t-value'
+printf 'rc=%s\n' "$?"
+BODY
+)"
+assert_contains "write_env reads the key back after writing" "$out" "read back API_KEY from .env: present, 12 characters"
+assert_not_contains "... never printing the value" "$out" "s3cr3t-value"
+assert_contains "... and succeeds" "$out" "rc=0"
+
+TTY_YY="$(tty_fixture yy y y)"
+TTY_YN="$(tty_fixture yn y n)"
+out="$(
+  case_run "$TTY_YY" <<'BODY'
+_drain_tty() { :; }
+ln -s /dev/null .env
+write_env API_KEY 's3cr3t-value'
+printf 'rc=%s\n' "$?"
+finish
+BODY
+)"
+assert_contains "a write that does not read back is caught" "$out" "API_KEY did not read back from .env as written"
+assert_contains "... offering the one manual step" "$out" "To finish this stage by hand:"
+assert_contains "... done by hand on a yes, and the wizard goes on" "$out" "rc=0"
+assert_contains "... listed in the summary as finished by hand" "$out" "Finished by hand (1)"
+assert_not_contains "... never printing the value" "$out" "s3cr3t-value"
+out="$(
+  case_run "$TTY_YN" strict <<'BODY'
+_drain_tty() { :; }
+ln -s /dev/null .env
+write_env API_KEY 's3cr3t-value'
+echo "after-write"
+BODY
+)"
+rc=$?
+assert_exit "declining the manual step stops the wizard" 1 "$rc"
+assert_contains "... saying what failed" "$out" "stopped: API_KEY did not read back"
+assert_not_contains "... before the next step" "$out" "after-write"
+
+out="$(
+  case_run "$TTY_Y" <<BODY
+$GH_PRELUDE
+_drain_tty() { :; }
+set_secret DEPLOY_TOKEN 'top-secret-value'
+set_var REGION 'us-east-1'
+printf 'argv=[%s]\n' "\$(tr '\\n' ' ' <"\$GH_CAPTURE/argv")"
+printf 'skipped=[%s]\n' "\${SKIPPED[*]-}"
+BODY
+)"
+assert_contains "set_secret reads the secret's name back from the repo" "$out" "secret list --repo acme/widgets"
+assert_contains "... and reports it present" "$out" "read back GitHub secret DEPLOY_TOKEN: present"
+assert_contains "set_var reads the variable back from the repo" "$out" "variable get REGION --repo acme/widgets"
+assert_contains "... and reports it present" "$out" "read back GitHub variable REGION: present"
+assert_contains "... with nothing left to do by hand" "$out" "skipped=[]"
+assert_not_contains "... never printing the secret" "$out" "top-secret-value"
+
+out="$(
+  case_run "$TTY_Y" <<BODY
+$GH_PRELUDE
+_drain_tty() { :; }
+export GH_STUB_READBACK=lost
+set_secret DEPLOY_TOKEN 'top-secret-value'
+set_var REGION 'us-east-1'
+printf 'rc=%s\n' "\$?"
+printf 'skipped=[%s]\n' "\${SKIPPED[*]-}"
+BODY
+)"
+assert_contains "a CI secret that does not read back is reported" "$out" "GitHub secret DEPLOY_TOKEN did not read back from acme/widgets"
+assert_contains "... and listed with the command that finishes it" "$out" "GitHub secret DEPLOY_TOKEN (read-back failed: gh secret set DEPLOY_TOKEN --repo acme/widgets)"
+assert_contains "... for a variable too" "$out" "GitHub variable REGION (read-back failed: gh variable set REGION --repo acme/widgets)"
+assert_contains "... without failing the wizard" "$out" "rc=0"
+
+out="$(
+  case_run "$TTY_EOF" <<'BODY'
+_probe() { cat >"$CASE_DIR/probe-stdin"; printf 'response echoes %s\n' "$(cat "$CASE_DIR/probe-stdin")"; printf '%s\n' "$*" >"$CASE_DIR/probe-argv"; }
+TOKEN='sekrit-123'
+prove_credential TOKEN "Create a new token" _probe
+printf 'rc=%s\n' "$?"
+printf 'stdin=[%s]\n' "$(cat "$CASE_DIR/probe-stdin")"
+printf 'argv=[%s]\n' "$(cat "$CASE_DIR/probe-argv")"
+BODY
+)"
+assert_contains "prove_credential reports a passing check" "$out" "checked TOKEN: _probe accepted it"
+assert_contains "... handing the value over stdin" "$out" "stdin=[sekrit-123]"
+assert_contains "... never as an argument" "$out" "argv=[]"
+assert_not_contains "... and discarding output that echoes it" \
+  "$(printf '%s\n' "$out" | grep -v '^stdin=')" "sekrit-123"
+assert_contains "... succeeding" "$out" "rc=0"
+
+out="$(
+  case_run "$TTY_Y" <<'BODY'
+_drain_tty() { :; }
+_refuse() { cat >/dev/null; echo "401 for sekrit-123" >&2; return 4; }
+TOKEN='sekrit-123'
+prove_credential TOKEN "Create a new token with read scope and save it as TOKEN in .env" _refuse
+printf 'rc=%s\n' "$?"
+BODY
+)"
+assert_contains "a refused credential is reported with the exit status" "$out" "TOKEN was refused by _refuse (exit 4)"
+assert_contains "... offering the one manual step" "$out" "Create a new token with read scope and save it as TOKEN in .env"
+assert_contains "... and the wizard goes on after a yes" "$out" "rc=0"
+assert_not_contains "... never printing the value" "$out" "sekrit-123"
+out="$(
+  case_run "$TTY_N" strict <<'BODY'
+_drain_tty() { :; }
+_refuse() { cat >/dev/null; return 4; }
+TOKEN='sekrit-123'
+prove_credential TOKEN "Create a new token" _refuse
+echo "after-check"
+BODY
+)"
+rc=$?
+assert_exit "declining the manual step after a refused credential stops the wizard" 1 "$rc"
+assert_not_contains "... before the next step" "$out" "after-check"
+
+out="$(
+  case_run "$TTY_EOF" strict <<'BODY'
+attempt "Add the record by hand" true
+echo "rc=$?"
+BODY
+)"
+assert_contains "attempt runs a command that succeeds without asking anything" "$out" "rc=0"
+out="$(
+  case_run "$TTY_Y" <<'BODY'
+_drain_tty() { :; }
+attempt "Add the TXT record in the registrar's DNS page" false
+printf 'rc=%s\n' "$?"
+finish
+BODY
+)"
+assert_contains "a failed attempt names the command and its status" "$out" "false failed (exit 1)"
+assert_contains "... offering the one manual step" "$out" "Add the TXT record in the registrar's DNS page"
+assert_contains "... and goes on after a yes" "$out" "rc=0"
+assert_contains "... listing it in the summary" "$out" "Finished by hand (1)"
+out="$(
+  case_run "$TTY_N" strict <<'BODY'
+_drain_tty() { :; }
+attempt "Add the TXT record by hand" false
+echo "after-attempt"
+BODY
+)"
+rc=$?
+assert_exit "declining the manual step after a failed attempt stops the wizard" 1 "$rc"
+assert_contains "... saying what failed" "$out" "stopped: false failed (exit 1)"
+assert_not_contains "... before the next step" "$out" "after-attempt"
+
+out="$(
+  case_run "$TTY_EOF" <<'BODY'
+record MAIL_REGION eu-west-1
+record MAIL_ACCOUNT acme-mail
+finish
+printf 'env=%s\n' "$(if [[ -e .env ]]; then echo present; else echo absent; fi)"
+BODY
+)"
+assert_contains "record prints its values in the closing summary" "$out" "Recorded (2)"
+assert_contains "... value included" "$out" "MAIL_REGION=eu-west-1"
+assert_contains "... for each value" "$out" "MAIL_ACCOUNT=acme-mail"
+assert_contains "... and writes no file" "$out" "env=absent"
+
+out="$(
+  case_run "$TTY_SECRET" <<'BODY'
+_drain_tty() { :; }
+ask_secret API_TOKEN "Token:" >/dev/null
+(record API_TOKEN "$API_TOKEN")
+printf 'rc=%s\n' "$?"
+BODY
+)"
+assert_contains "record refuses a value captured with ask_secret" "$out" "record: API_TOKEN was captured with ask_secret"
+assert_contains "... exiting nonzero" "$out" "rc=1"
+assert_not_contains "... never printing it" "$out" "sp3cial s3cret"
+
+out="$(
+  case_run "$TTY_EOF" <<'BODY'
+(record 'bad-key' x)
+printf 'rc=%s\n' "$?"
+temporary MAIL_API_TOKEN "Mail console: API, Revoke"
+finish
+BODY
+)"
+assert_contains "record validates the key name" "$out" "invalid key name: 'bad-key'"
+assert_contains "temporary lists the credential for deletion" "$out" "temporary credentials to delete when done"
+assert_contains "... with where to delete it" "$out" "MAIL_API_TOKEN: Mail console: API, Revoke"
 
 printf '\n%d case(s), %d failure(s), %d skip(s)\n' "$CASE_NUM" "$FAILED" "$SKIPPED_N"
 [[ $FAILED -eq 0 ]] || exit 1

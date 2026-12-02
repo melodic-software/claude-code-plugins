@@ -3,8 +3,9 @@
 Tracked audit-dimension configuration for the codebase-health plugin. Each `##` section below is one
 audit dimension. The four bundled dimensions (`documentation`, `configuration`, `code-quality`,
 `architecture`) may be tuned or removed here; new `##` sections add custom dimensions. Personal
-overrides go in `.claude/codebase-health.local.md` (gitignored); a user-global base may live at
-`~/.claude/codebase-health.md`. Layers resolve user-global → this file → personal override, additively.
+overrides go in `codebase-health.local.md` beside this file (gitignored); dimensions for every
+repository go in the file the plugin's `dimensions_file` option names. Layers resolve that file →
+this file → personal override, additively.
 
 Each dimension carries:
 
@@ -13,7 +14,7 @@ Each dimension carries:
 - **verification-sources**: glob patterns for files where claims are verified against ground
   truth (build config, manifests, source, tests).
 - **example-claims**: optional `{ claim, verify-via }` rows teaching the claim-extraction pass
-  what drifts in THIS repo. The more concrete, the better the audit.
+  what drifts in this repo. The more concrete, the better the audit.
 
 ## documentation
 
@@ -29,7 +30,7 @@ Each dimension carries:
 
 **example-claims:**
 
-- claim: "<!-- e.g. Doc lists tools 'A, B, C'. Verify EACH against the package manifest -->"
+- claim: "<!-- e.g. Doc lists tools 'A, B, C'. Verify each against the package manifest -->"
   - verify-via: "<!-- e.g. Grep the package manifest for each tool; check for commented-out entries -->"
 
 ## configuration
@@ -56,7 +57,7 @@ Each dimension carries:
 **verification-sources:**
 
 - <!-- test roots + the convention docs that set the quality bar -->
-- <!-- ALSO list the source roots here: a cross-file DRY/SOLID claim is validated by reading peer
+- <!-- Also list the source roots here: a cross-file DRY/SOLID claim is validated by reading peer
        source files, which a discovery agent can only read when they are in verification-sources -->
 
 **example-claims:**
@@ -73,7 +74,7 @@ Each dimension carries:
 **verification-sources:**
 
 - <!-- analyzers, architecture tests, dependency-rule enforcement -->
-- <!-- ALSO list the dependency manifests and source roots here: dependency-direction and boundary
+- <!-- Also list the dependency manifests and source roots here: dependency-direction and boundary
        claims need peer manifests readable under the same read-only fence -->
 
 **example-claims:**

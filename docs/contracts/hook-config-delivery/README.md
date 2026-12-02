@@ -7,11 +7,6 @@ hook matches, [hook-observability](../hook-observability/README.md) owns how it 
 which **channel** carries a user-configured scalar from settings to the hook process, chosen by rule
 instead of ad hoc.
 
-The fleet previously shipped three coexisting approaches with no documented rule: a plugin-hook argv
-substitution (silently broken for unset defaults), a skill-belt env read (skill hooks never receive
-it), and a floated SessionStart-file design (unbuilt). Each was individually plausible; together they
-were the reuse-or-replace fragmentation this doc closes.
-
 ## Boundary: composes with config-cascade
 
 [config-cascade](../config-cascade/README.md) owns the layering of **consumer-tracked config files**
@@ -42,7 +37,7 @@ a row in new work.
 |---|---|---|---|
 | 1 | `${user_config.KEY}` reaches a plugin `hooks.json` hook only in **exec form**, as a plain string in `command` and each `args` element; we never write it in a shell-form command | doc-stated ([Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form)) | 2.1.218, 2026-07-24 |
 | 2 | A hook process reads a configured value from `CLAUDE_PLUGIN_OPTION_<KEY>` (key uppercased) | doc-stated ([User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)); scope narrowed by fact 4 | 2.1.218, 2026-07-24 |
-| 3 | The declared `default` field is in the schema but **implemented for neither argv substitution nor env export**. An unset-but-defaulted `${user_config.*}` argv token **silently drops the entire hook entry**. It is not passed literally and not empty-substituted; the same unset key exports **no** env var | proven (probe T1); upstream [#46477](https://github.com/anthropics/claude-code/issues/46477) closed not-planned, [#39455](https://github.com/anthropics/claude-code/issues/39455) open, [#39827](https://github.com/anthropics/claude-code/issues/39827) closed not-planned; undocumented | 2.1.218, 2026-07-23 |
+| 3 | The declared `default` field is in the schema but **implemented for neither argv substitution nor env export**. An unset-but-defaulted `${user_config.*}` argv token **silently drops the entire hook entry**. It is not passed literally and not empty-substituted; the same unset key exports **no** env var | proven (probe T1); upstream [#46477](https://github.com/anthropics/claude-code/issues/46477) closed not-planned, [#39455](https://github.com/anthropics/claude-code/issues/39455) closed completed 2026-08-19 (the fix adds a configure prompt at install; its closing comment does not mention `default`), [#39827](https://github.com/anthropics/claude-code/issues/39827) closed not-planned; undocumented | 2.1.218, 2026-07-23 |
 | 4 | Tamper split on the env channel: for a **configured** key, harness injection overwrites a repo `.claude/settings.json` `env` block (injection wins); for an **unconfigured** key nothing is injected and the repo's `env` block freely populates `CLAUDE_PLUGIN_OPTION_<KEY>`. Env carries no provenance, so a hook cannot tell the two apart | proven (probe T2/T2b); undocumented | 2.1.218, 2026-07-23 |
 | 5 | We treat `pluginConfigs` as living in **user settings, the `--settings` flag, and managed settings only**, and an entry in a project's `.claude/settings.json` / `.claude/settings.local.json` as ignored. The settings guide says `--settings` "can set any key your user settings file can set", and the `pluginConfigs` entry gives the scope "User or managed". Recheck when the settings guide stops letting `--settings` set user-scope keys, or the `pluginConfigs` scope changes | doc-stated ([`--settings`](https://code.claude.com/docs/en/settings#change-a-setting-for-one-session), [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs)) | 2.1.292, 2026-10-07 |
 | 6 | Skill- and agent-frontmatter hooks receive **neither** the argv substitution nor `CLAUDE_PLUGIN_OPTION_*` | evidence-strong (probe + field repro); CC docs silent | 2.1.218, 2026-07-23 |
@@ -122,7 +117,7 @@ exists to close exactly that residual for per-session values a plugin cannot do 
 5. **Sensitive value** → **B** or **C**; never argv (visible in process listings), never **E**
    (model-visible), and **F** cannot read them at all (fact 8).
 
-**Meta-rule: do not enshrine the outage as law.** The standing preference is *the most
+**Meta-rule: do not turn today's outage into a permanent rule.** The standing preference is *the most
 tamper-resistant channel that reliably delivers*. Argv is the most tamper-resistant delivery there
 is; it is excluded today only because fact 3 makes it unreliable for optional-with-default keys.
 If upstream implements `default` substitution, rows A/B/D change and this rule is re-derived. That
@@ -160,6 +155,8 @@ Conformance is tracked as it exists on `main`, per the
 | autonomy lane-stop gate (`lane_stop_gate_*`), Stop hook | F (bash reader in `hooks/lane-stop-gate-lib.sh`) + G (arm helper `hooks/lane-stop-gate-arm.sh`, armed by the harness-ops lane launcher) | conforms (0.12.0, #1784) |
 | source-control babysit-loop promotion-evidence helper (`promotion_evidence_*`), a skill-run script | F (shared Node reader `lib/plugin-options.mjs`, generated as `skills/babysit-loop/scripts/operator-options.mjs`, anchored on the script's own install path) | conforms (#7008) |
 | corrections findings-buffer user-scope adapter binding (`findings_buffer_adapter_*`), a skill-run script | F (shared Node reader `lib/plugin-options.mjs`, generated as `scripts/lib/plugin-options.mjs`, anchored on `findings-buffer.mjs`'s own install path) | conforms (#9059) |
+| external-agents use modes (`antigravity_uses_*_mode`, `codex_uses_*_mode`), the Bash-run `external-agents` CLI | F (shared Node reader `lib/plugin-options.mjs`, generated as `lib/plugin-options.mjs`, anchored on the real path of `scripts/lib/config.mjs`'s plugin root; the value feeds the cascade's userConfig layer) | conforms (#18573) |
+| guardrails `merge_guard_ignored_checks`, read by the source-control pull-request skill's run of `merge-readiness.sh` | F (shared Node reader `lib/plugin-options.mjs`, generated as `skills/pull-request/scripts/plugin-options.mjs`, through `merge-guard-option.mjs`, which reads the `guardrails@<marketplace>` entry of the marketplace the skill was installed from); the guardrails merge guard gets the same value as `CLAUDE_PLUGIN_OPTION_MERGE_GUARD_IGNORED_CHECKS` | conforms (#18822) |
 | harness-ops + format-hook plugins (`CLAUDE_PLUGIN_OPTION_*` reads via `hook-utils.sh`) | B | non-safety concerns; conformance audit tracked by #1182 |
 
 Issue #1182 is the adoption/tracking pointer for the remaining fleet audit; this doc is the

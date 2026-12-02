@@ -18,18 +18,18 @@ from babysit_state import (
     FLAKE_RERUN_CAP,
     FlakeCapReached,
     record_rerun as record_check_rerun,
-    resolve_state_dir,
     rerun_count,
-    state_lock,
-    state_path_for,
     write_state,
 )
-from guarded_mutation import begin_guarded_mutation
-from babysit_util import MIN_HEAD_SHA_PREFIX_LENGTH, configure_stdio, is_json_object
+from guarded_mutation import (
+    add_head_pin_arguments,
+    add_worker_arguments,
+    begin_guarded_mutation,
+    run_under_state_lock,
+)
+from babysit_util import configure_stdio, is_json_object
 
 RERUN_ID_PATTERN = re.compile(f"[0-9a-f]{{{RERUN_ID_LENGTH}}}")
-# Distinct from 2 (argument and every other refusal) so a caller can tell the
-# flake cap firing from a refusal it should fix and retry.
 EXIT_FLAKE_CAP = 4
 
 
@@ -50,16 +50,6 @@ def dispose(
         )
     dispositions = dict(ledger_entry.get("feedback_dispositions") or {})
     existing = dispositions.get(args.feedback_id)
-    # Scoped to the CURRENT head, mirroring `pr_queue_snapshot.py`'s own
-    # `dispositions_at_current_head` read of this same map: a disposition
-    # recorded for this id at an OLDER head does not cover a bot's reuse of
-    # that id for genuinely different content at a new head (`classify_pr`
-    # already dispatches a fresh worker for that reuse via
-    # `new_material_feedback`'s head-scoped escape valve). Rejecting a
-    # same-id-different-head dispose here would leave that reused id
-    # permanently undisposable -- re-arming `quiet_recheck_due` forever
-    # instead of letting the worker record its current-head triage. Only a
-    # disposition already recorded at this exact head blocks a duplicate.
     if is_json_object(existing) and existing.get("head_sha") == head_sha:
         raise RuntimeError(
             "feedback id already has a recorded disposition at this head"
@@ -99,9 +89,6 @@ def record_advisory_round(
     finding_classes = {
         name: args.finding_class.count(name) for name in delta.ADVISORY_ROUND_CLASSES
     }
-    # The ledger serializes with sorted keys and timestamps can tie, so an
-    # explicit monotonic sequence is the only chronology that survives a
-    # reload (`ordered_advisory_rounds` sorts by it).
     sequence = 1 + max(
         (delta.advisory_round_sequence(record) for record in rounds.values()),
         default=0,
@@ -119,8 +106,6 @@ def record_advisory_round(
         "cap_reached_after": len(rounds) + 1 >= args.fix_round_cap,
         "finding_classes": finding_classes,
         "composition": delta.advisory_round_composition(record),
-        # Reported on the dry run too, so a caller can see what recording this
-        # round would arm before it writes.
         "non_convergence_tripwire": delta.advisory_non_convergence_tripwire(
             {**rounds, head_sha: record}
         ),
@@ -143,8 +128,6 @@ def record_rerun(
     pr_state: dict[str, Any],
     head_sha: str,
 ) -> dict[str, Any]:
-    # The id is recomputed from each stored triple rather than read from a
-    # stored `rerun_id`, so a snapshot written before ids existed still resolves.
     matches = [
         identity
         for identity in pr_state.get("checks_failing_identities") or []
@@ -163,8 +146,6 @@ def record_rerun(
         for field in ("type", "name", "workflow_name")
     }
     count_before = rerun_count(mutation_ledger, key, head_sha, check)
-    # A dry run records into a scratch copy, so it refuses at the cap exactly as
-    # the write would.
     target = mutation_ledger if args.apply else json.loads(json.dumps(mutation_ledger))
     count_after = record_check_rerun(
         target, key, head_sha, check, recorded_at=datetime.now(UTC).isoformat()
@@ -197,13 +178,6 @@ def record_worker_checkin(
     ledger_entry["last_worker_checkin_at"] = checked_in_at
     ledger_entry["last_worker_checkin_head_sha"] = head_sha
     return {**result, "recorded": True}
-
-
-def run(args: argparse.Namespace) -> dict[str, Any]:
-    state_dir = resolve_state_dir(args.state_dir)
-    state_path = state_path_for(state_dir)
-    with state_lock(state_path):
-        return run_locked(args, state_dir, state_path)
 
 
 def run_locked(
@@ -245,15 +219,7 @@ def main() -> int:
             "record-worker-checkin",
         ),
     )
-    parser.add_argument("--pr", required=True, help="PR URL or owner/repo#number")
-    parser.add_argument(
-        "--expected-head-sha",
-        required=True,
-        help=(
-            "snapshot head SHA, full or a hex prefix of at least "
-            f"{MIN_HEAD_SHA_PREFIX_LENGTH} characters"
-        ),
-    )
+    add_head_pin_arguments(parser)
     parser.add_argument(
         "--feedback-id",
         help="snapshot feedback id to dispose, verbatim (e.g. comment:123456789)",
@@ -280,18 +246,7 @@ def main() -> int:
             f"checks.failing_identities ({RERUN_ID_LENGTH} lowercase hex characters)"
         ),
     )
-    parser.add_argument(
-        "--state-dir",
-        required=True,
-        help=(
-            "Durable state directory. Required: state-dir resolution is "
-            "flag-only, with no environment fallback."
-        ),
-    )
-    parser.add_argument("--lease-token", help="opaque token for this PR's worker lease")
-    parser.add_argument(
-        "--apply", action="store_true", help="record the guarded ledger entry"
-    )
+    add_worker_arguments(parser, "record the guarded ledger entry")
     parser.add_argument(
         "--fix-round-cap",
         type=int,
@@ -324,7 +279,9 @@ def main() -> int:
             "the rerun_id the snapshot lists"
         )
     try:
-        print(json.dumps(run(args), indent=2, sort_keys=True))
+        print(
+            json.dumps(run_under_state_lock(args, run_locked), indent=2, sort_keys=True)
+        )
     except FlakeCapReached as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_FLAKE_CAP

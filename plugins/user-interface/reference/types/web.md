@@ -54,8 +54,8 @@ When a project has none of this, ship it first: it's the floor for any app a pho
 ```
 
 `viewport-fit=cover` is what makes `env(safe-area-inset-*)` non-zero.
-`interactive-widget=resizes-content` makes the software keyboard shrink the layout viewport on
-Android Chrome, so `100dvh` and bottom-pinned inputs react the way they do on iOS. Neither
+`interactive-widget=resizes-content` makes the software keyboard shrink the layout viewport, so
+`100dvh` and bottom-pinned inputs move above it; the pointer says which browsers honor it. Neither
 `maximum-scale` nor `user-scalable` appears, ever. Why each matters on a phone is the `touch`
 concern (`touch-web.md`).
 
@@ -77,8 +77,6 @@ before relying on it.
   <https://nextjs.org/docs/app/api-reference/functions/generate-viewport#viewport-fields>; MDN,
   viewport `<meta>`, "viewport-fit" and "interactive-widget",
   <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport#viewport-fit>
-- **As of**: 2026-10-29
-- **Recheck trigger**: Next.js adds, renames or drops a viewport field, or MDN changes either key.
 
 The rest of the head belongs to other concerns, one home each: `<html lang>` with the content's
 real language is the `typography` concern; `theme-color` and the `color-scheme` meta tag, which a
@@ -124,11 +122,12 @@ leads, and the review checklist below checks only what was built.
   as an enhancement, so the visible focus in `principles.md` still holds. Source:
   [post](https://x.com/gabriell_lab/status/2073030840787800415).
 
-`corner-shape` is experimental and not supported everywhere; read its status before relying on it.
+Add `corner-shape` only as that enhancement, over a `border-radius` that already looks right on its
+own, so a browser without it still shows rounded corners.
 
-- **Pointer**: <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/corner-shape>
-- **As of**: 2026-10-10
-- **Recheck trigger**: the page drops its experimental flag or marks the property Baseline.
+- **Pointer**: when adding `corner-shape`, fetch MDN, `corner-shape`, "Browser compatibility",
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/corner-shape#browser_compatibility>
+  live.
 
 ## Review checklist
 
@@ -151,5 +150,3 @@ When the project builds on Material Design or Fluent, follow its official guidel
 library's own components; do not restyle them toward another look.
 
 - **Pointer**: Material 3, <https://m3.material.io/>; Fluent 2, <https://fluent2.microsoft.design/>
-- **As of**: 2026-10-04
-- **Recheck trigger**: either site publishes a new major version of its design language.

@@ -1,6 +1,6 @@
 # Telemetry comment upsert (per-instance singleton, race-converging)
 
-The exact upsert this lane runs at cycle-shape step 6 to maintain its ONE sentinel-identified status
+The exact upsert this lane runs at cycle-shape step 6 to maintain its one sentinel-identified status
 comment **for this lane instance**. `SKILL.md`'s "Telemetry and durable loop state" owns where the
 comment lives and what goes in it; this file owns how the singleton is maintained and how a creation
 race converges.
@@ -68,13 +68,10 @@ the operator retires the old comment.
   [Authenticating as a GitHub App installation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation);
   the slug output of the minting action,
   [actions/create-github-app-token outputs](https://github.com/actions/create-github-app-token#outputs).
-- **As of:** 2026-10-11.
-- **Recheck:** an App token's writes landing under a login other than `<slug>[bot]`, or a lane run
-  under an App token exiting 5 with `--app-slug` passed.
 
 **What the script checks, in order.** The pre-write gate rejects a body that is empty, opens with a
 literal `@`, or carries under 16 bytes below the sentinel: the mechanical form of the `@path`-as-body
-rule owned by `/harness-ops:lanes` ("Never pass a body as an `@path` string"). The lookup reads every
+rule owned by `/harness-ops:lanes` ("Never pass a body as an `@path` string", in its `context/per-cycle-scripts.md`). The lookup reads every
 comment page; a failed lookup writes nothing. The write's own exit status is checked. Then the
 comment is read back and **byte-compared with the body sent** (CR and trailing newlines stripped
 from both sides, nothing else), so a write that reported success but stored something else (an
@@ -100,11 +97,11 @@ stderr only and retried next cycle.
 
 **Creation race reconcile (in the script).** Two sessions racing the first-ever upsert can both
 see an empty lookup and both POST, forking the singleton. The upsert converges duplicates on every
-cycle that sees them: the LOWEST comment id is canonical (numeric sort, deterministic for
+cycle that sees them: the lowest comment id is canonical (numeric sort, deterministic for
 every session), the canonical comment receives the current cycle's full state, and every other
 sentinel comment is edited to a one-line tombstone, only once the canonical write verifies, so
 it never matches a lookup again. This covers a racer that died between its POST and its own
-re-list, because the NEXT session's ordinary upsert performs the same reconcile. A crashed
+re-list, because the next session's ordinary upsert performs the same reconcile. A crashed
 racer's unmerged counters are an accepted loss (durable state re-derives over a cycle); nothing
 is deleted. The reconcile converges duplicates **within one instance's own sentinel set**, written
 by its own identity; a sibling instance's comment carries a different marker, and a foreign
@@ -130,41 +127,8 @@ the marker this cycle.
 
 ## Instance-collision check (cycle start, before any write)
 
-Partitioning is correct only while instance ids are distinct, so a collision is detected rather than
-assumed away. `SKILL.md`'s state block carries the four fields this reads: `writer_nonce` is
-generated once per session, `heartbeat_at` is rewritten every cycle, alongside `lane_instance` and
-`paused_until`. After re-reading the block with `--read` (above):
-
-- No block at all → the marker is unclaimed. **Claim it before any work**: upsert a cycle-0 block
-  carrying my nonce and heartbeat, immediately re-read, and run the creation-race reconcile above.
-  If the canonical (lowest-id) comment for my marker then carries a different nonce, another
-  session claimed the instance first: take the live-collision branch below. Claiming first bounds
-  the race to the claim itself: two same-id sessions starting together each stop before either has
-  performed work or overwritten the other's first durable state.
-- Nonce matches mine → ordinary continuation.
-- Nonce differs **and** the block carries a non-null `restart_request` → **clean handoff.**
-  Recording the request is a stopping lane's last write, so a fresh `heartbeat_at` beneath one is
-  a stopped predecessor, not a live writer. Adopt the block, clear `restart_request`, write my
-  nonce, continue, so a replacement launched right after a cycle-budget or expiry stop starts
-  immediately instead of waiting out the staleness window.
-- Nonce differs **and** the block is stale (`heartbeat_at` over **2 hours** old, and past
-  `paused_until` when set) → an earlier session of this same instance restarted or died. Adopt the
-  block, write my nonce, continue. This is the ordinary restart path. Two hours is twice the longest
-  self-paced wait, so a healthy lane at maximum idle backoff never reads as stale. Pointer:
-  [scheduled tasks: let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval).
-  As of: 2026-10-11. Recheck trigger: that section's longest delay grows past half the two-hour
-  window.
-- Nonce differs **and** the block is fresh with no pending `restart_request` → **another live lane
-  holds my instance id.** Write nothing to the block, escalate per the convention's escalation
-  contract, and stop the loop cleanly.
-
-`paused_until` is not `rate_limit_latch` and does not replace it: the latch says *do not claim
-work*; `paused_until` says *do not read my silence as death*. Write it before entering a rate-limit
-pause so a paused lane is never adopted as a dead one.
-
-Report the instance on its own `instance:` line in the cycle report, never appended to `lane:`.
-That reader's capture is `[a-z0-9_-]+` and would truncate the suffix at the `@`, rendering the lane
-as if nothing were partitioned.
+Run [lane-instance-collision-check.md](lane-instance-collision-check.md) after re-reading the block
+with `--read` (above); `SKILL.md`'s state block carries the fields it reads.
 
 The legacy un-suffixed comment is never adopted, edited, or tombstoned: its marker names no writer,
 so no instance can prove it owns it, and adopting it would reintroduce the shared-comment clobber

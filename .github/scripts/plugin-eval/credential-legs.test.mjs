@@ -1,297 +1,257 @@
-// eval-hill-climb-pass.yml and eval-browser-dispatch.yml pick each leg's
-// credential through ci-workflows' select-model-credential, fetched at the pin
-// the workflows name. A leg's handoff comes from eval-handoff.mjs (its
-// handoffReason, the rule run-claude-cli's lane.cjs applies), so this truth
-// table drives every handoff that rule can give, with the FALLBACK_READY each
-// leg passes it, through each workflow's own conditions and inputs, over every
-// combination of gate verdict, gate job result, secrets set or empty, and a
-// step failing before the credential, before the run or after it in each leg.
-// Each state is held to the expressions the workflows used before the action
-// (quoted from 5599e627fc): the same jobs start, and each leg runs its model
-// (old `run`, new `present`), sees the fallback token as ready, records the
-// fallback reason and fails its job exactly as before.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { loadSelect, runs, selectPin, value } from "../lib/model-credential.mjs";
+import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/model-credential.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
-import { handoffReason } from "./eval-handoff.mjs";
 
 const read = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
-const HILL = read("eval-hill-climb-pass.yml");
-const BROWSER = read("eval-browser-dispatch.yml");
-const S = await loadSelect(selectPin(HILL, BROWSER));
+const HILL = read("maintenance-measure-skill-edit-pass.yml");
+const BROWSER = read("pr-run-plugin-evals.yml");
+const LEG = read("pr-run-plugin-evals-leg.yml");
+const S = await loadSelect(selectPin(HILL, BROWSER, LEG));
+const ROLE_ERROR = /^::error::EVALS credentials not assigned or used up: /m;
 
-const KEY = "MAINTENANCE_CLAUDE_API_KEY";
-const TOKEN = "MAINTENANCE_CLAUDE_CODE_OAUTH_TOKEN";
-const FALLBACK = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
-
-// The dispatch every state runs as; the event terms are the same before and after.
-const GITHUB = {
-  "github.event_name": "workflow_dispatch",
-  "github.ref": "refs/heads/main",
-  "github.event.label.name": "",
-  "github.event.pull_request.head.repo.full_name": "",
-  "github.repository": "melodic-software/claude-code-plugins",
-  "github.event.pull_request.draft": false,
-};
-// The shared evaluator reads neither format() nor a quoted space; the label is
-// never the one compared on a dispatch.
-const FORMAT = "format('refs/heads/{0}', github.event.repository.default_branch)";
-const cond = (text) => text.replaceAll(FORMAT, "'refs/heads/main'").replaceAll("'eval: run'", "'eval-run'");
-
-// workflowText's readers, each read once per argument list.
-function cached(wf) {
-  const memo = new Map();
-  return Object.fromEntries(
-    Object.entries(wf).map(([name, fn]) => [
-      name,
-      (...args) => {
-        const key = `${name}\0${args.join("\0")}`;
-        if (!memo.has(key)) memo.set(key, fn(...args));
-        return memo.get(key);
-      },
-    ]),
-  );
+function checkStop(stop, legName, present, outcomes, label) {
+  let states = 0;
+  for (const o of present ? outcomes : [{ handoff: "", reason: "" }]) {
+    states++;
+    const ctx = {
+      "inputs.leg": legName,
+      "steps.credential.outcome": "success",
+      "steps.credential.outputs.present": String(present),
+      "steps.judge.outputs.handoff": o.handoff,
+    };
+    assert.equal(runs(stop.if, ctx), !present || o.handoff === "true", `${label} present=${present} outcome=${o.reason || "finished"}`);
+  }
+  assert.equal(runs(stop.if, { "inputs.leg": legName, "steps.credential.outcome": "skipped" }), false, `${label}: a step that failed before the credential check is not blamed on it`);
+  return states;
 }
 
-const BROWSER_EVENT =
-  "((github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (github.event_name == 'pull_request' && github.event.label.name == 'eval: run' && github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft))";
+function stopScript(stop) {
+  const script = /\n {8}run: \|\n((?: {10}.*\n?)+)/.exec(stop.text)[1].replace(/^ {10}/gm, "");
+  return (env) => {
+    const r = spawnSync("bash", ["-c", script], { env: { PATH: process.env.PATH, REASON: "credit-stop", ...env }, encoding: "utf8" });
+    return { ok: r.status === 0, out: r.stdout };
+  };
+}
 
-// The old conditions, reasons and credential steps, at 5599e627fc. `failsEmpty`
-// is whether a leg's credential step failed its job on an empty token, which
-// left its outputs unwritten.
-const WORKFLOWS = [
-  {
-    file: "eval-hill-climb-pass.yml",
-    wf: cached(workflowText(HILL)),
-    gate: "gate",
-    legs: ["pass", "pass-subscription", "pass-fallback"],
-    old: {
-      key: "${{ !cancelled() && needs.gate.result == 'success' }}",
-      sub: "${{ !cancelled() && needs.gate.result == 'success' && (needs.pass.outputs.handoff == 'true' || needs.pass.outputs.credential-present == 'false' || needs.gate.outputs.skip-key == 'true') }}",
-      fallback: "${{ !cancelled() && needs.pass-subscription.outputs.fallback-ready == 'true' && (needs.pass-subscription.outputs.handoff == 'true' || needs.pass-subscription.outputs.credential-present == 'false') }}",
-      subReason: "${{ needs.pass.outputs.handoff-reason || needs.gate.outputs.skip-key == 'true' && 'credit-stop' || needs.pass.outputs.credential-present == 'false' && 'no-key' || '' }}",
-      fallbackReason: "${{ needs.pass-subscription.outputs.handoff-reason || 'no-key' }}",
-      failsEmpty: { subscription: true, fallback: true },
-    },
-  },
-  {
-    file: "eval-browser-dispatch.yml",
-    wf: cached(workflowText(BROWSER)),
-    gate: "eval-key-credit",
-    legs: ["eval", "eval-subscription", "eval-fallback"],
-    old: {
-      key: `\${{ !cancelled() && needs.eval-key-credit.result == 'success' && ${BROWSER_EVENT} }}`,
-      sub: "${{ !cancelled() && needs.eval-key-credit.result == 'success' && (needs.eval.outputs.handoff == 'true' || needs.eval.outputs.credential-present == 'false' || needs.eval-key-credit.outputs.skip-key == 'true') }}",
-      fallback: "${{ !cancelled() && needs.eval-subscription.outputs.fallback-ready == 'true' && (needs.eval-subscription.outputs.handoff == 'true' || needs.eval-subscription.outputs.credential-present == 'false') }}",
-      subReason: "${{ needs.eval.outputs.handoff-reason || needs.eval-key-credit.outputs.skip-key == 'true' && 'credit-stop' || needs.eval.outputs.credential-present == 'false' && 'no-key' || '' }}",
-      fallbackReason: "${{ needs.eval-subscription.outputs.handoff-reason || 'no-key' }}",
-      failsEmpty: { subscription: false, fallback: false },
-    },
-  },
-];
-
-// The stream facts eval-handoff.mjs judges, one per distinct handoff they
-// give on a leg with and without the fallback token ready.
-const EVAL_LEG = { key: "api-key", subscription: "subscription", fallback: "fallback" };
-function facts(leg) {
-  const seen = new Map();
-  for (const failureClass of ["", "credit-stop", "auth", "rate-limit", "other"])
-    for (const status of [null, 401, 402, 429])
-      for (const limitStop of [false, true])
-        for (const creditStop of [false, true]) {
-          const fact = { failureClass, status, limitStop, creditStop };
-          const sig = [true, false].map((fallbackReady) => reasonOf(leg, fact, fallbackReady)).join("/");
-          if (!seen.has(sig)) seen.set(sig, fact);
+function keyStates(legWf) {
+  const call = legWf.step("run-eval", "credential-key");
+  const next = legWf.step("run-eval", "next");
+  assert.equal(next.if, "${{ always() && inputs.leg == 'key' }}", "the next leg is named even after a timed-out key leg");
+  const outcomes = [{ handoff: "", reason: "" }, ...launcherOutcomes(S.handoffReason, "api-key", false)];
+  assert.ok(outcomes.some((o) => o.reason === "credit-stop"), "a credit stop is among the outcomes");
+  const states = [];
+  for (const keySet of [true, false])
+    for (const keyOff of [true, false])
+      for (const gate of [{ skipKey: false }, { skipKey: true }]) {
+        const ctx = { "inputs.credit-next-leg": S.start(gate)["next-leg"], "secrets.credential != ''": String(keySet) };
+        const { outputs } = S.leg({ leg: "key", role: "evals", credentialSet: String(keySet), keyOff: String(keyOff), selected: value(call.inputs.selected, ctx) });
+        const present = outputs.present === "true";
+        assert.equal(present, keySet && !keyOff && !gate.skipKey, `key set=${keySet} off=${keyOff} skip=${gate.skipKey}`);
+        for (const o of present ? outcomes : [{ handoff: "", reason: "" }]) {
+          const stepCtx = { "steps.credential.outputs.state": outputs.state, "steps.judge.outputs.handoff": o.handoff, "steps.judge.outputs.handoff-reason": o.reason };
+          const { "next-leg": nextLeg } = S.next({ state: value(next.inputs.state, stepCtx), handoff: value(next.inputs.handoff, stepCtx), handoffReason: value(next.inputs["handoff-reason"], stepCtx) });
+          const stopped = !present || o.handoff === "true";
+          assert.equal(nextLeg === "subscription", !present || S.HANDOFF_REASONS.key.includes(o.reason), `next leg: present=${present} outcome=${o.reason}`);
+          states.push({ present, outcome: o, stopped, nextLeg, label: `set=${keySet} off=${keyOff} skip=${gate.skipKey} outcome=${o.reason || "finished"}` });
         }
-  return [...seen.values()];
-}
-const reasonOf = (leg, f, fallbackReady) => handoffReason(EVAL_LEG[leg], f.failureClass, f.status, { fallbackReady, limitStop: f.limitStop, creditStop: f.creditStop });
-
-// The judge step's outputs: it runs only when the leg's credential let the
-// probe run and no step before the probe failed; its handoff is
-// eval-handoff.mjs's, which reads FALLBACK_READY == 'true'.
-function judge(leg, runsModel, fallbackReady, failAt, fact) {
-  if (!runsModel || failAt === "before-credential" || failAt === "before-run") return { ran: false, handoff: "", reason: "" };
-  const reason = reasonOf(leg, fact, fallbackReady === "true");
-  return { ran: true, handoff: String(reason !== ""), reason };
-}
-
-// One leg job's credential call, its stop on empty tokens if any, its
-// next-leg call (not the fallback leg's), its outputs and the `Record the
-// leg` step's fallback-reason input, read once.
-const PARTS = new Map();
-function parts(wf, id, name) {
-  if (!PARTS.has(id)) {
-    const job = wf.job(id);
-    assert.match(job, /\n {10}FALLBACK_READY: \$\{\{ steps\.credential\.outputs\.fallback-ready \}\}\n/, `${id} judges with the action's fallback-ready`);
-    const record = job.split(/\n(?= {6}- name: )/).find((s) => s.startsWith("      - name: Record the leg\n"));
-    const call = wf.step(id, "credential");
-    assert.equal(call.inputs.leg, name, `${id} credential leg`);
-    const next = name === "fallback" ? null : wf.step(id, "next");
-    if (next) assert.equal(next.if, "${{ always() }}", `${id} hands on whatever failed after its credential`);
-    PARTS.set(id, {
-      call,
-      stop: /^ {8}id: no-credential$/m.test(job) ? wf.step(id, "no-credential") : null,
-      next,
-      outputs: wf.outputs(id),
-      recordReason: /^ {10}fallback-reason: (.*)$/m.exec(record)[1],
-      jobIf: cond(wf.jobIf(id)),
-    });
-  }
-  return PARTS.get(id);
-}
-
-const bool = (v) => v === "true";
-
-function oldChain(w, s) {
-  const o = w.old;
-  const [keyId, subId, fbId] = w.legs;
-  const ctx = { ...GITHUB, [`needs.${w.gate}.result`]: s.gateResult, [`needs.${w.gate}.outputs.skip-key`]: { ok: "false", skip: "true", failed: "" }[s.gate] };
-  const out = { started: [], legs: {} };
-  const set = { key: s.key, subscription: s.sub, fallback: s.fallback };
-  const step = (leg) => {
-    const failAt = s.failAt[leg];
-    if (failAt === "before-credential") return { failed: false, outputs: {} };
-    const present = String(set[leg]);
-    if (o.failsEmpty[leg] && !set[leg] && (leg === "fallback" || !s.fallback)) return { failed: true, outputs: {} };
-    if (leg === "key") return { failed: false, outputs: { present, run: String(set.key && ctx[`needs.${w.gate}.outputs.skip-key`] !== "true") } };
-    if (leg === "subscription") return { failed: false, outputs: { present, run: present, "fallback-ready": String(s.fallback) } };
-    return { failed: false, outputs: { present, run: present } };
-  };
-  const leg = (id, name, reasonExpr) => {
-    out.started.push(id);
-    const { failed, outputs } = step(name);
-    const j = judge(name, bool(outputs.run), outputs["fallback-ready"] ?? "", s.failAt[name], s.facts[name]);
-    out.legs[id] = {
-      runs: bool(outputs.run),
-      ...(name === "subscription" && { ready: bool(outputs["fallback-ready"]) }),
-      ...(reasonExpr && j.ran && { "fallback-reason": value(reasonExpr, ctx) }),
-      failed,
-    };
-    Object.assign(ctx, {
-      [`needs.${id}.outputs.handoff`]: j.handoff,
-      [`needs.${id}.outputs.handoff-reason`]: j.reason,
-      [`needs.${id}.outputs.credential-present`]: outputs.present ?? "",
-      [`needs.${id}.outputs.fallback-ready`]: outputs["fallback-ready"] ?? "",
-    });
-  };
-  if (runs(cond(o.key), ctx)) leg(keyId, "key", "");
-  if (runs(o.sub, ctx)) leg(subId, "subscription", o.subReason);
-  if (runs(o.fallback, ctx)) leg(fbId, "fallback", o.fallbackReason);
-  return out;
-}
-
-const prefixed = (prefix, map) => Object.fromEntries(Object.entries(map).map(([k, v]) => [`${prefix}.${k}`, v]));
-
-function newChain(w, s) {
-  const { wf } = w;
-  const [keyId, subId, fbId] = w.legs;
-  const start = s.gate === "failed" ? {} : S.start({ skipKey: s.gate === "skip" });
-  const gateOutputs = wf.outputs(w.gate);
-  const ctx = {
-    ...GITHUB,
-    [`needs.${w.gate}.result`]: s.gateResult,
-    ...Object.fromEntries(["next-leg", "next-reason"].map((n) => [`needs.${w.gate}.outputs.${n}`, value(gateOutputs[n], prefixed("steps.credit.outputs", start))])),
-    [`secrets.${KEY}`]: s.key ? "set" : "",
-    [`secrets.${TOKEN}`]: s.sub ? "set" : "",
-    [`secrets.${FALLBACK}`]: s.fallback ? "set" : "",
-  };
-  const out = { started: [], legs: {} };
-  const leg = (id, name) => {
-    out.started.push(id);
-    const failAt = s.failAt[name];
-    const { call, stop, next, outputs: jobOutputs, recordReason } = parts(wf, id, name);
-    let outputs = {};
-    if (failAt !== "before-credential") {
-      const input = (key) => (call.inputs[key] === undefined ? "" : value(call.inputs[key], ctx));
-      outputs = S.leg({ leg: name, role: input("role"), credentialSet: input("credential-set"), fallbackSet: input("fallback-set"), keyOff: input("key-off"), selected: input("selected"), reason: input("reason") }).outputs;
-    }
-    const j = judge(name, bool(outputs.present), outputs["fallback-ready"] ?? "", failAt, s.facts[name]);
-    const stepCtx = { ...ctx, ...prefixed("steps.credential.outputs", outputs), "steps.judge.outputs.handoff": j.handoff, "steps.judge.outputs.handoff-reason": j.reason };
-    out.legs[id] = {
-      runs: bool(outputs.present),
-      ...(name === "subscription" && { ready: bool(outputs["fallback-ready"]) }),
-      ...(name !== "key" && j.ran && { "fallback-reason": value(recordReason, stepCtx) }),
-      failed: Boolean(stop) && failAt !== "before-credential" && runs(stop.if, stepCtx),
-    };
-    if (next) {
-      const decided = S.next({ state: value(next.inputs.state, stepCtx), handoff: value(next.inputs.handoff, stepCtx), handoffReason: value(next.inputs["handoff-reason"], stepCtx) });
-      for (const n of ["next-leg", "next-reason"]) ctx[`needs.${id}.outputs.${n}`] = value(jobOutputs[n], prefixed("steps.next.outputs", decided));
-    }
-  };
-  if (runs(parts(wf, keyId, "key").jobIf, ctx)) leg(keyId, "key");
-  if (runs(parts(wf, subId, "subscription").jobIf, ctx)) leg(subId, "subscription");
-  if (runs(parts(wf, fbId, "fallback").jobIf, ctx)) leg(fbId, "fallback");
-  return out;
-}
-
-const FAIL_AT = ["none", "before-credential", "before-run", "after-run"];
-const KEY_FACTS = facts("key");
-const SUB_FACTS = facts("subscription");
-const NO_FACT = { failureClass: "", status: null, limitStop: false, creditStop: false };
-
-function* states() {
-  for (const gate of ["ok", "skip", "failed"])
-    for (const gateResult of ["success", "failure"])
-      for (const key of [true, false])
-        for (const sub of [true, false])
-          for (const fallback of [true, false])
-            for (const keyFail of FAIL_AT)
-              for (const subFail of FAIL_AT)
-                for (const keyFact of KEY_FACTS)
-                  for (const subFact of SUB_FACTS)
-                    yield { gate, gateResult, key, sub, fallback, failAt: { key: keyFail, subscription: subFail, fallback: "none" }, facts: { key: keyFact, subscription: subFact, fallback: NO_FACT } };
-}
-
-for (const w of WORKFLOWS) {
-  test(`${w.file}: every leg starts, runs and records as before select-model-credential`, () => {
-    const began = Date.now();
-    let count = 0;
-    const shapes = new Set();
-    for (const s of states()) {
-      count++;
-      const before = oldChain(w, s);
-      assert.deepEqual(newChain(w, s), before, JSON.stringify(s));
-      shapes.add(before.started.join(","));
-    }
-    // Every shape of the chain is reached: none, key only, key then
-    // subscription, the subscription alone (a gate skip), and on to fallback.
-    const [k, sb, fb] = w.legs;
-    for (const shape of ["", k, `${k},${sb}`, `${k},${sb},${fb}`]) assert.ok(shapes.has(shape), `reached ${shape || "no leg"}`);
-    assert.ok(count > 5000, `${count} states`);
-    assert.ok(Date.now() - began < 10000, `${count} states in ${Date.now() - began} ms`);
-  });
-
-  test(`${w.file}: a step that fails after a handoff still starts the next leg, with the leg's reason`, () => {
-    const credit = SUB_FACTS.find((f) => reasonOf("subscription", f, true) === "credit-stop");
-    const s = {
-      gate: "ok",
-      gateResult: "success",
-      key: true,
-      sub: true,
-      fallback: true,
-      failAt: { key: "after-run", subscription: "after-run", fallback: "none" },
-      facts: { key: KEY_FACTS.find((f) => reasonOf("key", f, false) === "auth"), subscription: credit, fallback: NO_FACT },
-    };
-    const after = newChain(w, s);
-    assert.deepEqual(after.started, w.legs);
-    assert.equal(after.legs[w.legs[1]]["fallback-reason"], "auth");
-    assert.equal(after.legs[w.legs[2]]["fallback-reason"], "credit-stop");
-    assert.deepEqual(after, oldChain(w, s));
-  });
-}
-
-test("each leg's handoff reasons are the action's closed reasons, so the next-leg call loses none", () => {
-  for (const [leg, list] of Object.entries(S.HANDOFF_REASONS)) {
-    for (const fact of facts(leg)) {
-      for (const fallbackReady of [true, false]) {
-        const reason = reasonOf(leg, fact, fallbackReady);
-        assert.ok(reason === "" || list.includes(reason), `${leg} ${reason}`);
       }
-    }
+  return states;
+}
+
+const legWf = workflowText(LEG);
+
+test("pr-run-plugin-evals-leg.yml: the key leg runs only on a present key, and every stopped key reaches the stop step", () => {
+  const stop = legWf.step("run-eval", "stop-key");
+  const outcomes = [{ handoff: "", reason: "" }, ...launcherOutcomes(S.handoffReason, "api-key", false)];
+  let states = 0;
+  for (const present of [true, false]) states += checkStop(stop, "key", present, outcomes, "pr-run-plugin-evals-leg.yml");
+  assert.ok(states > 4, `${states} states`);
+  assert.equal(legWf.outputs("run-eval")["next-leg"], "${{ steps.next.outputs.next-leg }}");
+  assert.equal(legWf.outputs("run-eval")["next-reason"], "${{ steps.next.outputs.next-reason }}");
+});
+
+test("maintenance-measure-skill-edit-pass.yml: the subscription leg runs exactly when the key named it and the caller allows it", () => {
+  const wf = workflowText(HILL);
+  const stop = stopScript(legWf.step("run-eval", "stop-key"));
+  const nextEnv = legWf.step("run-eval", "stop-key").env.NEXT;
+  let count = 0;
+  for (const allow of [true, false])
+    for (const disabled of ["false", "true"])
+      for (const state of keyStates(legWf)) {
+        const ctx = { "inputs.allow-subscription": allow, "vars.CLAUDE_EVALS_DISABLED": disabled };
+        const gate = runs(wf.jobIf("check-key-credit"), ctx);
+        const key = gate && runs(wf.jobIf("run-eval"), { ...ctx, "needs.check-key-credit.result": "success" });
+        const on = disabled === "false";
+        assert.equal(gate, on, `gate disabled=${disabled}`);
+        assert.equal(key, on, `key disabled=${disabled}`);
+        let keyResult = "success";
+        if (state.stopped) {
+          const { ok, out } = stop({ MODE: "pass", NEXT: value(nextEnv, { "inputs.mode": "pass", "inputs.allow-subscription": allow, "steps.next.outputs.next-leg": state.nextLeg }) });
+          const moves = allow && state.nextLeg === "subscription";
+          assert.equal(ok, moves, `stop allow=${allow} ${state.label}`);
+          if (!moves) assert.match(out, ROLE_ERROR, `the stop names the role: ${state.label}`);
+          keyResult = ok ? "success" : "failure";
+        }
+        const subscription = runs(wf.jobIf("run-eval-subscription"), {
+          ...ctx,
+          "needs.run-eval.result": key ? keyResult : "skipped",
+          "needs.run-eval.outputs.next-leg": key ? state.nextLeg : "",
+        });
+        assert.equal(subscription, on && allow && state.stopped && state.nextLeg === "subscription", `subscription allow=${allow} disabled=${disabled} ${state.label}`);
+        count++;
+      }
+  assert.ok(count > 32, `${count} states`);
+});
+
+test("maintenance-measure-skill-edit-pass.yml: the subscription leg runs only on a present token, and every token stop ends the pass with no fallback", () => {
+  const wf = workflowText(HILL);
+  const call = legWf.step("run-eval", "credential-subscription");
+  const stop = legWf.step("run-eval", "stop-subscription");
+  const judge = legWf.step("run-eval", "judge");
+  assert.equal(call.inputs.leg, "subscription");
+  assert.equal(call.inputs.role, "evals");
+  assert.equal(call.inputs.reason, "${{ inputs.prev-reason }}");
+  assert.equal(call.inputs["fallback-set"], undefined, "no fallback token is read");
+  assert.equal(judge.env.LEG, "${{ inputs.leg }}");
+  const fallbackReady = value(judge.env.FALLBACK_READY, { "inputs.leg": "subscription" });
+  assert.equal(fallbackReady, "true", "the token's stops are judged as stops, so they end the pass");
+  const outcomes = [{ handoff: "", reason: "" }, ...launcherOutcomes(S.handoffReason, "subscription", fallbackReady === "true")];
+  for (const reason of ["limit-stop", "credit-stop", "auth"]) assert.ok(outcomes.some((o) => o.reason === reason), `a ${reason} is among the outcomes`);
+  assert.deepEqual(wf.ids, ["check-key-credit", "run-eval", "run-eval-subscription"], "no fallback job follows the token");
+  assert.doesNotMatch(HILL + LEG, /FALLBACK_CLAUDE_CODE_OAUTH_TOKEN/, "no fallback token");
+  assert.match(wf.job("run-eval-subscription"), /\n {6}prev-reason: \$\{\{ needs\.run-eval\.outputs\.next-reason \}\}\n/);
+  assert.match(wf.job("run-eval-subscription"), /\n {6}credential: \$\{\{ secrets\.EVALS_CLAUDE_CODE_OAUTH_TOKEN \}\}\n/);
+  let states = 0;
+  for (const tokenSet of [true, false]) {
+    const { outputs } = S.leg({ leg: "subscription", role: "evals", credentialSet: value(call.inputs["credential-set"], { "secrets.credential": tokenSet ? "token" : "" }) });
+    assert.equal(outputs.present, String(tokenSet));
+    assert.equal(outputs["secret-name"], "EVALS_CLAUDE_CODE_OAUTH_TOKEN");
+    states += checkStop(stop, "subscription", tokenSet, outcomes, `token set=${tokenSet}`);
   }
-  assert.deepEqual(Object.keys(S.HANDOFF_REASONS), Object.keys(EVAL_LEG));
+  assert.ok(states > 4, `${states} states`);
+  const { ok, out } = stopScript(stop)({ MODE: "pass", KEY_REASON: "credit-stop", REASON: "limit-stop" });
+  assert.equal(ok, false);
+  assert.match(out, ROLE_ERROR);
+  assert.match(out, /no fallback leg runs/);
+});
+
+test("pr-run-plugin-evals.yml: a suite dispatch runs the key first and the subscription leg only after the key named it; the label run never", () => {
+  const wf = workflowText(BROWSER);
+  const stop = stopScript(legWf.step("run-eval", "stop-key"));
+  const label = { "github.event.workflow_run.event": "pull_request", "github.event.workflow_run.conclusion": "success", "github.event.workflow_run.head_repository.full_name": "o/r", "github.repository": "o/r" };
+  const keyStatesList = keyStates(legWf);
+  let count = 0;
+  for (const event of ["workflow_dispatch", "workflow_run"])
+    for (const mode of ["suite", "compare"])
+      for (const ref of ["refs/heads/main", "refs/heads/feat/x"])
+        for (const disabled of ["false", "true"])
+          for (const filter of [{}, { CASE: "a-case" }, { CASES: "a b" }, { TAGS: "t" }, { CASE: "*" }])
+            for (const state of keyStatesList) {
+              const dispatch = event === "workflow_dispatch";
+              const filtered = Boolean(filter.CASES || filter.TAGS || (filter.CASE && filter.CASE !== "*"));
+              const ctx = {
+                "vars.CLAUDE_EVALS_DISABLED": disabled,
+                "github.event_name": event,
+                "github.ref": ref,
+                "github.event.repository.default_branch": "main",
+                ...(dispatch ? { "inputs.mode": mode } : label),
+              };
+              const gate = runs(wf.jobIf("check-key-credit"), ctx);
+              const trigger = runs(wf.jobIf("check-trigger"), ctx);
+              const key = gate && runs(wf.jobIf("run-eval"), { ...ctx, "github.run_attempt": "1", "needs.check-key-credit.result": "success", "needs.check-trigger.result": trigger ? "success" : "skipped", "needs.check-trigger.outputs.attempt": trigger ? "1" : "" });
+              const on = disabled === "false";
+              const suite = dispatch && mode === "suite";
+              const where = `${event} ${mode} ${ref} disabled=${disabled} filter=${JSON.stringify(filter)} ${state.label}`;
+              if (!dispatch && trigger) {
+                assert.equal(runs(wf.jobIf("run-eval"), { ...ctx, "github.run_attempt": "2", "needs.check-key-credit.result": "success", "needs.check-trigger.result": "success", "needs.check-trigger.outputs.attempt": "1" }), false, `${where}: a re-run cannot reuse attempt 1's check-trigger`);
+              }
+              assert.equal(key, on && ((suite && ref === "refs/heads/main") || !dispatch), `${where}: the key leg as before`);
+              assert.equal(gate, key, where);
+              let keyResult = "success";
+              if (key && state.stopped) {
+                const { ok, out } = stop({ MODE: "suite", EVENT: event, NEXT: state.nextLeg, ...filter });
+                const moves = dispatch && state.nextLeg === "subscription" && filtered;
+                assert.equal(ok, !dispatch || moves, `stop: ${where}`);
+                if (dispatch && !moves) assert.match(out, ROLE_ERROR, `the stop names the role: ${where}`);
+                if (!dispatch) assert.match(out, /^::warning::EVALS_CLAUDE_API_KEY stopped [^\n]*never moves to the subscription token/m, where);
+                keyResult = ok ? "success" : "failure";
+              }
+              const subscription = runs(wf.jobIf("run-eval-subscription"), {
+                ...ctx,
+                "needs.run-eval.result": key ? keyResult : "skipped",
+                "needs.run-eval.outputs.next-leg": key ? state.nextLeg : "",
+              });
+              assert.equal(subscription, key && suite && state.stopped && state.nextLeg === "subscription" && filtered, `${where}: the token leg follows only a stopped key on a suite dispatch that names its cases`);
+              count++;
+            }
+  assert.ok(count > 128, `${count} states`);
+});
+
+test("pr-run-plugin-evals.yml: the subscription leg refuses an off-default ref or a run with no case filter before any step that reads the token", () => {
+  const steps = legWf.steps("run-eval");
+  const refuse = legWf.stepNamed("run-eval", "Refuse a run off the default branch or without a case filter");
+  assert.equal(steps[0].name, refuse.name, "the refusal is the first step");
+  assert.equal(refuse.if, "inputs.mode == 'suite' && inputs.leg == 'subscription'");
+  assert.doesNotMatch(refuse.text, /secrets\./);
+  const reads = steps.findIndex((s) => /secrets\.credential/.test(s.text));
+  assert.ok(reads > 0, "a later step reads the credential");
+  assert.deepEqual(refuse.env, {
+    REF: "${{ github.ref }}",
+    DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
+    CASE: "${{ inputs.case }}",
+    CASES: "${{ inputs.cases }}",
+    TAGS: "${{ inputs.tags }}",
+  });
+  const script = /\n {8}run: \|\n((?: {10}.*\n?)+)/.exec(refuse.text)[1].replace(/^ {10}/gm, "");
+  const verdict = (env) => {
+    const r = spawnSync("bash", ["-c", script], { env: { PATH: process.env.PATH, REF: "refs/heads/main", DEFAULT_BRANCH: "main", CASE: "", CASES: "", TAGS: "", ...env }, encoding: "utf8" });
+    return { ok: r.status === 0, out: r.stdout };
+  };
+  for (const ok of [{ CASE: "p1-*" }, { CASES: "c1 c2" }, { TAGS: "interview" }]) assert.ok(verdict(ok).ok, JSON.stringify(ok));
+  const refused = [{}, { CASE: "*" }, { CASE: " ** " }, { CASE: "?" }, { CASES: "  " }, { TAGS: " " }, { REF: "refs/heads/feat/x", CASES: "c1" }, { REF: "refs/tags/v1", TAGS: "t" }];
+  for (const env of refused) {
+    const { ok, out } = verdict(env);
+    assert.ok(!ok, JSON.stringify(env));
+    assert.match(out, /^::error::/, JSON.stringify(env));
+  }
+});
+
+test("pr-run-plugin-evals.yml: the subscription leg keeps the cost ceiling, --no-publish, the kill switch and no fallback, and its stop ends the run", () => {
+  const wf = workflowText(BROWSER);
+  const job = wf.job("run-eval-subscription");
+  const run = legWf.step("run-eval", "eval");
+  assert.equal(run.env.CLAUDE_CODE_OAUTH_TOKEN, "${{ inputs.leg == 'subscription' && secrets.credential || '' }}");
+  assert.equal(run.env.MAX_COST, "${{ inputs.max-cost-usd || 5 }}");
+  assert.match(run.text, /--no-publish\n/);
+  assert.match(run.text, /--max-cost-usd "\$MAX_COST"\n/);
+  assert.match(run.text, /if ! \[\[ \$MAX_COST =~ \^\[1-9\]\[0-9\]\*\$ \]\] \|\| \(\(MAX_COST > 12\)\); then\n/);
+  assert.match(legWf.stepNamed("run-eval", "Check the kill switch").text, /uses: \.\/\.base\/\.github\/actions\/check-kill-switch /);
+  assert.ok(wf.jobIf("run-eval-subscription").startsWith("${{ !cancelled() && vars.CLAUDE_EVALS_DISABLED == 'false' && "));
+  assert.match(job, /\n {4}needs: run-eval\n/, "the token follows the key leg");
+  assert.match(job, /\n {6}credential: \$\{\{ secrets\.EVALS_CLAUDE_CODE_OAUTH_TOKEN \}\}\n/);
+  assert.doesNotMatch(job, /secrets\.EVALS_CLAUDE_API_KEY|FALLBACK_CLAUDE_CODE_OAUTH_TOKEN/, "the token alone, with no leg after it");
+  assert.doesNotMatch(BROWSER + LEG, /FALLBACK_CLAUDE_CODE_OAUTH_TOKEN|run-eval-fallback/);
+  const call = legWf.step("run-eval", "credential-subscription");
+  assert.deepEqual(call.inputs, { leg: "subscription", role: "evals", "credential-set": "${{ secrets.credential != '' }}", reason: "${{ inputs.prev-reason }}" });
+  const judge = legWf.step("run-eval", "judge");
+  assert.equal(judge.env.LEG, "${{ inputs.leg }}");
+  assert.equal(value(judge.env.FALLBACK_READY, { "inputs.leg": "subscription" }), "true", "the token's stops are judged as stops, so they end the run");
+  const stop = legWf.step("run-eval", "stop-subscription");
+  const outcomes = [{ handoff: "", reason: "" }, ...launcherOutcomes(S.handoffReason, "subscription", true)];
+  assert.ok(outcomes.some((o) => o.reason === "limit-stop"), "a limit stop is among the outcomes");
+  let states = 0;
+  for (const tokenSet of [true, false]) {
+    const { outputs } = S.leg({ leg: "subscription", role: "evals", credentialSet: value(call.inputs["credential-set"], { "secrets.credential": tokenSet ? "token" : "" }) });
+    assert.equal(outputs.present, String(tokenSet));
+    states += checkStop(stop, "subscription", tokenSet, outcomes, `token set=${tokenSet}`);
+  }
+  assert.ok(states > 4, `${states} states`);
+  const { ok, out } = stopScript(stop)({ MODE: "suite", KEY_REASON: "no-key", REASON: "no-token" });
+  assert.equal(ok, false);
+  assert.match(out, ROLE_ERROR);
+  assert.match(out, /EVALS_CLAUDE_API_KEY stopped \(no-key\) and EVALS_CLAUDE_CODE_OAUTH_TOKEN stopped \(no-token\)/);
 });

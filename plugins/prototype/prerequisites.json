@@ -6,12 +6,54 @@
       "need": "optional",
       "for": ["skill:explore-directions", "skill:pressure-test"],
       "detect": { "any": ["node"] },
-      "degrade": "Without node, /prototype:explore-directions and /prototype:pressure-test cannot run the medium resolver: each says so in one line and keeps its shipped default, and pressure-test's audience routing still picks the shell.",
+      "degrade": "Without node, /prototype:explore-directions and /prototype:pressure-test cannot run the medium resolver: each says so in one line and keeps its shipped default, and pressure-test's audience routing still picks the shell. Without node, explore-directions also cannot write a note's relocation script, so it reads the mockup file to say whether a note's element is still there.",
       "install": {
         "docs": "https://nodejs.org/en/download",
         "brew": "node",
         "winget": "OpenJS.NodeJS.LTS",
         "apt": "nodejs"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "python3",
+      "kind": "runtime",
+      "need": "optional",
+      "for": ["skill:explore-directions"],
+      "detect": { "any": ["python3", "python"] },
+      "degrade": "Without Python 3, /prototype:explore-directions cannot serve the mockup's notes host, so notes stay in the page's copy-out control and the file:// mockup works as before.",
+      "install": {
+        "docs": "https://www.python.org/downloads/",
+        "brew": "python",
+        "winget": "Python.Python.3.13",
+        "apt": "python3"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "curl",
+      "kind": "cli",
+      "need": "optional",
+      "for": ["skill:explore-directions"],
+      "detect": { "any": ["curl"] },
+      "degrade": "Without curl, the notes host's session watcher does not start, so notes stay in the page's copy-out control and the file:// mockup works as before.",
+      "install": {
+        "docs": "https://curl.se/download.html",
+        "brew": "curl",
+        "winget": "cURL.cURL",
+        "apt": "curl"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "playwright-cli",
+      "kind": "cli",
+      "need": "optional",
+      "for": ["skill:explore-directions"],
+      "detect": { "any": ["playwright-cli"] },
+      "degrade": "Without playwright-cli, /prototype:explore-directions cannot run a note's relocation script, so it takes no screenshot of the noted element and reads the mockup file to say whether the element is still there.",
+      "install": {
+        "npm": "npm install -g @playwright/cli"
       },
       "check": "/harness-ops:prerequisites"
     }

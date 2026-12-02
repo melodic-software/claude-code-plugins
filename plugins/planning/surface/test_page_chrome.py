@@ -1,5 +1,4 @@
 # test-scope: plugins/planning/surface/index.html plugins/planning/reference/html-chrome.html
-"""The interview page carries the canonical chrome's theme toggle, comment box and rules."""
 
 from __future__ import annotations
 
@@ -19,7 +18,6 @@ BLOCKS = {
 
 
 def flat(text):
-    """The text with each line's leading spaces and tabs dropped."""
     return re.sub(r"(?m)^[ \t]+", "", text)
 
 
@@ -40,29 +38,39 @@ class TestPageChrome(unittest.TestCase):
 
     def test_toggle_opens_on_system(self):
         self.assertRegex(self.page, r'data-rv-theme="system" aria-pressed="true"')
-        self.assertNotRegex(self.page, r'data-rv-theme="(light|dark)" aria-pressed="true"')
+        self.assertNotRegex(
+            self.page, r'data-rv-theme="(light|dark)" aria-pressed="true"'
+        )
 
     def test_no_theme_override_or_other_theme_control(self):
-        for gone in ("themeOverride", "applyTheme", "data.theme", 'setting("theme")', 'row("theme"'):
+        for gone in (
+            "themeOverride",
+            "applyTheme",
+            "data.theme",
+            'setting("theme")',
+            'row("theme"',
+        ):
             with self.subTest(gone=gone):
                 self.assertNotIn(gone, self.page)
-        self.assertNotRegex(self.page, r"(?i)data-accent|data-palette|accent picker|palette picker")
+        self.assertNotRegex(
+            self.page, r"(?i)data-accent|data-palette|accent picker|palette picker"
+        )
 
     def test_chrome_tokens_are_defined(self):
-        root = re.search(r"(?m)^:root\{([^}]*)\}", self.page)
+        root = re.search(r"(?m)^:root\s*\{([^}]*)\}", self.page)
         self.assertIsNotNone(root)
         for token in ("--bg:", "--fg:", "--muted:"):
             with self.subTest(token=token):
                 self.assertIn(token, root.group(1))
 
     def test_dark_tokens_follow_the_toggle(self):
-        dark = r"(?:^|\n)@media \(prefers-color-scheme: dark\)\{\s*:root:not\(\[data-theme=\"light\"\]\)\{"
+        dark = r'(?:^|\n)@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme="?light"?\]\)\s*\{'
         self.assertRegex(self.page, dark)
-        self.assertRegex(self.page, r'(?m)^:root\[data-theme="dark"\]\{')
+        self.assertRegex(self.page, r'(?m)^:root\[data-theme="?dark"?\]\s*\{')
         unguarded = len(re.findall(r"prefers-color-scheme:\s*dark\)\s*\{", self.page))
         guarded = len(
             re.findall(
-                r"prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme=\"light\"\]\)",
+                r'prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme="?light"?\]\)',
                 self.page,
             )
         )

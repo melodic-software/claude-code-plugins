@@ -2,9 +2,9 @@
 
 Read this when the starvation band's ordering is in question: why it is not a
 count, why a bare usage key does not move it, and when it means nothing at all.
-The engine's own stamp lives beside `listing_score` in
-`scripts/audit_skill_visibility.py`; this file is the reasoning, not a second
-copy of the claim.
+This file holds the claim `listing_score` in
+`scripts/audit_skill_visibility.py` mirrors, its verification record
+([On drift](#on-drift)) and the reasoning.
 
 ## What the product actually does
 
@@ -20,7 +20,7 @@ name-only.
 
 **It is a greedy first-fit walk, not a score-ordered prefix.** The grant loop has
 no early exit, so a cheap low-scored description can still be granted after an
-expensive higher-scored one was refused. Description LENGTH is therefore a second
+expensive higher-scored one was refused. Description length is therefore a second
 ranking input, which no prose account of this mechanism mentions:
 
 ```js
@@ -65,22 +65,19 @@ one of them is a setting:
   documented default. `skillListingMaxDescChars`, likewise, caps each entry's
   description before it is summed. Read both defaults live from
   [skillListingBudgetFraction](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction)
-  and [skillListingMaxDescChars](https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars)
-  (as of 2026-10-11; recheck when either entry changes its default).
-- `window` is the ACTIVE model's context window, which the live caller passes
+  and [skillListingMaxDescChars](https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars).
+- `window` is the active model's context window, which the live caller passes
   to the arithmetic; the formula's literal is only what it falls back on when
   none is passed. Which models run with which window, and the variables that
   change it, are read live from
-  [model configuration: extended context](https://code.claude.com/docs/en/model-config#extended-context)
-  (as of 2026-11-03; recheck when that section changes a model's default window
-  or the variables that override it).
-- `bytesPerToken` is 4 or 3 BY MODEL, resolved from the model id. A 3-byte
+  [model configuration: extended context](https://code.claude.com/docs/en/model-config#extended-context).
+- `bytesPerToken` is 4 or 3 by model, resolved from the model id. A 3-byte
   model gets a budget a quarter smaller than a 4-byte model at the same fraction
   and window.
 
-So the familiar 8,000 is one point on a surface: 200k window, 4 bytes, 1%. At
-1M and 4 bytes the same fraction budgets 40,000, and at 1M with a 5% fraction
-200,000. The engine never resolves the model from disk, so unpinned it reports
+So any single budget figure is one point on a surface of
+`window x bytesPerToken x fraction`, and changing one input scales the budget by
+the same factor. The engine never resolves the model from disk, so unpinned it reports
 the budget as a band over both windows and both byte estimates, each row
 labeled, and names no row as the session's; `--context-window` and
 `--bytes-per-token` collapse the axes when the operator knows them.
@@ -104,7 +101,7 @@ Two more properties the ordering depends on:
 
 - **Ties keep catalog order, not alphabetical.** The product's sort is stable, so
   equal scores stay in input order. This decides everything in the `unscored`
-  case, where every score is zero and the tiebreak IS the whole ordering.
+  case, where every score is zero and the tiebreak is the whole ordering.
 - **The grant budget is computed forward from a floor**, `budget - V`, where `V`
   is what the listing costs before any description is granted: every listed entry
   pays for its own name, the exempt classes pay their full rendering, and the
@@ -142,10 +139,13 @@ input order under a stable sort, and a catalog in another order would show it.
 
 ## On drift
 
-This is a minified bundle, not a published interface. The recheck trigger is a
+This is a minified bundle, not a published interface. As of 2026-10-04 the
+scorer, the truncation walk and the fit check were re-verified against Claude
+Code 2.1.289. The recheck trigger is a
 release note naming the skill listing, its character budget, or the usage
 counters, or the counters changing shape in `~/.claude.json`. On a mismatch the
-honest degradation is back to `unscored`, never a confidently wrong band.
+report degrades to `score_basis: "unscored"` and says the ordering is unknown,
+never a confidently wrong band.
 
 **Locate the scorer by shape, never by name.** The minified identifier moves
 between builds. It was `zPe` in 2.1.251, `WPe` in 2.1.252 and `t$e` in 2.1.263,
@@ -197,3 +197,15 @@ above were last verified 2026-10-04 at 2.1.289, where the entry and floor
 arithmetic reproduced a captured 289-entry listing (149,934 characters) to the
 character. First verified 2026-09-11 at 2.1.263. Recheck when a release note names the
 skill listing, its character budget or its truncation, or a build changes the scorer arithmetic.
+
+## The transcript listing record
+
+`--listing-capture` reads a session transcript's `attachment` line of type
+`skill_listing`, carrying `content` (the rendered listing, entries joined by
+newlines), `names` (entry names in order), `skillCount` and `isInitial`;
+`parse_listing_capture` takes the model from a `model` attachment's
+`identity.modelId`. That shape is not published: it was observed in a Claude
+Code 2.1.289 transcript on 2026-10-04. Recheck it when a release note names
+transcripts or the skill listing, or the reader returns `not-read` on a fresh
+transcript. A shape it does not recognize reports the capture as `not-read`
+with its reason, and the verdict falls back to enumerated coverage.

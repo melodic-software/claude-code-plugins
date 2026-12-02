@@ -1,4 +1,3 @@
-"""The character kit renders a 4-direction walker and keeps presets apart."""
 import json
 import pathlib
 import struct
@@ -10,7 +9,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import kit  # noqa: E402
 import render  # noqa: E402
 
-WALKER = pathlib.Path(__file__).resolve().parents[1] / "examples" / "walker" / "blacksmith.py"
+WALKER = (
+    pathlib.Path(__file__).resolve().parents[1]
+    / "examples"
+    / "walker"
+    / "blacksmith.py"
+)
 
 
 def rows_of(spec, name):
@@ -37,8 +41,16 @@ class KitTest(unittest.TestCase):
         spec = blacksmith.build()
         self.assertEqual(spec["sheet"]["columns"], 3)
         self.assertEqual(len(spec["frames"]), 12)
-        self.assertEqual(set(spec["animations"]), {"walk_down", "walk_left", "walk_right", "walk_up"})
-        walker = kit.Walker(size=48, preset="standard", ramps=blacksmith.RAMPS, hair="short", extra=blacksmith.apron)
+        self.assertEqual(
+            set(spec["animations"]), {"walk_down", "walk_left", "walk_right", "walk_up"}
+        )
+        walker = kit.Walker(
+            size=48,
+            preset="standard",
+            ramps=blacksmith.RAMPS,
+            hair="short",
+            extra=blacksmith.apron,
+        )
         left = walker.materials("left", 0).m
         right = walker.materials("right", 0).m
         self.assertEqual(right, [row[::-1] for row in left])
@@ -66,7 +78,9 @@ class KitTest(unittest.TestCase):
         walker = kit.Walker(size=32, preset="standard", hair="bald", head="square")
         spec = walker.spec()
         line_hexes = {ramp[3] for ramp in walker.ramps.values()}
-        line_chars = {key for key, color in spec["palette"].items() if color in line_hexes}
+        line_chars = {
+            key for key, color in spec["palette"].items() if color in line_hexes
+        }
         used = set("".join(spec["frames"]["down1"]))
         self.assertTrue(used & line_chars)
         self.assertNotIn(".", spec["palette"])

@@ -84,7 +84,6 @@ BACKUP_SUFFIX = ".discriminate-backup"
 
 
 def resolve(value: str) -> pathlib.Path:
-    """Resolve a path spelling, reporting any conversion on stderr."""
     path, conversion = pathfix.resolve_existing(value)
     if conversion:
         print(f"NOTE: {conversion}", file=sys.stderr)
@@ -118,10 +117,6 @@ def run_check(check: dict[str, object]) -> subprocess.CompletedProcess[str]:
     argv = check.get("argv")
     if not isinstance(argv, list) or not argv:
         raise HarnessError("config `check.argv` must be a non-empty list")
-    # `cwd` is handed to the OS process launcher, so on Windows it needs the
-    # NATIVE spelling. `argv` is deliberately left untouched: argv[0] is usually
-    # bash, and bash needs the MSYS spelling for its own arguments. Converting
-    # both would break one of them, and this is the one place the two rules meet.
     cwd = check.get("cwd")
     resolved_cwd: str | None = None
     if cwd:
@@ -139,10 +134,6 @@ def run_check(check: dict[str, object]) -> subprocess.CompletedProcess[str]:
             check=False,
         )
     except FileNotFoundError as error:
-        # A check that could not be LAUNCHED is a broken harness, not a failing
-        # arm. Letting the OSError escape as a traceback would strand the caller
-        # with no verdict at all, and the restore still runs either way because
-        # the caller wraps this in a finally.
         raise HarnessError(
             f"the check command could not be launched: {argv[0]!r} ({error}). Nothing was "
             f"measured. On a mixed MSYS and native-Windows host, remember that argv is "
@@ -178,13 +169,6 @@ def last_line(text: str) -> str:
 
 
 def warn_uncommitted(target: pathlib.Path) -> None:
-    """Rule 5, reported rather than enforced: committing first makes an
-    accidental clobber recoverable, and it costs nothing. The enforcement that
-    actually protects the file is the sidecar and the verified restore."""
-    # `-C` changes directory, it does not isolate. An inherited absolute GIT_DIR
-    # overrides repository discovery and GIT_CONFIG replaces the file git reads,
-    # so an ambient environment would make this warning describe a different
-    # repository than the one holding the target.
     environment = {
         key: value
         for key, value in os.environ.items()
@@ -301,11 +285,9 @@ def main() -> int:
             "how a harness reports a confident verdict about a check it never varied."
         )
 
-    if config.get("backup_dir"):
-        backup_dir = resolve(str(config["backup_dir"]))
-    else:
-        backup_dir = target.parent
-    backup = backup_dir / (target.name + BACKUP_SUFFIX)
+    backup_dir = config.get("backup_dir")
+    backup_parent = resolve(str(backup_dir)) if backup_dir else target.parent
+    backup = backup_parent / (target.name + BACKUP_SUFFIX)
     backup.parent.mkdir(parents=True, exist_ok=True)
     backup.write_bytes(original)
     if backup.read_bytes() != original:
@@ -335,15 +317,8 @@ def main() -> int:
                 f"copy is at {backup.resolve()}; restore it by hand before doing anything "
                 f"else in this tree."
             )
-            # Printed here as well as raised below, because an exception already in
-            # flight would otherwise swallow the one message that names the sidecar.
             print(f"HARNESS FAIL: {restore_failure}", file=sys.stderr)
         elif not args.keep_backup:
-            # Removed HERE rather than after the try, so a check that could not be
-            # launched does not strand a *.discriminate-backup beside a source file
-            # in a live worktree, where the next `git add -A` would sweep it up. The
-            # copy is kept for exactly the one case that needs it: a restore that
-            # did not verify.
             backup.unlink(missing_ok=True)
 
     if restore_failure is not None:
@@ -365,19 +340,18 @@ def main() -> int:
     )
     print(f"restore verified byte-identical: {target.read_bytes() == original}")
 
-    if 127 in (negative.returncode, positive.returncode):
-        arms = [
-            name
-            for name, result in (("negative", negative), ("positive", positive))
-            if result.returncode == 127
-        ]
+    arms = [
+        name
+        for name, result in (("negative", negative), ("positive", positive))
+        if result.returncode == 127
+    ]
+    if arms:
         return verdict(
             2,
             "HARNESS BROKEN",
             f"the check command exited 127 (command not found) in the {', '.join(arms)} arm(s). "
-            f"A Windows path spelling handed to bash is one way to produce that, and it is how "
-            f"four of the five source-run harnesses reported a confident verdict for a check "
-            f"that never ran. Hand bash a /d/... path.",
+            f"A Windows path spelling handed to bash is one way to produce that, and a check "
+            f"that never ran must not be read as a verdict. Hand bash a /d/... path.",
         )
 
     if negative_signal is None and positive_signal is None:
@@ -402,14 +376,6 @@ def main() -> int:
     )
 
     if negative_signal == positive_signal:
-        # Identical arms split on WHETHER THE SHARED OUTCOME IS A FAILURE, and the
-        # split is the whole point. Two arms that both FAILED the same way are
-        # indistinguishable from two arms that never ran: 127 is only the most
-        # visible spelling of that, and with no `signal` regex the signal is the
-        # exit code, so any shared non-zero code lands here. Scoring it as a
-        # discrimination verdict would be a confident claim about a check that may
-        # never have executed. Two arms that both PASSED are a different and
-        # genuinely knowable finding: the check cannot fail.
         if negative_ok:
             return verdict(
                 2,

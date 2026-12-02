@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-# Deterministic steps of the rubric fan-out (context/rubric-fanout.md).
-#
-#   plan     order a `detect.sh --list-targets` file, pack it into batches by
-#            `wc -w`, write batch-NN.txt lists and batch-NN.paths sidecars,
-#            print each batch's digest (list plus listed files' contents),
-#            and write cues.txt: whole-scope and per-batch counts of the
-#            saturation cues (load-bearing, seam) with a saturated verdict
-#   extract  the catalog's `v1: rubric` entries plus "Signs of human writing"
-#   status   per batch: complete, or missing or stale (with the failed check)
-#            plus the batch's current digest
-#   merge    one merged rubric file, written only when every batch is complete;
-#            totals `declined:` result lines, and with cues.txt flags batches
-#            whose cue verdicts disagree on `consistency:` lines
-#
 # Exit: 0 ok; 1 when status or merge finds a batch that is not complete;
 # 2 on usage errors and refusals.
 set -u
@@ -98,11 +84,8 @@ Exit: 0 ok, 1 a batch is not complete, 2 usage error or refusal.
 EOF
 }
 
-# A well-formed decline line; merge strips and totals only these.
 DECLINED_RE='^declined: rule-[a-z0-9-]+ [^ ]+( [Bb][Ee][Aa][Rr][Ii][Nn][Gg])? reason=(saturated|boundary|cap) *$'
 
-# The saturation cues and cue_hits(s, c): the matches of cue c in s, compared
-# lowercase and bounded by [^a-z0-9_] or the string's edge. POSIX awk only.
 # shellcheck disable=SC2016  # an awk program, not a shell expansion
 CUE_AWK='
 function cue_hits(s, c,   re, n, off, st, pre, post) {
@@ -217,8 +200,6 @@ sha256() {
   fi
 }
 
-# read_sidecar <sidecar>: SIDECAR holds its non-empty lines, a trailing CR
-# stripped from each.
 read_sidecar() {
   local p
   SIDECAR=()
@@ -228,15 +209,6 @@ read_sidecar() {
   done <"$1"
 }
 
-# batch_digest <list>: with a batch-NN.paths sidecar, the sha256 of the list's
-# bytes, a fixed separator line, then one sha256 call's output over every
-# listed path that is a readable regular file, so the digest binds the files'
-# contents too. The separator keeps an all-unreadable batch from matching the
-# list-only digest; status reports a batch with an unreadable path as stale
-# before its digest is compared. A FIFO or other non-regular path is never
-# opened. Without a readable regular sidecar, the list's sha256.
-# The list is hashed from stdin: given a file name holding a backslash,
-# sha256sum escapes the name and prefixes the hash with `\`.
 batch_digest() {
   local sidecar="${1%.txt}.paths" p
   local -a files=()
@@ -253,10 +225,6 @@ batch_digest() {
   } | sha256 | cut -d' ' -f1
 }
 
-# sidecar_bad <list> <n>: succeeds when the list's sidecar exists but cannot
-# bind the contents: it is not a readable regular file, its length differs
-# from the list's n entries, or a path it names is not a readable regular
-# file. No sidecar at all is not bad.
 sidecar_bad() {
   local sidecar="${1%.txt}.paths" p
   [[ -e "$sidecar" || -L "$sidecar" ]] || return 1
@@ -269,14 +237,18 @@ sidecar_bad() {
   return 1
 }
 
+git_safe() {
+  git -c core.fsmonitor= -c core.hooksPath=/dev/null "$@"
+}
+
 mtime() {
   stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
 }
 
 is_impact() {
   case "/$1" in
-  */CLAUDE.md | */AGENTS.md | */SKILL.md | */README.md | */.claude/rules/*) return 0 ;;
-  *) return 1 ;;
+    */CLAUDE.md | */AGENTS.md | */SKILL.md | */README.md | */.claude/rules/*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -284,11 +256,26 @@ cmd_plan() {
   local out="" budget=50000 order=auto targets=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --out) require_opt_value "$ME" "$@"; out="$2"; shift 2 ;;
-    --budget) require_opt_value "$ME" "$@"; budget="$2"; shift 2 ;;
-    --order) require_opt_value "$ME" "$@"; order="$2"; shift 2 ;;
-    -*) die "plan: unknown option: $1" ;;
-    *) targets="$1"; shift ;;
+      --out)
+        require_opt_value "$ME" "$@"
+        out="$2"
+        shift 2
+        ;;
+      --budget)
+        require_opt_value "$ME" "$@"
+        budget="$2"
+        shift 2
+        ;;
+      --order)
+        require_opt_value "$ME" "$@"
+        order="$2"
+        shift 2
+        ;;
+      -*) die "plan: unknown option: $1" ;;
+      *)
+        targets="$1"
+        shift
+        ;;
     esac
   done
   [[ -n "$out" && -n "$targets" ]] || die "plan needs --out <dir> and a targets file"
@@ -314,7 +301,7 @@ cmd_plan() {
   fi
 
   local top
-  top="$(git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$(dirname "${paths[0]}")" rev-parse --show-toplevel 2>/dev/null)"
+  top="$(git_safe -C "$(dirname "${paths[0]}")" rev-parse --show-toplevel 2>/dev/null)"
   if [[ "$order" == auto ]]; then
     order=mtime
     [[ -n "$top" ]] && order=repo
@@ -322,63 +309,60 @@ cmd_plan() {
 
   local i ordered
   case "$order" in
-  repo)
-    local -A changes=()
-    if [[ -n "$top" ]]; then
-      local n k
-      while IFS=$'\t' read -r n k; do
-        changes[$k]="$n"
-      done < <(git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$top" -c core.quotePath=false log --since=90.days --name-only --format= 2>/dev/null |
-        awk 'NF { c[$0]++ } END { for (k in c) printf "%d\t%s\n", c[k], k }')
-    fi
-    # Keys are relative to the project directory, which may sit below the
-    # toplevel, so each file's repository path is its directory's
-    # `--show-prefix` plus its name. One git call per directory, not per file.
-    local -A prefix=()
-    local d rel
-    ordered="$(for i in "${!keys[@]}"; do
-      d="$(dirname "${paths[$i]}")"
-      [[ -n "${prefix[$d]+set}" ]] || prefix[$d]="$(git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$d" rev-parse --show-prefix 2>/dev/null)"
-      rel="${prefix[$d]}${paths[$i]##*/}"
-      c=1
-      is_impact "${keys[$i]}" && c=0
-      printf '%d\t%d\t%s\t%d\n' "$c" "${changes[$rel]:-0}" "${keys[$i]}" "$i"
-    done | sort -t$'\t' -k1,1n -k2,2nr -k3,3 | cut -f4)"
-    ;;
-  mtime)
-    ordered="$(for i in "${!keys[@]}"; do
-      printf '%d\t%s\t%d\n' "$(mtime "${paths[$i]}")" "${keys[$i]}" "$i"
-    done | sort -t$'\t' -k1,1nr -k2,2 | cut -f3)"
-    ;;
-  *) die "plan: --order must be auto, repo, or mtime" ;;
+    repo)
+      local -A changes=()
+      if [[ -n "$top" ]]; then
+        local n k
+        while IFS=$'\t' read -r n k; do
+          changes[$k]="$n"
+        done < <(git_safe -C "$top" -c core.quotePath=false log --since=90.days --name-only --format= 2>/dev/null |
+          awk 'NF { c[$0]++ } END { for (k in c) printf "%d\t%s\n", c[k], k }')
+      fi
+      local -A prefix=()
+      local d rel
+      ordered="$(for i in "${!keys[@]}"; do
+        d="$(dirname "${paths[$i]}")"
+        [[ -n "${prefix[$d]+set}" ]] || prefix[$d]="$(git_safe -C "$d" rev-parse --show-prefix 2>/dev/null)"
+        rel="${prefix[$d]}${paths[$i]##*/}"
+        c=1
+        is_impact "${keys[$i]}" && c=0
+        printf '%d\t%d\t%s\t%d\n' "$c" "${changes[$rel]:-0}" "${keys[$i]}" "$i"
+      done | sort -t$'\t' -k1,1n -k2,2nr -k3,3 | cut -f4)"
+      ;;
+    mtime)
+      ordered="$(for i in "${!keys[@]}"; do
+        printf '%d\t%s\t%d\n' "$(mtime "${paths[$i]}")" "${keys[$i]}" "$i"
+      done | sort -t$'\t' -k1,1nr -k2,2 | cut -f3)"
+      ;;
+    *) die "plan: --order must be auto, repo, or mtime" ;;
   esac
 
-  # Pack: add files until the next one would exceed the budget. A file larger
-  # than the budget lands alone, because the batch before it is flushed first.
-  # Each file's absolute path goes to the batch's .paths sidecar. An absolute
-  # path (POSIX or Windows form) is kept as given; a relative one resolves
-  # against the cwd, one cd per directory, or is kept as given when its
-  # directory cannot be entered.
   local -a lists=() plists=() words=() counts=()
   local -A absdir=()
   local cur="" cur_p="" cur_w=0 cur_n=0 w dir ap
   for i in $ordered; do
     w=""
     [[ -f "${paths[$i]}" && -r "${paths[$i]}" ]] && w="$(wc -w <"${paths[$i]}" 2>/dev/null | tr -d ' ')"
-    [[ -n "$w" ]] || { echo "$ME: plan: cannot read ${paths[$i]}; counted as 0 words" >&2; w=0; }
+    [[ -n "$w" ]] || {
+      echo "$ME: plan: cannot read ${paths[$i]}; counted as 0 words" >&2
+      w=0
+    }
     if [[ "$cur_n" -gt 0 && $((cur_w + w)) -gt "$budget" ]]; then
-      lists+=("$cur"); plists+=("$cur_p"); words+=("$cur_w"); counts+=("$cur_n")
+      lists+=("$cur")
+      plists+=("$cur_p")
+      words+=("$cur_w")
+      counts+=("$cur_n")
       cur="" cur_p="" cur_w=0 cur_n=0
     fi
     ap="${paths[$i]}"
     case "$ap" in
-    /* | [A-Za-z]:[/\\]*) ;;
-    *)
-      dir="$(dirname "$ap")"
-      [[ -n "${absdir[$dir]+set}" ]] ||
-        absdir[$dir]="$(CDPATH='' cd -P -- "$dir" >/dev/null 2>&1 && pwd)"
-      [[ -n "${absdir[$dir]}" ]] && ap="${absdir[$dir]}/${ap##*/}"
-      ;;
+      /* | [A-Za-z]:[/\\]*) ;;
+      *)
+        dir="$(dirname "$ap")"
+        [[ -n "${absdir[$dir]+set}" ]] ||
+          absdir[$dir]="$(CDPATH='' cd -P -- "$dir" >/dev/null 2>&1 && pwd)"
+        [[ -n "${absdir[$dir]}" ]] && ap="${absdir[$dir]}/${ap##*/}"
+        ;;
     esac
     [[ -f "$ap" && -r "$ap" ]] || echo "$ME: plan: sidecar path unreadable: $ap" >&2
     cur_p+="$ap"$'\n'
@@ -386,7 +370,10 @@ cmd_plan() {
     cur_w=$((cur_w + w))
     cur_n=$((cur_n + 1))
   done
-  lists+=("$cur"); plists+=("$cur_p"); words+=("$cur_w"); counts+=("$cur_n")
+  lists+=("$cur")
+  plists+=("$cur_p")
+  words+=("$cur_w")
+  counts+=("$cur_n")
 
   local width=${#lists[@]} b nn list scope="" digest digests=""
   width=${#width}
@@ -405,10 +392,6 @@ cmd_plan() {
     done <<<"${plists[$b]}"
   done
 
-  # Cue counts over the whole scope, one `<NN><TAB><path>` line per readable
-  # regular file on stdin; awk opens each with getline, so no path is parsed
-  # as an argument and a FIFO never reaches it. scope_digest binds these counts
-  # to the batch digests just printed, so merge can tell when they went stale.
   # shellcheck disable=SC2016  # an awk program, not a shell expansion
   printf '%s' "$scope" | RF_SCOPE="$(printf '%s' "$digests" | sha256 | cut -d' ' -f1)" awk "$CUE_AWK"'
     {
@@ -500,13 +483,15 @@ cmd_extract() {
   local out=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --out) require_opt_value "$ME" "$@"; out="$2"; shift 2 ;;
-    *) die "extract: unknown argument: $1" ;;
+      --out)
+        require_opt_value "$ME" "$@"
+        out="$2"
+        shift 2
+        ;;
+      *) die "extract: unknown argument: $1" ;;
     esac
   done
   [[ -r "$CATALOG" ]] || die "extract: cannot read catalog: $CATALOG"
-  # A `### rule-` section runs to the next heading and is kept only when its
-  # body carries `- v1: rubric`. The human-writing section is kept whole.
   # shellcheck disable=SC2016  # an awk program, not a shell expansion
   local prog='
     function flush() { if (rubric) printf "%s", buf; buf = ""; rubric = 0; inrule = 0 }
@@ -523,16 +508,11 @@ cmd_extract() {
   fi
 }
 
-# header <result> <name>: the header's value when it appears exactly once;
-# fails otherwise, since merge sums every copy and a joined value can match.
 header() {
   [[ "$(tr -d '\r' <"$1" | grep -c "^$2:")" == 1 ]] || return 1
   tr -d '\r' <"$1" | sed -n "s/^$2:[[:space:]]*//p" | tr -d '[:space:]'
 }
 
-# status_rows <batches> <results>: one `batch=NN status=...` row per list. A
-# missing or stale row ends with the batch's current digest; a complete row
-# ends with `status=complete`.
 status_rows() {
   local batches="$1" results="$2" list nn res d n got reason
   for list in "$batches"/batch-*.txt; do
@@ -542,8 +522,6 @@ status_rows() {
     res="$results/rubric-batch-$nn.md"
     d="$(batch_digest "$list")"
     n="$(awk 'NF' "$list" | wc -l | tr -d ' ')"
-    # A sidecar that does not name one readable file per list entry cannot
-    # bind the contents, so the batch needs planning again, not a dispatch.
     reason=""
     sidecar_bad "$list" "$n" && reason=" reason=paths"
     if [[ ! -f "$res" ]]; then
@@ -580,10 +558,22 @@ parse_dirs() {
   BATCHES="" RESULTS="" OUT=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --batches) require_opt_value "$ME" "$@"; BATCHES="$2"; shift 2 ;;
-    --results) require_opt_value "$ME" "$@"; RESULTS="$2"; shift 2 ;;
-    --out) require_opt_value "$ME" "$@"; OUT="$2"; shift 2 ;;
-    *) die "unknown argument: $1" ;;
+      --batches)
+        require_opt_value "$ME" "$@"
+        BATCHES="$2"
+        shift 2
+        ;;
+      --results)
+        require_opt_value "$ME" "$@"
+        RESULTS="$2"
+        shift 2
+        ;;
+      --out)
+        require_opt_value "$ME" "$@"
+        OUT="$2"
+        shift 2
+        ;;
+      *) die "unknown argument: $1" ;;
     esac
   done
   [[ -n "$BATCHES" && -n "$RESULTS" ]] || die "--batches <dir> and --results <dir> are required"
@@ -616,8 +606,6 @@ cmd_merge() {
     files+=("$RESULTS/rubric-batch-$nn.md")
     scope+="$nn"$'\t'"$RESULTS/rubric-batch-$nn.md"$'\n'
   done <<<"$rows"
-  # cues.txt counts the contents plan saw: its scope_digest must still equal
-  # the sha256 over every list's current digest, else its verdicts are stale.
   local list stale=""
   if [[ -f "$BATCHES/cues.txt" && -r "$BATCHES/cues.txt" ]]; then
     cues="$BATCHES/cues.txt"
@@ -634,8 +622,6 @@ cmd_merge() {
       /^files_reviewed:/ { fr += $2 }
       /^files_with_findings:/ { fw += $2 }
       END { printf "files_reviewed: %d\nfiles_with_findings: %d\nbatches: %d\n", fr, fw, ARGC - 1 }' "${files[@]}"
-    # Totals, then consistency flags, then decline totals, each group sorted.
-    # Results come as `<NN><TAB><path>` lines on stdin; cues.txt by ENVIRON.
     # shellcheck disable=SC2016  # an awk program, not a shell expansion
     printf '%s' "$scope" | RF_CUES="$cues" RF_STALE="$stale" RF_DECLINED="$DECLINED_RE" awk "$CUE_AWK"'
       function add(list, b) { return list == "" ? b : list "," b }
@@ -727,16 +713,16 @@ cmd_merge() {
 }
 
 case "${1:-}" in
-plan | extract | status | merge)
-  cmd="$1"
-  shift
-  "cmd_$cmd" "$@"
-  ;;
---help | -h)
-  usage
-  ;;
-*)
-  usage >&2
-  exit 2
-  ;;
+  plan | extract | status | merge)
+    cmd="$1"
+    shift
+    "cmd_$cmd" "$@"
+    ;;
+  --help | -h)
+    usage
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
 esac

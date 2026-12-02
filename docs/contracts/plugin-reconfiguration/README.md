@@ -1,9 +1,9 @@
 # Plugin Reconfiguration Convention
 
 The single owned source for how a consumer changes a plugin's native `userConfig` options after
-install, the guidance every setup skill used to restate (with drift) and now cites. Setup skills
-print the short form and cite this doc; the version-verification record below lives ONLY here, so
-a re-verification against a newer Claude Code release is a one-file edit.
+install. Setup skills print the short form and cite this doc rather than restating it, so their
+copies cannot drift; the version-verification record below lives only here, so a re-verification
+against a newer Claude Code release is a one-file edit.
 
 ## Boundary
 
@@ -16,6 +16,9 @@ consumer-run.
 
 ## The routes
 
+A reply that gives the headless routes prints the preferred `claude plugin configure` command in
+full first and the fallback after it, whatever the working directory.
+
 - **Interactive, any time:** `/plugin configure <plugin>@<marketplace>`.
 - **Headless, preferred (Claude Code 2.1.285 or later):** save a JSON object of single-line
   strings with `claude plugin configure`, run from the project the plugin is installed in:
@@ -24,6 +27,8 @@ consumer-run.
   claude plugin configure <plugin>@<marketplace> --values-stdin < values.json
   ```
 
+  PowerShell reserves `<`, so pipe the file there instead:
+  `Get-Content values.json | claude plugin configure <plugin>@<marketplace> --values-stdin`.
   `values.json` holds `{"KEY": "VALUE"}`; every value is a string, booleans included (`"true"`,
   `"false"`), and keys left out keep their saved values. Without `--values-stdin` the command
   lists each option as `set` or `not set` and prints no values; `--json` adds the option schema
@@ -48,9 +53,6 @@ consumer-run.
     key forms a release takes, fetch
     [plugin CLI reference § plugin install](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install)
     live.
-  - **As of**: 2026-11-03
-  - **Recheck trigger**: that section changes what an install of an already-installed plugin does,
-    or the `--config` key forms.
 
 ## Verified-version record
 
@@ -93,8 +95,8 @@ Measured on **Claude Code 2.1.283** (sandbox probe, 2026-09-27):
   of a `user`-installed plugin added a project install record and `enabledPlugins` entry.
 - **Home directory, one file, two labels.** When the working directory is the home directory,
   project scope resolves to the same settings file as user scope, so `claude plugin list` can
-  show that one file as both `user` and `project`. Pass `user`. This is not part of the 2026-09-27
-  sandbox probe.
+  show that one file as both `user` and `project`. When it does, pass `user`. This is not part
+  of the 2026-09-27 sandbox probe.
 
 Not covered by that probe: a `sensitive` option, a same-scope `string` rerun at `local` scope,
 and same-scope `boolean` or `directory` reruns at `user` or `project` scope. Re-verify before
@@ -105,12 +107,14 @@ newer release is verified.
 
 1. **Never uninstall to reconfigure.** Change a value through one of the routes above; an
    uninstall is not a reconfiguration route.
-2. **Scope.** Run `claude plugin configure` from the project the plugin is installed in; it has no
-   scope flag. For the `--config` rerun, pass the scope `claude plugin list` reports for the
-   plugin: a rerun at another scope adds an install record at that scope and enables the plugin
+2. **Scope.** `claude plugin configure` has no scope flag and finds only an install visible from
+   the working directory, so run it from the project a `project` or `local` install lives in. For
+   the `--config` rerun, run `claude plugin list` (from the home directory too) and pass the scope
+   it reports for the plugin, running a `project` or `local` rerun from the project that install
+   lives in: a rerun at another scope adds an install record at that scope and enables the plugin
    there (measured in both directions, user over project/local and project over user). When the
-   working directory is the home directory, project scope and user scope are the same settings
-   file, so the list can label that one file as both `user` and `project`: pass `user`.
+   working directory is the home directory and the list labels the plugin both `user` and
+   `project` (one file there), pass `user`.
 3. **Observation is next-session.** A same-session `check` can still report the old value, and
    that is not a failed write. Verify the effective value by rerunning the plugin's setup `check`
    in a **fresh session**, and never claim an unobserved change.
@@ -129,20 +133,30 @@ newer release is verified.
   how each route reports a rejected value, at
   [§ plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
   and [§ plugin install](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install).
-- **As of**: 2026-11-03
-- **Recheck trigger**: one of those sections changes what an uninstall deletes, where a saved value
-  is stored, what `-s` places, when a saved value takes effect, or how a route reports a
-  rejection.
 
 ## The short form setups print
 
-A setup skill states, in its own words but without restating the verified-version record: the
-routes, preferred headless route first, the four caveats above, and a citation of this doc as the
-owner of the verification record. Canonical citation (installed plugins cannot read this
-repository's working tree, so cite the published URL):
-
+A setup skill states the decisions in its own words: reconfigure through the native flow
+(naming `/plugin configure <plugin>@<marketplace>`), never uninstall to reconfigure, never write
+user settings or `pluginConfigs`, and recheck in a fresh session, reporting only an observed
+value. For the headless routes and the scope and failure-signal caveats it cites
+[The routes](#the-routes) and
+[Caveats every setup skill's short form carries](#caveats-every-setup-skills-short-form-carries)
+by heading, tells the agent to read them and print what they give (the fallback route, its
+behavior on an already-installed plugin and the scope to pass included) rather than only name
+them, leaving out the verified-version record. The printed reply gives the preferred
+`claude plugin configure <plugin>@<marketplace>` command in full first and the fallback after it,
+whatever the working directory, as [The routes](#the-routes) opens by saying; the scope caveat
+says where to run `claude plugin configure`. The skill also carries a pointer record to
+[plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure).
+It restates neither the commands' flags and version floor nor the verified-version record.
+Installed plugins cannot read this repository's working tree, and an agent may have no network,
+so each plugin whose setup skill cites this doc carries a generated copy at
+`reference/plugin-reconfiguration.md` (registered in `scripts/shared-copies.txt`), and the skill
+links that copy by a relative path such as `../../reference/plugin-reconfiguration.md#the-routes`.
+Human-facing text cites the published URL:
 <https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md>
 
 The setup contract's other fixed step, retired-conventions detection in `check` and gated cleanup
 in `apply`, is conditional on the plugin shipping `retirements.yaml`, and its canonical text lives
-in the [retired-conventions convention](../retired-conventions/README.md#the-two-fixed-setup-lines).
+in the [retired-conventions convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/retired-conventions/README.md#the-two-fixed-setup-lines).

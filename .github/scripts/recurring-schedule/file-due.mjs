@@ -1,66 +1,32 @@
-// The recurring filer: files one issue for each .github/recurring-schedule.json
-// row whose next_due has arrived and that no open `recurring` issue's body
-// marker names. A due row whose precondition sets
-// requires_operator_confirmation is held, not filed: no automation observes
-// that precondition, so an operator who confirms it files the issue
-// (plugins/work-items/reference/standing-item-preconditions.md). It never
-// edits the schedule: `/work-items:track recheck`
-// closes the issue and advances next_due. No model. Writes with the job's own
-// token, one call at a time, 1 s apart, within its call budget.
-//
-//   node file-due.mjs [schedule path]   GITHUB_TOKEN, REPOSITORY; TODAY
-//                                       (YYYY-MM-DD, UTC), CALL_BUDGET,
-//                                       GITHUB_API_URL, GITHUB_STEP_SUMMARY optional
 import { appendFileSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-
-const guardedFetch = (url, init) => rateLimitLatch.guard(globalThis.fetch)(url, init);
+import { budgetedClient } from "../lib/github-rest.mjs";
 
 export const RECURRING = "recurring";
-export const cadenceLabel = (cadence) => `cadence: ${cadence}`;
 
-// A line of its own (issue-conventions.md "Recurring marker"). The shared
-// definition is .github/scripts/intake-triage/admit.mjs SCHEDULE_MARKER, which
-// does not export it; keep this copy identical.
 export const SCHEDULE_MARKER = /^<!-- recurring-schedule id=(\S+) -->\r?$/gm;
 export const scheduleIds = (body) => [...new Set([...String(body ?? "").matchAll(SCHEDULE_MARKER)].map((m) => m[1]))];
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[A-Za-z0-9._-]+$/;
 
-// The recurring title plugins/work-items/reference/issue-conventions.md "Title"
-// sets, which `track add --recurring` and `work`'s create path also write.
-export function issueTitle(row) {
-  const summary = row.title.charAt(0).toLowerCase() + row.title.slice(1);
-  const scope = Array.isArray(row.area) && row.area[0] ? `(${row.area[0]})` : "";
-  return `chore${scope}: ${summary}`;
-}
+export const issueTitle = (row) => row.title;
 
 export function issueBody(row) {
-  const precondition = row.precondition?.prompt
-    ? [
-        "## Precondition",
-        "",
-        row.precondition.prompt,
-        "",
-      ]
-    : [];
   return [
     "## Context",
     "",
     `Schedule row \`${row.id}\` (cadence ${row.cadence}) in \`.github/recurring-schedule.json\` came due on ${row.next_due}. \`/work-items:track recheck ${row.id}\` closes this issue and advances \`next_due\`.`,
     "",
     ...(row.notes ? [row.notes, ""] : []),
-    ...precondition,
+    ...(row.precondition?.prompt ? ["## Precondition", "", row.precondition.prompt, ""] : []),
     `<!-- recurring-schedule id=${row.id} -->`,
   ].join("\n");
 }
 
-// Why a row cannot be filed, or null.
 function rowProblem(row) {
   if (!ID.test(String(row?.id ?? ""))) return "id is not a marker id";
   if (typeof row.title !== "string" || row.title === "") return "no title";
@@ -69,7 +35,6 @@ function rowProblem(row) {
   return null;
 }
 
-// Open issues labeled recurring, pull requests excluded, at most ten pages.
 export async function listOpenRecurring({ call, repo }) {
   const open = [];
   for (let page = 1; page <= 10; page += 1) {
@@ -81,19 +46,18 @@ export async function listOpenRecurring({ call, repo }) {
 }
 
 export const HELD = "needs an operator's confirmation (requires_operator_confirmation)";
+const ISSUE_TYPE = "Task";
 
-// One result per row: { id, next_due, due, outcome: filed | covered | held |
-// not-due | failed, issue?, reason? }. A list that cannot be read fails every due row
-// rather than filing a duplicate.
 export async function fileDue({ schedule, today, call, repo, wait = () => delay(1000) }) {
   const rows = Array.isArray(schedule?.items) ? schedule.items : [];
+  const entry = (row, isDue) => ({ id: row.id, next_due: row.next_due, due: isDue });
   const results = [];
   const due = [];
   for (const row of rows) {
     const problem = rowProblem(row);
     if (problem) results.push({ id: String(row?.id ?? ""), next_due: row?.next_due ?? null, due: false, outcome: "failed", reason: problem });
-    else if (row.next_due > today) results.push({ id: row.id, next_due: row.next_due, due: false, outcome: "not-due" });
-    else if (row.precondition?.requires_operator_confirmation === true) results.push({ id: row.id, next_due: row.next_due, due: true, outcome: "held", reason: HELD });
+    else if (row.next_due > today) results.push({ ...entry(row, false), outcome: "not-due" });
+    else if (row.precondition?.requires_operator_confirmation === true) results.push({ ...entry(row, true), outcome: "held", reason: HELD });
     else due.push(row);
   }
   if (due.length === 0) return results;
@@ -103,28 +67,26 @@ export async function fileDue({ schedule, today, call, repo, wait = () => delay(
       for (const id of scheduleIds(issue.body)) if (!covered.has(id)) covered.set(id, issue.number);
     }
   } catch (error) {
-    return [...results, ...due.map((row) => ({ id: row.id, next_due: row.next_due, due: true, outcome: "failed", reason: error.message }))];
+    return [...results, ...due.map((row) => ({ ...entry(row, true), outcome: "failed", reason: error.message }))];
   }
-  // A label the repository lacks would be created by the write; one missing
-  // `recurring` would leave the issue unlisted, so the next run files again.
   const exists = new Map();
   const labelExists = async (name) => {
     if (!exists.has(name)) exists.set(name, Boolean(await call("GET", `/repos/${repo}/labels/${encodeURIComponent(name)}`)));
     return exists.get(name);
   };
   for (const row of due) {
-    const base = { id: row.id, next_due: row.next_due, due: true };
+    const base = entry(row, true);
     if (covered.has(row.id)) {
       results.push({ ...base, outcome: "covered", issue: covered.get(row.id) });
       continue;
     }
     try {
       if (!(await labelExists(RECURRING))) throw new Error(`label ${RECURRING} does not exist`);
-      const labels = [RECURRING, ...((await labelExists(cadenceLabel(row.cadence))) ? [cadenceLabel(row.cadence)] : [])];
+      const labels = [RECURRING];
       await wait();
-      const issue = await call("POST", `/repos/${repo}/issues`, { title: issueTitle(row), body: issueBody(row), labels });
+      const issue = await call("POST", `/repos/${repo}/issues`, { title: issueTitle(row), body: issueBody(row), labels, type: ISSUE_TYPE });
       covered.set(row.id, issue.number);
-      results.push({ ...base, outcome: "filed", issue: issue.number });
+      results.push({ ...base, outcome: "filed", issue: issue.number, ...(issue.type?.name === ISSUE_TYPE ? {} : { typeDropped: true }) });
     } catch (error) {
       results.push({ ...base, outcome: "failed", reason: error.message });
     }
@@ -161,39 +123,19 @@ export function summarize(results) {
   };
 }
 
-function client(env) {
-  let used = 0;
-  const budget = Number(env.CALL_BUDGET ?? 50);
-  const call = async (method, path, body) => {
-    if (used >= budget) throw new Error(`call budget of ${budget} spent`);
-    used += 1;
-    const response = await guardedFetch(`${env.GITHUB_API_URL ?? "https://api.github.com"}${path}`, {
-      method,
-      headers: {
-        accept: "application/vnd.github+json",
-        authorization: `Bearer ${env.GITHUB_TOKEN}`,
-        "x-github-api-version": "2022-11-28",
-        ...(body ? { "content-type": "application/json" } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (response.status === 404 && method === "GET") return null;
-    if (!response.ok) throw Object.assign(new Error(`${method} ${path.split("?")[0]}: HTTP ${response.status}`), { status: response.status });
-    return response.json();
-  };
-  return { call, used: () => used };
-}
-
 export async function main({ argv = process.argv.slice(2), env = process.env, call = null, log = console.log, wait } = {}) {
   const schedule = JSON.parse(readFileSync(argv[0] ?? ".github/recurring-schedule.json", "utf8"));
   const today = env.TODAY ?? new Date().toISOString().slice(0, 10);
   if (!DATE.test(today)) throw new Error(`TODAY ${today} is not YYYY-MM-DD`);
-  const api = call ? { call, used: () => null } : client(env);
-  const results = await fileDue({ schedule, today, call: api.call, repo: env.REPOSITORY, wait });
-  for (const r of results) log(`file-due ${JSON.stringify({ today, ...r })}`);
+  const client = call ?? budgetedClient(env, { budget: Number(env.CALL_BUDGET ?? 50) });
+  const results = await fileDue({ schedule, today, call: client, repo: env.REPOSITORY, wait });
+  for (const r of results) {
+    log(`file-due ${JSON.stringify({ today, ...r })}`);
+    if (r.typeDropped) log(`::warning::#${r.issue} came back without Issue Type ${ISSUE_TYPE}`);
+  }
   const summary = summarize(results);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, summary.markdown);
-  log(`file-due: rows ${summary.rows}, filed ${summary.filed}, covered ${summary.covered}, held ${summary.held}, not-due ${summary.notDue}, failed ${summary.failed}, calls ${api.used() ?? "n/a"}`);
+  log(`file-due: rows ${summary.rows}, filed ${summary.filed}, covered ${summary.covered}, held ${summary.held}, not-due ${summary.notDue}, failed ${summary.failed}, calls ${call ? "n/a" : client.used()}`);
   if (summary.failed > 0) {
     log(`::error::${summary.failed} recurring schedule row(s) failed; see the step summary`);
     return 1;

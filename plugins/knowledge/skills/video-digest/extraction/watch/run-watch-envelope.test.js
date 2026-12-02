@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAcquisitionEnvelope } from "../adapters/adapter-contract.js";
 import { acquireMedia } from "../adapters/registry.js";
 import { runWatchCli } from "./run-watch.js";
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const captured = vi.hoisted(() => ({
   stderr: /** @type {string[]} */ ([]),
@@ -27,6 +29,10 @@ vi.mock("../adapters/registry.js", async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, acquireMedia: vi.fn() };
 });
+
+vi.mock("./temp-space-check.js", () => ({
+  checkTempSpace: vi.fn(async () => ({ state: "enough", message: "" })),
+}));
 
 vi.mock("../watching/orchestrate-watching.js", async (importOriginal) => {
   const actual = await importOriginal();
@@ -131,13 +137,11 @@ describe("runWatchCli envelope consumption", () => {
     workRoot = await fs.mkdtemp(path.join(os.tmpdir(), "watch-envelope-root-"));
     fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "watch-envelope-fix-"));
     previousTmpdir = process.env.TMPDIR;
-    process.env.TMPDIR = fixtureDir; // run-watch keeps its temp dirs, so they land in a dir removed below
+    process.env.TMPDIR = fixtureDir;
     process.env.VIDEO_DIGEST_WORK_ROOT = workRoot;
     captured.stderr.length = 0;
     captured.stdout.length = 0;
     vi.mocked(acquireMedia).mockReset();
-    // Call history only — the vi.mock factory above owns the default resolved
-    // value; the duration-mismatch tests override it once per call.
     vi.mocked(orchestrateWatching).mockClear();
   });
 
@@ -298,14 +302,11 @@ describe("runWatchCli envelope consumption", () => {
     const code = await runWatchCli(["node", "run-watch.js", URL]);
     expect(code).toBe(0);
 
-    // Watch orchestration covers the media-bearing entry…
     expect(vi.mocked(orchestrateWatching)).toHaveBeenCalledOnce();
     expect(vi.mocked(orchestrateWatching).mock.calls[0][0].videoPath).toBe(
       path.join(fixtureDir, "video-2.mp4"),
     );
 
-    // …and transcript.txt names THAT entry's transcript, so downstream
-    // consumers that assume transcript.txt is THE transcript stay correct.
     const state = await readWatchJson();
     expect(state.phases.acquire.metrics.entryCount).toBe(2);
     await expect(

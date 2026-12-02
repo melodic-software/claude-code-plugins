@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# wsl-profile.sh — the opt-in WSL hardening profile for Claude Code settings.
-#
-#   wsl-profile.sh detect             exit 0 on a WSL host, 1 otherwise
-#   wsl-profile.sh print              print the settings block for this host (WSL only)
-#   wsl-profile.sh lint <file>        fail on any Write(path) rule or non-`//` Read/Edit path rule
-#
-# Print-only: nothing is written. Paths come from $HOME and the Windows user
-# directories visible under $WSL_PROFILE_MNT_ROOT (default /mnt); nothing
-# machine-specific is baked in. Exit: 0 ok, 1 not WSL (detect/print) or a rule
-# failed lint, 2 usage or missing prerequisite.
 set -uo pipefail
 
 MNT_ROOT="${WSL_PROFILE_MNT_ROOT:-/mnt}"
@@ -26,7 +16,6 @@ need_jq() {
   }
 }
 
-# Windows user directories as WSL sees them: <mnt>/<drive>/Users/<user>.
 windows_homes() {
   local d
   for d in "$MNT_ROOT"/?/Users/*/; do
@@ -42,7 +31,7 @@ print_profile() {
     echo "wsl-profile: HOME is not an absolute path" >&2
     exit 2
   }
-  local home="$HOME" win_homes=() line
+  local win_homes=() line
   while IFS= read -r line; do win_homes+=("$line"); done < <(windows_homes)
   if ((${#win_homes[@]} == 0)); then
     echo "wsl-profile: no Windows user directory under $MNT_ROOT/<drive>/Users; the Edit rules use placeholders" >&2
@@ -51,16 +40,15 @@ print_profile() {
     echo "wsl-profile: ${#win_homes[@]} Windows user directories found; rules emitted for each, delete the ones that are not yours" >&2
   fi
 
-  # `//` plus the path without its leading slash is the absolute form.
-  local rules=() w
-  rules+=("Read(/$home/.ssh/id_*)")
-  rules+=("Read(/$home/.azure/msal_token_cache*)")
-  rules+=("Read(/$home/.config/gh/hosts.yml)")
-  rules+=("Read(/$home/.gnupg/**)")
-  rules+=("Read(/$home/.microsoft/usersecrets/**)")
+  local w rules=(
+    "Read(/$HOME/.ssh/id_*)"
+    "Read(/$HOME/.azure/msal_token_cache*)"
+    "Read(/$HOME/.config/gh/hosts.yml)"
+    "Read(/$HOME/.gnupg/**)"
+    "Read(/$HOME/.microsoft/usersecrets/**)"
+  )
   for w in "${win_homes[@]}"; do
-    rules+=("Edit(/$w/.claude/**)")
-    rules+=("Edit(/$w/.claude.json)")
+    rules+=("Edit(/$w/.claude/**)" "Edit(/$w/.claude.json)")
   done
 
   jq -n --arg tmp "${WSL_PROFILE_TMPDIR:-/tmp}" \

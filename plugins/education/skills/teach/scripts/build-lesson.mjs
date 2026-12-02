@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-// Build a codebase-mode lesson page: Teach chunks (each may end in a quiz
-// block), Practice, then Go deeper.
-//
-// Every interpolated field goes through escapeHtml from the synced helper,
-// including the raw concept name in the concept meta tag the slug-collision
-// guard reads. The page has no script, image, or link: a quiz is a list of
-// questions the learner answers in chat.
 
 import { asText, codeBlocks, e, pageShell, paragraphs, rows, runCli, textList } from "../../../lib/page-kit.mjs";
 
@@ -37,7 +30,7 @@ function teachBlock(chunk) {
  * @param {Record<string, unknown>} model
  * @returns {string}
  */
-export function buildLessonPage(model) {
+export function buildLessonPage(model, { brandingOption = null } = {}) {
   const source = model && typeof model === "object" ? model : {};
   const concept = asText(source.concept) || "Lesson";
   const body = `<h1>Lesson: ${e(concept)}</h1>
@@ -50,7 +43,7 @@ ${quizBlock(source.practiceQuiz)}
 <h2 id="go-deeper">Go deeper</h2>
 ${paragraphs(source.goDeeper)}
 ${citationList(source.citations)}`;
-  return pageShell(concept, body, `<meta name="concept" content="${e(concept)}">`);
+  return pageShell(concept, body, `<meta name="concept" content="${e(concept)}">`, { brandingOption });
 }
 
 runCli(import.meta.url, "build-lesson", buildLessonPage);

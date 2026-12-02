@@ -21,7 +21,10 @@ Inputs are raw GitHub API shapes the caller collects for one pull request:
   github-actions[bot] or the Claude App carrying an `edit` record: GraphQL's
   `lastEditedAt` and `editor{__typename login}` for it (`_edited_by_another`),
   and for an edited comment its `userContentEdits` as `history`
-  (`_marker_revisions`).
+  (`_marker_revisions`). A github-actions[bot] comment, or a thread's first
+  comment, that ends in a lane footer and carries a binding line also
+  carries the lane-binding verdict (`babysit_lane_binding.VERDICT`,
+  babysit_merge._attach_lane_bindings); one without it is not the lane's.
 - `threads`: `babysit_gh.fetch_review_threads(..., include_resolved=True)`,
   whose comments carry `lastEditedAt` and `editor`, or None when they could
   not be read.
@@ -36,45 +39,36 @@ The record format is the lane producer's (ci-workflows
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from babysit_risk import Floor, LONG_LINE_BYTES, LaneEvidence, glob_match
+import babysit_lane_binding as lane_binding
+import babysit_merge_settings as settings
+from diff_risk import Floor, LONG_LINE_BYTES, LaneEvidence, glob_match
 
-# Lane id -> (caller workflow path, lane job name suffix). Fixed in code: a
-# weaker table could only come from a file a pull request can edit.
-LANES: dict[str, tuple[str, str]] = {
-    "claude-review": (".github/workflows/pr-review-hosted.yml", "claude-review-status"),
-    "claude-security-review": (
-        ".github/workflows/pr-review-security-hosted.yml",
-        "security-review",
-    ),
+# Lane id -> (caller workflow path, status job names), read only from the
+# operator's settings: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-config-delivery/README.md
+LANES: dict[str, tuple[str, tuple[str, ...]]] = {
+    lane: (caller, status)
+    for lane, (caller, status, _) in settings.load().review_lane_checks.items()
 }
 
-# What a pull request's own checkout can feed or forge for its own review:
-# its workflows (a pull_request event runs the head's copy of the callers, and
-# a workflow it adds or edits whose token can write posts as
-# github-actions[bot], the reviewed-head marker's author, so it could forge a
-# marker or a `critical-findings:` count; `readonly_workflow` clears the
-# workflows that cannot),
-# Claude Code project config and instruction files at any depth, the criteria the lane skills read from the checkout (REVIEW.md,
-# the standards index, the per-concern review rules in docs/review/, the instruction exception register, the
-# untrusted-content contract, at docs/contracts/ and at the docs/conventions/
-# stubs installed plugin versions still read), the lane's input directory
-# .claude-lane/ (the code lane falls back to a context file there), and
-# .gitattributes, which can hide a hunk from the lane's `git diff`. The callers run every local action
-# from a checkout of main and the reusable runs its composites from its own
-# repository, so the rest of .github/ feeds no review. A pull request that
-# changes any listed path may have changed its own review, so its records
-# prove no review by the default branch's lane; only a main-run review
-# (MAIN_REVIEW_WORKFLOW, `_main_bound`) binds it. plugins/review/ is not listed:
-# the reusable pr-review-cli.yml stages the review plugin from
-# claude-code-plugins' default-branch tip, never the head, and
-# scripts/ci-review-plugin-source.test.sh fails if a caller stops calling it
-# pinned to a SHA or passes it a plugin path.
+
+CALLER_JOBS: dict[str, frozenset[str]] = {
+    lane: frozenset(name.split(" / ", 1)[0] for name in jobs)
+    for lane, (_, jobs) in LANES.items()
+}
+
+
+def lane_of_job(name: Any) -> str:
+    """The lane whose status job `name` is, else ''."""
+    return next((lane for lane, (_, jobs) in LANES.items() if name in jobs), "")
+
+
 LANE_SOURCE_PREFIXES = (
     ".github/workflows/",
     "docs/standards/",
@@ -95,19 +89,59 @@ LANE_SOURCE_NAMES = (
     ".gitattributes",
 )
 
-# The review lanes run again from main for a pull request that changes a lane
-# source: `workflow_run` runs the default branch's copy of this file, never a
-# head's, and it reads the head's diff as data. Each lane's verdict is the
-# artifact `main_review_name` names, keyed on the head's tree, holding
-# `verdict.json`. Only a run's own steps upload its artifacts, so the run
-# record authenticates the name (`_main_review_counted`), as for pr-verify.
 MAIN_REVIEW_WORKFLOW = ".github/workflows/pr-review-main.yml"
 MAIN_REVIEW_PREFIX = "pr-review-main"
 MAIN_REVIEW_SCHEMA = 1
+MAIN_REVIEW_TITLE = "PR Review Main"
+MAIN_REVIEW_PENDING = "main-review-pending"
+REQUIRE_CHECKS_WORKFLOW = ".github/workflows/pr-require-checks.yml"
+
+
+def main_review_title(pr: int, head: str) -> str:
+    """The `run-name` pr-review-main.yml renders for the pull request and
+    head its upstream run names, the shape pr-rate-merge-risk.yml uses."""
+    return f"{MAIN_REVIEW_TITLE} #{pr} {head}"
+
+
+def main_review_pending(head: str, context: Mapping[str, Any] | None) -> bool:
+    """Whether a main-run review of `head` may still come: the head's newest
+    `REQUIRE_CHECKS_WORKFLOW` pull_request run (`context["require_runs"]`),
+    whose completion starts that review, has not completed, or a
+    `MAIN_REVIEW_WORKFLOW` run from the default branch titled
+    `main_review_title` for this pull request and head
+    (`context["review_runs"]`) has not. A listing that did not read is
+    nothing pending."""
+    if not isinstance(context, Mapping):
+        return False
+    pr, branch = context.get("pr"), context.get("branch")
+    listed = {
+        key: runs if isinstance(runs := context.get(key), list | tuple) else ()
+        for key in ("require_runs", "review_runs")
+    }
+    require = [
+        run
+        for run in listed["require_runs"]
+        if isinstance(run, Mapping)
+        and run.get("path") == REQUIRE_CHECKS_WORKFLOW
+        and run.get("event") == "pull_request"
+        and run.get("head_sha") == head
+        and isinstance(run.get("id"), int)
+    ]
+    if require and max(require, key=_run_order).get("status") != "completed":
+        return True
+    return _count(pr) and any(
+        isinstance(run, Mapping)
+        and run.get("path") == MAIN_REVIEW_WORKFLOW
+        and run.get("event") == "workflow_run"
+        and run.get("head_branch") == branch
+        and run.get("display_title") == main_review_title(pr, head)
+        and run.get("status") != "completed"
+        for run in listed["review_runs"]
+    )
 
 
 def main_review_check(lane: str) -> str:
-    """The check run pr-review-main.yml's record job posts for `lane` on each
+    """The check run pr-review-main.yml's report-review-counts job posts for `lane` on each
     head it reviewed, titled `findings=<n> critical=<m>`."""
     return f"{MAIN_REVIEW_PREFIX}: {lane}"
 
@@ -119,13 +153,8 @@ def main_review_name(lane: str, pr: int, tree: str) -> str:
     return f"{MAIN_REVIEW_PREFIX}-{lane}-{pr}-{tree}"
 
 
-# A changed workflow file `readonly_workflow` may clear: a top-level `.yml`.
-# A `.yaml` stays a lane source, since its stem could repeat a `.yml`'s name
-# (the name rule below).
 WORKFLOW_PATH_RE = re.compile(r"^\.github/workflows/([a-z0-9][a-z0-9_-]*)\.yml$")
-# The review callers stay lane sources whatever their content: the head's copy
-# runs the review itself.
-REVIEW_CALLERS = frozenset(path for path, _ in LANES.values())
+REVIEW_CALLERS = frozenset(path for path, _ in LANES.values() if path)
 WORKFLOW_KEYS = frozenset(
     {"name", "run-name", "on", "permissions", "env", "defaults", "concurrency", "jobs"}
 )
@@ -152,16 +181,9 @@ JOB_KEYS = frozenset(
         "with",
     }
 )
-# Triggers that run a privileged default-branch copy on another run's behalf,
-# and `workflow_call`: a privileged caller run on the branch would act on the
-# head copy's outputs with its own write token.
 DENIED_TRIGGERS = frozenset({"pull_request_target", "workflow_run", "workflow_call"})
-# Any secret can carry a credential (a GitHub App private key, a PAT) whose
-# token ignores `permissions:`; GITHUB_TOKEN is the job's own token.
 SECRETS_RE = re.compile(r"\bsecrets\b", re.IGNORECASE)
 GITHUB_TOKEN_SECRET_RE = re.compile(r"\bsecrets\.github_token\b", re.IGNORECASE)
-# Raw-text backstops, so a parser difference between PyYAML and GitHub's
-# cannot hide a write grant or a denied trigger.
 WORKFLOW_DENIED_TEXT_RE = re.compile(
     r"id-token|pull_request_target|workflow_run|workflow_call"
     r"|:\s*['\"]?write(?:-all)?['\"]?\s*(?:[,}\]#]|$)",
@@ -177,87 +199,66 @@ RECORD_RE = re.compile(
     rf"scope=(?:(?P<whole>whole)|incremental since=(?P<since>{_SHA}))"
     rf"|skip=no-change through=(?P<through>{_SHA})"
     rf"|skip=(?P<skip>[\w-]+))"
-    # The subscription leg's review (ci-workflows pr-review-cli.yml).
     rf"(?: account=fallback)?$"
 )
 SHA_RE = re.compile(rf"^{_SHA}$")
 HUNK_HEADER_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
-# The reconciler re-runs any failed lane run once; attempt 2 binds only when
-# attempt 1 failed on a usage limit.
-RATE_LIMIT_CLASS_RE = re.compile(r"\bclass=rate-limit\b")
-# Or on a rejected Claude credential: this lane's publish-review failure line
-# (ci-workflows publish.cjs `fail`) with class `auth`. Like a usage limit,
-# attempt 1 then left no verdict, so a re-run cannot trade one review for
-# another. It binds a re-run but does not start one (GATE_RERUN_CLASSES), since a
-# re-run before the secret is fixed would spend the one allowed attempt. A
-# spent key needs no entry: publish.cjs reports it as `rate-limit`.
+LANE_OUTCOME_MARKER = "lane-outcome "
+LANE_OUTCOME_MAX = 1224
+RATE_LIMIT_FAILURE_RE = re.compile(r"(?<![\w-])failure-class=rate-limit(?![\w-])")
+
+
+def record_class(message: str) -> str | None:
+    """The `class` of the first v1 lane-outcome record in `message`, or None
+    when it has none, the JSON after the marker does not parse, or `v` is not 1.
+    """
+    at = message.find(LANE_OUTCOME_MARKER)
+    if at < 0:
+        return None
+    start = at + len(LANE_OUTCOME_MARKER)
+    try:
+        value, _ = json.JSONDecoder().raw_decode(
+            message[start : start + LANE_OUTCOME_MAX]
+        )
+    except ValueError:
+        return None
+    if not isinstance(value, dict) or value.get("v") != 1:
+        return None
+    found = value.get("class")
+    return found if isinstance(found, str) else None
+
+
+def _rate_limited(message: str) -> bool:
+    return (
+        record_class(message) == "rate-limit"
+        or RATE_LIMIT_FAILURE_RE.search(message) is not None
+    )
+
+
 AUTH_FAILURE_RE = re.compile(r"(?P<lane>[\w-]+): failure-class=auth: ")
-# Or when the review's own post hit GitHub's API rate limit: the message opens
-# with this lane's publish-review failure line (ci-workflows publish.cjs `fail`)
-# whose detail, the request error's message, opens with GitHub's primary or
-# secondary rate-limit text
-# (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
-# Any other publish failure stays refused, so a re-run cannot hide one.
 PUBLISH_RATE_LIMIT_RE = re.compile(
     r"(?P<lane>[\w-]+): failure-class=publish-failed: [^(\n]*"
     r"\((?:API rate limit exceeded|You have exceeded a secondary rate limit)\b"
 )
-# Or when the runner isolation or the Claude Code CLI install failed before the
-# review ran: this lane's publish-review failure line (ci-workflows publish.cjs
-# `fail`) with class `install-failed`, which a failed `Isolate the runner` step
-# reports from ci-workflows v0.65.14 (ci-workflows#893). Attempt 1 then left no
-# verdict, often on a slow package mirror, so a re-run trades no review away.
 INSTALL_FAILED = "install-failed"
 INSTALL_FAILURE_RE = re.compile(
     rf"(?P<lane>[\w-]+): failure-class={re.escape(INSTALL_FAILED)}: "
 )
-# Or when the lane job ended before it reported an outcome: this lane's
-# publish-review failure line (ci-workflows publish.cjs `fail`) with class
-# `no-outcome`. A runner loss or a defect in the lane's own outcome step (the
-# 2026-11-01 outage, fixed by ci-workflows#952) both end there, so attempt 2
-# binds only when the lane posted nothing on the head (`_unposted`). It binds a
-# re-run but does not start one (GATE_RERUN_CLASSES): a defect fails every run
-# until its fix ships, and a re-run before then would spend the one attempt.
 NO_OUTCOME = "no-outcome"
-# Or when the review leg reached its time limit (class `timeout`), as every
-# review did while its subscription credential was rejected at a usage limit
-# (run 41626484307). The same unposted proof applies: attempt 1 left no verdict
-# on the head, so attempt 2 is the only review.
 TIMEOUT = "timeout"
 NO_OUTCOME_RE = re.compile(
     rf"(?P<lane>[\w-]+): failure-class="
     rf"(?:{re.escape(NO_OUTCOME)}|{re.escape(TIMEOUT)}): "
 )
-# Or when a kill switch stopped attempt 1 before the review started: the
-# caller's `kill-switch` job succeeded and its `Report the kill switch` step
-# wrote this lane's notice, whose `if` is the negation of the `proceed` output
-# the lane job needs, and attempt 1 has no lane job. Attempt 1 then left no
-# verdict. The step's text comes from the switch values only, and a head that
-# edits a caller to forge it unbinds through `lane_source`. Like `auth`, it
-# binds a re-run but does not start one: the gate cannot read the switch.
-# Or when an outage ended attempt 1 without a result: a run GitHub concluded
-# cancelled, timed out or never started (the lost-run reconciler's `LOST` in
-# .github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs). Attempt 1
-# then left no verdict unless its lane already posted on the head
-# (`_lost_unposted`), which leaves the run to a person.
 LOST = "lost"
 LOST_CONCLUSIONS = frozenset({"cancelled", "timed_out", "startup_failure"})
-KILL_SWITCH_JOB = "kill-switch"
+KILL_SWITCH_JOBS = frozenset({"Kill Switch", "kill-switch", "Check Kill Switch"})
 KILL_SWITCH_NOTICE_RE = {
     "claude-review": re.compile(r"a kill switch stops this review \("),
     "claude-security-review": re.compile(
         r"a kill switch stops this security review \("
     ),
 }
-# Or when the upstream-status gate stopped attempt 1 before the review
-# started: the caller's `kill-switch` job failed at its `Stop on upstream
-# status` step, which wrote this lane's error while GitHub Actions or npm
-# listed an outage (.github/actions/check-upstream-status), and attempt 1 has
-# no lane job. Attempt 1 then left no verdict. The step's text comes from the
-# status pages only, and a head that edits a caller to forge it unbinds
-# through `lane_source`. The lost-run reconciler re-runs such a run once
-# (reconcile.mjs `upstream`); like the kill switch, the merge gate starts no
-# re-run of its own.
 UPSTREAM_DEGRADED = "upstream-degraded"
 UPSTREAM_STOP_RE = {
     "claude-review": re.compile(r"an upstream outage stops this review \("),
@@ -271,13 +272,12 @@ MARKER_RE = re.compile(
 )
 CLAUDE_APP_LOGINS = frozenset({"claude", "claude[bot]"})
 LANE_TAG_RE = re.compile(r"^\s*`?claude-lane: ([\w-]+)`?\s*$", re.MULTILINE)
-# ci-workflows pr-review-cli.yml posts as github-actions[bot] (REST login;
-# GraphQL drops the suffix). Such a comment is the lane's only when its last
-# non-blank line is that lane's footer.
 ACTIONS_LOGINS = frozenset({"github-actions", "github-actions[bot]"})
-# Every author a lane comment can have; the caller attaches each one's edit
-# record (babysit_merge._attach_edits).
 LANE_AUTHORS = ACTIONS_LOGINS | CLAUDE_APP_LOGINS
+
+
+def _marker(body: str) -> re.Match[str] | None:
+    return MARKER_RE.match(body.split("\n", 1)[0].rstrip("\r"))
 
 
 def _footer_lane(body: str) -> str | None:
@@ -288,21 +288,46 @@ def _footer_lane(body: str) -> str | None:
     return tag[1] if tag else None
 
 
-def _lane_comment(lane: str, login: object, body: str) -> bool:
+def _actions_verdict(record: Mapping[str, Any], view: Mapping[str, Any]) -> bool | None:
+    """Whether a footed github-actions[bot] comment is its lane's own: the
+    verdict the caller attached (`babysit_lane_binding.VERDICT`), else, for
+    a comment with no binding, the legacy rule. A bound comment no check
+    has judged is None: unknown."""
+    verdict = record.get(lane_binding.VERDICT)
+    if isinstance(verdict, bool):
+        return verdict
+    if lane_binding.binding_of(view.get("body")) is None:
+        return lane_binding.legacy_counts(view)
+    return None
+
+
+def _lane_comment(
+    lane: str,
+    login: object,
+    record: Mapping[str, Any],
+    view: Mapping[str, Any],
+    posted: bool = False,
+) -> bool:
     """A Claude App comment untagged or tagged for `lane`, or a
-    github-actions[bot] comment whose footer names `lane`."""
+    github-actions[bot] comment whose footer names `lane` and that the
+    lane-binding check accepts (`_actions_verdict`). With `posted` (whether
+    the lane may have posted it, `lane_posted`), the footer alone will do:
+    a run lost before it uploaded its records leaves its comments unproven,
+    and reading them as not posted could trade that run's verdict away.
+    `record` is the comment as read and `view` its lane-binding view."""
+    body = str(view.get("body") or "")
     if login in CLAUDE_APP_LOGINS:
         tag = LANE_TAG_RE.search(body)
         return tag is None or tag[1] == lane
-    return login in ACTIONS_LOGINS and _footer_lane(body) == lane
+    if login not in ACTIONS_LOGINS or _footer_lane(body) != lane:
+        return False
+    return posted or _actions_verdict(record, view) is True
 
 
-# The lane whose findings hold the merge only at its top tier, CRITICAL
-# (/review:security-review, "Reporting"): each inline
-# comment carries one `severity:` line, and the summary one
-# `critical-findings:` line counting its CRITICAL findings with no inline
-# comment. A comment or summary without exactly one readable line counts every
-# finding it holds as CRITICAL.
+def _lane_body(login: object, body: str) -> str:
+    return lane_binding.without_binding(body) if login in ACTIONS_LOGINS else body
+
+
 SEVERITY_LANE = "claude-security-review"
 SEVERITY_RE = re.compile(
     r"^\s*`?severity: (CRITICAL|IMPORTANT|SUGGESTION)`?\s*$", re.MULTILINE
@@ -311,9 +336,6 @@ SUMMARY_CRITICAL_RE = re.compile(
     r"^\s*`?critical-findings: (\d{1,6})`?\s*$", re.MULTILINE
 )
 MAX_CHAIN = 100
-# How many earlier heads a no-change skip chain may pass through to reach a
-# review (`_skip_target`); ci-status's `carried` in pr-require-checks.yml
-# follows the same cap, so the two gates agree on every chain.
 SKIP_HOPS = 10
 
 
@@ -323,10 +345,10 @@ class _Record:
     findings: int | None = None
     inline: int | None = None
     whole: bool = False
-    since: str | None = None  # incremental review base
-    through: str | None = None  # no-change skip target
-    skip: str | None = None  # any other skip
-    completed: datetime | None = None  # when the lane job that left it completed
+    since: str | None = None
+    through: str | None = None
+    skip: str | None = None
+    completed: datetime | None = None
 
 
 class Unbound(Exception):
@@ -343,7 +365,7 @@ def bind(
     *,
     is_human: Callable[[Any], bool],
     changed_paths: Sequence[str] | None,
-    base_changed: bool = False,
+    retargeted_at: str | None = None,
     head_file: Callable[[str, str], str | None] | None = None,
     base_sha: str | None = None,
     main_reviews: Sequence[Mapping[str, Any]] | None = None,
@@ -361,9 +383,14 @@ def bind(
     seen; except that a run the listing shows completed may be taken from a
     saved read of that same completed attempt, whose listing record then
     stands in for the fresh read. `is_human` takes one actor and must return False for the agent
-    identity, the pull request's author and its head pushers. `base_changed`
-    is True when the pull request was ever retargeted: the reviews read a
-    diff against another base, so no lane binds. `changed_paths` holds every
+    identity, the pull request's author and its head pushers.
+    `retargeted_at` is the time of the pull request's newest base change, or
+    None when it was never retargeted: a review from a run created at or
+    before it read a diff against another base, so a lane binds only on runs
+    created after it, every link of its review chain included, and unbinds
+    as `base-retargeted` otherwise; an unreadable time binds no lane. A
+    blocking finding an older review left open still carries
+    (`_carried_blocking`). `changed_paths` holds every
     path the pull request changes (both sides of a rename), or None when the
     list is unread or incomplete: no lane binds then, nor when one is a lane
     source (`lane_source`) that `readonly_workflow` does not clear through
@@ -386,15 +413,12 @@ def bind(
     try:
         if not isinstance(head_sha, str) or not SHA_RE.match(head_sha):
             raise Unbound("bad-head")
-        if base_changed is not False:
-            raise Unbound("base-retargeted")
+        after = None if retargeted_at is None else _time(retargeted_at)
+        if retargeted_at is not None and after is None:
+            raise Unbound("evidence-error")
         if not isinstance(changed_paths, list | tuple):
             raise Unbound("changed-files-unread")
-        sources = [path for path in changed_paths if lane_source(path)]
-        # Paths first, so no file is read when one source can never clear.
-        if not all(_readonly_candidate(path, floor) for path in sources) or not all(
-            readonly_workflow(path, head_file, base_sha, floor) for path in sources
-        ):
+        if needs_main_review(changed_paths, head_file, base_sha, floor):
             return tuple(
                 _main_lane(
                     lane,
@@ -402,16 +426,22 @@ def bind(
                     main_reviews,
                     main_context,
                     (runs, comments, threads, is_human, head_file),
+                    after,
                 )
                 for lane in LANES
             )
-        # Thread ids already standing for a recorded finding in some lane.
-        # LANES order matters: claude-review claims first, so a doubtful
-        # untagged thread leaves the count on the security lane.
         claimed: set[str] = set()
         return tuple(
             _bind_lane(
-                lane, head_sha, runs, comments, threads, is_human, claimed, head_file
+                lane,
+                head_sha,
+                runs,
+                comments,
+                threads,
+                is_human,
+                claimed,
+                head_file,
+                after,
             )
             for lane in LANES
         )
@@ -448,25 +478,34 @@ def _main_lane(
     records: Sequence[Mapping[str, Any]] | None,
     context: Mapping[str, Any] | None,
     carried: tuple[Any, ...],
+    after: datetime | None = None,
 ) -> LaneEvidence:
     """The lane's evidence for a pull request that changes a lane source:
-    bound when a counted main-run review names the pinned head
-    (`_main_bound`) and the recorded counts were read, else unbound as
+    bound when a counted main-run review created after `after` names the
+    pinned head (`_main_bound`) and the recorded counts were read, else unbound as
     `lane-source-changed`, or as `main-review-stop:<reason>` when no verdict
-    binds and the record job posted a designed stop on the head. The security lane's blocking count is the most of
-    the main-run reviews' CRITICAL findings at this tree, any its
-    pull_request review left open (`_carried_blocking`), and the most any
-    main-run review recorded on another head of this pull request
-    (`_recorded_critical`), so a finding any of them reported holds, bound
-    or not."""
+    binds and the report-review-counts job posted a designed stop on the head,
+    or as `MAIN_REVIEW_PENDING`, holding no blocking count, when no verdict
+    binds and the head's review may still come (`main_review_pending`): the
+    merge waits for that review rather than going to a person on an earlier
+    head's count. Bound, the security lane's blocking count is the
+    most of the main-run reviews' CRITICAL findings at this tree and any its
+    pull_request review left open (`_carried_blocking`): a CRITICAL an
+    earlier head's main-run review recorded clears once this head's own
+    review records none, since a main-run finding has no thread to resolve.
+    Unbound, it also holds the most any main-run review recorded on any
+    head (`_recorded_critical`), so an unreviewed head, a whitespace push
+    included, never clears one."""
     try:
-        found = _main_bound(lane, head, records, context)
+        found = _main_bound(lane, head, records, context, after)
     except Exception:  # noqa: BLE001 - any doubt is unbound
         found = None
     recorded = _recorded_critical(lane, context)
     reason = "lane-source-changed"
     if found is None and (stop := _head_stop(lane, context)):
         reason = f"main-review-stop:{stop}"
+    elif found is None and main_review_pending(head, context):
+        return LaneEvidence(lane, False, MAIN_REVIEW_PENDING, None, False, None)
     if lane != SEVERITY_LANE:
         if found is None or recorded is None:
             return _unbound(lane, reason, head, *carried)
@@ -477,15 +516,11 @@ def _main_lane(
         held = max(left or 0, recorded or 0)
         return LaneEvidence(lane, False, reason, None, False, held or None)
     findings, critical = found
-    blocking = max(critical, left or 0, recorded)
+    blocking = max(critical, left or 0)
     return LaneEvidence(lane, True, None, max(findings, blocking), False, blocking)
 
 
 def _head_stop(lane: str, context: Mapping[str, Any] | None) -> str | None:
-    """The first designed stop pr-review-main's record job posted for `lane`
-    on the pinned head (`main_context["head_stops"]`, read from the closed
-    set `babysit_gh.MAIN_REVIEW_STOP_TITLE` matches), or None. It only names
-    why no verdict binds: a stop never binds a lane."""
     found = context.get("head_stops") if isinstance(context, Mapping) else None
     stops = found.get(lane) if isinstance(found, Mapping) else None
     if not isinstance(stops, list | tuple):
@@ -495,10 +530,10 @@ def _head_stop(lane: str, context: Mapping[str, Any] | None) -> str | None:
 
 def _recorded_critical(lane: str, context: Mapping[str, Any] | None) -> int | None:
     """The most CRITICAL findings a main-run review recorded for `lane` on any
-    head of this pull request (`main_context["carried_critical"]`), so a
-    later tree's clean review, a whitespace push included, never clears one
-    an earlier tree's review found. None when it was not read: the lane
-    then does not bind."""
+    head of this pull request (`main_context["carried_critical"]`). It holds
+    the lane until a main-run review binds the pinned head, so a push no
+    review has covered never clears one an earlier tree's review found.
+    None when it was not read: the lane then does not bind."""
     found = context.get("carried_critical") if isinstance(context, Mapping) else None
     value = found.get(lane) if isinstance(found, Mapping) else None
     return value if _count(value) else None
@@ -509,6 +544,7 @@ def _main_bound(
     head: str,
     records: Sequence[Mapping[str, Any]] | None,
     context: Mapping[str, Any] | None,
+    after: datetime | None = None,
 ) -> tuple[int, int] | None:
     """(findings, CRITICAL findings) for `lane` at `head` from main-run
     reviews, or None when none binds. A record counts only when
@@ -516,32 +552,34 @@ def _main_bound(
     finding counts from a run of that origin whatever its status or
     conclusion, since the upload comes before the run's later steps and the
     other lane's job; the lane binds only when a counted verdict from a
-    completed, successful run names `head`. It then counts the most findings,
+    completed, successful run created after `after` (`_created_after`) names
+    `head`. It then counts the most findings,
     and the most CRITICAL ones, any counted review of the head's tree
     reported, so a re-run, a failed run, or an empty commit with the same
-    tree never clears one. The binding verdict also needs the record job's
+    tree never clears one. The binding verdict also needs the report-review-counts job's
     check run on `head` with the same counts (`context["head_records"]`), so
     a run cancelled before it recorded, whose CRITICAL would not carry,
     binds nothing."""
     if not isinstance(records, list | tuple) or not isinstance(context, Mapping):
         return None
     found = [
-        each
+        (*each, record["run"])
         for record in records
         if (each := _main_review_counted(lane, record, context)) is not None
     ]
-    records = context.get("head_records")
-    recorded = records.get(lane) if isinstance(records, Mapping) else None
+    head_records = context.get("head_records")
+    recorded = head_records.get(lane) if isinstance(head_records, Mapping) else None
     if not isinstance(recorded, list | tuple):
         return None
     if not any(
         done
         and verdict["head_sha"] == head
         and [verdict["findings"], verdict["critical"]] in [list(r) for r in recorded]
-        for verdict, done in found
+        and _created_after(run, after)
+        for verdict, done, run in found
     ):
         return None
-    counted = [verdict for verdict, _ in found]
+    counted = [verdict for verdict, _, _ in found]
     return (
         max(verdict["findings"] for verdict in counted),
         max(verdict["critical"] for verdict in counted),
@@ -610,8 +648,6 @@ def _main_review_counted(
     done = run.get("status") == "completed" and run.get("conclusion") == "success"
     findings, critical = verdict.get("findings"), verdict.get("critical")
     reviewed = verdict.get("head_sha")
-    # The longest diff line write-verdict.mjs measured: past what the review
-    # reads whole, or not recorded, and the verdict does not count.
     longest = verdict.get("max_line_bytes")
     if not (
         _count(longest)
@@ -639,7 +675,6 @@ def lane_source(path: Any) -> bool:
     own review; a path that is not a string counts as one."""
     if not isinstance(path, str):
         return True
-    # A bare directory path (a symlink in its place) counts as the directory.
     parts = path.split("/")
     return (
         f"{path}/".startswith(LANE_SOURCE_PREFIXES)
@@ -685,6 +720,32 @@ def readonly_workflow(
     return isinstance(text, str) and _readonly_workflow_text(text, stem)
 
 
+WORKFLOW_NAME_WORDS = {
+    "acl": "ACL",
+    "api": "API",
+    "ci": "CI",
+    "cli": "CLI",
+    "dotnet": ".NET",
+    "editorconfig": "EditorConfig",
+    "markdownlint": "markdownlint",
+    "nuget": "NuGet",
+    "oidc": "OIDC",
+    "pr": "PR",
+    "psscriptanalyzer": "PSScriptAnalyzer",
+    "wip": "WIP",
+    "yq": "yq",
+}
+
+
+def workflow_display_name(stem: str) -> str:
+    """A lowercase file stem's workflow `name:`: hyphens to spaces, Title
+    Case, listed words as `WORKFLOW_NAME_WORDS` spells them, the rule a
+    workflow naming lint can enforce on a repository's workflow files."""
+    return " ".join(
+        WORKFLOW_NAME_WORDS.get(word, word.capitalize()) for word in stem.split("-")
+    )
+
+
 def _readonly_workflow_text(text: str, stem: str) -> bool:
     """Whether workflow text, read as GitHub would, grants its token no write
     scope and reaches no secret:
@@ -692,9 +753,10 @@ def _readonly_workflow_text(text: str, stem: str) -> bool:
     - one plain YAML document: no anchor, alias, explicit tag, directive,
       `<<` merge key or repeated key (PyYAML and GitHub's parser could read
       those differently), and only known top-level and job keys;
-    - `name:` equal to the file stem, so no `workflow_run` listener that
-      names another workflow fires on it (its `workflows` filter matches
-      names, and an omitted name is the file path);
+    - `name:` equal to the file stem or `workflow_display_name` of it, two
+      forms per stem and neither another stem's, so no `workflow_run`
+      listener that names another workflow fires on it (its `workflows`
+      filter matches names, and an omitted name is the file path);
     - no `pull_request_target`, `workflow_run` or `workflow_call` trigger;
     - every job's token set by a `permissions:` of its own or the top level,
       each scope `read` or `none` (`read-all` or `{}` too): a scope set
@@ -729,7 +791,10 @@ def _readonly_workflow_text(text: str, stem: str) -> bool:
     if top is None or not set(top) <= WORKFLOW_KEYS:
         return False
     name, on, jobs = top.get("name"), top.get("on"), top.get("jobs")
-    if not isinstance(name, yaml.ScalarNode) or name.value != stem:
+    if not isinstance(name, yaml.ScalarNode) or name.value not in (
+        stem,
+        workflow_display_name(stem),
+    ):
         return False
     triggers = _yaml_names(on, yaml)
     if not triggers or {t.casefold() for t in triggers} & DENIED_TRIGGERS:
@@ -769,7 +834,6 @@ def _yaml_mapping(node: Any, yaml: Any) -> dict[str, Any] | None:
 
 def _check_yaml_tree(node: Any, yaml: Any) -> None:
     if isinstance(node, yaml.ScalarNode):
-        # A double-quoted escape can spell `secrets` the raw text hides.
         if _mentions_secrets(str(node.value)):
             raise ValueError("secrets")
         return
@@ -781,8 +845,6 @@ def _check_yaml_tree(node: Any, yaml: Any) -> None:
         raise ValueError("node")
     seen: set[str] = set()
     for key, value in node.value:
-        # GitHub reads every key as a string: PyYAML's YAML 1.1 bool tag on
-        # a plain `on` does not matter, and the parse refused explicit tags.
         if not isinstance(key, yaml.ScalarNode):
             raise ValueError("key")
         folded = str(key.value).casefold()
@@ -794,8 +856,6 @@ def _check_yaml_tree(node: Any, yaml: Any) -> None:
 
 
 def _yaml_names(node: Any, yaml: Any) -> list[str]:
-    """The event names an `on:` node lists, or [] when its shape is not one
-    GitHub reads (a name, a list of names, or a mapping keyed by name)."""
     if isinstance(node, yaml.ScalarNode):
         return [str(node.value)] if node.value else []
     if isinstance(node, yaml.SequenceNode):
@@ -835,10 +895,13 @@ def _bind_lane(
     is_human: Callable[[Any], bool],
     claimed: set[str],
     head_file: Callable[[str, str], str | None] | None,
+    after: datetime | None = None,
 ) -> LaneEvidence:
     try:
         lane_runs = _lane_runs(lane, runs)
-        reviewed, chain = _resolve(lane, head, lane_runs, _poster(comments, threads))
+        reviewed, chain = _resolve(
+            lane, head, lane_runs, _poster(comments, threads), after
+        )
         marker = _require_marker(lane, head, comments)
         _require_marked_runs(lane, lane_runs, comments)
         count, clears, critical = _open_findings(
@@ -890,17 +953,9 @@ def _carried_blocking(
     is_human: Callable[[Any], bool],
     head_file: Callable[[str, str], str | None] | None,
 ) -> int | None:
-    """The security lane's blocking findings at the newest head of this pull
-    request its evidence binds at, the pinned head first, judged as at that
-    head against the threads and comments read now; None when none binds.
-    It reads only what the caller already read."""
     try:
         lane_runs = _lane_runs(SEVERITY_LANE, runs)
-        ordered = sorted(
-            lane_runs,
-            key=lambda item: (str(item.get("created_at") or ""), item["id"]),
-            reverse=True,
-        )
+        ordered = sorted(lane_runs, key=_run_order, reverse=True)
         heads = [head, *dict.fromkeys(item["head_sha"] for item in ordered)]
     except Exception:  # noqa: BLE001 - nothing read, nothing carried
         return None
@@ -928,6 +983,11 @@ def _carried_blocking(
     return None
 
 
+def _run_order(item: Mapping[str, Any]) -> tuple[str, int]:
+    """A run's place in creation order, newest last."""
+    return str(item.get("created_at") or ""), item["id"]
+
+
 def _lane_runs(lane: str, runs: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     path = LANES[lane][0]
     if not isinstance(runs, list | tuple):
@@ -946,39 +1006,32 @@ def _lane_runs(lane: str, runs: Sequence[Mapping[str, Any]]) -> list[Mapping[str
     return selected
 
 
-# Whether a lane posted on a head between two times (`lane_posted`, bound to
-# the pull request's comments and threads by `_poster`).
 Poster = Callable[[str, str, Any, Any], bool]
 
 
 def _resolve(
-    lane: str, head: str, lane_runs: list[Mapping[str, Any]], posted: Poster
+    lane: str,
+    head: str,
+    lane_runs: list[Mapping[str, Any]],
+    posted: Poster,
+    after: datetime | None = None,
 ) -> tuple[str, list[_Record]]:
-    """Require a bound run at `head` whose record leads back to a whole review,
-    and return the head of the review that covers `head` with the chain of
-    review records that covers it, newest first, back to the whole review.
-
-    A no-change skip binds to the review it names, following further
-    no-change skips back to it (`_skip_target`); an incremental
-    review needs every earlier link bound, back to a whole review. Each link
-    is the newest run's latest attempt at its head (`_bound_record`).
-    """
-    rec = _bound_record(lane, head, lane_runs, posted)
+    rec = _bound_record(lane, head, lane_runs, posted, after)
     seen = {head}
     if rec.skip is not None:
         raise Unbound("skip-not-no-change")
     if rec.through is not None:
-        rec = _skip_target(lane, rec.through, lane_runs, seen, posted)
+        rec = _skip_target(lane, rec.through, lane_runs, seen, posted, after)
     reviewed = rec.sha
     chain = [rec]
     for _ in range(MAX_CHAIN):
         if rec.whole:
             return reviewed, chain
-        rec = _link(lane, rec.since, lane_runs, seen, posted)  # type: ignore[arg-type]
+        rec = _link(lane, rec.since, lane_runs, seen, posted, after)  # type: ignore[arg-type]
         if rec.skip is not None:
             raise Unbound("incremental-gap")
         if rec.through is not None:
-            rec = _skip_target(lane, rec.through, lane_runs, seen, posted)
+            rec = _skip_target(lane, rec.through, lane_runs, seen, posted, after)
         chain.append(rec)
     raise Unbound("incremental-gap")
 
@@ -989,14 +1042,10 @@ def _skip_target(
     lane_runs: list[Mapping[str, Any]],
     seen: set[str],
     posted: Poster,
+    after: datetime | None = None,
 ) -> _Record:
-    """The review a no-change skip carries forward: its `through` head, and
-    on through each further no-change skip (one per push that changed no file
-    of the pull request, such as a clean base merge) to the first head the
-    lane reviewed, at most `SKIP_HOPS` heads back. A head whose content
-    changed has its own review record, so the chain stops there."""
     for _ in range(SKIP_HOPS):
-        rec = _link(lane, sha, lane_runs, seen, posted)
+        rec = _link(lane, sha, lane_runs, seen, posted, after)
         if rec.skip is not None:
             raise Unbound("skip-not-no-change")
         if rec.through is None:
@@ -1011,28 +1060,47 @@ def _link(
     lane_runs: list[Mapping[str, Any]],
     seen: set[str],
     posted: Poster,
+    after: datetime | None = None,
 ) -> _Record:
-    """An earlier head in the chain; any failure to bind it is a gap."""
     if sha in seen:
         raise Unbound("incremental-gap")
     seen.add(sha)
     try:
-        return _bound_record(lane, sha, lane_runs, posted)
+        return _bound_record(lane, sha, lane_runs, posted, after)
     except Unbound as exc:
-        if exc.reason in {"count-inconsistent", "evidence-error", "evidence-missing"}:
+        if exc.reason in {
+            "base-retargeted",
+            "count-inconsistent",
+            "evidence-error",
+            "evidence-missing",
+        }:
             raise
         raise Unbound("incremental-gap") from exc
 
 
+def _created_after(run: Mapping[str, Any], after: datetime | None) -> bool:
+    """Whether `run` was created after `after`, the newest retarget; True
+    when there was none. A re-run keeps its run's creation time and its
+    event's base, so it never counts as later."""
+    if after is None:
+        return True
+    created = _time(run.get("created_at"))
+    return created is not None and created > after
+
+
 def _bound_record(
-    lane: str, sha: str, lane_runs: list[Mapping[str, Any]], posted: Poster
+    lane: str,
+    sha: str,
+    lane_runs: list[Mapping[str, Any]],
+    posted: Poster,
+    after: datetime | None = None,
 ) -> _Record:
     at_sha = [item for item in lane_runs if item["head_sha"] == sha]
     if not at_sha:
         raise Unbound("no-run")
-    newest = max(
-        at_sha, key=lambda item: (str(item.get("created_at") or ""), item["id"])
-    )
+    newest = max(at_sha, key=_run_order)
+    if not _created_after(newest, after):
+        raise Unbound("base-retargeted")
     if newest.get("status") != "completed" or newest.get("conclusion") != "success":
         raise Unbound("run-not-success")
     latest_n = newest.get("run_attempt")
@@ -1043,7 +1111,6 @@ def _bound_record(
     if latest is None:
         raise Unbound("evidence-missing")
     if max(attempts) != latest_n:
-        # The listing predates a re-run the attempts already show.
         raise Unbound("evidence-error")
     if (
         latest.get("status") != "completed"
@@ -1086,16 +1153,13 @@ def _attempts(item: Mapping[str, Any]) -> dict[int, Mapping[str, Any]]:
 
 
 def _lane_job(lane: str, run_id: int, attempt: Mapping[str, Any]) -> Mapping[str, Any]:
-    suffix = LANES[lane][1]
     jobs = attempt.get("jobs")
     if not isinstance(jobs, list | tuple):
         raise Unbound("evidence-missing")
     matches = [
         job
         for job in jobs
-        if isinstance(job, Mapping)
-        and isinstance(job.get("name"), str)
-        and job["name"].rsplit(" / ", 1)[-1] == suffix
+        if isinstance(job, Mapping) and lane_of_job(job.get("name")) == lane
     ]
     if not matches:
         raise Unbound("no-lane-job" if jobs else "evidence-missing")
@@ -1112,7 +1176,6 @@ def _lane_job(lane: str, run_id: int, attempt: Mapping[str, Any]) -> Mapping[str
 
 
 def _failures(job: Mapping[str, Any]) -> list[str]:
-    """The messages of the job's failure-level annotations."""
     return [
         str(a.get("message") or "")
         for a in job["annotations"]
@@ -1121,25 +1184,16 @@ def _failures(job: Mapping[str, Any]) -> list[str]:
 
 
 def _lane_line(pattern: re.Pattern[str], lane: str, message: str) -> bool:
-    """Whether `message` opens with `pattern` for this lane."""
     found = pattern.match(message)
     return found is not None and found["lane"] == lane
 
 
-# The failure classes of a failed attempt 1 after which attempt 2 binds
-# (`rerun_binds`), each with its test of one failure annotation's message.
-# `NO_OUTCOME` binds too, but only after the posted check, so it is not here.
 RERUN_CLASSES: dict[str, Callable[[str, str], bool]] = {
-    "rate-limit": lambda lane, m: RATE_LIMIT_CLASS_RE.search(m) is not None,
+    "rate-limit": lambda lane, m: _rate_limited(m),
     "publish-rate-limit": lambda lane, m: _lane_line(PUBLISH_RATE_LIMIT_RE, lane, m),
     "auth": lambda lane, m: _lane_line(AUTH_FAILURE_RE, lane, m),
     INSTALL_FAILED: lambda lane, m: _lane_line(INSTALL_FAILURE_RE, lane, m),
 }
-# The ones the merge gate re-runs itself (babysit_merge
-# `rerun_rate_limited_review`): those failure classes, and `LOST`, which a
-# run's conclusion names rather than an annotation. A rejected credential and
-# `NO_OUTCOME` are left to a person: a re-run before the secret or the lane is
-# fixed would spend the one allowed attempt.
 GATE_RERUN_CLASSES = frozenset(
     {"rate-limit", "publish-rate-limit", INSTALL_FAILED, LOST}
 )
@@ -1166,10 +1220,13 @@ def rerun_binds(
     """Whether attempt 1 (`first`) left no verdict, so attempt 2 (`second`, at
     `sha`) binds: it failed on one of `RERUN_CLASSES`, a kill switch or the
     upstream-status gate stopped it (`_kill_switch_stopped`,
-    `_upstream_stopped`), or an outage lost it, or its lane job ended with
-    `NO_OUTCOME`, before its lane posted (`_lost_unposted`, `_unposted`)."""
+    `_upstream_stopped`), a leg held on a GitHub API rate limit (`_rate_held`),
+    or an outage lost it, or its lane job ended with `NO_OUTCOME`, before its
+    lane posted (`_lost_unposted`, `_unposted`)."""
     if first.get("conclusion") == "success":
-        return _kill_switch_stopped(lane, run_id, first)
+        return _kill_switch_stopped(lane, run_id, first) or _rate_held(
+            lane, run_id, first
+        )
     if first.get("conclusion") in LOST_CONCLUSIONS:
         return _lost_unposted(lane, run_id, first, sha, second, posted)
     if first.get("conclusion") != "failure":
@@ -1264,7 +1321,7 @@ def lane_posted(
         user = comment.get("user")
         login = user.get("login") if isinstance(user, Mapping) else None
         body = str(comment.get("body") or "")
-        mark = MARKER_RE.match(body.split("\n", 1)[0].rstrip("\r"))
+        mark = _marker(body)
         if mark is not None:
             if login == MARKER_AUTHOR and mark[1] == lane:
                 if mark[2] == head and within(comment.get("created_at")):
@@ -1272,14 +1329,17 @@ def lane_posted(
                 if _marker_rewritten(lane, head, comment, within, end is None):
                     return True
             continue
-        if _lane_comment(lane, login, body) and within(comment.get("created_at")):
+        view = lane_binding.issue_comment_view(comment)
+        if _lane_comment(lane, login, comment, view, posted=True) and within(
+            comment.get("created_at")
+        ):
             return True
     if not isinstance(threads, list | tuple):
         return True
     for thread in threads:
         if not isinstance(thread, Mapping):
             return True
-        if _lane_thread(lane, thread) and within(
+        if _lane_thread(lane, thread, posted=True) and within(
             thread["comments"][0].get("createdAt")
         ):
             return True
@@ -1328,23 +1388,20 @@ def _marker_rewritten(
             return True
         if not within(node.get("editedAt")):
             continue
-        mark = MARKER_RE.match(node["diff"].split("\n", 1)[0].rstrip("\r"))
+        mark = _marker(node["diff"])
         if mark is None or (mark[1] == lane and mark[2] == head):
             return True
     return False
 
 
 def _has_lane_job(lane: str, jobs: Sequence[Any]) -> bool:
-    suffix = LANES[lane][1]
     return any(
-        isinstance(job, Mapping)
-        and str(job.get("name") or "").rsplit(" / ", 1)[-1] == suffix
+        isinstance(job, Mapping) and lane_of_job(job.get("name")) == lane
         for job in jobs
     )
 
 
 def _lost_before_lane_job(lane: str, attempt: Mapping[str, Any]) -> bool:
-    """Whether an outage lost this attempt before its lane job existed."""
     jobs = attempt.get("jobs")
     return (
         attempt.get("conclusion") in LOST_CONCLUSIONS
@@ -1353,23 +1410,86 @@ def _lost_before_lane_job(lane: str, attempt: Mapping[str, Any]) -> bool:
     )
 
 
+def _kill_switch_failed(lane: str, attempt: Mapping[str, Any]) -> bool:
+    jobs = attempt.get("jobs")
+    return (
+        attempt.get("conclusion") == "failure"
+        and isinstance(jobs, list | tuple)
+        and not _has_lane_job(lane, jobs)
+        and [
+            job.get("conclusion")
+            for job in jobs
+            if isinstance(job, Mapping) and job.get("name") in KILL_SWITCH_JOBS
+        ]
+        == ["failure"]
+    )
+
+
+def _caller_skipped(lane: str, attempt: Mapping[str, Any]) -> bool:
+    """Whether this attempt succeeded with the lane's caller job skipped and
+    no lane job: the caller job never ran, so the attempt has no record. Wait
+    Refine skips it, for one, when the head moved while it waited."""
+    jobs = attempt.get("jobs")
+    return (
+        attempt.get("conclusion") == "success"
+        and isinstance(jobs, list | tuple)
+        and not _has_lane_job(lane, jobs)
+        and any(
+            isinstance(job, Mapping)
+            and job.get("name") in CALLER_JOBS[lane]
+            and job.get("conclusion") == "skipped"
+            for job in jobs
+        )
+    )
+
+
 def _poster(comments: Any, threads: Any) -> Poster:
-    """`lane_posted` over this pull request's comments and threads."""
     return lambda lane, head, since, until: lane_posted(
         lane, head, since, until, comments, threads
     )
 
 
 def _kill_switch_stopped(lane: str, run_id: int, attempt: Mapping[str, Any]) -> bool:
-    """Whether a kill switch stopped this attempt before its lane job existed."""
     return _gate_stopped(
         lane, run_id, attempt, "success", "notice", KILL_SWITCH_NOTICE_RE
     )
 
 
+LEG_HOLD_NOTE = "this leg holds and runs no review"
+LEG_RATE_REFUSAL_RE = re.compile(
+    r"\b(?:403|429)\b.*x-ratelimit-remaining[:=] *0\b", re.IGNORECASE
+)
+
+
+def _rate_held(lane: str, run_id: int, attempt: Mapping[str, Any]) -> bool:
+    jobs = attempt.get("jobs")
+    if not isinstance(jobs, list | tuple) or not _has_lane_job(lane, jobs):
+        return False
+    job = _lane_job(lane, run_id, attempt)
+    held = f"held: {lane} did not review {attempt.get('head_sha')}: "
+    if recorded(job) or not any(
+        isinstance(a, Mapping)
+        and a.get("annotation_level") == "notice"
+        and str(a.get("message") or "").startswith(held)
+        for a in job["annotations"]
+    ):
+        return False
+    for leg in jobs:
+        if leg is job or not isinstance(leg, Mapping):
+            continue
+        messages = [
+            str(a.get("message") or "")
+            for a in leg.get("annotations") or ()
+            if isinstance(a, Mapping)
+        ]
+        if any(LEG_HOLD_NOTE in m for m in messages) and any(
+            LEG_RATE_REFUSAL_RE.search(m) for m in messages
+        ):
+            return True
+    return False
+
+
 def _upstream_stopped(lane: str, run_id: int, attempt: Mapping[str, Any]) -> bool:
-    """Whether the upstream-status gate stopped this attempt before its lane
-    job existed (`UPSTREAM_DEGRADED`)."""
     return _gate_stopped(lane, run_id, attempt, "failure", "failure", UPSTREAM_STOP_RE)
 
 
@@ -1381,17 +1501,14 @@ def _gate_stopped(
     level: str,
     patterns: Mapping[str, re.Pattern[str]],
 ) -> bool:
-    """Whether the caller's one `kill-switch` job, ended `conclusion`, wrote
-    this lane's `patterns` annotation at `level` while no lane job exists."""
     jobs = attempt.get("jobs")
     if not isinstance(jobs, list | tuple) or not all(
         isinstance(job, Mapping) for job in jobs
     ):
         raise Unbound("evidence-missing")
-    suffix = LANES[lane][1]
-    if any(str(job.get("name") or "").rsplit(" / ", 1)[-1] == suffix for job in jobs):
+    if _has_lane_job(lane, jobs):
         return False
-    kills = [job for job in jobs if job.get("name") == KILL_SWITCH_JOB]
+    kills = [job for job in jobs if job.get("name") in KILL_SWITCH_JOBS]
     if len(kills) != 1 or kills[0].get("conclusion") != conclusion:
         return False
     kill = kills[0]
@@ -1410,7 +1527,6 @@ def _gate_stopped(
 
 
 def _record(lane: str, sha: str, job: Mapping[str, Any]) -> _Record | None:
-    """The job's one completion record for `sha`, None when it left none."""
     found = [
         a
         for a in job["annotations"]
@@ -1443,10 +1559,6 @@ def _require_marker(
     comments: Sequence[Mapping[str, Any]],
     newest_only: bool = True,
 ) -> str:
-    """The newest reviewed-head marker the lane job wrote must name `head`;
-    its body, which carries the covering review's summary. With
-    `newest_only` False, the newest marker naming `head` will do, for a
-    review a newer marker has passed."""
     if not isinstance(comments, list | tuple):
         raise Unbound("evidence-error")
     newest: tuple[str, int, str, str] | None = None
@@ -1456,12 +1568,9 @@ def _require_marker(
         user = comment.get("user")
         if not isinstance(user, Mapping) or user.get("login") != MARKER_AUTHOR:
             continue
-        # Before the body is read: an edit could change the line that makes
-        # it a marker.
         if _edited_by_another(user, comment.get("edit")):
             raise Unbound("comment-edited")
-        first_line = str(comment.get("body") or "").split("\n", 1)[0].rstrip("\r")
-        match = MARKER_RE.match(first_line)
+        match = _marker(str(comment.get("body") or ""))
         if not match or match[1] != lane or not (newest_only or match[2] == head):
             continue
         key = (
@@ -1480,9 +1589,6 @@ def _require_marker(
 def _summary_comments(
     lane: str, comments: Sequence[Mapping[str, Any]]
 ) -> list[tuple[datetime | None, str]]:
-    """Each lane comment of `lane` (`_lane_comment`) but a reviewed-head
-    marker, which the caller reads already, with its creation time: the
-    summary comments a lane producer posted."""
     found = []
     for comment in comments:
         user = comment.get("user")
@@ -1492,21 +1598,19 @@ def _summary_comments(
         created = _time(comment.get("created_at"))
         if MARKER_RE.match(body.split("\n", 1)[0]):
             continue
-        # A REST comment always carries the bot's suffixed login and type.
         if user.get("login") in ACTIONS_LOGINS and (
             user.get("login") != MARKER_AUTHOR or user.get("type") != "Bot"
         ):
             continue
-        # Before the body is read: an edit could drop the footer that makes
-        # it the lane's.
         if user.get("login") in LANE_AUTHORS and _edited_by_another(
             user, comment.get("edit")
         ):
             raise Unbound("comment-edited")
-        if not _lane_comment(lane, user.get("login"), body):
+        view = lane_binding.issue_comment_view(comment)
+        if not _lane_comment(lane, user.get("login"), comment, view):
             continue
         if created is not None:
-            found.append((created, body))
+            found.append((created, _lane_body(user.get("login"), body)))
     return found
 
 
@@ -1525,7 +1629,7 @@ def _marker_revisions(
     for comment in comments:
         user = comment.get("user")
         body = str(comment.get("body") or "")
-        match = MARKER_RE.match(body.split("\n", 1)[0].rstrip("\r"))
+        match = _marker(body)
         if (
             not isinstance(user, Mapping)
             or user.get("login") != MARKER_AUTHOR
@@ -1578,8 +1682,7 @@ def _require_marked_runs(
         user = comment.get("user")
         if not isinstance(user, Mapping) or user.get("login") != MARKER_AUTHOR:
             continue
-        first_line = str(comment.get("body") or "").split("\n", 1)[0].rstrip("\r")
-        match = MARKER_RE.match(first_line)
+        match = _marker(str(comment.get("body") or ""))
         if match and match[1] == lane and match[2] not in listed:
             raise Unbound("run-missing")
 
@@ -1649,32 +1752,18 @@ def _open_findings(
     all its findings count."""
     if threads is None:
         raise Unbound("threads-unread")
-    # The covering review's job window, to place its summary comments.
     span: tuple[datetime | None, datetime | None] | None = None
-    # (job started, job completed, inline findings) per recorded attempt.
     windows: list[tuple[datetime | None, datetime | None, int]] = []
-    # The tree per window, to count missing ones on the chain.
     window_trees: list[str] = []
-    # When the first review at `reviewed` started; unknown keeps every
-    # thread's human test.
     first: datetime | None = None
-    # Per reviewed head sha, its tree: findings are keyed on the tree, so a
-    # new commit with the same tree (an empty one) re-rolls no review.
     trees: dict[str, str] = {}
-    # Per tree, the most findings and the most summary findings any completed
-    # review of it, whole or incremental, reported.
     head_max: dict[str, int] = {}
     summary_max: dict[str, int] = {}
-    # Per tree, how many reviews of it reported a summary finding, and the
-    # (head sha, job started, job completed, summary findings) of the last.
     summary_reviews: dict[str, int] = {}
     reporter: dict[str, tuple[str, datetime | None, datetime | None, int]] = {}
-    # The trees any review of which was whole or reported a finding.
     spent: set[str] = set()
     for item in lane_runs:
         for attempt in _attempts(item).values():
-            # A draft-skipped, kill-switched or upstream-stopped run reviewed
-            # nothing, nor did a lost one that never reached its lane job.
             if (
                 attempt.get("status") != "completed"
                 or attempt.get("conclusion") == "skipped"
@@ -1684,6 +1773,8 @@ def _open_findings(
                     and _upstream_stopped(lane, item["id"], attempt)
                 )
                 or _lost_before_lane_job(lane, attempt)
+                or _caller_skipped(lane, attempt)
+                or (item["head_sha"] != reviewed and _kill_switch_failed(lane, attempt))
             ):
                 continue
             job = _lane_job(lane, item["id"], attempt)
@@ -1696,28 +1787,15 @@ def _open_findings(
             if trees.setdefault(rec.sha, tree) != tree:
                 raise Unbound("evidence-error")
             head_max[tree] = max(head_max.get(tree, 0), rec.findings)
-            summary_max[tree] = max(
-                summary_max.get(tree, 0),
-                rec.findings - rec.inline,  # type: ignore[operator]
-            )
+            in_summary = rec.findings - rec.inline  # type: ignore[operator]
+            summary_max[tree] = max(summary_max.get(tree, 0), in_summary)
             started = _time(job.get("started_at"))
-            if rec.findings > rec.inline:  # type: ignore[operator]
+            if in_summary > 0:
                 summary_reviews[tree] = summary_reviews.get(tree, 0) + 1
-                reporter[tree] = (
-                    rec.sha,
-                    started,
-                    rec.completed,
-                    rec.findings - rec.inline,  # type: ignore[operator]
-                )
+                reporter[tree] = (rec.sha, started, rec.completed, in_summary)
             if rec == chain[0]:
                 span = (started, rec.completed)
-            windows.append(
-                (
-                    started,
-                    _time(job.get("completed_at")),
-                    rec.inline,  # type: ignore[arg-type]
-                )
-            )
+            windows.append((started, rec.completed, rec.inline))  # type: ignore[arg-type]
             window_trees.append(tree)
             if rec.whole or rec.findings > 0:
                 spent.add(tree)
@@ -1729,18 +1807,14 @@ def _open_findings(
                 first = started
     if any(rec.sha not in trees for rec in chain):
         raise Unbound("tree-unread")
-    # The chain's trees, the covering review's first; links that share one
-    # count once.
     chain_trees = list(dict.fromkeys(trees[rec.sha] for rec in chain))
     head_spent = chain_trees[0] in spent
     summary = sum(summary_max.get(tree, 0) for tree in chain_trees)
     cleared = not any(head_max.get(tree) for tree in chain_trees)
-    # The covering review read only threads opened before its job completed.
     read_through = chain[0].completed
     if not isinstance(threads, list | tuple):
         raise Unbound("evidence-error")
     covered = [0] * len(windows)
-    # Open threads: unresolved ones, and resolved ones nothing closed.
     unresolved = held = critical = 0
     for thread in threads:
         if not isinstance(thread, Mapping):
@@ -1769,19 +1843,21 @@ def _open_findings(
             held += 1
         else:
             continue
-        severities = SEVERITY_RE.findall(str(thread["comments"][0].get("body") or ""))
+        first_comment = thread["comments"][0]
+        severities = SEVERITY_RE.findall(
+            _lane_body(
+                first_comment["author"].get("login"),
+                str(first_comment.get("body") or ""),
+            )
+        )
         if len(severities) != 1 or severities[0] == "CRITICAL":
             critical += 1
-    # Inline findings with no thread left, counted like summary findings:
-    # per chain tree, the most any review of it left.
     gone = [max(k - n, 0) for (_, _, k), n in zip(windows, covered)]
     missing = sum(
         max((g for g, at in zip(gone, window_trees) if at == tree), default=0)
         for tree in chain_trees
     )
     count = summary + unresolved + held + missing
-    # The covering review's summary findings, when it was the head's only
-    # summary count and its line reads no more than it reported.
     own = chain[0].findings - chain[0].inline  # type: ignore[operator]
     start, end = span or (None, None)
     lines = [
@@ -1807,7 +1883,7 @@ def _open_findings(
             body
             for at, body in revisions
             if start <= at <= end
-            and (mark := MARKER_RE.match(body.split("\n", 1)[0].rstrip("\r")))
+            and (mark := _marker(body))
             and mark[1] == lane
             and mark[2] == sha
         ]
@@ -1874,7 +1950,6 @@ def _line_changed(
                 if start <= number:
                     flagged.append(row[1:])
                 number += 1
-        # The hunk must end on the range's last line and hold all of it.
         if number - 1 != end or len(flagged) != end - start + 1:
             return False
         flagged = [line for line in flagged if line.strip()]
@@ -1914,14 +1989,12 @@ def _edited_by_another(author: Mapping[str, Any], record: Any) -> bool:
 
 
 def _bare_login(login: Any) -> str | None:
-    """A login without REST's `[bot]` suffix, which GraphQL drops."""
     if not isinstance(login, str) or not login:
         return None
     return login.removesuffix("[bot]")
 
 
 def _time(value: Any) -> datetime | None:
-    """An aware timestamp, or None when absent or unreadable."""
     if not isinstance(value, str):
         return None
     try:
@@ -1931,9 +2004,10 @@ def _time(value: Any) -> datetime | None:
     return parsed if parsed.tzinfo is not None else None
 
 
-def _lane_thread(lane: str, thread: Mapping[str, Any]) -> bool:
+def _lane_thread(lane: str, thread: Mapping[str, Any], posted: bool = False) -> bool:
     """A thread the Claude App opened, untagged or tagged for `lane`, or
-    github-actions[bot] opened with `lane`'s footer last."""
+    github-actions[bot] opened with `lane`'s footer last and accepted
+    (`_lane_comment`, whose `posted` this passes)."""
     comments = thread.get("comments")
     if not isinstance(comments, list | tuple):
         raise Unbound("evidence-error")
@@ -1943,12 +2017,14 @@ def _lane_thread(lane: str, thread: Mapping[str, Any]) -> bool:
     if not isinstance(first, Mapping):
         raise Unbound("evidence-error")
     author = first.get("author")
-    if not isinstance(author, Mapping):
+    if not isinstance(author, Mapping) or author.get("__typename") != "Bot":
         return False
-    if author.get("__typename") != "Bot":
-        return False
-    # Before the body is read: an edit could drop the footer that makes it
-    # the lane's.
     if author.get("login") in LANE_AUTHORS and _edited_by_another(author, first):
         raise Unbound("comment-edited")
-    return _lane_comment(lane, author.get("login"), str(first.get("body") or ""))
+    return _lane_comment(
+        lane,
+        author.get("login"),
+        first,
+        lane_binding.review_comment_view(first),
+        posted,
+    )

@@ -6,6 +6,7 @@ synthetic frame: caption slits between a chunky cut and a cream strip, and a fra
 whose 4 px tail is large enough to boil inside the band. They are not a scene fix and not
 evidence that a scene passes; the user's side-by-side judgment stays the gate (#4507).
 """
+
 import cv2
 import numpy as np
 
@@ -14,17 +15,15 @@ INK = (20, 17, 14)
 
 
 def _blank(h, w):
-    img = np.empty((h, w, 3), np.uint8)
-    img[:] = CREAM
-    return img
+    return np.full((h, w, 3), CREAM, np.uint8)
 
 
 def _ring(h, w, outer, thick):
     img = _blank(h, w)
-    img[outer:outer + thick, :] = INK
-    img[h - outer - thick:h - outer, :] = INK
-    img[:, outer:outer + thick] = INK
-    img[:, w - outer - thick:w - outer] = INK
+    img[outer : outer + thick, :] = INK
+    img[h - outer - thick : h - outer, :] = INK
+    img[:, outer : outer + thick] = INK
+    img[:, w - outer - thick : w - outer] = INK
     return img
 
 
@@ -39,14 +38,14 @@ def caption_panel(length=5, thick=2, n=4):
     x, y, pw, ph = 30, 16, 120, 36
     cv2.rectangle(img, (x, y), (x + pw, y + ph), INK, 8)
     cv2.rectangle(img, (x + 16, y + 12), (x + pw - 16, y + ph - 10), INK, -1)
+    sy = y + 16
     for i in range(n):
         sx = x + 24 + i * 18
-        sy = y + 16
-        img[sy:sy + length, sx:sx + thick] = CREAM
+        img[sy : sy + length, sx : sx + thick] = CREAM
     return img
 
 
-def frame_pair(mode='tail'):
+def frame_pair(mode="tail"):
     """Two drawings of a 10 px frame stroke on an 800x1000 field.
 
     'one': the whole stroke moves 1 px. Boil is about 1.00, below the band
@@ -61,16 +60,16 @@ def frame_pair(mode='tail'):
     """
     h, w, thick = 800, 1000, 10
     a = _ring(h, w, 2, thick)
-    if mode == 'one':
+    if mode == "one":
         return a, _ring(h, w, 3, thick)
-    if mode == 'two':
+    if mode == "two":
         return a, _ring(h, w, 4, thick)
-    if mode != 'tail':
-        raise ValueError(f'unknown frame mode {mode!r}')
+    if mode != "tail":
+        raise ValueError(f"unknown frame mode {mode!r}")
     b = _ring(h, w, 3, thick)
     n = int(np.all(a == INK, axis=2).sum())
     cols = min(w, int(round(0.14 * n)) // thick)
-    b[3:3 + thick, :] = CREAM
-    b[6:6 + thick, :cols] = INK
-    b[3:3 + thick, cols:] = INK
+    b[3 : 3 + thick, :] = CREAM
+    b[6 : 6 + thick, :cols] = INK
+    b[3 : 3 + thick, cols:] = INK
     return a, b

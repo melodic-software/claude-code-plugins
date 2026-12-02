@@ -1,7 +1,3 @@
-// The check behind scripts/check-read-caller-keys.sh, which states the rule
-// and the exit contract. Parses every workflow under .github/workflows/, builds
-// the call graph of this repository's workflows, and checks every parsed key and
-// string value of every file of every run that can reach the read workflow.
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -10,46 +6,25 @@ import { pathToFileURL } from "node:url";
 
 const WORKFLOWS = ".github/workflows";
 const READ_WORKFLOW = `${WORKFLOWS}/pr-run-activity-read.yml`;
-// The one job of the read workflow that may name id-token. It runs no PR head
-// code, so it may only check out the default branch tip: by name, or as the
-// SHA an unconditional tip step before it resolves from this repository's refs.
-const CHECK_JOB = "broker-check";
+const CHECK_JOB = "check-broker";
 const TIP_REF = "${{ github.event.repository.default_branch }}";
 const TIP_STEP_REF = "${{ steps.tip.outputs.sha }}";
 const TIP_BRANCHES = new Set(["main", TIP_REF]);
-const TIP_RUN = [
-  'until sha=$(timeout 60 git -C "$RUNNER_TEMP" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$TIP_BRANCH" |',
-  "    awk -v ref=\"refs/heads/$TIP_BRANCH\" '$2 == ref { print $1 }') && [[ $sha =~ ^[0-9a-f]{40}$ ]]; do",
-  '  ((++i < 3)) || { echo "::error::the tip of $TIP_BRANCH did not resolve"; exit 1; }',
-  '  sleep "$((RANDOM % (2 * i + 1)))"',
-  "done",
-  'echo "sha=$sha" >>"$GITHUB_OUTPUT"',
-  "",
-].join("\n");
+const TIP_USES =
+  /^melodic-software\/ci-workflows\/\.github\/actions\/resolve-branch-tip@main$/;
 const REPOSITORY = "melodic-software/claude-code-plugins";
-// A job-level `uses:` naming one of this repository's workflows, in local
-// (`./`) or remote (`owner/repo/...@ref`) form.
 const WORKFLOW_USES = new RegExp(
   `^(?:\\./|${REPOSITORY}/)\\.github/workflows/([^/@\\s]+\\.ya?ml)(?:@\\S+)?$`,
   "i",
 );
 const APP_KEY = /automation_lanes_app_private_key|app-private-key/i;
 const APP_KEY_INPUTS = new Set(["app-private-key", "private-key"]);
-// Secrets any file of a read run may name, compared lower-cased with `-` read
-// as `_`. claude_api_key is a Claude Console API key, which fix-ci's and
-// resolve-issue's first read jobs run on. fallback_claude_code_oauth_token is
-// the central fallback subscription's token, the same kind of credential for
-// every role: each lane's third read call runs on it, and its handoff job reads
-// whether it is set.
 const SHARED_SECRETS = new Set([
   "fallback_claude_code_oauth_token",
   "claude_code_oauth_token",
   "claude_api_key",
   "github_token",
 ]);
-// A role's Claude Code OAuth token and Claude Console API key, the same kinds
-// of credential as claude_code_oauth_token and claude_api_key under the role's
-// name.
 const PR_UNBLOCK_SECRETS = new Set([
   "pr_unblock_claude_code_oauth_token",
   "pr_unblock_claude_api_key",
@@ -58,23 +33,21 @@ const ISSUE_LANE_SECRETS = new Set([
   "issue_lane_claude_code_oauth_token",
   "issue_lane_claude_api_key",
 ]);
-// By file name, every workflow whose run reaches the read workflow, mapped to
-// the role secrets it may name beside SHARED_SECRETS. A file of the run that
-// is not one of these workflows may name SHARED_SECRETS alone.
+const INTAKE_SECRETS = new Set([
+  "intake_claude_code_oauth_token",
+  "intake_claude_api_key",
+]);
 const CALLER_SECRETS = new Map([
   ["pr-refine.yml", PR_UNBLOCK_SECRETS],
   ["pr-unblock.yml", PR_UNBLOCK_SECRETS],
+  ...["address-feedback", "fix-ci", "resolve-conflicts", "review-dependency"].map((activity) => [`pr-unblock-${activity}.yml`, PR_UNBLOCK_SECRETS]),
   ["work-resolve-issue.yml", ISSUE_LANE_SECRETS],
+  ["intake-triage.yml", INTAKE_SECRETS],
 ]);
 const ROLE_SECRETS = new Set(
   [...CALLER_SECRETS.values()].flatMap((names) => [...names]),
 );
 const KEY = "references the App key";
-// The one other secret a read run may name: the scan-carrier private key. In
-// the read workflow, only as the private-key input of the scan job's step that
-// uses open-lane-output (and its workflow_call declaration, a key); in a
-// caller, only as the scan-carrier-private-key entry of the secrets map of a
-// job that calls the read workflow. The one environment, only on that job.
 const CARRIER_JOB = "scan";
 const CARRIER_SECRET = "scan_carrier_private_key";
 const CARRIER_VALUE = "${{ secrets.scan-carrier-private-key }}";
@@ -93,12 +66,12 @@ function environmentError(message) {
 let yaml;
 try {
   const requireFrom = createRequire(
-    path.join(root, ".github/standards/runner-policy/package.json"),
+    path.join(root, "scripts/ci-deps/package.json"),
   );
   yaml = await import(pathToFileURL(requireFrom.resolve("yaml")).href);
 } catch {
   environmentError(
-    "the yaml package is not installed; run npm ci --prefix .github/standards/runner-policy",
+    "the yaml package is not installed; run npm ci --prefix scripts/ci-deps",
   );
 }
 
@@ -110,7 +83,6 @@ try {
     /\.ya?ml$/.test(name),
   );
 } catch {
-  names = [];
 }
 const byLowerName = new Map(names.map((name) => [name.toLowerCase(), name]));
 
@@ -168,8 +140,6 @@ if (!files.has(READ_WORKFLOW)) {
     `${READ_WORKFLOW}: missing; the read-caller key check has nothing to anchor on`,
   );
 } else {
-  // Up to every workflow whose run reaches the read workflow, then down
-  // through every reusable workflow those runs call.
   callers = walk(READ_WORKFLOW, callersOf);
   callers.delete(READ_WORKFLOW);
   for (const file of callers) {
@@ -186,9 +156,6 @@ if (!files.has(READ_WORKFLOW)) {
   }
 }
 
-// Every `${{ ... }}` in a string, with its start offset. A `}}` inside a
-// quoted string literal does not close the expression; an unclosed one runs
-// to the end of the string.
 function expressions(text) {
   const found = [];
   let at = text.indexOf("${{");
@@ -207,10 +174,6 @@ function expressions(text) {
   return found;
 }
 
-// What an expression does with the secrets context that a read run may not.
-// scope: the role secrets the file may name (own) and the finding for a role
-// secret outside them (outside). carrier: the expression is the scan-carrier
-// input's whole value.
 function secretFindings(expression, scope, carrier = false) {
   const code = expression.replace(/'(?:[^']|'')*'/g, "''");
   const findings = [];
@@ -229,6 +192,8 @@ function secretFindings(expression, scope, carrier = false) {
             `reads secrets.${name} outside the read workflow's ${CARRIER_JOB}-job open-lane-output private-key input and the ${CARRIER_INPUT} entry a read-workflow call passes`,
           );
         }
+      } else if (scope.declared.has(normalized)) {
+        continue;
       } else if (ROLE_SECRETS.has(normalized)) {
         if (!scope.own.has(normalized)) {
           findings.push(`reads secrets.${name}, ${scope.outside}`);
@@ -249,8 +214,6 @@ function secretFindings(expression, scope, carrier = false) {
   return findings;
 }
 
-// The read workflow's check job node, or null. Only offsets inside its range
-// may name id-token.
 function checkJobOf(file, doc) {
   if (file !== READ_WORKFLOW) {
     return null;
@@ -259,87 +222,70 @@ function checkJobOf(file, doc) {
   return yaml.isMap(node) ? node : null;
 }
 
-// The read workflow's scan-job open step's private-key pair, when there is
-// exactly one such step and its value is exactly the carrier secret.
+const pairsOf = (node) => (yaml.isMap(node) ? node.items : []);
+
+const exactPairs = (map, key, value) =>
+  pairsOf(map).filter(
+    (pair) =>
+      yaml.isScalar(pair.key) &&
+      pair.key.value === key &&
+      yaml.isScalar(pair.value) &&
+      pair.value.value === value,
+  );
+
 function carrierPairOf(file, doc) {
   if (file !== READ_WORKFLOW) {
     return null;
   }
   const steps = doc.getIn(["jobs", CARRIER_JOB, "steps"], true);
-  const pairs = [];
-  for (const step of yaml.isSeq(steps) ? steps.items : []) {
-    if (
-      !yaml.isMap(step) ||
-      String(step.get("uses") ?? "").trim() !== CARRIER_ACTION
-    ) {
-      continue;
-    }
-    const inputs = step.get("with", true);
-    for (const pair of yaml.isMap(inputs) ? inputs.items : []) {
-      if (
-        yaml.isScalar(pair.key) &&
-        pair.key.value === "private-key" &&
-        yaml.isScalar(pair.value) &&
-        pair.value.value === CARRIER_VALUE
-      ) {
-        pairs.push(pair);
-      }
-    }
-  }
+  const pairs = (yaml.isSeq(steps) ? steps.items : [])
+    .filter(
+      (step) =>
+        yaml.isMap(step) &&
+        String(step.get("uses") ?? "").trim() === CARRIER_ACTION,
+    )
+    .flatMap((step) =>
+      exactPairs(step.get("with", true), "private-key", CARRIER_VALUE),
+    );
   return pairs.length === 1 ? pairs[0] : null;
 }
 
-// In any file, the scan-carrier-private-key pairs of the secrets map of a job
-// that calls the read workflow, valued exactly CARRIER_PASS.
 function carrierPassesOf(doc) {
-  const passes = new Set();
-  const jobs = doc.get("jobs", true);
-  for (const job of yaml.isMap(jobs) ? jobs.items : []) {
-    if (!yaml.isMap(job.value) || callee(job.value.get("uses")) !== READ_WORKFLOW) {
-      continue;
-    }
-    const secrets = job.value.get("secrets", true);
-    for (const pair of yaml.isMap(secrets) ? secrets.items : []) {
-      if (
-        yaml.isScalar(pair.key) &&
-        pair.key.value === CARRIER_INPUT &&
-        yaml.isScalar(pair.value) &&
-        pair.value.value === CARRIER_PASS
-      ) {
-        passes.add(pair.value);
-      }
-    }
-  }
-  return passes;
+  return new Set(
+    pairsOf(doc.get("jobs", true))
+      .filter(
+        (job) =>
+          yaml.isMap(job.value) &&
+          callee(job.value.get("uses")) === READ_WORKFLOW,
+      )
+      .flatMap((job) =>
+        exactPairs(job.value.get("secrets", true), CARRIER_INPUT, CARRIER_PASS),
+      )
+      .map((pair) => pair.value),
+  );
 }
 
 const CHECKOUT_WITH = new Set(["ref", "path", "persist-credentials"]);
 
-// A checkout of the tip step's SHA is the default branch tip only when the step
-// is the canonical script on main or the default branch, and neither it nor the
-// checkout is conditional or may fail soft: an empty ref checks out the event's.
 function isTipCheckout(values, index) {
   const checkout = values[index];
-  const tip = values.find((value) => value?.id === "tip");
-  const env = tip?.env ?? {};
+  const tipIndex = values.findIndex((value) => value?.id === "tip");
+  const tip = values[tipIndex];
   return (
     checkout.with?.ref === TIP_STEP_REF &&
-    values.indexOf(tip) !== -1 &&
-    values.indexOf(tip) < index &&
-    tip.uses === undefined &&
-    tip.run === TIP_RUN &&
-    Object.keys(env).sort().join() === "GIT_TERMINAL_PROMPT,TIP_BRANCH" &&
-    TIP_BRANCHES.has(env.TIP_BRANCH) &&
-    String(env.GIT_TERMINAL_PROMPT) === "0" &&
+    tipIndex !== -1 &&
+    tipIndex < index &&
+    TIP_USES.test(String(tip.uses ?? "")) &&
+    tip.run === undefined &&
+    tip.env === undefined &&
+    Object.keys(tip.with ?? {}).join() === "branch" &&
+    TIP_BRANCHES.has(tip.with.branch) &&
     [tip, checkout].every(
       (step) => step.if === undefined && step["continue-on-error"] === undefined,
     )
   );
 }
 
-// The read workflow's shape: an empty top-level grant, an explicit
-// permissions map on every job, and a broker-check job made of steps whose
-// checkouts can only fetch this repository's default branch tip.
 function checkReadShape(file, doc, lineCounter) {
   const lineOf = (node) =>
     node?.range ? lineCounter.linePos(node.range[0]).line : 1;
@@ -349,8 +295,7 @@ function checkReadShape(file, doc, lineCounter) {
       `${file}:${lineOf(top)}: the read workflow's top-level permissions is not {}`,
     );
   }
-  const jobs = doc.get("jobs", true);
-  for (const pair of yaml.isMap(jobs) ? jobs.items : []) {
+  for (const pair of pairsOf(doc.get("jobs", true))) {
     if (
       !yaml.isMap(pair.value) ||
       !yaml.isMap(pair.value.get("permissions", true))
@@ -392,19 +337,43 @@ function checkReadShape(file, doc, lineCounter) {
   }
 }
 
+function isCarrierEnvironment(node) {
+  return (
+    yaml.isMap(node) &&
+    node.items.length === 2 &&
+    node.get("name") === CARRIER_ENVIRONMENT &&
+    node.get("deployment") === false
+  );
+}
+
 function check(file) {
   const { doc, lineCounter } = files.get(file);
   const checkJob = checkJobOf(file, doc);
   const carrierPair = carrierPairOf(file, doc);
   const carrierPasses = carrierPassesOf(doc);
   const name = path.basename(file);
+  const on = doc.toJS()?.on;
+  const triggers =
+    typeof on === "string" ? [on] : Array.isArray(on) ? on : Object.keys(on ?? {});
+  const callOnly =
+    triggers.length === 1 &&
+    triggers[0] === "workflow_call" &&
+    !callers.has(file) &&
+    !CALLER_SECRETS.has(name);
+  const declaredSecrets = callOnly ? on?.workflow_call?.secrets : null;
+  const declared = new Set(
+    Object.keys(declaredSecrets && typeof declaredSecrets === "object" ? declaredSecrets : {})
+      .map((secret) => secret.toLowerCase().replaceAll("-", "_")),
+  );
   const scope = callers.has(file)
     ? {
         own: CALLER_SECRETS.get(name) ?? new Set(),
+        declared,
         outside: `which is in neither the shared read-run set nor ${name}'s CALLER_SECRETS entry`,
       }
     : {
         own: new Set(),
+        declared,
         outside:
           "a role secret, which only a caller with that role in CALLER_SECRETS may name",
       };
@@ -433,12 +402,16 @@ function check(file) {
     offenders.push(
       `${file}:${line}: ${what} in a run that reaches ${READ_WORKFLOW}`,
     );
+  const valueIs = (pair, word) =>
+    yaml.isScalar(pair.value) &&
+    String(pair.value.value).trim().toLowerCase() === word;
   yaml.visit(doc, {
     Pair(_, pair) {
       const key = yaml.isScalar(pair.key) ? String(pair.key.value).trim() : "";
       const keyLine = pair.key?.range
         ? lineCounter.linePos(pair.key.range[0]).line
         : 0;
+      const valueLine = () => lineCounter.linePos(pair.value.range[0]).line;
       if (APP_KEY_INPUTS.has(key.toLowerCase()) && pair !== carrierPair) {
         report(keyLine, KEY);
       }
@@ -446,34 +419,19 @@ function check(file) {
         key === "environment" &&
         !(
           pair.value === carrierEnvironment &&
-          yaml.isScalar(pair.value) &&
-          pair.value.value === CARRIER_ENVIRONMENT
+          isCarrierEnvironment(pair.value)
         )
       ) {
         report(
           keyLine,
-          `names an environment other than ${CARRIER_ENVIRONMENT} on the read workflow's ${CARRIER_JOB} job`,
+          `names an environment other than ${CARRIER_ENVIRONMENT} with deployment: false on the read workflow's ${CARRIER_JOB} job`,
         );
       }
-      if (
-        key === "secrets" &&
-        yaml.isScalar(pair.value) &&
-        String(pair.value.value).trim().toLowerCase() === "inherit"
-      ) {
-        report(
-          lineCounter.linePos(pair.value.range[0]).line,
-          "passes secrets: inherit",
-        );
+      if (key === "secrets" && valueIs(pair, "inherit")) {
+        report(valueLine(), "passes secrets: inherit");
       }
-      if (
-        key === "permissions" &&
-        yaml.isScalar(pair.value) &&
-        String(pair.value.value).trim().toLowerCase() === "write-all"
-      ) {
-        report(
-          lineCounter.linePos(pair.value.range[0]).line,
-          "grants permissions: write-all",
-        );
+      if (key === "permissions" && valueIs(pair, "write-all")) {
+        report(valueLine(), "grants permissions: write-all");
       }
       if (
         file === READ_WORKFLOW &&
@@ -492,10 +450,10 @@ function check(file) {
       if (keyHit) {
         report(lineAt(node, text, keyHit.index), KEY);
       }
+      const carrier =
+        (node === carrierPair?.value && text === CARRIER_VALUE) ||
+        carrierPasses.has(node);
       for (const [at, expression] of expressions(text)) {
-        const carrier =
-          (node === carrierPair?.value && text === CARRIER_VALUE) ||
-          carrierPasses.has(node);
         for (const what of secretFindings(expression, scope, carrier)) {
           report(lineAt(node, text, at), what);
         }
@@ -525,6 +483,6 @@ if (offenders.length === 0) {
 const unique = [...new Set(offenders)].sort();
 process.stderr.write(`${unique.join("\n")}\n`);
 process.stderr.write(
-  `check-read-caller-keys: ${unique.length} offender(s); a run that reaches the read workflow references no App key and passes no secret it cannot name, and a lane mixing read and write activities waits for the token broker (see the header of scripts/check-read-caller-keys.sh).\n`,
+  `check-read-caller-keys: ${unique.length} offender(s); a run that reaches the read workflow references no App key and passes no secret it cannot name, and a lane mixing read and write activities waits for the token broker (see docs/conventions/pr-pipeline/pr-run-activity.md, "Secrets and the two files").\n`,
 );
 process.exit(1);

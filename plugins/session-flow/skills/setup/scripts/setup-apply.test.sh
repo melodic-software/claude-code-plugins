@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
-# Black-box test for setup-apply.mjs, the writer behind /session-flow:setup apply.
-#
-# Self-contained and cwd-independent; mutates only its own mktemp dir.
-# Expected values come from the key contract in reference/config.md:
-# worker_continuation takes resume or respawn, and the file is
-# docs/conventions/session-flow.yaml at the repository root.
+# test-scope: plugins/session-flow/.claude-plugin/plugin.json plugins/session-flow/lib/resolve-convention-home.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# settings <file>: the file without the record the writer keeps beside the
-# settings, for cases about the settings; the record has its own case below.
 settings() {
   awk '/^ *written_against: /{next} /^ *provenance:\r?$/{inblock=1;next} inblock&&/^ +[^ ]+: /{next} {inblock=0;print}' "$1"
 }
@@ -23,7 +17,7 @@ WORKROOT="$(mktemp -d)"
 trap 'rm -rf "$WORKROOT"' EXIT
 
 fails=0
-assert_true() { # assert_true <description> <command...>
+assert_true() {
   local desc="$1"
   shift
   if "$@"; then printf 'ok   - %s\n' "$desc"; else
@@ -41,7 +35,7 @@ new_repo() {
 
 OUT=""
 CODE=0
-run() { # run <repo> [args...]
+run() {
   local repo="$1"
   shift
   OUT="$(node "$SUT" --root "$repo" "$@" 2>&1)"
@@ -50,12 +44,11 @@ run() { # run <repo> [args...]
 code_is() { [[ "$CODE" -eq "$1" ]]; }
 out_has() { [[ "$OUT" == *"$1"* ]]; }
 no_trace() { [[ "$OUT" != *"    at "* && "$(printf '%s\n' "$OUT" | wc -l)" -le 2 ]]; }
-seed() { # seed <repo> <content>
+seed() {
   mkdir -p "$1/docs/conventions"
   printf '%b' "$2" >"$1/$REL"
 }
 
-# Fresh write.
 repo="$(new_repo)"
 f="$repo/$REL"
 run "$repo" worker_continuation=respawn
@@ -69,7 +62,6 @@ run "$repo" worker_continuation=respawn
 assert_true 'an unchanged value reports already configured' out_has 'already configured'
 assert_true 'an unchanged value leaves the file' [ "$(cat "$f")" = "$before" ]
 
-# Existing file that would change: diff, then --yes.
 repo="$(new_repo)"
 f="$repo/$REL"
 seed "$repo" '# team pick\nworker_continuation: resume\n'
@@ -83,7 +75,6 @@ run "$repo" --yes worker_continuation=respawn
 assert_true 'with --yes the change is written' code_is 0
 assert_true 'the comment is kept and the value is respawn' [ "$(settings "$f")" = $'# team pick\nworker_continuation: respawn' ]
 
-# Invalid value and unknown key.
 repo="$(new_repo)"
 run "$repo" worker_continuation=restart
 assert_true 'an invalid value exits 1' code_is 1
@@ -93,8 +84,6 @@ run "$repo" cadence=hourly
 assert_true 'a key outside the schema exits 1' code_is 1
 assert_true 'a key outside the schema writes nothing' [ ! -e "$repo/docs" ]
 
-# Empty and null values: --check flags each, and apply replaces the key's
-# single line with a valid value.
 for doc in 'worker_continuation:\n' \
   'worker_continuation: null\n' \
   'worker_continuation: ~\n'; do
@@ -108,12 +97,6 @@ for doc in 'worker_continuation:\n' \
   assert_true "the replaced file holds one valid line for $(printf '%b' "$doc" | tr '\n' ' ')" [ "$(settings "$repo/$REL")" = 'worker_continuation: respawn' ]
 done
 
-# Duplicate keys (also with a space before the colon), a block or one-line
-# flow map or list, an empty quoted string, and a key outside the schema set
-# twice or holding a map: --check flags each, and apply refuses with the file
-# unchanged. The existing file is validated before any line is replaced, so a
-# value apply could overwrite does not hide a shape the operator must fix by
-# hand.
 for doc in 'worker_continuation: resume\nworker_continuation: respawn\n' \
   'worker_continuation: resume\nworker_continuation : respawn\n' \
   'worker_continuation:\n  mode: resume\n' \
@@ -139,16 +122,12 @@ seed "$repo" 'worker_continuation: resume\nworker_continuation: respawn\n'
 run "$repo" --check
 assert_true 'a duplicate key is named as a parse error' out_has 'line 2: duplicate key "worker_continuation"'
 
-# A key outside the schema, empty or with a value, is named in one line and
-# ignored: --check still prints the valid key and exits 1, and apply writes
-# the asked-for key and keeps that line byte for byte.
 repo="$(new_repo)"
 seed "$repo" 'worker_continuation: resume\nstray:\n'
 run "$repo" --check
 assert_true '--check on an unknown key exits 1' code_is 1
 assert_true '--check names the unknown key once' [ "$(grep -c 'key stray is not in the schema' <<<"$OUT")" -eq 1 ]
 assert_true '--check keeps the valid key beside an unknown one' out_has 'worker_continuation: resume'
-# SKILL.md step 7 reads these lines as a PASS/WARN table.
 assert_true '--check prefixes the problem with WARN' [ "$(grep -c '^WARN docs/conventions/session-flow.yaml: key stray is not in the schema$' <<<"$OUT")" -eq 1 ]
 assert_true '--check prefixes each key with PASS' [ "$(grep -c '^PASS worker_continuation: resume$' <<<"$OUT")" -eq 1 ]
 run "$repo" --yes worker_continuation=respawn
@@ -156,14 +135,12 @@ assert_true 'apply beside an unknown key exits 0' code_is 0
 assert_true 'apply names the unknown key in one warning' [ "$(grep -c 'WARN.*key stray is not in the schema' <<<"$OUT")" -eq 1 ]
 assert_true 'apply keeps the unknown key line' [ "$(settings "$repo/$REL")" = $'worker_continuation: respawn\nstray:' ]
 
-# An invalid existing scalar is replaced by a valid one.
 repo="$(new_repo)"
 seed "$repo" 'worker_continuation: restart\n'
 run "$repo" --yes worker_continuation=resume
 assert_true 'an invalid existing value is replaced' code_is 0
 assert_true 'the replacement reads back as resume' [ "$(bash "$READER" "$repo/$REL" worker_continuation)" = resume ]
 
-# A key given twice on the command line is refused, with or without a file.
 repo="$(new_repo)"
 seed "$repo" 'worker_continuation: resume\n'
 before="$(cat "$repo/$REL")"
@@ -175,11 +152,6 @@ run "$repo" worker_continuation=respawn worker_continuation=respawn
 assert_true 'a key given twice with the same value is refused' code_is 1
 assert_true 'a key given twice writes nothing' [ ! -e "$repo/docs" ]
 
-# Write-path races, driven by a preload in the script's own process.
-# swap-docs: docs/ becomes a symlink to an outside directory right after this
-# run creates it. No directory may be created through it.
-# pre-tmp: a file already sits at this run's temp-file name. The exclusive open
-# fails, and that file, which this run did not create, must survive.
 PRELOAD="$WORKROOT/preload.mjs"
 cat >"$PRELOAD" <<'JS'
 import fs, { mkdirSync, writeFileSync } from "node:fs";
@@ -215,7 +187,6 @@ assert_true 'an existing file at the temp name makes the write exit 1' code_is 1
 assert_true 'the file at the temp name, not created by this run, survives' [ "$(settings "$repo/docs/conventions/.session-flow.yaml."*.tmp 2>/dev/null)" = 'not mine' ]
 assert_true 'nothing is written when the temp name is taken' [ ! -e "$repo/$REL" ]
 
-# Symlinks and hard links.
 repo="$(new_repo)"
 outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
 mkdir -p "$repo/docs"
@@ -239,7 +210,6 @@ assert_true 'a hard-linked target exits 1' code_is 1
 assert_true 'the hard link is named' out_has 'hard link'
 assert_true 'the other link is untouched' [ "$(cat "$outside/hard.yaml")" = 'worker_continuation: resume' ]
 
-# A directory or a file in the way: one line, exit 1, no stack trace.
 repo="$(new_repo)"
 mkdir -p "$repo/$REL"
 run "$repo" worker_continuation=respawn
@@ -254,14 +224,12 @@ run "$repo" --check
 assert_true '--check with a file where docs/ should be exits 1' code_is 1
 assert_true '--check with a file where docs/ should be gives no stack trace' no_trace
 
-# An invalid value on a key the call does not write is refused.
 repo="$(new_repo)"
 seed "$repo" 'wip_commit: yes\n'
 run "$repo" --yes worker_continuation=respawn
 assert_true 'an invalid value on a key not being written is refused' code_is 1
 assert_true 'that refusal leaves the file unchanged' [ "$(cat "$repo/$REL")" = 'wip_commit: yes' ]
 
-# wip_commit takes an unquoted true or false.
 repo="$(new_repo)"
 run "$repo" wip_commit=true
 assert_true 'wip_commit=true writes' code_is 0
@@ -293,7 +261,6 @@ for doc in 'wip_commit: [true]\n' 'wip_commit: ""\n' 'wip_commit:\n  on: true\n'
   assert_true "the file is unchanged for $(printf '%b' "$doc" | tr '\n' ' ')" [ "$(cat "$repo/$REL")" = "$before" ]
 done
 
-# transcript_scope takes worktree, repo or all.
 for v in worktree repo all; do
   repo="$(new_repo)"
   run "$repo" "transcript_scope=$v"
@@ -312,7 +279,6 @@ run "$repo" --check
 assert_true '--check flags transcript_scope: global' code_is 1
 assert_true '--check names transcript_scope' out_has 'transcript_scope'
 
-# retro_lenses takes 1 or 3; an unquoted 3 in the file is valid, 2 is not.
 repo="$(new_repo)"
 run "$repo" retro_lenses=3
 assert_true 'retro_lenses=3 writes' code_is 0
@@ -331,7 +297,49 @@ run "$repo" --check
 assert_true '--check flags retro_lenses: 2' code_is 1
 assert_true '--check names retro_lenses' out_has 'retro_lenses'
 
-# --check: absent and valid.
+for value in local factory; do
+  repo="$(new_repo)"
+  run "$repo" "implementation_route=$value"
+  assert_true "implementation_route=$value writes" code_is 0
+  assert_true "implementation_route reads back as $value" [ "$(bash "$READER" "$repo/$REL" implementation_route)" = "$value" ]
+done
+for pair in implementation_route=remote implementation_route=Factory implementation_route=; do
+  repo="$(new_repo)"
+  run "$repo" "$pair"
+  assert_true "$pair exits 1" code_is 1
+  assert_true "$pair writes nothing" [ ! -e "$repo/docs" ]
+done
+repo="$(new_repo)"
+seed "$repo" 'implementation_route: cloud\n'
+run "$repo" --check
+assert_true '--check flags implementation_route: cloud' code_is 1
+assert_true '--check names implementation_route' out_has 'implementation_route'
+
+for pair in 'recall_doc_paths=*.md|recall_doc_paths: "*.md"' \
+  'recall_report_kinds=type: bug|recall_report_kinds: "type: bug"'; do
+  arg="${pair%%|*}" line="${pair#*|}" key="${arg%%=*}" value="${arg#*=}"
+  repo="$(new_repo)"
+  run "$repo" "$arg"
+  assert_true "$arg writes" code_is 0
+  assert_true "$arg is written as $line" [ "$(settings "$repo/$REL" | grep -cxF "$line")" -eq 1 ]
+  assert_true "$key reads back as $value" [ "$(bash "$READER" "$repo/$REL" "$key")" = "$value" ]
+  run "$repo" --check
+  assert_true "--check accepts $line" code_is 0
+done
+for doc in 'recall_doc_paths: "../x"\n' \
+  'recall_doc_paths: "/abs"\n' \
+  "recall_doc_paths: \"a'b\"\n" \
+  'recall_doc_paths: "*.md,"\n' \
+  'recall_report_kinds: "Bug,"\n'; do
+  key="${doc%%:*}"
+  repo="$(new_repo)"
+  seed "$repo" "$doc"
+  run "$repo" --check
+  assert_true "--check flags $(printf '%b' "$doc" | tr '\n' ' ')" code_is 1
+  assert_true "--check names $key as not matching for $(printf '%b' "$doc" | tr '\n' ' ')" [ "$(grep -c "^WARN .*: $key=.* is not a string of matching " <<<"$OUT")" -eq 1 ]
+  assert_true "--check gives no PASS line for $(printf '%b' "$doc" | tr '\n' ' ')" [ "$(grep -c "^PASS $key" <<<"$OUT")" -eq 0 ]
+done
+
 repo="$(new_repo)"
 run "$repo" --check
 assert_true '--check on a missing file exits 0' code_is 0
@@ -340,7 +348,6 @@ seed "$repo" 'worker_continuation: respawn\n'
 run "$repo" --check
 assert_true '--check on a valid file prints its value' out_has 'worker_continuation: respawn'
 
-# Usage errors.
 run "$repo"
 assert_true 'no <key>=<value> exits 2' code_is 2
 run "$repo" --check worker_continuation=resume
@@ -349,7 +356,6 @@ OUT="$(cd "$WORKROOT" && GIT_CEILING_DIRECTORIES="$WORKROOT" node "$SUT" worker_
 CODE=$?
 assert_true 'outside a git working tree without --root exits 2' code_is 2
 
-# --- The writer's record: written_against from plugin.json, one entry per key ---
 VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "$SCRIPT_DIR/../../../.claude-plugin/plugin.json")"
 repo="$(new_repo)"
 run "$repo" worker_continuation=respawn

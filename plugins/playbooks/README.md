@@ -9,9 +9,9 @@ serves distilled guidance and performs no work of its own.
 
 | Skill | Invoke | What it provides |
 |---|---|---|
-| `boris` | `/playbooks:boris` | Boris Cherny's Claude Code workflow tips (howborisusesclaudecode.com). 142 tips across 130 sections on parallel sessions, planning, CLAUDE.md, skills, hooks, permissions, autonomy, orchestration, loops, context engineering, maintenance routines, and effort, routed through a hub + topic reference files. |
+| `boris` | `/playbooks:boris` | Boris Cherny's Claude Code workflow tips (howborisusesclaudecode.com). 143 tips across 131 sections on parallel sessions, planning, CLAUDE.md, skills, hooks, permissions, autonomy, orchestration, loops, context engineering, maintenance routines, and effort, routed through a hub + topic reference files. |
 | `skill-authoring` | `/playbooks:skill-authoring` | Anthropic's internal skill-authoring playbook. 9 skill categories and 9 authoring tips (gotchas sections, progressive disclosure, description-as-trigger, first-run setup, persistent storage, effort-aware behavior, helper scripts, on-demand hooks) plus distribution guidance. |
-| `fable-5` | `/playbooks:fable-5` | Claude Fable 5.1's operating doctrine. Twelve trigger-routed chapters of introspected standing instructions (calibration, reasoning moves, problem framing, planning, debugging, execution, orchestration, verification, communication, recovery, context economy, trust boundaries), a cross-model note on reading dense images, and per-model-version adaptation chapters. Bare arms the session; `full` preloads every common chapter plus only the adaptation chapter routed to the session's model version (sibling versions' chapters carry deliberately reversed counter-steers, so they never co-load); a chapter name reads one. |
+| `fable-5` | `/playbooks:fable-5` | Claude Fable 5.2's operating doctrine. Twelve trigger-routed chapters of introspected standing instructions (calibration, reasoning moves, problem framing, planning, debugging, execution, orchestration, verification, communication, recovery, context economy, trust boundaries), a cross-model note on reading dense images, and per-model-version adaptation chapters. Bare arms the session; `full` preloads every common chapter plus only the adaptation chapter routed to the session's model version (sibling versions' chapters carry deliberately reversed counter-steers, so they never co-load); a chapter name reads one. |
 | `repo-sweep` | `/playbooks:repo-sweep` | Runs the `hygiene` catalog of skills through one repository per sweep: one branch, one draft PR holding the step checklist, one commit per step with `Playbook-Step` trailers, resumable after `/clear`. `plan` recommends and opens a selection page, `next` runs the first unticked step, `review` files defects after approval. |
 | `update` | `/playbooks:update` | Maintainer-facing drift-check and upstream sync for the vendored packs. `--check` (default) reports drift read-only; `--apply` refreshes the vendored baselines. Not for consumers. |
 
@@ -27,7 +27,7 @@ receive updates through `/plugin marketplace update` once a new plugin version i
 published.
 
 `fable-5` is **self-authored with no upstream**: introspected doctrine written by
-Claude Fable 5.1, not distilled from a remote source. It has no vendored baseline
+Claude Fable 5.2, not distilled from a remote source. It has no vendored baseline
 and no drift-check path; the only trigger for updating it is a model-version
 change (regenerate the pack from the newer model).
 
@@ -73,6 +73,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `described_problem` | string | `"report"` | What the fable-5 playbook does when you describe a problem without asking for a change: report (default, assess and offer the fix) or fix (make the change and show the result). A repository's docs/conventions/playbooks.yaml described_problem key overrides this value. |
+| `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 
 ### How to set these
 
@@ -95,9 +96,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

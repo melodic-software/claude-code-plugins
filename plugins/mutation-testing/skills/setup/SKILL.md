@@ -1,9 +1,11 @@
 ---
-description: "Verify and configure the mutation-testing plugin for this repository. check inspects the ecosystem's mutation tool (installed, runnable, supported test runner), the baseline suite's health, and the tracked docs/conventions/mutation-testing.yaml config across its merge layers, read-only; apply detects the ecosystem, installs or names the tool, interviews for the diff target and operator set, and writes the config plus an empty arid-node suppression record. Use when: 'set up mutation testing', 'is mutation testing configured', 'which mutation tool for this repo', 'mutation-testing setup', or the audit skill ran on fallback defaults or reports an unavailable tool. Re-runnable. Safe to invoke again to reconfigure."
+description: "Check mutation-testing prerequisites, baseline, config layers, and suppressions (`check`), or configure team/local files or user guidance (`apply`)."
 argument-hint: "[check|apply [team|local|user]]"
 user-invocable: true
 disable-model-invocation: true
 ---
+
+# Setup
 
 ## Purpose
 
@@ -26,7 +28,11 @@ runs the check first, then the write flow. `apply` takes the target layer as its
 The config resolves across three layers, lowest first: the user layer (`userConfig`) → team
 (`${CLAUDE_PROJECT_DIR}/docs/conventions/mutation-testing.yaml`, a YAML file validated by
 `${CLAUDE_PLUGIN_ROOT}/schemas/mutation-testing.schema.json`) → personal override
-(`.claude/mutation-testing.local.md`), later layers overriding scalars and unioning lists.
+(`${CLAUDE_PROJECT_DIR}/docs/conventions/mutation-testing.local.yaml`, the same keys, gitignored),
+later layers overriding scalars and unioning lists. Both files sit where
+[config locations](../../reference/config-locations.md) puts the team and personal layers.
+
+Old `.claude/mutation-testing.local.md` files are not read.
 
 The team file of earlier releases, .claude/mutation-testing.md, is retired and never read as a
 layer. While it exists, `check` probe 6 reports it as INFO, which gates nothing, naming `apply` as the move, or, once
@@ -64,24 +70,27 @@ contract, including id derivation and the four dispositions, is owned by the aud
 Report a PASS / FAIL / INFO table with one remediation line per FAIL. Modify nothing, and do **not**
 run a mutation analysis. That is `/mutation-testing:audit`.
 
-1. **Ecosystem detected**. Identify the stack from manifests that actually exist (`package.json`,
-   `*.csproj`/`*.sln`, `pom.xml`/`build.gradle`, `composer.json`, `pyproject.toml`). Report what was
-   found and which mutation tool it implies. No recognized ecosystem → INFO naming the manual path
-   in the `principles` skill's `tooling.md`, not FAIL.
+1. **Ecosystem and tool resolved**. The configured `tool` key (probe 6) is this choice's record;
+   read it first. With none, resolve the ecosystem and its mutation tool by steps 3, 4 and 7 of
+   [the plugin's ecosystem-resolution copy](../../reference/ecosystem-resolution.md), asking and
+   recording nothing here. Report the tool and the file it came from. Nothing resolves → INFO
+   naming the manual path in the `principles` skill's `tooling.md`, not FAIL.
 2. **Tool present and runnable**. Invoke the tool's own version command. Absent → FAIL with the
    install line for this ecosystem. Present but erroring → FAIL quoting the error; a tool that
-   installs but cannot start is the common case and is worth distinguishing.
+   installs but cannot start is the common case and is worth distinguishing. A configured `tool`
+   id with no shipped adapter (probe 6) has no version command or install line to offer, and the
+   audit refuses to run it even once installed: report this probe and probe 3 as not run, pointing
+   to probe 6, rather than guessing a command or naming an install.
 3. **Test runner supported**. Confirm the project's runner is one the tool drives. Report the
    detected runner and the tool's support status. Unsupported → FAIL; this blocks every later step,
    so report it before anything about scores. A supported runner also gets an INFO row naming what
-   it supports, decided as `apply` step 2 decides it: a name-filter-only runner (Maven `-Dtest`,
-   Gradle `--tests`) has no `audit --exercised` and no `/testing:cleanup` mutation gate, while the
-   diff, `--full` and `--paths` scopes still work.
+   it supports, decided as `apply` step 2 decides it: a name-filter-only runner has no
+   `audit --exercised` and no `/testing:cleanup` (if enabled) mutation gate, while the diff, `--full` and
+   `--paths` scopes still work.
 4. **Baseline suite is green**. Run the project's test command once, unmutated, and report the
    result. Red → FAIL. A red baseline kills every mutant and reports a perfect score, so no mutation
    result is meaningful until this passes. Record the wall-clock; it is the input to the timeout
-   setting and to whether diff-scoping is sufficient. For `dotnet test`, run it once per test
-   project, naming the project, never over a solution or a directory. With no configured
+   setting and to whether diff-scoping is sufficient. With no configured
    `test-command`, ask the user for the command, or propose one and wait for their confirmation,
    before running anything; an unattended run reports this probe as not run.
 5. **Known flakiness**. Ask, and check for a documented flaky-test list or retry configuration.
@@ -90,7 +99,9 @@ run a mutation analysis. That is `/mutation-testing:audit`.
 6. **Config presence (effective, across layers)**. Report the merged result and which layer
    contributes what: tool, diff target, operator set, timeout, paths to mutate, with a value from
    the user layer named `userConfig` and an invalid one reported as FAIL naming the key, the value
-   and `/plugin configure` as the fix. Nothing readable →
+   and `/plugin configure` as the fix. A `tool` id with no shipped adapter (any id but `manual` and
+   the six the audit's `config-fallback.md` lists) → INFO naming the id and saying the audit offers
+   `tool: manual` instead of running it; the layer still counts. Nothing readable →
    INFO naming the audit's fallback: `tool: manual`, the diff target from `origin/HEAD`, the
    changed source files, the effort cap, and a test command the user supplies or confirms at run
    time. `apply` writes a config that replaces it. The retired .claude/mutation-testing.md
@@ -147,8 +158,8 @@ run a mutation analysis. That is `/mutation-testing:audit`.
    (is it ignored?). Untracked → FAIL, naming the `git add` that fixes it; ignored → FAIL with the
    matching pattern. Checking only `check-ignore` is the trap: immediately after `apply` writes them
    the files are untracked but not ignored, so `check-ignore` is silent and the probe would report
-   success on two files no teammate will ever receive. The `.local.md` personal overrides are expected to be
-   both untracked and ignored. INFO, not FAIL. A file that does not exist is not probed: probe 6
+   success on two files no teammate will ever receive. The personal files
+   (`docs/conventions/mutation-testing.local.yaml` and a personal arid draft) are expected to be both untracked and ignored. INFO, not FAIL. A file that does not exist is not probed: probe 6
    already reports the missing config as INFO, and probe 8 the missing record.
 
 ## `apply` (idempotent)
@@ -158,15 +169,18 @@ unambiguous; ask only where the answer is genuinely the user's.
 
 1. **Read the effective config first, across all layers**, and summarize it before proposing
    changes. Nothing is dropped without the user confirming.
-2. **Detect and propose the tool.** From the ecosystem, name the tool and the exact install command,
-   and ask before installing anything. Installing a dependency into the consumer's project is the
+2. **Resolve and propose the tool.** Resolve it by the steps in
+   [the plugin's ecosystem-resolution copy](../../reference/ecosystem-resolution.md); the configured
+   `tool` key is its record, written in step 7. Name the tool and the install command its own
+   documentation gives for this repository, and ask before installing anything. With nothing
+   resolved, propose `tool: manual`. Installing a dependency into the consumer's project is the
    user's decision, not this skill's. Propose, never install unprompted. In the same message, before
    any later question, name the detected test runner and what it supports, so the user can stop
    here; read its kind from the audit skill's
    [`tool-test-restriction.md`](../audit/context/tool-test-restriction.md) "`test-command` filter
-   forms". A path-list runner or `dotnet test` supports `audit --exercised` and `/testing:cleanup`'s
-   mutation gate, which runs through it. A name-filter-only runner (Maven `-Dtest`, Gradle
-   `--tests`), or one that table does not list, supports neither: `audit --exercised` refuses
+   forms". A path-list runner or `dotnet test` supports `audit --exercised` and the mutation gate of <!-- portability-ok: R6 kept-adapter operation - dotnet-test-selection.sh -->
+   `/testing:cleanup` (if enabled), which runs through it. A name-filter-only runner, or one whose kind that section
+   leaves unknown, supports neither: `audit --exercised` refuses
    unless the tool's own restriction reads `yes` in that file, and cleanup's mutation runs always
    need a path-list `test-command`, so it can offer only its cannot-fail-only mode. The diff,
    `--full` and `--paths` scopes need no `test-command` and work for every runner the tool drives.
@@ -178,14 +192,13 @@ unambiguous; ask only where the answer is genuinely the user's.
 5. **Settle the timeout** from the measured baseline suite time in `check`, not from a guess.
 6. **Settle the mutate paths and the test command.** Propose source roots, excluding generated
    code, vendored directories, and test code itself. Mutating tests measures nothing. Then propose
-   `test-command` for the detected ecosystem when its runner takes test file paths, with `{tests}`
-   where the paths go: `python -m pytest {tests}`, `python -m unittest {tests}`,
-   `npx vitest run {tests}`, `npx jest --runTestsByPath {tests}`, `vendor/bin/phpunit {tests}`. The
-   audit fills `{tests}` with each path quoted as its own argument. When the detected runner is
-   `dotnet test`, propose `dotnet test {tests}`: the audit runs it once per test project, with
-   `{tests}` replaced by that project and a name filter for the test files' classes. Propose nothing
-   for a runner that only filters by name (Maven `-Dtest`, Gradle `--tests`); step 2 already said
-   what that costs. The forms and their sources are in the
+   `test-command` when the repository's runner takes test file paths: the command the repository
+   already runs its tests with, resolved by the steps in
+   [the plugin's ecosystem-resolution copy](../../reference/ecosystem-resolution.md), with `{tests}`
+   where the paths go. The audit fills `{tests}` with each path quoted as its own argument. When the
+   detected runner is `dotnet test`, propose `dotnet test {tests}`: the audit runs it once per test <!-- portability-ok: R6 kept-adapter operation - dotnet-test-selection.sh -->
+   project, with `{tests}` replaced by that project and a name filter for the test files' classes.
+   Propose nothing for a runner that only filters by name; step 2 already said what that costs. The runner kinds and the `dotnet test` form are in the <!-- portability-ok: R6 kept-adapter operation - dotnet-test-selection.sh -->
    audit skill's [`tool-test-restriction.md`](../audit/context/tool-test-restriction.md).
 7. **Write the config** to `docs/conventions/mutation-testing.yaml`, the template's YAML block
    without its Markdown, following
@@ -208,8 +221,9 @@ unambiguous; ask only where the answer is genuinely the user's.
    so the tree they are left with is a choice rather than a surprise.
 10. **Verify after remediation.** Re-run the `check` probes on what was written, including both
     halves of probe 9, tracked *and* not-ignored, then offer the personal override convention: personal
-    config overrides in `.claude/mutation-testing.local.md`, and recommend the recursive
-    `.claude/**/*.local.*` line in `.gitignore` if not already covered. State plainly that the same personal override pattern does **not**
+    config overrides in `docs/conventions/mutation-testing.local.yaml`, and recommend the recursive
+    `docs/conventions/**/*.local.*` line in `.gitignore` if not already covered, keeping
+    `.claude/**/*.local.*` for a personal arid draft. State plainly that the same personal override pattern does **not**
     give personal suppressions effect: an arid entry in a `.local.md` is a draft until promoted to
     the team layer.
 
@@ -219,10 +233,10 @@ Re-running `apply` after everything passes changes nothing and reports "already 
 
 Steps 1 to 10 are the `team` flow. The other two layers change what is written:
 
-- **`local`** writes to `.claude/mutation-testing.local.md` only, and only the keys the user wants
-  to override, without the template's team-shared header. It skips step 8, since a personal
-  suppression entry would not suppress, and step 9, since the personal override is meant to stay untracked. Before writing, run `git check-ignore -v .claude/mutation-testing.local.md`;
-  when nothing ignores it, offer the `.claude/**/*.local.*` line in `.gitignore` and write it only on
+- **`local`** writes to `docs/conventions/mutation-testing.local.yaml` only, and only the keys the
+  user wants to override, as plain YAML without the template's team-shared header. It skips step 8, since a personal
+  suppression entry would not suppress, and step 9, since the personal override is meant to stay untracked. Before writing, run `git check-ignore -v docs/conventions/mutation-testing.local.yaml`;
+  when nothing ignores it, offer the `docs/conventions/**/*.local.*` line in `.gitignore` and write it only on
   the user's acceptance.
 - **`user`** writes no file and no setting, and of `check` it runs only probe 6, so it runs no
   test command. It runs step 1, then settles only the two `userConfig` keys: `operators` as step 4
@@ -231,15 +245,28 @@ Steps 1 to 10 are the `team` flow. The other two layers change what is written:
   the effort cap, do not say the effort cap now applies: say the saved cap stays in force, since
   leaving the key out keeps it, and that clearing it is done in
   `/plugin configure mutation-testing@<marketplace>`. When this repository's team or local file already sets `operators` or `max-mutants`,
-  say that file overrides the user value here. Then name how to save them:
-  `/plugin configure mutation-testing@<marketplace>`, or headless
-  `claude plugin configure mutation-testing@<marketplace> --values-stdin < values.json` with
-  `values.json` holding only the keys the user settled: `{"operators": "<value>"}`, plus
-  `"max_mutants": "<value>"` only when the user chose a cap (a key left out keeps its saved
-  value, so never write an empty or invented cap), per the marketplace's
-  plugin-reconfiguration convention
-  (<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md>).
-  Never write `pluginConfigs` or any settings file yourself. Say that steps 7 to 10 were skipped
+  say that file overrides the user value here. Then name how to save them through Claude Code's
+  native flow: interactively with `/plugin configure mutation-testing@<marketplace>`, or by a
+  headless route as the marketplace's plugin-reconfiguration convention gives them in
+  [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
+  (it owns the verified-version record, and what a key left out does), with the scope and
+  failure-signal caveats in its
+  [§ Caveats every setup skill's short form carries](../../reference/plugin-reconfiguration.md#caveats-every-setup-skills-short-form-carries).
+  Read both sections and print what they give, the fallback route, its behavior on an
+  already-installed plugin and the scope to pass included, rather than only naming them, and
+  leave out the verified-version record.
+  Save only the keys the user settled: `operators`, plus `max_mutants` only when the user chose a
+  cap (never an empty or invented cap). Never uninstall to reconfigure; that section links what an
+  uninstall deletes. A `check` in a **fresh session** shows the saved value, since a same-session
+  `check` can still show the old one; report only an observed value, never an unobserved change.
+  Never write `pluginConfigs` or any settings file yourself.
+
+  - **Pointer**: for the headless command's flags, how it reports a saved or refused value, and
+    when a saved value applies, fetch
+    [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
+    live.
+
+  Say that steps 7 to 10 were skipped
   because nothing in the repository was written, so `git status` is unchanged, and that a
   repository's tool, diff target, mutate paths and test command still come from its team or local
   file or the audit's fallback.

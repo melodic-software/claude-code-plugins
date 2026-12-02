@@ -7,24 +7,30 @@ down, left, and up, then mirrors left for right before shading so the light stay
 put. Adapt it: pass ramps, a preset, shapes, and extra(canvas, layout, direction, step)
 for props. It is a library, not a fixed character.
 """
+
 import json
 
 PRESETS = {
-    # fractions of the frame. head_cy is the head center; the rest are boxes.
     "chibi": {
-        "head_rx": 0.30, "head_ry": 0.26, "head_cy": 0.30,
+        "head_rx": 0.30,
+        "head_ry": 0.26,
+        "head_cy": 0.30,
         "torso": (0.30, 0.52, 0.40, 0.16),
         "legs": (0.34, 0.68, 0.14, 0.16),
         "boots": 0.08,
     },
     "standard": {
-        "head_rx": 0.22, "head_ry": 0.20, "head_cy": 0.32,
+        "head_rx": 0.22,
+        "head_ry": 0.20,
+        "head_cy": 0.32,
         "torso": (0.32, 0.50, 0.36, 0.20),
         "legs": (0.36, 0.70, 0.12, 0.16),
         "boots": 0.08,
     },
     "tall": {
-        "head_rx": 0.15, "head_ry": 0.14, "head_cy": 0.20,
+        "head_rx": 0.15,
+        "head_ry": 0.14,
+        "head_cy": 0.20,
         "torso": (0.34, 0.36, 0.32, 0.24),
         "legs": (0.38, 0.60, 0.11, 0.26),
         "boots": 0.08,
@@ -73,7 +79,9 @@ class Canvas:
         ry = max(ry, 0.5)
         for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
             for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
-                if ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1 and (clip is None or clip(x, y)):
+                if ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1 and (
+                    clip is None or clip(x, y)
+                ):
                     self.put(x, y, mat)
 
     def mirrored(self):
@@ -94,7 +102,10 @@ class Canvas:
             for x in range(size):
                 mat = m[y][x]
                 if mat is None:
-                    neighbors = [get(x + dx, y + dy) for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1))]
+                    neighbors = [
+                        get(x + dx, y + dy)
+                        for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1))
+                    ]
                     neighbors = [n for n in neighbors if n]
                     if neighbors:
                         out[y][x] = char_of[(neighbors[0], 3)]
@@ -102,7 +113,11 @@ class Canvas:
                 if mat in FLAT:
                     out[y][x] = char_of[(mat, 1)]
                     continue
-                if get(x + 1, y) != mat or get(x, y + 1) != mat or get(x + 1, y + 1) != mat:
+                if (
+                    get(x + 1, y) != mat
+                    or get(x, y + 1) != mat
+                    or get(x + 1, y + 1) != mat
+                ):
                     shade = 2
                 elif get(x - 1, y) != mat or get(x, y - 1) != mat:
                     shade = 0
@@ -116,25 +131,22 @@ def layout(size, preset, step):
     """Pixel boxes for one frame. step is -1, 0, or 1."""
     p = PRESETS[preset]
     bob = 0 if step == 0 else max(1, size // 48)
-    torso = (
-        _px(size, p["torso"][0]),
-        _px(size, p["torso"][1]) + bob,
-        _px(size, p["torso"][2]),
-        _px(size, p["torso"][3]),
-    )
-    leg_w = _px(size, p["legs"][2])
-    legs = (
-        _px(size, p["legs"][0]),
-        _px(size, p["legs"][1]) + bob,
-        leg_w,
-        _px(size, p["legs"][3]),
-    )
+
+    def box(fracs):
+        x, y, w, h = (_px(size, frac) for frac in fracs)
+        return (x, y + bob, w, h)
+
     return {
         "bob": bob,
         "cx": size // 2,
-        "head": (size // 2, _px(size, p["head_cy"]) + bob, size * p["head_rx"], size * p["head_ry"]),
-        "torso": torso,
-        "legs": legs,
+        "head": (
+            size // 2,
+            _px(size, p["head_cy"]) + bob,
+            size * p["head_rx"],
+            size * p["head_ry"],
+        ),
+        "torso": box(p["torso"]),
+        "legs": box(p["legs"]),
         "gap": max(1, size // 24),
         "boot_h": _px(size, p["boots"]),
         "arm": max(2, size // 12),
@@ -159,16 +171,36 @@ def _hair(canvas, box, style, direction):
     cx, cy, rx, ry = box
     top = cy - ry
     if style == "short":
-        canvas.ellipse(cx, cy - ry * 0.15, rx * 0.95, ry * 0.72, "hair", clip=lambda x, y: y < cy)
+        canvas.ellipse(
+            cx, cy - ry * 0.15, rx * 0.95, ry * 0.72, "hair", clip=lambda x, y: y < cy
+        )
         return
     if style == "swept":
-        canvas.ellipse(cx + rx * 0.15, cy - ry * 0.1, rx, ry * 0.85, "hair", clip=lambda x, y: y < cy + 1 or x > cx)
+        canvas.ellipse(
+            cx + rx * 0.15,
+            cy - ry * 0.1,
+            rx,
+            ry * 0.85,
+            "hair",
+            clip=lambda x, y: y < cy + 1 or x > cx,
+        )
         return
-    # bangs
-    canvas.ellipse(cx, cy - ry * 0.05, rx * 1.05, ry * 0.8, "hair",
-                   clip=lambda x, y: y < cy or x < cx - rx * 0.6 or x > cx + rx * 0.6)
+    canvas.ellipse(
+        cx,
+        cy - ry * 0.05,
+        rx * 1.05,
+        ry * 0.8,
+        "hair",
+        clip=lambda x, y: y < cy or x < cx - rx * 0.6 or x > cx + rx * 0.6,
+    )
     if direction == "down":
-        canvas.rect(int(cx - rx), int(top + ry * 0.35), int(2 * rx), max(2, int(ry * 0.25)), "hair")
+        canvas.rect(
+            int(cx - rx),
+            int(top + ry * 0.35),
+            int(2 * rx),
+            max(2, int(ry * 0.25)),
+            "hair",
+        )
 
 
 def _body(canvas, lay, direction, step):
@@ -178,7 +210,6 @@ def _body(canvas, lay, direction, step):
     if direction == "up":
         canvas.rect(tx, ty, tw, th + lh // 2, "cape")
     if side:
-        # behind the tunic's trailing edge, so the tunic drawn next does not cover it
         canvas.rect(tx + tw // 4 + tw // 2 + 2, ty, max(2, tw // 4), th, "cape")
     gap = lay["gap"]
     if side:
@@ -192,9 +223,10 @@ def _body(canvas, lay, direction, step):
             lift = gap if ((step == -1 and i == 0) or (step == 1 and i == 1)) else 0
             canvas.rect(x, ly, lw, lh - lift, "pants")
             canvas.rect(x, ly + lh - lift, lw, lay["boot_h"], "boot")
-    body_w = tw // 2 + 2 if side else tw
-    canvas.rect(tx if not side else tx + tw // 4, ty, body_w, th, "tunic")
-    canvas.rect(tx if not side else tx + tw // 4, ty + th - max(2, th // 5), body_w, max(2, th // 5), "belt")
+    body_x, body_w = (tx + tw // 4, tw // 2 + 2) if side else (tx, tw)
+    belt_h = max(2, th // 5)
+    canvas.rect(body_x, ty, body_w, th, "tunic")
+    canvas.rect(body_x, ty + th - belt_h, body_w, belt_h, "belt")
     arm = lay["arm"]
     if side:
         ax = tx + tw // 3 + step
@@ -204,7 +236,9 @@ def _body(canvas, lay, direction, step):
         for i, ax in enumerate((tx - arm, tx + tw)):
             swing = step * (1 if i == 0 else -1)
             canvas.rect(ax, ty + max(0, swing), arm, th // 2 + 2, "sleeve")
-            canvas.rect(ax, ty + th // 2 + 1 + max(0, swing), arm, max(2, arm // 2), "skin")
+            canvas.rect(
+                ax, ty + th // 2 + 1 + max(0, swing), arm, max(2, arm // 2), "skin"
+            )
 
 
 def _face(canvas, box, direction):
@@ -222,7 +256,15 @@ def _face(canvas, box, direction):
 
 
 class Walker:
-    def __init__(self, size=48, preset="standard", ramps=None, hair="bangs", head="round", extra=None):
+    def __init__(
+        self,
+        size=48,
+        preset="standard",
+        ramps=None,
+        hair="bangs",
+        head="round",
+        extra=None,
+    ):
         if preset not in PRESETS:
             raise ValueError(f"unknown preset {preset!r}")
         if hair not in HAIRS:
@@ -242,7 +284,7 @@ class Walker:
         """Material grid for one pose. direction is down, left, up, or right."""
         if direction not in ("down", "left", "up", "right"):
             raise ValueError(f"unknown direction {direction!r}")
-        src ="left" if direction == "right" else direction
+        src = "left" if direction == "right" else direction
         lay = layout(self.size, self.preset, step)
         canvas = Canvas(self.size)
         _body(canvas, lay, src, step)
@@ -268,9 +310,13 @@ class Walker:
                 if color not in palette.values():
                     key = next(letters, None)
                     if key is None:
-                        raise ValueError("ramps use more distinct colors than the spec has palette keys")
+                        raise ValueError(
+                            "ramps use more distinct colors than the spec has palette keys"
+                        )
                     palette[key] = color
-                char_of[(mat, index)] = next(key for key, value in palette.items() if value == color)
+                char_of[(mat, index)] = next(
+                    key for key, value in palette.items() if value == color
+                )
         return palette, char_of
 
     def spec(self):
@@ -282,11 +328,18 @@ class Walker:
                 try:
                     frames[name] = self.materials(direction, step).shade(char_of)
                 except KeyError as exc:
-                    raise ValueError(f"material {exc.args[0][0]!r} has no ramp; add it to ramps") from exc
+                    raise ValueError(
+                        f"material {exc.args[0][0]!r} has no ramp; add it to ramps"
+                    ) from exc
                 order.append(name)
         animations = {
             f"walk_{direction}": {
-                "frames": [f"{direction}0", f"{direction}1", f"{direction}2", f"{direction}1"],
+                "frames": [
+                    f"{direction}0",
+                    f"{direction}1",
+                    f"{direction}2",
+                    f"{direction}1",
+                ],
                 "durations_ms": [150, 150, 150, 150],
             }
             for direction in ("down", "left", "right", "up")

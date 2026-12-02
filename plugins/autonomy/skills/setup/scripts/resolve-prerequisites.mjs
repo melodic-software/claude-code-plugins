@@ -1,18 +1,5 @@
 #!/usr/bin/env node
 
-// Deterministic prerequisite resolver for v1 routine identities on a named
-// scheduling surface. Reads the generated identity-prerequisite emission —
-// never leaf prose. No agent session. Never persists a verdict; never writes
-// config. Wall-clock-free JSON on stdout so consecutive runs are byte-identical.
-//
-// Liveness (engine health-check taxonomy row): fail-loud on internal failure
-// (non-zero exit, never a verdict-shaped fallback).
-//
-// Usage:
-//   node resolve-prerequisites.mjs --repo <dir> --surface <id>
-//        [--emission <path>] [--machine-context]
-// Exit 0 = resolution emitted; 1 = usage / internal failure.
-
 import {
   readdirSync,
   readFileSync,
@@ -36,12 +23,9 @@ const DEFAULT_EMISSION = join(
 
 const SCHEMA_VERSION = 1;
 
-// The tracker binding: the `tracker` mapping of the default convention home's
-// work-items.yaml, else the legacy repo-root JSON file the work-items seam
-// still reads for a repository not yet migrated (its CONTRACT.md "Setup
-// (binding file)").
 const TRACKER_YAML = "docs/conventions/work-items.yaml";
-const TRACKER_LEGACY = ".work-item-tracker.json";
+const TRACKER_RETIRED = ".work-item-tracker.json";
+const TRACKER_FIX = "run /work-items:setup apply";
 
 const DEPENDENCY_MANIFESTS = [
   "package.json",
@@ -68,6 +52,9 @@ const CI_MARKERS = [
   "Jenkinsfile",
   "bitbucket-pipelines.yml",
 ];
+
+const TRACKER_PROBE = { probe_class: "repo-file", seam: "work-item-tracker" };
+const TOOLCHAIN_PROBE = { probe_class: "repo-file", seam: "toolchain" };
 
 function usage(message) {
   if (message) console.error(message);
@@ -136,17 +123,18 @@ function listDir(path) {
   }
 }
 
-// First candidate (repo-relative, "/"-separated) that exists under the repo
-// root, in candidate order; null when none does.
 function firstExisting(repoRoot, candidates) {
   return candidates.find((rel) => pathExists(join(repoRoot, ...rel.split("/")))) ?? null;
 }
 
-// Minimal YAML scalar read for `enabled: <bool>` — no full YAML dependency.
 function readEnabledFlag(yamlText) {
   const match = yamlText.match(/^\s*enabled\s*:\s*(true|false)\s*(?:#.*)?$/m);
   if (!match) return null;
   return match[1] === "true";
+}
+
+function probeOutcome(result, fields) {
+  return { result, ran: result !== "unresolvable", provenance: { kind: "probe", ...fields } };
 }
 
 function loadEmission(path) {
@@ -196,14 +184,12 @@ function declarationFor(binding, surface, identity, need) {
   const matches = binding.declarations.filter((d) => {
     if (d.surface && d.surface !== surface) return false;
     if (need === undefined) {
-      // Identity-level: only declarations that name the identity and omit need.
       if (!d.identity || d.identity !== identity) return false;
       if (d.need) return false;
       return true;
     }
     if (d.identity && d.identity !== identity) return false;
     if (d.need && d.need !== need) return false;
-    // A declaration with neither identity nor need is surface-wide for all needs.
     return true;
   });
   matches.sort((a, b) => {
@@ -214,9 +200,6 @@ function declarationFor(binding, surface, identity, need) {
   return matches[0] ?? null;
 }
 
-// The binding file that binds the tracker and its read: the YAML file when it
-// sets a `tracker` key (or does not parse, so the error is its own), else the
-// legacy JSON file.
 function readTrackerBinding(repoRoot) {
   let text = null;
   try {
@@ -237,156 +220,84 @@ function readTrackerBinding(repoRoot) {
       return { path: TRACKER_YAML, read: { ok: true, value: doc.tracker } };
     }
   }
-  return { path: TRACKER_LEGACY, read: readJson(join(repoRoot, TRACKER_LEGACY)) };
+  const detail = pathExists(join(repoRoot, TRACKER_RETIRED))
+    ? `${TRACKER_RETIRED} no longer binds the tracker; ${TRACKER_FIX} to copy it into ${TRACKER_YAML}`
+    : `no tracker mapping in ${TRACKER_YAML}; ${TRACKER_FIX}`;
+  return { path: TRACKER_YAML, read: { ok: false, reason: "absent", detail } };
 }
 
 function probeTracker(repoRoot) {
   const { path: bindingRel, read: bindingRead } = readTrackerBinding(repoRoot);
   if (!bindingRead.ok) {
-    return {
-      result: "absent",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        seam: "work-item-tracker",
-        path: bindingRel,
-        detail: bindingRead.reason,
-      },
-    };
+    return probeOutcome("absent", {
+      ...TRACKER_PROBE,
+      path: bindingRel,
+      detail: bindingRead.reason === "absent" ? bindingRead.detail : bindingRead.reason,
+    });
   }
   const provider = bindingRead.value?.provider;
   if (typeof provider !== "string" || provider.length === 0) {
-    return {
-      result: "absent",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        seam: "work-item-tracker",
-        path: bindingRel,
-        detail: "provider missing",
-      },
-    };
+    return probeOutcome("absent", { ...TRACKER_PROBE, path: bindingRel, detail: "provider missing" });
   }
-  const capsRel = posixJoin(
-    "tools",
-    "work-item-tracker",
-    "adapters",
-    provider,
-    "capabilities.json",
-  );
-  const capsPath = join(repoRoot, ...capsRel.split("/"));
-  if (!pathExists(capsPath)) {
-    // Presence-gated composition fallback: binding exists but adapter caps
-    // cannot be established → unresolvable (unknown), not absent.
-    return {
-      result: "unresolvable",
-      ran: false,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        seam: "work-item-tracker",
-        path: capsRel,
-        detail: "adapter capabilities.json absent; composition fallback",
-      },
-    };
+  const capsRel = posixJoin("tools", "work-item-tracker", "adapters", provider, "capabilities.json");
+  if (!pathExists(join(repoRoot, ...capsRel.split("/")))) {
+    return probeOutcome("unresolvable", {
+      ...TRACKER_PROBE,
+      path: capsRel,
+      detail: "adapter capabilities.json absent; composition fallback",
+    });
   }
-  return {
-    result: "present",
-    ran: true,
-    provenance: {
-      kind: "probe",
-      probe_class: "repo-file",
-      seam: "work-item-tracker",
-      path: `${bindingRel}+${capsRel}`,
-    },
-  };
+  return probeOutcome("present", { ...TRACKER_PROBE, path: `${bindingRel}+${capsRel}` });
 }
 
 function probeCiConfig(repoRoot) {
   const marker = firstExisting(repoRoot, CI_MARKERS);
-  if (marker !== null) {
-    return {
-      result: "present",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        owner: "resolution-contract",
-        path: marker,
-      },
-    };
-  }
-  return {
-    result: "absent",
-    ran: true,
-    provenance: {
-      kind: "probe",
-      probe_class: "repo-file",
-      owner: "resolution-contract",
-      path: CI_MARKERS[0],
-      detail: "no CI-config marker found",
-    },
-  };
+  const fields = { probe_class: "repo-file", owner: "resolution-contract" };
+  return marker !== null
+    ? probeOutcome("present", { ...fields, path: marker })
+    : probeOutcome("absent", { ...fields, path: CI_MARKERS[0], detail: "no CI-config marker found" });
 }
 
 function probeDependencyManifests(repoRoot) {
   const manifest = firstExisting(repoRoot, DEPENDENCY_MANIFESTS);
-  if (manifest !== null) {
-    return {
-      result: "present",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        path: manifest,
-      },
-    };
-  }
-  return {
-    result: "absent",
-    ran: true,
-    provenance: {
-      kind: "probe",
-      probe_class: "repo-file",
-      path: "package.json",
-      detail: "no dependency/build manifest found",
-    },
-  };
+  if (manifest !== null) return probeOutcome("present", { probe_class: "repo-file", path: manifest });
+  return probeOutcome("absent", { probe_class: "repo-file", path: "package.json", detail: "no dependency/build manifest found" });
 }
 
+const ECOSYSTEM_DIRS = ["docs/conventions/ecosystems", ".claude/ecosystems"];
+
 function probeEcosystems(repoRoot) {
-  const dir = join(repoRoot, ".claude", "ecosystems");
-  const entries = listDir(dir);
+  const dirOf = new Map();
+  const listed = [];
+  const shadowed = [];
+  for (const d of ECOSYSTEM_DIRS) {
+    const names = listDir(join(repoRoot, d));
+    if (names === null) continue;
+    listed.push(d);
+    for (const name of names) {
+      if (!dirOf.has(name)) dirOf.set(name, d);
+      else shadowed.push(`${d}/${name} is not read: ${dirOf.get(name)}/${name} takes its place`);
+    }
+  }
+  const withShadowed = (detail) => [detail, ...shadowed].join("; ");
+  const entries = listed.length === 0 ? null : [...dirOf.keys()].sort();
+  const teamDir = entries?.find((name) => name.endsWith(".yaml") && !name.endsWith(".local.yaml"));
+  const rel = teamDir ? dirOf.get(teamDir) : (listed[0] ?? ECOSYSTEM_DIRS[0]);
   if (entries === null) {
-    // Fallback: inference from build files (never bundled defaults).
     const inferred = probeDependencyManifests(repoRoot);
     if (inferred.result === "present") {
-      return {
-        result: "present",
-        ran: true,
-        provenance: {
-          kind: "probe",
-          probe_class: "repo-file",
-          seam: "toolchain",
-          path: inferred.provenance.path,
-          detail: "ecosystems dir absent; inferred from build files",
-          rung: "repo-inferred",
-        },
-      };
+      return probeOutcome("present", {
+        ...TOOLCHAIN_PROBE,
+        path: inferred.provenance.path,
+        detail: "ecosystems dir absent; inferred from build files",
+        rung: "repo-inferred",
+      });
     }
-    return {
-      result: "absent",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        seam: "toolchain",
-        path: ".claude/ecosystems",
-        detail: "absent; build-file inference also negative",
-      },
-    };
+    return probeOutcome("absent", {
+      ...TOOLCHAIN_PROBE,
+      path: rel,
+      detail: "absent; build-file inference also negative",
+    });
   }
 
   const teamFiles = entries.filter(
@@ -395,192 +306,71 @@ function probeEcosystems(repoRoot) {
   const localOnly = entries.filter((name) => name.endsWith(".local.yaml"));
 
   if (teamFiles.length === 0 && localOnly.length > 0) {
-    return {
-      result: "unresolvable",
-      ran: false,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        seam: "toolchain",
-        path: ".claude/ecosystems/*.local.yaml",
-        detail: "uncommitted personal layer only; scheduled runs cannot establish",
-        rung: "uncommitted",
-      },
-    };
+    return probeOutcome("unresolvable", {
+      ...TOOLCHAIN_PROBE,
+      path: `${rel}/*.local.yaml`,
+      detail: withShadowed("uncommitted personal layer only; scheduled runs cannot establish"),
+      rung: "uncommitted",
+    });
   }
 
-  let configured = 0;
-  let disabled = 0;
-  for (const name of teamFiles) {
-    const text = readFileSync(join(dir, name), "utf8");
-    const enabled = readEnabledFlag(text);
-    if (enabled === false) {
-      disabled += 1;
-      continue;
-    }
-    configured += 1;
-  }
+  const configured = teamFiles.filter(
+    (name) => readEnabledFlag(readFileSync(join(repoRoot, dirOf.get(name), name), "utf8")) !== false,
+  ).length;
+  const disabled = teamFiles.length - configured;
 
   if (configured > 0) {
-    return {
-      result: "present",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        seam: "toolchain",
-        path: ".claude/ecosystems",
-        detail: `${configured} enabled ecosystem file(s)`,
-        rung: "consumer-authored",
-      },
-    };
+    return probeOutcome("present", {
+      ...TOOLCHAIN_PROBE,
+      path: rel,
+      detail: withShadowed(`${configured} enabled ecosystem file(s)`),
+      rung: "consumer-authored",
+    });
   }
 
   if (disabled > 0) {
-    return {
-      result: "absent",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        seam: "toolchain",
-        path: ".claude/ecosystems",
-        detail: "ecosystem files present but enabled: false (not configured)",
-        rung: "consumer-authored",
-      },
-    };
+    return probeOutcome("absent", {
+      ...TOOLCHAIN_PROBE,
+      path: rel,
+      detail: withShadowed("ecosystem files present but enabled: false (not configured)"),
+      rung: "consumer-authored",
+    });
   }
 
-  return {
-    result: "absent",
-    ran: true,
-    provenance: {
-      kind: "probe",
-      probe_class: "repo-file",
-      seam: "toolchain",
-      path: ".claude/ecosystems",
-      detail: "no ecosystem yaml files",
-    },
-  };
+  return probeOutcome("absent", { ...TOOLCHAIN_PROBE, path: rel, detail: withShadowed("no ecosystem yaml files") });
 }
 
 function probeSourceTree(repoRoot) {
   const dir = firstExisting(repoRoot, ["src", "lib", "app", "pkg", "cmd"]);
-  if (dir !== null) {
-    return {
-      result: "present",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        path: dir,
-      },
-    };
-  }
-  // Any non-dotfile besides manifests counts.
+  if (dir !== null) return probeOutcome("present", { probe_class: "repo-file", path: dir });
   const entries = listDir(repoRoot) ?? [];
   const codeish = entries.filter(
     (name) =>
       !name.startsWith(".") &&
       !["README.md", "LICENSE", "CHANGELOG.md"].includes(name),
   );
-  if (codeish.length > 0) {
-    return {
-      result: "present",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        path: codeish[0],
-      },
-    };
-  }
-  return {
-    result: "absent",
-    ran: true,
-    provenance: {
-      kind: "probe",
-      probe_class: "repo-file",
-      path: "src",
-      detail: "no source tree markers",
-    },
-  };
+  if (codeish.length > 0) return probeOutcome("present", { probe_class: "repo-file", path: codeish[0] });
+  return probeOutcome("absent", { probe_class: "repo-file", path: "src", detail: "no source tree markers" });
 }
 
 function probeDocumentationCorpus(repoRoot) {
-  if (pathExists(join(repoRoot, "docs"))) {
-    return {
-      result: "present",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        path: "docs",
-      },
-    };
-  }
+  if (pathExists(join(repoRoot, "docs"))) return probeOutcome("present", { probe_class: "repo-file", path: "docs" });
   const rootMd = (listDir(repoRoot) ?? []).filter((n) => n.endsWith(".md"));
   if (rootMd.length > 0 && pathExists(join(repoRoot, "src"))) {
-    return {
-      result: "present",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        path: rootMd[0],
-      },
-    };
+    return probeOutcome("present", { probe_class: "repo-file", path: rootMd[0] });
   }
-  return {
-    result: "absent",
-    ran: true,
-    provenance: {
-      kind: "probe",
-      probe_class: "repo-file",
-      path: "docs",
-      detail: "documentation corpus not established",
-    },
-  };
+  return probeOutcome("absent", { probe_class: "repo-file", path: "docs", detail: "documentation corpus not established" });
 }
 
 function probeActivitySignals(repoRoot) {
-  // Collates CI + tracker + git — absence of any one is negative per leaf.
   const ci = probeCiConfig(repoRoot);
   const tracker = probeTracker(repoRoot);
+  const fields = { probe_class: "repo-file", path: "ci+tracker" };
   if (ci.result === "present" && tracker.result === "present") {
-    return {
-      result: "present",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        path: "ci+tracker",
-        detail: "CI-config and tracker binding both present",
-      },
-    };
+    return probeOutcome("present", { ...fields, detail: "CI-config and tracker binding both present" });
   }
-  if (ci.result === "absent" || tracker.result === "absent") {
-    return {
-      result: "absent",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "repo-file",
-        path: "ci+tracker",
-        detail: `ci=${ci.result}; tracker=${tracker.result}`,
-      },
-    };
-  }
-  return {
-    result: "unresolvable",
-    ran: false,
-    provenance: {
-      kind: "probe",
-      probe_class: "repo-file",
-      path: "ci+tracker",
-      detail: `ci=${ci.result}; tracker=${tracker.result}`,
-    },
-  };
+  const result = ci.result === "absent" || tracker.result === "absent" ? "absent" : "unresolvable";
+  return probeOutcome(result, { ...fields, detail: `ci=${ci.result}; tracker=${tracker.result}` });
 }
 
 function probeMcp(repoRoot) {
@@ -588,22 +378,18 @@ function probeMcp(repoRoot) {
   const presence = pathExists(mcpPath);
   const enablement = {
     result: "unresolvable",
-    ran: false,
     detail:
       "enablement gate only partly resolvable from committed surfaces; compose config-audit when installed",
   };
-  // Presence-gated harness-config seam: look for committed settings keys.
   const settingsPath = join(repoRoot, ".claude", "settings.json");
   const settings = readJson(settingsPath);
   if (settings.ok) {
     const s = settings.value;
     if (s.enableAllProjectMcpServers === true) {
       enablement.result = "present";
-      enablement.ran = true;
       enablement.detail = "enableAllProjectMcpServers=true";
     } else if (Array.isArray(s.enabledMcpjsonServers)) {
       enablement.result = s.enabledMcpjsonServers.length > 0 ? "present" : "absent";
-      enablement.ran = true;
       enablement.detail = "enabledMcpjsonServers from committed settings";
     } else {
       enablement.detail =
@@ -611,124 +397,41 @@ function probeMcp(repoRoot) {
     }
   }
   return {
-    presence: {
-      result: presence ? "present" : "absent",
-      ran: true,
-      provenance: {
-        kind: "probe",
-        probe_class: "harness-context",
-        path: ".mcp.json",
-      },
-    },
-    enablement: {
-      result: enablement.result,
-      ran: enablement.ran,
-      provenance: {
-        kind: "probe",
-        probe_class: "harness-context",
-        seam: "config-audit",
-        path: ".claude/settings.json",
-        detail: enablement.detail,
-      },
-    },
+    presence: probeOutcome(presence ? "present" : "absent", { probe_class: "harness-context", path: ".mcp.json" }),
+    enablement: probeOutcome(enablement.result, { probe_class: "harness-context", seam: "config-audit", path: ".claude/settings.json", detail: enablement.detail }),
   };
 }
 
 function probeAdvisoryDatabase(machineContext) {
-  // Curated advisory source is not established by repo-file presence alone.
-  if (!machineContext) {
-    return {
-      result: "unresolvable",
-      ran: false,
-      provenance: {
-        kind: "probe",
-        probe_class: "harness-context",
-        path: "advisory-database",
-        detail: "curated source reachability not established without declaration or --machine-context",
-      },
-    };
-  }
-  return {
-    result: "unresolvable",
-    ran: false,
-    provenance: {
-      kind: "probe",
-      probe_class: "machine-context",
-      path: "advisory-database",
-      detail: "machine-context probe for curated advisory source not implemented as a network fetch",
-    },
-  };
+  return probeOutcome("unresolvable", {
+    probe_class: machineContext ? "machine-context" : "harness-context",
+    path: "advisory-database",
+    detail: machineContext
+      ? "machine-context probe for curated advisory source not implemented as a network fetch"
+      : "curated source reachability not established without declaration or --machine-context",
+  });
 }
 
 function probeUpstreamChangelog(machineContext) {
-  if (!machineContext) {
-    return {
-      result: "unresolvable",
-      ran: false,
-      provenance: {
-        kind: "probe",
-        probe_class: "harness-context",
-        path: "upstream-changelog",
-        detail: "upstream release-note reachability unprobeable on committed surfaces alone",
-      },
-    };
-  }
-  return {
-    result: "unresolvable",
-    ran: false,
-    provenance: {
-      kind: "probe",
-      probe_class: "machine-context",
-      path: "upstream-changelog",
-      detail: "machine-context network reachability not asserted by this resolver",
-    },
-  };
+  return probeOutcome("unresolvable", {
+    probe_class: machineContext ? "machine-context" : "harness-context",
+    path: "upstream-changelog",
+    detail: machineContext
+      ? "machine-context network reachability not asserted by this resolver"
+      : "upstream release-note reachability unprobeable on committed surfaces alone",
+  });
 }
 
 function probeMergePath(surface, binding) {
   const recorded = binding.surfaces[surface];
-  if (recorded) {
-    // A recorded scheduling surface that is not advisory-only can carry merge
-    // policy dispositions when the security binding stamps them; presence of
-    // the surface is the repo-local half of the question.
-    const mergeCapable =
-      recorded.merge_policy_capable === true ||
-      recorded.class === "temporal";
-    if (mergeCapable) {
-      return {
-        result: "present",
-        ran: true,
-        provenance: {
-          kind: "probe",
-          probe_class: "harness-context",
-          path: binding.path,
-          detail: `surface ${surface} recorded in binding`,
-        },
-      };
-    }
+  const fields = { probe_class: "harness-context", path: binding.path };
+  if (recorded && (recorded.merge_policy_capable === true || recorded.class === "temporal")) {
+    return probeOutcome("present", { ...fields, detail: `surface ${surface} recorded in binding` });
   }
   if (!binding.present) {
-    return {
-      result: "unresolvable",
-      ran: false,
-      provenance: {
-        kind: "probe",
-        probe_class: "harness-context",
-        path: binding.path,
-        detail: "binding absent; merge-path disposition unestablished",
-      },
-    };
+    return probeOutcome("unresolvable", { ...fields, detail: "binding absent; merge-path disposition unestablished" });
   }
-  return {
-    result: "absent",
-    ran: true,
-    provenance: {
-      kind: "probe",
-      probe_class: "harness-context",
-      path: binding.path,
-      detail: `surface ${surface} not recorded as merge-capable`,
-    },
-  };
+  return probeOutcome("absent", { ...fields, detail: `surface ${surface} not recorded as merge-capable` });
 }
 
 function runNeedProbe(needId, ctx) {
@@ -754,16 +457,11 @@ function runNeedProbe(needId, ctx) {
     case "merge_path":
       return probeMergePath(ctx.surface, ctx.binding);
     default:
-      return {
-        result: "unresolvable",
-        ran: false,
-        provenance: {
-          kind: "probe",
-          probe_class: "repo-file",
-          path: needId,
-          detail: `unknown need id ${needId}`,
-        },
-      };
+      return probeOutcome("unresolvable", {
+        probe_class: "repo-file",
+        path: needId,
+        detail: `unknown need id ${needId}`,
+      });
   }
 }
 
@@ -780,18 +478,18 @@ function resolveNeed(need, identity, ctx) {
   if (decl) {
     const declState = decl.state;
     const rung = decl.rung ?? "repo-local";
+    const declarationProvenance = {
+      kind: "declaration",
+      rung,
+      state: declState,
+      need: need.id,
+      surface: ctx.surface,
+      probe_result: probe.result,
+      probe_ran: probe.ran,
+    };
     if (declState === "absent" || declState === "disabled") {
-      // Declaration narrows: disables even when probe finds present.
       effective = "absent";
-      provenance = {
-        kind: "declaration",
-        rung,
-        state: declState,
-        need: need.id,
-        surface: ctx.surface,
-        probe_result: probe.result,
-        probe_ran: probe.ran,
-      };
+      provenance = declarationProvenance;
     } else if (declState === "present") {
       if (probe.ran && probe.result === "absent") {
         effective = "absent";
@@ -809,29 +507,11 @@ function resolveNeed(need, identity, ctx) {
           declaration_rung: rung,
         };
       } else if (!probe.ran || probe.result === "unresolvable") {
-        // Probe could not run — declaration stands, qualified.
         effective = "conditional";
-        provenance = {
-          kind: "declaration",
-          rung,
-          state: declState,
-          need: need.id,
-          surface: ctx.surface,
-          probe_result: probe.result,
-          probe_ran: probe.ran,
-          unprobeable: true,
-        };
+        provenance = { ...declarationProvenance, unprobeable: true };
       } else {
         effective = "present";
-        provenance = {
-          kind: "declaration",
-          rung,
-          state: declState,
-          need: need.id,
-          surface: ctx.surface,
-          probe_result: probe.result,
-          probe_ran: probe.ran,
-        };
+        provenance = declarationProvenance;
       }
     }
   }
@@ -868,8 +548,6 @@ function resolveIdentity(record, ctx) {
     findings.push(...resolved.findings);
   }
 
-  // Identity-level disable declaration (declarationFor with no need already
-  // keeps only need-less declarations).
   const identityDecl = declarationFor(ctx.binding, ctx.surface, record.identity, undefined);
   if (
     identityDecl &&

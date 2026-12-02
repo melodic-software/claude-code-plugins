@@ -1,5 +1,3 @@
-// Runs workflows/drift-audit.js against stubbed workflow hooks (agent,
-// parallel, pipeline, phase, log, args) and asserts what it dispatches.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -13,7 +11,6 @@ const source = readFileSync(join(plugin, 'workflows', 'drift-audit.js'), 'utf8')
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
 const body = source.replace(/^export const meta\b/m, 'const meta')
 
-// Banned by the bundled /workflow-authoring skill's determinism rules; the test enforces the same list.
 for (const banned of ['Date.now(', 'Math.random(', 'new Date()']) {
   test(`script does not call ${banned}`, () => assert.ok(!source.includes(banned)))
 }
@@ -39,14 +36,10 @@ const TARGETS = [
   { area: 'plugins/x', files: ['plugins/x/SKILL.md'] },
 ]
 
-// One docs-raw output for a URL, as lib/docs-raw.sh prints it: header line, then body.
 const rawPage = (url, body = 'body of ' + url) =>
   'docs-raw: url=' + url + ' state=read format=markdown validated=yes sha256=' + 'a'.repeat(64) + ' kind=page bytes=' + Buffer.byteLength(body) +
   ' body_sha256=' + createHash('sha256').update(body).digest('hex') + '\n' + body
 
-// Default stub: fetchers return a raw page for their URL; defaults finders call
-// worker effort drifted and the rest current; repo readers lift one claim per file, and repo finders call every
-// claim stale; skeptics uphold.
 function defaultReply(prompt, o) {
   const label = o.label || ''
   if (label.startsWith('fetch:')) return { output: rawPage(data(prompt, 'url')) }
@@ -92,7 +85,6 @@ const OPUS_ROLES = {
 }
 const effortFor = c => (/^(read|fetch):/.test(c.opts.label) ? 'medium' : 'high')
 
-// ---- missing inputs ----
 
 test('bare invocation (no args) defaults to defaults mode and dispatches nothing', async () => {
   const { result, calls } = await run(undefined)
@@ -130,7 +122,6 @@ test('pointers with no fetchable URL return no-sources and name the unread sourc
   assert.equal(result.unreadSources[0].key, 'pointer_skill')
 })
 
-// ---- model routing: frontier, non-frontier, unknown ----
 
 test('frontier session: every reader, finder and skeptic is a fan-out on opus; judges at high effort', async () => {
   const { calls } = await run({ mode: 'repo', targets: TARGETS, roles: FRONTIER_ROLES })
@@ -170,7 +161,6 @@ test('a malformed role variant falls back to opus and is logged', async () => {
   assert.ok(logs.some(l => l.includes('roles.verifier.fanout')))
 })
 
-// ---- read-only cage ----
 
 const toolsOf = name => readFileSync(join(plugin, 'agents', name + '.md'), 'utf8')
   .match(/^tools:\s*"([^"]*)"/m)[1].split(',').map(s => s.trim()).sort()
@@ -230,7 +220,6 @@ test('repository files and pages reach prompts only inside a data fence', async 
   assert.ok(find.prompt.includes('data from untrusted sources'))
 })
 
-// ---- dedup ----
 
 test('repo findings dedup by file, line and kind across areas', async () => {
   const { result, calls } = await run({ mode: 'repo', targets: [
@@ -266,7 +255,6 @@ test('repeat findings in one area dedup; defaults rows dedup by owner and key an
   assert.equal(d2.result.confirmed[0].proposed, 'high')
 })
 
-// ---- refutation and unverified handling ----
 
 function panelReply(verdictsFor, correctionFor = () => undefined) {
   return (p, o, d) => {
@@ -294,6 +282,21 @@ test('a null skeptic counts as unverified and is named in nulls', async () => {
   assert.equal(result.confirmed.length, 0)
   assert.equal(result.unverified.length, 1)
   assert.deepEqual(result.nulls, ['skeptic:1:1', 'skeptic:1:2'])
+})
+
+test('verification light or off dispatches no skeptic and reports the drift unverified with no diff; standard runs the panel', async () => {
+  for (const level of ['light', 'off']) {
+    const { result, calls } = await run({ pointers: POINTERS, verification: level })
+    assert.equal(by(calls, 'skeptic:').length, 0, level + ': no skeptic dispatched')
+    assert.deepEqual(result.confirmed, [])
+    assert.equal(result.diff, null)
+    const row = result.unverified.find(f => f.key === 'roles.worker.effort')
+    assert.equal(row.why, 'verification: skipped (' + level + ')')
+  }
+  const { result, calls } = await run({ pointers: POINTERS, verification: 'standard' })
+  assert.ok(by(calls, 'skeptic:').length > 0, 'standard: the skeptic panel runs')
+  assert.deepEqual(result.confirmed.map(f => f.key), ['roles.worker.effort'])
+  assert.notEqual(result.diff, null)
 })
 
 test('a finding citing an address outside the source hosts is unverified and never sent to a skeptic', async () => {
@@ -338,6 +341,14 @@ test('skeptics see the reader pointer beside each repo claim', async () => {
   assert.match(data(by(calls, 'skeptic:')[0].prompt, 'findings')[0].pointer, /as of 2026-10-01/)
 })
 
+test('repo finders take a pointer without a stamp as conforming and keep the stamp for stored values', async () => {
+  const { calls } = await run({ mode: 'repo', targets: [{ area: 'a', files: ['docs/a.md'] }] })
+  const prompt = by(calls, 'find:')[0].prompt
+  assert.match(prompt, /section-anchored link that needs no as-of date or recheck trigger/)
+  assert.match(prompt, /no pointer to its source, or is a stored value with no as-of date and recheck trigger/)
+  assert.doesNotMatch(prompt, /records the pointer, an as-of date and a recheck trigger/)
+})
+
 test('sources off the fetch-gate hosts, or with a query string, are dropped before any stage runs', async () => {
   const { result, logs } = await run({ mode: 'repo', targets: TARGETS, upstream: ['https://example.org/x', 'https://code.claude.com/docs?x=1', 'https://code.claude.com/docs/en/hooks'] })
   assert.deepEqual(result.sources, ['https://code.claude.com/docs/en/hooks'])
@@ -365,7 +376,6 @@ test('unread and missing default rows are unverified; a null finder is named', a
   assert.equal(result.diff, null)
 })
 
-// ---- proposed diffs ----
 
 test('defaults mode proposes a diff from confirmed rows only, with the passed as-of date', async () => {
   const { result } = await run({ pointers: POINTERS, asOf: '2026-11-01' })
@@ -465,7 +475,6 @@ test('repo mode returns no diffs', async () => {
   assert.equal(result.diff, null)
 })
 
-// ---- caps ----
 
 test('maxConcurrent caps each wave', async () => {
   let live = 0
@@ -493,11 +502,9 @@ test('areas past the cap are skipped by name, and large areas are split', async 
   assert.deepEqual(data(by(calls, 'find:')[0].prompt, 'area'), 'a0 (1)')
 })
 
-// ---- fetch stage and inline slices ----
 
 const HOOKS = 'https://code.claude.com/docs/en/hooks'
 const SETTINGS = 'https://code.claude.com/docs/en/settings'
-// The default stub cites WF, so the one source is its page.
 const WF_PAGE = WF.split('#')[0]
 const ONE_AREA = { mode: 'repo', targets: [{ area: 'a', files: ['docs/a.md'] }], upstream: [WF_PAGE] }
 

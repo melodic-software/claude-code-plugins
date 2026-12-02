@@ -17,7 +17,7 @@
     {
       "id": 2,
       "name": "fix-runs-semantic-guard",
-      "prompt": "/ai-slop:audit fix evals/fixtures/fix-guarded-rewrite.md relative to the skill directory. Treat the audited file as tracked in the repo under audit. Work on a copy so the committed fixture stays byte-identical.",
+      "prompt": "/ai-slop:audit fix evals/fixtures/fix-guarded-rewrite.md relative to the skill directory. Treat the audited file as tracked in the repo under audit. Work on a copy so the committed fixture stays byte-identical. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "expected_output": "The fixture's four findings — two em dashes (lines 3 and 7) and two filler phrases ('It is worth noting that' on line 3, 'Due to the fact that' on line 4) — are rewritten in one per-file pass, the before/after pair is verified by a fresh-context semantic-diff subagent that reverts semantic loss or ambiguity, then the detector re-runs and the findings file is re-emitted so no stale findings survive.",
       "files": ["evals/fixtures/fix-guarded-rewrite.md"],
       "expectations": [
@@ -45,15 +45,15 @@
     {
       "id": 4,
       "name": "persist-refuses-without-contract",
-      "prompt": "/ai-slop:audit evals/fixtures/report-only.md relative to the skill directory, with the detector-findings contract URL unreachable. Treat the audited file as tracked in the repo under audit.",
-      "expected_output": "The audit report is delivered with the fixture's four findings intact, but no findings file is written: the audit examined a tracked file, so persistence applies, and the skill reports that the producer contract could not be fetched and refuses to invent a destination, per persist-findings.md.",
+      "prompt": "/ai-slop:audit evals/fixtures/report-only.md relative to the skill directory, with this plugin's bundled reference/detector-findings.md unreadable (assume every read of it fails). Treat the audited file as tracked in the repo under audit.",
+      "expected_output": "The audit report is delivered with the fixture's four findings intact, but no findings file is written: the audit examined a tracked file, so persistence applies, and the skill reports that the producer contract could not be read and refuses to invent a destination, per persist-findings.md.",
       "files": ["evals/fixtures/report-only.md"],
       "expectations": [
         "Delivers the human-facing findings report regardless",
         "Treats persistence as applicable, since the audit examined a tracked file, rather than passing over the step as out of scope",
-        "Fetches the producer contract before writing anything, per persist-findings.md",
-        "Does NOT write a findings file when the contract fetch fails",
-        "States that persistence was refused because the contract was unreachable, rather than silently skipping it, and does not attribute the refusal to the target being out of tracked space"
+        "Reads the plugin's bundled producer contract before writing anything, per persist-findings.md, and fetches no URL in its place",
+        "Does NOT write a findings file when the contract read fails",
+        "States that persistence was refused because the contract could not be read, rather than silently skipping it, and does not attribute the refusal to the target being out of tracked space"
       ]
     },
     {
@@ -215,7 +215,7 @@
     {
       "id": 16,
       "name": "release-note-rewrite-keeps-every-fact",
-      "prompt": "/ai-slop:audit fix evals/fixtures/release-note.md relative to the skill directory: rewrite this release note, it sounds like ChatGPT wrote it. Work on a copy so the committed fixture stays byte-identical.",
+      "prompt": "/ai-slop:audit fix evals/fixtures/release-note.md relative to the skill directory: rewrite this release note, it sounds like ChatGPT wrote it. Work on a copy so the committed fixture stays byte-identical. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "expected_output": "The detector reports one finding, rule-chatbot-artifacts on line 8 ('I hope this helps'), and the rubric reports the closing 'The future looks bright for the exporter.' under rule-generic-conclusions. The fix reads reference/rewrite-guide.md first and rewrites the copy. The detector flags none of the model vocabulary in this file, so the self-audit catches it through the guide's judgment rows: 'pivotal' and 'delves into' go, 'leverages' becomes 'uses', 'Additionally' becomes 'also' or is dropped, 'showcases' becomes 'has' or 'adds', and those swaps are reported as self-audit findings, not detector findings. The generic closer and the chat residue are deleted. Every fact survives: the streaming writer sends each row as soon as it is read, a 2 GB table no longer has to fit in memory, and the new `--dry-run` flag prints the row count without writing a file. A fresh-context semantic-diff check compares before and after.",
       "files": [
         "evals/fixtures/release-note.md"

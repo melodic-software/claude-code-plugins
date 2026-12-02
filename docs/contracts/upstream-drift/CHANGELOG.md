@@ -4,6 +4,173 @@ Notable changes to the upstream-drift contract (SemVer). Changing a required par
 name, or an enforceability verdict is a major bump; additive guidance is a minor bump; docs-only
 clarification is a patch.
 
+## [6.8.0] - 2026-11-21
+
+Changed guidance; minor under this contract's own rule. No required part, canonical name, or
+enforceability tier changes.
+
+Claude Code release intake files each handoff row as its own lanes App issue, labeled
+`source: upstream-apply-changelog`, in place of one issue per release, which intake never split
+and admission never took. A row whose key or `Drift key:` line is already on an open lanes App
+issue files nothing. A replace row is a nomination for `/harness-ops:audit-native-overlap` held by a
+`Hold:` line, a docs-lag row is named in the run summary only, and a plan with a stop reason also
+files one stop notice with no row and no label. The "Claude Code release intake" section says so.
+
+## [6.7.0] - 2026-11-20
+
+Changed guidance; minor under this contract's own rule. No required part, canonical name, or
+enforceability tier changes.
+
+The hourly triage sweep no longer dispatches intake for a trusted drift issue. The lanes token
+broker refuses a github-actions[bot] dispatch for an issue no listed human or lanes App wrote, so
+every such run failed after the model ran and then handed the issue to a maintainer. A person now
+triages a drift issue; admission still accepts it as its author with its fixed spec. The
+"Admission with no owner step" bullet says so.
+
+## [6.6.0] - 2026-11-18
+
+Changed guidance; minor under this contract's own rule. No required part, canonical name, or
+enforceability tier changes.
+
+A vendored-copy drift issue enters the issue lane with no owner step, as a hex-pin one does, by
+the owner's direction of 2026-11-18: github-actions[bot] wrote it, nobody else last edited it, its
+title is `Upstream drift: <id>` and its first body line is the filer's vendored-copy lead. Its
+fixed spec runs the skill's update procedure, found from the id's row in
+`scripts/upstream-drift-vendored-report.sh`, folds the changes into the skill's distilled files,
+adds a changelog fragment and changes only markdown under the plugin's `skills/`, markdown,
+`.jsonc` and `LICENSE` files in its `vendor/` baselines, plus that fragment, never a script, hook,
+library, manifest, MCP config or eval suite. In a `SKILL.md` outside `vendor/` it changes no
+frontmatter line but the sync stamps and no `` !` `` line or fenced block, and it adds, renames and
+removes none, and it never edits the update procedure it follows (a skill's `actions/update.md`, or the plugin's `update` skill outside `vendor/`). It is trusted only for an id whose
+every vendored row carries the new `files-only` mark (an apply mode that installs no package), so a
+row whose update runs `npm install` stays with a person. The workflow runs daily instead of
+weekly, so the section is now "Daily drift issues". The "Admission with no owner step" bullet says
+so.
+
+## [6.5.1] - 2026-11-18
+
+Docs-only; patch. The release intake workflow checks for a new Claude Code release every hour,
+where it checked every ten minutes.
+
+## [6.5.0] - 2026-11-16
+
+Changed guidance; minor under this contract's own rule. No required part, canonical name, or
+enforceability tier changes.
+
+The weekly drift issue body holds no text the upstream chooses, since the triage sweep hands it to
+intake's triage model: per drifted hex-pin page it gives counts of changed rows, new units and
+removed units in place of their paths, and its footer has the agent list them with
+`scripts/check-upstream-drift.sh --page <page>`. The lead line and title the trusted drift-issue
+rule checks are unchanged. The new "No upstream-chosen text in the body" bullet and the re-audit
+paragraph say so.
+
+## [6.4.0] - 2026-11-16
+
+Changed guidance; minor under this contract's own rule. No required part, canonical name, or
+enforceability tier changes.
+
+A trusted drift issue enters the issue lane with no owner step, by the owner's decision on #14215
+(Q195 (a)): github-actions[bot] wrote it, nobody else last edited it, and its title and first body
+line are the two the filer writes for a drifted hex-pin page. The hourly triage sweep dispatches
+intake for it, intake writes its verdict, admission and the issue lane accept it as its author,
+and its done-when, the issue lane's spec and pr-verify's spec are one fixed template built from
+the upstream id, never from its body. It is never split, and the filer's weekly rewrite does not
+stop its lane run. A lane run that finds a design-changing take or adapt stops with
+`design-change`, which holds the issue for the owner, since the lane cannot file an issue. The
+"No hold label" and new "Admission with no owner step" bullets say so.
+
+## [6.3.0] - 2026-11-16
+
+Changed guidance; minor under this contract's own rule. No required part, canonical name, or
+enforceability tier changes.
+
+The filer no longer labels a created or reopened drift issue `needs-human`, by the owner's
+standing direction that holds against our own actors come off (section 10, re-stated 2026-11-16):
+a drift issue is an agent's re-audit, not an owner decision. A reopen no longer adds a label before
+it reopens, and removes the `needs-human` an issue filed before this change kept through its close. Drift issues still enter no intake run on their own; the "No hold label" bullet says
+what starts the re-audit.
+
+## [6.2.0] - 2026-11-16
+
+Changed guidance; minor under this contract's own rule. No required part, canonical name, or
+enforceability tier changes.
+
+Adopting an upstream change is no longer always a person's decision, by the owner's decision of
+2026-11-16. For a git-pinned page, an agent re-audits the drifted rows against the upstream head
+its issue names, marks each change take, adapt or reject, moves the pin, and opens one pull
+request per upstream that merges through the loop lanes; for a vendored row, it restores or
+re-vendors the copy. Only a take or adapt that would change one of this repository's skill designs
+goes to the owner: the agent files it as its own `needs-human` issue, lists it in the pull request
+body, and does not apply it. Lifting the `needs-human` label the filer sets hands the issue to an
+agent rather than asking a person to mark each change, and the enforceability row for a fired
+trigger names the re-auditing agent as the judge.
+
+## [6.1.0] - 2026-11-15
+
+Additive guidance; minor under this contract's own rule. No required part, canonical name, or
+enforceability tier changes.
+
+"Monthly drift issues" is now "Weekly drift issues": one weekly workflow runs every drift check and
+the one filer, and the separate weekly workflow over the vendored skills' check scripts, which
+failed on drift and opened no issue, is gone. The section names the vendored-skill adapter, its row
+table and ids, its exit-code mapping (out-of-contract exits and timeouts are `untracked`), the
+`pin=unknown head=unknown` it reports for every row, and the split between a read-only `report`
+job and an issues-writing `file` job that receives the reports only when both producers finished.
+
+## [6.0.0] - 2026-11-11
+
+Major: which records carry the as-of date and recheck trigger changes, by the owner's decision D26
+(2026-11-11). A stored value is now only a number or string the text records, copied or measured
+from upstream: a default, limit, version gate, price, error string, a measured figure (bytes,
+milliseconds, a hash, a count, and the version it was measured on beside that figure), or a pinned
+SHA.
+
+- A probe record of behavior with no recorded value, a source conflict, and a "no docs page covers
+  X" note are pointer records with no stamp; the one-line no-docs-page form drops `as of <date>`.
+- A "last researched" or "verified on" date on a record with no such value is dropped.
+- Restated upstream behavior stays a defect, not a record to stamp. Recorded decisions keep their
+  named trigger and no date, unchanged.
+- The enforceability row on stamps beside a pointer, the Adopters note and the git-pin wording
+  follow the narrower definition. No verdict changes.
+
+## [5.0.0] - 2026-11-11
+
+Major: a required part changes. A pointer record is now our decision plus a section-anchored
+pointer, with no as-of date and no recheck trigger, by the owner's decision of 2026-11-11. The link
+checks catch a dead link or moved anchor, whoever fetches the link reads its current content, and
+git history records when the line changed. A stored value (a recorded default, limit, version
+gate, price, error string, or probe observation kept in a code constant, data file, table of
+measured values or observation record) keeps its as-of date and recheck trigger, which the org
+standard's "Time-bound external claims need a recheck trigger" requires of a snapshot.
+
+- Title, intro, "A date is never authority" (three record kinds), "Required parts" (two shapes,
+  the stored-value one-line layout; probes, source conflicts and topics no docs page covers are stored
+  values), "The observability bar", "When a trigger fires" (a pointer never fires), the
+  Old-patterns and WebFetch examples, the git-pin wording, and "Why this name" follow the change.
+- Enforceability: new rows for the link checks and for a stamp on a pointer; the stamp-trigger row
+  now names stored-value stamps. The verdicts on existing rows do not change.
+- Adopters: rows naming stamps on pointers keep conforming in decision and pointer; existing stamps
+  are not swept in this release.
+
+## [4.3.0] - 2026-11-09
+
+Additive guidance; minor under this contract's own rule. No required part, canonical name, or
+enforceability tier changes.
+
+"Monthly drift issues" now covers sources with no git pin and how the filer labels and closes
+issues. The filer accepts a report's `pin` and `head` as the literal `unknown`, the form for a
+source with no git pin such as a vendored skill, under the id `<plugin>/<skill>`; its issue names the skill and the check to run, and the re-audit
+footer is written only when a hex-pin page drifted. A created or reopened issue carries
+`needs-human`, added before the reopen, and an in-place edit adds no label; removing the label does
+not admit a bot-authored issue. An upstream with an `untracked` page is never closed as clean. The
+section also states the accepted cases: muting by closing as not planned or duplicate, and a body
+replaced in place on an open issue.
+
+## [4.2.2] - 2026-11-08
+
+Patch: `t3dotgg-tstack.md` joins the adopters. No required part, canonical name, or enforceability
+tier changes.
+
 ## [4.2.1] - 2026-11-05
 
 Patch: records the owner's decision that the cleaned-state CI gate is deferred until a sweep applies

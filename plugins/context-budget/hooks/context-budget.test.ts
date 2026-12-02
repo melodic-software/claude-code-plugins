@@ -5,8 +5,6 @@ import { SKILLS_FIX, tokens } from './parts'
 const PANE = 'context-budget-live'
 const HEADER = '◆ context 90k of 1M · compacts at 955k 9%'
 
-// A 1,000,000-token window with 90,000 in use: two used rows, the compaction buffer, the free
-// space, and one deferred row that sits outside the window. The window rows sum to 1,000,000.
 const CATEGORIES = [
   { name: 'System prompt', tokens: 10_000, color: 'promptBorder', isDeferred: false, kind: 'used' },
   { name: 'Messages', tokens: 80_000, color: 'permission', isDeferred: false, kind: 'used' },
@@ -15,11 +13,6 @@ const CATEGORIES = [
   { name: 'MCP tools', tokens: 5_000, color: 'subtle', isDeferred: true, kind: 'deferred' },
 ]
 
-// 'empty': no response measured yet (a fresh session, or just after a compaction), so the window
-// figures carry no tokens while the local breakdown estimate still answers.
-// 'breakdown-rejected': the breakdown call fails while the plain figures still answer.
-// 'skills-over' and 'skills-under': a Skills row at 1% and at 0.9% of the window, taken from the
-// free space so the window rows still sum to 1,000,000.
 type Usage = 'breakdown' | 'no-threshold' | 'no-breakdown' | 'rejected' | 'breakdown-rejected' | 'empty' | 'skills-over' | 'skills-under'
 
 const withSkills = (skills: number) =>
@@ -50,10 +43,9 @@ const breakdown = (threshold: boolean, skills?: number) => ({
   apiUsage: null,
 })
 
-// The engine beneath the plugin, and a second plugin's band row beneath this one's.
-// `held`: that usage call answers only once `until` settles, with an older 50k total.
 const world = (on: any, usage: Usage = 'breakdown', held?: { call: number; until: Promise<void> }) => {
-  const w = { open: [] as string[], registered: [] as unknown[], usageCalls: 0 }
+  const w = { open: [] as string[], registered: [] as unknown[], usageCalls: 0, toasts: [] as string[], surfaces: ['terminal'] }
+  on('session.surfaces', () => ({ value: w.surfaces }))
   on('session.usage', async ($: unknown, e: { breakdown?: string }) => {
     w.usageCalls += 1
     const older = held?.call === w.usageCalls
@@ -75,7 +67,10 @@ const world = (on: any, usage: Usage = 'breakdown', held?: { call: number; until
   on('ui.panes', () => ({
     value: w.open.map(id => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })),
   }))
-  on('ui.toast', () => ({ value: undefined }))
+  on('ui.toast', ($: unknown, e: { text: string }) => {
+    w.toasts.push(e.text)
+    return { value: undefined }
+  })
   on('command.register', ($: unknown, e: { name: string }) => {
     w.registered.push(e)
     return { value: { command: e.name } }
@@ -119,7 +114,6 @@ const texts = async (ui: any): Promise<string[]> => {
   return found.map(t => t.text)
 }
 
-// The bar's segments: the Texts drawn of block characters alone, in order.
 const segments = (found: Found[]) => found.filter(t => /^[█░]+$/.test(t.text))
 
 for (const surface of ['terminal', 'desktop'] as const) {
@@ -223,6 +217,26 @@ test('band: bare /context-budget live toggles the detail pane and leaves the ban
   expect(await texts(await mountBand($))).toContain(HEADER)
 })
 
+for (const args of ['live', 'live pane']) {
+  test(`pane (desktop): /context-budget ${args} points to the app's Context panel and opens no pane`, async ($, on) => {
+    const w = world(on)
+    w.surfaces = ['desktop']
+    await run($, args)
+    expect(w.open).toEqual([])
+    expect(w.toasts).toEqual([
+      'The Desktop app shows this breakdown under Context in the session details panel; /context-budget live band keeps it above the prompt',
+    ])
+  })
+}
+
+test('pane: a session drawn in a terminal and the Desktop app still opens the pane', async ($, on) => {
+  const w = world(on)
+  w.surfaces = ['terminal', 'desktop']
+  await live($)
+  expect(w.open).toEqual([PANE])
+  expect(w.toasts).toEqual([])
+})
+
 test('pane: a second /context-budget live closes the open pane', async ($, on) => {
   const w = world(on)
   await live($)
@@ -233,7 +247,6 @@ test('pane: a second /context-budget live closes the open pane', async ($, on) =
 test('pane: after the person closes the pane, /context-budget live opens it again', async ($, on) => {
   const w = world(on)
   await live($)
-  // The person's close (ui.close, origin person) is the engine's: its pane list drops the pane.
   w.open = []
   await live($)
   expect(w.open).toEqual([PANE])
@@ -251,30 +264,91 @@ test('pane: a measurement refreshes only while the pane is open and only when th
   expect(w.usageCalls).toBe(opened + 1)
 })
 
-for (const surface of ['terminal', 'desktop'] as const) {
-  test(`band: a bordered band of header, bar and legend, five rows, above other plugins' rows (${surface})`, async ($, on) => {
-    world(on)
-    await run($, 'live band')
-    await measure($)
-    const ui = await mountBand($, { surface })
-    const boxes: Found[] = await ui.findAll({ type: 'Box' })
-    const found: Found[] = await ui.findAll({ type: 'Text' })
-    await ui.unmount()
-    const framed = boxes.filter(b => b.props.borderStyle !== undefined)
-    expect(framed).toHaveLength(1)
-    // Border top and bottom plus three rows inside: five rows.
-    expect(framed[0]?.children).toHaveLength(3)
-    const shown = found.map(t => t.text)
-    expect(shown).toContain(HEADER)
-    expect(shown).toContain('other plugin row')
-    const bar = segments(found)
-    expect(bar.map(s => s.props.color)).toEqual(['promptBorder', 'permission', 'warning', 'inactive'])
-    // 60 columns less the two border cells.
-    expect(bar.map(s => s.text).join('')).toHaveLength(58)
-    const legend = shown.find(t => t.startsWith('System prompt'))
-    expect(legend).toBe('System prompt 10k 1%  Messages 80k 8%  Autocompact buffer 45k 5%  Free space 865k 87%')
-  })
+test("band: a bordered band of header, bar and legend, five rows, above other plugins' rows", async ($, on) => {
+  world(on)
+  await run($, 'live band')
+  await measure($)
+  const ui = await mountBand($)
+  const boxes: Found[] = await ui.findAll({ type: 'Box' })
+  const found: Found[] = await ui.findAll({ type: 'Text' })
+  await ui.unmount()
+  const framed = boxes.filter(b => b.props.borderStyle !== undefined)
+  expect(framed).toHaveLength(1)
+  expect(framed[0]?.children).toHaveLength(3)
+  const shown = found.map(t => t.text)
+  expect(shown).toContain(HEADER)
+  expect(shown).toContain('other plugin row')
+  const bar = segments(found)
+  expect(bar.map(s => s.props.color)).toEqual(['promptBorder', 'permission', 'warning', 'inactive'])
+  expect(bar.map(s => s.text).join('')).toHaveLength(58)
+  const legend = shown.find(t => t.startsWith('System prompt'))
+  expect(legend).toBe('System prompt 10k 1%  Messages 80k 8%  Autocompact buffer 45k 5%  Free space 865k 87%')
+})
+
+const desktopBand = async ($: any) => {
+  await run($, 'live band')
+  await measure($)
+  const ui = await mountBand($, { surface: 'desktop' })
+  const boxes: Found[] = await ui.findAll({ type: 'Box' })
+  const found: Found[] = await ui.findAll({ type: 'Text' })
+  const drawn = await ui.drawn()
+  await ui.unmount()
+  return { boxes, found, drawn, shown: found.map(t => t.text) }
 }
+
+const hovers = (node: unknown): [string, unknown][] => {
+  if (typeof node !== 'object' || node === null) return []
+  const { props, hover, children = [] } = node as { props?: { key?: unknown }; hover?: unknown; children?: unknown[] }
+  const own: [string, unknown][] = hover !== undefined && typeof props?.key === 'string' ? [[props.key, hover]] : []
+  return [...own, ...children.flatMap(hovers)]
+}
+
+const figures = (found: Found[]) => found.filter(t => t.text === '90k' || t.text === '9%').map(t => [t.text, t.props.color])
+
+test("band (desktop): one line of figures, a proportional bar and hover labels, above other plugins' rows", async ($, on) => {
+  world(on)
+  const { boxes, drawn, shown } = await desktopBand($)
+  expect(boxes.filter(b => b.props.borderStyle !== undefined)).toHaveLength(0)
+  expect(shown.join(' | ')).toContain('Context 90k / 1M · 9%')
+  expect(shown.join(' | ')).toContain('Messages 80k · 8%')
+  expect(shown.at(-1)).toBe('other plugin row')
+  const names = ['System prompt', 'Messages', 'Autocompact buffer', 'Free space']
+  expect(hovers(drawn)).toEqual([
+    ['seg-System prompt', { scope: 'seg-System prompt', backgroundColor: 'inactive' }],
+    ['seg-Messages', { scope: 'seg-Messages', backgroundColor: 'inactive' }],
+    ['seg-Autocompact buffer', { scope: 'seg-Autocompact buffer', backgroundColor: 'inactive' }],
+    ['seg-Free space', { scope: 'seg-Free space', backgroundColor: 'subtle' }],
+    ...names.map((n): [string, unknown] => [`tip-${n}`, { scope: `seg-${n}`, display: 'flex' }]),
+  ])
+  const keyed = (prefix: string) => boxes.filter(b => String(b.props.key ?? '').startsWith(prefix))
+  const bar = keyed('seg-')
+  expect(bar.map(b => [b.props.key, b.props.backgroundColor, b.props.flexGrow])).toEqual([
+    ['seg-System prompt', 'promptBorder', 10],
+    ['seg-Messages', 'permission', 80],
+    ['seg-Autocompact buffer', 'warning', 45],
+    ['seg-Free space', undefined, 865],
+  ])
+  expect(keyed('tip-').map(b => [b.props.position, b.props.display])).toEqual(Array(4).fill(['absolute', 'none']))
+  expect(boxes.find(b => b.props.position === 'relative')?.props.width).toBe(30)
+})
+
+test("band (desktop): the figures are uncolored and no other plugin's file is read", async ($, on) => {
+  world(on)
+  const reads: string[] = []
+  on('fs.read', ($: unknown, e: { path: string }) => {
+    reads.push(e.path)
+    throw new Error(`ENOENT: ${e.path}`)
+  })
+  expect(figures((await desktopBand($)).found)).toEqual([['90k', undefined], ['9%', undefined]])
+  expect(reads).toEqual([])
+})
+
+test('band (desktop): a Skills row at 1% names itself in the warning color on hover', async ($, on) => {
+  world(on, 'skills-over')
+  const { found } = await desktopBand($)
+  expect(found.find(t => t.text === 'Skills')?.props.color).toBe('warning')
+  expect(found.find(t => t.text === 'Messages')?.props.color).toBeUndefined()
+})
 
 test('band: a narrow band shrinks the bar to the body and truncates header and legend', async ($, on) => {
   world(on)
@@ -387,7 +461,6 @@ test('warning: a Skills row at 1% of the window is amber in the pane and names t
   expect(shown.indexOf(FIX)).toBe(shown.indexOf(SKILLS_ROW) + 1)
   expect(FIX).toContain('/skill-doctor')
   expect(FIX).toContain('skillListingBudgetFraction')
-  // No other row is colored or carries a fix; swatches and bar segments keep their row theme keys.
   const rows = found.filter(t => t.text !== '■ ' && segments([t]).length === 0)
   expect(rows.filter(t => t.props.color === 'warning').map(t => t.text)).toEqual([SKILLS_ROW, FIX])
 })
@@ -398,12 +471,10 @@ test('warning: a Skills row below 1% renders as any other row, with no color and
   const ui = await mountPane($)
   const found: Found[] = await ui.findAll({ type: 'Text' })
   await ui.unmount()
-  // 9k of 1M is 0.9%, shown rounded as 1%.
   expect(found.find(t => t.text === 'Skills 9k 1%')?.props.color).toBeUndefined()
   expect(found.map(t => t.text).join('\n')).not.toContain('/skill-doctor')
 })
 
-// The band line has no room for the fix text; the pane row carries it (the test above).
 test('warning: the band legend draws a Skills entry at 1% in the warning color, the rest plain', { options: { live_display: 'band' } }, async ($, on) => {
   world(on, 'skills-over')
   await measure($)
@@ -451,4 +522,86 @@ test('command: a prompt with no session.end before it registers nothing and pass
   const w = world(on)
   expect(await submit($)).toEqual({ text: 'hello' })
   expect(w.registered).toEqual([])
+})
+
+const stubEnablementLayers = (
+  on: any,
+  {
+    repoYaml,
+    userConfig,
+  }: { repoYaml?: string; userConfig?: Record<string, unknown> } = {},
+) => {
+  const repoFile = '/work/docs/conventions/context-budget.yaml'
+  on('settings.read', ($: unknown, e: { source?: string }) => ({
+    value: e.source === 'user' && userConfig ? { pluginConfigs: { 'context-budget@melodic-software': { options: userConfig } } } : {},
+  }))
+  on('fs.stat', ($: unknown, e: { path: string }) => {
+    if (e.path === repoFile && repoYaml !== undefined) {
+      return { value: { kind: 'file', size: repoYaml.length, mtimeMs: 0, isLink: false } }
+    }
+    return { deny: `ENOENT: ${e.path}` }
+  })
+  on('fs.read', ($: unknown, e: { path: string }) => {
+    if (e.path === repoFile && repoYaml !== undefined) return { value: repoYaml }
+    return { deny: `ENOENT: ${e.path}` }
+  })
+}
+
+test('enablement: user false does nothing whatever docs/conventions/context-budget.yaml says', {
+  options: { context_budget_enabled: false, live_display: 'band' },
+}, async ($, on) => {
+  const w = world(on)
+  stubEnablementLayers(on, { repoYaml: 'context_budget_enabled: true\n' })
+  await $.session.start({ cwd: '/work' } as any)
+  await measure($)
+  expect(w.registered).toEqual([])
+  expect(w.usageCalls).toBe(0)
+  expect(await texts(await mountBand($))).toEqual(['other plugin row'])
+})
+
+test('enablement: user unset and repository false does nothing', {
+  options: { live_display: 'band' },
+}, async ($, on) => {
+  const w = world(on)
+  stubEnablementLayers(on, { repoYaml: 'context_budget_enabled: false\n' })
+  await $.session.start({ cwd: '/work' } as any)
+  await measure($)
+  expect(w.registered).toEqual([])
+  expect(w.usageCalls).toBe(0)
+  expect(await texts(await mountBand($))).toEqual(['other plugin row'])
+})
+
+test('enablement: user unset and repository true runs normally', {
+  options: { live_display: 'band' },
+}, async ($, on) => {
+  const w = world(on)
+  stubEnablementLayers(on, { repoYaml: 'context_budget_enabled: true\n' })
+  await $.session.start({ cwd: '/work' } as any)
+  await measure($)
+  expect(w.registered).toEqual([expect.objectContaining({ name: 'context-budget' })])
+  expect(await texts(await mountBand($))).toContain(HEADER)
+})
+
+test('enablement: explicit user true overrides repository false', {
+  options: { context_budget_enabled: true, live_display: 'band' },
+}, async ($, on) => {
+  const w = world(on)
+  stubEnablementLayers(on, {
+    repoYaml: 'context_budget_enabled: false\n',
+    userConfig: { context_budget_enabled: true },
+  })
+  await $.session.start({ cwd: '/work' } as any)
+  await measure($)
+  expect(w.registered).toEqual([expect.objectContaining({ name: 'context-budget' })])
+  expect(await texts(await mountBand($))).toContain(HEADER)
+})
+
+test('enablement: live_display off keeps /context-budget registered while context_budget_enabled is true', {
+  options: { context_budget_enabled: true, live_display: 'off' },
+}, async ($, on) => {
+  const w = world(on)
+  stubEnablementLayers(on)
+  await $.session.start({ cwd: '/work' } as any)
+  expect(w.registered).toEqual([expect.objectContaining({ name: 'context-budget' })])
+  expect(w.usageCalls).toBe(0)
 })

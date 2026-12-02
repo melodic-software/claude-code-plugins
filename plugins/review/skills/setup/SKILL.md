@@ -1,9 +1,11 @@
 ---
-description: "Check or apply the review plugin's repository setup: the standards index and docs/conventions/review.yaml settings."
+description: "Check (read-only default) or apply review setup: standards index, docs/conventions/review.yaml, and design-smell list."
 argument-hint: "[check|apply] [<key>=<value> ...]"
 user-invocable: true
 disable-model-invocation: true
 ---
+
+# Setup
 
 ## Purpose
 
@@ -13,7 +15,7 @@ section of the plugin's contract binding
 [`${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md).
 The procedure (state reading via the index presence test, the conforming-index short-circuit, the
 hand-authored-README confirmation gate, interview, skeleton write, row-path validation,
-DIRECTIONAL version-delta detection with guided migration, idempotent re-run) lives there. Implement it by reference; do not restate it.
+directional version-delta detection with guided migration, idempotent re-run) lives there. Implement it by reference; do not restate it.
 
 Idempotent: re-running reads the current state and offers an update rather than overwriting blind;
 a re-run against a conforming, current-version index proposes no changes.
@@ -22,7 +24,7 @@ Action routing per the uniform setup contract
 ([`docs/plugin-philosophy.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/plugin-philosophy.md)
 "Setup is explicit and repeatable"): no argument or `check` runs
 the binding's state-reading procedure read-only and reports index presence and resolved
-standards root, per-row path validation, and the DIRECTIONAL version delta as a PASS/FAIL/INFO
+standards root, per-row path validation, and the directional version delta as a PASS/FAIL/INFO
 table with one remediation line per FAIL, writing nothing. `apply` runs `check` first, then the
 binding's bootstrap / reconfigure / migration flow below; after any write it re-runs the relevant
 probe and reports the actual result. Non-interactive when the state admits exactly one conforming
@@ -76,23 +78,30 @@ a regular file). `apply` is the fix.
    (`downstream_probe`: `run`, the default, unless the team wants `/review:quality-gate downstream`
    to state its probe without running it, in which case `report`; `fanout_diversity`: `lens`, the
    default, unless the team wants `/review:fanout run-everything` to run each review prompt on
-   several model tiers, in which case `model`, or to use the Codex reviewer as its model-diversity
+   several fan-out models, in which case `model`, or to use the Codex reviewer as its model-diversity
    panel, in which case `codex`; `fanout_act_on_cap`: `2`, the default, unless the team wants
-   more or fewer rows under each `/review:fanout` `## By axis` heading marked act on). Never
+   more or fewer rows under each `/review:fanout` `## By axis` heading marked act on;
+   `reproduce_findings`: `off`, the default, unless the team wants `/review:fanout` and
+   `/review:council` to label each finding by what a refute gate showed and stop acting on refuted
+   ones (`label`) or also to stop
+   acting on findings nobody reproduced (`require`); `reproduce_findings_floor`: `IMPORTANT`, the
+   default, unless the team wants the gate to see only CRITICAL findings or SUGGESTION ones too;
+   `smell_baseline`: `default`, unless the team wants no smell check (`off`) or its own list, which
+   [Design-smell list](#design-smell-list) writes and points the key at;
+   `native_suggestions`: `on`, the default, unless the team wants no line suggesting a Claude Code
+   command only the person can run;
+   `loosened_check_decision_record`: unset, the default, unless the team keeps a record of the
+   decisions that allow a loosened check, in which case its https URL prefix ending in `/`). Never
    invent a key the schema
-   does not list. `downstream_probe` is a policy floor read from the default branch, so a value
-   written here takes effect once it is merged there.
+   does not list. `downstream_probe` and `loosened_check_decision_record` are read from the default
+   branch, so a value written here takes effect once it is merged there.
 2. **Write.** One call with every value:
 
    ```bash
    node "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" downstream_probe=report
    ```
 
-   Pass a key the operator accepts at the plugin default as `--default <key>` instead of
-   `<key>=<value>`, so a later change to that default reaches it; `<key>=<value>` records the
-   team's choice, which the script never changes. The script also records `written_against` and
-   `provenance:`, so a file with no record, or one written against another plugin version, shows a
-   diff even when no value changes.
+   Pass `--default <key>` as `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` "Defaults" says.
 
    The script checks each value against the schema, refuses a key given twice, validates the
    existing file, and validates the whole resulting document before it writes. In the existing
@@ -107,35 +116,32 @@ a regular file). `apply` is the fix.
    one line, exits 1 and leaves the file as it
    was; a failed write removes only its own temp file. A missing file is created; a value already
    in place prints `already configured`.
-3. **An existing file that would change** exits 3 and prints a unified diff without writing. Show
-   the operator that diff and ask whether to write it. Only on an explicit yes, re-run the same call
-   with `--yes`; on anything else, stop with the file unchanged.
-   When the convention-home offer prints below the diff, ask about it too (the next step) before
-   any re-run, since `--yes` writes both.
-4. **The convention-home offer.** When the repository's `AGENTS.md` or `CLAUDE.md` binds no
-   convention home, the script prints an offer: with the operator's confirmation it adds a
-   convention-home pointer region to that instruction file (creating `AGENTS.md` when neither
-   exists or `CLAUDE.md` only imports it) and the personal override ignore line
-   `docs/conventions/**/*.local.*` to `.gitignore`, the only files `apply` writes outside
-   `docs/conventions/`. It prints the offer at the end of an exit 0 run and below the diff of an
-   exit 3 run, so show the operator stdout on exit 0 too. Ask whether to add the region and the
-   ignore line. Only on an explicit yes, re-run the same call with `--yes`, which also writes any
-   diff shown with it. On a no, run `node "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --decline`
-   alone: it records the decline in the instruction file, and the next run does not offer again.
-   To write a shown diff without the region, run `--decline` first, then the same call with
-   `--yes`. When the instruction file or `.gitignore` is a symlink or hard link the script will
-   not write through, it prints a one-line refusal in place of the offer, with the same exit
-   code: show it, and do not re-run with `--yes`, which that refusal stops with exit 1. A refused
-   instruction file refuses `--decline` too, so the operator fixes the link or adds the region by
-   hand.
-5. **Verify.** Re-run the `check` row and report the value it prints, not the value written. Then
-   the tracked-file pair from the `apply` task below on `docs/conventions/review.yaml`.
+3. **Diff, convention-home offer and verify.** Follow `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` from "A file that would
+   change" through "Verify", with `<file>` = `docs/conventions/review.yaml` and `<apply-script>` =
+   `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs"`.
+
+## Design-smell list
+
+When the operator asks for the repository's own design-smell list, or answers `smell_baseline`
+with one, offer the catalog in `${CLAUDE_PLUGIN_ROOT}/reference/design-smells.md`: every entry of
+its "Baseline" and "Further candidates" sections, the baseline ones marked as shipped. Write only
+what the operator picks:
+
+1. **Ask** which entries to keep, and where the file goes (recommend `<standards_dir>/design-smells.md`,
+   with the root resolved as the `apply` task below does). Never pre-select the further candidates.
+2. **Show, then write.** Show the file text, the chosen entries copied in the catalog's
+   `- Name: sign → remedy` shape, and write it on an explicit yes. An existing file is shown as a
+   diff and never overwritten without a yes.
+3. **Point the reviewer at it.** Set the key through the [Repository settings](#repository-settings)
+   `apply` steps, `smell_baseline=<repository-relative path>`, diff and confirmation included. When
+   the file sits under the standards root, also offer its index row (the binding's row shape).
+4. **Verify** with the tracked-file pair from the `apply` task below on the written file.
 
 ## `apply` task
 
 Plugin-side notes on top of the binding's procedure:
 
-1. **State reading order:** `.claude/standards.yaml` → index presence test at the resolved
+1. **State reading order:** `docs/conventions/standards.yaml` → index presence test at the resolved
    `<standards_dir>/README.md` → inference sources (existing review docs such as a repo-root
    `REVIEW.md` or `docs/review*` directory, other docs directories, ecosystem configs, a root
    `CODING_STANDARDS.md` and `CONTRIBUTING.md`, ambient `CLAUDE.md` content). Pre-existing review documentation is an inference source for proposing
@@ -143,9 +149,9 @@ Plugin-side notes on top of the binding's procedure:
 2. **Bootstrap writes** (interactive, user-accepted. No silent writes): the skeleton index with
    its `standards-contract` frontmatter at the binding's version, and the setup-owned
    `<standards_dir>/.gitignore` containing `*.local.md` (the personal override ignore). Write
-   `.claude/standards.yaml` only when the user relocates the root from the documented default.
+   `docs/conventions/standards.yaml` only when the user relocates the root from the documented default.
    After a bootstrap write, run the tracked-file pair on each written team file:
-   `git check-ignore -v` reports no match (a match is FAIL with the pattern) AND
+   `git check-ignore -v` reports no match (a match is FAIL with the pattern) and
    `git ls-files --error-unmatch` exits 0 (non-zero right after a fresh write means "written but
    untracked: commit it to share with the team", never success).
 3. **Validate every index row path** on each run (external-row validation duty); surface broken
@@ -160,20 +166,26 @@ Plugin-side notes on top of the binding's procedure:
 A written (or confirmed-healthy) standards index and its personal override `.gitignore`, a one-line summary
 of the effective standards root, the row-validation result, and how to re-run this setup to
 reconfigure or migrate. When repository settings were written: the diff shown, the written path,
-the value `check` reads back, and whether the file is tracked.
+the value `check` reads back, and whether the file is tracked. One INFO line: the gate that denies
+publishing a connected page (explain-change's interactive view) as an Artifact ships in guardrails
+and runs only when that plugin is enabled; without it nothing blocks the publish. Give
+`claude plugin enable guardrails@<marketplace>`.
 
 ## Next
 
 `/review:quality-gate`, which resolves review criteria through the index this setup bootstraps.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Run a review. That is `/review:quality-gate` and this plugin's reviewer agents; they resolve
   criteria through the index this setup bootstraps.
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`. The per-user
-  `downstream_probe`, `fanout_diversity` and `fanout_act_on_cap` options are set through
+  `downstream_probe`, `fanout_diversity`, `fanout_act_on_cap`, `reproduce_findings`,
+  `reproduce_findings_floor`, `smell_baseline` and `native_suggestions` options are set through
   `/plugin configure`, not here.
-- Write any settings file other than `docs/conventions/review.yaml`.
+- Write any settings file other than `docs/conventions/review.yaml` and, when the operator asks to
+  change a digest setting, `docs/conventions/review-digest.yaml`. It deletes no file. The
+  design-smell list it may write is criteria, not settings.
 - Edit the consumer's root `.gitignore` or any ignore file it did not itself create, the single
   setup-owned ignore file is the standards root's bootstrap-shipped `<standards_dir>/.gitignore`.
 - Write anything into the plugin directory or the plugin data directory

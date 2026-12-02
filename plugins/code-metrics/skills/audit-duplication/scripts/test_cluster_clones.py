@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for cluster-clones.py at its command line.
-
-The post-pass is a pure function from a document to a document, so every case
-drives the script through subprocess with a small document on stdin (design
-T13, the one seam per script). The committed captures
-scripts/fixtures/tool-output/jscpd-aligned3.json and jscpd-offset3.json cover
-the shapes jscpd itself reports for three copies; these cases cover the rule.
-"""
 
 from __future__ import annotations
 
@@ -34,7 +26,7 @@ def pair(
     return {
         "file": None,
         "function": None,
-        "lane": "bash",
+        "language": "bash",
         "instances": [instance(*first), instance(*second)],
         "values": {"lines": lines, "tokens": 110},
         "collector": collector,
@@ -44,7 +36,7 @@ def pair(
 
 def document(*rows: dict) -> dict:
     return {
-        "schema": "code-metrics/v2",
+        "schema": "code-metrics/v3",
         "skill": "audit-duplication",
         "measures": list(rows),
         "excluded": [],
@@ -73,8 +65,6 @@ C = "plugins/x/c/shared/shared-utils.sh"
 
 class ClusterClonesTests(unittest.TestCase):
     def test_three_aligned_copies_collapse_to_one_class(self) -> None:
-        # jscpd pairs every later copy with the first, so two rows name the
-        # same instance of the first copy.
         result = run(
             document(pair((A, 1, 41), (B, 1, 41)), pair((A, 1, 41), (C, 1, 41)))
         )
@@ -93,8 +83,6 @@ class ClusterClonesTests(unittest.TestCase):
         self.assertEqual(sum(row["values"]["lines"] for row in rows), 41)
 
     def test_overlap_without_an_identical_range_stays_two_groups(self) -> None:
-        # The third copy carries only part of the fragment, so its pair names
-        # the first copy with a shorter range.
         result = run(
             document(
                 pair(("c1.sh", 3, 36), ("c2.sh", 4, 37), lines=34),
@@ -170,7 +158,7 @@ class ClusterClonesTests(unittest.TestCase):
         file_row = {
             "file": "a.sh",
             "function": None,
-            "lane": "bash",
+            "language": "bash",
             "values": {"lines": 3},
             "collector": "scc",
         }
@@ -192,10 +180,6 @@ class ClusterClonesTests(unittest.TestCase):
         self.assertEqual(run(document(), "--registry", "x").returncode, 2)
 
     def test_root_sorts_instances_by_their_root_relative_path(self) -> None:
-        # From `lib/`, the dispatcher names the root copy `hook-utils.sh` and
-        # a plugin copy `../plugins/a/hooks/hook-utils.sh`, which sorts first
-        # as text; relative to the root the `lib/` copy comes first, so the
-        # rollup attributes the class the same way a root run does.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             lib = root / "lib"

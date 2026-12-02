@@ -1,25 +1,22 @@
 ---
-description: "Verify that markdownlint-cli2, the lint gate /docs-hygiene:compress requires, resolves and runs for this repository, and validate the compress_articles setting: the userConfig value and the repository's docs/conventions/docs-hygiene.yaml; write that file after confirmation. Use when: 'set up docs-hygiene', 'is docs-hygiene ready', 'compress stopped because markdownlint-cli2 is missing', 'set compress_articles for this repo', or before the first compress run. Actions: check (read-only, default), apply (writes docs/conventions/docs-hygiene.yaml only). Installs nothing. Re-runnable and safe."
+description: "Check (default, read-only) or apply docs/conventions/docs-hygiene.yaml (confirmed) and validate compress_articles. Installs nothing; re-runnable."
 argument-hint: "[check|apply] [<key>=<value> ...]"
 user-invocable: true
 disable-model-invocation: true
 shell: bash
 ---
 
+# Setup
+
 ## Purpose
 
-Setup for `/docs-hygiene:compress`. It has two parts:
-
-- **The one external prerequisite**, `markdownlint-cli2`, which `compress` runs as its post-edit
-  ship gate and stops without. `check` resolves the binary, runs it, and reports the remediation.
-  Installing is the operator's.
-- **The `compress_articles` setting**, which decides whether `compress` may remove `a`, `an` and
-  `the`. It has two homes: the plugin's native `userConfig` option, which Claude Code prompts for
-  and stores, and which this skill reads but never writes; and one tracked consumer file,
-  `docs/conventions/docs-hygiene.yaml`, the repository layer (keys, values and layers:
-  [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md);
-  schema: `${CLAUDE_PLUGIN_ROOT}/schemas/docs-hygiene.schema.json`). A value set in the file wins
-  over the user's `userConfig` value.
+Setup for `/docs-hygiene:compress`: the **`compress_articles` setting**, which decides whether
+`compress` may remove `a`, `an` and `the`. It has two homes: the plugin's native `userConfig`
+option, which Claude Code prompts for and stores, and which this skill reads but never writes; and
+one tracked consumer file, `docs/conventions/docs-hygiene.yaml`, the repository layer (keys, values
+and layers: [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md);
+schema: `${CLAUDE_PLUGIN_ROOT}/schemas/docs-hygiene.schema.json`). A value set in the file wins
+over the user's `userConfig` value.
 
 Action routing: no argument or `check` runs the check; `apply` runs the check, then writes the
 repository file and nothing else. With complete `<key>=<value>` arguments nothing asks a question;
@@ -29,25 +26,9 @@ Official contract for `userConfig`: <https://code.claude.com/docs/en/plugins/man
 
 ## `check` (read-only)
 
-Report a PASS/INFO/WARN/FAIL table with one remediation line per FAIL. Modify nothing.
+Report a PASS/INFO/WARN table. Modify nothing.
 
-1. **Resolve `markdownlint-cli2`** the way `compress` does: first `command -v markdownlint-cli2`
-   (on `PATH`), then `node_modules/.bin/markdownlint-cli2` under the repository root. Report which
-   one resolved. FAIL when neither does.
-2. **Run it.** Execute the resolved binary with `--help` and no other argument. The probe must
-   read no markdownlint configuration and touch no file, so never pass `--version` or any argument
-   but `--help`. Judge the output, never the exit code: PASS when the first line of stdout is the
-   tool's version banner, naming `markdownlint-cli2` and its version. A shim can resolve and still
-   be broken (a missing Node interpreter, a dangling target), so resolution without the banner is
-   FAIL, with the stderr text in the remediation line.
-   - **Pointer**: when the probe's argument handling, help output or exit code is in question,
-     fetch [markdownlint-cli2: Command Line](https://github.com/DavidAnson/markdownlint-cli2#command-line)
-     and the argument parsing in
-     [`markdownlint-cli2.mjs` at v0.24.0](https://github.com/DavidAnson/markdownlint-cli2/blob/v0.24.0/markdownlint-cli2.mjs)
-     live; this decision was derived for markdownlint-cli2 v0.12.0 and later. **As of**:
-     2026-11-04. **Recheck trigger**: a markdownlint-cli2 release changes its argument parsing,
-     its help banner or the exit code of `--help`.
-3. **Repository settings.** Run `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --check` from the
+1. **Repository settings.** Run `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --check` from the
    project root and report each line it prints under its own INFO, PASS or WARN prefix: INFO when
    `docs/conventions/docs-hygiene.yaml` is absent, with no other line; otherwise a WARN for each
    problem in the file (a value outside the key's list, a key set twice, an empty or null value, a
@@ -59,13 +40,13 @@ Report a PASS/INFO/WARN/FAIL table with one remediation line per FAIL. Modify no
    `/docs-hygiene:compress`, which names it and drops that layer, so these rows are WARNs. `apply`
    fixes only a value that is outside the list, empty or null, and leaves an unknown key's line as
    written; every other WARN needs a hand edit first.
-4. **Effective `compress_articles`.** Read the rendered `${user_config.compress_articles}`; a
+2. **Effective `compress_articles`.** Read the rendered `${user_config.compress_articles}`; a
    literal unexpanded token means unset. Do not inspect or edit `settings.json`,
    `settings.local.json`, managed settings or `pluginConfigs`. Resolve as `compress` does
    (`${CLAUDE_PLUGIN_ROOT}/reference/config.md`), highest layer first, and state the value and the
    layer that supplied it:
-   1. Step 3 printed `PASS compress_articles: <value>` with `keep` or `cut`: the file's value.
-   2. Step 3 printed `WARN compress_articles: dropped`: the file layer is dropped, and no valid
+   1. Step 1 printed `PASS compress_articles: <value>` with `keep` or `cut`: the file's value.
+   2. Step 1 printed `WARN compress_articles: dropped`: the file layer is dropped, and no valid
       layer sits above it, so the value is `keep` (default). Never use the `userConfig` value in
       its place.
    3. Otherwise (no file, or the key unset in it): the `userConfig` value when it is `keep` or `cut`.
@@ -73,32 +54,24 @@ Report a PASS/INFO/WARN/FAIL table with one remediation line per FAIL. Modify no
       dropped, and the value is `keep` (default).
    4. Otherwise `keep` (default).
 
-Remediation for a `markdownlint-cli2` FAIL: install it explicitly, `npm install --save-dev
-markdownlint-cli2` in the repository or a global install, then rerun `check`. Without it
-`/docs-hygiene:compress` stops at its entry point before touching a file. No other skill in this
-plugin needs the binary.
+To change the `userConfig` value of `compress_articles`, reconfigure through Claude Code's native
+flow, interactively with `/plugin configure docs-hygiene@<marketplace>` or by a headless route, as
+the marketplace's plugin-reconfiguration convention gives them in
+[§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
+(it owns the verified-version record). Apply the scope and failure-signal caveats in its
+[§ Caveats every setup skill's short form carries](../../reference/plugin-reconfiguration.md#caveats-every-setup-skills-short-form-carries).
+Read both sections and print what they give, the fallback route, its behavior on an
+already-installed plugin and the scope to pass included, rather than only naming them, and
+leave out the verified-version record.
+Never uninstall to reconfigure; that section links what an uninstall deletes. This skill never
+writes user settings or `pluginConfigs`. Afterwards rerun `check` in a **fresh session**, since a
+same-session `check` can still show the old value, and report the observed effective value, never
+an unobserved change.
 
-To change the `userConfig` value, reconfigure through Claude Code's native flow per the
-plugin-reconfiguration convention
-(<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md>,
-which owns the verified-version record): `/plugin configure docs-hygiene@<marketplace>`
-interactively. Headless, preferred on Claude Code 2.1.285 or later:
-`claude plugin configure docs-hygiene@<marketplace> --values-stdin < values.json`, where
-`values.json` holds `{"compress_articles": "<value>"}`. Headless fallback, before 2.1.285: rerun
-`claude plugin install docs-hygiene@<marketplace> -s <scope> --config compress_articles=<value>`;
-against an already-installed plugin it prints `already installed` and still writes the value.
-
-- Never uninstall to reconfigure: that drops the plugin's stored `pluginConfigs` entry, resetting
-  every option to its manifest default.
-- Scope: the value lands in user settings whichever route writes it. `claude plugin configure`
-  has no scope flag, so run it from the project the plugin is installed in. For the rerun, pass
-  the scope `claude plugin list` reports (from the home directory pass `user`); a rerun at another
-  scope adds an install record there and enables the plugin.
-- Rendered values are injected at skill load, so rerun `check` in a fresh session after a change
-  and report the observed value, never an unobserved change.
-- `--values-stdin` rejects a bad value with exit 1 and saves nothing, but stores an empty string
-  as `""`; the `--config` rerun prints a warning for a rejected value yet exits 0, so read its
-  output.
+- **Pointer**: for the headless command's flags, how it reports a saved or refused value, and
+  when a saved value applies, fetch
+  [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
+  live.
 
 To set the value for the whole repository instead, use `apply`.
 
@@ -114,11 +87,7 @@ To set the value for the whole repository instead, use `apply`.
    "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" compress_articles=keep
    ```
 
-   Pass a key the operator accepts at the plugin default as `--default <key>` instead of
-   `<key>=<value>`, so a later change to that default reaches it; `<key>=<value>` records the
-   team's choice, which the script never changes. The script also records `written_against` and
-   `provenance:`, so a file with no record, or one written against another plugin version, shows a
-   diff even when no value changes.
+   Pass `--default <key>` as `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` "Defaults" says.
 
    The script writes only the keys named on the command line and keeps every other line of an
    existing file. It validates the existing file first, and over it fixes only a value that is
@@ -136,32 +105,9 @@ To set the value for the whole repository instead, use `apply`.
    directory it creates and before the write, which goes to a new temp file beside the target and
    is renamed over it. A missing file is created. A value already in place prints
    `already configured` and writes nothing.
-4. **An existing file that would change** exits 3 and prints a unified diff without writing. Show
-   the operator that diff and ask whether to write it. Only on an explicit yes, re-run the same
-   call with `--yes`; on anything else, stop with the file unchanged.
-   When the convention-home offer prints below the diff, ask about it too (the next step) before
-   any re-run, since `--yes` writes both.
-5. **The convention-home offer.** When the repository's `AGENTS.md` or `CLAUDE.md` binds no
-   convention home, the script prints an offer: with the operator's confirmation it adds a
-   convention-home pointer region to that instruction file (creating `AGENTS.md` when neither
-   exists or `CLAUDE.md` only imports it) and the personal override ignore line
-   `docs/conventions/**/*.local.*` to `.gitignore`, the only files `apply` writes outside
-   `docs/conventions/`. It prints the offer at the end of an exit 0 run and below the diff of an
-   exit 3 run, so show the operator stdout on exit 0 too. Ask whether to add the region and the
-   ignore line. Only on an explicit yes, re-run the same call with `--yes`, which also writes any
-   diff shown with it. On a no, run `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --decline`
-   alone: it records the decline in the instruction file, and the next run does not offer again.
-   To write a shown diff without the region, run `--decline` first, then the same call with
-   `--yes`. When the instruction file or `.gitignore` is a symlink or hard link the script will
-   not write through, it prints a one-line refusal in place of the offer, with the same exit
-   code: show it, and do not re-run with `--yes`, which that refusal stops with exit 1. A refused
-   instruction file refuses `--decline` too, so the operator fixes the link or adds the region by
-   hand.
-6. **Verify.** Re-run `check` and report the value from its table, not from the write. Then
-   `git check-ignore -v docs/conventions/docs-hygiene.yaml` reports no match (a match means the
-   team never receives the file: say so, and leave `.gitignore` to the operator), and
-   `git ls-files --error-unmatch docs/conventions/docs-hygiene.yaml` exits 0. Non-zero right after
-   a fresh write means "written but untracked: commit it to share with the team", never success.
+4. **Diff, convention-home offer and verify.** Follow `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` from "A file that would
+   change" through "Verify", with `<file>` = `docs/conventions/docs-hygiene.yaml` and `<apply-script>` =
+   `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs"`.
 
 ## Next
 
@@ -169,14 +115,10 @@ To set the value for the whole repository instead, use `apply`.
 
 ## Gotchas
 
-- **A missing binary is not a lint failure.** `compress` never ships unverified output, so absence
-  stops it; `check` is how to see why before that happens.
 - **Never install on the operator's behalf.** This skill runs no `npm`, no `npx`, and no download.
-- **`apply` does not fix a missing binary.** It writes only the settings file.
 
 ## What this skill does NOT do
 
-- Run `markdownlint-cli2` over repository files. The only execution is the `--help` liveness probe.
-- Check the consuming repository's markdownlint configuration. Which rules a repository adopts is its
-  own decision.
+- Resolve or run the repository's markdown linter. `/docs-hygiene:compress` resolves it from the
+  repository at run time.
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`.

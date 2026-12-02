@@ -59,112 +59,34 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+
+import data_root_state
 
 TIERS = frozenset({"high", "medium", "low"})
 
-# A literal that only the guard can validate, because the answer depends on the
-# authorized data root it resolved for this session.
 AUTHORIZED_DATA_ROOT = "authorized-data-root"
 
-# The flag carrying that value. The guard requires it on every engine call.
 DATA_ROOT_FLAG = "--data-root"
 
-# An engine file argument (snapshot, plan, approved paths, VCS evidence, scan
-# output, apply report): an absolute path whose real location is inside that
-# authorized data root and not engine-owned state. A snapshot carries the
-# protection globs preview and apply enforce, so an input read from anywhere
-# else could drop one; an output onto the guard decision log would erase it.
 AUTHORIZED_DATA_ROOT_FILE = "file-inside-authorized-data-root"
 
-# State under the data root that the engine and its hooks write themselves:
-# the guard decision log and its rotation, the launch-monitor markers, the
-# clean belt's per-session run markers, the inventory reports, and the
-# investigated catalog.
-RUN_MARKER_DIRNAME = "clean-runs"
-ENGINE_OWNED_DIRS = frozenset(
-    {"guard-decisions", "guard-launch-monitor", RUN_MARKER_DIRNAME, "inventory"}
-)
-ENGINE_OWNED_FILES = frozenset({"catalog.json", "catalog.md"})
+RUN_MARKER_DIRNAME = data_root_state.RUN_MARKER_DIRNAME
+ENGINE_OWNED_DIRS = data_root_state.ENGINE_OWNED_DIRS
+ENGINE_OWNED_FILES = data_root_state.ENGINE_OWNED_FILES
 
-# A run marker this old reads as no open run: the belt stands down, and the
-# engine deletes the marker on that session's next call.
-RUN_IDLE_TIMEOUT_SECONDS = 3600.0
+RUN_IDLE_TIMEOUT_SECONDS = data_root_state.RUN_IDLE_TIMEOUT_SECONDS
 
-# Held while the guard reads and rewrites a run marker and while the engine
-# reads and deletes one, so two hooks in one parallel batch cannot interleave
-# a check with another's write. Not ``*.json``, so it is never read as a marker.
-RUN_LOCK_FILENAME = ".lock"
+RUN_LOCK_FILENAME = data_root_state.RUN_LOCK_FILENAME
+
+sanitize_session_id = data_root_state.sanitize_session_id
+run_marker_filename = data_root_state.run_marker_filename
+run_marker_lock = data_root_state.run_marker_lock
+is_engine_owned = data_root_state.is_engine_owned
 
 
 def inline_plan_path(snapshot: str, tier: str) -> str:
     """The fixed plan file an inline ``preview`` writes beside its snapshot."""
     return os.path.join(os.path.dirname(snapshot), f"plan-{tier}.json")
-
-
-def run_marker_filename(session_id: str) -> str:
-    """The run marker's file name under ``RUN_MARKER_DIRNAME`` for one session."""
-    safe = "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in session_id)
-    return f"{safe}.json"
-
-
-def _set_run_marker_lock(fd: int, take: bool) -> None:
-    if os.name == "nt":
-        import msvcrt
-
-        os.lseek(fd, 0, os.SEEK_SET)
-        msvcrt.locking(fd, msvcrt.LK_LOCK if take else msvcrt.LK_UNLCK, 1)
-    else:
-        import fcntl
-
-        fcntl.flock(fd, fcntl.LOCK_EX if take else fcntl.LOCK_UN)
-
-
-@contextmanager
-def run_marker_lock(runs: str | os.PathLike[str]) -> Iterator[None]:
-    """Hold the exclusive run-marker lock in ``runs``, creating both if absent.
-
-    Best effort: when the lock file cannot be opened or locked, the body runs
-    unlocked, so a lock failure never costs the marker write it guards.
-    """
-    os.makedirs(runs, exist_ok=True)
-    fd: int | None = None
-    try:
-        fd = os.open(
-            os.path.join(runs, RUN_LOCK_FILENAME), os.O_RDWR | os.O_CREAT, 0o600
-        )
-        _set_run_marker_lock(fd, True)
-    except OSError:
-        if fd is not None:
-            os.close(fd)
-        fd = None
-    try:
-        yield
-    finally:
-        if fd is not None:
-            with suppress(OSError):
-                _set_run_marker_lock(fd, False)
-            os.close(fd)
-
-
-def is_engine_owned(relative: str) -> bool:
-    """True when a data-root-relative path is the root or engine-owned state.
-
-    Names compare case-folded, with a trailing dot or space and any NTFS stream
-    suffix dropped, so a spelling a case-insensitive or Windows file system
-    resolves to the same entry is refused too.
-    """
-    keys = [
-        part.split(":", 1)[0].rstrip(" .").casefold()
-        for part in re.split(r"[/\\]", relative)
-        if part not in ("", ".")
-    ]
-    if not keys:
-        return True
-    return keys[0] in ENGINE_OWNED_DIRS or (
-        len(keys) == 1 and keys[0] in ENGINE_OWNED_FILES
-    )
 
 
 class Flag:
@@ -263,7 +185,6 @@ def _file_flag(name: str, **options) -> Flag:
     return Flag(name, external_check=AUTHORIZED_DATA_ROOT_FILE, **options)
 
 
-# A directory basename with no separator and no self/parent reference.
 _IMMEDIATE_BASENAME = r"(?!\.\.?$)[^/\\]+"
 
 SUBCOMMANDS: tuple[Subcommand, ...] = (
@@ -273,6 +194,11 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
             Flag("--target", required=True, example="target-dir"),
             _file_flag("--output", required=True),
             Flag("--policy", example="policy.json"),
+            Flag(
+                "--user-policy",
+                example="policy.json",
+                help="the file the policy_file userConfig option names",
+            ),
             Flag("--project-dir", example="project-dir"),
             Flag(
                 "--in-flight-refs",
@@ -291,9 +217,6 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
                 example="3",
             ),
             Flag("--confirmed-large-scan", takes_value=False),
-            # --quiet only shapes the engine's stdout, so admitting it widens no
-            # capability: it cannot reach a path the same invocation without it
-            # could not already reach.
             Flag(
                 "--quiet",
                 takes_value=False,
@@ -318,11 +241,10 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
                 takes_value=False,
                 help=(
                     "inventory only explicitly selected immediate children "
-                    "of the target; on a volume root (OS-managed or not) "
-                    "those children are non-OS directories and regular files, "
-                    "and on any other directory they are directories, so "
-                    "approved children can be re-inventoried without a "
-                    "whole-tree walk"
+                    "of the target: directories and regular files, non-OS "
+                    "ones on a volume root (OS-managed or not), so approved "
+                    "children can be re-inventoried in one snapshot without "
+                    "a whole-tree walk"
                 ),
             ),
             Flag(
@@ -345,6 +267,13 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
         (
             Flag("--target", required=True, example="target-dir"),
             _data_root_flag(),
+            Flag("--policy", example="policy.json"),
+            Flag(
+                "--user-policy",
+                example="policy.json",
+                help="the file the policy_file userConfig option names",
+            ),
+            Flag("--project-dir", example="project-dir"),
             Flag(
                 "--deep",
                 takes_value=False,
@@ -458,8 +387,6 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
                 ),
             ),
             _file_flag("--report", required=True),
-            # Every approved path of the tier: the engine verifies each against
-            # live state immediately before removing it, in the same process.
             Flag(
                 "--path",
                 required=True,
@@ -478,8 +405,6 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     ),
 )
 
-# Ordered so a disclosure can name the read-only subcommands first and the
-# mutating ones last.
 SUBCOMMAND_NAMES: tuple[str, ...] = tuple(spec.name for spec in SUBCOMMANDS)
 _SUBCOMMANDS_BY_NAME = {spec.name: spec for spec in SUBCOMMANDS}
 
@@ -513,48 +438,7 @@ def match_invocation(
     the literal value and returning bool. A flag whose label has no callable
     fails closed.
     """
-    spec = subcommand(name)
-    if spec is None:
-        return False
-    checks = external_checks or {}
-
-    def value_ok(flag: Flag, value: str) -> bool:
-        if not literal_value_ok(flag, value):
-            return False
-        if flag.external_check is None:
-            return True
-        check = checks.get(flag.external_check)
-        return callable(check) and bool(check(value))
-
-    index = 0
-    for flag in spec.required:
-        if index >= len(words) or words[index] != flag.name:
-            return False
-        index += 1
-        if flag.takes_value:
-            if index >= len(words) or not value_ok(flag, words[index]):
-                return False
-            index += 1
-
-    seen: set[str] = set()
-    while index < len(words):
-        flag = spec.flag(words[index])
-        if flag is None or (
-            (flag.required or flag.name in seen) and not flag.repeatable
-        ):
-            return False
-        seen.add(flag.name)
-        index += 1
-        if flag.takes_value:
-            if index >= len(words) or not value_ok(flag, words[index]):
-                return False
-            index += 1
-
-    return all(
-        flag.requires in seen
-        for flag in spec.optional
-        if flag.requires is not None and flag.name in seen
-    ) and all(len(seen.intersection(group)) == 1 for group in spec.one_of)
+    return explain_mismatch(name, words, external_checks) is None
 
 
 _TOKEN_CAP = 80
@@ -587,27 +471,32 @@ def explain_mismatch(
 ) -> str | None:
     """Name the first word ``match_invocation`` refuses and the rule it broke.
 
-    Runs on the deny path only and walks the same grammar in the same order, so
-    it returns ``None`` exactly when ``match_invocation`` returns ``True``.
+    ``match_invocation`` is this walk returning ``None``. Message text is built
+    only on a refusal, so the admitting path pays for none of it.
     """
     spec = subcommand(name)
     if spec is None:
         return f"{clip_token(name)} is not an engine subcommand."
     checks = external_checks or {}
 
+    def external_ok(flag: Flag, value: str) -> bool:
+        if flag.external_check is None:
+            return True
+        check = checks.get(flag.external_check)
+        return callable(check) and bool(check(value))
+
     def value_problem(flag: Flag, value: str) -> str | None:
-        subject = f"{flag.name} value {clip_token(value)}"
         if not is_argument(value):
-            return f"{subject} must be a literal, not empty or starting with '-'."
-        if flag.choices is not None and value not in flag.choices:
-            return f"{subject} must be one of: {', '.join(sorted(flag.choices))}."
-        if flag.pattern is not None and flag.pattern.fullmatch(value) is None:
-            return f"{subject} must match {flag.pattern.pattern}."
-        if flag.external_check is not None:
-            check = checks.get(flag.external_check)
-            if not (callable(check) and check(value)):
-                return f"{subject} is not the {flag.external_check}."
-        return None
+            rule = "must be a literal, not empty or starting with '-'"
+        elif flag.choices is not None and value not in flag.choices:
+            rule = f"must be one of: {', '.join(sorted(flag.choices))}"
+        elif flag.pattern is not None and flag.pattern.fullmatch(value) is None:
+            rule = f"must match {flag.pattern.pattern}"
+        elif not external_ok(flag, value):
+            rule = f"is not the {flag.external_check}"
+        else:
+            return None
+        return f"{flag.name} value {clip_token(value)} {rule}."
 
     def read_value(flag: Flag, index: int) -> tuple[int, str | None]:
         if not flag.takes_value:

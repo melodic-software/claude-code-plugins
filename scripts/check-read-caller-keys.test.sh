@@ -1,34 +1,24 @@
 #!/usr/bin/env bash
-# test-scope: .github/standards/runner-policy/package.json
-# Black-box contract test for check-read-caller-keys.sh.
-#
-# Self-contained and cwd-independent: builds a throwaway tree with fixture
-# workflows, runs the checker against it, and asserts on exit code and output.
-# Mutates only its own mktemp dir. The SUT resolves the repository root
-# relative to its own location, so the fixture tree carries a copy of it under
-# scripts/.
+# test-scope: scripts/ci-deps/package.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT_SRC="$SCRIPT_DIR/check-read-caller-keys.sh"
 SUT_MJS="$SCRIPT_DIR/check-read-caller-keys.mjs"
-POLICY_DIR="$SCRIPT_DIR/../.github/standards/runner-policy"
+DEPS_DIR="$SCRIPT_DIR/../scripts/ci-deps"
 
 # shellcheck source=lib/test-harness.sh
 . "$SCRIPT_DIR/lib/test-harness.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SCRIPT_DIR/lib/fixture-tree.sh"
 
-# mk_tree <out-var>: a key-free read workflow, a write workflow that takes the
-# key, a read-only lane caller (pr-unblock.yml, on the caller map) and a
-# write-only lane caller.
 mk_tree() {
   local dir
   fixture_tree::build "$1" --sut "$SUT_SRC" --sut "$SUT_MJS" --label read-caller-keys || return 1
   dir="${!1}"
-  mkdir -p "$dir/.github/workflows" "$dir/.github/standards/runner-policy"
-  cp "$POLICY_DIR/package.json" "$dir/.github/standards/runner-policy/"
-  ln -s "$POLICY_DIR/node_modules" "$dir/.github/standards/runner-policy/node_modules"
+  mkdir -p "$dir/.github/workflows" "$dir/scripts/ci-deps"
+  cp "$DEPS_DIR/package.json" "$dir/scripts/ci-deps/"
+  ln -s "$DEPS_DIR/node_modules" "$dir/scripts/ci-deps/node_modules"
   cat >"$dir/.github/workflows/pr-run-activity-read.yml" <<'EOF'
 on:
   workflow_call:
@@ -81,35 +71,7 @@ jobs:
 EOF
 }
 
-# run_case <label> <expected-rc> <setup> [<must-name>...]
-# <setup> runs inside the fixture root; each <must-name> must appear in the
-# output of the run.
-run_case() {
-  local label="$1" expected="$2" setup="$3"
-  shift 3
-  local tree out rc s
-  mk_tree tree || {
-    fail "$label: fixture build failed"
-    return
-  }
-  (cd "$tree" && eval "$setup") || {
-    fail "$label: setup failed"
-    return
-  }
-  out="$(bash "$tree/scripts/check-read-caller-keys.sh" --check 2>&1)"
-  rc=$?
-  if [[ $rc -ne $expected ]]; then
-    fail "$label: expected rc=$expected, got rc=$rc: $out"
-    return
-  fi
-  for s in "$@"; do
-    if ! grep -qF -- "$s" <<<"$out"; then
-      fail "$label: '$s' not named in output: $out"
-      return
-    fi
-  done
-  ok "$label"
-}
+run_case() { test_harness::check_case mk_tree check-read-caller-keys.sh "$@"; }
 
 CALLER=.github/workflows/pr-unblock.yml
 REFINE=.github/workflows/pr-refine.yml
@@ -216,7 +178,7 @@ run_case "a role secret in the read workflow itself fails" 1 \
 
 run_case "a read caller passing another role's Claude API key fails" 1 \
   "printf '      claude-api-key: \${{ secrets.INTAKE_CLAUDE_API_KEY }}\n' >>$CALLER" \
-  "$CALLER:11: reads secrets.INTAKE_CLAUDE_API_KEY, which is not on the read-run allowlist"
+  "$CALLER:11: reads secrets.INTAKE_CLAUDE_API_KEY, which is in neither the shared read-run set nor pr-unblock.yml's CALLER_SECRETS entry"
 
 run_case "secrets: inherit in a read caller fails" 1 \
   "sed 's/^    secrets:\$/    secrets: inherit/; /claude-code-oauth-token/d' $CALLER >$CALLER.new && mv $CALLER.new $CALLER" \
@@ -234,13 +196,41 @@ run_case "a workflow that does not parse fails" 1 \
   "printf 'jobs: [unclosed\n' >.github/workflows/broken.yml" \
   ".github/workflows/broken.yml: does not parse as YAML"
 
-# append_check_job <job> <ref>: appends to the read workflow, from line 15, a
-# job holding id-token: write whose checkout step (line 20) checks out <ref>.
+LEG=.github/workflows/leg.yml
+# shellcheck disable=SC2016  # literal workflow expressions, never expanded
+mk_leg() { printf 'on:\n  workflow_call:\n    secrets:\n      credential:\n        required: false\njobs:\n  leg:\n    permissions: {}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n        env:\n          KEY: ${{ secrets.%s }}\n' "$1" >"$LEG"; }
+# shellcheck disable=SC2016  # literal workflow expressions, never expanded
+call_leg() { printf '  leg:\n    uses: ./%s\n    secrets:\n      credential: ${{ secrets.%s }}\n' "$LEG" "$1" >>"$CALLER"; }
+
+run_case "a reusable in a read caller's run reads the secret it declares, which the caller names" 0 \
+  "mk_leg credential && call_leg PR_UNBLOCK_CLAUDE_API_KEY"
+
+run_case "a reusable in a read caller's run reading a secret it does not declare fails" 1 \
+  "mk_leg DEPLOY_TOKEN && call_leg PR_UNBLOCK_CLAUDE_API_KEY" \
+  "$LEG:13: reads secrets.DEPLOY_TOKEN, which is not on the read-run allowlist"
+
+run_case "a read caller passing the App key as a reusable's declared secret fails" 1 \
+  "mk_leg credential && call_leg AUTOMATION_LANES_APP_PRIVATE_KEY" \
+  "$CALLER:14: references the App key"
+
+run_case "a read caller passing another role's key as a reusable's declared secret fails" 1 \
+  "mk_leg credential && call_leg ISSUE_LANE_CLAUDE_API_KEY" \
+  "$CALLER:14: reads secrets.ISSUE_LANE_CLAUDE_API_KEY"
+
+run_case "a reusable with another trigger reading a secret it declares fails" 1 \
+  "mk_leg credential && call_leg PR_UNBLOCK_CLAUDE_API_KEY && { printf 'on:\n  push:\n'; tail -n +2 $LEG; } >$LEG.new && mv $LEG.new $LEG" \
+  "$LEG:14: reads secrets.credential, which is not on the read-run allowlist"
+
+run_case "a read caller with another trigger reading secrets it declares under workflow_call fails" 1 \
+  "{ printf 'on:\n  pull_request:\n  workflow_call:\n    secrets:\n      deploy_token:\n        required: false\n      issue_lane_claude_api_key:\n        required: false\n'; tail -n +2 $CALLER; } >$CALLER.new && mv $CALLER.new $CALLER &&
+   printf '  model:\n    permissions: {}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo model\n        env:\n          KEY: \${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}\n          OTHER: \${{ secrets.DEPLOY_TOKEN }}\n' >>$CALLER" \
+  "$CALLER:24: reads secrets.ISSUE_LANE_CLAUDE_API_KEY, which is in neither the shared read-run set nor pr-unblock.yml's CALLER_SECRETS entry" \
+  "$CALLER:25: reads secrets.DEPLOY_TOKEN, which is not on the read-run allowlist"
+
 append_check_job() {
   printf '  %s:\n    permissions:\n      id-token: write\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v7\n        with:\n          ref: %s\n' \
     "$1" "$2" >>"$READ"
 }
-# rewrite <command...>: filters the read workflow through <command> in place.
 rewrite() {
   "$@" <"$READ" >"$READ.tmp" && mv "$READ.tmp" "$READ"
 }
@@ -251,40 +241,32 @@ HEAD_REF='${{ github.event.pull_request.head.sha }}'
 
 run_case "a read workflow that names id-token fails" 1 \
   "printf '      id-token: write\n' >>$READ" \
-  "$READ:15: the read workflow names id-token outside its broker-check job"
+  "$READ:15: the read workflow names id-token outside its check-broker job"
 
-run_case "id-token in the broker-check job that checks out the default branch tip passes" 0 \
-  "append_check_job broker-check '$TIP'" "(1 caller(s))"
+run_case "id-token in the check-broker job that checks out the default branch tip passes" 0 \
+  "append_check_job check-broker '$TIP'" "(1 caller(s))"
 
-run_case "id-token in the run job still fails beside a broker-check job" 1 \
-  "append_check_job broker-check '$TIP' && rewrite awk '{ print } NR == 11 { print \"      id-token: write\" }'" \
-  "$READ:12: the read workflow names id-token outside its broker-check job"
+run_case "id-token in the run job still fails beside a check-broker job" 1 \
+  "append_check_job check-broker '$TIP' && rewrite awk '{ print } NR == 11 { print \"      id-token: write\" }'" \
+  "$READ:12: the read workflow names id-token outside its check-broker job"
 
 run_case "id-token in a job with another name fails" 1 \
-  "append_check_job broker-check-2 '$TIP'" \
-  "$READ:17: the read workflow names id-token outside its broker-check job"
+  "append_check_job check-broker-2 '$TIP'" \
+  "$READ:17: the read workflow names id-token outside its check-broker job"
 
-run_case "a broker-check job that checks out the PR head fails" 1 \
-  "append_check_job broker-check '$HEAD_REF'" \
-  "$READ:20: the broker-check job checks out something other than this repository's default branch tip"
+run_case "a check-broker job that checks out the PR head fails" 1 \
+  "append_check_job check-broker '$HEAD_REF'" \
+  "$READ:20: the check-broker job checks out something other than this repository's default branch tip"
 
-run_case "a broker-check checkout of another repository fails" 1 \
-  "append_check_job broker-check '$TIP' && printf '          repository: other/repo\n' >>$READ" \
-  "$READ:20: the broker-check job checks out something other than this repository's default branch tip"
+run_case "a check-broker checkout of another repository fails" 1 \
+  "append_check_job check-broker '$TIP' && printf '          repository: other/repo\n' >>$READ" \
+  "$READ:20: the check-broker job checks out something other than this repository's default branch tip"
 
-# append_tip_job <branch>: appends to the read workflow, from line 15, a
-# broker-check job whose tip step (line 20, TIP_BRANCH on line 22) runs the
-# canonical tip script and whose checkout step (line 31) takes its SHA.
 append_tip_job() {
   {
-    printf '  broker-check:\n    permissions:\n      id-token: write\n    runs-on: ubuntu-24.04\n    steps:\n      - id: tip\n        env:\n          TIP_BRANCH: %s\n          GIT_TERMINAL_PROMPT: "0"\n        run: |\n' "$1"
+    printf '  check-broker:\n    permissions:\n      id-token: write\n    runs-on: ubuntu-24.04\n    steps:\n      - id: tip\n'
+    printf '        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main\n        with:\n          branch: %s\n' "$1"
     cat <<'EOF'
-          until sha=$(timeout 60 git -C "$RUNNER_TEMP" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$TIP_BRANCH" |
-              awk -v ref="refs/heads/$TIP_BRANCH" '$2 == ref { print $1 }') && [[ $sha =~ ^[0-9a-f]{40}$ ]]; do
-            ((++i < 3)) || { echo "::error::the tip of $TIP_BRANCH did not resolve"; exit 1; }
-            sleep "$((RANDOM % (2 * i + 1)))"
-          done
-          echo "sha=$sha" >>"$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
@@ -293,12 +275,13 @@ EOF
 }
 # shellcheck disable=SC2016
 TIP_SHA='${{ steps.tip.outputs.sha }}'
-TIP_FAIL="$READ:31: the broker-check job checks out something other than this repository's default branch tip"
+TIP_FAIL="$READ:24: the check-broker job checks out something other than this repository's default branch tip"
+TIP_FAIL_25="$READ:25: the check-broker job checks out something other than this repository's default branch tip"
 
-run_case "a broker-check checkout of the tip step's SHA on main passes" 0 \
+run_case "a check-broker checkout of the tip step's SHA on main passes" 0 \
   "append_tip_job main" "(1 caller(s))"
 
-run_case "a broker-check checkout of the tip step's SHA on the default branch passes" 0 \
+run_case "a check-broker checkout of the tip step's SHA on the default branch passes" 0 \
   "append_tip_job '$TIP'" "(1 caller(s))"
 
 run_case "a tip step on another branch fails" 1 \
@@ -307,35 +290,41 @@ run_case "a tip step on another branch fails" 1 \
 run_case "a tip step on the PR head branch fails" 1 \
   "append_tip_job '\${{ github.head_ref }}'" "$TIP_FAIL"
 
-run_case "a tip step running another script fails" 1 \
-  "append_tip_job main && rewrite sed 's#github.com/\$GITHUB_REPOSITORY.git#github.com/other/repo.git#'" "$TIP_FAIL"
+run_case "a tip step running another action fails" 1 \
+  "append_tip_job main && rewrite sed 's#/resolve-branch-tip@#/other-tip@#'" "$TIP_FAIL"
 
-run_case "a tip step with another env key fails" 1 \
-  "append_tip_job main && rewrite awk '{ print } NR == 21 { print \"          EXTRA: x\" }'" \
-  "$READ:32: the broker-check job checks out something other than this repository's default branch tip"
+run_case "a tip step at a tag fails" 1 \
+  "append_tip_job main && rewrite sed 's#resolve-branch-tip@main#resolve-branch-tip@v1#'" "$TIP_FAIL"
+
+run_case "a tip step reading another repository fails" 1 \
+  "append_tip_job main && rewrite awk '{ print } NR == 23 { print \"          repository: other/repo\" }'" "$TIP_FAIL_25"
+
+run_case "a tip step with its own token fails" 1 \
+  "append_tip_job main && rewrite awk '{ print } NR == 23 { print \"          token: x\" }'" "$TIP_FAIL_25"
+
+run_case "a tip step that runs a script fails" 1 \
+  "append_tip_job main && rewrite awk '{ print } NR == 20 { print \"        run: echo sha=x\" }'" "$TIP_FAIL_25"
+
+run_case "a tip step with env fails" 1 \
+  "append_tip_job main && rewrite awk '{ print } NR == 20 { print \"        env: { X: y }\" }'" "$TIP_FAIL_25"
 
 run_case "a tip step that may fail soft fails" 1 \
-  "append_tip_job main && rewrite awk '{ print } NR == 20 { print \"        continue-on-error: true\" }'" \
-  "$READ:32: the broker-check job checks out something other than this repository's default branch tip"
+  "append_tip_job main && rewrite awk '{ print } NR == 20 { print \"        continue-on-error: true\" }'" "$TIP_FAIL_25"
 
 run_case "a conditional tip checkout fails" 1 \
   "append_tip_job main && printf '        if: always()\n' >>$READ" "$TIP_FAIL"
 
-run_case "a tip step that is an action fails" 1 \
-  "append_tip_job main && rewrite awk '{ print } NR == 20 { print \"        uses: ./.github/actions/tip\" }'" \
-  "$READ:32: the broker-check job checks out something other than this repository's default branch tip"
-
 run_case "a checkout of the tip step's SHA with no tip step fails" 1 \
-  "append_check_job broker-check '$TIP_SHA'" \
-  "$READ:20: the broker-check job checks out something other than this repository's default branch tip"
+  "append_check_job check-broker '$TIP_SHA'" \
+  "$READ:20: the check-broker job checks out something other than this repository's default branch tip"
 
 run_case "a checkout of the tip step's SHA before the tip step fails" 1 \
-  "append_tip_job main && rewrite awk 'NR >= 20 && NR <= 30 { held = held \$0 \"\\n\"; next } { print } END { printf \"%s\", held }'" \
-  "$READ:20: the broker-check job checks out something other than this repository's default branch tip"
+  "append_tip_job main && rewrite awk 'NR >= 20 && NR <= 23 { held = held \$0 \"\\n\"; next } { print } END { printf \"%s\", held }'" \
+  "$READ:20: the check-broker job checks out something other than this repository's default branch tip"
 
-run_case "a broker-check job that is a reusable-workflow call fails" 1 \
-  "printf '  broker-check:\n    permissions:\n      id-token: write\n    uses: ./.github/workflows/other.yml\n' >>$READ" \
-  "$READ:16: the broker-check job must be steps, not a reusable-workflow call"
+run_case "a check-broker job that is a reusable-workflow call fails" 1 \
+  "printf '  check-broker:\n    permissions:\n      id-token: write\n    uses: ./.github/workflows/other.yml\n' >>$READ" \
+  "$READ:16: the check-broker job must be steps, not a reusable-workflow call"
 
 run_case "write-all on the read workflow's run job fails" 1 \
   "rewrite awk 'NR == 9 { print \"    permissions: write-all\" } NR < 9 || NR > 11'" \
@@ -349,12 +338,10 @@ run_case "a read workflow job with no permissions map fails" 1 \
   "rewrite awk 'NR < 9 || NR > 11'" \
   "$READ:8: job run has no explicit permissions map"
 
-# append_scan_job [<environment>] [<private-key value>]: appends to the read
-# workflow, from line 15, a scan job whose environment is on line 16 and whose
-# open-lane-output step's private-key input is on line 23.
 append_scan_job() {
+  local carrier_env='{ name: pr-pipeline-scan-carrier, deployment: false }'
   printf '  scan:\n    environment: %s\n    permissions:\n      contents: read\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: ./.base/.github/actions/open-lane-output\n        with:\n          private-key: %s\n' \
-    "${1:-pr-pipeline-scan-carrier}" "${2:-\${{ secrets.scan-carrier-private-key \}\}}" >>"$READ"
+    "${1:-$carrier_env}" "${2:-\${{ secrets.scan-carrier-private-key \}\}}" >>"$READ"
 }
 # shellcheck disable=SC2016  # literal workflow expressions, never expanded
 CARRIER='${{ secrets.scan-carrier-private-key }}'
@@ -397,14 +384,34 @@ run_case "any other secret as the open step's private-key fails" 1 \
 
 run_case "another environment on the scan job fails" 1 \
   "append_scan_job other-env" \
-  "$READ:16: names an environment other than pr-pipeline-scan-carrier on the read workflow's scan job"
+  "$READ:16: names an environment other than pr-pipeline-scan-carrier with deployment: false on the read workflow's scan job"
+
+run_case "the carrier environment by bare name, which records a deployment, fails" 1 \
+  "append_scan_job pr-pipeline-scan-carrier" \
+  "$READ:16: names an environment other than pr-pipeline-scan-carrier with deployment: false"
+
+run_case "another environment in the mapping form on the scan job fails" 1 \
+  "append_scan_job '{ name: other-env, deployment: false }'" \
+  "$READ:16: names an environment other than pr-pipeline-scan-carrier with deployment: false"
+
+run_case "the carrier environment with a quoted deployment value fails" 1 \
+  "append_scan_job '{ name: pr-pipeline-scan-carrier, deployment: \"false\" }'" \
+  "$READ:16: names an environment other than pr-pipeline-scan-carrier with deployment: false"
+
+run_case "the carrier environment with deployment: true fails" 1 \
+  "append_scan_job '{ name: pr-pipeline-scan-carrier, deployment: true }'" \
+  "$READ:16: names an environment other than pr-pipeline-scan-carrier with deployment: false"
+
+run_case "the carrier environment with an extra key fails" 1 \
+  "append_scan_job '{ name: pr-pipeline-scan-carrier, deployment: false, url: x }'" \
+  "$READ:16: names an environment other than pr-pipeline-scan-carrier with deployment: false"
 
 run_case "the carrier environment on any other job fails" 1 \
-  "rewrite awk '{ print } NR == 8 { print \"    environment: pr-pipeline-scan-carrier\" }' && append_scan_job" \
+  "rewrite awk '{ print } NR == 8 { print \"    environment: { name: pr-pipeline-scan-carrier, deployment: false }\" }' && append_scan_job" \
   "$READ:9: names an environment other than pr-pipeline-scan-carrier"
 
 run_case "an environment in a read caller fails" 1 \
-  "printf '  deploy:\n    environment: pr-pipeline-scan-carrier\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo hi\n' >>$CALLER" \
+  "printf '  deploy:\n    environment: { name: pr-pipeline-scan-carrier, deployment: false }\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo hi\n' >>$CALLER" \
   "$CALLER:12: names an environment other than pr-pipeline-scan-carrier"
 
 run_case "a read workflow that references the key fails" 1 \
@@ -417,27 +424,14 @@ run_case "a missing read workflow fails" 1 \
 run_case "a write-only caller may pass the key" 0 \
   "rm $CALLER" "(0 caller(s))"
 
-# Findings on stderr only; the clean statement on stdout only.
 tree=""
 if mk_tree tree; then
   printf '      app-private-key: x\n' >>"$tree/$CALLER"
-  stdout="$(bash "$tree/scripts/check-read-caller-keys.sh" 2>/dev/null)"
-  rc=$?
-  if [[ $rc -eq 1 && -z "$stdout" ]]; then
-    ok "discover mode exits 1 with nothing on stdout"
-  else
-    fail "discover mode should exit 1 with an empty stdout (rc=$rc): $stdout"
-  fi
+  test_harness::assert_discover_quiet "$tree/scripts/check-read-caller-keys.sh"
 else
   fail "discover mode: fixture build failed"
 fi
 
-bash "$SUT_SRC" --bogus >/dev/null 2>&1
-rc=$?
-if [[ $rc -eq 2 ]]; then
-  ok "unknown mode exits 2"
-else
-  fail "unknown mode should exit 2 (rc=$rc)"
-fi
+test_harness::assert_unknown_mode "$SUT_SRC"
 
 test_harness::report

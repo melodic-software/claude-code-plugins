@@ -1,9 +1,6 @@
-// pr-merge.yml's merge job: the post-merge check and its re-dispatch do not
-// wait on the gate loop (#8299), the listing retries a failed GraphQL read, an
-// unknown listing holds the job green and every later acting step, the
-// post-merge check included, waits on that hold, the run logs its API cost
-// through the shared action, and the run cache carries the verdict reads that
-// never change to the next run.
+// test-scope: .github/scripts/pr-merge/retry-call.bash .github/scripts/pr-merge/sweep-summary.mjs docs/conventions/work-items.yaml
+// test-scope: plugins/source-control/.claude-plugin/plugin.json plugins/source-control/lib/yaml-subset.awk
+// test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -11,25 +8,22 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { admits } from "../lib/gate-expression.mjs";
+import { ifOf, stepsOf, workflowText } from "../lib/workflow-text.mjs";
+import { ALERT_FAILED } from "../post-merge-demotion-alert/red-main.mjs";
+
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const text = readFileSync(join(root, ".github/workflows/pr-merge.yml"), "utf8");
-const jobBlock = (id) => {
-  const match = new RegExp(`\\n  ${id}:\\n([\\s\\S]*?)(?=\\n  [a-z-]+:\\n|$)`).exec(text);
-  assert.ok(match, `job ${id}`);
-  return match[1];
-};
-const stepsOf = (block) =>
-  block
-    .split(/\n(?=      - name: )/)
-    .slice(1)
-    .map((b) => ({ name: /^      - name: (.*)$/m.exec(b)[1], block: b }));
-const job = jobBlock("merge");
+const wf = workflowText(text);
+const job = wf.job("merge");
 const steps = stepsOf(job);
 const step = (name, list = steps) => {
   const found = list.find((s) => s.name === name);
   assert.ok(found, `step ${name}`);
-  return found.block;
+  return found.text;
 };
 const runScript = (name, list = steps) => {
   const body = /\n {8}run: \|\n([\s\S]*)$/.exec(step(name, list))[1];
@@ -39,7 +33,7 @@ const runScript = (name, list = steps) => {
 };
 
 test("the re-dispatch for earlier lane merges waits on neither the listing nor the gate", () => {
-  const early = jobBlock("post-merge-dispatch");
+  const early = wf.job("dispatch-post-merge-runs");
   const header = early.slice(0, early.indexOf("\n    steps:\n"));
   assert.doesNotMatch(header, /\n    needs:/);
   const list = stepsOf(early);
@@ -48,8 +42,13 @@ test("the re-dispatch for earlier lane merges waits on neither the listing nor t
     [
       "Resolve main's tip",
       "Check out the default branch tip",
+      "Download standards",
+      "Write the source-control trust settings",
       "Set up Node",
+      "Install resolve-config's packages",
       "Check the kill switch",
+      "Read the pace override from the base config",
+      "Pace the tick on the GITHUB_TOKEN burn rate",
       "Read report-only",
       "Read the lane records the last run kept",
       "Read the post-merge report the last run kept",
@@ -69,18 +68,14 @@ test("the re-dispatch for earlier lane merges waits on neither the listing nor t
       "Send a red full run to the demotion alert",
       "Scan the upload for credentials",
       "Record the alert sent",
+      "Send a proven recovery to close-cleared",
       "Log the API budget at the end",
     ],
   );
-  // Each upload waits on the credential scan just before it. The report is
-  // best-effort, so its scan cannot fail the job; a run record the
-  // post-merge check needs fails the job when its scan does (a missing
-  // scanner included), as a failed upload of it does.
   assert.match(
     assertScanned("Keep the post-merge report for enable-auto-merge", "steps.post-merge.conclusion == 'success'", list),
     /\n {8}continue-on-error: true\n/,
   );
-  // The anchor is best-effort too: a missing one only keeps the policy floor.
   assert.match(
     assertScanned("Keep the lane floor's anchor", "steps.post-merge.conclusion == 'success'", list),
     /\n {8}continue-on-error: true\n/,
@@ -100,7 +95,7 @@ test("the re-dispatch for earlier lane merges waits on neither the listing nor t
 });
 
 test("the early re-dispatch keeps the trusted mechanics and skips untrusted events", () => {
-  const early = jobBlock("post-merge-dispatch");
+  const early = wf.job("dispatch-post-merge-runs");
   const condition = /(?:^|\n)    if: >-\n([\s\S]*?)\n    [a-z-]+:/.exec(early)[1];
   assert.match(condition, /github\.ref == 'refs\/heads\/main'/);
   assert.match(condition, /\(github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\)/);
@@ -111,23 +106,11 @@ test("the early re-dispatch keeps the trusted mechanics and skips untrusted even
   const upload = step("Record the dispatched run", list);
   assert.match(upload, /uses: actions\/upload-artifact@/);
   assert.match(upload, /name: pr-merge-dispatched-\$\{\{ steps\.dispatch\.outputs\.run-id \}\}\n/);
-  // The merge job's Actions token stays read-only; only this job writes.
   assert.match(job, /\n {6}actions: read\n/);
-  assert.match(early, /\n {6}actions: write /);
+  assert.match(early, /\n {6}actions: write\n/);
   assert.doesNotMatch(job, /dispatch: .*needs-dispatch/);
 });
 
-// Runs the listing step's script against a fake `gh` whose GraphQL listing
-// fails its first `failures` calls and then answers `prs` (by default one pull
-// request of the lanes App's) 100 a page, each page counting `total` open pull
-// requests (by default as many as `prs`; null leaves the count out), with
-// `.base` pointing at this checkout,
-// or, given `edit`, at a copy whose pr-pipeline.yaml is `edit(text)` and whose
-// trusted-actors.json is `actors`, when given, else this checkout's.
-// `env` overrides the step's environment: merge.lane-prs is `gate` unless it
-// says otherwise, the mode that lists the lanes App's own pull requests.
-// `attempts` scripts each call in turn: `502` fails that one. `editPage(page, p)`
-// returns page `p`'s response in place of the one built.
 const bot = (login, databaseId) => ({ __typename: "Bot", login, databaseId });
 const user = (login, databaseId) => ({ __typename: "User", login, databaseId });
 const LANES = bot("melodic-automation-lanes", 337595936);
@@ -170,10 +153,9 @@ const runListing = (failures, edit, actors, env = {}, failure = "HTTP 502: Bad G
       mkdirSync(standards, { recursive: true });
       const config = readFileSync(join(root, "docs/conventions/pr-pipeline.yaml"), "utf8");
       writeFileSync(join(conventions, "pr-pipeline.yaml"), edit(config));
-      const list = join(root, ".github/standards/trusted-actors/trusted-actors.json");
+      const list = join(root, ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json");
       writeFileSync(join(standards, "trusted-actors.json"), actors === undefined ? readFileSync(list, "utf8") : JSON.stringify({ version: 1, actors }));
       symlinkSync(join(root, "plugins"), join(dir, ".base/plugins"));
-      // The shared rate guard the listing sources.
       symlinkSync(join(root, ".github/actions"), join(dir, ".base/.github/actions"));
       symlinkSync(join(root, ".github/scripts"), join(dir, ".base/.github/scripts"));
     }
@@ -190,6 +172,7 @@ const runListing = (failures, edit, actors, env = {}, failure = "HTTP 502: Bad G
         DEPENDABOT: "off",
         LANE_PRS: "gate",
         EVENT_PR: "",
+        TRUSTED_ACTORS_PATH: edit === undefined ? join(root, ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json") : join(dir, ".base/.github/standards/trusted-actors/trusted-actors.json"),
         ...env,
       },
     });
@@ -217,18 +200,14 @@ const runListing = (failures, edit, actors, env = {}, failure = "HTTP 502: Bad G
 test("the listing retries a failed GraphQL read", () => {
   const run = runListing(2);
   assert.equal(run.status, 0, run.stderr);
-  // Three tries of the one list.
   assert.equal(run.calls, 3);
   assert.match(run.output, /^count=1$/m);
   assert.match(run.output, /^listed=true$/m);
   assert.doesNotMatch(run.output, /held/);
-  // Two capped waits with full jitter.
   assert.equal(run.sleeps.length, 2);
   assert.ok(run.sleeps[0] <= 15 && run.sleeps[1] <= 30, String(run.sleeps));
 });
 
-// Unknown holds the job: green, a notice, and no count or candidate for any
-// later step (each hold below; the steps' gates are the next test's).
 const assertHeld = (run) => {
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /^::notice title=Merge lane hold::/m);
@@ -242,7 +221,6 @@ const assertHeld = (run) => {
 test("a listing with pull requests missing from a 200 holds the job, and the next complete read clears it", () => {
   const degraded = runListing(0, undefined, undefined, {}, undefined, LANES_PR, 2);
   assertHeld(degraded);
-  // A count that moved between the two reads gets the retries before it holds.
   assert.equal(degraded.calls, 3);
   assert.match(degraded.stderr, /the listing holds 1 of 2 open pull requests/);
   assert.match(degraded.output, /^held-reason=failed 3 times \(count mismatch\)$/m);
@@ -272,7 +250,6 @@ test("a page with no open count holds the job", () => {
   assertHeld(runListing(0, undefined, undefined, {}, undefined, LANES_PR, null));
 });
 
-// Each try fails, so each holds after three tries of page 1 (and page 2).
 const lanes150 = Array.from({ length: 150 }, (_, i) => listed(i + 1, LANES));
 test("an open count that moves between pages holds the job", () => {
   const run = runListing(0, undefined, undefined, {}, undefined, lanes150, 150, [], (page, p) => {
@@ -302,58 +279,41 @@ test("a next page with no cursor holds the job", () => {
   assert.match(run.output, /^held-reason=failed 3 times$/m);
 });
 
-// A step's `if:` as GitHub evaluates it on the schedule, with `steps` and
-// `needs` as given. No `if:` runs it. Takes a step block, since the credential
-// scans share one name.
-const blockRunsOn = (block, context, needs = {}) => {
-  const found = /\n {8}if: (>-\n(?: {10}.*\n)+|.*\n)/.exec(`${block}\n`);
-  if (!found) return true;
-  const script = `return (${found[1].replace(">-\n", "").replace(/\.([a-z]+(?:-[a-z0-9]+)+)/g, '["$1"]')});`;
-  return new Function("steps", "needs", "github", "always", script)(context, needs, { event_name: "schedule" }, () => true);
-};
+const blockRunsOn = (block, context, needs = {}) => admits(ifOf(block, 8), { steps: context, needs, github: { event_name: "schedule" }, inputs: {} });
 const runsOn = (name, context, needs = {}) => blockRunsOn(step(name), context, needs);
 const SCAN = "Scan the upload for credentials";
 const isScanId = (id) => /^scan-upload(-\d+)?$/.test(id);
-// The merge job's steps at the listing's end: any step not named here has not
-// run, as on the schedule with a live lane. Every credential scan reads as
-// clean, so an upload runs or not on its own condition.
 const atListing = (candidates) =>
   new Proxy(
     { "lane-token": { outputs: { token: "t" } }, mode: { outputs: { live: "true", "report-only": "false" } }, kill: { outputs: { proceed: "true" } }, candidates },
     { get: (known, id) => known[id] ?? (isScanId(id) ? { outcome: "success", outputs: { clean: "true" } } : { outcome: "skipped", outputs: {} }) },
   );
-// An upload gated by the credential scan just before it: the scan runs on the
-// upload's own condition and scans the same path, and the upload's folded
-// `if:` is that condition and the scan's clean output. Returns the scan.
 const pathOf = (block) => /\n {10}path: (\|\n(?: {12}.*\n)+|.*\n)/.exec(`${block}\n`)?.[1];
 const assertScanned = (name, predicate, list = steps) => {
   const at = list.findIndex((s) => s.name === name);
   assert.ok(at > 0, `step ${name}`);
   const scan = list[at - 1];
   assert.equal(scan.name, SCAN, `the step before ${name}`);
-  const id = /\n {8}id: (scan-upload(?:-\d+)?)\n/.exec(scan.block)?.[1];
+  const id = /\n {8}id: (scan-upload(?:-\d+)?)\n/.exec(scan.text)?.[1];
   assert.ok(id, `the scan before ${name} has an id`);
-  assert.ok(scan.block.includes(`\n        if: >-\n          ${predicate}\n`), `the scan before ${name} runs on its condition`);
-  assert.ok(scan.block.includes("\n        uses: ./.base/.github/actions/scan-upload # zizmor: ignore[self-repository]\n"), `the scan before ${name}`);
-  const upload = list[at].block;
+  assert.ok(scan.text.includes(`\n        if: >-\n          ${predicate}\n`), `the scan before ${name} runs on its condition`);
+  assert.match(scan.text, /\n {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/scan-upload@main\n {8}with:\n {10}gate-path: \.base\/lib\/publish-gate\.mjs\n/, `the scan before ${name}`);
+  const upload = list[at].text;
   assert.ok(upload.includes(`\n        if: >-\n          (${predicate}) && steps.${id}.outputs.clean == 'true'\n`), `${name} waits on ${id}`);
   assert.ok(pathOf(upload), `${name} has a path`);
-  assert.equal(pathOf(scan.block), pathOf(upload), `the scan before ${name} scans its path`);
-  return scan.block;
+  assert.equal(pathOf(scan.text), pathOf(upload), `the scan before ${name} scans its path`);
+  return scan.text;
 };
-const dispatched = (code) => ({ "post-merge-dispatch": { result: "success", outputs: { "post-merge-code": code, "rate-limited": "" } } });
+const dispatched = (code) => ({ "dispatch-post-merge-runs": { result: "success", outputs: { "post-merge-code": code, "rate-limited": "" } } });
 
-// Everything after the listing that reads, writes or files waits on `listed`;
-// a hold runs only the cleanup and the summary, and files no failed lane merge.
 test("no step after the listing acts on a held listing", () => {
   const after = steps.slice(steps.findIndex((s) => s.name === "List the candidate PRs") + 1);
   assert.ok(after.length > 20);
-  const running = (candidates, code) => after.filter(({ block }) => blockRunsOn(block, atListing(candidates), dispatched(code))).map((s) => s.name);
+  const running = (candidates, code) => after.filter(({ text }) => blockRunsOn(text, atListing(candidates), dispatched(code))).map((s) => s.name);
   const held = { outcome: "success", outputs: { held: "true" } };
   const always = ["Count the sweep's refusals", SCAN, "Upload the sweep's verdicts", "Log the API budget at job end", "Write the sweep cost", "Revoke the lane token"];
   assert.deepEqual(running(held, "0"), always);
   assert.deepEqual(running(held, "1"), always);
-  // The same steps that a hold stops do run once the listing is whole.
   const whole = running({ outcome: "success", outputs: { listed: "true" } }, "0");
   for (const name of ["Run the merge gate on each candidate", "Re-fire lane runs refused as workflow-modified", "Clear escalations whose reason no longer holds"]) {
     assert.ok(whole.includes(name), name);
@@ -361,9 +321,6 @@ test("no step after the listing acts on a held listing", () => {
   }
 });
 
-// GitHub Support's audit item 7: one listing of every open pull request into
-// main, filtered by author, in place of one `gh pr list --author` (a search
-// call) per author. Trusted actors match by numeric id, never by login.
 const AUTHORED = [
   listed(1, LANES),
   listed(2, user("a-person", 1)),
@@ -371,18 +328,14 @@ const AUTHORED = [
   listed(4, bot("dependabot", 49699333)),
   listed(5, user("a-stranger", 99)),
   listed(6, LANES, true),
-  // A trusted App renamed since trusted-actors.json was written: its id holds.
   listed(7, bot("renamed-release", 2)),
-  // A trusted login under an id the list does not hold.
   listed(8, user("a-person", 77)),
   listed(9, bot("some-release", 55)),
-  // No id: a deleted account and a mannequin.
   listed(10, null),
   listed(11, { __typename: "Mannequin", login: "a-person" }),
   listed(12, user("a-shape", 5)),
 ];
 
-// Owner decision 2026-10-22: every trusted actor's PR is a candidate.
 test("the listing keeps each trusted actor's pull requests by id, a renamed one included, from one list", () => {
   const actors = [
     { id: 1, login: "a-person", kind: "human" },
@@ -395,7 +348,6 @@ test("the listing keeps each trusted actor's pull requests by id, a renamed one 
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.calls, 1);
   assert.doesNotMatch(run.args, /--author/);
-  // Dependabot's id is listed, but merge.dependabot.mode off still drops it.
   assert.deepEqual(run.listed, [1, 2, 3, 7]);
   assert.deepEqual(run.draftsListed, [6]);
   assert.match(run.args, /^api -i graphql /m);
@@ -405,15 +357,11 @@ test("without an adoption section no trusted actor is listed", () => {
   const run = runListing(0, (config) => config.replace(/^adoption:\n( {2}.*\n)*/m, ""), undefined, {}, undefined, AUTHORED);
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(run.listed, [1]);
-  // Nor with a section that sets no idle-hours, which the gate adopts nothing under.
   const noIdle = runListing(0, (config) => config.replace(/^ {2}idle-hours: 2\n/m, ""), undefined, {}, undefined, AUTHORED);
   assert.equal(noIdle.status, 0, noIdle.stderr);
   assert.deepEqual(noIdle.listed, [1]);
 });
 
-// merge.lane-prs: native leaves the lanes App's pull requests to GitHub's
-// auto-merge: the listing drops them, so the gate never reads them, even with
-// the lanes App's id on the trusted-actor list.
 test("under lane-prs native the listing skips the lanes App and keeps every other author", () => {
   const actors = [
     { id: 1, login: "a-person", kind: "human" },
@@ -437,9 +385,6 @@ test("under lane-prs native with no other author the listing calls nothing and l
   assert.match(run.output, /^count=0$/m);
 });
 
-// GitHub Support's audit item 5: a pull_request_target run gates only the
-// pull request its event names, from the listing (never the payload); the
-// scheduled run keeps the whole sweep.
 test("an event run lists only its own pull request", () => {
   const actors = [{ id: 1, login: "a-person", kind: "human" }];
   const run = runListing(0, (config) => config, actors, { EVENT_PR: "2" }, undefined, AUTHORED);
@@ -447,14 +392,11 @@ test("an event run lists only its own pull request", () => {
   assert.deepEqual(run.listed, [2]);
   assert.deepEqual(run.draftsListed, []);
   assert.match(run.output, /^count=1$/m);
-  // A pull request the listing does not hold lists nothing.
   const absent = runListing(0, (config) => config, actors, { EVENT_PR: "5" }, undefined, AUTHORED);
   assert.deepEqual(absent.listed, []);
   assert.match(step("List the candidate PRs"), /\n {10}EVENT_PR: \$\{\{ github\.event\.pull_request\.number \}\}\n/);
 });
 
-// The listing reads at most 10 pages of 100: a list with an 11th page is cut
-// short, so it holds after those 10 calls; 1000 still lists.
 const lanePrs = (n) => Array.from({ length: n }, (_, i) => listed(i + 1, LANES));
 test("a listing past the page cap holds the job green after ten calls, never retried", () => {
   for (const total of [1001, 1500]) {
@@ -465,8 +407,6 @@ test("a listing past the page cap holds the job green after ten calls, never ret
     assert.doesNotMatch(run.stdout, /^::error/m);
     assert.match(run.output, /^held-reason=listing full: more than 1000 open pull requests, so it is cut short$/m);
   }
-  // The hold and its reason reach the sweep summary, whose listing_held
-  // monitor signal 12 counts.
   assert.match(step("Count the sweep's refusals"), /\n {10}LISTING_HELD: \$\{\{ steps\.candidates\.outputs\.held \}\}\n {10}LISTING_HELD_REASON: \$\{\{ steps\.candidates\.outputs\.held-reason \}\}\n/);
 });
 
@@ -487,7 +427,7 @@ test("a held listing files no failed lane merge; a run that listed goes by its o
     runsOn(
       "Record a failed lane merge",
       { "lane-token": { outputs: { token: "t" } }, mode: { outputs: { live: "true" } }, candidates: { outputs: { held } }, "post-merge": { outputs: { code: own } } },
-      { "post-merge-dispatch": { outputs: { "post-merge-code": dispatch } } },
+      { "dispatch-post-merge-runs": { outputs: { "post-merge-code": dispatch } } },
     );
   for (const dispatch of ["1", "0", "3", ""]) assert.equal(record("true", undefined, dispatch), false, dispatch);
   assert.equal(record(undefined, "1", "0"), true);
@@ -500,8 +440,6 @@ test("a held listing writes a sweep summary with no read, and a monitor can tell
     assert.equal(runsOn(name, { ...skipped, candidates: { outputs: { held: "true" } } }), true, name);
     assert.equal(runsOn(name, skipped), false, name);
   }
-  // The verdicts' credential scan runs on the same hold, and a scan that is
-  // not clean withholds the upload.
   const scan = assertScanned("Upload the sweep's verdicts", "always() && (steps.gate.outcome != 'skipped' || steps.candidates.outputs.held == 'true')");
   assert.equal(blockRunsOn(scan, { ...skipped, candidates: { outputs: { held: "true" } } }), true);
   assert.equal(blockRunsOn(scan, skipped), false);
@@ -520,7 +458,6 @@ test("a held listing writes a sweep summary with no read, and a monitor can tell
       env: {
         ...process.env,
         PATH: `${bin}:${process.env.PATH}`,
-        // .base is a symlink here, and the script runs only as the main module.
         NODE_OPTIONS: "--preserve-symlinks-main",
         RUNNER_TEMP: dir,
         REPO: "o/r",
@@ -571,7 +508,6 @@ test("the mode step outputs merge.lane-prs as resolve-config resolved it, and th
   assert.match(step("List the candidate PRs"), /\n {10}LANE_PRS: \$\{\{ steps\.mode\.outputs\.lane-prs \}\}\n/);
 });
 
-// A stop past the budget is not slept: one call, gh's bare 429 message included.
 test("a rate-limited listing holds the job after one call, a bare HTTP 429 included", () => {
   for (const failure of ["gh: Too Many Requests (HTTP 429)", "API rate limit exceeded for installation ID 1. (HTTP 403)"]) {
     const run = runListing(3, undefined, undefined, {}, failure);
@@ -592,12 +528,10 @@ test("the listing holds the job after three failed tries", () => {
 test("the job end logs both tokens' readings from the job's own responses, and reads no /rate_limit", () => {
   const block = step("Log the API budget at job end");
   assert.match(block, /\n {8}uses: \.\/\.base\/\.github\/actions\/log-api-budget /);
-  assert.match(block, /\n {8}if: always\(\) && needs\.post-merge-dispatch\.outputs\.rate-limited == ''\n/);
+  assert.match(block, /\n {8}if: always\(\) && needs\.dispatch-post-merge-runs\.outputs\.rate-limited == ''\n/);
   assert.match(block, /\n {8}continue-on-error: true\n/);
   assert.match(block, /\n {10}tokens: lanes-app github-token\n/);
   assert.doesNotMatch(job, /gh api rate_limit|phase: start|\$\{\{ [^}]*token[^}]* \}\}\n {10}tokens:/);
-  // The gate's babysit calls read into both names: the lane token by default,
-  // the job token for the verdict reads that carry it.
   const gate = step("Run the merge gate on each candidate");
   assert.match(gate, /\n {10}API_BUDGET_TOKEN: lanes-app\n/);
   assert.match(gate, /\n {10}API_BUDGET_OVERRIDE_TOKEN: github-token\n/);
@@ -606,8 +540,6 @@ test("the job end logs both tokens' readings from the job's own responses, and r
   assert.ok(names.indexOf("Log the API budget at job end") < names.indexOf("Revoke the lane token"));
 });
 
-// Runs the sweep-cost step with the end step's call counts and a summary of
-// `reached` gate verdicts and `skipped` carried ones beside one held candidate.
 const runSweepCost = (calls, reached, skipped = 0) => {
   const dir = tempDir("pr-merge-cost-");
   try {
@@ -634,7 +566,6 @@ test("the sweep cost names both tokens' own request counts, the candidates, thos
   const line = "sweep-calls=312 github-token-calls=41 candidates=5 reached=3 skipped=2\n";
   assert.equal(run.stdout, line);
   assert.equal(run.stepSummary, line);
-  // A token the job-end step wrote no count for reads unknown; a cost is not a count.
   assert.equal(runSweepCost("lanes-app-calls=7", 0).stdout, "sweep-calls=7 github-token-calls=unknown candidates=5 reached=0 skipped=0\n");
   assert.equal(runSweepCost("lanes-app-cost=312 github-token-cost=41", 0).stdout, "sweep-calls=unknown github-token-calls=unknown candidates=5 reached=0 skipped=0\n");
   const block = step("Write the sweep cost");
@@ -658,17 +589,11 @@ test("a held listing's cost line names the tokens' calls, marks the hold, and ha
   }
 });
 
-// The run cache's carried reads (carry-run-cache.mjs) reach both token-holding
-// jobs as the head-ref map does (#9416): read from the last trusted run's
-// pr-merge-run-cache artifact (with enable-auto-merge's
-// pr-merge-verify-run-cache added), each uploaded by scheduled and
-// hand-started runs only, the runs a later read accepts. Neither job restores an
-// Actions cache, which any job in main's cache scope can write (#9455).
 test("both token-holding jobs read the carried reads from the last trusted run's artifact, never a cache", () => {
   const carried = "${{ runner.temp }}/pr-merge-carried.json";
   const runCache = "${{ runner.temp }}/babysit-run-cache.json";
   const read = "Read the verdict reads the last run kept";
-  for (const list of [steps, stepsOf(jobBlock("enable-auto-merge"))]) {
+  for (const list of [steps, stepsOf(wf.job("enable-auto-merge"))]) {
     const names = list.map((s) => s.name);
     assert.ok(names.indexOf(read) >= 0 && names.indexOf(read) < names.indexOf("Start the run cache from them"));
     const block = step(read, list);
@@ -681,7 +606,7 @@ test("both token-holding jobs read the carried reads from the last trusted run's
     for (const name of [read, "Start the run cache from them"]) {
       assert.match(step(name, list), /\n {8}continue-on-error: true\n/, name);
     }
-    for (const s of list) assert.doesNotMatch(s.block, /uses: actions\/cache[@/]/, s.name);
+    for (const s of list) assert.doesNotMatch(s.text, /uses: actions\/cache[@/]/, s.name);
   }
   const names = steps.map((s) => s.name);
   const order = [
@@ -702,19 +627,15 @@ test("both token-holding jobs read the carried reads from the last trusted run's
     ),
   );
   const upload = step("Upload the verdict reads for the next run");
-  assert.match(upload, /uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 /);
+  assert.match(upload, /uses: actions\/upload-artifact@v7\n/);
   assert.ok(upload.includes("name: pr-merge-run-cache\n") && upload.includes(`path: ${carried}\n`));
   assert.ok(upload.includes("retention-days: 1\n"));
   const scan = assertScanned("Upload the verdict reads for the next run", "always() && steps.carry.outputs.carried == 'true'");
   for (const block of [keep, scan, upload]) assert.match(block, /\n {8}continue-on-error: true\n/);
 });
 
-// The merge gate reads no lane verdict, so enable-auto-merge's reader is the
-// only one that fills run-record: a scheduled or hand-started run keeps its
-// reads as the merge job does and uploads them under a name of their own, and
-// only when it kept one, so an empty file never hides an older one.
 test("enable-auto-merge uploads its verifier reads for the next run", () => {
-  const list = stepsOf(jobBlock("enable-auto-merge"));
+  const list = stepsOf(wf.job("enable-auto-merge"));
   const carried = "${{ runner.temp }}/pr-merge-carried.json";
   const names = list.map((s) => s.name);
   const order = ["Arm and disarm auto-merge", "Keep the verdict reads that never change", "Upload the verdict reads for the next run"].map(
@@ -731,19 +652,14 @@ test("enable-auto-merge uploads its verifier reads for the next run", () => {
   );
   assert.match(keep, /run: node \.base\/\.github\/scripts\/pr-merge\/carry-run-cache\.mjs\n/);
   const upload = step("Upload the verdict reads for the next run", list);
-  assert.match(upload, /uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 /);
+  assert.match(upload, /uses: actions\/upload-artifact@v7\n/);
   assert.ok(upload.includes("name: pr-merge-verify-run-cache\n") && upload.includes(`path: ${carried}\n`));
   assert.ok(upload.includes("retention-days: 1\n"));
   const scan = assertScanned("Upload the verdict reads for the next run", "always() && steps.carry.outputs.kept == 'true'", list);
   assert.ok(upload.includes("\n        if: >-\n          (always() && steps.carry.outputs.kept == 'true') && steps.scan-upload-2.outputs.clean == 'true'\n"));
-  // Keeping, scanning and uploading the reads never fails the job.
   for (const block of [keep, scan, upload]) assert.match(block, /\n {8}continue-on-error: true\n/);
 });
 
-// The head-ref map (head-ref-map.mjs): read before the gate from the last
-// trusted run's artifact, written after it from the gate's own files, and
-// uploaded as this run's artifact by scheduled and hand-started runs only,
-// the runs a later read accepts. It never goes through actions/cache.
 test("the gate reads the head-ref map the last run uploaded and uploads the next", () => {
   const names = steps.map((s) => s.name);
   const order = [
@@ -777,23 +693,19 @@ test("the gate reads the head-ref map the last run uploaded and uploads the next
     ),
   );
   const upload = step("Upload them for the next run");
-  assert.match(upload, /uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 /);
+  assert.match(upload, /uses: actions\/upload-artifact@v7\n/);
   assert.ok(upload.includes("name: pr-merge-head-refs\n") && upload.includes(`path: ${mapOut}\n`));
   const scan = assertScanned("Upload them for the next run", "always() && steps.head-refs.outcome == 'success'");
   for (const block of [read, keep, scan, upload]) assert.match(block, /\n {8}continue-on-error: true\n/);
-  for (const s of steps.filter((s) => s.block.includes("actions/cache/"))) {
-    assert.ok(!s.block.includes("head-refs"), s.name);
+  for (const s of steps.filter((s) => s.text.includes("actions/cache/"))) {
+    assert.ok(!s.text.includes("head-refs"), s.name);
   }
 });
 
-// The lane records (lane-records.mjs): read before every post-merge check,
-// the gate's included, from the last trusted run's artifact; written after
-// the gate and uploaded by scheduled and hand-started runs of the merge job
-// only, the runs a later read accepts; never through actions/cache.
 test("every post-merge check reads the lane records, and only the merge job uploads them", () => {
   const file = "${{ runner.temp }}/lane-records.json";
   const out = "${{ runner.temp }}/lane-records/lane-records.json";
-  const early = stepsOf(jobBlock("post-merge-dispatch"));
+  const early = stepsOf(wf.job("dispatch-post-merge-runs"));
   for (const list of [steps, early]) {
     const names = list.map((s) => s.name);
     const read = step("Read the lane records the last run kept", list);
@@ -819,17 +731,15 @@ test("every post-merge check reads the lane records, and only the merge job uplo
     ),
   );
   const upload = step("Upload the lane records for the next run");
-  assert.match(upload, /uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 /);
+  assert.match(upload, /uses: actions\/upload-artifact@v7\n/);
   assert.ok(upload.includes("name: pr-merge-lane-records\n") && upload.includes(`path: ${out}\n`));
   assertScanned("Upload the lane records for the next run", "always() && steps.lane-records.outcome == 'success'");
-  assert.doesNotMatch(jobBlock("post-merge-dispatch"), /name: pr-merge-lane-records|lane-records\.mjs write/);
-  for (const s of steps.filter((s) => s.block.includes("actions/cache/"))) {
-    assert.ok(!s.block.includes("lane-records"), s.name);
+  assert.doesNotMatch(wf.job("dispatch-post-merge-runs"), /name: pr-merge-lane-records|lane-records\.mjs write/);
+  for (const s of steps.filter((s) => s.text.includes("actions/cache/"))) {
+    assert.ok(!s.text.includes("lane-records"), s.name);
   }
 });
 
-// Runs the early job's check against a fake python3 that prints a report and
-// exits `code`.
 const runEarlyCheck = (code, needsDispatch = false, stops) => {
   const dir = tempDir("pr-merge-early-");
   try {
@@ -843,7 +753,7 @@ const runEarlyCheck = (code, needsDispatch = false, stops) => {
     chmodSync(join(bin, "python3"), 0o755);
     symlinkSync(root, join(dir, ".base"));
     const output = join(dir, "output");
-    const script = runScript("Check earlier lane merges", stepsOf(jobBlock("post-merge-dispatch")));
+    const script = runScript("Check earlier lane merges", stepsOf(wf.job("dispatch-post-merge-runs")));
     const result = spawnSync("bash", ["-c", script], {
       cwd: dir,
       encoding: "utf8",
@@ -863,9 +773,6 @@ const runEarlyCheck = (code, needsDispatch = false, stops) => {
   }
 };
 
-// The owner's rule: a rate-limit stop (babysit_gh.py exits 75) turns the job
-// red, and nothing after it calls the stopped pool. The outputs and the kept
-// report are written first, so the dispatch reads needs-dispatch=false.
 test("the early check fails red on a rate-limit stop, after its outputs and report", () => {
   const run = runEarlyCheck(75, true);
   assert.notEqual(run.status, 0, run.stdout);
@@ -875,15 +782,6 @@ test("the early check fails red on a rate-limit stop, after its outputs and repo
   assert.equal(run.keptCode, "75");
 });
 
-// post-merge-dispatch's check, run with the last run's report in
-// post-merge-last (or none) and a fake python3: `settle` answers whether the
-// report stands (exit `settle`), any other call is the check, which marks that
-// it ran. The rule (pr-merge.yml): an idle tick reuses a report whose check
-// passed (exit 0 or 5) and that `settle --idle-tick` keeps
-// (babysit_verify_evidence.py, tested in test_babysit_lane_room.py
-// IdleRefusal and SettleCommand), keeping its code and commit so the reuse
-// ends SHARED_MAX_AGE after the check that made it; otherwise it runs the
-// check.
 const LAST_SHA = "d".repeat(40);
 const lastReport = () => ({ readable: true, ok: true, needsDispatch: false, shared: { mainSha: "a".repeat(40) } });
 const runIdleCheck = ({ last, code = "0", settle = 0, exit = 3, attempts } = {}) => {
@@ -907,7 +805,7 @@ const runIdleCheck = ({ last, code = "0", settle = 0, exit = 3, attempts } = {})
       if (attempts !== undefined) writeFileSync(join(dir, "post-merge-last/attempts.json"), attempts);
     }
     const output = join(dir, "output");
-    const result = spawnSync("bash", ["-c", runScript("Check earlier lane merges", stepsOf(jobBlock("post-merge-dispatch")))], {
+    const result = spawnSync("bash", ["-c", runScript("Check earlier lane merges", stepsOf(wf.job("dispatch-post-merge-runs")))], {
       cwd: dir,
       encoding: "utf8",
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: output, REPO: "o/r" },
@@ -940,8 +838,6 @@ test("an idle tick reuses the last run's report that settle --idle-tick keeps, w
     assert.match(run.stdout, /::notice::the last run's post-merge check \(exit \d\) still stands: nothing it reads has moved; reused, not run again/);
     assert.match(run.output, new RegExp(`^code=${code}$`, "m"));
     assert.match(run.output, /^needs-dispatch=false$/m);
-    // Kept for this run's later jobs and the next tick as it was made, with
-    // the lane records this run read, not the last run's.
     assert.deepEqual(JSON.parse(run.report), lastReport());
     assert.equal(run.keptCode, code);
     assert.equal(run.keptSha, LAST_SHA);
@@ -966,12 +862,30 @@ test("a tick runs the check itself for no report, a refusal, a crash or a check 
   }
 });
 
-// The attempt carry (babysit_postmerge.py ATTEMPTS_ENV): the last run's
-// attempts file is handed to the check at the path the step names, and kept
-// for the next tick whether the check runs or an idle tick reuses the report.
-test("post-merge-dispatch hands the last run's attempts to the check and keeps them", () => {
+test("the merge gate answers a carried attempt from the file the merge job's check was handed", () => {
+  const merge = stepsOf(wf.job("merge"));
+  const file = "BABYSIT_POSTMERGE_ATTEMPTS: ${{ runner.temp }}/post-merge-attempts.json\n";
+  assert.ok(step("Check earlier lane merges", merge).includes(file));
+  assert.ok(step("Run the merge gate on each candidate", merge).includes(file));
+});
+
+test("only dispatch-post-merge-runs writes the demotion recoveries; the merge job's check and gate read its kept file", () => {
+  const dpmr = step("Check earlier lane merges", stepsOf(wf.job("dispatch-post-merge-runs")));
+  assert.ok(dpmr.includes("BABYSIT_DEMOTION_RECOVERIES: ${{ runner.temp }}/demotion-recoveries.json\n"));
+  assert.ok(dpmr.includes("BABYSIT_DEMOTION_RECOVERIES_WRITE_ENABLED: 'true'\n"));
+  assert.ok(dpmr.includes('[ ! -f "$last/demotion-recoveries.json" ] || cp "$last/demotion-recoveries.json" "$RUNNER_TEMP/demotion-recoveries.json"'));
+  assert.ok(dpmr.includes('[ ! -f "$RUNNER_TEMP/demotion-recoveries.json" ] || cp "$RUNNER_TEMP/demotion-recoveries.json" "$kept/demotion-recoveries.json"'));
+  const merge = stepsOf(wf.job("merge"));
+  const file = "BABYSIT_DEMOTION_RECOVERIES: ${{ runner.temp }}/post-merge-kept/demotion-recoveries.json\n";
+  for (const name of ["Check earlier lane merges", "Run the merge gate on each candidate"]) {
+    assert.ok(step(name, merge).includes(file), name);
+    assert.ok(!step(name, merge).includes("BABYSIT_DEMOTION_RECOVERIES_WRITE_ENABLED"), `${name} only reads`);
+  }
+});
+
+test("dispatch-post-merge-runs hands the last run's attempts to the check and keeps them", () => {
   const file = "${{ runner.temp }}/post-merge-attempts.json";
-  assert.ok(step("Check earlier lane merges", stepsOf(jobBlock("post-merge-dispatch"))).includes(`BABYSIT_POSTMERGE_ATTEMPTS: ${file}\n`));
+  assert.ok(step("Check earlier lane merges", stepsOf(wf.job("dispatch-post-merge-runs"))).includes(`BABYSIT_POSTMERGE_ATTEMPTS: ${file}\n`));
   for (const options of [{}, { settle: 1 }]) {
     const run = runIdleCheck({ last: lastReport(), attempts: "carried", ...options });
     assert.equal(run.ran, options.settle === 1);
@@ -981,8 +895,8 @@ test("post-merge-dispatch hands the last run's attempts to the check and keeps t
   assert.equal(runIdleCheck({ last: lastReport(), settle: 1 }).attempts, null);
 });
 
-test("post-merge-dispatch reads the last run's report before its check, from a trusted run alone", () => {
-  const list = stepsOf(jobBlock("post-merge-dispatch"));
+test("dispatch-post-merge-runs reads the last run's report before its check, from a trusted run alone", () => {
+  const list = stepsOf(wf.job("dispatch-post-merge-runs"));
   const names = list.map((s) => s.name);
   const read = step("Read the post-merge report the last run kept", list);
   assert.equal(names.indexOf("Read the post-merge report the last run kept") + 1, names.indexOf("Check earlier lane merges"));
@@ -991,8 +905,6 @@ test("post-merge-dispatch reads the last run's report before its check, from a t
   assert.match(read, /\n {8}run: node \.base\/\.github\/scripts\/pr-merge\/last-report\.mjs\n/);
 });
 
-// The merge job reuses the kept report only while the check's code at its
-// own commit reads as it did here: the report keeps the commit it ran.
 test("the early check keeps the commit whose code ran it beside its report", () => {
   const head = execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   for (const code of [0, 1, 3]) {
@@ -1002,28 +914,18 @@ test("the early check keeps the commit whose code ran it beside its report", () 
   }
 });
 
-// The stop the check recorded in the job's stop file (babysit_gh.py
-// _record_stop) goes to the next jobs as the rate-limited output, naming the
-// pool and its reset, every line folded by the readers' rule:
-// 4102444800 is 2100-01-01T00:00:00Z, 4102448400 an hour later.
 test("the early check names the stopped pool and its reset in its rate-limited output", () => {
-  // The later of two pools' stops, whatever the line order.
   const core = runEarlyCheck(75, false, "core 4102448400\ngraphql 4102444800\ncore 4102444800\n");
   assert.match(core.output, /^rate-limited=the core pool until 2100-01-01T01:00:00Z$/m);
-  // A * stop wins the name, and the time is the latest stop's.
   assert.match(runEarlyCheck(75, false, "core 4102448400\n* 4102444800\n").output, /^rate-limited=every pool until 2100-01-01T01:00:00Z$/m);
-  // A CRLF line, a torn last line and a past stop count for nothing.
   const torn = runEarlyCheck(75, false, "graphql 4102448400\r\ncore 1\nsearch 4102444800\ncore 41024");
   assert.match(torn.output, /^rate-limited=the search pool until 2100-01-01T00:00:00Z$/m);
-  // No readable stop still stops the next jobs.
   assert.match(runEarlyCheck(75).output, /^rate-limited=an unrecorded pool until its reset$/m);
   for (const code of [0, 1, 3]) {
     assert.doesNotMatch(runEarlyCheck(code, false, "core 4102444800\n").output, /rate-limited=/);
   }
 });
 
-// The label's time is the latest stop api-budget.bash reads for any pool,
-// pinned to every stop_files vector the shell and Node readers share.
 test("the rate-stop label's time is the latest stop of every stop_files vector", () => {
   const vectors = JSON.parse(readFileSync(join(root, ".github/actions/log-api-budget/rate-guard.vectors.json"), "utf8"));
   for (const vector of vectors.stop_files) {
@@ -1044,133 +946,40 @@ test("the rate-stop label's time is the latest stop of every stop_files vector",
   }
 });
 
-// Owner rule: stop calling a pool once rate-limited until reset. The merge
-// and enable-auto-merge jobs read on the same GITHUB_TOKEN, so a stop in
-// post-merge-dispatch ends each before its first step that could call GitHub,
-// red, naming the pool.
 for (const id of ["merge", "enable-auto-merge"]) {
-  test(`${id} sends nothing and ends red when post-merge-dispatch stopped on a rate limit`, () => {
-    const list = stepsOf(jobBlock(id));
+  test(`${id} sends nothing and ends red when dispatch-post-merge-runs stopped on a rate limit`, () => {
+    const list = stepsOf(wf.job(id));
     const first = list[0];
-    assert.equal(first.name, "Stop on post-merge-dispatch's rate limit");
-    assert.match(first.block, /\n {8}if: needs\.post-merge-dispatch\.outputs\.rate-limited != ''\n/);
-    assert.match(first.block, /\n {10}STOP: \$\{\{ needs\.post-merge-dispatch\.outputs\.rate-limited \}\}\n/);
+    assert.equal(first.name, "Stop on dispatch-post-merge-runs's rate limit");
+    assert.match(first.text, /\n {8}if: needs\.dispatch-post-merge-runs\.outputs\.rate-limited != ''\n/);
+    assert.match(first.text, /\n {10}STOP: \$\{\{ needs\.dispatch-post-merge-runs\.outputs\.rate-limited \}\}\n/);
     const result = spawnSync("bash", ["-c", runScript(first.name, list)], {
       encoding: "utf8",
       env: { ...process.env, STOP: "the core pool until 2026-10-24T19:00:00Z" },
     });
     assert.equal(result.status, 1);
-    assert.match(result.stdout, /^::error title=GitHub rate limit::post-merge-dispatch stopped on a GitHub rate limit \(the core pool until 2026-10-24T19:00:00Z\); this job sends nothing to GitHub$/m);
-    // With the stop step failed, every later step is skipped: each one's
-    // `if:` is evaluated with the earlier steps skipped and their outputs
-    // empty, for every event the job runs on.
+    assert.match(result.stdout, /^::error title=GitHub rate limit::dispatch-post-merge-runs stopped on a GitHub rate limit \(the core pool until 2026-10-24T19:00:00Z\); this job sends nothing to GitHub$/m);
     for (const event of ["schedule", "workflow_dispatch", "pull_request_target", "workflow_run", "issues"]) {
       const context = (path) => {
         if (path === "github.event_name") return event;
         if (path === "github.ref") return "refs/heads/main";
-        if (path === "needs.post-merge-dispatch.result") return "failure";
-        if (path === "needs.post-merge-dispatch.outputs.rate-limited") return "the core pool until 2100-01-01T00:00:00Z";
+        if (path === "needs.dispatch-post-merge-runs.result") return "failure";
+        if (path === "needs.dispatch-post-merge-runs.outputs.rate-limited") return "the core pool until 2100-01-01T00:00:00Z";
         if (/^steps\.[^.]+\.(outcome|conclusion)$/.test(path)) return "skipped";
         return "";
       };
-      assert.equal(stepRuns(first.block, context, "success"), true, `${id} ${event}: the stop step runs`);
-      for (const { name, block } of list.slice(1)) {
+      assert.equal(stepRuns(first.text, context, "success"), true, `${id} ${event}: the stop step runs`);
+      for (const { name, text: block } of list.slice(1)) {
         assert.equal(stepRuns(block, context, "failure"), false, `${id} ${event}: ${name} runs after the stop`);
       }
     }
   });
 }
 
-// Whether a step runs: its `if:` (no status function means `success() &&`)
-// over GitHub's expression grammar as these jobs use it, with the job's
-// status so far. Context paths resolve through `context`.
-// https://docs.github.com/en/actions/reference/workflows-and-actions/expressions
-function stepRuns(block, context, status) {
-  const match = /\n {8}if: (?:>-\n((?: {10}.*\n)+)|(.*)\n)/.exec(block);
-  const text = match ? (match[1] ?? match[2]).replace(/\s+/g, " ").trim().replace(/^\$\{\{(.*)\}\}$/, "$1") : "";
-  const value = text ? evaluate(text, context, status) : true;
-  return /\b(always|success|failure|cancelled)\(\)/.test(text) ? truthy(value) : status === "success" && truthy(value);
-}
-const truthy = (v) => v !== false && v !== "" && v !== null && v !== 0 && v !== undefined;
-function evaluate(text, context, status) {
-  const tokens = text.match(/'(?:[^']|'')*'|==|!=|&&|\|\||[!(),]|[A-Za-z_][\w.-]*|\d+/g);
-  let at = 0;
-  const peek = () => tokens[at];
-  const take = (t) => {
-    if (t !== undefined && tokens[at] !== t) throw new Error(`expected ${t} at ${tokens[at]} in ${text}`);
-    return tokens[at++];
-  };
-  const eq = (a, b) => (typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b || String(a ?? "") === String(b ?? ""));
-  const fns = {
-    always: () => true,
-    success: () => status === "success",
-    failure: () => status === "failure",
-    cancelled: () => false,
-    contains: (a, b) => (Array.isArray(a) ? a.some((x) => eq(x, b)) : String(a).toLowerCase().includes(String(b).toLowerCase())),
-    fromJSON: (s) => JSON.parse(s),
-    format: (f, ...args) => f.replace(/\{(\d+)\}/g, (_, i) => String(args[i] ?? "")),
-    startsWith: (a, b) => String(a).toLowerCase().startsWith(String(b).toLowerCase()),
-  };
-  const primary = () => {
-    const t = take();
-    if (t === "!") return !truthy(primary());
-    if (t === "(") {
-      const v = or();
-      take(")");
-      return v;
-    }
-    if (t.startsWith("'")) return t.slice(1, -1).replace(/''/g, "'");
-    if (/^\d+$/.test(t)) return Number(t);
-    if (t === "true" || t === "false") return t === "true";
-    if (peek() === "(") {
-      take("(");
-      const args = [];
-      while (peek() !== ")") {
-        args.push(or());
-        if (peek() === ",") take(",");
-      }
-      take(")");
-      assert.ok(fns[t], `function ${t}`);
-      return fns[t](...args);
-    }
-    return context(t);
-  };
-  const compare = () => {
-    let v = primary();
-    while (peek() === "==" || peek() === "!=") {
-      const op = take();
-      const r = primary();
-      v = op === "==" ? eq(v, r) : !eq(v, r);
-    }
-    return v;
-  };
-  const and = () => {
-    let v = compare();
-    while (peek() === "&&") {
-      take();
-      const r = compare();
-      v = truthy(v) ? r : v;
-    }
-    return v;
-  };
-  const or = () => {
-    let v = and();
-    while (peek() === "||") {
-      take();
-      const r = and();
-      v = truthy(v) ? v : r;
-    }
-    return v;
-  };
-  const v = or();
-  assert.equal(at, tokens.length, `parsed all of ${text}`);
-  return v;
-}
+const stepRuns = (block, context, status) => admits(ifOf(block, 8), context, { status });
 
 test("the step-condition evaluator fails a later step that runs on empty outputs", () => {
   const context = (path) => (/\.(outcome|conclusion)$/.test(path) ? "skipped" : "");
-  // The shape the old check let through: always() with a step reference that
-  // is true when that step was skipped.
   assert.equal(stepRuns("\n        if: always() && steps.x.outputs.y == ''\n", context, "failure"), true);
   assert.equal(stepRuns("\n        if: always() && steps.gate.outcome != 'skipped'\n", context, "failure"), false);
   assert.equal(stepRuns("\n        if: steps.kill.outputs.proceed == 'true'\n", context, "failure"), false);
@@ -1191,18 +1000,16 @@ test("the early check warns when it cannot judge, and stays quiet on a verdict",
 });
 
 test("the early job can read the demotion records its floor depends on", () => {
-  assert.match(jobBlock("post-merge-dispatch"), /\n {6}issues: read /);
+  assert.match(wf.job("dispatch-post-merge-runs"), /\n {6}issues: read\n/);
 });
 
 test("the summary does not call a full run unneeded when only the gate's dispatch is read", () => {
   const summary = step("Write the summary");
   assert.match(summary, /WANTS_DISPATCH: \$\{\{ steps\.gate\.outputs\.dispatch == 'true' \}\}/);
   assert.doesNotMatch(summary, /not needed/);
-  assert.match(summary, /earlier lane merges are the post-merge-dispatch job's/);
+  assert.match(summary, /earlier lane merges are the dispatch-post-merge-runs job's/);
 });
 
-// Runs the gate step with a fake gate whose second candidate kills the loop,
-// as a cancelled run would stop it mid-sweep.
 const runCancelledGate = () => {
   const dir = tempDir("pr-merge-gate-");
   try {
@@ -1258,9 +1065,6 @@ test("a sweep stopped mid-loop keeps the verdicts it reached in the summary", ()
   );
 });
 
-// A failed lane merge holds the gate until a human closes its demotion
-// record, and only a `--remediate` run under the lanes App files one (pr-merge
-// run 39201629405 refused every candidate on a failure with no record).
 test("a failed lane merge reruns the check with --remediate under the lane token", () => {
   const names = steps.map((s) => s.name);
   const check = names.indexOf("Check earlier lane merges");
@@ -1273,9 +1077,6 @@ test("a failed lane merge reruns the check with --remediate under the lane token
   assert.match(runScript("Check earlier lane merges"), /^echo "code=\$code" >>"\$GITHUB_OUTPUT"$/m);
 });
 
-// Only --remediate writes, so it alone takes the lane token. The read-only
-// check and the gate's evidence reads spend the job's own token, which this
-// job grants no write.
 test("the read-only post-merge check and the gate's reads use the job's read-only token", () => {
   assert.match(step("Check earlier lane merges"), /\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/);
   assert.doesNotMatch(runScript("Check earlier lane merges"), /--remediate/);
@@ -1289,8 +1090,6 @@ test("the read-only post-merge check and the gate's reads use the job's read-onl
   assert.ok(grants.includes("issues: read"), grants.join(", "));
 });
 
-// Runs the record step against a fake python3 that saves its arguments,
-// prints `report` and exits `code`.
 const runRecord = (code, report = { remediation: { errors: [] } }) => {
   const dir = tempDir("pr-merge-record-");
   try {
@@ -1326,8 +1125,6 @@ test("the record step passes --remediate and is quiet when the record was filed"
   assert.doesNotMatch(run.stdout, /::(warning|error)::/);
 });
 
-// Exit 4 covers both the expected re-run and dispatch refusals and a failed
-// filing, so only the report's errors tell them apart.
 test("the record step warns on refused re-runs and errors when the record was not filed", () => {
   const refused = runRecord(4, { remediation: { errors: ["re-run: HTTP 403", "dispatch: HTTP 403"] } });
   assert.equal(refused.status, 0);
@@ -1345,10 +1142,6 @@ test("the record step warns on refused re-runs and errors when the record was no
   }
 });
 
-// Runs the gate step over three candidates with a fake clock: `date +%s`
-// answers each value of `clock` in turn (the first is the loop's start), and
-// `skipped` as the skip step's file when given. `gate` replaces the fake
-// gate's body, and `candidateMinutes` is merge.gate-candidate-minutes.
 const REFUSING_GATE = `echo '{"ready": false, "blockers": ["x"], "unattended": {"reason": "verify:missing"}}'\nexit 10\n`;
 const runBudgetedGate = (
   budget,
@@ -1418,7 +1211,6 @@ const runBudgetedGate = (
 };
 
 test("the gate starts no candidate once the budget is used and records where it stopped", () => {
-  // Start at 0; the second candidate starts at 30 s, the third would at 60 s.
   const run = runBudgetedGate("1", [0, 0, 30, 60]);
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(run.gated, ["o/r#7", "o/r#3"]);
@@ -1443,7 +1235,6 @@ test("with no budget, or an unreadable one, the gate checks every candidate", ()
 });
 
 test("a candidate stopped at its read limit is reported unknown, never ready, and the next candidate is gated", () => {
-  // The first candidate's gate stops at its limit as babysit_merge.py does.
   const gate =
     `if [[ $* == *'#7' ]]; then echo '{"pr": "o/r#7", "error": "unknown:candidate-deadline; stopped"}'; exit 11; fi\n` + REFUSING_GATE;
   const run = runBudgetedGate("10", [0, 0, 1, 2], undefined, { gate, candidateMinutes: "4" });
@@ -1461,9 +1252,6 @@ test("a candidate stopped at its read limit is reported unknown, never ready, an
   assert.deepEqual(JSON.parse(run.cursor), { last: 5, deferred: 7 });
 });
 
-// Owner rule: stop calling a pool once rate-limited until reset. After the
-// gate stops on one (exit 75), no later step of the job calls GitHub, nor the
-// gate-check job, whose own stop file would not hold the stop.
 test("after the gate's rate-limit stop, no later merge-job step calls GitHub", () => {
   const gate = `if [[ $* == *'#7' ]]; then echo '{"error": "rate limited"}'; exit 75; fi\n` + REFUSING_GATE;
   const run = runBudgetedGate("", [0, 0, 1, 2], undefined, { gate });
@@ -1478,7 +1266,6 @@ test("after the gate's rate-limit stop, no later merge-job step calls GitHub", (
       if (path === "steps.lane-token.outputs.token") return "t";
       if (path === "steps.mode.outputs.report-only") return "false";
       if (path === "steps.candidates.outputs.listed") return "true";
-      // Every credential scan reads as clean: the rows go by their own condition.
       if (/^steps\.scan-upload(-\d+)?\.outputs\.clean$/.test(path)) return "true";
       return "";
     };
@@ -1487,14 +1274,12 @@ test("after the gate's rate-limit stop, no later merge-job step calls GitHub", (
     }
     const rowsScan = steps[steps.findIndex((s) => s.name === "Hand the gate's rows to the check writer") - 1];
     assert.equal(rowsScan.name, SCAN);
-    assert.equal(stepRuns(rowsScan.block, context, "failure"), limited !== "true", `the rows' scan with rate-limited=${limited}`);
+    assert.equal(stepRuns(rowsScan.text, context, "failure"), limited !== "true", `the rows' scan with rate-limited=${limited}`);
   }
-  // The refusal count still writes its summary, with no read of the run.
   const dir = tempDir("pr-merge-count-");
   try {
     const bin = join(dir, "bin");
     mkdirSync(bin);
-    // The step reads through the wrapped gh, which asks for the headers (-i).
     symlinkSync(fileURLToPath(new URL("../../..", import.meta.url)), join(dir, ".base"));
     writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\necho "$*" >>"${dir}/gh"\nprintf 'HTTP/2.0 200 OK\\r\\n\\r\\n'\necho 2026-10-26T00:00:00Z\n`);
     writeFileSync(join(bin, "node"), `#!/usr/bin/env bash\necho "RUN_STARTED_AT=$RUN_STARTED_AT" >"${dir}/node"\n`);
@@ -1517,7 +1302,6 @@ test("after the gate's rate-limit stop, no later merge-job step calls GitHub", (
   }
 });
 
-// The candidates the next run's rotation.mjs orders from a cursor.
 const rotateFrom = async (cursor) => {
   const { main: rotation } = await import("./rotation.mjs");
   const dir = tempDir("pr-merge-rotation-");
@@ -1541,8 +1325,6 @@ const rotateFrom = async (cursor) => {
   }
 };
 
-// #7's gate always runs past the 4-minute limit, and past the 20-minute
-// ceiling too when `pastCeiling`.
 const slowGate = (pastCeiling) =>
   `if [[ $* == *'--candidate-deadline-seconds 240 '*'#7' ${pastCeiling ? "|| $* == *'--candidate-deadline-seconds 1200 '*'#7' " : ""}]]; then ` +
   `echo '{"error": "unknown:candidate-deadline; stopped"}'; exit 11; fi\n` +
@@ -1573,7 +1355,6 @@ test("a deferred candidate stopped at its ceiling is warned about and not deferr
   assert.deepEqual(second.summary.map((row) => [row.pr, row.exit]), [[7, 11], [3, 10], [5, 10]]);
   assert.match(second.stdout, /^::warning::PR #7's gate ran past merge\.gate-deferred-minutes \(20\) after a deferral; it goes back to the capped rotation$/m);
   assert.deepEqual(JSON.parse(second.cursor), { last: 5 });
-  // The run after that rotates on from #5 with #7 capped like the rest.
   const third = await rotateFrom(second.cursor);
   assert.deepEqual(third.map((c) => [c.number, c.deferred === true]), [[7, false], [3, false], [5, false]]);
 });
@@ -1619,16 +1400,14 @@ test("the skip step runs just before the gate and its record between the carry a
   assert.equal(at("Skip refusals whose inputs have not changed"), at("Run the merge gate on each candidate") - 1);
   assert.ok(at("Record a failed lane merge") < at("Skip refusals whose inputs have not changed"));
   assert.equal(at("Keep the refusals the next run may skip"), at("Keep the verdict reads that never change") + 1);
-  // The upload's credential scan sits between the record and the upload.
   assert.equal(names[at("Keep the refusals the next run may skip") + 1], SCAN);
-  assert.match(steps[at("Keep the refusals the next run may skip") + 1].block, /\n {8}id: scan-upload-4\n/);
+  assert.match(steps[at("Keep the refusals the next run may skip") + 1].text, /\n {8}id: scan-upload-4\n/);
   assert.equal(at("Upload the verdict reads for the next run"), at("Keep the refusals the next run may skip") + 2);
   const filter = step("Skip refusals whose inputs have not changed");
   assert.match(filter, /\n {8}continue-on-error: true\n/);
   assert.match(filter, /\n {8}if: steps\.lane-token\.outputs\.token != '' && steps\.candidates\.outputs\.listed == 'true'\n/);
   assert.match(filter, /GH_TOKEN: \$\{\{ steps\.lane-token\.outputs\.token \}\}/);
   assert.match(filter, /BABYSIT_VERIFY_GH_TOKEN: \$\{\{ github\.token \}\}/);
-  // The listing it reads is saved where the gate's first candidate looks.
   const listing = "BABYSIT_VERIFY_LISTING: ${{ runner.temp }}/verify-listing.json\n";
   assert.ok(filter.includes(listing) && step("Run the merge gate on each candidate").includes(listing));
   assert.match(filter, /babysit_merge_skip\.py filter /);
@@ -1659,13 +1438,10 @@ test("the budget comes from the pipeline config, rotation runs before the gate, 
   assert.match(step("Start after the candidate the last run reached"), /\n {8}continue-on-error: true\n/);
   const upload = step("Record where the gate stopped");
   assertScanned("Record where the gate stopped", "always() && steps.gate.outcome != 'skipped'");
-  assert.match(upload, /uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 /);
+  assert.match(upload, /uses: actions\/upload-artifact@v7\n/);
   assert.match(upload, /\n {10}name: pr-merge-gate-cursor\n/);
 });
 
-// The main ruleset requires `ci-status` from the GitHub Actions app, the app
-// every GITHUB_TOKEN posts as, so a token with checks: write could pass it.
-// Only a job of its own, running nothing but the check writer, holds it.
 test("each candidate's check run is written by its own job, the only one holding checks: write", () => {
   assert.match(job, /\n {6}checks: read\n/);
   assert.equal(text.match(/\n {6}checks: write\n/g)?.length, 1);
@@ -1679,35 +1455,29 @@ test("each candidate's check run is written by its own job, the only one holding
   assert.match(upload, /\n {10}name: pr-merge-gate-rows\n {10}path: \$\{\{ runner\.temp \}\}\/pr-merge-summary\.json\n/);
   assert.match(job, /\n {6}gate-rows: \$\{\{ steps\.rows\.outcome == 'success' \}\}\n/);
 
-  const writer = jobBlock("gate-check");
-  assert.match(writer, /^ {4}needs: \[merge\]\n/);
+  const writer = wf.job("report-gate-checks");
+  assert.match(writer, /^ {2}report-gate-checks:\n {4}name: Report Gate Checks\n {4}needs: \[merge\]\n/);
   assert.match(writer, /\n {4}if: always\(\) && needs\.merge\.outputs\.gate-rows == 'true'\n/);
   assert.match(writer, /\n {4}permissions:\n {6}contents: read[^\n]*\n(?: {6}#[^\n]*\n)* {6}checks: write\n {6}pull-requests: read[^\n]*\n {4}[a-z]/);
-  // Runs wait in line like the merge job's: never two writers at once, and a
-  // cancelled job would sit on PR heads as a CANCELLED check.
   assert.match(writer, /\n {4}concurrency:\n {6}group: pr-merge-gate-check\n {6}queue: max\n/);
   const writerSteps = stepsOf(writer);
   assert.deepEqual(
     writerSteps.map((s) => s.name),
     ["Resolve main's tip", "Check out the default branch tip", "Set up Node", "Read the gate's rows", "Show each candidate's refusal as a check run", "Log the API budget at the end"],
   );
-  assert.match(writerSteps[1].block, /\n {10}ref: \$\{\{ steps\.tip\.outputs\.sha \}\}\n {10}path: \.base\n {10}persist-credentials: false\n/);
-  for (const { name, block } of writerSteps.slice(3)) {
+  assert.match(writerSteps[1].text, /\n {10}ref: \$\{\{ steps\.tip\.outputs\.sha \}\}\n {10}path: \.base\n {10}persist-credentials: false\n/);
+  for (const { name, text: block } of writerSteps.slice(3)) {
     assert.match(block, /\n {8}continue-on-error: true\n/, name);
   }
-  const show = writerSteps[4].block;
+  const show = writerSteps[4].text;
   assert.match(show, /\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/);
   assert.match(show, /\n {10}SUMMARY_PATH: \$\{\{ runner\.temp \}\}\/rows\/pr-merge-summary\.json\n/);
   assert.match(show, /\n {8}run: node \.base\/\.github\/scripts\/pr-merge\/gate-check\.mjs\n/);
   assert.equal(steps.find((s) => s.name === "Show each candidate's refusal as a check run"), undefined);
 });
 
-// #8399 (option B): a red attempt 1 of a full run the lane dispatched gets its
-// one re-run from the early job, under its own token, and a record the
-// post-merge check requires before it credits that github-actions[bot] attempt.
-const earlySteps = () => stepsOf(jobBlock("post-merge-dispatch"));
+const earlySteps = () => stepsOf(wf.job("dispatch-post-merge-runs"));
 
-// Runs the early job's check against a fake python3 that prints `report`.
 const runEarlyReport = (report) => {
   const dir = tempDir("pr-merge-early-report-");
   try {
@@ -1736,21 +1506,9 @@ test("the early check names only a lane-dispatched run awaiting its re-run", () 
   assert.match(runEarlyReport({ reruns }), /^lane-rerun=11$/m);
   assert.match(runEarlyReport({ reruns: [reruns[0]] }), /^lane-rerun=$/m);
   assert.match(runEarlyReport({ reason: "unreadable" }), /^lane-rerun=$/m);
-  // The fake check exits 5; the re-run step's gate reads it.
   assert.match(runEarlyReport({ reruns }), /^code=5$/m);
 });
 
-// Runs the re-run step against a fake gh that answers `attempts` in turn for
-// the run read, failing a read whose entry is "x" (a 502) and rate-limiting
-// one whose entry is "limited" (a 403 with the core pool spent until
-// 2100-01-01). `post` answers the re-run POST, or each POST in turn when a
-// list: "ok", "refuse" (a 403 that is no rate limit), "limited" (a 429 with a
-// retry-after) or "unsent" (a TLS handshake timeout, before the request left).
-// The "limited" read's stderr is RATE_LIMITED_STDERR. Like gh, with -i it
-// prints the status and headers before the body, the guard's shape.
-// gh's stderr for a call GitHub refused for a rate limit, as run 39906176584
-// logged it (pr-merge.yml, dispatch-full-run, "Start the full CI run on main",
-// 2026-10-23T05:30:57Z).
 const RATE_LIMITED_STDERR =
   "gh: API rate limit exceeded for installation. If you reach out to GitHub Support for help, please include the request ID 8000:1DF2D:1EE39F:657D15:6ADAF110 and timestamp 2026-10-23 05:30:57 UTC. For more on scraping GitHub and how it may affect your rights, please review our Terms of Service (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) (HTTP 403)";
 const LIMITED_403 ='HTTP/2.0 403 Forbidden\\r\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: 4102444800\\r\\nX-Ratelimit-Resource: core\\r\\n\\r\\n{"message": "API rate limit exceeded for installation ID 1."}\\n';
@@ -1823,9 +1581,6 @@ test("the re-run step re-runs attempt 1 once and records attempt 2", () => {
   assert.match(run.output, /^recorded=true$/m);
 });
 
-// babysit_postmerge.py names in `reruns` only runs no newer green run
-// settles, so the step re-runs the run it is given and reads nothing else
-// first: a second rule here could skip a run the check still holds pending.
 test("the re-run step re-runs the named run after reading only that run", () => {
   const run = runRerun([1, 2]);
   assert.equal(run.status, 0, run.stdout);
@@ -1857,9 +1612,6 @@ test("the re-run step records nothing when the re-run is refused or lands past a
   }
 });
 
-// The owner outage rule (Q677: at most three attempts, a capped full-jitter
-// backoff), as the dispatch: a POST that never left is sent again; a refusal
-// GitHub answered is not, since the re-run may have started.
 test("a re-run POST that never left is sent again after a jittered wait, at most three times", () => {
   const run = runRerun([1, 2], { post: ["unsent", "unsent", "ok"] });
   assert.equal(run.status, 0, run.stdout);
@@ -1907,7 +1659,6 @@ test("the re-run step fails visibly when it cannot confirm attempt 2 after the r
     assert.doesNotMatch(run.output, /recorded=true/);
     assert.match(run.stdout, /^::error::.*/m);
     assert.match(run.stdout, reason);
-    // The POST is not repeated, and the reads stop after a bounded number of tries.
     assert.deepEqual(
       run.calls.filter((c) => c.includes("POST")),
       [POST],
@@ -1926,10 +1677,6 @@ test("a rate-limited read-back stops the re-run step red after one read", () => 
   assert.match(run.output, /^stop=the core pool until 2100-01-01T00:00:00Z$/m);
 });
 
-// Owner rule: a rate limit is never sent again, the step ends red, and the
-// stop goes to the merge and enable-auto-merge jobs (post-merge-dispatch's
-// rate-limited output). The re-run's 429 and the first read's 403 are caught
-// by the shared rate guard (api-budget.bash), as every gh call is.
 test("a rate-limited re-run POST stops the step red, sends it once, and names the stop", () => {
   const run = runRerun([1], { post: "limited" });
   assert.equal(run.status, 1, run.stdout);
@@ -1941,8 +1688,6 @@ test("a rate-limited re-run POST stops the step red, sends it once, and names th
   assert.match(run.output, /^stop=every pool until \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/m);
 });
 
-// gh's bare 429 message, with no header block or message naming a rate
-// limit, is a rate limit too: never read again.
 test("a bare HTTP 429 on the read-back stops the re-run step red after one read", () => {
   const run = runRerun([1, "bare429", 2]);
   assert.equal(run.status, 1, run.stdout);
@@ -1960,9 +1705,9 @@ test("a rate-limited first read stops the step red before the re-run, naming the
   assert.match(run.output, /^stop=the core pool until 2100-01-01T00:00:00Z$/m);
 });
 
-test("post-merge-dispatch's rate-limited output also carries the cover, re-run and alert steps' stops", () => {
-  const header = `${jobBlock("post-merge-dispatch").split("\n    steps:\n")[0]}\n`;
-  assert.match(header, /\n {6}rate-limited: \$\{\{ steps\.post-merge\.outputs\.rate-limited \|\| steps\.cover\.outputs\.stop \|\| steps\.dispatch\.outputs\.stop \|\| steps\.rerun\.outputs\.stop \|\| steps\.alert\.outputs\.stop \}\}\n/);
+test("dispatch-post-merge-runs's rate-limited output also carries the cover, re-run, close and alert steps' stops", () => {
+  const header = `${wf.job("dispatch-post-merge-runs").split("\n    steps:\n")[0]}\n`;
+  assert.match(header, /\n {6}rate-limited: \$\{\{ steps\.post-merge\.outputs\.rate-limited \|\| steps\.cover\.outputs\.stop \|\| steps\.dispatch\.outputs\.stop \|\| steps\.rerun\.outputs\.stop \|\| steps\.close\.outputs\.stop \|\| steps\.alert\.outputs\.stop \}\}\n/);
 });
 
 test("the re-run step refuses a run id that is not a number", () => {
@@ -1974,8 +1719,6 @@ test("the re-run step refuses a run id that is not a number", () => {
 test("the re-run record is named by run and attempt, uploaded only after a recorded re-run", () => {
   const list = earlySteps();
   const rerun = step("Re-run a red lane-dispatched full run", list);
-  // Only a check that could judge (exit 0, 1 or 5) names a run to re-run,
-  // and nothing is sent after the dispatch stopped on a rate limit.
   assert.match(
     rerun,
     /\n {8}if: >-\n {10}!cancelled\(\)\n {10}&& steps\.cover\.outputs\.rate-limited != 'true'\n {10}&& steps\.dispatch\.outputs\.rate-limited != 'true'\n {10}&& contains\(fromJSON\('\["0","1","5"\]'\), steps\.post-merge\.outputs\.code\)\n {10}&& steps\.post-merge\.outputs\.lane-rerun != ''\n/,
@@ -1983,27 +1726,11 @@ test("the re-run record is named by run and attempt, uploaded only after a recor
   assert.match(rerun, /\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/);
   const upload = step("Record the re-run", list);
   assertScanned("Record the re-run", "!cancelled() && steps.rerun.outputs.recorded == 'true'", list);
-  assert.match(upload, /uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 /);
+  assert.match(upload, /uses: actions\/upload-artifact@v7\n/);
   assert.match(upload, /\n {10}name: pr-merge-rerun-\$\{\{ steps\.post-merge\.outputs\.lane-rerun \}\}-attempt-2\n/);
 });
 
-// The alert send's step, run with .base at this checkout (the rate guard)
-// against a fake gh that answers, through the guard's -i form and the step's
-// --jq filter, a listing of pr-require-checks.yml dispatches on main (`runs`:
-// {id, attempt, status, conclusion, sha, actor}), each later attempt's
-// attempt 1 (`firsts` by id), each run's attempt-1 job count (`jobs` by id,
-// default 3) and its pr-merge-alerted-<id> record count (`sent` by id,
-// default 0). A read whose answer is "x" fails with a 502, "limited" with
-// the rate-limited 403. `post` answers each send in turn: "ok", "unsent" (a
-// TLS handshake timeout, before the request left), "502" or "limited" (a
-// 429). The send replaces dispatch-full-run's wait step (efficiency plan item
-// 7(b)): GITHUB_TOKEN started the full run, so it raises no workflow_run
-// event, and post-merge-demotion-alert.yml hears of a red one only from here.
 const ALERT_SHA = "0123456789abcdef0123456789abcdef01234567";
-// main's tip, and the run of pr-merge.yml's post-merge-dispatch on it that a
-// trusted pr-merge-alerted-<id> record comes from (babysit_postmerge.py
-// _lane_sender: this repository's pr-merge.yml, a schedule or
-// workflow_dispatch run, head_branch main, head commit on main's tip).
 const ALERT_TIP = "fedcba9876543210fedcba9876543210fedcba98";
 const ALERT_SENDER = {
   id: 900,
@@ -2015,7 +1742,7 @@ const ALERT_SENDER = {
   head_repository: { full_name: "o/r" },
 };
 const alertSend = (id, sha = ALERT_SHA) =>
-  `api -X POST repos/o/r/actions/workflows/post-merge-demotion-alert.yml/dispatches -f ref=main -f inputs[run-id]=${id} -f inputs[head-sha]=${sha}`;
+  `api -X POST repos/o/r/actions/workflows/post-merge-file-demotion-issues.yml/dispatches -f ref=main -f inputs[run-id]=${id} -f inputs[head-sha]=${sha}`;
 const runAlert = ({ runs = [], firsts = {}, jobs = {}, sent = {}, post = ["ok"], listing, python } = {}) => {
   const dir = tempDir("pr-merge-alert-");
   try {
@@ -2046,7 +1773,6 @@ const runAlert = ({ runs = [], firsts = {}, jobs = {}, sent = {}, post = ["ok"],
       if (s === "x" || s === "limited") fixture(`sent.${r.id}`, s);
       else if (typeof s === "number") fixture(`sent.${r.id}`, { total_count: s, artifacts: Array.from({ length: s }, () => record(900)) });
       else {
-        // One same-name record from run 901: the trusted sender with `s` over it.
         fixture(`sent.${r.id}`, { total_count: 1, artifacts: [record(901)] });
         fixture("run.901", { ...ALERT_SENDER, id: 901, ...s });
       }
@@ -2067,7 +1793,7 @@ if [ "$2" = -X ]; then
   p=(${[post].flat().join(" ")}); s=$(($(cat "${dir}/posts" 2>/dev/null || echo 0) + 1)); echo "$s" >"${dir}/posts"
   case "\${p[$((s - 1))]:-\${p[-1]}}" in
     ok) head 'HTTP/2.0 204 No Content\\r\\n\\r\\n'; exit 0 ;;
-    unsent) echo 'Post "https://api.github.com/repos/o/r/actions/workflows/post-merge-demotion-alert.yml/dispatches": net/http: TLS handshake timeout' >&2; exit 1 ;;
+    unsent) echo 'Post "https://api.github.com/repos/o/r/actions/workflows/post-merge-file-demotion-issues.yml/dispatches": net/http: TLS handshake timeout' >&2; exit 1 ;;
     502) head 'HTTP/2.0 502 Bad Gateway\\r\\n\\r\\n{}\\n'; echo "gh: Server Error (HTTP 502)" >&2; exit 1 ;;
     limited) head 'HTTP/2.0 429 Too Many Requests\\r\\nRetry-After: 60\\r\\n\\r\\n{"message": "Too many requests"}\\n'; echo "gh: Too Many Requests (HTTP 429)" >&2; exit 1 ;;
   esac
@@ -2091,7 +1817,6 @@ jq -r "$filter" <<<"$v"
     writeFileSync(join(bin, "sleep"), `#!/usr/bin/env bash\necho "$1" >>"${dir}/slept"\n`);
     chmodSync(join(bin, "gh"), 0o755);
     chmodSync(join(bin, "sleep"), 0o755);
-    // `python`: a stand-in for babysit_postmerge.py's process, as a bash body.
     if (python) writeFileSync(join(bin, "python3"), `#!/usr/bin/env bash\n${python}\n`, { mode: 0o755 });
     symlinkSync(root, join(dir, ".base"));
     const result = spawnSync("bash", ["-c", runScript("Send a red full run to the demotion alert", earlySteps())], {
@@ -2123,7 +1848,7 @@ jq -r "$filter" <<<"$v"
   }
 };
 
-test("a red full run is sent to post-merge-demotion-alert.yml once, by its run id and head SHA, and recorded", () => {
+test("a red full run is sent to post-merge-file-demotion-issues.yml once, by its run id and head SHA, and recorded", () => {
   const run = runAlert({ runs: [{ id: 41, conclusion: "failure" }] });
   assert.equal(run.status, 0, run.out);
   assert.deepEqual(run.sends, [alertSend(41)]);
@@ -2132,14 +1857,13 @@ test("a red full run is sent to post-merge-demotion-alert.yml once, by its run i
   assert.ok(run.calls[0].includes("actions/workflows/pr-require-checks.yml/runs?event=workflow_dispatch&branch=main&created=%3E%3D"), run.calls[0]);
   const upload = step("Record the alert sent", earlySteps());
   assertScanned("Record the alert sent", "!cancelled() && steps.alert.outputs.run-id != ''", earlySteps());
-  assert.match(upload, /uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 /);
+  assert.match(upload, /uses: actions\/upload-artifact@v7\n/);
   assert.match(upload, /\n {10}name: pr-merge-alerted-\$\{\{ steps\.alert\.outputs\.run-id \}\}\n/);
 });
 
-// babysit_postmerge.py's FAILED_CONCLUSIONS, the conclusions post-merge
-// demotion counts as red: a cancel once the jobs started is red too.
 test("every red conclusion of a full run is sent", () => {
-  for (const conclusion of ["failure", "timed_out", "cancelled", "startup_failure", "action_required"]) {
+  assert.ok(ALERT_FAILED.length > 0);
+  for (const conclusion of ALERT_FAILED) {
     const run = runAlert({ runs: [{ id: 41, conclusion }] });
     assert.equal(run.status, 0, `${conclusion}: ${run.out}`);
     assert.deepEqual(run.sends, [alertSend(41)], conclusion);
@@ -2165,7 +1889,6 @@ test("a green, running or other actor's run, one already sent, and one the group
   assert.equal(run.record, "");
 });
 
-// The re-run step may have made attempt 2 first: attempt 1 decides.
 test("a run past attempt 1 is judged on attempt 1", () => {
   const red = runAlert({ runs: [{ id: 41, attempt: 2, conclusion: "success" }], firsts: { 41: { conclusion: "failure" } } });
   assert.deepEqual(red.sends, [alertSend(41)], red.out);
@@ -2173,11 +1896,6 @@ test("a run past attempt 1 is judged on attempt 1", () => {
   assert.deepEqual(green.sends, [], green.out);
 });
 
-// Review finding on #10491 (claude-security-review): a run sent counts only
-// when pr-merge.yml's own post-merge-dispatch on main uploaded its record, by
-// babysit_postmerge.py's sender rule (_lane_sender), which this step runs. A
-// same-name artifact from any other run, such as a pull request run, does
-// not suppress the send.
 test("a same-name record from a run that is not pr-merge.yml's on main does not suppress the alert", () => {
   const trusted = runAlert({ runs: [{ id: 41, conclusion: "failure" }], sent: { 41: {} } });
   assert.equal(trusted.status, 0, trusted.out);
@@ -2198,10 +1916,6 @@ test("a same-name record from a run that is not pr-merge.yml's on main does not 
   }
 });
 
-// Review finding on #10491 (claude-review): only --lane-alerted's "not
-// recorded" code (EXIT_NOT_ALERTED, 4) sends. An uncaught exception exits 1
-// with a traceback, and any code but 0, 4 and 75 leaves the run to the next
-// run, so a crashing check never sends the same run again each tick.
 test("a record check that crashes or answers an unknown code sends nothing", () => {
   const traceback = 'echo "Traceback (most recent call last):" >&2; echo "TypeError: unexpected" >&2; exit 1';
   for (const python of [traceback, "exit 2", "exit 3", "exit 5"]) {
@@ -2211,7 +1925,6 @@ test("a record check that crashes or answers an unknown code sends nothing", () 
     assert.match(run.out, /::warning::the record read of run 41 failed \(exit \d\); the next run tries again/);
     assert.equal(run.record, "");
   }
-  // Control: the not-recorded code sends.
   const missing = runAlert({ runs: [{ id: 41, conclusion: "failure" }], python: "exit 4" });
   assert.deepEqual(missing.sends, [alertSend(41)], missing.out);
 });
@@ -2245,8 +1958,6 @@ test("a failed read of one run's jobs or record sends nothing for it and moves o
   assert.match(listing.out, /::warning::the listing of main's full runs failed/);
 });
 
-// The owner outage rule (Q677: at most three attempts, a capped full-jitter
-// backoff), sent again only when the request never left, as the dispatch.
 test("an alert send that never left is sent again after a jittered wait, at most three times", () => {
   const sent = runAlert({ runs: [{ id: 41, conclusion: "failure" }], post: ["unsent", "unsent", "ok"] });
   assert.equal(sent.status, 0, sent.out);
@@ -2257,9 +1968,8 @@ test("an alert send that never left is sent again after a jittered wait, at most
   const spent = runAlert({ runs: [{ id: 41, conclusion: "failure" }], post: ["unsent"] });
   assert.equal(spent.status, 0, spent.out);
   assert.equal(spent.sends.length, 3);
-  assert.match(spent.out, /::warning::could not send run 41 to post-merge-demotion-alert\.yml after 3 attempt\(s\); the next run tries again/);
+  assert.match(spent.out, /::warning::could not send run 41 to post-merge-file-demotion-issues\.yml after 3 attempt\(s\); the next run tries again/);
   assert.equal(spent.record, "");
-  // A send that may have reached GitHub is not sent again.
   const answered = runAlert({ runs: [{ id: 41, conclusion: "failure" }], post: ["502", "ok"] });
   assert.deepEqual(answered.sends, [alertSend(41)]);
   assert.equal(answered.record, "");
@@ -2269,20 +1979,16 @@ test("a rate-limited read or send stops red with the stop as the job's output, s
   const send = runAlert({ runs: [{ id: 41, conclusion: "failure" }, { id: 42, conclusion: "failure" }], post: ["limited"] });
   assert.equal(send.status, 1, send.out);
   assert.deepEqual(send.sends, [alertSend(41)]);
-  assert.match(send.out, /::error title=GitHub rate limit::the send of run 41 to post-merge-demotion-alert\.yml was rate limited/);
+  assert.match(send.out, /::error title=GitHub rate limit::the send of run 41 to post-merge-file-demotion-issues\.yml was rate limited/);
   assert.match(send.output, /^rate-limited=true$/m);
   assert.match(send.output, /^stop=/m);
   const read = runAlert({ runs: [{ id: 41, conclusion: "failure" }], sent: { 41: "limited" } });
   assert.equal(read.status, 1, read.out);
   assert.deepEqual(read.sends, []);
   assert.match(read.out, /::error title=GitHub rate limit::the record read of run 41 was rate limited/);
-  assert.match(jobBlock("post-merge-dispatch"), /\n {6}rate-limited: \$\{\{ [^\n]*\|\| steps\.alert\.outputs\.stop \}\}\n/);
+  assert.match(wf.job("dispatch-post-merge-runs"), /\n {6}rate-limited: \$\{\{ [^\n]*\|\| steps\.alert\.outputs\.stop \}\}\n/);
 });
 
-// Every merge's run is sent, as dispatch-full-run starts it, whoever merged,
-// after a dispatch or re-run that failed for any reason but a rate limit, and
-// only while the lane is live (review decision on #10491: the kill switch and
-// report-only stop everything the scheduled job spends API on).
 test("the alert send runs after the re-run while the lane is live, and stops after a rate limit", () => {
   const list = earlySteps();
   const alert = step("Send a red full run to the demotion alert", list);
@@ -2291,17 +1997,94 @@ test("the alert send runs after the re-run while the lane is live, and stops aft
     /\n {8}if: >-\n {10}!cancelled\(\)\n {10}&& steps\.kill\.outputs\.proceed == 'true'\n {10}&& steps\.mode\.outputs\.live == 'true'\n {10}&& steps\.post-merge\.outputs\.code != '75'\n {10}&& steps\.cover\.outputs\.rate-limited != 'true'\n {10}&& steps\.dispatch\.outputs\.rate-limited != 'true'\n {10}&& steps\.rerun\.outputs\.rate-limited != 'true'\n/,
   );
   const names = list.map((s) => s.name);
-  assert.deepEqual(names.slice(-4), [
+  assert.deepEqual(names.slice(-5), [
     "Send a red full run to the demotion alert",
     SCAN,
     "Record the alert sent",
+    "Send a proven recovery to close-cleared",
     "Log the API budget at the end",
   ]);
 });
 
-// The scheduled job's cover read, run with .base at this checkout (the rate
-// guard) against a fake gh whose listing answers `answer`: "limited" with the
-// rate-limited 403, "x" with a 502.
+const runCloseSend = (answer) => {
+  const dir = tempDir("pr-merge-close-");
+  try {
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, "gh"),
+      `#!/usr/bin/env bash
+inc=; args=()
+for a in "$@"; do if [ "$a" = -i ]; then inc=1; else args+=("$a"); fi; done
+echo "\${args[*]}" >>"${dir}/calls"
+case "${answer}" in
+  ok) [ -z "$inc" ] || printf 'HTTP/2.0 204 No Content\\r\\n\\r\\n'; exit 0 ;;
+  limited) [ -z "$inc" ] || printf '${LIMITED_403}'; echo '${RATE_LIMITED_STDERR}' >&2; exit 1 ;;
+  *) [ -z "$inc" ] || printf 'HTTP/2.0 502 Bad Gateway\\r\\n\\r\\n{}\\n'; echo "gh: Server Error (HTTP 502)" >&2; exit 1 ;;
+esac
+`,
+    );
+    chmodSync(join(bin, "gh"), 0o755);
+    symlinkSync(root, join(dir, ".base"));
+    const result = spawnSync("bash", ["-c", runScript("Send a proven recovery to close-cleared", earlySteps())], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, "output"), REPO: "o/r" },
+    });
+    const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
+    return { status: result.status, out: result.stdout + result.stderr, output: read("output"), calls: read("calls").split("\n").filter(Boolean) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test("a recovery the check proves on an open record sends close-cleared, and a closed one sends nothing", () => {
+  const list = earlySteps();
+  const check = step("Check earlier lane merges", list);
+  const filter = /jq -e '([^']+)' \\\n\s+"\$RUNNER_TEMP\/demotion-recoveries\.json"/.exec(check);
+  assert.ok(filter, "the check step reads the recoveries file");
+  const ran = /\n {10}if \[ -z "\$code" \]; then\n([\s\S]*?)\n {10}fi\n/.exec(check);
+  assert.ok(
+    ran && ran[1].includes('echo "close-cleared=true" >>"$GITHUB_OUTPUT"'),
+    "only a check that ran this tick sets close-cleared: a reused report proves nothing new",
+  );
+  const sha = "a".repeat(40);
+  const proves = (keys) => {
+    const dir = tempDir("pr-merge-recoveries-");
+    try {
+      const file = join(dir, "r.json");
+      writeFileSync(file, JSON.stringify({ version: 1, repo: "o/r", recoveries: Object.fromEntries(keys.map((k) => [k, "2026-10-12T11:00:00Z"])) }));
+      return spawnSync("jq", ["-e", filter[1], file]).status === 0;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  assert.equal(proves([`9|2026-10-12T10:00:00Z|OPEN||${sha}`]), true, "an open record");
+  assert.equal(proves([`9|2026-10-12T10:00:00Z|CLOSED|2026-10-12T12:00:00Z|${sha}`]), false, "a record already closed");
+  assert.equal(proves([]), false, "no recovery");
+
+  const send = step("Send a proven recovery to close-cleared", list);
+  assert.match(
+    send,
+    /\n {8}if: >-\n {10}!cancelled\(\)\n {10}&& steps\.kill\.outputs\.proceed == 'true'\n {10}&& steps\.mode\.outputs\.live == 'true'\n {10}&& steps\.post-merge\.outputs\.close-cleared == 'true'\n {10}&& steps\.post-merge\.outputs\.code != '75'\n {10}&& steps\.cover\.outputs\.rate-limited != 'true'\n {10}&& steps\.dispatch\.outputs\.rate-limited != 'true'\n {10}&& steps\.rerun\.outputs\.rate-limited != 'true'\n {10}&& steps\.alert\.outputs\.rate-limited != 'true'\n/,
+  );
+  assert.match(wf.job("dispatch-post-merge-runs"), /\n {6}issues: read\n/, "the job's token keeps issues: read; the close is close-cleared's");
+
+  const sent = runCloseSend("ok");
+  assert.equal(sent.status, 0, sent.out);
+  assert.deepEqual(sent.calls, [
+    "api -X POST repos/o/r/actions/workflows/post-merge-file-demotion-issues.yml/dispatches -f ref=main -f inputs[close-cleared]=true",
+  ]);
+  const failed = runCloseSend("x");
+  assert.equal(failed.status, 0, failed.out);
+  assert.match(failed.out, /::warning::could not send the proven recoveries to close-cleared/);
+  assert.doesNotMatch(failed.output, /rate-limited/);
+  const limited = runCloseSend("limited");
+  assert.equal(limited.status, 1, limited.out);
+  assert.match(limited.output, /^rate-limited=true$/m);
+  assert.match(limited.output, /^stop=/m);
+});
+
 const runPostMergeCover = (answer) => {
   const dir = tempDir("pr-merge-pm-cover-");
   try {
@@ -2331,17 +2114,13 @@ if [ "${answer}" = limited ]; then [ -z "$inc" ] || printf '${LIMITED_403}'; ech
   }
 };
 
-// stop-on-limit (docs/conventions/pr-pipeline/README.md, rate-stop.bash): a
-// cover read refused for a rate limit stops the step red with the stop as the
-// job's rate-limited output, and no later step of the job calls GitHub.
-test("a rate-limited cover read stops post-merge-dispatch red, and nothing after it calls GitHub", () => {
+test("a rate-limited cover read stops dispatch-post-merge-runs red, and nothing after it calls GitHub", () => {
   const limited = runPostMergeCover("limited");
   assert.equal(limited.status, 1, limited.out);
   assert.equal(limited.calls.length, 1);
   assert.match(limited.out, /::error title=GitHub rate limit::the read of main's full runs was rate limited \(the core pool until 2100-01-01T00:00:00Z\)/);
   assert.match(limited.output, /^rate-limited=true$/m);
   assert.match(limited.output, /^stop=the core pool until 2100-01-01T00:00:00Z$/m);
-  // Any other failed read is no stop: no cap applies, as before.
   const other = runPostMergeCover("x");
   assert.equal(other.status, 0, other.out);
   assert.doesNotMatch(other.output, /rate-limited|stop=/);
@@ -2350,22 +2129,16 @@ test("a rate-limited cover read stops post-merge-dispatch red, and nothing after
   const list = earlySteps();
   const live = { "steps.kill.outputs.proceed": "true", "steps.mode.outputs.live": "true", "steps.post-merge.outputs.code": "0", "steps.post-merge.outputs.needs-dispatch": "true", "steps.post-merge.outputs.lane-rerun": "11", "steps.cover.outputs.uncovered": "true" };
   const after = ["Start the full CI run on main", "Re-run a red lane-dispatched full run", "Send a red full run to the demotion alert"];
-  // Control: with the read answered, each later API step runs.
   for (const name of after) assert.equal(stepRuns(step(name, list), (p) => live[p] ?? "", "success"), true, name);
   const stopped = { ...live, "steps.cover.outputs.rate-limited": "true", "steps.cover.outputs.stop": "the core pool until 2100-01-01T00:00:00Z" };
   for (const name of after) assert.equal(stepRuns(step(name, list), (p) => stopped[p] ?? "", "failure"), false, name);
-  // The merge and enable-auto-merge jobs stop on that output.
   for (const id of ["merge", "enable-auto-merge"]) {
-    const first = stepsOf(jobBlock(id)).find((s) => s.name === "Stop on post-merge-dispatch's rate limit");
+    const first = stepsOf(wf.job(id)).find((s) => s.name === "Stop on dispatch-post-merge-runs's rate limit");
     assert.ok(first, id);
-    assert.match(first.block, /\n {8}if: needs\.post-merge-dispatch\.outputs\.rate-limited != ''\n/);
+    assert.match(first.text, /\n {8}if: needs\.dispatch-post-merge-runs\.outputs\.rate-limited != ''\n/);
   }
 });
 
-// Review decision on #10491: the kill switch and report-only stop everything
-// post-merge-dispatch does that spends API or starts a run: the cover read,
-// the pr-require-checks.yml dispatch on main and the alert dispatch.
-// dispatch-full-run's push carve-out stays.
 const spending = [
   "Read main's full-run cover",
   "Start the full CI run on main",
@@ -2374,6 +2147,7 @@ const spending = [
   "Record the re-run",
   "Send a red full run to the demotion alert",
   "Record the alert sent",
+  "Send a proven recovery to close-cleared",
 ];
 test("the kill switch and report-only stop the scheduled job's cover read, dispatch and alert send", () => {
   const list = earlySteps();
@@ -2386,14 +2160,10 @@ test("the kill switch and report-only stop the scheduled job's cover read, dispa
   }
 });
 
-// The kill switch's own action, run with CLAUDE_LANES_DISABLED or
-// CLAUDE_LANES_REPO_DISABLED set, then every later step of the scheduled job
-// evaluated over its output: no step that starts a pr-require-checks.yml run
-// or sends to the alert runs, nor the steps those switches skip.
 test("with either kill switch set, the scheduled job starts no full run and sends no alert", () => {
   const list = earlySteps();
   const killAt = list.findIndex((s) => s.name === "Check the kill switch");
-  assert.match(list[killAt].block, /\n {10}value: \$\{\{ vars\.CLAUDE_LANES_DISABLED \}\}\n {10}repo-value: \$\{\{ vars\.CLAUDE_LANES_REPO_DISABLED \}\}\n/);
+  assert.match(list[killAt].text, /\n {10}value: \$\{\{ vars\.CLAUDE_LANES_DISABLED \}\}\n {10}repo-value: \$\{\{ vars\.CLAUDE_LANES_REPO_DISABLED \}\}\n/);
   const killSwitch = (org, repo) => {
     const dir = tempDir("pr-merge-kill-");
     try {
@@ -2412,25 +2182,17 @@ test("with either kill switch set, the scheduled job starts no full run and send
     const proceed = killSwitch(org, repo);
     assert.equal(proceed, "false", `CLAUDE_LANES_DISABLED=${org} CLAUDE_LANES_REPO_DISABLED=${repo}`);
     const context = (p) => (p === "steps.kill.outputs.proceed" ? proceed : "");
-    for (const { name, block } of list.slice(killAt + 1)) {
+    for (const { name, text: block } of list.slice(killAt + 1)) {
       if (["Check earlier lane merges", "Read the lane records the last run kept", "Read report-only", ...spending].includes(name)) {
         assert.equal(stepRuns(block, context, "success"), false, `${name} with ${org}/${repo}`);
       }
     }
   }
-  assert.doesNotMatch(jobBlock("dispatch-full-run"), /steps\.(kill|mode)\./, "the push carve-out stays");
+  assert.doesNotMatch(wf.job("dispatch-full-run"), /steps\.(kill|mode)\./, "the push carve-out stays");
 });
 
-// The merge job's check, run with this run's post-merge-dispatch report kept
-// in post-merge-kept (or none) and a fake python3: `settle` answers whether
-// the report stands (exit `settle`), any other call is the check, which marks
-// that it ran. The rule (pr-merge.yml): reuse a report whose check judged
-// (exit 0, 1 or 5) and that `settle` keeps (babysit_verify_evidence.py, the
-// lane room's rule, tested in test_babysit_lane_room.py) given the commit
-// post-merge-dispatch's check ran (`codeSha`, null for no file); otherwise
-// run the check. `yqFails` puts a yq that fails on the PATH.
 const KEPT_SHA = "b".repeat(40);
-const runMergeCheck = ({ kept, code = "0", codeSha = KEPT_SHA, records, settle = 0, exit = 3, report = { ran: true }, yqFails = false } = {}) => {
+const runMergeCheck = ({ kept, code = "0", codeSha = KEPT_SHA, records, attempts, settle = 0, exit = 3, report = { ran: true }, yqFails = false } = {}) => {
   const dir = tempDir("pr-merge-reuse-");
   try {
     const bin = join(dir, "bin");
@@ -2452,12 +2214,14 @@ const runMergeCheck = ({ kept, code = "0", codeSha = KEPT_SHA, records, settle =
       writeFileSync(join(dir, "post-merge-kept/post-merge-code"), `${code}\n`);
       if (codeSha !== null) writeFileSync(join(dir, "post-merge-kept/post-merge-code-sha"), `${codeSha}\n`);
       if (records !== undefined) writeFileSync(join(dir, "post-merge-kept/lane-records.json"), records);
+      if (attempts !== undefined) writeFileSync(join(dir, "post-merge-kept/attempts.json"), attempts);
     }
     const output = join(dir, "output");
+    const handed = join(dir, "post-merge-attempts.json");
     const result = spawnSync("bash", ["-c", runScript("Check earlier lane merges")], {
       cwd: dir,
       encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: output, REPO: "o/r" },
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: output, REPO: "o/r", BABYSIT_POSTMERGE_ATTEMPTS: handed },
     });
     return {
       status: result.status,
@@ -2467,12 +2231,28 @@ const runMergeCheck = ({ kept, code = "0", codeSha = KEPT_SHA, records, settle =
       output: existsSync(output) ? readFileSync(output, "utf8") : "",
       report: existsSync(join(dir, "post-merge.json")) ? JSON.parse(readFileSync(join(dir, "post-merge.json"), "utf8")) : null,
       records: readFileSync(join(dir, "lane-records.json"), "utf8"),
+      attempts: existsSync(handed) ? readFileSync(handed, "utf8") : null,
     };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 };
 const keptReport = () => ({ readable: true, needsDispatch: true, shared: { mainSha: "a".repeat(40) } });
+
+test("the merge job hands the kept attempts to the gate whether it reuses the report or runs the check", () => {
+  for (const code of ["0", "1", "5"]) {
+    const reused = runMergeCheck({ kept: keptReport(), code, attempts: "carried" });
+    assert.equal(reused.status, 0, reused.stdout);
+    assert.equal(reused.ran, false, `exit ${code} is reused`);
+    assert.equal(reused.attempts, "carried", `exit ${code} reused`);
+  }
+  const fresh = runMergeCheck({ kept: keptReport(), settle: 1, attempts: "carried" });
+  assert.equal(fresh.ran, true, "settle refused, so the check runs");
+  assert.equal(fresh.attempts, "carried", "the check that runs");
+  const none = runMergeCheck({ kept: keptReport() });
+  assert.equal(none.status, 0, none.stdout);
+  assert.equal(none.attempts, null, "no attempts kept, none handed");
+});
 
 test("the merge job reuses this run's post-merge report that settle keeps, with its code and lane records", () => {
   for (const code of ["0", "1", "5"]) {
@@ -2483,18 +2263,12 @@ test("the merge job reuses this run's post-merge report that settle keeps, with 
     assert.match(run.output, /^needs-dispatch=true$/m);
     assert.equal(run.report.shared.mainSha, "a".repeat(40));
     assert.equal(run.records, "proved");
-    assert.match(run.stdout, /::notice::post-merge-dispatch's check \(exit \d\) still stands by the lane room's reuse rule; reused, not run again/);
+    assert.match(run.stdout, /::notice::dispatch-post-merge-runs's check \(exit \d\) still stands by the lane room's reuse rule; reused, not run again/);
   }
-  // settle is given the commit whose code ran the kept check, and reads the
-  // lane's identity itself.
   const run = runMergeCheck({ kept: keptReport() });
   assert.match(run.settled, new RegExp(`babysit_verify_evidence\\.py settle --repo o/r --postmerge-result \\S+/post-merge-kept/post-merge\\.json --code-sha ${KEPT_SHA}$`));
-  // With no commit kept, an empty one, which settle refuses.
   assert.match(runMergeCheck({ kept: keptReport(), codeSha: null }).settled, / --code-sha$/);
-  // A report kept with no lane records leaves the ones read in.
   assert.equal(run.records, "read in");
-  // The identity read (yq) is the fresh check's alone: a reused report
-  // needs none, so a failing yq fails only the check that needs it.
   const reused = runMergeCheck({ kept: keptReport(), yqFails: true });
   assert.equal(reused.status, 0, reused.stdout);
   assert.equal(reused.ran, false);
@@ -2517,12 +2291,9 @@ test("the merge job runs the check itself for no report, a report settle refuses
     assert.deepEqual(run.report, { ran: true }, why);
     assert.equal(run.records, "read in", why);
   }
-  // A code that could not judge is not offered to settle.
   assert.equal(runMergeCheck({ kept: keptReport(), code: "3" }).settled, null);
 });
 
-// The gate and every later step would call GitHub again while limited, so
-// the merge job's own check fails red on a rate-limit stop too.
 test("the merge job's check fails red on a rate-limit stop, after its outputs", () => {
   const run = runMergeCheck({ exit: 75, report: { ran: true, needsDispatch: true } });
   assert.equal(run.ran, true);
@@ -2532,32 +2303,167 @@ test("the merge job's check fails red on a rate-limit stop, after its outputs", 
   assert.match(run.output, /^code=75$/m);
 });
 
-test("the merge job reads this run's report only when post-merge-dispatch keeps one", () => {
+test("the merge job reads this run's report only when dispatch-post-merge-runs keeps one", () => {
   const read = step("Read this run's post-merge report");
-  assert.match(read, /uses: actions\/download-artifact@[0-9a-f]{40} /);
-  // A pattern that matches nothing yet (post-merge-dispatch still checking)
-  // downloads nothing rather than failing the step.
+  assert.match(read, /uses: actions\/download-artifact@v8\b/);
   assert.match(read, /\n {10}pattern: pr-merge-post-merge-report\n {10}merge-multiple: true\n {10}path: \$\{\{ runner\.temp \}\}\/post-merge-kept\n/);
   assert.match(read, /\n {8}continue-on-error: true\n/);
-  assert.match(read, /steps\.mode\.outputs\.live == 'true'\n {10}&& needs\.post-merge-dispatch\.result != 'skipped'\n/);
+  assert.match(read, /steps\.mode\.outputs\.live == 'true'\n {10}&& needs\.dispatch-post-merge-runs\.result != 'skipped'\n/);
   assert.doesNotMatch(read, /run-id|github-token|repository:/);
   const names = steps.map((s) => s.name);
   assert.equal(names.indexOf("Read this run's post-merge report") + 1, names.indexOf("Check earlier lane merges"));
 });
 
-// The merge job reads the report only after post-merge-dispatch has kept it.
-// !cancelled() keeps the job on pull_request_target, where that job is
-// skipped, and when it fails.
-test("the merge job waits for post-merge-dispatch and still runs when it is skipped or fails", () => {
+test("the merge job waits for dispatch-post-merge-runs and still runs when it is skipped or fails", () => {
   const header = job.slice(0, job.indexOf("\n    steps:\n"));
-  assert.match(header, /\n {4}needs: \[post-merge-dispatch\]\n/);
+  assert.match(header, /\n {4}needs: \[dispatch-post-merge-runs\]\n/);
   assert.match(header, /\n {4}if: >-\n {6}!cancelled\(\)\n {6}&& github\.ref == 'refs\/heads\/main'/);
-  assert.doesNotMatch(header, /needs\.post-merge-dispatch\.result == 'success'/);
+  assert.doesNotMatch(header, /needs\.dispatch-post-merge-runs\.result == 'success'/);
 });
 
 test("the lane token request passes the resolved grant's actions, so an actions read grant is compared too", () => {
   const block = step("Request the lane token");
   for (const scope of ["contents", "pull-requests", "issues", "actions"]) {
     assert.match(block, new RegExp(`\\n {10}${scope}: \\$\\{\\{ steps\\.config\\.outputs\\.${scope} \\}\\}\\n`));
+  }
+});
+
+const HOLD = "4102444800";
+const SERVER_STOP = { stop: `* ${HOLD}\n`, cause: `* ${HOLD} server-503\n` };
+
+const runHeld = (name, list, { stop, cause, code = 75, env = {} } = {}) => {
+  const dir = tempDir("pr-merge-held-");
+  try {
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    mkdirSync(join(dir, ".base"));
+    for (const top of [".github", "docs", "lib", "plugins", "scripts"]) symlinkSync(join(root, top), join(dir, ".base", top));
+    mkdirSync(join(dir, "api-budget"));
+    if (stop !== undefined) writeFileSync(join(dir, "api-budget", "stop"), stop);
+    if (cause !== undefined) writeFileSync(join(dir, "api-budget", "cause"), cause);
+    writeFileSync(join(bin, "python3"), `#!/usr/bin/env bash\necho '{"needsDispatch": false}'\nexit ${code}\n`);
+    writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\necho "5000/5000 reset=1"\n`);
+    writeFileSync(join(dir, ".base", "gate"), `#!/usr/bin/env bash\necho '{"error": "held"}'\nexit ${code}\n`);
+    for (const file of [join(bin, "python3"), join(bin, "gh"), join(dir, ".base", "gate")]) chmodSync(file, 0o755);
+    writeFileSync(join(dir, "resolved-config.json"), '{"selected": {"args": ""}}');
+    writeFileSync(join(dir, "held.json"), "[]");
+    writeFileSync(join(dir, "candidates.json"), JSON.stringify([{ number: 7, head: "h7", updatedAt: "u" }]));
+    const output = join(dir, "output");
+    const result = spawnSync("bash", ["-c", runScript(name, list)], {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        RUNNER_TEMP: dir,
+        GITHUB_OUTPUT: output,
+        GITHUB_STEP_SUMMARY: join(dir, "step-summary"),
+        REPO: "o/r",
+        OWNER: "o",
+        SCRIPT: "gate",
+        BABYSIT_VERIFY_GH_TOKEN: "t",
+        KILL_SWITCH: "proceed",
+        RUNG_CAP: "",
+        BUDGET_MINUTES: "",
+        CANDIDATE_MINUTES: "",
+        DEFERRED_MINUTES: "",
+        ...env,
+      },
+    });
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, output: existsSync(output) ? readFileSync(output, "utf8") : "" };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test("rate_stop_cause names a server error hold only when every stop ending then is one", () => {
+  const cases = [
+    ["a * server error hold", `* ${HOLD}\n`, `* ${HOLD} server-503\n`, "a GitHub server error hold (HTTP 503 with a Retry-After)"],
+    ["no cause file", `* ${HOLD}\n`, undefined, "a GitHub rate limit"],
+    ["a later stop with no cause", `core 4102448400\n* ${HOLD}\n`, `* ${HOLD} server-503\n`, "a GitHub rate limit"],
+    ["a rate limit ending then too", `* ${HOLD}\ncore ${HOLD}\n`, `* ${HOLD} server-502\ncore ${HOLD} limit\n`, "a GitHub rate limit"],
+    ["a cause for no stop in the file", `core ${HOLD}\n`, `graphql ${HOLD} server-503\n`, "a GitHub rate limit"],
+    ["a pool's own server error hold", `graphql ${HOLD}\n`, `graphql ${HOLD} server-504\n`, "a GitHub server error hold (HTTP 504 with a Retry-After)"],
+  ];
+  for (const [name, stop, cause, want] of cases) {
+    const dir = tempDir("pr-merge-stop-cause-");
+    try {
+      mkdirSync(join(dir, "api-budget"));
+      writeFileSync(join(dir, "api-budget", "stop"), stop);
+      if (cause !== undefined) writeFileSync(join(dir, "api-budget", "cause"), cause);
+      const script = `. ${join(root, ".github/actions/log-api-budget/api-budget.bash")}\n. ${join(root, ".github/scripts/pr-merge/rate-stop.bash")}\nrate_stop_cause\n`;
+      const result = spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, RUNNER_TEMP: dir } });
+      assert.equal(result.stdout.trim(), want, `${name}: ${result.stderr}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("dispatch-post-merge-runs's check names a server error hold, and hands it on in its rate-limited output", () => {
+  const held = runHeld("Check earlier lane merges", stepsOf(wf.job("dispatch-post-merge-runs")), SERVER_STOP);
+  assert.notEqual(held.status, 0, held.stderr);
+  assert.ok(held.stdout, held.stderr);
+  assert.match(held.stdout, /^::error title=GitHub server error::the post-merge check stopped on a GitHub server error hold \(HTTP 503 with a Retry-After\); no full run is started or re-run$/m);
+  assert.doesNotMatch(held.stdout, /rate limit/);
+  assert.match(held.output, /^rate-limited=every pool until 2100-01-01T00:00:00Z, held on HTTP 503 with a Retry-After$/m);
+  const limited = runHeld("Check earlier lane merges", stepsOf(wf.job("dispatch-post-merge-runs")), { stop: `* ${HOLD}\n`, cause: `* ${HOLD} limit\n` });
+  assert.match(limited.stdout, /^::error::the post-merge check stopped on a GitHub rate limit; no full run is started or re-run$/m);
+  assert.match(limited.output, /^rate-limited=every pool until 2100-01-01T00:00:00Z$/m);
+});
+
+for (const id of ["merge", "enable-auto-merge"]) {
+  test(`${id} names dispatch-post-merge-runs's server error hold under its own title`, () => {
+    const list = stepsOf(wf.job(id));
+    const run = (STOP) => spawnSync("bash", ["-c", runScript(list[0].name, list)], { encoding: "utf8", env: { ...process.env, STOP } });
+    const held = run("every pool until 2100-01-01T00:00:00Z, held on HTTP 503 with a Retry-After");
+    assert.equal(held.status, 1);
+    assert.equal(
+      held.stdout,
+      "::error title=GitHub server error::dispatch-post-merge-runs stopped on a GitHub server error hold (every pool until 2100-01-01T00:00:00Z, held on HTTP 503 with a Retry-After); this job sends nothing to GitHub\n",
+    );
+    assert.match(run("the core pool until 2100-01-01T00:00:00Z").stdout, /^::error title=GitHub rate limit::dispatch-post-merge-runs stopped on a GitHub rate limit \(the core pool until 2100-01-01T00:00:00Z\)/);
+  });
+}
+
+test("the merge job's check names a server error hold", () => {
+  const held = runHeld("Check earlier lane merges", steps, SERVER_STOP);
+  assert.notEqual(held.status, 0);
+  assert.match(held.stdout, /^::error::the post-merge check stopped on a GitHub server error hold \(HTTP 503 with a Retry-After\); no remediation or gate runs$/m);
+  assert.doesNotMatch(held.stdout, /rate limit/);
+  assert.match(runHeld("Check earlier lane merges", steps, { stop: `* ${HOLD}\n` }).stdout, /^::error::the post-merge check stopped on a GitHub rate limit; no remediation or gate runs$/m);
+});
+
+test("a gate stopped on a server error hold is named so, and no later candidate is gated", () => {
+  const held = runHeld("Run the merge gate on each candidate", steps, SERVER_STOP);
+  assert.equal(held.status, 1, held.stderr);
+  assert.match(held.stdout, /^::error title=GitHub server error::PR #7's gate stopped on a GitHub server error hold \(HTTP 503 with a Retry-After\); no later candidate is gated this run$/m);
+  assert.match(held.output, /^rate-limited=true$/m);
+  const limited = runHeld("Run the merge gate on each candidate", steps, { stop: `* ${HOLD}\n`, cause: `* ${HOLD} limit\n` });
+  assert.match(limited.stdout, /^::error title=GitHub rate limit::PR #7's gate stopped on a GitHub rate limit; no later candidate is gated this run$/m);
+});
+
+test("the steps that read main's tip get the one the job resolved, not a REST re-read", () => {
+  const passed = (block, id) => assert.ok(block.includes(`\n          MAIN_TIP_SHA: \${{ steps.${id}.outputs.sha }}\n`), block.split("\n")[0]);
+  const post = stepsOf(wf.job("dispatch-post-merge-runs"));
+  for (const name of ["Check earlier lane merges", "Send a red full run to the demotion alert"]) passed(step(name, post), "tip");
+  for (const name of ["Check earlier lane merges", "Record a failed lane merge", "Settle verified lane merges"]) passed(step(name), "tip");
+  for (const name of ["Re-fire lane runs refused as workflow-modified", "Clear escalations whose reason no longer holds"]) passed(step(name), "late-tip");
+  const late = steps.findIndex((s) => s.name === "Resolve main's tip after the gate");
+  assert.ok(late > steps.findIndex((s) => s.name === "Run the merge gate on each candidate"), "resolved again after the gate");
+  assert.ok(late < steps.findIndex((s) => s.name === "Re-fire lane runs refused as workflow-modified"));
+  assert.match(step("Resolve main's tip after the gate"), /\n {8}continue-on-error: true\n/);
+  assert.match(step("Resolve main's tip after the gate"), /\n {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/resolve-branch-tip@main\n {8}with:\n {10}branch: main\n/);
+  const gate = runScript("Run the merge gate on each candidate");
+  assert.match(gate, /tip=\$\(timeout 60 git -C "\$RUNNER_TEMP" ls-remote "https:\/\/github\.com\/\$GITHUB_REPOSITORY\.git" refs\/heads\/main \|/);
+  assert.match(gate, /\n {2}MAIN_TIP_SHA=\$tip "\.base\/\$SCRIPT" /);
+  const arm = stepsOf(wf.job("enable-auto-merge"));
+  for (const name of ["Check whether a full run covers the newest lane merge", "Keep the last sweep's report only while nothing it read has moved", "Arm and disarm auto-merge"]) passed(step(name, arm), "tip");
+});
+
+test("enable-auto-merge's gate-reader steps take the default branch from the event", () => {
+  const arm = stepsOf(wf.job("enable-auto-merge"));
+  for (const name of ["Check whether a full run covers the newest lane merge", "Keep the last sweep's report only while nothing it read has moved", "Arm and disarm auto-merge"]) {
+    assert.ok(step(name, arm).includes("\n          BABYSIT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}\n"), name);
   }
 });

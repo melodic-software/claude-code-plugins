@@ -32,10 +32,7 @@ sys.path.insert(
 import babysit_review_evidence as ev  # noqa: E402
 
 DIFF = ["diff", "--text", "--no-ext-diff", "--no-textconv", "--no-color"]
-# A symlink's or a submodule's mode: the rename lines show neither target.
 LINK_MODES = {"120000", "160000"}
-# A move that may run or load: an executable, a path under a directory a
-# plugin or Claude Code loads from, or a file such a tool reads by its name.
 EXEC_MODE = "100755"
 LOADED_SEGMENTS = {"skills", "agents", "commands", "hooks"}
 LOADED_NAMES = {
@@ -99,8 +96,9 @@ def named(path: str, added: bytes) -> bool:
     """Whether an added line names `path`, its last directory and name, its
     name, or its name without the extension. Matching too much only prints
     more."""
-    name = path.split("/")[-1]
-    forms = {path, "/".join(path.split("/")[-2:]), name, name.rsplit(".", 1)[0]}
+    parts = path.split("/")
+    name = parts[-1]
+    forms = {path, "/".join(parts[-2:]), name, name.rsplit(".", 1)[0]}
     return any(form and os.fsencode(form) in added for form in forms)
 
 
@@ -130,15 +128,12 @@ def write_diff(repo: str, base: str, head: str, max_bytes: int) -> bytes:
                 "--",
                 *(f":(literal){p}" for p in whole),
             )
-        # Every `+` line, file headers too: a content line can look like one.
         added = b"\n".join(line for line in patch.split(b"\n") if line.startswith(b"+"))
-        # A move printed whole adds lines, which may name another move.
         shown = [move for move in moves if named(move[1], added)]
         if not shown:
             return patch
-        for move in shown:
-            moves.remove(move)
-            whole += list(move)
+        moves = [move for move in moves if move not in shown]
+        whole += [path for move in shown for path in move]
 
 
 if __name__ == "__main__":

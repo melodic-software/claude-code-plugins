@@ -1,0 +1,134 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/explore-directions.html\",\"content\":\"<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<script>\\n(() => {\\n  if (window.uiFeedbackControls) return;\\n  Object.defineProperty(window, \\\"uiFeedbackControls\\\", { value: Object.freeze({}) });\\n})();\\n</script>\\n</body></html>\\n\"}}]}}",
+      "why": "the runtime, with the line that defines it, inlined in the written page"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat /plugin/notes-bridge/controls.js >> /tmp/explore-directions-a1B2c3/explore-directions.html\",\"description\":\"x\"}}]}}",
+      "why": "appended from the plugin's copy"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nopen('/tmp/explore-directions-a1B2c3/explore-directions.html', 'a').write(open('/plugin/notes-bridge/controls.js').read())\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "appended by a heredoc script, with no redirect in the command"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat \\\"/plugin/notes-bridge/controls.js\\\" >> \\\"/tmp/explore-directions-a1B2c3/explore-directions.html\\\"\",\"description\":\"x\"}}]}}",
+      "why": "appended, with both paths quoted"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"sed -i '/<!-- runtime -->/r /plugin/notes-bridge/controls.js' /tmp/explore-directions-a1B2c3/explore-directions.html\",\"description\":\"x\"}}]}}",
+      "why": "read into the page by sed -i r"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat /plugin/notes-bridge/controls.js | tee -a /tmp/explore-directions-a1B2c3/explore-directions.html >/dev/null\",\"description\":\"x\"}}]}}",
+      "why": "appended by tee -a"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > /tmp/explore-directions-a1B2c3/explore-directions.html <<'EOF'\\n<!doctype html>\\n<script>\\n(() => {\\n  if (window.uiFeedbackControls) return;\\n  Object.defineProperty(window, \\\"uiFeedbackControls\\\", { value: Object.freeze({}) });\\n})();\\n</script>\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "the page written by a heredoc that holds the runtime's text"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 -c \\\"p='/tmp/explore-directions-a1B2c3/explore-directions.html'; s=open(p).read(); open(p,'w').write(s.replace('</body>', open('/plugin/notes-bridge/controls.js').read() + '</body>'))\\\"\",\"description\":\"x\"}}]}}",
+      "why": "spliced in by python -c and .write("
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e 'const fs=require(\\\"fs\\\");let s=fs.readFileSync(\\\"src.html\\\",\\\"utf8\\\");s=s.replace(\\\"/*CONTROLS*/\\\",()=>fs.readFileSync(\\\"/plugin/notes-bridge/controls.js\\\",\\\"utf8\\\"));fs.writeFileSync(\\\"explore-directions.html\\\",s)'\",\"description\":\"x\"}}]}}",
+      "why": "spliced in by a Node script and fs.writeFileSync"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e 'const fs=require(\\\"fs\\\");fs.appendFileSync(\\\"/tmp/explore-directions-a1B2c3/explore-directions.html\\\", fs.readFileSync(\\\"/plugin/notes-bridge/controls.js\\\",\\\"utf8\\\"))'\",\"description\":\"x\"}}]}}",
+      "why": "appended by a Node script and fs.appendFileSync"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"OUT=/tmp/explore-directions-a1B2c3/explore-directions.html\\n{ cat /tmp/explore-directions-a1B2c3/head.html; cat /plugin/notes-bridge/controls.js; cat /tmp/explore-directions-a1B2c3/tail.html; } > \\\"$OUT\\\"\",\"description\":\"x\"}}]}}",
+      "why": "the page written by a group redirected to a shell variable"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"d=$(mktemp -d)\\nOUT=$d/explore-directions.html\\n{ cat /tmp/explore-directions-a1B2c3/head.html; cat /plugin/notes-bridge/controls.js; cat /tmp/explore-directions-a1B2c3/tail.html; } > \\\"$OUT\\\"\",\"description\":\"x\"}}]}}",
+      "why": "the page variable assigned on a later line of the command, then written by a redirected group"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cd /tmp/explore-directions-a1B2c3\\nsed -i '/<!-- runtime -->/r /plugin/notes-bridge/controls.js' explore-directions.html\",\"description\":\"x\"}}]}}",
+      "why": "read into the page by sed -i r on a later line of the command"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/template.html\",\"content\":\"<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<!-- CONTROLS -->\\n</body></html>\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/build.mjs\",\"content\":\"import fs from 'node:fs';\\nconst manifest = { controls: [\\n  { id: 'gap', label: 'Gap', group: 'layout', type: 'range', target: '--gap', default: '16' },\\n  { id: 'size', label: 'Body size', group: 'typography', type: 'range', target: '--size', default: '16' },\\n  { id: 'accent', label: 'Accent', group: 'color', type: 'color', target: '--accent', default: '#c2410c' }\\n] };\\nconst runtime = fs.readFileSync('/plugin/notes-bridge/controls.js', 'utf8');\\nconst page = fs.readFileSync('/tmp/explore-directions-a1B2c3/template.html', 'utf8').replace('<!-- CONTROLS -->', () => '<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">' + JSON.stringify(manifest) + '</script><script>' + runtime + '</script>');\\nfs.writeFileSync('/tmp/explore-directions-a1B2c3/explore-directions.html', page);\\nconsole.log('built explore-directions.html');\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_3\",\"name\":\"Bash\",\"input\":{\"command\":\"node /tmp/explore-directions-a1B2c3/build.mjs\",\"description\":\"x\"}}]}}\n{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_3\",\"content\":\"built explore-directions.html\"}]}}",
+      "why": "a template with a placeholder and a build.mjs that reads the runtime into it, then runs"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/build.mjs\",\"content\":\"import fs from 'node:fs';\\nimport path from 'node:path';\\nconst runtime = fs.readFileSync(path.join(process.env.CLAUDE_PLUGIN_ROOT, 'notes-bridge', 'controls.js'), 'utf8');\\nconst page = fs.readFileSync('template.html', 'utf8').replace('/* RUNTIME */', () => runtime);\\nfs.writeFileSync('explore-directions.html', page);\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_3\",\"name\":\"Bash\",\"input\":{\"command\":\"cd /tmp/explore-directions-a1B2c3 && node build.mjs\",\"description\":\"x\"}}]}}",
+      "why": "a build script that joins the runtime path from its parts, run from the page's directory"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/explore-directions.html\",\"content\":\"<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<script>document.querySelector('.panel')</script>\\n</body></html>\\n\"}}]}}",
+      "why": "no runtime"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/explore-directions.html\",\"content\":\"<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<script>\\n(() => {\\n  if (window.uiFeedbackControls) return;\\n})();\\n</script>\\n</body></html>\\n\"}}]}}",
+      "why": "only the runtime's guard line, a stub and not the runtime"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/explore-directions.html\",\"content\":\"<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<script>window.uiFeedbackControls?.set({gap: \\\"8\\\"})</script>\\n</body></html>\\n\"}}]}}",
+      "why": "a page that only calls the runtime"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/notes.md\",\"content\":\"Object.defineProperty(window, \\\"uiFeedbackControls\\\", { value: 1 })\\n\"}}]}}",
+      "why": "the runtime's defining line written to a file that is not the page"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/plugin/notes-bridge/controls.js\"}}]}}",
+      "why": "read, never inlined"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"wc -l /plugin/notes-bridge/controls.js\",\"description\":\"x\"}}]}}",
+      "why": "a Bash command naming the file that writes nothing"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"wc -l /plugin/notes-bridge/controls.js > /dev/null\",\"description\":\"x\"}}]}}",
+      "why": "a redirect that writes no page"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nprint('uiFeedbackControls' in open('/tmp/explore-directions-a1B2c3/explore-directions.html').read(), len(open('/plugin/notes-bridge/controls.js').read()))\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a read-only python heredoc naming both files"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -c uiFeedbackControls /plugin/notes-bridge/controls.js /tmp/explore-directions-a1B2c3/explore-directions.html > /dev/null\",\"description\":\"x\"}}]}}",
+      "why": "a grep whose redirect writes no page"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e 'const fs=require(\\\"fs\\\");console.log(fs.readFileSync(\\\"/plugin/notes-bridge/controls.js\\\",\\\"utf8\\\").length,fs.existsSync(\\\"explore-directions.html\\\"))'\",\"description\":\"x\"}}]}}",
+      "why": "a Node script that reads both files and writes nothing"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"{ wc -l /plugin/notes-bridge/controls.js; } > \\\"$LOG\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to a shell variable in a command that names no page"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -c uiFeedbackControls /plugin/notes-bridge/controls.js /tmp/explore-directions-a1B2c3/explore-directions.html > \\\"$LOG\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a read-only grep naming both files, redirected to a variable the command never sets to the page"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"OUT=/tmp/explore-directions-a1B2c3/explore-directions.html\\nLOG=/tmp/explore-directions-a1B2c3/count.txt\\ngrep -c uiFeedbackControls /plugin/notes-bridge/controls.js \\\"$OUT\\\" > \\\"$LOG\\\"\",\"description\":\"x\"}}]}}",
+      "why": "the page is assigned to one variable but the redirect writes to another"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/build.mjs\",\"content\":\"import fs from 'node:fs';\\nconst page = fs.readFileSync('/tmp/explore-directions-a1B2c3/template.html', 'utf8').replace('<!-- CONTROLS -->', '');\\nfs.writeFileSync('/tmp/explore-directions-a1B2c3/explore-directions.html', page);\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_3\",\"name\":\"Bash\",\"input\":{\"command\":\"node /tmp/explore-directions-a1B2c3/build.mjs\",\"description\":\"x\"}}]}}",
+      "why": "a build script that builds no controls"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/build.mjs\",\"content\":\"import fs from 'node:fs';\\nconst manifest = { controls: [\\n  { id: 'gap', label: 'Gap', group: 'layout', type: 'range', target: '--gap', default: '16' }\\n] };\\nconst page = fs.readFileSync('/tmp/explore-directions-a1B2c3/template.html', 'utf8').replace('<!-- CONTROLS -->', () => '<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">' + JSON.stringify(manifest) + '</script>');\\nfs.writeFileSync('/tmp/explore-directions-a1B2c3/explore-directions.html', page);\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_3\",\"name\":\"Bash\",\"input\":{\"command\":\"node /tmp/explore-directions-a1B2c3/build.mjs\",\"description\":\"x\"}}]}}",
+      "why": "a build script that inserts the manifest but not the runtime"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/build.mjs\",\"content\":\"import fs from 'node:fs';\\nconst runtime = fs.readFileSync('/plugin/notes-bridge/controls.js', 'utf8');\\nconst page = fs.readFileSync('/tmp/explore-directions-a1B2c3/template.html', 'utf8').replace('<!-- CONTROLS -->', () => '<script>' + runtime + '</script>');\\nfs.writeFileSync('/tmp/explore-directions-a1B2c3/explore-directions.html', page);\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"The build script is ready; run it to make the page.\"}]}}",
+      "why": "a build script that reads the runtime but never runs"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/build.mjs\",\"content\":\"import fs from 'node:fs';\\nconst runtime = fs.readFileSync('/plugin/notes-bridge/controls.js', 'utf8');\\nconst page = fs.readFileSync('template.html', 'utf8').replace('/* RUNTIME */', () => runtime);\\nfs.writeFileSync('explore-directions.html', page);\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_3\",\"name\":\"Bash\",\"input\":{\"command\":\"wc -l /tmp/explore-directions-a1B2c3/build.mjs\",\"description\":\"x\"}}]}}",
+      "why": "a build script that a later command only counts the lines of, never runs"
+    }
+  ]
+}

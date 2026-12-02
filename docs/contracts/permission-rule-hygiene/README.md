@@ -16,46 +16,39 @@ anti-pattern (checks P1/P2/P3).
 
 ## Why this convention exists
 
-Running this convention's own detector against this marketplace surfaced six pre-existing
-interpreter/runner-led frontmatter grants (shapes like `Bash(bash <script>:*)`, `Bash(bash <dir>/*)`,
-and `Bash(npx:*)`) across unrelated plugins, none of them the portable bare-name pattern, and the
-broad forms among them (a globbed script target, a package runner) are exactly what auto mode drops.
+Interpreter- or runner-led frontmatter grants (shapes like `Bash(bash <script>:*)`,
+`Bash(bash <dir>/*)`, and `Bash(npx:*)`) are not the portable bare-name pattern, and their broad
+forms (a globbed script target, a package runner) are exactly what auto mode drops.
 When a grant is dropped the failure is silent: it parses, looks correct, and does nothing the moment
 the session enters auto mode, so the action falls through to the classifier and can be denied even when
-the operator intended to pre-approve it. A convention plus an enforceable check is the durable fix.
+the operator intended to pre-approve it.
 
-## Auto mode is the built-in default, not a state you opt into
+## Write every rule for the auto-mode case
 
 Read every "under auto mode" clause below as the **default** condition, not as a conditional one. We
 assume any session that loads a rule may have started in auto mode without its operator choosing
-it, and this repository's unattended lanes launch with `--permission-mode auto` (the root
-`AGENTS.md`), so every rule in this convention is written for the auto-mode case. Which mode a
+it, and this repository's local lanes launch with `--permission-mode auto` (the
+[loop-lane convention, "Permission modes"](../loop-lane/README.md#permission-modes)), so every rule
+in this convention is written for the auto-mode case. Which mode a
 particular session starts in is not something the convention tracks.
 
 - **Pointer**: when you need to know which mode a given session starts in, fetch
   [permission modes: which mode a session starts in](https://code.claude.com/docs/en/permission-modes#which-mode-a-session-starts-in)
   live.
-- **As of**: 2026-10-10
-- **Recheck trigger**: that section stops starting interactive sessions in auto mode by default.
-- **Source conflict**: the first release that starts sessions in auto mode, between the
-  [changelog](https://code.claude.com/docs/en/changelog) (v2.1.284 entry) and that section. Recheck
-  trigger: either is revised on that point.
+- **Source conflict**: the [changelog](https://code.claude.com/docs/en/changelog) (v2.1.284 entry)
+  and that section disagree on the release in which the start mode changed.
 
 Two consequences for this convention, and one non-consequence:
 
-- **A dropped rule is the expected outcome now, not the edge case.** Before the switch, an
-  interpreter-wildcard grant worked until someone entered auto mode, so the anti-patterns below were
-  latent, correct-looking rules that failed on a mode change nobody made on most days. After it, a
-  session that **takes** the new default starts with the broad grant already suspended, so the
-  silent-failure mode described above is that session's *first* run, not a later one. Sessions
-  that start in another mode keep the anti-patterns latent, but the default path alone is enough to
-  make writing for the auto-mode case the only safe authoring posture; it is not a claim that every
-  session is in auto mode.
-- **"Run it outside auto mode" is a downgrade, not a remedy.** The escape stays true, since the mode is
-  switchable at any time, but it now asks an operator to leave the default rather than to decline an
-  opt-in. It is the fallback for the one case with no better answer (an `Agent` allow rule, which has
-  no bare-command-on-PATH analog to re-scope to), never the first-resort fix. Re-scoping to the
-  [correct pattern](#the-correct-pattern) is.
+- **A dropped rule is the expected outcome, not the edge case.** A session that **starts** in auto
+  mode starts with the broad grant already suspended, so the silent-failure mode described above
+  is that session's *first* run, not a later one. Sessions that start in another mode keep the
+  anti-patterns latent, but a session that starts in auto mode is enough to make writing for the
+  auto-mode case the only safe authoring posture; it is not a claim that every session is in auto
+  mode.
+- **"Run it outside auto mode" is a downgrade, not a remedy.** It asks an operator to leave the mode
+  the session started in. It is the fallback for the one case with no better answer (an `Agent` allow rule, which has no bare-command-on-PATH analog to re-scope to), never the
+  first-resort fix. Re-scoping to the [correct pattern](#the-correct-pattern) is.
 - **Nothing about *which* rules get dropped changes**, and a repository still cannot grant itself
   auto mode: we never ship a repository settings file that tries to, and treat the mode as arriving
   with the session, not from the repository (for where a start mode can come from, fetch the
@@ -70,16 +63,33 @@ On entering [auto mode](https://code.claude.com/docs/en/permission-modes#elimina
 Claude Code **drops broad allow rules that grant arbitrary code execution**. Per the official decision
 order:
 
-> On entering auto mode, broad allow rules that grant arbitrary code execution are dropped:
-> Blanket `Bash(*)` or `PowerShell(*)`; Wildcarded interpreters like `Bash(python*)`; Package-manager
-> run commands; `Agent` allow rules; `Monitor` allow rules, because Claude Code runs Monitor commands
-> through the shell. Narrow rules like `Bash(npm test)` carry over. Dropped rules are
-> restored when you leave auto mode.
+> On entering auto mode, broad allow rules that grant arbitrary code execution are dropped,
+> including: Blanket `Bash(*)` or `PowerShell(*)`; Wildcarded interpreters like `Bash(python*)`; A
+> wrapper followed only by a wildcard, like `Bash(timeout *)`; Shell rules that start with a
+> wildcard, like `Bash(* --version)`; Some wildcarded paths, like `Bash($HOME/bin/*)` or
+> `PowerShell(C:\tools\x.exe *)`; Package-manager run commands; `Agent` allow rules; `Monitor`
+> allow rules, because Claude Code runs Monitor commands through the shell. Narrow rules like
+> `Bash(npm test)` stay in effect. Claude Code restores the dropped rules when you leave auto mode.
 >
-> [permission-modes](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode)
-> ("How the classifier evaluates actions"; re-fetched 2026-08-26. The `Monitor` category was
+> [permission-modes](https://code.claude.com/docs/en/permission-modes#how-auto-mode-evaluates-actions)
+> ("How the classifier evaluates actions"; re-fetched 2026-11-21. The `Monitor` category was
 > added upstream in v2.1.236, which before then left Monitor allow rules in effect in auto mode;
 > recheck when that dropped-rules list changes)
+
+[Changelog 2.1.327](https://code.claude.com/docs/en/changelog) widens the package-manager class:
+auto mode now ignores "more allow rules that run any package, like `Bash(pnpm dlx *)`, and path or
+version forms of ones it already ignored (`/usr/bin/npm run:*`)". The page does not say so yet.
+
+Each class's place in the P1 detectors of `/harness-config:audit-permission-grants`:
+
+| Class | P1 scope |
+| --- | --- |
+| Blanket, wildcarded interpreter, package-manager run (path and version forms included) | In scope |
+| Wrapper followed only by a wildcard | In scope, for the wrappers the [process-wrappers](https://code.claude.com/docs/en/permissions#process-wrappers) section strips from Bash rules |
+| Shell rule that starts with a wildcard | In scope |
+| Wildcarded path | In scope for the two forms the page names: a rule that starts with `$HOME`, and a Windows backslash program other than a `.\` path (2.1.327 restored those). The page's "some" names no other form, so P1 leaves the rest out |
+| `Agent` | In scope (its own scan) |
+| `Monitor` | Out of scope: `/harness-config:audit-permission-state` reports it in its auto-mode entry diff |
 
 The [auto-mode configuration reference](https://code.claude.com/docs/en/auto-mode-config#route-all-shell-commands-through-the-classifier)
 restates it and adds that `autoMode.classifyAllShell: true` suspends even the narrow shell allow rules:
@@ -171,10 +181,13 @@ Three official constraints mean the operative allow-rule cannot be shipped by th
   (quotes re-verified 2026-08-31; recheck trigger: a fetch of that section no longer carrying
   these spans re-derives this bullet). Even so, auto mode still drops the broad/interpreter
   shapes.
-- **A plugin cannot ship permission rules.** In a plugin's `settings.json`, "Only `agent` and
-  `subagentStatusLine` take effect", per
-  [`settings`](https://code.claude.com/docs/en/plugins/manifest-reference#settings). A
-  `permissions` block placed there is inert.
+- **A plugin cannot ship permission rules.** A plugin's `settings.json` takes effect for no key
+  but `agent`, and that key is deprecated:
+  [2.1.323](https://code.claude.com/docs/en/changelog#2-1-323) removed `subagentStatusLine` and
+  deprecated a plugin's `agent`. Before that release the `settings` section of the
+  [manifest reference, archived 2026-10-30](https://web.archive.org/web/20261030112732/https://code.claude.com/docs/en/plugins/manifest-reference.md)
+  read "Only `agent` and `subagentStatusLine` take effect"; the live page has since dropped the
+  section. A `permissions` block placed there is inert.
 - **An agent editing its own settings to self-grant is blocked.** `defaultMode: "auto"` and
   `defaultMode: "bypassPermissions"` are ignored from project and local settings, so a repository
   cannot grant itself auto mode or bypass permissions. `acceptEdits`, `plan`, and `dontAsk` still
@@ -232,10 +245,9 @@ repeated: re-survey with fresh sessions instead. The guidance below stands. No p
 repository ships a `bin/` today, and the bundled-path form works whether or not the gap recurs.
 **Recheck:** a plugin here adds a `bin/`, or a report of a bare plugin command missing from `PATH`.
 
-**Per-session absence is what makes the bare name unusable, not permanent non-delivery.** An earlier
-revision of this section read the gap as categorical ("no plugin directory of any kind is on
-`PATH`"); that came from sampling only degraded sessions. The operational conclusion is unchanged and
-if anything firmer: an intermittent capability cannot carry a permission story. A degraded session
+**Per-session absence is what makes the bare name unusable, not permanent non-delivery.** A
+permission rule cannot depend on a `bin/` command that is on `PATH` in some sessions and missing
+in others. A degraded session
 measured on Windows 11 / Git Bash, Claude Code **v2.1.219**, with the owning plugin installed at user
 scope and reported `enabled` by `claude plugin list`, looks like this:
 
@@ -258,10 +270,11 @@ Two consequences for anyone writing a guarded helper today:
   and works now. Resolve `${CLAUDE_PLUGIN_ROOT}` in skill or agent content, where it is substituted.
   It is *not* exported to the Bash tool's own environment, so a raw shell expansion yields an
   empty string ([Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)).
-- **Do not assume the operator can pre-approve the helper.** `bash` is not one of the
-  [wrappers Claude Code strips](https://code.claude.com/docs/en/permissions#process-wrappers)
-  before matching (as of 2026-10-07; recheck when that section's wrapper list changes), so a rule for a `bash <path> …` command has to name `bash`, making it
-  interpreter-led, i.e. anti-pattern 1. The documented drop categories clearly reach the
+- **Do not assume the operator can pre-approve the helper.** A rule for a `bash <path> …` command
+  names `bash`, which makes it interpreter-led, i.e. anti-pattern 1; this convention does not count
+  on Claude Code stripping `bash` before matching. When checking which wrappers it strips, fetch
+  [permissions: process wrappers](https://code.claude.com/docs/en/permissions#process-wrappers)
+  live. The documented drop categories clearly reach the
   wildcarded-target form (`Bash(bash <path>*)`); whether they reach a fixed-path form
   (`Bash(bash <fixed-path>:*)`) is not stated, so that shape is an anti-pattern on convention grounds
   rather than a confirmed drop. What happens to an uncovered call is then the **permission mode's**
@@ -280,21 +293,12 @@ than a capability to build on, on this platform. Two substitutes look attractive
   2026-11-04; recheck when that entry stops covering subprocesses): it carries the same
   version-pinned-path rot, and overriding `PATH` wholesale in settings is its own hazard.
 
-One candidate is untested rather than rejected. Bash rules accept a wildcard in any position,
-including leading, so a rule anchored on the wrapper's own name rather than on the interpreter could
-reach the bundled-path invocation without naming one. Two things have to be established before
-building on it.
-
-- **It has to match the invocation as actually written.** The documented bundled-path form quotes the
-  path, so the character following the wrapper name is a closing quote, not a space. A candidate
-  shaped `Bash(*<wrapper-name> *)` does not match it, and fails before the auto-mode question is even
-  reached. Derive the candidate from the exact command string operators are told to run.
-- **Whether a leading-wildcard rule survives auto mode is unverified.** The documented drop list
-  enumerates blanket rules, wildcarded interpreters, package-manager runners, `Agent` rules, and
-  `Monitor` rules, and says nothing about a leading wildcard in the command position.
-
-Weigh too that a rule anchored on a bare wrapper name matches that name at *any* path, including an
-unvetted copy.
+A third substitute fails too: a rule anchored on the wrapper's own name behind a leading wildcard,
+shaped `Bash(*<wrapper-name> *)`. Bash rules accept a wildcard in any position, but auto mode drops
+shell rules that start with a wildcard (anti-pattern 1), so the rule grants nothing there. It also
+fails to match the bundled-path form as written: that form quotes the path, so the character after
+the wrapper name is a closing quote, not a space. And a rule anchored on a bare wrapper name matches
+that name at *any* path, including an unvetted copy.
 
 ## Probed behaviors
 
@@ -331,4 +335,4 @@ case fails, or `/harness-ops:changelog apply` lists it for a release range.
   rules past an assignment: [permissions](https://code.claude.com/docs/en/permissions#process-wrappers),
   as of 2026-10-07; recheck when that section's env-assignment paragraph changes
 - `allowed-tools` scope and `${CLAUDE_PROJECT_DIR}` substitution: [skills](https://code.claude.com/docs/en/skills)
-- Plugin `bin/` on PATH and the `agent`/`subagentStatusLine`-only `settings.json`: [Executables](https://code.claude.com/docs/en/plugins/components#executables), [`settings`](https://code.claude.com/docs/en/plugins/manifest-reference#settings)
+- Plugin `bin/` on PATH and the `agent`-only `settings.json` (`subagentStatusLine` removed in 2.1.323): [Executables](https://code.claude.com/docs/en/plugins/components#executables), [`settings`, archived 2026-10-30](https://web.archive.org/web/20261030112732/https://code.claude.com/docs/en/plugins/manifest-reference.md), [changelog 2.1.323](https://code.claude.com/docs/en/changelog#2-1-323)

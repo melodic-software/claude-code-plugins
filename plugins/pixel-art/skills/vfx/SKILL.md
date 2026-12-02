@@ -1,5 +1,5 @@
 ---
-description: "Pixel-art effects (particles, hit sparks, spells, explosions) as sprite-sheet animations; RPG Maker gets the MV-style img/animations cell sheet. Use when asked for a 'hit spark', 'pixel effect', 'spell animation', 'explosion', 'particle sheet', or 'MZ animation cells'. A character cycle: /pixel-art:animate; a still sprite: /pixel-art:sprite; a cutscene: /pixel-art:scene. Not for Effekseer .efkefc files."
+description: "Pixel-art effects (particles, hit sparks, spells, explosions) as sprite-sheet animations or RPG Maker MV-style img/animations cell sheets. Use when: 'hit spark', 'spell animation', 'particle sheet'. Not for character cycles: /pixel-art:animate; stills: /pixel-art:sprite; scenes: /pixel-art:scene; or Effekseer .efkefc."
 argument-hint: "<effect> [frame count] [engine]"
 user-invocable: true
 disable-model-invocation: false
@@ -16,7 +16,7 @@ Produce a pixel-art effect as a sprite sheet the target engine can play, and sho
 
 Follow [`brief.md`](${CLAUDE_PLUGIN_ROOT}/reference/brief.md) the same way `/pixel-art:sprite`
 does, including the `brief.md` file, the one-line defaults, and the presence-gated
-`/planning:interview` offer. The palette is a short ramp from bright to dark: the effect fades by
+`/planning:interview` (if enabled) offer. The palette is a short ramp from bright to dark: the effect fades by
 stepping down that ramp, not by alpha. Then add:
 
 - **Effect**: spark, slash, explosion, spell, or a particle cycle, and whether it loops.
@@ -56,7 +56,7 @@ Keep the spec and the generator beside the output.
 
 ## 5. Review loop
 
-Read `preview.png` (the Read tool shows a GIF's first frame only, so judge motion from the sheet).
+Read `preview.png` and judge motion from the sheet, which shows every frame at once, not from the GIF.
 Check the timing table: the silhouette grows or breaks on purpose, the impact frame is held, and
 colors stay on the locked palette. Fix the generator, re-render, re-read. Stop when it reads at 1x
 or after the user's direction says so; typically 2 to 4 rounds. Name the remaining weaknesses honestly.

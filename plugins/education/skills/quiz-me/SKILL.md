@@ -1,5 +1,5 @@
 ---
-description: "Post-work comprehension check: a self-contained HTML report of a completed change (context, intuition, decisions) with a quiz at the bottom that tests the human, not the artifact; also recalls prior quizzed work. Non-gating by default; the quiz_policy userConfig tunes offer cadence. Use when the user says 'quiz me', 'quiz me on this change', 'do I understand this change', 'comprehension check', 'a quiz at the bottom that I must pass', 'I want to make sure I understand everything that happened' or 'what did we do on TICKET'. Verifying the artifact is verification:confirm (if installed); coaching a subject is education:teach; a one-shot explainer is education:explain."
+description: "Post-work HTML report (context, decisions) + human quiz to check you understand a completed change; recalls prior work; non-gating (quiz_policy). Use when: 'quiz me on this change', 'comprehension check', 'what did we do on TICKET'. Not for artifacts: /verification:confirm (if installed), coaching: /education:teach, prose: /education:explain."
 argument-hint: "[recall <query>]"
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/build-report.mjs:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/build-report.mjs\":*)"]
 user-invocable: true
@@ -22,11 +22,13 @@ behavior.
 
 | Key | Value | Unset behavior |
 | --- | --- | --- |
-| `quiz_policy` | `${user_config.quiz_policy}` | `on-request`. Act only when invoked. Values govern OFFER CADENCE only (see "Non-gating posture"). Unknown value → treat as `on-request`. |
+| `quiz_policy` | `${user_config.quiz_policy}` | `on-request`. Act only when invoked. Values govern offer cadence only (see "Non-gating posture"). Unknown value → treat as `on-request`. |
 | `report_library_dir` | `${user_config.report_library_dir}` | unset → artifacts land under `${CLAUDE_PLUGIN_DATA}` (see "Retention mechanics"). Set to a corpus checkout to redirect the library root there. |
 
-Configure via the `/plugin` dialog, or headless with `claude plugin install
-education@<marketplace> --config KEY=VALUE` (your installed marketplace name). The hardcoded-path
+Configure via the `/plugin` dialog, or headless by the routes `/education:setup` `check` step 7
+lists, which follow the
+[plugin-reconfiguration convention](../../reference/plugin-reconfiguration.md)
+(it owns the verified-version record). The hardcoded-path
 guardrails may block a literal non-home `report_library_dir`; when a write is blocked, report the
 block and fall back to the `${CLAUDE_PLUGIN_DATA}` default rather than working around the
 guardrail.
@@ -43,7 +45,7 @@ Parse `$ARGUMENTS`: `recall` is the only reserved first token.
 The default action branches on who invoked it. A user-initiated invocation
 (`/education:quiz-me`, or "quiz me") is itself acceptance: generate the report + quiz now. A
 model-initiated invocation that fires to satisfy `quiz_policy` `always`/`above-threshold` is an
-OFFER: present it and wait for the user to accept before generating anything.
+offer: present it and wait for the user to accept before generating anything.
 
 ## Report contract
 
@@ -134,6 +136,8 @@ repo_slug="$base-$hash"
   `${CLAUDE_PLUGIN_DATA}` default, however the userConfig is set.
 - **Filename:** `<date>-<change-slug>-<short-hash>.html` (or `.md`): `<date>` is `YYYY-MM-DD`,
   `<change-slug>` a kebab slug of the PR/ticket title, `<short-hash>` the short HEAD commit hash.
+- **Delivery:** give the report's path. When `SendUserFile` resolves in this session, also send the
+  report with it (`display: "render"`), as the Boundary section below says.
 
 ## Non-gating posture
 
@@ -148,7 +152,7 @@ invocation is that acceptance.
 | `always` | Suggests a quiz after each completed change. |
 | `above-threshold` | Suggests when the change meets the threshold below. |
 
-- **Threshold** (`above-threshold`): the change meets ANY of more than 5 files touched, more than
+- **Threshold** (`above-threshold`): the change meets any of more than 5 files touched, more than
   200 changed LOC, or a governing plan recording blast radius HIGH/CRITICAL. Judge from the
   merge-base diff against the default branch's remote-tracking ref at offer time (correct after
   commits and in a PR worktree with no local branch): `d="$(git remote show origin 2>/dev/null |
@@ -160,22 +164,36 @@ invocation is that acceptance.
 ## Recall
 
 `recall <query>` answers "what did we do on X" (a ticket, a change, a date). Search the retained
-report library FIRST; fall back to git history and the tracker. **State which source answered.**
+report library first; fall back to git history and the tracker. State which source answered.
 The library holds only work that was actually quizzed: when a query names work never quizzed, say
 so and use the git/tracker fallback rather than implying the library is complete.
 
 ## Composition
 
 This is an optional post-work step; it never edits another plugin's gate sequence. A staged
-workflow (session-flow's workflow skill, if installed) routes to `/education:quiz-me` by pointer
+workflow (session-flow's workflow skill, if enabled) routes to `/education:quiz-me` by pointer
 from its own on-ramps, never by mutating a shared stage list.
 
-## Boundaries
+## Boundary, the built-in `SendUserFile` tool
+
+Both surfaces put the written report in front of the reader, so they get conflated at delivery:
+
+- **`SendUserFile` (built-in tool)**: sends a file from the session to the person's device. The
+  model invokes it. Record: [reference/native-senduserfile.md](reference/native-senduserfile.md).
+- **This skill (marketplace plugin)**: writes the report to the retained library and gives its path.
+
+**Routing:** when `SendUserFile` resolves in this session, send the report with it as well as
+giving the path; otherwise give the path only. The library copy stays the one `recall` reads.
+
+**Mutation gate:** sending changes no file on this host; it delivers a copy to the person's device,
+so send only the report just written, never another library file.
+
+## What this skill does not do
 
 - **Artifact verification** ("did we build the right thing, does it work") is
-  `verification:confirm` (if installed).
+  `verification:confirm` (if enabled).
 - **Pre-work intent extraction**, where the user holds the answers, is `planning:interview` (if
-  installed). Here the work is done and Claude holds the answer key.
+  enabled). Here the work is done and Claude holds the answer key.
 - **Teach's `assess` and `exercise` actions** quiz learning content inside a teach workspace; this
   skill quizzes a completed change, with no workspace.
 - **Not a merge gate.** `quiz_policy` tunes how often a quiz is offered, never whether the merge

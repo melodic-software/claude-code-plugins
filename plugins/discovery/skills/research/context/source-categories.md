@@ -6,10 +6,11 @@ serve them are not, which is the point of naming categories rather than tools.
 ## Discover your tools first, never assume a fixed set
 
 Research tools vary by session: MCP servers connect and disconnect, CLIs come and go. Before
-launching, take stock of what is actually available THIS session: the active and deferred tool list,
+launching, take stock of what is actually available this session: the active and deferred tool list,
 the MCP server-instruction blocks already injected into context, and the project's MCP registry. Map
 the categories below onto whatever is there, and never hard-depend on one server: a docs-MCP server
-absent means WebFetch the docs site directly, not a category skipped.
+absent means reading the docs site directly through `<plugin-root>/scripts/fetch-docs.sh --cache`
+per `<plugin-root>/reference/docs-lookup-procedure.md`, not a category skipped.
 
 ## The categories
 
@@ -17,9 +18,9 @@ absent means WebFetch the docs site directly, not a category skipped.
 |---|---|---|
 | **Official docs** | The authoritative primary for an ecosystem/library | the ecosystem's canonical docs site, fetched directly. If the consuming project ships a per-ecosystem source mapping (check its `CLAUDE.md`/rules), use it; else identify the canonical home yourself. When the topic centers on a specific library or site, probe its `llms.txt` / sitemap first to enumerate the doc set. WebFetch only finds which page to read; read the page itself by the [fetch-route rungs](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#the-rungs). Read page content through the docs lookup, `<plugin-root>/scripts/fetch-docs.sh --cache` (the discipline file's "A size failure is the same trigger") |
 | **Upstream source + releases** | Ground truth + recency for a tool/library | the GitHub repo, releases, `CHANGELOG.md`, required for the recency gate |
-| **Package registry** | Versions, dependencies, publish dates | the ecosystem's registry (NuGet / PyPI / npm / crates.io / Maven Central) |
+| **Package registry** | Versions, dependencies, publish dates | the package registry the library publishes to |
 | **Spec / standard** | Definitive behavior for a protocol/language | the RFC, language spec, or standard document |
-| **AI-synthesis, DISCOVERY ONLY** | Fast breadth + citations to chase | a synthesis tool to FIND primaries and corroborators, never the terminal source for a claim. When it exposes a depth/quality knob, max it (accuracy over speed) |
+| **AI-synthesis, discovery only** | Fast breadth + citations to chase | a synthesis tool to find primaries and corroborators, never the terminal source for a claim. When it exposes a depth/quality knob, max it (accuracy over speed) |
 | **Community corroborators** | Independent agreement / dissent | named-author blogs, top-voted Q&A, practitioner posts, all corroborators rather than primaries |
 
 ## Two standing preferences

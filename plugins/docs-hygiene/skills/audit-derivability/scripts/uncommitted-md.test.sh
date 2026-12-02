@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# Self-contained contract tests for uncommitted-md.sh (runs against throwaway git
-# repos under mktemp; never touches the enclosing repository).
 set -uo pipefail
 
-# An inherited absolute GIT_DIR outranks -C and would point fixture writes at the
-# caller's repository; clear the git environment before any fixture is built.
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/uncommitted-md.sh"
@@ -29,14 +26,14 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "contains: $3" "$2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "contains: $3" "$2" ;;
   esac
 }
 assert_absent() {
   case "$2" in
-  *"$3"*) fail "$1" "absent: $3" "present" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "absent: $3" "present" ;;
+    *) pass "$1" ;;
   esac
 }
 
@@ -46,8 +43,6 @@ make_repo() {
   git -C "$1" config user.email 'uncommitted-md-test@example.invalid' >/dev/null 2>&1
   git -C "$1" config user.name 'uncommitted-md-test' >/dev/null 2>&1
 }
-
-# --- 1. Mixed working tree: .md listed, other extensions and rename origin excluded
 
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"
@@ -71,15 +66,11 @@ assert_contains "rename lists destination" "$out" "new-name.md"
 assert_absent "rename origin excluded" "$out" "old-name.md"
 assert_absent "non-md file excluded" "$out" "code.ts"
 
-# --- 2. Cap applies ------------------------------------------------------------
-
 out=$(cd "$REPO" && bash "$SCRIPT" 1 2>&1)
 rc=$?
 line_count=$(printf '%s\n' "$out" | grep -c .)
 assert_exit "capped run exits 0" 0 "$rc"
 assert_exit "cap of 1 emits 1 line" 1 "$line_count"
-
-# --- 3. Clean tree emits nothing ------------------------------------------------
 
 CLEAN="$TEST_TMPDIR/clean"
 make_repo "$CLEAN"
@@ -91,15 +82,11 @@ rc=$?
 assert_exit "clean tree exits 0" 0 "$rc"
 assert_exit "clean tree emits nothing" 0 "${#out}"
 
-# --- 4. Outside a repo exits 1 (caller supplies fallback text) -------------------
-
 NOREPO="$TEST_TMPDIR/norepo"
 mkdir -p "$NOREPO"
 out=$(cd "$NOREPO" && GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$SCRIPT" 2>&1)
 rc=$?
 assert_exit "outside a repo exits 1" 1 "$rc"
-
-# --- Final report ---------------------------------------------------------------
 
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE_NUM"

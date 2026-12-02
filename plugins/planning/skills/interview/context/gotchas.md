@@ -4,15 +4,15 @@ Failure patterns from real sessions. Loaded on demand from `/planning:interview`
 
 ## Q&A surface
 
-- **Dependent question in its prerequisite's round:** a question that only makes sense once a sibling in that round is answered makes the user guess or answer out of order. The frontier was computed wrong: move the dependent question to the next round.
+- **Dependent question in its prerequisite's round:** a question that only makes sense once a sibling in that round is answered makes the user guess or answer out of order. The ready questions were picked wrong: move the dependent question to the next round.
 
-- **`AskUserQuestion` without the opt-in, or beyond its cap:** the card surface requires the `use_ask_user_question` user config AND a round of mutually independent questions that fits one `AskUserQuestion` call (the per-call question limit: <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>, as of 2026-10-11; recheck when that section changes the per-call question limit). Prose otherwise; when in doubt, prose.
+- **`AskUserQuestion` without the opt-in, or beyond its cap:** the card surface requires the `use_ask_user_question` user config AND a round of mutually independent questions that fits one `AskUserQuestion` call (the per-call question limit: <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>). Prose otherwise; when in doubt, prose.
 
-- **Silently resolving an unanswered round question to its recommendation:** a partial reply resolves only what was answered; the rest stays OPEN and re-surfaces next round. Only an explicit accept-shorthand ("accept all recommendations") resolves unanswered questions.
+- **Silently resolving an unanswered round question to its recommendation:** a partial reply resolves only what was answered; the rest stays open and re-surfaces next round. Only an explicit accept-shorthand ("accept all recommendations") resolves unanswered questions.
 
-- **Asking what a lookup would answer:** users saw rounds ask questions the agent could have answered from the repository's docs and history, from current vendor docs, or from an MCP server already connected, and saw a system the user named ("we use Microsoft Teams") get no offer to connect it. Run the self-answer step on every candidate question (`context/loop.md` "Self-answer gate").
+- **Asking what a lookup would answer:** a round asks a question the repository's docs and history, current vendor docs, or an already-connected MCP server answers, or a system the user names ("we use Microsoft Teams") gets no offer to connect it. Run the self-answer step on every candidate question (`context/loop.md` "Self-answer gate").
 
-- **Silent capture of user design choices:** when a decision has real tradeoffs and no codebase answer, STOP and ask; do not fold into the Brief as an assumption.
+- **Silent capture of user design choices:** when a decision has real tradeoffs and no codebase answer, stop and ask; do not fold into the Brief as an assumption.
 
 - **An open question dropped on a topic change:** the user replies about something else, the question is never re-surfaced, and the contract locks with a hole in it. Register at ask-time and diff every reply against the `open` rows; the transcript is not the record, the register is.
 
@@ -24,25 +24,25 @@ Failure patterns from real sessions. Loaded on demand from `/planning:interview`
 
 - **Assuming `lock` never needs a register:** `lock` always writes its problem row, and its STOP-on-gap and the unattended ladder both produce unresolved questions, and a question outside the register is a question outside the gate.
 
-- **Treating the register gate's exit 2 as a pass:** ungradeable means the check could not see the state (missing register, gapped `Q<N>`, a deferred row absent from the Brief), which is when a silent hole is most likely, not least.
+- **Treating the register gate's exit 2 as a pass:** ungradeable means the check could not see the state (missing register, an undeclared gap in `Q<N>`, a deferred row absent from the Brief), which is when a silent hole is most likely, not least.
 
 - **A blocking question fired mid-phase:** a gate that lands after the caller's phase is underway idles a lane nobody is watching. Emit the open set at the phase boundary; justify the exception in one line.
 
-- **Assuming an answer because nobody was there to give one:** unattended, a genuine user decision becomes a named `blocked` row and a `USER-RESERVED` deferred question, never a quietly captured assumption. There is no way to detect non-interactivity, so the caller declares it.
+- **Assuming an answer because nobody was there to give one:** unattended, a genuine user decision becomes a named `blocked` row and a `USER-RESERVED` deferred question, never a quietly captured assumption. The caller declares an unattended run; the skill never guesses it.
 
-- **A bundled recommendation locked by accepting its headline:** a design that also picks a platform, a runtime, and a credential reads as one answer, so a "yes" records one row and locks every part the user never saw. List each part under `Commits you to:` with its own row; a part left unlisted is not decided (SKILL.md "A recommendation that fixes more than one decision lists every part").
+- **A bundled recommendation locked by accepting its headline:** a design that also picks a platform, a runtime, and a credential reads as one answer, so a "yes" records one row and locks every part the user never saw. List each part under `Commits you to:` with its own row; a part left unlisted is not decided ([`question-shape.md`](question-shape.md) "A recommendation that fixes more than one decision lists every part").
 
-- **A hedged reply read as accept-all:** "yes?" or "I think so" signals doubt, so it cannot lock a bundle or a round (SKILL.md "A hedged reply resolves only the headline").
+- **A hedged reply read as accept-all:** "yes?" or "I think so" signals doubt, so it cannot lock a bundle or a round ([`replies.md`](replies.md) "A hedged reply resolves only the headline").
 
-- **An upstream Brief treated as binding:** a prior Brief locked "as a starting point" reads as settled, so its constraints steer every recommendation without the user confirming them for this topic. Record them as `inherited` and ask the ones the Brief relies on (SKILL.md "Keep a running constraint ledger").
+- **An upstream Brief treated as binding:** a prior Brief locked "as a starting point" reads as settled, so its constraints steer every recommendation without the user confirming them for this topic. Record them as `inherited` and ask the ones the Brief relies on ([`question-shape.md`](question-shape.md) "Keep a running constraint ledger").
 
-- **A research design recommended as found:** explore or research output, or an existing implementation, arrives with a recommended design that was never checked against this interview's constraints. It is a candidate until re-derived against the constraint ledger (SKILL.md "Composed artifacts are candidates").
+- **A research design recommended as found:** explore or research output, or an existing implementation, arrives with a recommended design that was never checked against this interview's constraints. It is a candidate until re-derived against the constraint ledger ([`question-shape.md`](question-shape.md) "Composed artifacts are candidates").
 
-- **Drifting from what to how:** recommendations slide into per-step platforms and token scopes with nothing stopping them. The first question that names a mechanism triggers one question: settle mechanisms now, or at planning (SKILL.md "What, not how: the mechanism tripwire").
+- **Drifting from what to how:** recommendations slide into per-step platforms and token scopes with nothing stopping them. The first question that names a mechanism triggers one question: settle mechanisms now, or at planning ([`question-shape.md`](question-shape.md) "What, not how: the mechanism tripwire").
 
-- **Past evidence read as the target:** months of metrics describe the old process, not the one the user just changed to. Label each finding past, current, or intended, and never recommend the intended process from past-only evidence (SKILL.md "Label evidence by when it was true").
+- **Past evidence read as the target:** months of metrics describe the old process, not the one the user just changed to. Label each finding past, current, or intended, and never recommend the intended process from past-only evidence ([`question-shape.md`](question-shape.md) "Label evidence by when it was true").
 
-- **A clean register over unasked assumptions:** the register tracks only questions that were asked, so it grades clean while the draft still rests on hidden defaults and contradictions. Sweep before the confirmation gate (SKILL.md "Sweep for assumptions before Step 3").
+- **A clean register over unasked assumptions:** the register tracks only questions that were asked, so it grades clean while the draft still rests on hidden defaults and contradictions. Sweep before the confirmation gate ([`confirm.md`](confirm.md) "Sweep for assumptions before Step 3").
 
 ## Page surface
 
@@ -78,10 +78,10 @@ Failure patterns from real sessions. Loaded on demand from `/planning:interview`
 
 - **Asking what the codebase already answers:** Grep/Read before spending a question on paths, conventions, or existing values.
 
-- **Skipping incremental persist in `me` mode:** lock answers into `interview-checklist.md` + Brief as they resolve; crash mid-interview loses uncaptured branches.
+- **Skipping incremental persist on the Q&A path:** lock answers into `interview-checklist.md` + Brief as they resolve; crash mid-interview loses uncaptured branches.
 
 ## Scope
 
 - **Interviewing a quick change:** a diff that is quick to review and cheap to retry skips the interview per skill policy, behavior change or not; align on the diff after it is built. Work that fails either test is interview-first.
 
-- **Interview used as the execution container for bulk work:** a corpus application yields one small contested-decision set plus an execution contract naming the per-unit loop, never one decision row per source unit with its own adoption ceremony. The tell is the count: candidate questions scaling with the number of source units instead of with genuine forks. Collapse (SKILL.md "Bulk application work is not a decision set").
+- **Interview used as the execution container for bulk work:** a corpus application yields one small contested-decision set plus an execution contract naming the per-unit loop, never one decision row per source unit with its own adoption ceremony. The tell is the count: candidate questions scaling with the number of source units instead of with genuine forks. Collapse ([`routing.md`](routing.md) "Bulk application work is not a decision set").

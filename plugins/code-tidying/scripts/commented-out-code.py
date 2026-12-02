@@ -34,12 +34,12 @@ import subprocess
 import sys
 import tempfile
 from importlib import import_module
+from itertools import groupby
 from pathlib import Path
 
 EXIT_NO_TOOLING = 3
 EXIT_USAGE = 2
 
-# A None module marks the native PowerShell backend, which loads no grammar.
 EXT_LANG = {
     ".py": ("python", "tree_sitter_python", "language"),
     ".ts": ("typescript", "tree_sitter_typescript", "language_typescript"),
@@ -57,7 +57,6 @@ EXT_LANG = {
     ".psm1": ("powershell", None, None),
 }
 
-# Node kinds that prose cannot produce. A reparse must contain at least one.
 EVIDENCE = {
     "python": {
         "assignment",
@@ -165,15 +164,9 @@ DIRECTIVE = re.compile(
     re.IGNORECASE,
 )
 MARKER = re.compile(r"^\s*(?:///?|<#|#+|/\*+|\*+/?|<!--|-->)\s?")
-# PowerShell's block-comment close, stripped before the opener so that a `#>`
-# line is emptied rather than left as a stray `>`. Without it a one-line
-# `<# $x = 1 #>` never reaches the parser as code.
 BLOCK_END = re.compile(r"\s*#>\s*$")
 
 PS_SCRIPT = Path(__file__).with_name("ps-tokens.ps1")
-# Comment-based help is documentation, whole. Splitting it into directive-free
-# runs would reparse its prose, and prose that names a `-Switch` reads as a
-# command with a parameter. A keyword standing alone on its line marks the block.
 PS_HELP = re.compile(
     r"^[ \t]*#?[ \t]*\.(?:SYNOPSIS|DESCRIPTION|PARAMETER|EXAMPLE|INPUTS|OUTPUTS|NOTES|LINK|"
     r"COMPONENT|ROLE|FUNCTIONALITY|EXTERNALHELP|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|"
@@ -193,10 +186,10 @@ def run_ps_tokens(*args: str) -> list[dict]:
         raise PowerShellUnavailable("no PowerShell host: pwsh is not on PATH")
     cmd = [host, "-NoProfile", "-NonInteractive"]
     if os.name == "nt":
-        # A Windows client's default policy is Restricted, where -File refuses
-        # to run at all and the failure would read as a tooling absence.
         cmd += ["-ExecutionPolicy", "Bypass"]
     proc = subprocess.run(
+        # With no policy set, Windows clients default to Restricted, which blocks script files.
+        # https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies
         [*cmd, "-File", str(PS_SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -214,7 +207,6 @@ def run_ps_tokens(*args: str) -> list[dict]:
 
 
 def powershell_code_like(bodies: list[str]) -> list[bool]:
-    """Reparse every candidate body in one pwsh process."""
     if not bodies:
         return []
     with tempfile.TemporaryDirectory() as tmp:
@@ -239,13 +231,8 @@ def load_language(entry):
 
 
 def merge_comment_runs(comments):
-    """(start_row, end_row, start_col, text), 0-based -> merged 1-based blocks."""
     blocks: list[list] = []
     for row, end_row, col, text in comments:
-        # Runs of single-line comments merge without a length cap; a block
-        # comment (/* */, <# #>) never joins a run, on either side of it. The
-        # test is on the incoming comment and the previous one, never on the
-        # merged text, which contains a newline as soon as two lines have joined.
         single_line = "\n" not in text
         if (
             blocks
@@ -263,7 +250,6 @@ def merge_comment_runs(comments):
 
 
 def comment_blocks(src: bytes, lang):
-    """Yield (start_line, end_line, text) for comment nodes, adjacent lines merged."""
     from tree_sitter import Parser
 
     nodes = []
@@ -318,19 +304,8 @@ def looks_like_code(body: str, lang, lang_name: str) -> bool:
 
 
 def directive_free_runs(lines: list[str]) -> list[list[int]]:
-    """Indexes of consecutive non-directive lines, one list per run."""
-    runs: list[list[int]] = []
-    current: list[int] = []
-    for i, line in enumerate(lines):
-        if DIRECTIVE.match(line):
-            if current:
-                runs.append(current)
-                current = []
-        else:
-            current.append(i)
-    if current:
-        runs.append(current)
-    return runs
+    grouped = groupby(range(len(lines)), key=lambda i: bool(DIRECTIVE.match(lines[i])))
+    return [list(run) for is_directive, run in grouped if not is_directive]
 
 
 def scan(path: Path):
@@ -352,9 +327,6 @@ def scan(path: Path):
                 )
                 if not PS_HELP.search(b[2])
             ]
-            # First pass answers "not code" to everything, which collects the
-            # superset of bodies the real pass can ask about; one process then
-            # classifies them all.
             bodies: list[str] = []
 
             def collect(body: str) -> bool:
@@ -380,9 +352,6 @@ def findings_for(path: Path, blocks, is_code):
     for start, end, text in blocks:
         stripped_lines = strip_markers(text).split("\n")
         raw_lines = text.split("\n")
-        # A directive line is never code and splits the block into runs. Each
-        # run is reparsed whole first; a prose line inside a run breaks that
-        # parse, so fall back to each line and merge adjacent hits into ranges.
         hits: list[int] = []
         for run in directive_free_runs(stripped_lines):
             if is_code("\n".join(stripped_lines[i] for i in run)):
@@ -393,8 +362,7 @@ def findings_for(path: Path, blocks, is_code):
         for idx, i in enumerate(hits):
             if run_start is None:
                 run_start = i
-            last = idx == len(hits) - 1
-            if last or hits[idx + 1] != i + 1:
+            if idx == len(hits) - 1 or hits[idx + 1] != i + 1:
                 findings.append(
                     {
                         "path": str(path),

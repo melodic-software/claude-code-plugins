@@ -1,5 +1,5 @@
 ---
-enforcement-ladder: 2.1.0
+enforcement-ladder: 3.5.0
 ---
 
 <!-- GENERATED from docs/contracts/enforcement-ladder/README.md by scripts/sync-shared-copies.sh. Do not edit this copy:
@@ -18,13 +18,27 @@ backticks instead. `scripts/shared-copies.txt` lists the copies.
 
 ## Rungs
 
-Four tiers, strongest first. Inside a tier the rungs run strongest first too, and cost only breaks
+Five tiers, strongest first. Inside a tier the rungs run strongest first too, and cost only breaks
 ties. A rung id in backticks is a value skills write into proposals and stubs; a rung without an id
 is named in prose only.
 
+The tier order follows Lauren Tan's ranking of where to invest: codebase, static analysis,
+verification, prose, human review ("All Code Is Slop (Except Mine)", AI Engineer Code Summit,
+2026-11-11, <https://www.youtube.com/watch?v=ZZ19zhYnDKY&t=3618s>). A lesson that recurs belongs in
+a mechanism the repository runs, not in one more line of text. Background, each on its source's
+default branch: Tan's `principle-encode-lessons-in-structure`
+(<https://github.com/cursor/plugins/tree/main/pstack/skills/principle-encode-lessons-in-structure>),
+read for the source's reasoning when weighing a mechanism against an instruction; Matt Pocock's
+`retro` (<https://github.com/mattpocock/skills/tree/main/skills/engineering/retro>), read for the
+source's reasoning when splitting a violation into a mechanical part and a judgment part. The rules
+here are this ladder's own. Inside the static-analysis tier a compiler setting sits above an
+architecture test for the reason Simon Brown gives: "lean on the compiler to enforce your
+architectural principles, rather than discipline, post-compilation tooling, and automated fitness
+functions" (<https://simonbrown.je/modular-monolith>).
+
 ### Tier 1: Codebase
 
-The code is shaped so the mistake has no place to go.
+The code is changed so the mistake cannot be expressed.
 
 1. **`make-impossible`**: change a type, a data structure or an API so the wrong state cannot be
    written at all. Examples: an order that is either draft or submitted becomes one status field
@@ -43,50 +57,111 @@ The code is shaped so the mistake has no place to go.
 ### Tier 2: Static analysis
 
 A machine asserts the rule and can block. The "runs at" column says where each check runs. Unless
-a row says otherwise, the same command runs at edit time and in CI, which is the default to aim for.
+a row says otherwise, the same command runs locally, at the stage the check-placement contract
+assigns, and in CI, which is the default to aim for. The contract:
+<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md>.
 
 | Rung | What it is | Runs at |
 |---|---|---|
-| Compiler or type settings | a stricter compiler or type-checker option (nullable reference types, `strict` mode, warnings as errors) that rejects the mistake at build time | edit time and CI |
-| `editorconfig-severity` | raise the severity of a setting `.editorconfig` already supports | edit time and CI |
-| `analyzer-pack-rule` | turn on, or raise the severity of, a diagnostic an installed analyzer pack or linter already defines | edit time and CI |
-| `custom-analyzer` | write a Roslyn analyzer for a project-specific invariant in C# | edit time and CI |
-| `semgrep-rule` | write a Semgrep rule for a syntactic pattern in any language | edit time and CI |
-| `architecture-test` | a test over the dependency graph or the module layout (which module may reference which, which namespace belongs to which layer), such as ArchUnitNET for .NET or dependency-cruiser for JavaScript and TypeScript | edit time and CI |
-| Tests | a unit, integration or end-to-end test that fails when the behavior is wrong | edit time and CI |
-| `harness-setting` | a Claude Code setting that blocks the action: permission deny rules, skill frontmatter flags | edit time |
-| `action-guard` | a Claude Code hook on an action no file check sees, such as a force-push or a write outside the tree | edit time |
-| `scaffold` | a template or generator that produces the right shape, the last rung before prose | edit time |
+| `compiler-setting` | a stricter compiler or type-checker option, such as treating warnings as errors, that rejects the mistake at build time | local stage and CI |
+| `formatter` | have the repository's format command, or the format setting it reads, rewrite the code into the rule's shape; the check runs the command and fails when the tree changed | local stage and CI |
+| `editorconfig-severity` | raise the severity of a setting `.editorconfig` already supports | local stage and CI |
+| `analyzer-pack-rule` | turn on, or raise the severity of, a diagnostic an installed analyzer pack or linter already defines | local stage and CI |
+| `custom-analyzer` | write an analyzer the compiler or linter runs, for a project-specific invariant no installed pack checks | local stage and CI |
+| `syntax-pattern-rule` | write a rule that matches a pattern in the syntax tree of the source, such as a dangerous call, an injection sink or a secret shape, with a matcher that can cover more than one language | local stage and CI |
+| `architecture-test` | a test over the dependency graph or the module layout (which module may reference which, which namespace belongs to which layer), written with the repository's own architecture-test library | local stage and CI |
+| `behavior-test` | a unit, integration or end-to-end test that fails when the behavior is wrong | local stage and CI |
+| `harness-setting` | a Claude Code setting that blocks the action: permission deny rules, skill frontmatter flags | each agent action |
+| `action-guard` | a Claude Code hook on an action no file check sees, such as a force-push or a write outside the tree, or a check when the agent's turn ends, over its own output: a `Stop` hook (what it receives: <https://code.claude.com/docs/en/hooks#stop-input>) | each agent action |
+| `scaffold` | a template or generator that produces the right shape, the last static-analysis rung | generation |
+
+Alias: `semgrep-rule` is read as `syntax-pattern-rule`, with a printed notice, through 3.x.
+A skill that meets the old id, in a consumer's instructions or a stub, takes it as the new id and
+prints a notice naming the rename. The alias is removed in 4.0.0.
+
+The `formatter` rung holds a style rule a formatter can enforce, and sits above the linter rungs
+because a formatter rewrites a violation as well as reporting it. The format command is the
+`fix-cmd` of the repository's ecosystem record (the ecosystem-commands contract,
+`docs/contracts/ecosystem-commands/`); the rule lands in that command or in the format setting it
+reads. A style rule no recorded format command can enforce takes a linter rung.
 
 The four linter rungs (`editorconfig-severity`, `analyzer-pack-rule`, `custom-analyzer`,
-`semgrep-rule`) sit between the compiler settings and `architecture-test`, cheapest first. Which CI
-lane runs a check and how its result reaches the required status check belongs to the PR pipeline
-convention
+`syntax-pattern-rule`) sit between `formatter` and `architecture-test`, cheapest first.
+Which CI lane runs a check and how its result reaches the required status check belongs to the PR
+pipeline convention
 (<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md>);
 this ladder only says where a check runs. A git hook or a CI job is a place a check runs, not a
 rung. A hook on code content is the same check as a linter rule or a test, so it takes that rung's
-place in the table; a hook on an action is an `action-guard`.
+place in the table; a hook on an action, or on the agent's output when its turn ends, is an
+`action-guard`.
 `/harness-config:audit-automation-gaps` decides whether an `action-guard` earns its place, when
 that skill is available.
 
-### Tier 3: Guidance
+### Tier 3: Verification
 
-A model reads it and nothing blocks. Because nothing checks these rungs, state the rule where the
+A machine runs the built system, or checks a model of it, and shows that a stated property holds.
+Tests, property-based tests included, stay on the static-analysis tier with the other
+deterministic checks that block a change. A verification rung runs the built system as its user
+meets it, or checks every state a model can reach.
+
+1. **`runtime-verification`**: the agent or a check runs the built application through the
+   interface its user uses, follows each feature's path, and records evidence that the feature
+   works and its invariants hold: output, a screenshot or a recording. A reviewer reads that
+   evidence rather than the diff alone. It runs locally, before the change is reviewed, and in
+   CI where the application can run there.
+2. **`formal-verification`** (opt-in): a model of the system's states, or a proof about one
+   algorithm, that a machine checks against every reachable state or input, such as a model
+   checker over a state machine or a proof assistant over an algorithm. It is one more layer, not a
+   replacement for the tiers above. A skill places a rule here only when the repository's project
+   instructions opt in to formal verification; otherwise it skips this rung.
+
+### Tier 4: Guidance
+
+A model reads it, and nothing blocks except a model-judged hook, the blocking form of
+`automated-review`. Because no deterministic check holds these rungs, state the rule where the
 reader meets it and put an example of the mistake beside it.
 
-1. **`automated-review`**: `REVIEW.md`, read by the review bot on every pull request. It holds a
-   rule only a reviewer applies, or a change to how severe a finding is; its findings are
-   advisory.
+1. **`automated-review`**: a reviewer agent applies the repository's review criteria: the review
+   bot on every pull request, or a session reviewer judging the agent's turns. It holds a rule only
+   a reviewer applies, or a change to how severe a finding is; the review bot's findings are
+   advisory. Its blocking form is a model-judged hook
+   (<https://code.claude.com/docs/en/hooks#prompt-based-hooks>): it runs at each agent action, can
+   block it, and is held to guardrail criterion item 3's bar for a blocking check, no effective
+   false positives. `/harness-config:audit-automation-gaps` decides whether such a hook earns its
+   place, when that skill is available. The rule goes in the review-criteria index
+   (`docs/review/README.md` at the repository root, and the file its rows route the concern to)
+   when the repository has one, else in a repository-owned `CODING_STANDARDS.md`, else in
+   `REVIEW.md`. Skip a file a standards-sync bot owns (its commits are that bot's): the next sync
+   overwrites a rule written there. When every candidate is skipped, write nothing in this
+   repository and report the rule as a proposal for the repository the bot copies `REVIEW.md` from,
+   named when the file's sync commits show it.
 2. **`instruction`**: a lesson for the agent or person writing the code, in a `CLAUDE.md` or
    `AGENTS.md` line, or in a rules file under `.claude/rules/` (a path-scoped rule loads when a
    covered file is read).
 3. **`skill`**: a procedure loaded on demand. Add the procedure to an existing skill first; a new
    skill is the last resort.
 
-### Tier 4: Human only
+### Tier 5: Human only
 
 1. **`human-review`**: the last rung id. Project docs a person applies: background a reader needs
    but no one enforces. It is where a concern lands when no rung above can hold it.
+
+### Proportion
+
+Most of a repository's enforcement belongs on the strongest tiers. The codebase and static
+analysis hold the most rules, verification holds fewer, and guidance and human review hold the
+least. The proportion is a direction, not a target: no share or count is set. A repository whose
+rules sit mostly on guidance moves a rule up the ladder when it recurs after it was loaded, as "A
+recurring correction" below says.
+
+### Order of work
+
+Before automating a loop (an agent making changes with no person at each step), work in this
+order: lint first, so a check blocks new cases of a bad pattern; clean up the old cases the lint
+reports; strengthen verification, so a change's result is shown rather than assumed; then
+automate. Automation repeats what the loop already produces, so a step skipped before it is
+repeated with every run. `/toolchain:ratchet` blocks new cases while old ones remain, when that
+skill is available.
 
 ### Where boundary rules live
 
@@ -99,31 +174,42 @@ own:
 3. `docs/architecture*`
 4. architecture decision records (ADRs)
 5. layer rules and module conventions in the project's docs
-6. unscoped `.claude/rules/*.md` files, meaning the ones with no `paths:` glob (a path-scoped rule
-   loads on its own when a covered file is read; an unscoped one has to be opened)
-7. an existing architecture-test configuration (an ArchUnitNET test project, a
-   `.dependency-cruiser.js` file, or the equivalent for the repository's language)
+6. unscoped `.claude/rules/*.md` files, meaning the ones with no `paths:` glob; how each kind of
+   rule file loads is read live from <https://code.claude.com/docs/en/memory#path-specific-rules>
+7. the repository's existing architecture-test configuration: an import or dependency rule already
+   set in its manifest or a tool config file; read those files before naming a library
 
 ## Guardrail criterion
 
-A finding earns a deterministic rung (tier 1 or 2) only if all eight hold. This section is the one
-place the readers point to for the question.
+Classify first, by the three tiers of the organization's enforceability standard: deterministic
+(a tool decides alone), detect-then-judge (a tool flags candidates and a person or agent rules on
+each) and reasoning-only (no tool can decide). A finding that mixes tiers is split into parts, one
+tier each, and each part walks the ladder as a finding of its own: a mistake whose forbidden action
+a hook can see and whose rest needs judgment gets an `action-guard` for the first part and a
+guidance rung for the second. A deterministic part is tested against all eight items below; a part
+proposed for a model-judged hook, the blocking form of `automated-review`, is held to item 3.
+
+- Pointer: <https://github.com/melodic-software/standards/blob/main/standards/engineering/enforceability-tiers.md>, the enforceability standard that defines the three tiers.
+
+A finding earns a deterministic rung (the codebase or static-analysis tier) only if all eight hold.
+This section is the one place the readers point to for the question.
 
 1. It can be decided without reasoning: a machine reaches the same verdict every time.
 2. It recurs past the threshold, or once if it is policy-class (a rule the repository states as
-   policy, where one miss is already too many).
+   policy, where one miss is already too many). An action that cannot be undone, exposes a secret,
+   or sends data outside the repository is policy-class: git can revert code, tests and docs, so
+   those can stay with the model, but not these.
 3. A blocking check has no effective false positives; an advisory check stays under 10%. The 10% is
-   a corpus-precision proxy, read off the corpus sweep, not a measured per-check rate. The record
-   is `0003-verification-guards-earn-default-on-by-measured-precision.md` and
-   `0080-set-check-precision-defaults-at-zero-false-positives-blocking-and-under-10-percent-advisory.md`
-   under `docs/adr/`.
+   a corpus-precision proxy, read off the corpus sweep, not a measured per-check rate. The bar is
+   Google's published one for static analysis:
+   [Sadowski et al., "Tricorder: Building a Program Analysis Ecosystem", ICSE 2015](https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/43322.pdf).
 4. Its message names the owner or the API to use instead, so the person or agent who trips it knows
    the fix.
 5. It fails on a planted or past violation and passes after the revert, and is recorded only with
    that proof.
-6. It runs at edit time and in CI, the same command in both, and fails only on new violations. A
-   rung whose "runs at" column names one place (an action guard, a harness setting, a scaffold)
-   meets this by running there.
+6. It runs locally, at the stage check-placement assigns, and in CI, the same command in both, and
+   fails only on new violations. A rung whose "runs at" column names one place (an action guard,
+   a harness setting, a scaffold) meets this by running there.
 7. No stronger rung already covers it.
 8. It has a kill switch, a "not useful" exit, and exceptions with an expiry.
 
@@ -136,6 +222,11 @@ fix where it lives: move or reword it so the reader meets it. If it was loaded a
 up the ladder. Judge whether it was loaded by native means only: what the session's own instruction
 loading shows, not a guess about what the model remembered.
 
+If it was loaded and ignored and no rung above holds it, strengthen the existing rule where it
+lives: make it more prominent and put an example of the failure beside it. Never add a second line
+stating the same rule, and never propose it again at the tier it was loaded at. Report "no rung
+above holds it" as a problem, so the gap stays visible.
+
 ## Selection rules
 
 Each reader walks the same rungs with a different question.
@@ -143,10 +234,20 @@ Each reader walks the same rungs with a different question.
 | Reader | Question | Rule |
 |---|---|---|
 | `/harness-config:audit-automation-gaps` | Is this concern already covered, and if not, what should cover it? | the strongest rung that covers the concern; a concern a stronger rung already covers is not a gap |
-| `/corrections:codify` | Which rung should stop this recurring mistake, described in the session, in a findings file (`findings`) or in review comments (`reviews`)? | the strongest rung that can decide the mistake and passes the guardrail criterion; a mistake that fails the criterion stays on the guidance tier or `human-review`, and `make-impossible` is only proposed |
+| `/corrections:codify` | Which rung should stop this recurring mistake, described in the session, in a findings file (`findings`) or in review comments (`reviews`)? | after classifying the mistake (guardrail criterion), the strongest rung for each part that can decide that part and passes the criterion; a part that fails it stays on the guidance tier or `human-review`, a loaded and ignored rule with no rung above is strengthened as "A recurring correction" says, and `make-impossible` is only proposed |
+| `/architecture:enforce-boundaries` | Which mechanism should hold this recorded boundary rule? | the first rung, strongest first, that can express the rule's form: a build-time boundary the ecosystem already has, then the boundary tool the repository already uses, then a maintained tool researched now, then a check in the repository's own check convention; a rule that fails the guardrail criterion gets no check |
+| `/session-flow:retro` | Should this session finding be a check, and on which rung? | a finding a check could decide first wires or repairs an existing check that should have caught it; otherwise it goes to `/corrections:codify` when that skill is available; without it, the strongest rung that can decide the finding, once it meets guardrail criterion items 1, 2 and 7 as judged from the finding itself; a finding that fails one of them stays on the guidance tier |
 
 "Strongest" is an order over this one list: it asks what leaves the least room for a whole class of
-mistakes. Neither skill reorders the list.
+mistakes. No reader reorders the list.
+
+A skill that places enforcement or an instruction and applies no selection rule of its own has no
+row here: it hands the choice of rung to `/corrections:codify` when that skill is available. Some
+readers with no row read a copy for the "Where boundary rules live" list only and pick no rung: the
+`review` plugin's `architecture-guardian` agent, and the `boundaries` and `conventions` lenses of
+`/architecture:improve` and `/architecture:improve-layout`, which read the `architecture` copy.
+The `boundaries` lens sends each confirmed rule to `/corrections:codify findings` as an
+`architecture-test` proposal.
 
 ## Reordering
 

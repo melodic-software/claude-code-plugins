@@ -7,7 +7,7 @@ every rule here; suggest a change to them, never override them.
 
 Forms are where users do real work, and they notice every rough edge: the label that doesn't focus
 the input, the page that zooms on iOS, the button that fires twice, the Enter key that does nothing.
-None of these are hard to fix; they're just easy to forget. Wire up the semantics the platform gives
+Each is easy to fix and easy to forget. Wire up the semantics the platform gives
 you (`<form>`, `<label>`, `<button>`), then layer on the details below.
 
 The examples are HTML, CSS and React (JSX). In another framework, keep the behavior and write it in
@@ -20,15 +20,28 @@ checkout, invite, settings. Every check here is a rough edge someone hits in the
 Sweep the forms in order of what they cost when broken: auth and checkout first, then creation
 flows, then settings.
 
-Three form rules belong to other concerns, one home each: the 16px floor on input text is the
+Three form rules belong to other concerns, one home each: the input floor on input text is the
 `touch` concern; a visible `:focus-visible` state on every input and control is the `accessibility`
 concern, and so is an error that is not signaled by color alone. A field's focus ring takes its
 color from the `--focus-ring` token, whose rule is the `color` concern's.
 
-Contents: 1 a worked example, 2 labels, 3 input type and `autocomplete`, 4 input decorations, 5
-autofocus, 6 the `<form>` and Enter, 7 buttons and their loading state, 8 failed submits, 9
-validation timing and error messages, 10 input states, 11 checkbox and control dead zones, 12
-destructive actions, 13 prefill, 14 unsaved work, 15 accessible primitives.
+## Contents
+
+- [1. A worked example](#1-a-worked-example)
+- [2. Every input gets an associated label](#2-every-input-gets-an-associated-label)
+- [3. Use the right input type and `autocomplete`](#3-use-the-right-input-type-and-autocomplete)
+- [4. Input decorations overlay the input, they don't sit beside it](#4-input-decorations-overlay-the-input-they-dont-sit-beside-it)
+- [5. Autofocus: yes in modals, never on touch](#5-autofocus-yes-in-modals-never-on-touch)
+- [6. Always wrap inputs in a `<form>`: Enter must submit](#6-always-wrap-inputs-in-a-form-enter-must-submit)
+- [7. Buttons are `<button>` elements, with a loading state](#7-buttons-are-button-elements-with-a-loading-state)
+- [8. A failed submit says so, and keeps what was typed](#8-a-failed-submit-says-so-and-keeps-what-was-typed)
+- [9. Validate late, not on every keystroke](#9-validate-late-not-on-every-keystroke)
+- [10. Inputs show every state](#10-inputs-show-every-state)
+- [11. No dead zones on checkboxes and controls](#11-no-dead-zones-on-checkboxes-and-controls)
+- [12. Destructive actions require confirmation](#12-destructive-actions-require-confirmation)
+- [13. Prefill everything you can](#13-prefill-everything-you-can)
+- [14. Unsaved work survives an accident](#14-unsaved-work-survives-an-accident)
+- [15. Build on accessible primitives](#15-build-on-accessible-primitives)
 
 ## 1. A worked example
 
@@ -92,7 +105,7 @@ on a phone is the difference between a signup and a bounce.
 
 Kill noisy browser behaviors when they don't help. Disable `spellcheck` and `autocomplete` most of
 the time for cleaner UX (search fields, slugs, API keys: anything that isn't a real address or
-identity field). Keep autocomplete ON for email, name, username, address, and payment fields: there
+identity field). Keep autocomplete on for email, name, username, address, and payment fields: there
 it genuinely helps. Usernames and one-time codes keep `spellcheck="false"` but take their own
 tokens, `username` and `one-time-code`, so the browser or password manager can fill them. Disable
 1Password's overlay on fields where it doesn't belong (a search box, a project name):
@@ -169,7 +182,7 @@ clear button that leaves focus off the input.
 
 ## 5. Autofocus: yes in modals, never on touch
 
-Autofocus the first input when a modal opens (if the modal contains one). Do NOT autofocus on touch
+Autofocus the first input when a modal opens (if the modal contains one). Do not autofocus on touch
 devices: it pops the keyboard open unexpectedly. Gate it on a coarse pointer:
 
 ```jsx
@@ -185,24 +198,24 @@ useEffect(() => {
 The check runs in an effect, after mount, so server and client render the same markup and
 hydration has nothing to mismatch.
 
-`(pointer: coarse)` describes the primary pointing device only. A hybrid device (a touch laptop, a
-tablet with a mouse) can report a fine primary pointer; to ask about any pointer, use `any-pointer`
-and `any-hover`. The same media features gate hover styles in the
-`hover-styles-only-where-hover-exists` recipe. To ask in script whether the device has touch
-hardware at all, check `navigator.maxTouchPoints > 0`.
+Keep this gate on `pointer`, which reads only the device's primary pointer: autofocus is then
+skipped only when touch is the main input, and a touch laptop used with its trackpad still
+autofocuses. Gating on `any-pointer: coarse` would never autofocus on that laptop. To ask about
+every pointer a hybrid device has (a touch laptop, a tablet with a mouse), use `any-pointer` and
+`any-hover`; to ask in script whether the device has touch hardware at all, read
+`navigator.maxTouchPoints`. The pointers say what `pointer` and
+`maxTouchPoints` report. The `hover-styles-only-where-hover-exists` recipe gates hover styles on
+the `hover` and `pointer` media features.
 
 - **Pointer**: MDN, the `pointer` media feature,
   <https://developer.mozilla.org/en-US/docs/Web/CSS/@media/pointer#syntax>, and
   `Navigator.maxTouchPoints`,
   <https://developer.mozilla.org/en-US/docs/Web/API/Navigator/maxTouchPoints#value>
-- **As of**: 2026-10-29
-- **Recheck trigger**: either page changes what `pointer` or `maxTouchPoints` describes, or the
-  first stops pointing at `any-pointer`.
 
 Hunt for: `autoFocus` / `autofocus` / `.focus()` in a mount effect with no pointer gate.
 
-**Audit: Important.** Autofocus with no pointer gate, shoving the keyboard into the face of a phone
-user.
+**Audit: Important.** Autofocus with no pointer gate, opening the on-screen keyboard unprompted for a
+phone user.
 
 ## 6. Always wrap inputs in a `<form>`: Enter must submit
 
@@ -225,19 +238,17 @@ function handleSubmit(e) {
 
 `method="post"` matters on a login or signup form: a submit before the script loads goes out as a
 POST, not a GET that puts the email and password in the URL. A form that posts to your own server
-keeps the framework's CSRF protection on; don't hand-roll a token or switch it off for the form. A
-hand-written `fetch` to an API route has no CSRF protection unless the framework or the route adds
-it: use the framework's token or middleware on that route, and treat SameSite session cookies as a
-second layer, not the protection (the second pointer says why).
+keeps the framework's CSRF protection on; don't hand-roll a token or switch it off for the form,
+because the framework's implementation is the one its authors maintain. Check each API route a
+hand-written `fetch` calls for CSRF protection, the framework's token or middleware or one the
+route adds, and add the framework's where it has none. A SameSite session cookie is a second
+layer, never the CSRF protection itself; the second pointer gives the cases it misses.
 
 - **Pointer**: OWASP Cross-Site Request Forgery Prevention Cheat Sheet, "Built-In Or Existing CSRF
   Implementations",
   <https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#built-in-or-existing-csrf-implementations>,
   and "Limitations of SameSite",
   <https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#limitations-of-samesite>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the cheat sheet changes its guidance on built-in protections or on SameSite
-  as a defense.
 
 For textareas (where Enter inserts a newline), support `Cmd+Enter` (Mac) / `Ctrl+Enter` (Windows) to
 submit:
@@ -258,9 +269,6 @@ Submit with `requestSubmit()`, never `submit()`; the pointer says what it runs. 
   <https://developer.mozilla.org/en-US/docs/Web/API/HTMLFormElement/requestSubmit#usage_notes>, and
   `KeyboardEvent.isComposing`,
   <https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/isComposing#browser_compatibility>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the `isComposing` page's compatibility data changes, or the first page
-  changes what `requestSubmit()` runs.
 
 A textarea that grows with its text: recipe `textarea-that-grows-with-its-content`.
 
@@ -310,8 +318,6 @@ called.
 
 - **Pointer**: React, `useFormStatus`, Caveats,
   <https://react.dev/reference/react-dom/hooks/useFormStatus#caveats>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page changes what `pending` reports or where the hook must be called.
 
 Hunt for: submit handlers with no `isSubmitting` / `isPending` / `useFormStatus` state;
 `<button type="submit">` with no `disabled` prop; async `onClick` handlers on "Create", "Pay",
@@ -358,8 +364,6 @@ goes in the email, not on the form.
 
 - **Pointer**: OWASP Authentication Cheat Sheet, "Authentication Responses",
   <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-responses>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the section changes which flows must answer with a generic message.
 
 Hunt for: `catch` blocks that only `console.error`; `try` with no `catch` around a `fetch`; no
 `finally` resetting the submitting state; form `reset()` called before the response is checked; no
@@ -371,7 +375,7 @@ typed.
 ## 9. Validate late, not on every keystroke
 
 Don't flag a field as invalid while the user is still typing their first attempt: validate on blur
-or on submit. Once a field HAS shown an error, switch to validating on change so the error clears the
+or on submit. Once a field has shown an error, switch to validating on change so the error clears the
 moment they fix it ("reward early, punish late"). In CSS alone, recipe
 `form-feedback-with-user-invalid` waits for the user the same way.
 
@@ -387,7 +391,7 @@ With react-hook-form, use `mode: "onBlur"` or `"onTouched"` with `reValidateMode
 Hunt for: validation run inside `onChange` with no touched or submitted gate; schema resolvers
 configured with `mode: "onChange"`.
 
-**Audit: Important.** Validating on every keystroke, yelling "invalid email" after one character.
+**Audit: Important.** Validating on every keystroke, showing "invalid email" after one character.
 
 Colocate error messages with the field that caused them, not in a summary at the top. Each message
 renders directly under the field that caused it, wired with `aria-describedby`, and tells the user
@@ -428,7 +432,7 @@ users can't tell active from broken.
 
 ## 11. No dead zones on checkboxes and controls
 
-The label, the control, AND the gap between them must all be clickable. A 16px checkbox with a label
+The label, the control, and the gap between them must all be clickable. A 16px checkbox with a label
 that doesn't toggle it is a tap target nobody can hit.
 
 ```css

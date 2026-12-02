@@ -26,12 +26,11 @@ if str(SHARED) not in sys.path:
 import detached  # noqa: E402  (sys.path is set just above)
 
 WINDOWS = os.name == "nt"
-# The bash fake on POSIX; on Windows a spawned .sh needs bash, so the Python fake stands in.
 FAKE = str(FIXTURES / ("fake_cloudflared.py" if WINDOWS else "fake-cloudflared.sh"))
 SHARE = SHARED / "share.py"
 
 
-FIXTURE_TOKEN_HASH = "0" * 63 + "1"  # every fixture's owner tokenHash: low entropy, so secret scanners pass it
+FIXTURE_TOKEN_HASH = "0" * 63 + "1"
 
 
 def write_state_fixture(state, name, folder=FIXTURES):
@@ -40,7 +39,9 @@ def write_state_fixture(state, name, folder=FIXTURES):
     view with the token that made it."""
     doc = json.loads(json.dumps(state))
     doc["credentials"]["owner"]["tokenHash"] = FIXTURE_TOKEN_HASH
-    (Path(folder) / name).write_text(json.dumps(doc, ensure_ascii=False) + "\n", encoding="utf-8")
+    (Path(folder) / name).write_text(
+        json.dumps(doc, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
 
 def tmpdir(case):
@@ -104,21 +105,35 @@ def outside_cloudflared(case, url_arg, log, *extra, named=True, environ=None):
         cmd = [str(shutil.copy2(base, where / "cloudflared.exe")), FAKE]
         environ["PYTHONHOME"] = sys.base_prefix
     else:
-        # copy, not copy2: macOS marks /bin/bash with a flag only root may set, so copying flags fails
-        cmd = [str(shutil.copy(os.path.realpath(shutil.which("bash")), tmpdir(case) / "cloudflared")), FAKE]
-    proc =detached.spawn([*cmd, *args], log=log, env=environ)
+        cmd = [
+            str(
+                shutil.copy(
+                    os.path.realpath(shutil.which("bash")), tmpdir(case) / "cloudflared"
+                )
+            ),
+            FAKE,
+        ]
+    proc = detached.spawn([*cmd, *args], log=log, env=environ)
     case.addCleanup(lambda: (proc.kill(), proc.wait()))
-    url = wait_for(lambda: (m := re.search(r"https://fake-[0-9a-f]{12}\.trycloudflare\.com", log.read_text(encoding="utf-8", errors="replace"))) and m.group(0))
+    url = wait_for(
+        lambda: (
+            (
+                m := re.search(
+                    r"https://fake-[0-9a-f]{12}\.trycloudflare\.com",
+                    log.read_text(encoding="utf-8", errors="replace"),
+                )
+            )
+            and m.group(0)
+        )
+    )
     if not url and named:
-        case.skipTest(f"a program named cloudflared could not run here: {log.read_text(encoding='utf-8', errors='replace')[-300:]}")
+        case.skipTest(
+            f"a program named cloudflared could not run here: {log.read_text(encoding='utf-8', errors='replace')[-300:]}"
+        )
     case.assertTrue(url)
     return proc, url
 
 
-# Cloudflare's answer at a tunnel hostname with no connector: HTTP 530 and this page, cut down from the one a stopped
-# quick tunnel's hostname returned on 2026-10-29 (its title and heading; the hostname changed). Error 530 and error 1033:
-# https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-530/,
-# https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1033/
 NO_CONNECTOR_PAGE = (
     b"<!DOCTYPE html><html><head><title>Cloudflare Tunnel error | interview.example.com | Cloudflare</title></head><body>\n"
     b'<h1 class="inline-block md:block mr-2 md:mb-2 font-light text-60 md:text-3xl text-black-dark leading-tight"\n'
@@ -135,10 +150,23 @@ class FakeCloudflare:
     references' (connections list and configurations get/update under
     https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/cloudflared/)."""
 
-    def __init__(self, case=None, edge=(530, NO_CONNECTOR_PAGE), api_status=200, connections=(), config=None):
-        self.edge, self.api_status, self.puts, self.probes, self.api_gets = edge, api_status, [], [], []
+    def __init__(
+        self,
+        case=None,
+        edge=(530, NO_CONNECTOR_PAGE),
+        api_status=200,
+        connections=(),
+        config=None,
+    ):
+        self.edge, self.api_status, self.puts, self.probes, self.api_gets = (
+            edge,
+            api_status,
+            [],
+            [],
+            [],
+        )
         self.connections, self.config = list(connections), config
-        self.raced = None  # set: what GET configurations answers once a PUT landed, as if another machine wrote after it
+        self.raced = None
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -154,7 +182,13 @@ class FakeCloudflare:
 
             def api(self, result):
                 ok = fake.api_status == 200
-                doc = {"success": ok, "errors": [] if ok else [{"code": 10000, "message": "Authentication error"}], "result": result if ok else None}
+                doc = {
+                    "success": ok,
+                    "errors": []
+                    if ok
+                    else [{"code": 10000, "message": "Authentication error"}],
+                    "result": result if ok else None,
+                }
                 self.answer(fake.api_status, json.dumps(doc).encode())
 
             def do_GET(self):
@@ -167,11 +201,17 @@ class FakeCloudflare:
                     if lists and isinstance(lists[0], list):
                         return self.api(lists.pop(0) if len(lists) > 1 else lists[0])
                     return self.api(lists)
-                config = fake.raced if fake.raced is not None and fake.puts else fake.config
-                return self.api({"config": config, "source": "cloudflare", "version": 1})
+                config = (
+                    fake.raced if fake.raced is not None and fake.puts else fake.config
+                )
+                return self.api(
+                    {"config": config, "source": "cloudflare", "version": 1}
+                )
 
             def do_PUT(self):
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+                body = json.loads(
+                    self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                )
                 fake.puts.append((self.path, self.headers.get("Authorization"), body))
                 if fake.api_status == 200:
                     fake.config = body["config"]
@@ -180,13 +220,26 @@ class FakeCloudflare:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         if case is not None:
-            case.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
+            case.addCleanup(
+                lambda: (self.server.shutdown(), self.server.server_close())
+            )
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
 
 
 def connector(cid, ip="192.0.2.20"):
     """One item of the connections list: a cloudflared with one open connection."""
-    return {"id": cid, "conns": [{"client_id": cid, "colo_name": "fake01", "origin_ip": ip, "is_pending_reconnect": False}], "run_at": "2026-10-29T00:00:00Z"}
+    return {
+        "id": cid,
+        "conns": [
+            {
+                "client_id": cid,
+                "colo_name": "fake01",
+                "origin_ip": ip,
+                "is_pending_reconnect": False,
+            }
+        ],
+        "run_at": "2026-10-29T00:00:00Z",
+    }
 
 
 _FREE = []
@@ -200,11 +253,17 @@ def free_edge():
     return _FREE[0].url
 
 
-CLOSED_ORIGIN = "http://127.0.0.1:1"  # a loopback port nothing listens on: an API call there fails, off the network
+CLOSED_ORIGIN = "http://127.0.0.1:1"
 
 
 def env(**extra):
-    out = dict(os.environ, SHARED_CLOUDFLARED=FAKE, SHARED_TUNNEL_SECONDS="10", SHARED_LEASE_ORIGIN=free_edge(), SHARED_CF_API=CLOSED_ORIGIN)
+    out = dict(
+        os.environ,
+        SHARED_CLOUDFLARED=FAKE,
+        SHARED_TUNNEL_SECONDS="10",
+        SHARED_LEASE_ORIGIN=free_edge(),
+        SHARED_CF_API=CLOSED_ORIGIN,
+    )
     out.update({k: v for k, v in extra.items() if v is not None})
     for k in [k for k, v in extra.items() if v is None]:
         out.pop(k, None)
@@ -213,8 +272,18 @@ def env(**extra):
 
 def share(d, *args, environ=None, timeout=90):
     """Run share.py; (exit code, the last JSON line on stdout or None, stderr)."""
-    cmd = [sys.executable, str(SHARE)] + (["--dir", str(d)] if d is not None else []) + list(args)
-    p = subprocess.run(cmd, capture_output=True, encoding="utf-8", timeout=timeout, env=environ or env())
+    cmd = (
+        [sys.executable, str(SHARE)]
+        + (["--dir", str(d)] if d is not None else [])
+        + list(args)
+    )
+    p = subprocess.run(
+        cmd,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=timeout,
+        env=environ or env(),
+    )
     lines = [x for x in p.stdout.splitlines() if x.startswith("{")]
     return p.returncode, (json.loads(lines[-1]) if lines else None), p.stderr
 
@@ -235,10 +304,17 @@ class ShareCase(unittest.TestCase):
         return json.loads((self.d / ".shared-session.json").read_text(encoding="utf-8"))
 
     def owner_token(self):
-        return (self.d / ".owner-link").read_text(encoding="utf-8").strip().split("#owner=", 1)[1]
+        return (
+            (self.d / ".owner-link")
+            .read_text(encoding="utf-8")
+            .strip()
+            .split("#owner=", 1)[1]
+        )
 
     def guest_port(self):
-        return json.loads((self.d / ".shared-ports.json").read_text(encoding="utf-8"))["guest"]
+        return json.loads((self.d / ".shared-ports.json").read_text(encoding="utf-8"))[
+            "guest"
+        ]
 
     def control(self, method, path, body=None):
         s = self.session_record()

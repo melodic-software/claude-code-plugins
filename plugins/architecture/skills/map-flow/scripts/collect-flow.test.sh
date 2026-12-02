@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Tests for collect-flow.sh and render-flow.sh.
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -10,35 +9,8 @@ RENDER="$SCRIPT_DIR/render-flow.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_contains() {
-  case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3
-  actual: $2" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-  *"$3"*) fail "$1" "unexpected substring: $3
-  actual: $2" ;;
-  *) pass "$1" ;;
-  esac
-}
-assert_equals() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$3], got [$2]"; fi
-}
+# shellcheck source=../../../lib/test-helpers.sh
+source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
 
 init_repo() {
   local dir="$1"
@@ -149,7 +121,6 @@ mkdir -p "$depth_md_dir"
 bash "$RENDER" --record "$depth_record" --out "$depth_md_dir" >/dev/null
 assert_contains "artifact states the stopping point" "$(cat "$depth_md_dir/flow.md")" "Depth truncated at 1"
 
-# Hops come in call order: a followed callee's hops sit right after the call that leads to it.
 order="$TEST_TMPDIR/order"
 init_repo "$order"
 mkdir -p "$order/src/Application"
@@ -193,7 +164,6 @@ no_decl="$(bash "$COLLECT" --repo "$order" --entry "Handle" --out "$TEST_TMPDIR/
 assert_equals "a call on publicApi is not a declaration of Handle" "$?" "3"
 assert_contains "the Handle entry is not found" "$no_decl" "refused: entry point not found"
 
-# A call binds only through the receiver's declared type. The hop lines of one call.
 hops_of() { grep -F "\"call\":\"$2\"" "$1"; }
 
 bind="$TEST_TMPDIR/bind"
@@ -340,7 +310,6 @@ mkdir -p "$bind_dir"
 bind_summary="$(bash "$RENDER" --record "$bind_json" --out "$bind_dir")"
 assert_contains "summary separates external hops from interface hops" "$bind_summary" "hops=16 truncated=no unresolved=11 external=8 di=1 handoffs=0"
 
-# A receiver reached through a base class, a partial class in another file, or a base method is inferred.
 infer="$TEST_TMPDIR/infer"
 init_repo "$infer"
 mkdir -p "$infer/src/Application" "$infer/src/Domain"
@@ -411,7 +380,6 @@ mkdir -p "$infer_dir"
 bash "$RENDER" --record "$infer_json" --out "$infer_dir" >/dev/null
 assert_contains "inferred label is on the diagram" "$(cat "$infer_dir/flow.md")" "inferred"
 
-# Entry grammar: Type.Method, an optional HTTP verb, and a refusal that names the accepted forms.
 entry_repo="$TEST_TMPDIR/entry"
 init_repo "$entry_repo"
 mkdir -p "$entry_repo/src/Transport" "$entry_repo/src/Domain"
@@ -623,7 +591,6 @@ else
   fail "reformatted record wrote flow.md" "present"
 fi
 
-# Consecutive identical hops collapse.
 collapse_json="$TEST_TMPDIR/collapse.json"
 cat >"$collapse_json" <<'JSON'
 {

@@ -42,22 +42,37 @@ App installation token with "Enqueuer is not authorized to merge", so the gate d
 
 ### A CLI merge the queue took
 
-`gh pr merge` adds a PR to the queue on any base that has one, `--auto` or not, and exits `0`.
+The spoke's queue read-back after a successful CLI merge reads these GraphQL fields:
+`isInMergeQueue`, `isMergeQueueEnabled`, `mergeQueueEntry` and `autoMergeRequest`.
 
-**Claim, basis, as of, recheck:** that `gh pr merge` adds a PR to a required merge queue, or
-enables auto-merge until its checks pass, and exits `0` for a PR already queued,
-[merging a pull request with a merge queue](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/merging-a-pull-request-with-a-merge-queue),
-the [`gh pr merge` manual](https://cli.github.com/manual/gh_pr_merge), and
-[`pkg/cmd/pr/merge/merge.go`](https://github.com/cli/cli/blob/trunk/pkg/cmd/pr/merge/merge.go);
-the queue fields read back (`isInMergeQueue`, `isMergeQueueEnabled`, `mergeQueueEntry`,
-`autoMergeRequest`), the
-[`PullRequest` GraphQL object](https://docs.github.com/en/graphql/reference/objects#pullrequest);
-why a PR leaves the queue, the first page's removal section; 2026-10-04. Recheck when a `gh`
-release changes how `gh pr merge` treats a queue base, or the GraphQL schema changes a queue field.
+- **Pointer**: when you need how `gh pr merge` acts on a merge-queue base, fetch
+  [Adding a pull request to a merge queue](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/merging-a-pull-request-with-a-merge-queue#adding-a-pull-request-to-a-merge-queue)
+  and the [`gh pr merge` manual](https://cli.github.com/manual/gh_pr_merge) live; correlate with
+  [`pkg/cmd/pr/merge/merge.go`](https://github.com/cli/cli/blob/trunk/pkg/cmd/pr/merge/merge.go).
+- **Pointer**: when you need a queue field, fetch the
+  [`PullRequest` GraphQL object](https://docs.github.com/en/graphql/reference/objects#pullrequest)
+  live; when you need why a PR left the queue, fetch
+  [Understanding why your pull request was removed from the merge queue](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/merging-a-pull-request-with-a-merge-queue#understanding-why-your-pull-request-was-removed-from-the-merge-queue)
+  live.
 
-## Rerun a rate-limited review
+## Rerun a lane run
 
-Rerun the whole workflow run with `gh run rerun <run-id>`, never `gh run rerun --failed`.
+- A review lane run (PR Review, PR Review Security) binds a re-run attempt only when attempt 1
+  left no verdict: a kill switch or the upstream-status gate stopped it, it held or failed on a
+  rate limit, it failed on a rejected credential or a failed install, an outage lost it before the
+  lane posted, or its lane job ended with `NO_OUTCOME`, left no record, and the lane had not
+  posted (`rerun_binds` in `babysit_review_evidence.py`). A third attempt never binds.
+- Never hand-rerun a lane run whose attempt 1 reviewed the head: the gate refuses the re-run
+  attempt as `evidence-unbound:<lane>` with the reason `rerun-not-allowed`. The merge gate's
+  whole-review request clears that hold with a new run at the same head. It runs once per head,
+  and a request a limit skipped (`running-jobs`, token share, the per-sweep claim) is retried on a
+  later pr-merge sweep. At the per-PR cap of two requests (`toggle-cap`), or once this head's
+  request has run, a new head clears the hold:
+  `gh pr update-branch <n>` when the branch is behind its base (it makes no new head on a current
+  branch), else a new commit.
+- A rate-limited review reruns the whole workflow run (`gh run rerun <run-id>`), never
+  `gh run rerun --failed`: a status job that reads another job's output would re-read the cached
+  failed result.
 
 ## Resolve identity on a person-opened PR
 

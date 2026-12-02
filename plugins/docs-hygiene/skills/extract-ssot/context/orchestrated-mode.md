@@ -5,7 +5,7 @@
 - [Roles](#roles)
 - [Worker tiering](#worker-tiering)
 - [Concurrency: static, conservative, capped](#concurrency-static-conservative-capped)
-- [Rate-limit guard integration (when present)](#rate-limit-guard-integration-when-present)
+- [Rate-limits integration (when present)](#rate-limits-integration-when-present)
 - [Cadence and commits](#cadence-and-commits)
 - [Cross-references](#cross-references)
 
@@ -29,7 +29,7 @@ Private surface. External consumers invoke
   work. It never performs a cluster's verify or execute inline while
   workers are available, because its context is the scarcest resource
   in the run.
-- **Inventory is ONE read-only survey subagent**, not a fan-out. The
+- **Inventory is one read-only survey subagent**, not a fan-out. The
   survey's output is unverified synthesis whatever its size, so extra
   survey workers multiply lead lists, not evidence; the verify phase is
   where breadth belongs.
@@ -50,13 +50,12 @@ Default worker concurrency is **2**, applied as a hard cap in the
 dispatch loop (pairs of workers, sequential between pairs). The default
 is deliberately static and low:
 
-- Most consumers run under **shared subscription rate-limit windows**
-  (5-hour and 7-day). The windows are machine- and account-wide: other
-  concurrent sessions draw on them invisibly, so an orchestrator that
-  cannot observe the windows must assume contention.
-- Enterprise and API-key auth expose no window data at all
-  (capability-detect fails open to "unknown"), which is a reason for
-  MORE conservatism, not less.
+- Most consumers run under **shared subscription rate-limit windows**.
+  The windows are machine- and account-wide: other concurrent sessions
+  draw on them invisibly, so an orchestrator that cannot observe the
+  windows must assume contention.
+- Missing window data (capability-detect fails open to "unknown") is a
+  reason for more conservatism, not less.
 - Remote/cloud containers cannot see machine-scope guard state (below),
   so they always operate in unknown mode.
 
@@ -64,9 +63,9 @@ The user may raise the cap for a run; the orchestrator never raises it
 on its own, and a rate-limit error observed mid-run drops the batch to
 fully sequential for its remainder.
 
-## Rate-limit guard integration (when present)
+## Rate-limits integration (when present)
 
-When the consuming machine runs the `rate-limit-guard` plugin, its
+When the consuming machine runs the `rate-limits` plugin, its
 snapshot file makes the windows observable, and this mode consumes it
 between wave dispatches: before dispatching each wave (and each pair
 within a wave), read the snapshot and apply the floor's drain-then-pause:
@@ -74,12 +73,12 @@ with the opt-in, finish in-flight workers, dispatch nothing new, and
 pause until the pause end; without it, report the window and the
 options and keep dispatching. The operable floor below is inlined
 **verbatim** per the loop-lane convention's inline-floor rule (byte-identical across consumers and to the reader
-contract's floor); provenance is the `rate-limit-guard` plugin's reader
-contract (`plugins/rate-limit-guard/reference/reader-contract.md` in
+contract's floor); provenance is the `rate-limits` plugin's reader
+contract (`plugins/rate-limits/reference/reader-contract.md` in
 the marketplace repository), cited for provenance only, since an
 installed plugin cannot read a sibling plugin's files at runtime.
 
-- **Snapshot file (fixed path):** `~/.claude/rate-limit-guard/rate-limits.json`
+- **Snapshot file (fixed path):** `~/.claude/rate-limits/rate-limits.json`
 - **Pause threshold (fixed):** pausing is **opt-in**: only a lane whose session environment sets
   `LOOP_LANE_RATE_LIMIT_PAUSE=1` pauses (read it at lane start with
   `printenv LOOP_LANE_RATE_LIMIT_PAUSE`), and it pauses when **either** window reports
@@ -99,7 +98,7 @@ installed plugin cannot read a sibling plugin's files at runtime.
   lowers its model, effort, or review depth: it keeps working and reports the window, its
   `used_percentage` and `resets_at`, and the operator's options: continue, switch accounts (a
   human action a lane never performs or scripts;
-  https://github.com/melodic-software/claude-code-account-rotation), or opt in to pausing.
+  the link is the rate-limits `account_switch_url` option), or opt in to pausing.
 - **Account switch:** while paused, a consumer **MUST** read `.oauthAccount.emailAddress` directly
   from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot file: it names an account only as of
   a session's last API response, and a paused lane's Monitor ticks never write it, so after a switch it
@@ -131,7 +130,7 @@ seven-day window is plausible and already ≥ 95, the seven-day trip counts (and
 the whole-guard rows above drop the run to reactive-only.
 
 **Reactive-only mode:** keep the static concurrency cap, never fabricate a pause from untrusted
-data, and react to (a) detection records in `~/.claude/rate-limit-guard/stop-events.jsonl` (read on
+data, and react to (a) detection records in `~/.claude/rate-limits/stop-events.jsonl` (read on
 entering reactive-only and again before each new work claim; records newer than this session's
 start, and later newer than the last resume baseline, are live signal) and (b) rate-limit error text
 this session itself sees. Resume timing comes from that error text where available, otherwise

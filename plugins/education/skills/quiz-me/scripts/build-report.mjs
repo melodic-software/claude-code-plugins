@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-// Build the quiz-me report page: what was done, then the quiz, then the
-// answer key collapsed in a details element.
-//
-// Every interpolated field goes through escapeHtml from the synced helper.
-// The page is self-contained: inline style, no script, no image, no link.
-// stampPage adds the generator marker. validateRenderedPage refuses a page
-// this builder would not accept, including its own output if a template edit
-// breaks the allowlist.
 
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,34 +8,12 @@ import {
   stampPage,
   validateRenderedPage,
 } from "../../../lib/html-escape.mjs";
+import { reportBranding } from "../../../lib/page-kit.mjs";
 
 const CSS = `
-:root {
-  --ivory: #faf9f5;
-  --slate: #141413;
-  --clay-deep: #a0512e;
-  --gray-300: #d1cfc5;
-  --gray-500: #87867f;
-  --serif: ui-serif, Georgia, serif;
-  --sans: system-ui, sans-serif;
-  --mono: ui-monospace, monospace;
-  --bg: var(--ivory);
-  --fg: var(--slate);
-  --muted: var(--gray-500);
-  --focus: var(--clay-deep);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: var(--slate);
-    --fg: var(--ivory);
-    --muted: var(--gray-300);
-    --focus: #e89b7e;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
-html { color-scheme: light dark; }
 body {
   margin: 0 auto;
   max-width: 860px;
@@ -82,10 +52,12 @@ function e(value) {
   return escapeHtml(asText(value));
 }
 
+function texts(list) {
+  return list.map(asText).filter((item) => item !== "");
+}
+
 function paragraphs(value) {
-  const items = (Array.isArray(value) ? value : [value])
-    .map((item) => asText(item))
-    .filter((item) => item !== "");
+  const items = texts(Array.isArray(value) ? value : [value]);
   if (items.length === 0) return "<p>None.</p>";
   return items.map((item) => `<p>${e(item)}</p>`).join("\n");
 }
@@ -96,17 +68,6 @@ function sectionBlocks(source) {
   ).join("\n");
 }
 
-function sectionName(id) {
-  return SECTION_NAMES.get(asText(id)) ?? "";
-}
-
-function questionRows(source) {
-  return asList(source.questions).filter((row) => row && typeof row === "object");
-}
-
-// Authors tend to write the correct choice first, and an instruction does not
-// stop it, so the builder orders choices itself. The seed comes from the
-// question's own text, so rebuilding the same model gives the same page.
 function seededRandom(text) {
   let state = 2166136261;
   for (const char of text) state = Math.imul(state ^ char.codePointAt(0), 16777619);
@@ -119,9 +80,7 @@ function seededRandom(text) {
 }
 
 function choicesOf(row) {
-  const choices = asList(row.choices)
-    .map((item) => asText(item))
-    .filter((item) => item !== "");
+  const choices = texts(asList(row.choices));
   const random = seededRandom(JSON.stringify([asText(row.question), choices]));
   for (let i = choices.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));
@@ -152,15 +111,13 @@ function keyItems(questions) {
   return questions
     .map(
       (row) =>
-        `<li><p>${keyAnswer(row)}</p><p class="muted">If missed, reread: ${e(sectionName(row.section) || row.section)}</p></li>`,
+        `<li><p>${keyAnswer(row)}</p><p class="muted">If missed, reread: ${e(SECTION_NAMES.get(asText(row.section)) ?? row.section)}</p></li>`,
     )
     .join("\n");
 }
 
 function referenceItems(source) {
-  const items = asList(source.references)
-    .map((item) => asText(item))
-    .filter((item) => item !== "");
+  const items = texts(asList(source.references));
   if (items.length === 0) return "";
   return `<h2 id="references">References</h2>\n<ol>${items
     .map((item) => `<li><code>${e(item)}</code></li>`)
@@ -171,10 +128,12 @@ function referenceItems(source) {
  * @param {Record<string, unknown>} model
  * @returns {string}
  */
-export function buildReportPage(model) {
+export function buildReportPage(model, { brandingOption = null } = {}) {
   const source = model && typeof model === "object" ? model : {};
   const title = asText(source.title) || "Change report";
-  const questions = questionRows(source);
+  const questions = asList(source.questions).filter((row) => row && typeof row === "object");
+  const { tokens, extraCss, barHtml } = reportBranding({ brandingOption });
+  const styleBlock = [tokens, CSS, extraCss].filter(Boolean).join("\n");
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -182,11 +141,11 @@ export function buildReportPage(model) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${e(title)}</title>
 <style>
-${CSS}
+${styleBlock}
 </style>
 </head>
 <body>
-<p class="muted">Quiz-me report</p>
+${barHtml}<p class="muted">Quiz-me report</p>
 <h1>${e(title)}</h1>
 <p class="muted">${e(source.ref)}</p>
 ${sectionBlocks(source)}
@@ -213,18 +172,26 @@ function fail(message, code) {
   process.exit(code);
 }
 
-function runCheck(path) {
-  let html;
-  try {
-    html = readFileSync(path, "utf8");
-  } catch (error) {
-    fail(error instanceof Error ? error.message : String(error), 2);
+function main() {
+  const args = process.argv.slice(2);
+  if (args[0] === "--check") {
+    if (!args[1]) fail("usage: build-report.mjs --check <file>", 2);
+    let html;
+    try {
+      html = readFileSync(args[1], "utf8");
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error), 2);
+    }
+    const verdict = validateRenderedPage(html);
+    if (!verdict.ok) fail(verdict.failures.join(","), 1);
+    return;
   }
-  const verdict = validateRenderedPage(html);
-  if (!verdict.ok) fail(verdict.failures.join(","), 1);
-}
-
-function runBuild() {
+  let brandingOption = null;
+  if (args.length === 2 && args[0] === "--branding-option") {
+    brandingOption = args[1];
+  } else if (args.length > 0) {
+    fail("usage: build-report.mjs [--branding-option <value>] [< model.json] | --check <file>", 2);
+  }
   let model;
   try {
     model = JSON.parse(readFileSync(0, "utf8"));
@@ -234,21 +201,10 @@ function runBuild() {
   if (!model || typeof model !== "object" || Array.isArray(model)) {
     fail("JSON root must be an object", 2);
   }
-  const page = buildReportPage(model);
+  const page = buildReportPage(model, { brandingOption });
   const verdict = validateRenderedPage(page);
   if (!verdict.ok) fail(`refused to emit (${verdict.failures.join(",")})`, 1);
   process.stdout.write(page);
-}
-
-function main() {
-  const args = process.argv.slice(2);
-  if (args[0] === "--check") {
-    if (!args[1]) fail("usage: build-report.mjs --check <file>", 2);
-    runCheck(args[1]);
-    return;
-  }
-  if (args.length > 0) fail("usage: build-report.mjs [< model.json] | --check <file>", 2);
-  runBuild();
 }
 
 function invokedDirectly() {

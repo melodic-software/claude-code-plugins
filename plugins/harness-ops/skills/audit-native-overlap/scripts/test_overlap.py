@@ -51,9 +51,6 @@ BASE_ROW = {
     "budget_caveat": False,
 }
 
-# A verdict lands with its Boundary section, so the default component carries
-# one; the description phrase is the separately gated half and stays absent. The
-# surface is named as a code span, which is what ties the section to the row.
 BOUNDARY_EXTRA = "\n## Boundary, the bundled `doctor` skill\n\nDetail.\n"
 
 
@@ -99,8 +96,6 @@ class TempRepo:
         self.view_path = self.root / "docs" / "native-surfaces.md"
         self.store_path.parent.mkdir(parents=True, exist_ok=True)
         self.write_store(make_store(rows if rows is not None else [BASE_ROW]))
-        # BASE_ROW claims a Boundary section, so the component it names exists
-        # from the start; tests that want a different component rewrite it.
         self.write_skill("demo", "demo-audit", extra=BOUNDARY_EXTRA)
 
     def write_store(self, store):
@@ -251,8 +246,6 @@ class StoreValidationTests(unittest.TestCase):
         )
 
     def test_same_name_skill_and_agent_rows_are_not_duplicates(self):
-        # Distinct components resolving to distinct paths: skills/<name>/SKILL.md
-        # vs agents/<name>.md. Identity keys on kind, so both rows stand.
         skill_row = deep_copy(BASE_ROW)
         agent_row = deep_copy(BASE_ROW)
         agent_row["component"]["kind"] = "agent"
@@ -351,6 +344,30 @@ class GenerateTests(unittest.TestCase):
         self.assertIn(f"c — d{marker}", lines)
         self.assertIn("e", lines)
 
+    def test_placeholders_in_free_text_go_into_code_spans(self):
+        row = deep_copy(BASE_ROW)
+        row["evidence"] = [
+            "argument hint: [--request-id <uuid>] (--apply-file <path>)",
+            "argument hint: [open|<description>]",
+            "`<kept>` and <https://example.com> stay as written",
+            "native description: run <task> — then stop",
+        ]
+        row["reason"] = "Takes a <target>."
+        self.repo.write_store(make_store([row]))
+        self.repo.generate()
+        text = self.repo.view_path.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        marker = overlap.VERBATIM_MARKER
+        self.assertIn(
+            "  - argument hint: [--request-id `<uuid>`] (--apply-file `<path>`)", lines
+        )
+        self.assertIn("  - argument hint: [`open|<description>`]", lines)
+        self.assertIn("  - `<kept>` and <https://example.com> stay as written", lines)
+        self.assertIn(
+            f"  - native description: run `<task>` — then stop{marker}", lines
+        )
+        self.assertIn(": Takes a `<target>`.", text)
+
     def test_generate_is_idempotent(self):
         self.repo.generate()
         first = self.repo.view_path.read_text(encoding="utf-8")
@@ -398,6 +415,107 @@ class GenerateTests(unittest.TestCase):
         self.assertEqual(
             self.repo.view_path.read_text(encoding="utf-8"), "# hand written\n"
         )
+
+
+OLD_MARKERS = ("<!-- native-surfaces:start -->", "<!-- native-surfaces:end -->")
+GENERATED_MARKERS = (
+    "<!-- BEGIN GENERATED: native-surfaces. Edit the native-overlap store, then run "
+    "python3 ${CLAUDE_PLUGIN_ROOT}/skills/audit-native-overlap/scripts/overlap.py generate -->",
+    "<!-- END GENERATED: native-surfaces -->",
+)
+
+
+class MarkerFormTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = TempRepo()
+        self.addCleanup(self.repo.cleanup)
+        self.repo.view_path.parent.mkdir(parents=True, exist_ok=True)
+
+    def write_view(self, *marker_lines):
+        text = "# Kept header\n" + "".join(
+            f"{line}\nold body\n" for line in marker_lines
+        )
+        self.repo.view_path.write_text(text, encoding="utf-8")
+        return text
+
+    def assert_refused(self, text, message):
+        self.assertEqual(self.repo.generate(), 1)
+        self.assertEqual(self.repo.generate(["--check"]), 1)
+        self.assertEqual(self.repo.view_path.read_text(encoding="utf-8"), text)
+        _, error = overlap.render_view([deep_copy(BASE_ROW)], text)
+        self.assertIn(message, error)
+
+    def test_a_new_view_gets_the_begin_generated_markers(self):
+        self.repo.view_path.unlink(missing_ok=True)
+        self.assertEqual(self.repo.generate(), 0)
+        text = self.repo.view_path.read_text(encoding="utf-8")
+        self.assertIn(f"\n{GENERATED_MARKERS[0]}\n", text)
+        self.assertTrue(text.endswith(f"\n{GENERATED_MARKERS[1]}\n"))
+        self.assertNotIn("native-surfaces:start", text)
+        self.assertEqual(self.repo.generate(["--check"]), 0)
+
+    def test_each_form_regenerates_in_place_and_then_passes_check(self):
+        for start, end in (OLD_MARKERS, GENERATED_MARKERS):
+            with self.subTest(start=start):
+                self.write_view(start, end)
+                self.assertEqual(self.repo.generate(["--check"]), 1)
+                self.assertEqual(self.repo.generate(), 0)
+                text = self.repo.view_path.read_text(encoding="utf-8")
+                self.assertTrue(text.startswith(f"# Kept header\n{start}\n\n"))
+                self.assertTrue(text.endswith(f"\n{end}\nold body\n"))
+                self.assertEqual(text.count("old body"), 1)
+                self.assertIn("`doctor`", text)
+                self.assertEqual(self.repo.generate(["--check"]), 0)
+                self.assertEqual(self.repo.self_check(), 0)
+
+    def test_a_view_with_both_forms_fails(self):
+        text = self.write_view(*OLD_MARKERS, *GENERATED_MARKERS)
+        self.assert_refused(text, "carries markers of more than one form")
+
+    def test_a_start_marker_with_no_end_marker_fails(self):
+        text = self.write_view(GENERATED_MARKERS[0])
+        self.assert_refused(text, "has unbalanced markers")
+
+    def test_an_end_marker_before_its_start_marker_fails(self):
+        text = self.write_view(OLD_MARKERS[1], OLD_MARKERS[0])
+        self.assert_refused(text, "has unbalanced markers")
+
+    def test_a_repeated_marker_pair_fails(self):
+        text = self.write_view(*GENERATED_MARKERS, *GENERATED_MARKERS)
+        self.assert_refused(text, "has unbalanced markers")
+
+    def test_a_begin_generated_line_with_other_instruction_text_names_the_expected_line(
+        self,
+    ):
+        text = self.write_view(
+            "<!-- BEGIN GENERATED: native-surfaces. Run overlap.py generate -->",
+            GENERATED_MARKERS[1],
+        )
+        self.assert_refused(
+            text, f"differs from the expected line {GENERATED_MARKERS[0]}"
+        )
+
+    def test_the_more_than_one_form_message_lists_the_markers_found(self):
+        text = self.write_view(*OLD_MARKERS, GENERATED_MARKERS[1])
+        self.assert_refused(
+            text,
+            f"more than one form ({GENERATED_MARKERS[1]}; {OLD_MARKERS[0]}, {OLD_MARKERS[1]})",
+        )
+
+    def test_a_generated_body_holding_a_marker_line_fails_before_writing(self):
+        row = deep_copy(BASE_ROW)
+        row["evidence"] = [f"native description: a\n{OLD_MARKERS[1]}"]
+        self.repo.write_store(make_store([row]))
+        text = self.write_view(*OLD_MARKERS)
+        self.assertEqual(self.repo.generate(), 1)
+        self.assertEqual(self.repo.view_path.read_text(encoding="utf-8"), text)
+        _, error = overlap.render_view([row], text)
+        self.assertIn(
+            f"generated content holding the marker line {OLD_MARKERS[1]}", error
+        )
+        self.repo.view_path.unlink()
+        self.assertEqual(self.repo.generate(), 1)
+        self.assertFalse(self.repo.view_path.exists())
 
 
 class SelfCheckTests(unittest.TestCase):
@@ -457,8 +575,6 @@ class SelfCheckTests(unittest.TestCase):
         self.assertEqual(self.repo.self_check(), 0)
 
     def test_forward_parity_breaks_when_the_token_sits_outside_the_description(self):
-        # The token in `argument-hint` is not routing-effective; a baked claim
-        # is only satisfied by the description field itself.
         row = deep_copy(BASE_ROW)
         row["baked"]["description_phrase"] = True
         self.repo.write_store(make_store([row]))
@@ -514,17 +630,11 @@ class SelfCheckTests(unittest.TestCase):
         self.assertEqual(self.repo.self_check(), 1)
 
     def test_row_without_a_description_phrase_is_legal_pending_sweep_state(self):
-        # The phrase is the budget-priced, routing-affecting half and earns its
-        # own gate; a row carrying only its Boundary section is complete.
         self.repo.generate()
         self.repo.write_skill("demo", "demo-audit", extra=BOUNDARY_EXTRA)
         self.assertEqual(self.repo.self_check(), 0)
 
     def test_row_without_a_boundary_section_breaks(self):
-        # The verdict is recorded but the model never reads it. Broken, not
-        # degraded: a consumer gate passes degraded runs because they report a
-        # condition this repository cannot fix by editing its own files, and a
-        # missing section is fixable in the change that adds the row.
         row = deep_copy(BASE_ROW)
         row["baked"]["boundary_section"] = False
         self.repo.write_store(make_store([row]))
@@ -538,8 +648,6 @@ class SelfCheckTests(unittest.TestCase):
         self.assertIn("demo:demo-audit", err.getvalue())
 
     def test_boundary_section_for_another_surface_does_not_satisfy_a_row(self):
-        # `boundary_section` true plus any `## Boundary` heading would pass a
-        # presence-only check while the row's own surface goes unmentioned.
         self.repo.generate()
         self.repo.write_skill(
             "demo",
@@ -553,9 +661,6 @@ class SelfCheckTests(unittest.TestCase):
         self.assertIn("names `doctor`", err.getvalue())
 
     def test_a_generic_boundary_heading_naming_the_surface_satisfies_a_row(self):
-        # The preferred heading names the surface, but a component covering
-        # several surfaces under one generic heading is legal as long as the
-        # section text names each row's surface.
         self.repo.generate()
         self.repo.write_skill(
             "demo",
@@ -568,7 +673,6 @@ class SelfCheckTests(unittest.TestCase):
         self.assertEqual(self.repo.self_check(), 0)
 
     def test_one_boundary_section_can_carry_several_rows(self):
-        # The visualize shape: two rows, two native surfaces, one section.
         second = deep_copy(BASE_ROW)
         second["native"] = {
             "name": "simplify",
@@ -588,8 +692,6 @@ class SelfCheckTests(unittest.TestCase):
         self.assertEqual(self.repo.self_check(), 0)
 
     def test_a_surface_named_only_in_prose_does_not_satisfy_a_row(self):
-        # A native name that is also an ordinary English word must not be
-        # satisfied by prose that happens to use it.
         row = deep_copy(BASE_ROW)
         row["native"] = {"name": "run", "class": "bundled-skill", "markers": []}
         self.repo.write_store(make_store([row]))
@@ -610,9 +712,6 @@ class SelfCheckTests(unittest.TestCase):
         self.assertEqual(self.repo.self_check(), 0)
 
     def test_agent_rows_owe_no_boundary_section(self):
-        # Agents are registry-rows-only: a role prompt loads after dispatch, too
-        # late to route, so no agent row is ever baked and the advisory that
-        # names skills without a Boundary section must not count them.
         row = deep_copy(BASE_ROW)
         row["component"] = {"plugin": "demo", "skill": "some-agent", "kind": "agent"}
         row["baked"]["boundary_section"] = False
@@ -625,8 +724,6 @@ class SelfCheckTests(unittest.TestCase):
         self.assertNotIn("carry no Boundary section", out.getvalue())
 
     def test_boundary_heading_alone_is_not_a_reverse_parity_break(self):
-        # `## Boundary` predates this registry across the fleet; only the
-        # frontmatter gate token is a baked-line marker.
         self.repo.generate()
         self.repo.write_skill(
             "demo", "unrelated", extra="\n## Boundary — unrelated surfaces\n\nDetail.\n"
@@ -740,9 +837,6 @@ class SelfCheckTests(unittest.TestCase):
         )
 
     def test_defer_overrides_model_disabled_and_takes_route(self):
-        # design-sync is both defer and model-invocation-disabled. The
-        # confirmed verdict table records route; defer wins because nothing
-        # is baked from a defer row.
         row = deep_copy(BASE_ROW)
         row["native"]["name"] = "design-sync"
         row["native"]["markers"] = ["hidden", "gated", "model-invocation-disabled"]
@@ -842,8 +936,6 @@ class MarketplaceLaneTests(unittest.TestCase):
     """The marketplace-plugin class: lanes, validation, parity, freshness."""
 
     def test_every_native_class_has_a_lane(self):
-        # A class without a lane validates and then renders nowhere - the
-        # silent-vanish failure this invariant exists to prevent.
         lane_classes = {lane for lane, _heading, _noun in overlap.LANES}
         self.assertEqual(set(overlap.NATIVE_CLASSES), lane_classes)
 
@@ -877,11 +969,8 @@ class MarketplaceLaneTests(unittest.TestCase):
         self.addCleanup(repo.cleanup)
         row = deep_copy(MARKETPLACE_ROW)
         row["baked"]["description_phrase"] = True
-        # BASE_ROW rides along so the extraction-version advisory (a store with
-        # no extraction row degrades) does not mask the parity verdict.
         repo.write_store(make_store([BASE_ROW, row]))
         repo.generate()
-        # The native gate token does not satisfy a marketplace-plugin row.
         repo.write_skill(
             "demo",
             "demo-route",
@@ -926,8 +1015,6 @@ class MarketplaceLaneTests(unittest.TestCase):
         self.assertEqual(repo.self_check(upstream_sha=FIXTURE_UPSTREAM_SHA), 0)
 
     def test_self_check_accepts_one_sha_per_upstream_repository(self):
-        # Two upstream-source rows citing two repositories: a recorded commit
-        # matches when ANY provided value matches it, so neither drifts.
         other = deep_copy(MARKETPLACE_ROW)
         other["component"]["skill"] = "other-skill"
         other["observation"]["detail"] = (
@@ -966,8 +1053,6 @@ class MarketplaceLaneTests(unittest.TestCase):
         )
 
     def test_self_check_with_whitespace_upstream_sha_degrades_not_passes(self):
-        # A value that strips to "" would otherwise match every recorded SHA
-        # via startswith and silently suppress the drift advisory.
         repo = TempRepo(rows=[BASE_ROW, MARKETPLACE_ROW])
         self.addCleanup(repo.cleanup)
         repo.generate()
@@ -1290,8 +1375,6 @@ class DetectTests(unittest.TestCase):
         return lanes
 
     def test_a_broken_lane_marks_its_candidates_not_re_derivable(self):
-        # Seeded bundled-skill `doctor`, absent from a broken bundled lane:
-        # the seeded class decides the lane, and its absence proves nothing.
         self.write_inventory(
             bundled_skills={},
             integrity={
@@ -1359,8 +1442,6 @@ class DetectTests(unittest.TestCase):
         return candidate
 
     def test_a_built_in_plugin_reads_its_own_lane_not_its_class_lane(self):
-        # Two lanes share the plugin-backed-builtin class; the lane the entry
-        # was read from decides, so a broken builtin_plugins lane marks it.
         present = {"cc-plugin-agents-md": {"description": "Loads AGENTS.md"}}
         candidate = self._seed_builtin_plugin(present, builtin_plugins="broken")
         self.assertIs(candidate["re_derivable"], False)
@@ -1389,8 +1470,6 @@ class DetectTests(unittest.TestCase):
         self.assertTrue(candidate["re_derivable"])
 
     def test_a_class_collision_is_marked_in_both_directions(self):
-        # Seeded as a bundled skill, observed as a built-in command: a broken
-        # lane on EITHER side marks the candidate.
         collided = {
             "builtin_commands": {
                 "help": {"name": "help"},
@@ -1416,8 +1495,6 @@ class DetectTests(unittest.TestCase):
             self.assertFalse(candidate["re_derivable"], broken)
 
     def test_top_level_drift_makes_every_ok_lane_report_floors(self):
-        # An unvalidated CLI version degrades the run, not a lane; the lane
-        # labels must agree with the top-level `counts_are`.
         self.write_inventory(
             integrity={
                 "status": "degraded",
@@ -1604,8 +1681,6 @@ class PresenceMentionTests(unittest.TestCase):
         self.assertNotIn("presence condition", out)
 
     def test_the_token_is_judged_per_clause_not_per_description(self):
-        # A gated marketplace clause does not excuse an ungated native clause
-        # elsewhere in the same description.
         claimed = deep_copy(MARKETPLACE_ROW)
         claimed["component"]["skill"] = "mixed"
         claimed["baked"]["description_phrase"] = True
@@ -1645,8 +1720,6 @@ class PresenceMentionTests(unittest.TestCase):
         self.assertNotIn("presence condition", out)
 
     def test_a_plain_mention_in_a_when_clause_is_not_flagged(self):
-        # "when the user asks about a built-in command" states no presence
-        # condition; only an availability word makes one.
         self.repo.write_skill(
             "demo",
             "plain",
@@ -1655,6 +1728,62 @@ class PresenceMentionTests(unittest.TestCase):
         code, out = self.check()
         self.assertEqual(code, 0)
         self.assertNotIn("presence condition", out)
+
+
+class NativeSuggestionsSettingTests(unittest.TestCase):
+    """A plugin carrying a suggest sentence declares `native_suggestions` (a self-check failure)."""
+
+    SENTENCE = (
+        "\nNative suggestions resolve from ${user_config.native_suggestions}.\n"
+        "If /export is available in your session (basis), run it for a copy.\n"
+    )
+
+    def setUp(self):
+        self.repo = TempRepo()
+        self.addCleanup(self.repo.cleanup)
+
+    def write_manifest(self, plugin, user_config):
+        manifest = (
+            self.repo.root / "plugins" / plugin / ".claude-plugin" / "plugin.json"
+        )
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(
+            json.dumps({"name": plugin, "userConfig": user_config}), encoding="utf-8"
+        )
+
+    def test_a_suggesting_plugin_without_the_option_is_a_problem(self):
+        self.repo.write_skill("flow", "handoff", extra=self.SENTENCE)
+        self.write_manifest("flow", {})
+        problems = overlap.check_native_suggestions_setting(self.repo.root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("flow carries a suggest sentence", problems[0])
+
+    def test_a_suggesting_plugin_declaring_the_option_passes(self):
+        self.repo.write_skill("flow", "handoff", extra=self.SENTENCE)
+        self.write_manifest(
+            "flow", {"native_suggestions": {"type": "string", "default": "on"}}
+        )
+        self.assertEqual(overlap.check_native_suggestions_setting(self.repo.root), [])
+
+    def test_a_suggesting_skill_without_the_token_is_a_problem(self):
+        self.repo.write_skill(
+            "flow",
+            "handoff",
+            extra="\nIf /export is available in your session (basis), run it.\n",
+        )
+        self.write_manifest("flow", {"native_suggestions": {}})
+        problems = overlap.check_native_suggestions_setting(self.repo.root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn(
+            "flow:handoff carries a suggest sentence but never names", problems[0]
+        )
+
+    def test_a_plugin_without_a_suggest_sentence_needs_no_option(self):
+        self.repo.write_skill(
+            "flow", "handoff", extra="\nThe command is available in your session.\n"
+        )
+        self.write_manifest("flow", {})
+        self.assertEqual(overlap.check_native_suggestions_setting(self.repo.root), [])
 
 
 class SuggestAndNativeStepParityTests(unittest.TestCase):
@@ -1689,10 +1818,32 @@ class SuggestAndNativeStepParityTests(unittest.TestCase):
             extra=(
                 "\n## Boundary, the built-in `export` command\n\nDetail.\n\n"
                 "If /export is available in your session (gate basis: recorded here), "
-                "run it for a durable copy.\n"
+                "run it for a durable copy. ${user_config.native_suggestions}\n"
             ),
         )
+        manifest = (
+            self.repo.root / "plugins" / "demo" / ".claude-plugin" / "plugin.json"
+        )
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(
+            json.dumps({"name": "demo", "userConfig": {"native_suggestions": {}}}),
+            encoding="utf-8",
+        )
         self.assertEqual(self.repo.self_check(), 0)
+
+    def test_suggest_sentence_without_the_option_fails_the_self_check(self):
+        self.repo.write_store(make_store([self._export_suggest_row()]))
+        self.repo.generate()
+        self.repo.write_skill(
+            "demo",
+            "demo-audit",
+            extra=(
+                "\n## Boundary, the built-in `export` command\n\nDetail.\n\n"
+                "If /export is available in your session (gate basis: recorded here), "
+                "run it for a durable copy. ${user_config.native_suggestions}\n"
+            ),
+        )
+        self.assertEqual(self.repo.self_check(), 1)
 
     def test_suggest_shape_without_a_row_is_an_orphan(self):
         self.repo.generate()
@@ -1706,7 +1857,6 @@ class SuggestAndNativeStepParityTests(unittest.TestCase):
         self.assertEqual(self.repo.self_check(), 1)
 
     def test_bare_available_phrase_is_not_a_suggest_orphan(self):
-        # harness-ops:changelog carries this phrase in unrelated prose.
         self.repo.generate()
         self.repo.write_skill(
             "demo",
@@ -1754,7 +1904,6 @@ class ScanTests(unittest.TestCase):
         agents.mkdir(parents=True, exist_ok=True)
         (agents / "helper.md").write_text("---\nname: helper\n---\n", encoding="utf-8")
         found = overlap.scan_components(repo.root)
-        # TempRepo seeds demo:demo-audit for BASE_ROW; the scan reports it too.
         self.assertEqual(found["skills"], ["alpha:one", "beta:two", "demo:demo-audit"])
         self.assertEqual(found["agents"], ["alpha:helper"])
 
@@ -1788,7 +1937,7 @@ class DiscoveryScoringTests(unittest.TestCase):
         found = discover.discover([native], [ours, other], threshold=0.0, top_k=5)
         ranked = [(c.plugin, c.name) for _s, c, _score, _m in found]
         self.assertEqual(ranked[0], ("source-control", "commit"))
-        self.assertNotIn(("songwriting", "rhyme"), ranked)  # no shared token at all
+        self.assertNotIn(("songwriting", "rhyme"), ranked)
         self.assertIn("commit", found[0][3])
 
     def test_a_pascal_case_name_scores_on_its_words(self):
@@ -2083,14 +2232,11 @@ class DiscoveryDetectTests(unittest.TestCase):
         self.assertEqual(agent["recommended_integration"], "route")
         self.assertEqual(tool["native"]["class"], "builtin-tool")
         self.assertEqual(tool["native"]["invocable_by"], "model-only")
-        self.assertEqual(tool["component"]["skill"], "commit")  # via search_hint
+        self.assertEqual(tool["component"]["skill"], "commit")
         self.assertIn("tool loading: deferred", tool["evidence"])
         self.assertEqual(tool["recommended_integration"], "route")
 
     def test_an_unresolved_description_still_scores_name_ufn_and_hint(self):
-        # The inventory could not resolve these descriptions; each surface is
-        # still scored on what it has: its user-facing name, its search hint,
-        # and its name.
         self.repo.write_skill(
             "prototype", "design-directions", description="Mock up a UI layout."
         )
@@ -2469,7 +2615,6 @@ class DismissalRenderTests(unittest.TestCase):
 class DismissalDetectTests(unittest.TestCase):
     """Dismiss, then detect: suppression and resurfacing."""
 
-    # The discovery harness, borrowed without inheriting its tests.
     setUp = DiscoveryDetectTests.setUp
     write_inventory = DiscoveryDetectTests.write_inventory
     detect = DiscoveryDetectTests.detect
@@ -2652,8 +2797,6 @@ class DismissalDetectTests(unittest.TestCase):
             "kind": "skill",
         }
         store = make_store([row])
-        # Even beside a (malformed-by-policy) dismissal whose fingerprints no
-        # longer match, the verdict row wins: the pair stays under `existing`.
         store["dismissals"] = [make_dismissal()]
         self.repo.write_store(store)
         self.write_inventory()
@@ -2726,7 +2869,6 @@ class DismissalDetectTests(unittest.TestCase):
 
     def test_resurfaced_evidence_caps_a_hand_edited_reason(self):
         store = make_store([])
-        # Stale fingerprints resurface the pair; the reason is over the cap.
         store["dismissals"] = [make_dismissal(reason="x" * 5000)]
         self.repo.write_store(store)
         self.write_inventory()
@@ -2764,7 +2906,6 @@ class DismissalDetectTests(unittest.TestCase):
         self.write_inventory()
         code, _err = self.dismiss_stderr(component="source-control:nope")
         self.assertEqual(code, 1)
-        # A skill exists, but not as an agent.
         code, _err = self.dismiss_stderr("--kind", "agent")
         self.assertEqual(code, 1)
 
@@ -2855,7 +2996,6 @@ class DismissalHardeningTests(unittest.TestCase):
         )
         self.assertIn("`x\\|\\<y\\>`", row)
         self.assertIn("`p\\]:\\[s`", row)
-        # Every pipe that is not a cell border is escaped.
         unescaped = [
             i
             for i, ch in enumerate(row)

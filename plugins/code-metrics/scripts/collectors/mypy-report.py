@@ -2,16 +2,16 @@
 """Adapter for `mypy --any-exprs-report`, the Python type-debt collector.
 
 Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <lane> <measure> <file>...`, `install_hint`.
+`collect <language> <measure> <file>...`, `install_hint`.
 
 mypy writes `any-exprs.txt` into the directory given to `--any-exprs-report`:
 a fixed-width table with the columns Name, Anys, Exprs, Coverage, one row per
 module it was given, and a `Total` row. This adapter prints one row per scope
-file whose module mypy listed (`file` set, `function` null) and one lane row
-(`file` null, label `lane-total`) whose values are the sum of those file rows,
-so a change-scoped run reports the scope's own coverage. The lane row also
+file whose module mypy listed (`file` set, `function` null) and one language row
+(`file` null, label `language-total`) whose values are the sum of those file rows,
+so a change-scoped run reports the scope's own coverage. The language row also
 carries `partial` when files were held out (see below), so its labels read
-`lane-total, partial` and, when mypy exited non-zero, `lane-total, partial,
+`language-total, partial` and, when mypy exited non-zero, `language-total, partial,
 mypy-reported-errors`. File rows are unlabeled. The report directory
 is a temporary one, created and removed here, because mypy overwrites the
 whole directory.
@@ -32,7 +32,7 @@ mypy-any-exprs-modules.txt and mypy-any-exprs-aborted.txt:
   is the bare `x`. `module_name` re-derives that rule; checked against a
   real 186-file run of this repository (182 of 182 listed names matched);
 - mypy exits 1 on any type error and still writes the report (design T1), so
-  exit 1 with a readable report is exit 0 here, with the lane row labeled
+  exit 1 with a readable report is exit 0 here, with the language row labeled
   `mypy-reported-errors` and a note on stderr (which the dispatcher relays as
   the run row's reason) counting the errors and the missing-stub ones, the
   codes `import-untyped` and `import-not-found`. Error lines go to stdout as
@@ -67,7 +67,7 @@ mypy-any-exprs-modules.txt and mypy-any-exprs-aborted.txt:
   groups the scope by derived name, the first file of each group (scope order,
   the one mypy itself keeps) is measured, and the rest are named in the
   partial reason, which makes the run row `partial` rather than
-  `unavailable` and adds `partial` to the lane row's labels. A duplicate the
+  `unavailable` and adds `partial` to the language row's labels. A duplicate the
   derivation did not predict (mypy's `__init__.py` naming mode below) is held
   out from mypy's own message and the run repeats, once per held-out file at
   most. mypy accepts the flag only while namespace packages are on (its
@@ -84,7 +84,7 @@ mypy-any-exprs-modules.txt and mypy-any-exprs-aborted.txt:
   cache against 8.2s with a warm one).
 
 The percentage is mypy's own Coverage figure over expressions, which is not the
-`type-coverage` identifier ratio the TypeScript lane reports. The two are never
+`type-coverage` identifier ratio the TypeScript language reports. The two are never
 compared with each other.
 """
 
@@ -109,19 +109,18 @@ from adapter_paths import (
 NAME = "mypy-report"
 TOOL = "mypy"
 MEASURE = "type_coverage"
-LANE = "python"
-# mypy's exit for a blocking error (duplicate module, usage or config error):
-# it stops before analyzing anything and its report carries no measurement.
+LANGUAGE = "python"
 FATAL_EXIT = 2
-# mypy's own order: a stub beside a module wins (find_sources.PY_EXTENSIONS).
 PY_EXTENSIONS = (".pyi", ".py")
-# The error codes mypy gives an import it found no stubs or implementation for.
 MISSING_STUB_CODES = ("[import-untyped]", "[import-not-found]")
-# mypy's blocking error for two files deriving one module name; the path first
-# is the file it refused, the one after `also at` the file it kept.
 DUPLICATE_MODULE = re.compile(
     r'^(?P<path>.+?): error: Duplicate module named "(?P<name>[^"]+)"'
     r' \(also at "(?P<kept>[^"]+)"\)',
+    re.MULTILINE,
+)
+SOURCE_FOUND_TWICE = re.compile(
+    r"^(?P<path>.+?): error: Source file found twice under different module names: "
+    r'"(?P<name>[^"]+)" and "(?P<other>[^"]+)"',
     re.MULTILINE,
 )
 
@@ -138,15 +137,11 @@ def probe() -> int:
     return 0
 
 
-# (anys, exprs, coverage percent or None); Optional because this alias is
-# evaluated at import time and the floor is Python 3.9.
 Counts = tuple[int, int, Optional[float]]
 
 
 def _counts(fields: list[str]) -> Counts:
     anys, exprs = int(fields[1]), int(fields[2])
-    # mypy prints 100.00% for an empty module; nothing was counted, so the
-    # percentage is null, never 100.
     return anys, exprs, float(fields[3].rstrip("%")) if exprs else None
 
 
@@ -194,14 +189,15 @@ def _crawl_dir(directory: str, base: str) -> str | None:
     if name.endswith("-stubs"):
         name = name[:-6]
     if _has_init(directory):
-        # A package is always named, whatever lies above it; mypy refuses a
-        # package whose directory name is not an identifier (exit 2, the
-        # exit-4 path here), so the file cannot reach this point.
         return _join(_crawl_dir(parent, base) or "", name)
     if not name.isidentifier():
         return None
     prefix = _crawl_dir(parent, base)
     return None if prefix is None else _join(prefix, name)
+
+
+def _cwd_base() -> str:
+    return os.path.normcase(os.path.abspath(os.getcwd()))
 
 
 def module_name(path: str, base: str) -> str:
@@ -227,12 +223,12 @@ def error_note(stdout: str) -> str:
     )
 
 
-def _row(lane: str, file: str | None, counts: Counts, labels: list[str]) -> dict:
+def _row(language: str, file: str | None, counts: Counts, labels: list[str]) -> dict:
     anys, exprs, coverage = counts
     return {
         "file": file,
         "function": None,
-        "lane": lane,
+        "language": language,
         "values": {
             "any_expressions": anys,
             "expressions_total": exprs,
@@ -246,12 +242,10 @@ def _row(lane: str, file: str | None, counts: Counts, labels: list[str]) -> dict
 def _summed(rows: list[Counts]) -> Counts:
     anys = sum(r[0] for r in rows)
     exprs = sum(r[1] for r in rows)
-    # mypy's own formatting of the percentage, so a lane row over every
-    # listed module reads exactly as mypy's Total row does.
     return anys, exprs, float(f"{(exprs - anys) / exprs * 100:.2f}") if exprs else None
 
 
-def collect(lane: str, measure: str, files: list[str]) -> int:
+def collect(language: str, measure: str, files: list[str]) -> int:
     if measure != MEASURE:
         print(f"{NAME}.py: cannot collect {measure}", file=sys.stderr)
         return 2
@@ -266,33 +260,22 @@ def collect(lane: str, measure: str, files: list[str]) -> int:
         explicit_bases = True
         result = _run_mypy(exe, report_dir, scope, explicit_bases)
         if result.returncode == FATAL_EXIT and _rejects_explicit_bases(result.stderr):
-            # The consumer's config turns namespace packages off, and mypy
-            # allows --explicit-package-bases only with them on. Overriding
-            # that config would measure a project the consumer did not
-            # configure, so the run repeats in mypy's own naming mode
-            # (packages from __init__.py files) and says so.
             explicit_bases = False
             result = _run_mypy(exe, report_dir, scope, explicit_bases)
             naming_note = (
                 "namespace packages are off in the mypy config, so modules are "
                 "named from __init__.py packages rather than their paths"
             )
-        # mypy stops at the first duplicate it meets, so each pass can surface
-        # one more; bounded by the scope, since every pass removes a file.
-        while result.returncode == FATAL_EXIT:
+        while result.returncode == FATAL_EXIT and scope:
             refused = _refused_duplicate(result.stdout, scope)
             if refused is None:
                 break
             scope = [path for path in scope if path != refused[0]]
             held_out.append(refused)
+            if not scope:
+                break
             result = _run_mypy(exe, report_dir, scope, explicit_bases)
         if result.returncode == FATAL_EXIT:
-            # A blocking error stopped mypy before analysis; the report it still
-            # wrote is empty, so there is no measurement to read. The tool
-            # resolved but cannot run on these files: the dispatcher writes an
-            # `unavailable` row carrying this reason (exit 4).
-            # mypy prints its error lines to stdout and usage errors to
-            # stderr, so the reason carries both.
             said = " ".join(
                 part.strip().replace("\n", " ")
                 for part in (result.stdout, result.stderr)
@@ -326,37 +309,33 @@ def collect(lane: str, measure: str, files: list[str]) -> int:
     if result.returncode != 0:
         notes.append(error_note(result.stdout))
     labels = [
-        "lane-total",
+        "language-total",
         *(["partial"] if held_out else []),
         *(["mypy-reported-errors"] if result.returncode else []),
     ]
     by_path = {path: name for name, path in matched.items()}
-    # File rows in scope order, whatever order the names matched in.
-    file_rows = [_row(lane, p, modules[by_path[p]], []) for p in scope if p in by_path]
+    file_rows = [
+        _row(language, p, modules[by_path[p]], []) for p in scope if p in by_path
+    ]
     if file_rows:
-        lane_counts = _summed([modules[name] for name in matched])
+        language_counts = _summed([modules[name] for name in matched])
         left_out = len(modules) - len(matched)
         if left_out:
             notes.append(
                 f"{left_out} listed module(s) matched no scope file and are not "
-                "counted in the lane row"
+                "counted in the language row"
             )
     else:
-        # Nothing listed matched (mypy named its modules from a base this
-        # adapter cannot recover), or nothing was listed at all: the lane row
-        # is mypy's own Total.
-        lane_counts = total
+        language_counts = total
         if modules:
             notes.append(
                 f"none of the {len(modules)} listed module(s) matched a scope "
-                "file; the lane row is mypy's own Total and no file rows are emitted"
+                "file; the language row is mypy's own Total and no file rows are emitted"
             )
     unlisted = len(scope) - len(matched)
     if unlisted and modules:
         notes.append(f"{unlisted} scope file(s) mypy did not list")
-    # The lane row leads, so the lane's figure is the first row a reader of
-    # the raw rows meets.
-    for row in [_row(lane, None, lane_counts, labels), *file_rows]:
+    for row in [_row(language, None, language_counts, labels), *file_rows]:
         print(json.dumps(row))
     if held_out:
         _report_partial("; ".join([collision_reason(held_out, len(files)), *notes]))
@@ -370,7 +349,7 @@ def split_collisions(files: list[str]) -> tuple[list[str], list[tuple[str, str]]
     file of each derived module name is kept, as mypy keeps it, and every later
     one that derives the same name is held out, so mypy never meets the
     duplicate that would stop it before analysis."""
-    base = os.path.normcase(os.path.abspath(os.getcwd()))
+    base = _cwd_base()
     first: dict[str, str] = {}
     scope: list[str] = []
     held_out: list[tuple[str, str]] = []
@@ -384,13 +363,27 @@ def split_collisions(files: list[str]) -> tuple[list[str], list[tuple[str, str]]
     return scope, held_out
 
 
+def _match_scope_path(reported: str, scope: list[str]) -> str | None:
+    if reported in scope:
+        return reported
+    norm = os.path.normpath(reported).replace("\\", "/")
+    for path in scope:
+        if os.path.normpath(path).replace("\\", "/") == norm:
+            return path
+    return None
+
+
 def _refused_duplicate(stdout: str, scope: list[str]) -> tuple[str, str] | None:
-    """The (scope file, module name) mypy refused as a duplicate, or None when
-    its blocking error is anything else or names a file outside the scope."""
-    match = DUPLICATE_MODULE.search(stdout)
-    if match is None or match.group("path") not in scope:
-        return None
-    return match.group("path"), match.group("name")
+    """The (scope file, module name) mypy refused as a duplicate or dual-named
+    source, or None when its blocking error is anything else or outside scope."""
+    for regex in (DUPLICATE_MODULE, SOURCE_FOUND_TWICE):
+        match = regex.search(stdout)
+        if match is None:
+            continue
+        matched = _match_scope_path(match.group("path"), scope)
+        if matched is not None:
+            return matched, match.group("name")
+    return None
 
 
 def collision_reason(held_out: list[tuple[str, str]], total: int) -> str:
@@ -449,7 +442,7 @@ def match_modules(modules: dict[str, Counts], files: list[str]) -> dict[str, str
     scope file whose derived name ends in `.` plus it (a base the consumer's
     config added, such as `mypy_path = src`); an ambiguous suffix matches
     nothing."""
-    base = os.path.normcase(os.path.abspath(os.getcwd()))
+    base = _cwd_base()
     derived = [(module_name(path, base), path) for path in files]
     matched: dict[str, str] = {}
     for name, path in derived:
@@ -471,7 +464,7 @@ def match_modules(modules: dict[str, Counts], files: list[str]) -> dict[str, str
 
 
 def measures() -> None:
-    print(f"{LANE}/{MEASURE}")
+    print(f"{LANGUAGE}/{MEASURE}")
 
 
 INSTALL_HINT = "mypy: https://mypy.readthedocs.io (pip install mypy, pipx install mypy, or uv tool install mypy)"

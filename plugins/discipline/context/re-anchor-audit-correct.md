@@ -1,6 +1,6 @@
 # The re-anchor / audit / correct-forward loop
 
-Shared by every skill in this plugin. Each corrector re-anchors ONE
+Shared by every skill in this plugin. Each corrector re-anchors one
 standing discipline, applies it to the current conversation, and corrects
 what has drifted. This file owns the common method; each skill's `SKILL.md`
 adds only its own delta: which discipline, where that discipline's source
@@ -34,16 +34,16 @@ Run these in order. Skip a step only when its input is genuinely absent
 
 1. **Re-anchor.** Re-read the discipline's source of truth (the skill names
    it) with fresh attention and treat it as active for the rest of the
-   task. Loading the skill IS the re-anchor. The point is not to reprint
+   task. Loading the skill is the re-anchor. The point is not to reprint
    the rules but to make them govern the next actions. State in one line
    that the discipline now governs the work.
 2. **Self-audit the work in flight.** Walk back over the conversation and
-   name CONCRETE, located findings, not a generic mea culpa. Each finding
+   name concrete, located findings, not a generic mea culpa. Each finding
    points at a specific turn, claim, or artifact and at the specific part
    of the discipline it breaks. If there are none, say so plainly. Do not
-   invent findings to look diligent. For load-bearing work (code, config,
-   a recommendation, or a claim something downstream cites; when in doubt,
-   treat it as load-bearing), a clean self-audit is not yet the verdict:
+   invent findings to look diligent. For work that others depend on (code,
+   config, a recommendation, or a claim something downstream cites; when in
+   doubt, treat it as depended on), a clean self-audit is not yet the verdict:
    dispatch a fresh-context subagent with the discipline's source and the
    work, not your audit, to audit it independently and report findings
    before step 4 reports clean; what it finds goes to step 3. The
@@ -54,7 +54,7 @@ Run these in order. Skip a step only when its input is genuinely absent
    batched fork) returns "clean (unconfirmed)"; the pass that dispatched it
    runs the confirmation. A corrector whose step 2 already runs in a
    fresh-context subagent (a declared delta) has met this.
-3. **Correct forward now.** For each finding, do the missing work THIS
+3. **Correct forward now.** For each finding, do the missing work this
    turn rather than merely noting it: edit the file, fix the config,
    re-derive the choice, in the working tree, now. Where your own
    judgment is the suspected source of the drift, re-derive it in a
@@ -65,7 +65,7 @@ Run these in order. Skip a step only when its input is genuinely absent
    corrector that resolves no level keeps the subagent as above. Under `light`, and
    `off`, which acts as `light` here, dispatch none and do not self-check in
    its place; report the finding open with `verification: skipped (<level>)`. Prefer a cross-vendor
-   advisor for that re-derivation **when one is installed and set up**.
+   advisor for that re-derivation **when one is enabled and set up**.
    One example is the OpenAI Codex plugin, when its documented surface can take this artifact,
    invoked per its own docs. Keep the fresh-context same-vendor subagent as the stated fallback,
    never a route to a command that may not resolve
@@ -81,7 +81,8 @@ Run these in order. Skip a step only when its input is genuinely absent
    not an outward artifact and stays on the do-it-now side of this line.
 4. **Report.** One short list: what was corrected, what remains open, and
    an honest "clean" where the audit found nothing, labeled
-   "(self-audit only)" when step 2's confirmation did not run. When the audit changed
+   "(self-audit only)" when step 2's confirmation did not run, and under
+   `light` or `off` the line `verification: skipped (<level>)` verbatim. When the audit changed
    a recommendation the user still has pending, re-state it as old → new →
    why, where new may be a withheld open question, per
    [`recommendation-basis.md`](recommendation-basis.md).
@@ -104,6 +105,36 @@ Fired before any work exists, do only step 1: acknowledge the discipline
 as active for the session and stop. There is nothing to audit. Do not
 manufacture findings.
 
+## Several repositories
+
+A corrector whose `SKILL.md` says it accepts the target forms runs over
+several repositories only when its arguments or the request name a target
+form (`--repo <repo>` and the others in
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../reference/target-scope.md)
+"Target forms"). With no target form, the loop above runs unchanged on the
+work in flight. That contract owns repository resolution, fan-out, merging,
+the cross-repository signals and per-repository writes; this section adds
+only the loop's delta:
+
+- **Step 2's input.** Another repository has no work in flight in this
+  conversation, so each repository's pass audits what the `SKILL.md` names
+  for it, read as the contract's "Read state" says. The target form is that
+  input, so the conversation-start case above does not apply. Each pass
+  resolves the discipline's source of truth from that repository's own
+  instruction layer (the ladder below, run per repository) and its
+  verification level from that repository, running `read-verification.sh`
+  as `CLAUDE_PROJECT_DIR=<root> bash ...`, since it otherwise reads the
+  session's own project.
+- **The per-repository subagents.** Each is a fresh subagent, not a fork.
+  When it cannot spawn agents of its own, run the subagent the loop or the
+  `SKILL.md` calls for from the main thread, with that repository's root
+  anchored.
+- **Step 3's writes.** A correction in another repository follows the
+  contract's "Writes stay per repository", and each pull request is an
+  outward artifact: draft it and open none without the user's explicit
+  opt-in.
+- **Step 4's report.** Per the contract's "Merging findings".
+
 ## Resolving the discipline's source of truth (portability)
 
 A corrector re-anchors a discipline the *consuming* project owns, so it
@@ -112,7 +143,7 @@ context, never from a baked-in path. Apply the resolution ladder:
 
 1. **Declared → use it.** When the consuming project states the discipline
    in its own instruction layer, whether its `CLAUDE.md`, its
-   `.claude/rules/`, or a team conventions doc it points to, re-anchor THAT
+   `.claude/rules/`, or a team conventions doc it points to, re-anchor that
    text. It is already
    in the model's context; the skill raises its salience and audits
    against it.

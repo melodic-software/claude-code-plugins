@@ -1,93 +1,71 @@
 #!/usr/bin/env bash
-# Discover and check cross-plugin shared-source-file drift: files that live
-# at the same path-within-plugin (e.g. hooks/hook-utils.sh) in 2+ plugins.
-#
-#   scripts/check-cross-plugin-source-drift.sh          discover: list every
-#                                                        current cross-plugin
-#                                                        file cluster and
-#                                                        whether its copies
-#                                                        are identical
-#   scripts/check-cross-plugin-source-drift.sh --check  fail if a registered
-#                                                        cluster has drifted,
-#                                                        or an unregistered
-#                                                        cluster is now fully
-#                                                        identical
-#
-# This does not replace a cluster's own dedicated drift check --
-# scripts/sync-shared-copies.sh stays authoritative for hooks/hook-utils.sh,
-# scripts/validate-plugin-contracts.mjs for reference/artifact-protocol.md.
-# This script's job is the one neither of those can do: notice when a NEW
-# shared-copy pattern appears with no dedicated check yet. Register a cluster in
-# cross-plugin-source-registry.txt once it has a dedicated check (or is
-# accepted as low-stakes coincidence); an unregistered identical cluster is
-# a decision waiting to be made, not yet a violation of anything.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# CHECK_DATA_ROOT: the tree to check, when it is not the one holding this
-# script (scripts/check-affected.sh run from the pre-push hook's merge-base copy).
 cd "${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}" || exit 2
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
 
 registry="scripts/cross-plugin-source-registry.txt"
 
-# Filenames that are *expected* to differ per plugin by design -- excluded
-# from clustering entirely so they never produce noise.
-skip_basenames=(SKILL.md plugin.json README.md CHANGELOG.md evals.json hooks.json .gitignore)
+declare -A cluster_entries=()
+declare -A cluster_status=()
 
-is_skipped() {
-  local base="$1" skip
-  for skip in "${skip_basenames[@]}"; do
-    [[ "$base" == "$skip" ]] && return 0
-  done
-  return 1
+list_plugin_files() {
+  if [[ -e .git ]] && command -v git >/dev/null 2>&1; then
+    git -c core.quotepath=false ls-files --cached --others --exclude-standard -- plugins
+  else
+    find plugins -type f
+  fi
 }
 
-# rel path within a plugin -> newline-delimited "plugin:fullpath" entries
-declare -A cluster_entries
-# rel path -> IDENTICAL | DIFFERS (only set for clusters with 2+ entries)
-declare -A cluster_status
-
-# One find of plugins/, not one find exec per plugins/*/ directory.
-while IFS= read -r -d '' full; do
-  rest="${full#plugins/}"
-  [[ "$rest" != "$full" ]] || continue
-  plugin="${rest%%/*}"
-  rel="${rest#"$plugin"/}"
-  [[ "$rel" != "$rest" ]] || continue
-  base="${full##*/}"
-  # shellcheck disable=SC2310  # is_skipped only compares strings; nothing inside it can fail
-  if is_skipped "$base"; then
-    continue
-  fi
-  # NEWLINE-delimited, not space-delimited (#3376). `find -print0` already
-  # hands us paths containing spaces intact; joining the accumulator on a
-  # space would throw that away again the moment load_cluster split it back
-  # apart, turning one entry into two bogus ones and feeding sha256sum a
-  # truncated path. A newline is the one separator no path here can contain.
+while IFS=$'\t' read -r rel plugin full; do
+  full="${full%$'\r'}"
+  [[ -n "$rel" && -f "$full" && ! -L "$full" ]] || continue
   cluster_entries["$rel"]+="${plugin}:${full}"$'\n'
-done < <(find plugins -type f -print0)
+done < <(list_plugin_files | LC_ALL=C awk '
+  BEGIN {
+    skip["SKILL.md"] = 1; skip["plugin.json"] = 1; skip["README.md"] = 1
+    skip["CHANGELOG.md"] = 1; skip["evals.json"] = 1; skip["hooks.json"] = 1
+    skip[".gitignore"] = 1
+  }
+  {
+    sub(/\r$/, "")
+    if (substr($0, 1, 8) != "plugins/") next
+    rest = substr($0, 9)
+    slash = index(rest, "/")
+    if (slash == 0) next
+    plugin = substr(rest, 1, slash - 1)
+    rel = substr(rest, slash + 1)
+    if (rel == "") next
+    # basename: after last /
+    base = rel
+    while ((p = index(base, "/")) > 0) base = substr(base, p + 1)
+    if (base in skip) next
+    cnt[rel]++
+    if (cnt[rel] == 1) {
+      first[rel] = rel "\t" plugin "\t" $0
+    } else {
+      if (cnt[rel] == 2) print first[rel]
+      print rel "\t" plugin "\t" $0
+    }
+  }
+')
 
-# load_cluster <rel> -> populate the globals `entries` ("plugin:fullpath" pairs)
-# and `plugins_list` (plugin names only). Globals rather than stdout: the callers
-# need two arrays plus ${#entries[@]}, and a command substitution would both lose
-# the arrays and put a function call where .shellcheckrc's SC2310 warns about
-# set -e suppression.
 load_cluster() {
   entries=()
-  local line
-  while IFS= read -r line; do
+  local rem="${cluster_entries[$1]}" line
+  while [[ -n "$rem" ]]; do
+    line="${rem%%$'\n'*}"
     [[ -n "$line" ]] && entries+=("$line")
-  done <<<"${cluster_entries[$1]}"
+    [[ "$line" != "$rem" ]] || break
+    rem="${rem#*$'\n'}"
+  done
   plugins_list=()
   local entry
   for entry in "${entries[@]}"; do
     plugins_list+=("${entry%%:*}")
   done
-  # Lexicographic plugin order matches `plugins/*/` glob order so discover
-  # lines stay comparable to the per-directory find. Insertion sort: a cluster
-  # is a handful of plugin names, not worth a `sort` exec per load.
   if ((${#plugins_list[@]} > 1)); then
     local -a __pl_sorted=()
     local __p __i __j
@@ -105,84 +83,80 @@ load_cluster() {
   fi
 }
 
-# Hash every file that participates in a 2+ cluster in ONE sha256sum, not one
-# exec per copy.
 declare -A file_hash
 hash_paths=()
-for rel in "${!cluster_entries[@]}"; do
-  load_cluster "$rel"
-  ((${#entries[@]} >= 2)) || continue
-  for entry in "${entries[@]}"; do
-    hash_paths+=("${entry#*:}")
+if ((${#cluster_entries[@]} > 0)); then
+  for rel in "${!cluster_entries[@]}"; do
+    load_cluster "$rel"
+    ((${#entries[@]} >= 2)) || continue
+    for entry in "${entries[@]}"; do
+      hash_paths+=("${entry#*:}")
+    done
   done
-done
+fi
 if ((${#hash_paths[@]} > 0)); then
-  while read -r h path; do
-    file_hash["$path"]="$h"
-  done < <(sha256sum -- "${hash_paths[@]}")
+  hash_out="$(mktemp)" || exit 2
+  trap 'rm -f "$hash_out"' EXIT
+  if ! printf '%s\0' "${hash_paths[@]}" | xargs -0 sha256sum -z -- >"$hash_out"; then
+    echo "check-cross-plugin-source-drift: sha256sum failed" >&2
+    exit 2
+  fi
+  while IFS= read -r -d '' record; do
+    file_hash["${record:66}"]="${record:0:64}"
+  done <"$hash_out"
 fi
 
-for rel in "${!cluster_entries[@]}"; do
-  load_cluster "$rel"
-  ((${#entries[@]} >= 2)) || continue
+if ((${#cluster_entries[@]} > 0)); then
+  for rel in "${!cluster_entries[@]}"; do
+    load_cluster "$rel"
+    ((${#entries[@]} >= 2)) || continue
 
-  first_hash=""
-  identical=1
-  for entry in "${entries[@]}"; do
-    h="${file_hash[${entry#*:}]:-}"
-    if [[ -z "$first_hash" ]]; then
-      first_hash="$h"
-    elif [[ "$h" != "$first_hash" ]]; then
-      identical=0
+    first_hash=""
+    identical=1
+    for entry in "${entries[@]}"; do
+      h="${file_hash[${entry#*:}]:-}"
+      if [[ -z "$h" ]]; then
+        echo "check-cross-plugin-source-drift: no hash for ${entry#*:}" >&2
+        exit 2
+      fi
+      if [[ -z "$first_hash" ]]; then
+        first_hash="$h"
+      elif [[ "$h" != "$first_hash" ]]; then
+        identical=0
+      fi
+    done
+    if ((identical)); then
+      cluster_status["$rel"]="IDENTICAL"
+    else
+      cluster_status["$rel"]="DIFFERS"
     fi
   done
-  if ((identical)); then
-    cluster_status["$rel"]="IDENTICAL"
-  else
-    cluster_status["$rel"]="DIFFERS"
-  fi
-done
+fi
 
 declare -A registered
 registry_entries=()
 if [[ -f "$registry" ]]; then
-  # `inline`: entries are path-within-plugin strings, never regexes, so a `#`
-  # anywhere on the line opens the rationale comment (scripts/lib/read-list.sh
-  # owns the two comment families and why they must stay distinct).
   # shellcheck disable=SC2310  # the non-zero return IS the handled case; the library reports it
   read_list::into registry_entries "$registry" --comments inline || exit 2
-  # A line containing ` -> ` is a cluster line (`<canonical> -> <member>...`,
-  # a root-relative canonical copy and the plugin paths or globs that carry
-  # it). It belongs to the duplication audit's reader
-  # (plugins/code-metrics/skills/audit-duplication/scripts/registry-filter.py),
-  # which excludes the whole class from its clone count; this check keys
-  # clusters by path-within-plugin, so the line is dropped from the entry list
-  # here and is neither registered nor reported stale.
   path_entries=()
   for line in ${registry_entries[@]+"${registry_entries[@]}"}; do
     [[ "$line" == *" -> "* ]] && continue
     path_entries+=("$line")
-  done
-  registry_entries=(${path_entries[@]+"${path_entries[@]}"})
-  for line in ${registry_entries[@]+"${registry_entries[@]}"}; do
     registered["$line"]=1
   done
+  registry_entries=(${path_entries[@]+"${path_entries[@]}"})
 fi
 
 mode="${1:-discover}"
 case "$mode" in
-discover | --check) ;;
-*)
-  echo "usage: $(basename "$0") [--check]" >&2
-  exit 2
-  ;;
+  discover | --check) ;;
+  *)
+    echo "usage: $(basename "$0") [--check]" >&2
+    exit 2
+    ;;
 esac
 
 if [[ "$mode" == "discover" ]]; then
-  # Feed `sort` from a loop, not an unquoted `$(...)` (word-splits and globs a
-  # key containing a space) nor `printf '%s\n'` with NO arguments (prints one
-  # blank line, which `mapfile -t` turns into an empty key on a tree with no
-  # clusters). An empty array iterates zero times and feeds `sort` nothing.
   mapfile -t sorted_rels < <(
     for rel in "${!cluster_status[@]}"; do printf '%s\n' "$rel"; done | sort
   )
@@ -195,7 +169,6 @@ if [[ "$mode" == "discover" ]]; then
   exit 0
 fi
 
-# --check mode
 errors=0
 
 for rel in "${!cluster_status[@]}"; do
@@ -210,8 +183,6 @@ done
 for rel in ${registry_entries[@]+"${registry_entries[@]}"}; do
   status="${cluster_status[$rel]:-}"
   [[ -n "$status" ]] || continue
-  # The entry still names a live cluster, so it is not stale. Drift is a
-  # different failure and does not retire the registration.
   read_list::mark_used "$rel"
   if [[ "$status" != "IDENTICAL" ]]; then
     echo "DRIFTED: $rel is registered as a shared-copy cluster but its copies no longer match." >&2
@@ -219,8 +190,6 @@ for rel in ${registry_entries[@]+"${registry_entries[@]}"}; do
   fi
 done
 
-# scripts/lib/read-list.sh owns the consumed-set and the one STALE BASELINE
-# diagnostic every list gate here prints.
 stale_registry=()
 read_list::stale_to stale_registry registry_entries
 for rel in ${stale_registry[@]+"${stale_registry[@]}"}; do

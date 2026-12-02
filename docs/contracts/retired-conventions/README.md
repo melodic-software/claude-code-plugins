@@ -3,10 +3,10 @@
 A versioned, marketplace-wide contract for **how a plugin declares that it retired a consumer-facing
 convention, and how the leftover is detected and cleaned in every consumer repository**. A plugin
 that stops reading a config file, stops recommending a gitignore line, or renames a directory it
-once asked a consumer to create leaves an artifact behind in every repo that adopted it. Before this
-contract, eight plugins each detected their own leftovers in bespoke setup prose, and the prose
-drifted. Now the knowledge lives in one append-only manifest per plugin and the mechanism lives in
-one shared deterministic helper, so every setup skill detects and cleans the same way.
+once asked a consumer to create leaves an artifact behind in every repo that adopted it. The
+knowledge lives in one append-only manifest per plugin and the mechanism lives in one shared
+deterministic helper, so every setup skill detects and cleans the same way instead of each plugin
+detecting its own leftovers in setup prose that drifts.
 
 This directory is the source of truth: `README.md` (the contract), `CHANGELOG.md` (version history).
 The decision record is [ADR 0018](../../adr/0018-express-team-shared-conventions-as-consumer-convention-docs.md);
@@ -55,12 +55,12 @@ subset the flat-key parser already handles, while CI validates the same file wit
 | `id` | yes | `<plugin>-rNNN`. Stable, unique within the manifest, **never reused**. It is the finding key in every consumer and in the fleet sweep. |
 | `retired` | yes | `YYYY-MM-DD`, the date the convention was retired. |
 | `plugin_version` | yes | The plugin version that retired it. For a plugin in changelog-fragment mode (listed in `scripts/fragment-plugins.txt`), the PR does not set the version, so this is the first release at or after the change: the current version raised by the fragment's `bump` level. When the release that ships it lands on a different version, correct the field after that release. |
-| `kind` | yes | `file` \| `dir` \| `line`. What the leftover is. |
+| `kind` | yes | `file` \| `dir` \| `line` \| `block`. What the leftover is. `block` is one YAML key and its value inside a file whose other keys stay in use. |
 | `path` | yes | Repo-relative path of the leftover. Absolute paths, `..` segments, a leading `~`, backslashes, and `.` are rejected. Emitted verbatim, never joined onto the root ([windows-path-emit](../windows-path-emit/README.md)). |
-| `match` | `line` only | POSIX ERE a line must match. Required for `kind: line`; forbidden otherwise. |
-| `heading` | optional, `line` only | Exact ATX heading (`#{1,6}` + whitespace + title). When set, `match` is evaluated only against the body of every markdown section whose heading line equals this value (trailing whitespace ignored). The section runs from the line after that heading through the line before the next ATX heading of the same or higher level, or EOF. A standalone matching line outside that section is not a leftover. Forbidden on `file` and `dir`. |
+| `match` | `line` and `block` | POSIX ERE a line must match. Required for `kind: line` and `kind: block`; forbidden otherwise. For `block`, the matching line starts the block. |
+| `heading` | optional, `line` only | Exact ATX heading (`#{1,6}` + whitespace + title). When set, `match` is evaluated only against the body of every markdown section whose heading line equals this value (trailing whitespace ignored). The section runs from the line after that heading through the line before the next ATX heading of the same or higher level, or EOF. A standalone matching line outside that section is not a leftover. Forbidden on `file`, `dir` and `block`. |
 | `content_match` | optional, `file` only | POSIX ERE the file's content must match for the record to fire. Guards against a consumer legitimately reusing the path for something else. |
-| `action` | yes | `delete` (file or dir) \| `remove-line` (line) \| `migrate` (any kind). What cleanup does. |
+| `action` | yes | `delete` (file or dir) \| `remove-line` (line) \| `migrate` (any kind, and the only action for `block`). What cleanup does. |
 | `successor` | `migrate` only | Prose the model follows to carry content forward: where the convention went and what to move. Required for `migrate`. |
 | `note` | yes | One report line, shown in every finding. |
 | `status` | optional | `active` (default) \| `report-only`. The demotion field (below). |
@@ -68,7 +68,10 @@ subset the flat-key parser already handles, while CI validates the same file wit
 Detection semantics per kind: `file` is present when a regular file exists at `path` and (no
 `content_match`, or it matches); `dir` when a directory exists; `line` when the file exists and some
 line matches `match` (and, when `heading` is set, that line sits in the named heading's section
-body). Unset `heading` preserves the whole-file 1.0 line rule. A trailing carriage return is
+body); `block` when the file exists and some line matches `match`. That line starts a block that
+also holds every following blank line, line indented deeper than it, or `-` sequence item at its
+own indent (YAML lets a key's sequence sit there), up to the next other non-blank line indented no
+deeper. Unset `heading` preserves the whole-file 1.0 line rule. A trailing carriage return is
 stripped from every line before matching, so a `$`-anchored pattern matches a CRLF-authored
 consumer file.
 
@@ -106,7 +109,7 @@ set at plan approval (ADR 0018), and no record exists for it on `main`.
 
 ## Append-only, and the enumerated legal edits
 
-The manifest is the plugin's retirement history, and a history that can be rewritten is not one. A
+The manifest is the plugin's retirement history, so a published record cannot be rewritten later. A
 record is **never deleted**, and its `id`, `kind`, `path`, `match`, `heading`, and `content_match`
 are never changed once published. A consumer who skips ten versions must still have every record
 evaluated against them, and a record whose detection changed under them would report a different
@@ -172,7 +175,7 @@ id<TAB>kind<TAB>path<TAB>action<TAB>status<TAB>note
 
 | Exit | Meaning |
 |---|---|
-| 0 | Cleaned. `delete` unlinks the file (only if `content_match`, when declared, still matches) or removes the directory (only after re-resolving that it is inside the root, or the common git dir for a linked worktree's `.git/` path, and is not that directory itself); `remove-line` rewrites the file keeping every non-matching line byte-for-byte (and, when `heading` is set, only removing matches inside that heading's section body), via a temp file in the same directory and a rename, so a CRLF file stays CRLF. |
+| 0 | Cleaned. `delete` unlinks the file (only if `content_match`, when declared, still matches) or removes the directory (only after re-resolving that it is inside the root, or the common git dir for a linked worktree's `.git/` path, and is not that directory itself); `remove-line` rewrites the file keeping every non-matching line byte-for-byte (and, when `heading` is set, only removing matches inside that heading's section body), via a temp file in the same directory and a rename, so a CRLF file stays CRLF; a `block` `migrate` rewrites the file the same way without each block, then removes the file if only whitespace is left. |
 | 1 | Nothing present to clean. |
 | 2 | Usage, invalid record, unknown id, a `migrate` record without `--i-migrated`, a `kind: file` record at a root that is `$HOME` or not a repository, or a failed remove or rename. **On Windows a failed remove is usually a locked file**: nothing is left half-done; close the file and re-run. |
 
@@ -270,8 +273,9 @@ degrades when they cannot be, is in that skill's
 
 A `migrate` record's `successor` typically sends content to the consumer's convention home, and the
 home is bound by the pointer line the cascade doctrine defines. This contract does not own that
-grammar. The resolver is `plugins/harness-config/lib/resolve-convention-home.sh`; its header defines
-the region markers, the first-backticked-token rule, the path grammar, and the four outcomes (exit 0
+grammar: [config-cascade's pointer-region rules](../config-cascade/README.md#expression-doctrine-which-surfaces-are-files-and-which-are-convention-docs)
+define the region markers, the first-backticked-token rule and the path grammar. The resolver is
+`plugins/harness-config/lib/resolve-convention-home.sh`; its exit codes give the outcomes (exit 0
 resolved, 1 no pointer anywhere so the caller asks, 2 usage, 3 FAIL with a distinct message per
 failure: two pointers in one region, an unterminated region, an invalid path, a missing target).
 A `migrate` step that needs the home runs the resolver and follows its exit code; it never parses the
@@ -291,7 +295,7 @@ persists after demotion, is the silent shim the plugin philosophy forbids.
 ## Scope
 
 Repository-scope surfaces only. The schema has no `scope` field. Machine-scope files under
-`~/.claude/` (context-guard, rate-limit-guard, machine-health) are outside this contract and keep
+`~/.claude/` (context-usage, rate-limits, machine-health) are outside this contract and keep
 their own detection (ADR 0018, decision 6). The twin status-line tees whose drift that decision
 named are retired, and installs that still wire one are no longer supported, so neither guard
 detects them.
@@ -316,7 +320,13 @@ the row states the manifest as it exists on `main`.
 | `source-control` | 1 | 2026-07-23 |
 | `plugin-quality` | 2 | 2026-09-01 |
 | `docs-naming` | 2 | 2026-10-01 |
-| `guardrails` | 4 | 2026-10-16 |
+| `guardrails` | 24 | 2026-10-16 |
+| `harness-config` | 1 | 2026-11-22 |
+| `attribution` | 4 | 2026-09-27 |
+| `harness-ops` | 5 | 2026-09-05 |
+| `improvement` | 2 | 2026-11-22 |
+| `codebase-health` | 2 | 2026-11-22 |
+| `code-tidying` | 2 | 2026-11-28 |
 
 Row shape for a plugin adding itself: `` `<plugin>` `` \| count \| `YYYY-MM-DD`. The convention-doc
 expression-form pilot was `plugin-quality`'s `.claude/plugin-quality.md` (ADR 0018), retired by that
@@ -326,6 +336,6 @@ plugin's first two records.
 
 **CI-aggregated fleet registry.** A generated, committed registry of every plugin's records is the
 only way to detect leftovers whose owning plugin has been *uninstalled*, since the runtime sweep can
-only see what is installed. It lost the mechanism tournament on machinery and coupling and is
+only see what is installed. Compared with the other candidate mechanisms, it lost on machinery and coupling, so it is
 deferred. **Revive trigger:** orphan leftovers from an uninstalled plugin observed in practice, when
 a consumer reports an artifact no installed plugin's manifest explains.

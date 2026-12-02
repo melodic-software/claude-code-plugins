@@ -1,27 +1,16 @@
 #!/usr/bin/env bash
-# Tests for otel/net-probe.sh — the portable port_status listen probe.
-#
-# Coverage note (read before trusting this): the original bug is /dev/tcp being
-# compiled OUT on MSYS2/Git-Bash, where the old probe always read "free". That
-# exact condition is NOT reproducible here (this CI/Cygwin box HAS /dev/tcp), so
-# these cases instead exercise BOTH code branches independently:
-#   * curl branch  — the path taken on MSYS2 (Git for Windows ships curl), proven
-#                    correct here against a real listener.
-#   * /dev/tcp fallback — forced by stripping curl from PATH; proves the no-curl
-#                    path still classifies correctly.
-# Together they cover the function; neither claims to reproduce the absent-/dev/tcp
-# platform itself.
-
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
 # shellcheck source=net-probe.sh
 source "$SCRIPT_DIR/net-probe.sh"
-# Inline test helpers — self-contained, no external test lib (ships with the plugin).
 FAILED=0
 CASE_NUM=0
-pass() { CASE_NUM=$((CASE_NUM + 1)); printf 'PASS: [%d] %s\n' "$CASE_NUM" "$1"; }
+pass() {
+  CASE_NUM=$((CASE_NUM + 1))
+  printf 'PASS: [%d] %s\n' "$CASE_NUM" "$1"
+}
 fail() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
@@ -30,20 +19,88 @@ fail() {
 skip_case() { printf 'SKIP: %s\n' "$1" >&2; }
 assert_eq() { if [[ "$3" == "$2" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 
-# Two high ports: one we never bind (free), one the listener binds.
 readonly FREE_PORT=49732
 readonly LISTEN_PORT=49731
 
 server_pid=""
-# Inline trap (repo convention; a named cleanup fn invoked only via trap would
-# trip SC2329).
-trap 'if [[ -n "$server_pid" ]]; then kill "$server_pid" 2>/dev/null; wait "$server_pid" 2>/dev/null; fi' EXIT
 
-# --- 1. unbound port => free (curl branch, the active path on this host) ---
 assert_eq "unbound port => free (curl branch)" "free" "$(port_status "$FREE_PORT")"
 
-# --- 2/3. live listener: detected by curl branch AND by the /dev/tcp fallback ---
-# python3 is a repo dependency (codex hooks, mcp-parity) and present on CI.
+SANDBOX="$(mktemp -d)"
+readonly SANDBOX
+mkdir -p "$SANDBOX/user" "$SANDBOX/project/.claude" "$SANDBOX/managed/managed-settings.d"
+trap 'if [[ -n "$server_pid" ]]; then kill "$server_pid" 2>/dev/null; wait "$server_pid" 2>/dev/null; fi; rm -rf "${SANDBOX:?}"' EXIT
+with_env() {
+  (
+    unset OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_LOGS_ENDPOINT \
+      OTEL_EXPORTER_OTLP_PROTOCOL OTEL_EXPORTER_OTLP_LOGS_PROTOCOL
+    export CLAUDE_CONFIG_DIR="$SANDBOX/user" CLAUDE_PROJECT_DIR="$SANDBOX/project" \
+      NET_PROBE_MANAGED_DIR="$SANDBOX/managed"
+    while [[ "$1" == *=* ]]; do
+      export "${1?}"
+      shift
+    done
+    "$@"
+  )
+}
+endpoint() { with_env "$@" otlp_endpoint; }
+assert_eq "no endpoint configured => OTLP/HTTP default" "127.0.0.1 4318" "$(endpoint)"
+assert_eq "no endpoint, grpc protocol => OTLP/gRPC default" "127.0.0.1 4317" \
+  "$(endpoint OTEL_EXPORTER_OTLP_PROTOCOL=grpc)"
+assert_eq "configured endpoint port wins over the default" "127.0.0.1 9318" \
+  "$(endpoint OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:9318)"
+assert_eq "logs endpoint wins, path and userinfo dropped" "collector.internal 4319" \
+  "$(endpoint OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:9318 \
+    OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=https://u:p@collector.internal:4319/v1/logs)"
+assert_eq "endpoint with no port => the scheme's port" "collector.internal 443" \
+  "$(endpoint OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.internal)"
+assert_eq "bracketed IPv6 host" "::1 9318" "$(endpoint 'OTEL_EXPORTER_OTLP_ENDPOINT=http://[::1]:9318')"
+assert_eq "unparsable endpoint => non-zero exit" "1" \
+  "$(
+    endpoint OTEL_EXPORTER_OTLP_ENDPOINT='http://host:port' >/dev/null
+    printf '%s' "$?"
+  )"
+settings_env() { printf '{"env":{"OTEL_EXPORTER_OTLP_ENDPOINT":"%s"}}\n' "$2" >"$1"; }
+clear_settings() {
+  rm -f "$SANDBOX/user/settings.json" "$SANDBOX/project/.claude/settings.json" \
+    "$SANDBOX/project/.claude/settings.local.json" "$SANDBOX/managed/managed-settings.json" \
+    "$SANDBOX/managed/managed-settings.d/"*.json
+}
+if command -v jq >/dev/null 2>&1; then
+  settings_env "$SANDBOX/user/settings.json" http://127.0.0.1:9318
+  assert_eq "endpoint set only in user settings, absent from the shell env" "127.0.0.1 9318" "$(endpoint)"
+  assert_eq "settings env wins over the shell env, as Claude Code applies it" "127.0.0.1 9318" \
+    "$(endpoint OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:7000)"
+  settings_env "$SANDBOX/project/.claude/settings.json" http://127.0.0.1:9401
+  assert_eq "project settings win over user settings" "127.0.0.1 9401" "$(endpoint)"
+  settings_env "$SANDBOX/project/.claude/settings.local.json" http://127.0.0.1:9402
+  assert_eq "local settings win over project settings" "127.0.0.1 9402" "$(endpoint)"
+  settings_env "$SANDBOX/managed/managed-settings.json" http://127.0.0.1:9403
+  assert_eq "managed settings win over local settings" "127.0.0.1 9403" "$(endpoint)"
+  settings_env "$SANDBOX/managed/managed-settings.d/10-otel.json" http://127.0.0.1:9404
+  assert_eq "a managed drop-in wins over managed-settings.json" "127.0.0.1 9404" "$(endpoint)"
+  clear_settings
+  printf 'not json\n' >"$SANDBOX/user/settings.json"
+  assert_eq "unreadable settings file => shell env" "127.0.0.1 7000" \
+    "$(endpoint OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:7000)"
+  clear_settings
+else
+  skip_case "no jq for the settings-file sub-cases"
+fi
+managed_file() { (
+  unset NET_PROBE_MANAGED_DIR
+  OSTYPE="$1" PROGRAMFILES='C:\Program Files'
+  settings_files | sed -n 4p
+); }
+assert_eq "default managed settings on Linux" "/etc/claude-code/managed-settings.json" \
+  "$(managed_file linux-gnu)"
+assert_eq "default managed settings on macOS" \
+  "/Library/Application Support/ClaudeCode/managed-settings.json" "$(managed_file darwin23)"
+assert_eq "default managed settings on Windows Git Bash" \
+  'C:\Program Files\ClaudeCode\managed-settings.json' "$(managed_file msys)"
+assert_eq "collector_status probes the configured port" "127.0.0.1:$FREE_PORT free" \
+  "$(with_env OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$FREE_PORT" collector_status)"
+
 if command -v python3 >/dev/null 2>&1; then
   python3 -m http.server "$LISTEN_PORT" --bind 127.0.0.1 >/dev/null 2>&1 &
   server_pid=$!
@@ -58,12 +115,13 @@ if command -v python3 >/dev/null 2>&1; then
 
   if [[ "$bound" == "1" ]]; then
     assert_eq "live listener => listening (curl branch)" "listening" "$(port_status "$LISTEN_PORT")"
-    # Discriminate the FALLBACK: empty PATH makes `command -v curl` miss, so the
-    # /dev/tcp branch runs (it uses only bash builtins). $(...) isolates PATH="".
     assert_eq "live listener => listening (/dev/tcp fallback, curl stripped)" \
       "listening" "$(PATH="" port_status "$LISTEN_PORT")"
     assert_eq "unbound port => free (/dev/tcp fallback, curl stripped)" \
       "free" "$(PATH="" port_status "$FREE_PORT")"
+    assert_eq "listener on the configured port, none on 4318 => listening" \
+      "127.0.0.1:$LISTEN_PORT listening" \
+      "$(with_env OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$LISTEN_PORT" collector_status)"
   else
     skip_case "python3 http.server did not bind $LISTEN_PORT in time"
   fi

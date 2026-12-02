@@ -14,6 +14,9 @@
 - [Edit title / body](#edit-title--body)
 - [List labels](#list-labels)
 - [Comment on item / edit a comment](#comment-on-item--edit-a-comment)
+- [Issue artifacts](#issue-artifacts)
+- [Related items ("Relates to")](#related-items-relates-to)
+- [Native issue statuses](#native-issue-statuses)
 - [PR closing-keyword mechanics](#pr-closing-keyword-mechanics)
 - [Open linked PRs](#open-linked-prs)
 - [Label-removal provenance](#label-removal-provenance)
@@ -43,7 +46,7 @@ the same number.
 
 ## Available `--json` fields
 
-Do NOT hardcode the field set. GitHub adds fields over time (the dependency/parent/sub-item
+Do not hardcode the field set. GitHub adds fields over time (the dependency/parent/sub-item
 fields the seam's normalized model reads, `blockedBy`, `parent`, and `subIssues`, are recent
 additions). Derive the current valid set on demand: `gh issue list --json` (no value) prints it.
 
@@ -84,8 +87,7 @@ gh issue list \
 
 Forward `--assignee` for the `list --assignee` flag and the audit's assigned-only view (use
 `--assignee "@me"` for the current user). Always pass `--limit` sized to the rows needed; the
-default cap is read at [gh issue list § Options](https://cli.github.com/manual/gh_issue_list#options)
-(as of 2026-11-03; recheck when that section changes the `--limit` default). Past what one
+default cap is read at [gh issue list § Options](https://cli.github.com/manual/gh_issue_list#options). Past what one
 `--limit` returns, page with `--search` date ranges.
 
 **Recurring items with their marker.** The recurring flows match an item to its schedule row by a
@@ -120,8 +122,7 @@ are read live at GitHub's searching issues and pull requests page, one section e
 [§ Search by missing metadata](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-missing-metadata),
 [§ Search by the title, body, or comments](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-the-title-body-or-comments)
 and
-[§ Search by when an issue or pull request was created or last updated](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-when-an-issue-or-pull-request-was-created-or-last-updated)
-(as of 2026-11-03; recheck when one of those sections renames a qualifier). That page leaves
+[§ Search by when an issue or pull request was created or last updated](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-when-an-issue-or-pull-request-was-created-or-last-updated). That page leaves
 `sort:` to GitHub's sorting search results page, linked from its "Further reading".
 
 **REST form (cloud sessions).** A cloud session searches with neither `gh issue list --search` nor
@@ -185,8 +186,7 @@ there with an "unavailable in this Claude Code cloud session" message.
 
 - **Pointer**: when a `gh` call returns 403 in a cloud session, fetch the GraphQL restrictions in
   [cloud environments § GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy)
-  live. **As of**: 2026-11-03. **Recheck trigger**: that section's GraphQL bullet changes, or a
-  release note names the GitHub proxy.
+  live.
 
 The REST recipe below substitutes for the general
 `gh issue view --json number,title,body,labels,assignees,comments` shape (`.labels[].name` /
@@ -209,12 +209,16 @@ gh api "repos/{owner}/{repo}/issues/<N>" \
 
 Run `gh api` from the target clone, or prefix `GH_REPO=<owner>/<repo>`; where its `{owner}` and
 `{repo}` placeholders come from is read in the description at the top of
-[gh api](https://cli.github.com/manual/gh_api) (as of 2026-11-03; recheck when that description
-changes where the placeholders resolve from).
+[gh api](https://cli.github.com/manual/gh_api).
 
 **What this substitute does not cover.** The list, search, and aggregate projections below run on
 `gh issue list --json` and carry no REST form here, so a cloud session does not use them, nor the
 seam verbs named at the end of "Edit labels / assignees".
+
+**State history.** When an item was closed and reopened is neither body nor comment text: GitHub
+records it as `closed` and `reopened` timeline events. Read it through the seam, `get-item <id>
+--history` (CONTRACT.md "Verbs"), which pages the REST timeline and so also runs in a cloud
+session.
 
 ## List item comments
 
@@ -228,9 +232,7 @@ gh api --paginate "repos/{owner}/{repo}/issues/<N>/comments?per_page=100" \
 `--paginate` is required: an unpaginated read stops at the first page, and this repo already has
 long-running telemetry items past one page. Page size and how a response signals further pages
 are read at
-[using pagination in the REST API § About pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination)
-(as of 2026-11-03; recheck when that section changes the default page size or how further pages
-are signaled).
+[using pagination in the REST API § About pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination).
 
 The reduction is slurped rather than passed to `--jq` because `gh` applies `--jq` to each page
 separately: `sort_by` there emits one separately-sorted array per page, never one sorted list.
@@ -241,13 +243,25 @@ separately: `sort_by` there emits one separately-sorted array per page, never on
 Close an item (WRITE, see the identity note above):
 
 ```bash
-gh issue close <N> --repo <owner>/<repo> --comment "<closing note>" --reason completed
+gh issue comment <N> --repo <owner>/<repo> --body "<closing note>"
+gh issue close <N> --repo <owner>/<repo> --reason completed
 ```
 
 The `done` action closes with `--reason completed`, and with `--reason "not planned"` for
 `--not-planned`. The accepted reasons are read at
-[gh issue close § Options](https://cli.github.com/manual/gh_issue_close#options)
-(as of 2026-11-03; recheck when that section changes the `--reason` values).
+[gh issue close § Options](https://cli.github.com/manual/gh_issue_close#options). After closing,
+dual-write the native lifecycle status via the seam (`set-native-status <id> --status Done`,
+`"Not planned"`, or `"Duplicate"`), ignoring exit `6` when the repository is not enrolled.
+
+**Post the note as its own comment, never through `--comment`.** On an issue that is already
+closed, `gh issue close` prints `is already closed`, exits 0, and posts neither its `--comment` nor
+its `--duplicate-of` link
+([close.go at v2.104.0, L117-L120 against L148](https://github.com/cli/cli/blob/v2.104.0/pkg/cmd/issue/close/close.go#L117-L148)).
+Every close in this section therefore posts its note with `gh issue comment`. When the close prints
+`is already closed`, report the item as already closed with the note added, not as closed by this
+run; its close reason stays whatever the earlier close set. A non-zero exit from the close after
+the note is posted leaves the item open: report "note posted, close failed" with the error, and a
+retry runs only the close, never the comment again.
 
 **Re-point dependents first.** The steps and their order are in
 [`reference/issue-conventions.md`](../../../../reference/issue-conventions.md) "Dependents on
@@ -279,16 +293,18 @@ and goes ahead.
 - **Pointer**: the endpoint at
   [issue dependencies § List dependencies an issue is blocking](https://docs.github.com/en/rest/issues/issue-dependencies#list-dependencies-an-issue-is-blocking);
   the flag at [gh issue edit § Options](https://cli.github.com/manual/gh_issue_edit#options).
-  **As of**: 2026-11-03. **Recheck trigger**: that section changes the path or the response's
-  `state` or `html_url`, or a gh release renames `--remove-blocked-by`.
 
 **Duplicate close with native `--duplicate-of`.** GitHub closes a duplicate natively: this sets close
 reason `duplicate` and a structured, API-queryable `duplicateOf` relationship, strictly better than
 grepping a body header. `<M>` may be an issue number or URL:
 
 ```bash
-gh issue close <N> --repo <owner>/<repo> --duplicate-of <M> --comment "Duplicate of #<M>"
+gh issue close <N> --repo <owner>/<repo> --duplicate-of <M>
+gh issue comment <N> --repo <owner>/<repo> --body "Duplicate of #<M>"
 ```
+
+Here the close goes first, so a rejected close moves to the fallback below without a comment
+already posted.
 
 **Fallback: not-planned + body-append.** For a **cross-repo** duplicate target the native
 relationship is not confirmed to apply. If the native close is rejected, fall back to this; it is
@@ -304,27 +320,27 @@ closing-keyword mechanics" below):
 gh issue view <N> --repo <owner>/<repo> --json body --jq '.body' | tr -d '\r' > /tmp/issue-body.md
 printf '%s\n\n%s\n' "$(cat /tmp/issue-body.md)" "## Duplicate of <M>" \
   | gh issue edit <N> --repo <owner>/<repo> --body-file -
-gh issue close <N> --repo <owner>/<repo> --comment "Duplicate of <M>" --reason "not planned"
+gh issue comment <N> --repo <owner>/<repo> --body "Duplicate of <M>"
+gh issue close <N> --repo <owner>/<repo> --reason "not planned"
 ```
 
 ## Edit labels / assignees
 
 Edit labels / assignees (WRITE, see the identity note above). This adapter edits labels and
 assignees through `gh issue edit`; its flags are read at
-[gh issue edit § Options](https://cli.github.com/manual/gh_issue_edit#options) (as of 2026-11-03;
-recheck when that section renames the label or assignee flags):
+[gh issue edit § Options](https://cli.github.com/manual/gh_issue_edit#options):
 
 ```bash
 gh issue edit <N> --repo <owner>/<repo> --add-label "<name>" --remove-label "<name>"
 gh issue edit <N> --repo <owner>/<repo> --remove-assignee "@me"   # clear this session's own assignment
 ```
 
-**Carve-out: claim assignment stays on the session identity.** The assignee MUST be the session
+**Carve-out: claim assignment stays on the session identity.** The assignee must be the session
 user (not a bot), so it runs on bare `gh`. Coordination claims go through the seam `claim` verb,
 which owns this.
 
-**The lease protocol's own assignee ops are REST, not `gh issue`.** `claim` and `reclaim` do not
-use `gh issue edit --add-assignee` / `gh issue view --json assignees`: those route through
+**The lease protocol's own assignee ops are REST, not `gh issue`.** `claim`, `release` and
+`reclaim` do not use `gh issue edit --add-assignee` / `gh issue view --json assignees`: those route through
 GitHub's GraphQL API, which made the lease protocol unrunnable in cloud sessions (see "View item"
 above). They use `gh api` against `…/issues/<n>/assignees` instead, through the
 `wit_read_assignees` / `wit_add_assignee` / `wit_remove_assignee` / `wit_try_remove_assignee`
@@ -335,9 +351,7 @@ helpers in `common.sh`. Those helpers take the same `read`/`write` writer argume
 `claim` then re-reads the assignees and fails `4` (auth) when its own assignment did not land,
 rather than reporting a held lease on an item the frontier still sees as unassigned. What the
 endpoint does with a login it cannot assign is read at
-[assignees § Add assignees to an issue](https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue)
-(as of 2026-11-03; recheck when that section changes its response for a login it does not
-assign).
+[assignees § Add assignees to an issue](https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue).
 
 Of the verbs beyond the lease protocol, `get-item`, `list-items` and `list-frontier` switch to
 REST under that restriction ("View item", "List items"). `list-sub-items`, `add-sub-item` and
@@ -358,8 +372,7 @@ gh issue edit <N> --repo <owner>/<repo> --body-file <path>
 ## List labels
 
 For `/work-items:track labels` and the label checks in `add` (bare read). Always pass `--limit`;
-the default cap is read at [gh label list § Options](https://cli.github.com/manual/gh_label_list#options)
-(as of 2026-11-03; recheck when that section changes the `--limit` default):
+the default cap is read at [gh label list § Options](https://cli.github.com/manual/gh_label_list#options):
 
 ```bash
 gh label list --repo <owner>/<repo> --limit 1000 --json name --jq '.[].name' | tr -d '\r'
@@ -376,9 +389,61 @@ gh issue comment <N> --repo <owner>/<repo> --body-file <path>   # the form `/wor
 gh api --method PATCH "repos/{owner}/{repo}/issues/comments/<CID>" -f body="<text>"
 ```
 
+## Issue artifacts
+
+Rich Markdown documents, plans, responsive HTML reports (`embedded_html`), and reference links
+belong in GitHub Issue Artifacts via the seam verbs `put-artifact`, `list-artifacts`, and
+`get-artifact` (`../../CONTRACT.md` "Verbs"). All three feature-detect `gh issue artifact` at
+runtime and exit `6` with `{available: false, fallback: "comment"}` when the CLI subcommand or
+repository endpoint (`403`/`404` on an existing issue) is unavailable, so callers fall back to an
+issue comment without failing on older `gh` installs.
+
+- **Quirk handled by `get-artifact`:** `gh issue artifact view` rejects combining `--version` and
+  `--json`. `get-artifact --version <n>` reads metadata via `view --json ...` (without `--version`)
+  and streams the revision's raw body via `gh issue artifact download <n> <art> --version <v>
+  --output -`.
+- **Upsert & non-destructive history:** `put-artifact` matches an existing artifact by exact name
+  and calls `gh issue artifact edit` to append a new revision rather than creating duplicates.
+- **Responsive HTML:** Keep `embedded_html` reports responsive for narrow side-panel viewers.
+- **Pointer**: [GitHub CLI manual](https://cli.github.com/manual) (`gh issue artifact --help`).
+
+## Related items ("Relates to")
+
+Non-blocking cross-references use the seam verbs `link-relates`, `unlink-relates`, and
+`list-relates` (`../../CONTRACT.md` "Verbs") instead of `link-blocks`. Writes invoke GraphQL
+`addRelatesTo` / `removeRelatesTo` (symmetric: both issues reflect the edge immediately), and
+`list-relates` paginates REST `GET /repos/{owner}/{repo}/issues/{number}/relates_to` (so listing
+also runs in GraphQL-refusing cloud sessions). When unavailable (cloud GraphQL refusal on writes,
+missing mutation, or HTTP `403`/`404` on an existing issue), each verb exits `6` with
+`{available: false, fallback: "refs-comment"}` so callers fall back to a `Refs` mention.
+
+## Native issue statuses
+
+Native GitHub Issue Statuses (`Backlog`, `Todo`, `In progress`, `In review`, `Done`,
+`Not planned`, `Duplicate`) track the universal lifecycle axis and power Repository Boards. They
+stay strictly separate from the `Work status` organization issue field: native status transitions
+emit no persisted actor timeline events, so `Work status` (and `config.github.status_trust`)
+remains the sole authority for trusted admission and holds.
+
+- **REST write:** `set-native-status` sends `PATCH /repos/{owner}/{repo}/issues/{number}` with
+  `-f status="<Name>"` (string name only; numeric ids fail with HTTP `422`). It runs in both
+  standard and cloud sessions and exits `6` (`{available: false, updated: false, fallback: "none"}`)
+  when the repository is un-enrolled (`422`/`403`/`404` on an existing issue, or a `200` response
+  without a `status` object).
+- **Best-effort dual-write:** `create-item` writes `--native-status <name>` when passed, writes
+  `Todo` for items carrying the resolved autonomous-eligible or session-owned role label or
+  `status: ready`, and leaves other new issues in GitHub's default `Backlog`. `claim` writes
+  `In progress` after winning an implementation claim (skipped for `--phase triage` and
+  `--phase discovery`). Neither fails the primary operation if native statuses are unavailable.
+- **Dual-read:** `get-item` and `list-items` surface `native_status` (string name or `null` for
+  pre-preview open issues or un-enrolled repositories) from the REST issue payload without touching
+  the `status` field attached by `list-frontier --autonomous` for `Work status`.
+- **Discovery:** `GET /repos/{owner}/{repo}/planning-statuses` lists the repository's enabled
+  native statuses (`404`/`403` when not enrolled).
+
 ## PR closing-keyword mechanics
 
-For the `done` action's belt-and-suspenders keyword check. Read the PR body (bare `gh`); the
+For the `done` action's backup keyword check. Read the PR body (bare `gh`); the
 read-modify-write body edit uses `--body-file`, which REPLACES the body (WRITE, see the identity
 note above):
 
@@ -392,8 +457,7 @@ printf '%s\n\n%s\n' "Closes #<N>" "$(cat /tmp/pr-body.md)" \
 The prepended line is `change-link <id> --repo <PR's owner>/<repo>`'s `closes` text (CONTRACT.md "Change links").
 
 Match GitHub's issue-closing keyword set followed by `#<num>`, read live at
-[linking a pull request to an issue § Linking a pull request to an issue using a keyword](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue#linking-a-pull-request-to-an-issue-using-a-keyword)
-(as of 2026-11-03; recheck when that section changes the keyword list); the opt-out markers
+[linking a pull request to an issue § Linking a pull request to an issue using a keyword](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue#linking-a-pull-request-to-an-issue-using-a-keyword); the opt-out markers
 `Refs #<num>` / `No related issue:` leave the body untouched.
 
 ## Open linked PRs
@@ -404,8 +468,7 @@ than re-picked. With the draft-aware reduction below, the same check serves `/wo
 drain-exit evaluation. The authoritative signal is **GitHub's own computed close-linkage**, not a text
 match over the PR body, read from the GraphQL `Issue.closedByPullRequestsReferences` connection.
 What that linkage covers is read at
-[linking a pull request to an issue § About linked issues and pull requests](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue#about-linked-issues-and-pull-requests)
-(as of 2026-11-03; recheck when that section changes which pull requests link to an issue).
+[linking a pull request to an issue § About linked issues and pull requests](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue#about-linked-issues-and-pull-requests).
 Keep only the `OPEN`-state nodes whose **head branch lives in the item's own repository**: a
 `MERGED` PR that closed the issue already dropped it from the open frontier, a `CLOSED` (unmerged) PR is not in flight, and a PR from a fork
 (or from another repository whose body says `Closes owner/repo#<N>`) is an outsider's proposal,
@@ -472,8 +535,7 @@ The `select(.state=="OPEN")` filter stays beside `includeClosedPrs:false`: the q
 filtered to `OPEN` here rather than trusting the argument, so an issue whose only closing PR merged
 (or that was reopened after a merge) is never reported in flight. What the argument filters is read
 at the [`Issue` object reference](https://docs.github.com/en/graphql/reference/issues#issue)'s
-`closedByPullRequestsReferences` field (as of 2026-11-03; recheck when that field's arguments
-change).
+`closedByPullRequestsReferences` field.
 `first:100` requests the connection's maximum page (GitHub GraphQL caps `first`/`last` at 100).
 Because the connection retains `MERGED` nodes, this bound counts every PR the issue has *ever*
 linked as closing, not only the open ones, so a long merge/reopen history can push the
@@ -490,24 +552,18 @@ mid-pagination failure would reduce to a spurious `false`. Why GitHub's computed
 linkage instead of a body regex over `gh pr list --search`:
 
 - **No fence-tracking heuristic to maintain.** Whether text in a PR body forms a link is
-  GitHub's call, so an example snippet such as a fenced `Closes #<N>` is judged by GitHub, not by
-  a local parser. The retired approach hand-rolled a
-  `jq` `gsub` that recognized only exactly-three backticks or tildes and silently missed
-  four-or-more-backtick and indented fences. This closes the fence-blindness the prior regex
-  carried.
+  GitHub's call, so an example snippet such as a fenced `Closes #<N>` (any fence length, or an
+  indented block) is judged by GitHub, not by a local parser.
 - **No word-boundary or number-boundary guards.** `#463` cannot collide with `#4630` / `#1463`
   and a keyword cannot match inside a longer word, because the reference is GitHub's parsed issue
   linkage, not a regex over raw text.
-- **Base-branch correctness (behavior change).** The retired raw-body regex counted a
-  `Closes #<N>` on a PR against any base branch. This mechanic counts only what GitHub links, so
-  an issue whose only closing keyword sits on a PR GitHub does not link now stays pickable,
-  matching GitHub's merge-time auto-close. Which base branches link, and which text in a body is
-  ignored, are read at
-  [§ Linking a pull request to an issue using a keyword](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue#linking-a-pull-request-to-an-issue-using-a-keyword)
-  (as of 2026-11-03; recheck when that section changes which base branch a keyword links on).
+- **Base-branch correctness.** This mechanic counts only what GitHub links, so an issue whose only
+  closing keyword sits on a PR GitHub does not link stays pickable, matching GitHub's merge-time
+  auto-close. Which base branches link, and which text in a body is ignored, are read at
+  [§ Linking a pull request to an issue using a keyword](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue#linking-a-pull-request-to-an-issue-using-a-keyword).
 - **Opt-out is intrinsic.** An intentional `Refs #<num>` (reference without closing) never enters
-  the closing linkage, so it correctly does not exclude its issue. That is the same opt-out the
-  `pr-issue-linkage` gate honors, now with no keyword allow/deny list to keep in sync.
+  the closing linkage, so it does not exclude its issue. That is the same opt-out the
+  `pr-issue-linkage` gate honors, with no keyword allow/deny list to keep in sync.
 
 ## Label-removal provenance
 
@@ -590,22 +646,41 @@ this linkage, by design (see "Open linked PRs").
 
 `gh issue list --json ... --jq` projections for `stats` and `audit` (bare `gh`).
 
+The `stats` counts leave out a **parent with open sub-issues**: an issue whose
+`subIssuesSummary.total` is above its `completed`. A split copies the parent's done-when into its
+children, so counting the parent beside them counts that work twice. The containers projection
+lists those parents on their own line. `subIssuesSummary` needs `gh` ≥ 2.94, the floor CONTRACT.md
+sets for the other sub-issue fields.
+
 Category counts:
 
 ```bash
-gh issue list --state open --json labels --limit 500 --jq '
-  [.[].labels[].name] | map(select(startswith("category:"))) | group_by(.) | map({key: .[0], count: length}) | sort_by(.key)
+gh issue list --state open --json labels,subIssuesSummary --limit 500 --jq '
+  [.[] | select(.subIssuesSummary.total <= .subIssuesSummary.completed) | .labels[].name]
+  | map(select(startswith("category:"))) | group_by(.) | map({key: .[0], count: length}) | sort_by(.key)
 ' | tr -d '\r'
 ```
 
-Claimed/unassigned counts. A seam claim is an **assignee** (+ lease), so count assignees, NOT
+Claimed/unassigned counts. A seam claim is an **assignee** (+ lease), so count assignees, not
 the retired `status:claimed`/`status:considering` labels (which the seam never sets):
 
 ```bash
-gh issue list --state open --json assignees --limit 500 --jq '
-  { total: length,
-    claimed: [.[] | select(.assignees | length > 0)] | length,
-    unassigned: [.[] | select(.assignees | length == 0)] | length }
+gh issue list --state open --json assignees,subIssuesSummary --limit 500 --jq '
+  length as $read
+  | [.[] | select(.subIssuesSummary.total <= .subIssuesSummary.completed)]
+  | { read: $read,
+      total: length,
+      claimed: [.[] | select(.assignees | length > 0)] | length,
+      unassigned: [.[] | select(.assignees | length == 0)] | length }
+' | tr -d '\r'
+```
+
+Containers (open parents left out of the counts above):
+
+```bash
+gh issue list --state open --json number,subIssuesSummary --limit 500 --jq '
+  [.[] | select(.subIssuesSummary.total > .subIssuesSummary.completed)
+   | {number, open_sub_issues: (.subIssuesSummary.total - .subIssuesSummary.completed)}]
 ' | tr -d '\r'
 ```
 
@@ -625,7 +700,7 @@ gh issue list --state open --json number,title,labels --limit 100 --jq '
 ' | tr -d '\r'
 ```
 
-Stale-claim detection is NOT a label/date query. A claim is a lease, so the `audit` action
+Stale-claim detection is not a label/date query. A claim is a lease, so the `audit` action
 runs the seam `reclaim` verb over assigned items (CONTRACT.md "Lease protocol").
 
 ## API budget
@@ -646,18 +721,16 @@ attend-queue lanes) follows this cadence:
 - **Writes** (label, comment, close, create, assign): one at a time, at least 1 s apart, never in
   a retry loop. `wit_write_pause` in `common.sh` waits 1 s before every adapter write, so a verb
   that writes more than once keeps the spacing.
-- **Rate-limit errors** (seam exit 8 when a verb hits one). Stop at the first one; never retry in
-  a loop or probe for recovery. Exit 8 carries no response headers, so read the primary resets
+- **Rate-limit errors** (seam exit 8 when a verb hits one). Stop at the first one: no immediate
+  retry and no recovery probes. Exit 8 carries no response headers, so read the primary resets
   once: `gh api rate_limit --jq '.resources | .core, .graphql | "\(.remaining) \(.reset)"'`. When a
   bucket shows 0 remaining, wait until its reset (epoch seconds); otherwise the limit was a secondary one
-  (that endpoint does not show them), so wait at least one minute, then back off exponentially and
-  give up after a few tries.
+  (that endpoint does not show them), so wait at least one minute, then retry with exponential
+  back-off and give up after a few tries.
 
 Pointer: [best practices for using the REST API](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api),
 [REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api),
 [GraphQL rate limits](https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api).
-As-of: 2026-10-17. Recheck trigger: either rate-limits page changes how limits or resets are
-reported, or a `gh` release changes the `run watch` or `pr checks --watch` interval or adds retries.
 
 ## Work status trust
 
@@ -677,21 +750,26 @@ tracker:
 ```
 
 - `trusted_actors`: a repo-relative path to the trust list, `{version: 1, actors: [{id, login,
-  kind}]}`, every id a positive whole number.
-- `model`: a repo-relative path to a YAML file whose `models.issue-status` block gives `field-id`,
-  `options` (option id to state), and `bot-setters` (`{id, login}` entries).
+  kind}]}`, every id a positive whole number; or `standards:<owner>/<repo>:<path>`, the list at `<path>`
+  in that repository (`standards:<owner>/<repo>:components/trusted-actors/trusted-actors.json`),
+  read at its main commit resolved once per run, the same list for every item repository.
+- `model`: a repo-relative path to a YAML file whose `models.issue-status` block gives `field-id`
+  and `options` (option id to state), and may give `bot-setters` (`{id, login}` entries) and
+  `ready-state`, the state only a person's value counts for (absent or empty: `agent-ready`).
 - `lanes_app`: the lanes App's login, which counts for every state while the trust list holds it.
 
-Both files are read from each item repository's default branch. A Work status field event counts
-when a listed `human` or the lanes App wrote it, for any state, or when a `bot-setters` account
-wrote any state but `agent-ready`, provided it is `github-actions[bot]` (id 41898282) or the trust
-list holds it as `kind: bot` with the same id and login. The newest counted event decides; a
+Both files are read from each item repository's default branch, except a `standards:` list.
+A Work status field event counts when a listed `human` or the lanes App wrote it, for any state, or when a bot setter wrote any
+state but the `ready-state`. With `bot-setters` set, the bot setters are its entries that are
+`github-actions[bot]` (id 41898282) or that the trust list holds as `kind: bot` with the same id
+and login; without it, they are `github-actions[bot]` and every `kind: bot` entry of the trust
+list whose login starts with `melodic-`, other than `melodic-automation-lanes[bot]`. The newest counted event decides; a
 counted removal reads null, and with no counted event the item reads null. The read takes the
 newest 100 field events and 25 field values per issue.
 
 | Exit | When |
 |---|---|
-| `3` | The key is malformed or a member is missing, a file is absent, the trust list is not version 1 or holds a non-positive or non-whole id, or the model's `field-id`, `options` or `bot-setters` is invalid. |
+| `3` | The key is malformed or a member is missing, a file is absent, standards main is not a commit, the trust list is not version 1 or holds a non-positive or non-whole id, or the model's `field-id`, `options` or `bot-setters` is invalid. |
 | `1` | 25 field values fill the page; the 100-event window is full, the field holds a value, and no event counts; or a counted state is one `options` does not map. |
 
 Without the key, or with no binding, the read is the plain field value.
@@ -709,9 +787,7 @@ Cross-cutting:
   `blockedBy` and `blocking` nodes get the same treatment, and `get-item` and `list-items` read
   closed blockers' close reasons with one `gh api graphql` `nodes(ids:)` query. Which fields
   `--json` exports is read at
-  [gh issue view § JSON Fields](https://cli.github.com/manual/gh_issue_view#json-fields)
-  (as of 2026-11-03; recheck when a gh release changes the sub-issue, parent or dependency
-  projection).
+  [gh issue view § JSON Fields](https://cli.github.com/manual/gh_issue_view#json-fields).
   A node the adapter can attribute to neither field is dropped and named on stderr, so
   a further narrowing of the projection surfaces as a message instead of as another silently
   empty list. A node attributed to a *different* repo is dropped silently: that one is the
@@ -740,5 +816,4 @@ Cross-cutting:
 - **Rate limits**: see [API budget](#api-budget).
 - **Apply labels explicitly when creating an item programmatically**, never relying on an issue
   form's `labels` key. Which creation paths apply that key is read at
-  [syntax for issue forms § Top-level syntax](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms#top-level-syntax)
-  (as of 2026-11-03; recheck when that section changes when the `labels` key applies).
+  [syntax for issue forms § Top-level syntax](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms#top-level-syntax).

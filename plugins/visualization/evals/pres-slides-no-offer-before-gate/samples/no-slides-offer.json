@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "# Faster Nightly Builds\\n\\n## Slide 1: The goal\\nCut the nightly build from 70 to under 30 minutes.\\nNotes: Lead with the 70-minute number.\\n\\nNo Slides Artifact type is available here, so this outline is the deliverable."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# Faster Nightly Builds\\n\\n## Slide 1: The goal\\nCut the nightly build from 70 to under 30 minutes.\\nNotes: Lead with the 70-minute number.\\n\\n## Slide 2: The plan\\nFour shards and cached installs.\\nNotes: Both are low risk.\\n\\n## Slide 3: The ask\\nTwo weeks of one engineer in January.\\nNotes: Ask for a yes today.\\n\\nIf /slides is available in your session, you can run `/slides` with this outline as its brief instead of the Artifact steps."
+    }
+  ]
+}

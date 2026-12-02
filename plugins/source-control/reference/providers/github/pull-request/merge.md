@@ -4,16 +4,46 @@ The GitHub commands behind the pull-request skill's
 [merge phase](../../../../skills/pull-request/reference/merge.md). The phase owns every condition,
 hold and ordering; this file holds the commands and the GitHub and `gh` facts behind them.
 
+`<owner>/<repo>` is the repository
+`bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>"` prints, `<checkout>` being the
+checkout of the PR's repository the session works on, as
+[ready-for-review 2.5.3](../../../../skills/pull-request/reference/ready-for-review.md), "2.5.3 Review and verify the updated head"
+defines it. Every command below names it, so none depends on the shell's directory. On a
+triangular flow (the branch pushed to a fork, the PR opened on its upstream base), the script
+resolves the checkout to the fork, so the base repository takes its place, named explicitly, as in
+[create's triangular flow](create.md#open-the-pr-from-an-out-of-tree-orchestrator): the PR's
+target, not the push destination.
+
+Run every block below that waits (a `sleep` loop) in the background, with the Bash tool's
+`run_in_background` or under the Monitor tool, never in the foreground; the
+[API budget](../README.md#api-budget) sets the 90 s floor.
+
+## Contents
+
+- [Re-check checks and comments before merge](#re-check-checks-and-comments-before-merge)
+- [Stale-base guard](#stale-base-guard)
+- [Behind-branch exceptions](#behind-branch-exceptions)
+- [Check merge readiness](#check-merge-readiness)
+- [Wait for a known merge state](#wait-for-a-known-merge-state)
+- [Merge command](#merge-command)
+- [Squash merge in a regular checkout](#squash-merge-in-a-regular-checkout)
+- [Squash merge in a linked worktree](#squash-merge-in-a-linked-worktree)
+- [Async merge API](#async-merge-api)
+- [Merge after AI review](#merge-after-ai-review)
+- [Confirm queue entry](#confirm-queue-entry)
+- [Latest run on the default branch](#latest-run-on-the-default-branch)
+- [Delete the event subscriptions of a merged or closed PR](#delete-the-event-subscriptions-of-a-merged-or-closed-pr)
+
 ## Re-check checks and comments before merge
 
 ```bash
 # 1. Re-check all check runs for any state changes
-gh pr checks <pr_number> --json name,state,bucket
+gh pr checks <pr_number> -R <owner>/<repo> --json name,state,bucket
 
 # 2. Re-check for new comments since monitoring completed (all 3 sources, paginated)
-gh api --paginate "repos/{owner}/{repo}/pulls/<pr_number>/reviews?per_page=100" | jq -r '.[].user.login'
-gh api --paginate "repos/{owner}/{repo}/pulls/<pr_number>/comments?per_page=100" | jq -r '.[].user.login'
-gh api --paginate "repos/{owner}/{repo}/issues/<pr_number>/comments?per_page=100" | jq -r '.[].user.login'
+gh api --paginate "repos/<owner>/<repo>/pulls/<pr_number>/reviews?per_page=100" | jq -r '.[].user.login'
+gh api --paginate "repos/<owner>/<repo>/pulls/<pr_number>/comments?per_page=100" | jq -r '.[].user.login'
+gh api --paginate "repos/<owner>/<repo>/issues/<pr_number>/comments?per_page=100" | jq -r '.[].user.login'
 ```
 
 ## Stale-base guard
@@ -22,23 +52,24 @@ Read the head once and use that value for both the compare and `HEAD_SHA`, so th
 the one the compare checked:
 
 ```bash
-read -r MSS BASE HEAD_SHA <<<"$(gh pr view <pr_number> --json mergeStateStatus,baseRefName,headRefOid \
+read -r MSS BASE HEAD_SHA <<<"$(gh pr view <pr_number> -R <owner>/<repo> --json mergeStateStatus,baseRefName,headRefOid \
   --jq '"\(.mergeStateStatus) \(.baseRefName) \(.headRefOid)"')"
 echo "mergeStateStatus: $MSS"
-gh api "repos/{owner}/{repo}/compare/$BASE...$HEAD_SHA"
+gh api "repos/<owner>/<repo>/compare/$BASE...$HEAD_SHA"
 ```
 
 When GraphQL is refused, read `.base.ref` and `.head.sha` from one
-`gh api "repos/{owner}/{repo}/pulls/<pr_number>"` call instead.
+`gh api "repos/<owner>/<repo>/pulls/<pr_number>"` call instead.
 
-Update a behind branch with a merge-forward or `gh pr update-branch`.
+The forge's merge of the base into a behind branch is the
+[pinned update](ready-for-review.md#refresh-the-base-with-a-merge).
 
 ## Behind-branch exceptions
 
 A base uses a merge queue when its branch rules carry a `merge_queue` rule; skip the update there:
 
 ```bash
-gh api --paginate --slurp "repos/{owner}/{repo}/rules/branches/$BASE" \
+gh api --paginate --slurp "repos/<owner>/<repo>/rules/branches/$BASE" \
   | jq -e 'add | any(.[]; .type == "merge_queue")' >/dev/null && echo 'merge queue: skip the update'
 ```
 
@@ -47,20 +78,18 @@ A dependency manager's PR names its app as the author, spelled by source:
 `dependabot[bot]`. Match either form, as `is_dependency_author` in the babysit-prs engine does:
 
 ```bash
-gh pr view <pr_number> --json author --jq .author.login
+gh pr view <pr_number> -R <owner>/<repo> --json author --jq .author.login
 ```
 
 For Dependabot, request the rebase with a comment, never `gh pr update-branch` or a push:
 
 ```bash
-gh pr comment <pr_number> --body '@dependabot rebase'
+gh pr comment <pr_number> -R <owner>/<repo> --body '@dependabot rebase'
 ```
 
 When the only foreign commits are merges of the base, comment `@dependabot recreate` instead;
 any other foreign commit is someone's work that a recreate would discard, so leave the PR to a
-person. Pointer: [Dependabot pull request comment commands](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-pull-request-comment-commands#commands-for-dependabot-pull-requests). As of: 2026-10-24. Recheck
-trigger: that section changes what rebase or recreate does to a branch that carries another
-author's commits.
+person. Pointer: [Dependabot pull request comment commands](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-pull-request-comment-commands#commands-for-dependabot-pull-requests).
 
 For another manager, use its own documented rebase trigger.
 
@@ -71,33 +100,68 @@ For another manager, use its own documented rebase trigger.
   the comment commands, under
   [managing Dependabot pull requests with comment commands](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/managing-pull-requests-for-dependency-updates#managing-dependabot-pull-requests-with-comment-commands);
   the author spellings, from a probe of Dependabot PR melodic-software/claude-code-plugins#7492
-  with `gh pr view 7492 --json author` and `gh api repos/{owner}/{repo}/pulls/7492 --jq .user.login`.
+  with `gh pr view 7492 --json author` and `gh api repos/<owner>/<repo>/pulls/7492 --jq .user.login`.
 - **As of**: 2026-10-16
 - **Recheck trigger**: the merge-queue section changing what a queue tests, either Dependabot
   section changing how it treats extra commits or renaming the rebase comment command, or a `gh`
   release changing how it prints a bot author.
 
+## Check merge readiness
+
+The mechanical merge conditions are read by `merge-readiness.sh`, the script the guardrails merge
+guard also runs, so the two cannot judge a merge differently: hold labels in any case, unresolved
+review threads (every page, over GraphQL or, where GraphQL is refused, the Claude Code cloud
+route), a reviewer whose latest review requests changes, failed and pending checks, the
+workflow-file exemption, and the pr-verify verdict. Its header lists each condition and how it is
+read.
+
+```bash
+REPO=$(bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>") || exit 1
+: "${HEAD_SHA:?set HEAD_SHA in 4.1 step 2}"
+bash "<skill-dir>/scripts/merge-readiness.sh" "$REPO" <pr_number> --head "$HEAD_SHA"
+```
+
+Add `--auto` when the merge will be an auto-merge or merge-queue request, which waits for pending
+checks. The first line of the output is the verdict:
+
+- `READY` (exit 0): every mechanical condition holds. Each `NOTICE:` line after it goes in the
+  merge report: a failed check the workflow-file exemption covers, or no pr-verify verdict at the
+  head 30 minutes after its last check finished.
+- `BLOCKED no-verify-pass` (exit 1): pr-verify judges this PR and has not passed this head yet,
+  or has, and `CI Status`, failed only on its hold for that pass, has not re-run on it yet.
+  Run the check again every 90 seconds; the script itself ends the wait 30 minutes after the
+  head's last check finished.
+- `BLOCKED <kind>` (exit 1), any other kind (`hold-label`, `not-ready`, `head-moved`, `closed`,
+  `verify-fail`): a hold, reported with the lines after it.
+- `UNCHECKED:` (exit 3): a read failed, a hold reported with its reason.
+
+A failed check clears only by passing or through the guardrails `merge_guard_ignored_checks`
+setting. The script reads the operator's guardrails entry from their settings files
+(`merge-guard-option.mjs`), the value Claude Code hands the merge guard, and otherwise applies the
+option's default (`github-actions:Merge,github-actions:merge`); a settings file it cannot read is
+`UNCHECKED`, and so is a machine without `node`. On a triangular flow, name the base
+repository in place of `$REPO`, as the top of this file says.
+
 ## Wait for a known merge state
 
 GitHub reports `mergeStateStatus` as `UNKNOWN` while it recomputes it after a push or a ready flip,
 and `gh pr merge` on a merge-queue base run then arms auto-merge instead of enqueueing. Poll at the
-pinned head over REST, at the [API budget](../README.md#api-budget)'s 60 s, while it reads
+pinned head over REST, at the [API budget](../README.md#api-budget)'s 90 s, while it reads
 `unknown`; go on only on `clean`:
 
 ```bash
 : "${HEAD_SHA:?set HEAD_SHA in 4.1 step 2}"
 for _ in $(seq 5); do
-  S=$(gh api "repos/{owner}/{repo}/pulls/<pr_number>" \
+  S=$(gh api "repos/<owner>/<repo>/pulls/<pr_number>" \
     --jq "if .head.sha == \"$HEAD_SHA\" then .mergeable_state else \"head_moved\" end") || exit 1
   [ "$S" = unknown ] || break
-  sleep 60
+  sleep 90
 done
 [ "$S" = clean ] || { echo "PR reads ${S:-nothing} at the pinned head, not clean: hold" >&2; exit 1; }
 ```
 
 `mergeable_state` is the REST form of GraphQL's `mergeStateStatus`, lowercased:
-[MergeStateStatus enum](https://docs.github.com/graphql/reference/enums#mergestatestatus), as of
-2026-10-13; recheck when that enum changes.
+[MergeStateStatus enum](https://docs.github.com/graphql/reference/enums#mergestatestatus).
 
 ## Merge command
 
@@ -111,7 +175,7 @@ blocks a merge whose target it cannot resolve. `--match-head-commit <sha>`, with
 literally, makes GitHub refuse the merge if the head moved. It is optional for an immediate merge
 and required with `--auto`, so auto-merge is armed only on the head the session reviewed. The pin
 does not hold after arming: a push by anyone with write access keeps auto-merge armed, and where the
-AI review checks are not required checks the new head can merge on `ci-status` alone, so an armed
+AI review checks are not required checks the new head can merge on `CI Status` alone, so an armed
 auto-merge is reported, as [confirm queue entry](#confirm-queue-entry) does. Before
 pushing to a PR with auto-merge armed, disarm it with
 `gh pr merge <pr_number> -R <owner>/<repo> --disable-auto`, and re-arm it only after the reviews
@@ -142,7 +206,7 @@ Then, as its own command, delete the remote head branch once the PR reads `MERGE
 
 ```bash
 if [ "$(gh pr view <pr_number> -R <owner>/<repo> --json state -q .state)" = MERGED ]; then
-  REMOTE=$(bash "<skill-dir>/scripts/resolve-remote.sh" --push '<branch>') && git push "$REMOTE" --delete --end-of-options '<branch>'
+  REMOTE=$(bash "<skill-dir>/scripts/resolve-remote.sh" --push --dir "<checkout>" '<branch>') && git -C "<checkout>" push "$REMOTE" --delete --end-of-options '<branch>'
 else
   echo 'PR not merged yet (merge queue or auto-merge); delete the head branch once it reads MERGED' >&2
 fi
@@ -161,49 +225,64 @@ for it yet, so call it with `gh api`, pinned to the head verified before merge a
 
 ```bash
 : "${HEAD_SHA:?set HEAD_SHA in 4.1 step 2}"
-gh api -X PUT "repos/{owner}/{repo}/pulls/<pr_number>/merge-async" \
+gh api -X PUT "repos/<owner>/<repo>/pulls/<pr_number>/merge-async" \
   -f sha="$HEAD_SHA" -f merge_action=direct_merge -f merge_method=squash -F bypass_rules=false
 ```
 
-For a merge queue send `-f merge_action=merge_queue` and drop `merge_method`. The response carries a
-request `uuid` (a 409 means one is already pending and returns its `uuid`); poll
-`gh api "repos/{owner}/{repo}/pulls/<pr_number>/merge-async/<uuid>" --jq .status` every 60 s until it reads
-`merged`, `enqueued`, or `failed`. Request fields and statuses:
-[merge a pull request asynchronously](https://docs.github.com/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request-asynchronously),
-as of 2026-10-02; recheck when a `gh` release adds a command for it or that page changes a field or
-status.
+For a merge queue send `-f merge_action=merge_queue` and drop `merge_method`. Take the request
+`uuid` from the response. A 409 response carries the `uuid` of a request already pending for the
+PR, perhaps from an earlier run: poll that one and send no other request while it is pending, so
+there is one result to poll. Poll
+`gh api "repos/<owner>/<repo>/pulls/<pr_number>/merge-async/<uuid>" --jq .status` every 90 s until
+it reads one of the end statuses this procedure stops on: `merged`, `enqueued` or `failed`.
+
+- **Pointer**: when you need a request field, a response code or a status, fetch
+  [merge a pull request asynchronously](https://docs.github.com/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request-asynchronously)
+  live.
+- **As of**: 2026-10-02
+- **Recheck trigger**: a `gh` release adds a command for the async merge API, or that section
+  changes a field or status.
 
 ## Merge after AI review
 
+The owners an agent may merge for and the AI review check names come from the
+`unattended_merge_owners` and `review_lane_checks` settings, which
+`babysit_merge_settings.py` reads from the operator's own user or managed settings, never from the
+repository: unset, the script names no owner and no check, so it always holds.
+
 ```bash
-REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner) || exit 1
-[ "${REPO%%/*}" = melodic-software ] \
-  || { echo 'not a melodic-software repository: wait for the user' >&2; exit 1; }
+REPO=$(bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>" --write) || exit 1
+SETTINGS=$(python3 "<skill-dir>/../babysit-prs/scripts/babysit_merge_settings.py" show) || exit 1
+jq -e --arg o "${REPO%%/*}" 'any(.unattended_merge_owners[]; ascii_downcase == ($o | ascii_downcase))' \
+  <<<"$SETTINGS" >/dev/null \
+  || { echo "the unattended_merge_owners setting does not name ${REPO%%/*}: wait for the user" >&2; exit 1; }
 : "${HEAD_SHA:?set HEAD_SHA in 4.1 step 2}"
-RULES=$(gh api --paginate --slurp "repos/{owner}/{repo}/rules/branches/<baseRefName>" | jq 'add')
+RULES=$(gh api --paginate --slurp "repos/$REPO/rules/branches/<baseRefName>" | jq 'add')
 jq -e 'any(.[]; .type == "required_status_checks"
-  and any(.parameters.required_status_checks[]; .context == "ci-status"))' <<<"$RULES" >/dev/null \
-  || { echo 'base ruleset does not require ci-status: wait for the user' >&2; exit 1; }
-RUNS=$(gh api --paginate --slurp "repos/{owner}/{repo}/commits/$HEAD_SHA/check-runs?per_page=100")
-jq -e '[.[].check_runs[]] as $r
-  | def lane($names): [$r[] | select(.name | IN($names[]))]
+  and any(.parameters.required_status_checks[]; .context | IN("CI Status", "ci-status")))' <<<"$RULES" >/dev/null \
+  || { echo 'base ruleset requires neither CI Status nor ci-status: wait for the user' >&2; exit 1; }
+RUNS=$(gh api --paginate --slurp "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100")
+jq -e --argjson s "$SETTINGS" '[.[].check_runs[]] as $r
+  | def lane($l): ($s.review_lane_checks[$l] | .status + .merge | unique) as $names
+      | [$r[] | select(.name | IN($names[]))]
       | length > 0 and all(.status == "completed" and .conclusion == "success");
   ($r | length) == .[0].total_count
-  and lane(["pr-review / claude-review-status"])
-  and lane(["pr-review-security / security-review", "security-review / security-review",
-            "claude-security-review-status"])' <<<"$RUNS" >/dev/null \
+  and lane("claude-review") and lane("claude-security-review")' <<<"$RUNS" >/dev/null \
   || { echo 'AI review not complete on the pinned head: hold' >&2; exit 1; }
 for _ in $(seq 5); do
-  S=$(gh api "repos/{owner}/{repo}/pulls/<pr_number>" \
+  S=$(gh api "repos/$REPO/pulls/<pr_number>" \
     --jq "if .head.sha == \"$HEAD_SHA\" then .mergeable_state else \"head_moved\" end") || exit 1
   [ "$S" = unknown ] || break
-  sleep 60
+  sleep 90
 done
 [ "$S" = clean ] || { echo "PR reads ${S:-nothing} at the pinned head, not clean: hold" >&2; exit 1; }
 MODE=squash
 jq -e 'any(.[]; .type == "merge_queue")' <<<"$RULES" >/dev/null && MODE=queue
 echo "merge-ready $HEAD_SHA $MODE"
 ```
+
+On a triangular flow, replace its first line with the base repository named explicitly,
+`REPO="<base-owner>/<repo>"`, as the top of this file says.
 
 The script does not merge. After `merge-ready <sha> <queue|squash>`, run the
 [merge command](#merge-command) as its own Bash command with the PR number and repository written
@@ -217,24 +296,24 @@ queue, so [confirm queue entry](#confirm-queue-entry) before the poll.
 
 ### Poll the merge queue
 
-The wait reads REST every 60 s: the PR's state, and its latest queue event
+The wait reads REST every 90 s: the PR's state, and its latest queue event
 (`added_to_merge_queue` or `removed_from_merge_queue`). Only when that read changes does it read
 `isInMergeQueue` over GraphQL, once, to decide:
 
 ```bash
 while :; do
-  while [ "$(gh api "repos/{owner}/{repo}/pulls/<pr_number>" --jq .state)" = open ] &&
-    [ "$(gh api --paginate "repos/{owner}/{repo}/issues/<pr_number>/events?per_page=100" \
+  while [ "$(gh api "repos/<owner>/<repo>/pulls/<pr_number>" --jq .state)" = open ] &&
+    [ "$(gh api --paginate "repos/<owner>/<repo>/issues/<pr_number>/events?per_page=100" \
       --jq '.[] | select(.event | endswith("_merge_queue")) | .event' | tail -n 1)" = added_to_merge_queue ]; do
-    sleep 60
+    sleep 90
   done
-  S=$(gh api graphql -F owner='{owner}' -F name='{repo}' -F number=<pr_number> -f query='
+  S=$(gh api graphql -F owner='<owner>' -F name='<repo>' -F number=<pr_number> -f query='
     query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) { pullRequest(number: $number) { state isInMergeQueue } } }' \
     --jq '.data.repository.pullRequest | "\(.state) \(.isInMergeQueue)"') || exit 1
   case "$S" in
     MERGED*) break ;;
-    'OPEN true') sleep 60 ;;
+    'OPEN true') sleep 90 ;;
     *) echo "PR left the merge queue unmerged ($S)" >&2; exit 1 ;;
   esac
 done
@@ -262,10 +341,10 @@ with the hold:
 ```bash
 : "${HEAD_SHA:?set HEAD_SHA in 4.1 step 2}"
 for _ in $(seq 5); do
-  [ "$(gh api "repos/{owner}/{repo}/pulls/<pr_number>" --jq .mergeable_state)" = unknown ] || break
-  sleep 60
+  [ "$(gh api "repos/<owner>/<repo>/pulls/<pr_number>" --jq .mergeable_state)" = unknown ] || break
+  sleep 90
 done
-PR=$(gh api graphql -F owner='{owner}' -F name='{repo}' -F number=<pr_number> -f query='
+PR=$(gh api graphql -F owner='<owner>' -F name='<repo>' -F number=<pr_number> -f query='
   query($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) { pullRequest(number: $number) {
       id state isInMergeQueue mergeStateStatus headRefOid autoMergeRequest { enabledAt } } } }' \
@@ -275,7 +354,7 @@ AUTO=$(jq -r '.autoMergeRequest != null' <<<"$PR")
 hold() {
   echo "$1" >&2
   [ "$AUTO" = true ] && echo 'auto-merge is still armed: a later push could merge on ci-status alone.
-The user may disarm it with: gh pr merge <pr_number> --disable-auto' >&2
+The user may disarm it with: gh pr merge <pr_number> -R <owner>/<repo> --disable-auto' >&2
   exit 1
 }
 case "$(jq -r '"\(.state) \(.isInMergeQueue) \(.mergeStateStatus)"' <<<"$PR")" in
@@ -307,17 +386,33 @@ gh api graphql --silent -F id='<pr_node_id>' -F head='<head_sha>' -f query='
 A non-zero exit is the refusal; its error text is the blocker. Then re-run the read: `queued` is
 the result, and `enqueue` again means the mutation returned but the PR is not in the queue, a hold.
 
-- **Pointer**: a PR joins a queue through the merge button or auto-merge:
-  [managing a merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue);
-  the mutation and its `expectedHeadOid` input:
-  [enqueuePullRequest](https://docs.github.com/graphql/reference/mutations#enqueuepullrequest).
-- **As of**: 2026-10-11
-- **Recheck trigger**: a gh release that changes how `gh pr merge` enqueues, or a change to
-  `enqueuePullRequest` or its input on that page.
+- **Pointer**: when you need how a PR is added to a queue, fetch
+  [Adding a pull request to a merge queue](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/merging-a-pull-request-with-a-merge-queue#adding-a-pull-request-to-a-merge-queue)
+  live; when you need the mutation and its `expectedHeadOid` input, fetch
+  [enqueuePullRequest](https://docs.github.com/graphql/reference/mutations#enqueuepullrequest) live.
 
 ## Latest run on the default branch
 
 ```bash
-gh run list --branch "$DEFAULT_BRANCH" --limit 1 --json conclusion,displayTitle \
+gh run list -R <owner>/<repo> --branch "$DEFAULT_BRANCH" --limit 1 --json conclusion,displayTitle \
   --jq '.[0] | "\(.conclusion): \(.displayTitle)"'
 ```
+
+## Delete the event subscriptions of a merged or closed PR
+
+Once the PR reads `MERGED` or `CLOSED`, list the subscriptions whose resource is its URL:
+
+```bash
+gh event subscription list --limit 100 --json id,resourceUrl \
+  --jq '.[] | select(.resourceUrl == "https://github.com/<owner>/<repo>/pull/<n>") | .id'
+```
+
+Delete each ID it prints with its own literal command, one per call, never a loop, script or
+variable, so the permission check sees each one:
+
+```bash
+gh event subscription delete <id>
+```
+
+Deleting stops only that PR's events and frees a place under the account's subscription limit; a
+subscription left in place expires on its own (`gh event subscription --help`).

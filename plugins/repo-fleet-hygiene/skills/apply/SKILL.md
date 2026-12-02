@@ -1,5 +1,5 @@
 ---
-description: "Apply a prior /repo-fleet-hygiene:audit action-plan JSON behind one fleet confirmation: default dry-run re-derives branch/worktree tips and prints the ordered batch; --apply mutates only after interactive confirmation or --yes. Owns batched merged-local-branch deletion with fail-closed OID refresh; cleans merged/prunable/missing worktrees in plan order (branches before worktrees). Opt-in --remote-branches adds per-branch gated deletion of never-PR and closed-unmerged remote branches. Use when: 'apply fleet plan', 'execute fleet cleanup', 'batch delete merged branches', 'one confirmation for fleet cleanup', 'delete stale remote branches'."
+description: "Execute a /repo-fleet-hygiene:audit plan: dry-run default; --apply cleans merged branches then worktrees after confirm; --remote-branches opt-in."
 user-invocable: true
 disable-model-invocation: true
 argument-hint: "--plan-file <path> [--apply] [--yes] [--remote-branches]"
@@ -11,6 +11,8 @@ metadata:
   cadence: weekly
 ---
 
+# Apply
+
 ## Purpose
 
 Consume the machine-readable action-plan JSON emitted by `/repo-fleet-hygiene:audit` and drive
@@ -20,8 +22,6 @@ fleet cleanup contract. It is a separate skill from `:audit` on purpose: keeping
 
 - **Pointer**: how a prefix rule matches the arguments after it is in
   [Permission rule syntax](https://code.claude.com/docs/en/permissions#permission-rule-syntax).
-  **As of**: 2026-10-11. **Recheck trigger**: that section changes how a trailing wildcard in a
-  Bash rule matches arguments, or is renamed.
 
 Default is **dry-run** (evidence refresh + ordered preview, no mutation). Execution requires an
 explicit `--apply`, then interactive confirmation **or** `--yes` for non-interactive consent.
@@ -35,7 +35,7 @@ explicit `--apply`, then interactive confirmation **or** `--yes` for non-interac
 - Own batched `merged-local-branch` deletion here (repo-hygiene branch deletion stays interactive /
   per-repo and is not batched).
 - Order: `delete-merged-local-branches`, `cleanup-worktrees`, then `delete-remote-branches`.
-- Default is unchanged: no remote branch is deleted unless `--remote-branches` is passed.
+- No remote branch is deleted unless `--remote-branches` is passed.
 
 ## Arguments
 
@@ -47,8 +47,8 @@ Parse `$ARGUMENTS` and pass them through to the bundled script. Supported flags:
 - `--yes` / `-y`: skip the interactive prompt (required for non-interactive `--apply`).
 - `--remote-branches`: opt in to `delete-remote-branches` rows (`unmerged-remote-branch` findings of
   class `never-pr` or `closed-unmerged`). Without it those rows are skipped with
-  `remote deletion requires --remote-branches`, no remote is contacted, and local operations behave
-  exactly as before. `--yes` never answers this flag's prompts.
+  `remote deletion requires --remote-branches`, no remote is contacted, and the local rows run under
+  the confirmation gate alone. `--yes` never answers this flag's prompts.
 
 Reject any other flag. Run exactly once:
 
@@ -104,15 +104,20 @@ Scope is fixed by the audit: only never-PR and closed-unmerged branches are plan
 merged PR (`merged-remote-branch`) are out of scope and are rejected if they appear in a
 `delete-remote-branches` row.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Re-run fleet discovery or GitHub evidence collection. That is `/repo-fleet-hygiene:audit`.
 - Add execution flags to `audit-fleet.sh`.
-- Batch-delete via `/repo-hygiene:clean git` (that skill refuses to batch branch deletion).
+- Batch-delete via `/repo-hygiene:clean git` (if enabled) (that skill refuses to batch branch deletion).
 - Remove stranded/dirty/locked worktrees, or act on tip-drift / manual-review findings.
 - Change GitHub `delete_branch_on_merge`.
 - Delete a remote branch without `--remote-branches`, without its own per-branch confirmation, or
   when its merged PR is the only evidence.
+
+## Related
+
+- Generate or refresh the fleet action plan: /repo-fleet-hygiene:audit.
+- Fast-forward canonical checkouts to default branch: /repo-fleet-hygiene:sync.
 
 ## Workflow
 

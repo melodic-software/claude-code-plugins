@@ -1,31 +1,17 @@
-// roto.js: render traced drawings from <dir>/dNNN.json through the ink.js brush engine. Loaded by render.html?scene=roto.js.
-//   window.renderDrawing(k) -> Promise; draws drawing k onto canvas#c at the source size.
-//   window.renderFrame(t)   -> Promise; draws the drawing on screen at film time t: the last k with pts <= t.
-//   Query: ?mode=a (plain even-odd fill, the baseline) | b (default: tone layers, bias ring, blur), ?dir=d (JSON folder),
-//          ?brush={json} (overrides BRUSH), ?brushes=file.json ({"k": {brush}}, wins over everything; used by fit.py).
-//   Deterministic: same k, same pixels. Paths only; no raster data.
 import { capsule, paperGrain } from './ink.js';
 
 const q = new URLSearchParams(location.search), MODE = q.get('mode') || 'b', DIR = q.get('dir') || 'd';
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-const ix = await (await fetch(`${DIR}/index.json`)).json();   // {w, h, duration, drawings: [[k, pts, t1], ...]}
+const ix = await (await fetch(`${DIR}/index.json`)).json();
 const PER = q.get('brushes') ? await (await fetch(q.get('brushes'))).json() : {};
 cv.width = ix.w; cv.height = ix.h;
 const cache = new Map();
 const load = k => cache.get(k) || cache.set(k, fetch(`${DIR}/d${String(k).padStart(3, '0')}.json`).then(r => r.json())).get(k);
 
-// Mode (b) defaults live in brush.json (read by measure.py and fit.py too; reference/method.md says why).
-// A drawing's `brush` (from the override file) overrides any key.
-//   bias  px of ink added along every T edge (negative thins): a ring of ink.js capsules of width 2|bias| on the contour
-//   blur  gaussian sigma in px over the finished drawing: the source's edge softness (codec + scaling)
-//   grain 0 = off; else paperGrain opacity (uncorrelated grain lowers SSIM, so it stays off for a copy)
-//   tones 0 = two-tone only (T layer in the ink color)
 export const BRUSH = { ...await (await fetch('brush.json')).json(), ...JSON.parse(q.get('brush') || '{}') };
 
 function rings(d) {
-  const out = [];
-  for (const p of d.paths) { out.push(p.d); for (const h of p.holes) out.push(h); }
-  return out;
+  return d.paths.flatMap(p => [p.d, ...p.holes]);
 }
 
 function fillPaths(c, d, color) {
@@ -53,7 +39,6 @@ function draw(d) {
   if (MODE === 'a') return fillPaths(ctx, d, d.ink);
   const off = new OffscreenCanvas(cv.width, cv.height), o = off.getContext('2d');
   o.fillStyle = d.paper; o.fillRect(0, 0, cv.width, cv.height);
-  // tone layers light to dark; the T layer (d.paths) is the one XOR measures, and the only one `bias` moves
   const layers = [...(b.tones === 0 ? [] : d.tones || []), { lv: d.T, color: b.tones === 0 ? d.ink : d.t_color || d.ink, paths: d.paths }]
     .sort((p, q) => q.lv - p.lv);
   let above = d.paper;
@@ -69,7 +54,6 @@ function draw(d) {
   if (b.blur) gauss(ctx, b.blur);
 }
 
-// Separable gaussian on the canvas pixels. ctx.filter blur() silently drops sigmas below ~0.8 px in Chromium.
 function gauss(c, sigma) {
   const w = cv.width, h = cv.height, im = c.getImageData(0, 0, w, h), p = im.data, R = Math.ceil(sigma * 3);
   const k = Array.from({ length: 2 * R + 1 }, (_, i) => Math.exp(-((i - R) ** 2) / (2 * sigma * sigma)));
@@ -81,7 +65,7 @@ function gauss(c, sigma) {
   }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let ch = 0; ch < 3; ch++) {
     let s = 0; for (let i = -R; i <= R; i++) s += k[i + R] * tmp[(Math.min(h - 1, Math.max(0, y + i)) * w + x) * 3 + ch];
-    p[(y * w + x) * 4 + ch] = s;   // Uint8ClampedArray rounds; adding 0.5 here double-rounds every channel upward
+    p[(y * w + x) * 4 + ch] = s;
   }
   c.putImageData(im, 0, 0);
 }

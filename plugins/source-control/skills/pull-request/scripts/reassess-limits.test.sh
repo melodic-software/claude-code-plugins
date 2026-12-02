@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+# test-scope: plugins/source-control/.claude-plugin/plugin.json plugins/source-control/skills/babysit-prs/scripts/babysit_*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py
+
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$SCRIPT_DIR/reassess-limits.sh"
+BABYSIT="$SCRIPT_DIR/../../babysit-prs/scripts"
+TEST_TMPDIR="$(mktemp -d)"
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+
+# shellcheck source=../../../scripts/test-helpers.sh
+source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+
+command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
+
+STUB_DIR="$TEST_TMPDIR/stubs"
+F="$TEST_TMPDIR/forge"
+mkdir -p "$STUB_DIR" "$F"
+cat >"$STUB_DIR/gh" <<STUB_EOF
+#!/usr/bin/env bash
+file=""
+case "\$*" in
+  "pr view"*) file=pr ;;
+  "pr list"*) file=same-head ;;
+  "api graphql"*) file=queue ;;
+  *pulls/*/reviews*) file=reviews ;;
+  *repos/*/pulls/*) file=stack ;;
+esac
+[[ -n "\$file" && -f "$F/\$file" ]] || exit 1
+filter=""
+while (( \$# > 0 )); do
+  [[ "\$1" == --jq ]] && filter="\$2"
+  shift
+done
+if [[ -n "\$filter" ]]; then jq -r "\$filter" "$F/\$file"; else cat "$F/\$file"; fi
+STUB_EOF
+chmod +x "$STUB_DIR/gh"
+
+REPO_DIR="$TEST_TMPDIR/repo"
+export GIT_CONFIG_GLOBAL="$TEST_TMPDIR/gitconfig" GIT_CONFIG_NOSYSTEM=1
+: >"$GIT_CONFIG_GLOBAL"
+git init -q -b main "$REPO_DIR"
+git -C "$REPO_DIR" config user.email t@example.invalid
+git -C "$REPO_DIR" config user.name t
+git -C "$REPO_DIR" commit -q --allow-empty -m seed
+git -C "$REPO_DIR" branch feat/x
+STATE="$TEST_TMPDIR/state"
+mkdir -p "$STATE/active-workers"
+LEASE="$STATE/active-workers/acme__app__pr-7.json"
+
+pr() {
+  jq -n --arg s "${1:-OPEN}" --arg b "${2:-}" --argjson l "${3:-[]}" --argjson c "${4:-false}" \
+    '{state: $s, body: $b, labels: $l, isCrossRepository: $c, headRefName: "feat/x", headRefOid: "abc",
+      headRepositoryOwner: {login: "acme"}}' >"$F/pr"
+}
+
+queued() { printf '{"data":{"repository":{"pullRequest":{"isInMergeQueue":%s}}}}' "$1" >"$F/queue"; }
+
+reset() {
+  pr
+  queued false
+  echo '{}' >"$F/stack"
+  echo '[{"headRepositoryOwner":{"login":"acme"}}]' >"$F/same-head"
+  echo '[[]]' >"$F/reviews"
+  rm -f "$LEASE"
+}
+
+run() {
+  (cd "$REPO_DIR" && PATH="$STUB_DIR:$PATH" CLAUDE_CODE_SESSION_ID=this-session bash "$SCRIPT" 7 --repo acme/app --state-dir "$STATE" "$@")
+}
+
+reset
+out=$(run)
+assert_exit "no limit exits 0" 0 "$?"
+assert_silent "no limit prints nothing" "$out"
+
+pr MERGED
+out=$(run)
+assert_exit "a merged pull request is refused" 4 "$?"
+assert_contains "the refusal names the state" "$out" "refused: the pull request is MERGED"
+
+reset
+pr OPEN "" '[{"name":"Do-Not-Merge"}]'
+out=$(run)
+assert_exit "the label is a limit" 3 "$?"
+assert_contains "the label limit is reported in any case" "$out" "label: "
+
+for body in $'## Summary\nHold: waiting on the evals' $'## Summary\n\u00a0Hold: waiting' \
+  $'## Summary\rhold: waiting' "Please don't merge this yet"; do
+  shown=$(printf '%q' "$body")
+  reset
+  pr OPEN "$body"
+  out=$(run)
+  assert_exit "body text is no limit: $shown" 0 "$?"
+  pr OPEN "$body" '[{"name":"do-not-merge"}]'
+  out=$(run)
+  assert_exit "the do-not-merge label limits beside $shown" 3 "$?"
+  assert_contains "the label limit is reported beside $shown" "$out" "label: the pull request carries do-not-merge"
+done
+
+reset
+queued true
+out=$(run)
+assert_contains "a queued pull request is limited" "$out" "queue: "
+
+reset
+echo '{"stack":{"id":1}}' >"$F/stack"
+out=$(run)
+assert_contains "a stack member is limited" "$out" "stack: "
+
+for read in queue stack reviews same-head; do
+  reset
+  rm "$F/$read"
+  out=$(run)
+  assert_exit "a failed $read read is a limit, not a pass" 3 "$?"
+  assert_contains "a failed $read read reads as unread" "$out" "unread: "
+done
+
+reset
+echo 'null' >"$F/queue"
+out=$(run)
+assert_contains "a junk queue answer reads as unread" "$out" "unread: its merge queue"
+
+reset
+rm "$F/pr"
+out=$(run)
+assert_exit "a failed pull request read is a limit" 3 "$?"
+assert_contains "a failed pull request read reads as unread" "$out" "unread: the pull request"
+
+review() {
+  printf '{"user":{"login":"%s","type":"User"},"author_association":"MEMBER","submitted_at":"%s","state":"%s","body":"%s"}' "$1" "$2" "$3" "${4:-}"
+}
+
+reset
+echo "[[$(review ana 2026-01-01T00:00:00Z COMMENTED 'do not merge')]]" >"$F/reviews"
+out=$(run)
+assert_exit "a member's do-not-merge review is no limit" 0 "$?"
+pr OPEN "" '[{"name":"do-not-merge"}]'
+out=$(run)
+assert_exit "the do-not-merge label limits beside a member's do-not-merge review" 3 "$?"
+assert_contains "the label limit is reported beside the review" "$out" "label: the pull request carries do-not-merge"
+
+reset
+echo "[[$(review ana 2026-01-01T00:00:00Z CHANGES_REQUESTED)]]" >"$F/reviews"
+out=$(run)
+assert_contains "an outstanding change request stops an update" "$out" "no-update: changes requested by ana"
+
+reset
+echo "[[$(review ana 2026-01-01T00:00:00Z CHANGES_REQUESTED),$(review ana 2026-01-02T00:00:00Z APPROVED)]]" >"$F/reviews"
+out=$(run)
+assert_exit "a later approval clears the change request" 0 "$?"
+
+reset
+pr OPEN "" "[]" true
+out=$(run)
+assert_exit "a fork head is a limit" 3 "$?"
+assert_contains "a fork head stops an update" "$out" "no-update: the head is on a fork"
+
+reset
+echo '[{"headRepositoryOwner":{"login":"acme"}},{"headRepositoryOwner":{"login":"ACME"}}]' >"$F/same-head"
+out=$(run)
+assert_contains "a head branch two pull requests share stops an update" "$out" "no-update: its head branch"
+
+reset
+echo '[{"headRepositoryOwner":{"login":"acme"}},{"headRepositoryOwner":{"login":"fork-owner"}}]' >"$F/same-head"
+out=$(run)
+assert_exit "a fork's same-named head does not make it shared" 0 "$?"
+
+reset
+pr OPEN "" '[{"name":"standards-sync"}]'
+out=$(run)
+assert_contains "the standards-sync label stops an update" "$out" "no-update: it carries"
+
+reset
+out=$(run --expect-head other)
+assert_contains "a moved head is a limit" "$out" "moved: "
+out=$(run --expect-head abc)
+assert_exit "the expected head is no limit" 0 "$?"
+
+reset
+echo '{"expires_at":"2099-01-01T00:00:00+00:00"}' >"$LEASE"
+out=$(run)
+assert_contains "a live lease holds" "$out" "held: a live babysit worker lease"
+
+echo '{"expires_at":"2020-01-01T00:00:00.123456+00:00"}' >"$LEASE"
+out=$(run)
+assert_exit "an expired lease holds nothing" 0 "$?"
+
+echo '{"holder":"x"}' >"$LEASE"
+out=$(run)
+assert_contains "a lease with no expiry reads as unread" "$out" "unread: the babysit worker lease"
+
+echo 'not json' >"$LEASE"
+out=$(run)
+assert_contains "an unparsable lease reads as unread" "$out" "unread: the babysit worker lease"
+
+if command -v python3 >/dev/null 2>&1; then
+  gate() {
+    python3 -I -c 'import sys
+sys.path.insert(0, sys.argv[1])
+import babysit_lease
+print(babysit_lease.lease_path(sys.argv[2], "worker", "Acme/App#7"))' "$BABYSIT" "$STATE"
+  }
+  lease_file=$(gate)
+  reset
+  echo '{"expires_at":"2099-01-01T00:00:00+00:00"}' >"$lease_file"
+  out=$(cd "$REPO_DIR" && PATH="$STUB_DIR:$PATH" bash "$SCRIPT" 7 --repo Acme/App --state-dir "$STATE")
+  assert_contains "a mixed-case repository finds the file babysit writes" "$out" "held: a live babysit worker lease"
+  rm -f "$lease_file"
+fi
+
+reset
+out=$(cd "$REPO_DIR" && PATH="$STUB_DIR:$PATH" bash "$SCRIPT" 7 --repo acme/app)
+assert_exit "no state directory is a limit" 3 "$?"
+assert_contains "no state directory reads as unread" "$out" "unread: the babysit worker lease"
+
+reset
+git -C "$REPO_DIR" worktree add -q "$TEST_TMPDIR/linked" feat/x
+out=$(run)
+assert_exit "an unclaimed worktree on the head is a limit" 3 "$?"
+assert_contains "an unclaimed worktree reads as held" "$out" "unclaimed"
+
+git -C "$REPO_DIR" worktree lock --reason "worktree-create.sh: lane active on $(hostname) session other-session since 2026-01-01T00:00:00Z; unlock when the owning lane is done" "$TEST_TMPDIR/linked"
+out=$(run)
+assert_contains "another session's claim holds" "$out" "another live session"
+git -C "$REPO_DIR" worktree unlock "$TEST_TMPDIR/linked"
+
+git -C "$REPO_DIR" worktree lock --reason "worktree-create.sh: lane active on $(hostname) session this-session since 2026-01-01T00:00:00Z; unlock when the owning lane is done" "$TEST_TMPDIR/linked"
+out=$(run)
+assert_exit "this session's own claim holds nothing" 0 "$?"
+git -C "$REPO_DIR" worktree unlock "$TEST_TMPDIR/linked"
+
+run --bad-flag >/dev/null 2>&1
+assert_exit "an unknown flag is a usage error" 1 "$?"
+
+[[ $FAILED -eq 0 ]] || exit 1

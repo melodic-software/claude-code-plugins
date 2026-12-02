@@ -1,67 +1,9 @@
 #!/usr/bin/env bash
-# Parse the work-item reference from a branch name. The default convention is
-# `<type>/<N>-<slug>` (or the cloud-routine variant
-# `<type>/routine-issue-<N>-<slug>`), but the grammar is configurable so a
-# consumer whose branches place the reference differently, e.g. a
-# username-scoped scheme `alice/1234-slug`, a trailing-number scheme
-# `feat/add-widget-1234`, or a tracker key `feat/SW2-1234-slug`, is not
-# silently unparsable.
-#
-# Usage:
-#   parse-branch-issue.sh [branch-name] [pattern] [--no-default] [--explain]
-#
-# With no branch arg, falls back to `git branch --show-current`.
-# `--no-default` is for a caller bound to a work-item tracker, whose adapter
-# owns the default branch grammar: when no consumer pattern (step 1 or 2 below)
-# is set, the script prints nothing and exits 3 instead of applying step 3, so
-# the caller asks the adapter.
-# The grammar is an ERE whose LAST capture group holds the reference: an issue
-# number (`1234`) or a tracker key (`SW2-1234`, `ENG-12`); the caller turns it
-# into link text. A pattern with no capture group, or a capture of any other
-# shape, yields no output and exit 1. It resolves, first hit wins:
-#   1. The layered `branch_issue_pattern` key (reference/config-resolution.md):
-#      `<repo>/.claude/source-control.local.md` over the team layer over
-#      `$HOME/.claude/source-control.md`. The team layer is the
-#      `branch_issue_pattern` key of `<repo>/docs/conventions/source-control.yaml`,
-#      read only when git tracks it; an untracked one is skipped with a note.
-#      The retired `<repo>/.claude/source-control.md` is not read. A team YAML
-#      the shared reader rejects stops resolution. `--explain` prints the layer
-#      that supplied the pattern on stderr.
-#      In a markdown layer the value is the `## branch_issue_pattern` section's
-#      first non-blank line, surrounding backticks
-#      stripped, or, when that line opens a code fence, the first non-blank line
-#      inside the fence. Headings inside fenced blocks are ignored. A leading
-#      UTF-8 BOM, trailing whitespace, and a closing `#` sequence on the heading
-#      are accepted. Repo root: CLAUDE_PROJECT_DIR, else
-#      `git rev-parse --show-toplevel`. When that root is the home directory
-#      (or an ancestor of it), team and personal override layers are not applicable. A
-#      root outside any git working tree skips both layers too. A personal override
-#      path that physically equals the user-global file is skipped even when
-#      the root is not home.
-#   2. The deprecated branch_issue_pattern userConfig: `pattern` (unless it is the
-#      literal `${user_config...}` placeholder), then
-#      CLAUDE_PLUGIN_OPTION_BRANCH_ISSUE_PATTERN. Using it prints a deprecation
-#      note on stderr.
-#   3. The built-in default (skipped with `--no-default`: exit 3).
-# A layer whose section exists but yields no usable pattern stops resolution:
-# the script prints nothing and exits 1, so a lower layer, the userConfig, or
-# the default never supplies an issue number the author did not intend. That
-# covers a near-miss H2 (one whose text contains `branch_issue_pattern` but is
-# not the exact heading, e.g. `## branch_issue_pattern:`), a section with no
-# value, a first value line that is a heading or an HTML comment, an empty or
-# unterminated fence, and a pattern that breaks a limit (see usable_pattern).
-# A higher layer that already supplied a valid pattern still wins, since the
-# lower layer is never read. A userConfig value that breaks a limit is
-# reported and ignored, so the default applies. Notes name the source and the
-# reason, never the pattern text.
-# Prints the captured reference on stdout and exits 0 on match.
 # Exits 1 with no stdout if the branch does not match.
 set -uo pipefail
 
 KEY="branch_issue_pattern"
 
-# `--explain` prints the layer that supplied the pattern on stderr; it is not a
-# positional argument, so strip it wherever it appears.
 EXPLAIN=0
 ARGS=()
 for arg in "$@"; do
@@ -70,16 +12,9 @@ done
 set -- ${ARGS[@]+"${ARGS[@]}"}
 
 BRANCH="${1:-}"
-if [[ -z "$BRANCH" ]]; then
-  BRANCH="$(git branch --show-current 2>/dev/null || true)"
-fi
+[[ -n "$BRANCH" ]] || BRANCH="$(git branch --show-current 2>/dev/null || true)"
+[[ -n "$BRANCH" ]] || exit 1
 
-if [[ -z "$BRANCH" ]]; then
-  exit 1
-fi
-
-# Notes name the source and the reason only, never the pattern text, so a
-# repo-controlled value is not echoed into the caller's context.
 note() { echo "parse-branch-issue: $*" >&2; }
 
 # shellcheck source=../../../lib/config-root.sh
@@ -89,96 +24,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/convention-key.sh" || exit 1
 
 STOP="resolution stopped, no issue id emitted"
 
-FENCE_OPEN='^(```+|~~~+)'
-FENCE_CLOSE='^(```+|~~~+)$'
-
-# Print the value of the `## branch_issue_pattern` section of file $1: its first
-# non-blank line, surrounding whitespace and backticks stripped, or, when that
-# line opens a code fence, the first non-blank line inside the fence. Headings
-# inside fenced blocks are ignored. Prints nothing and returns 0 when the file
-# or the section is absent. Returns 1 (with a note, nothing printed) when the
-# section exists but yields no value, which stops resolution: a near-miss H2
-# anywhere outside a fence, a section with no value, an empty or unterminated
-# fence, or a first value line that is a heading or an HTML comment.
-section_value() {
-  local file="$1" line state=0 fence="" value="" first=1
-  # state: 0 before the section, 1 inside it awaiting the value, 2 done.
-  [[ -f "$file" ]] || return 0
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    if ((first)); then
-      line="${line#$'\xef\xbb\xbf'}"
-      first=0
-    fi
-    line="${line%$'\r'}"
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    if [[ -n "$fence" ]]; then
-      if [[ "$line" =~ $FENCE_CLOSE && "${line:0:1}" == "${fence:0:1}" && ${#line} -ge ${#fence} ]]; then
-        if [[ "$state" -eq 1 ]]; then
-          if [[ -z "$value" ]]; then
-            note "${file}: ## ${KEY} holds an empty code fence; ${STOP}"
-            return 1
-          fi
-          state=2
-        fi
-        fence=""
-      elif [[ "$state" -eq 1 && -z "$value" && -n "$line" ]]; then
-        value="$line"
-      fi
-      continue
-    fi
-    if [[ "$line" =~ ^##[[:space:]] ]]; then
-      if [[ "$line" =~ ^##[[:space:]]+${KEY}([[:space:]]+#+)?$ ]]; then
-        [[ "$state" -eq 0 ]] && state=1
-      elif [[ "${line,,}" == *"$KEY"* ]]; then
-        note "${file}: near-miss heading for ## ${KEY}; ${STOP}"
-        return 1
-      elif [[ "$state" -eq 1 ]]; then
-        note "${file}: ## ${KEY} holds no value; ${STOP}"
-        return 1
-      fi
-      continue
-    fi
-    if [[ "$line" =~ $FENCE_OPEN ]]; then
-      fence="${BASH_REMATCH[1]}"
-      continue
-    fi
-    [[ "$state" -eq 1 && -n "$line" ]] || continue
-    if [[ "$line" =~ ^#{1,6}([[:space:]]|$) ]]; then
-      note "${file}: ## ${KEY} starts with a heading, not a pattern; ${STOP}"
-      return 1
-    fi
-    if [[ "$line" == '<!--'* ]]; then
-      note "${file}: ## ${KEY} starts with an HTML comment, not a pattern; ${STOP}"
-      return 1
-    fi
-    while [[ "$line" == \`* ]]; do line="${line#\`}"; done
-    while [[ "$line" == *\` ]]; do line="${line%\`}"; done
-    if [[ -z "$line" ]]; then
-      note "${file}: ## ${KEY} holds no value; ${STOP}"
-      return 1
-    fi
-    value="$line"
-    state=2
-  done <"$file"
-  if [[ "$state" -eq 1 ]]; then
-    if [[ -n "$fence" ]]; then
-      note "${file}: ## ${KEY} holds an unterminated code fence; ${STOP}"
-    else
-      note "${file}: ## ${KEY} holds no value; ${STOP}"
-    fi
-    return 1
-  fi
-  [[ -z "$value" ]] || printf '%s\n' "$value"
-  return 0
-}
-
-# Print the first limit pattern $1 breaks, or nothing. A coarse scan that runs
-# before the pattern is ever compiled, since compiling a large bounded
-# repetition alone can exhaust memory: at most 200 characters, every `{m,n}`
-# bound at most 16, and no quantifier applied to a group whose body already
-# holds a quantifier (`(a+)+`, `(x{0,5}){0,5}`). Escaped characters and bracket
-# expressions are skipped.
 pattern_limit() {
   local p="$1" i j c d b depth=0 inner rest
   local n=${#p}
@@ -243,75 +88,67 @@ pattern_limit() {
   done
 }
 
-# True when pattern $2 from source $1 is usable: it keeps within the limits
-# pattern_limit checks, holds no backreference, and compiles as an ERE (bash's
-# =~ returns 2 on a bad pattern). Otherwise reports the source, the reason,
-# and outcome $3.
 usable_pattern() {
-  local src="$1" value="$2" outcome="$3" rc limit
+  local src="$1" value="$2" outcome="$3" limit reason=""
   limit="$(pattern_limit "$value")"
   if [[ -n "$limit" ]]; then
-    note "${src}: ${KEY} ${limit}; ${outcome}"
-    return 1
+    reason="$limit"
+  elif [[ "$value" =~ \\[1-9] ]]; then
+    reason="uses a backreference, which is not allowed"
+  else
+    { [[ "" =~ $value ]]; } 2>/dev/null
+    (($? != 2)) || reason="is an invalid ERE"
   fi
-  if [[ "$value" =~ \\[1-9] ]]; then
-    note "${src}: ${KEY} uses a backreference, which is not allowed; ${outcome}"
-    return 1
-  fi
-  { [[ "" =~ $value ]]; } 2>/dev/null
-  rc=$?
-  if [[ "$rc" -eq 2 ]]; then
-    note "${src}: ${KEY} is an invalid ERE; ${outcome}"
-    return 1
-  fi
-  return 0
+  [[ -z "$reason" ]] && return 0
+  note "${src}: ${KEY} ${reason}; ${outcome}"
+  return 1
 }
 
 REPO_ROOT="$(config_root_resolve)"
 
 LAYERS=()
-USER_LAYER="${HOME:-}/.claude/source-control.md"
 if [[ -n "$REPO_ROOT" ]]; then
   case "$(config_root_classify "$REPO_ROOT")" in
     home) note "team and personal override not applicable: project root is the home directory (or an ancestor of it)" ;;
     non-repo) note "team and personal override not applicable: project root is not inside a git repository" ;;
     *)
-      personal_override="${REPO_ROOT}/.claude/source-control.local.md"
+      PERSONAL_YAML="${REPO_ROOT}/${CONVENTION_KEY_LOCAL_REL}"
       TEAM_YAML="${REPO_ROOT}/${CONVENTION_KEY_YAML_REL}"
-      config_root_paths_same "$personal_override" "$USER_LAYER" || LAYERS+=("$personal_override")
-      # The team layer is the YAML, a layer only when git tracks it, as in the
-      # commit skill. The retired .claude/source-control.md is not read.
+      [[ -f "$PERSONAL_YAML" ]] && LAYERS+=("$PERSONAL_YAML")
       if convention_key_tracked "$REPO_ROOT" "$CONVENTION_KEY_YAML_REL"; then
         LAYERS+=("$TEAM_YAML")
       elif [[ -e "$TEAM_YAML" ]]; then
         note "${CONVENTION_KEY_YAML_REL} is not tracked by git, so it is not a config layer"
       fi
+      if [[ -f "${REPO_ROOT}/.claude/source-control.local.md" ]]; then
+        note "retired config file ${REPO_ROOT}/.claude/source-control.local.md is not read; settings in it no longer apply"
+      fi
       ;;
   esac
 fi
-LAYERS+=("$USER_LAYER")
+if [[ -n "${HOME:-}" && -f "${HOME}/.claude/source-control.md" ]]; then
+  if [[ -z "${REPO_ROOT:-}" || ! "${HOME}/.claude/source-control.md" -ef "${REPO_ROOT}/.claude/source-control.local.md" ]]; then
+    note "retired config file ${HOME}/.claude/source-control.md is not read; settings in it no longer apply"
+  fi
+fi
 
-# The layer a resolved pattern came from, as reported by --explain.
 layer_label() {
   case "$1" in
     "${TEAM_YAML:-}") echo "$CONVENTION_KEY_YAML_REL" ;;
-    "${personal_override:-}") echo ".claude/source-control.local.md" ;;
-    "$USER_LAYER") echo "user-global .claude/source-control.md in the home directory" ;;
+    "${PERSONAL_YAML:-}") echo "$CONVENTION_KEY_LOCAL_REL" ;;
     *) echo "$1" ;;
   esac
 }
 
 PATTERN="" SOURCE="" LABEL=""
-for layer in "${LAYERS[@]}"; do
-  if [[ -n "${TEAM_YAML:-}" && "$layer" == "$TEAM_YAML" ]]; then
-    value="$(convention_key_yaml_value "$REPO_ROOT" "$KEY")"
-    rc=$?
-    if [[ "$rc" -ne 0 ]]; then
-      note "${CONVENTION_KEY_YAML_REL} could not be parsed; ${STOP}"
-      exit 1
-    fi
-  else
-    value="$(section_value "$layer")" || exit 1
+for layer in ${LAYERS[@]+"${LAYERS[@]}"}; do
+  rel="$CONVENTION_KEY_YAML_REL"
+  [[ "$layer" == "${PERSONAL_YAML:-}" ]] && rel="$CONVENTION_KEY_LOCAL_REL"
+  value="$(convention_key_yaml_value "$REPO_ROOT" "$KEY" "$rel")"
+  rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    note "${rel} could not be parsed; ${STOP}"
+    exit 1
   fi
   [[ -n "$value" ]] || continue
   usable_pattern "$layer" "$value" "$STOP" || exit 1
@@ -320,8 +157,6 @@ for layer in "${LAYERS[@]}"; do
 done
 
 if [[ -z "$PATTERN" ]]; then
-  # A surviving literal `${user_config...}` placeholder means the key is unset;
-  # treat it as absent so the default applies rather than a bogus pattern.
   LEGACY="${2:-}"
   # shellcheck disable=SC2016  # matching the literal placeholder text, not expanding it
   [[ "$LEGACY" == *'${user_config'* ]] && LEGACY=""
@@ -339,9 +174,6 @@ fi
 
 [[ "$BRANCH" =~ $PATTERN ]] || exit 1
 
-# Issue id = the last (rightmost) capture group, so the default pattern's
-# optional leading group still resolves to the trailing number, and a custom
-# single-group pattern resolves to its one group.
 n=${#BASH_REMATCH[@]}
 if [[ "$n" -lt 2 ]]; then
   note "${SOURCE}: ${KEY} has no capture group; no issue id emitted"

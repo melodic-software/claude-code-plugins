@@ -50,13 +50,13 @@ Present the diff to the user before making changes.
 
 **Plugin-form caveat:** the bundled reference files live in the plugin's read-only install cache,
 so durable updates land through a plugin release, not a local edit. Present the Step 2 diff as findings
-the user can act on: apply criteria adjustments for THIS audit run in-conversation, and surface the
+the user can act on: apply criteria adjustments for this audit run in-conversation, and surface the
 diff as a contribution/issue against the plugin's repository so the shipped criteria catch up.
 
 With that framing, the content updates are:
 
-1. `reference/official-guidance.md`: new or changed decisions in our words, pointers, as-of dates
-   and recheck triggers. Never copy the page's text into the file, quoted or paraphrased.
+1. `reference/official-guidance.md`: new or changed decisions in our words and pointers, plus an
+   as-of date and recheck trigger on each stored value. Never copy the page's text into the file, quoted or paraphrased.
 2. `reference/criteria.md`: check thresholds or severity levels needing adjustment, version number,
    "Last updated" date
 

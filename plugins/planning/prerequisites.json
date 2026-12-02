@@ -108,7 +108,7 @@
           "min": "2.1.292"
         }
       },
-      "degrade": "Without the claude CLI, /planning:interview cannot list installed plugins, so it names no installed optional planner and offers no optional plugin. Before 2.1.292, an offer's install command fails, because `claude plugin install --marketplace` needs that version.",
+      "degrade": "Without the claude CLI, /planning:interview cannot list installed plugins, so it names no installed optional planner and offers no optional plugin. Before 2.1.292, an offer's install command fails, because `claude plugin install --marketplace` needs that version (https://code.claude.com/docs/en/changelog#2-1-292, as of 2026-11-03; recheck when a release changes the `plugin install` flags).",
       "install": {
         "docs": "https://code.claude.com/docs/en/setup"
       },
@@ -133,6 +133,25 @@
         "brew": "node",
         "winget": "OpenJS.NodeJS.LTS",
         "apt": "nodejs"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "firecrawl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:draft-goal-condition"
+      ],
+      "detect": {
+        "any": [
+          "firecrawl"
+        ]
+      },
+      "degrade": "Without the firecrawl CLI, fetch-docs.sh cannot render blocked or JS-rendered pages when invoked with --render-fallback and renderer set to firecrawl; plain fetches and cached entries work normally.",
+      "install": {
+        "docs": "https://docs.firecrawl.dev/sdks/cli",
+        "npm": "npm install -g firecrawl-cli"
       },
       "check": "/harness-ops:prerequisites"
     }

@@ -1,6 +1,6 @@
 ---
-description: "Audit markdown, commit messages, PR bodies and interface copy for AI-writing tells (slop) from Wikipedia's Signs of AI writing plus model-era tells: em dashes, emoji, AI vocabulary, negative parallelisms, chatbot phrases, filler, stacked hedges, citation artifacts, model-era phrases ('that's the unlock', 'the part most people skip'), plus a judgment rubric for superficial analysis, vague attribution, promotional tone, metaphor jargon ('load-bearing', 'seam'), figures for facts, over-compression, mechanism-free claims and generic headlines. Use when: 'check for AI slop', 'de-slop this doc', 'unslop this', 'find AI tells', 'does this read AI-written', 'remove em dashes', 'check this commit message', 'unslop this PR body', 'is this headline generic', or before publishing agent-written prose. Read-only by default; explicit 'fix' rewrites behind a semantic-diff guard ('detect and rewrite'). Empty target audits tracked markdown, busiest files first. Not for code comments (/code-tidying:remove-comments audit)."
-argument-hint: "[audit|fix] [target|user-scope [memory]|commit [rev]|pr-body|copy <files>]"
+description: "Audit markdown, commit message, PR body, interface copy for AI-writing tells (slop, unslop, AI-written, em dash, emoji, filler, hedge, promotional, vague attribution, headline); read-only, guarded fix rewrites. Use when 'check for AI slop', 'de-slop this doc', 'does this read AI-written'. Not for code comments: /code-tidying:remove-comments."
+argument-hint: "[audit|fix] [target|user-scope [memory]|commit [rev]|pr-body|copy <files>] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/detect.sh:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/detect.sh\":*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/emit-findings.sh:*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/emit-fix-record.sh:*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/rubric-fanout.sh:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/rubric-fanout.sh\":*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/cross-check.sh:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/cross-check.sh\":*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/user-scope.sh:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/user-scope.sh\":*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/digest-guard.sh:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/digest-guard.sh\":*)", "Bash(mkdir:*)", "Bash(git:*)", "Bash(grep:*)", "Bash(head:*)", "Bash(wc:*)"]
@@ -10,17 +10,7 @@ metadata:
   summary: Detect and remove AI-writing tells from markdown, commit messages, PR bodies and interface copy
 ---
 
-## Repository context. Gather first
-
-Collect these with **individual** Bash calls, one command per call, never combined into a single
-invocation:
-
-- Current branch, `git branch --show-current`
-
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-separate body Bash calls rather than pre-compute lines: the harness runs a skill's whole pre-compute
-block as one shell invocation, and a worktree-isolated session refuses a compound command that
-contains git.
+# Audit
 
 ## Pre-computed context
 
@@ -34,8 +24,7 @@ is one command, the detector alone, which an `allowed-tools` grant names.
 - **Pointer**: when changing this line or its grants, fetch
   <https://code.claude.com/docs/en/skills#permission-checks-on-injected-commands> live; the probe that found a
   zero-turn run under dontAsk is in
-  <https://github.com/melodic-software/claude-code-plugins/pull/6732>. **As of**: 2026-10-10. **Recheck trigger**: a Claude
-  Code release note that changes how pre-compute commands are permission-checked.
+  <https://github.com/melodic-software/claude-code-plugins/pull/6732>.
 
 ## Purpose
 
@@ -73,6 +62,7 @@ generator.
 |---|---|
 | *(empty)* or `audit [target]` | Read-only audit (default). Empty target = repo-wide |
 | `fix [target]` | Explicit fix pass over the target's findings (guarded; below). "Detect and rewrite" or `audit fix` chains audit then fix in one invocation |
+| `audit` or `fix` with `--repo`, `--repos-from`, `--owner`, `--fleet` or `--skip` | The same action once per selected repository, per [Several repositories](#several-repositories); `fix` writes one pull request per repository |
 | `audit user-scope [memory]` | Read-only audit of the user-level Claude Code markdown, per [User-scope target](#user-scope-target) |
 | `fix user-scope [memory]` | Fix pass over that same file list, under the same rules |
 | `audit` or `fix` with `commit [rev]`, `pr-body`, or `copy <source files>` | A commit message, a PR body, or interface copy, per [Commit messages, PR bodies and interface copy](#commit-messages-pr-bodies-and-interface-copy) |
@@ -90,6 +80,7 @@ generator.
    follows [Non-repository targets](#non-repository-targets), the literal target
    `user-scope` follows [User-scope target](#user-scope-target), and `commit`, `pr-body` and
    `copy` follow [Commit messages, PR bodies and interface copy](#commit-messages-pr-bodies-and-interface-copy).
+   A target form runs this flow once per repository, per [Several repositories](#several-repositories).
 2. **Run the detector.** Build the target list once: `detect.sh --list-targets <targets>`,
    with its stdout redirected to a list file in the session scratchpad (with no targets, it
    lists the repository's tracked markdown). Each line is `<key><TAB><path>`, the key spelled as the
@@ -123,10 +114,10 @@ generator.
    entry. State the declined counts (marker/config/code-fence exemptions) and any disabled rules
    from the detector's `Summary` rows. State what was scanned and what the rubric did not cover.
 5. **Persist the findings file** per [`context/persist-findings.md`](context/persist-findings.md)
-   whenever the audit examined tracked files. Settle that before any fetch
+   whenever the audit examined tracked files. Settle that before reading the contract
    (`git ls-files --error-unmatch <file>` per file target): a run that examined no tracked file
-   skips this step, contract fetch included, and says no findings file applies. Otherwise fetch
-   the producer contract and refuse to write when unreachable, or when the findings home cannot
+   skips this step, contract read included, and says no findings file applies. Otherwise read
+   the bundled producer contract and refuse to write when it cannot be read, or when the findings home cannot
    be resolved without asking. The
    outcome is then report-only, and the report says `report-only` and why; it never skips
    silently. When the home resolves, the file is mandatory even with zero findings, as the
@@ -146,6 +137,43 @@ generator.
    changes the answer: the relay can only hand the rows over when `/ai-slop:audit` is available
    in that session, and surfaces them otherwise.
 
+### Several repositories
+
+A target form from [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md)
+(`--repo <repo>` and the others its "Target forms" lists, or the same request in words) runs
+`audit` or `fix` once per repository. Its "Target forms", "Resolving repositories", "Fan-out",
+"Merging findings" and "Writes stay per repository" sections own how. With no target form, nothing
+in this skill changes. What differs here:
+
+- **Repository markdown only.** A target form takes an empty target or a path, the path read
+  relative to each repository root. `user-scope`, `commit`, `pr-body` and `copy` name no
+  repository: a run that pairs one with a target form stops and asks which of the two to run.
+- **Anchor every script at the repository's tree.** The detector reads its config layers and its
+  no-target listing from `CLAUDE_PROJECT_DIR`, else the working directory's git top level, else
+  the working directory, so an unanchored run in another repository scans and configures from the
+  session's own project. The tree is the session's own checkout, read in place; another clone
+  when it has no uncommitted change and its `HEAD` is `origin/HEAD` after the fetch; otherwise a
+  detached worktree of `origin/HEAD` under the session scratchpad (`git -C <root> worktree add
+  --detach <scratch path> origin/HEAD`), which adds no tracked file and is removed after the pass.
+  Pass the tree's absolute path, or the path under it, as the target, and run each bundled script
+  as `CLAUDE_PROJECT_DIR=<tree> <script> ...`, so the `file=` keys, the team and personal config
+  layers and `--show-config` are that repository's. `allowed-tools` does not grant that prefixed
+  form, so the call may prompt.
+- **State per repository.** Each repository gets its own list file, chunk outputs and rubric
+  working directory under the session scratchpad. Step 5's tracked-file test runs in the tree
+  (`git -C <tree> ls-files --error-unmatch <file>`), and its findings home resolves under that
+  repository's clone root (`git -C <clone root>`), never inside a scratch worktree. Both
+  `emit-findings.sh` and `emit-fix-record.sh` read the branch from the working directory, so pass
+  `--branch <branch>`: the clone's current branch when the tree is the clone or the session's
+  checkout, else the default branch `origin/HEAD` names.
+- **Report.** Step 4's order applies across all repositories, merged as "Merging findings" says.
+  Declined counts, disabled rules and what the rubric did not cover are stated per repository,
+  since each reads its own config.
+- **`fix` per repository.** The fix flow runs once per repository, with its own run directory,
+  as "Writes stay per repository" says; a scratch worktree is never edited.
+- **No cross-repository signal.** This skill does not look for markdown copied between
+  repositories; that measurement belongs to `/coupling:reduce` (if enabled).
+
 ### User-scope target
 
 The target `user-scope` audits the user-level markdown files Claude Code loads, listed by
@@ -154,36 +182,36 @@ The target `user-scope` audits the user-level markdown files Claude Code loads, 
 list to step 2 as `detect.sh --list-targets --paths-file <list>`. Run the rest of the audit, or
 the fix flow, under [Non-repository targets](#non-repository-targets).
 
-- The surfaces are the user-level markdown files the
-  [`.claude` directory docs](https://code.claude.com/docs/en/claude-directory) name:
-  `CLAUDE.md`, `rules/`, skills that hold `SKILL.md` with their supporting files, `commands/`,
-  `agents/`, and top-level `output-styles/*.md`; `memory` adds `projects/*/memory/` and
-  `agent-memory/*/`. The root is `CLAUDE_CONFIG_DIR` when set and non-empty, else
-  `~/.claude`. Verified 2026-09-25 against that page: it lists these user-level files and
-  states that with `CLAUDE_CONFIG_DIR` set, every `~/.claude` path on the page lives under that
-  directory instead. Recheck when the page adds, moves, or drops a user-level markdown surface,
-  or changes what `CLAUDE_CONFIG_DIR` relocates.
+- The surfaces are these user-level markdown files: `CLAUDE.md`, `rules/`, skills that hold
+  `SKILL.md` with their supporting files, `commands/`, `agents/`, and top-level
+  `output-styles/*.md`; `memory` adds `projects/*/memory/` and `agent-memory/*/`. The root is
+  `CLAUDE_CONFIG_DIR` when set and non-empty, else `~/.claude`.
+  - **Pointer**: when checking which user-level files Claude Code loads and what
+    `CLAUDE_CONFIG_DIR` relocates, fetch
+    [Explore the directory](https://code.claude.com/docs/en/claude-directory#explore-the-directory),
+    [File reference](https://code.claude.com/docs/en/claude-directory#file-reference) and the
+    `CLAUDE_CONFIG_DIR` row of [Variables](https://code.claude.com/docs/en/env-vars#variables) live.
 - `@path` imports are not followed. Pass an imported file as an explicit path target.
-- `memory` lists the default auto memory location only. Any settings scope can move it with
-  `autoMemoryDirectory` ([memory docs](https://code.claude.com/docs/en/memory)); the script
-  warns when the user `settings.json` sets it, and a relocated directory is passed as a path
+- `memory` lists the default auto memory location only; the script warns when the user
+  `settings.json` sets `autoMemoryDirectory`, and a relocated directory is passed as a path
   target.
+  - **Pointer**: when auto memory may live somewhere else, fetch
+    [`autoMemoryDirectory`](https://code.claude.com/docs/en/settings-reference#automemorydirectory)
+    and [Storage location](https://code.claude.com/docs/en/memory#storage-location) live.
 - A symlink is followed only to a readable regular `.md` file inside the config root, and
   that file is listed once. A symlinked directory is not walked, and a link pointing outside
   the root is skipped; the script names each on stderr. Pass a skipped link's target as an
   explicit path.
 - `plugins/` is not in scope; plugin content is audited in its own repository.
-- The detector's user config layer is `$HOME/.claude/ai-slop.json` even when
-  `CLAUDE_CONFIG_DIR` is set; the move to YAML covers the team and personal layers only, so this
-  user-global file keeps its JSON name. Its project layers come from the session's project
-  directory.
+- The detector's config layers are the team and personal YAML files, read from the session's
+  project directory.
 - A path target such as `~/.claude` covers every `*.md` beneath it.
 
 ### Non-repository targets
 
 A target is outside a repository when `git -C <dir> rev-parse --is-inside-work-tree` fails or
 does not print `true`, where `<dir>` is the target directory or a file target's parent. Check
-the target, not the cwd. An empty target checks `CLAUDE_PROJECT_DIR`, else the cwd; when that is
+the target, not the cwd. An empty target with no target form checks `CLAUDE_PROJECT_DIR`, else the cwd; when that is
 not a repository, stop and ask for an explicit path instead of guessing a scope. If any target
 is outside a repository, the whole run follows these rules:
 
@@ -196,7 +224,7 @@ is outside a repository, the whole run follows these rules:
 - Order files by modification time, newest first, ties broken by path. Ordering never changes
   inclusion. `rubric-fanout.sh plan` picks this order for a target outside a repository; apply
   it to the report too.
-- Config layers come from the session's project directory and the user-global file, not from
+- Config layers come from the session's project directory, not from
   the target. `--show-config` names the layers in effect. A path glob such as `excluded_paths`
   applies only when it matches the path as the detector sees it.
 - No findings file: none is written, and the fix flow's closing re-emit is skipped.
@@ -247,15 +275,15 @@ beyond the scratch copy, amends a commit, or edits a pull request.
   (headlines, labels, empty states, errors, toasts) from the named files. Write one string per
   paragraph, with blank lines between them, and strip the source's own quote marks, since the
   wording rules skip double-quoted spans and would decline every string. Put the source
-  `file:line` and any interpolation placeholder (`{count}`, `%s`) in a code span, which every
-  rule skips. Rendered copy takes typographic quotes, so the audit declines the detector's
-  `rule-curly-artifacts` findings here: it drops them from the reported findings and names their
-  count as declined by target kind, apart from the detector's `Summary` rows, which still count
-  them as findings because the detector does not know the target kind.
+  `file:line` and any interpolation placeholder in a code span, which every rule skips. Rendered
+  copy takes typographic quotes, so the audit declines the detector's `rule-curly-artifacts`
+  findings here: it drops them from the reported findings and names their count as declined by
+  target kind, apart from the detector's `Summary` rows, which still count them as findings
+  because the detector does not know the target kind.
 
 `fix` on these kinds rewrites the scratch copy only, under the usual guard, and returns the
 rewritten text beside the original. It never amends a commit, edits a pull request, or edits a
-source string: carrying the text back is the user's step, through `/source-control:commit` or the
+source string: carrying the text back is the user's step, through `/source-control:commit` (if enabled) or the
 project's own copy workflow.
 
 ## Fix flow (explicit invocation only)
@@ -308,7 +336,7 @@ Per file, worst-first:
    meant, and a collapsed triad must still entail its deleted items. Revert every flagged
    hunk before moving on. The verification level governs this dispatch: resolve it once before
    the first file with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin ai-slop --skill audit`
-   and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). This skill's `allowed-tools` does not grant the reader, so the call may prompt; a refused or denied call resolves `standard`.
+   and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). This skill's `allowed-tools` does not grant the reader, so the call may prompt; a refused or denied call resolves `light`.
    Under `light`, and `off`, which acts as `light` here, dispatch no semantic-diff subagent and
    never self-check the rewrite in its place: each file's report line carries
    `verification: skipped (<level>)`. The closing detector re-run still runs at every level.
@@ -339,17 +367,24 @@ legitimately needs em dashes, the remedy is `em_dash_allowed_paths` or the file 
 threshold. The em-dash rule is zero-tolerance by design; the catalog's `rule-em-dash` entry
 carries the reason.
 
-## What this skill does NOT do
+## Related
+
+- Work through findings in a fix pass: /review:fanout fix.
+- Deliberate house style tripped rules: /ai-slop:setup.
+- Code comments instead of prose: /code-tidying:audit-comment-residue.
+- Reshape prose for conciseness: /writing:be-concise.
+
+## What this skill does not do
 
 - **Does not fix on bare invocation.** `audit` and `scan` verbs are read-only in this
   marketplace; mutation rides only the explicit `fix` argument.
 - **Does not put rubric findings in the findings file.** No crosswalk row, no relay: judgment
   verdicts reach the human report only (V1 boundary, revisit with field history).
-- **Does not scan code comments** (`/code-tidying:remove-comments audit` owns them), or text
+- **Does not scan code comments** (`/code-tidying:remove-comments audit` (if enabled) owns them), or text
   outside markdown files other than the three kinds above; structural markdown (heading
   hierarchy, multiple H1, title case) belongs to the markdown linter lane. Reshaping text so it
-  leads with the point and carries fewer words is `/writing:be-concise`, which owns that
-  doctrine when the `writing` plugin is installed; AI-writing tells in a commit message, PR body
+  leads with the point and carries fewer words is `/writing:be-concise` (if enabled), which owns that
+  doctrine; AI-writing tells in a commit message, PR body
   or interface copy are this skill's.
 - **Does not weaken rules to pass its own corpus**: a deliberate house style is config in the
   consuming repo, never a shipped-default change.

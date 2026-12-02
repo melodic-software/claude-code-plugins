@@ -63,7 +63,7 @@ sees one shape.
 
 An item is **ready** when every blocker has resolved. Blockers come from three sources:
 
-- **Tracker edges.** When the `work-items` plugin's tracker seam is installed and bound, read each
+- **Tracker edges.** When the `work-items` plugin is enabled and its tracker seam is bound, read each
   tracker entry with the seam's `get-item <id>` verb, resolving the dispatcher the way
   `/work-items:track` does. Ready means `state` is open and `blocked_by_count` is 0. The count
   covers blockers outside the list, and a blocker closed as won't-do still blocks, per the seam
@@ -83,7 +83,7 @@ An item is **ready** when every blocker has resolved. Blockers come from three s
   entry in list order is blocked by the earlier one, and that edge resolves the way a declared
   edge does.
 
-Tracker entries with no seam that can read edges (the plugin is absent, no binding resolves, or
+Tracker entries with no seam that can read edges (the plugin is not enabled, no binding resolves, or
 the probe or a read exits non-zero) and no declared edges have no known order: STOP and report it
 rather than guessing one. A cycle among declared edges is a STOP too.
 
@@ -95,8 +95,11 @@ one worker row in its own worktree and branch, cut from `<base>`: worker-side pr
 default, or an assigned worktree under commit authority `orchestrator`. After each wave settles,
 re-read readiness for the items still waiting and dispatch the next ready set.
 
-An item that depends on one dispatched in this run waits until that item lands on `<base>`.
-Landing belongs to the caller. In a direct run on the default base, each accepted item goes through
+An item that depends on one dispatched in this run waits until that item lands on `<base>`. To
+start it sooner, the caller can open it as a stacked PR on that item's branch, deciding by the
+source-control plugin's
+`reference/stacked-prs.md`, "When to stack";
+this skill never cuts a worker from another worker's branch. Landing belongs to the caller. In a direct run on the default base, each accepted item goes through
 `/implementation:implement` Step 5 (the review and verification hand-off before its PR). With a
 non-default `<base>` no PR is opened, because that route targets the default branch: the run
 returns the accepted branches for the caller to land on `<base>`. A runner

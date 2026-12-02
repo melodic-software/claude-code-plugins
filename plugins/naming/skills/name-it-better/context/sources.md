@@ -1,9 +1,9 @@
 # Method sources for name-it-better
 
-The naming CRITERIA are owned elsewhere (the consuming org's conventions,
-see the skill body). This file grounds the skill's METHOD: how candidates
+The naming criteria are owned elsewhere (the consuming org's conventions,
+see the skill body). This file grounds the skill's method: how candidates
 are generated, why generators run blind, and what the `tournament` mode is
-adapted from. It also grounds the RESEARCH ORDERING behind the fallback
+adapted from. It also grounds the research ordering behind the fallback
 general criteria (semantic accuracy → scope fit → comprehensibility →
 trigger utility) the skill applies only when no convention is declared.
 Read it when judging a method question, weighing the fallback criteria,
@@ -26,7 +26,7 @@ the honest → intent → domain-abstraction progression.
   `https://arlobelshee.com/good-naming-is-a-process-not-a-single-step/`.
   PRIMARY. Belshee's exact per-stage prose is corroborated by the Deep Roots
   rewrite below rather than quoted from the origin. Basis: the host did not
-  resolve when the entry was written, as of 2026-07-17. Recheck trigger: the
+  resolve when the entry was written. Recheck trigger: the
   host resolving again, which allows quoting the origin directly and restores
   this entry to a fully primary citation.
 - Canonical rewrite, Tim Ottinger + Llewellyn Falco: [deeproots-series]
@@ -49,7 +49,7 @@ concept → word → structure shape. Peer-reviewed, primary-fetched.
 - Alpern et al., "Reproducing, Extending, and Analyzing Naming
   Experiments," arXiv:2402.10022, 2024: [alpern-repro]. PRIMARY.
   Independent reproduction (~6% agreement); instructing "longer names are
-  better" alone produced NO improvement. The three-step process, not
+  better" alone produced no improvement. The three-step process, not
   length, drives the gain.
 - Avidan & Feitelson, "Effects of Variable Names on Comprehension," ICPC
   2017: [avidan-feitelson]. PRIMARY. Misleading names measured as bad as
@@ -74,7 +74,7 @@ truth is the consuming org's conventions).
   Nominally this is PRIMARY (the authors' own chapter), but its specific
   rules here rest on secondary write-ups, so treat it as
   Tier-2-for-verification. Basis: the full text sat behind the publisher's
-  paywall and was not obtained, as of 2026-07-18. Recheck trigger: obtaining
+  paywall and was not obtained. Recheck trigger: obtaining
   the chapter text, which promotes this entry to PRIMARY and lets its rules
   be cited directly.
 
@@ -88,7 +88,7 @@ vocabulary" criterion.
 
 ## Blind generation → human convergence (anti-anchoring)
 
-Why generators run BLIND to the conversation and the human always makes
+Why generators run blind to the conversation and the human always makes
 the final pick: diverge widely from independent perspectives, then
 converge once, and keep the first-seen suggestion from anchoring the
 choice.
@@ -100,11 +100,11 @@ choice.
   (open PDF: [tk-1974-pdf]). PRIMARY. First value seen biases
   the final judgment; independent-before-shared review reduces it.
 
-## `tournament` mode: adapted, NOT a documented naming technique
+## `tournament` mode: adapted, not a documented naming technique
 
-HONEST FLAG: there is no primary source describing a "naming tournament"
+Honest flag: there is no primary source describing a "naming tournament"
 or "naming bracket" method for choosing identifiers. The mode is an
-ADAPTATION, presented as a local convergence mechanism, not an
+adaptation, presented as a local convergence mechanism, not an
 established naming standard. It borrows two documented, unrelated things:
 
 - Elimination brackets (single/double elimination): [elim-bracket].
@@ -131,24 +131,21 @@ style conflicts route to the consuming ecosystem, not a house verdict.
   - **Pointer**: when naming a skill, fetch
     <https://code.claude.com/docs/en/skills#frontmatter-reference> live for
     how the name and description fields are used.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: that section changes which field drives skill
-    loading, or the listing cap it states.
 - Documented, unresolved style conflicts. Route these to the consuming
   ecosystem's guide and do not pick a side:
-  - abbreviation policy: .NET forbids ([dotnet-naming]) vs Go endorses
+  - abbreviation policy: .NET forbids ([dotnet-naming]) vs Go endorses <!-- portability-ok: R9 source citation - published naming guidelines -->
     short scope-local names ([effective-go]);
-  - acronym casing: Go `URL`/`appID` ([go-initialisms]) vs .NET/Java
-    `Xml`/`Html` ([dotnet-naming], [google-style]);
+  - acronym casing: Go `URL`/`appID` ([go-initialisms]) vs .NET/Java <!-- portability-ok: R9 source citation - published naming guidelines -->
+    `Xml`/`Html` ([dotnet-naming], [google-style]); <!-- portability-ok: R9 source citation - published naming guidelines -->
   - camelCase vs snake_case: no settled comprehension verdict. PEP 8
     ([pep8]) and each ecosystem's guide decide it locally.
 
 ## Framework / style-guide naming (supporting)
 
-- .NET naming guidelines (Microsoft): [dotnet-naming]. PRIMARY. Reproduces
+- .NET naming guidelines (Microsoft): [dotnet-naming]. PRIMARY. Reproduces <!-- portability-ok: R9 source citation - published naming guidelines -->
   the 2008 2nd-edition text (self-flagged), so treat the specific DO/DO NOT
-  rules as Tier-2. Basis: the 3rd edition (2020) was not freely available, as
-  of 2026-07-18. Recheck trigger: the 3rd-edition text becoming reachable,
+  rules as Tier-2. Basis: the 3rd edition (2020) was not freely available.
+  Recheck trigger: the 3rd-edition text becoming reachable,
   which re-derives the DO/DO NOT rules against the current edition.
 - Kevlin Henney, "Seven Ineffective Coding Habits" (naming): [henney].
   PRIMARY. Meaning over word-count; "adding words is not adding meaning".
@@ -163,6 +160,7 @@ style conflicts route to the consuming ecosystem, not a house verdict.
 [tk-1974-pdf]: https://www.cs.tufts.edu/comp/150AIH/pdf/TverskyKa74.pdf
 [elim-bracket]: https://en.wikipedia.org/wiki/Double-elimination_tournament
 [condorcet]: https://en.wikipedia.org/wiki/Condorcet_method
+<!-- portability-ok: R9 source citation - published naming guidelines -->
 [dotnet-naming]: https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/naming-guidelines
 [henney]: https://www.infoq.com/presentations/7-ineffective-coding-habits/
 [google-style]: https://google.github.io/styleguide/

@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Black-box contract test for check-app-key-references.sh.
-#
-# Builds a throwaway tree with a key-free workflow and action, runs the checker
-# against it, then adds each forbidden form and asserts the checker fails and
-# names the line. Mutates only its own mktemp dir.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,7 +12,6 @@ SUT_SRC="$SCRIPT_DIR/check-app-key-references.sh"
 WORKFLOW=.github/workflows/pr-refine.yml
 ACTION=.github/actions/do-thing/action.yml
 
-# mk_tree <out-var>: one workflow and one composite action, neither naming a key.
 mk_tree() {
   local dir
   fixture_tree::build "$1" --sut "$SUT_SRC" --label app-key-references || return 1
@@ -38,7 +32,6 @@ runs:
     - run: echo hi
       shell: bash
 EOF
-  # Another App's mint is out of scope.
   cat >"$dir/.github/workflows/release.yml" <<'EOF'
 on: push
 jobs:
@@ -50,37 +43,10 @@ jobs:
           client-id: ${{ vars.PLUGIN_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.PLUGIN_RELEASE_APP_PRIVATE_KEY }}
 EOF
-  # Docs may name the secret; they are out of scope.
   printf 'AUTOMATION_LANES_APP_PRIVATE_KEY, app-private-key, AUTOMATION_LANES_APP_CLIENT_ID\n' >"$dir/docs/adr.md"
 }
 
-# run_case <label> <expected-rc> <setup> [<must-name>...]
-run_case() {
-  local label="$1" expected="$2" setup="$3"
-  shift 3
-  local tree out rc s
-  mk_tree tree || {
-    fail "$label: fixture build failed"
-    return
-  }
-  (cd "$tree" && eval "$setup") || {
-    fail "$label: setup failed"
-    return
-  }
-  out="$(bash "$tree/scripts/check-app-key-references.sh" --check 2>&1)"
-  rc=$?
-  if [[ $rc -ne $expected ]]; then
-    fail "$label: expected rc=$expected, got rc=$rc: $out"
-    return
-  fi
-  for s in "$@"; do
-    if ! grep -qF -- "$s" <<<"$out"; then
-      fail "$label: '$s' not named in output: $out"
-      return
-    fi
-  done
-  ok "$label"
-}
+run_case() { test_harness::check_case mk_tree check-app-key-references.sh "$@"; }
 
 MSG="references the lanes App key or client id"
 
@@ -113,27 +79,14 @@ run_case "a lanes App client id in an action fails" 1 \
   "printf '      env:\n        ID: \${{ vars.automation_lanes_app_client_id }}\n' >>$ACTION" \
   "$ACTION:7: $MSG"
 
-# Findings on stderr only; the clean statement on stdout only.
 tree=""
 if mk_tree tree; then
   printf '      app-private-key: x\n' >>"$tree/$ACTION"
-  stdout="$(bash "$tree/scripts/check-app-key-references.sh" 2>/dev/null)"
-  rc=$?
-  if [[ $rc -eq 1 && -z "$stdout" ]]; then
-    ok "discover mode exits 1 with nothing on stdout"
-  else
-    fail "discover mode should exit 1 with an empty stdout (rc=$rc): $stdout"
-  fi
+  test_harness::assert_discover_quiet "$tree/scripts/check-app-key-references.sh"
 else
   fail "discover mode: fixture build failed"
 fi
 
-bash "$SUT_SRC" --bogus >/dev/null 2>&1
-rc=$?
-if [[ $rc -eq 2 ]]; then
-  ok "unknown mode exits 2"
-else
-  fail "unknown mode should exit 2 (rc=$rc)"
-fi
+test_harness::assert_unknown_mode "$SUT_SRC"
 
 test_harness::report

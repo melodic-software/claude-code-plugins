@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../plugins/architecture/schemas/architecture.schema.json
+
+adr_extra_triggers:
+  - crosses a trust boundary or sets a security control
+
+layout:
+  exclude_authors:
+    - "melodic-release[bot]"
+    - "melodic-plugin-release[bot]"
+    - "melodic-standards-sync[bot]"
+    - "dependabot[bot]"
+
+verification_skills:
+  improve: standard

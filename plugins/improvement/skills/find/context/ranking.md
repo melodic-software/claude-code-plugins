@@ -23,7 +23,7 @@ Rules that keep the ranking honest:
 - Compare candidates against each other in this run, not against an absolute bar, and re-rank
   every run (a recurring sweep re-ranks; rankings are not sticky).
 - The size band (S/M/L) is also the row's published size; when a size-band narrowing
-  (`--small` / `--medium` / `--large`) is in effect, filter before ranking, with ONE
+  (`--small` / `--medium` / `--large`) is in effect, filter before ranking, with one
   exemption: the instrument-first candidate (below) is never filtered out by the band. When the
   target is unmeasured, that candidate is surfaced and top-ranked regardless of the requested
   band, marked `outside requested band` when it is. The hard rule wins over the filter, never
@@ -97,7 +97,8 @@ Two memories are consulted, in this order, and they answer different questions:
    `work-items:track`'s add action carries it (adapter "Search items", `--state all`). Run the
    search *before* spending a cap slot, so a duplicate never counts against the adaptive
    filing cap. A match means skip-and-note in the report (filing duplicates is a bug, not a
-   tuning knob), not silently drop.
+   tuning knob), not silently drop. The search only skips an obvious repeat; whether an item
+   that was filed duplicates another is intake triage's decision, never this skill's.
 
 The order matters: memory prunes the candidate set; tracker dedupe guards each individual
 filing. Reversing it wastes tracker queries on candidates the operator already said no to.

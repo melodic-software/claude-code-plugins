@@ -1,12 +1,5 @@
 #!/usr/bin/env bash
-# Behavioral tests for scripts/build-view.mjs: every map kind builds through the
-# shared view builder, passes the interactive profile, keeps hostile record text
-# as data, and narrows to a closure under --from. When a Chrome or Chromium
-# binary is found (CHROME, google-chrome, chromium, or Playwright's headless
-# shell) the pages are also opened from file:// to prove the runtime renders them.
-#
-#   bash plugins/architecture/scripts/build-view.test.sh
-#
+# test-scope: plugins/architecture/.claude-plugin/plugin.json plugins/architecture/lib/plugin-options.mjs plugins/architecture/lib/html-branding.mjs plugins/architecture/reference/html-tokens.css
 # Exit 0 clean, 1 findings, 2 environment (node missing).
 set -euo pipefail
 
@@ -36,7 +29,7 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
 node --input-type=module - "$SCRIPT_DIR" "$work" "$chrome" <<'NODE'
-import { copyFileSync, lstatSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
@@ -176,6 +169,27 @@ check("an output path that is a symlink is replaced, not followed", (() => {
   const built = build("flow", good);
   return built.status === 0 && readFileSync(target, "utf8") === "untouched" && !lstatSync(link).isSymbolicLink();
 })());
+
+const deepening = JSON.parse(readFileSync(`${dir}/testdata/deepening-candidates.json`, "utf8"));
+const deepeningBuilt = build("deepening", write("deepening", deepening));
+check("deepening: the 23-candidate record builds to a page named after the record", deepeningBuilt.status === 0 && deepeningBuilt.stdout.trim().endsWith("deepening.html"), deepeningBuilt.stderr);
+const laterBuilt = build("deepening", write("deepening-report-20261121T082841Z", deepening));
+check("deepening: a second record's page does not replace the first", laterBuilt.status === 0 && laterBuilt.stdout.trim().endsWith("deepening-report-20261121T082841Z.html") && existsSync(deepeningBuilt.stdout.trim()), laterBuilt.stderr);
+const deepeningPage = readFileSync(deepeningBuilt.stdout.trim(), "utf8");
+check("deepening: every card has a solution, wins and a diagram", ["solution", "wins", "diagram"].every((part) => deepeningPage.split(`data-part="${part}"`).length === 24));
+const longWin = structuredClone(deepening);
+longWin.candidates[0].wins[0] = "locality: one two three four five six seven";
+const longWinBuilt = build("deepening", write("long-win", longWin));
+check("deepening: a win over six words exits 1 naming the candidate and field", longWinBuilt.status === 1 && /candidate s1: wins\[0\]/.test(longWinBuilt.stderr), longWinBuilt.stderr);
+const noSolution = structuredClone(deepening);
+delete noSolution.candidates[1].solution;
+check("deepening: a missing solution exits 1", build("deepening", write("no-solution", noSolution)).status === 1);
+const noSize = structuredClone(deepening);
+delete noSize.candidates[1].size;
+const noSizeBuilt = build("deepening", write("no-size", noSize));
+check("deepening: a candidate without a size exits 1 naming the candidate", noSizeBuilt.status === 1 && /candidate s2: size is missing/.test(noSizeBuilt.stderr), noSizeBuilt.stderr);
+check("deepening: every card and sidebar item carries a size badge", deepeningPage.split('<span class="badge">Size ').length === 1 + 23 * 2);
+check("deepening: --from exits 1", build("deepening", write("deepening-from", deepening), "--from", "s1").status === 1);
 
 process.exit(failed ? 1 : 0);
 NODE

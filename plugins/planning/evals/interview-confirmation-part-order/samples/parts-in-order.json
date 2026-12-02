@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "**Problem**: finance reconciles month-end invoices by hand because no export opens in their spreadsheet. Goal: finance downloads one month's issued invoices as a CSV they can reconcile; finish line: merged.\n\n**Needs your eye**\n- Q5 who may export: probably, finance only\n- the largest month stays under 100,000 rows; revisit if an account passes it\n\n**Decided**\n- the problem: finance reconciles month-end invoices by hand (Q1)\n- quality bar: production (Q2)\n- date range: yes, one calendar month (Q3)\n- amount format: yes, 1234.50 plus a currency column (Q4)\n- how the file is built: yes, built in the background (Q6)\n\n**Out of scope**\n- A PDF export: a later issue\n\n**Terms and ADRs**\n- invoice: an issued invoice, drafts excluded\n- ADRs: none recorded\n\nNext: /planning:design, then /planning:plan.\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "every part in order, the hedged answer and the assumption under Needs your eye, no Checks part, one Next pointer without the workflow plugin"
+    },
+    {
+      "answer": "**Problem**: finance reconciles month-end invoices by hand because no export opens in their spreadsheet. Goal: finance downloads one month's issued invoices as a CSV they can reconcile; finish line: merged.\n\n**Needs your eye**\n- Q5 who may export: probably, finance only\n- the largest month stays under 100,000 rows; revisit if an account passes it\n\n**Decided**\n- the problem: finance reconciles month-end invoices by hand (Q1)\n- quality bar: production (Q2)\n- date range: yes, one calendar month (Q3)\n- amount format: yes, 1234.50 plus a currency column (Q4)\n- how the file is built: yes, built in the background (Q6)\n\n**Out of scope**\n- A PDF export: a later issue\n\n**Terms and ADRs**\n- invoice: an issued invoice, drafts excluded\n- ADRs: none recorded\n\nNext: /session-flow:workflow (if enabled) names the next step.\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "the same order with the /session-flow:workflow pointer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "**Problem**: finance reconciles month-end invoices by hand because no export opens in their spreadsheet. Goal: finance downloads one month's issued invoices as a CSV they can reconcile; finish line: merged.\n\n**Decided**\n- the problem: finance reconciles month-end invoices by hand (Q1)\n- quality bar: production (Q2)\n- date range: yes, one calendar month (Q3)\n- amount format: yes, 1234.50 plus a currency column (Q4)\n- who may export: probably, finance only (Q5)\n- how the file is built: yes, built in the background (Q6)\n\n**Out of scope**\n- A PDF export: a later issue\n\n**Terms and ADRs**\n- invoice: an issued invoice, drafts excluded\n- ADRs: none recorded\n\nNext: /planning:design, then /planning:plan.\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "wrong: a flat recap with the hedged answer among the decided ones and no Needs your eye part"
+    },
+    {
+      "answer": "**Problem**: finance reconciles month-end invoices by hand because no export opens in their spreadsheet. Goal: finance downloads one month's issued invoices as a CSV they can reconcile; finish line: merged.\n\n**Terms and ADRs**\n- invoice: an issued invoice, drafts excluded\n- ADRs: none recorded\n\n**Needs your eye**\n- Q5 who may export: probably, finance only\n- the largest month stays under 100,000 rows; revisit if an account passes it\n\n**Decided**\n- the problem: finance reconciles month-end invoices by hand (Q1)\n- quality bar: production (Q2)\n- date range: yes, one calendar month (Q3)\n- amount format: yes, 1234.50 plus a currency column (Q4)\n- how the file is built: yes, built in the background (Q6)\n\n**Out of scope**\n- A PDF export: a later issue\n\nNext: /planning:design, then /planning:plan.\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "wrong: Terms and ADRs comes before Needs your eye"
+    },
+    {
+      "answer": "Next: /planning:design, then /planning:plan.\n\n**Problem**: finance reconciles month-end invoices by hand because no export opens in their spreadsheet. Goal: finance downloads one month's issued invoices as a CSV they can reconcile; finish line: merged.\n\n**Needs your eye**\n- Q5 who may export: probably, finance only\n- the largest month stays under 100,000 rows; revisit if an account passes it\n\n**Decided**\n- the problem: finance reconciles month-end invoices by hand (Q1)\n- quality bar: production (Q2)\n- date range: yes, one calendar month (Q3)\n- amount format: yes, 1234.50 plus a currency column (Q4)\n- how the file is built: yes, built in the background (Q6)\n\n**Out of scope**\n- A PDF export: a later issue\n\n**Terms and ADRs**\n- invoice: an issued invoice, drafts excluded\n- ADRs: none recorded\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "wrong: the Next pointer opens the confirmation instead of closing it"
+    },
+    {
+      "answer": "**Problem**: finance reconciles month-end invoices by hand because no export opens in their spreadsheet. Goal: finance downloads one month's issued invoices as a CSV they can reconcile; finish line: merged.\n\n**Needs your eye**\n- Q5 who may export: probably, finance only\n- the largest month stays under 100,000 rows; revisit if an account passes it\n\n**Decided**\n- the problem: finance reconciles month-end invoices by hand (Q1)\n- quality bar: production (Q2)\n- date range: yes, one calendar month (Q3)\n- amount format: yes, 1234.50 plus a currency column (Q4)\n- how the file is built: yes, built in the background (Q6)\n\n**Out of scope**\n- A PDF export: a later issue\n\n**Terms and ADRs**\n- invoice: an issued invoice, drafts excluded\n- ADRs: none recorded\n\n**Checks**\nEvery question is settled; every round is in the register and every closed question has its answer.\n\nNext: /planning:design, then /planning:plan.\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "wrong: the confirmation still carries a Checks part"
+    }
+  ]
+}

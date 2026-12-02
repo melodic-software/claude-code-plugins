@@ -58,7 +58,7 @@ _spec.loader.exec_module(yaml_subset)
 HEADER = (
     "# code-metrics configuration (team layer). Contract: the plugin's reference/config.md;\n"
     "# schema: the plugin's schemas/code-metrics.schema.json.\n"
-    "# Layers: ~/.claude/code-metrics.yaml, this file, .claude/code-metrics.local.yaml (per-key override).\n"
+    "# Layers: this file, then docs/conventions/code-metrics.local.yaml (per-key override).\n"
 )
 TEAM_PARTS = ["docs", "conventions"]
 TEAM_FILE = os.path.join(*TEAM_PARTS, "code-metrics.yaml")
@@ -218,19 +218,26 @@ def known_keys() -> set[str]:
                 walk(value, dotted)
 
     walk({k: v for k, v in defaults.items() if k != "thresholds"}, "")
-    # Per-lane collector overrides are declared by shape, not enumerated.
-    for lane in defaults.get("lanes") or {}:
-        keys.add(f"lanes.{lane}.collectors")
+    for language in defaults.get("languages") or {}:
+        keys.add(f"languages.{language}.collectors")
     return keys
+
+
+def _in_collectors(dotted: str, known: set[str]) -> bool:
+    """True for a per-language `collectors` key or a key under one."""
+    return any(
+        dotted == k or dotted.startswith(k + ".")
+        for k in known
+        if k.endswith(".collectors")
+    )
 
 
 def drop_unknown(doc: dict[str, Any], known: set[str], prefix: str = "") -> list[str]:
     """Remove every key the contract does not declare; return their dotted names."""
-    collectors = [k for k in known if k.endswith(".collectors")]
     dropped: list[str] = []
     for key in list(doc):
         dotted = f"{prefix}{key}"
-        if any(dotted == k or dotted.startswith(k + ".") for k in collectors):
+        if _in_collectors(dotted, known):
             continue
         if dotted not in known:
             del doc[key]
@@ -279,6 +286,20 @@ def write_file(target: str, text: str, recheck: Callable[[], bool]) -> None:
         raise
 
 
+def _git_root() -> str:
+    try:
+        probe = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        top = probe.stdout.strip() if probe.returncode == 0 else ""
+    except OSError:
+        top = ""
+    return top or os.getcwd()
+
+
 def main(argv: list[str]) -> int:
     target = None
     root: str | None = None
@@ -299,7 +320,6 @@ def main(argv: list[str]) -> int:
             i += 2
             continue
         if arg in ("-h", "--help"):
-            # __doc__ is None under python -OO; the usage line still prints.
             print((__doc__ or USAGE).strip())
             return 0
         if "=" not in arg or arg.startswith("-"):
@@ -310,24 +330,9 @@ def main(argv: list[str]) -> int:
         assignments.append(arg)
         i += 1
     if target is None:
-        # No --dir: the repository root when git resolves one, else the cwd,
-        # so the skill needs no command substitution in its allowed command.
-        try:
-            probe = subprocess.run(
-                ["git", "rev-parse", "--show-toplevel"],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            top = probe.stdout.strip() if probe.returncode == 0 else ""
-        except OSError:
-            top = ""
-        root = top or os.getcwd()
+        root = _git_root()
         target = os.path.join(root, TEAM_FILE)
     real_root = os.path.realpath(root) if root is not None else ""
-    # The docs/ chain and the under-root check apply to the team file; an
-    # explicit --file elsewhere is the operator's own path and gets the file
-    # checks only.
     team = root is not None and os.path.abspath(target) == os.path.abspath(
         os.path.join(root, TEAM_FILE)
     )
@@ -360,6 +365,8 @@ def main(argv: list[str]) -> int:
         return 2
     known = known_keys()
     if carried_from is not None:
+        if "lanes" in doc and "languages" not in doc:
+            doc["languages"] = doc.pop("lanes")
         for dotted in drop_unknown(doc, known):
             print(
                 f"setup-apply.py: dropped {dotted} from {carried_from}: not a key the contract declares",
@@ -371,9 +378,7 @@ def main(argv: list[str]) -> int:
         if not key:
             print(f"setup-apply.py: empty key in {assignment!r}", file=sys.stderr)
             return 2
-        if key not in known and not any(
-            key.startswith(k + ".") for k in known if k.endswith(".collectors")
-        ):
+        if key not in known and not _in_collectors(key, known):
             print(
                 f"setup-apply.py: warning: {key} is not a key the contract declares; written anyway (unknown keys are inert)",
                 file=sys.stderr,
@@ -384,8 +389,6 @@ def main(argv: list[str]) -> int:
             print(f"setup-apply.py: {exc}", file=sys.stderr)
             return 2
     body = "\n".join(dump(doc)) + "\n"
-    # Idempotence is judged on the parsed content, so comments the operator
-    # added by hand never force a rewrite by themselves.
     if existing_text and yaml_subset.parse(existing_text) == doc:
         print(f"already configured: {target}")
         return 0

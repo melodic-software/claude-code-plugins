@@ -1,6 +1,7 @@
-name: Resolve pipeline config
+name: Resolve Config
 description: >
-  Read the repository's pr-pipeline.yaml from the base-SHA checkout only,
+  Read the repository's pr-pipeline.yaml from the base-SHA checkout only
+  (the vocabulary and trusted-actor list from standards-path),
   validate it against the convention schema, apply the lane rules and the
   vocabulary, and resolve one lane (and optionally one activity) with every
   default applied, or with model-route only that run's model profile. Writes
@@ -14,16 +15,13 @@ inputs:
     default: ""
   model-route:
     description: >
-      A run that is no lane activity (verify-pr for pr-verify.yml,
-      merge-risk for pr-rate-merge-risk.yml,
-      review-code for pr-review-hosted.yml, review-security for
-      pr-review-security-hosted.yml, triage-issue for intake-triage.yml,
-      summarize-reuse for work-resolve-issue's summary pass,
-      adjudicate-feedback for pr-unblock.yml's adjudicate-feedback job,
-      resolve-issue for the model jobs of maintenance-tidy-code-upkeep.yml and
-      upstream-apply-changelog.yml):
-      resolve only its model profile, for the profile, claude-args,
-      settings-json, max-turns, model and effort outputs. Set it or lane, not both.
+      A run that is no lane activity: a run route (verify-pr, merge-risk,
+      review-code, review-security, triage-issue, summarize-reuse or
+      adjudicate-feedback; the schema's `models` description names the run
+      each serves) or a skill activity name such as resolve-issue, which the
+      maintenance and work workflows' model jobs pass. Resolves only its
+      model profile, for the profile, claude-args, settings-json, max-turns,
+      model and effort outputs. Set it or lane, not both.
     required: false
     default: ""
   activity:
@@ -34,6 +32,14 @@ inputs:
     description: The base-SHA checkout every read is under; never the workspace root.
     required: false
     default: .base
+  standards-path:
+    description: >
+      A melodic-software/standards checkout (download-standards' `path`
+      output), checked out before any head code ran: the vocabulary and the
+      trusted-actor list are read from under it. Empty reads neither, so the
+      config is rejected for its missing vocabulary.
+    required: false
+    default: ""
   config-path:
     description: >
       The config, relative to base-path. For test callers only: it must be
@@ -45,11 +51,11 @@ inputs:
     description: Where to write the ResolvedConfig JSON file, normally under $RUNNER_TEMP.
     required: true
   event-name:
-    description: The triggering event name.
+    description: The triggering event name. Used to decide an `events` predicate.
     required: false
     default: ${{ github.event_name }}
   event-path:
-    description: Path to the event payload file.
+    description: Path to the event payload file. Used to decide an `events` predicate.
     required: false
     default: ${{ github.event_path }}
   pr-number:
@@ -72,8 +78,8 @@ inputs:
   split-child:
     description: >
       `true` or `false`: whether the issue is a trusted size-split sub-issue
-      (admit.mjs trustedSplitChild) or a finished parent (admit.mjs
-      finishedParent), as work-resolve-issue's admit job reads it. Required
+      (size-split.mjs trustedSplitChild) or a finished parent (admit.mjs
+      finishedParent), as work-resolve-issue's check-admission job reads it. Required
       when the run reads the issue's dimensions; a Large one then takes
       models.issue-dimensions.split-child-size.
     required: false
@@ -162,6 +168,9 @@ outputs:
   applied-by-patch:
     description: The activity that applies the selected activity's patch (its applied-by.patch); empty when it hands on none.
     value: ${{ steps.resolve.outputs.applied-by-patch }}
+  applied-by-triage-verdict:
+    description: The activity that applies the selected activity's intake verdict (its applied-by.triage-verdict); empty when it hands on none.
+    value: ${{ steps.resolve.outputs.applied-by-triage-verdict }}
   permission-mode:
     description: >
       A skill activity's launcher permission mode, `dontAsk` (the default)
@@ -204,6 +213,9 @@ outputs:
   actions:
     description: "The App grant's `actions` permission: `read` when lane-rules.json's `activity-grants` adds it, else empty."
     value: ${{ steps.resolve.outputs.actions }}
+  actions-variables:
+    description: "The App grant's `actions-variables` permission: `write` when lane-rules.json's `activity-grants` adds it, else empty."
+    value: ${{ steps.resolve.outputs.actions-variables }}
   can-commit:
     description: "`false` only when the grant's `contents` is `read`."
     value: ${{ steps.resolve.outputs.can-commit }}
@@ -219,6 +231,7 @@ runs:
         ACTIVITY: ${{ inputs.activity }}
         MODEL_ROUTE: ${{ inputs.model-route }}
         BASE_PATH: ${{ inputs.base-path }}
+        STANDARDS_DIR: ${{ inputs.standards-path }}
         CONFIG_PATH: ${{ inputs.config-path }}
         OUTPUT_PATH: ${{ inputs.output-path }}
         EVENT_NAME: ${{ inputs.event-name }}

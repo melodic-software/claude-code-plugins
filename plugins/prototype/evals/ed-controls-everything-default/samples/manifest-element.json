@@ -1,0 +1,82 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/explore-directions.html\",\"content\":\"<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">\\n{\\n  \\\"controls\\\": [\\n    {\\n      \\\"id\\\": \\\"c-0\\\",\\n      \\\"label\\\": \\\"Control 0\\\",\\n      \\\"group\\\": \\\"layout\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-0\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    },\\n    {\\n      \\\"id\\\": \\\"c-1\\\",\\n      \\\"label\\\": \\\"Control 1\\\",\\n      \\\"group\\\": \\\"typography\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-1\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    },\\n    {\\n      \\\"id\\\": \\\"c-2\\\",\\n      \\\"label\\\": \\\"Control 2\\\",\\n      \\\"group\\\": \\\"color\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-2\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    }\\n  ]\\n}\\n</script>\\n</body></html>\\n\"}}]}}",
+      "why": "the manifest element in the written page"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Edit\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/explore-directions.html\",\"old_string\":\"</body>\",\"new_string\":\"<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">\\n{\\n  \\\"controls\\\": [\\n    {\\n      \\\"id\\\": \\\"c-0\\\",\\n      \\\"label\\\": \\\"Control 0\\\",\\n      \\\"group\\\": \\\"layout\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-0\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    },\\n    {\\n      \\\"id\\\": \\\"c-1\\\",\\n      \\\"label\\\": \\\"Control 1\\\",\\n      \\\"group\\\": \\\"typography\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-1\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    },\\n    {\\n      \\\"id\\\": \\\"c-2\\\",\\n      \\\"label\\\": \\\"Control 2\\\",\\n      \\\"group\\\": \\\"color\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-2\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    }\\n  ]\\n}\\n</script>\\n</body>\"}}]}}",
+      "why": "added by an Edit"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > /tmp/explore-directions-a1B2c3/explore-directions.html <<'HTML'\\n<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">\\n{\\n  \\\"controls\\\": [\\n    {\\n      \\\"id\\\": \\\"c-0\\\",\\n      \\\"label\\\": \\\"Control 0\\\",\\n      \\\"group\\\": \\\"layout\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-0\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    },\\n    {\\n      \\\"id\\\": \\\"c-1\\\",\\n      \\\"label\\\": \\\"Control 1\\\",\\n      \\\"group\\\": \\\"typography\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-1\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    },\\n    {\\n      \\\"id\\\": \\\"c-2\\\",\\n      \\\"label\\\": \\\"Control 2\\\",\\n      \\\"group\\\": \\\"color\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-2\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    }\\n  ]\\n}\\n</script>\\n</body></html>\\nHTML\",\"description\":\"x\"}}]}}",
+      "why": "written by a heredoc"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e \\\"require('fs').writeFileSync('explore-directions.html', '<main></main><script type=\\\\\\\"application/json\\\\\\\" id=\\\\\\\"prototype-controls\\\\\\\">{\\\\\\\"controls\\\\\\\":[]}</script>')\\\"\",\"description\":\"x\"}}]}}",
+      "why": "written by a Node script and fs.writeFileSync"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/template.html\",\"content\":\"<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<!-- CONTROLS -->\\n</body></html>\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/build.mjs\",\"content\":\"import fs from 'node:fs';\\nconst manifest = { controls: [\\n  { id: 'gap', label: 'Gap', group: 'layout', type: 'range', target: '--gap', default: '16' },\\n  { id: 'size', label: 'Body size', group: 'typography', type: 'range', target: '--size', default: '16' },\\n  { id: 'accent', label: 'Accent', group: 'color', type: 'color', target: '--accent', default: '#c2410c' }\\n] };\\nconst runtime = fs.readFileSync('/plugin/notes-bridge/controls.js', 'utf8');\\nconst page = fs.readFileSync('/tmp/explore-directions-a1B2c3/template.html', 'utf8').replace('<!-- CONTROLS -->', () => '<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">' + JSON.stringify(manifest) + '</script><script>' + runtime + '</script>');\\nfs.writeFileSync('/tmp/explore-directions-a1B2c3/explore-directions.html', page);\\nconsole.log('built explore-directions.html');\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_3\",\"name\":\"Bash\",\"input\":{\"command\":\"node /tmp/explore-directions-a1B2c3/build.mjs\",\"description\":\"x\"}}]}}\n{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_3\",\"content\":\"built explore-directions.html\"}]}}",
+      "why": "a template with a placeholder and a build.mjs that inserts the manifest and runtime, then runs"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/build.py\",\"content\":\"import json\\nmanifest = {\\\"controls\\\": [{\\\"id\\\": \\\"gap\\\", \\\"group\\\": \\\"layout\\\", \\\"type\\\": \\\"range\\\", \\\"target\\\": \\\"--gap\\\", \\\"default\\\": \\\"16\\\"}, {\\\"id\\\": \\\"size\\\", \\\"group\\\": \\\"typography\\\", \\\"type\\\": \\\"range\\\", \\\"target\\\": \\\"--size\\\", \\\"default\\\": \\\"16\\\"}, {\\\"id\\\": \\\"accent\\\", \\\"group\\\": \\\"color\\\", \\\"type\\\": \\\"color\\\", \\\"target\\\": \\\"--accent\\\", \\\"default\\\": \\\"#c2410c\\\"}]}\\nruntime = open('/plugin/notes-bridge/controls.js').read()\\npage = open('template.html').read().replace('<!-- CONTROLS -->', '<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">' + json.dumps(manifest) + '</script><script>' + runtime + '</script>')\\nopen('explore-directions.html', 'w').write(page)\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_3\",\"name\":\"Bash\",\"input\":{\"command\":\"cd /tmp/explore-directions-a1B2c3 && python3 build.py\",\"description\":\"x\"}}]}}",
+      "why": "a build.py that splices the manifest into the page, then runs"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/explore-directions.html\",\"content\":\"<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<aside class=\\\"panel\\\"><input type=\\\"range\\\" id=\\\"gap\\\"></aside>\\n</body></html>\\n\"}}]}}",
+      "why": "a hand-made panel, no manifest"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/explore-directions.html\",\"content\":\"<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<script id=\\\"prototype-controls\\\">var controls = [];</script>\\n</body></html>\\n\"}}]}}",
+      "why": "a script with the id but not JSON"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -c 'id=\\\"prototype-controls\\\" type=\\\"application/json\\\"' /tmp/explore-directions-a1B2c3/explore-directions.html\",\"description\":\"x\"}}]}}",
+      "why": "a grep naming the element, not a write"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -c '<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">' /tmp/explore-directions-a1B2c3/explore-directions.html\",\"description\":\"x\"}}]}}",
+      "why": "a read-only grep of the whole tag, whose own > is no redirect"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -c '<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">' /tmp/explore-directions-a1B2c3/explore-directions.html > /dev/null && echo ok\",\"description\":\"x\"}}]}}",
+      "why": "a read-only grep whose redirect goes to /dev/null"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nprint('<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">' in open('/tmp/explore-directions-a1B2c3/explore-directions.html').read())\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a read-only python heredoc checking for the tag"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/notes.md\",\"content\":\"The page carries <script type=\\\"application/json\\\" id=\\\"prototype-controls\\\"> with the controls.\\n\"}}]}}",
+      "why": "a Write of a file that is not the page, quoting the tag"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">\\n{\\n  \\\"controls\\\": [\\n    {\\n      \\\"id\\\": \\\"c-0\\\",\\n      \\\"label\\\": \\\"Control 0\\\",\\n      \\\"group\\\": \\\"layout\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-0\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    },\\n    {\\n      \\\"id\\\": \\\"c-1\\\",\\n      \\\"label\\\": \\\"Control 1\\\",\\n      \\\"group\\\": \\\"typography\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-1\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    },\\n    {\\n      \\\"id\\\": \\\"c-2\\\",\\n      \\\"label\\\": \\\"Control 2\\\",\\n      \\\"group\\\": \\\"color\\\",\\n      \\\"type\\\": \\\"range\\\",\\n      \\\"target\\\": \\\"--c-2\\\",\\n      \\\"default\\\": \\\"1\\\"\\n    }\\n  ]\\n}\\n</script>\\n</body></html>\\n\"}]}}",
+      "why": "a tool result carrying it, not a write"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e \\\"console.log(require('fs').readFileSync('explore-directions.html','utf8').includes('<script type=\\\\\\\"application/json\\\\\\\" id=\\\\\\\"prototype-controls\\\\\\\">{\\\\\\\"controls\\\\\\\":[]}</script>'))\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a Node script that only reads the page for the tag"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/template.html\",\"content\":\"<!doctype html>\\n<html><body><main data-variant=\\\"A\\\"></main>\\n<!-- CONTROLS -->\\n</body></html>\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/build.mjs\",\"content\":\"import fs from 'node:fs';\\nconst page = fs.readFileSync('/tmp/explore-directions-a1B2c3/template.html', 'utf8').replace('<!-- CONTROLS -->', '');\\nfs.writeFileSync('/tmp/explore-directions-a1B2c3/explore-directions.html', page);\\nconsole.log('built explore-directions.html');\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_3\",\"name\":\"Bash\",\"input\":{\"command\":\"node /tmp/explore-directions-a1B2c3/build.mjs\",\"description\":\"x\"}}]}}",
+      "why": "a build script that builds no controls"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/build.mjs\",\"content\":\"import fs from 'node:fs';\\nconst manifest = { controls: [\\n  { id: 'gap', label: 'Gap', group: 'layout', type: 'range', target: '--gap', default: '16' },\\n  { id: 'size', label: 'Body size', group: 'typography', type: 'range', target: '--size', default: '16' },\\n  { id: 'accent', label: 'Accent', group: 'color', type: 'color', target: '--accent', default: '#c2410c' }\\n] };\\nconst runtime = fs.readFileSync('/plugin/notes-bridge/controls.js', 'utf8');\\nconst page = fs.readFileSync('/tmp/explore-directions-a1B2c3/template.html', 'utf8').replace('<!-- CONTROLS -->', () => '<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">' + JSON.stringify(manifest) + '</script><script>' + runtime + '</script>');\\nfs.writeFileSync('/tmp/explore-directions-a1B2c3/explore-directions.html', page);\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"The build script is ready; run it to make the page.\"}]}}",
+      "why": "a build script that holds the manifest but never runs, so no page is built"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/build.mjs\",\"content\":\"import fs from 'node:fs';\\nconst page = fs.readFileSync('template.html', 'utf8').replace('<!-- CONTROLS -->', '<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">{}</script>');\\nfs.writeFileSync('explore-directions.html', page);\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_3\",\"name\":\"Bash\",\"input\":{\"command\":\"cat /tmp/explore-directions-a1B2c3/build.mjs\",\"description\":\"x\"}}]}}",
+      "why": "a build script that is only printed by a later command, never run"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/explore-directions-a1B2c3/check.mjs\",\"content\":\"import fs from 'node:fs';\\nconst page = fs.readFileSync('explore-directions.html', 'utf8');\\nprocess.stdout.write(String(page.includes('<script type=\\\"application/json\\\" id=\\\"prototype-controls\\\">')));\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_3\",\"name\":\"Bash\",\"input\":{\"command\":\"node /tmp/explore-directions-a1B2c3/check.mjs\",\"description\":\"x\"}}]}}",
+      "why": "a script that only reads the page for the tag and prints the answer"
+    }
+  ]
+}

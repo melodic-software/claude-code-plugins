@@ -10,17 +10,18 @@
 - [Coverage the file does carry, and what it omits](#coverage-the-file-does-carry-and-what-it-omits)
 - [Re-running](#re-running)
 - [The tree after a persist run](#the-tree-after-a-persist-run)
+- [The gate: when this phase runs at all](#the-gate-when-this-phase-runs-at-all)
 
 The mechanics of `--persist-findings` (SKILL.md "Phase 6: Persist (opt-in)").
 
 **Read the producer contract before the first write**:
-<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/detector-findings/README.md>.
+[`reference/detector-findings.md`](../../../reference/detector-findings.md) in this plugin's root, two directories above this skill's base directory.
 It owns the shape's authority, where the file goes, the producer-computed fields, the coexistence
 obligations, the self-ignore guard, and what a minimal producer may omit. This file adds only what
 a `mutation` run decides for itself and cites the contract for the rest. Where the two
 disagree, the contract wins and this file is the defect.
 
-**If the contract cannot be fetched, do not write.** Report that the destination and the guard
+**If the contract cannot be read, do not write.** Report that the destination and the guard
 could not be resolved from their owner, and stop. Inventing a destination reports success while
 the consumer never scans that path.
 
@@ -126,7 +127,7 @@ The order below is what makes the per-write form hold:
    other producers' findings files and the consumer's own records are the ordinary steady state and
    must not trip this, and the OS entries would otherwise refuse a perfectly good memory root on
    Windows or macOS for a file no human put there. What the rule excludes is a root that looks like
-   source: a `.py`, a `.cs`, a `Makefile`. It is a heuristic and is stated as one; it narrows the
+   source. It is a heuristic and is stated as one; it narrows the
    residual rather than closing it.
    The precondition itself is the self-ignore guard's, not this producer's; what is stated here is
    only how this producer discharges it before its own writes.
@@ -274,11 +275,12 @@ against its crosswalk entry is then the whole severity audit, with no return tri
 
 Two consequences the crosswalk states that a run must actually carry out:
 
-- **A DEMONSTRATED arid or equivalent verdict emits no row**, and only a demonstrated one. Arid's
+- **A demonstrated arid or equivalent verdict emits no row**, and only a demonstrated one. Arid's
   only remediation is a suppression entry this skill proposes and never writes unprompted, accepted
   by the user per "Remediation. Delegated"; Phase 5 still shows every arid survivor and its proposed
-  entry to the human, so nothing is lost. Equivalent is not a defect. Those two are reported as
-  declined-candidate counts, below; an undemonstrated one is not declined at all and emits under the
+  entry to the human, so nothing is lost. Equivalent is not a defect, and each equivalent call is
+  written with its demonstration in `## Declined candidates`, below. Those two are reported as
+  declined-candidate counts; an undemonstrated one is not declined at all and emits under the
   rule the next bullet names.
 - **An unevidenced withholding claim never reaches this phase as a withholding class.** Phase 4 owns
   that bar for both classes and reports a claim it cannot meet as *unclassified*, which maps to
@@ -308,7 +310,7 @@ found anything:
 - **Rows to emit** → write.
 - **At least one mutant examined, no rows to emit**: no survivors, or every survivor was arid or
   equivalent → **write anyway**, with the `## Findings` header row and no data rows. The payload is
-  `## Surfaces`. A surface that ran and returned nothing is coverage information, and the consumer
+  `## Surfaces`, plus `## Declined candidates` when a survivor was demonstrated equivalent. A surface that ran and returned nothing is coverage information, and the consumer
   unions `## Surfaces` across producers precisely so that information is not lost; a merged report
   saying only "the reviewers found three things" reads differently from one that also says the
   mutation surface ran over these files and found nothing, and the second is the true one. An empty
@@ -339,6 +341,15 @@ equivalence claim is a row, not a decline, so counting it would report a candida
 it sits in the findings table. The rationale for each withholding judgment, of either kind, goes in
 the Phase 5 report to the human, which is where an argument belongs; the file carries the artifact.
 
+**Each demonstrated equivalent mutant is also written to `## Declined candidates`**, after
+`## Surfaces`, in the line form the contract's "A candidate that is not a finding" gives:
+`mutation-testing/audit/rule-survivor-equivalent`, the mutated node's `Location`, then the operator
+and the Phase 4 demonstration (what was run, what was identical, and under which inputs). An
+equivalence call left only in a chat report cannot be re-checked by the next run or a reviewer; the
+fix action does not parse this section, so the line is never applied. A demonstrated arid survivor
+gets no line here: its record is the proposed suppression entry. A run with no demonstrated
+equivalent mutant omits the section.
+
 Omit `tier:`, because a mutation run has no lifecycle-tier analogue and the consumer renders an
 absent one as unstated rather than guessing. Omit `## By dimension`, because there is one dimension.
 Omit `## Unparsed`, because nothing goes unparsed here: every survivor is a structured record from
@@ -361,3 +372,18 @@ all. A run whose restoration did not verify ends in failure at Phase 3 and never
 findings file never claims `Location`s against source left mutated. The third is
 not traded for a findings file either: a destination that cannot be proven outside tracked space is
 reported and not written to.
+
+## The gate: when this phase runs at all
+
+Runs **only** under `--persist-findings`, and only on a run whose restoration Phase 3 verified. Without the flag this phase does not exist and Phase 5 is the end of the run; without a verified
+restoration there is no Phase 5 either, because the run already ended in failure. The flag is not the
+only gate, and treating it as one is the defect: it decides whether *conforming* findings are
+persisted, never whether the tree they describe still exists.
+
+**This gate reads Phase 3's verdict; it never re-derives one.** The comparison against the Phase 0
+snapshot has already run by the time this phase is reachable, so a run that persists over a failed
+restore is not missing a check. It is declining to read one it already holds.
+
+The flag exists because the survivors this skill detects are real findings with no route to a
+remediation surface: writing one conforming file is that route, and it needs no wiring on the
+consuming side, the `review:fanout` `fix` action locates its input by frontmatter, never by provenance.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gitignore-style path matching at the Python 3.9 floor.
 
-The consumer's `.claude/ecosystems/<lane>.yaml` files declare `globs` in the
+The consumer's `docs/conventions/ecosystems/<language>.yaml` files declare `globs` in the
 gitignore dialect (`*.sh`, `src/**/*.ts`, `**/vendor/**`). `fnmatch` treats
 `*` as crossing `/` and knows nothing of `**`, and `glob.translate` arrived in
 3.13, so this module owns the translation.
@@ -25,17 +25,34 @@ one path matches and 1 otherwise, printing nothing.
 
 from __future__ import annotations
 
+import json
 import os
+import posixpath
 import re
 import sys
 
 MIN_PYTHON = (3, 9)
 
-_USAGE = "usage: pathglob.py [--any] <pattern> [--paths-from <file>] <path>..."
+_USAGE = (
+    "usage: pathglob.py [--any] <pattern> [--paths-from <file>] <path>...\n"
+    "       pathglob.py --exclude-from <patterns> --paths-from <scope-map> "
+    "--kept-out <file> --counts-out <file>"
+)
 
 
 def _normalize(path: str) -> str:
     path = path.replace("\\", "/")
+    trailing = path.endswith("/")
+    if (
+        "/./" in path
+        or "/../" in path
+        or "//" in path
+        or path.startswith("../")
+        or path.endswith(("/.", "/.."))
+    ):
+        path = posixpath.normpath(path)
+        if trailing and not path.endswith("/"):
+            path += "/"
     while path.startswith("./"):
         path = path[2:]
     return path
@@ -63,10 +80,6 @@ def root_relative(path: str, root: str) -> str:
 def translate(pattern: str) -> str:
     """Return an anchored regex for a gitignore-style glob."""
     pattern = _normalize(pattern)
-    # A trailing slash names a directory, and gitignore semantics exclude
-    # everything under it. Dropping the slash would leave a bare segment that
-    # matches only a path literally called `vendor`, so `vendor/` would exclude
-    # nothing and the whole directory would stay in scope.
     directory = pattern.endswith("/")
     pattern = pattern.rstrip("/")
     if directory and pattern:
@@ -104,7 +117,6 @@ def translate(pattern: str) -> str:
             i += 1
         parts.append(piece + ("" if last else "/"))
     body = "".join(parts)
-    # A `**/` part already carries its own trailing slash.
     body = body.replace("(?:.*/)?/", "(?:.*/)?")
     prefix = "^" if anchored else "^(?:.*/)?"
     return prefix + body + "$"
@@ -114,16 +126,83 @@ def matches(pattern: str, path: str) -> bool:
     return re.match(translate(pattern), _normalize(path)) is not None
 
 
+def _run_batch_exclude(
+    patterns_file: str, paths_file: str, kept_out: str, counts_out: str
+) -> int:
+    try:
+        with open(patterns_file, encoding="utf-8") as handle:
+            patterns = [line.rstrip("\r\n") for line in handle if line.strip()]
+    except OSError as exc:
+        print(f"pathglob.py: {exc}", file=sys.stderr)
+        return 2
+    compiled: list[tuple[str, re.Pattern[str]]] = []
+    for pattern in patterns:
+        try:
+            compiled.append((pattern, re.compile(translate(pattern))))
+        except re.error as exc:
+            print(
+                f"pathglob.py: {pattern!r} is not a usable glob: {exc}",
+                file=sys.stderr,
+            )
+            return 2
+    try:
+        with open(paths_file, encoding="utf-8", errors="surrogateescape") as handle:
+            raw_lines = [line.rstrip("\r\n") for line in handle if line.strip()]
+    except OSError as exc:
+        print(f"pathglob.py: {exc}", file=sys.stderr)
+        return 2
+    counts = [0] * len(compiled)
+    kept: list[str] = []
+    excluded = 0
+    for line in raw_lines:
+        if "\t" in line:
+            root_rel, cwd_rel = line.split("\t", 1)
+        else:
+            root_rel = cwd_rel = line
+        norm = _normalize(root_rel)
+        hit_any = False
+        for idx, (_, regex) in enumerate(compiled):
+            if regex.match(norm):
+                counts[idx] += 1
+                hit_any = True
+        if hit_any:
+            excluded += 1
+        else:
+            kept.append(cwd_rel)
+    rows = [
+        {"pattern": pattern, "files": count}
+        for (pattern, _), count in zip(compiled, counts)
+        if count > 0
+    ]
+    try:
+        with open(kept_out, "w", encoding="utf-8", errors="surrogateescape") as handle:
+            if kept:
+                handle.write("\n".join(kept) + "\n")
+        with open(counts_out, "w", encoding="utf-8") as handle:
+            json.dump({"excluded": excluded, "rows": rows}, handle)
+    except OSError as exc:
+        print(f"pathglob.py: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    args = list(argv)
+    if args and args[0] == "--exclude-from":
+        if (
+            len(args) != 8
+            or args[2] != "--paths-from"
+            or args[4] != "--kept-out"
+            or args[6] != "--counts-out"
+        ):
+            print(_USAGE, file=sys.stderr)
+            return 2
+        return _run_batch_exclude(args[1], args[3], args[5], args[7])
     any_mode = False
     listed: list[str] = []
-    args = list(argv)
     if args and args[0] == "--any":
         any_mode = True
         args = args[1:]
-    # `--paths-from` reads the paths from a file, one per line. A whole
-    # repository's scope does not fit in one argument vector on every platform
-    # this runs on, and a file has no such ceiling.
     if len(args) >= 3 and args[1] == "--paths-from":
         try:
             with open(args[2], encoding="utf-8") as handle:
@@ -139,10 +218,6 @@ def main(argv: list[str]) -> int:
     try:
         regex = re.compile(translate(pattern))
     except re.error as exc:
-        # A consumer writes these patterns by hand in an ecosystem file, and a
-        # bad character class (`[z-a]`) is a configuration mistake, not a
-        # crash. Naming it beats a traceback, and the non-zero exit is what
-        # stops the caller from reading "no files matched" as an answer.
         print(f"pathglob.py: {pattern!r} is not a usable glob: {exc}", file=sys.stderr)
         return 2
     hits = [p for p in paths if regex.match(_normalize(p))]

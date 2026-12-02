@@ -75,9 +75,6 @@ def fail(message: str) -> NoReturn:
 
 
 def is_number(value: object) -> bool:
-    # bool is an int subclass; `"ceiling": true` is a typo, not a ceiling of 1.
-    # json.load accepts NaN and Infinity, and a NaN ceiling compares false both
-    # ways, so every counter would read as equal to it and pass.
     return (
         isinstance(value, (int, float))
         and not isinstance(value, bool)
@@ -99,7 +96,9 @@ def load(path: str) -> dict:
 
 def validate(path: str, data: object) -> None:
     if not isinstance(data, dict) or set(data) - {"break_glass"} != {"counters"}:
-        fail(f'{path} must be an object with the key "counters" and, optionally, "break_glass".')
+        fail(
+            f'{path} must be an object with the key "counters" and, optionally, "break_glass".'
+        )
     if not isinstance(data.get("break_glass", False), bool):
         fail(f'{path}: "break_glass" must be true or false.')
     counters = data["counters"]
@@ -108,9 +107,10 @@ def validate(path: str, data: object) -> None:
     seen: set[str] = set()
     for index, counter in enumerate(counters):
         where = f"{path} counters[{index}]"
-        if not isinstance(counter, dict) or set(counter) not in (set(KEYS), set(PER_FILE_KEYS)):
-            # Exact keys, so a misspelled "ceilling" fails here instead of
-            # leaving a counter with no ceiling that nothing ever checks.
+        if not isinstance(counter, dict) or set(counter) not in (
+            set(KEYS),
+            set(PER_FILE_KEYS),
+        ):
             fail(
                 f"{where} must carry exactly the keys {', '.join(KEYS)}, "
                 f"or {', '.join(PER_FILE_KEYS)} for a per-file counter."
@@ -124,7 +124,9 @@ def validate(path: str, data: object) -> None:
                 fail(f"{where}: ceilings must be an object of file path to ceiling.")
             for file, ceiling in ceilings.items():
                 if not file.strip() or not is_number(ceiling) or ceiling < 0:
-                    fail(f"{where}: ceilings[{file!r}] must be a finite number of at least 0.")
+                    fail(
+                        f"{where}: ceilings[{file!r}] must be a finite number of at least 0."
+                    )
         elif not is_number(counter["ceiling"]):
             fail(
                 f"{where}: ceiling must be a finite number, got {counter['ceiling']!r}."
@@ -157,9 +159,6 @@ def run(name: str, command: str) -> str:
     except subprocess.TimeoutExpired:
         fail(f"counter {name!r}: the command ran past {TIMEOUT_SECONDS}s.")
     if result.returncode != 0:
-        # A counter whose command failed measured nothing. Reading a field out
-        # of whatever it printed first would pass a ratchet on a subject that
-        # never ran.
         fail(
             f"counter {name!r}: the command exited {result.returncode}. "
             f"stdout: {result.stdout.strip()!r} stderr: {result.stderr.strip()!r}"
@@ -170,7 +169,6 @@ def run(name: str, command: str) -> str:
 def number(name: str, field: str, text: str) -> int | float:
     value = float(text) if "." in text else int(text)
     if not is_number(value):
-        # A digit string past float range parses to inf.
         fail(f"counter {name!r}: {field}={text[:40]}... is not a finite number.")
     return value
 
@@ -191,8 +189,6 @@ def measure(counter: dict) -> int | float | dict[str, int | float]:
 
 
 def per_file_counts(name: str, field: str, stdout: str) -> dict[str, int | float]:
-    # Every non-blank line must be a count: a line the pattern skips could be a
-    # file whose violations go unchecked.
     line_pattern = re.compile(rf"(\S.*?)\s+{re.escape(field)}={NUMBER}")
     counts: dict[str, int | float] = {}
     for line in stdout.splitlines():
@@ -234,7 +230,6 @@ def exceptions(name: str, path: str) -> tuple[int, list[str]]:
         with open(path, encoding="utf-8", errors="replace") as handle:
             lines = handle.read().splitlines()
     except OSError:
-        # A file that cannot be read grants nothing, so its count still fails.
         return 0, []
     today = datetime.date.today()
     valid, problems = 0, []
@@ -255,15 +250,21 @@ def judge_files(counter: dict, counts: dict, break_glass: bool) -> list[tuple]:
     ceilings = counter["ceilings"]
     rows = []
     for path in sorted(set(counts) | set(ceilings)):
-        allowed, problems = exceptions(counter["name"], path) if break_glass else (0, [])
-        rows.append((path, counts.get(path, 0), ceilings.get(path, 0), allowed, problems))
+        allowed, problems = (
+            exceptions(counter["name"], path) if break_glass else (0, [])
+        )
+        rows.append(
+            (path, counts.get(path, 0), ceilings.get(path, 0), allowed, problems)
+        )
     return rows
 
 
 def check_per_file(counter: dict, counts: dict, break_glass: bool) -> int:
     name, field = counter["name"], counter["field"]
     above = below = 0
-    for path, value, ceiling, allowed, problems in judge_files(counter, counts, break_glass):
+    for path, value, ceiling, allowed, problems in judge_files(
+        counter, counts, break_glass
+    ):
         for problem in problems:
             above += 1
             print(f"BROKEN {name}: break-glass exception at {problem}")
@@ -283,7 +284,9 @@ def check_per_file(counter: dict, counts: dict, break_glass: bool) -> int:
     total = sum(counts.values())
     if not above:
         tail = f"; propose-tighten can lower {below}" if below else ""
-        print(f"OK     {name}: every file at or below its ceiling ({field}={total} total){tail}")
+        print(
+            f"OK     {name}: every file at or below its ceiling ({field}={total} total){tail}"
+        )
     return above
 
 
@@ -343,19 +346,20 @@ def tighten_per_file(counter: dict, counts: dict, break_glass: bool) -> tuple[in
     name = counter["name"]
     changed = above = 0
     lowered: dict[str, int | float] = {}
-    for path, value, ceiling, allowed, problems in judge_files(counter, counts, break_glass):
+    for path, value, ceiling, allowed, problems in judge_files(
+        counter, counts, break_glass
+    ):
         for problem in problems:
             print(f"BROKEN {name}: break-glass exception at {problem}")
-        if problems or value > ceiling + allowed:
+        over = value > ceiling + allowed
+        if problems or over:
             above += 1
-            if value > ceiling + allowed:
+            if over:
                 print(f"ABOVE  {name}: {path} {value} > ceiling {ceiling}")
         elif value < ceiling:
             changed += 1
             print(f"TIGHTEN {name}: {path} ceiling {ceiling} -> {value}")
             ceiling = value
-        # A file held above its ceiling by an exception keeps that ceiling:
-        # tightening never raises one.
         if ceiling > 0:
             lowered[path] = ceiling
     counter["ceilings"] = lowered
@@ -371,7 +375,6 @@ def cmd_propose_tighten(args: argparse.Namespace) -> int:
     changed = 0
     above = 0
     for counter in counters:
-        # Agreeing runs, as in add: one noisy dip must not lower a ceiling.
         value = measure_runs(counter, args.runs)
         if "ceilings" in counter:
             file_changed, file_above = tighten_per_file(counter, value, break_glass)
@@ -385,7 +388,6 @@ def cmd_propose_tighten(args: argparse.Namespace) -> int:
             print(f"TIGHTEN {counter['name']}: ceiling {counter['ceiling']} -> {value}")
             counter["ceiling"] = value
     if above:
-        # Tightening past a regression would hide it; the regression is the news.
         print("nothing written: a counter is above its ceiling; run check.")
         return 1
     if not changed:
@@ -399,13 +401,9 @@ def cmd_propose_tighten(args: argparse.Namespace) -> int:
 
 
 def cmd_add(args: argparse.Namespace) -> int:
-    # A missing file starts empty; a malformed one still fails loudly in load().
     data = load(args.file) if os.path.exists(args.file) else {"counters": []}
-    # The file's own break_glass key wins: the option only fills a missing one.
     if args.break_glass is not None:
         data.setdefault("break_glass", args.break_glass == "on")
-    # The ceiling stands in until measured; validating now refuses a bad or
-    # duplicate entry before its command runs.
     entry = {key: getattr(args, key) for key in ("name", "command", "field", "goal")}
     entry["ceilings" if args.per_file else "ceiling"] = {} if args.per_file else 0
     validate(args.file, {**data, "counters": [*data["counters"], entry]})
@@ -424,8 +422,14 @@ def cmd_add(args: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     sub = parser.add_subparsers(dest="action", required=True)
-    for name in ("check", "propose-tighten", "add"):
+    handlers = {
+        "check": cmd_check,
+        "propose-tighten": cmd_propose_tighten,
+        "add": cmd_add,
+    }
+    for name, handler in handlers.items():
         child = sub.add_parser(name)
+        child.set_defaults(handler=handler)
         child.add_argument("--file", default=DEFAULT_FILE)
         if name != "check":
             child.add_argument("--runs", type=positive_int, default=2)
@@ -437,12 +441,7 @@ def main() -> int:
             child.add_argument("--per-file", action="store_true")
             child.add_argument("--break-glass", choices=("on", "off"))
     args = parser.parse_args()
-    handler = {
-        "check": cmd_check,
-        "propose-tighten": cmd_propose_tighten,
-        "add": cmd_add,
-    }[args.action]
-    return handler(args)
+    return args.handler(args)
 
 
 if __name__ == "__main__":

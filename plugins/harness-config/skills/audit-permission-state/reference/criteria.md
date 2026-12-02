@@ -15,7 +15,6 @@
 - [Managed policy, and what it does not buy](#managed-policy-and-what-it-does-not-buy)
 
 Version: 1.1.0
-Last updated: 2026-08-28
 
 This file defines what `permission-merge.sh` may claim and which documented mechanic each claim
 points at. Each rule below is our decision in our words with a
@@ -23,11 +22,11 @@ pointer to the section that documents the mechanic; read the wording there. The 
 contract lives in `SKILL.md`; the per-check grant vocabulary lives in the sibling
 `audit-permission-grants`. Neither is restated here.
 
-Pointers, both read 2026-08-11:
+Pointers:
 [settings precedence](https://code.claude.com/docs/en/settings#settings-precedence), and
 [Manage permissions](https://code.claude.com/docs/en/permissions#manage-permissions) and
 [Settings precedence](https://code.claude.com/docs/en/permissions#settings-precedence) on the
-permissions page. Recheck when either page's precedence list adds, drops or reorders a scope.
+permissions page.
 
 ---
 
@@ -62,9 +61,6 @@ else reports that directory's file.
   fetch the same section and
   [permissions: permission system](https://code.claude.com/docs/en/permissions#permission-system)
   live.
-- **As of**: 2026-11-04
-- **Recheck trigger**: that section moves the shared file away from the primary working directory,
-  or the permissions section changes which file a prompt approval is saved to.
 
 ### The four start-directory conditions, and the one that is not detectable
 
@@ -80,8 +76,6 @@ than guessing at it.
 
 - **Pointer**: [Where Claude Code keeps the local file in a git repository](https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository)
   and [Environment variables](https://code.claude.com/docs/en/env-vars).
-- **As of**: 2026-09-12
-- **Recheck trigger**: either page documents an entrypoint variable or changes the condition list.
 
 ### Cloud sessions read a different scope set
 
@@ -118,9 +112,6 @@ either section as a change the reader's scripts owe.
   and
   [managed settings: compose every managed source](https://code.claude.com/docs/en/managed-settings#compose-every-managed-source)
   live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: the drop-in section changes how two drop-in files combine a key, or the
-  compose table gains, drops or reclassifies a key kind.
 
 Two are **declared optional platform integrations**: the Windows policy registry keys and the macOS managed-preferences
 domain. Each is read where it is native and readable; where its tool is missing the surface reports
@@ -212,7 +203,7 @@ run of `inert` records.
   lock only when a managed `conf` record carries
   `allowManagedPermissionRulesOnly true`. Pointer: when deciding what the lock drops, fetch
   [settings reference: allowManagedPermissionRulesOnly](https://code.claude.com/docs/en/settings-reference#allowmanagedpermissionrulesonly)
-  live. As of: 2026-10-11. Recheck trigger: that entry changes what the lock ignores or keeps.
+  live.
 - **Rules are compared by exact text, and the error direction is known.** A deny like
   `Bash(aws *)` wins over each call it covers, a call that a narrower allow like `Bash(aws s3 ls)`
   also covers included (pointer: [Manage permissions](https://code.claude.com/docs/en/permissions#manage-permissions)).
@@ -238,19 +229,24 @@ run of `inert` records.
   managed settings, since sign-in state is not read here. Where the guard loads, what its options
   do, and which calls deny rules cover are read live. Pointer:
   [mods admin: know what happens by default](https://code.claude.com/docs/en/plugins/mods/admin#know-what-happens-by-default).
-  As of: 2026-10-17. Recheck trigger: that section changes where the guard loads, what deny rules
-  take precedence over, or which mod calls they cover.
 
 ## The auto-mode entry diff
 
 The diff reports these allow rules as dropped on entering auto mode and restored on leaving it:
-blanket `Bash(*)` or `PowerShell(*)`, wildcarded interpreters such as `Bash(python*)`, rules
-letting a package manager run project scripts, any `Agent` allow rule, and any `Monitor` allow
-rule (from v2.1.236; before that version a `Monitor` allow rule stayed in effect in auto mode). A
-narrow rule such as `Bash(npm test)` carries over.
+blanket `Bash(*)` or `PowerShell(*)`, wildcarded interpreters such as `Bash(<interpreter>*)`, a
+process wrapper followed only by a wildcard (`Bash(timeout *)`), shell rules that start with a
+wildcard (`Bash(* --version)`), wildcarded paths that start with `$HOME` or name a Windows
+backslash program other than a `.\` path, rules that run a package (path and version forms such as
+`Bash(/usr/bin/npm run:*)` and `Bash(pnpm@9 dlx *)` included), any `Agent` allow rule, and any
+`Monitor` allow rule (from v2.1.236; before that version a `Monitor` allow rule stayed in effect in
+auto mode). A narrow rule such as `Bash(git status)` carries over.
+
+The page lists "some wildcarded paths" and names only the `$HOME` and Windows backslash examples, so
+the diff reports other path forms as kept. The package-runner path and version forms come from
+[changelog 2.1.327](https://code.claude.com/docs/en/changelog), which the page does not reflect yet.
 
 - **Pointer**: [How auto mode evaluates actions](https://code.claude.com/docs/en/permission-modes#how-auto-mode-evaluates-actions).
-- **As of**: 2026-08-26
+- **As of**: 2026-11-21
 - **Recheck trigger**: a release note or that section adds, removes or narrows a dropped class.
 
 ### The precondition: which sessions enter auto mode at all
@@ -264,12 +260,10 @@ mode it never enters.
 - **Pointer**: for which mode a session starts in, see
   [Which mode a session starts in](https://code.claude.com/docs/en/permission-modes#which-mode-a-session-starts-in)
   (correlate with [the announcement](https://claude.com/blog/auto-mode-default-in-claude-code), 2026-08-14).
-- **As of**: 2026-10-01
-- **Recheck trigger**: that section changes a starting mode, adds or removes a run shape, or moves
-  a version floor.
 
-Five documented classes, and every dropped rule is reported as exactly one of them: `blanket`,
-`interpreter-wildcard`, `package-manager-run`, `agent`, `monitor`. The shell-shape patterns are not
+Eight documented classes, and every dropped rule is reported as exactly one of them: `blanket`,
+`interpreter-wildcard`, `wrapper-wildcard`, `leading-wildcard`, `path-wildcard`,
+`package-manager-run`, `agent`, `monitor`. The shell-shape patterns are not
 defined here: they live in `lib/permission-patterns.sh`, shared with `audit-permission-grants` check
 P1, so a class change lands once. `agent` and `monitor` are whole-tool classes with no shell pattern
 to share, so the diff driver tests them on the tool token instead.
@@ -288,12 +282,11 @@ to share, so the diff driver tests them on the tool token instead.
 - **Only allow rules are in scope.** Deny and ask are evaluated before the classifier in every mode.
 - **`autoMode.classifyAllShell` inverts the carry-over answer.** When true, the diff treats every
   Bash and PowerShell allow rule as suspended while auto mode is active, so a narrow
-  `Bash(npm test)` does **not** carry over. A diff that cannot see this key can be exactly wrong,
+  `Bash(git status)` does **not** carry over. A diff that cannot see this key can be exactly wrong,
   which is why the reader inventories it as a `conf` record. Pointer: when deciding what the key
   does and from which version, fetch
   [auto mode config: route all shell commands through the classifier](https://code.claude.com/docs/en/auto-mode-config#route-all-shell-commands-through-the-classifier)
-  live. As of: 2026-10-11. Recheck trigger: that section changes what the key suspends or its
-  version floor.
+  live.
 - **The key is resolved only from scopes the classifier reads**, and the reader implements that set:
   user settings, managed settings, and inline `--settings`/SDK JSON, never `.claude/settings.json` or
   `.claude/settings.local.json`. A project- or local-scope occurrence is reported as having no
@@ -333,7 +326,7 @@ to share, so the diff driver tests them on the tool token instead.
 
   The narration `Ignoring dangerous permission <rule> from <path> (bypasses classifier)` delimits
   **neither field**, and both sides may legitimately contain the separator: a rule
-  (`Bash(python3 import from x *)`) and a directory (`notes from work`). No fixed choice of first-
+  (`Bash(<interpreter> <arg> from <arg> *)`) and a directory (`notes from work`). No fixed choice of first-
   or last-separator is right for both, so the split is resolved by which candidate leaves a
   well-formed tool token on the left. A line that resolves to zero candidates or several is
   **announced as unresolvable**, never silently split, because a wrong rule name in a divergence
@@ -341,7 +334,7 @@ to share, so the diff driver tests them on the tool token instead.
 
 ## The permission-plane lint
 
-Eleven checks over one question: the operator wrote something believing it takes effect, and it does
+Twelve checks over one question: the operator wrote something believing it takes effect, and it does
 not. Several also emit a startup warning upstream; the added value here is reading every scope at
 once, before a session, and naming the file the dead entry is in.
 
@@ -357,11 +350,12 @@ fixed all three.
 | `C5-disableType` | Fires on `permissions.disableBypassPermissionsMode` or `permissions.disableAutoMode` set to anything other than the **string** `"disable"`, which is the only value we treat as a lock. Checked at both documented key paths, in every scope; it is not managed-only. Pointer: [`permissions.disableBypassPermissionsMode`](https://code.claude.com/docs/en/settings-reference#permissions-disablebypasspermissionsmode) and [`disableAutoMode`](https://code.claude.com/docs/en/settings-reference#disableautomode) |
 | `C6-winPath` | Fires on a path rule whose path has a Windows drive-letter or UNC shape, since we treat Windows paths as normalized to POSIX form (`/c/...`) before matching, so the Windows spelling never matches. Pointer: [Read and Edit](https://code.claude.com/docs/en/permissions#read-and-edit). Tested on the **shape**, a drive-letter or UNC prefix, never on the backslash character. Tested on the shape because a character test fails in both directions: the doubled JSON-source spelling is decoded away by `jq -r`, so a test on it is dead in the real pipeline, and a bare backslash is ordinary in shell rules (a regex, an escape, `\n`), so a test on it turns every rule into a severity-`error` finding and drowns the single true one. A UNC path gets its own message: the drive-letter remedy is wrong advice for it |
 | `C6-contentField` | Fires on a `Tool(param:value)` rule naming the tool's primary content field. The fields the lint checks, by tool: Bash and PowerShell `command`; Read, Edit, Write `file_path`; Grep, Glob `path`; NotebookEdit `notebook_path`; WebFetch `url`. We treat such a rule as ignored with a startup warning. Pointer: [Match by input parameter](https://code.claude.com/docs/en/permissions#match-by-input-parameter) |
-| `C6-allowParam` | Fires on an **allow** rule in `Tool(param:value)` form, since we treat parameter matching as a deny-and-ask feature only; allow rules keep each tool's own specifier syntax. Pointer: [Match by input parameter](https://code.claude.com/docs/en/permissions#match-by-input-parameter). An operator writing one believes they narrowed a grant and has not. Fires only on parameters the page names for tools whose own syntax is a path or a command. `WebFetch(domain:host)` is the documented WebFetch form and `Bash(npm:*)` is a command prefix, so neither is distinguishable from a parameter by shape and neither fires |
+| `C6-allowParam` | Fires on an **allow** rule in `Tool(param:value)` form, since we treat parameter matching as a deny-and-ask feature only; allow rules keep each tool's own specifier syntax. Pointer: [Match by input parameter](https://code.claude.com/docs/en/permissions#match-by-input-parameter). An operator writing one believes they narrowed a grant and has not. Fires only on parameters the page names for tools whose own syntax is a path or a command. `WebFetch(domain:host)` is the documented WebFetch form and `Bash(git:*)` is a command prefix, so neither is distinguishable from a parameter by shape and neither fires |
 | `C6-uncoveredPath` | Fires on a path rule whose tool is `Write`, `NotebookEdit`, `Glob`, or the retired `MultiEdit`, since we treat file access as decided by `Read(path)` and `Edit(path)` rules alone; such a rule is accepted, never consulted, and warned about at startup (v2.1.210+; a `Glob` rule passed in `--allowedTools` is the stated exception). Pointer: [Read and Edit](https://code.claude.com/docs/en/permissions#read-and-edit). **As of** 2026-10-13. **Recheck when** that section stops naming `MultiEdit` or changes which tools path rules cover |
-| `C6-colonStar` | Fires on a mid-pattern `:*`, as in `Bash(git:* push)`, since we treat `:*` as prefix syntax only at the end of a pattern: mid-pattern, the colon is a literal and the `*` a wildcard, so `Bash(git:* push)` matches `git:<anything> push` and none of the git commands its author meant. We saw no startup warning for such a rule in a `-p` run, so the lint reports it. **Pointer**: when the mid-pattern colon matters, fetch [Wildcard patterns](https://code.claude.com/docs/en/permissions#wildcard-patterns) live. **As of** 2026-10-10. **Recheck when** that section changes how a mid-pattern `:*` matches, or a release makes it prefix syntax. **Probe**: probed on Claude Code 2.1.296, 2026-10-10; evidence in the pull request that carries this change. The mechanic is about **command-prefix** patterns, so a documented parameter form is exempt: WebFetch's `domain:` prefix takes `*` wildcards ([WebFetch](https://code.claude.com/docs/en/permissions#webfetch)), and firing on `WebFetch(domain:*.example.com)` called a documented, working rule broken. A body that starts with `*` and holds no space, as in `PowerShell(*env:*lefthook*)`, is exempt too: it has no command prefix, so the literal colon is what it means to match. A space restores the prefix-then-words shape, so `Bash(* git:* push)` and `Bash(*foo:* rm)` still fire. **Known gap:** in a deny or ask rule a mid-pattern `:*` with NO space after it, as in `Bash(git:*push)`, is not reported. It is structurally identical to the parameter form `Agent(model:*-haiku)`, so once the space is gone nothing in the rule text distinguishes them; the space was the only signal. The documented example is the space form, and the pages show no no-space mid-pattern rule anywhere. The exemption is by **grammar**, where in a deny or ask rule an `identifier:value` body is the parameter form, not by a list of parameter names: we treat parameter matching as working for any scalar parameter on any built-in tool, and an `mcp__` rule with parentheses in a settings file as a separate case this row does not judge ([Match by input parameter](https://code.claude.com/docs/en/permissions#match-by-input-parameter), as of 2026-11-04; recheck when that section changes which tools it covers or how settings files treat such a rule), so an allowlist could only ever chase it and would flag documented forms such as `Agent(model:*-haiku)` |
-| `C6-malformed` | Fires on text after a specifier's closing parenthesis, as in `Bash(ls) x`, and on an unclosed specifier. A parenthesis inside the specifier does not fire, so `Edit(./Finance (2024)/**)` is one rule. The lint used to keep only the token and treat `Bash(ls) x` as `Bash(ls)`. **Pointer**: when deciding which rule shapes are accepted and how trailing text is treated, fetch [permissions: permission rule syntax](https://code.claude.com/docs/en/permissions#permission-rule-syntax) live. **As of** 2026-11-03. **Recheck when** that section changes how parentheses in a specifier or text after one are read |
-| `C6-literalPath` | A Read or Edit path that is not a usable gitignore pattern, such as an unclosed `[`. As a deny or ask rule it protects only that literal path; as an allow rule it grants nothing. One such deny used to fail every file edit; that is not the current behavior |
+| `C6-colonStar` | Fires on a mid-pattern `:*`, as in `Bash(git:* push)`, since we treat `:*` as prefix syntax only at the end of a pattern: mid-pattern, the colon is a literal and the `*` a wildcard, so `Bash(git:* push)` matches `git:<anything> push` and none of the git commands its author meant. We saw no startup warning for such a rule in a `-p` run, so the lint reports it. **Pointer**: when the mid-pattern colon matters, fetch [Wildcard patterns](https://code.claude.com/docs/en/permissions#wildcard-patterns) live. **As of** 2026-10-10. **Recheck when** that section changes how a mid-pattern `:*` matches, or a release makes it prefix syntax. **Probe**: probed on Claude Code 2.1.296, 2026-10-10; evidence in the pull request that carries this change. The mechanic is about **command-prefix** patterns, so a documented parameter form is exempt: WebFetch's `domain:` prefix takes `*` wildcards ([WebFetch](https://code.claude.com/docs/en/permissions#webfetch)), and firing on `WebFetch(domain:*.example.com)` called a documented, working rule broken. A body that starts with `*` and holds no space, as in `PowerShell(*env:*lefthook*)`, is exempt too: it has no command prefix, so the literal colon is what it means to match. A space restores the prefix-then-words shape, so `Bash(* git:* push)` and `Bash(*foo:* rm)` still fire. **Ambiguous form:** in a deny or ask rule a mid-pattern `:*` with no space after it, as in `Bash(git:*push)`, does not fire this error; unless its tool and prefix are a known parameter, it is reported as the warning `C6-colonStarAmbiguous`, asking the author to say which they meant. It is structurally identical to the parameter form `Agent(model:*-haiku)`, so once the space is gone nothing in the rule text distinguishes them; the space was the only signal. The documented example is the space form, and the pages show no no-space mid-pattern rule anywhere. The exemption is by **grammar**, where in a deny or ask rule an `identifier:value` body is the parameter form, not by a list of parameter names: we treat parameter matching as working for any scalar parameter on any built-in tool, and an `mcp__` rule with parentheses in a settings file as a separate case this row does not judge ([Match by input parameter](https://code.claude.com/docs/en/permissions#match-by-input-parameter)), so an allowlist could only ever chase it and would flag documented forms such as `Agent(model:*-haiku)` |
+| `C6-malformed` | Fires on text after a specifier's closing parenthesis, as in `Bash(ls) x`, and on an unclosed specifier. A parenthesis inside the specifier does not fire, so `Edit(./Finance (2024)/**)` is one rule. **Pointer**: when deciding which rule shapes are accepted and how trailing text is treated, fetch [permissions: permission rule syntax](https://code.claude.com/docs/en/permissions#permission-rule-syntax) live. |
+| `C6-literalPath` | A Read or Edit path that is not a usable gitignore pattern, such as an unclosed `[`. As a deny or ask rule it protects only that literal path; as an allow rule it grants nothing |
+| `C6-assignStar` | Fires, as a warning, on a Bash **allow** rule with a `*` in the value of a leading variable assignment, as in `Bash(PORT=* npm run dev)` or `Bash(CI=1 PORT=3* npm start)`, since Claude Code warns at startup on that shape from v2.1.323. The changelog states the warning and not what the rule then matches, so the finding claims only the warning. Silent on a deny or ask rule, on PowerShell, on an `=` after the command name (`--port=*`), on a bare variable name with no `=` (`Bash(NODE_ENV*)`), and on a trailing `:*`, which is the end-of-pattern prefix syntax and not part of the value (`Bash(NODE_ENV=production:*)`); a `*` before it still fires (`Bash(PORT=3*:*)`). **Pointer**: the [2.1.323 changelog entry](https://code.claude.com/docs/en/changelog#2-1-323). **As of** 2026-11-21. **Recheck when** that entry changes, or the [Bash wrappers](https://code.claude.com/docs/en/permissions#process-wrappers) section starts documenting how an allow rule's assignment wildcard matches |
 
 The version boundaries and field lists a row names are the ones its script emits; before acting
 on one, read it at the row's pointer.
@@ -379,7 +373,7 @@ does nothing, so the operator believes auto mode is locked out and it is not.
 
 - A **bare tool-name rule** (`deny: ["Write"]`) matches at the tool level everywhere; `C6-uncoveredPath`
   fires only on a *path* rule.
-- `:*` **at the end** (`Bash(npm:*)`) is the working form; only mid-pattern use matches something other than what it looks like.
+- `:*` **at the end** (`Bash(git:*)`) is the working form; only mid-pattern use matches something other than what it looks like.
 - A parameter rule on a **non**-content field (`WebFetch(domain:example.com)`) is the working form.
 - A POSIX-form absolute path (`//c/**/.env`) is the documented Windows spelling and must not trip
   `C6-winPath`.
@@ -396,9 +390,10 @@ Prose judgment belongs to `claude auto-mode critique`, which is surfaced rather 
 
 | Check | What it means |
 | --- | --- |
-| `C4-defaults` | a customized section omits `"$defaults"`. The finding names how many built-in entries are gone, because "you dropped N soft_deny rules" is actionable where "missing $defaults" is not. **Pointer**: when deciding what omitting `"$defaults"` does, fetch [auto mode config: override the block and allow rules](https://code.claude.com/docs/en/auto-mode-config#override-the-block-and-allow-rules) live. **As of** 2026-11-03. **Recheck when** that section changes what a section without `"$defaults"` keeps |
+| `C4-defaults` | a customized section omits `"$defaults"`. The finding names how many built-in entries are gone, because "you dropped N soft_deny rules" is actionable where "missing $defaults" is not. **Pointer**: when deciding what omitting `"$defaults"` does, fetch [auto mode config: override the block and allow rules](https://code.claude.com/docs/en/auto-mode-config#override-the-block-and-allow-rules) live. |
 | `C2b-contradiction` | the same label subject appears in `allow` and in a deny section |
 | `C3-shadowed` | an entry whose subject is already in `hard_deny`, which cannot be overridden, so the entry can never change an outcome |
+| `C5-provenance` | an entry absent from the built-in list carries an ISO date or an issue reference (`#N`, `owner/repo#N`, or an issue or pull request URL). The classifier reads entries as prose, so history belongs in git or a decision record. Severity `info`: whether such text changes a verdict is unmeasured |
 
 Comparison is by **label subject**, never by body text. The bodies are prose written for an LLM, and
 no mechanical comparison of prose is defensible; a shared label across two sections is a mechanical
@@ -412,6 +407,12 @@ the expanded case would report a discard that did not happen.
 
 Every item below was measured on 2.1.225, not assumed. Each is a way this lane could have reported a
 confident wrong answer.
+
+- **Probe**: three consecutive `critique` runs on one unchanged config: two cut mid-sentence, one
+  empty, all exit 0. `scripts/automode-block-lint.sh`'s `--critique` handling defends against them.
+- **As of**: 2026-08-12
+- **Recheck trigger**: a release note changes the output or exit status of `claude auto-mode
+  config`, `defaults` or `critique`.
 
 | Defect | What the reader does |
 | --- | --- |
@@ -440,15 +441,13 @@ Any finding that rests on an `ask` rule prompting under auto mode carries this c
 words: we treat a content-scoped ask rule as checked ahead of the classifier, so an action it
 matches always reaches a human prompt in auto mode and never gets a classifier approval.
 
-That mechanic is documented on the auto mode config page, not the permissions page. The permissions
-page covers the related case of an ask rule matching one subcommand of a compound command or a
-subshell, including the version that fixed it; read it there. It is not a claim that every ask-rule
-miss is fixed.
+For the mechanic, read the auto mode config section the pointer names; for an ask rule matching one
+subcommand of a compound command, read the permissions section. The caveat is not a claim that every
+ask-rule miss is covered.
 
-Upstream issue **#42797**, about auto mode ignoring `permissions.ask`, is closed. **#83766** remains
-open and still reports `permissions.ask` patterns auto-approved under `defaultMode: "auto"`. This
-plugin follows the auto-mode config page, the source with a stated contract. A reader acting on an
-`ask` finding should know #83766 is still open.
+Where an upstream issue reports `permissions.ask` patterns auto-approved under auto mode (issues
+**#42797** and **#83766**), this plugin follows the auto-mode config page, the source with a stated
+contract. A reader acting on an `ask` finding checks both issues' current state.
 
 **What this changes in practice:** an `ask` rule is reported here as outranking an `allow`, and as
 surviving auto mode. Treat `ask` as a prompt you *expect*, not a guarantee you *rely on*, and use
@@ -456,9 +455,6 @@ surviving auto mode. Treat `ask` as a prompt you *expect*, not a guarantee you *
 
 - **Pointer**: [Add a human checkpoint](https://code.claude.com/docs/en/auto-mode-config#add-a-human-checkpoint)
   and [Compound commands](https://code.claude.com/docs/en/permissions#compound-commands).
-- **As of**: 2026-10-11
-- **Recheck trigger**: #83766 closes, or the auto-mode config page changes whether a content-scoped
-  ask rule always prompts.
 
 ## Managed policy, and what it does not buy
 
@@ -480,7 +476,7 @@ any scope**. So a lower-scope deny changes the outcome of a managed allow withou
 | `enforced deny` | a managed deny, which no other level can allow. The strongest thing an administrator can write |
 | `enforced allow` / `enforced ask` | the managed rule is highest and nothing beneath it outranks its kind |
 | `loosenable rule` | a lower scope carries an earlier-evaluated kind for the same rule text |
-| `loosenable autoMode` | a managed `autoMode` block, which we treat as additive, not a policy boundary: lower scopes can add to it and can outweigh some of its entries, and auto mode has no exclusivity lock of the kind other surfaces have. How the scopes layer is read live (pointer: when grading a managed `autoMode` block, fetch [auto mode config: where the classifier reads configuration](https://code.claude.com/docs/en/auto-mode-config#where-the-classifier-reads-configuration); as of 2026-10-11; recheck when that section changes how scopes combine or adds an exclusivity lock for auto mode) |
+| `loosenable autoMode` | a managed `autoMode` block, which we treat as additive, not a policy boundary: lower scopes can add to it and can outweigh some of its entries, and auto mode has no exclusivity lock of the kind other surfaces have. How the scopes layer is read live (pointer: when grading a managed `autoMode` block, fetch [auto mode config: where the classifier reads configuration](https://code.claude.com/docs/en/auto-mode-config#where-the-classifier-reads-configuration)) |
 | `enforced` / `loosenable lockout` | `disableAutoMode` is a real lock only when it carries the documented string `"disable"` |
 
 The remedy the `autoMode` finding names is `permissions.deny` in managed settings, for an action that

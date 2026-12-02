@@ -4,7 +4,6 @@ The skills of `plugins/actionlint`. Each one is driven with `<plugin-dir>` set t
 
 ## Parts
 
-- `check`: Report whether actionlint and node are installed. Never installs.
 - `setup`: Verify actionlint's prerequisites and configuration here, and register its git pre-commit entry. No plain-words entry.
 
 ## Sub-features
@@ -15,7 +14,7 @@ none
 
 - `/actionlint:<skill> <args>` as the `logs` prompt, in print mode | driven
 - `/actionlint:<skill> <args>`, typed at the prompt of the terminal session | driven
-- A request in plain words that names the skill's job, typed at the prompt | driven
+- A request in plain words that names the skill's job, typed at the prompt | not driven: the only skill, setup, has no plain-words entry
 - The same skill in Claude Desktop | not driven: terms
 
 ## Reset

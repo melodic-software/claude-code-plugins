@@ -24,7 +24,7 @@ nothing.
 | `git` | Prune stale worktree/remote metadata and gc; audit branches (merged / PR-merged / stale) and delete only on per-branch opt-in | Low |
 | `tree` | Reset the working tree like a fresh pull. `git reset --hard` + `git clean -fdx` | **Destructive** |
 | `tree-batch` | Run `tree` across many repos (`ghq list`, a glob, or an explicit list) behind one confirmation gate, with a separator-agnostic skip list and a dirty-by-default guard | **Destructive** |
-| `all` | Sweep `caches` + `build` + `git`. **never** the `tree` reset | Medium |
+| `all` | Sweep `caches`, `build`, and `git`, and **never** the `tree` reset | Medium |
 
 Tiers are cumulative (`build` includes `caches`; `all` is `build` plus `git`), and
 neither `tree` nor `tree-batch` is composed into `all`. One mistaken sweep cannot
@@ -41,7 +41,7 @@ ad-hoc loop. A skip entry that matches nothing is reported, never silently ignor
 
 ```shell
 # Dry-run the whole ghq tree, skipping one repo (the agent shows the plan first):
-ghq list -p | /repo-hygiene:clean tree-batch --repos-from - --skip melodic-software/standards
+ghq list -p | /repo-hygiene:clean tree-batch --repos-from - --skip <owner>/<repo>
 ```
 
 ### Multi-repo audits
@@ -117,9 +117,7 @@ ghq list -p | bash ${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/git-branch-audit.s
 - Node.js on PATH. Every hook row runs `node hooks/exec-bash.mjs`, and a Claude Code install does
   not guarantee Node, so without it the destructive guard does not launch and is not enforced.
   - **Pointer**: whether an install brings Node is in
-    [Install with npm](https://code.claude.com/docs/en/setup#install-with-npm). **As of**:
-    2026-10-11. **Recheck trigger**: that section changes whether the native binary ships or uses
-    Node, or is renamed.
+    [Install with npm](https://code.claude.com/docs/en/setup#install-with-npm).
 - `bash`: found on PATH, then `/bin/bash` and `/usr/bin/bash`; on Windows, Git Bash.
 - `ghq` (optional) for the fleet batch actions' repository enumeration.
 
@@ -171,9 +169,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

@@ -1,19 +1,38 @@
 # Accessibility
 
+## Contents
+
+- [1. Every action works from the keyboard](#1-every-action-works-from-the-keyboard)
+- [2. Focus is visible](#2-focus-is-visible)
+- [3. Controls and images have a name](#3-controls-and-images-have-a-name)
+- [4. Modals manage focus](#4-modals-manage-focus)
+- [5. Hidden things are out of the tab order](#5-hidden-things-are-out-of-the-tab-order)
+- [6. Errors aren't color-only](#6-errors-arent-color-only)
+- [7. Keyboard focus is never lost or off-screen](#7-keyboard-focus-is-never-lost-or-off-screen)
+- [8. DOM order matches visual order](#8-dom-order-matches-visual-order)
+- [9. Page structure is real](#9-page-structure-is-real)
+- [10. Async changes are announced](#10-async-changes-are-announced)
+- [11. Tooltips hold no interactive content, and feedback stays on the page](#11-tooltips-hold-no-interactive-content-and-feedback-stays-on-the-page)
+- [12. Time-limited actions pause when the tab is hidden](#12-time-limited-actions-pause-when-the-tab-is-hidden)
+- [13. Shortcuts show the right modifier](#13-shortcuts-show-the-right-modifier)
+- [14. Submenus keep a safe path](#14-submenus-keep-a-safe-path)
+- [15. Disabled controls are disabled](#15-disabled-controls-are-disabled)
+- [16. Checking the focus path](#16-checking-the-focus-path)
+
 Read this when a web screen has anything a person reaches by keyboard, hears through a screen
 reader or has to notice in time: a button, an icon-only control, a link, an image, a dialog, a
 drawer or collapsed panel, a menu, a list whose rows can be removed, an error, a toast, a
 countdown, a keyboard shortcut, or a page and its headings. The project's own components, tokens
 and conventions win over every rule here; suggest a change to them, never override them.
 
-The accessibility floor in `../../principles.md` applies first; this file is its web detail. The
-lane that excludes people when it's wrong. Fix these first. A large share of users will experience
-your interface through a thumb, a keyboard, or a screen reader, never a mouse. UI that only works
-with a fine pointer and perfect vision is broken UI, no matter how polished it looks. The rules
-below are not enhancements to add later; they are the baseline.
+The accessibility floor in `../../principles.md` applies first; this file is its web detail. A
+mistake in this concern excludes people, so fix these first. Some users reach your interface through a
+thumb, a keyboard, or a screen reader and never touch a mouse. UI that only works with a fine
+pointer and perfect vision is broken however polished it looks. The rules below are the baseline,
+so do not defer them.
 
-The examples are HTML, CSS, JavaScript and React (JSX). In another framework, keep the behavior and
-write it in that framework's own idiom.
+The examples show the behavior, not code to copy: write each rule in the project's own framework
+and its idiom.
 
 A rule that ends in **Audit:** gives the severity `/user-interface:audit` uses for a finding against
 it, and what that finding looks like.
@@ -21,7 +40,7 @@ it, and what that finding looks like.
 Other concerns own the neighbors, one home each: a `<div onClick>` "button", a label wired to its
 input, a placeholder used as the label, an error message colocated with its field and copy that
 names the fix are the `forms` concern; tap target size, hover gating, a control or feedback that
-only appears on hover, and the 16px input floor are the `touch` concern; text and control contrast
+only appears on hover, and the input floor are the `touch` concern; text and control contrast
 in both themes, and the focus ring's color (the `--focus-ring` token), are the `color` concern;
 reduced motion, and how a tooltip delays and warms, are the `motion` concern; how a code-built
 illustration is exposed to assistive tech and a header submenu that keeps its content in the DOM
@@ -35,12 +54,6 @@ recipe carves out.
 button, or a card whose several links all go to the same place: keyboard and screen-reader users
 meet nested or repeated targets.
 
-Contents: 1 keyboard reach, 2 focus is visible, 3 names for controls and images, 4 modals manage
-focus, 5 hidden things are out of the tab order, 6 errors aren't color-only, 7 focus is never lost
-or off-screen, 8 DOM order matches visual order, 9 page structure and skip links, 10 async changes
-are announced, 11 tooltips and feedback, 12 time-limited actions pause, 13 shortcuts, 14 submenus
-keep a safe path, 15 disabled controls, 16 checking the focus path.
-
 ## 1. Every action works from the keyboard
 
 Every action a user can take with the mouse must also work with the keyboard. Tab reaches it,
@@ -49,15 +62,13 @@ Enter/Space activates it, Escape dismisses overlays, arrow keys move within menu
 Focus is never trapped except intentionally (modals), and never lost: after closing an overlay,
 focus returns to the trigger.
 
-Tab moves between components; arrow keys move inside a composite one (a menu, a listbox, a radio
-group, a tab list), which takes a single Tab stop. Use the key bindings the pattern for that
-component documents.
+Give a composite component (a menu, a listbox, a radio group, a tab list) one Tab stop and move
+inside it with the arrow keys, using the key bindings the pattern for that component documents, so
+a keyboard user crosses the page one component per Tab instead of one item per Tab.
 
 - **Pointer**: WAI-ARIA Authoring Practices Guide, Developing a Keyboard Interface, "Keyboard
   Navigation Inside Components",
   <https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#keyboardnavigationinsidecomponents>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the guide changes its Tab or arrow-key conventions for composite widgets.
 
 **Audit: Blocking.** An action that works only with a mouse, or focus that cannot leave a region
 other than an open modal. A `<div onClick>` or `<span onClick>` "button" is the `forms` concern's
@@ -85,7 +96,7 @@ The ring's color is the `--focus-ring` token, and the contrast it must keep is t
 concern's rule. How the ring is drawn across components (width, offset, a `box-shadow` ring,
 forced colors) is `/user-interface:write-css` recipe `one-focus-ring-with-focus-visible`.
 
-**Hunt for:** `outline: none`, `outline: 0`, `outline-none` (Tailwind) without a sibling
+**Hunt for:** `outline: none`, `outline: 0`, or a utility class that sets either, without a sibling
 `focus-visible` rule. A global reset is the usual culprit.
 
 A focus ring clipped by `overflow: hidden` on the parent is the same failure. Move the ring inside
@@ -158,15 +169,11 @@ ship check, so it goes on the human list with this concern named.
 The human list is the part of your reply or report that names what a person must do because the
 code change cannot: here, the focus trap to build or the primitive to adopt.
 
-- **Pointer**: MDN, `<dialog>`, "Accessibility" (`showModal()` makes the rest of the page inert,
-  focuses the first focusable element and closes on Esc),
+- **Pointer**: MDN, `<dialog>`, "Accessibility",
   <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog#accessibility>;
   WAI-ARIA Authoring Practices Guide, Dialog (Modal) pattern, "Keyboard Interaction" (focus returns
   to the element that opened the dialog),
   <https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/#keyboardinteraction>
-- **As of**: 2026-10-29
-- **Recheck trigger**: MDN changes what `showModal()` does to focus, Escape or the rest of the
-  page, or the pattern changes where focus goes on close.
 
 **Audit: Blocking.** A modal that does not move focus into itself, lets Tab reach the page behind,
 ignores Escape, or leaves focus on `<body>` when it closes; a hand-rolled modal where the project
@@ -187,31 +194,19 @@ nav drawers; accordions that collapse with `height: 0`.
 }
 ```
 
-```jsx
-<aside inert={!isOpen}>…</aside>
-```
-
-Check the project's React version against the release the pointer names before passing `inert` as a
-boolean. On a React older than that, pass `inert=""` while the panel is closed and `undefined`
-while it is open, so the attribute is present only when it should be.
-
-- **Pointer**: React changelog, "19.0.0 (December 5, 2024)", React DOM, "Add support for `inert`"
-  (the release from which React takes `inert` as a boolean prop),
-  <https://github.com/facebook/react/blob/main/CHANGELOG.md#1900-december-5-2024>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the project's React major version changes.
+Or set the `inert` attribute on the panel while it is closed and remove it while it is open, so the
+attribute is present only when it should be. Whether a framework renders a boolean `inert` value as
+that attribute depends on the framework and its version: check its own documentation for the
+version the project runs before passing one.
 
 `display: none` also works when the panel doesn't animate. To keep an exit animation, delay the
 flip: `transition: visibility 0s 200ms` on close.
 
-`aria-hidden="true"` alone is not this fix: it hides the panel from screen readers and leaves its
-controls in the tab order.
+`aria-hidden="true"` alone is not this fix: it leaves the panel's controls in the tab order, which
+is what this check grades. What `inert` takes out of reach is in the pointer.
 
 - **Pointer**: HTML Living Standard, "The inert attribute",
   <https://html.spec.whatwg.org/multipage/interaction.html#the-inert-attribute>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the standard changes what an inert subtree does to focus, events or the
-  accessibility tree.
 
 **Audit: Blocking.** A closed drawer, menu, collapsed panel or off-screen carousel slide whose
 controls Tab still reaches.
@@ -258,8 +253,8 @@ element left out of view inside a scroller or clipped container.
 Screen readers and Tab follow the DOM. `order: -1`, `flex-direction: row-reverse`, or absolute
 positioning that reorders visually creates a tab sequence that jumps around the screen.
 
-**Hunt for:** `order:`, `row-reverse`, `column-reverse`, Tailwind `order-*` on containers with
-interactive children; positive `tabindex` values (always wrong).
+**Hunt for:** `order:`, `row-reverse`, `column-reverse`, or a utility class that sets them, on
+containers with interactive children; positive `tabindex` values (always wrong).
 
 Fix: reorder the markup, not the CSS. Section 16 checks a whole page's path.
 
@@ -338,16 +333,13 @@ result counts; form-level errors rendered after submit.
 <div role="alert">{error}</div>                          {/* errors that need attention now */}
 ```
 
-The live region must exist in the DOM *before* the message is put into it, or nothing is announced.
-The common toast primitives do this already; the finding is the hand-rolled one. Confirm it for the
-library in use: its live region renders once, empty, before the first toast.
+Render the live region once, empty, before its first message; the pointer says why a region
+mounted together with its message can stay silent. The common toast primitives do this already; the
+finding is the hand-rolled one. Confirm it for the library in use: its live region renders once,
+empty, before the first toast.
 
-- **Pointer**: MDN, ARIA live regions, "Live regions" (establish the region before updating it;
-  initial markup is the most reliable),
+- **Pointer**: MDN, ARIA live regions, "Live regions",
   <https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions#live_regions>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the guide changes when a live region must exist or how `role="status"` and
-  `role="alert"` are announced.
 
 **Audit: Important.** A toast, inline confirmation, result count or post-submit error that appears
 with no live region, or a live region mounted together with its first message.
@@ -375,12 +367,11 @@ another tab expires behind their back.
 
 The pause covers timers the page runs for the user's convenience: a toast, an undo window. An
 authentication or session-expiry timer is a security control, so it keeps counting while the tab is
-hidden; the page warns before it expires and offers a simple way to extend it.
+hidden. Instead of pausing it, warn before it expires and offer a simple way to extend it; the
+pointer is the WCAG option this follows, and its full terms.
 
 - **Pointer**: WCAG 2.2, Success Criterion 2.2.1 Timing Adjustable, the "Extend" option,
   <https://www.w3.org/TR/WCAG22/#timing-adjustable>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the criterion changes its warn-and-extend option or its exceptions.
 
 Pause on `visibilitychange`:
 
@@ -406,11 +397,8 @@ document.addEventListener('visibilitychange', () => {
 **Hunt for:** `setTimeout` driving user-visible countdowns with no `visibilitychange` listener;
 toasts that don't pause on hover or focus.
 
-- **Pointer**: MDN, `visibilitychange` event, "Usage notes" (fires as hidden on a tab switch,
-  minimize, or a switch to another app on mobile),
+- **Pointer**: MDN, `visibilitychange` event, "Usage notes",
   <https://developer.mozilla.org/en-US/docs/Web/API/Document/visibilitychange_event#usage_notes>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page changes when the event fires or which property reports the state.
 
 **Audit: Important.** A toast countdown or undo window that keeps running while the tab is hidden,
 a toast that does not pause on hover or focus, or an authentication or session-expiry timer that
@@ -428,13 +416,12 @@ const modKey = isMac ? 'Cmd' : 'Ctrl';
 // Display: "Save (Cmd+S)" on Mac, "Save (Ctrl+S)" on Windows
 ```
 
-`navigator.platform` is unreliable for browser detection, and MDN's own example uses it for exactly
-this choice of modifier label.
+Read `navigator.platform` only for this label, where a wrong guess shows the wrong hint and
+nothing more, since the binding listens for both keys. The pointer is MDN's example of this one
+use.
 
 - **Pointer**: MDN, `Navigator.platform`, "Determining the modifier key for the user's platform",
   <https://developer.mozilla.org/en-US/docs/Web/API/Navigator/platform#determining_the_modifier_key_for_the_users_platform>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page deprecates `navigator.platform` or changes its modifier-key example.
 
 **Audit: Suggestion.** A shortcut hint that shows `⌘` or `Cmd` on every platform, or a binding that
 listens for only one of `metaKey` and `ctrlKey`.
@@ -463,14 +450,13 @@ item toward it.
 Disabled controls look disabled and are actually unfocusable-or-explained, not just visually grayed
 while still firing.
 
-A control that stays focusable while disabled, so keyboard users can find it (a menu item, a
-toolbar button), says why it is unavailable and does nothing when activated.
+A disabled control kept focusable so keyboard users can find it (the pointer says which ones a
+pattern keeps focusable) says why it is unavailable and does nothing when activated, so the keyboard
+user who lands on it learns why instead of pressing a dead control.
 
 - **Pointer**: WAI-ARIA Authoring Practices Guide, Developing a Keyboard Interface, "Focusability of
   disabled controls",
   <https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#focusabilityofdisabledcontrols>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the guide changes which disabled controls stay focusable.
 
 **Audit: Important.** A control styled as disabled that still fires its action, or one that stays
 focusable while disabled with nothing saying why.

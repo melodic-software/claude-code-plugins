@@ -1,20 +1,14 @@
 #!/usr/bin/env bash
-# Tests for state.sh: a stub gh on PATH serves PR JSON, a fixture repo holds the sweep
-# branch with Playbook-Step trailers, all in a temp dir.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/state.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
+# shellcheck source=../../../lib/test-helpers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/test-helpers.sh"
 
 mkdir -p "$TMP/bin" "$TMP/gh"
 cat >"$TMP/bin/gh" <<'EOF'
@@ -27,8 +21,6 @@ case "$*" in
 esac
 EOF
 chmod +x "$TMP/bin/gh"
-# A native jq.exe without -b writes text-mode stdout: every LF leaves as CRLF. This fake does
-# that unless called with -b; text_jq runs state.sh with it on a Windows platform.
 mkdir -p "$TMP/textjq"
 # shellcheck disable=SC2016 # the fake's own source: its $-expansions run when it does
 {
@@ -45,36 +37,36 @@ sweep=chore/repo-sweep-fixture-20260926
 mkdir -p "$repo"
 gitf -C "$repo" init --quiet
 commit() { gitf -C "$repo" commit --quiet --no-verify --allow-empty -m "$1"; }
-step() { # <trailer lines>: a step commit, trailers in one final paragraph
+step() {
   commit "$(printf 'step\n\nScope decisions:\n- q: a\n\nPlaybook: fixture\n%s\nCo-Authored-By: F <f@example.invalid>\n' "$1")"
   git -C "$repo" log -1 --format=%h
 }
 mkdir -p "$repo/.work"
 printf 'tracked\n' >"$repo/.work/tracked"
 gitf -C "$repo" add .work/tracked
-commit "$(printf 'prior sweep\n\nPlaybook-Step: p:h@0.9\n')" # before the base: never reconciled
+commit "$(printf 'prior sweep\n\nPlaybook-Step: p:h@0.9\n')"
 gitf -C "$repo" update-ref refs/remotes/origin/main HEAD
 gitf -C "$repo" checkout --quiet -b "$sweep"
 commit 'repo-sweep: seed'
 sha_two=$(step 'Playbook-Step: p:b@2.0')
 sha_four=$(step $'Playbook-Step: p:d@1\nPlaybook-Step: p:e@1')
-step $'Playbook-Step: p:f@1\nPlaybook-Step: p:g@1' >/dev/null # superset of step five: no match
+step $'Playbook-Step: p:f@1\nPlaybook-Step: p:g@1' >/dev/null
 assert_eq "fixture trailers parse" "p:f@1 p:g@1" \
   "$(git -C "$repo" log -1 --format='%(trailers:key=Playbook-Step,valueonly,separator=%x20)')"
 
-body() { # <eol> <checklist lines...>
+body() {
   local eol=$1
   shift
   printf 'No related issue: hygiene sweep%s\n## Summary%s\n<!-- repo-sweep:begin playbook=fixture -->%s\n' "$eol" "$eol" "$eol"
   printf "%s$eol\n" "$@"
   printf '<!-- repo-sweep:end -->%s\n\nNot run:%s\n- tidy: not selected%s\n' "$eol" "$eol" "$eol"
 }
-pr() { # <state> <body> [<number>] [<branch>] [<mergeable>]
+pr() {
   jq -n --arg s "$1" --arg b "$2" --argjson n "${3:-7}" --arg h "${4:-$sweep}" --arg m "${5:-}" \
     '{number: $n, state: $s, headRefName: $h, baseRefName: "main", body: $b} + (if $m == "" then {} else {mergeable: $m} end)'
 }
 serve() { jq -s . >"$TMP/gh/$1.json"; }
-run() { # sets out, rc
+run() {
   out=$(cd "${RUN_DIR:-$repo}" && PATH="$TMP/bin:$PATH" GH_DIR="$TMP/gh" GH_LOG="$TMP/gh.log" \
     GIT_CEILING_DIRECTORIES="$TMP" bash "$SCRIPT" 2>"$TMP/err")
   rc=$?
@@ -197,18 +189,17 @@ assert_eq "text-mode jq on msys: exit 14 branch carries no CR" "14 pr 7
 branch $sweep
 pr-state OPEN" "$rc $out"
 case "$(cat "$TMP/gh.log")" in
-*--search*) fail "discovery gh args" "no --search" "$(cat "$TMP/gh.log")" ;;
-*"pr list --state open --limit 1000"*) pass "discovery lists open PRs unsearched with --limit 1000" ;;
-*) fail "discovery gh args" "pr list --state open --limit 1000" "$(cat "$TMP/gh.log")" ;;
+  *--search*) fail "discovery gh args" "no --search" "$(cat "$TMP/gh.log")" ;;
+  *"pr list --state open --limit 1000"*) pass "discovery lists open PRs unsearched with --limit 1000" ;;
+  *) fail "discovery gh args" "pr list --state open --limit 1000" "$(cat "$TMP/gh.log")" ;;
 esac
 
-# A listing at its limit may be missing the sweep PR: an error, never "no sweep PR".
 jq -n '[range(1000) | {number: (. + 1), state: "OPEN", headRefName: "feat/x-\(.)", isCrossRepository: false}]' >"$TMP/gh/open.json"
 run
 assert_eq "other branch, full open-PR page: exit 1, never 10" "1" "$rc"
 case "$(cat "$TMP/err")" in
-*"reached its 1000-PR limit"*) pass "full open-PR page names the limit" ;;
-*) fail "full open-PR page message" "reached its 1000-PR limit" "$(cat "$TMP/err")" ;;
+  *"reached its 1000-PR limit"*) pass "full open-PR page names the limit" ;;
+  *) fail "full open-PR page message" "reached its 1000-PR limit" "$(cat "$TMP/err")" ;;
 esac
 
 {

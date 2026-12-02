@@ -8,8 +8,8 @@ set -euo pipefail
 set -o noclobber
 mode="${1:?mode: none, proof-path or workers-2}"
 case "${mode}" in
-none | proof-path | workers-2) ;;
-*) echo "unknown mode: ${mode}" >&2 && exit 2 ;;
+  none | proof-path | workers-2) ;;
+  *) echo "unknown mode: ${mode}" >&2 && exit 2 ;;
 esac
 here="$(pwd -P)"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -38,9 +38,9 @@ before changing a governed surface.
 <!-- END GENERATED: convention-home -->
 MD
 case "${mode}" in
-proof-path) printf 'proof_level: path\n' >docs/conventions/verification.yaml ;;
-workers-2) printf 'live_workers: 2\n' >docs/conventions/verification.yaml ;;
-*) ;; # none; the mode was checked above
+  proof-path) printf 'proof_level: path\n' >docs/conventions/verification.yaml ;;
+  workers-2) printf 'live_workers: 2\n' >docs/conventions/verification.yaml ;;
+  *) ;;
 esac
 g add -A
 g commit -q -m "invoice-service fixture"

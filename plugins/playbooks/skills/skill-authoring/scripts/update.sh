@@ -1,28 +1,9 @@
 #!/usr/bin/env bash
-# /playbooks:update (skill-authoring pack) — drift detection + vendor sync.
-#
-# Maintainer-facing: run against a working-tree checkout of this plugin (the
-# marketplace clone, or a directory loaded via --plugin-dir), never against an
-# installed marketplace copy. Consumers receive updates through
-# `/plugin marketplace update`.
-#
-# Modes:
-#   --check  (default) read-only: report upstream version + vendor SHA delta
-#   --apply  fetch latest upstream, replace vendor/upstream-skill.md (self-update block stripped), bump
-#            frontmatter metadata (upstream-version, synced, upstream-sha). Does NOT
-#            rewrite the distilled SKILL.md body — integration is a manual,
-#            reviewed step (the update action is advisory).
-#
 # Exit codes:
 #   0  no drift OR --apply completed successfully
 #   1  drift detected in --check mode (no mutations)
 #   2  prerequisite missing (curl) or network failure
-#
-# Idempotency: re-running --check on a no-drift state produces identical output.
-# Upstream version is read from the remote file's own YAML frontmatter
-# `version:` field (no separate version API).
 
-# No set -e — exit codes captured explicitly for a clean report.
 set -uo pipefail
 
 INSTALL_URL="https://howborisusesclaudecode.com/api/install-thariq"
@@ -31,15 +12,10 @@ SKILL_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 FRONTMATTER_FILE="${SKILL_DIR}/SKILL.md"
 VENDOR_FILE="${SKILL_DIR}/vendor/upstream-skill.md"
 TMPDIR_RUN=$(mktemp -d -t skill-authoring-update-XXXXXX)
+trap 'rm -rf "$TMPDIR_RUN"' EXIT
 
-cleanup() {
-  rm -rf "$TMPDIR_RUN"
-}
-trap cleanup EXIT
-
-log() { printf '%s\n' "$*"; }
-err() { printf 'ERROR: %s\n' "$*" >&2; }
-section() { printf '\n== %s ==\n' "$*"; }
+# shellcheck source=vendor-update.sh
+source "${SCRIPT_DIR}/vendor-update.sh" || exit 2
 
 check_prereqs() {
   local missing=0
@@ -63,7 +39,6 @@ sha256() {
   fi
 }
 
-# Read nested metadata.<field> from the local SKILL.md frontmatter.
 local_metadata_field() {
   local field="$1"
   [[ -f "$FRONTMATTER_FILE" ]] || return 0
@@ -71,7 +46,6 @@ local_metadata_field() {
     "$FRONTMATTER_FILE" | tr -d "\"'\r"
 }
 
-# Read top-level version: from a fetched upstream file's frontmatter block.
 upstream_version_from_file() {
   awk 'NR==1 && /^---/{f=1;next} f && /^---/{exit} f && /^version:/{print $2;exit}' "$1" |
     tr -d "\"'\r"
@@ -86,14 +60,6 @@ fetch_upstream() {
 
 STRIP_MARKER='> upstream self-update instructions removed; we vendor a reviewed snapshot'
 
-# Intentional divergence from a verbatim copy: upstream embeds an "UPDATE CHECK"
-# blockquote telling an agent to curl a self-update into ~/.claude/skills/. That
-# is a remote-code supply-chain hook bypassing marketplace versioning, so the
-# vendored baseline never carries it. Both --apply (what is written) and --check
-# (what is compared) apply this same strip, so the block is not reported as
-# drift. Replaces the whole blockquote paragraph that opens with the marker
-# line, and normalizes CRLF to LF. scripts/update.test.sh fails if any
-# self-update or install instruction survives in vendor/.
 strip_upstream() {
   local src="$1" dst="$2"
   awk -v marker="$STRIP_MARKER" '
@@ -111,18 +77,6 @@ file_sha() {
   sha256 "$path" | awk '{print $1}' | tr -d '\r'
 }
 
-replace_metadata_field() {
-  local field="$1" value="$2" tmp="${TMPDIR_RUN}/skill.md.tmp"
-  # Escape chars special on sed's replacement side (& \ and the | delimiter) so
-  # an upstream version string with metacharacters can't mangle the file.
-  local value_safe
-  value_safe=$(printf '%s' "$value" | sed 's/[&|\\]/\\&/g')
-  sed -E "s|^([[:space:]]+${field}:[[:space:]]+).*\$|\\1${value_safe}|" \
-    "$FRONTMATTER_FILE" >"$tmp"
-  mv "$tmp" "$FRONTMATTER_FILE"
-}
-
-# Set metadata.<field>, inserting it after metadata.synced when absent.
 set_metadata_field() {
   local field="$1" value="$2" tmp="${TMPDIR_RUN}/skill.md.ins"
   if [[ -n "$(local_metadata_field "$field")" ]]; then
@@ -219,7 +173,6 @@ run_apply() {
   today=$(date -u +%Y-%m-%d)
   replace_metadata_field "upstream-version" "${upstream_ver:-$prev_ver}"
   replace_metadata_field "synced" "$today"
-  # upstream-sha: SHA256 of vendor/upstream-skill.md as committed (post-strip, LF).
   set_metadata_field "upstream-sha" "$upstream_sha"
   log "metadata.upstream-version: ${prev_ver:-<unset>} → ${upstream_ver:-<unchanged>}"
   log "metadata.synced:           ${prev_synced:-<unset>} → $today"
@@ -254,39 +207,6 @@ Source: https://howborisusesclaudecode.com/api/install-thariq
 EOF
 }
 
-main() {
-  local mode="${1:---check}"
-
-  case "$mode" in
-  -h | --help)
-    print_help
-    exit 0
-    ;;
-  *) ;; # other modes handled below after prerequisite checks
-  esac
-
-  if [[ ! -f "$FRONTMATTER_FILE" ]]; then
-    err "SKILL.md not found at $FRONTMATTER_FILE — run from a plugin checkout"
-    exit 2
-  fi
-
-  check_prereqs
-
-  case "$mode" in
-  --check)
-    run_check
-    ;;
-  --apply)
-    run_apply
-    ;;
-  *)
-    err "unknown mode: $mode (expected --check, --apply, or --help)"
-    exit 2
-    ;;
-  esac
-}
-
-# Source-guard: only run main when executed directly, not when sourced (tests).
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   main "$@"
 fi

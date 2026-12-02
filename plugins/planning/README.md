@@ -1,10 +1,10 @@
 # planning
 
-A Claude Code plugin for the **pre-implementation planning pipeline**: everything
-between a rough idea and approved, executable work. Eleven pipeline skills covering
+A Claude Code plugin for the **pre-implementation planning pipeline**, covering everything
+between a rough idea and approved, executable work. Ten pipeline skills covering
 charting a too-big, foggy effort as a map of decision items, divergence, product intent, the
-engineering contract, contract validation, hand-off of a decision another person
-holds, goal authoring, design exploration, the design→plan gate, adversarial review,
+engineering contract (including hand-off of a decision another person holds), contract
+validation, goal authoring, design exploration, the design→plan gate, adversarial review,
 and the implementation plan itself, plus a re-runnable `setup` action that settles
 where artifacts land in the consuming repo.
 
@@ -13,20 +13,19 @@ where artifacts land in the consuming repo.
 | `/planning:wayfind` | Chart | Charts a too-big-AND-foggy effort as a shared map of decision items on the work-item tracker, then works its frontier one decision at a time, routing each to the right skill until the fog clears and the map closes to `/planning:prd`, `/work-items:decompose` or `/work-items:work`. An escalation from an interview that outgrew one session, never the first step. |
 | `/planning:brainstorm` | Diverge | Turns a rough problem into codebase-grounded candidate approaches ordered cheapest→most ambitious; the user reacts, then work routes onward scoped. |
 | `/planning:prd` | Product intent | Produces a Product Requirements Document (problem, users, success metrics) in three tiers (one-pager, consumer-feature, B2B-internal) with a synthesize path and a review mode. Acceptance-criteria capture asks once about missing unwanted-behavior and state-driven cases (skipped and reported unexamined on the `synthesize` path). |
-| `/planning:interview` | Engineering Brief | Locks the task's Brief (goal, constraints, acceptance criteria, named assumptions) into PLAN.md, synthesizing when intent is clear, running frontier-rounds Q&A when it isn't, or interviewing relentlessly on request. Acceptance-criteria capture asks once about missing unwanted-behavior and state-driven cases, and emits EARS-tagged criteria when the team's convention selects that format. The `surface` option can render rounds on a local page the session watches. The `product` action interviews a product idea against product principles and ends in a verdict. |
+| `/planning:interview` | Engineering Brief | Locks the task's Brief (goal, constraints, acceptance criteria, named assumptions) into PLAN.md, synthesizing when intent is clear, interviewing relentlessly in rounds of ready questions when it isn't. Acceptance-criteria capture asks once about missing unwanted-behavior and state-driven cases, and emits EARS-tagged criteria when the team's convention selects that format. The `surface` option can render rounds on a local page the session watches. The `document` surface turns a decision another person holds into a Markdown document they fill in async: it asks the user only about the send (recipient, what's needed back), writes the document to the topic's memory slice under each question's register id, and leaves delivery out-of-band. The `product` action interviews a product idea against product principles and ends in a verdict. |
 | `/planning:audit-answers` | Contract validation | Independent adversarial validation of a completed `/planning:interview`'s answers, over any filled ledger, hand-answered or auto-accepted. Fresh-context validators re-examine each answer with its rationale withheld and return one verdict per answer: `confirmed`, `challenged`, or `reclassified`. Only the challenged and reclassified answers, plus every user-reserved decision, return as real human questions. Open branches are accept-filled first, holding the never-auto floor. |
-| `/planning:questionnaire` | Person hand-off | Turns a decision another person holds into a discovery questionnaire delivered async. It interviews the user about the send only (recipient, what's needed back), writes the document to the topic's memory slice, and leaves delivery out-of-band. |
 | `/planning:draft-goal-condition` | Goal authoring | Crafts a paste-ready `/goal` completion condition from a stated intent. It reads the current official `/goal` docs live for the condition shape and character limit (nothing hardcoded), drafts a transcript-demonstrable condition, and proves it fits the limit with a deterministic character counter instead of model guesswork, with a branch that builds a checkable condition for goals no metric can measure; a lever-fit gate routes interval-shaped, cloud/sessionless, orchestration-only, and multi-window / multi-ticket work elsewhere. Standalone. |
 | `/planning:design` | Design space | Explores types, contracts, module boundaries, and package topology through collaborative discussion rounds, producing capability-matrix / type-inventory / design-threads / topology artifacts; its `handoff` action delegates to `/planning:design-handoff`. Its `data`, `integration`, and `system` artifacts are typed: each carries a `scope` + `dialect` label and a fenced block in the dialect the `diagram_dialect` convention key resolves to (mermaid `erDiagram` or DBML for data; mermaid `sequenceDiagram` plus an OpenAPI 3.1 sketch for integration; a LikeC4 or C4-PlantUML container view for system, and no C4 view at all when that key is unset). `library` and `module` emit no typed artifact. |
 | `/planning:design-handoff` | Design→plan gate | Gates a finished design for `/planning:plan`. The gate is a binary check that every `design-threads.md` thread is RESOLVED, directional, or TAGGED-DEFERRED. Then it packages the plan-ready summary and resume prompt, or FAILs and routes back to `/planning:design`. On PASS and FAIL alike it also emits an advisory six-dimension coverage table (what, how, where, who, when, why) that never contributes to the verdict; uncovered dimensions ride along in the handoff summary and the resume prompt. |
 | `/planning:devils-advocate` | Adversarial review | Stress-tests plans via assumption extraction, evidence checks, failure scenarios, and operational-gotcha sweeps. Every finding evidence-backed, never generic warnings. An `incumbent` mode turns the same lens on the status quo: an Alternatives Sweep that stress-tests keeping an incumbent tool/approach against alternatives (native > official > vetted ladder, coupling priced, KEEP / MIGRATE / RESEARCH verdict), exploring the incumbent first-hand in a fresh sub-agent. |
-| `/planning:plan` | Implementation plan | Produces a structured plan (goal, approach, test strategy, blast radius, parallelism analysis, tagged unilateral decisions) with a fresh-context `plan-reviewer` stress-test, on by default and set per mode by `plan_stress_test`, and a user approval gate, persisted to PLAN.md. |
+| `/planning:plan` | Implementation plan | Produces a structured plan (goal, approach, test strategy, blast radius, parallelism analysis, tagged unilateral decisions) with a fresh-context `plan-reviewer` stress-test, run by default on MEDIUM-or-higher plans and on request and set per mode by `plan_stress_test`, and a user approval gate, persisted to PLAN.md. |
 | `/planning:setup` | Configuration | `check` inspects the standards index read-only; `apply` interviews the consumer and bootstraps the standards index (idempotent; re-run to reconfigure). |
 
-The pipeline composes end-to-end. `wayfind` charts the fog upstream when an effort
+The pipeline composes end-to-end. `wayfind` charts the undecided questions upstream when an effort
 is too big to hold at once, then `brainstorm → interview → design →
 design-handoff → plan`, the interview calling `prd` when product intent is unsettled, with `devils-advocate` attacking the plan before
-approval, while `/domain-driven-design:curate-language` is invoked whenever
+approval, while `/domain-driven-design:ubiquitous-language curate` is invoked whenever
 those workflows resolve vocabulary, when the `domain-driven-design` plugin is
 enabled; without it, resolved terms are recorded in the design artifacts
 themselves. Every skill also works standalone.
@@ -128,9 +127,17 @@ a `**Planned breakage:**` line. A repository sets it for everyone with `scaffold
 `docs/conventions/planning.yaml`, which wins over this option.
 `/planning:setup apply scaffold_stubs=true` writes it.
 
+**`native_suggestions`.** `on` (default) or `off`: whether `/planning:draft-goal-condition` and
+`/planning:plan` suggest `/goal` and `/plan`, Claude Code commands only you can run. A repository's
+`native_suggestions` in `<home>/planning.yaml` beats this option; a personal
+`<home>/planning.local.yaml` beats that ([`reference/config.md`](reference/config.md)
+"Convention-home keys"). A run called with `--unattended` never suggests one and writes
+`Withheld suggestion (unattended): /<name>` instead. An invalid value is named and that layer
+dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value.
+
 **`use_emoji_question_markers`.** The anchors are on by default. On the page surface they sit on
 the question title and the Recommendation heading; the terminal line they lead is
-`My recommendation:`. Q<N> numbering stays the functional handle, and persisted artifacts (ledger,
+`My recommendation:`. `Q<N>` numbering stays the functional handle, and persisted artifacts (ledger,
 register, Brief) never carry the emoji. A user instruction against emoji wins over this option, and
 the page is then started with `--emoji-markers false` so it matches the terminal.
 
@@ -144,9 +151,13 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `surface` | string | `"terminal"` | Where /planning:interview asks its rounds: terminal (default, inline) or page (a local 127.0.0.1 page the session watches). Unset: terminal, and the interview names the other available surfaces in one line. |
-| `question_pacing` | string | `"round"` | How /planning:interview asks a frontier: round (default, every ready question in one message) or single (one per message, largest blast radius first). Asking for the other pacing in a session overrides it there; a repository's planning.yaml in its convention home overrides this value. |
+| `question_pacing` | string | `"round"` | How /planning:interview asks a round's ready questions: round (default, one message), single (one question per message, largest blast radius first) or auto (single for a broad, open-ended topic, else round). A session request overrides it there; a repository's planning.yaml overrides this value. |
+| `question_detail` | string | `"standard"` | How much of each question /planning:interview prints: standard (default; hides Origin, Basis, Checked against and the source quote), full (the whole block) or lightning (condensed entries, up to 8 a round in one message). The round file keeps the full block. |
+| `ask_when` | string | `"decision"` | Which choices /planning:interview asks in the terminal: decision (default, every choice with a live alternative) or stop-list (only the interview's stop list; the rest is decided from evidence and shown as one line you can reopen). A session request or planning.yaml overrides it. |
+| `questions_per_round` | number, *min 1* | `4` | The most questions one /planning:interview round asks (default 4); ready questions over it go to the next round. A shared session holds at most 8 whatever this says. A session request or planning.yaml overrides it. |
+| `citation_links` | string | `"plain"` | How /planning:interview prints a file citation: plain (default, file.md:48), vscode (a link that opens the line in VS Code, in its WSL remote form inside WSL) or file (a file:// link to the file). The round file always keeps plain labels; planning.yaml overrides this value. |
 | `use_ask_user_question` | boolean | `false` | When enabled, the planning skills' question rounds (interview, prd, design, plan) render a round of independent questions that fits one AskUserQuestion call instead of inline prose. Default: inline prose (dictation-friendly). |
-| `use_emoji_question_markers` | boolean | `true` | When on, each interview round question leads with a ❓ anchor on its Q<N> line and its My recommendation line leads with ➡️, in the terminal and on the page surface. Purely presentational: persisted artifacts never carry the emoji. Default: on; turn off for plain text. |
+| `use_emoji_question_markers` | boolean | `true` | When on, each interview round question leads with a ❓ anchor on its `Q<N>` line and its My recommendation line leads with ➡️, in the terminal and on the page surface. Purely presentational: persisted artifacts never carry the emoji. Default: on; turn off for plain text. |
 | `shared_session_open_browser` | boolean | `true` | When on, starting a /planning:interview shared session opens the owner's page in the default browser. Turn off to open it yourself. Default: on. |
 | `tunnel_hostname` | string | *(none)* | Hostname of a named Cloudflare tunnel for /planning:interview shared sessions (such as interview.example.com), so the guest link survives a restart. One session serves it at a time; others get a quick tunnel. Empty (default): a quick tunnel, whose link changes on restart. Setup: shared/README.md. |
 | `tunnel_token_file` | string | *(none)* | Absolute path, or one starting with ~/, of a file holding the named tunnel's token, readable only by you; cloudflared runs from it. Used only when tunnel_hostname is set. Default: empty. |
@@ -157,6 +168,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `scaffold_stubs` | boolean | `false` | When on, /planning:design hands off the stub files and signatures a change needs, and /planning:plan puts one stub phase right after dead-code removal (first when there is none). Default: off. A repository's docs/conventions/planning.yaml scaffold_stubs key overrides this value. |
 | `time_units` | boolean | `false` | When on, the planning skills may state an estimate or budget of work in hours, days or weeks; when off they use the work_size levels instead. Practice cadence and measurement windows are not affected. Default: off. A repository's docs/conventions/planning.yaml time_units key overrides this value. |
 | `medium` | string | `"auto"` | Where planning views go. auto (default): plan, brainstorm and design views go to a private Artifact, kept by the publish gate for a non-public repository or credential-shaped record; PRD and interview views stay local. terminal: no page; file: local; artifact: publish anyway; hosted = artifact. |
+| `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /goal or /plan. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in planning.yaml beats this option. |
 
 ### How to set these
 
@@ -179,9 +192,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

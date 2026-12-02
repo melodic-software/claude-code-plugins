@@ -27,7 +27,8 @@ refused, with its earlier verdict marked carried, and is never enqueued.
 - the default branch's blob or tree ids of the gate's config, trusted list,
   tracker config, the pr-merge workflow, the config resolver that picks the
   gate's script and flags, and the gate's scripts, read from the `.base`
-  clone, and `CLAUDE_LANES_MERGE_RUNG_CAP`.
+  clone, a digest of the standards trusted list when that clone's team YAML
+  opts in to it (`standards_input`), and `CLAUDE_LANES_MERGE_RUNG_CAP`.
 
 The key is read before the gate runs, so a first refusal that posts its
 reasons comment changes the comments and `updatedAt`; the next run gates
@@ -68,6 +69,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import babysit_merge_policy as merge_policy
 import babysit_tracker_binding as tracker_binding
 import babysit_verify_evidence as verify_evidence
 from babysit_gh import gh_json
@@ -88,14 +90,10 @@ SKIPPABLE = frozenset(
         verify_evidence.UNTRUSTED_SPEC,
     }
 )
-# `merge.skip-unchanged` in docs/conventions/pr-pipeline.yaml; 0 turns skipping
-# off. Scheduled runs are 15 minutes apart, so 3 skips gate an unchanged
-# refusal at least every fourth run, and 60 minutes at least hourly whatever
-# else starts a run (judgment).
 DEFAULT_MAX_MINUTES = 60
 DEFAULT_MAX_SKIPS = 3
-# Candidates per GraphQL query.
 CHUNK = 20
+STANDARDS_INPUT = f"standards:{merge_policy.STANDARDS_TRUSTED_ACTORS}"
 MAIN_PATHS = (
     "docs/conventions/pr-pipeline.yaml",
     "docs/conventions/source-control.yaml",
@@ -107,9 +105,6 @@ MAIN_PATHS = (
     "plugins/source-control/skills/babysit-prs/scripts",
     "plugins/source-control/skills/babysit-loop/scripts",
 )
-# A review re-run report the next gate repeats unchanged (or that started a
-# run, which changes the check rollup); any other, a re-run still due
-# included, gates again.
 STABLE_RERUNS = (
     "failure class is not ",
     "already re-run on this head",
@@ -141,7 +136,6 @@ def now() -> datetime:
 
 
 def _time(text: Any) -> datetime | None:
-    """A zoned ISO time, else None."""
     if not isinstance(text, str) or not ZONED_RE.search(text):
         return None
     try:
@@ -150,15 +144,17 @@ def _time(text: Any) -> datetime | None:
         return None
 
 
+def _malformed(text: str) -> bool:
+    text = text.strip()
+    return text not in ("", "null") and not re.fullmatch(r"[0-9]{1,6}", text)
+
+
 def limit(text: str | None, default: int) -> int:
     """A `merge.skip-unchanged` limit: empty is `default`, a whole number is
     itself, anything else is 0 (off)."""
     if text is None or text.strip() in ("", "null"):
         return default
-    return int(text) if re.fullmatch(r"[0-9]{1,6}", text.strip()) else 0
-
-
-# --- Reads ---------------------------------------------------------------
+    return 0 if _malformed(text) else int(text)
 
 
 def main_inputs(base: Path) -> dict[str, str]:
@@ -178,7 +174,39 @@ def main_inputs(base: Path) -> dict[str, str]:
     head = rev("HEAD^{commit}")
     if not head:
         raise RuntimeError(f"{base} has no HEAD commit")
-    return {path: rev(f"{head}:{path}") or "absent" for path in MAIN_PATHS}
+    inputs = {path: rev(f"{head}:{path}") or "absent" for path in MAIN_PATHS}
+    inputs[STANDARDS_INPUT] = standards_input(base, head)
+    return inputs
+
+
+def standards_input(base: Path, head: str) -> str:
+    """The digest of the standards trusted list the gate reads when the
+    clone's team YAML opts in (`merge_policy.reads_standards`), else `unread`.
+    Raises `RuntimeError` when either read fails."""
+    proc = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(base),
+            "show",
+            f"{head}:{merge_policy.repo_config.YAML_CONFIG_PATH}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    try:
+        standards = merge_policy.opts_in_to_standards(
+            proc.stdout if proc.returncode == 0 else None
+        )
+        if not standards:
+            return "unread"
+        text = merge_policy.standards_file(
+            standards, merge_policy.STANDARDS_TRUSTED_ACTORS
+        )
+    except merge_policy.PolicyReadError as exc:
+        raise RuntimeError(f"standards trusted list: {exc}") from exc
+    return hashlib.sha256(text.encode()).hexdigest() if text is not None else "absent"
 
 
 def state_query(numbers: Iterable[int]) -> str:
@@ -224,7 +252,6 @@ def read_states(
 
 
 def _complete(connection: Any, limit_: int) -> list[dict[str, Any]] | None:
-    """A connection's nodes when it lists all of them, else None."""
     connection = json_object(connection)
     nodes = connection.get("nodes")
     total = connection.get("totalCount")
@@ -343,9 +370,6 @@ def state_key(
     }
     text = json.dumps(body, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode()).hexdigest()
-
-
-# --- Filter ----------------------------------------------------------------
 
 
 def _row(value: Any, number: int) -> dict[str, Any] | None:
@@ -536,15 +560,11 @@ def run_filter(args: argparse.Namespace) -> int:
         ("max-minutes", args.max_minutes),
         ("max-skips", args.max_skips),
     ):
-        if text.strip() not in ("", "null") and not re.fullmatch(
-            r"[0-9]{1,6}", text.strip()
-        ):
+        if _malformed(text):
             print(
                 f"::warning::merge.skip-unchanged.{name} is not a whole number; no candidate is skipped"
             )
     if max_minutes <= 0 or max_skips <= 0:
-        # Off: read nothing and leave every candidate for the gate. With no
-        # keys file, `record` stores nothing.
         print("skip-unchanged: off, every candidate is gated")
         return 0
     reader = verify_evidence.Reader(args.repo, args.branch)
@@ -569,8 +589,6 @@ def run_filter(args: argparse.Namespace) -> int:
         max_minutes=max_minutes,
         max_skips=max_skips,
     )
-    # A record still good for its own key, kept for a candidate the loop may
-    # not reach; a stale or malformed one is dropped.
     earlier = {}
     for candidate in candidates:
         number = candidate.get("number")
@@ -609,9 +627,6 @@ def run_filter(args: argparse.Namespace) -> int:
         f"of {len(candidates)} graphql-cost={cost}"
     )
     return 0
-
-
-# --- Record ----------------------------------------------------------------
 
 
 def stable(output: Mapping[str, Any]) -> bool:
@@ -655,7 +670,6 @@ def record(
     for number in {*keyed, *carried, *earlier}:
         row = gated.get(number)
         if row is None:
-            # Skipped, or not reached before the gate budget ran out.
             if number in carried:
                 section[number] = carried[number]
             elif number in earlier:

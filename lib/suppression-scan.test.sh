@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# Black-box tests for lib/suppression-scan.py: the marker catalog, the
-# justified predicate, --diff, --count, --correctness-rules and the exit codes.
-# Every expected value below is read off the fixture lines this file writes.
-# Run directly: bash lib/suppression-scan.test.sh
 # shellcheck disable=SC2016 # `$(...)` and backticks here are fixture text, never expanded
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCANNER="$SCRIPT_DIR/suppression-scan.py"
@@ -29,7 +26,6 @@ assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: [$2], actual: [$3]"; fi
 }
 
-# One line per record: `<file>:<line> <tool> <rules joined by ,> <yes|no>`.
 summarize() {
   "$PY" -c '
 import json, sys
@@ -179,9 +175,6 @@ assert_eq "--count adds the correctness line when rules are listed" "suppression
 unjustified=4
 correctness=3" "$out"
 
-# ---- coverage, mutation-testing and security-scanner directives --------------------
-# Each spelling is the one the tool's own docs give (listed in the audit-suppressions
-# skill's Upstream syntax record). A mention inside a string literal or prose is no directive.
 EVD="$TEST_TMPDIR/evidence"
 mkdir -p "$EVD"
 putv() { printf '%s\n' "${@:2}" >"$EVD/$1"; }
@@ -254,9 +247,180 @@ sec.py:11 bandit B105 yes
 sec.py:11 gitleaks - yes
 sec.sh:1 semgrep - no" "$out"
 
-# ---- --exclude ------------------------------------------------------------------
-# The report counts the files left once `scope.exclude` has dropped its matches;
-# the frozen count takes the same globs and must agree with it.
+PRE="$TEST_TMPDIR/preceding"
+mkdir -p "$PRE"
+putp() { printf '%s\n' "${@:2}" >"$PRE/$1"; }
+putp above.sh \
+  '#!/usr/bin/env bash' \
+  '# shellcheck disable=SC1091' \
+  '# jq filters are literal text.' \
+  '# shellcheck disable=SC2016' \
+  'jq -n "$x"' \
+  '# The value is read from the environment,' \
+  '#' \
+  '# so the linter cannot see it set.' \
+  '# shellcheck disable=SC2154' \
+  'echo "$v"' \
+  '# a comment the blank line separates' \
+  '' \
+  '# shellcheck disable=SC2086' \
+  '# a comment the code line separates' \
+  'x=1' \
+  '# shellcheck disable=SC2034' \
+  '# shellcheck disable=SC2155' \
+  '# the inline reason wins over this one' \
+  '# shellcheck disable=SC2046 # the words are split on purpose'
+putp above.java \
+  '// The raw list comes from a legacy API.' \
+  '@SuppressWarnings("unchecked")' \
+  'class A {}' \
+  '/**' \
+  ' * Returns the cached list.' \
+  ' */' \
+  '@SuppressWarnings("rawtypes")' \
+  '/// Markdown documentation.' \
+  '@SuppressWarnings("serial")' \
+  'class C {}' \
+  '/** Documents the method. */' \
+  '// The cast is checked by the caller.' \
+  '@SuppressWarnings("cast")' \
+  'class D {}'
+putp above.cs \
+  '// The method is called through reflection.' \
+  '#pragma warning disable CA1822' \
+  '// The worker logs and retries.' \
+  '[SuppressMessage("Design", "CA1031")]' \
+  'class B {}' \
+  '/// <summary>Gets the value.</summary>' \
+  '[SuppressMessage("Design", "CA1062")]' \
+  'public int Get() { return 0; }' \
+  '/// <summary>Runs the job.</summary>' \
+  '// The job logs and retries.' \
+  '[SuppressMessage("Design", "CA1065")]' \
+  'public void Run() {}'
+putp above.js \
+  '// The fixture logs to stdout on purpose.' \
+  '// eslint-disable-next-line no-console' \
+  'console.log(1);'
+putp above.py \
+  '# The module is imported for its side effects.' \
+  'import x  # noqa: F401' \
+  '' \
+  '# ruff: noqa: E402'
+putp above.md \
+  '<!-- the table rows cannot wrap -->' \
+  '<!-- markdownlint-disable MD013 -->'
+putp tools.sh \
+  '# shellcheck shell=bash' \
+  '# shellcheck disable=SC2016' \
+  'x=1' \
+  '# shellcheck source=lib.sh' \
+  '# shellcheck disable=SC1091'
+putp tools.py \
+  '# -*- coding: utf-8 -*-' \
+  '# pylint: disable=invalid-name'
+putp coding.py \
+  '# coding: utf-8' \
+  '# pylint: disable=invalid-name' \
+  'x = 1' \
+  '# vim: set fileencoding=utf-8 :' \
+  '# pylint: disable=too-many-lines'
+putp tools.go \
+  '//go:noinline' \
+  '//nolint:unused' \
+  'func helper() {}'
+putp tools.rb \
+  '# frozen_string_literal: true' \
+  '# typed: true' \
+  '# rubocop:disable Metrics/ClassLength' \
+  'x = 1' \
+  '# encoding: utf-8' \
+  '# rubocop:disable Style/Documentation'
+putp checker.py \
+  '# pyright: strict' \
+  '# pylint: disable=invalid-name' \
+  'x = 1' \
+  '# mypy: ignore-errors' \
+  '# pylint: disable=too-many-lines' \
+  'y = 2' \
+  '# vim: set ts=4 sw=4 et :' \
+  '# pylint: disable=line-too-long'
+putp span.md \
+  '`example()` <!-- describes the example -->' \
+  '<!-- markdownlint-disable MD013 -->'
+out="$(cd "$PRE" && "$PY" "$SCANNER" .)"
+assert_eq "a comment block directly above a directive is its reason; a blank, code, directive, tool-comment, shebang or C#/Java doc-comment line above is not" \
+  "above.cs:2 csharp CA1822 yes
+above.cs:4 csharp CA1031 yes
+above.cs:7 csharp CA1062 no
+above.cs:11 csharp CA1065 yes
+above.java:2 java unchecked yes
+above.java:7 java rawtypes no
+above.java:9 java serial no
+above.java:13 java cast yes
+above.js:2 eslint no-console yes
+above.md:2 markdownlint MD013 yes
+above.py:2 noqa F401 yes
+above.py:4 ruff E402 no
+above.sh:2 shellcheck SC1091 no
+above.sh:4 shellcheck SC2016 yes
+above.sh:9 shellcheck SC2154 yes
+above.sh:13 shellcheck SC2086 no
+above.sh:16 shellcheck SC2034 no
+above.sh:17 shellcheck SC2155 no
+above.sh:19 shellcheck SC2046 yes
+checker.py:2 pylint invalid-name no
+checker.py:5 pylint too-many-lines no
+checker.py:8 pylint line-too-long no
+coding.py:2 pylint invalid-name no
+coding.py:5 pylint too-many-lines no
+span.md:2 markdownlint MD013 no
+tools.go:2 golangci-lint unused no
+tools.py:2 pylint invalid-name no
+tools.rb:3 rubocop Metrics/ClassLength no
+tools.rb:6 rubocop Style/Documentation no
+tools.sh:2 shellcheck SC2016 no
+tools.sh:5 shellcheck SC1091 no" "$(printf '%s' "$out" | summarize)"
+reasons="$(printf '%s' "$out" | "$PY" -c '
+import json, sys
+for r in json.load(sys.stdin):
+    if r["reason"] and r["file"] in ("above.cs", "above.java", "above.js", "above.sh"):
+        print("%s:%d %s" % (r["file"], r["line"], r["reason"]))
+')"
+assert_eq "the block's lines join into one reason, and an inline reason wins" \
+  "above.cs:2 The method is called through reflection
+above.cs:4 The worker logs and retries
+above.cs:11 The job logs and retries
+above.java:2 The raw list comes from a legacy API
+above.java:13 The cast is checked by the caller
+above.js:2 The fixture logs to stdout on purpose
+above.sh:4 jq filters are literal text
+above.sh:9 The value is read from the environment so the linter cannot see it set
+above.sh:19 the words are split on purpose" "$reasons"
+
+MANY="$TEST_TMPDIR/many"
+mkdir -p "$MANY"
+for i in $(seq 1 1200); do
+  if ((i % 2)); then
+    printf '%s\n' 'x=1' '# shellcheck disable=SC2086' >"$MANY/f$i.sh"
+  else
+    printf '%s\n' "# reason $i" '# shellcheck disable=SC2086' >"$MANY/f$i.sh"
+  fi
+  printf '%s\n' "notes $i" >"$MANY/n$i.txt"
+done
+out="$(cd "$MANY" && "$PY" "$SCANNER" --count --unread-to "$TEST_TMPDIR/many-unread.txt" .)"
+assert_eq "a scan large enough to fan out across workers counts every file" "suppressions=1200
+unjustified=600" "$out"
+assert_eq "and names every unread file" "1200" "$(grep -c . "$TEST_TMPDIR/many-unread.txt")"
+first="$(cd "$MANY" && "$PY" "$SCANNER" .)"
+second="$(cd "$MANY" && "$PY" "$SCANNER" .)"
+assert_eq "two runs over the same tree print the same document" "$first" "$second"
+assert_eq "records come out sorted by file then line" "f1.sh f10.sh f100.sh" \
+  "$(printf '%s' "$first" | "$PY" -c '
+import json, sys
+print(" ".join(r["file"] for r in json.load(sys.stdin)[:3]))
+')"
+
 EXC="$TEST_TMPDIR/exc"
 mkdir -p "$EXC/src" "$EXC/vendor/deep" "$EXC/gen"
 printf '%s\n' 'x = 1  # noqa: E501 kept' 'y = 2  # noqa' >"$EXC/src/app.py"
@@ -286,9 +450,6 @@ assert_eq "a ** segment spans directories" "gen/out.py:1 noqa F401 no
 src/app.py:1 noqa E501 yes
 src/app.py:2 noqa - no" "$out"
 PATHGLOB="$SCRIPT_DIR/../plugins/code-metrics/scripts/pathglob.py"
-# The audit matches `scope.exclude` with pathglob.translate; the scanner carries
-# its own copy of that translation. Run both over one table so a change to either
-# fails here instead of letting --count and the report drift apart.
 drift="$(
   "$PY" -I - "$SCANNER" "$PATHGLOB" <<'PYEOF'
 import importlib.util, re, sys
@@ -321,14 +482,11 @@ if bad:
 print("checked %d pairs" % checked)
 PYEOF
 )"
-# The last line proves the script ran to the end: a crash leaves it out, so an
-# empty mismatch list can't pass for agreement.
 assert_eq "the scanner's glob matcher agrees with pathglob.py on every glob/path pair" "checked 221 pairs" "$drift"
 
 out="$(cd "$EXC" && "$PY" "$SCANNER" --exclude '[z-a]' 2>/dev/null)"
 assert_eq "an unusable glob exits 2 with nothing on stdout" "2:" "$?:$out"
 
-# ---- --diff -------------------------------------------------------------------
 REPO="$TEST_TMPDIR/repo"
 mkdir -p "$REPO"
 g() { git -C "$REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
@@ -370,7 +528,50 @@ assert_eq "--paths-from reads one path per line" 'with space.sh:1 shellcheck SC2
 out="$(cd "$REPO" && "$PY" "$SCANNER" r2.py | summarize)"
 assert_eq "inventory mode still lists the renamed file's suppression" 'r2.py:1 noqa F401 no' "$out"
 
-# ---- exit 2 -------------------------------------------------------------------
+UNR="$TEST_TMPDIR/unread"
+mkdir -p "$UNR/src"
+printf '%s\n' 'fn main() {} // allow(dead_code)' >"$UNR/src/lib.rs"
+printf '%s\n' 'plain notes' >"$UNR/notes.txt"
+printf '\x89PNG\r\n\x1a\n\x00\x00' >"$UNR/logo.png"
+printf '%s\n' '#!/usr/bin/env bash' '# shellcheck disable=SC2086' >"$UNR/run"
+printf '%s\n' 'x = 1  # noqa: E501' >"$UNR/a.py"
+plain="$(cd "$UNR" && "$PY" "$SCANNER" .)"
+named="$(cd "$UNR" && "$PY" "$SCANNER" --unread-to "$TEST_TMPDIR/unread.txt" .)"
+assert_eq "--unread-to leaves the JSON on stdout unchanged" "$plain" "$named"
+assert_eq "--unread-to names each text file with no kind, sorted" 'notes.txt
+src/lib.rs' "$(cat "$TEST_TMPDIR/unread.txt")"
+counted="$(cd "$UNR" && "$PY" "$SCANNER" --count --unread-to "$TEST_TMPDIR/unread-count.txt" .)"
+assert_eq "--count with --unread-to prints the same two lines" "suppressions=2
+unjustified=2" "$counted"
+assert_eq "and still names the unread files" "2" "$(grep -c . "$TEST_TMPDIR/unread-count.txt")"
+(cd "$UNR" && "$PY" "$SCANNER" --unread-to "$TEST_TMPDIR/unread-known.txt" a.py run >/dev/null)
+assert_eq "a run with only known files writes an empty list" "file:" "$([[ -f "$TEST_TMPDIR/unread-known.txt" ]] && echo file):$(cat "$TEST_TMPDIR/unread-known.txt" 2>/dev/null)"
+
+UR="$TEST_TMPDIR/unread-repo"
+mkdir -p "$UR"
+ug() { git -C "$UR" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+ug init -q -b main
+printf '%s\n' 'old' >"$UR/kept.txt"
+ug add -A
+ug commit -q -m base
+ug switch -q -c topic
+printf '%s\n' 'fn f() {}' >"$UR/new.rs"
+printf '%s\n' 'y = 2  # noqa: E741' >"$UR/b.py"
+ug add -A
+ug commit -q -m topic
+(cd "$UR" && "$PY" "$SCANNER" --diff main --unread-to "$TEST_TMPDIR/unread-diff.txt" >/dev/null)
+assert_eq "--diff names only the changed files with no kind" "new.rs" "$(cat "$TEST_TMPDIR/unread-diff.txt")"
+
+CR="$TEST_TMPDIR/cr-only"
+mkdir -p "$CR"
+printf '#!/usr/bin/env python3\rx = "sh"  # noqa: E501\r' >"$CR/tool"
+out="$(cd "$CR" && "$PY" "$SCANNER" --unread-to "$TEST_TMPDIR/unread-cr.txt" tool | summarize)"
+assert_eq "an extensionless CR-only file reads its python shebang" "tool:2 noqa E501 no" "$out"
+assert_eq "and is not named as unread" "" "$(cat "$TEST_TMPDIR/unread-cr.txt")"
+
+out="$(cd "$UNR" && "$PY" "$SCANNER" --unread-to "$TEST_TMPDIR/no-such-dir/x.txt" . 2>/dev/null)"
+assert_eq "an --unread-to file that cannot be written exits 2 with nothing on stdout" "2:" "$?:$out"
+
 expect_usage() {
   local name="$1" out rc
   shift

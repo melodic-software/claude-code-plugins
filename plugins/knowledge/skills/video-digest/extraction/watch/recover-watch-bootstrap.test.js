@@ -43,8 +43,6 @@ describe("recovery source-URL resolution", () => {
   });
 
   it("reads sourceUrl from the slice's persisted watch.json — never synthesized", async () => {
-    // A non-YouTube sourceUrl proves recovery honors what the original run
-    // recorded instead of re-deriving a YouTube-shaped URL from metadata.
     const sourceUrl = "https://x.com/someone/status/1234567890";
     await writeWatchState(
       sliceDir,
@@ -124,17 +122,18 @@ describe("recovery maximum frame gap", () => {
     expect((await readSliceJson("run-state", "watch.json")).maxFrameGapSec).toBe(30);
   });
 
-  it("falls back to the 60s default for a slice recorded before the field existed", async () => {
+  it("falls back to the medium-tier 6s default when the run recorded no value", async () => {
     expect(await recoverSeededSlice()).toBe(0);
 
-    expect((await readSliceJson("key-frames", "coverage-plan.json")).maxFrameGapSec).toBe(60);
+    expect((await readSliceJson("key-frames", "coverage-plan.json")).maxFrameGapSec).toBe(6);
+    expect((await readSliceJson("run-state", "watch.json")).maxFrameGapSec).toBe(6);
   });
 
-  it.each([0, "abc"])("falls back to the 60s default for a recorded value of %j", async (value) => {
+  it.each([0, "abc"])("falls back to the medium-tier 6s default for a recorded %j", async (value) => {
     expect(await recoverSeededSlice({ maxFrameGapSec: value })).toBe(0);
 
-    expect((await readSliceJson("key-frames", "coverage-plan.json")).maxFrameGapSec).toBe(60);
-    expect((await readSliceJson("run-state", "watch.json")).maxFrameGapSec).toBe(60);
+    expect((await readSliceJson("key-frames", "coverage-plan.json")).maxFrameGapSec).toBe(6);
+    expect((await readSliceJson("run-state", "watch.json")).maxFrameGapSec).toBe(6);
   });
 });
 
@@ -142,7 +141,7 @@ describe("recovery maximum frame gap", () => {
  * Seed `sliceDir` with a recorded watch.json and the temp work, frames and
  * contact-sheet dirs an interrupted run leaves behind, then run recovery.
  *
- * @param {{ maxFrameGapSec?: unknown }} [recorded] - fields the original run recorded
+ * @param {{ maxFrameGapSec?: unknown, timeRange?: { fromSec: number, toSec: number|null } }} [recorded] - fields the original run recorded
  * @param {Record<string, unknown>} [info] - extra fields for the seeded info.json
  * @returns {Promise<number>} the recovery CLI's exit code
  */
@@ -242,14 +241,55 @@ describe("recovery duration mismatch", () => {
   });
 });
 
+describe("recovery of a ranged slice", () => {
+  beforeEach(async () => {
+    sliceDir = await fs.mkdtemp(path.join(os.tmpdir(), "recover-ranged-"));
+    captured.stderr.length = 0;
+    await fs.writeFile(path.join(sliceDir, "README.md"), "# Slice\n");
+  });
+
+  afterEach(async () => {
+    captured.probedDurationSec = null;
+    await fs.rm(sliceDir, { recursive: true, force: true });
+  });
+
+  it("adds the recorded range's start to every frame time and keeps the range", async () => {
+    captured.probedDurationSec = 125;
+
+    const recorded = { timeRange: { fromSec: 30, toSec: 150 } };
+    expect(await recoverSeededSlice(recorded, { duration: 200 })).toBe(0);
+
+    const selection = JSON.parse(
+      await fs.readFile(path.join(sliceDir, "key-frames", "selection.json"), "utf8"),
+    );
+    const timeByFile = Object.fromEntries(
+      selection.selectedFrames.map((frame) => [frame.file, frame.timestampSec]),
+    );
+    expect(timeByFile).toEqual({
+      "scene_0001.png": 42.5,
+      "scene_0002.png": 77.25,
+      "scene_0003.png": null,
+      "anchor_00073000_0001.png": 103,
+    });
+    const state = JSON.parse(
+      await fs.readFile(path.join(sliceDir, "run-state", "watch.json"), "utf8"),
+    );
+    expect(state.timeRange).toEqual({
+      fromSec: 30,
+      toSec: 150,
+      offsetSec: 30,
+      cut: "keyframe",
+      offsetErrorSec: 5,
+    });
+    expect(state.durationMismatch).toBeUndefined();
+  });
+});
+
 describe("recovery CLI argument validation", () => {
   beforeEach(() => {
     captured.stderr.length = 0;
   });
 
-  // Regression (#3365): `path.resolve(argv[2..5])` ran BEFORE the presence
-  // check, so a missing argument threw `TypeError` and the usage branch was
-  // unreachable. A bad invocation must print the usage line and return 1.
   it.each([
     ["no arguments", []],
     ["only slice-dir", ["slice"]],
@@ -265,9 +305,6 @@ describe("recovery CLI argument validation", () => {
 });
 
 describe("stratified downsample reporting", () => {
-  // Regression (#3365): the WARN interpolated `selection.selected.length`
-  // AFTER `selection` was reassigned to the downsampled array, so it printed
-  // "N → N" and hid every dropped frame.
   it("reports the pre-downsample count, not the post-downsample count", () => {
     const selected = Array.from({ length: 50 }, (_, i) => ({ path: `f${i}.png` }));
 

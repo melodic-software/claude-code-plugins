@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """Report exec-form hook objects declared in skill/agent YAML frontmatter.
 
-Helper for `scripts/check-hook-exec-form.sh`, which owns the RULE (what makes a
-`command` unacceptable) and applies it to both declaration surfaces. This script
+Helper for `scripts/lib/hook-configs.sh`, which runs it as the frontmatter half
+of the hook-config corpus; each gate on that library owns its RULE. This script
 owns only the READING of the frontmatter surface, and emits what it finds as
 tab-separated records on stdout:
 
-    V<TAB><file><TAB><line><TAB><command>   an exec-form hook object
+    V<TAB><file><TAB><line><TAB><command>   an exec-form hook object, `args` a sequence
+    N<TAB><file><TAB><line><TAB><command>   an exec-form hook object, `args` not a sequence
     S<TAB><file><TAB><line><TAB><command>   a shell-form hook object (no `args`)
     X<TAB><file><TAB><line><TAB><reason>    frontmatter that could not be read
-
-`scripts/check-hook-slow-shapes.sh` reads the S records; the exec-form gate
-ignores them.
 
 Why a real YAML parser, and why Python
 --------------------------------------
@@ -66,13 +64,8 @@ def emit(kind: str, path: str, line: int, detail: str) -> None:
 
 
 def frontmatter_of(text: str) -> tuple[str, int] | None:
-    """Return (frontmatter body, 1-based line number of its first line).
-
-    None when the file does not open with a frontmatter delimiter, or opens one
-    it never closes -- an unterminated block is not frontmatter to any reader.
-    """
     lines = text.split("\n")
-    if not lines or lines[0].rstrip("\r") != FRONTMATTER_OPEN:
+    if lines[0].rstrip("\r") != FRONTMATTER_OPEN:
         return None
     for index in range(1, len(lines)):
         if lines[index].rstrip("\r") in FRONTMATTER_CLOSE:
@@ -148,12 +141,6 @@ def duplicate_keys(node):
 
 
 def merge_sources(node, seen):
-    """Yield every mapping node this mapping pulls in through `<<`, transitively.
-
-    A merged mapping contributes its keys to the hook object, so it is subject
-    to the same duplicate check — otherwise an anchored mapping with two
-    `command` keys would reach a hook object through `<<` unexamined.
-    """
     for key_node, value_node in node.value:
         if getattr(key_node, "value", None) != "<<":
             continue
@@ -166,7 +153,6 @@ def merge_sources(node, seen):
 
 
 def scan_node(node, path: str, offset: int, seen: set) -> None:
-    """Report every mapping in this subtree carrying `command` (V with `args`, S without)."""
     if node is None or id(node) in seen:
         return
     seen.add(id(node))
@@ -187,24 +173,19 @@ def scan_node(node, path: str, offset: int, seen: set) -> None:
             key: (value, key_node)
             for key, value, key_node in mapping_entries(node, set())
         }
-        if "command" in entries and "args" in entries:
+        if "command" in entries:
             command_node, command_key_node = entries["command"]
             line = command_key_node.start_mark.line + offset
-            if isinstance(command_node, yaml.ScalarNode):
-                emit("V", path, line, command_node.value)
+            exec_form = "args" in entries
+            if not isinstance(command_node, yaml.ScalarNode):
+                form = "an exec-form" if exec_form else "a shell-form"
+                emit("X", path, line, f"{form} hook whose `command` is not a scalar")
+            elif exec_form:
+                args_node, _ = entries["args"]
+                kind = "V" if isinstance(args_node, yaml.SequenceNode) else "N"
+                emit(kind, path, line, command_node.value)
             else:
-                emit(
-                    "X", path, line, "an exec-form hook whose `command` is not a scalar"
-                )
-        elif "command" in entries:
-            command_node, command_key_node = entries["command"]
-            line = command_key_node.start_mark.line + offset
-            if isinstance(command_node, yaml.ScalarNode):
                 emit("S", path, line, command_node.value)
-            else:
-                emit(
-                    "X", path, line, "a shell-form hook whose `command` is not a scalar"
-                )
         for value_node, _ in entries.values():
             scan_node(value_node, path, offset, seen)
     seen.discard(id(node))
@@ -265,7 +246,7 @@ def main(argv: list[str]) -> int:
         return 2
     for root in argv[1:]:
         for directory, dirnames, filenames in os.walk(root):
-            dirnames.sort()  # walk order is filesystem order otherwise; sorted keeps output stable
+            dirnames.sort()
             for filename in sorted(filenames):
                 if filename.endswith(".md"):
                     scan_file(os.path.join(directory, filename).replace(os.sep, "/"))

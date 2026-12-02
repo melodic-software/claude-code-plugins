@@ -1,6 +1,6 @@
 # Home plugin customization in `docs/conventions/<concern>.yaml`, validated by a JSON Schema
 
-- Status: accepted; Decisions 2 and 3 (the fixed root) and Decision 8 (its layer list) are superseded by [ADR 0075](0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md); Decisions 4 and 6 stand, Decision 6 amended 2026-10-27 for `docs/contracts/`
+- Status: accepted; Decisions 2 and 3 (the fixed root) and Decision 8 (its layer list) are superseded by [ADR 0075](0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md); Decisions 4 and 6 stand, Decision 6 amended 2026-10-27 for `docs/contracts/`; Decision 1 amended 2026-11-28 for a plugin feature's own file
 - Date: 2026-10-04
 - Supersedes, for structured configuration: [ADR 0044](0044-default-structured-team-config-to-a-docs-convention-file-with-a-claude-fallback.md)
   Decisions 1 and 2 (the fenced config block in `docs/conventions/<concern>.md` as the default team
@@ -8,7 +8,7 @@
 - Amends: the expression criterion of
   [ADR 0018](0018-express-team-shared-conventions-as-consumer-convention-docs.md) Decision 1, so a
   structured surface and a policy floor are expressed as the YAML file below.
-- Related: [ADR 0061](0061-adopt-a-five-layer-plugin-config-cascade-read-through-one-shared-resolver.md), the five-layer config cascade; the two layout shapes coexist until [#6594](https://github.com/melodic-software/claude-code-plugins/issues/6594) decides, and contradictions between them are tracked in [#7104](https://github.com/melodic-software/claude-code-plugins/issues/7104).
+- Related: [ADR 0075](0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md), the config cascade; the two layout shapes coexist until [#6594](https://github.com/melodic-software/claude-code-plugins/issues/6594) decides, and contradictions between them are tracked in [#7104](https://github.com/melodic-software/claude-code-plugins/issues/7104).
 
 ## Context
 
@@ -24,7 +24,7 @@ config values only in `<root>/pr-pipeline.yaml` and agent instructions only in M
 schema in the convention folder. This repository has several other homes in use at once: `.claude/*`
 files, three ADR 0044 blocks (multi-agent, testing, `docs/conventions/review-digest.md`), and
 guardrails' folder-form `docs/conventions/source-control/commit-convention.yml`
-(`plugins/guardrails/hooks/block-convention-violation.sh:141,185`). The shared reader,
+(`plugins/guardrails/hooks/block-convention-violation.sh:152,171`). The shared reader,
 `lib/parse-concern-value.sh`, read only root scalars, so it could not read a nested key or a list
 from a pipeline-shaped file.
 
@@ -32,9 +32,13 @@ from a pipeline-shaped file.
 
 1. **File.** A plugin or skill customization's team layer is `docs/conventions/<concern>.yaml`, one
    file per concern, validated by a JSON Schema. `<concern>` is the owning plugin's name, or the
-   convention's name for a cross-plugin concern (`pr-pipeline`, `execution-target`). New config
+   convention's name for a cross-plugin concern (`pr-pipeline`, `execution-target`), or a named
+   feature of the owning plugin whose keys have their own reader (`review-digest`,
+   `reviewer-media`, `comment-policy`), its schema in that plugin (Decision 6). New config
    takes no fenced config block and no folder form; per-instance settings are YAML maps inside the
-   one file.
+   one file. Amended 2026-11-28
+   ([#19720](https://github.com/melodic-software/claude-code-plugins/issues/19720)): the named
+   feature clause.
 2. **Root.** Plugin readers use the fixed root `docs/conventions` (ADR 0044 Decision 1). The
    pipeline's relocatable `<root>` (`docs/conventions/pr-pipeline/README.md:37-38`) belongs to the
    pipeline, and how it resolves is not settled (`README.md:230`). Until it is, a plugin that reads
@@ -75,7 +79,7 @@ from a pipeline-shaped file.
    from user and managed settings. Every resolver reports which layer supplied each value.
 9. **Where to read.** A remote reader keeps its own fetch (babysit reads a target repository through
    the contents API from the default branch,
-   `plugins/source-control/skills/babysit-prs/scripts/babysit_repo_config.py:4-7,303`) and passes the
+   `plugins/source-control/skills/babysit-prs/scripts/babysit_repo_config.py:4-7,302`) and passes the
    text to the shared reader on stdin. The reader's `--ref` option is for a local or CI checkout: it
    accepts only a 40-hex commit id or `origin/<name>` and passes it to git after `--end-of-options`.
    A reader a CI lane calls reads team config at the lane's base SHA

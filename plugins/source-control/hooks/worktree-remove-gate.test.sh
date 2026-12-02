@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Regression tests for worktree-remove-gate.sh (WorktreeRemove hook).
-# Black-box: feed the hook a WorktreeRemove payload against throwaway git
-# fixtures, with a stubbed `claude` on PATH that keeps install records in a JSON
-# file, so the reap runs through reap-project-plugin-records.sh unchanged.
-# No network.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,11 +20,6 @@ mkdir -p "$STUB_DIR"
 STATE="$TEST_TMPDIR/state.json"
 LOG="$TEST_TMPDIR/calls.log"
 
-# The measured CLI contract, as in reap-project-plugin-records.test.sh: `plugin
-# list --json` reports every record whatever the cwd; `plugin uninstall` removes
-# only a record whose projectPath is the cwd. STUB_UNINSTALL_FAIL=1 makes every
-# uninstall fail, so the record survives the reap. STUB_REWRITE_SETTINGS=1 makes
-# a project-scope uninstall rewrite the cwd's .claude/settings.json.
 cat >"$STUB_DIR/claude" <<'STUB'
 #!/usr/bin/env bash
 set -uo pipefail
@@ -116,14 +106,11 @@ OTHER="$TEST_TMPDIR/other"
 mkdir -p "$OTHER"
 OTHER_NATIVE="$(native_of "$OTHER")"
 
-# mkwt <name> — a linked worktree of REPO on a new branch <name>, outside the
-# repository; prints its native path.
 mkwt() {
   git -C "$REPO" worktree add -q -b "$1" "$TEST_TMPDIR/wt-$1" >/dev/null 2>&1
   native_of "$TEST_TMPDIR/wt-$1"
 }
 
-# seed <path> — a project and a local record for <path>, and one for OTHER.
 seed() {
   jq -n --arg p "$1" --arg o "$OTHER_NATIVE" '[
     {id: "alpha@m", scope: "project", projectPath: $p},
@@ -139,7 +126,6 @@ payload() {
     '{session_id: $s, transcript_path: "t", cwd: "/", hook_event_name: "WorktreeRemove", worktree_path: $p}'
 }
 
-# run_hook <payload> [VAR=value ...] — one hook run with the stub on PATH.
 RC=0
 OUT=""
 ERR=""
@@ -156,10 +142,6 @@ run_hook() {
 
 on_disk() { if [[ -e "$1" ]]; then printf 'present'; else printf 'absent'; fi; }
 
-# --------------------------------------------------------------------------
-# A clean worktree: records reaped, directory and git entry removed
-# --------------------------------------------------------------------------
-
 WT="$(mkwt clean)"
 seed "$WT"
 run_hook "$(payload "$WT")"
@@ -173,11 +155,6 @@ assert_contains "the reap ran the project-scope uninstall" "$(cat "$LOG")" "plug
 assert_contains "the reap ran the local-scope uninstall" "$(cat "$LOG")" "plugin uninstall beta@m -s local --keep-data"
 git -C "$REPO" rev-parse --verify -q refs/heads/clean >/dev/null 2>&1
 assert_exit "the branch is kept" 0 "$?"
-
-# --------------------------------------------------------------------------
-# The uninstall rewrites the tracked .claude/settings.json: the reap restores
-# it from git, so the plain removal after it still succeeds
-# --------------------------------------------------------------------------
 
 WT_SETTINGS="$(mkwt settings)"
 {
@@ -193,10 +170,6 @@ assert_exit "a worktree whose tracked settings the uninstall rewrote is removed"
 assert_eq "the rewritten worktree is gone" "absent" "$(on_disk "$WT_SETTINGS")"
 assert_not_contains "git no longer lists the rewritten worktree" "$(git -C "$REPO" worktree list)" "wt-settings"
 assert_eq "the rewritten worktree's records are reaped" "0" "$(records_for "$WT_SETTINGS")"
-
-# --------------------------------------------------------------------------
-# Uncommitted or untracked work: left on disk, nothing reaped, non-zero exit
-# --------------------------------------------------------------------------
 
 WT_DIRTY="$(mkwt dirty)"
 printf 'edit\n' >>"$WT_DIRTY/README.md"
@@ -218,10 +191,6 @@ assert_exit "an untracked file refuses" 1 "$RC"
 assert_eq "the untracked file stays on disk" "present" "$(on_disk "$WT_UNTRACKED/notes.txt")"
 assert_eq "nothing is reaped for the untracked worktree" "2" "$(records_for "$WT_UNTRACKED")"
 
-# --------------------------------------------------------------------------
-# A reap failure: directory and git entry left, non-zero exit
-# --------------------------------------------------------------------------
-
 WT_NOLIST="$(mkwt nolist)"
 seed "$WT_NOLIST"
 run_hook "$(payload "$WT_NOLIST")" STUB_LIST_FAIL=1
@@ -237,10 +206,6 @@ assert_exit "a record that survives the reap refuses" 1 "$RC"
 assert_eq "the worktree stays when a record survives" "present" "$(on_disk "$WT_SURVIVOR")"
 assert_eq "the surviving records are still recorded" "2" "$(records_for "$WT_SURVIVOR")"
 assert_contains "the refusal names the reap exit" "$ERR" "the reap exited 1"
-
-# --------------------------------------------------------------------------
-# Locks: this session's lock is released; another's is refused
-# --------------------------------------------------------------------------
 
 WT_OURS="$(mkwt ours)"
 git -C "$REPO" worktree lock --reason "worktree-create.sh: lane active on h session s1 since 2026-10-26T00:00:00Z" "$WT_OURS"
@@ -258,10 +223,6 @@ assert_exit "a lock naming another session refuses" 1 "$RC"
 assert_eq "the foreign-locked worktree stays" "present" "$(on_disk "$WT_FOREIGN")"
 assert_eq "nothing is reaped under a foreign lock" "2" "$(records_for "$WT_FOREIGN")"
 assert_contains "the lock stays armed" "$(git -C "$REPO" worktree list --porcelain)" "session s10 since"
-
-# --------------------------------------------------------------------------
-# A detached HEAD holding commits nothing else holds
-# --------------------------------------------------------------------------
 
 WT_DETACHED="$(mkwt detached)"
 {
@@ -281,10 +242,6 @@ seed "$WT_HELD"
 run_hook "$(payload "$WT_HELD")"
 assert_exit "a detached HEAD whose commits a branch holds is removed" 0 "$RC"
 assert_eq "the held detached worktree is gone" "absent" "$(on_disk "$WT_HELD")"
-
-# --------------------------------------------------------------------------
-# State git status cannot see: an operation in progress, submodules
-# --------------------------------------------------------------------------
 
 WT_REBASE="$(mkwt rebase)"
 mkdir -p "$(git -C "$WT_REBASE" rev-parse --absolute-git-dir)/rebase-merge"
@@ -315,10 +272,6 @@ assert_exit "a lock with no reason refuses" 1 "$RC"
 assert_eq "the reasonless-locked worktree stays" "present" "$(on_disk "$WT_NOREASON")"
 assert_eq "nothing is reaped under a reasonless lock" "2" "$(records_for "$WT_NOREASON")"
 
-# --------------------------------------------------------------------------
-# Paths the hook never acts on
-# --------------------------------------------------------------------------
-
 REPO_NATIVE="$(native_of "$REPO")"
 seed "$REPO_NATIVE"
 run_hook "$(payload "$REPO_NATIVE")"
@@ -338,6 +291,27 @@ assert_exit "a path already gone exits 0" 0 "$RC"
 
 run_hook "$(payload "relative/path")"
 assert_exit "a relative path refuses" 1 "$RC"
+
+WT_LINKED="$(mkwt linked)"
+if MSYS=winsymlinks:nativestrict ln -s "$TEST_TMPDIR/wt-linked" "$TEST_TMPDIR/link-to-wt" 2>/dev/null &&
+  [[ -L "$TEST_TMPDIR/link-to-wt" ]]; then
+  LINK_NATIVE="$(native_of "$TEST_TMPDIR")/link-to-wt"
+  seed "$WT_LINKED"
+  run_hook "$(payload "$LINK_NATIVE")"
+  assert_exit "a symlink to a worktree refuses" 1 "$RC"
+  assert_contains "the refusal names the symlink" "$ERR" "is a symlink"
+  assert_eq "the link's target worktree stays" "present" "$(on_disk "$TEST_TMPDIR/wt-linked/.git")"
+  assert_contains "git still lists the link's target" "$(git -C "$REPO" worktree list)" "wt-linked"
+  assert_eq "nothing is reaped through a symlink" "2" "$(records_for "$WT_LINKED")"
+else
+  skip_case "symlinks unsupported on this platform"
+fi
+
+printf 'keep\n' >"$TEST_TMPDIR/a-file"
+run_hook "$(payload "$(native_of "$TEST_TMPDIR")/a-file")"
+assert_exit "a regular file refuses" 1 "$RC"
+assert_contains "the refusal names a non-directory" "$ERR" "not a directory"
+assert_eq "the file stays" "present" "$(on_disk "$TEST_TMPDIR/a-file")"
 
 run_hook '{"session_id":"s1","hook_event_name":"WorktreeRemove"}'
 assert_exit "a payload with no worktree_path refuses" 1 "$RC"

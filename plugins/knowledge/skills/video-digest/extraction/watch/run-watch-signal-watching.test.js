@@ -1,9 +1,3 @@
-/**
- * A signal that lands while frame extraction runs stops the watch before it writes
- * anything from the killed work: no watching manifest, and the run reports failure.
- * The signal handler is invoked in-process, with process.exit stubbed.
- */
-
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -25,6 +19,10 @@ vi.mock("../adapters/registry.js", async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, acquireMedia: vi.fn() };
 });
+
+vi.mock("./temp-space-check.js", () => ({
+  checkTempSpace: vi.fn(async () => ({ state: "enough", message: "" })),
+}));
 
 vi.mock("../transcript/asr-transcribe.js", async (importOriginal) => {
   const actual = await importOriginal();
@@ -92,7 +90,6 @@ describe("run-watch interrupted during frame extraction", () => {
     vi.mocked(orchestrateWatching).mockImplementation(async () => {
       const handler = /** @type {() => void} */ (process.listeners("SIGTERM").at(-1));
       handler();
-      // A killed ffmpeg leaves a degraded result rather than a rejection.
       return /** @type {any} */ ({
         selectedFrames: [],
         targetMinFrames: 0,

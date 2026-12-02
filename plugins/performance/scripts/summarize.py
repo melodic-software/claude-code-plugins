@@ -36,17 +36,16 @@ import os
 import sys
 from collections import Counter
 from fractions import Fraction
+from typing import NoReturn
 
 import pathfix
 
 DEFAULT_PERCENTILES = "50,95"
 
-# A percentile that moves by more than this fraction of itself when the single largest
-# sample is dropped is carried by that one sample, not by the distribution.
 OUTLIER_SHIFT = 0.10
 
 
-def fail(message: str) -> None:
+def fail(message: str) -> NoReturn:
     print(f"HARNESS FAIL: {message}", file=sys.stderr)
     raise SystemExit(2)
 
@@ -59,7 +58,7 @@ def env(name: str) -> str:
             f"with no defaults, because a default would silently summarize the wrong "
             f"file or label the wrong arm."
         )
-    return value or ""
+    return value
 
 
 def listed_percentiles() -> list[float]:
@@ -83,7 +82,6 @@ def percentile_floor(p: float) -> int:
     """Smallest sample count from which percentile `p` is expressible at all."""
     if not 0.0 <= p < 100.0:
         fail(f"percentile {p} is out of range")
-    # Exact arithmetic: in floats, 1/(1-0.999) lands above 1000 and ceils to 1001.
     return math.ceil(100 / (100 - Fraction(str(p))))
 
 
@@ -100,10 +98,6 @@ def nearest_rank(ordered: list[int], p: float) -> int:
 
 
 def load(path: str) -> tuple[list[int], list[int]]:
-    # Resolved rather than opened literally: the caller is a shell that hands
-    # this over in an environment variable, and whether MSYS converts a POSIX
-    # path there is a heuristic rather than a guarantee. An unconverted /tmp/...
-    # would be read against the CURRENT drive root by a native interpreter.
     resolved, note = pathfix.resolve_existing(path)
     if note:
         print(f"NOTE: {note}", file=sys.stderr)
@@ -112,7 +106,6 @@ def load(path: str) -> tuple[list[int], list[int]]:
             raw = handle.read()
     except OSError as error:
         fail(f"cannot read the sample file {path}: {error}")
-        raise  # unreachable; keeps the type checker and the reader honest
     milliseconds: list[int] = []
     codes: list[int] = []
     for number, line in enumerate(raw.splitlines(), start=1):

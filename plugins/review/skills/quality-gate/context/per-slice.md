@@ -1,12 +1,12 @@
 # Per-slice review mode
 
-Dispatches this plugin's `brief-reviewer` agent to review changed files against ONE named per-concern criteria document from the consuming project (e.g. testing, logging, concurrency, performance, error-handling, cross-platform).
+Dispatches this plugin's `brief-reviewer` agent to review changed files against one named per-concern criteria document from the consuming project (e.g. testing, logging, concurrency, performance, error-handling, cross-platform).
 
 ## Locating the slice
 
 When `slice <name>` is selected:
 
-1. Find the project's criteria document for `<name>`. Common shapes: `review/<name>.md`, `review/<name>/README.md`, `docs/review/<name>.md`. Glob before dispatching; if no criteria document exists for `<name>`, say so and list the criteria documents that DO exist (or suggest `criteria` mode when the project has none).
+1. Find the project's criteria document for `<name>`. Common shapes: `review/<name>.md`, `review/<name>/README.md`, `docs/review/<name>.md`. Glob before dispatching; if no criteria document exists for `<name>`, say so and list the criteria documents that do exist (or suggest `criteria` mode when the project has none).
 2. Spawn the `brief-reviewer` agent (`review:brief-reviewer`) with this prompt template, never a general-purpose subagent, so a slice reviewer cannot rediscover a review skill and fan out.
 
 ```text
@@ -22,8 +22,12 @@ Read in order:
    unresolved and decline to grade rather than read an empty diff as clean),
    plus git ls-files --others --exclude-standard (Read any untracked files it lists).
    Bare `git diff HEAD` alone is empty on a clean committed branch.
+4. <plugin-root>/skills/quality-gate/context/loosened-check.md: the bundled
+   criterion "Fail a change that loosens a check", with the resolved settings
+   <the three value lines>. The spec, the issue the change resolves: <its text or "none">.
+   It always applies; the slice's criteria add findings beside it.
 
-Review every changed file against ONLY that slice's criteria.
+Review every changed file against only that slice's criteria and that bundled criterion.
 
 Report every finding those criteria reach, including ones you are uncertain
 about or consider low-severity. Severity and confidence label each finding;

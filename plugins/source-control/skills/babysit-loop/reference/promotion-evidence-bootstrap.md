@@ -7,7 +7,7 @@ owns what an operator provides. With a compliant set the seam returns a qualifie
 step 3 runs the operator-supplied `check-security-binding.mjs` on the three evidence surfaces each
 cycle. A cell then resolves promoted only when the binding's ceiling and the in-epoch evidence say
 so; every cell stays effective-unpromoted when a surface is absent or non-compliant. Operators keep `--merge human-only`
-on launch lines; lifting it is the owner's call after Phase 3 of the plan.
+on launch lines; lifting it is the owner's call.
 
 ## Contents
 
@@ -40,8 +40,7 @@ from two sources, managed winning per option:
 - The managed settings files at the fixed system path for the platform: `managed-settings.json`,
   then the `managed-settings.d/` drop-ins in the order the managed settings page gives
   ([managed settings](https://code.claude.com/docs/en/managed-settings), "Delivery mechanisms" and
-  "How Claude Code combines managed sources", read 2026-10-11; recheck when either section
-  changes).
+  "How Claude Code combines managed sources").
 - The user `settings.json`, located only from the helper's own install path
   (`<config>/plugins/cache/<marketplace>/<name>/<version>`), never from `CLAUDE_CONFIG_DIR`, `HOME`
   or another environment value. A `--plugin-dir` install has no such anchor, so only managed
@@ -54,15 +53,11 @@ only through a session's `--settings` file, a server-managed (remote) policy, or
 Configure the options in managed settings or user settings; only managed settings can serve an
 unattended lane ([Deployment requirements by host](#deployment-requirements-by-host)).
 
-The helper can also read a managed file Claude Code itself skips. When a higher-ranked managed
-source (a remote policy, or an MDM or HKLM policy) delivers policy keys, Claude Code by default
-uses that source and ignores the managed settings files
-([managed settings](https://code.claude.com/docs/en/managed-settings#how-claude-code-combines-managed-sources),
-"How Claude Code combines managed sources", as of 2026-10-11; recheck when that section or the
-`managedSourcesBehavior` default changes). The helper sees only the files, so on such a host a
-stale `managed-settings.json` the harness no longer applies can still supply these options. On a
-host whose policy comes from a remote or MDM source, keep the options out of managed files or
-remove the stale file.
+The helper reads the managed settings files whether or not Claude Code applies them, so on a host
+whose policy comes from a remote, MDM or HKLM source, keep these options out of the managed
+settings files or remove a stale `managed-settings.json`: the helper must never read a value the
+harness does not apply. Which managed source Claude Code applies:
+[managed settings, "How Claude Code combines managed sources"](https://code.claude.com/docs/en/managed-settings#how-claude-code-combines-managed-sources).
 
 The helper trusts its own location and the Node process it runs in. A lane that runs a copy of the
 helper from another directory, or starts Node with a preload such as `NODE_OPTIONS=--require`, is
@@ -177,7 +172,8 @@ them merged autonomously (no human enqueued them, or a `--lane-login` identity m
 under which rung (the `rung=C2|C3` the lane's pin comment names at the merged head),
 reverts of those merges, the post-merge gate (the full and canary workflow runs on any later
 commit that contains the merge, the dispatch deadline and the pin read-back, read as
-`babysit-prs/scripts/babysit_postmerge.py` reads them, and the checks named by the required
+`babysit-prs/scripts/babysit_postmerge.py` reads them, the read-back only while the repository's
+`merge.pin-hold` is true (`--pin-hold true|false` overrides that read), and the checks named by the required
 `--gate-check` on the merge commit), and the missed-blocking label a human applied. No work-class
 label is read. A native auto-merge the pr-merge lane armed is credited by the pin it posted, like
 any other. An autonomous merge with no rung (no unedited lane pin at its head, a pin of the older
@@ -217,8 +213,7 @@ The post-merge check dispatches its full run under the lane identity. Where the 
 dispatch needs also lets that identity delete a red run before the publisher reads it, either the
 dispatch moves to an identity the lane cannot use, or a deleted red run stays a named residual
 risk. Which permission covers dispatch and which covers run deletion: GitHub's
-[Actions repository permissions table](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps#repository-permissions-for-actions)
-(as of 2026-10-13; recheck when GitHub adds or splits an Actions permission).
+[Actions repository permissions table](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps#repository-permissions-for-actions).
 
 ### `promotion_evidence_checker`
 
@@ -364,16 +359,12 @@ section states the behavior.
   [managed settings, "When an admin document counts as present"](https://code.claude.com/docs/en/managed-settings#present-admin-documents)
   and the
   [`wslInheritsWindowsSettings` entry](https://code.claude.com/docs/en/settings-reference#wslinheritswindowssettings).
-  As of 2026-10-12. Recheck trigger: either changes what it says about the WSL managed directory or
-  where WSL reads managed settings.
 - Why WSL is refused for the Windows user that owns the distribution, and why the exception
   requires a separate non-sudo Linux user and interop off: how a Windows user enters a
   distribution as root, and what the `wsl.conf` interop key controls:
   [Set up your Linux username and password](https://learn.microsoft.com/en-us/windows/wsl/setup/environment#set-up-your-linux-username-and-password),
   [Run as a specific user](https://learn.microsoft.com/en-us/windows/wsl/basic-commands#run-as-a-specific-user)
   and [Interop settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#interop-settings).
-  As of 2026-10-12. Recheck trigger: any of those sections changes how root is entered or what the
-  interop key controls.
 - Why Windows is refused: how the gate's write-access test (`os.access` in
   `babysit_merge_policy.py` `_lane_writable`) works on Windows, the `MS_WINDOWS` branch of
   `os_access_impl` in
@@ -382,12 +373,10 @@ section states the behavior.
   `os.access`.
 - Why no sudo rule is allowed, with or without `NOPASSWD`: sudo credential caching,
   [sudoers, "SUDOERS OPTIONS"](https://www.sudo.ws/docs/man/sudoers.man/#SUDOERS_OPTIONS)
-  (`timestamp_type`, `timestamp_timeout`). As of 2026-10-12. Recheck trigger: a release changes
-  how time stamp records are shared between sessions.
+  (`timestamp_type`, `timestamp_timeout`).
 - What tool restriction removes or denies:
   [dontAsk mode](https://code.claude.com/docs/en/permission-modes#allow-only-pre-approved-tools-with-dontask-mode)
   and the `--restricted` row of [CLI flags](https://code.claude.com/docs/en/cli-reference#cli-flags).
-  As of 2026-10-12. Recheck trigger: either changes what it removes or denies.
 
 ## Out of scope
 
@@ -396,7 +385,7 @@ section states the behavior.
 - Reading promotion evidence from `.claude/source-control.md` or any other repo-local or
   agent-writable surface.
 - Lifting `--merge human-only`. Operators keep it on launch lines whether or not the bootstrap is
-  present; lifting it is the owner's call after Phase 3 of the plan.
+  present; lifting it is the owner's call.
 
 ## Verification record
 

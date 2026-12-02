@@ -20,8 +20,7 @@ and is not an update to another entry. A package counts when it is not a
 framework, resource or system-signed package. The Windows Installer's WMI
 product class is never queried: its class page warns that enumerating it starts
 a consistency check that verifies and repairs installed packages (Remarks of
-https://learn.microsoft.com/en-us/previous-versions/windows/desktop/legacy/aa394378(v=vs.85)#remarks;
-as of 2026-10-21, recheck when that warning changes).
+https://learn.microsoft.com/en-us/previous-versions/windows/desktop/legacy/aa394378(v=vs.85)#remarks).
 
 ReadState is ok when every source read; otherwise the first failing source's
 state, with the apps the other sources returned.
@@ -82,8 +81,7 @@ function Get-InstalledApp {
         $states.Add('error')
     }
 
-    $failed = @($states | Where-Object { -not (Test-ReadStateUsable $_) })
-    $state = if ($failed.Count -gt 0) { $failed[0] } else { 'ok' }
+    $state = ($states | Where-Object { -not (Test-ReadStateUsable $_) } | Select-Object -First 1) ?? 'ok'
     return [pscustomobject]@{ ReadState = $state; Apps = $apps.ToArray() }
 }
 
@@ -103,13 +101,9 @@ function ConvertFrom-UninstallEntry {
     if ((& $get 'SystemComponent') -eq 1) { return $null }
     if (& $get 'ParentKeyName') { return $null }
 
-    $installDate = $null
-    $rawDate = [string](& $get 'InstallDate')
     $parsed = [datetime]::MinValue
-    if ([datetime]::TryParseExact($rawDate, 'yyyyMMdd', [cultureinfo]::InvariantCulture,
-            [System.Globalization.DateTimeStyles]::None, [ref]$parsed)) {
-        $installDate = $parsed
-    }
+    $installDate = [datetime]::TryParseExact([string](& $get 'InstallDate'), 'yyyyMMdd', [cultureinfo]::InvariantCulture,
+        [System.Globalization.DateTimeStyles]::None, [ref]$parsed) ? $parsed : $null
 
     $installDir = ([string](& $get 'InstallLocation')).Trim().Trim('"').TrimEnd('\')
     $exePath = (([string](& $get 'DisplayIcon')).Trim() -replace ',\s*-?\d+$', '').Trim('"')

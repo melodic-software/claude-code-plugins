@@ -58,20 +58,45 @@
       "pattern": "^[A-Za-z0-9._-]+$",
       "description": "The command name of the one browser tool a /testing:run-e2e playwright drive uses. When the driver chosen for the run is playwright (pinned or picked by auto) and this command is not on PATH, the run stops before driving, naming this key, the value and its source; it never switches tools. Any other value is named and the key takes its default. Applies only when run-e2e drives itself, not to a run through /app-control:drive."
     },
+    "map_unit": {
+      "enum": ["feature", "part"],
+      "default": "feature",
+      "description": "What one entry of a /testing:run-e2e map pass is. feature drives each feature of the control skill once; part drives each <feature>/<part> that /app-control:drive resolves from the feature's ## Parts lines. Wins over the map_unit userConfig option."
+    },
+    "map_entry_points": {
+      "enum": ["all", "first"],
+      "default": "all",
+      "description": "Which entry points a /testing:run-e2e map pass checks for each entry. all checks every entry point the feature lists; first checks only the first, and reports the others not checked (map_entry_points: first). Wins over the map_entry_points userConfig option."
+    },
+    "map_report_order": {
+      "enum": ["new,pre-existing,gone", "new,gone,pre-existing", "pre-existing,new,gone", "pre-existing,gone,new", "gone,new,pre-existing", "gone,pre-existing,new"],
+      "default": "new,pre-existing,gone",
+      "description": "The order of the NEW, PRE-EXISTING and GONE groups in a /testing:run-e2e map pass report, each group ordered by severity inside it. Wins over the map_report_order userConfig option."
+    },
+    "file_findings": {
+      "enum": ["none", "new"],
+      "default": "none",
+      "description": "Whether a /testing:run-e2e map pass hands findings to /bugs:write. none hands none; new states the count, then hands each NEW finding at or above file_findings_floor, with its id. A GONE finding is never closed. Wins over the file_findings userConfig option."
+    },
+    "file_findings_floor": {
+      "enum": ["critical", "high", "medium", "low"],
+      "default": "high",
+      "description": "The lowest severity of a NEW finding a /testing:run-e2e map pass hands to /bugs:write under file_findings: new. Wins over the file_findings_floor userConfig option."
+    },
     "tdd_refactor_step": {
       "enum": ["on", "off"],
       "default": "on",
-      "description": "Whether /testing:write runs the Refactor step after each green and reports it as a line beginning 'Refactor checkpoint:' (what it tidied, or why nothing needed it). off goes from green to the next test. Set here or in .claude/testing.local.yaml only; it has no userConfig option. Quote the value ('on') for a YAML 1.1 tool that reads a bare on as a boolean."
+      "description": "Whether /testing:write runs the Refactor step after each green and reports it as a line beginning 'Refactor checkpoint:' (what it tidied, or why nothing needed it). off goes from green to the next test. Set here or in docs/conventions/testing.local.yaml only; it has no userConfig option. Quote the value ('on') for a YAML 1.1 tool that reads a bare on as a boolean."
     },
     "first_test": {
       "enum": ["user-flow", "unit"],
       "default": "user-flow",
-      "description": "Which test /testing:write writes first when the change has acceptance criteria and a user-visible flow. user-flow starts with the critical user-flow test and works inside it; unit starts with a unit test of the first behavior and still writes the user-flow test before the task is done. Set here or in .claude/testing.local.yaml only; it has no userConfig option."
+      "description": "Which test /testing:write writes first when the change has acceptance criteria and a user-visible flow. user-flow starts with the critical user-flow test and works inside it; unit starts with a unit test of the first behavior and still writes the user-flow test before the task is done. Set here or in docs/conventions/testing.local.yaml only; it has no userConfig option."
     },
     "pixel_tolerance": {
       "type": "object",
       "additionalProperties": false,
-      "description": "How many pixels per image /testing:check-visual-parity accepts as differing from the baseline. Read from origin's default branch; ~/.claude/testing.yaml, .claude/testing.local.yaml and the pixel_tolerance userConfig option can only lower it. Quote a reason that holds a colon followed by a space.",
+      "description": "How many pixels per image /testing:check-visual-parity accepts as differing from the baseline. Read from origin's default branch; docs/conventions/testing.local.yaml and the pixel_tolerance userConfig option can only lower it. Quote a reason that holds a colon followed by a space.",
       "properties": {
         "pixels": { "type": "integer", "minimum": 0, "default": 0, "description": "Differing pixels accepted per image; 0 fails on any differing pixel." },
         "reason": { "type": "string", "minLength": 1, "description": "Why the team accepts that many differing pixels; required when pixels is above 0." }
@@ -81,8 +106,8 @@
     },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
-      "default": "standard",
-      "description": "How much independent checking this plugin's skills run: off, light (skip the verifier dispatch), standard (today's behavior) or strict (run the passes that are optional today). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "default": "light",
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
     },
     "verification_skills": {
       "type": "object",

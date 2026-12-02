@@ -7,16 +7,18 @@ badge-acceptance heuristics in front of each agent while it is still forming its
 
 Assemble one briefing per subagent. Each briefing has five parts: vocabulary primer, friction
 checklist, dependency categories, badge-acceptance heuristics, and the per-candidate return schema
-with its stopping point. The examples below use the tax case from [vocabulary.md](vocabulary.md);
+with its stopping point. The examples below use the tax case from [vocabulary.md](../../../../reference/vocabulary.md);
 a real briefing names the agent's own area instead.
 
 ## 1. Vocabulary primer
 
-The agent names what it finds with the eight terms defined in [vocabulary.md](vocabulary.md), in
+The agent names what it finds with the eight terms defined in [vocabulary.md](../../../../reference/vocabulary.md), in
 that file's order: **module, interface, implementation, seam, adapter, depth, leverage, locality**.
 The same file lists the words the agent must not use in their place (*component*, *service*,
 *boundary*) and the reading of depth it must not adopt (a count of implementation lines against
-interface lines). Add the project's own glossary terms when the project keeps a glossary. A report
+interface lines). Copy those definitions and exclusions into the primer: a scan agent may lack the
+Skill tool and cannot load `/architecture:principles` itself. Add the project's own glossary terms
+when the project keeps a glossary. A report
 built from agents that each picked their own words cannot be compared candidate to candidate.
 
 ## 2. Friction checklist
@@ -62,8 +64,8 @@ must change? A "no" confirms the hazard, and the candidate cites the test in `sh
 | Hand-synced list | Two or more places list the same items and adding one means editing every list; an agent updates only the list it sees. Remedy: keep one list and derive the others, or fail the build when they disagree | Supported regions are listed in the rate table, the validator and the region picker |
 
 Run the **deletion test** on anything that looks shallow, and record the result in the schema's
-`deletion-verdict` field: `concentrates` is the candidate signal and `moves` marks a pass-through,
-with both results defined in [vocabulary.md](vocabulary.md) and Phase 1.
+`deletion-verdict` field: `concentrates` is the candidate signal and `moves` marks a module that earns its keep,
+with both results defined in [vocabulary.md](../../../../reference/vocabulary.md) and Phase 1.
 
 When judging whether an area is tested, a suite that skips because a required tool is missing is
 not a pass, and a stub standing in for the tool is not the tool. Report such an area as unverified,
@@ -83,7 +85,8 @@ Have the agent rate its own confidence **against the two acceptance heuristics**
 Calibrating at scan time is what lets Phase 1.5 verify against a stated bar rather than a hunch.
 
 - **Deletion test (acceptance form)**: would a future maintainer, finding this module gone, rebuild
-  it substantially the same way? If not, the boundary is arbitrary and the candidate is weak.
+  it substantially the same way? If not, the module is cut in an arbitrary place and the candidate
+  is weak.
 - **Two-adapter rule**: an abstraction or port earns its existence only with two real
   consumers/adapters (typically production + test). A candidate whose value hinges on a one-adapter
   abstraction is speculative indirection, and earns `speculative` confidence at best.
@@ -105,9 +108,15 @@ render without re-deriving structure:
 - title: <short candidate name>
 - files: <comma-separated paths>
 - problem: <one sentence naming the friction, in vocabulary terms>
+- solution: <one sentence: what the deepened module would own and hide; it names no entry point or
+  signature, since Phase 2 proposes no interfaces>
+- wins: <one or more `; `-separated gains, each `<vocabulary term>: <at most six words>` with a term
+  from §1; at least one `leverage:` or `locality:`, e.g. "leverage: three callers, one
+  interface; locality: a rounding fix, one file">
 - shallow-signal: <the concrete observation that is the evidence for shallowness, e.g. "three one-method
   wrappers each forwarding their argument"; this is what Phase 1.5 reproduces>
 - category: in-process | local-substitutable | ports-and-adapters | mock
+- size: S | M | L: <basis, at most twelve words; bands in html-report.md "Size">
 - deletion-verdict: concentrates | moves
 - test-surface: <what a test at the deepened interface would assert>
 - confidence: strong | worth-exploring | speculative   # calibrated against §4, not gut feel

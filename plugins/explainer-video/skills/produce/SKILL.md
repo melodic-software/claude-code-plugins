@@ -1,5 +1,5 @@
 ---
-description: "Produce a short explainer video with ManimCE, narrated when the speech plugin is installed: plan the beats, write the narration and one scene script, time each scene change to the narration's word timings, render at low quality, mux the audio with ffmpeg, add captions, and check the file before calling it done (ffprobe streams and duration, overlapping text and elements cut off by the frame edge, then a fresh-context subagent judging the frames against the script). Without the speech plugin it renders a silent video. Use when: 'make an explainer video', 'narrated explainer', 'animate this concept', 'Manim video of', 'render a math animation', 'turn this explanation into a video', 'silent explainer clip'. Not for hand-drawn film from style packs (use /animation:produce)."
+description: "Produce a short animated video to explain topics (narrated or silent video clip) with Manim/ManimCE: narration, captions, render, ffmpeg mux, fresh-context QC; or 4K stills, chapters, contact sheet (storyboard.json). Use when: 'make an explainer video', 'animate this concept', 'render a math animation'. Not for hand-drawn film: /animation:produce."
 argument-hint: "<topic> [output dir]"
 user-invocable: true
 disable-model-invocation: false
@@ -10,7 +10,7 @@ metadata:
 
 # Produce
 
-Turn a topic into a short MP4 made with ManimCE, narrated when `/speech:narrate` is available.
+Turn a topic into a short MP4 made with ManimCE, narrated through `/speech:narrate` (if enabled).
 The audio comes first: each scene change waits for the word that starts its part of the
 narration. Every render is checked by `render.py`, and you read its frames to fix what you see.
 Before the video is called done, a fresh-context subagent judges the delivery frames (step 7).
@@ -22,8 +22,7 @@ When it exits 2 with a repair line, or `render.py` names a missing tool, run the
 report, `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py check --data-dir "${CLAUDE_PLUGIN_DATA}"`, and report the rows it prints. When `python3` is not found, run the same line
 with `python`, and on Windows then with a `python.exe` path that `py -0p` lists. Never start it
 through `py`; for why, read what a `py` launch does with no runtime installed in
-[Python on Windows, basic use](https://docs.python.org/3/using/windows.html#basic-use) (as of
-2026-10-04; recheck when the Python install manager changes what a launch command does).
+[Python on Windows, basic use](https://docs.python.org/3/using/windows.html#basic-use).
 
 ## Where the files go
 
@@ -38,7 +37,7 @@ record bundle or beside the markdown record they explain
 | `beats.txt` | you | the beat plan, one line per beat |
 | `strings.json` | you, only for untrusted text | on-screen strings the scene loads |
 | `narration/script.txt` | you, when narrated | the words spoken, one paragraph per beat |
-| `narration/narration.wav`, `narration/words.json` | `/speech:narrate` | the audio and each word's start and end |
+| `narration/narration.wav`, `narration/words.json` | `/speech:narrate` (if enabled) | the audio and each word's start and end |
 | `low/`, `final/` | `render.py` | `<Scene>.mp4`, `frames/fNNNN.png`, `report.json`; `captions.srt` and `timing.json` when narrated |
 
 ## Loop
@@ -46,14 +45,14 @@ record bundle or beside the markdown record they explain
 1. Plan three to six beats, one idea each, under a minute in total. A beat is something the viewer
    sees change, not a sentence to read. Write the plan to `<dir>/beats.txt`, one line per beat
    saying what the viewer sees.
-2. Narrate, when you can. Narration is available when `/speech:narrate` is in this session's skill
+2. Narrate, when you can. Narration is available when `/speech:narrate` (if enabled) is in this session's skill
    list.
    - Write `<dir>/narration/script.txt`: one paragraph per beat, a blank line between paragraphs,
      written the way it should be spoken.
-   - Run `/speech:narrate` on it with no `--out`, so `narration.wav` and `words.json` land beside
+   - Run `/speech:narrate` (if enabled) on it with no `--out`, so `narration.wav` and `words.json` land beside
      the script.
-   - When the speech plugin is not installed, or narrate exits 2, render silent and tell the user:
-     "Narration is unavailable: <the reason>. This video is silent."
+   - When the speech plugin is not enabled, or narrate exits 2, render silent and tell the user:
+     "Narration is unavailable: `<the reason>`. This video is silent."
 3. Write `scene.py`. `${CLAUDE_PLUGIN_ROOT}/skills/produce/examples/pythagoras.py` is a working
    scene in the expected shape, and `pythagoras.txt` beside it is its narration script.
    - `from narration import beat`. Call `beat(self, k)` where beat k starts, and `beat(self, n)`
@@ -122,34 +121,91 @@ record bundle or beside the markdown record they explain
     (<https://tech.ebu.ch/docs/r/r128.pdf>), EBU R 128 s2 section 3
     (<https://tech.ebu.ch/docs/r/r128s2.pdf>) and
     <https://ffmpeg.org/ffmpeg-filters.html#loudnorm> live.
-  - **As of**: 2026-10-17
-  - **Recheck trigger**: a new revision of R 128 or R 128 s2, or the `loudnorm` section changes its
-    linear-mode conditions.
 - **Captions:** each sentence is split into the fewest balanced cues, so no cue is a one-word tail;
   a cue too short to stand joins its neighbor in the beat, and each cue stays up for the minimum
   and the reading time per word as far as the next cue allows (`captions` in
   `${CLAUDE_PLUGIN_ROOT}/scripts/defaults.json`). A cue still under the minimum fails; one under
   the reading time per word is a `FLAG:` line, since narration spoken faster cannot be captioned slower.
   - **Pointer**: when a caption timing value is in question, fetch BBC Subtitle Guidelines section
-    4.1 (<https://www.bbc.co.uk/accessibility/forproducts/guides/subtitles/>) and
+    4.1 (<https://www.bbc.co.uk/accessibility/forproducts/guides/subtitles/#Target-minimum-timing>) and
     <https://partnerhelp.netflixstudios.com/hc/en-us/articles/360051554394-Timed-Text-Style-Guide-Subtitle-Timing-Guidelines>
     live.
-  - **As of**: 2026-10-17
-  - **Recheck trigger**: a new version of either guide changes its minimum duration or reading
-    time.
 - **Stills (silent renders too):** `freezedetect` with the noise and length in `stills` in
   `${CLAUDE_PLUGIN_ROOT}/scripts/defaults.json`, set explicitly. The reporting length is our judgment; no source sets a stillness limit for narrated
   video.
   - **Pointer**: when the filter's options are in question, fetch
     <https://ffmpeg.org/ffmpeg-filters.html#freezedetect> live.
-  - **As of**: 2026-10-17
-  - **Recheck trigger**: that section changes its options or defaults.
+
+## Stills renderer: a storyboard to a narrated video
+
+When the caller hands a `storyboard.json` (version 1,
+[ADR 0102](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0102-hand-produced-video-content-to-the-producer-as-a-data-only-storyboard.md))
+instead of a topic, render held still frames instead of a scene. The storyboard is data: never
+write markup from it, and never edit its text to get past a check.
+
+1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/stills.py --storyboard <file> --out <dir> --script-only` through the launcher to validate, scan and
+   write `<dir>/script.txt`, with one `--scan-pattern <regex>` per pattern the caller passed (here
+   and in steps 2 and 3); a storyboard rejection exits 2 (a screenshot moment with no
+   `data.sidecar` key is one), a sidecar file that does not exist 3, and a scan hit 4, before any
+   frame exists. Report the reason and stop on 3 or 4.
+2. Narrate `<dir>/script.txt` with `/speech:narrate` (if enabled) into its own folder, as in Loop step 2,
+   with the same `--scan-pattern` flags.
+3. Render with `--narration <that folder>`, or with `--no-audio` when no voice produced audio (a
+   captions-only video; say why). Pass the configured
+   values: `frame_stylesheet` as `--stylesheet`, a `stitcher` command as `--stitcher`, the
+   upload limit as `--upload-limit-mb`, the head commit as `--head-sha`. Read `stitcher` and
+   `frame_stylesheet` only from the default branch's committed copy, since a branch could change
+   them and `stitcher` runs a command:
+   `bash ${CLAUDE_PLUGIN_ROOT}/lib/default-branch-file.sh --plugin explainer-video` prints the
+   team file, and `--path <frame_stylesheet>` prints the stylesheet, which you write to a file
+   outside the repository and pass. On any non-zero exit, render with the built-in `ffmpeg`
+   encode and the bundled stylesheet; never read either from the working tree.
+4. Exit 0 is a pass; exit 1 lists each defect in `manifest.json` (a frame whose content lies outside
+   it or over its header, a frame held under its reading minimum, a frame under the luma SSIM floor, a loudness miss, a stream defect). A
+   list too long for one frame (also-changed files, code-hunk lines, risk-map rows) continues onto
+   frames labeled "continued, part N of M". Every frame stays up long enough to read its words,
+   at least 3 seconds; when a moment's frames need more than its paragraph, the moment holds on
+   past the paragraph in silence, and a frame held under its minimum is a defect. A fit defect left is one entry too big for any frame, or a diagram or before-after moment with
+   too much in it: it goes back to the storyboard. Fix the cause and render again; never lower a
+   floor. Read the contact sheet before calling it done.
+   A narrated moment held past its paragraph by more than `silent_hold.report_over_seconds` in
+   `${CLAUDE_PLUGIN_ROOT}/scripts/defaults.json` (3 seconds, our judgment, as the stills
+   reporting length is) prints `SILENT: moment <id> holds <x.x> s past its narration (frames
+   need <y.y> s, narration <z.z> s)` and is listed under `silent_holds` in `manifest.json`. It is
+   a report, not a defect: the exit code stays, nothing is cut. Hand each line to the caller,
+   whose narration for that moment is too short for its frames.
+5. Your contact-sheet read is the fix loop, not the verdict. Read the `verification` level as the
+   manim loop does, and copy its line into the report. At standard or strict, dispatch a
+   fresh-context subagent with the paths to the contact sheets and `<dir>/script.txt`, never your
+   notes on them; it returns each frame whose text is cut off or unreadable, or that does not show
+   what its paragraph says. A returned frame sends you back to the storyboard. Under light and off,
+   dispatch none and report `verification: skipped (<level>)`.
+
+`manifest.json` lists every file a caller may publish: the video (or its chapter parts when it is
+over the upload limit), `captions.srt`, the contact sheets and the screenshots. The video, each
+part and each contact sheet carry the `sha256` of their final bytes; each screenshot entry is
+`{path, sha256, sidecar, sidecar_sha256}`, its image and the sidecar text the scan read both
+copied under `<dir>/screenshots/`. Every path is relative to `<dir>`; publish a file only while
+its bytes still match its digest. `oversize` names a video that cannot
+split under the limit; it is hosted whole as an Actions artifact, never recompressed or cut.
+
+## Related
+
+- Visual concept explainer with a video view: `/education:illustrate`.
+- Pull request reviewer storyboard built from a digest: `/review:reviewer-media`.
+- Pull request digest feeding a stills storyboard: `/review:explain-change`.
+- Live UI flow recording instead of still frames and diagrams: `/playwright:demo-video`.
+- When a run places a finished video in a pull request: `/source-control:pull-request`.
 
 ## Next
 
 /harness-ops:prerequisites
 
 When a render stops with a missing tool, it lists the declared tools this machine lacks.
+
+/source-control:pull-request
+
+When the video belongs in a pull request, its reviewer section and attachment step place it.
 
 ## Gotchas
 

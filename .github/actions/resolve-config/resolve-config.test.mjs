@@ -13,8 +13,9 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { issueLaneWebHostsFromBase, main, resolveFromBase } from "./resolve-config.mjs";
+import { issueLaneWebHostsFromBase, main, refineDispatchActivitiesFromBase, resolveFromBase } from "./resolve-config.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { STANDARDS_FIXTURE } from "../../scripts/lib/trusted-actors.fixtures.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "resolve-config.mjs");
@@ -25,8 +26,8 @@ const LIVE_SCHEMA = join(
 );
 const CONFIG_PATH = "docs/conventions/pr-pipeline.yaml";
 const SCHEMA_PATH = "docs/conventions/pr-pipeline/pr-pipeline.schema.json";
-const VOCABULARY_PATH =
-  ".github/standards/github-actions-conventions/vocabulary.json";
+const LEGACY_VOCABULARY = ".github/standards/github-actions-conventions/vocabulary.json";
+const STANDARDS_VOCABULARY = "components/github-actions-conventions/vocabulary.json";
 
 const scratch = tempDir("resolve-config-");
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -37,9 +38,6 @@ function place(root, relative, source) {
   copyFileSync(source, join(root, relative));
 }
 
-// A workspace whose `.base/` holds the config, the live schema and the fixture
-// vocabulary. `head` puts a config at the workspace root, where the PR head
-// would be checked out.
 function workspace({
   config = "valid.yaml",
   configPath = CONFIG_PATH,
@@ -49,13 +47,15 @@ function workspace({
   counter += 1;
   const root = join(scratch, `ws-${counter}`);
   const base = join(root, ".base");
+  const standards = join(root, "standards");
   mkdirSync(base, { recursive: true });
+  mkdirSync(standards, { recursive: true });
   if (config !== null) {
     place(base, configPath, join(FIXTURES, config));
   }
   place(base, SCHEMA_PATH, LIVE_SCHEMA);
   if (vocabulary) {
-    place(base, VOCABULARY_PATH, join(FIXTURES, "vocabulary.json"));
+    place(standards, STANDARDS_VOCABULARY, join(FIXTURES, "vocabulary.json"));
   }
   if (head) {
     place(root, configPath, join(FIXTURES, head));
@@ -77,6 +77,7 @@ function workspace({
       LANE: "pr-run-checks",
       ACTIVITY: "run-tests",
       BASE_PATH: base,
+      STANDARDS_DIR: standards,
       CONFIG_PATH: configPath,
       OUTPUT_PATH: join(root, "resolved.json"),
       EVENT_NAME: "pull_request",
@@ -88,7 +89,6 @@ function workspace({
   };
 }
 
-// Reads the delimited GITHUB_OUTPUT form back into an object.
 function readOutputs(path) {
   const outputs = {};
   const lines = readFileSync(path, "utf8").split("\n");
@@ -103,7 +103,6 @@ function readOutputs(path) {
   return outputs;
 }
 
-// A fake API: each route is a path prefix and its response; every call is logged.
 function fakeGitHub(routes) {
   const calls = [];
   const github = async (method, path) => {
@@ -125,7 +124,6 @@ const fileList = (count, prefix = "src/f") =>
     filename: `${prefix}${index}.js`,
   }));
 
-// Serves `files` 100 to a page, as pulls/{n}/files does.
 function pullRoutes({ changedFiles, files, labels = [] }) {
   return {
     "/repos/melodic-software/claude-code-plugins/pulls/42/files": (path) => {
@@ -140,12 +138,10 @@ function pullRoutes({ changedFiles, files, labels = [] }) {
   };
 }
 
-// valid.yaml's pr-run-checks lane has a paths predicate, so it reads the PR.
 const srcChanged = () =>
   fakeGitHub(pullRoutes({ changedFiles: 1, files: [{ filename: "src/a.js" }] }))
     .github;
 
-// Exit 1, no file, no outputs, and an error annotation naming the cause.
 async function assertFailsRed(t, env, cause, github = noApi) {
   const log = t.mock.method(console, "log", () => {});
   const code = await main({ env, github });
@@ -169,8 +165,6 @@ async function assertFailsRed(t, env, cause, github = noApi) {
     `expected an error matching ${cause}, got ${messages.join(" | ")}`,
   );
 }
-
-// A valid run
 
 test("a valid config writes ResolvedConfig and the selected activity's outputs", async () => {
   const { env } = workspace();
@@ -202,6 +196,7 @@ test("a valid config writes ResolvedConfig and the selected activity's outputs",
     "pull-requests": "read",
     issues: "read",
     actions: "",
+    "actions-variables": "",
     "can-commit": "false",
     checkout: "head",
   });
@@ -210,26 +205,26 @@ test("a valid config writes ResolvedConfig and the selected activity's outputs",
 test("a mutate-branch activity can commit; args stay in the file only", async () => {
   const { env } = workspace();
   env.LANE = "pr-refine";
-  env.ACTIVITY = "fix-prose";
+  env.ACTIVITY = "apply-prose";
+  env.PREPARE_SUPPORTED = "true";
   assert.equal(await main({ env, github: noApi }), 0);
   const outputs = readOutputs(env.GITHUB_OUTPUT);
   assert.deepEqual(
-    [outputs.contents, outputs["can-commit"], outputs.skill, outputs.gating],
-    ["write", "true", "ai-slop:audit", "advisory"],
+    [outputs.contents, outputs["can-commit"], outputs.script, outputs.gating],
+    ["write", "true", ".github/scripts/apply-patch/apply-patch.mjs", "advisory"],
   );
   assert.equal(Object.hasOwn(outputs, "args"), false);
 });
 
-// A skill's launcher permission mode: dontAsk unless the leaf sets auto; a
-// script has none; any other value fails the schema.
 const withPermissionMode = (mode) => {
   const { env } = workspace();
   env.LANE = "pr-refine";
   env.ACTIVITY = "fix-prose";
+  env.APPLIED_BY_SUPPORTED = "patch";
   const path = join(env.BASE_PATH, CONFIG_PATH);
   if (mode !== undefined) {
     const config = readFileSync(path, "utf8");
-    const set = config.replace("    reads-untrusted: false\nlanes:", `    reads-untrusted: false\n    permission-mode: ${mode}\nlanes:`);
+    const set = config.replace("    reads-untrusted: false\n  apply-prose:", `    reads-untrusted: false\n    permission-mode: ${mode}\n  apply-prose:`);
     assert.notEqual(set, config);
     writeFileSync(path, set);
   }
@@ -250,9 +245,6 @@ for (const mode of ["bypassPermissions", "acceptEdits", "default", "plan"]) {
   });
 }
 
-// A script's write-runner checkout: head unless the leaf sets base; a skill
-// has none, and setting one on a skill or to another value fails the schema.
-// The key is inserted after `after`, a line of the leaf.
 const withCheckout = (checkout, { activity = "run-tests", after = "    script: scripts/run-tests.sh\n" } = {}) => {
   const { env } = workspace();
   env.ACTIVITY = activity;
@@ -278,7 +270,7 @@ test("a script's checkout output is head unless the leaf sets base; a skill has 
 
 test("checkout fails the schema on a skill or with a value other than head or base", async (t) => {
   await assertFailsRed(t, withCheckout("pr"), /checkout/);
-  await assertFailsRed(t, withCheckout("base", { activity: "fix-prose", after: /    reads-untrusted: false\n(?=lanes:)/ }), /checkout|script/);
+  await assertFailsRed(t, withCheckout("base", { activity: "fix-prose", after: /    reads-untrusted: false\n(?=  apply-prose:)/ }), /checkout|script/);
 });
 
 test("without an activity only enabled and slots are output", async () => {
@@ -294,8 +286,6 @@ test("without an activity only enabled and slots are output", async () => {
     null,
   );
 });
-
-// Base vs head
 
 function runCli(root, env) {
   const result = spawnSync(process.execPath, [CLI], {
@@ -344,7 +334,49 @@ test("a config symlink that leaves base-path fails red", async (t) => {
   await assertFailsRed(t, env, /outside base-path/);
 });
 
-// Every rejection fails red with no file
+function standardsCheckout(root, { vocabulary = true } = {}) {
+  const dir = join(root, "standards-other");
+  mkdirSync(dir, { recursive: true });
+  if (vocabulary) {
+    place(dir, STANDARDS_VOCABULARY, join(FIXTURES, "vocabulary.json"));
+  }
+  return dir;
+}
+
+test("with standards-path set, the vocabulary is read from the standards checkout, not base-path", async () => {
+  const { root, env } = workspace({ vocabulary: false });
+  assert.equal(await main({ env: { ...env, STANDARDS_DIR: standardsCheckout(root) }, github: srcChanged() }), 0);
+});
+
+test("with standards-path set, base-path's retired vocabulary copy is never read", async (t) => {
+  const { root, base, env } = workspace({ vocabulary: false });
+  place(base, LEGACY_VOCABULARY, join(FIXTURES, "vocabulary.json"));
+  await assertFailsRed(t, { ...env, STANDARDS_DIR: standardsCheckout(root, { vocabulary: false }) }, /vocabulary is missing/);
+});
+
+test("an empty standards-path rejects the config for its missing vocabulary, a base-path copy unread", async (t) => {
+  const { base, env } = workspace({ vocabulary: false });
+  place(base, LEGACY_VOCABULARY, join(FIXTURES, "vocabulary.json"));
+  await assertFailsRed(t, { ...env, STANDARDS_DIR: "" }, /vocabulary is missing/);
+});
+
+test("a vocabulary symlink that leaves standards-path fails red", async (t) => {
+  const { root, base, env } = workspace();
+  place(base, LEGACY_VOCABULARY, join(FIXTURES, "vocabulary.json"));
+  const dir = standardsCheckout(root, { vocabulary: false });
+  mkdirSync(dirname(join(dir, STANDARDS_VOCABULARY)), { recursive: true });
+  symlinkSync(join(base, LEGACY_VOCABULARY), join(dir, STANDARDS_VOCABULARY));
+  await assertFailsRed(t, { ...env, STANDARDS_DIR: dir }, /outside standards-path/);
+});
+
+test("with standards-path set, the trusted-actor list is read from it: a symlink there that leaves standards-path fails red", async (t) => {
+  const { root, env } = workspace({ vocabulary: false });
+  const dir = standardsCheckout(root);
+  const actors = join(dir, "components/trusted-actors/trusted-actors.json");
+  mkdirSync(dirname(actors), { recursive: true });
+  symlinkSync(join(FIXTURES, "vocabulary.json"), actors);
+  await assertFailsRed(t, { ...env, STANDARDS_DIR: dir }, /trusted-actors\.json resolves outside standards-path/);
+});
 
 const REJECTIONS = [
   [
@@ -481,8 +513,6 @@ test("an error message cannot start a second workflow command", async (t) => {
   );
 });
 
-// Changed paths from pulls/{n}/files
-
 test("a paths predicate reads the PR's changed files through the API", async () => {
   const { env } = workspace();
   env.ACTIVITY = "measure-coverage";
@@ -523,8 +553,8 @@ test("changed-paths holds the head's changed files minus removed ones and the ba
   writeFileSync(
     config,
     readFileSync(config, "utf8").replace(
-      "    effect: mutate-branch\n",
-      "    effect: mutate-branch\n    inputs: [changed-paths]\n",
+      "      patch: apply-prose\n",
+      "      patch: apply-prose\n    inputs: [changed-paths]\n",
     ),
   );
   mkdirSync(join(env.BASE_PATH, ".github"), { recursive: true });
@@ -534,6 +564,7 @@ test("changed-paths holds the head's changed files minus removed ones and the ba
   );
   env.LANE = "pr-refine";
   env.ACTIVITY = "fix-prose";
+  env.APPLIED_BY_SUPPORTED = "patch";
   const files = [
     { filename: "docs/kept.md", status: "modified" },
     { filename: "docs/gone.md", status: "removed" },
@@ -622,20 +653,18 @@ test("a config with no predicate makes no API call", async () => {
   assert.deepEqual(calls, []);
 });
 
-// Labels, events and work classes
-
-// Gives valid.yaml's fix-prose activity (lane pr-refine) a predicate.
 function withPredicate(env, predicate) {
   const config = join(env.BASE_PATH, CONFIG_PATH);
   writeFileSync(
     config,
     readFileSync(config, "utf8").replace(
-      "    effect: mutate-branch\n",
-      `    effect: mutate-branch\n    applies-when: ${JSON.stringify(predicate)}\n`,
+      "      patch: apply-prose\n",
+      `      patch: apply-prose\n    applies-when: ${JSON.stringify(predicate)}\n`,
     ),
   );
   env.LANE = "pr-refine";
   env.ACTIVITY = "fix-prose";
+  env.APPLIED_BY_SUPPORTED = "patch";
 }
 
 test("labels come from the pull_request payload without an API call", async () => {
@@ -666,7 +695,6 @@ test("on workflow_dispatch, labels come from the PR and the event maps to dispat
   assert.equal(readOutputs(env.GITHUB_OUTPUT).applies, "true");
 });
 
-// An issues lane: the event payload is the issue, and there is no PR.
 function issueEvent(env, issue) {
   writeFileSync(env.EVENT_PATH, JSON.stringify({ action: "labeled", issue }));
   env.EVENT_NAME = "issues";
@@ -712,8 +740,6 @@ test("on an issues event, labels-absent reads the issue's labels now", async () 
   assert.deepEqual(calls, ["GET /repos/melodic-software/claude-code-plugins/issues/7"]);
 });
 
-// No predicate reads a work class: an agent-ready issue with no class and
-// one with a structural class both apply, read now from the issue.
 test("an agent-ready issue applies whatever work class it carries, or none", async () => {
   for (const labelsNow of [["agent-ready"], ["agent-ready", "work-class: structural"]]) {
     const { env } = workspace();
@@ -727,8 +753,6 @@ test("an agent-ready issue applies whatever work class it carries, or none", asy
   }
 });
 
-// The work-class keys are gone, so a config that still gates on a class fails
-// the schema rather than gating nothing in silence.
 test("an admission or work-classes predicate fails the schema", async (t) => {
   for (const predicate of [
     { admission: { classes: ["work-class: read-only"] } },
@@ -741,18 +765,18 @@ test("an admission or work-classes predicate fails the schema", async (t) => {
   }
 });
 
-// valid.yaml's fix-prose (lane pr-refine) with prepare: merge-base and `extra`.
 function withPrepare(env, extra = "") {
   const config = join(env.BASE_PATH, CONFIG_PATH);
   writeFileSync(
     config,
     readFileSync(config, "utf8").replace(
-      "    effect: mutate-branch\n",
-      `    effect: mutate-branch\n    prepare: merge-base\n${extra}`,
+      "      patch: apply-prose\n",
+      `      patch: apply-prose\n    prepare: merge-base\n${extra}`,
     ),
   );
   env.LANE = "pr-refine";
   env.ACTIVITY = "fix-prose";
+  env.APPLIED_BY_SUPPORTED = "patch";
 }
 
 test("a leaf's prepare mode is a step output, set only when the leaf declares one", async () => {
@@ -783,12 +807,9 @@ test("a leaf with prepare that does not apply resolves without prepare support",
   assert.equal(readOutputs(env.GITHUB_OUTPUT).applies, "false");
 });
 
-// mergeable, labels-absent and draft, from GET /pulls/{n}
-
 const GATED_HEAD = "a".repeat(40);
 const OTHER_HEAD = "b".repeat(40);
 
-// Serves GET /pulls/42 from `reads` in turn, repeating the last one.
 function pullReads(reads) {
   let index = 0;
   return fakeGitHub({
@@ -992,10 +1013,7 @@ test("on a pull_request event, draft comes from the payload without an API call"
   assert.deepEqual(calls, []);
 });
 
-// applied-by and the patch rules (README.md, Activities and Patch rules). The
-// producer is fix-ci in pr-unblock, whose apply-patch slot needs it; the live
-// vocabulary, since the fixture lacks the verb "apply".
-const LIVE_VOCABULARY = join(HERE, "../../standards/github-actions-conventions/vocabulary.json");
+const LIVE_VOCABULARY = join(HERE, "../../scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.json");
 function withAppliedBy(env) {
   writeFileSync(
     join(env.BASE_PATH, CONFIG_PATH),
@@ -1004,7 +1022,7 @@ function withAppliedBy(env) {
       "      - activity: apply-patch\n        needs: [fix-ci]\n",
     ),
   );
-  copyFileSync(LIVE_VOCABULARY, join(env.BASE_PATH, VOCABULARY_PATH));
+  copyFileSync(LIVE_VOCABULARY, join(env.STANDARDS_DIR, STANDARDS_VOCABULARY));
   env.LANE = "pr-unblock";
   env.ACTIVITY = "fix-ci";
   env.PREPARE_SUPPORTED = "true";
@@ -1035,7 +1053,6 @@ test("a leaf without applied-by resolves whatever applied-by-supported says", as
   assert.equal(await main({ env, github: noApi }), 0);
 });
 
-// The rule files the run reads beside resolve-config.mjs, with one replaced.
 const rulesWith = (name, value) => (relative) =>
   relative === name ? value : JSON.parse(readFileSync(join(HERE, relative), "utf8"));
 
@@ -1072,6 +1089,18 @@ test("MODEL_RUNG empty, 0 or 1 resolves; any other value is refused as invalid-r
 });
 
 test("issueLaneWebHostsFromBase: resolve-issue's web-access domains from the base config, none when it reads no web", () => {
-  assert.equal(issueLaneWebHostsFromBase({ BASE_PATH: join(HERE, "../../..") }), "any");
+  assert.equal(issueLaneWebHostsFromBase({ BASE_PATH: join(HERE, "../../.."), STANDARDS_DIR: STANDARDS_FIXTURE }), "any");
   assert.deepEqual(issueLaneWebHostsFromBase(workspace().env), []);
+});
+
+test("refineDispatchActivitiesFromBase: the base's refine-dispatch.activities as set, [] when absent, and a non-name refused by the schema", () => {
+  assert.deepEqual(refineDispatchActivitiesFromBase(workspace().env), []);
+  const listed = workspace().env;
+  const file = join(listed.BASE_PATH, CONFIG_PATH);
+  writeFileSync(file, `${readFileSync(file, "utf8")}\nrefine-dispatch:\n  activities: [fix-marker]\n`);
+  assert.deepEqual(refineDispatchActivitiesFromBase(listed), ["fix-marker"]);
+  const broken = workspace().env;
+  const brokenFile = join(broken.BASE_PATH, CONFIG_PATH);
+  writeFileSync(brokenFile, `${readFileSync(brokenFile, "utf8")}\nrefine-dispatch:\n  activities: [5]\n`);
+  assert.throws(() => refineDispatchActivitiesFromBase(broken));
 });

@@ -13,6 +13,7 @@ the gray modes every measure reads.
                        Two-tone by construction: a low-contrast, colored or tonal film measures wrong silently;
                        mode_peaks adds each mode's share of the frame so a caller can say so
 """
+
 import json
 import subprocess
 import sys
@@ -21,32 +22,49 @@ from pathlib import Path
 import prereq
 import workdir
 
-prereq.require(['numpy', 'opencv'])
+prereq.require(["numpy", "opencv"])
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-DUP_PX = 50                 # at CAL_SIZE; is_repeat scales it by each frame's area
-CAL_SIZE = (1762, 982)      # the shfred0 frame every pixel count here and in extract.py was tuned on
+DUP_PX = 50
+CAL_SIZE = (1762, 982)
 MID = 16
-TOOLS = ['ffmpeg', 'ffprobe', 'ffmpeg-version']   # what decoding a video needs
+TOOLS = ["ffmpeg", "ffprobe", "ffmpeg-version"]
+
+
+def _ffprobe(video, entries):
+    """ffprobe's csv output of one -show_entries selection over the first video stream."""
+    return subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            entries,
+            "-of",
+            "csv=p=0",
+            str(video),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
 
 
 def probe(video):
     prereq.require(TOOLS)
-    out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height',
-                          '-of', 'csv=p=0', str(video)], capture_output=True, text=True, check=True).stdout
-    w, h = map(int, out.strip().split(',')[:2])
-    pts = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'frame=pts_time',
-                          '-of', 'csv=p=0', str(video)], capture_output=True, text=True, check=True).stdout
-    return w, h, [float(t) for t in pts.replace(',', ' ').split()]
+    w, h = map(int, _ffprobe(video, "stream=width,height").strip().split(",")[:2])
+    pts = _ffprobe(video, "frame=pts_time")
+    return w, h, [float(t) for t in pts.replace(",", " ").split()]
 
 
 def end(video):
     """When the first video stream ends: its last frame's pts plus that frame's duration."""
     pts = probe(video)[2]
-    dur = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'frame=duration_time',
-                          '-of', 'csv=p=0', str(video)], capture_output=True, text=True, check=True).stdout.split()
-    return pts[-1] + float(dur[-1].strip(','))
+    dur = _ffprobe(video, "frame=duration_time").split()
+    return pts[-1] + float(dur[-1].strip(","))
 
 
 def frames(film, fps):
@@ -57,25 +75,51 @@ def frames(film, fps):
         return
     film = Path(film)
     if workdir.src(film).is_dir():
-        for k, t, *_ in json.load(open(workdir.index(film), encoding='utf-8'))['drawings']:
-            yield cv2.cvtColor(cv2.imread(str(workdir.source(film, k))), cv2.COLOR_BGR2RGB), t
+        for k, t, *_ in json.load(open(workdir.index(film), encoding="utf-8"))[
+            "drawings"
+        ]:
+            yield (
+                cv2.cvtColor(
+                    cv2.imread(str(workdir.source(film, k))), cv2.COLOR_BGR2RGB
+                ),
+                t,
+            )
     elif film.is_dir():
         for i, f in enumerate(workdir.frames(film)):
             yield cv2.cvtColor(cv2.imread(str(f)), cv2.COLOR_BGR2RGB), i / fps
     else:
         w, h, pts = probe(film)
-        p = subprocess.Popen(['ffmpeg', '-v', 'error', '-i', str(film), '-map', '0:v:0', '-fps_mode', 'passthrough',
-                              '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], stdout=subprocess.PIPE)
+        p = subprocess.Popen(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-i",
+                str(film),
+                "-map",
+                "0:v:0",
+                "-fps_mode",
+                "passthrough",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ],
+            stdout=subprocess.PIPE,
+        )
         try:
             for i, t in enumerate(pts):
                 buf = p.stdout.read(w * h * 3)
                 if len(buf) < w * h * 3:
-                    sys.exit(f'decode: ffmpeg stopped after {i} of {len(pts)} frames of {film} (exit {p.wait()})')
+                    sys.exit(
+                        f"decode: ffmpeg stopped after {i} of {len(pts)} frames of {film} (exit {p.wait()})"
+                    )
                 yield np.frombuffer(buf, np.uint8).reshape(h, w, 3), t
-            p.stdout.read()   # drain, so a wait cannot block on a full pipe
+            p.stdout.read()
             if p.wait():
-                sys.exit(f'decode: ffmpeg failed decoding {film} (exit {p.returncode})')
-        finally:   # a caller that stops early (--t) must not leave ffmpeg writing into a closed pipe
+                sys.exit(f"decode: ffmpeg failed decoding {film} (exit {p.returncode})")
+        finally:
             p.kill()
             p.wait()
 
@@ -86,7 +130,9 @@ def per_area(px, shape):
 
 
 def is_repeat(prev, rgb):
-    return prev is not None and (np.abs(rgb.astype(np.int16) - prev) > 64).sum() < per_area(DUP_PX, rgb.shape[:2])
+    return prev is not None and (
+        np.abs(rgb.astype(np.int16) - prev) > 64
+    ).sum() < per_area(DUP_PX, rgb.shape[:2])
 
 
 def mode_peaks(gray):
@@ -94,7 +140,13 @@ def mode_peaks(gray):
     tone, which the two-tone measures assume."""
     h = np.bincount(gray.ravel(), minlength=256)
     ink_g, paper_g = int(np.argmax(h[:128])), 128 + int(np.argmax(h[128:]))
-    return ink_g, paper_g, (ink_g + paper_g) / 2, h[ink_g] / gray.size, h[paper_g] / gray.size
+    return (
+        ink_g,
+        paper_g,
+        (ink_g + paper_g) / 2,
+        h[ink_g] / gray.size,
+        h[paper_g] / gray.size,
+    )
 
 
 def modes(gray):

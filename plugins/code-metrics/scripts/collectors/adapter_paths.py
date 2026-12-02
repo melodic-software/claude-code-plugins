@@ -7,12 +7,12 @@ ladder live here once and the per-adapter wording stays in the adapter.
 
 The file-list transport is
 
-    collect <lane> <measure> [--paths-from <file>] [<file>...]
+    collect <language> <measure> [--paths-from <file>] [<file>...]
 
 A whole repository's scope is thousands of paths, which does not fit in one
 argument vector on every platform this plugin runs on (Git Bash under Windows
 caps a native process's command line far below Linux). The dispatcher writes
-the lane's file list to a file and passes `--paths-from`; positional paths
+the language's file list to a file and passes `--paths-from`; positional paths
 still work, for a hand invocation or a test, and the two combine in order.
 
 The listing is read with `surrogateescape`, as the dispatcher's scope filter
@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -53,27 +54,24 @@ def files_from(args: list[str]) -> list[str]:
 
     Exits 2 with a message when the option has no value or the file cannot be
     read: an adapter that measured nothing because its list was missing must
-    not report an empty lane as measured.
+    not report an empty language as measured.
     """
     files: list[str] = []
-    index = 0
-    while index < len(args):
-        if args[index] != PATHS_FROM:
-            files.append(args[index])
-            index += 1
+    remaining = iter(args)
+    for arg in remaining:
+        if arg != PATHS_FROM:
+            files.append(arg)
             continue
-        if index + 1 >= len(args):
+        listing = next(remaining, None)
+        if listing is None:
             print(f"{PATHS_FROM} needs a file", file=sys.stderr)
             raise SystemExit(2)
         try:
-            with open(
-                args[index + 1], encoding="utf-8", errors="surrogateescape"
-            ) as handle:
+            with open(listing, encoding="utf-8", errors="surrogateescape") as handle:
                 files.extend(line.rstrip("\n") for line in handle if line.strip())
         except OSError as exc:
             print(f"{PATHS_FROM}: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
-        index += 2
     return files
 
 
@@ -133,8 +131,7 @@ def version_in(text: str) -> str | None:
 
 def version_or_unknown(text: str) -> str:
     """The first dotted version number in `text`, or `unknown-version`."""
-    found = version_in(text)
-    return found if found is not None else UNKNOWN_VERSION
+    return version_in(text) or UNKNOWN_VERSION
 
 
 def version_output(exe: str, tool: str, flag: str = "--version") -> str | None:
@@ -149,6 +146,19 @@ def version_output(exe: str, tool: str, flag: str = "--version") -> str | None:
         print(f"{tool} {flag} failed: {exc}", file=sys.stderr)
         return None
     return out.stdout + out.stderr
+
+
+def path_probe(name: str) -> int:
+    """The `probe` verb for a tool found on PATH as `name`: print its version."""
+    exe = shutil.which(name)
+    if not exe:
+        print(f"{name} not on PATH", file=sys.stderr)
+        return 1
+    output = version_output(exe, name)
+    if output is None:
+        return 1
+    print(version_or_unknown(output))
+    return 0
 
 
 def dispatch(
@@ -170,7 +180,7 @@ def dispatch(
     script = f"{name}.py"
     if not argv:
         print(
-            f"usage: {script} probe|measures|collect <lane> <measure> <file>...|install_hint",
+            f"usage: {script} probe|measures|collect <language> <measure> <file>...|install_hint",
             file=sys.stderr,
         )
         return 2
@@ -186,7 +196,8 @@ def dispatch(
     if verb == "collect":
         if len(rest) < collect_min:
             print(
-                f"usage: {script} collect <lane> <measure> <file>...", file=sys.stderr
+                f"usage: {script} collect <language> <measure> <file>...",
+                file=sys.stderr,
             )
             return 2
         return collect(rest[0], rest[1], files_from(rest[2:]))

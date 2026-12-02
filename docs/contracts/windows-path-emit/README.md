@@ -59,9 +59,6 @@ recurred (#2870).
 
 ## Never `export` a path-conversion suppressor
 
-Rule 5, added after #2870, and the one that has actually fired since the rest of this document
-shipped.
-
 Git Bash normally rewrites POSIX-looking argv into Windows form before spawning a native binary, so
 `git worktree add /d/worktrees/x` reaches `git.exe` as `D:/worktrees/x` and lands correctly. Two
 environment variables switch that off: `MSYS_NO_PATHCONV` and `MSYS2_ARG_CONV_EXCL`. They exist for a
@@ -191,8 +188,7 @@ filesystem probing, and the skip is printed rather than silent.
 **Advisory, not a required live gate.** CI runs the detector's self-test and asserts the non-Windows
 no-op, both of which are deterministic and fixture-scoped, but does not point the live scan at a runner's
 drive roots.
-[ADR 0003](../../adr/0003-verification-guards-earn-default-on-by-measured-precision.md) is the
-doctrine: a verification guard earns default-on by *measured* precision, and this detector has no
+The [plugin philosophy](../../plugin-philosophy.md#classifying-a-hook) is the doctrine: a verification guard earns default-on by *measured* precision, and this detector has no
 measurements yet. A false positive on a required aggregate blocks every merge in the repo; a missed
 one costs a follow-up. Promote it when there is precision to point at.
 

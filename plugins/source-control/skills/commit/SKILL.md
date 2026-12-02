@@ -1,5 +1,5 @@
 ---
-description: "When the bundled commit skill or built-in commit-push-pr command resolves in this session, prefer the first only when none of this skill's contract (convention, trailer, surgical staging, pre-checks) is wanted and the second to commit, push, and open a PR at once; this skill for every other commit. Create a git commit with a subject matching the resolved convention (layered source-control config → project convention → Conventional Commits default), a Claude Co-authored-by trailer, and surgical staging (never `git add -A`), feeding the message to git via Bash heredoc. Use when: 'commit this', 'make a commit', 'commit with message HINT', not for push, branch creation, or PR creation (use /pull-request)."
+description: "Create a git commit with resolved subject convention, Co-authored-by trailer, and surgical staging (no git add -A). Prefer bundled commit/commit-push-pr if it resolves in this session only for generic or one-shot PR commits. Use when: 'commit this', 'make a commit', 'commit with message HINT'. Not for push or PRs: /source-control:pull-request."
 argument-hint: "[message-hint]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,31 +9,23 @@ metadata:
   summary: Commit with the resolved convention and surgical staging
 ---
 
+# Commit
+
 ## Pre-computed context
 
 Exec-bit backstop: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/exec-bit-check.sh" --probe 2>/dev/null || echo "unavailable — run the check manually"`
-Config layer (user-global): !`test -f "$HOME/.claude/source-control.md" && echo present || echo absent`
 
-## Repository context. Gather first
+## Repository context. Probe the config layers
 
-Collect these with **individual** Bash calls, one command per call, never combined into a single
-invocation:
-
-- Current branch, `git branch --show-current`
-- Staged, `git diff --cached --stat | tail -1`
-- Unstaged, `git status --short | head -20`
-- Recent commits, `git log --oneline -5`
-
-Keep the `head` and `tail` pipes in the commands: they are the bound
-([reference/config-probes.md](reference/config-probes.md) says why).
-
-Before the layer probes, classify the config root with `bash "${CLAUDE_PLUGIN_ROOT}/lib/config-root.sh" classify`. For `home` or `non-repo`, report team and personal override as not applicable, skip the three probes, and read user-global only ([../../reference/config-resolution.md](../../reference/config-resolution.md), "The three layers").
+Before the layer probes, classify the config root with `bash "${CLAUDE_PLUGIN_ROOT}/lib/config-root.sh" classify`. For `home` or `non-repo`, report team and personal override as not applicable and skip the repo probes ([../../reference/config-resolution.md](../../reference/config-resolution.md), "The three layers").
 
 The team value of the convention keys (`subject_pattern`, `type_list`, `trailer_policy`) comes from
 `docs/conventions/source-control.yaml`, read when probe 1 below reports it tracked, through
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/convention-key.sh" layer "$ROOT" <key>`, which prints `yaml` or
-`none` for a key; `value` and `list` print the YAML's value. The retired `.claude/source-control.md`
-is not read. Report which layer supplied each value.
+`none` for a key; `value` and `list` print the YAML's value. The personal override,
+`docs/conventions/source-control.local.yaml`, wins per key; `local-value` and `local-list` print
+its value. Retired `.claude/source-control.md`, `.claude/source-control.local.md`, and
+`~/.claude/source-control.md` files are not read. Report which layer supplied each value.
 
 Run the repo-scoped probes as separate calls. Each uses git's repo-root-relative
 magic pathspec `:/`, which resolves against the top of the working tree, so these are correct from
@@ -45,7 +37,7 @@ the leading `:` is pathspec magic, and quoting keeps the shell from reinterpreti
 2. Team layer, existence.
    `git ls-files --cached --others -- ":/docs/conventions/source-control.yaml"`
 3. Personal override, existence.
-   `git ls-files --cached --others -- ":/.claude/source-control.local.md"`
+   `git ls-files --cached --others -- ":/docs/conventions/source-control.local.yaml"`
 
 Probes 2 and 3 deliberately omit `--exclude-standard`, so a gitignored file is still listed.
 
@@ -79,11 +71,11 @@ for each probe's shape are in [reference/config-probes.md](reference/config-prob
 Run this list **for every commit**, including the second and tenth commit of a session. These are
 commands, not remembered facts. Steps 3–5 are the ones a long session silently stops performing.
 
-1. **Resolve** the convention + `trailer_policy` across all three config layers (once per session
+1. **Resolve** the convention + `trailer_policy` across the config layers (once per session
    is enough; re-resolve if a layer changed).
 2. **Stage** surgically by explicit path, after checking the four pre-existing conditions below.
 3. **Format**, run the discoverable formatter scoped to this commit's paths, re-stage its fixes.
-4. **Exec-bit**, run `exec-bit-check.sh --fix -- <this commit's paths>`, AFTER step 3.
+4. **Exec-bit**, run `exec-bit-check.sh --fix -- <this commit's paths>`, after step 3.
 5. **Pre-check** the drafted subject against the resolved pattern before invoking git.
 6. **Fragments**, in a repository with a `fragment-plugins.txt` list under `scripts/`, pipe the drafted message to
    `write-changelog-fragments.sh` and stage the paths it prints (Task step 7).
@@ -105,20 +97,21 @@ these failure modes:
 
 ## Subject convention ladder
 
-The subject convention (WHAT shape a subject must take) resolves via a ladder, checked in order:
+The subject convention (what shape a subject must take) resolves via a ladder, checked in order:
 
-1. **The layered source-control convention config**. User-global, tracked team
-   (`docs/conventions/source-control.yaml`), and gitignored personal override, merged per key by
+1. **The layered source-control convention config**. Tracked team
+   (`docs/conventions/source-control.yaml`) and gitignored personal override
+   (`docs/conventions/source-control.local.yaml`), merged per key by
    [`${CLAUDE_PLUGIN_ROOT}/reference/config-resolution.md`](../../reference/config-resolution.md).
-   Resolve all three layers before using any value; a value from one layer alone is not the effective
+   Resolve every layer before using any value; a value from one layer alone is not the effective
    config. When any layer declares one, the effective `subject_pattern` (and `type_list`, when
    Conventional-Commits-shaped) is authoritative. Before pre-checking, expand `subject_pattern`: the
    literal keyword `Conventional Commits` expands to the anchored pattern in step 3 below; anything
    else is already a single anchored regex and is used as-is.
 2. **The consuming project's own `CLAUDE.md`, `AGENTS.md`, rules, or commit-msg hook**, if the
    effective merged config declares no `subject_pattern` (absent from every layer, which includes the
-   case where layers exist but only contribute other keys) but the project declares (or enforces via
-   lefthook, husky, commitlint, or a plain `.git/hooks/`) a different convention, follow that instead.
+   case where layers exist but only contribute other keys) but the project declares (or enforces with
+   a commit-msg hook) a different convention, follow that instead.
 3. **Conventional Commits (11-type vocabulary)**, the default when neither of the above is present.
    Every subject must match this anchored pattern:
 
@@ -263,10 +256,13 @@ Co-authored-by: Claude <model> <noreply@anthropic.com>
 ```
 
 **The `<model>` placeholder is filled from your own knowledge of the running session**: the model
-family and version the harness reports for this session (the value `/usage` shows). If uncertain,
-invoke `/usage` to confirm before committing. There is no
+family and version the harness reports for this session. If uncertain, ask the person to read the
+model from `/status` and tell you, rather than guessing or running a command yourself. There is no
 environment variable that auto-fills it, the trailer is part of the message body sent to
-`git commit`, not git config.
+`git commit`, not git config. Pointer:
+[commands reference](https://code.claude.com/docs/en/commands#all-commands), rows `/status` and
+`/usage`; [Restrict Claude's skill access](https://code.claude.com/docs/en/skills#restrict-claude%E2%80%99s-skill-access)
+for which built-ins the model can invoke.
 
 **An optional context clause**, `Co-authored-by: Claude <model> (<context>) <noreply@anthropic.com>`,
 e.g. `(1M context)`, may be added when the context window is a genuinely distinguishing fact about
@@ -370,7 +366,7 @@ or `/commit-push-pr` on its own behalf.
 `skillOverrides` entry hides it; this section states what to do when a surface resolves, never
 that it is present. The four-part records live in [reference/native-commit.md](reference/native-commit.md).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **No `git push`**, that's `/source-control:pull-request create`.
 - **No branch creation**, that's the project's branch-naming / branch-protection mechanisms (or
@@ -385,11 +381,9 @@ that it is present. The four-part records live in [reference/native-commit.md](r
 
 The `reference/` files write this skill's directory as `<skill-dir>`, which is
 `${CLAUDE_SKILL_DIR}`. Put that path in place of the placeholder before running a command or writing
-it into a brief. Those files arrive through the Read tool as plain bytes, so a `${…}` token in them
-would reach the Bash tool unsubstituted, and the Bash tool's environment has no `CLAUDE_SKILL_DIR`
-to expand it from. Basis: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
-2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves.
+it into a brief: we never rely on a `${…}` token in a file read from disk being expanded later.
+Where each plugin variable resolves: the plugins reference,
+<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>.
 
 ## Next
 

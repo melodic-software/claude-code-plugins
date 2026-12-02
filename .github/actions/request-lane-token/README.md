@@ -13,43 +13,25 @@ run, and mints nothing ([Check mode](#check-mode)).
 
 ## Inputs
 
-| Input | Meaning |
-|---|---|
-| `mode` | `token` (default) or `check` |
-| `broker-url` | The token endpoint, `${{ vars.LANES_BROKER_URL }}`. Empty or not `https://` fails red |
-| `audience` | The OIDC audience, `${{ vars.LANES_BROKER_AUDIENCE }}`. Empty fails red |
-| `lane`, `activity` | Sent to the broker; the lane must be the caller workflow's file stem |
-| `pr-number` | `token` mode: the gated PR; sent as `pr_number` when set, which the broker needs off `pull_request` |
-| `issue-number` | `token` mode: the issue an `issues` lane works; sent as `issue_number` when set, which the broker needs on an `issues` event. Never with `pr-number` or `dispatcher-run-id` |
-| `release` | `token` mode: the Claude Code release an `upstream-apply-changelog.yml` job works, one `MAJOR.MINOR.PATCH`; sent as `release`, a string, when set, which the broker needs from that caller and refuses from any other. Anything else fails red. Never with `pr-number`, `issue-number` or `dispatcher-run-id` |
-| `dispatcher-run-id` | `token` mode: the `pr-unblock-dispatch.yml` run that dispatched this one; sent as `dispatcher_run_id` when set. The broker needs it to trust a run sent by `github-actions[bot]` |
-| `effect`, `contents`, `pull-requests`, `issues`, `actions` | `token` mode: this job's own `resolve-config` outputs, compared with the broker's answer. `actions` is `read` or empty; empty expects no `actions` permission |
-| `superseded-ok` | `true` ends green, with a `lane-token-superseded` warning and no token, on a 403 whose reason is `workflow-modified` (a newer copy of the caller workflow on the default branch, whose run does the work). Default `false` |
-| `kill-switch-ok` | `true` ends green, with a `lane-token-stopped` notice (`lane-check-stopped` in `check` mode), no token, no `allowed` and `skip-reason` `kill-switch`, on a 403 whose reason is `kill-switch` (a kill switch turned on after the run read its variables, a designed stop). Steps that use the token must gate on `token`, and jobs that need this one on `skip-reason`. Default `false` |
-| `rate-limit-hold-ok` | `true` ends green, with a `Lane token hold` notice, no token, no `allowed` and `skip-reason` `rate-limited`, when the broker's last answer is 503 `github-rate-limited`: a rate limit the 1-minute retry budget could not wait out, which the caller holds on. The same gating rules as `kill-switch-ok`. Default `false` |
-| `pr-workflow-change-ok` | `token` mode with `pr-number`: `true` ends green, with no token and `skip-reason` `workflow-modified`, on a 403 `workflow-modified` naming a workflow file the PR itself changes ([below](#a-workflow-file-the-pr-changes)). Default `false` |
-| `head-sha`, `default-branch`, `github-token` | Required with `pr-workflow-change-ok`: the gated head, the default branch, and a token that reads the repository's contents, for the compare |
+[`action.yml`](action.yml) declares each input with its default and description.
 
 ## Outputs
 
-| Output | Value |
-|---|---|
-| `token` | The lane token, masked. Set only when every check passed |
-| `expires-at` | The expiry the broker returned |
-| `mint-id` | `<check_run_id>-<run_attempt>`, the broker's audit key for this mint |
-| `failure-reason` | The one-line reason the step failed with (`lane-token-denied: ...`); empty on a success |
-| `skip-reason` | `workflow-modified` when `pr-workflow-change-ok` skipped, `kill-switch` when `kill-switch-ok` did, `rate-limited` when `rate-limit-hold-ok` did; empty otherwise |
-| `allowed` | `check` mode: `true` on the broker's allow; unset otherwise |
+[`action.yml`](action.yml) declares each output and its description.
 
 ## What it does
 
 1. Fails red when either variable is empty, when the resolved grant is not `read` or `write` for
    each of `contents`, `pull-requests` and `issues`, or when the job lacks `id-token: write`.
-2. Requests an OIDC token for `audience` and masks it.
+2. Requests an OIDC token for `audience` and masks it. A transient failure of that request (HTTP
+   5xx or 429, or a curl timeout or connection error) is retried inside step 3's budget, with the
+   `github-unavailable` backoff below; a last transient failure fails red with an error naming the
+   HTTP status or curl exit, titled `GitHub rate limit` on a 429 and `GitHub server error`
+   otherwise. Any other failure is final.
 3. Sends a `POST` to `broker-url` with `Authorization: Bearer <OIDC token>` and the body
    `{"lane", "activity", "pr_number"?, "issue_number"?, "release"?, "dispatcher_run_id"?}`. It sends
-   at most three requests, each with a fresh OIDC token, and retries only two 503s that come before
-   the broker reserves the job's mint, as GitHub's
+   at most three requests, each with a fresh OIDC token, counting step 2's retries, and retries only
+   two 503s that come before the broker reserves the job's mint, as GitHub's
    [rate-limit guidance](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit)
    asks:
    - `github-rate-limited`: GitHub rate-limited the broker. The retry waits exactly the
@@ -62,7 +44,7 @@ run, and mints nothing ([Check mode](#check-mode)).
      seconds, then 0 to 40 (full jitter), or a longer `Retry-After`.
 
    The waits add up to at most 60 seconds, the per-step budget of the outage posture's retry rule
-   ([the audit](../../../docs/outage-posture-audit.md), element 1); a wait past it is not taken. `mint-unavailable`, a failed mint
+   ([element 1](../../../docs/conventions/pr-pipeline/README.md#outage-posture)); a wait past it is not taken. `mint-unavailable`, a failed mint
    after the broker reserved the job's one mint, is final, and its failure says so; a retry would
    be denied `already-minted`, and a failure after a retry names the 503 before it. Every other
    answer is final, and no response at all fails red with `broker-unreachable`, since a 200 lost in
@@ -76,6 +58,9 @@ run, and mints nothing ([Check mode](#check-mode)).
    `kill-switch` ends green with a notice and `skip-reason` `kill-switch`, setting no token. With
    `rate-limit-hold-ok: true`, a last answer of 503 `github-rate-limited` holds green the same way,
    with a `Lane token hold` notice and `skip-reason` `rate-limited` (the outage posture's element 2).
+   With `pr-not-open-ok: true`, a 403 `pr-not-eligible` whose detail is exactly `pull request
+   <pr-number> is not open` ends green with a `lane-token-pr-closed` notice and `skip-reason`
+   `pr-not-open`: the PR merged or closed while the run waited.
 5. On 200, masks the token, then compares the broker's `effect`, `permissions`, `lane`, `activity`
    and `repository_ids` with this job's values (`pull-requests` is `pull_requests` in the API). Any
    difference revokes the token and fails red with `effect-mismatch`. That happens when the PR's
@@ -141,10 +126,11 @@ controls that job, so this adds nothing it could not already do.
 
 ## Check mode
 
-With `mode: check` the action takes only `broker-url`, `audience`, `lane` and `activity`; a
-`pr-number`, `issue-number`, `release`, effect or grant fails it red, so the read file's check job never carries the write
-path's inputs. It posts to `broker-url`, retrying a 503 `github-unavailable` or `github-rate-limited` as in step 3, with its final `/token` replaced by `/check` (a URL
-that does not match `^https://[^/]+/(.+/)?token$` fails red), with the body `{"lane", "activity"}`, and passes only on a 200
+With `mode: check` the action takes only `broker-url`, `audience`, `lane` and `activity`, and
+`issue-number` from an `intake-triage.yml` dispatch, which must pass it; a `pr-number`, `release`,
+effect or grant fails it red, and so does an `issue-number` from any other caller or a missing one
+from intake, so the read file's check job never carries the write path's inputs. It posts to `broker-url`, retrying a 503 `github-unavailable` or `github-rate-limited` as in step 3, with its final `/token` replaced by `/check` (a URL
+that does not match `^https://[^/]+/(.+/)?token$` fails red), with the body `{"lane", "activity"}` (plus `issue_number`, a JSON integer, from intake), and passes only on a 200
 whose `decision` is `allow` and whose `lane` and `activity` are its own. Any other answer fails red
 with `lane-check-denied`; no response is `broker-unreachable`. An allow sets `allowed=true`. With
 `kill-switch-ok: true`, a 403 `kill-switch` ends green with a `lane-check-stopped` notice,

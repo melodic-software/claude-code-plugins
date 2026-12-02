@@ -6,13 +6,14 @@ Copy into `<memory_dir>/<slug>/work-items-checklist.md` (default `.work/`). Per-
 
 - [ ] Session-start reclaim: `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/work-item-tracker.sh reclaim "<id>"` over assigned items (idempotent)
 - [ ] Claim: `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/work-item-tracker.sh claim "<id>"` (exit 7 = lost race, pick next)
-- [ ] Branch: `git checkout -b <type>/<ref>-<short-slug> <base-ref>`, `<ref>` the adapter's `branch_ref`, `<base-ref>` resolved by `/work-items:track start`'s branch step (remote HEAD first, local cache offline); no start-point when it resolves to nothing
+- [ ] Branch: `<type>/<ref>-<short-slug>` from `<base-ref>`, `<ref>` the adapter's `branch_ref`, `<base-ref>` resolved by `/work-items:track start`'s branch step (remote HEAD first, local cache offline); no start-point when it resolves to nothing. Attended: emit `git checkout -b <type>/<ref>-<short-slug> <base-ref>` for the user, never run it. Autonomous: the dispatched worker creates the branch when it provisions its worktree
 - [ ] Run `/session-flow:workflow` chain. Its checklist lands as its own memory-tier ledger (`<memory_dir>/<slug>/workflow-checklist.md`); plan progress is marked in the topic's memory-slice `PLAN.md` (`<memory_dir>/<slug>/PLAN.md`)
 - [ ] Close: `/work-items:track done <N>` after PR merges (or via the PR body's closing line, when the adapter has one)
 
 ## Action: add
 
 - [ ] Pre-flight: search-before-create (adapter: "Search items", `--state all`). Pivot if an open/closed match exists (skip if `--force`)
+- [ ] Read the house style: `${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md`; apply it to the title, type, parent and blocked-by edges
 - [ ] Resolve issue type from `--type` (default `task`): native GitHub Issue Type on org repos (passed via `--type`, not a label); coarse `type: bug`/`type: feature`/`type: task` label on personal/non-org repos
 - [ ] Build labels list; build body (default template, or agent-brief template if `--agent-ready`); write the body to a temp file with the Write tool (argv-safe, never inline generated text)
 - [ ] `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/work-item-tracker.sh create-item --title '{title}' --body-file '<temp path>' --type '{type}' --labels '...'` (`--type` on org repos only; when `--recurring`, the body opens with the row's `<!-- recurring-schedule id=<id> -->` line)
@@ -30,10 +31,15 @@ Copy into `<memory_dir>/<slug>/work-items-checklist.md` (default `.work/`). Per-
 - [ ] Verify PR merged
 - [ ] `/work-items:track done <N>` (or rely on the PR's closing-line auto-close, when the adapter has one)
 - [ ] Comment with merge SHA + retro pointer if applicable
+- [ ] Decomposed parent: run "Decomposed parent close" in `${CLAUDE_PLUGIN_ROOT}/reference/issue-conventions.md` for the closed item's open parent
 
-## Action: stats / list / search / scan-todos / audit
+## Action: stats / list / search / scan-todos
 
 - [ ] Single-action read-only, no checkbox chain (run once, report)
+
+## Action: audit
+
+- [ ] Single action, no checkbox chain: it reclaims stale leases and closes or comments on decomposed parents, then reports
 
 ## Action: recheck
 

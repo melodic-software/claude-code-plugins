@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Tests for lib/lease.sh.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,15 +8,11 @@ source "$SCRIPT_DIR/../tests/lib.sh"
 
 assert_eq "lease marker constant" "<!-- work-item-lease v1 " "$WIT_LEASE_MARKER"
 
-# Portable ISO→epoch (GNU date -d and BSD date -j both handled). 1970-01-01T00:00:01Z = 1.
 assert_eq "wit_iso_to_epoch epoch-1" "1" "$(wit_iso_to_epoch '1970-01-01T00:00:01Z')"
 assert_eq "wit_iso_to_epoch known ts" "1783828800" "$(wit_iso_to_epoch '2026-07-12T04:00:00Z')"
 
-# Lease-marker JSON extraction.
 assert_eq "lease json extracted" '{"holder":"me"}' "$(wit_lease_json '<!-- work-item-lease v1 {"holder":"me"} -->')"
 assert_eq "non-marker → empty" "" "$(wit_lease_json 'just a comment')"
-# Trailing content after the marker (a bot footer, a signature) must still parse, or
-# claim grants over a live incumbent.
 assert_eq "trailing footer after the marker still parses" '{"holder":"me"}' \
   "$(wit_lease_json '<!-- work-item-lease v1 {"holder":"me"} -->
 
@@ -34,8 +29,6 @@ assert_not_live() {
   assert_fails "$1" "not live" "live" wit_lease_is_live "$2" "$3"
 }
 
-# Lease liveness with DETERMINISTIC timestamps, so no now-boundary flake (#1424); a
-# superseded lease is never live even inside its ttl window.
 NOW="$(date -u +%s)"
 NOW_ISO="$(date -u -d "@$NOW" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$NOW" +%Y-%m-%dT%H:%M:%SZ)" # portability-ok: GNU-first, BSD fallback co-located (#1510)
 PAST_DEAD="$(jq -cn '{renewed_at:"2000-01-01T00:00:00Z", ttl_hours:24}')"
@@ -49,8 +42,6 @@ assert_live "fresh 15m lease is live" "$FRESH_15M" "$NOW"
 SUPERSEDED="$(jq -cn --arg t "$NOW_ISO" '{renewed_at:$t, ttl_hours:24, superseded_at:$t}')"
 assert_not_live "superseded lease not live" "$SUPERSEDED" "$NOW"
 
-# A lease dated past now + 300 s, or with a TTL over 168 h, is not live: a planted
-# comment cannot block the item for ever.
 SKEW_OK="$(jq -cn --arg t "$(date -u -d "@$((NOW + 300))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$((NOW + 300))" +%Y-%m-%dT%H:%M:%SZ)" '{renewed_at:$t, ttl_hours:24}')" # portability-ok: GNU-first, BSD fallback (#1510)
 assert_live "a lease renewed 300 s ahead (clock skew) is live" "$SKEW_OK" "$NOW"
 FUTURE_DATED="$(jq -cn --arg t "$(date -u -d "@$((NOW + 301))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$((NOW + 301))" +%Y-%m-%dT%H:%M:%SZ)" '{renewed_at:$t, ttl_hours:24}')" # portability-ok: GNU-first, BSD fallback (#1510)
@@ -60,9 +51,7 @@ assert_live "a 168 h lease is live" "$AT_CAP" "$NOW"
 OVER_CAP="$(jq -cn --arg t "$NOW_ISO" '{renewed_at:$t, ttl_hours:168, ttl_minutes:1}')"
 assert_not_live "a lease over the 168 h cap is not live" "$OVER_CAP" "$NOW"
 
-# Expiry boundary vs fixed injected clock (#1675 / medley#1675): exclusive end —
-# live while now < renewed_at+ttl; exact expiry and after are dead.
-FIXED_NOW=1783828800 # 2026-07-12T04:00:00Z
+FIXED_NOW=1783828800
 BOUNDARY_TTL=1
 BOUNDARY_EXPIRY=$((FIXED_NOW + BOUNDARY_TTL * 3600))
 BOUNDARY_RENEWED_ISO="$(date -u -d "@$FIXED_NOW" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$FIXED_NOW" +%Y-%m-%dT%H:%M:%SZ)" # portability-ok: GNU-first, BSD fallback (#1510)
@@ -71,8 +60,6 @@ assert_live "boundary: expiry-1s is live" "$BOUNDARY_LEASE" "$((BOUNDARY_EXPIRY 
 assert_not_live "boundary: exact expiry is dead" "$BOUNDARY_LEASE" "$BOUNDARY_EXPIRY"
 assert_not_live "boundary: expiry+1s is dead" "$BOUNDARY_LEASE" "$((BOUNDARY_EXPIRY + 1))"
 
-# Active-lease selection: newest NON-superseded lease wins; a superseded higher-id
-# back-off must not mask the earlier active lease (renew-lease and reclaim depend on it).
 mk() { printf '<!-- work-item-lease v1 %s -->' "$1"; }
 BODY_A="$(mk "$(jq -cn '{holder:"a"}')")"
 BODY_B="$(mk "$(jq -cn '{holder:"b"}')")"
@@ -83,20 +70,39 @@ wit_select_active_lease "$LEASES_ONE"
 assert_eq "select: single active lease id" "10" "$WIT_ACTIVE_LEASE_ID"
 assert_eq "select: single active lease holder" "a" "$(jq -r '.holder' <<<"$WIT_ACTIVE_LEASE_JSON")"
 
-# Higher-id (100) is a superseded back-off; the active lease is the earlier id 10.
 LEASES_BACKOFF="$(jq -cn --arg a "$BODY_A" --arg b "$BODY_B_SUP" '[{id:10, body:$a}, {id:100, body:$b}]')"
 wit_select_active_lease "$LEASES_BACKOFF"
 assert_eq "select: superseded back-off does not mask active lease" "10" "$WIT_ACTIVE_LEASE_ID"
 
-# Two live leases: the newest (highest id) wins.
 LEASES_TWO_LIVE="$(jq -cn --arg a "$BODY_A" --arg b "$BODY_B" '[{id:10, body:$a}, {id:100, body:$b}]')"
 wit_select_active_lease "$LEASES_TWO_LIVE"
 assert_eq "select: newest non-superseded lease wins" "100" "$WIT_ACTIVE_LEASE_ID"
 
-# No active lease: all superseded → both out-params empty.
 LEASES_NONE="$(jq -cn --arg b "$BODY_B_SUP" '[{id:100, body:$b}]')"
 wit_select_active_lease "$LEASES_NONE"
 assert_eq "select: no active lease → empty id" "" "$WIT_ACTIVE_LEASE_ID"
 assert_eq "select: no active lease → empty json" "" "$WIT_ACTIVE_LEASE_JSON"
+
+LIVE_A="$(mk "$(jq -cn --arg t "$NOW_ISO" '{holder:"a", renewed_at:$t, ttl_hours:24}')")"
+LIVE_B="$(mk "$(jq -cn --arg t "$NOW_ISO" '{holder:"b", renewed_at:$t, ttl_hours:24}')")"
+DEAD_C="$(mk "$(jq -cn '{holder:"c", renewed_at:"2000-01-01T00:00:00Z", ttl_hours:24}')")"
+SUP_D="$(mk "$(jq -cn --arg t "$NOW_ISO" '{holder:"d", renewed_at:$t, ttl_hours:24, superseded_at:$t}')")"
+LEASES_MIXED="$(jq -cn --arg c "$DEAD_C" --arg d "$SUP_D" --arg a "$LIVE_A" --arg b "$LIVE_B" \
+  '[{id:40, body:$b}, {id:10, body:$c}, {id:20, body:$d}, {id:30, body:$a}]')"
+wit_lease_winner "$LEASES_MIXED" "$NOW" 40
+assert_eq "winner: earliest live lease, past an expired and a superseded one" "30" "$WIT_WINNER_ID"
+assert_eq "winner: its lease json" "a" "$(jq -r '.holder' <<<"$WIT_WINNER_JSON")"
+released_a() { [[ "$(jq -r '.holder' <<<"$2")" == a ]]; }
+wit_lease_winner "$LEASES_MIXED" "$NOW" 40 released_a
+assert_eq "winner: a lease the released-fn releases is passed over" "40" "$WIT_WINNER_ID"
+wit_lease_winner "$LEASES_MIXED" "$NOW" 30 released_a
+assert_eq "winner: the self id is never passed to the released-fn" "30" "$WIT_WINNER_ID"
+wit_lease_winner "$LEASES_NONE" "$NOW" 100
+assert_eq "winner: no live lease → empty id" "" "$WIT_WINNER_ID"
+
+assert_succeeds "newer: a live lease after self is found" "found" "not found" wit_newer_live_lease "$LEASES_MIXED" "$NOW" 30
+assert_fails "newer: no lease after the newest" "not found" "found" wit_newer_live_lease "$LEASES_MIXED" "$NOW" 40
+LEASES_SUP_AFTER="$(jq -cn --arg a "$LIVE_A" --arg d "$SUP_D" '[{id:10, body:$a}, {id:20, body:$d}]')"
+assert_fails "newer: a superseded lease after self does not count" "not found" "found" wit_newer_live_lease "$LEASES_SUP_AFTER" "$NOW" 10
 
 [[ $FAILED -eq 0 ]] || exit 1

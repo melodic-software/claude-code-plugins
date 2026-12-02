@@ -14,18 +14,26 @@
     "list-sub-items": true,
     "label-provenance": true,
     "set-fields": true,
+    "set-native-status": true,
     "get-field-options": true,
     "get-statuses": true,
     "capabilities": true,
     "change-link": true,
-    "add-recurrence": true
+    "add-recurrence": true,
+    "put-artifact": true,
+    "list-artifacts": true,
+    "get-artifact": true,
+    "link-relates": true,
+    "unlink-relates": true,
+    "list-relates": true
   },
   "features": {
     "cross_repo_edges": true,
     "sub_items": true,
     "leases": true,
     "labels": true,
-    "list_items_label_filter": true
+    "list_items_label_filter": true,
+    "state_history": true
   },
   "limits": {
     "sub_items_per_parent": 100,

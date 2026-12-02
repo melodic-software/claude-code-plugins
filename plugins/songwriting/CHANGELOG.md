@@ -3,6 +3,248 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.11] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [3.0.10] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [3.0.9] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [3.0.8] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [3.0.7] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [3.0.6] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [3.0.5] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter `description` fields across 10 `songwriting` skills to cut ambient listing budget by 2,711 chars (`5,907 -> 3,196`, `-45.9%`; `co-write` `543 -> 344`, `metaphor` `770 -> 346`, `meter-prosody` `564 -> 337`, `object-writing` `614 -> 325`, `practice` `544 -> 349`, `revise` `503 -> 346`, `rhyme` `620 -> 336`, `setup` `507 -> 135`, `song-form` `616 -> 334`, `workflow` `626 -> 344`; `suno` unchanged at `337`) while keeping `disable-model-invocation: true` trigger-free on `setup` and preserving full action, safety, and invocation-probe recall parity.
+
+## [3.0.4] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [3.0.3] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [3.0.2] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [3.0.1] - 2026-11-24
+
+### Fixed
+
+- `audit` runs the rubric's countable passes as commands; reporting only no longer reads as a reason to skip them.
+
+## [3.0.0] - 2026-11-24
+
+### Changed
+
+- The lyric review and rewrite skill is invoked as `/songwriting:revise`, with no alias; `diagnose` stays its default action and changes nothing.
+- Its per-skill verification level in `songwriting.yaml` is keyed `verification_skills.revise`; a `diagnose` key no longer applies.
+
+## [2.0.17] - 2026-11-23
+
+### Changed
+
+- Skills replace their `## Related skills` lists with a `## Related` section, plus a `## Next` section where the accepted skill-link table names a successor; `suno` and `workflow` gain a `## Related` section.
+
+## [2.0.16] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [2.0.15] - 2026-11-21
+
+### Fixed
+
+- The Pattison research notes, their quoted passages and the audit checklist template spell gray
+  in American English. In-place correction to the released 0.8.4 entry that called "got" an
+  unclear-stress syllable: it now spells the term gray-area.
+
+## [2.0.14] - 2026-11-19
+
+### Changed
+
+- `object-writing` drops the recheck trigger from its model-pricing pointer. The fleet-tier rule
+  compares rates read live from that section, so the pointer needs no trigger under the
+  upstream-drift contract.
+
+## [2.0.13] - 2026-11-18
+
+### Fixed
+
+- The genre-fusion sources mark the sunopromptpro.com guide as a dead pointer, keeping its
+  quotes as read on 2026-08-12, and the recheck trigger names its recovery.
+
+## [2.0.12] - 2026-11-18
+
+### Removed
+
+- `ai-tools.md`, the `rhyme` skill's page on external lookups, no longer points to the optional `pronouncing` and `pyphen` Python libraries. Datamuse's `syllables` mode is still the external syllable check ([#16802](https://github.com/melodic-software/claude-code-plugins/issues/16802)).
+
+## [2.0.11] - 2026-11-17
+
+### Changed
+
+- `/songwriting:suno` `context/power-tips.md` no longer quotes or restates Suno's v4.5 help article on style prompts. The tag-order era caveat keeps its decision (front-loading is attested for terse comma-separated prompts and unverified for v5.5 conversational ones) and links an archived capture of the article as a correlate note, since no docs page covers v5.x style-prompt ordering.
+- The same file's closing caution drops its "20% higher adherence" example and keeps the rule: magnitudes in community guides are not measured, so A/B test when stakes are high.
+
+## [2.0.10] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [2.0.9] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [2.0.8] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [2.0.7] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [2.0.6] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [2.0.5] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [2.0.4] - 2026-11-15
+
+### Changed
+
+- Skill, agent and Pat Pattison reference text drops capital-letter emphasis, past-tense revision history and incident references, and states each rule in the present.
+- Passages that disagreed between files (rhyme types, citation shape, Suno style negatives, command names) now say one thing, matching the file that owns it.
+
+## [2.0.3] - 2026-11-15
+
+### Changed
+
+- `object-writing` says capability tier, the glossary's term, in place of model tier.
+
+## [2.0.2] - 2026-11-14
+
+### Changed
+
+- The line-emission hard gate and its skeptic dispatch rules live in `context/line-emission-gate.md`, which `/songwriting:co-write` and `/songwriting:diagnose` both link. `diagnose` named the gate without a path before, so it had to search the plugin for it.
+
+## [2.0.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [2.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** `/songwriting:co-write` and `/songwriting:diagnose` now read the `verification` level (`lib/read-verification.sh`, new team file `<home>/songwriting.yaml`, schema `schemas/songwriting.schema.json`). At the default `light`, and at `off`, the hard gate's skeptic refutation row is skipped and named `verification: skipped (<level>)`; `standard` keeps it skippable by the writer's named reason, and `strict` runs it on every batch. The rubric's counted passes run at every level.
+
+## [1.7.25] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.7.24] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.7.23] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.7.22] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.7.21] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.7.20] - 2026-11-11
+
+### Changed
+
+- `object-writing` points at the live subagent-model and pricing sections instead of restating
+  them; `diagnose` cites the variations heading by its exact text.
+- `suno` spokes agree with the skill's own confidence ladder: tag-order weighting is rated
+  LOW-MEDIUM wherever it appears, two `tips` items are rated MEDIUM, and the Audio Influence
+  starting point in the voice recipe is labeled unverified. The genre catalog drops a stale count,
+  a duplicate genre, an artist name and a wrong row count; the drift ledger's S7 and S10 rows name
+  current sections. No behavior change.
+
+## [1.7.19] - 2026-11-09
+
+### Changed
+
+- The `object-writer` effort record is rechecked against the Claude Fable 5.2 release; no pin changes.
+
+## [1.7.18] - 2026-11-09
+
+### Changed
+
+- datamuse.sh builds every Datamuse request through one fetch helper; requests are unchanged.
+
 ## [1.7.17] - 2026-11-03
 
 ### Changed
@@ -501,7 +743,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1 (docs/specs/promp
   keep-these-four-consistent sentence named `prosody.md` and `meter.md`, which are siblings and
   resolve, alongside `skills/meter-prosody/SKILL.md`, whose implied base is the plugin root while
   its real base is `context/pat-pattison/research/`, the defect class
-  [ADR 0018](../../docs/adr/0018-treat-the-plugin-as-the-encapsulation-boundary-for-skill-citation.md)'s
+  retired ADR 0018 (treat the plugin as the encapsulation boundary for skill citation)'s
   correction 1 names. It now reads `${CLAUDE_PLUGIN_ROOT}/skills/meter-prosody/SKILL.md`, the
   anchored form this `research/` tree already uses for the Datamuse script. The sentence is the
   plugin's own prose, not printed Pat Pattison text, so the distilled-corpus exclusion does not
@@ -2697,7 +2939,7 @@ answers reach this public repository.
   got home the house was dark" was scanned with "got" stressed, giving four
   stresses. Pat's figure marks "when," "I," and "got" all unstressed: **three
   stresses**. The code block also contradicted the file's own prose two lines
-  below it, which already described "got" as a grey-area syllable. This is the
+  below it, which already described "got" as a gray-area syllable. This is the
   model scansion the skill hands users, so it was teaching the error.
 - **"Too cold" was defined as a stress failure. It is not a stress failure at
   all.** `meter.md` had it as "an unstressed syllable where the structure wants

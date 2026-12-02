@@ -1,4 +1,3 @@
-// Run: node --test plugins/knowledge/scripts/repo-visibility.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -13,10 +12,8 @@ const gitConfig = path.join(base, "gitconfig");
 const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
 const env = { ...inherited, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: "1", GIT_CEILING_DIRECTORIES: base };
 
-/** Real git through the script's isolated runner. */
 const runGit = gitRunner(env);
 
-/** Real git with the caller's environment passed through, as the script ran it before isolation. */
 const leakyGit = (extra) => (args) => {
   const r = spawnSync("git", args, { env: { ...env, ...extra }, encoding: "utf8" });
   return { status: r.status, stdout: r.stdout ?? "", error: r.error };
@@ -69,7 +66,6 @@ function repo(dir, remotes) {
   for (const [name, url] of remotes) git(dir, "remote", "add", name, url);
 }
 
-/** Commits pushed to a public origin and to a private remote, and one commit pushed nowhere. */
 const commits = {};
 
 before(() => {
@@ -102,7 +98,6 @@ before(() => {
 
 after(() => rmSync(base, { recursive: true, force: true }));
 
-/** Sets `vars` on process.env for one call, restoring it after. */
 function withEnv(vars, fn) {
   const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
   Object.assign(process.env, vars);
@@ -297,7 +292,6 @@ describe("the user's config and branch pointers", () => {
   const userEnv = { ...inherited, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
   /** Real git reading `home`'s .gitconfig as the user's global config. */
   const runUserGit = userGitRunner(userEnv);
-  /** The same git with no user config at all. */
   const noUserConfig = gitRunner(env);
   const globalPushRewrite = path.join(base, "global-push-rewrite");
   const globalFetchRewrite = path.join(base, "global-fetch-rewrite");

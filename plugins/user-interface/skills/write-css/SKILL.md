@@ -1,5 +1,5 @@
 ---
-description: "Write and review CSS in any stack (stylesheets, utility classes, CSS-in-JS, scoped component styles) with modern techniques, after finding the project's tokens, browser targets, lint rules and conventions, which always win, and asking when no token fits instead of inventing one. Use when: 'write the CSS for', 'style this component', 'fix this layout in the stylesheet', 'add a variant to this stylesheet', 'restyle this page', 'review this CSS'."
+description: "Write or review CSS in any stack (stylesheets, utility classes, CSS-in-JS, scoped styles) using project tokens, browser targets, lint rules, and conventions first; asks instead of inventing missing tokens. Use when: 'write the CSS for', 'style this component', 'review this CSS'. Not for whole-UI design: /user-interface:design."
 argument-hint: "[review] [--no-lint] [--show-suppressed] [--target <query>] [what to style or review]"
 user-invocable: true
 disable-model-invocation: false
@@ -48,12 +48,15 @@ Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found
    and delete the file. Read `project.browserslist`, `project.tokens`, `project.lint`,
    `project.style_files`, `project.docs`, and `config.values`, `config.provenance`, `config.prose`. Then find what
    detect cannot: the project's written CSS conventions and the existing component nearest to the
-   one you are writing. With no shell, no Write tool or no `node`, read the same signals by hand.
+   one you are writing. Pick and write every value as
+   [values.md](../../reference/values.md) says. With no shell, no Write tool or no `node`, read the
+   same signals by hand and take each key's value from
+   `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`.
 2. **Identify the stack and research what you do not know.** Name the styling mechanism from the
-   files themselves, never from a framework's name alone. For what you are not sure of: when
-   `/context7:lookup` is installed, invoke it with the Skill tool for the library's current docs;
-   when `/discovery:research` is installed, invoke it for a question across sources; when
-   `/discovery:explore` is installed, invoke it for how this codebase already styles things.
+   files themselves, never from a framework's name alone. For what you are not sure of,
+   invoke `/context7:lookup` (if enabled) with the Skill tool for the library's current docs,
+   `/discovery:research` (if enabled) for a question across sources, and
+   `/discovery:explore` (if enabled) for how this codebase already styles things.
    Without them, read the official docs with WebFetch. With no route at all, follow the patterns
    already in the repo.
 3. **Answer the stack checklist** in stack-discovery.md: where styles live, how they are scoped,
@@ -73,21 +76,24 @@ Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found
   (default `ask`): `ask` asks before writing any value for it, in CSS or in prose, and a proposed
   value may sit inside the question; `propose-token` adds a token to the project's token source
   marked as a proposal; `literal` writes the value and names it. When the project has no token
-  source at all, say so, use your own values, and list each as a default the user can replace.
+  source at all, say so, use each key's resolved value, and list each as a default the user can
+  replace, with its key.
 - **Layers**: new CSS goes in a low-priority `@layer` (`css.layer` when set, otherwise one you name
   as a default) only when the project has no layer system; otherwise use the project's mechanism.
 - **Motion values**: the project's own easing and duration tokens first; where it has none, the
   curves in `animation.easing` (four control points, written as `cubic-bezier()`) and the role
   durations in `animation.duration_ms`. Name each one you used as a default.
 - **`!important`**: only with a stated reason, and only as `css.important` allows: `avoid` (when
-  nothing else works), `utilities-only` (utility classes), `allow`.
+  nothing else works), `utilities-only` (utility classes), `allow`. State the reason in a CSS
+  comment, or in the commit or pull request where the project's comment posture keeps no reason
+  comments (code-tidying's `necessary` or `none`, if enabled).
 - **Techniques**: before writing, read the topic references whose row matches the work; one
   component matches two or three, a page most of them. Skip any technique in
   `css.techniques.disable`.
 - **Lint what you changed**: unless `--no-lint`, run the review script below on files you wrote and
   fix its findings that no project convention overrides. Its `ease-in` finding fires only on the
   bare keyword: replace it with the curve the `ease-in` rule below names. Judge a `duration` finding
-  against its role as Review mode says, never against the linter's fixed limits.
+  against its role as Review mode says.
 
 | Read | Before you write |
 |---|---|
@@ -118,9 +124,9 @@ moves to its topic reference.
 - `transition-all`: a transition names its properties, never `all`.
 - `motion`: a transition that moves or scales sits inside `@media (prefers-reduced-motion: no-preference)`.
 - `duration`: a UI transition lasts no longer than its role in `animation.duration_ms`: `press` for
-  press feedback, `small` for tooltips and small popovers, `medium` for dropdowns, menus and any
-  other UI transition (hover, color, focus), `large` for modals, dialogs, drawers, sheets and toasts,
-  `page` for page-level and full-screen transitions.
+  press feedback, `hover` for hover feedback, `small` for tooltips and small popovers, `medium` for
+  dropdowns, menus and any other UI transition (color, focus), `large` for modals, dialogs, drawers,
+  sheets and toasts, `page` for page-level and full-screen transitions.
 
 Details: `hover` and `outline` in interaction.md, `logical` and `color` in foundations.md, the rest
 in motion.md.
@@ -132,18 +138,19 @@ needed: the rule lists live only in files), find the project's written CSS conve
 the bundled linter before any judgment of your own:
 
 ```bash
-node "${CLAUDE_SKILL_DIR}/scripts/review.mjs" --config '{"css":{"rules":{"disable":[<ids>]}}}' <paths>
+node "${CLAUDE_SKILL_DIR}/scripts/review.mjs" --config '{"css":{"rules":{"disable":[<ids>]}},"animation":{"duration_ms":<duration_ms>}}' <paths>
 ```
 
-The ids come from `config.values.css.rules.disable`; they are a closed set, safe on a command line.
+The ids come from `config.values.css.rules.disable`, a closed set, and `<duration_ms>` is
+`config.values.animation.duration_ms` as JSON, all numbers: both are safe on a command line.
 Exit 0 is clean, 1 has findings, 2 is a usage error or crash: report a 2, never read it as clean.
-Report every finding as `path:line [rule-id] message` under `## Findings`, then `## Suppressed`,
-then `## Judgment`. Under Suppressed, list each finding a project convention contradicts, with the
-convention's file as the reason. The linter's `duration` check uses fixed limits of its own, so
-judge each `duration` finding against the role in `config.values.animation.duration_ms`: a finding
-within its role moves to Suppressed with `animation.duration_ms` as the reason, and a duration over
-its role that the linter missed goes under Judgment. Point at the project's Stylelint or
-`@eslint/css` config when `project.lint` shows one. [reference/review.md](reference/review.md)
+Report every finding as `path:line [rule-id] message` under `## Findings`, then `## Suppressed`, then
+`## Judgment`. Under Suppressed, list each finding a project convention contradicts, with the
+convention's file as the reason. The linter's `duration` check flags only a transition over
+`large`, so judge each duration against its role in `config.values.animation.duration_ms`: a
+finding within its role (a `page` transition) moves to Suppressed with `animation.duration_ms` as
+the reason, and a duration over a shorter role goes under Judgment. Point at the project's
+Stylelint or `@eslint/css` config when `project.lint` shows one. [reference/review.md](reference/review.md)
 holds the output contract and the cases without `node`.
 
 ## Settings
@@ -160,7 +167,10 @@ from, and what stays fixed and why. `/user-interface:setup` shows and changes th
 
 - Never put `text-box` trim on `*`: it shrinks every text block. The scoped label technique in
   text-and-media.md is the version to use.
-- Never set `text-rendering: optimizeLegibility`; body text keeps `auto`.
+- Never set `text-rendering: optimizeLegibility` anywhere in the stylesheet; body text keeps
+  `auto`. MDN does not recommend the value for typical article text because of its performance
+  cost: it trades rendering speed for kerning and optional ligatures,
+  [`text-rendering`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-rendering#optimizelegibility).
 - Never use a reset that puts `display: contents` or one shared grid cell on every element: it
   removes every container's box and breaks the content grid and any component that styles a `div`.
 - A scoped stylesheet never matches `:root`, `html` or `body`, and does not reach elements a child

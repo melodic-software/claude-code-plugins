@@ -4,7 +4,6 @@ The skills of `plugins/guardrails`. Each one is driven with `<plugin-dir>` set t
 
 ## Parts
 
-- `check`: Report whether node and jq resolve for the guardrails hooks. Never installs.
 - `setup`: Verify the guardrails hooks' runtime prerequisites, per-guard toggle state and git-hook entries for this machine, and register those entries. No plain-words entry.
 
 ## Sub-features
@@ -15,7 +14,7 @@ none
 
 - `/guardrails:<skill> <args>` as the `logs` prompt, in print mode | driven
 - `/guardrails:<skill> <args>`, typed at the prompt of the terminal session | driven
-- A request in plain words that names the skill's job, typed at the prompt | driven
+- A request in plain words that names the skill's job, typed at the prompt | not driven: the only skill, setup, has no plain-words entry
 - The same skill in Claude Desktop | not driven: terms
 
 ## Reset

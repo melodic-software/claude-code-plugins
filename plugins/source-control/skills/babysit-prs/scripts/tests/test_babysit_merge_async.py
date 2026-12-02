@@ -22,7 +22,7 @@ import sys
 import tempfile
 import unittest
 from datetime import timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 from urllib.parse import unquote
 
@@ -30,10 +30,23 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from repo_config_fake import RepoConfigFake
+import babysit_gh
 import babysit_merge as merge
 
+
+def _slurped(read: Any) -> Any:
+    """A `babysit_gh.gh_json` that answers a `--paginate --slurp` read with
+    `read(endpoint)` as its one page."""
+
+    def gh_json(args: list[str], env_overrides: Any = None) -> Any:
+        if args[2:] != ["--paginate", "--slurp"]:
+            raise AssertionError(f"unexpected gh_json call: {args}")
+        return [read(args[1])]
+
+    return gh_json
+
+
 HEAD = "c" * 40
-# The base compare the freshness hold reads for an otherwise-ready PR.
 UP_TO_DATE = {"status": "ahead", "ahead_by": 1, "behind_by": 0}
 LAYER1 = "1" * 40
 LAYER2 = "2" * 40
@@ -43,6 +56,19 @@ APPROVED_RULES = [
     {"type": "pull_request", "parameters": {"required_approving_review_count": 1}}
 ]
 QUEUE_RULES = [*APPROVED_RULES, {"type": "merge_queue", "parameters": {}}]
+
+
+_merge_hold_labels = mock.patch.object(
+    merge.postmerge, "_merge_hold_labels", return_value=merge.MERGE_HOLD_LABELS
+)
+
+
+def setUpModule() -> None:
+    _merge_hold_labels.start()
+
+
+def tearDownModule() -> None:
+    _merge_hold_labels.stop()
 
 
 def _proc(payload: Any = None, *, returncode: int = 0, stderr: str = "") -> mock.Mock:
@@ -63,7 +89,6 @@ def _queue(
     armed: bool = False,
     timeline: list[Any] | None = None,
 ) -> dict[str, Any]:
-    """A GraphQL `PullRequest` merge-queue read; a position puts the PR in the queue."""
     in_queue = position is not None
     pull_request = {
         "merged": merged,
@@ -90,7 +115,6 @@ NODE_ID = "PR_kwDOnode0001"
 
 
 def _enqueued(state: str = "QUEUED", position: int = 1) -> dict[str, Any]:
-    """An `enqueuePullRequest` answer carrying the new `MergeQueueEntry`."""
     entry = {"state": state, "position": position}
     return {"data": {"enqueuePullRequest": {"mergeQueueEntry": entry}}}
 
@@ -726,8 +750,6 @@ class AnUnseenQueueResultIsHeldUntilConfirmed(AsyncMergeHarness):
         self.assertEqual(self._merge_commands(), [])
         record = self._records()["owner/repo#1"]
         self.assertNotIn("unconfirmed", record)
-        # Confirmed, it follows the queued-entry rule: leaving the queue unmerged
-        # is a dequeue on the very next read.
         code = self._later_run(_queue())
         self.assertEqual(code, 10)
         self.assertTrue(self.output["dequeued"])
@@ -924,7 +946,6 @@ class MergeQueueReadBack(unittest.TestCase):
             ([], 0),
             ([COMMIT, _removed(), _removed()], 2),
             ([_removed(), _removed(), _removed()], 3),
-            # A head change inside a full window still bounds the count.
             ([COMMIT] + [_removed("manually_removed")] * (LIMIT - 1), 0),
             ([_removed(), _removed(), COMMIT], 0),
             ([_removed(), _removed(), FORCE_PUSH, _removed()], 1),
@@ -972,7 +993,6 @@ class MergeQueueReadBack(unittest.TestCase):
             ([added, _removed(), COMMIT], None),
             ([added, _removed(), FORCE_PUSH], None),
             ([added, COMMIT, _removed()], None),
-            # The lane's retry ejected: its own enqueue, which no person made.
             (
                 [added, _removed(), lane, out],
                 found(lane),
@@ -990,7 +1010,6 @@ class MergeQueueReadBack(unittest.TestCase):
                 pr["queueEvents"] = None if events is None else {"nodes": events}
                 result = self._read(payload)
                 self.assertEqual(result["ejectedEnqueue"], expected)
-        # The extra read leaves the ejection count and removal reason alone.
         payload = _queue(timeline=[COMMIT, _removed()])
         payload["data"]["repository"]["pullRequest"]["queueEvents"] = {
             "nodes": [added, _removed()]
@@ -1022,9 +1041,24 @@ class MergeQueueReadBack(unittest.TestCase):
         with mock.patch.object(merge, "gh_capture", return_value=failed):
             self.assertIsNone(merge._failed_merge_group_runs("owner/repo", "main", 5))
 
+    def test_failed_check_removal_times_are_read_since_the_newest_head_change(
+        self,
+    ) -> None:
+        at = "2026-11-12T04:40:05Z"
+        out = {**_removed(), "createdAt": at}
+        for timeline, expected in (
+            ([], []),
+            ([out, COMMIT, out], [at]),
+            ([COMMIT, _removed("manually_removed"), out, _removed()], [at, ""]),
+            ([{"__typename": "IssueComment"}, out], None),
+        ):
+            with self.subTest(timeline=timeline):
+                result = self._read(_queue(timeline=timeline))
+                self.assertEqual(result["failedRemovals"], expected)
+        timeline = merge.MERGE_QUEUE_QUERY.split("queueEvents:", 1)[0]
+        self.assertIn("RemovedFromMergeQueueEvent{reason createdAt}", timeline)
+
     def test_an_unreadable_timeline_counts_nothing(self) -> None:
-        # A full window with no head change in it: older failed-check
-        # removals may lie beyond it, so the count is unreadable.
         full = [_removed("manually_removed")] * (LIMIT - 1) + [_removed()]
         for timeline in (
             None,
@@ -1041,6 +1075,772 @@ class MergeQueueReadBack(unittest.TestCase):
                 self.assertIsNone(result["failedEjections"])
 
 
+def _annotation(level: str, message: str) -> dict[str, str]:
+    return {"annotation_level": level, "message": message}
+
+
+RATE_LIMITED_GATE = [
+    _annotation("failure", "Process completed with exit code 1."),
+    _annotation(
+        "failure",
+        "could not record ci-lanes on 58fe3155b5d6e48a08a0d999deb5f1cb68f4f3bc "
+        "(HTTP 403): rate limited past rate-limit-wait-seconds; re-run this job "
+        "after the limit resets",
+    ),
+    _annotation(
+        "warning",
+        "POST repos/melodic-software/claude-code-plugins/statuses/"
+        "58fe3155b5d6e48a08a0d999deb5f1cb68f4f3bc is rate limited and needs a "
+        "831s wait, more than the 60s left of rate-limit-wait-seconds (60); not "
+        "waiting. The limit resets at 1794459224 (2026-11-12T04:53:44Z).",
+    ),
+    _annotation("failure", "could not read #15535; re-run this run."),
+    _annotation(
+        "failure",
+        "GitHub's core API rate limit blocks 'gh api repos/melodic-software/"
+        "claude-code-plugins/pulls/15535' until 2026-11-12T04:53:44Z, past the "
+        "2026-11-12T04:53:27Z ci-status can wait to inside its timeout; a re-run "
+        "after 2026-11-12T04:53:44Z is needed.",
+    ),
+    _annotation(
+        "failure",
+        "'gh api repos/melodic-software/claude-code-plugins/pulls/15535' was not "
+        "sent: GitHub's core API rate limit holds until 2026-11-12T04:53:44Z",
+    ),
+    _annotation(
+        "warning",
+        "the run cache was not carried: GET https://api.github.com/repos/"
+        "melodic-software/claude-code-plugins/actions/workflows/pr-merge.yml/runs"
+        " was not sent: GitHub's core API rate limit holds until "
+        "2026-11-12T04:53:44Z",
+    ),
+    _annotation(
+        "failure",
+        "GET https://api.github.com/repos/melodic-software/claude-code-plugins/"
+        "actions/workflows/pr-merge.yml/runs?branch=main&exclude_pull_requests=true"
+        "&per_page=100&page=1 was not sent: GitHub's core API rate limit holds "
+        "until 2026-11-12T04:53:44Z",
+    ),
+    _annotation(
+        "failure",
+        "'gh api repos/melodic-software/claude-code-plugins/actions/runs/"
+        "43155083740/attempts/1/jobs?per_page=100' hit GitHub's core API rate "
+        "limit: no call to it before 2026-11-12T04:53:44Z (x-ratelimit-reset); "
+        "the call returns 1",
+    ),
+]
+REMOVED_AT = "2026-11-12T04:40:05Z"
+AFTER_RESET = merge.parse_github_timestamp("2026-11-12T05:00:00Z")
+ENTRY_SHA = "5" * 40
+
+
+def _job(job_id: int, name: str, conclusion: str = "failure") -> dict[str, Any]:
+    return {"id": job_id, "name": name, "conclusion": conclusion}
+
+
+GATE_JOBS = [
+    _job(1, "test-python", "success"),
+    _job(2, merge.merge_policy.GATE_CHECK),
+    _job(3, merge.merge_policy.GATE_ALIAS),
+]
+
+
+class RateLimitedQueueRemovalsAreNotCounted(unittest.TestCase):
+    """A merge-queue removal whose merge-group run failed only its gate, on a
+    GitHub rate limit that has since reset, does not count toward
+    `merge.max-queue-ejections`; every other failed-check removal does."""
+
+    def setUp(self) -> None:
+        self.runs: list[dict[str, Any]] | Exception = [self._run(9, ENTRY_SHA)]
+        self.jobs: dict[int, Any] = {9: GATE_JOBS}
+        self.annotations: dict[int, Any] = {2: RATE_LIMITED_GATE}
+        self.now = AFTER_RESET
+        self.paths: list[str] = []
+
+    @staticmethod
+    def _run(
+        run_id: int,
+        sha: str,
+        created: str = "2026-11-12T04:28:59Z",
+        updated: str = REMOVED_AT,
+    ) -> dict[str, Any]:
+        return {
+            "id": run_id,
+            "run_attempt": 1,
+            "status": "completed",
+            "head_branch": f"gh-readonly-queue/main/pr-5-{sha}",
+            "head_sha": sha,
+            "html_url": f"https://github.com/owner/repo/actions/runs/{run_id}",
+            "created_at": created,
+            "updated_at": updated,
+        }
+
+    def _read(self, path: str) -> Any:
+        self.paths.append(path)
+        if "actions/runs?" in path:
+            if isinstance(self.runs, Exception):
+                raise self.runs
+            return {"workflow_runs": self.runs}
+        if "/jobs" in path:
+            jobs = self.jobs[int(path.split("/actions/runs/")[1].split("/")[0])]
+            if isinstance(jobs, Exception):
+                raise jobs
+            return {"total_count": len(jobs), "jobs": jobs}
+        found = self.annotations[int(path.split("/check-runs/")[1].split("/")[0])]
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    def hold(
+        self, removals: list[str], ejections: int | None = None
+    ) -> tuple[str | None, str | None, str | None]:
+        count = len(removals) if ejections is None else ejections
+        with (
+            mock.patch.object(merge, "_verdict_read", side_effect=self._read),
+            mock.patch.object(babysit_gh, "gh_json", side_effect=_slurped(self._read)),
+            mock.patch.object(merge, "_now", return_value=self.now),
+        ):
+            return merge.queue_ejection_hold(
+                "owner/repo", "main", 5, HEAD, count, 2, removals
+            )
+
+    def assert_counted(self, removals: list[str]) -> None:
+        refusal = self.hold(removals)[0]
+        self.assertTrue(
+            refusal and refusal.startswith(f"queue-ejected:{len(removals)} "), refusal
+        )
+
+    def test_a_removal_the_gate_failed_on_a_reset_rate_limit_is_not_counted(
+        self,
+    ) -> None:
+        self.runs.append(
+            self._run(8, "4" * 40, "2026-11-12T02:00:00Z", "2026-11-12T02:10:00Z")
+        )
+        self.jobs[8] = [*GATE_JOBS[1:], _job(4, "test-node")]
+        refusal, body, error = self.hold(["2026-11-12T02:10:00Z", REMOVED_AT])
+        self.assertEqual((refusal, body, error), (None, None, None))
+
+    def test_a_removal_for_a_failed_lane_is_counted(self) -> None:
+        self.jobs[9] = [*GATE_JOBS, _job(4, "test-node")]
+        self.assert_counted([REMOVED_AT, REMOVED_AT])
+
+    def test_a_gate_that_failed_on_its_own_hold_beside_the_limit_is_counted(
+        self,
+    ) -> None:
+        held = _annotation(
+            "failure",
+            "#5 carries 'needs-human'. Removing the label approves this pull "
+            "request; ci-status re-runs on the unlabel.",
+        )
+        self.annotations[2] = [*RATE_LIMITED_GATE, held]
+        self.assert_counted([REMOVED_AT, REMOVED_AT])
+
+    def test_a_gate_failure_with_no_rate_limit_line_is_counted(self) -> None:
+        self.annotations[2] = [
+            a for a in RATE_LIMITED_GATE if "rate limit" not in a["message"]
+        ]
+        self.assert_counted([REMOVED_AT, REMOVED_AT])
+
+    def test_a_removal_before_the_limit_resets_is_counted(self) -> None:
+        self.now = merge.parse_github_timestamp("2026-11-12T04:50:00Z")
+        self.assert_counted([REMOVED_AT, REMOVED_AT])
+
+    SERVER_ERROR_GATE: ClassVar[list[dict[str, Any]]] = [
+        _annotation("failure", "Process completed with exit code 75."),
+        _annotation(
+            "failure",
+            "GET https://api.github.com/repos/o/r/pulls/5 got a GitHub server "
+            "error, HTTP 502 with a Retry-After: no call to it before "
+            "2026-11-12T04:52:00Z (retry-after); this step fails",
+        ),
+        _annotation(
+            "failure",
+            "GET https://api.github.com/repos/o/r/issues/5 was not sent: GitHub "
+            "answered HTTP 502 with a Retry-After; no call to it before "
+            "2026-11-12T04:52:00Z",
+        ),
+    ]
+
+    def test_a_removal_the_gate_failed_on_a_passed_server_error_hold_is_not_counted(
+        self,
+    ) -> None:
+        self.annotations[2] = self.SERVER_ERROR_GATE
+        self.assertEqual(self.hold([REMOVED_AT, REMOVED_AT]), (None, None, None))
+
+    def test_a_removal_before_a_server_error_hold_passes_is_counted(self) -> None:
+        self.annotations[2] = self.SERVER_ERROR_GATE
+        self.now = merge.parse_github_timestamp("2026-11-12T04:51:00Z")
+        self.assert_counted([REMOVED_AT, REMOVED_AT])
+
+    def test_a_removal_the_gate_failed_on_babysit_gh_s_server_error_line_is_counted(
+        self,
+    ) -> None:
+        self.annotations[2] = [
+            _annotation("failure", "Process completed with exit code 75."),
+            _annotation(
+                "failure",
+                "GitHub answered HTTP 503 with a Retry-After; no GitHub call is "
+                "sent before 2026-11-12T04:43:44Z",
+            ),
+        ]
+        self.assert_counted([REMOVED_AT, REMOVED_AT])
+
+    def test_unreadable_evidence_counts_the_removal(self) -> None:
+        cases = {
+            "runs listing": lambda: setattr(self, "runs", RuntimeError("HTTP 403")),
+            "jobs": lambda: self.jobs.__setitem__(9, RuntimeError("HTTP 403")),
+            "annotations": lambda: self.annotations.__setitem__(
+                2, RuntimeError("HTTP 403")
+            ),
+            "no run ended at the removal": lambda: self.runs.__setitem__(
+                0, self._run(9, ENTRY_SHA, updated="2026-11-12T04:30:00Z")
+            ),
+            "two queue entries ended at the removal": lambda: self.runs.append(
+                self._run(7, "6" * 40)
+            ),
+        }
+        for name, break_it in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                break_it()
+                self.assert_counted([REMOVED_AT, REMOVED_AT])
+        with self.subTest("removal with no time"):
+            self.setUp()
+            self.assert_counted(["", ""])
+
+    def test_under_the_cap_nothing_is_read(self) -> None:
+        self.assertEqual(self.hold([REMOVED_AT]), (None, None, None))
+        self.assertEqual(self.paths, [])
+
+    def test_a_certain_refusal_stops_reading(self) -> None:
+        self.jobs[9] = [*GATE_JOBS, _job(4, "test-node")]
+        self.hold([REMOVED_AT] * 3)
+        self.assertEqual(sum("/jobs" in p for p in self.paths), 2)
+
+
+GATE = merge.merge_policy.GATE_CHECK
+EXIT = _annotation("failure", "Process completed with exit code 1.")
+UNREADABLE_GATE = [
+    EXIT,
+    _annotation(
+        "failure",
+        "#5: pr-verify's reader refuses this head (verify:unreadable: #5 commits: "
+        "gh api repos/o/r/pulls/5/commits?per_page=100 not sent: the github-token "
+        "pool is below its read-floor share); push a new head for pr-verify to "
+        "judge, after which enable-auto-merge arms it again, or an approving "
+        "review of this head by a person on the trusted-actor list lifts it, "
+        "then re-queue.",
+    ),
+    _annotation(
+        "failure",
+        "#5: pr-verify has not passed this head; wait for pr-verify to pass it, "
+        "after which enable-auto-merge arms it again, or an approving review of "
+        "this head by a person on the trusted-actor list lifts it, then re-queue.",
+    ),
+]
+KILL_SWITCH_GATE = [
+    EXIT,
+    EXIT,
+    _annotation(
+        "failure",
+        "#5: the lanes kill switch is on (CLAUDE_LANES_DISABLED or "
+        "CLAUDE_LANES_REPO_DISABLED is not 'false'), so no lanes App pull request "
+        "merges; it merges once both read 'false' and ci-status is re-run, which "
+        "the lost-runs reconciler does when this is the run's only failure.",
+    ),
+]
+RATE_LIMITED_PLUGINS = [
+    EXIT,
+    _annotation(
+        "failure",
+        "Hygiene check vendor-version-bump finished with outcome: failure. Last "
+        "lines of its output:\n::error::The queued pull request could not be "
+        "resolved; refusing to pass the vendor gate without knowing its author.",
+    ),
+    _annotation(
+        "failure",
+        "Hygiene check queued-pr finished with outcome: failure. Last lines of its "
+        "output: gh: API rate limit exceeded for installation. If you reach out to "
+        "GitHub Support for help, please include the request ID E018",
+    ),
+    EXIT,
+    _annotation(
+        "failure",
+        "The queued pull request could not be resolved; refusing to pass the "
+        "vendor gate without knowing its author.",
+    ),
+    _annotation(
+        "failure",
+        "'gh api repos/o/r/pulls/5' hit GitHub's core API rate limit: no call to "
+        "it before 2026-11-19T07:47:00Z (x-ratelimit-reset); the call returns 1",
+    ),
+]
+RATE_LIMITED_MANAGED = [
+    _annotation(
+        "failure",
+        "Cannot verify the merge group's managed files (1 problem(s) above).",
+    ),
+    _annotation(
+        "failure",
+        "could not read pull request #5: API rate limit exceeded for installation.",
+    ),
+]
+STOP_FLOOR_GATE = [
+    EXIT,
+    _annotation("failure", "could not read the files of #5; re-run this run."),
+    _annotation(
+        "failure",
+        "GET https://api.github.com/repos/o/r/actions/workflows/pr-merge.yml/runs "
+        "left GitHub's core API 59 of 5000 requests, at or under its stop-floor "
+        "share 0.02 (status 200): no call to it before 2026-11-19T07:47:00Z",
+    ),
+]
+LANE_FAILURE = [EXIT, _annotation("failure", "AssertionError: 1 != 2")]
+INFRA_REMOVED_AT = "2026-11-19T07:51:30Z"
+
+
+class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
+    """A merge-queue removal whose merge-group run failed on infra alone (a
+    rate limit, the read floor, verify:unreadable, the kill switch, a lost
+    runner, or a job main failed too) does not count toward
+    `merge.max-queue-ejections`, whichever jobs failed; a real check failure
+    does, and so does any doubt."""
+
+    def setUp(self) -> None:
+        self.runs: list[dict[str, Any]] = [self._run(9, ENTRY_SHA)]
+        self.jobs: dict[int, Any] = {
+            9: [_job(1, "test-python", "success"), _job(2, GATE)]
+        }
+        self.annotations: dict[int, Any] = {2: UNREADABLE_GATE}
+        self.main_runs: list[dict[str, Any]] = []
+        self.now = merge.parse_github_timestamp("2026-11-19T12:00:00Z")
+        self.paths: list[str] = []
+
+    @staticmethod
+    def _run(
+        run_id: int,
+        sha: str,
+        created: str = "2026-11-19T07:43:48Z",
+        updated: str = INFRA_REMOVED_AT,
+        **extra: Any,
+    ) -> dict[str, Any]:
+        return {
+            "id": run_id,
+            "run_attempt": 1,
+            "status": "completed",
+            "head_branch": f"gh-readonly-queue/main/pr-5-{sha}",
+            "head_sha": sha,
+            "html_url": f"https://github.com/owner/repo/actions/runs/{run_id}",
+            "created_at": created,
+            "updated_at": updated,
+            "workflow_id": 7,
+            **extra,
+        }
+
+    def _read(self, path: str) -> Any:
+        self.paths.append(path)
+        if "actions/workflows/7/runs?" in path:
+            return {"workflow_runs": self.main_runs}
+        if "actions/runs?" in path:
+            return {"workflow_runs": self.runs}
+        if "/jobs" in path:
+            jobs = self.jobs[int(path.split("/actions/runs/")[1].split("/")[0])]
+            return {"total_count": len(jobs), "jobs": jobs}
+        found = self.annotations[int(path.split("/check-runs/")[1].split("/")[0])]
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    def hold(
+        self,
+        removals: list[str],
+        causes: tuple[str, ...] = merge.merge_policy.QUEUE_EJECTION_INFRA_CAUSES,
+    ) -> tuple[tuple[str | None, str | None, str | None], list[dict[str, Any]]]:
+        excluded: list[dict[str, Any]] = []
+        with (
+            mock.patch.object(merge, "_verdict_read", side_effect=self._read),
+            mock.patch.object(babysit_gh, "gh_json", side_effect=_slurped(self._read)),
+            mock.patch.object(merge, "_now", return_value=self.now),
+        ):
+            gate = merge.queue_ejection_hold(
+                "owner/repo",
+                "main",
+                5,
+                HEAD,
+                len(removals),
+                2,
+                removals,
+                causes=causes,
+                excluded=excluded,
+            )
+        return gate, excluded
+
+    def assert_excused(self, *causes: str) -> None:
+        gate, excluded = self.hold([INFRA_REMOVED_AT, INFRA_REMOVED_AT])
+        self.assertEqual(gate, (None, None, None))
+        self.assertEqual(
+            excluded, [{"at": INFRA_REMOVED_AT, "causes": list(causes)}] * 2
+        )
+
+    def assert_counted(self, **kwargs: Any) -> None:
+        (refusal, _, _), excluded = self.hold(
+            [INFRA_REMOVED_AT, INFRA_REMOVED_AT], **kwargs
+        )
+        self.assertTrue(refusal and refusal.startswith("queue-ejected:2 "), refusal)
+        self.assertEqual(excluded, [])
+
+    def test_a_verify_unreadable_refusal_at_the_read_floor_is_not_counted(
+        self,
+    ) -> None:
+        self.assert_excused("read-floor", "verify-unreadable")
+
+    def test_rate_limits_in_lanes_beside_a_kill_switch_stop_are_not_counted(
+        self,
+    ) -> None:
+        self.jobs[9] = [
+            _job(2, GATE),
+            _job(3, "Check Plugins"),
+            _job(4, "Check Managed Files"),
+        ]
+        self.annotations |= {
+            2: KILL_SWITCH_GATE,
+            3: RATE_LIMITED_PLUGINS,
+            4: RATE_LIMITED_MANAGED,
+        }
+        self.assert_excused("kill-switch", "rate-limit")
+
+    def test_a_gate_stopped_at_the_stop_floor_is_not_counted(self) -> None:
+        self.annotations[2] = STOP_FLOOR_GATE
+        self.assert_excused("read-floor")
+
+    BEFORE_DEFAULT_RESET = "2026-11-19T08:30:00Z"
+    AFTER_DEFAULT_RESET = "2026-11-19T09:00:00Z"
+
+    def _kill_switch_stop(self) -> None:
+        self.annotations[2] = KILL_SWITCH_GATE
+
+    def test_a_kill_switch_stop_is_counted_before_the_default_hour_passes(self) -> None:
+        self._kill_switch_stop()
+        self.now = merge.parse_github_timestamp(self.BEFORE_DEFAULT_RESET)
+        self.assert_counted()
+
+    def test_a_kill_switch_stop_is_not_counted_after_the_default_hour(self) -> None:
+        self._kill_switch_stop()
+        self.now = merge.parse_github_timestamp(self.AFTER_DEFAULT_RESET)
+        self.assert_excused("kill-switch")
+
+    def test_a_budget_cause_is_counted_until_its_reset_passes(self) -> None:
+        self.now = merge.parse_github_timestamp(self.BEFORE_DEFAULT_RESET)
+        self.assert_counted()
+
+    def _lost_runner(self) -> None:
+        self.jobs[9].append(_job(3, "Test Bash"))
+        self.annotations |= {
+            2: [EXIT],
+            3: [
+                _annotation(
+                    "failure",
+                    "The self-hosted runner lost communication with the server.",
+                )
+            ],
+        }
+
+    def test_a_lost_runner_is_counted_before_the_default_hour_passes(self) -> None:
+        self._lost_runner()
+        self.now = merge.parse_github_timestamp(self.BEFORE_DEFAULT_RESET)
+        self.assert_counted()
+
+    def test_a_lost_runner_is_not_counted_after_the_default_hour(self) -> None:
+        self._lost_runner()
+        self.now = merge.parse_github_timestamp(self.AFTER_DEFAULT_RESET)
+        self.assert_excused("lost-runner")
+
+    def test_pr_verify_not_passing_without_an_unreadable_line_is_counted(
+        self,
+    ) -> None:
+        self.annotations[2] = [EXIT, UNREADABLE_GATE[2]]
+        self.assert_counted()
+
+    def test_a_real_lane_failure_beside_an_infra_line_is_counted(self) -> None:
+        self.jobs[9].append(_job(3, "Test Bash"))
+        self.annotations[3] = LANE_FAILURE
+        self.assert_counted()
+
+    def test_a_lane_failing_with_no_cause_of_its_own_is_counted(self) -> None:
+        self.jobs[9] = [_job(2, GATE), _job(3, "Check Plugins"), _job(4, "Test Bash")]
+        self.annotations |= {2: [EXIT], 3: RATE_LIMITED_PLUGINS, 4: [EXIT]}
+        self.assert_counted()
+
+    def test_a_hygiene_check_s_own_failure_is_counted(self) -> None:
+        self.jobs[9].append(_job(3, "Check Plugins"))
+        self.annotations[3] = [
+            *RATE_LIMITED_PLUGINS,
+            _annotation(
+                "failure",
+                "Hygiene check changelog-fragments-required finished with outcome: "
+                "failure. Last lines of its output:\n::error::plugins/x has no "
+                "changelog fragment.",
+            ),
+        ]
+        self.assert_counted()
+
+    def _hygiene_tail(self, *tail: str) -> None:
+        self.jobs[9].append(_job(3, "Check Plugins"))
+        self.annotations |= {
+            2: KILL_SWITCH_GATE,
+            3: [
+                EXIT,
+                _annotation(
+                    "failure",
+                    "Hygiene check generated-files finished with outcome: failure. "
+                    "Last lines of its output:\n" + "\n".join(tail) + "\n",
+                ),
+            ],
+        }
+
+    def test_a_real_failure_quoted_beside_an_infra_line_is_counted(self) -> None:
+        self._hygiene_tail(
+            "AssertionError: incorrect generated files",
+            "gh: API rate limit exceeded for installation.",
+        )
+        self.assert_counted()
+
+    def test_a_quoted_tail_of_infra_lines_alone_is_not_counted(self) -> None:
+        self._hygiene_tail(
+            "::error::gh: API rate limit exceeded for installation.",
+            "Process completed with exit code 1.",
+        )
+        self.assert_excused("kill-switch", "rate-limit")
+
+    def _stamped_rate_limit_beside_unreadable_verify(self) -> None:
+        self.jobs[9].append(_job(3, "Check Plugins"))
+        self.annotations[3] = RATE_LIMITED_PLUGINS
+
+    def test_an_unstamped_waiting_cause_waits_the_default_beside_a_named_reset(
+        self,
+    ) -> None:
+        self._stamped_rate_limit_beside_unreadable_verify()
+        self.now = merge.parse_github_timestamp("2026-11-19T08:00:00Z")
+        self.assert_counted()
+
+    def test_mixed_waiting_causes_are_not_counted_once_both_resets_pass(
+        self,
+    ) -> None:
+        self._stamped_rate_limit_beside_unreadable_verify()
+        self.now = merge.parse_github_timestamp("2026-11-19T09:00:00Z")
+        self.assert_excused("rate-limit", "read-floor", "verify-unreadable")
+
+    def test_a_cause_the_config_leaves_out_is_counted(self) -> None:
+        self.annotations[2] = KILL_SWITCH_GATE
+        self.assert_counted(causes=("rate-limit", "read-floor"))
+
+    def test_a_lane_assertion_quoting_a_cause_is_counted(self) -> None:
+        self.jobs[9].append(_job(3, "Test Bash"))
+        self.annotations |= {
+            2: KILL_SWITCH_GATE,
+            3: [
+                EXIT,
+                _annotation(
+                    "failure",
+                    "AssertionError: 'the lanes kill switch is on' not found in output",
+                ),
+            ],
+        }
+        self.assert_counted()
+
+    def _main(
+        self,
+        conclusion: str,
+        created: str = "2026-11-19T07:30:00Z",
+        main_lines: list[dict[str, str]] = LANE_FAILURE,
+    ) -> None:
+        self.main_runs = [
+            {
+                "id": 20,
+                "run_attempt": 1,
+                "status": "completed",
+                "conclusion": conclusion,
+                "created_at": created,
+            },
+            {
+                "id": 21,
+                "run_attempt": 1,
+                "status": "completed",
+                "conclusion": "failure",
+                "created_at": "2026-11-19T08:30:00Z",
+            },
+        ]
+        self.jobs[20] = [_job(30, "Test Bash"), _job(31, GATE)]
+        self.jobs[9] = [_job(2, GATE), _job(3, "Test Bash")]
+        self.annotations |= {2: [EXIT], 3: LANE_FAILURE, 30: main_lines}
+
+    def test_a_job_main_failed_at_the_same_time_is_not_counted(self) -> None:
+        self._main("failure")
+        self.assert_excused("main-red")
+
+    def test_a_job_main_failed_on_other_lines_is_counted(self) -> None:
+        self._main(
+            "failure",
+            main_lines=[EXIT, _annotation("failure", "AssertionError: 3 != 4")],
+        )
+        self.assert_counted()
+
+    def test_a_job_failing_on_its_exit_line_alone_is_not_main_red(self) -> None:
+        self._main("failure", main_lines=[EXIT])
+        self.annotations[3] = [EXIT]
+        self.assert_counted()
+
+    def test_the_gate_s_own_refusal_while_main_is_red_is_counted(self) -> None:
+        self._main("failure")
+        self.jobs[9] = [_job(2, GATE)]
+        self.annotations[2] = [EXIT, UNREADABLE_GATE[2]]
+        self.assert_counted()
+
+    def test_a_job_main_passed_at_the_time_is_counted(self) -> None:
+        self._main("success")
+        self.assert_counted()
+
+    def test_a_main_run_long_before_the_removal_is_not_main_red(self) -> None:
+        self._main("failure", created="2026-11-19T01:00:00Z")
+        self.assert_counted()
+
+    def test_main_red_is_counted_when_the_config_leaves_it_out(self) -> None:
+        self._main("failure")
+        self.assert_counted(causes=("rate-limit",))
+
+    def test_unreadable_annotations_count_the_removal(self) -> None:
+        self.annotations[2] = RuntimeError("HTTP 403")
+        self.assert_counted()
+
+    def test_older_removals_are_read_past_the_first_page(self) -> None:
+        others = [
+            {
+                **self._run(100 + i, "7" * 40),
+                "head_branch": "gh-readonly-queue/main/pr-6-x",
+                "created_at": "2026-11-19T11:00:00Z",
+            }
+            for i in range(100)
+        ]
+        pages = {1: others, 2: self.runs}
+
+        def read(path: str) -> Any:
+            if "actions/runs?" in path:
+                self.paths.append(path)
+                page = int(path.split("page=")[-1]) if "&page=" in path else 1
+                return {"workflow_runs": pages.get(page, [])}
+            return self._read(path)
+
+        excluded: list[dict[str, Any]] = []
+        with (
+            mock.patch.object(merge, "_verdict_read", side_effect=read),
+            mock.patch.object(babysit_gh, "gh_json", side_effect=_slurped(read)),
+            mock.patch.object(merge, "_now", return_value=self.now),
+        ):
+            gate = merge.queue_ejection_hold(
+                "owner/repo",
+                "main",
+                5,
+                HEAD,
+                2,
+                2,
+                [INFRA_REMOVED_AT] * 2,
+                excluded=excluded,
+            )
+        self.assertEqual(gate, (None, None, None))
+        self.assertEqual(len(excluded), 2)
+
+    def test_every_configurable_cause_has_a_classifier(self) -> None:
+        self.assertEqual(
+            set(merge.INFRA_CAUSE_LINES) | {merge.MAIN_RED},
+            set(merge.merge_policy.QUEUE_EJECTION_INFRA_CAUSES),
+        )
+
+
+WORDINGS = {
+    "api-budget.bash, on the answer": (
+        "'gh api repos/o/r/pulls/1' hit GitHub's API rate limit: no call to it "
+        "before 2026-11-12T04:52:00Z (retry-after); the call returns 1",
+        "'gh api repos/o/r/pulls/1' got a GitHub server error, HTTP 503 with a "
+        "Retry-After: no call to it before 2026-11-12T04:52:00Z (retry-after); "
+        "the call returns 1",
+    ),
+    "api-budget.bash, a refusal": (
+        "'gh api repos/o/r/pulls/2' was not sent: GitHub's API rate limit holds "
+        "until 2026-11-12T04:52:00Z",
+        "'gh api repos/o/r/pulls/2' was not sent: GitHub answered HTTP 503 with "
+        "a Retry-After; no call to it before 2026-11-12T04:52:00Z",
+    ),
+    "rate-guard.mjs, on the answer": (
+        "GET https://api.github.com/repos/o/r/pulls/5 hit GitHub's API rate "
+        "limit (status 503): no call to it before 2026-11-12T04:52:00Z "
+        "(retry-after); this step fails",
+        "GET https://api.github.com/repos/o/r/pulls/5 got a GitHub server error, "
+        "HTTP 503 with a Retry-After: no call to it before 2026-11-12T04:52:00Z "
+        "(retry-after); this step fails",
+    ),
+    "rate-guard.mjs, a refusal": (
+        "GET https://api.github.com/repos/o/r/issues/5 was not sent: GitHub's "
+        "API rate limit holds until 2026-11-12T04:52:00Z",
+        "GET https://api.github.com/repos/o/r/issues/5 was not sent: GitHub "
+        "answered HTTP 503 with a Retry-After; no call to it before "
+        "2026-11-12T04:52:00Z",
+    ),
+    "gh_read, past the deadline": (
+        "GitHub's core API rate limit blocks 'gh api repos/o/r/pulls/1' until "
+        "2026-11-12T04:52:00Z, past the 2026-11-12T04:50:00Z ci-status can wait "
+        "to inside its timeout; a re-run after 2026-11-12T04:52:00Z is needed.",
+        "GitHub answered HTTP 503 with a Retry-After, which holds 'gh api "
+        "repos/o/r/pulls/1' until 2026-11-12T04:52:00Z, past the "
+        "2026-11-12T04:50:00Z ci-status can wait to inside its timeout; a "
+        "re-run after 2026-11-12T04:52:00Z is needed.",
+    ),
+    "gh_read, after 3 sends": (
+        "GitHub's core API rate limit blocks 'gh api repos/o/r/pulls/1' until "
+        "2026-11-12T04:52:00Z, and this read has made its 3 sends; a re-run "
+        "after 2026-11-12T04:52:00Z is needed.",
+        "GitHub answered HTTP 503 with a Retry-After, which holds 'gh api "
+        "repos/o/r/pulls/1' until 2026-11-12T04:52:00Z, and this read has made "
+        "its 3 sends; a re-run after 2026-11-12T04:52:00Z is needed.",
+    ),
+    "babysit_gh.py": (
+        "every pool is exhausted (retry-after reset, HTTP 503); no GitHub call "
+        "is sent before 2026-11-12T04:52:00Z",
+        "GitHub answered HTTP 503 with a Retry-After; no GitHub call is sent "
+        "before 2026-11-12T04:52:00Z",
+    ),
+}
+
+
+class AServerErrorHoldsWordingLeavesTheGateVerdictAsItWas(unittest.TestCase):
+    def verdict(self, line: str) -> str | None:
+        """The reset a gate failing on `line` alone waits for, or None when
+        the line does not excuse it."""
+        job = {
+            "name": merge.merge_policy.GATE_CHECK,
+            "lines": [
+                merge._failure_line("Process completed with exit code 75."),
+                merge._failure_line(line),
+            ],
+        }
+        named = merge._job_causes(job, ("rate-limit",))
+        return max(named["rate-limit"], default="") if named else None
+
+    def test_each_guard_s_old_and_new_wording_give_the_same_verdict(self) -> None:
+        for producer, (old, new) in WORDINGS.items():
+            with self.subTest(producer):
+                self.assertEqual(self.verdict(new), self.verdict(old))
+
+    def test_only_babysit_gh_s_line_was_and_stays_counted(self) -> None:
+        verdicts = {name: self.verdict(new) for name, (_, new) in WORDINGS.items()}
+        self.assertEqual(
+            verdicts,
+            {
+                name: (None if name == "babysit_gh.py" else "2026-11-12T04:52:00Z")
+                for name in WORDINGS
+            },
+        )
+
+
 def _listed(number: int, sha: str, *, merged: bool = False) -> dict[str, Any]:
     return {
         "number": number,
@@ -1051,7 +1851,6 @@ def _listed(number: int, sha: str, *, merged: bool = False) -> dict[str, Any]:
     }
 
 
-# The harness PR is #1; #2 is the open layer below it, evaluated at LAYER2.
 AS_EVALUATED = [_listed(2, LAYER2), _listed(1, HEAD)]
 LANDED = [_listed(2, LAYER2, merged=True), _listed(1, HEAD, merged=True)]
 
@@ -1445,8 +2244,6 @@ class GateEvaluation(unittest.TestCase):
                 return self.views[int(args[2])]
             path = args[1]
             if path.startswith("repos/owner/repo/rules/branches/"):
-                # The gate percent-encodes the branch. GitHub decodes that
-                # segment back to the branch name before matching rules.
                 branch = unquote(path.split("/rules/branches/", 1)[1])
                 return self.rules.get(branch, [])
             if path == "repos/owner/repo":
@@ -1516,7 +2313,7 @@ class GateEvaluation(unittest.TestCase):
         ]
         for number in (2, 3):
             self.views[number]["statusCheckRollup"] = reviewed
-        self.views[1]["statusCheckRollup"] = reviewed[1:]  # claude-review-status absent
+        self.views[1]["statusCheckRollup"] = reviewed[1:]
         result = self._evaluate()
         self.assertTrue(result["ready"], result["blockers"])
         self.assertFalse(result["autoMerge"]["ready"])

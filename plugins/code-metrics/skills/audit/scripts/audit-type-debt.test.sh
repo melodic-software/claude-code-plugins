@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-# Regression tests for the audit-type-debt entry point (audit-type-debt.sh):
-# the file rows and the lane row both collectors produce, the lanes that are
-# not-applicable, the null reference, and what an absent tool looks like.
-#
-# Both tools are stubbed at runtime (design T13): a temporary bin/ prepended to
-# a PATH filtered of every collector name carries a fake `type-coverage`
-# replaying fixtures/tool-output/type-coverage.json and a fake `mypy` writing
-# fixtures/tool-output/mypy-any-exprs.txt into the report directory it is
-# given. Every case runs from a scratch working directory, because the
-# type-coverage probe reads ./node_modules/typescript from the current
-# directory. The fixture sources are copied into that directory under their
-# repository-relative path and passed relative, as the dispatcher passes a
-# scope in a real run, because the type-coverage capture names its file by
-# that relative path and a file row matches a scope file on the path.
 # test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/* plugins/code-metrics/scripts/yaml_subset.py
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -41,11 +27,6 @@ mkdir -p "$STUBS" "$EMPTY_PATH" "$HOME_DIR"
 trap 'rm -rf "$WORK"' EXIT
 export CODE_METRICS_REPORT_DIR="$WORK/reports"
 
-# EMPTY_PATH is the caller's PATH with every collector removed: a directory of
-# symlinks to each executable on PATH except the tools the ladder names (and
-# the binaries those adapters look up), so git, the coreutils, and the
-# interpreter stay reachable while `mypy` and `type-coverage` do not (this
-# machine may have either installed).
 # shellcheck source=../../../scripts/tool-free-path.sh
 source "$PLUGIN_ROOT/scripts/tool-free-path.sh"
 cm_assert_tool_free_path "$EMPTY_PATH"
@@ -55,11 +36,7 @@ cat >"$STUBS/type-coverage" <<EOF
 if [[ "\${1:-}" == "--version" ]]; then printf 'Version: 2.30.1\n'; exit 0; fi
 cat "$TC_CAPTURE"
 EOF
-# The body every mypy stub shares: it answers --version and copies the capture
-# it is given into the --any-exprs-report directory. Cases 3b and 3c append
-# their own stderr and exit status to it.
 mypy_stub() {
-  # mypy_stub <capture>
   cat <<EOF
 #!/usr/bin/env bash
 if [[ "\${1:-}" == "--version" ]]; then printf 'mypy 1.19.1 (compiled: yes)\n'; exit 0; fi
@@ -74,10 +51,6 @@ cp "$1" "\$dir/any-exprs.txt"
 EOF
 }
 mypy_stub "$MYPY_CAPTURE" >"$STUBS/mypy"
-# The type-coverage adapter reads the tsconfig program through `node` and the
-# project's typescript; this stub stands in for that listing, and fails the
-# way node does when the working directory has no typescript, so the probe's
-# `require.resolve('typescript')` check still fails in the bare directory.
 cat >"$STUBS/node" <<'EOF'
 #!/usr/bin/env bash
 if [[ ! -f node_modules/typescript/package.json ]]; then
@@ -88,8 +61,6 @@ printf '%s\n' '["plugins/code-metrics/scripts/fixtures/sources/cm-sample.ts"]'
 EOF
 chmod +x "$STUBS/type-coverage" "$STUBS/mypy" "$STUBS/node"
 
-# A scratch working directory whose node_modules/typescript makes the
-# type-coverage probe pass, and a bare one that makes it fail.
 PROJECT="$WORK/project"
 BARE="$WORK/bare"
 mkdir -p "$PROJECT/node_modules/typescript" "$BARE"
@@ -98,46 +69,41 @@ SCOPE="plugins/code-metrics/scripts/fixtures/sources"
 mkdir -p "$PROJECT/${SCOPE%/*}"
 cp -R "$SOURCES" "$PROJECT/$SCOPE"
 
-# The five lane fixtures this suite measures, named so the affected-tests
-# runner maps them here: cm-sample.ts, cm_sample.py, cm-sample.sh,
-# cm-sample.go, CmSample.cs.
 for fixture in cm-sample.ts cm_sample.py cm-sample.sh cm-sample.go CmSample.cs; do
   [[ -f "$SOURCES/$fixture" ]] ||
-    fail "the lane fixture $fixture exists" "a file at $SOURCES/$fixture" "missing"
+    fail "the language fixture $fixture exists" "a file at $SOURCES/$fixture" "missing"
 done
-pass "the five lane fixtures are present"
+pass "the five language fixtures are present"
 
-# 1. Both tools present: a percentage per typed lane, not-applicable elsewhere.
 out="$(cd "$PROJECT" && PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" --json --all "$SCOPE")"
 rc=$?
 assert_eq "--json exits 0 with both collectors stubbed" 0 "$rc"
-assert_doc "the document is code-metrics/v2 for audit-type-debt" "$out" \
-  'd["schema"]=="code-metrics/v2" and d["skill"]=="audit-type-debt"'
-assert_doc "the typescript lane row carries type_coverage_pct from type-coverage.json" "$out" \
-  'next(r for r in d["measures"] if r["lane"]=="typescript" and r["file"] is None)["values"]["type_coverage_pct"]==55.55'
-assert_doc "each lane has one file row per scope file plus one lane-total row" "$out" \
-  'sorted(r["file"].rsplit("/",1)[-1] for r in d["measures"] if r["file"])==["cm-sample.ts","cm_sample.py"] and sorted(r["lane"] for r in d["measures"] if r["file"] is None and "lane-total" in r["labels"])==["python","typescript"] and all(r["function"] is None for r in d["measures"])'
+assert_doc "the document is code-metrics/v3 for audit-type-debt" "$out" \
+  'd["schema"]=="code-metrics/v3" and d["skill"]=="audit-type-debt"'
+assert_doc "the typescript language row carries type_coverage_pct from type-coverage.json" "$out" \
+  'next(r for r in d["measures"] if r["language"]=="typescript" and r["file"] is None)["values"]["type_coverage_pct"]==55.55'
+assert_doc "each language has one file row per scope file plus one language-total row" "$out" \
+  'sorted(r["file"].rsplit("/",1)[-1] for r in d["measures"] if r["file"])==["cm-sample.ts","cm_sample.py"] and sorted(r["language"] for r in d["measures"] if r["file"] is None and "language-total" in r["labels"])==["python","typescript"] and all(r["function"] is None for r in d["measures"])'
 assert_doc "the typescript file row carries the occurrences listed for that file and nothing else" "$out" \
-  'next(r for r in d["measures"] if r["lane"]=="typescript" and r["file"])["values"]=={"type_coverage_pct":None,"typed_identifiers":None,"total_identifiers":None,"any_count":4}'
+  'next(r for r in d["measures"] if r["language"]=="typescript" and r["file"])["values"]=={"type_coverage_pct":None,"typed_identifiers":None,"total_identifiers":None,"any_count":4}'
 assert_doc "the summary counts the file rows" "$out" 'd["summary"]["files"]==2'
 assert_doc "the python file row carries any_expressions from mypy-any-exprs.txt" "$out" \
-  'next(r for r in d["measures"] if r["lane"]=="python" and r["file"])["values"]["any_expressions"]==0'
-assert_doc "the python lane row also carries mypy's own coverage percentage" "$out" \
-  'next(r for r in d["measures"] if r["lane"]=="python" and r["file"] is None)["values"]["type_coverage_pct"]==100.0'
+  'next(r for r in d["measures"] if r["language"]=="python" and r["file"])["values"]["any_expressions"]==0'
+assert_doc "the python language row also carries mypy's own coverage percentage" "$out" \
+  'next(r for r in d["measures"] if r["language"]=="python" and r["file"] is None)["values"]["type_coverage_pct"]==100.0'
 assert_doc "a silent success leaves the ok row's reason null" "$out" \
   'all(r["reason"] is None for r in d["run"] if r["status"]=="ok")'
 assert_doc "the dotnet row is not-applicable with the C# sentence" "$out" \
-  'next(r for r in d["run"] if r["lane"]=="dotnet" and r["measure"]=="type_coverage")["status"]=="not-applicable"'
+  'next(r for r in d["run"] if r["language"]=="dotnet" and r["measure"]=="type_coverage")["status"]=="not-applicable"'
 assert_doc "the dotnet reason says a count is not comparable to a ratio" "$out" \
-  '"not comparable to a ratio" in next(r for r in d["run"] if r["lane"]=="dotnet")["reason"]'
+  '"not comparable to a ratio" in next(r for r in d["run"] if r["language"]=="dotnet")["reason"]'
 assert_doc "bash and go are not-applicable with a reason" "$out" \
-  'all(next(r for r in d["run"] if r["lane"]==l)["status"]=="not-applicable" and next(r for r in d["run"] if r["lane"]==l)["reason"] for l in ("bash","go"))'
+  'all(next(r for r in d["run"] if r["language"]==l)["status"]=="not-applicable" and next(r for r in d["run"] if r["language"]==l)["reason"] for l in ("bash","go"))'
 assert_doc "the type_coverage reference is null by design" "$out" \
   'next(t for t in d["thresholds"] if t["measure"]=="type_coverage")["reference"] is None'
 assert_doc "no row is counted over a reference" "$out" \
   'all(r["over_reference"]==[] for r in d["measures"])'
 
-# 2. The markdown rendering carries the coverage table.
 out="$(cd "$PROJECT" && PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" --all "$SCOPE")"
 rc=$?
 assert_eq "markdown exits 0" 0 "$rc"
@@ -145,26 +111,19 @@ assert_contains "markdown carries the run table" "$out" "## Coverage of this run
 assert_contains "markdown names the type-coverage collector" "$out" "type-coverage 2.30.1"
 assert_contains "markdown prints the null reference" "$out" "| type_coverage | null |"
 assert_contains "markdown lists the python file row" "$out" "cm_sample.py |"
-assert_contains "markdown marks the lane row" "$out" "| lane-total |"
+assert_contains "markdown marks the language row" "$out" "| language-total |"
 assert_contains "markdown counts the files measured" "$out" "Files: 2."
 
-# 3. type-coverage resolves but typescript does not: the probe's requirement
-# reaches the run row's reason (the dispatcher relays the adapter's install
-# hint, which names both halves of the requirement).
 out="$(cd "$BARE" && PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" --json --all "$SOURCES")"
 rc=$?
 assert_eq "exit 0 when the typescript probe fails" 0 "$rc"
 assert_doc "the typescript row is unavailable, not ok" "$out" \
-  'next(r for r in d["run"] if r["lane"]=="typescript")["status"]=="unavailable"'
+  'next(r for r in d["run"] if r["language"]=="typescript")["status"]=="unavailable"'
 assert_doc "its reason states that type-coverage needs a resolvable typescript" "$out" \
-  '"needs a resolvable typescript" in next(r for r in d["run"] if r["lane"]=="typescript")["reason"]'
-assert_doc "the python lane still reports while typescript cannot" "$out" \
-  'any(r["lane"]=="python" and r["status"]=="ok" for r in d["run"]) and d["status"]=="partial"'
+  '"needs a resolvable typescript" in next(r for r in d["run"] if r["language"]=="typescript")["reason"]'
+assert_doc "the python language still reports while typescript cannot" "$out" \
+  'any(r["language"]=="python" and r["status"]=="ok" for r in d["run"]) and d["status"]=="partial"'
 
-# 3b. mypy resolves but a blocking error (a duplicate module name) stops it
-# before analysis: it exits 2 and still writes an empty report. The adapter
-# exits 4, the python row reads `unavailable` with mypy's own message rather
-# than a 100% measurement, and the run is not a failure.
 ABORT_STUBS="$WORK/abort-stubs"
 mkdir -p "$ABORT_STUBS"
 cp "$STUBS/type-coverage" "$STUBS/node" "$ABORT_STUBS/"
@@ -180,15 +139,12 @@ out="$(cd "$PROJECT" && PATH="$ABORT_STUBS:$EMPTY_PATH" CODE_METRICS_HOME="$HOME
 rc=$?
 assert_eq "exit 0 when mypy aborts before analysis" 0 "$rc"
 assert_doc "the python row is unavailable and no python measure is emitted" "$out" \
-  'next(r for r in d["run"] if r["lane"]=="python")["status"]=="unavailable" and not any(r["lane"]=="python" for r in d["measures"])'
+  'next(r for r in d["run"] if r["language"]=="python")["status"]=="unavailable" and not any(r["language"]=="python" for r in d["measures"])'
 assert_doc "its reason carries mypy's own duplicate-module message" "$out" \
-  '"Duplicate module named" in next(r for r in d["run"] if r["lane"]=="python")["reason"]'
-assert_doc "the typescript lane still reports while mypy cannot" "$out" \
-  'any(r["lane"]=="typescript" and r["status"]=="ok" for r in d["run"]) and d["status"]=="partial"'
+  '"Duplicate module named" in next(r for r in d["run"] if r["language"]=="python")["reason"]'
+assert_doc "the typescript language still reports while mypy cannot" "$out" \
+  'any(r["language"]=="typescript" and r["status"]=="ok" for r in d["run"]) and d["status"]=="partial"'
 
-# 3c. mypy exits 1 (type errors) and still writes the report: the rows are
-# kept, the lane row is labeled, and the run row's reason counts the errors
-# and the missing stubs among them.
 ERROR_STUBS="$WORK/error-stubs"
 mkdir -p "$ERROR_STUBS"
 cp "$STUBS/type-coverage" "$STUBS/node" "$ERROR_STUBS/"
@@ -204,23 +160,21 @@ out="$(cd "$PROJECT" && PATH="$ERROR_STUBS:$EMPTY_PATH" CODE_METRICS_HOME="$HOME
 rc=$?
 assert_eq "exit 0 when mypy reports type errors" 0 "$rc"
 assert_doc "the python run row is ok and its reason counts the errors and missing stubs" "$out" \
-  'next(r for r in d["run"] if r["lane"]=="python")["status"]=="ok" and next(r for r in d["run"] if r["lane"]=="python")["reason"]=="mypy reported 2 errors (1 missing stub)"'
-assert_doc "the python lane row is labeled and the file row is not" "$out" \
-  'next(r for r in d["measures"] if r["lane"]=="python" and r["file"] is None)["labels"]==["lane-total","mypy-reported-errors"] and next(r for r in d["measures"] if r["lane"]=="python" and r["file"])["labels"]==[]'
+  'next(r for r in d["run"] if r["language"]=="python")["status"]=="ok" and next(r for r in d["run"] if r["language"]=="python")["reason"]=="mypy reported 2 errors (1 missing stub)"'
+assert_doc "the python language row is labeled and the file row is not" "$out" \
+  'next(r for r in d["measures"] if r["language"]=="python" and r["file"] is None)["labels"]==["language-total","mypy-reported-errors"] and next(r for r in d["measures"] if r["language"]=="python" and r["file"])["labels"]==[]'
 
-# 4. Neither tool present: exit 0, nothing measured, the install hint is named.
 out="$(cd "$BARE" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" --json --all "$SOURCES")"
 rc=$?
 assert_eq "exit 0 when no collector resolves" 0 "$rc"
 assert_doc "status empty and no measures" "$out" 'd["status"]=="empty" and d["measures"]==[]'
 assert_doc "the typescript reason names the install hint" "$out" \
-  '"npm install --save-dev type-coverage" in next(r for r in d["run"] if r["lane"]=="typescript")["reason"]'
+  '"npm install --save-dev type-coverage" in next(r for r in d["run"] if r["language"]=="typescript")["reason"]'
 assert_doc "the python reason names the mypy install hint" "$out" \
-  '"pip install mypy" in next(r for r in d["run"] if r["lane"]=="python")["reason"]'
-assert_doc "unavailable lists both typed lanes" "$out" \
+  '"pip install mypy" in next(r for r in d["run"] if r["language"]=="python")["reason"]'
+assert_doc "unavailable lists both typed languages" "$out" \
   'sorted(d["unavailable"])==["python/type_coverage","typescript/type_coverage"]'
 
-# 5. Usage.
 (cd "$BARE" && PATH="$EMPTY_PATH" bash "$SCRIPT" "$SOURCES/does-not-exist.ts" >/dev/null 2>&1)
 assert_eq "a missing explicit path exits 2" 2 "$?"
 grep -q 'audit-type-debt.sh \[--json\]' < <(bash "$SCRIPT" --help 2>&1)

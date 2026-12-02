@@ -6,24 +6,8 @@ conclusion is `success`, `failure`, or `neutral` with one skip reason.
 
 ## Inputs
 
-| Input | Default | Meaning |
-|---|---|---|
-| `lane` | required | The lane, from the report job's own `workflow_call` input |
-| `activity` | required | The activity, from the report job's own `workflow_call` input |
-| `run-result` | required | `needs.run.result`; in the read file, the `broker-check` job's result when that is not `success` |
-| `pr-head-sha` | `''` | The PR's current head SHA, read from the API by the report job at report time |
-| `act-outcome` | `''` | The run job's `act-outcome` output (`steps.act.outcome`) |
-| `run-failure` | `''` | The run job's `run-failure` output: the reason a step before the act step failed with |
-| `not-run-reason` | `''` | A skip reason the caller's own workflow gives for an activity job that never ran |
-| `gate-reason` | `''` | The run job's gate stop reason output; empty when every gate proceeded |
-| `head-sha` | `''` | The run job's `head-sha` output; the check is posted on it |
-| `can-commit` | `''` | The run job's `can-commit` output; only `false` skips the signed-commit requirement |
-| `all-verified` | `''` | The `check-signed-commits` `all-verified` output |
-| `unverified` | `''` | The `check-signed-commits` `unverified` output; empty on a failed check means the commits could not be verified |
-| `verdict-path` | `''` | The downloaded `verdict.json`; a missing file is a failure |
-| `base-path` | `.base` | Base-SHA checkout; the skip-reason enum is read from its pr-pipeline schema |
-| `head-sha-fallback` | `${{ github.sha }}` | Head SHA when `head-sha` is empty |
-| `github-token` | required | The report job's `GITHUB_TOKEN` |
+[`action.yml`](action.yml) declares each input with its default and description.
+In the read file, `run-result` carries the `check-broker` job's result when that is not `success`.
 
 ## Trust rule
 
@@ -73,12 +57,16 @@ and `head-sha` are cross-checks only. Any disagreement with the inputs is a fail
   `<lane>:<activity>:<GITHUB_RUN_ID>:<GITHUB_RUN_ATTEMPT>` whenever all four are well formed, and
   [posting-run.mjs](posting-run.mjs) `postingRunId` reads the run back from it, and `postingAttempt`
   the run and attempt.
-- When the run job's `lane-class`, `lane-resets`, `lane-turns`, `lane-max-turns`, `lane-models` and
-  `lane-profile` outputs make a lane record ([lane-record.mjs](lane-record.mjs)), it opens
-  `output.summary` as one line of `key=value` tokens
-  (`lane activity class resets turns max-turns models profile`, absent ones omitted, `models` a
-  comma list of model IDs), goes into
-  `output.text` as one JSON block. It never changes the conclusion or title.
+- When the `lane-outcome` input holds a valid v1 lane-outcome record for `lane`
+  ([lane-outcome.mjs](../../scripts/lib/lane-outcome.mjs)), it opens `output.text` as
+  `lane-outcome <json>`, with `activity` added and only the known fields kept. It never changes the
+  conclusion or title.
+- When `conflict-base` is a commit id and `conflict-paths` a non-empty JSON array of paths, it
+  adds the line `conflict-record {"base":…,"paths":[…]}` to `output.text`
+  ([conflict-record.mjs](../../scripts/lib/conflict-record.mjs)), after any lane-outcome line.
+  pr-run-activity-write.yml passes both only for a merge-base round that stopped
+  `unresolved-conflict`, and the pr-unblock dispatcher sends that head again only once main
+  changes one of those paths.
 - Exit 0 after posting; exit 1 on a refusal, a malformed repository,
   head SHA, fallback SHA or non-empty PR head SHA, or a failed POST.
 

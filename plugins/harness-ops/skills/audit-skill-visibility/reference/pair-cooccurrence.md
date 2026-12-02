@@ -1,70 +1,31 @@
 # Pair co-occurrence: does skill B get invoked where skill A ran?
 
 Reference for `scripts/skill-pair-cooccurrence.sh`. A different question from visibility,
-answered from the same `skill-usage.jsonl` store: not *can* the model see a skill, but does
-one skill's run actually coincide with another's. The case it was written for is "skill X's
-instructions tell the model to invoke skill Y, does that happen?"
+answered from the same skill events `scripts/skill-events.sh` prints: not *can* the model see a
+skill, but does one skill's run actually coincide with another's in the same session. The case it
+was written for is "skill X's instructions tell the model to invoke skill Y, does that happen?"
 
 ```bash
-scripts/skill-pair-cooccurrence.sh --pair implementation:implement,tdd:principles
-scripts/skill-pair-cooccurrence.sh --pair a:b,c:d --json      # machine-readable
+scripts/skill-events.sh | scripts/skill-pair-cooccurrence.sh --events - --pair implementation:implement,tdd:principles
+scripts/skill-events.sh | scripts/skill-pair-cooccurrence.sh --events - --pair a:b,c:d --json
 ```
 
 | Flag | Meaning |
 |---|---|
-| `--store PATH` | store to read; an explicit override that skips the scope resolution below |
-| `--scope SCOPE` | the plugin's `skill_usage_scope` option: `repo` (default), `user`, or `data-dir` |
-| `--dir REL` | the plugin's `skill_usage_dir` option, a contained relative directory under the scope root (default `.claude/observability`; `data-dir` ignores it) |
-| `--data-root PATH` | the plugin data root the hooks write under; required by the `data-dir` scope, ignored by the others |
-| `--print-store` | print the resolved store path and exit; hand it to `audit_skill_visibility.py --skill-usage` so both scripts read one store |
+| `--events PATH` | skill events, one JSON line each, as `skill-events.sh` prints them; `-` reads stdin |
 | `--pair A,B` | ordered pair, caller first |
 | `--floor-days N` | minimum observed span before any rate is reportable (default 30) |
-| `--floor-groups N` | minimum caller-bearing groups before any rate is reportable (default 5) |
+| `--floor-groups N` | minimum caller-bearing sessions before any rate is reportable (default 5) |
 | `--json` | one JSON object instead of prose |
 
-Exit `0` for a reading (verdict **or** withheld) or a printed store path, `2` for a missing or
-unreadable store or a destination that cannot be resolved, `3` for bad arguments.
-
-## The default store is the writer's store
-
-Without `--store` the script sources the hooks' own resolver
-(`hooks/harness-ops-paths.sh`, `harness_ops::resolve_skill_usage_dir`) and gives it the same
-three inputs the writers use: the scope, the relative dir, and the project root
-(`CLAUDE_PROJECT_DIR`, else the working directory). So the file it opens is the file the hooks
-wrote, in every scope. A default restated here would be one branch of that policy, correct
-only until the policy moved.
-
-The hooks read their options from the `CLAUDE_PLUGIN_OPTION_*` mirrors in the hook
-environment; a skill subprocess inherits none of those. The skill body therefore passes the
-rendered `${user_config.skill_usage_scope}` and `${user_config.skill_usage_dir}` values through
-`--scope` and `--dir`. An empty or unrendered value reads as the option's default, the same rule
-the hooks apply. An unknown scope falls back to `repo` with a notice on stderr, again as the
-hooks do, so the reader lands on the store they wrote rather than refusing it.
-
-The `data-dir` root is the one input with no default. A skill subprocess can inherit an
-unrelated plugin's `CLAUDE_PLUGIN_DATA`
-([plugin-data keying convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-data-report-keying/README.md)
-rule 2), so this script never reads that variable and the sibling pruner
-`skills/observability/scripts/clean.sh` refuses to either. Pass the harness-ops plugin data
-directory through `--data-root`; without it the `data-dir` scope exits `2` rather than reading a
-path no writer chose.
-
-A missing store names the scope it was looked for in (`(scope user)`), because a store written
-under one scope and read under another is the other common reason for that message. An
-unresolvable destination (a traversal `--dir`, `data-dir` with no data root) exits `2` with the
-scope named and is never reported as "nothing observed".
+Exit `0` for a reading (verdict **or** withheld), `2` for a missing or unreadable events file or a
+missing `jq`, `3` for bad arguments. A row without a timestamp, skill or session id is skipped.
 
 ## It is a proxy: do not strip the caveat
 
-The `SkillUse` record carries **no caller attribution**. A PostToolUse hook on the Skill tool
-receives `tool_name`, `tool_input`, and `tool_response`; nothing in that payload names the skill
-whose instructions caused the call. So the script cannot observe "Y was invoked *by* X", only
-that both fired in the same `(project_id, branch)` group, ordered by timestamp. A Y the user
-typed by hand counts identically to one X produced.
-
-There is no session id either. `(project_id, branch)` is the nearest available partition, so two
-sessions on one branch collapse into one group and one session spanning a branch switch splits
-into two.
+No skill event names the skill whose instructions caused it. The script cannot observe "Y was
+invoked *by* X", only that both fired in the same session, ordered by timestamp. A Y the user
+typed by hand in that session counts identically to one X produced.
 
 The caveat prints in **both** renderers, prose and `--json`. A machine consumer stripping it is
 the same defect as a human not seeing it.
@@ -79,14 +40,13 @@ sessions also used the callee" is a claim about a population that was never obse
 of zero. That inversion is the whole reason for a separate branch, and it carries a regression
 test verified to fail when the branch is removed.
 
-## What would replace the proxy
+## The nearer signal
 
-Not a wider `SkillUse` record. Caller identity is absent from the hook's *input*, not merely from
-its schema, so widening the write would have nothing to write; recovering it would mean reading
-the session transcript, which turns a bounded telemetry hook into a conversation reader and
-crosses the boundary `observability/context/privacy.md` guards.
+On OTEL rows, `invocation_trigger` separates a skill the model reached for unprompted from one a
+user typed or another skill nested; transcript rows carry it only for a typed command. That is the
+axis a "does the model reach for it unprompted" question wants, and the tier model gates it as
+`T-full`-only.
 
-The nearer signal needs no change and already ships: OTEL's `claude_code.skill_activated` carries
-`invocation_trigger`, separating `user-slash` from `claude-proactive`. That is the axis a "does
-the model reach for it unprompted" question actually wants, and the tier model already gates it
-as `T-full`-only.
+- **Pointer**: for the attribute's values, fetch
+  [monitoring usage: skill activated event](https://code.claude.com/docs/en/monitoring-usage#skill-activated-event)
+  live.

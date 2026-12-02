@@ -11,7 +11,7 @@ surfaces registry; this file is what the model reads.
 | Its default target and the ways to retarget it are the developer's choice and not this lane's; read them live when routing someone to it | Pointer: [code-review: review a diff locally](https://code.claude.com/docs/en/code-review-local) | 2026-10-11 | That section changes the target list |
 | Only a run that reports into the session and writes nothing is read-only; any argument that edits the working tree or posts to a pull request or merge request makes it a mutating surface. Which arguments do which, and their version floors, are read live, never listed here | Pointer: [code-review: review a diff locally](https://code.claude.com/docs/en/code-review-local) and [code-review: what the review reads and edits](https://code.claude.com/docs/en/code-review-local#what-the-review-reads-and-edits) | 2026-10-11 | Either section adds, removes, or changes what an argument mutates |
 | Its run mode and which instruction files it follows differ from this lane's; read them live before comparing the two | Pointer: [code-review: run in the foreground](https://code.claude.com/docs/en/code-review-local#run-in-the-foreground) and [code-review: what the review reads and edits](https://code.claude.com/docs/en/code-review-local#what-the-review-reads-and-edits) | 2026-10-11 | Either section changes |
-| The managed Code Review GitHub App is a third surface; its availability and check-run behavior are recorded once, in the `quality-gate` skill's PR context | Pointer: [../../quality-gate/context/pr.md](../../quality-gate/context/pr.md#boundary-three-overlapping-review-surfaces), which holds the live pointer record | 2026-10-11 | That section moves, is renamed, or stops holding the App's pointer record |
+| The managed Code Review GitHub App is a third surface; its availability and check-run behavior are recorded once, in the `quality-gate` skill's PR context | Pointer: [../../quality-gate/context/pr.md](../../quality-gate/context/pr.md), "Boundary, three overlapping review surfaces", which holds the live pointer record | 2026-10-11 | That section moves, is renamed, or stops holding the App's pointer record |
 
 ## Why the verdict is complementary
 
@@ -30,12 +30,17 @@ Whether the bundled skill resolves depends on settings, the host surface, and th
 Nothing in this lane depends on it: the CI wrapper never invokes it, and a session where it does
 not resolve is an ordinary session. Pointer: the settings that turn a bundled skill off or hide it
 are read at [skills: override skill visibility from settings](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings).
-As of: 2026-10-11. Recheck trigger: that section adds or renames a setting.
 
 ## Extraction record
 
 The registry row's observation is a 2026-08-23 extraction of the 2.1.232 binary, in which the
-skill appears as a bundled skill with the `review` alias. This record re-verifies the same facts on
-the installed 2.1.263 binary by string search (the registration carries `menuDescription:"Review
-the current diff or a PR for bugs and cleanups"` and `subcommands:{ultra:"ultrareview"}`) and against
-the two pages named above, all on 2026-09-11.
+skill appears as a bundled skill with the `review` alias. This record re-verified the same facts on
+the installed 2.1.263 binary by string search and against the two pages named above, all on
+2026-09-11. The registration carried `subcommands:{ultra:"ultrareview"}` and a menu description
+that had it review the diff or a PR for bugs and cleanups.
+
+That menu description is history, not the current scope. Nothing in this lane acts on the bundled
+skill's scope. When someone needs to know what it reports, and which cleanups it leaves to the bundled
+`simplify` skill, read it live from the `/code-review` row of
+[commands: all commands](https://code.claude.com/docs/en/commands#all-commands); correlate with the
+2.1.328 entry of the [Claude Code changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21328).

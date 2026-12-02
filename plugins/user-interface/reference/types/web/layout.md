@@ -20,7 +20,7 @@ A worked example: a domains settings page that looks generated, a card with a gr
 badges around a table and an add-domain field. The layout pass asked to fix the hierarchy and
 spacing, and to drop anything that isn't adding value. After it, the card, the gradient, and the
 sparkle are gone. The title is now the biggest thing on the page, the status is a dot with quiet
-text, and there's one primary button. The page finally looks like it belongs to a product.
+text, and there's one primary button. The page now has a clear hierarchy and one next step.
 
 The form is still broken though: no validation, and any text is added to the list. That's fine,
 because layout doesn't own forms. Next comes one concern for whatever the screen is made of:
@@ -36,12 +36,12 @@ because layout doesn't own forms. Next comes one concern for whatever the screen
 1. **One primary action per view.** If three buttons carry equal visual weight, none of them is the
    next step. Demote: primary, secondary ghost, text link. Secondary actions are visually quieter.
 2. **Hierarchy is subtraction.** Make the important thing prominent by making everything else
-   recede; don't make everything louder. Restraint: if everything is emphasized, nothing is. Fewer
-   borders, fewer shadows, fewer competing focal points.
+   recede; don't make everything louder, because equal emphasis everywhere leaves no focal point.
+   Fewer borders, fewer shadows, fewer competing focal points.
 3. **Space with system, not eyeballing.** Spacing follows a consistent scale, not arbitrary one-off
    values, and `gap` over per-child margins.
-4. **Know when to break the rules.** The baseline-grid rule below is a trick question on purpose.
-   The rule is the default; context decides.
+4. **Know when to break the rules.** A rule here is the default; context decides, as the
+   baseline-grid rule in section 5 shows.
 5. **Specific beats generic.** "Save changes" beats "Submit". "Your email must include an @ symbol"
    beats "Invalid input". Empty states say why and what to do next.
 6. **Use semantic tokens and perceptual color spaces.** `--color-border-subtle` over raw hex; OKLCH
@@ -87,19 +87,20 @@ Edges align. Optical alignment beats mathematical when they disagree.
 
 Mathematical centering often reads as off-center; nudge elements until they look right:
 
-- Button with trailing icon: icon-side padding = text-side padding − 2px (`pl-4 pr-3.5`). Those
-  are Tailwind classes; in plain CSS, `padding-inline: 16px 14px`.
-- Play triangles: shift `2px` toward the pointed side (`margin-left: 2px`).
-- Asymmetric icons (stars, arrows, carets): fix the SVG viewBox/path itself; a `1px` margin is the
-  fallback.
+- Button with trailing icon: icon-side padding = text-side padding − `spacing.optical_icon_px`
+  (`pl-4 pr-3.5`). Those are Tailwind classes; in plain CSS, `padding-inline: 16px 14px`.
+- Play triangles: shift `spacing.optical_icon_px` toward the pointed side (a `margin-left`).
+- Asymmetric icons (stars, arrows, carets): fix the SVG viewBox/path itself; a
+  `spacing.optical_icon_px` margin is the fallback.
 
-**Audit: Suggestion.** Edges that almost line up, or an icon visually off-center in a button: −2px
-padding on the icon side; fix the SVG for asymmetric icons.
+**Audit: Suggestion.** Edges that almost line up, or an icon visually off-center in a button: trim
+the icon-side padding by `spacing.optical_icon_px`; fix the SVG for asymmetric icons.
 
 ## 5. Grids and containers
 
-Cap content containers (~1200px, centered) on wide monitors. Uncapped layouts produce unreadable
-line lengths and sparse, drifting compositions. Recipe: `content-grid-with-breakouts`.
+Cap content containers (`layout.content_width`, centered) on wide monitors. Uncapped layouts
+produce unreadable line lengths and sparse, drifting compositions. Recipe:
+`content-grid-with-breakouts`.
 
 **Audit: Important.** A page whose content stretches to the full width of a wide monitor.
 
@@ -109,14 +110,14 @@ and `container-queries-with-container-units` remove many breakpoints altogether.
 
 **Audit: Suggestion.** Breakpoints at device widths that do not match where the layout breaks.
 
-A simple marketing page doesn't need a 12-column grid: 8 columns (or fewer) does the job without
-configuration overhead.
+A simple marketing page doesn't need a 12-column grid: `layout.simple_page_columns` columns (or
+fewer) does the job without configuration overhead.
 
 Baseline grids are an editorial tool: they shine in long-form layouts and are usually overkill in
-dense product UI. (Trick question: know which context you're in.)
+dense product UI, so decide which context the page is in first.
 
-Symmetric two-column layouts are static; a wider column offset by a narrower one creates tension
-and interest.
+Symmetric two-column layouts are static; a wider column offset by a narrower one gives the
+eye an unequal pair to move between.
 
 **Audit: Suggestion.** A 12-column grid or a baseline grid where the page needs neither, or an
 even two-column split where a wider column beside a narrower one would carry the hierarchy.
@@ -154,15 +155,14 @@ No arbitrary `z-index: 9999`. Define a scale and use only its steps:
 ```
 
 Tokens go wherever the project keeps its design tokens. Better: avoid z-index entirely where
-possible. `isolation: isolate` (or `position: relative` with a `z-index` other than `auto`) creates
-a local stacking context so children can't leak above unrelated UI. Where a component only needs
-its children contained, `isolation: isolate` beats a z-index.
+possible. Where a component only needs its children contained, so their z-index values cannot rise
+above unrelated UI, give it its own stacking context with `isolation: isolate` rather than a
+z-index: it contains the children without placing the component on the scale.
 
-- **Pointer**: MDN, Stacking context, Features creating stacking contexts,
+- **Pointer**: when a z-index escapes or is trapped and you need to know which ancestor formed the
+  stacking context, fetch MDN, Stacking context, "Features creating stacking contexts",
   <https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Positioned_layout/Stacking_context#features_creating_stacking_contexts>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page changes which `position`, `z-index` or `isolation` values form a
-  stacking context.
+  live.
 
 If the project has a scale, move the strays onto it. If it doesn't, don't invent one mid-sweep: fix
 the collisions that are provably wrong (toast under modal) and note the rest. That choice belongs
@@ -170,9 +170,9 @@ to an audit sweep; when writing or revising the CSS, define the scale above. Put
 list: "open a modal, trigger a toast, open a dropdown inside the modal, hover a tooltip inside the
 dropdown". The stacking check passes only on a real device, not from reading the code.
 
-Hunt for: `z-index` values over 100 that aren't tokens; `z-[9999]`, `z-50` sprinkled without a
-system; portaled and non-portaled overlays mixed. The bracketed and numbered forms are Tailwind
-class names to search for.
+Hunt for: `z-index` values over `layout.z_index_stray_above` that aren't tokens; `z-[9999]`,
+`z-50` sprinkled without a system; portaled and non-portaled overlays mixed. The bracketed and
+numbered forms are Tailwind class names to search for.
 
 **Audit: Blocking.** `z-index: 9999` or any random large z-index instead of a scale. Blocking
 applies where the project has a scale or the value causes a collision you can show (a toast under a

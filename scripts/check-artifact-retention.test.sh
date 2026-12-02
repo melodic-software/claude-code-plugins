@@ -1,21 +1,14 @@
 #!/usr/bin/env bash
-# test-scope: .github/standards/runner-policy/package.json
+# test-scope: scripts/ci-deps/package.json
 # test-scope: .github/artifact-retention.json .github/artifact-retention.schema.json
 # test-scope: .github/workflows/* .github/actions/*
-# Black-box contract test for check-artifact-retention.sh.
-#
-# Builds a throwaway tree with a retention table and fixture workflows, runs the
-# checker against it, and asserts on exit code and output; the last case runs
-# the checker on this checkout. Mutates only its own mktemp dir. The SUT
-# resolves the repository root relative to its own location, so the fixture
-# tree carries a copy of it under scripts/.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT_SRC="$SCRIPT_DIR/check-artifact-retention.sh"
 SUT_MJS="$SCRIPT_DIR/check-artifact-retention.mjs"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-POLICY_DIR="$REPO_ROOT/.github/standards/runner-policy"
+DEPS_DIR="$REPO_ROOT/scripts/ci-deps"
 SCHEMA="$REPO_ROOT/.github/artifact-retention.schema.json"
 
 # shellcheck source=lib/test-harness.sh
@@ -27,17 +20,13 @@ TABLE=.github/artifact-retention.json
 WORKFLOW=.github/workflows/build.yml
 ACTION=.github/actions/pack/action.yml
 
-# mk_tree <out-var>: a table whose every row one upload matches, with the
-# retention the table names: an exact name, a dynamic name by its literal
-# prefix, a computed name by its uploading job, a `max` row, and an upload in a
-# composite action.
 mk_tree() {
   local dir
   fixture_tree::build "$1" --sut "$SUT_SRC" --sut "$SUT_MJS" --label artifact-retention || return 1
   dir="${!1}"
-  mkdir -p "$dir/.github/workflows" "$dir/.github/actions/pack" "$dir/.github/standards/runner-policy"
-  cp "$POLICY_DIR/package.json" "$dir/.github/standards/runner-policy/"
-  ln -s "$POLICY_DIR/node_modules" "$dir/.github/standards/runner-policy/node_modules"
+  mkdir -p "$dir/.github/workflows" "$dir/.github/actions/pack" "$dir/scripts/ci-deps"
+  cp "$DEPS_DIR/package.json" "$dir/scripts/ci-deps/"
+  ln -s "$DEPS_DIR/node_modules" "$dir/scripts/ci-deps/node_modules"
   cp "$SCHEMA" "$dir/.github/"
   cat >"$dir/$TABLE" <<'EOF'
 {
@@ -110,10 +99,9 @@ runs:
   using: composite
   steps:
     - id: scan
-      shell: bash
-      env:
-        SCAN_PATHS: plain.json
-      run: node "$GITHUB_ACTION_PATH/../scan-upload/scan-upload.mjs"
+      uses: ./.github/actions/scan-upload
+      with:
+        path: plain.json
     - uses: actions/upload-artifact@v7
       with:
         name: pack-${{ github.run_id }}
@@ -122,52 +110,20 @@ runs:
 EOF
 }
 
-# run_case <label> <expected-rc> <setup> [<must-name>...]: build a tree, run
-# <setup> in it, then the checker; assert the exit code and that every
-# <must-name> string appears in the output.
-run_case() {
-  local label="$1" expected="$2" setup="$3"
-  shift 3
-  local tree out rc s
-  mk_tree tree || {
-    fail "$label: fixture build failed"
-    return
-  }
-  (cd "$tree" && eval "$setup") || {
-    fail "$label: setup failed"
-    return
-  }
-  out="$(bash "$tree/scripts/check-artifact-retention.sh" --check 2>&1)"
-  rc=$?
-  if [[ $rc -ne $expected ]]; then
-    fail "$label: expected rc=$expected, got rc=$rc: $out"
-    return
-  fi
-  for s in "$@"; do
-    if ! grep -qF -- "$s" <<<"$out"; then
-      fail "$label: '$s' not named in output: $out"
-      return
-    fi
-  done
-  ok "$label"
-}
+run_case() { test_harness::check_case mk_tree check-artifact-retention.sh "$@"; }
 
-# subst <file> <from> <to>: replace every literal <from> in <file> with <to>.
 subst() {
   local text
   text=$(<"$1") || return 1
   printf '%s\n' "${text//"$2"/"$3"}" >"$1"
 }
 
-# drop_line <file> <line>: remove every line of <file> equal to <line>.
 drop_line() {
   local text
   text=$(grep -vxF -- "$2" "$1") || return 1
   printf '%s\n' "$text" >"$1"
 }
 
-# edit <file> <node expression>: rewrite a JSON file in place with a Node
-# expression over `t`, the parsed file.
 edit() {
   node -e 'const fs=require("fs");const f=process.argv[1];const t=JSON.parse(fs.readFileSync(f,"utf8"));'"$2"';fs.writeFileSync(f,JSON.stringify(t,null,2))' "$1"
 }
@@ -193,7 +149,7 @@ run_case "a dynamic name maps by its literal prefix, not by a longer family" 1 \
 
 run_case "an upload in a composite action is checked" 1 \
   "subst $ACTION 'retention-days: 3' 'retention-days: 5'" \
-  "$ACTION:9: upload \`pack-\${{ github.run_id }}\` keeps 5 days"
+  "$ACTION:8: upload \`pack-\${{ github.run_id }}\` keeps 5 days"
 
 run_case "a computed name its job is not listed for fails" 1 \
   "edit $TABLE 't.families[\"verdict-*\"].uploads=[\".github/workflows/build.yml#build\"]'" \
@@ -251,18 +207,18 @@ run_case "a scanned family's upload with no scan step fails" 1 \
 REMOTE_SCAN=melodic-software/ci-workflows/.github/actions/scan-upload
 SHA=09cf6f2ecd22f7188e62552dea9af48adbd23bb1
 
-run_case "a ci-workflows scan-upload at a full commit SHA counts as the scan" 0 \
-  "subst $WORKFLOW 'uses: ./.github/actions/scan-upload' 'uses: $REMOTE_SCAN@$SHA # 09cf6f2 2026-11-03'" \
+run_case "a ci-workflows scan-upload at main counts as the scan" 0 \
+  "subst $WORKFLOW 'uses: ./.github/actions/scan-upload' 'uses: $REMOTE_SCAN@main'" \
   "check-artifact-retention: 4 upload step(s) match"
 
-for ref in main v1 09cf6f2 09CF6F2ECD22F7188E62552DEA9AF48ADBD23BB1 "${SHA}0"; do
+for ref in "$SHA" v1 09cf6f2 mainline; do
   run_case "a ci-workflows scan-upload at ref $ref is no scan" 1 \
     "subst $WORKFLOW 'uses: ./.github/actions/scan-upload' 'uses: $REMOTE_SCAN@$ref'" \
     "has no scan before it"
 done
 
-run_case "another owner's scan-upload at a full commit SHA is no scan" 1 \
-  "subst $WORKFLOW 'uses: ./.github/actions/scan-upload' 'uses: other-org/ci-workflows/.github/actions/scan-upload@$SHA'" \
+run_case "another owner's scan-upload at main is no scan" 1 \
+  "subst $WORKFLOW 'uses: ./.github/actions/scan-upload' 'uses: other-org/ci-workflows/.github/actions/scan-upload@main'" \
   "has no scan before it"
 
 run_case "a scan over a different path does not count" 1 \
@@ -293,8 +249,65 @@ run_case "the upload's condition repeats its scan step's if:, parenthesized" 0 \
   "check-artifact-retention: 4 upload step(s) match"
 
 run_case "a plaintext family with no scan step before the seal fails" 1 \
-  "subst $ACTION 'scan-upload/scan-upload.mjs' 'seal.mjs'" \
-  "$ACTION:9: upload \`pack-\${{ github.run_id }}\` has no scan step before it; $TABLE family \`pack-*\` says scan: plaintext"
+  "subst $ACTION 'uses: ./.github/actions/scan-upload' 'uses: ./.github/actions/seal'" \
+  "$ACTION:8: upload \`pack-\${{ github.run_id }}\` has no scan step before it; $TABLE family \`pack-*\` says scan: plaintext"
+
+add_sealed_job() {
+  local perms=$1
+  shift
+  {
+    printf '%s\n' '  sealed:' '    runs-on: ubuntu-24.04' "    $perms" '    steps:'
+    printf '%s\n' "$@"
+    printf '%s\n' '      - uses: actions/upload-artifact@v7' '        with:' "          name: pack-\${{ github.run_attempt }}" '          path: pack.sealed' '          retention-days: 3'
+  } >>"$WORKFLOW"
+  edit "$TABLE" 't.families["pack-*"]["sealed-upstream"] = [".github/workflows/build.yml#sealed"]'
+}
+
+run_case "a plaintext upload in a listed sealed-upstream job with no checkout, secret or permissions needs no scan step" 0 \
+  "add_sealed_job 'permissions: {}'" \
+  "check-artifact-retention: 5 upload step(s) match"
+
+run_case "the same upload in a job the row does not list still needs its scan step" 1 \
+  "add_sealed_job 'permissions: {}' && edit $TABLE 'delete t.families[\"pack-*\"][\"sealed-upstream\"]'" \
+  "upload \`pack-\${{ github.run_attempt }}\` has no scan step before it; $TABLE family \`pack-*\` says scan: plaintext"
+
+run_case "a listed sealed-upstream job with a checkout fails" 1 \
+  "add_sealed_job 'permissions: {}' '      - uses: actions/checkout@v7'" \
+  "is in a sealed-upstream job of family \`pack-*\` that holds a checkout, a secret, an environment or permissions other than {}"
+
+run_case "a listed sealed-upstream job that reads a secret fails" 1 \
+  "add_sealed_job 'permissions: {}' '      - run: echo ok' '        env:' '          TOKEN: \${{ secrets.TOKEN }}'" \
+  "is in a sealed-upstream job of family \`pack-*\` that holds a checkout, a secret, an environment or permissions other than {}"
+
+ISOLATION_MESSAGE="is in a sealed-upstream job of family \`pack-*\` that holds a checkout, a secret, an environment or permissions other than {}"
+for form in "TOKEN: \${{ secrets['TOKEN'] }}" "TOKEN: \${{ secrets[\"TOKEN\"] }}" "ALL: \${{ toJSON(secrets) }}" "ALL: \${{ secrets }}"; do
+  export SECRET_LINE="          $form"
+  run_case "a listed sealed-upstream job whose env holds ${form#*: } fails" 1 \
+    "add_sealed_job 'permissions: {}' '      - run: echo ok' '        env:' \"\$SECRET_LINE\"" \
+    "$ISOLATION_MESSAGE"
+done
+
+export SECRET_LINE="          token: \${{ secrets.TOKEN }}"
+run_case "a listed sealed-upstream job whose with: value reads a secret fails" 1 \
+  "add_sealed_job 'permissions: {}' '      - uses: acme/tool@v1' '        with:' \"\$SECRET_LINE\"" \
+  "$ISOLATION_MESSAGE"
+
+export SECRET_PERMS=$'permissions: {}\n    secrets: inherit'
+run_case "a listed sealed-upstream job with secrets: inherit fails" 1 \
+  "add_sealed_job \"\$SECRET_PERMS\"" \
+  "$ISOLATION_MESSAGE"
+
+run_case "the word secrets outside an expression is no secret" 0 \
+  "add_sealed_job 'permissions: {}' '      - run: echo no secrets here'" \
+  "check-artifact-retention: 5 upload step(s) match"
+
+run_case "a listed sealed-upstream job with a token permission fails" 1 \
+  "add_sealed_job 'permissions: { contents: read }'" \
+  "is in a sealed-upstream job of family \`pack-*\` that holds a checkout, a secret, an environment or permissions other than {}"
+
+run_case "a sealed-upstream job that holds no unscanned upload of the family fails" 1 \
+  "edit $TABLE 't.families[\"pack-*\"][\"sealed-upstream\"] = [\".github/actions/pack/action.yml#runs\"]'" \
+  "$TABLE: family \`pack-*\` lists sealed-upstream .github/actions/pack/action.yml#runs, which holds no upload of it without a scan step"
 
 run_case "a row with no scan field fails the schema" 1 \
   "edit $TABLE 'delete t.families[\"build-report\"].scan'" \
@@ -304,28 +317,20 @@ run_case "a missing table fails as environment" 2 \
   "rm $TABLE" \
   "$TABLE"
 
-# Findings on stderr only; the clean statement on stdout only.
 tree=""
 if mk_tree tree; then
   drop_line "$tree/$WORKFLOW" '          retention-days: 1'
-  stdout="$(bash "$tree/scripts/check-artifact-retention.sh" 2>/dev/null)"
-  rc=$?
-  if [[ $rc -eq 1 && -z "$stdout" ]]; then
-    ok "discover mode exits 1 with nothing on stdout"
-  else
-    fail "discover mode should exit 1 with an empty stdout (rc=$rc): $stdout"
-  fi
+  test_harness::assert_discover_quiet "$tree/scripts/check-artifact-retention.sh"
 else
   fail "discover mode: fixture build failed"
 fi
 
-# The yaml package missing is environment, not findings.
 tree=""
 if mk_tree tree; then
-  rm "$tree/.github/standards/runner-policy/node_modules"
+  rm "$tree/scripts/ci-deps/node_modules"
   out="$(bash "$tree/scripts/check-artifact-retention.sh" --check 2>&1 >/dev/null)"
   rc=$?
-  if [[ $rc -eq 2 && $out == *"npm ci --prefix .github/standards/runner-policy"* ]]; then
+  if [[ $rc -eq 2 && $out == *"npm ci --prefix scripts/ci-deps"* ]]; then
     ok "a missing yaml package exits 2 and names the install"
   else
     fail "a missing yaml package should exit 2 naming the install (rc=$rc): $out"
@@ -334,15 +339,8 @@ else
   fail "missing package: fixture build failed"
 fi
 
-bash "$SUT_SRC" --bogus >/dev/null 2>&1
-rc=$?
-if [[ $rc -eq 2 ]]; then
-  ok "unknown mode exits 2"
-else
-  fail "unknown mode should exit 2 (rc=$rc)"
-fi
+test_harness::assert_unknown_mode "$SUT_SRC"
 
-# This checkout: every upload step carries the retention its row names.
 out="$(bash "$SUT_SRC" --check 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]]; then

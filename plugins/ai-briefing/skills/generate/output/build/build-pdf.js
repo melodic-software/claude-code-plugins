@@ -1,21 +1,16 @@
-// Print HTML deck to PDF via Playwright headless chromium.
 import { chromium } from "playwright";
-import path from "node:path";
 import fs from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { loadSlidesData, meetingsDir } from "./lib/paths.js";
+import { deckPath, loadSlidesData } from "./lib/paths.js";
 
 const { meta } = await loadSlidesData();
-const HTML_PATH = path.join(meetingsDir(), `ai-meeting-${meta.meetingNumber}.html`);
-const PDF_PATH = path.join(meetingsDir(), `ai-meeting-${meta.meetingNumber}.pdf`);
+const HTML_PATH = deckPath(meta.meetingNumber, "html");
+const PDF_PATH = deckPath(meta.meetingNumber, "pdf");
 
 const url = pathToFileURL(HTML_PATH).href + "?print=1";
 
 const browser = await chromium.launch({ headless: true });
-const context = await browser.newContext({
-  viewport: { width: 1280, height: 720 },
-});
-const page = await context.newPage();
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const externalRequests = [];
 await page.route(/^https?:\/\//, (route) => {
   externalRequests.push(route.request().url());
@@ -33,7 +28,6 @@ if (externalRequests.length > 0) {
   throw new Error(`Local PDF render attempted external requests: ${externalRequests.join(", ")}`);
 }
 
-// Letter landscape, full color, one slide per page
 await page.pdf({
   path: PDF_PATH,
   format: "Letter",

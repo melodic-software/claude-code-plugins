@@ -23,6 +23,7 @@ import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { createAdapter } from "./adapters/adapter-contract.js";
 import { resolveAuthStatePath } from "./lib/auth-store.js";
 import { checkAuthAge, closeBrowser, launchBrowser } from "./lib/browser.js";
+import { hasPlayerElement } from "./lib/player-presence.js";
 import {
   findFirstVideoLesson,
   formatLessonLabel,
@@ -175,8 +176,6 @@ async function main() {
 
   const videoSelector = platformCfg.videoPlayerSelector ?? "video";
 
-  // Verify auth against the first video lesson to avoid false "not authenticated" errors
-  // when course.modules[0].lessons[0] is a non-video intro or announcement with no player.
   const firstVideoLesson = findFirstVideoLesson(course.modules);
   if (!firstVideoLesson) {
     log.error("  ✗ No video lessons found in course.json. Cannot verify authentication.");
@@ -188,11 +187,7 @@ async function main() {
   await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(2000);
 
-  const hasPlayer = await page
-    .evaluate((sel) => !!document.querySelector(sel), videoSelector)
-    .catch(() => false);
-
-  if (!hasPlayer) {
+  if (!(await hasPlayerElement(page, videoSelector))) {
     log.error(
       "  ✗ Not authenticated. Run extract-course.js first to establish the auth session.",
     );
@@ -214,16 +209,9 @@ async function main() {
   log.info(`  ${"-".repeat(80)}`);
 
   const report = [];
-  const discoveryCtx = {
-    adapter,
-    course,
-    page,
-    platformCfg,
-    report,
-    checked: 0,
-  };
+  const discoveryCtx = { adapter, course, page, platformCfg, report, checked: 0 };
   await inspectAllLessons(lessonList, discoveryCtx);
-  const checked = discoveryCtx.checked;
+  const { checked } = discoveryCtx;
 
   await closeBrowser(context, browser);
 

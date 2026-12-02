@@ -1,11 +1,11 @@
 ---
-description: "Text-to-speech: turn a narration script into narration.wav plus words.json with per-word start and end times, so video, captions or a page can sync to the voice. The default kokoro backend runs locally. The optional elevenlabs backend sends the script text to the third-party ElevenLabs API, only after showing the character count against remaining quota and getting the user's go-ahead. Use when: 'narrate this script', 'text to speech', 'read this aloud', 'make a voiceover', 'generate narration audio', 'TTS with word timings', 'I need audio for this explainer', 'narrate with elevenlabs'. Not for transcribing existing audio."
+description: "Text-to-speech (TTS): turn a narration script into narration.wav audio and words.json word timings. Local kokoro is default; optional elevenlabs sends text to ElevenLabs API only when named, after quota check and user go-ahead. Use when: 'narrate this script', 'read this aloud', 'make a voiceover'. Not for transcribing existing audio."
 argument-hint: "<script or text> [--backend kokoro|elevenlabs] [--out <dir>] [--voice <v>] [--speed <n>]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
   workflow-stage: implement
-  summary: Script in, narration.wav and words.json out (kokoro local; elevenlabs optional, third-party)
+  summary: Script in, narration.wav and words.json out (kokoro local, or a voice fallback chain)
 ---
 
 # Narrate
@@ -48,16 +48,61 @@ Keep the `--model-dir` argument exactly as shown, in single quotes: it carries t
   Report both paths and the length.
 - **Exit 2:** a prerequisite is missing. The message names it: espeak-ng, the model files, or the
   Python packages. Report the message as written and stop. Do not install anything.
-  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" --data-dir "${CLAUDE_PLUGIN_DATA}" --model-dir '${user_config.model_dir}'`
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" --data-dir "${CLAUDE_PLUGIN_DATA}" --model-dir '${user_config.model_dir}' --openai-model '${user_config.openai_model}'`
   lists every gap with its remedy, and installs nothing. Where `python3` is not on PATH, run it with
   `python`. Keep `--model-dir` exactly as shown, in single quotes; the script handles an unset
   `model_dir` option.
 - **Exit 1:** report the error. An unknown voice or a speed out of range is the caller's to fix.
 
+## Run a backend chain
+
+A producer that must not stop for want of one voice (explainer-video, reviewer media) passes
+`--backend-chain`, a comma-separated order such as `edge-tts,kokoro`. One backend voices the whole
+script; on failure the whole script goes to the next one, so voices never mix. edge-tts sends one
+request per paragraph, so separate paragraphs with a blank line; if one paragraph fails, the whole
+script still goes to the next backend.
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py" run --data-dir "${CLAUDE_PLUGIN_DATA}" -- \
+  "${CLAUDE_PLUGIN_ROOT}/scripts/narrate.py" --data-dir "${CLAUDE_PLUGIN_DATA}" \
+  --model-dir '${user_config.model_dir}' \
+  --script <script file> --out <output folder> --backend-chain <name,...> \
+  --openai-model '${user_config.openai_model}' --openai-voice '${user_config.openai_voice}' \
+  --openai-instructions-file <instructions file> \
+  [--voice <backend>:<voice>]... [--command '<template>'] [--timeout <s>] [--allow-paid-voice] \
+  [--scan-pattern <regex>]...
+```
+
+Keep `--openai-model` and `--openai-voice` exactly as shown, in single quotes: they carry the
+plugin's `openai_model` and `openai_voice` options, and the script handles unset ones
+([reference/plugin-options.md](../../reference/plugin-options.md)). If either value contains a
+single quote, stop and report the option as invalid. The `openai_instructions` option is free text,
+so it never goes on the command line: write the text between the markers below to the instructions
+file with the Write tool, unchanged, and pass that file. A `--voice openai:<name>` the caller passes
+wins over `openai_voice`.
+
+`<instructions>${user_config.openai_instructions}</instructions>`
+
+The backends, their default voices, the retries, the timeout and the scan are in `narrate.py`'s
+docstring. Besides `narration.wav` and `words.json` the run writes `voice.json`: the backend,
+voice and model that spoke, and every attempt.
+
+- Pass each `--scan-pattern` the caller hands over (a team's `scan.extra_patterns`): the scan
+  refuses those too, on top of its floor.
+- Pass `--allow-paid-voice` only after the user agreed to the paid call in this session, or when the
+  caller's `allow_unattended_paid_voice` setting is true. Never add it to get past exit 3.
+- **Exit 0:** report the paths, the length, and the backend and voice from `voice.json`.
+- **Exit 3:** the chain reached a paid backend without the allowance; nothing was sent.
+- **Exit 4:** the script holds a secret or machine data (the scan floor); nothing was sent. Report
+  the finding kinds from `voice.json` and fix the script. Do not drop the online backends to get
+  past it.
+- **Exit 5:** no backend produced audio. A producer makes its captions-only version.
+- **Exit 1:** a usage error, such as an unknown backend or a `--voice` without its backend.
+
 ## The elevenlabs backend
 
-Third-party egress: the script text goes to `api.elevenlabs.io`, and ElevenLabs bills it per
-character. Pick this backend only when the user names ElevenLabs. Never pick it because kokoro is
+Third-party egress: the script text goes to `api.elevenlabs.io`, and ElevenLabs bills the call
+(pricing pointer: [reference/elevenlabs.md](../../reference/elevenlabs.md#cost-and-quota)). Pick this backend only when the user names ElevenLabs. Never pick it because kokoro is
 slow or its output was disliked, and never switch to it after a kokoro failure.
 
 The key is the `ELEVENLABS_API_KEY` environment variable. When it is unset and `vault-exec` is on
@@ -76,7 +121,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/elevenlabs.py" --data-dir "${CLAUDE_PLUGI
 Keep `--model` exactly as shown, in single quotes: it carries the plugin's `elevenlabs_model`
 option, and the script uses its default model, `eleven_v4`, when that option is unset ([reference/plugin-options.md](../../reference/plugin-options.md)). When the
 user names a model for this run, replace that argument with `--model <model id>`.
-`eleven_multilingual_v2` gives a steadier, less expressive delivery.
+How the models differ: the models pointer in
+[reference/elevenlabs.md](../../reference/elevenlabs.md#models).
 
 1. **Without `--proceed`**, the script prints one statement and sends nothing (exit 3): the
    character count, the host, the model and voice, the plan's remaining character quota, and the
@@ -112,13 +158,20 @@ live ElevenLabs specifics (models, script-writing guidance, voice cloning, prici
 - `words.json`: `audio`, `sample_rate`, `duration`, `backend`, `voice`, `speed` (kokoro) or `model`,
   `voice_settings`, `request_id`, `character_cost` and `cached` (elevenlabs), and `words`, a list
   with one `{word, start, end}` per whitespace-separated token of the script, in script order. A
-  kokoro token with only punctuation, such as a dash, spans its pause. ElevenLabs reports a time for every character, and a word spans its first to its last character.
+  kokoro token with only punctuation, such as a dash, spans its pause. An elevenlabs word spans its first to its last character's time; what the API returns is behind
+  the with-timestamps pointer in
+  [reference/elevenlabs.md](../../reference/elevenlabs.md#the-api-the-script-calls).
 
 ## Next
 
 /harness-ops:prerequisites
 
 When the run stopped with exit 2, it lists the declared tools this machine lacks.
+
+## Related
+
+- Missing Kokoro model or prerequisites on exit 2: /speech:setup.
+- Render narrated explainer video using speech output: /explainer-video:produce.
 
 ## Gotchas
 

@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
-# Tests for scripts/selection-audit.sh: the strace read parser, the trace audit
-# end to end against a stub selector and a stub pr-require-checks.yml fallback (a suite that
-# reads a file the selector does not map to it is a gap, and so is an unmapped
-# read by a suite the fallback does not run; a mapped, a fallback-run, an
-# unchecked and an untracked read are not), the replay verdicts including
-# selector errors, and usage errors. The trace case needs strace, as
-# the audit does, so it fails rather than skips where strace is missing.
+# test-scope: plugins/code-tidying/scripts/change-shape.py plugins/code-tidying/skills/remove-comments/scripts/change-shape.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-# On a runner the audit would wrap its gh calls and record into the job's
-# RUNNER_TEMP; the stubs here answer the unwrapped calls.
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 unset RUNNER_TEMP
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,8 +20,6 @@ git_repo() {
     git -C "$1" config commit.gpgsign false
 }
 
-# ci_fallback <repo> <suite>...: a pr-require-checks.yml whose UNMAPPED branch calls
-# run-plugin-tests.sh, and a run-plugin-tests.sh whose --list is the suites given.
 ci_fallback() {
   local repo="$1"
   shift
@@ -42,7 +33,6 @@ ci_fallback() {
     >"$repo/scripts/run-plugin-tests.sh"
 }
 
-# --- reads: the parser -------------------------------------------------------
 repo="$TMP_ROOT/repo"
 mkdir -p "$repo" "$TMP_ROOT/repo2"
 real="$(cd "$repo" && pwd -P)"
@@ -64,7 +54,6 @@ else
   fail "reads: got [$got] want [$want]"
 fi
 
-# --- trace: end to end against a stub selector ---------------------------------
 if ! strace -qq -o /dev/null -e trace=openat true >/dev/null 2>&1; then
   fail "strace is missing or cannot trace here; the trace audit cannot be exercised"
 else
@@ -76,40 +65,63 @@ else
   echo named >"$t/data/named.txt"
   echo odd >"$t/data/unmapped.txt"
   echo broken >"$t/data/broken.txt"
-  # The root toolchain files every suite reads are no gap.
   echo '{}' >"$t/package.json"
   echo 22 >"$t/.node-version"
   echo '*.log' >"$t/.gitignore"
   echo '* text=auto' >"$t/.gitattributes"
+  echo '*.tmp' >"$t/data/.gitignore"
+  echo '*.bin binary' >"$t/data/.gitattributes"
   mkdir -p "$t/.github"
   echo 'fetch-retries=1' >"$t/.github/npm-fetch.npmrc"
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/hidden.txt data/recorded.txt data/named.txt data/unmapped.txt data/untracked.txt data/broken.txt' \
-    'cat package.json .node-version .gitignore .gitattributes .github/npm-fetch.npmrc' >"$t/suites/reader.test.sh"
+    'cat package.json .node-version .gitignore .gitattributes data/.gitignore data/.gitattributes .github/npm-fetch.npmrc' >"$t/suites/reader.test.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'true' >"$t/suites/quiet.test.sh"
-  # Reads the unmapped file too, but the fallback corpus does not run it.
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/unmapped.txt' >"$t/suites/zz-outside.test.sh"
-  # An eval fixture is data no lane runs, so the corpus leaves it untraced.
   mkdir -p "$t/plugins/x/evals/fixtures"
   printf '%s\n' 'open("data/hidden.txt").read()' >"$t/plugins/x/evals/fixtures/test_fake.py"
   ci_fallback "$t" suites/reader.test.sh suites/quiet.test.sh
-  # The audit's own suite runs strace, which fails under the audit's strace.
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/hidden.txt' >"$t/scripts/selection-audit.test.sh"
   git -C "$t" add -A && git -C "$t" commit -qm base
   echo untracked >"$t/data/untracked.txt"
   cat >"$TMP_ROOT/stub-selector.sh" <<'EOF'
 #!/usr/bin/env bash
-# Stub of affected-tests.sh: one file after `--`, a fixed answer per file.
-f="${!#}"
-case "$f" in
-data/named.txt) echo suites/reader.test.sh ;;
-data/unmapped.txt) echo "UNMAPPED: 1 changed file(s) map to no test suite:" >&2 ;;
-data/broken.txt) exit 3 ;;
-data/recorded.txt) echo "no-suite: $f (recorded in the stub)" >&2 ;;
-esac
+# Stub of affected-tests.sh: a fixed answer per file, for one file after `--`
+# or each <key>:<file> line of --each-from into --each-out, where it leaves
+# data/broken.txt unanswered, so that one file falls back to its own run.
+answer() {
+  case "$1" in
+  data/named.txt) echo suites/reader.test.sh ;;
+  data/unmapped.txt) echo "UNMAPPED: 1 changed file(s) map to no test suite:" >&2 ;;
+  data/broken.txt) exit 3 ;;
+  data/recorded.txt) echo "no-suite: $1 (recorded in the stub)" >&2 ;;
+  esac
+}
+f="${!#}" from="" into=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+  --each-from) from="$2" && shift ;;
+  --each-out) into="$2" && shift ;;
+  esac
+  shift
+done
+if [[ -n "$from" ]]; then
+  while IFS= read -r line; do
+    [[ "${line#*:}" != data/broken.txt ]] || continue
+    answer "${line#*:}" >"$into/${line%%:*}.out" 2>"$into/${line%%:*}.err"
+    echo "${line#*:}" >>"${STUB_EACH_LOG:-/dev/null}"
+  done <"$from"
+  exit 0
+fi
+answer "$f"
 EOF
   rc=0
   (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" GITHUB_STEP_SUMMARY="$TMP_ROOT/summary.md" \
-    bash "$AUDIT" trace --jobs 2 --out "$TMP_ROOT/out") >"$TMP_ROOT/trace.log" 2>&1 || rc=$?
+    STUB_EACH_LOG="$TMP_ROOT/each.log" bash "$AUDIT" trace --jobs 2 --out "$TMP_ROOT/out") >"$TMP_ROOT/trace.log" 2>&1 || rc=$?
+  if grep -qx data/named.txt "$TMP_ROOT/each.log" 2>/dev/null && ! grep -qx data/broken.txt "$TMP_ROOT/each.log"; then
+    ok "trace: files are answered by one --each-from run, and a file it leaves unanswered by its own run"
+  else
+    fail "trace: --each-from answered [$(cat "$TMP_ROOT/each.log" 2>/dev/null)]"
+  fi
   gaps="$(cat "$TMP_ROOT/out/gaps.tsv" 2>/dev/null)"
   want=$'suites/reader.test.sh\tdata/hidden.txt\tselects no suite\nsuites/zz-outside.test.sh\tdata/unmapped.txt\tunmapped: the fallback corpus does not run this suite'
   if [[ "$rc" -eq 1 ]]; then
@@ -118,7 +130,7 @@ EOF
     fail "trace: exit $rc, want 1: $(cat "$TMP_ROOT/trace.log")"
   fi
   if [[ "$gaps" == "$want" ]]; then
-    ok "trace: gaps are the read that selects no suite, the unmapped-to-suite read and the unmapped read of a suite the fallback does not run (mapped, recorded no-suite, fallback-run, unchecked, untracked, self and root toolchain files are not)"
+    ok "trace: gaps are the read that selects no suite, the unmapped-to-suite read and the unmapped read of a suite the fallback does not run (mapped, recorded no-suite, fallback-run, unchecked, untracked, self, root toolchain files and nested .gitignore/.gitattributes are not)"
   else
     fail "trace: gaps.tsv [$gaps] want [$want]"
   fi
@@ -170,8 +182,6 @@ EOF
     fail "trace: ci.yml-named fallback exit $rc, want 0"
   fi
 
-  # A Python suite runs under scripts/lib/pytest-python.sh's choice: here the
-  # checkout's setup-env venv, whose python imports pytest and logs its run.
   echo 'def test_v(): pass' >"$t/suites/test_v.py"
   mkdir -p "$t/.work/venv/bin"
   # shellcheck disable=SC2016 # the stub's $1 is its own argument, written literally
@@ -186,9 +196,136 @@ EOF
   else
     fail "trace: Python suite exit $rc, venv log [$(cat "$TMP_ROOT/venv.log" 2>/dev/null)]"
   fi
+
+  base_sha="$(git -C "$t" rev-parse HEAD)"
+  echo declared >"$t/data/declared.txt"
+  printf '%s\n' '#!/usr/bin/env bash' 'cat data/hidden.txt' >"$t/suites/undeclared.test.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'cat data/declared.txt' >"$t/suites/declared.test.sh"
+  printf '%s\n' "import { readFileSync } from 'node:fs';" "import { test } from 'node:test';" \
+    "test('reads', () => { readFileSync('data/declared.txt', 'utf8'); });" >"$t/suites/node.test.mjs"
+  printf '%s\n' "import { test } from 'node:test';" "test('wrapped', () => {});" >"$t/suites/wrapped.test.mjs"
+  printf '%s\n' '#!/usr/bin/env bash' 'node --test suites/wrapped.test.mjs' >"$t/suites/wrapped.test.sh"
+  echo 'def test_f(): pass' >"$t/plugins/x/evals/fixtures/test_fake.py"
+  echo '# changed' >>"$t/scripts/selection-audit.test.sh"
+  git -C "$t" add data/declared.txt suites/undeclared.test.sh suites/declared.test.sh suites/node.test.mjs \
+    suites/wrapped.test.mjs suites/wrapped.test.sh plugins/x/evals/fixtures/test_fake.py scripts/selection-audit.test.sh &&
+    git -C "$t" commit -qm change
+  got="$(cd "$t" && bash "$AUDIT" changed --base "$base_sha" 2>&1)"
+  want=$'suites/declared.test.sh\nsuites/node.test.mjs\nsuites/undeclared.test.sh\nsuites/wrapped.test.sh'
+  if [[ "$got" == "$want" ]]; then
+    ok "changed: lists the added suites, a wrapped .test.mjs as its wrapper, and no eval fixture or strace-running suite"
+  else
+    fail "changed: got [$got] want [$want]"
+  fi
+  cat >"$TMP_ROOT/stub-changed.sh" <<'EOF'
+#!/usr/bin/env bash
+# data/declared.txt is declared by the suites that read it; anything else selects nothing.
+case "${!#}" in
+data/declared.txt) printf '%s\n' suites/declared.test.sh suites/node.test.mjs ;;
+esac
+EOF
+  rc=0
+  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-undeclared" suites/undeclared.test.sh) >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 1 && "$(cat "$TMP_ROOT/out-undeclared/gaps.tsv")" == $'suites/undeclared.test.sh\tdata/hidden.txt\tselects no suite' ]]; then
+    ok "changed suite: an undeclared read fails the trace and names the suite and the file"
+  else
+    fail "changed suite: undeclared exit $rc, gaps [$(cat "$TMP_ROOT/out-undeclared/gaps.tsv" 2>/dev/null)]"
+  fi
+  rc=0
+  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-declared" suites/declared.test.sh suites/node.test.mjs) >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 0 && "$(cut -f1,2 "$TMP_ROOT/out-declared/suites.tsv")" == $'suites/declared.test.sh\t0\nsuites/node.test.mjs\t0' ]] &&
+    grep -qxF $'suites/node.test.mjs\tdata/declared.txt' "$TMP_ROOT/out-declared/edges.tsv"; then
+    ok "changed suite: declared reads pass, and a .test.mjs suite runs under node --test and its reads count"
+  else
+    fail "changed suite: declared exit $rc, suites [$(cat "$TMP_ROOT/out-declared/suites.tsv" 2>/dev/null)], edges [$(cat "$TMP_ROOT/out-declared/edges.tsv" 2>/dev/null)]"
+  fi
+  rc=0
+  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+    bash "$AUDIT" trace --strict --budget 1 --out "$TMP_ROOT/out-budget" suites/declared.test.sh) >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 1 ]] && grep -qxF -- "- \`suites/declared.test.sh\`" "$TMP_ROOT/out-budget/report.md"; then
+    ok "trace --strict: a suite the budget left untraced is named in the report and fails the trace"
+  else
+    fail "trace --strict: budget exit $rc, report [$(cat "$TMP_ROOT/out-budget/report.md" 2>/dev/null)]"
+  fi
+  rc=0
+  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+    bash "$AUDIT" trace --budget 1 --out "$TMP_ROOT/out-budget-lax" suites/declared.test.sh) >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 0 ]]; then
+    ok "trace: without --strict an untraced suite is reported, not failed (the daily audit's contract)"
+  else
+    fail "trace: budget without --strict exit $rc, want 0"
+  fi
+  shards=""
+  for k in 0 1; do
+    (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+      bash "$AUDIT" trace --strict --shard "$k/2" --out "$TMP_ROOT/out-named-$k" suites/declared.test.sh suites/node.test.mjs) >/dev/null 2>&1 &&
+      shards+="$(cut -f1 "$TMP_ROOT/out-named-$k/suites.tsv")|"
+  done
+  rc=0
+  (cd "$t" && bash "$AUDIT" trace --shard 2/3 --out "$TMP_ROOT/out-named-empty" suites/declared.test.sh suites/node.test.mjs) >/dev/null 2>&1 || rc=$?
+  if [[ "$shards" == "suites/declared.test.sh|suites/node.test.mjs|" && "$rc" -eq 2 ]]; then
+    ok "trace --shard: named suites split across shards, one each, and a shard holding none of them exits 2"
+  else
+    fail "trace --shard over named suites: shards [$shards], empty-shard exit $rc, want 2"
+  fi
+  mapfile -t many < <(printf 'suites/many-%03d.test.sh\n' $(seq 1 197))
+  : >"$TMP_ROOT/many-legs.tsv"
+  for k in $(seq 0 11); do
+    (cd "$t" && bash "$AUDIT" trace --budget 1 --shard "$k/12" --out "$TMP_ROOT/out-many-$k" "${many[@]}") >/dev/null 2>&1 &&
+      cut -f1 "$TMP_ROOT/out-many-$k/suites.tsv" >>"$TMP_ROOT/many-legs.tsv"
+  done
+  legs_total=$(wc -l <"$TMP_ROOT/many-legs.tsv")
+  legs_unique=$(sort -u "$TMP_ROOT/many-legs.tsv" | wc -l)
+  if [[ "$legs_total" -eq 197 && "$legs_unique" -eq 197 ]] &&
+    [[ "$(sort -u "$TMP_ROOT/many-legs.tsv")" == "$(printf '%s\n' "${many[@]}")" ]] &&
+    [[ "$(wc -l <"$TMP_ROOT/out-many-0/suites.tsv")" -eq 17 && "$(wc -l <"$TMP_ROOT/out-many-11/suites.tsv")" -eq 16 ]]; then
+    ok "trace --shard: 197 named suites over 12 legs land each in exactly one leg, 16 or 17 to a leg"
+  else
+    fail "trace --shard over 197 suites in 12 legs: $legs_total rows, $legs_unique distinct, want 197 of each"
+  fi
+
+  s="$TMP_ROOT/stale-repo"
+  git_repo "$s"
+  mkdir -p "$s/suites" "$s/data"
+  echo stale >"$s/data/stale.txt"
+  printf '%s\n' '#!/usr/bin/env bash' 'git status --porcelain >/dev/null' >"$s/suites/status.test.sh"
+  ci_fallback "$s" suites/status.test.sh
+  git -C "$s" add -A && git -C "$s" commit -qm base
+  find "$s" -path "$s/.git" -prune -o -type f -exec touch -d 2000-01-01 {} +
+  rc=0
+  (cd "$s" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-stale" suites/status.test.sh) >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 0 ]] && ! grep -qF data/stale.txt "$TMP_ROOT/out-stale/edges.tsv"; then
+    ok "trace: a stale index is refreshed first, so git re-hashing tracked files is not counted as the suite's reads"
+  else
+    fail "trace: stale index exit $rc, edges [$(cat "$TMP_ROOT/out-stale/edges.tsv" 2>/dev/null)]"
+  fi
 fi
 
-# --- replay: verdict per commit ------------------------------------------------
+c="$TMP_ROOT/comment-repo"
+git_repo "$c"
+mkdir -p "$c/suites"
+printf '%s\n' '#!/usr/bin/env bash' '# test-scope: data/*' '# Reads the data.' 'cat data/a.txt' >"$c/suites/comment.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' '# test-scope: data/*' '# Reads the data.' 'cat data/a.txt' >"$c/suites/scope.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' '# Reads the data.' 'cat data/a.txt' >"$c/suites/code.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' '# Reads the data.' 'if true; then' >"$c/suites/broken.test.sh"
+git -C "$c" add -A && git -C "$c" commit -qm base
+comment_base="$(git -C "$c" rev-parse HEAD)"
+printf '%s\n' '#!/usr/bin/env bash' '# test-scope: data/*' '' 'cat data/a.txt' >"$c/suites/comment.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' '# Reads the data.' 'cat data/a.txt' >"$c/suites/scope.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' '# Reads the data.' 'cat data/b.txt' >"$c/suites/code.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'if true; then' >"$c/suites/broken.test.sh"
+git -C "$c" add -A && git -C "$c" commit -qm change
+got="$(cd "$c" && bash "$AUDIT" changed --base "$comment_base" 2>"$TMP_ROOT/changed.err")"
+want=$'suites/broken.test.sh\nsuites/code.test.sh\nsuites/scope.test.sh'
+if [[ "$got" == "$want" ]] && grep -qF '1 suite(s) left out: their change is comment-only' "$TMP_ROOT/changed.err"; then
+  ok "changed: a comment-only change is left out and counted; a removed test-scope: line, a code change and an unparsable file stay listed"
+else
+  fail "changed comment-only: got [$got] want [$want], stderr [$(cat "$TMP_ROOT/changed.err")]"
+fi
+
 r="$TMP_ROOT/replay-repo"
 git_repo "$r"
 mkdir -p "$r/scripts" "$r/suites"
@@ -255,9 +392,6 @@ else
   fail "replay left a worktree: $(git -C "$r" worktree list)"
 fi
 
-# A tree whose pr-require-checks.yml plans its lanes with scripts/plan-test-lanes.sh: the
-# selector itself adds an unmapped file's language corpus (--unmapped-corpus,
-# exit 4), so a suite in that corpus is selected and one outside it is not.
 # shellcheck disable=SC2016 # workflow text, written literally
 printf '%s\n' '          scripts/plan-test-lanes.sh --base "$DIFF_BASE"' >"$r/.github/workflows/pr-require-checks.yml"
 cat >"$r/scripts/affected-tests.sh" <<'EOF'
@@ -293,7 +427,6 @@ else
   fail "replay planned outside the corpus: exit $rc: $out"
 fi
 
-# --- usage ---------------------------------------------------------------------
 for args in "trace --shard 2/2" "bogus" "replay --suite x"; do
   rc=0
   # shellcheck disable=SC2086 # each case is a word list on purpose

@@ -1,5 +1,5 @@
 ---
-description: "Performance goal the data can settle: metric, command, realistic and ideal targets, and the floor computed before any work, surfacing 'your target is below the measured floor, no code change can reach it' up front. Human-gated, never unattended. Use when: 'set a performance target', 'is this target achievable', 'define done for this optimization', 'what is the floor here'. After /performance:target, before /performance:snapshot."
+description: "Data-settled performance goal: metric command, drift-immune counter, realistic/ideal target, and floor computed before work so a target below floor surfaces up front (human-gated, never unattended). Use when: 'set a performance target', 'define done for this optimization', 'what is the floor here'. Not for capture: /performance:snapshot."
 user-invocable: true
 argument-hint: "[<target>]"
 disable-model-invocation: false
@@ -7,6 +7,8 @@ metadata:
   workflow-stage: plan
   summary: Build a goal with realistic and ideal targets plus a computed floor
 ---
+
+# Goal
 
 **Arguments.** `[<target>]`. e.g. /performance:goal the destructive-guard PreToolUse hook
 
@@ -35,7 +37,7 @@ Read the ranking `/performance:target` produced and quote the chosen candidate's
 object this goal is about, and its tier is the one the Output's `Target` line carries.
 
 - **The ranking says to instrument this candidate first** (tier E3 or E4, or its closing line
-  recommends instrumenting, not optimizing): **STOP.** A goal cannot be set on a cost nobody has
+  recommends instrumenting, not optimizing): **Stop.** A goal cannot be set on a cost nobody has
   measured. Run the named instrument, then `/performance:target` again.
 - **No ranking exists** (the user came straight here with a chosen, measured target): record the
   evidence the user names and the tier it earns under `/performance:target`'s tier table. Never
@@ -77,9 +79,9 @@ has not stated one, the goal is not locked: stop and say what is blocked, and do
 **Code path under test, required.** Name the code path(s) the metric exercises and the **observable**
 that identifies each: a marker file, an exit code, the set of processes spawned. A goal that names no
 path is not locked. A harness can sit on a rare branch without erroring: a stale `bench.launched`
-marker once sent every Stop-hook sample down the rare Python path while the common skip path went
-unmeasured. `/performance:snapshot` step 2b resets or records the path-selecting state before each
-arm and reports which path ran.
+marker once sent every Stop-hook sample down the rare interpreter path while the common skip path
+went unmeasured. `/performance:snapshot` step 2b resets or records the path-selecting state before
+each arm and reports which path ran.
 
 ### 2. The floor, computed before any work
 
@@ -90,7 +92,7 @@ the query returning one row.
 `lib/spawn_noise.py`'s `spawn_probe()` gives the process-spawn floor for this host. Pass its summary
 to `is_measurable(summary)` and quote the returned reason verbatim before stating any wall-clock
 floor. Contention is a two-part predicate: a spread at or above 3.0x across identical no-op spawns
-AND a slow mode at or above 500 ms. A wide spread alone is a healthy cold-then-warm host, so never
+and a slow mode at or above 500 ms. A wide spread alone is a healthy cold-then-warm host, so never
 assert "this host drifts with load" from `spread_ratio` alone. A False keeps the floor in counter
 terms (spawns per operation), not milliseconds.
 
@@ -99,7 +101,7 @@ Then compare:
 - **target > floor**: proceed.
 - **target close to floor**: the goal is reachable only by removing the irreducible operation, not
   by making it faster. Say that explicitly; it is a different piece of work.
-- **target < floor**: **STOP and surface it.** No code change reaches this target. The user
+- **target < floor**: **Stop and surface it.** No code change reaches this target. The user
   decides: reframe the goal, change the target, remove the operation, or accept the floor.
 
 ### 3. Two targets, held separately
@@ -133,7 +135,8 @@ can reach.
 
 Default: **p50 and p95 over at least 20 samples**, alongside the counter. The goal records its
 percentile list; `/performance:snapshot` passes that list to `ab.sh` as `--percentiles`, and the
-`1/(1-p)` floor below applies to every entry.
+`1/(1-p)` floor below applies to every entry. A goal for a check lane (a git hook stage or a CI
+job, from `/performance:target`) records `50,90` for each lane.
 
 State plainly that this is a **house convention, not field consensus**:
 
@@ -152,8 +155,8 @@ If the user wants p99, say what it costs: 100 samples on a host where one spawn 
 ## Output
 
 Write the goal into the topic's `PLAN.md`, and keep baselines in the memory tier
-(`.work/<topic-slug>/baselines/`, machine-bound, never committed). That is `/verification:measure`'s
-layout, followed here whether or not the `verification` plugin is installed, so the two never keep
+(`.work/<topic-slug>/baselines/`, machine-bound, never committed). That is the layout of
+`/verification:measure` (if enabled), followed here whether or not the `verification` plugin is installed, so the two never keep
 two different baseline stores.
 
 ```text
@@ -177,9 +180,8 @@ Target (from /performance:target): <candidate> @ <E1..E4>
 
 - **Does not measure the baseline.** That is `/performance:snapshot`; this phase measures only the
   floor, an input to the goal rather than a result of it.
-- **Does not implement.** The change is `/implementation:implement`.
-- **Does not store baselines.** `/verification:measure` owns baseline capture and storage when the
-  `verification` plugin is installed; this plugin depends on it rather than reimplementing it.
+- **Does not implement.** The change is `/implementation:implement` (if enabled).
+- **Does not store baselines.** `/verification:measure` (if enabled) owns baseline capture and storage; this plugin depends on it rather than reimplementing it.
 
 ## Next
 

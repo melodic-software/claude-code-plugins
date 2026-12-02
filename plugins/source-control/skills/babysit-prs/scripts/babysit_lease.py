@@ -24,14 +24,8 @@ from babysit_util import parse_timestamp
 DEFAULT_QUEUE_TTL_SECONDS = 3600
 DEFAULT_WORKER_TTL_SECONDS = 5400
 
-# The holder promises to heartbeat at least this often (see
-# reference/orchestration.md). It matches the skill's tightest "active" cadence.
 DEFAULT_HEARTBEAT_INTERVAL_SECONDS = 300
-# A held-but-unexpired lease is reclaimable only after this many seconds without
-# a heartbeat -- three missed intervals of margin, far below the TTL backstop, so
-# a live run always refreshes before it can be mistaken for dead.
 DEFAULT_STALE_TAKEOVER_SECONDS = 900
-# Refuse a takeover threshold small enough to race a legitimately slow heartbeat.
 MIN_STALE_TAKEOVER_SECONDS = 300
 
 
@@ -53,10 +47,7 @@ def normalize_scope_repos(value: Any) -> tuple[str, ...]:
     deduplicated tuple of validated, casefolded `owner/repo` keys."""
     if value is None:
         return ()
-    if isinstance(value, str):
-        raw = value.split(",")
-    else:
-        raw = [str(part) for part in value]
+    raw = value.split(",") if isinstance(value, str) else [str(part) for part in value]
     return tuple(sorted({parse_repo(part) for part in raw if part.strip()}))
 
 
@@ -193,14 +184,10 @@ def acquire(
     reclaimed_stale = False
     if current and lease_expiry(current) > now:
         if token and current.get("token") == token:
-            # Re-acquiring our own live lease: keep its identity, extend the TTL.
             started_at = str(current.get("started_at") or now.isoformat())
             lease_token = token
             effective_run_id = run_id or current.get("run_id") or ""
         elif steal_stale and lease_is_stale(current, now, stale_after_seconds):
-            # Provably dead holder: take over with a fresh token. Rotating the
-            # token fences the evicted run -- its next heartbeat or release fails
-            # the ownership check instead of mutating a scope it no longer holds.
             started_at = now.isoformat()
             lease_token = generate_lease_token()
             effective_run_id = run_id or ""
@@ -304,57 +291,42 @@ def reap(
         with state_lock(path):
             current = load_lease(path)
             if current is None:
-                # Already released or reaped by a concurrent run.
                 continue
             try:
                 expiry = lease_expiry(current)
             except RuntimeError:
-                # Never guess at an unparsable expiry; leave it for a human.
-                results.append(
-                    {
-                        "path": str(path),
-                        "reaped": False,
-                        "reason": "invalid expires_at",
-                        "scope": current.get("scope"),
-                        "run_id": current.get("run_id"),
-                        "expires_at": current.get("expires_at"),
-                    }
-                )
+                results.append(_reap_row(path, current, "invalid expires_at"))
                 continue
-            check_time = now if now is not None else datetime.now(UTC)
-            if expiry > check_time:
+            if expiry > (now or datetime.now(UTC)):
                 results.append(
-                    {
-                        "path": str(path),
-                        "reaped": False,
-                        "reason": "not expired",
-                        "expires_at": current.get("expires_at"),
-                    }
+                    _reap_row(path, current, "not expired", with_holder=False)
                 )
                 continue
             if not apply:
                 results.append(
-                    {
-                        "path": str(path),
-                        "reaped": False,
-                        "reason": "expired; dry run (pass --apply to reap)",
-                        "scope": current.get("scope"),
-                        "run_id": current.get("run_id"),
-                        "expires_at": current.get("expires_at"),
-                    }
+                    _reap_row(path, current, "expired; dry run (pass --apply to reap)")
                 )
                 continue
             path.unlink(missing_ok=True)
-            results.append(
-                {
-                    "path": str(path),
-                    "reaped": True,
-                    "scope": current.get("scope"),
-                    "run_id": current.get("run_id"),
-                    "expires_at": current.get("expires_at"),
-                }
-            )
+            results.append(_reap_row(path, current))
     return results
+
+
+def _reap_row(
+    path: Path,
+    lease: dict[str, Any],
+    skip_reason: str | None = None,
+    *,
+    with_holder: bool = True,
+) -> dict[str, Any]:
+    row: dict[str, Any] = {"path": str(path), "reaped": skip_reason is None}
+    if skip_reason is not None:
+        row["reason"] = skip_reason
+    if with_holder:
+        row["scope"] = lease.get("scope")
+        row["run_id"] = lease.get("run_id")
+    row["expires_at"] = lease.get("expires_at")
+    return row
 
 
 def validate_snapshot_scope(

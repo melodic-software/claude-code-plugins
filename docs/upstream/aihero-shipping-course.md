@@ -45,10 +45,11 @@ pinnable, so they are primary sources beside the lesson pastes:
 `ai-hero-dev/cohort-003-skill-building` @ `06e2862` (Cohort 003 lesson bodies are public under
 `exercises/`). The `main` branches of the project repositories are starter code.
 
-**Crash-course coverage (surveyed 2026-10-04):** of the crash course's 60 lessons, 26 are covered
-by this record or `aihero-course.md`, 2 partly, and 32 not. The uncovered lessons sit in Before We
-Start, Concepts, Getting To Know Claude Code and the first half of Fundamentals, plus one Shipping
-lesson added 2026-08-26 ("More Exercises"). No per-lesson index is kept here yet. The post
+**Crash-course coverage (surveyed 2026-10-04, updated 2026-11-21):** the 32 of the crash course's
+60 lessons this record and `aihero-course.md` did not cover (Before We Start, Concepts, Getting To
+Know Claude Code, the first half of Fundamentals, and one Shipping lesson added 2026-08-26) were
+reviewed in private course notes, closed 2026-11-21. A finding that touches this repository goes
+into the record or file it concerns; no per-lesson index is kept here. The post
 `heres-how-to-stream-claude-code-with-afk-ralph` was read: REJECTED as superseded by Claude
 Code's `stream-json` output and `claude --bg` with attach (as-of 2026-10-04).
 
@@ -146,7 +147,7 @@ consumer-configurable throughout.
   `## Testing decisions` section with prior-art test pointers — that section is the adopted
   delta. The directive demanding long, numbered and exhaustive content stays excluded (worse-than-us
   list).
-- **C4 ADOPTED (gate-added variant only)**: the spec publishes to the tracker as a `work-map`
+- **C4 ADOPTED (gate-added variant only)**: the spec publishes to the tracker with the `spec-container` label as a
   container with slices as native sub-items (`work-items:decompose` "Container lifecycle") —
   opt-in at approval, `decompose_container_publish` userConfig pre-select, container label
   remappable via binding `config.container_label`. Upstream's gate-free publish remains
@@ -195,9 +196,8 @@ given, and one disposal venue does not exist.
   form, at `plugins/testing/skills/write/context/write.md:78` ("expected values are independently
   sourced … never recomputed the same way the code under test computes them"). No change.
   **Correction to an overstatement made while drafting this lane: the coverage is prose-only, not
-  executable.** `testing/audit`'s `cant-fail-scan.sh` concedes in its own header that
-  `rule-recomputed-expectation` "detects the decidable core — textually identical sides — not
-  every recomputation shape," and a validator ran it over three canonical tautological tests for
+  executable.** `testing/audit`'s SKILL.md concedes that `recomputed-expectation` "v1 is the
+  decidable core: textually identical actual/expected on one line", and a validator ran it over three canonical tautological tests for
   zero findings; the canonical Khorikov shape (compute `expected` with the production algorithm,
   then assert) does not fire. **The review code-lens criterion that closes the executable gap is
   landed** in `plugins/review/agents/code-reviewer.md`'s Code quality checklist (`review` 0.24.0):
@@ -220,13 +220,13 @@ given, and one disposal venue does not exist.
   the chain as drafted was **factually wrong**: the fresh-context phase verifier fires at *every
   phase boundary* (a loop) while confirm → quality-gate → pull-request fires *once at completion*,
   and that verifier is dispatched by `implementation:implement-dispatch`, not `implement` —
-  writing it down canonically would have laundered the error into an SSOT. Also: READMEs are
+  writing it down canonically would have recorded the wrong chain as the single source of truth. Also: READMEs are
   human-facing and graded on a different bar by docs hygiene; `plugin-philosophy.md:474-476`
   routes a cross-plugin concern to a `docs/conventions/` owner doc rather than a plugin README;
   converting the inline mentions to citations would **strip the presence gates from the invocation
   sites** (a seam-phrasing violation — the gate belongs where the invocation is instructed); and
   only 2 of 7 mentions actually overlap. The acceptance criterion is served as it stands by
-  `implement/SKILL.md:186` + `:199` with gates intact. The genuine find — `session-flow`'s
+  `implement/SKILL.md:188` + `:201` with gates intact. The genuine find — `session-flow`'s
   `pre-pr.md` owning an ordered pre-PR sequence in a **different** order, declared unreorderable —
   **is settled, not deferred.** `pre-pr.md`'s order is doctrine: outcome verification renders on
   the code that ships, and steps 4–6 (simplify, review the simplify diff, re-test) mutate the diff
@@ -234,16 +234,16 @@ given, and one disposal venue does not exist.
   exists at PR time. The competing reading ("confirm it works before spending review effort") is
   already served earlier — by `pre-pr.md` step 1 and by `implement`'s own build check and full test
   pass. Decisive evidence that this was a one-surface correction rather than a coin flip:
-  `verification`'s **own** chaining table (`skills/confirm/SKILL.md:125,128`) already fires on
+  `verification`'s **own** chaining table (`skills/confirm/SKILL.md:127,130`) already fires on
   "review gate passes" → suggest `confirm`, then PR after CONFIRMED. The skill that renders the
   verdict, the skill that lists the sequence, and the plugin that opens the PR all agreed;
-  `implement`'s handoff step was the lone dissenter. Landed: a new owner doc
+  `implement`'s handoff step alone put review, verification and the PR in a different order. Landed: a new owner doc
   `docs/contracts/pre-pr-ordering/` with a registry row in `plugin-philosophy.md` (the registry's
   own trigger — "a new cross-plugin convention lands in an owner doc before a second plugin adopts
   it" — had already fired); `pre-pr.md` cites the owner for the order and keeps ownership of what
   each step does; its override-boundary paragraph corrected from "fixed plugin identity" to fleet
   identity, since the seam it denied was being exercised by a sibling plugin at the handoff point;
-  and `implement/SKILL.md:186` + `:199` rewritten to review → verify → PR with every presence gate
+  and `implement/SKILL.md:188` + `:201` rewritten to review → verify → PR with every presence gate
   intact.
 - **Issue premise recorded UNVERIFIED, not STALE.** The issue's "`/tdd:principles` exists but
   rarely gets invoked during implementation (known behavioral gap)" was initially judged STALE on
@@ -341,10 +341,10 @@ withheld; three of five initial answers revised on evidence).
   smell, and skip what tooling already enforces — are carried in one sentence at
   `plugins/review/agents/code-reviewer.md`, corroborated in `quality-gate/context/criteria.md` and
   `code-review/SKILL.md`. No change.
-- **CI code-review lane stays quality-only** (reasoned rejection, not a phantom exclusion): the
-  original "deliberately excluded" clause was a no-op — no coupling to `quality-gate` existed to
-  exclude. The lane is org-owned, already declares lane-splitting doctrine, and its scope rules
-  foreclose absence-of-code findings. Revisitable on demand rather than silently narrowed.
+- **CI code-review lane checks each closing issue's criteria** (corrected 2026-11-21; this line
+  said the lane stays quality-only): it reads every issue the PR closes and reports each acceptance
+  criterion the change misses, or meets with no test that could fail if it broke
+  (`plugins/review/skills/code-review/SKILL.md`, "Closing issue").
 - **Container close-out review split out** to #3027: its mechanism is broken
   four ways as originally specified (no seam verb yields a closing PR; "union of merge commits"
   is the empty set under this repo's squash-merge default; the integration-branch execution shape
@@ -379,7 +379,7 @@ condition) belongs to the invocation-reach tracked strand in
 - **C21 ADOPTED**: the one-skill-per-call authoring line — a step needing two skills is two
   Skill-tool calls, not one call naming two — landed at
   `plugins/playbooks/skills/skill-authoring/SKILL.md:180` and
-  `plugins/skill-quality/skills/check/SKILL.md:161`.
+  `plugins/skill-quality/skills/check/SKILL.md:163`.
 - **C22 ADOPTED**: the fleet audit of the invocation-reach invariant enumerated 57 skills
   carrying `disable-model-invocation: true` and found **zero** explicit "via the Skill tool"
   violations. A follow-up pass reworded operative slash-command instructions aimed at
@@ -388,14 +388,15 @@ condition) belongs to the invocation-reach tracked strand in
   user the command to run. Standing `skill-quality:check` automation was deliberately deferred — cross-plugin
   target resolution is not cheap under the single skills-root model — so the doctrine lines in
   the two authoring surfaces carry the rule rather than a check.
-- **C23 ALREADY-PRESENT**: `domain-driven-design:curate-language` triggers already key on
+- **C23 ALREADY-PRESENT**: `domain-driven-design:ubiquitous-language` triggers already key on
   concrete artifacts (glossary, domain term, vocabulary), so upstream's artifact-anchored
   `domain-modeling` rewording (`domain-modeling/SKILL.md:3`, PR #848) had nothing to add. A
   one-shot comparison, not a re-evaluation trigger. Annotated 2026-10-04: upstream reworded the
   trigger again before v1.3.0 (`e12e7ec`, `54bc6b6`, then `d80fa0f` for the `GLOSSARY.md` rename);
   it now fires when the talk turns to codebase terms, or when a `GLOSSARY.md` or an ADR is being written or changed. C23 holds
-  for the glossary half. The ADR clause is a deliberate REJECT: `curate-language` owns no ADRs and
-  surfaces consequential decisions to the planning workflow (`curate-language/SKILL.md:107-108`).
+  for the glossary half. The ADR clause is a deliberate REJECT: `ubiquitous-language` owns no ADRs and
+  leaves them to `/architecture:adr`
+  (`plugins/domain-driven-design/skills/ubiquitous-language/SKILL.md:86-87`).
 
 ## Lane E (#2949)
 
@@ -428,7 +429,10 @@ condition) belongs to the invocation-reach tracked strand in
 - **Excluded by default** (course/skills practices we will not import): approval-gate-free spec
   publish; tracker reads without the item-content-trust boundary; folklore token figures
   (~150k smart zone, 100k ticket sizing); unverified sub-agent review findings;
-  refactoring-excluded TDD loop; `research/<name>` branches (previously rejected).
+  refactoring-excluded TDD loop, because refactoring is the third step of the cycle as Kent Beck
+  defines it in *Test-Driven Development: By Example* (red, green, refactor) and we found no
+  comparison showing the loop does better without it; `research/<name>` branches (previously
+  rejected).
 
 ## Adapter-track scope decision (2026-08-20)
 

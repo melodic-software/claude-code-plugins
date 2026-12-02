@@ -81,7 +81,9 @@ def main(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     ap.add_argument("source", help="the page's raw source.html")
-    ap.add_argument("digests", nargs="+", metavar="digest", help="digest markdown file(s)")
+    ap.add_argument(
+        "digests", nargs="+", metavar="digest", help="digest markdown file(s)"
+    )
     args = ap.parse_args(argv)
 
     raw = read(args.source)
@@ -96,22 +98,31 @@ def main(argv=None):
             if payload is None:
                 print(f"FAIL {name}: no fence follows the label")
                 failures += 1
-            elif all(not ln.strip() or ln in ELLIPSIS for ln in payload.split("\n")):
-                print(f"FAIL {name}: fence payload is empty or only truncation marks, not a quote")
+                continue
+            lines = payload.split("\n")
+            if all(not ln.strip() or ln in ELLIPSIS for ln in lines):
+                print(
+                    f"FAIL {name}: fence payload is empty or only truncation marks, not a quote"
+                )
                 failures += 1
             elif payload in raw:
                 print(f"EXACT {name}")
             else:
-                cuts = sum(ln in ELLIPSIS for ln in payload.split("\n"))
+                cuts = sum(ln in ELLIPSIS for ln in lines)
                 missing = [
-                    ln for ln in payload.split("\n")
+                    ln
+                    for ln in lines
                     if ln and ln not in ELLIPSIS and ln not in parser.pieces
                 ]
                 if missing:
-                    print(f"FAIL {name}: {len(missing)} line(s) not a text node or attribute value, first {missing[0][:80]!r}")
+                    print(
+                        f"FAIL {name}: {len(missing)} line(s) not a text node or attribute value, first {missing[0][:80]!r}"
+                    )
                     failures += 1
                 else:
-                    print(f"JOIN {name}: {len(payload.splitlines())} line(s), each a text node or attribute value; {cuts} declared truncation line(s)")
+                    print(
+                        f"JOIN {name}: {len(payload.splitlines())} line(s), each a text node or attribute value; {cuts} declared truncation line(s)"
+                    )
     print(f"{total} F row(s) checked, {failures} failure(s)")
     return 1 if failures or total == 0 else 0
 

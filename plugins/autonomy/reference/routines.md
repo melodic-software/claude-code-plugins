@@ -37,7 +37,7 @@ enforced at the seam, and the routine's bound definition is what derives the
 
 A **wholly** deterministic check is not a routine. Judgment-free date, threshold, and
 pipeline mechanics run with **no agent session and zero agent tokens**. That property is
-the invariant this contract fixes, and the substrate carrying it is a deployment-owned
+the invariant this contract fixes, and what hosts the check is a deployment-owned
 binding like every other hosting choice (§Hosting stance), never a mechanism named here.
 Failures file work items through the same trigger adapters. The catalog flags such classes
 `not-a-routine`. They stay visible as rows, never silent exclusions.
@@ -231,6 +231,7 @@ prepares, human decides · hybrid rows show the split. Output: `R` report · `WI
 | cant-fail-test-repair | hybrid: DET detect (built: the `testing:audit` script detector; no agent session); AGT repair judgment is the routine | DC (PR) | repo | C3 (an assertion's adequacy is not mechanically checkable: a test that now fails may be right or wrong) | join: proven recurring manual pattern |
 | stale-flag-removal | hybrid: DET staleness detect (no agent session); AGT/HUM removal disposition is the routine | DC (PR) | repo | C4 (a flag definition is a configuration file; composes above the C3 the direct-change rule alone would give); disposition human-gated | join: proven recurring manual pattern |
 | formal-logic-modeling | AGT | R | repo | C1 | join: a stated invariant or specification artifact exists to model against |
+| formal-verification-upkeep | AGT | R + WI + DC (one PR confined to the formal-area folder and the paths its sync file lists) | repo | C1 (report/WI); gated verification-PR portion C3 | join: proven recurring manual pattern |
 | layering-enforcement | AGT/HUM | R | repo | C1; disposition human-gated | join: layering rules stated as text, and a recurring manual pattern the incumbent reviewer does not already cover |
 | logic-simplification-sweep | AGT | DC (PR) | repo | C3 (equivalence above expression level is not mechanically checkable) | join (external): published effectiveness evidence exists |
 | abstraction-flattening | AGT | DC (PR) | repo | C4 (structural surface) | join (external): a validated detector is published |
@@ -245,6 +246,7 @@ prepares, human decides · hybrid rows show the split. Output: `R` report · `WI
 | rotating-quality-improver | AGT | DC (targeted PRs) | repo | C3 | join: proven recurring manual pattern |
 | cross-artifact-sync | AGT | DC (mirrored PR) | repo (multi) | C3 | join: proven recurring manual pattern |
 | control-skill-upkeep | AGT | R + DC (one PR confined to the control skill directory) | repo | C1 (report); gated map-PR portion C3 | join: proven recurring manual pattern |
+| whole-map-live-verification | AGT | R + WI | repo | C1 | join: proven recurring manual pattern |
 | **Product / business-adjacent** | | | | | |
 | release-cut | DET | DC (version + tag) | repo | n/a, no agent session | not-a-routine |
 | deploy-verification | AGT/HUM | R (go/no-go) | prod | C1; disposition human-gated | join: telemetry connector exists |
@@ -335,7 +337,7 @@ commentary, and a leaf that contradicts one is non-conforming.
   detection, never the repair pattern `v1` requires.
 - **`drift-delta-sweep` and `doc-freshness-sweep` are distinct classes.** `doc-freshness-sweep`
   judges whether prose still describes its subject; `drift-delta-sweep` runs the repository's
-  installed drift lanes and reports their movement. Its repository-drift-audit lane is a full pass
+  installed drift checks and reports their movement. Its repository-drift-audit check is a full pass
   whose documentation dimension overlaps `doc-freshness-sweep`; an org enabling both accepts that
   one dimension is covered twice. The class's substantive prerequisites, three optional sibling
   plugins present and a run that resolves a branch identity and persists its memory-tier home
@@ -347,16 +349,30 @@ commentary, and a leaf that contradicts one is non-conforming.
   browser the run starts itself executes inside the boundary; a driver the host brokers to the
   session stays on the host whatever the level, so an unattended run refuses it (see the
   host-brokered tool surface paragraph under [isolation-ladder levels](guardrails/isolation-ladder.md#levels)).
-  Repository settings load no plugins into a cloud session, so a cloud run's setup script installs
-  the app-control, playwright and source-control plugins plus a browser, and the network allowlist
-  admits the browser download. *Basis:* the harness documentation page for cloud environments,
-  section on what carries over from your setup, whose table states that a cloud session does not
-  install the plugins a repository enables in its settings. *As of:* 2026-10-04. This supersedes
-  the 2026-09-06 transfer-path record below on plugin loading. *Recheck trigger:* that table's
-  repository-settings plugin row changes, or a release note names plugin loading in cloud
-  sessions. The consumer picks the cadence (daily is a reasonable start); a
-  pass with no change since the last clean one skips, by the skill's own rule. No leaf under
-  `routines/` is written until a consumer records a manual run of the skill.
+  A cloud run's setup script installs the app-control, playwright and source-control plugins plus
+  a browser, and the network allowlist admits the browser download, so the run never depends on
+  the repository's settings to bring a plugin in. The consumer picks the cadence (daily is a
+  reasonable start); a pass with no change since the last clean one skips, by the skill's own
+  rule. No leaf under `routines/` is written until a consumer records a manual run of the skill.
+  - **Pointer**: when checking which repository settings a cloud session applies, fetch the
+    harness documentation page for cloud environments, section on what carries over from your
+    setup, live.
+- **`formal-verification-upkeep` and `formal-logic-modeling` are distinct classes.**
+  `formal-logic-modeling` writes a new model against a stated invariant; `formal-verification-upkeep`
+  keeps existing checks true to code that changed since their sync commit. The pass is
+  `/formal-verification:specify refresh --unattended`, when the formal-verification plugin is
+  enabled: its report is the `R` output, a replayed bug it files is the `WI` output, and its one pull
+  request carries only checks that end in sync or updated with a seeded break caught. A property
+  change waits for a person, so it never reaches the pull request. No leaf under `routines/` is
+  written, and no schedule runs the pass, until a consumer records repeated manual runs of the
+  skill.
+- **`whole-map-live-verification`: the pass starts by hand, and the class has no leaf yet.** The
+  pass is `/testing:run-e2e map`, when the testing plugin is enabled and its skill has the `map`
+  scope: one live verification run over every entry of the feature map, with no change to diff
+  against, whose report marks each finding new, still present or gone since the previous pass.
+  A person starts each run; the class sets no default schedule, and a consumer may give it any
+  cadence it picks. The run's driver sets its isolation, as for `control-skill-upkeep`. No leaf
+  under `routines/` is written until a consumer records a manual run of the skill.
 
 ### v1 leaves
 
@@ -388,13 +404,11 @@ exhaustive, and a row's absence from it is not a claim that no pattern exists. `
 carry their precedent in their leaf documents; the classes recorded as unbuilt carry the state
 of their evidence in their class parameters instead.
 
-**The survey behind this list is undated, and this review does not date it.** Reviewed
-**2026-09-06** and left as written: the survey was not re-run, and the file records no date for
-when it was taken, so the vintage of every pointer below is unknown. Read the list as
-illustration of a pattern's existence at some past point and never as evidence of what a
-product ships today. The same caution covers the survey-backed sentences in the class parameters
-above. Recheck trigger: a re-survey that records its own date, which supersedes this note, or a
-row whose pointer a reader finds no longer describes the named product.
+**The survey behind this list records no date**, so the vintage of every pointer below is
+unknown. Read the list as illustration of a pattern's existence at some past point and never as
+evidence of what a product ships today. The same caution covers the survey-backed sentences in
+the class parameters above. Recheck trigger: a re-survey that records its own date, which
+replaces this note, or a row whose pointer a reader finds no longer describes the named product.
 
 - `alert-triage`: per-alert investigation agents shipped across observability platforms,
   event-triggered today
@@ -469,29 +483,13 @@ Hosting stance below. The following are illustrative bindings, not fixed require
 
 - A cloud scheduling surface whose runs clone selected repositories: the artifact is a
   skill committed to a selected repository's skills directory, and the stored prompt
-  points to it. The transfer path is the surface's documented clone-and-load: each run
-  loads the skills committed to the cloned repository's skills directory, or shipped in a
-  plugin the repository declares in its own settings file, and it does not read the machine's
-  user-scope skills directory. A skill living only on the operator's machine therefore does
-  not reach the run and must be committed to the repository, or declared as a repository
-  plugin, to bind.
-
-  **Dated record for that transfer path.** *Basis:* the harness documentation page for skills,
-  section on skills in cloud sessions, which states that cloud sessions do not read the
-  machine's user-scope skills directory, that they additionally load project skills committed
-  to the cloned repository's skills directory, and that a plugin declared in the repository's
-  settings installs at session start while a plugin enabled only in user settings does not
-  transfer. *Verified:* 2026-09-06, against harness version 2.1.263 and that page as fetched
-  the same day. *One correction the record carries:* the same section states that these
-  sessions also load the skills enabled for the operator's hosted account, so an
-  account-enabled skill does reach the run even though a machine-local one does not; the
-  committed-artifact rule above is the binding path this contract requires, not the only path
-  that exists. *Recheck trigger:* that section stops naming the cloned repository's skills
-  directory, or a release note names skill loading in cloud or scheduled sessions.
-  *Superseded on plugin loading (2026-10-04):* the cloud environments page now states that a
-  cloud session does not install the plugins a repository enables in its settings, so the
-  repository-plugin route above no longer binds; see the `control-skill-upkeep` bullet in
-  Class parameters. Committed skills remain the binding path.
+  points to it. This contract binds that committed skill only: a skill kept on the
+  operator's machine, a plugin the repository enables in its settings, or a skill enabled
+  for the operator's hosted account is never the binding path, even where one reaches the
+  run, because a committed skill travels with the repository each run clones.
+  - **Pointer**: when checking which skills and plugins a cloud run loads, fetch the harness
+    documentation page for skills, section on skills in cloud sessions, and the page for cloud
+    environments, section on what carries over from your setup, live.
 - A desktop scheduling surface with per-task instruction files: the artifact is the
   task's instruction file tracked under the deployment's version-controlled dotfiles, and
   the task's prompt points to it.

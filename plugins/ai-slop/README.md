@@ -58,10 +58,11 @@ from detector output; the skill resolves the destination and the producer-contra
 The team layer is `docs/conventions/ai-slop.yaml` and the personal layer is
 `docs/conventions/ai-slop.local.yaml` (gitignored), validated by the plugin's
 [`schemas/ai-slop.schema.json`](schemas/ai-slop.schema.json) and resolved per the config-cascade
-convention (user-global, team, personal; later layers refine earlier ones per key). The convention
+convention (team, then personal, refining it per key). Every key is a convention for the
+repository's own markdown, so the plugin has no `userConfig` options. The convention
 home is the one the repository binds in its instruction file, `docs/conventions` by default. The
-audit does not read the older JSON files (the same names with a `.json` extension, under
-`.claude/`); `/ai-slop:setup` writes the YAML and offers to carry an old team file's values into it.
+audit does not read `.claude/ai-slop.json`, `.claude/ai-slop.local.json`, or
+`~/.claude/ai-slop.json`; `/ai-slop:setup` writes the YAML layers.
 
 ```yaml
 excluded_paths: ["docs/legacy/**"]
@@ -81,7 +82,7 @@ thresholds:
 `--show-config` ends each effective value with `[layer: <file>]`, the layer that supplied it, or
 `[layer: default]` when none did.
 
-`verification` (`off`, `light`, `standard`, `strict`; default `standard`) and `verification_skills`
+`verification` (`off`, `light`, `standard`, `strict`; default `light`) and `verification_skills`
 (a skill name to a level, beating `verification`) set how much independent checking `/ai-slop:audit`
 runs: under `light` and `off` its fix flow dispatches no semantic-diff subagent. They are read by
 `lib/read-verification.sh` from the team file at the default branch only, never the personal layer

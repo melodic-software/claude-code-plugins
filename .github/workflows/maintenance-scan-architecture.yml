@@ -1,0 +1,277 @@
+name: Maintenance Scan Architecture
+
+on:
+  schedule:
+    - cron: "41 7 * * *"
+  # GitHub lets only an account with write access dispatch a run: "Write access to the repository
+  # is required to perform these steps." (https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Scan while the lane is off or not yet due; the cap and no-merges stops still apply
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: maintenance-scan-architecture
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gate:
+    name: Gate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      reason: ${{ steps.gate.outputs.reason }}
+      enabled: ${{ steps.gate.outputs.enabled }}
+      scans: ${{ steps.gate.outputs.scans }}
+      base-sha: ${{ github.sha }}
+      standards-sha: ${{ steps.standards.outputs.sha }}
+    env:
+      API_BUDGET_TOKEN: github-token
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .base
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Install resolve-config's packages
+        timeout-minutes: 5
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
+      - name: Check the kill switch and the lane's settings
+        id: kill
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          budget: "true"
+          lane: maintenance-scan-architecture
+          standards-path: ${{ steps.standards.outputs.path }}
+          force: ${{ github.event_name == 'workflow_dispatch' && inputs.force && 'true' || 'false' }}
+          done-job: Scan
+          stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing filed"
+
+      - name: Check who started the run
+        id: who
+        if: steps.kill.outputs.proceed == 'true' && (github.event_name == 'workflow_dispatch' || github.run_attempt != '1')
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          denied-actor-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+          require-pr: "false"
+          require-kind: human
+          standards-path: ${{ steps.standards.outputs.path }}
+
+      - name: Decide whether to scan
+        id: gate
+        if: >-
+          steps.kill.outputs.proceed == 'true'
+          && (steps.who.outcome == 'skipped' || steps.who.outputs.proceed == 'true')
+        env:
+          BASE_DIR: ${{ github.workspace }}/.base
+          EVENT_NAME: ${{ github.event_name }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && 'true' || 'false' }}
+          READS_CONFINED: "true"
+          LANE_ENABLED: ${{ steps.kill.outputs.enabled }}
+          EVERY_DAYS: ${{ steps.kill.outputs.every-days }}
+          LAST_RUN: ${{ steps.kill.outputs.last-run }}
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: node .base/.github/scripts/maintenance-scan-architecture/gate.mjs gate
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  find:
+    name: Find
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && github.run_attempt == '1'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/maintenance-scan-architecture-find.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      base-sha: ${{ needs.gate.outputs.base-sha }}
+      standards-sha: ${{ needs.gate.outputs.standards-sha }}
+      scans: ${{ needs.gate.outputs.scans }}
+    secrets:
+      AUTOMATIONS_CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  scan:
+    name: Scan
+    needs: [gate, find]
+    if: ${{ !cancelled() && needs.find.outputs.sealed-length != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    cache-mode: read
+    environment:
+      name: pr-pipeline-scan-carrier
+      deployment: false
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      findings-sha256: ${{ steps.hash.outputs.findings }}
+    env:
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_CONFIG_NOSYSTEM: "1"
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gate.outputs.base-sha }}
+          path: .base
+          persist-credentials: false
+          set-safe-directory: false
+
+      - name: Open the find-candidates job's sealed findings
+        id: open
+        uses: ./.base/.github/actions/setup-maintenance-scan # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          private-key: ${{ secrets.SCAN_CARRIER_PRIVATE_KEY }}
+          job-id: ${{ needs.find.outputs.job-id }}
+          max-bytes: |
+            findings.json=131072
+          directory: ${{ runner.temp }}/scan-in
+          sealed-length: ${{ needs.find.outputs.sealed-length }}
+          sealed-1: ${{ needs.find.outputs.sealed-1 }}
+          sealed-2: ${{ needs.find.outputs.sealed-2 }}
+
+      - name: Check the findings' shape and drop any that names a security defect
+        env:
+          FINDINGS_FILE: ${{ runner.temp }}/scan-in/findings.json
+          CHECKED_FILE: ${{ runner.temp }}/scan-checked/findings.json
+        run: node .base/.github/scripts/maintenance-scan-architecture/file-findings.mjs check
+
+      - name: Scan the findings for credentials
+        id: scan-findings
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/scan-checked/findings.json
+
+      - name: Hash the findings
+        id: hash
+        env:
+          FILE: ${{ runner.temp }}/scan-checked/findings.json
+          CLEAN: ${{ steps.scan-findings.outputs.clean }}
+        run: |
+          [ "$CLEAN" = true ] || { echo "::error::the findings hold a credential-shaped value, so nothing is uploaded or filed and this run is no scan"; exit 1; }
+          sum=$(sha256sum <"$FILE")
+          echo "findings=${sum%% *}" >>"$GITHUB_OUTPUT"
+
+      - name: Upload the findings
+        id: upload
+        if: steps.hash.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: maintenance-scan-architecture-findings-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scan-checked/findings.json
+          retention-days: 1
+          if-no-files-found: error
+
+  file-findings:
+    name: File Findings
+    needs: [gate, scan]
+    if: ${{ !cancelled() && needs.gate.outputs.enabled == 'true' && needs.scan.result == 'success' && needs.scan.outputs.artifact-id != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    cache-mode: read
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_CONFIG_NOSYSTEM: "1"
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gate.outputs.base-sha }}
+          path: .base
+          persist-credentials: false
+          set-safe-directory: false
+
+      - name: Prepare the findings publish
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          lane: maintenance-scan-architecture
+          activity: file-architecture-findings
+          standards-sha: ${{ needs.gate.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          broker-url: ${{ vars.LANES_BROKER_URL }}
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+          artifact-id: ${{ needs.scan.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/findings
+          verify-file-1: findings.json
+          verify-sha256-1: ${{ needs.scan.outputs.findings-sha256 }}
+          verify-max-bytes: "131072"
+
+      - name: File the findings
+        if: steps.prepare.outputs.token != ''
+        env:
+          GITHUB_TOKEN: ${{ steps.prepare.outputs.token }}
+          API_BUDGET_TOKEN: lanes-app
+          REPOSITORY: ${{ github.repository }}
+          BASE_DIR: ${{ github.workspace }}/.base
+          FINDINGS_FILE: ${{ runner.temp }}/findings/findings.json
+          SCANS: ${{ needs.gate.outputs.scans }}
+        run: node .base/.github/scripts/maintenance-scan-architecture/file-findings.mjs file
+
+      - name: Revoke the lane token
+        if: always() && steps.prepare.outputs.token != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
+        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: lanes-app github-token

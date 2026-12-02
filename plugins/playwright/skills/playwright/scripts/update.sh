@@ -1,29 +1,5 @@
 #!/usr/bin/env bash
-# /playwright:playwright update helper — drift detection + vendor sync against
-# the @playwright/cli npm package.
-#
-# Maintainer-facing: run against a working-tree checkout of this plugin (the
-# marketplace clone, or a directory loaded via --plugin-dir), never against an
-# installed marketplace copy. Consumers receive updates through
-# `/plugin marketplace update`.
-#
-# Modes:
-#   --check  (default) read-only: report upstream npm version vs frontmatter
-#   --apply  npm-pack the latest release to a temp dir, diff the bundled
-#            upstream skill against vendor/, replace vendor/ wholesale, bump
-#            frontmatter metadata (upstream-version + upstream-sha + synced).
-#            Does NOT rewrite the SKILL.md body or reference/*.md content —
-#            distilled integration is a manual, reviewed step. Does NOT
-#            mutate any globally installed CLI.
-#
-# Exit codes:
-#   0  no drift OR --apply completed successfully
-#   1  drift detected in --check mode (no mutations)
-#   2  prerequisite missing (npm/tar) or network failure
-#
-# Idempotency: re-running --check on a no-drift state produces identical output.
 
-# No set -e — exit codes captured explicitly for a clean report.
 set -uo pipefail
 
 UPSTREAM_PACKAGE="@playwright/cli"
@@ -34,32 +10,22 @@ FRONTMATTER_FILE="${SKILL_DIR}/SKILL.md"
 VENDOR_DIR="${SKILL_DIR}/vendor"
 TMPDIR_RUN=$(mktemp -d -t playwright-update-XXXXXX)
 
-cleanup() {
-  rm -rf "$TMPDIR_RUN"
-}
-trap cleanup EXIT
+trap 'rm -rf "$TMPDIR_RUN"' EXIT
 
-log() { printf '%s\n' "$*"; }
-err() { printf 'ERROR: %s\n' "$*" >&2; }
-section() { printf '\n== %s ==\n' "$*"; }
-
-require_tool() {
-  local tool="$1"
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    err "$tool not on PATH — cannot continue"
-    return 1
-  fi
-}
+# shellcheck source=vendor-update.sh
+source "${SCRIPT_DIR}/vendor-update.sh" || exit 2
 
 check_prereqs() {
-  local missing=0
-  require_tool npm || missing=1
-  require_tool tar || missing=1
-  require_tool diff || missing=1
+  local tool missing=0
+  for tool in npm tar diff; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      err "$tool not on PATH — cannot continue"
+      missing=1
+    fi
+  done
   [[ $missing -eq 0 ]] || exit 2
 }
 
-# Read a nested metadata.<field> value from the SKILL.md frontmatter.
 read_metadata_field() {
   local field="$1"
   [[ -f "$FRONTMATTER_FILE" ]] || return 0
@@ -68,8 +34,6 @@ read_metadata_field() {
     "$FRONTMATTER_FILE" | tr -d "\"'\r"
 }
 
-# Read one field of the latest published release from the npm registry
-# (`version`, `dist.shasum`). Returns 1 when the registry answers nothing.
 npm_view_field() {
   local value
   value=$(npm view "$UPSTREAM_PACKAGE" "$1" 2>/dev/null | tr -d '\r')
@@ -77,8 +41,6 @@ npm_view_field() {
   printf '%s' "$value"
 }
 
-# npm-pack the latest release into TMPDIR_RUN, extract it, and emit the path
-# of the bundled upstream skill directory.
 fetch_upstream_skill_dir() {
   local skill_dir="${TMPDIR_RUN}/${UPSTREAM_SKILL_SUBDIR}"
   (cd "$TMPDIR_RUN" && npm pack "${UPSTREAM_PACKAGE}@latest" --silent >/dev/null 2>&1) || return 1
@@ -91,19 +53,6 @@ fetch_upstream_skill_dir() {
     return 1
   fi
   printf '%s' "$skill_dir"
-}
-
-# Replace a nested metadata field in the SKILL.md frontmatter, anchored to the
-# indented key under the metadata: block so a top-level key never matches.
-replace_metadata_field() {
-  local field="$1" value="$2" tmp="${TMPDIR_RUN}/skill.md.tmp"
-  # Escape chars special on sed's replacement side (& \ and the | delimiter) so
-  # an upstream version string with metacharacters can't mangle the file.
-  local value_safe
-  value_safe=$(printf '%s' "$value" | sed 's/[&|\\]/\\&/g')
-  sed -E "s|^([[:space:]]+${field}:[[:space:]]+).*\$|\\1${value_safe}|" \
-    "$FRONTMATTER_FILE" >"$tmp"
-  mv "$tmp" "$FRONTMATTER_FILE"
 }
 
 run_check() {
@@ -168,20 +117,14 @@ run_apply() {
   log "upstream version:     $upstream_ver"
   log "upstream dist.shasum: $upstream_sha"
 
-  # LICENSE comes from the package root, not the compared skill directory, so it
-  # would read as wholly deleted and fill the preview.
   section "Diff against vendor/ (first 200 lines)"
   diff -ruN --exclude=.markdownlint-cli2.jsonc --exclude=LICENSE "$VENDOR_DIR" "$upstream_dir" | head -200 || true
 
-  # The vendor lint override is repo-local (disables markdownlint for verbatim
-  # third-party content) — it survives the wholesale replacement.
   section "Replace vendor/"
   [[ -f "$lint_override" ]] && cp "$lint_override" "$lint_backup"
   rm -rf "$VENDOR_DIR"
   mkdir -p "$VENDOR_DIR"
   cp -r "$upstream_dir"/. "$VENDOR_DIR"/
-  # Apache-2.0 redistribution requires the license to travel with the vendored
-  # content; it lives at the package root, not in the skill subdirectory.
   if [[ -f "${TMPDIR_RUN}/package/LICENSE" ]]; then
     cp "${TMPDIR_RUN}/package/LICENSE" "${VENDOR_DIR}/LICENSE"
   else
@@ -206,8 +149,10 @@ run_apply() {
   log "     git diff HEAD -- \"$VENDOR_DIR\""
   log "2. Integrate genuine changes into the distilled reference/*.md files"
   log "   (mapping table: actions/update.md). Never copy verbatim."
-  log "3. Optionally upgrade the local CLI: npm install -g ${UPSTREAM_PACKAGE}@latest"
-  log "4. Bump the plugin version in .claude-plugin/plugin.json so consumers update."
+  log "3. A person may upgrade their local CLI: npm install -g ${UPSTREAM_PACKAGE}@latest"
+  log "   (person-only; the upstream-drift issue lane never runs it)"
+  log "4. Add a changelog fragment so consumers update:"
+  log "     scripts/new-changelog-fragment.sh playwright patch"
   log "5. Commit: chore(playwright): sync to upstream v${upstream_ver}"
   return 0
 }
@@ -235,39 +180,6 @@ Source: the skill directory bundled inside the @playwright/cli npm package.
 EOF
 }
 
-main() {
-  local mode="${1:---check}"
-
-  case "$mode" in
-  -h | --help)
-    print_help
-    exit 0
-    ;;
-  *) ;; # other modes handled below after prerequisite checks
-  esac
-
-  if [[ ! -f "$FRONTMATTER_FILE" ]]; then
-    err "SKILL.md not found at $FRONTMATTER_FILE — run from a plugin checkout"
-    exit 2
-  fi
-
-  check_prereqs
-
-  case "$mode" in
-  --check)
-    run_check
-    ;;
-  --apply)
-    run_apply
-    ;;
-  *)
-    err "unknown mode: $mode (expected --check, --apply, or --help)"
-    exit 2
-    ;;
-  esac
-}
-
-# Source-guard: only run main when executed directly, not when sourced (tests).
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   main "$@"
 fi

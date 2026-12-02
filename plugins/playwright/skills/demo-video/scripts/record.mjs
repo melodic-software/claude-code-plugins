@@ -1,15 +1,3 @@
-// Stage 1 of the demo-video pipeline: replay a written flow once and write CAPTURE/timeline.json,
-// every page frame (lossless PNG at device pixels, with its time) plus an event log of each step's
-// actions, target boxes and times. No cursor is drawn in the browser; produce.py draws it.
-//
-// usage: node record.mjs [--playwright-core DIR] [--headed] REPLAY.mjs CAPTURE_DIR
-//   REPLAY.mjs default-exports `async (demo) => { ... }`; see reference/replay-script.md for the API.
-// exit: 0 recorded, 1 the replay failed (nothing written; an earlier capture is kept), 2 playwright-core or
-// its Chromium is missing (remedy printed).
-//
-// Capture: Chromium's screencast delivers frames at CSS-pixel size whatever the deviceScaleFactor, so
-// frames come from CDP Page.captureScreenshot with clip.scale = DSF (3840x2160 at DSF 2). That is slow
-// (about 4 fps), so cursor travel and typing run in slow motion (SLOW) and build_edl.py retimes them.
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -26,8 +14,6 @@ function onPath(name) {
   throw new Error(`${name} not on PATH`);
 }
 
-// playwright-core from --playwright-core DIR, the working directory, then the playwright-cli install on
-// PATH (its own copy, so the browser build matches the one `playwright-cli install` provisioned).
 function chromium(dir) {
   if (dir) dir = path.resolve(dir);
   const tries = [
@@ -36,7 +22,7 @@ function chromium(dir) {
     ...[['..'], ['..', 'lib', 'node_modules'], ['node_modules']].map((up) => () =>
       createRequire(fs.realpathSync(path.join(path.dirname(onPath('playwright-cli')), ...up, '@playwright', 'cli', 'package.json')))('playwright-core')),
   ];
-  for (const t of tries) { try { const m = t(); if (m?.chromium) return m.chromium; } catch { /* next */ } }
+  for (const t of tries) { try { const m = t(); if (m?.chromium) return m.chromium; } catch {} }
   console.error(`record.mjs: playwright-core not found; ${REMEDY}.`);
   process.exit(2);
 }
@@ -53,15 +39,13 @@ const DSF = Number(process.env.DEMO_DSF || 2);
 const SLOW = Number(process.env.DEMO_SLOW || 3);
 const out = path.resolve(outArg);
 const existing = fs.existsSync(out) ? fs.readdirSync(out) : [];
-const isDir = (p) => fs.statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false;
-const isFile = (p) => fs.statSync(p, { throwIfNoEntry: false })?.isFile() ?? false;
-const earlierCapture = existing.length === 2 && isDir(path.join(out, 'frames')) && isFile(path.join(out, 'timeline.json'));
+const stat = (name) => fs.statSync(path.join(out, name), { throwIfNoEntry: false });
+const earlierCapture = existing.length === 2 && stat('frames')?.isDirectory() && stat('timeline.json')?.isFile();
 if (existing.length && !earlierCapture) {
   console.error(`record.mjs: ${out} is not empty and is not an earlier capture (exactly timeline.json and frames/); pass a new or empty CAPTURE_DIR.`);
   process.exit(1);
 }
 const launcher = chromium(pwDir);
-// Record into a sibling staging directory: the earlier capture is replaced only once this one succeeds.
 fs.mkdirSync(path.dirname(out), { recursive: true });
 const stage = fs.mkdtempSync(path.join(path.dirname(out), `.${path.basename(out)}.recording-`));
 let committed = false;
@@ -74,8 +58,6 @@ try { browser = await launcher.launch({ headless: !headed }); } catch (e) {
   process.exit(2);
 }
 const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DSF });
-// backdrop-filter (a DocSearch-style modal blur) drops software-rendered capture to ~3 fps; the text
-// caret's blink keeps a settled page from ever going still. Both go.
 await context.addInitScript(() => {
   document.addEventListener('DOMContentLoaded', () => {
     const s = document.createElement('style');
@@ -93,8 +75,6 @@ let n = 0;
 let capturing = false;
 let grabber = null;
 
-// page.screenshot at scale 'device' renders at device pixels and, unlike a CDP session held across the
-// run, keeps working when a navigation swaps the renderer process (file:// pages, cross-site links).
 function startCapture() {
   capturing = true;
   grabber = (async () => {
@@ -129,7 +109,6 @@ const union = (a, b) => {
 const ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 let mouse = { x: W * 0.62, y: H * 0.55 };
 
-// A step is settled when the pixels stop changing (networkidle fires before late paint).
 const STILL = 4;
 async function settle(step, extra = {}) {
   await page.waitForLoadState('networkidle').catch(() => {});
@@ -139,7 +118,6 @@ async function settle(step, extra = {}) {
     if (tail.length === STILL && tail.every((f) => f.digest === tail[0].digest)) {
       let j = frames.lastIndexOf(tail[0]);
       while (j > 0 && frames[j - 1].digest === tail[0].digest && frames[j - 1].t0 >= tStart) j--;
-      // the frame's own time: build_edl.py looks captures up by it, so it must select this frame
       events.push({ name: 'settled', step, t: frames[j].t, url: page.url(), ...extra });
       return;
     }
@@ -160,7 +138,6 @@ const demo = {
       await page.waitForTimeout(1200);
     }
   },
-  // Move the real mouse along an eased path (hover states render); log it for the drawn cursor.
   async moveTo(step, target, ms = 700 * SLOW) {
     const p = Array.isArray(target) || typeof target !== 'object' || target.x === undefined ? centerOf(await boxOf(target)) : target;
     const from = { ...mouse }, t0 = now(), steps = Math.max(1, Math.round(ms / 25));
@@ -172,20 +149,18 @@ const demo = {
     events.push({ name: 'move', step, t: t0, t1: now(), from, to: p });
     mouse = { ...p };
   },
-  // Click a target. `block` is the semantic block the shot frames (defaults to the target plus padding);
-  // a click that changes the URL is a navigation: the settled event records it and the camera cuts at 1.0x.
   async click(step, target, { block = null } = {}) {
     const box = await boxOf(target);
+    const at = centerOf(box);
     const blk = block ? await boxOf(block) : null;
     const url = page.url();
-    await demo.moveTo(step, centerOf(box));
+    await demo.moveTo(step, at);
     await page.waitForTimeout(250);
-    mark('click', { step, ...centerOf(box), box, block: blk, url });
+    mark('click', { step, ...at, box, block: blk, url });
     await page.mouse.down();
     await page.waitForTimeout(60);
     await page.mouse.up();
   },
-  // Type into a focused field one key at a time; `modal` is the panel the shot frames while typing.
   async type(step, target, text, { modal = null } = {}) {
     const box = await boxOf(target);
     mark('type', { step, box, modal: modal ? await boxOf(modal) : null, text });
@@ -197,18 +172,16 @@ const demo = {
     }
     mark('typed', { step });
   },
-  // Wait until the page is still; extra fields (box, modal) are logged with the settled event.
   async settle(step, extra = {}) {
     const resolved = {};
     for (const [k, v] of Object.entries(extra)) resolved[k] = v && (typeof v === 'string' || Array.isArray(v) || v.boundingBox) ? await boxOf(v) : v;
     await settle(step, resolved);
   },
-  // Inject CSS for the rest of the recording (hide a flashing partial state); returns a remover.
   async style(css) {
     const h = await page.addStyleTag({ content: css });
     return async () => h.evaluate((el) => el.remove());
   },
-  mark: (name, extra) => mark(name, extra),
+  mark,
   wait: (ms) => page.waitForTimeout(ms),
 };
 

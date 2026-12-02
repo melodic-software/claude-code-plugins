@@ -1,65 +1,4 @@
 #!/usr/bin/env bash
-# Mechanical validator for an arid-node suppression record
-# (`.claude/mutation-testing-arid.md` and its layers).
-#
-# It performs the two derivations the suppression contract publishes, over
-# every entry in a record, so that neither is transcribed by hand:
-#
-#   1. `finding_id` is re-derived from the entry's own `(check, claim, sites)`
-#      and compared against the key the entry is filed under. The constituents
-#      are authoritative and the key is derived from them, so a hand-edited
-#      constituent beside a stale key is a malformed entry that silently stops
-#      suppressing. The recipe is the convention's, unchanged:
-#      `sha256(US.join([check, claim, surface, anchor, ...]))[:16]` with
-#      `US = "\x1f"` and the sites sorted on the encoded bytes of
-#      `(surface, anchor)`.
-#   2. `claim` is `arid(kind=<node-kind>)` with `<node-kind>` a MEMBER of the
-#      closed vocabulary table. Membership, never shape: a single-word kind
-#      outside the table is indistinguishable from prose that happens to be one
-#      word, and accepting it would make every suppression self-justifying.
-#      The vocabulary is read from the table at run time rather than copied
-#      here, because that table is the list and is extended only by a change
-#      to it.
-#
-# It also reports the five required keys (`check`, `claim`, `sites`, `reason`,
-# `date`), because an entry missing one does not suppress and printing `ok`
-# over it would invite exactly the trust the contract refuses. `date` is a
-# calendar ISO-8601 value `YYYY-MM-DD` that names a real day: a nonempty
-# placeholder such as `yesterday`, and an ISO-shaped impossibility such as
-# `2026-02-31`, are malformed, not accepted.
-#
-# It does NOT derive an `anchor/v<N>` discriminator: that needs the mutated
-# node's enclosing scope path, which the record does not carry. It does not
-# validate an anchor's internal shape either, which is published only as a
-# placeholder. Anchors are taken as written.
-#
-# Usage:
-#   bash suppression-lint.sh <record> [<record> ...]
-#   bash suppression-lint.sh --kinds <file> <record> [<record> ...]
-#   bash suppression-lint.sh --help
-#
-# A record of `-` is read from stdin, which is how a PROPOSED entry is graded
-# without writing it anywhere. Every record given is graded in one run.
-#
-# `--kinds <file>` overrides the vocabulary source. The default is this
-# plugin's `skills/principles/reference/scaling-and-suppression.md`, resolved
-# from this script's own location rather than the working directory.
-#
-# Output (stdout, greppable), one `record <path>` line per input followed by
-# one line per entry:
-#
-#   ok <finding_id>
-#   malformed <finding_id> missing required key(s): check, claim
-#   mismatch <finding_id> constituents hash to <derived>
-#   unknown-kind <finding_id> claim binds kind=<k>, not in the vocabulary
-#   absent <path>
-#
-# An entry failing more than one check gets ONE line whose verdict is the first
-# failure in the order malformed, mismatch, unknown-kind, and whose detail lists
-# every failure, so a second problem is never hidden behind the first. A run
-# with any unknown kind prints the accepted kinds once, before the summary
-# line `suppression-lint: entries=<n> ok=<n> failed=<n>`.
-#
 # Exit 0 = every entry passed both derivations and carries all five keys. An
 #          ABSENT record and a record whose `suppressions:` mapping is empty are
 #          both exit 0: no suppressions is a valid state for this surface.
@@ -74,11 +13,26 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEFAULT_KINDS="$SCRIPT_DIR/../skills/principles/reference/scaling-and-suppression.md"
-US="$(printf '\037')"
-TAB="$(printf '\t')"
+US=$'\037'
+TAB=$'\t'
 
 usage() {
-  sed -n '2,71{s/^# \{0,1\}//;p;}' "${BASH_SOURCE[0]}"
+  cat <<'EOF'
+Validate an arid-node suppression record: re-derive each entry's finding_id and check its kind against the vocabulary table.
+
+Usage:
+  bash suppression-lint.sh <record> [<record> ...]
+  bash suppression-lint.sh --kinds <file> <record> [<record> ...]
+  bash suppression-lint.sh --help
+
+  <record>        a record file; `-` reads stdin
+  --kinds <file>  vocabulary table (default: skills/principles/reference/scaling-and-suppression.md)
+  --help          print this help
+
+Exit 0 = every entry passed, or no suppressions; 1 = an entry is malformed, mismatched or
+binds an unknown kind; 2 = usage error, a record with no `suppressions:` mapping, an
+unreadable vocabulary table, or no digest tool.
+EOF
 }
 
 die() {
@@ -86,9 +40,6 @@ die() {
   exit 2
 }
 
-# True when $1 is a real Gregorian day written YYYY-MM-DD. Field ranges alone
-# accept 2026-02-31; month length (including leap February) is the rest of the
-# calendar check. Portable arithmetic, no GNU date(1).
 is_calendar_iso_date() {
   local y m d max
   [[ "$1" =~ ^([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ ]] || return 1
@@ -96,35 +47,32 @@ is_calendar_iso_date() {
   m=$((10#${BASH_REMATCH[2]}))
   d=$((10#${BASH_REMATCH[3]}))
   case "$m" in
-  1 | 3 | 5 | 7 | 8 | 10 | 12) max=31 ;;
-  4 | 6 | 9 | 11) max=30 ;;
-  2)
-    if ((y % 400 == 0 || (y % 4 == 0 && y % 100 != 0))); then
-      max=29
-    else
-      max=28
-    fi
-    ;;
-  *) return 1 ;;
+    1 | 3 | 5 | 7 | 8 | 10 | 12) max=31 ;;
+    4 | 6 | 9 | 11) max=30 ;;
+    2)
+      if ((y % 400 == 0 || (y % 4 == 0 && y % 100 != 0))); then
+        max=29
+      else
+        max=28
+      fi
+      ;;
+    *) return 1 ;;
   esac
   ((d >= 1 && d <= max))
 }
 
-# GNU coreutils ships sha256sum; macOS ships shasum. Emits the first 16 hex
-# characters of the digest of its argument, with no trailing newline fed in.
 digest16() {
   local out
   if command -v sha256sum >/dev/null 2>&1; then
-    out="$(printf '%s' "$1" | sha256sum | awk '{print $1}')"
+    out="$(printf '%s' "$1" | sha256sum)"
   elif command -v shasum >/dev/null 2>&1; then
-    out="$(printf '%s' "$1" | shasum -a 256 | awk '{print $1}')"
+    out="$(printf '%s' "$1" | shasum -a 256)"
   else
     return 2
   fi
   printf '%s' "${out:0:16}"
 }
 
-# The closed node-kind vocabulary, read from the reference table's first column.
 read_kinds() {
   awk '
     /^#### The node-kind vocabulary/ { inv = 1; next }
@@ -143,12 +91,6 @@ read_kinds() {
   ' "$1"
 }
 
-# Normalizes one record into a flat stream the shell can consume:
-#   E<TAB><finding_id>            an entry begins
-#   K<TAB><key><TAB><value>       an entry-level scalar
-#   S<TAB><surface><TAB><anchor>  one site, anchor resolved to its greatest version
-#   X<TAB><message>               a parse defect inside the current entry
-#   F<TAB><message>               the record itself is not readable as a record
 parse_record() {
   awk -v tab="$TAB" '
     BEGIN { entry_indent = -1 }
@@ -170,7 +112,7 @@ parse_record() {
       if (entry_open) printf "X%s%s\n", tab, msg
       else printf "F%s%s\n", tab, msg
     }
-    function flush_site(   ) {
+    function flush_site() {
       if (!site_open) return
       site_open = 0
       if (site_surface == "") { err("a site carries no surface"); return }
@@ -260,33 +202,27 @@ records=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --kinds)
-    [[ $# -ge 2 ]] || die "--kinds needs a file"
-    kinds_file="$2"
-    shift 2
-    ;;
-  --)
-    shift
-    while [[ $# -gt 0 ]]; do
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --kinds)
+      [[ $# -ge 2 ]] || die "--kinds needs a file"
+      kinds_file="$2"
+      shift 2
+      ;;
+    --)
+      shift
+      [[ $# -eq 0 ]] || records+=("$@")
+      break
+      ;;
+    -?*)
+      die "unknown argument: $1"
+      ;;
+    *)
       records+=("$1")
       shift
-    done
-    ;;
-  -)
-    records+=("-")
-    shift
-    ;;
-  -*)
-    die "unknown argument: $1"
-    ;;
-  *)
-    records+=("$1")
-    shift
-    ;;
+      ;;
   esac
 done
 
@@ -296,13 +232,13 @@ digest16 probe >/dev/null || die "neither sha256sum nor shasum is available"
 
 kinds="$(read_kinds "$kinds_file")"
 [[ -n "$kinds" ]] || die "no node kinds found in $kinds_file"
-kinds_flat="$(printf '%s' "$kinds" | tr '\n' ' ')"
-kinds_list="$(printf '%s' "$kinds_flat" | sed 's/ *$//; s/ /, /g')"
+kinds_flat="${kinds//$'\n'/ }"
+kinds_list="${kinds//$'\n'/, }"
 
 is_kind() {
   case " $kinds_flat " in
-  *" $1 "*) return 0 ;;
-  *) return 1 ;;
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -311,7 +247,6 @@ ok_count=0
 failed=0
 kind_failure=0
 
-# Grades the entry whose fields the loop below accumulated, then clears them.
 grade_entry() {
   [[ -n "$cur_id" ]] || return 0
   entries=$((entries + 1))
@@ -337,9 +272,7 @@ grade_entry() {
     while IFS="$TAB" read -r surface anchor; do
       [[ -n "$surface" ]] || continue
       joined="$joined$US$surface$US$anchor"
-    done <<EOF
-$(printf '%s' "$cur_sites" | LC_ALL=C sort)
-EOF
+    done < <(printf '%s' "$cur_sites" | LC_ALL=C sort)
     derived="$(digest16 "$joined")"
     if [[ "$derived" != "$cur_id" ]]; then
       [[ -n "$verdict" ]] || verdict="mismatch"
@@ -349,13 +282,10 @@ EOF
 
   if [[ -n "$has_claim" ]]; then
     local kind=""
-    case "$cur_claim" in
-    "arid(kind="*")")
+    if [[ "$cur_claim" == "arid(kind="*")" ]]; then
       kind="${cur_claim#arid(kind=}"
       kind="${kind%)}"
-      ;;
-    *) ;;
-    esac
+    fi
     if [[ -z "$kind" ]]; then
       [[ -n "$verdict" ]] || verdict="malformed"
       detail="${detail:+$detail; }claim is not the canonical arid(kind=<node-kind>)"
@@ -373,11 +303,10 @@ EOF
     printf 'ok %s\n' "$cur_id"
     ok_count=$((ok_count + 1))
   fi
-
-  cur_id=""
 }
 
 reset_entry() {
+  cur_id=""
   cur_check=""
   cur_claim=""
   cur_sites=""
@@ -389,7 +318,6 @@ reset_entry() {
   site_count=0
 }
 
-cur_id=""
 reset_entry
 
 stdin_copy=""
@@ -422,45 +350,41 @@ for record in "${records[@]}"; do
 
   while IFS="$TAB" read -r tag f1 f2; do
     case "$tag" in
-    E)
-      grade_entry
-      reset_entry
-      cur_id="$f1"
-      ;;
-    K)
-      case "$f1" in
-      check)
-        cur_check="$f2"
-        has_check=1
+      E)
+        grade_entry
+        reset_entry
+        cur_id="$f1"
         ;;
-      claim)
-        cur_claim="$f2"
-        has_claim=1
+      K)
+        case "$f1" in
+          check)
+            cur_check="$f2"
+            has_check=1
+            ;;
+          claim)
+            cur_claim="$f2"
+            has_claim=1
+            ;;
+          reason) [[ -z "$f2" ]] || has_reason=1 ;;
+          date)
+            if [[ -n "$f2" ]]; then
+              has_date=1
+              is_calendar_iso_date "$f2" ||
+                cur_defects="${cur_defects:+$cur_defects; }date is not ISO-8601 (YYYY-MM-DD): $f2"
+            fi
+            ;;
+          *) cur_defects="${cur_defects:+$cur_defects; }unrecognized key: $f1" ;;
+        esac
         ;;
-      reason) [[ -z "$f2" ]] || has_reason=1 ;;
-      date)
-        # A nonempty value satisfies the required-key check whatever it says;
-        # only its calendar validity is a separate defect.
-        if [[ -n "$f2" ]]; then
-          has_date=1
-          is_calendar_iso_date "$f2" ||
-            cur_defects="${cur_defects:+$cur_defects; }date is not ISO-8601 (YYYY-MM-DD): $f2"
-        fi
-        ;;
-      *) cur_defects="${cur_defects:+$cur_defects; }unrecognized key: $f1" ;;
-      esac
-      ;;
-    S)
-      cur_sites="${cur_sites:+$cur_sites
+      S)
+        cur_sites="${cur_sites:+$cur_sites
 }$f1$TAB$f2"
-      site_count=$((site_count + 1))
-      ;;
-    X) cur_defects="${cur_defects:+$cur_defects; }$f1" ;;
-    *) ;;
+        site_count=$((site_count + 1))
+        ;;
+      X) cur_defects="${cur_defects:+$cur_defects; }$f1" ;;
+      *) ;;
     esac
-  done <<EOF
-$stream
-EOF
+  done <<<"$stream"
   grade_entry
   reset_entry
 done

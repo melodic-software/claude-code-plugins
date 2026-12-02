@@ -1,6 +1,3 @@
-// /review:explain-change: the digest policy (each trigger, each policy, the
-// cascade layers), the builder (template plus escaped JSON, never markup from
-// data), and the read-only boundary (no post, no check status).
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -21,6 +18,8 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SKILL = join(PLUGIN, "skills/explain-change");
@@ -53,7 +52,6 @@ function gitRepo(repo) {
   return { git, commit };
 }
 
-// `baseRefOid: "MAIN"` stands for main's commit at call time.
 const runPolicy = (home, repo) => (facts, args = []) => {
   const main = () => execFileSync("git", ["-C", repo, "rev-parse", "main"], { encoding: "utf8" }).trim();
   const out = spawnSync(process.execPath, [POLICY, ...args], {
@@ -64,7 +62,6 @@ const runPolicy = (home, repo) => (facts, args = []) => {
   assert.equal(out.status, 0, out.stderr);
   return JSON.parse(out.stdout);
 };
-/** The medium fields the skill reads: the medium, what decided it, and whether the publish gate takes it as explicit. */
 const at = ({ value, source, explicit }) => ({ value, source, explicit });
 const DEFAULT_MEDIUM = { value: "artifact", source: "plugin default", explicit: false };
 
@@ -229,16 +226,16 @@ describe("the team YAML file is the only team location", () => {
     assert.equal(result.config.digest_policy.source, "default", "the old files' keys are not mixed in");
     assert.deepEqual(result.triggers, ["files"]);
   });
-  test("the YAML file, a user key and the personal override resolve key by key", () => {
-    writeFileSync(join(home, ".claude/review-digest.json"), '{"max_files": 9, "opt_in_label": "mine"}');
-    const result = run(facts);
+  test("the YAML file, userConfig and the personal override resolve key by key", () => {
+    const result = run(facts, ["--setting", "digest_max_files=9", "--setting", "digest_opt_in_label=mine"]);
     assert.equal(result.config.max_files.value, 1);
     assert.match(result.config.max_files.source, /review-digest\.yaml$/);
-    assert.match(result.config.opt_in_label.source, /^user-global /);
+    assert.equal(result.config.opt_in_label.source, "userConfig");
+    assert.equal(result.config.opt_in_label.value, "mine");
   });
   test("an invalid YAML value is named and ignored, and the old files are not consulted", () => {
     track(yamlPath, "max_files: many\ndigest_policy: sometimes\nunknown_key: 1\n");
-    const result = run(facts);
+    const result = run(facts, ["--setting", "digest_max_files=9"]);
     const warnings = result.warnings.join("\n");
     assert.match(warnings, /invalid max_files; key ignored/);
     assert.match(warnings, /invalid digest_policy; key ignored/);
@@ -247,7 +244,7 @@ describe("the team YAML file is the only team location", () => {
   });
   test("a YAML file that does not parse drops the team layer with a warning", () => {
     track(yamlPath, "max_files: {1}\n");
-    const result = run(facts);
+    const result = run(facts, ["--setting", "digest_max_files=9"]);
     assert.match(result.warnings.join("\n"), /team docs\/conventions\/review-digest\.yaml: line 1: .*layer ignored/);
     assert.equal(result.config.max_files.value, 9);
   });
@@ -274,26 +271,26 @@ describe("cascade layers resolve through the CLI", () => {
     assert.equal(result.config.max_files.source, "default");
     assert.deepEqual(at(result.medium), DEFAULT_MEDIUM);
   });
-  test("user-global, then the tracked team YAML file, then the personal override, key by key", () => {
-    writeFileSync(join(home, ".claude/review-digest.json"), '{"max_files": 1, "opt_in_label": "mine"}');
-    let result = run(facts);
+  test("userConfig, then the tracked team YAML file, then the personal override, key by key", () => {
+    const userArgs = ["--setting", "digest_max_files=1", "--setting", "digest_opt_in_label=mine"];
+    let result = run(facts, userArgs);
     assert.deepEqual(result.triggers, ["files"]);
-    assert.match(result.config.max_files.source, /^user-global /);
+    assert.equal(result.config.max_files.source, "userConfig");
 
     writeFileSync(join(repo, "docs/conventions/review-digest.yaml"), 'max_files: 2\ndigest_policy: "off"\n');
-    result = run(facts);
+    result = run(facts, userArgs);
     assert.match(result.warnings.join("\n"), /not on the base commit/);
     assert.equal(result.config.max_files.value, 1);
     git("add", "docs/conventions/review-digest.yaml");
     commit();
-    result = run(facts);
+    result = run(facts, userArgs);
     assert.equal(result.action, "skip");
     assert.equal(result.policy.value, "off");
     assert.match(result.config.max_files.source, /^team .*review-digest\.yaml$/);
     assert.equal(result.config.opt_in_label.value, "mine");
 
-    writeFileSync(join(repo, ".claude/review-digest.local.json"), '{"digest_policy": "offer"}');
-    result = run(facts);
+    writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), 'digest_policy: "offer"\n');
+    result = run(facts, userArgs);
     assert.equal(result.action, "offer");
     assert.match(result.policy.source, /^personal-override /);
     assert.deepEqual(result.warnings, []);
@@ -304,31 +301,32 @@ describe("cascade layers resolve through the CLI", () => {
     assert.equal(result.action, "skip");
   });
   test("a malformed layer, an invalid value, and an unknown key degrade soft", () => {
-    writeFileSync(join(repo, ".claude/review-digest.local.json"), "{nope");
-    writeFileSync(join(home, ".claude/review-digest.json"), '{"max_files": -1, "palette": "red"}');
-    const result = run(facts);
+    writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), "digest_policy: {nope\n");
+    const result = run(facts, ["--setting", "digest_max_files=-1"]);
     const warnings = result.warnings.join("\n");
     assert.match(warnings, /personal-override .*layer ignored/);
     assert.match(warnings, /invalid max_files/);
-    assert.match(warnings, /unknown key palette is inert/);
     assert.equal(result.config.max_files.value, 2);
+    writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), 'palette: "red"\n');
+    const unknown = run(facts);
+    assert.match(unknown.warnings.join("\n"), /unknown key palette is inert/);
+    rmSync(join(repo, "docs/conventions/review-digest.local.yaml"), { force: true });
   });
   test("risk_paths past the glob-length or count cap is invalid and the layer below supplies it", () => {
     for (const globs of [["*".repeat(MAX_GLOB_LENGTH + 1)], Array.from({ length: MAX_RISK_PATHS + 1 }, (_, i) => `d${i}/**`)]) {
-      writeFileSync(join(home, ".claude/review-digest.json"), JSON.stringify({ risk_paths: globs }));
-      const result = run(facts);
+      const result = run(facts, ["--setting", `digest_risk_paths=${JSON.stringify(globs)}`]);
       assert.match(result.warnings.join("\n"), /invalid risk_paths; key ignored/);
       assert.notDeepEqual(result.config.risk_paths.value, globs);
     }
-    writeFileSync(join(home, ".claude/review-digest.json"), JSON.stringify({ risk_paths: ["a".repeat(MAX_GLOB_LENGTH)] }));
-    assert.deepEqual(run(facts).config.risk_paths.value, ["a".repeat(MAX_GLOB_LENGTH)], "a glob at the cap is kept");
+    const atCap = ["a".repeat(MAX_GLOB_LENGTH)];
+    assert.deepEqual(run(facts, ["--setting", `digest_risk_paths=${JSON.stringify(atCap)}`]).config.risk_paths.value, atCap, "a glob at the cap is kept");
   });
   test("a tracked .claude/review-digest.json beside the YAML file is not read", () => {
     writeFileSync(join(repo, ".claude/review-digest.json"), '{"max_files": 0}');
     git("add", ".claude/review-digest.json");
     commit();
     const result = run(facts);
-    assert.doesNotMatch(result.warnings.join("\n"), /\.claude\/review-digest\.json/);
+    assert.deepEqual(result.warnings, []);
     assert.equal(result.config.max_files.value, 2);
     assert.match(result.config.max_files.source, /^team .*review-digest\.yaml$/);
   });
@@ -353,11 +351,68 @@ describe("cascade layers resolve through the CLI", () => {
   });
 });
 
+describe("the config-cascade layers and the retired files", () => {
+  const home = join(scratch, "home-cascade");
+  const repo = join(scratch, "repo-cascade");
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  mkdirSync(join(repo, ".claude"), { recursive: true });
+  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
+  const { git, commit } = gitRepo(repo);
+  writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
+  git("add", ".gitignore");
+  commit();
+  const run = runPolicy(home, repo);
+  const facts = { ...quiet, baseRefOid: "MAIN" };
+  const retiredUser = join(home, ".claude/review-digest.json");
+  const retiredPersonal = join(repo, ".claude/review-digest.local.json");
+  const personal = join(repo, "docs/conventions/review-digest.local.yaml");
+  const clean = () => {
+    for (const p of [retiredUser, retiredPersonal, personal]) rmSync(p, { force: true });
+  };
+
+  test("new layers only: the options and the personal YAML file apply with no warning", () => {
+    clean();
+    let result = run(facts, ["--setting", "digest_max_files=0", "--setting", 'digest_risk_paths=["src/**"]']);
+    assert.deepEqual(result.config.max_files, { value: 0, source: "userConfig" });
+    assert.deepEqual(result.config.risk_paths, { value: ["src/**"], source: "userConfig" });
+    assert.deepEqual(result.triggers, ["files", "risk-path"]);
+    assert.deepEqual(result.warnings, []);
+    writeFileSync(personal, "max_files: 4\n");
+    result = run(facts, ["--setting", "digest_max_files=0"]);
+    assert.equal(result.config.max_files.value, 4);
+    assert.match(result.config.max_files.source, /^personal-override .*docs\/conventions\/review-digest\.local\.yaml$/);
+    assert.deepEqual(result.warnings, []);
+  });
+  test("an empty or unsubstituted option is unset, and an invalid one is named and ignored", () => {
+    clean();
+    const result = run(facts, ["--setting", "digest_max_files=", "--setting", "digest_opt_in_label=${user_config.digest_opt_in_label}", "--setting", "digest_blast_radius=HIGH"]);
+    assert.equal(result.config.max_files.source, "default");
+    assert.equal(result.config.opt_in_label.source, "default");
+    assert.equal(result.config.blast_radius.source, "default");
+    assert.deepEqual(result.warnings, ["userConfig: invalid blast_radius; key ignored"]);
+  });
+  test("old ~/.claude/review-digest.json and .claude/review-digest.local.json files are not read", () => {
+    clean();
+    writeFileSync(retiredUser, '{"max_files": 0, "opt_in_label": "mine"}');
+    writeFileSync(retiredPersonal, '{"digest_policy": "off", "max_changed_lines": 7}');
+    const result = run(facts);
+    assert.equal(result.config.max_files.source, "default");
+    assert.equal(result.config.opt_in_label.source, "default");
+    assert.equal(result.policy.source, "default");
+    assert.equal(result.config.max_changed_lines.source, "default");
+    assert.deepEqual(result.warnings, []);
+    clean();
+  });
+  test("a --setting naming no digest option exits 2", () => {
+    const out = spawnSync(process.execPath, [POLICY, "--setting", "medium=file"], { input: "{}", encoding: "utf8" });
+    assert.equal(out.status, 2);
+  });
+});
+
 describe("a pull request branch cannot silence its own digest", () => {
   const home = join(scratch, "home-pr");
   const repo = join(scratch, "repo-pr");
   mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, ".claude"), { recursive: true });
   mkdirSync(join(repo, "docs/conventions"), { recursive: true });
   const { git, commit } = gitRepo(repo);
   writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
@@ -366,7 +421,7 @@ describe("a pull request branch cannot silence its own digest", () => {
   git("checkout", "-q", "-b", "pr");
   writeFileSync(join(repo, "docs/conventions/review-digest.yaml"), 'digest_policy: "off"\nrisk_paths: []\n');
   writeFileSync(join(repo, "docs/conventions/rendered-views.yaml"), "medium: terminal\n");
-  writeFileSync(join(repo, ".claude/review-digest.local.json"), '{"digest_policy": "off"}');
+  writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), 'digest_policy: "off"\n');
   git("add", "-f", ".");
   commit();
   const run = runPolicy(home, repo);
@@ -397,7 +452,7 @@ describe("a pull request branch cannot silence its own digest", () => {
 });
 
 describe("personal override guards", () => {
-  const personalOverride = '{"max_files": 0}';
+  const personalOverride = "max_files: 0\n";
   const setup = (name) => {
     const home = join(scratch, `home-${name}`);
     const repo = join(scratch, `repo-${name}`);
@@ -409,45 +464,46 @@ describe("personal override guards", () => {
 
   test("an untracked personal override that is not gitignored applies, with a warning", () => {
     const { repo, run } = setup("unignored");
-    mkdirSync(join(repo, ".claude"));
-    writeFileSync(join(repo, ".claude/review-digest.local.json"), personalOverride);
+    mkdirSync(join(repo, "docs/conventions"), { recursive: true });
+    writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), personalOverride);
     const result = run(facts);
     assert.match(result.config.max_files.source, /^personal-override /);
     assert.match(result.warnings.join("\n"), /not gitignored, so it can reach team history$/m);
   });
   test("a symlinked personal override file is refused", () => {
     const { repo, run } = setup("linkfile");
-    mkdirSync(join(repo, ".claude"));
-    writeFileSync(join(scratch, "outside.json"), personalOverride);
-    symlinkSync(join(scratch, "outside.json"), join(repo, ".claude/review-digest.local.json"));
+    mkdirSync(join(repo, "docs/conventions"), { recursive: true });
+    writeFileSync(join(scratch, "outside.yaml"), personalOverride);
+    symlinkSync(join(scratch, "outside.yaml"), join(repo, "docs/conventions/review-digest.local.yaml"));
     const result = run(facts);
     assert.equal(result.config.max_files.source, "default");
     assert.match(result.warnings.join("\n"), /symlink.*layer ignored/);
   });
-  test("a .claude submodule holding the personal override is refused and .gitmodules fires risk-path", () => {
+  test("a docs/conventions submodule holding the personal override is refused and .gitmodules fires risk-path", () => {
     const { repo, git, commit, run } = setup("submodule");
     const sub = join(scratch, "sub");
     mkdirSync(sub);
     const s = gitRepo(sub);
-    writeFileSync(join(sub, "review-digest.local.json"), '{"digest_policy": "off"}');
+    writeFileSync(join(sub, "review-digest.local.yaml"), 'digest_policy: "off"\n');
     s.git("add", ".");
     s.commit();
-    git("-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, ".claude");
+    git("-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "docs/conventions");
     commit();
-    const result = run({ ...facts, files: [{ path: ".gitmodules" }, { path: ".claude" }] });
+    const result = run({ ...facts, files: [{ path: ".gitmodules" }, { path: "docs/conventions" }] });
     assert.deepEqual(result.policy, { value: "offer", source: "default" });
     assert.deepEqual(at(result.medium), DEFAULT_MEDIUM);
     assert.deepEqual(result.triggers, ["risk-path"]);
     assert.equal(result.action, "offer");
     assert.match(result.warnings.join("\n"), /submodule or tracked entry; layer ignored/);
   });
-  test("a tracked symlinked .claude pointing at a dir holding the personal override is refused", () => {
+  test("a tracked symlinked docs/conventions pointing at a dir holding the personal override is refused", () => {
     const { repo, git, commit, run } = setup("linkdir");
     const evil = join(scratch, "evil");
     mkdirSync(evil);
-    writeFileSync(join(evil, "review-digest.local.json"), personalOverride);
-    symlinkSync(evil, join(repo, ".claude"));
-    git("add", ".claude");
+    writeFileSync(join(evil, "review-digest.local.yaml"), personalOverride);
+    mkdirSync(join(repo, "docs"), { recursive: true });
+    symlinkSync(evil, join(repo, "docs/conventions"));
+    git("add", "docs/conventions");
     commit();
     const result = run(facts);
     assert.equal(result.config.max_files.source, "default");
@@ -456,28 +512,25 @@ describe("personal override guards", () => {
 });
 
 describe("a case-variant personal override a pull request tracks is ignored and fires risk-path", () => {
-  // Simulates a case-insensitive filesystem on any host: the tracked entry differs
-  // only in case from the untracked, gitignored file the script reads.
   const home = join(scratch, "home-case");
   const repo = join(scratch, "repo-case");
   mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, ".claude"), { recursive: true });
+  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
   const { git, commit } = gitRepo(repo);
   writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
   git("add", ".gitignore");
   commit();
   git("checkout", "-q", "-b", "pr");
-  writeFileSync(join(repo, ".claude/Review-Digest.local.json"), '{"digest_policy": "off"}');
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
+  writeFileSync(join(repo, "docs/conventions/Review-Digest.local.yaml"), 'digest_policy: "off"\n');
   writeFileSync(join(repo, "docs/conventions/Rendered-Views.local.yaml"), "medium: hosted\n");
-  git("add", "-f", ".claude", "docs/conventions");
+  git("add", "-f", "docs/conventions");
   commit();
-  writeFileSync(join(repo, ".claude/review-digest.local.json"), '{"digest_policy": "off"}');
+  writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), 'digest_policy: "off"\n');
   writeFileSync(join(repo, "docs/conventions/rendered-views.local.yaml"), "medium: hosted\n");
   const run = runPolicy(home, repo);
 
   test("the personal override is treated as tracked and a case-variant config path offers", () => {
-    const result = run({ ...quiet, files: [{ path: "./.claude//Review-Digest.local.json" }], baseRefOid: "MAIN" });
+    const result = run({ ...quiet, files: [{ path: "./docs/conventions//Review-Digest.local.yaml" }], baseRefOid: "MAIN" });
     assert.deepEqual(result.policy, { value: "offer", source: "default" });
     assert.equal(result.action, "offer");
     assert.deepEqual(result.triggers, ["risk-path"]);
@@ -488,7 +541,6 @@ describe("a case-variant personal override a pull request tracks is ignored and 
 
 describe("publish gate: the default artifact medium publishes only a public, credential-free diff", () => {
   const clean = "+++ b/src/a.js\n+const answer = 42;\n";
-  // Assembled at run time so this file holds no credential-shaped literal.
   const secrets = [
     ["private key", `+-----BEGIN RSA ${"PRIVATE"} KEY-----`],
     ["AWS access key", `+key = ${"AKIA"}${"A".repeat(16)}`],
@@ -528,7 +580,6 @@ describe("publish gate: the default artifact medium publishes only a public, cre
   });
   const factsDir = join(scratch, "gate-facts");
   mkdirSync(factsDir, { recursive: true });
-  /** A facts file as `/source-control:pull-request view` writes it; `url` is the pull request's own URL. */
   const factsFile = (name, url) => {
     const path = join(factsDir, `${name}.json`);
     writeFileSync(path, JSON.stringify(url === undefined ? { number: 7 } : { number: 7, url }));
@@ -547,7 +598,6 @@ describe("publish gate: the default artifact medium publishes only a public, cre
   const fakeGh = join(scratch, "gate-bin");
   const ghCalls = join(scratch, "gate-gh.log");
   mkdirSync(fakeGh, { recursive: true });
-  // FAKE_GH_BY_REPO, when set, answers the lookup per repository ({"acme/app": "public"}) and "private" otherwise.
   writeFileSync(
     join(fakeGh, "gh"),
     `#!/usr/bin/env node
@@ -577,7 +627,6 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
     const found = lookedUp("https://github.com/acme/app/pull/7");
     assert.equal(found.medium, "artifact");
     assert.deepEqual(found.calls, [["api", "--hostname", "github.com", "repos/acme/app", "--jq", ".visibility"]]);
-    // GH_HOST would send a host-less `gh api` to another server; the lookup always names the URL's host.
     const redirected = lookedUp("https://github.com/acme/app/pull/7", { env: { GH_HOST: "evil.example.net" } });
     assert.deepEqual(redirected.calls, [["api", "--hostname", "github.com", "repos/acme/app", "--jq", ".visibility"]]);
     for (const out of ["private", "internal", "", "garbage"]) assert.equal(lookedUp("https://github.com/acme/app/pull/7", { out }).medium, "file", `answer ${JSON.stringify(out)}`);
@@ -617,7 +666,6 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
       assert.deepEqual(run.calls, [], path);
     }
   });
-  // #7740: a model-typed --repo naming a public repository once gated a private pull request's diff as PUBLIC.
   test("a mistyped public --repo cannot make a private pull request's diff publishable", fakeRuns, () => {
     const byRepo = JSON.stringify({ "acme/public": "public" });
     const facts = gateRun(["--facts", privateFacts], { byRepo });
@@ -632,7 +680,7 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
   test("SKILL.md runs the gate before publishing and names the destination", () => {
     const skill = readFileSync(join(SKILL, "SKILL.md"), "utf8");
     assert.match(skill, /`\/source-control:pull-request view <n> \[--repo <owner\/repo>\] --out <dir>\/facts\.json`/);
-    assert.match(skill, /`\/source-control:pull-request view <url> --diff --out <dir>\/pr\.diff`, where `<url>` is the `url` in `facts\.json`/);
+    assert.match(skill, /`\/source-control:pull-request view <url> --diff --out <dir>\/pr\.diff` \(if enabled\), where `<url>` is the `url` in `facts\.json`/);
     assert.match(skill, /on that path the `url` is yours, not the forge's, so keep the page as a file and do not publish it/);
     assert.match(skill, /--publish-gate --facts <dir>\/facts\.json \[--explicit\] < <dir>\/pr\.diff/);
     assert.doesNotMatch(skill, /--publish-gate --repo/);
@@ -679,8 +727,6 @@ describe("hosted publish: gate the built page, then pages-publish and the sideca
   const bin = join(scratch, "fake-bin");
   const log = join(scratch, "pages-publish.log");
   mkdirSync(bin, { recursive: true });
-  // The fake records its argv, one JSON line per call, and answers a publish with FAKE_OUT. A replace (--id)
-  // exits FAKE_REPLACE_EXIT when it is set, so a test can fail the replace and let the create succeed.
   writeFileSync(
     join(bin, "pages-publish"),
     `#!/usr/bin/env node
@@ -692,9 +738,6 @@ process.exitCode = Number((process.argv[2] === "--delete" ? process.env.FAKE_DEL
 `,
   );
   chmodSync(join(bin, "pages-publish"), 0o755);
-  // The fake gh records its argv, passes `auth status --hostname <h>` for a host in FAKE_GH_AUTHED or, as real gh
-  // does, for any host when an enterprise token is in its environment, and answers the visibility lookup with
-  // FAKE_GH_OUT and FAKE_GH_EXIT.
   writeFileSync(
     join(bin, "gh"),
     `#!/usr/bin/env node
@@ -708,14 +751,12 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
   );
   chmodSync(join(bin, "gh"), 0o755);
   const ghLog = join(scratch, "gh.log");
-  // publish-hosted.mjs spawns pages-publish with no shell, so Windows finds only a .exe or .com on PATH.
   const runsFake = { skip: process.platform === "win32" && "the fake pages-publish is a script, which a shell-less spawn on Windows cannot run" };
   const idA = "A".repeat(22);
   const idB = "b".repeat(21) + "-";
   const answer = (id, visibility) => JSON.stringify({ id, visibility, url: `https://${visibility}.pages.example/${id}/` });
   const sample = { title: "t", change: "c", why: "w", before: "b", after: "a", risks: [], focus: [], files: [] };
   let n = 0;
-  /** A fresh page and data dir; `sidecar` seeds the data dir. */
   const setup = (pageData = sample, sidecar = null) => {
     n += 1;
     const dir = mkdtempSync(join(scratch, "explain-hosted-"));
@@ -730,10 +771,6 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
     rmSync(ghLog, { force: true });
     return { page, data, sidecarPath: join(data, "hosted/acme__app__7.json") };
   };
-  /**
-   * `gh` is what the fake gh prints for the visibility lookup; `extra` appends arguments. `repo` (`[host/]owner/repo`)
-   * becomes the facts file's pull request URL, on github.com when it names no host; `url` replaces that URL outright.
-   */
   const publish = ({ page, data }, { gh = "public", ghExit = 0, authed = "", repo = "acme/app", url, extra = [], out = "", exit = 0, replaceExit = "", deleteExit = 0, env = {} } = {}) => {
     const facts = join(data, "..", `facts-${n}.json`);
     const prUrl = url !== undefined ? url : `https://${repo.split("/").length === 3 ? "" : "github.com/"}${repo}/pull/7`;
@@ -890,7 +927,6 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
     assert.ok(!existsSync(ghLog));
     assert.deepEqual(calls(), []);
   });
-  // #7740: the repository and the sidecar key come from the facts URL, never from a model-typed --repo or --pr.
   test("a mismatched --repo or --pr cannot change the lookup, the host or the sidecar", runsFake, () => {
     for (const extra of [["--repo", "acme/public"], ["--pr", "8"], ["--repo", "acme/app"]]) {
       const at = setup(sample, answer(idA, "public"));
@@ -1096,7 +1132,6 @@ describe("builder", () => {
 describe("connected page: the author Q&A over session-bridge", () => {
   const data = { title: "t", files: [{ path: "a.js", status: "modified", note: "n", hunks: [] }] };
   const origin = "http://127.0.0.1:8765";
-  // A data dir shaped like the one view-bridge ensure-running leaves: private, holding its session file.
   const bridgeDir = (name, port = 8765) => {
     const dir = join(scratch, name);
     mkdirSync(dir, { mode: 0o700 });
@@ -1123,6 +1158,16 @@ describe("connected page: the author Q&A over session-bridge", () => {
     assert.deepEqual(validateView(html), { ok: true, failures: [] });
     assert.ok(html.includes(`connect-src ${origin}"`));
     if (process.platform !== "win32") assert.equal(lstatSync(page).mode & 0o777, 0o600);
+  });
+  test("a connected build warns on stderr that the page is local-only and not for an Artifact; a plain build does not", () => {
+    const out = connect(["--connect", origin, "--dir", bridgeDir("bridge-note")]);
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stderr, /local-only/, "connected build names the page local-only");
+    assert.match(out.stderr, /only on this machine/, "connected build says it works only on this machine");
+    assert.match(out.stderr, /Never publish it as an Artifact/, "connected build forbids an Artifact publish");
+    const plain = spawnSync(process.execPath, [BUILDER], { input: JSON.stringify(data), encoding: "utf8", cwd: scratch, env: { ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch } });
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.doesNotMatch(plain.stderr, /Artifact/, "a plain digest build prints no connected-page warning");
   });
   test("a planted page.html link is replaced, never written through", () => {
     const dir = bridgeDir("bridge-link");
@@ -1183,7 +1228,6 @@ describe("connected page: the author Q&A over session-bridge", () => {
     assert.ok(!existsSync(join(plain, "x.html")));
   });
 
-  // CHROME, a Chrome or Chromium on PATH, or Playwright's headless shell.
   const playwright = join(homedir(), ".cache/ms-playwright");
   const shells = existsSync(playwright)
     ? readdirSync(playwright)

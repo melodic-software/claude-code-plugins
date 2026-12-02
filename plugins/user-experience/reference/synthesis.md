@@ -46,8 +46,8 @@ job whose output carries one evidence label per element.
   canonical format exists; Design Kit's insight statements are the closest method-owner source. An
   insight not traced to at least one finding is a hypothesis. Basis: judgment over MEDIUM evidence
   ([designkit-insights]).
-- Write user needs as "As a <kind of user>, I need, want or expect to <do something> so that
-  <outcome>", from the evidence. GOV.UK writes needs in this form before stories describe the
+- Write user needs as "As a `<kind of user>`, I need, want or expect to `<do something>` so that
+  `<outcome>`", from the evidence. GOV.UK writes needs in this form before stories describe the
   features that meet them. Basis: judgment over MEDIUM evidence ([gds-needs]).
 - A point-of-view statement names a specific user, a need and the insight; How Might We questions
   come from it, scoped neither too broad nor too narrow, with no solution built in. Basis:

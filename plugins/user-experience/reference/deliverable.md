@@ -6,7 +6,9 @@ labels sit at the top where a reader who copies only the start still gets them.
 
 ## Header block
 
-Open the record with these lines, before any content:
+Open the record with these lines, before any content. Put the stage line and every Context or Route
+note (the team file not read and its skipped reason, the route taken, the access that would help)
+after the record.
 
 ```markdown
 # <Deliverable kind>: <subject>
@@ -25,8 +27,6 @@ Analyst: <role, never a name>   (optional)
   - **Pointer**: for what the disclosure must cover, read the ICC/ESOMAR International Code
     (2025), Articles 7(e) and 9(b), at
     <https://standards.esomar.org/assets/documents/icc-esomar-code-2025.pdf>.
-  - **As of**: 2026-10-09
-  - **Recheck trigger**: ICC/ESOMAR publish a revised Code, or renumber those articles.
 - **Analyst.** Name the role that reviews or decides (for example "product designer"), never a
   person.
 
@@ -40,6 +40,9 @@ Analyst: <role, never a name>   (optional)
   could identify someone.
 - **Synthetic output is a hypothesis.** Anything produced by a synthetic user or persona is labeled
   a hypothesis to test, never a finding.
+- **Never a bare "Discovery".** Say "discovery phase" for the lifecycle stage
+  (`reference/discovery-phase.md`) or "user research" for the activity, which runs at any stage.
+  The bare word fits both, so a reader cannot tell whether the record means a stage or a method.
 
 ## Closing list
 

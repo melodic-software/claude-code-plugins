@@ -54,7 +54,6 @@ function Read-PrefetchEvidence {
         return [pscustomobject]@{ Source = 'prefetch'; ReadState = 'error'; Entries = @() }
     }
 
-    # APP.EXE-0123ABCD.pf: the executable name, a dash, a path hash.
     $entries = @($listing | Where-Object { $_.Name -match '^(.+)-[0-9A-Fa-f]{8}\.pf$' } |
             Group-Object { ($_.Name -replace '-[0-9A-Fa-f]{8}\.pf$', '').ToLowerInvariant() } |
             ForEach-Object {
@@ -63,8 +62,7 @@ function Read-PrefetchEvidence {
                     LastRun = ($_.Group | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
                 }
             })
-    $state = if ($entries.Count -gt 0) { 'ok' } else { 'absent' }
-    return [pscustomobject]@{ Source = 'prefetch'; ReadState = $state; Entries = $entries }
+    return [pscustomobject]@{ Source = 'prefetch'; ReadState = ($entries.Count -gt 0 ? 'ok' : 'absent'); Entries = $entries }
 }
 
 function Read-BamEvidence {
@@ -97,6 +95,5 @@ function Read-BamEvidence {
         }
     }
     $entries = @($entries)
-    $state = if ($entries.Count -gt 0) { 'ok' } else { 'absent' }
-    return [pscustomobject]@{ Source = 'bam'; ReadState = $state; Entries = $entries }
+    return [pscustomobject]@{ Source = 'bam'; ReadState = ($entries.Count -gt 0 ? 'ok' : 'absent'); Entries = $entries }
 }

@@ -1,4 +1,4 @@
-# Upstream drift: verification stamps and recheck triggers
+# Upstream drift: pointers, stored values and recheck triggers
 
 This contract moved to [`docs/contracts/upstream-drift/`](../../contracts/upstream-drift/README.md). This page keeps its
 headings so links from installed plugin versions still reach each section.
@@ -73,11 +73,12 @@ Moved to [this section](../../contracts/upstream-drift/README.md#the-drift-check
 
 ### Monthly drift issues
 
-Moved to [this section](../../contracts/upstream-drift/README.md#monthly-drift-issues).
+Moved to [this section](../../contracts/upstream-drift/README.md#daily-drift-issues): one daily
+workflow, `maintenance-file-upstream-drift-issues`, runs every drift check and files the issues.
 
-### Daily Claude Code release issues
+### Claude Code release intake
 
-Moved to [this section](../../contracts/upstream-drift/README.md#daily-claude-code-release-issues).
+Moved to [this section](../../contracts/upstream-drift/README.md#claude-code-release-intake).
 
 ## Enforceability
 

@@ -1,0 +1,10 @@
+{
+  "allowed": ["Skill", "Edit(./.work/**)", "Write(./.work/**)"],
+  "disallowed": [
+    "Bash",
+    "Read(//proc/**)",
+    "WebFetch",
+    "WebSearch",
+    "mcp__*"
+  ]
+}

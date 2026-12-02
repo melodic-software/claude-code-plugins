@@ -1,48 +1,4 @@
 #!/usr/bin/env bash
-# Collect a per-environment deployment record from committed IaC.
-#
-# WHY. A deployment diagram is a fact only when every node is a declaration in
-# a named file. This script reads Docker Compose, Kubernetes manifests,
-# Terraform, Bicep, ARM, CloudFormation, and Pulumi YAML as text. It does not
-# call a cloud API,
-# even when --live is passed, and it never runs terraform, bicep, or az, or
-# reads state.
-#
-# Usage:
-#   collect-deployment.sh [--repo <path>] [--out <file>] [--generated-on <date>]
-#       [--live] [--containers <file>]
-#   collect-deployment.sh --help
-#
-# Tracked files only (`git ls-files`), CI directories (.github and the like)
-# excluded. Shipped readers: Compose, Kubernetes manifests, and Terraform (.tf,
-# .tf.json, .tfvars, .tfvars.json; see terraform-reader.awk), and Bicep and ARM
-# templates with their .bicepparam and deploymentParameters files (see
-# azure-reader.awk), CloudFormation YAML and JSON templates with their JSON
-# parameter files, and Pulumi projects of runtime yaml with their
-# Pulumi.<stack>.yaml files (see cloudformation-reader.awk, pulumi-reader.awk,
-# and the shared yaml-rows.awk). A Pulumi project of any other runtime, Helm (a
-# Chart.yaml, a Terraform helm_release, or a Pulumi kubernetes:helm.sh resource),
-# and Kustomize are recognized and then the record is refused, including when a
-# shipped reader also matches, so the diagram is never a partial read. A
-# resource a shipped reader parses and has no mapping for is listed in
-# `unmapped` (tool, resource type, file). When no container was placed and that
-# list is not empty, the record is refused as no-mapped-container and keeps the
-# list. A compose base file and its compose.override.yaml, or the files
-# a tracked .env COMPOSE_FILE lists, merge in Compose merge order into one
-# environment named for the directory: scalars are overridden, ports and
-# networks append without duplicates, environment merges by key. Any other
-# file beside them, an override with no base, or a !reset or !override tag
-# refuses the record as compose-not-mergeable:<file>.
-#
-# A placement names the compute node it runs on (`compute`): a Compose service,
-# or a Kubernetes workload shared by its containers. `relationships` holds the
-# Service selector and Ingress backend links from a network or ingress node to
-# a container.
-#
-# Output: deployment.json, schema_version 1, one object per line. Every value
-# written passes through plugins/architecture/lib/redact-connection.awk; a
-# value or key that carries a credential is dropped.
-#
 # Exit: 0 = a record was written (including a refusal); 1 = bad path; 2 = usage.
 set -uo pipefail
 
@@ -52,7 +8,17 @@ REDACT_AWK="$SCRIPT_DIR/../../../lib/redact-connection.awk"
 source "$SCRIPT_DIR/../../../lib/github-remote.sh"
 
 usage() {
-  sed -n '2,${/^#/!q;p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+Collect a per-environment deployment record from committed IaC.
+Usage: collect-deployment.sh [--repo <path>] [--out <file>] [--generated-on <date>] [--live] [--containers <file>]
+  --repo <path>          repository to read (tracked files only)
+  --out <file>           where deployment.json is written (default stdout)
+  --generated-on <date>  date recorded in the record
+  --live                 accepted; no cloud API is called
+  --containers <file>    containers.json to match placements against
+Writes deployment.json, schema_version 1, one object per line.
+Exit: 0 a record was written (including a refusal); 1 bad path; 2 usage.
+EOF
 }
 
 die() {
@@ -78,37 +44,37 @@ containers_file=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || die "--repo needs a path" 2
-    repo="$2"
-    shift 2
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a path" 2
-    out_file="$2"
-    shift 2
-    ;;
-  --generated-on)
-    [[ $# -ge 2 ]] || die "--generated-on needs a value" 2
-    generated_on="$2"
-    shift 2
-    ;;
-  --live)
-    live=1
-    shift
-    ;;
-  --containers)
-    [[ $# -ge 2 ]] || die "--containers needs a path" 2
-    containers_file="$2"
-    shift 2
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || die "--repo needs a path" 2
+      repo="$2"
+      shift 2
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out_file="$2"
+      shift 2
+      ;;
+    --generated-on)
+      [[ $# -ge 2 ]] || die "--generated-on needs a value" 2
+      generated_on="$2"
+      shift 2
+      ;;
+    --live)
+      live=1
+      shift
+      ;;
+    --containers)
+      [[ $# -ge 2 ]] || die "--containers needs a path" 2
+      containers_file="$2"
+      shift 2
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 
@@ -137,15 +103,11 @@ PARAMS="$TMP/params.jsonl"
 DIFFS="$TMP/diffs.jsonl"
 UNMAPPED="$TMP/unmapped.jsonl"
 CATALOG="$TMP/catalog.jsonl"
-: >"$TOOLS"
-: >"$ENVS"
-: >"$NODES"
-: >"$PLACES"
-: >"$EDGES"
-: >"$PARAMS"
-: >"$DIFFS"
-: >"$UNMAPPED"
-: >"$CATALOG"
+SECTIONS=(tools "$TOOLS" environments "$ENVS" nodes "$NODES" placements "$PLACES" relationships "$EDGES"
+  parameters "$PARAMS" diffs "$DIFFS" unmapped "$UNMAPPED" catalog "$CATALOG")
+for ((i = 1; i < ${#SECTIONS[@]}; i += 2)); do
+  : >"${SECTIONS[i]}"
+done
 
 emit_array() {
   local key="$1" file="$2" line first=1
@@ -167,7 +129,7 @@ emit_array() {
 }
 
 write_record() {
-  local status="$1" reason="$2" body
+  local status="$1" reason="$2" body i
   body="$(
     {
       printf '{\n'
@@ -176,23 +138,10 @@ write_record() {
       printf '  "subject": "%s",\n' "$(json_escape "$subject")"
       printf '  "status": "%s",\n' "$(json_escape "$status")"
       printf '  "reason": "%s",\n' "$(json_escape "$reason")"
-      emit_array tools "$TOOLS"
-      printf ',\n'
-      emit_array environments "$ENVS"
-      printf ',\n'
-      emit_array nodes "$NODES"
-      printf ',\n'
-      emit_array placements "$PLACES"
-      printf ',\n'
-      emit_array relationships "$EDGES"
-      printf ',\n'
-      emit_array parameters "$PARAMS"
-      printf ',\n'
-      emit_array diffs "$DIFFS"
-      printf ',\n'
-      emit_array unmapped "$UNMAPPED"
-      printf ',\n'
-      emit_array catalog "$CATALOG"
+      for ((i = 0; i < ${#SECTIONS[@]}; i += 2)); do
+        [[ $i -eq 0 ]] || printf ',\n'
+        emit_array "${SECTIONS[i]}" "${SECTIONS[i + 1]}"
+      done
       printf '\n}\n'
     }
   )"
@@ -205,26 +154,23 @@ write_record() {
 }
 
 refuse() {
-  : >"$ENVS"
-  : >"$NODES"
-  : >"$PLACES"
-  : >"$EDGES"
-  : >"$PARAMS"
-  : >"$DIFFS"
-  : >"$CATALOG"
-  # The refusal for a read that drew no container keeps the list that explains it.
+  local file
+  for file in "$ENVS" "$NODES" "$PLACES" "$EDGES" "$PARAMS" "$DIFFS" "$CATALOG"; do
+    : >"$file"
+  done
   [[ "$1" == no-mapped-container ]] || : >"$UNMAPPED"
   write_record refused "$1"
   exit 0
 }
 
+shipped=0
+unshipped=0
 add_tool() {
-  local name="$1" shipped="$2" evidence="$3"
-  local line
-  line="$(printf '{"name":"%s","shipped":"%s","evidence":"%s"}' \
-    "$(json_escape "$name")" "$(json_escape "$shipped")" "$(json_escape "$evidence")")"
-  if ! grep -F -q "\"name\":\"$(json_escape "$name")\"" "$TOOLS" 2>/dev/null; then
-    printf '%s\n' "$line" >>"$TOOLS"
+  local name
+  name="$(json_escape "$1")"
+  if [[ "$2" == yes ]]; then shipped=1; else unshipped=1; fi
+  if ! grep -F -q "\"name\":\"$name\"" "$TOOLS" 2>/dev/null; then
+    printf '{"name":"%s","shipped":"%s","evidence":"%s"}\n' "$name" "$(json_escape "$2")" "$(json_escape "$3")" >>"$TOOLS"
   fi
 }
 
@@ -250,21 +196,17 @@ fi
 : >"$TMP/azure.txt"
 : >"$TMP/cfn.txt"
 : >"$TMP/pulumi.txt"
-shipped=0
-unshipped=0
 
 is_compose() {
   local base
   base="$(basename "$1")"
   case "$base" in
-  compose.yml | compose.yaml | docker-compose.yml | docker-compose.yaml) return 0 ;;
-  compose.*.yml | compose.*.yaml | docker-compose.*.yml | docker-compose.*.yaml) return 0 ;;
-  *) return 1 ;;
+    compose.yml | compose.yaml | docker-compose.yml | docker-compose.yaml) return 0 ;;
+    compose.*.yml | compose.*.yaml | docker-compose.*.yml | docker-compose.*.yaml) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
-# The runtime of a Pulumi.yaml: "yaml" only for a program written in the file itself.
-# A main: key, or runtime options such as a compiler, make it something else.
 pulumi_runtime() {
   awk -f - "$1" <<'AWK'
 function unq(s) { gsub(/^["']|["']$/, "", s); return s }
@@ -287,21 +229,17 @@ END { rt = tolower(rt); if (rt !~ /^[a-z0-9._+-]+$/) rt = "unknown"; print (extr
 AWK
 }
 
-# A CloudFormation template names the format version, or holds a Resources
-# section with AWS:: types. A YAML file needs Resources at the left margin.
 is_cfn_template() {
   local file="$1"
   if grep -E -q '^[[:space:]]*"?AWSTemplateFormatVersion"?[[:space:]]*:' "$file"; then
     return 0
   fi
   case "$file" in
-  *.json) grep -E -q '"Resources"[[:space:]]*:' "$file" ;;
-  *) grep -E -q '^Resources[[:space:]]*:' "$file" ;;
+    *.json) grep -E -q '"Resources"[[:space:]]*:' "$file" ;;
+    *) grep -E -q '^Resources[[:space:]]*:' "$file" ;;
   esac && grep -E -q '"?Type"?[[:space:]]*:[[:space:]]*"?AWS::[A-Za-z0-9]+::[A-Za-z0-9]+' "$file"
 }
 
-# A CloudFormation parameter file: the ParameterKey/ParameterValue array, or an
-# object whose first key is Parameters.
 is_cfn_parameter_file() {
   grep -q '"ParameterKey"' "$1" && grep -q '"ParameterValue"' "$1" && return 0
   [[ "$(tr -d '[:space:]' <"$1" | head -c 15)" == '{"Parameters":{' ]] && ! grep -q '"Resources"' "$1"
@@ -312,108 +250,94 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ -f "$repo/$rel" && ! -L "$repo/$rel" ]] || continue
   base="$(basename "$rel")"
   case "$base" in
-  deployment.json | deployment.md | deployment.dsl) continue ;;
-  *) ;;
+    deployment.json | deployment.md | deployment.dsl) continue ;;
+    *) ;;
   esac
   case "$rel" in
-  .github/* | */.github/* | .gitlab/* | */.gitlab/* | .circleci/* | */.circleci/* | .azuredevops/* | .buildkite/* | .forgejo/* | .gitea/*) continue ;;
-  *) ;;
+    .github/* | */.github/* | .gitlab/* | */.gitlab/* | .circleci/* | */.circleci/* | .azuredevops/* | .buildkite/* | .forgejo/* | .gitea/*) continue ;;
+    *) ;;
   esac
   if is_compose "$rel"; then
     printf '%s\n' "$rel" >>"$TMP/compose.txt"
     add_tool compose yes "$rel"
-    shipped=1
     continue
   fi
   case "$base" in
-  Chart.yaml | Chart.yml)
-    add_tool helm no "$rel"
-    unshipped=1
-    continue
-    ;;
-  Pulumi.yaml | Pulumi.yml)
-    runtime="$(pulumi_runtime "$repo/$rel")"
-    if [[ "$runtime" == yaml ]]; then
-      printf '%s\n' "$rel" >>"$TMP/pulumi.txt"
-      add_tool pulumi-yaml yes "$rel"
-      shipped=1
-      if grep -q 'kubernetes:helm\.sh/' "$repo/$rel"; then
-        add_tool helm no "$rel (kubernetes:helm.sh)"
-        unshipped=1
+    Chart.yaml | Chart.yml)
+      add_tool helm no "$rel"
+      continue
+      ;;
+    Pulumi.yaml | Pulumi.yml)
+      runtime="$(pulumi_runtime "$repo/$rel")"
+      if [[ "$runtime" == yaml ]]; then
+        printf '%s\n' "$rel" >>"$TMP/pulumi.txt"
+        add_tool pulumi-yaml yes "$rel"
+        if grep -q 'kubernetes:helm\.sh/' "$repo/$rel"; then
+          add_tool helm no "$rel (kubernetes:helm.sh)"
+        fi
+      else
+        add_tool pulumi no "$rel (runtime $runtime)"
       fi
-    else
-      add_tool pulumi no "$rel (runtime $runtime)"
-      unshipped=1
-    fi
-    continue
-    ;;
-  Pulumi.*.yaml | Pulumi.*.yml)
-    printf '%s\n' "$rel" >>"$TMP/pulumi.txt"
-    continue
-    ;;
-  kustomization.yaml | kustomization.yml)
-    add_tool kustomize no "$rel"
-    unshipped=1
-    continue
-    ;;
-  *.bicep | *.bicepparam)
-    printf '%s\n' "$rel" >>"$TMP/azure.txt"
-    add_tool bicep yes "$rel"
-    shipped=1
-    continue
-    ;;
-  *.tf | *.tfvars | *.tf.json | *.tfvars.json)
-    printf '%s\n' "$rel" >>"$TMP/tf.txt"
-    add_tool terraform yes "$rel"
-    shipped=1
-    # A Helm release declared in Terraform is Helm, which this skill does not read.
-    if grep -E -q '^[[:space:]]*resource[[:space:]]+"?helm_release"?[[:space:]]|"helm_release"[[:space:]]*:' \
-      < <(awk 'BEGIN { RS = "\001" } { gsub(/\/\*([^*]|\*+[^*\/])*\*+\//, ""); print }' "$repo/$rel"); then
-      add_tool helm no "$rel (helm_release)"
-      unshipped=1
-    fi
-    continue
-    ;;
-  *.json)
-    if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deploymentTemplate' "$repo/$rel"; then
+      continue
+      ;;
+    Pulumi.*.yaml | Pulumi.*.yml)
+      printf '%s\n' "$rel" >>"$TMP/pulumi.txt"
+      continue
+      ;;
+    kustomization.yaml | kustomization.yml)
+      add_tool kustomize no "$rel"
+      continue
+      ;;
+    *.bicep | *.bicepparam)
       printf '%s\n' "$rel" >>"$TMP/azure.txt"
-      add_tool arm yes "$rel"
-      shipped=1
+      add_tool bicep yes "$rel"
       continue
-    fi
-    if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deploymentParameters' "$repo/$rel"; then
-      printf '%s\n' "$rel" >>"$TMP/azure.txt"
+      ;;
+    *.tf | *.tfvars | *.tf.json | *.tfvars.json)
+      printf '%s\n' "$rel" >>"$TMP/tf.txt"
+      add_tool terraform yes "$rel"
+      if grep -E -q '^[[:space:]]*resource[[:space:]]+"?helm_release"?[[:space:]]|"helm_release"[[:space:]]*:' \
+        < <(awk 'BEGIN { RS = "\001" } { gsub(/\/\*([^*]|\*+[^*\/])*\*+\//, ""); print }' "$repo/$rel"); then
+        add_tool helm no "$rel (helm_release)"
+      fi
       continue
-    fi
-    if is_cfn_parameter_file "$repo/$rel"; then
-      printf '%s\n' "$rel" >>"$TMP/cfn.txt"
-      continue
-    fi
-    ;;
-  *) ;;
+      ;;
+    *.json)
+      if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deploymentTemplate' "$repo/$rel"; then
+        printf '%s\n' "$rel" >>"$TMP/azure.txt"
+        add_tool arm yes "$rel"
+        continue
+      fi
+      if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deploymentParameters' "$repo/$rel"; then
+        printf '%s\n' "$rel" >>"$TMP/azure.txt"
+        continue
+      fi
+      if is_cfn_parameter_file "$repo/$rel"; then
+        printf '%s\n' "$rel" >>"$TMP/cfn.txt"
+        continue
+      fi
+      ;;
+    *) ;;
   esac
   if [[ "$base" == *.yml || "$base" == *.yaml || "$base" == *.json || "$base" == *.template ]] &&
     is_cfn_template "$repo/$rel"; then
     printf '%s\n' "$rel" >>"$TMP/cfn.txt"
     add_tool cloudformation yes "$rel"
-    shipped=1
     continue
   fi
   case "$rel" in
-  *.yml | *.yaml)
-    # A template inside a chart belongs to Helm, which the Chart.yaml already declared.
-    chart="$(dirname "$(dirname "$rel")")"
-    if [[ "$(basename "$(dirname "$rel")")" == templates && (-f "$repo/$chart/Chart.yaml" || -f "$repo/$chart/Chart.yml") ]]; then
-      continue
-    fi
-    if grep -E -q '^kind:[[:space:]]*(Deployment|StatefulSet|DaemonSet|Service|Ingress|CronJob|Job)[[:space:]]*$' "$repo/$rel" &&
-      grep -q '^apiVersion:' "$repo/$rel"; then
-      printf '%s\n' "$rel" >>"$TMP/k8s.txt"
-      add_tool kubernetes yes "$rel"
-      shipped=1
-    fi
-    ;;
-  *) ;;
+    *.yml | *.yaml)
+      chart="$(dirname "$(dirname "$rel")")"
+      if [[ "$(basename "$(dirname "$rel")")" == templates && (-f "$repo/$chart/Chart.yaml" || -f "$repo/$chart/Chart.yml") ]]; then
+        continue
+      fi
+      if grep -E -q '^kind:[[:space:]]*(Deployment|StatefulSet|DaemonSet|Service|Ingress|CronJob|Job)[[:space:]]*$' "$repo/$rel" &&
+        grep -q '^apiVersion:' "$repo/$rel"; then
+        printf '%s\n' "$rel" >>"$TMP/k8s.txt"
+        add_tool kubernetes yes "$rel"
+      fi
+      ;;
+    *) ;;
   esac
 done < <(git -C "$repo" ls-files)
 
@@ -434,24 +358,20 @@ env_of_compose() {
   base="${base%.yml}"
   base="${base%.yaml}"
   case "$base" in
-  docker-compose.* | compose.*)
-    printf '%s' "${base#*.}"
-    ;;
-  *)
-    dir="$(dirname "$rel")"
-    if [[ "$dir" == "." ]]; then
-      printf 'default'
-    else
-      basename "$dir"
-    fi
-    ;;
+    docker-compose.* | compose.*)
+      printf '%s' "${base#*.}"
+      ;;
+    *)
+      dir="$(dirname "$rel")"
+      if [[ "$dir" == "." ]]; then
+        printf 'default'
+      else
+        basename "$dir"
+      fi
+      ;;
   esac
 }
 
-# Compose merges a base file with its override, or the files a tracked .env
-# COMPOSE_FILE lists, in that order. The layers of one directory are one
-# environment named for the directory. Any other file beside them has no
-# declared place in the merge, so the record is refused naming it.
 in_dir() {
   local name="$2"
   while [[ "$name" == ./* ]]; do name="${name#./}"; done
@@ -717,12 +637,6 @@ if [[ -s "$TMP/compose-layers.txt" ]]; then
   fi
 fi
 
-# The added/removed loops above can emit a container twice (once per side of
-# the image array). Collapse exact duplicate JSON lines.
-if [[ -s "$DIFFS" ]]; then
-  sort -u "$DIFFS" -o "$DIFFS"
-fi
-
 if [[ -s "$TMP/k8s.txt" ]]; then
   : >"$TMP/k8s-replay.txt"
   while IFS= read -r rel || [[ -n "$rel" ]]; do
@@ -960,68 +874,40 @@ if [[ -s "$TMP/k8s.txt" ]]; then
   if [[ -s "$TMP/k8s-flag" ]]; then
     refuse "$(head -n 1 "$TMP/k8s-flag")"
   fi
-  if [[ -s "$DIFFS" ]]; then
-    sort -u "$DIFFS" -o "$DIFFS"
-  fi
 fi
+
+run_reader() {
+  local list="$1" unreadable="$2" flag="$TMP/$2.flag" rel files=()
+  shift 2
+  while IFS= read -r rel || [[ -n "$rel" ]]; do
+    files+=("./$rel")
+  done <"$list"
+  if ! (cd "$repo" && awk -v places="$PLACES" -v params="$PARAMS" -v nodes="$NODES" -v envs="$ENVS" -v diffs="$DIFFS" -v unmapped="$UNMAPPED" -v flag="$flag" \
+    -f "$REDACT_AWK" -f "$SCRIPT_DIR/deployment-diff.awk" "$@" "${files[@]}"); then
+    refuse "$unreadable"
+  fi
+  if [[ -s "$flag" ]]; then
+    refuse "$(head -n 1 "$flag")"
+  fi
+}
 
 if [[ -s "$TMP/tf.txt" ]]; then
-  tf_args=()
-  while IFS= read -r rel || [[ -n "$rel" ]]; do
-    tf_args+=("./$rel")
-  done <"$TMP/tf.txt"
-  if ! (cd "$repo" && awk -v places="$PLACES" -v params="$PARAMS" -v nodes="$NODES" -v envs="$ENVS" -v diffs="$DIFFS" -v unmapped="$UNMAPPED" -v flag="$TMP/tf-flag" \
-    -f "$REDACT_AWK" -f "$SCRIPT_DIR/deployment-diff.awk" -f "$SCRIPT_DIR/terraform-reader.awk" "${tf_args[@]}"); then
-    refuse "terraform-unreadable"
-  fi
-  if [[ -s "$TMP/tf-flag" ]]; then
-    refuse "$(head -n 1 "$TMP/tf-flag")"
-  fi
+  run_reader "$TMP/tf.txt" terraform-unreadable -f "$SCRIPT_DIR/terraform-reader.awk"
 fi
 
-# Bicep and ARM share one reader, run once per tool so each tool's environments
-# are diffed only against its own.
-if [[ -s "$TMP/azure.txt" ]]; then
-  az_args=()
-  while IFS= read -r rel || [[ -n "$rel" ]]; do
-    az_args+=("./$rel")
-  done <"$TMP/azure.txt"
-  for az_tool in bicep arm; do
-    grep -q "\"name\":\"$az_tool\"" "$TOOLS" || continue
-    if ! (cd "$repo" && awk -v tool="$az_tool" -v places="$PLACES" -v params="$PARAMS" -v nodes="$NODES" -v envs="$ENVS" -v diffs="$DIFFS" -v unmapped="$UNMAPPED" -v flag="$TMP/az-flag" \
-      -f "$REDACT_AWK" -f "$SCRIPT_DIR/deployment-diff.awk" -f "$SCRIPT_DIR/azure-reader.awk" "${az_args[@]}"); then
-      refuse "$az_tool-unreadable"
-    fi
-    if [[ -s "$TMP/az-flag" ]]; then
-      refuse "$(head -n 1 "$TMP/az-flag")"
-    fi
-  done
-fi
-
-# CloudFormation and Pulumi YAML share one flattener and run once per tool.
-for yaml_tool in cloudformation pulumi-yaml; do
-  grep -q "\"name\":\"$yaml_tool\"" "$TOOLS" || continue
-  yaml_list="$TMP/cfn.txt"
-  yaml_reader="cloudformation-reader.awk"
-  if [[ "$yaml_tool" == pulumi-yaml ]]; then
-    yaml_list="$TMP/pulumi.txt"
-    yaml_reader="pulumi-reader.awk"
-  fi
-  yaml_args=()
-  while IFS= read -r rel || [[ -n "$rel" ]]; do
-    yaml_args+=("./$rel")
-  done <"$yaml_list"
-  if ! (cd "$repo" && awk -v tool="$yaml_tool" -v places="$PLACES" -v params="$PARAMS" -v nodes="$NODES" -v envs="$ENVS" -v diffs="$DIFFS" -v unmapped="$UNMAPPED" -v flag="$TMP/yaml-flag" \
-    -f "$REDACT_AWK" -f "$SCRIPT_DIR/deployment-diff.awk" -f "$SCRIPT_DIR/yaml-rows.awk" -f "$SCRIPT_DIR/$yaml_reader" "${yaml_args[@]}"); then
-    refuse "${yaml_tool%-yaml}-unreadable"
-  fi
-  if [[ -s "$TMP/yaml-flag" ]]; then
-    refuse "$(head -n 1 "$TMP/yaml-flag")"
-  fi
+for az_tool in bicep arm; do
+  grep -q "\"name\":\"$az_tool\"" "$TOOLS" || continue
+  run_reader "$TMP/azure.txt" "$az_tool-unreadable" -v tool="$az_tool" -f "$SCRIPT_DIR/azure-reader.awk"
 done
+if grep -q '"name":"cloudformation"' "$TOOLS"; then
+  run_reader "$TMP/cfn.txt" cloudformation-unreadable -v tool=cloudformation \
+    -f "$SCRIPT_DIR/yaml-rows.awk" -f "$SCRIPT_DIR/cloudformation-reader.awk"
+fi
+if grep -q '"name":"pulumi-yaml"' "$TOOLS"; then
+  run_reader "$TMP/pulumi.txt" pulumi-unreadable -v tool=pulumi-yaml \
+    -f "$SCRIPT_DIR/yaml-rows.awk" -f "$SCRIPT_DIR/pulumi-reader.awk"
+fi
 
-# Resources were read and none of them is a container the readers map: an empty
-# environment would look like a full read.
 if [[ ! -s "$PLACES" && -s "$UNMAPPED" ]]; then
   refuse "no-mapped-container"
 fi
@@ -1035,7 +921,6 @@ if [[ -n "$containers_file" ]]; then
   while IFS= read -r cname || [[ -n "$cname" ]]; do
     [[ -n "$cname" ]] || continue
     placed="no"
-    # An ECS container that two or more services run is placed as <name>@<service>.
     if grep -F -q -e "\"container\":\"$(json_escape "$cname")\"" -e "\"container\":\"$(json_escape "$cname")@" "$PLACES"; then
       placed="yes"
     fi
@@ -1043,15 +928,9 @@ if [[ -n "$containers_file" ]]; then
   done <<<"$names"
 fi
 
-sort -u -o "$TOOLS" "$TOOLS"
-sort -u -o "$ENVS" "$ENVS"
-sort -u -o "$NODES" "$NODES"
-sort -u -o "$PLACES" "$PLACES"
-sort -u -o "$EDGES" "$EDGES"
-sort -u -o "$PARAMS" "$PARAMS"
-sort -u -o "$DIFFS" "$DIFFS"
-sort -u -o "$UNMAPPED" "$UNMAPPED"
-sort -u -o "$CATALOG" "$CATALOG"
+for ((i = 1; i < ${#SECTIONS[@]}; i += 2)); do
+  sort -u -o "${SECTIONS[i]}" "${SECTIONS[i]}"
+done
 
 write_record drawn ""
 exit 0

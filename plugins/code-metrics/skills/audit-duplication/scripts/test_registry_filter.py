@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for registry-filter.py at its command line.
-
-The filter is a pure function from a document plus registries to a document,
-so every case drives the script through subprocess with a small document on
-stdin (design T13, the one seam per script). The committed fixture
-scripts/fixtures/registry/cluster.txt covers the shape a consuming repository
-ships; these cases cover the rule itself.
-"""
 
 from __future__ import annotations
 
@@ -29,13 +21,13 @@ FIXTURE_REGISTRY = (
 
 def document(*instance_sets: list[str]) -> dict:
     return {
-        "schema": "code-metrics/v2",
+        "schema": "code-metrics/v3",
         "skill": "audit-duplication",
         "measures": [
             {
                 "file": None,
                 "function": None,
-                "lane": "bash",
+                "language": "bash",
                 "instances": [
                     {"file": path, "start_line": 1, "end_line": 41} for path in paths
                 ],
@@ -250,7 +242,7 @@ class RegistryFilterTests(unittest.TestCase):
 
     def test_the_zero_floor_states_zero_once_a_collector_ran(self) -> None:
         doc = document()
-        doc["run"] = [{"lane": "bash", "measure": "duplication", "status": "ok"}]
+        doc["run"] = [{"language": "bash", "measure": "duplication", "status": "ok"}]
         doc["summary"] = {"files": 0, "functions": 0, "over_reference": {}}
         result = run(doc, "--root", ".", "--zero-floor")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -259,17 +251,17 @@ class RegistryFilterTests(unittest.TestCase):
 
     def test_the_zero_floor_states_empty_rollup_maps(self) -> None:
         doc = document()
-        doc["run"] = [{"lane": "bash", "measure": "duplication", "status": "ok"}]
+        doc["run"] = [{"language": "bash", "measure": "duplication", "status": "ok"}]
         doc["summary"] = {"files": 0, "functions": 0, "over_reference": {}}
         result = run(doc, "--root", ".", "--zero-floor")
         summary = json.loads(result.stdout)["summary"]
-        self.assertEqual((summary["by_lane"], summary["by_directory"]), ({}, {}))
+        self.assertEqual((summary["by_language"], summary["by_directory"]), ({}, {}))
 
-    def test_the_zero_floor_counts_a_partial_lane_as_measured(self) -> None:
+    def test_the_zero_floor_counts_a_partial_language_as_measured(self) -> None:
         doc = document()
         doc["run"] = [
             {
-                "lane": "bash",
+                "language": "bash",
                 "measure": "duplication",
                 "status": "partial",
                 "reason": "1 of 3 files skipped by duplication.max_size 1mb / max_lines none",
@@ -285,7 +277,7 @@ class RegistryFilterTests(unittest.TestCase):
         doc = document()
         doc["run"] = [
             {
-                "lane": "bash",
+                "language": "bash",
                 "measure": "duplication",
                 "status": "unavailable",
                 "reason": "jscpd: not found",

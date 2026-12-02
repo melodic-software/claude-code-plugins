@@ -37,7 +37,7 @@ Three rules baked in:
 
 ## 1-line inline summary template
 
-For non-trivial citations, append a 1-line summary AFTER the citation so the reader can skim the caller and understand the shape without clicking through:
+For non-trivial citations, append a 1-line summary after the citation so the reader can skim the caller and understand the shape without clicking through:
 
 ```text
 <scope phrase> per `<file>.md` "<heading>": <≤80 char shape description>.
@@ -48,7 +48,7 @@ Examples of the shape pattern (substitute the actual rule file and heading at th
 - A workflow step citation might look like: `<step name> per <workflow>.md "<step heading>": short cadence/cycle description.`
 - A naming citation might look like: `<naming concern> per <style-guide>.md "<rule heading>": short rule shape (kebab-case, 40-char cap, etc).`
 
-Summary format: `: <≤80 char description>`. The colon is the separator, not an em dash: this repository's house style admits a colon where a definition or description follows and admits no em dash at all. Aim for the SHAPE of the cited rule, not its full content.
+Summary format: `: <≤80 char description>`. The colon is the separator, not an em dash: this repository's house style admits a colon where a definition or description follows and admits no em dash at all. Aim for the shape of the cited rule, not its full content.
 
 When to inline a summary:
 
@@ -61,7 +61,7 @@ When to inline a summary:
 
 ## Line-wrap edge case
 
-Heading text MUST stay on one line at the citation site, even if it pushes the surrounding sentence past line width. The literal heading is the grep token; line-wrapped citations are unrecoverable.
+Heading text must stay on one line at the citation site, even if it pushes the surrounding sentence past line width. The literal heading is the grep token; line-wrapped citations are unrecoverable.
 
 ❌ Wrong (heading wraps across lines):
 
@@ -81,7 +81,7 @@ If the heading itself contains characters that confuse grep (parens, em-dashes, 
 
 ## Rename discipline
 
-Headings in an SSOT file are stable contracts. After ANY heading edit in an SSOT, invoke `/docs-hygiene:rename-references` via the Skill tool immediately. It sweeps all 10 syntactic forms including:
+Headings in an SSOT file are stable contracts. After any heading edit in an SSOT, invoke `/docs-hygiene:rename-references` via the Skill tool immediately. It sweeps every form in its pattern library, including:
 
 | Form | Example | Pure-token grep catches? |
 |------|---------|--------------------------|
@@ -96,7 +96,7 @@ Headings in an SSOT file are stable contracts. After ANY heading edit in an SSOT
 | Heading definition | `## Y` (the SSOT itself) | YES |
 | Anchor URL | `X.md#y` | YES if exact-case |
 
-`/docs-hygiene:rename-references` runs all 10. Pure-token grep alone misses 6+ forms.
+`/docs-hygiene:rename-references` runs them all. Pure-token grep alone misses 6+ forms.
 
 ## Worked examples
 
@@ -143,5 +143,5 @@ The chain prose form hides the citation in narrative; pure-token grep can find t
 - `decision-framework.md`: 6-test extraction gate + 5-test keep-inline gate + output-type criteria
 - `anti-patterns.md` #1 (citation rot), #4 (loss of locality), #5 (reference resolution failure): failure modes this contract guards against
 - `/docs-hygiene:audit-encapsulation`: citation form for skill internals (cite the `/skill-name` invocation, not an internal file path)
-- `/docs-hygiene:rename-references`: owns the full 10-pattern sweep specification
+- `/docs-hygiene:rename-references`: owns the full pattern-library sweep specification
 - Numbered references: write the full `docs/<family>/<number>-<slug>.md` path, not a bare number shorthand like "ADR-NNNN" (number-only shorthand collides)

@@ -29,8 +29,6 @@ function Get-PnpProblemDevice {
         Write-Verbose 'Get-PnpProblemDevice: pnputil not on PATH.'
         return @()
     }
-    # A non-zero exit is still parsed, as before the adapter: pnputil's exit
-    # code is not documented as a no-problem-devices signal.
     if ($invoked.status -eq 'Failed') {
         Write-Verbose "Get-PnpProblemDevice: pnputil invocation failed. $($invoked.error)"
         return @()
@@ -38,13 +36,10 @@ function Get-PnpProblemDevice {
     $raw = $invoked.output
     if (-not $raw) { return @() }
 
-    # The first split element is always the pre-"Instance ID:" banner preamble, or
-    # the whole output when no device has a problem, so skip it.
     $blocks = @($raw -split '(?m)^Instance ID:' | Select-Object -Skip 1 | Where-Object { $_.Trim() })
     $out = [System.Collections.Generic.List[pscustomobject]]::new()
 
     foreach ($block in $blocks) {
-        # Rejoin the "Instance ID:" prefix for the first field.
         $text = 'Instance ID:' + $block
         $fields = @{}
         foreach ($line in $text -split "`r?`n") {
@@ -54,10 +49,7 @@ function Get-PnpProblemDevice {
         }
         if (-not $fields.ContainsKey('Instance ID')) { continue }
 
-        $code = 0
-        if ($fields['Problem Code'] -match '(\d+)') {
-            $code = [int]$Matches[1]
-        }
+        $code = $fields['Problem Code'] -match '(\d+)' ? [int]$Matches[1] : 0
         $out.Add([pscustomobject]@{
                 instance_id        = $fields['Instance ID']
                 device_description = $fields['Device Description']

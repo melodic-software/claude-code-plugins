@@ -1,5 +1,5 @@
 ---
-description: "Verify or configure an ai-briefing profile and, only when explicitly requested, install the deterministic HTML/PDF/PPTX build toolchain. Use when: 'set up ai-briefing', 'configure ai-briefing', 'add an ai-briefing profile', 'is ai-briefing working', or 'ai-briefing setup'. Actions: check (read-only verification, default) | apply (scaffold the profile) | apply install-build-deps (also install the build toolchain). Idempotent, safe to re-run."
+description: "Verify (check) or scaffold (apply) an ai-briefing profile, and optionally install the HTML/PDF/PPTX build toolchain (apply install-build-deps)."
 argument-hint: "[check|apply] [install-build-deps] [--profile <name>]"
 user-invocable: true
 disable-model-invocation: true
@@ -8,6 +8,8 @@ allowed-tools:
   - "Bash(npm --version*)"
 shell: bash
 ---
+
+# Setup
 
 ## Pre-computed context
 
@@ -19,6 +21,12 @@ them; each shows the reported version, or `unavailable` when the tool is absent 
 
 A row reading `[shell command execution disabled by policy]` carries no result: run that probe via
 Bash instead. `apply install-build-deps` still runs its own live guards.
+
+- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
+  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
+  live.
+- **As of**: 2026-11-11
+- **Recheck trigger**: the placeholder text changes.
 
 ## Variables
 
@@ -61,7 +69,8 @@ profile is profile selection, not resolution of a `*.local.*` cascade layer.
 
 Resolve the profile, then probe its state and the build toolchain and report a
 PASS/FAIL/INFO table with one remediation line per FAIL. Do not create, modify, or install
-anything.
+anything, even when the user asks `check` to create a missing file: report the FAIL and route it
+to `apply`, which is the action that writes.
 
 1. **Resolve the profile.** Parse `--profile <name>` from `$ARGUMENTS`; otherwise use the
    rendered `${user_config.active_profile}` value when non-empty, else the root `default`
@@ -69,29 +78,25 @@ anything.
    reject reserved Windows device names. Report the resolved profile path, which of the three
    sources supplied it. When the resolved value came from `${user_config.active_profile}` or
    the configured value is wrong for this repository, also report the reconfiguration route:
-   - **Interactive, any time:** `/plugin configure ai-briefing@<marketplace>`. The recommended
-     route; this skill never writes `pluginConfigs`.
-   - **Headless, preferred on Claude Code 2.1.285 or later**, per the marketplace's
-     plugin-reconfiguration convention
-     (<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md>,
-     which owns the verified-version record):
-     `claude plugin configure ai-briefing@<marketplace> --values-stdin < values.json`, run from
-     the project the plugin is installed in (it has no scope flag), where `values.json` holds
-     `{"active_profile": "<name>"}` (every value a string; keys left out keep their saved values).
-     It rejects a bad value with exit 1 and saves nothing, but stores an empty string as `""`.
-   - **Headless fallback, before 2.1.285:** rerun the install with the new value:
-     `claude plugin install ai-briefing@<marketplace> -s <scope> --config active_profile=<name>`
-     (repeatable per key). Against an already-installed plugin it prints `already installed`
-     **and still writes the value**. `-s` defaults to `user`; pass the scope `claude plugin list`
-     reports for this plugin, and run from that project's directory for a `project`/`local`
-     scope, or the rerun adds a second install record at the scope passed and enables the plugin
-     there; from the home directory pass `user`. A rejected value prints a warning yet exits 0, so read the output.
-   - **Either headless route:** the value lands in user settings. Do **not** uninstall to
-     reconfigure: that drops this plugin's entire stored `pluginConfigs` entry, resetting every
-     option in the README's Options reference to its manifest default. Afterwards rerun `check`
-     in a **fresh session**. The rendered
-     `${user_config.*}` is injected at skill load, so a same-session `check` still reports the
-     OLD value; report the observed effective value, never an unobserved change.
+   - **Stored value:** set `active_profile` to the profile name through Claude Code's native
+     flow, interactively with `/plugin configure ai-briefing@<marketplace>` (the recommended
+     route) or by a headless route, as the marketplace's plugin-reconfiguration convention gives
+     them in
+     [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
+     (it owns the verified-version record). Apply the scope and failure-signal caveats in its
+     [§ Caveats every setup skill's short form carries](../../reference/plugin-reconfiguration.md#caveats-every-setup-skills-short-form-carries).
+     Read both sections and print what they give, the fallback route, its behavior on an
+     already-installed plugin and the scope to pass included, rather than only naming them, and
+     leave out the verified-version record.
+     Never uninstall to reconfigure; that section links what an uninstall deletes. This skill
+     never writes user settings or `pluginConfigs`. Afterwards rerun `check` in a **fresh
+     session**, since a same-session `check` can still show the old value, and report the
+     observed effective value, never an unobserved change.
+
+     - **Pointer**: for the headless command's flags, how it reports a saved or refused value,
+       and when a saved value applies, fetch
+       [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
+       live.
    - **Neither, for a one-off:** a per-run `--profile <name>` selects a different profile without
      touching stored config.
 2. **`sources.md`.** FAIL if the resolved profile has no `sources.md`: `/ai-briefing:generate`
@@ -132,8 +137,13 @@ nothing and reports "already configured".
    skip this step and change no existing runtime. With it, build and validate a temporary
    locked runtime first, then replace the current runtime with same-filesystem renames. A
    dependency, browser-install, or launch failure must leave the working runtime untouched.
-   The plugin cache is read-only, and Node ESM does not use `NODE_PATH` for bare-package
-   resolution.
+   Install nothing into the plugin's installed directory, and resolve bare packages without
+   `NODE_PATH`. Where an installed plugin lives:
+   [find plugins on disk](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk);
+   what an update does to it:
+   [cleanup of previous versions](https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions).
+   How ESM resolves bare specifiers:
+   [Node.js ESM: no `NODE_PATH`](https://nodejs.org/api/esm.html#no-node_path).
 
    ```bash
    command -v node >/dev/null 2>&1 || {
@@ -224,6 +234,10 @@ nothing and reports "already configured".
 4. **Confirm.** Report the profile path, whether `sources.md` was created or preserved, which
    optional profile files were created, and whether build dependencies were installed or
    intentionally skipped. Point the consumer to `/ai-briefing:generate`.
+
+## Next
+
+/ai-briefing:generate. It consumes the profile and `sources.md` setup created.
 
 ## This skill does not
 

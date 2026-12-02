@@ -4,6 +4,23 @@ Notable changes to the liveness-assertion contract (SemVer). Changing the core c
 row's conformance bar, or an enforceability verdict is a major bump; additive guidance or new
 instance rows is a minor bump; docs-only clarification is a patch.
 
+## [1.2.0] - 2026-11-29
+
+Additive, minor. It adds a new instance row. The core contract, every taxonomy row's conformance
+bar, and the enforceability verdict are unchanged.
+
+- **`PR Audit Workflows` job tabled as conforming under Gate / classifier.** zizmor now blocks at
+  `fail-on-severity: low` and prints every finding as an `##[error]` log line, which resolves the
+  [#510](https://github.com/melodic-software/claude-code-plugins/issues/510) advisory-lane instance.
+- The Advisory lane row's example channel is now `##[error]` log lines, the channel that lane
+  adopted, in place of SARIF uploaded to code scanning.
+
+## [1.1.2] - 2026-11-17
+
+Patch, docs-only. The `silent-skip-gate` instance row names its exemption source,
+`scripts/silent-skip-exemptions.txt`. No core contract, taxonomy row or enforceability verdict
+changes.
+
 ## [1.1.1] - 2026-10-01
 
 Patch, docs-only. The Enforceability record names its routing-rule source as a pointer, per the

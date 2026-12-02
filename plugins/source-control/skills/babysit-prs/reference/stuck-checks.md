@@ -1,7 +1,7 @@
 # Stuck Checks
 
 Routing for checks that degrade `mergeStateStatus` to `UNSTABLE` without ever completing, blocking
-a clean merge-readiness read even when every REQUIRED check is green, and for checks held for
+a clean merge-readiness read even when every required check is green, and for checks held for
 approval (§Held For Approval). Use this only when the snapshot reports a non-empty `checks.stuck`
 or `checks.approval_held` array for a PR. That field is the queue signal, and it
 is a **report/escalation** signal, never an auto-fix trigger.
@@ -71,18 +71,16 @@ No push, re-run, or wait releases any of these, and an unattended agent cannot a
   otherwise: approval runs the PR's code with the repository's secrets, and that is the decision
   the hold reserves for a person.
 
-**Claim, basis, as of, recheck:** fork-run approval and the malicious-run hold, including who may
-approve and where,
+**Pointer:** for fork-run approval and the malicious-run hold, including who may approve and
+where, read
 [approving workflow runs from forks](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks)
-and [Actions holds potentially malicious workflows](https://github.blog/changelog/2026-07-28-github-actions-holds-potentially-malicious-workflows-for-approval);
-2026-10-02. Recheck when GitHub names the status a held run carries, adds an API route for the
-malicious-run hold, or changes either page.
+and [Actions holds potentially malicious workflows](https://github.blog/changelog/2026-07-28-github-actions-holds-potentially-malicious-workflows-for-approval).
 
 ## Not Stuck: Never Scheduled
 
 A different failure with the same surface complaint ("CI is not finishing"), and the two are
 distinguished by the merge state, not by the check list. Everything above concerns checks that are
-PRESENT and never settle, detected only under `UNSTABLE`. This section is the opposite: checks that
+present and never settle, detected only under `UNSTABLE`. This section is the opposite: checks that
 never appear at all, under `DIRTY`.
 
 **Its queue signal is therefore not `checks.stuck`, which is empty here by construction.** A
@@ -104,7 +102,7 @@ gates does not schedule at all. The result is a short all-green check list with 
 anywhere: a PR that reads as "passing" or "not started yet" while nearly every gate is simply
 missing. Resolving the conflict makes the absent lanes appear and the count jumps.
 
-So read `mergeStateStatus` BEFORE reasoning about a check list that looks too short. `DIRTY`
+So read `mergeStateStatus` before reasoning about a check list that looks too short. `DIRTY`
 explains the absence completely, and the remedy is to merge the base branch or rebase, not to
 investigate CI. Diagnosing the missing lanes as a trigger, permissions, or App-token problem is
 time spent on a mechanism that is not involved.
@@ -115,7 +113,7 @@ changes which side it lands on.
 
 ## Before Acting: Confirm Required-Green
 
-`UNSTABLE` alone does not prove the required gates are green for THIS decision. Re-confirm against
+`UNSTABLE` alone does not prove the required gates are green for this decision. Re-confirm against
 the guarded merge wrapper's own read rather than inferring it: [`../scripts/babysit_merge.py`](../scripts/babysit_merge.py)
 emits a `requiredChecks` field in its snapshot JSON. Only once required checks are green is a stuck
 non-required check the sole thing holding `UNSTABLE`, and even then the merge gate correctly
@@ -131,11 +129,14 @@ judgment call the orchestrator escalates; the categories map to different owners
 - **Branch-CI-config-fixable** (e.g. a wrong `runs-on:` label in the PR branch's own workflow YAML):
   this rides the normal `head_sha_changed` delta: a corrected workflow is a new commit, and the
   next snapshot re-reads checks for the new head. Route the fix to that workflow. When the
-  label is organization-owned, read the standards `runner-policy` component vendored at
-  `.github/standards/runner-policy/policy.json` and `docs/ci-runner-routing.md`, and edit the
-  approved-label list those record rather than guessing a workflow name.
+  label is organization-owned, read the files the target repository's `runner_policy_paths`
+  names (`docs/conventions/source-control.yaml`;
+  [config-resolution.md](../../../reference/config-resolution.md#yaml-keys-docsconventionssource-controlyaml)),
+  or, unset, its own CI documentation, and edit the approved-label list they record rather than
+  guessing a workflow name.
 - **Org/settings-class** (an unmatched self-hosted runner pool, an orphaned external status, branch
-  protection): route to `github-iac` / the posting app's configuration. These stay
+  protection): route to the repository the target's `org_settings_repo` names, or, unset, name the
+  setting and its owner; or to the posting app's configuration. These stay
   `material_findings` and are escalated, never auto-fixed from a babysit worker.
 
 Any of these that "belongs in an upstream source-of-truth repository" or touches runners, an

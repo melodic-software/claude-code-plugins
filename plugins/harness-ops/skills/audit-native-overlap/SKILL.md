@@ -1,5 +1,5 @@
 ---
-description: "Map of where this repo's skills and agents duplicate a native Claude Code surface; read-only unless `apply` bakes an approved reference. Use when: 'does this skill duplicate a built-in', 'what does Claude Code already ship for this', 'is our install-state audit the same as /doctor', 'refresh the native-surfaces registry', 'which of our skills overlap bundled skills'. Enumerating what is invocable: /harness-ops:inventory."
+description: "Map where repo skills and agents duplicate native Claude Code surfaces; read-only unless apply bakes an approved reference. Use when 'does this skill duplicate a built-in', 'refresh the native-surfaces registry', 'which of our skills overlap bundled skills', or what Claude Code already ships. Not for enumerating invocables: /harness-ops:inventory."
 argument-hint: "[report|apply <plugin>|dismiss <native> <plugin:name> <reason>] [--store <p>] [--inventory <p>]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,14 +9,16 @@ metadata:
   cadence: weekly
 ---
 
+# Audit native overlap
+
 ## Purpose
 
 Answers one question: **which of this repository's components now overlap something Claude Code
 ships itself, and what should each one do about it?**
 
 Claude Code's own surface moves every week. A skill written when no bundled equivalent existed can
-wake up duplicating one, and nothing in the product says so. Plugin skills are namespaced, so a
-native surface never shadows ours and the collision is silent. The model then picks between two
+wake up duplicating one, and nothing in the product says so. We treat ours and the native surface
+as both loading (see the first gotcha), so the collision is silent. The model then picks between two
 overlapping capabilities from descriptions alone.
 
 This skill makes the overlap visible, records a ruled verdict per pair in a committed store, and, only when asked, bakes the resulting routing guidance into the components themselves.
@@ -26,7 +28,7 @@ present in anyone's session), it is not a verdict engine (a person, or a session
 owner's recorded direction, writes every verdict, never an unattended run), and it is not a fleet
 editor (bare invocation mutates nothing at all).
 
-## Scope boundary
+## What this skill does not do
 
 | Question | Owner |
 |---|---|
@@ -35,8 +37,8 @@ editor (bare invocation mutates nothing at all).
 | Is this machine's install directory healthy? | `/harness-ops:audit-install-state` |
 | Is the plugin fleet current, and at what scope? | `/harness-ops:plugins-audit` |
 | What changed in the last CLI release? | `/harness-ops:changelog` |
-| Do our MCP tools duplicate each other or the built-ins? | `/mcp-tools:audit` |
-| Is this SKILL.md structurally sound, and is the listing over budget? | `/skill-quality:check` |
+| Do our MCP tools duplicate each other or the built-ins? | `/mcp-tools:audit` (if enabled) |
+| Is this SKILL.md structurally sound, and is the listing over budget? | `/skill-quality:check` (if enabled) |
 | Is each installed skill actually VISIBLE to the model right now, and why not? | `/harness-ops:audit-skill-visibility` |
 
 The line that matters most: `inventory` enumerates **what resolves**; this skill compares that
@@ -189,19 +191,17 @@ rosters per host; a merged list cannot be acted on.
 
 ## Budget exposure, a presence-gated seam
 
-Baked phrases live in frontmatter descriptions, which are the routing-effective surface:
-descriptions load into model context by default, while bodies load only on invocation. That surface
-is budgeted twice over: a per-entry cap on the combined `description` + `when_to_use` text, and a
-listing-wide cap set as a share of the context window, whose values come from the pointers in the
-table at the end of this file. On overflow our binary reading keeps every skill *name* and drops
+Baked phrases live in frontmatter descriptions, which we treat as the routing-effective surface.
+We measure that surface against two budgets, a per-entry cap and a listing-wide cap, whose
+mechanics and values come from the pointers in the table at the end of this file. On overflow our binary reading keeps every skill *name* and drops
 whole descriptions lowest-score-first. The score is decay-weighted and the walk is first-fit, so raw invocation count
-is NOT the exposure ranking and description length matters too; see
+is not the exposure ranking and description length matters too; see
 [`audit-skill-visibility/reference/listing-scorer.md`](../audit-skill-visibility/reference/listing-scorer.md).
 
-So the report says what the baking would cost. When the `skill-quality` plugin is installed, invoke
-`/skill-quality:check listing-budget` over the repo's plugin skill roots and fold its aggregate
-estimate into the Budget exposure section. When that plugin is not installed, state "budget
-exposure unavailable. `skill-quality` not installed" and continue; never reach into another
+So the report says what the baking would cost. Invoke
+`/skill-quality:check listing-budget` (if enabled) over the repo's plugin skill roots and fold its aggregate
+estimate into the Budget exposure section. When that plugin is not enabled, state "budget
+exposure unavailable. `skill-quality` not enabled" and continue; never reach into another
 plugin's files by path to fake the number.
 
 A fleet already over budget does not make baking pointless. It makes a baked phrase the best
@@ -305,9 +305,9 @@ observation is extraction-evidence is written together with a `## Boundary` sect
 component's body, in the same change: the surfaces by provenance class, the routing split, and
 the mutation gate, with the records behind them in a reference file inside the same skill that
 the section links. Each record holds our decision in our words, a pointer to the exact upstream
-section, the as-of date and the recheck trigger, and no upstream text; a table form uses the
-header `| Decision | Pointer | As of | Recheck when |`. A body loads only on invocation, so
-the section spends no listing budget and moves no routing; it is what makes the verdict real for
+section, and no upstream text (table header `| Decision | Pointer |`); a stored value adds the
+`As of` and `Recheck when` columns. A body loads only on invocation, so the section spends no
+listing budget and moves no routing; it is what makes the verdict real for
 the model, and a row without it fails the self-check. Boundary-only baking may cover several
 plugins in one change.
 
@@ -328,9 +328,9 @@ asked for this plugin by name. It emits one clause, front-loaded, carrying the p
 …"), the provenance class, and the routing split, and, when `integration` is `wrap` or
 `suggest`, the Native step section or the suggest sentence. Before writing, `description` plus
 `when_to_use` after baking must fit the per-entry cap the native-references convention records,
-measured by `/skill-quality:check <skill>` (when `skill-quality` is not installed, state "description
-length unmeasured. `skill-quality` not installed" and do not bake); a row that would exceed
-the cap is not baked. Every wrapped or suggesting skill declares `unattended` in its
+measured by `/skill-quality:check <skill>` (if enabled) (otherwise state "description
+length unmeasured. `skill-quality` not enabled" and do not bake); a row that would exceed
+the cap is not baked. Every wrapped or suggesting skill declares `--unattended` in its
 `argument-hint`. The
 emitted text cites nothing outside its own plugin, a shipped plugin has no copy of this
 repository's registry, so a citation would be a broken reference at install time.
@@ -352,7 +352,7 @@ as one fleet-wide edit.
 **One plugin is one unit.** For each unit, in order:
 
 1. **Apply**. Bake the description phrases and Boundary sections for that plugin's rows only.
-2. **Verify**, the overlap self-check passes; `/skill-quality:check` passes for every touched
+2. **Verify**, the overlap self-check passes; `/skill-quality:check` (if enabled) passes for every touched
    skill; the plugin carries the repo's release record: a version bump plus CHANGELOG entry, or a
    changelog fragment where the repo uses them (see the repo's AGENTS.md).
 3. **PR**. Open one PR for that unit, with the affected store rows quoted in the body so a
@@ -382,22 +382,34 @@ whatever gate they run, or runs it by hand.
 Any claim about what Claude Code itself ships must come from the raw markdown endpoint. Run
 `bash "${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh" --cache --max-age 0 --out <dir> skills`, then
 search `<dir>/skills.md` locally. `--max-age 0` asks the server every time, so the claim rests on
-fresh bytes; treat a page `<dir>/manifest.json` reports `unread` as no evidence. A summarizing fetch returns a small model's answer *about* the page, so absence from
-that answer is not evidence of absence. A `200` is also not proof you got the page you asked for:
+fresh bytes; treat a page `<dir>/manifest.json` reports `unread` as no evidence. Never rest an absence claim on
+a summarizing fetch; what one returns is read live from
+[tools reference: WebFetch tool behavior](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior). A `200` is also not proof you got the page you asked for:
 retired slugs are silently aliased, so the fetcher confirms the slug against the docs index
 (`llms.txt`); still read the body's own first heading before citing it.
 
-Two upstream dependencies of this skill, each with the trigger that obliges re-deriving it:
+Two upstream dependencies of this skill:
 
-| Decision | Pointer | As of | Recheck when |
-|---|---|---|---|
-| We treat the description as the routing surface and measure a baked description against the per-entry cap and the listing budget, reading both values from the settings pointers here. For which entries overflow drops, we use the order our own binary reading records in [`audit-skill-visibility/reference/listing-scorer.md`](../audit-skill-visibility/reference/listing-scorer.md); the docs page and that reading disagree on the drop order | [Frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference), [Skill descriptions are cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short), [`skillListingMaxDescChars`](https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars), [`skillListingBudgetFraction`](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction); the drop order is our binary reading | 2026-10-11 | Either default moves, or the binary's scorer or grant loop diverges from that reference |
-| We make no static availability claim for a native surface, because we treat settings and environment, plan, platform or provider, and host surface as each able to remove one | [`disableBundledSkills`](https://code.claude.com/docs/en/settings-reference#disablebundledskills), [environment variables](https://code.claude.com/docs/en/env-vars), [Commands](https://code.claude.com/docs/en/commands), [What's available in cloud sessions](https://code.claude.com/docs/en/cloud-environments#what%E2%80%99s-available-in-cloud-sessions) | 2026-08-23 | A release or docs change adds, removes, or renames a gating axis |
+| Decision | Pointer |
+|---|---|
+| We treat the description as the routing surface and measure a baked description against the per-entry cap and the listing budget, reading both values from the settings pointers here. For which entries overflow drops, we use the order our own binary reading records in [`audit-skill-visibility/reference/listing-scorer.md`](../audit-skill-visibility/reference/listing-scorer.md); the docs page and that reading disagree on the drop order | [Frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference), [Skill descriptions are cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short), [`skillListingMaxDescChars`](https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars), [`skillListingBudgetFraction`](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction); the drop order is our binary reading |
+| We make no static availability claim for a native surface, because we treat settings and environment, plan, platform or provider, and host surface as each able to remove one | [`disableBundledSkills`](https://code.claude.com/docs/en/settings-reference#disablebundledskills), [environment variables](https://code.claude.com/docs/en/env-vars), [Commands](https://code.claude.com/docs/en/commands), [What's available in cloud sessions](https://code.claude.com/docs/en/cloud-environments#what%E2%80%99s-available-in-cloud-sessions) |
+
+## Related
+
+- Enumerating invocable surfaces: /harness-ops:inventory.
+- Skill listing budget and structure: /skill-quality:check.
+- Live skill visibility and starvation: /harness-ops:audit-skill-visibility.
+- MCP tool overlap and quality: /mcp-tools:audit.
+- Tracking new CLI releases: /harness-ops:changelog.
 
 ## Gotchas
 
-- **A plugin skill never shadows a native one.** Ours are namespaced, so both resolve and the model
-  chooses. That is why the routing lives in descriptions rather than in a name.
+- **We treat a plugin skill as never shadowing a native one**: both resolve and the model chooses.
+  That is why the routing lives in descriptions rather than in a name. Pointer: when stating how
+  same-named skills resolve, fetch the plugin-skill row of
+  [skills: resolve skills that share a name](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)
+  live.
 - **`plugin_backed` is its own lane.** `security-review` is reported there, not under
   `builtin_commands`. Read the wrong key and the row looks absent. Pointer: our probe, the
   `plugin_backed` key of an `inventory.py --binary-only` extraction on this machine, which held

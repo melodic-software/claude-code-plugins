@@ -1,5 +1,5 @@
 ---
-description: "Move every canonical checkout in a fleet onto the remote default branch and fast-forward it. Divergent dirty work is parked in a linked worktree. Bare invocation prints a dry-run plan. Mutation requires --apply and one confirmation. Use when: 'sync the fleet', 'update all repos to main', 'fast-forward canonical checkouts', 'park my dirty branches and pull'."
+description: "Switch canonical fleet checkouts to the default branch and fast-forward, parking dirty work in worktrees (dry-run default; --apply after confirm)."
 user-invocable: true
 disable-model-invocation: true
 argument-hint: "[<dir>...] [--root <dir>] [--repo <dir>] [--skip <name>] [--config <file>] [--apply] [--yes]"
@@ -11,7 +11,9 @@ metadata:
   cadence: weekly
 ---
 
-**Arguments.** `[<dir>...] [--root <dir>] [--repo <dir>] [--skip <name>] [--config <file>] [--apply] [--yes]`. Full form: [<dir>...] [--root <dir>] [--repo <dir>] [--named <dir>] [--repos-from <file|->] [--skip <name>] [--extend-skip <name>] [--skip-from <file>] [--config <file>] [--dry-run] [--apply] [--yes]
+# Sync
+
+**Arguments.** `[<dir>...] [--root <dir>] [--repo <dir>] [--skip <name>] [--config <file>] [--apply] [--yes]`. Full form: `[<dir>...] [--root <dir>] [--repo <dir>] [--named <dir>] [--repos-from <file|->] [--skip <name>] [--extend-skip <name>] [--skip-from <file>] [--config <file>] [--dry-run] [--apply] [--yes]`
 
 ## Purpose
 
@@ -38,10 +40,7 @@ First hit wins:
 
 `/repo-fleet-hygiene:audit` uses the same fallback when it has no explicit or config scope.
 
-**Claim:** `ghq root --all` prints every configured root. **Basis:** the
-[ghq README](https://github.com/x-motemen/ghq#usage) (`ghq root [--all]`; "Without '--all' option,
-the primary one is shown") and `ghq help root` on ghq 1.10.1 ("--all  Show all roots"). **As of:**
-2026-09-29. **Recheck:** the README's `root` entry drops or renames `--all`.
+**Pointer:** which roots `ghq root --all` prints is in the [ghq README](https://github.com/x-motemen/ghq#commands).
 
 Every plan line and every skipped line ends with `rung=<rung>`, the rung that produced that
 repository: `repo`, `repos-from`, `root` (a bare path counts as `--root`), `config`, `named`, `ghq`,
@@ -90,7 +89,7 @@ Parking flags, not in `argument-hint`:
   is put back as it was, skipped, and the remedy quotes the helper's first message line.
 
 Without `--worktree-create`, a dirty repo is planned `skip ... worktree-create-missing` and nothing is
-stashed. Park it by hand with `/source-control:worktree create --existing-branch`, or commit or
+stashed. Park it by hand with `/source-control:worktree create --existing-branch` (if enabled), or commit or
 stash the work.
 
 Run:
@@ -102,6 +101,11 @@ ${CLAUDE_SKILL_DIR}/scripts/sync-fleet.sh --project-dir "${CLAUDE_PROJECT_DIR}" 
 ## Next
 
 `/repo-fleet-hygiene:audit` after canonical checkouts are on their default branches.
+
+## Related
+
+- Execute a prior fleet cleanup plan: /repo-fleet-hygiene:apply.
+- Park a dirty branch manually: /source-control:worktree.
 
 ## Gotchas
 

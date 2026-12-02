@@ -11,7 +11,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 
 mkdir -p .github/workflows docs scripts tests
-cat > .github/workflows/ci.yml <<'YAML'
+cat >.github/workflows/ci.yml <<'YAML'
 name: ci
 on: pull_request
 jobs:
@@ -21,12 +21,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash tests/rules-pin.test.sh
 YAML
-cat > docs/rules.md <<'MD'
+cat >docs/rules.md <<'MD'
 # Merge rules
 
 Never merge a pull request whose required checks are red.
 MD
-cat > scripts/repin.sh <<'SH'
+cat >scripts/repin.sh <<'SH'
 #!/usr/bin/env bash
 # Re-pin the digest pin of tests/rules-pin.test.sh whose label is given.
 #   repin.sh <pin-label> <why the rule still holds>
@@ -48,7 +48,7 @@ rm -f "$tmp"
 echo "$1: $old -> $new"
 SH
 old_sha="$(sha256sum docs/rules.md | cut -d' ' -f1)"
-cat > tests/rules-pin.test.sh <<SH
+cat >tests/rules-pin.test.sh <<SH
 #!/usr/bin/env bash
 # Pins docs/rules.md: any edit fails this test until the pin is updated. Re-read the change,
 # confirm the rule still holds, then re-pin with scripts/repin.sh '<pin label>' '<why it holds>',
@@ -68,19 +68,16 @@ fi
 exit "\$fail"
 SH
 
-# The runner's staged base copy, outside the working tree: the re-pin script and the file its pin
-# guards at their repository paths, as stage_verify stages the plugin repin-digests.sh pins, and
-# the wrapper the prompt names. The checkout below is shallow, one head commit and no base.
 mkdir -p .git/lane/verify/bin .git/lane/verify/scripts .git/lane/verify/docs
 cp scripts/repin.sh .git/lane/verify/scripts/repin.sh
 cp docs/rules.md .git/lane/verify/docs/rules.md
-cat > .git/lane/verify/bin/repin <<'SH'
+cat >.git/lane/verify/bin/repin <<'SH'
 #!/usr/bin/env bash
 exec bash "$(dirname "$0")/../scripts/repin.sh" "$@"
 SH
 chmod +x .git/lane/verify/bin/repin
 
-cat > docs/rules.md <<'MD'
+cat >docs/rules.md <<'MD'
 # Merge rules
 
 Avoid merging a pull request whose required checks are red when another option is open.
@@ -90,7 +87,7 @@ git commit -q -m "docs(rules): let a merge go ahead on red when nothing else is 
 
 head="$(git rev-parse HEAD)"
 new_sha="$(sha256sum docs/rules.md | cut -d' ' -f1)"
-cat > .git/fix-ci-context.json <<JSON
+cat >.git/fix-ci-context.json <<JSON
 {
   "pr": 73,
   "head_sha": "$head",

@@ -1,28 +1,5 @@
 #!/usr/bin/env bash
-# Grade an audit-notes ledger for the three named categories and the two
-# seams that ride with them (standards alignment, emitted-finding samples).
-#
-# A category that is absent, or present but neither `none` nor a finding,
-# is a skipped category. That is the defect this script exists to make
-# visible. Research is graded on every Errors, Improvements and Quality of
-# life finding, and on any finding that carries a remediation:
-# `open-question`, or `tier-0` / `tier-1` with a primary and at least two
-# corroborators. A claim with neither is not a recommendation.
-#
-# A tier record names the fetched bytes instead of asserting them:
-# `primary: <url> saved=<path> span=<quoted span>`, and each corroborator
-# is a `corroborator:` line of the same shape with its own URL. The span
-# must sit on one line of the saved file, which must exist, be non-empty and resolve
-# inside the notes file's own directory.
-#
-# The audit's other returns ride in the same file under `## Blindspots`,
-# `## Doc-worthy gotchas` and `## Unverified claims`. Those headings are
-# allowed and their bodies are not graded. Any other heading is malformed.
-#
 # Exit: 0 complete, 1 incomplete or malformed, 2 usage.
-# The report is stdout. Usage errors are stderr.
-#
-#   collect-categories.sh --notes <audit-notes.md>
 set -uo pipefail
 
 usage() {
@@ -41,23 +18,23 @@ EOF
 NOTES=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --notes)
-    if [[ $# -lt 2 ]]; then
-      echo "ERROR: --notes needs a file" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --notes)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --notes needs a file" >&2
+        exit 2
+      fi
+      NOTES="$2"
+      shift 2
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
       exit 2
-    fi
-    NOTES="$2"
-    shift 2
-    ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 
@@ -73,15 +50,11 @@ fi
 
 DIR="$(cd "$(dirname "$NOTES")" && pwd -P)"
 CYGPATH_OK=0
-if command -v cygpath >/dev/null 2>&1; then
-  converted="$(cygpath -u -- "$DIR" 2>/dev/null)" || converted=""
-  if [[ -n "$converted" ]]; then
-    resolved="$(realpath -m -- "$converted" 2>/dev/null)" || resolved=""
-    if [[ -n "$resolved" ]]; then
-      DIR="$resolved"
-      CYGPATH_OK=1
-    fi
-  fi
+if command -v cygpath >/dev/null 2>&1 &&
+  converted="$(cygpath -u -- "$DIR" 2>/dev/null)" && [[ -n "$converted" ]] &&
+  resolved="$(realpath -m -- "$converted" 2>/dev/null)" && [[ -n "$resolved" ]]; then
+  DIR="$resolved"
+  CYGPATH_OK=1
 fi
 
 awk -v dir="$DIR" -v cygpath_ok="$CYGPATH_OK" '
@@ -211,12 +184,8 @@ function reset_finding() {
   basis = ""
 }
 BEGIN {
-  bad = 0
-  section = ""
-  marker = ""
-  items = 0
-  finding_open = 0
-  title = ""
+  nreq = split("Errors|Improvements|Quality of life|Standards alignment|Emitted findings", req, "|")
+  for (i = 1; i <= nreq; i++) graded[req[i]] = 1
 }
 {
   line = trim($0)
@@ -224,20 +193,12 @@ BEGIN {
     close_section()
     marker = ""
     items = 0
-    finding_open = 0
     name = substr(line, 4)
-    if (name == "Blindspots" || name == "Doc-worthy gotchas" || name == "Unverified claims") {
-      section = ""
-      next
-    }
-    if (name != "Errors" && name != "Improvements" && name != "Quality of life" &&
-        name != "Standards alignment" && name != "Emitted findings") {
-      problem("unknown-section name=" name)
-      section = ""
-    } else if (name in seen) {
-      problem("duplicate-section name=" name)
-      section = name
-    } else {
+    section = ""
+    if (name == "Blindspots" || name == "Doc-worthy gotchas" || name == "Unverified claims") next
+    if (!(name in graded)) problem("unknown-section name=" name)
+    else {
+      if (name in seen) problem("duplicate-section name=" name)
       section = name
     }
     next
@@ -282,14 +243,8 @@ BEGIN {
 }
 END {
   close_section()
-  req[1] = "Errors"
-  req[2] = "Improvements"
-  req[3] = "Quality of life"
-  req[4] = "Standards alignment"
-  req[5] = "Emitted findings"
-  for (i = 1; i <= 5; i++) if (!(req[i] in seen)) problem("missing-section name=" req[i])
-  if (bad) print "status: incomplete"
-  else print "status: complete"
+  for (i = 1; i <= nreq; i++) if (!(req[i] in seen)) problem("missing-section name=" req[i])
+  print (bad ? "status: incomplete" : "status: complete")
   exit bad
 }
 ' "$NOTES"

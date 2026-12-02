@@ -30,9 +30,16 @@ import re
 import sys
 from typing import NoReturn
 
-sys.dont_write_bytecode = True  # the plugin's own tree is not a cache
+sys.dont_write_bytecode = True
 sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib")
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        os.pardir,
+        os.pardir,
+        os.pardir,
+        "lib",
+    ),
 )
 from gates import headings  # noqa: E402  (the plugin's shared gate primitives)
 
@@ -41,8 +48,6 @@ EXTRACTOR_NAME = "extract_nodes.py"
 EXTRACTOR_VERSION = "1.0.0"
 
 UTF8_BOM = b"\xef\xbb\xbf"
-# UTF-32 BOMs listed before their UTF-16 prefixes: \xff\xfe\x00\x00 starts
-# with \xff\xfe, so order decides which one matches.
 NON_UTF8_BOMS = [
     (b"\xff\xfe\x00\x00", "UTF-32 LE"),
     (b"\x00\x00\xfe\xff", "UTF-32 BE"),
@@ -64,14 +69,12 @@ class Line:
     __slots__ = ("start", "end", "text")
 
     def __init__(self, start: int, end: int, raw: bytes):
-        self.start = start  # byte offset of line start
-        self.end = end  # byte offset just past the newline (or EOF)
-        # matching text: newline and trailing \r stripped; offsets stay raw
+        self.start = start
+        self.end = end
         self.text = raw.rstrip(b"\r\n")
 
 
 def split_lines(data: bytes, base: int) -> list:
-    """Split into lines; offsets are raw-snapshot offsets starting at `base`."""
     lines = []
     pos = base
     n = len(data)
@@ -104,8 +107,6 @@ def markdown_boundaries(data: bytes):
     - setext-vs-thematic-break ambiguity for `---` resolves to setext whenever
       the previous line is non-blank and not itself a boundary.
     """
-    # Scan past a UTF-8 BOM with raw offsets so its bytes land in the first node.
-    # CR-only line endings would silently lose every heading, so fail loudly.
     base = len(UTF8_BOM) if data.startswith(UTF8_BOM) else 0
     if b"\n" not in data[base:] and b"\r" in data[base:]:
         fail(
@@ -123,15 +124,13 @@ def markdown_boundaries(data: bytes):
                 frontmatter_end = lines[j].end
                 idx = j + 1
                 break
-        # no closing marker: not frontmatter; idx stays 0
 
-    boundaries = []  # (byte offset, level, title)
+    boundaries = []
     in_fence = False
     fence_run = b""
-    consumed = set()  # line indexes already used as heading/underline/fence
+    consumed = set()
 
-    i = idx
-    while i < len(lines):
+    for i in range(idx, len(lines)):
         line = lines[i]
         text = line.text
 
@@ -140,46 +139,33 @@ def markdown_boundaries(data: bytes):
             if headings.closes_fence(m, fence_run):
                 in_fence = False
             consumed.add(i)
-            i += 1
             continue
 
         if m:
             in_fence = True
             fence_run = m.group(1)
             consumed.add(i)
-            i += 1
             continue
 
         m = ATX_RE.match(text)
         if m:
-            level = len(m.group(1))
-            title_raw = m.group(2) or b""
-            title_raw = ATX_TRAIL_RE.sub(b"", title_raw)
-            boundaries.append((line.start, level, decode_title(title_raw)))
+            title_raw = ATX_TRAIL_RE.sub(b"", m.group(2) or b"")
+            boundaries.append((line.start, len(m.group(1)), decode_title(title_raw)))
             consumed.add(i)
-            i += 1
             continue
 
         m = SETEXT_RE.match(text)
         if m and i > idx:
             prev = lines[i - 1]
-            prev_usable = (
-                prev.text.strip() != b""
+            if (
+                prev.text.strip()
                 and (i - 1) not in consumed
                 and prev.start >= frontmatter_end
-            )
-            if prev_usable:
+            ):
                 level = 1 if m.group(1)[0:1] == b"=" else 2
                 boundaries.append((prev.start, level, decode_title(prev.text)))
-                consumed.add(i - 1)
-                consumed.add(i)
-                i += 1
-                continue
+                consumed.update((i - 1, i))
 
-        i += 1
-
-    # A fence left open runs to EOF; everything after its opener was consumed
-    # as fence interior — that is deterministic, so no error.
     return frontmatter_end, boundaries
 
 
@@ -205,12 +191,10 @@ def html_boundaries(data: bytes):
     """
     masked = data
     for rx in HTML_MASK_RES:
-        masked = rx.sub(lambda m: b" " * (m.end() - m.start()), masked)
-    # unclosed comment: mask opener..EOF (closed ones were masked above)
-    m = masked.find(b"<!--")
-    if m != -1 and masked.find(b"-->", m) == -1:
-        masked = masked[:m] + b" " * (len(masked) - m)
-    # unclosed script/style/pre/textarea: mask opener..EOF
+        masked = rx.sub(lambda m: b" " * len(m.group()), masked)
+    comment_start = masked.find(b"<!--")
+    if comment_start != -1 and masked.find(b"-->", comment_start) == -1:
+        masked = masked[:comment_start] + b" " * (len(masked) - comment_start)
     for name in (b"script", b"style", b"pre", b"textarea"):
         rx = re.compile(rb"<" + name + rb"\b", re.IGNORECASE)
         m = rx.search(masked)
@@ -231,9 +215,8 @@ def html_boundaries(data: bytes):
 
 
 def build_nodes(data: bytes, frontmatter_end: int, boundaries, whole_kind: str):
-    """Assemble the non-overlapping node partition covering [0, len(data))."""
     n = len(data)
-    spans = []  # (start, end, kind, level, title)
+    spans = []
 
     if not boundaries and frontmatter_end == 0:
         spans.append((0, n, whole_kind, 0, ""))
@@ -250,7 +233,7 @@ def build_nodes(data: bytes, frontmatter_end: int, boundaries, whole_kind: str):
             spans.append((off, end, "section", level, title))
 
     nodes = []
-    parent_stack = []  # (level, id) of open section ancestors
+    parent_stack = []
     for index, (start, end, kind, level, title) in enumerate(spans):
         content = data[start:end]
         digest = sha256_hex(content)
@@ -280,7 +263,6 @@ def build_nodes(data: bytes, frontmatter_end: int, boundaries, whole_kind: str):
 
 
 def self_check(nodes, data: bytes) -> None:
-    """Partition invariants; violation is a bug, fail loudly."""
     n = len(data)
     if not nodes:
         fail(3, "self-check: empty node list")
@@ -302,10 +284,6 @@ def self_check(nodes, data: bytes) -> None:
         cursor = node["end_byte"]
     if cursor != n:
         fail(3, f"self-check: partition ends at {cursor}, snapshot is {n} bytes")
-
-
-# Format registry: to support a new snapshot format, add a handler returning
-# (frontmatter_end, boundaries, whole_kind) and register its extensions here.
 
 
 def handle_markdown(data: bytes):
@@ -335,7 +313,7 @@ EXTENSION_FORMATS = {
     ".htm": "html",
     ".txt": "opaque",
     ".json": "opaque",
-    ".pdf": None,  # extract from source.txt, never the binary
+    ".pdf": None,
 }
 
 

@@ -4,6 +4,7 @@ The Lua script is the authoring step (`--batch --script`). A second `--batch`
 invocation exports `--sheet` and `--data --format json-hash`. Preview and GIFs
 stay on the native renderer so those files keep the plugin's shape.
 """
+
 import json
 import render
 
@@ -20,21 +21,21 @@ def lua_long_string(text):
 
 def sheet_order(spec):
     frames = spec["frames"]
-    order = spec.get("sheet", {}).get("order") or list(frames)
-    if not order:
-        order = list(frames)
-    return order
+    return spec.get("sheet", {}).get("order") or list(frames)
 
 
 def export_plan(spec):
     """Frames in sheet order, including null cells as empty frames, plus tags."""
-    spec = render.palette_mod.prepare_spec(spec, None) if isinstance(spec.get("palette"), str) else spec
+    spec = (
+        render.palette_mod.prepare_spec(spec, None)
+        if isinstance(spec.get("palette"), str)
+        else spec
+    )
     width, height = render.validate(spec)
     order = sheet_order(spec)
     durations = {}
     for anim in spec.get("animations", {}).values():
-        for name, ms in zip(anim["frames"], render.frame_durations(anim)):
-            durations[name] = ms
+        durations.update(zip(anim["frames"], render.frame_durations(anim)))
     frames = []
     index = {}
     for slot, name in enumerate(order, start=1):
@@ -42,11 +43,13 @@ def export_plan(spec):
             frames.append({"name": None, "rows": None, "duration_ms": 100})
             continue
         index[name] = slot
-        frames.append({
-            "name": name,
-            "rows": spec["frames"][name],
-            "duration_ms": durations.get(name, 100),
-        })
+        frames.append(
+            {
+                "name": name,
+                "rows": spec["frames"][name],
+                "duration_ms": durations.get(name, 100),
+            }
+        )
     tags, split = [], []
     for name, anim in spec.get("animations", {}).items():
         slots = [index[frame] for frame in anim["frames"] if frame in index]
@@ -54,7 +57,7 @@ def export_plan(spec):
             continue
         lo, hi = min(slots), max(slots)
         if sorted(slots) != list(range(lo, hi + 1)):
-            split.append(name)   # an Aseprite tag is one from/to range; the caller falls back to native
+            split.append(name)
             continue
         tags.append({"name": name, "from": lo, "to": hi})
     columns = spec.get("sheet", {}).get("columns") or len(order)
@@ -116,23 +119,32 @@ sprite:close()
 
 
 def script_argv(executable, lua_path, ase_path, spec_path):
-    # Aseprite processes CLI arguments in order: a --script-param after --script
-    # is not set yet when the script runs.
     return [
-        executable, "--batch",
-        "--script-param", f"ase={ase_path}",
-        "--script-param", f"spec={spec_path}",
-        "--script", str(lua_path),
+        executable,
+        "--batch",
+        "--script-param",
+        f"ase={ase_path}",
+        "--script-param",
+        f"spec={spec_path}",
+        "--script",
+        str(lua_path),
     ]
 
 
 def export_argv(executable, ase_path, sheet_path, data_path, columns):
     return [
-        executable, "--batch", str(ase_path),
-        "--sheet", str(sheet_path),
-        "--data", str(data_path),
-        "--format", "json-hash",
+        executable,
+        "--batch",
+        str(ase_path),
+        "--sheet",
+        str(sheet_path),
+        "--data",
+        str(data_path),
+        "--format",
+        "json-hash",
         "--list-tags",
-        "--sheet-type", "rows",
-        "--sheet-columns", str(columns),
+        "--sheet-type",
+        "rows",
+        "--sheet-columns",
+        str(columns),
     ]

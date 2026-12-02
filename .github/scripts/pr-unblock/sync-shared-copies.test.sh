@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Tests for sync-shared-copies.sh on fixture repositories that carry this
-# repository's real scripts/sync-shared-copies.sh and scripts/lib.
+# test-scope: scripts/lib/*
 # shellcheck disable=SC2310  # run chains its steps with &&, so its status is the first failure's
 set -euo pipefail
 
@@ -8,8 +7,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/sync-shared-copies.sh"
 ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 
-# Keep the developer's own git configuration, and any inherited repository
-# location, out of every fixture.
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
@@ -28,10 +25,6 @@ check() {
 
 g() { git -C "$1" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false "${@:2}"; }
 
-# A repository whose main holds a canonical, its generated copy and the real
-# tooling, and a PR branch carrying one change of its own. Then main changes
-# the canonical. Prints the repo path; base/ is a checkout of main's tip.
-# An optional second argument is the registry line.
 fixture() {
   local name=$1 repo="$TMP/$1" entry=${2:-lib/shared.sh plugins/p/lib/shared.sh}
   mkdir -p "$repo/scripts" "$repo/lib" "$repo/plugins/p/lib"
@@ -54,8 +47,6 @@ fixture() {
   printf '%s\n' "$repo"
 }
 
-# Merge main into pr without committing, as merge-base/prepare.sh leaves a
-# clean merge, then run the activity's script.
 run() {
   local repo=$1 base_dir=$2
   g "$repo" checkout -q pr &&
@@ -64,8 +55,6 @@ run() {
     bash "$SUT" "$base_dir" "$repo" "$(g "$repo" rev-parse main)" "$TMP/out.patch" 2>/dev/null
 }
 
-# A changed canonical: the copy is regenerated, the patch holds it alone, and
-# the merge commits with it.
 repo=$(fixture regen)
 rc=0
 out=$(run "$repo" "$TMP/regen-base") || rc=$?
@@ -80,7 +69,6 @@ check "changed canonical: the committed copy carries the new canonical" 1 "$(gre
 check "changed canonical: the commit merges main" 3 "$(g "$repo" rev-list --parents -n1 HEAD | wc -w | tr -d ' ')"
 check "changed canonical: the drift check passes on the commit" 0 "$( (cd "$repo" && bash scripts/sync-shared-copies.sh --check >/dev/null 2>&1) && echo 0 || echo 1)"
 
-# A head that registers a new copy outside any plugin: refused, no patch.
 repo=$(fixture registry)
 g "$repo" checkout -q pr
 printf 'lib/shared.sh plugins/p/lib/shared.sh\nlib/shared.sh .github/workflows/evil.yml\n' >"$repo/scripts/shared-copies.txt"
@@ -92,7 +80,6 @@ check "head alters the registry: exit 3" 3 "$rc"
 check "head alters the registry: refused" refused=shared-copy-tooling-changed "$out"
 check "head alters the registry: nothing written outside the merge" "" "$(g "$repo" ls-files --others)"
 
-# A head that edits the sync script: refused before the script runs.
 repo=$(fixture script)
 g "$repo" checkout -q pr
 # shellcheck disable=SC2016  # the planted line expands when the head's script runs
@@ -105,7 +92,6 @@ check "head alters the script: exit 3" 3 "$rc"
 check "head alters the script: refused" refused=shared-copy-tooling-changed "$out"
 check "head alters the script: the head's script never ran" no "$([[ -e $repo/pwned ]] && echo yes || echo no)"
 
-# A head that adds a file under scripts/lib: refused.
 repo=$(fixture lib)
 g "$repo" checkout -q pr
 printf 'x\n' >"$repo/scripts/lib/extra.sh"
@@ -116,7 +102,6 @@ rc=0
 out=$(run "$repo" "$TMP/lib-base") || rc=$?
 check "head alters scripts/lib: refused" refused=shared-copy-tooling-changed "$out"
 
-# A run that writes a path the base registry does not list: refused, no patch.
 repo=$(fixture stray)
 printf 'printf x >.github-stray\n' >>"$TMP/stray-base/scripts/sync-shared-copies.sh"
 rc=0
@@ -125,7 +110,6 @@ check "unregistered path written: exit 3" 3 "$rc"
 check "unregistered path written: refused" refused=shared-copy-path-unregistered "$out"
 check "unregistered path written: no patch" "" "$(cat "$TMP/out.patch" 2>/dev/null || true)"
 
-# Copies already current: empty, nothing to push.
 repo=$(fixture current)
 g "$repo" checkout -q main
 g "$repo" revert --no-edit HEAD >/dev/null
@@ -133,17 +117,19 @@ rc=0
 out=$(run "$repo" "$TMP/current-base") || rc=$?
 check "copies current: empty" state=empty "$(grep '^state=' <<<"$out")"
 
-# A registry line with an inline comment registers its copy, as the
-# canonical sync script reads it.
+repo=$(fixture malformed)
+printf 'lib/shared.sh\n' >>"$TMP/malformed-base/scripts/shared-copies.txt"
+rc=0
+out=$(run "$repo" "$TMP/malformed-base") || rc=$?
+check "malformed base registry: exit 2" 2 "$rc"
+check "malformed base registry: no state" "" "$(grep '^state=' <<<"$out" || true)"
+
 repo=$(fixture inline 'lib/shared.sh plugins/p/lib/shared.sh # generated copy')
 rc=0
 out=$(run "$repo" "$TMP/inline-base") || rc=$?
 check "inline comment: exit 0" 0 "$rc"
 check "inline comment: state written" state=written "$(grep '^state=' <<<"$out")"
 
-# The PR and main each edit their own end of the canonical and regenerate the
-# copy: the merge holds current copies, so the run is empty and the push job
-# commits the merge alone.
 repo=$(fixture disjoint)
 printf 'echo one\necho 2\necho 3\necho 4\necho 5\n' >"$TMP/disjoint-lines"
 for side in main pr; do

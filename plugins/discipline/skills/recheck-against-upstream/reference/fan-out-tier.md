@@ -12,13 +12,13 @@ subsystem, framework, or repo doc-by-doc, which one context cannot cover from wi
    work rests on. Do not spot-check one.
 2. **Fan out, throttled, doc-by-doc.** Dispatch per [`fan-out.md`](../../../context/fan-out.md):
    blind fresh-context subagents, bounded waves, failed-subset retry. Each subagent fetches the
-   CURRENT official upstream docs for its surface and classifies the divergence per SKILL.md's
+   current official upstream docs for its surface and classifies the divergence per SKILL.md's
    three categories. Each reads every docs page through the shared docs lookup, following the
    docs-lookup procedure with the `<scripts>` directory SKILL.md resolved; put both as absolute
    paths in the brief, so the subagent never depends on a plugin variable resolving in its shell
    (where plugin variables resolve: fetch
    [Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)
-   live; as of 2026-10-11; recheck when that table changes what reaches the Bash tool). The subagent
+   live). The subagent
    runs `bash "<scripts>/fetch-docs.sh" --cache --profile <profile> --out "$out" <slug-or-url>` as
    the procedure's step 1 gives it. The read that settles a verdict follows the procedure's step 6:
    re-fetch with `--max-age 0`, so a cached copy never stands in for the current docs, and read
@@ -35,8 +35,8 @@ subsystem, framework, or repo doc-by-doc, which one context cannot cover from wi
 
 ## Routing findings onward
 
-- **Category 1 (gap) and category 3 (undocumented): OFFER work-items routing.** When a work-item
-  or issue-tracker capability is installed, offer to route the actionable gaps and the
+- **Category 1 (gap) and category 3 (undocumented): offer work-items routing.** When a work-item
+  or issue-tracker capability is enabled, offer to route the actionable gaps and the
   undocumented divergences awaiting a human decision into tracked work items. Degrade to a prose
   offer (a listed set of would-be items) when no such capability is present; never assume a
   tracker.

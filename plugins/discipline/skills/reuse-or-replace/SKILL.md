@@ -1,5 +1,6 @@
 ---
-description: "Re-anchors anti-fragmentation: given an established way, new work REUSES it or openly REPLACES it (migrate, record why), never a SILENT second way. Use when: 'reuse or replace', 'we already have a way of doing this', 'don't invent a second way', 'keep it one way', 'follow the existing pattern or replace it', 'be consistent', 'you added a parallel way', 'this diverges from how we do it elsewhere', or at conversation start on work that extends an established codebase, structure, or process."
+description: "Re-anchor anti-fragmentation: follow existing pattern or established way we already have (consistent, keep it one way, reuse or openly replace pattern, migrate, record why), never diverge from how we do it elsewhere with parallel second way (--repo). Use when 'reuse or replace', 'don't invent a second way', 'you added a parallel way', codebase."
+argument-hint: "[--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -27,7 +28,7 @@ fragmentation: it splits the reader's model, doubles the surface that
 drifts, and taxes every future change with a "which one?" decision. Resolve
 the source of truth per the method doc's ladder: if the consuming project
 states a consistency / one-way rule in its own `CLAUDE.md` /
-`.claude/rules/`, re-anchor THAT. Otherwise re-anchor this portable baseline.
+`.claude/rules/`, re-anchor that. Otherwise re-anchor this portable baseline.
 
 Facing an established way, new work has exactly **two honest options**:
 
@@ -39,7 +40,7 @@ Facing an established way, new work has exactly **two honest options**:
 The **sin is neither of those**: it is leaving the established way in place and
 quietly adding a divergent way alongside it, so both now exist.
 
-### Misconstrual guard. This is NOT "always conform" (mandatory)
+### Misconstrual guard. This is not "always conform" (mandatory)
 
 Reusing is **not** blind conformity, and this skill never demands straight
 obedience to the incumbent way. Replacing the established way is a
@@ -83,7 +84,7 @@ the chosen way and the check that enforces it (the standards convention's
 "Paved paths" section, `docs/contracts/standards/README.md` in the
 marketplace repository). Read that file on demand, when the work in flight
 touches a concern it might list; do not load it otherwise. The index sits at
-`docs/standards/README.md` unless `.claude/standards.yaml` sets another
+`docs/standards/README.md` unless `docs/conventions/standards.yaml` sets another
 `standards_dir`. A listed entry is the established way for that concern; a
 second way beside it is the finding above, and replacing it means updating
 the entry too. With no index or no `paved-path` row, find the established way
@@ -92,7 +93,7 @@ in the codebase.
 ### Writing the paved-path entry
 
 This skill is the only one that writes paved-path entries; every other skill
-(the architecture conventions lens, `/corrections:codify`, review) proposes
+(the architecture conventions lens, `/corrections:codify` (if enabled), review) proposes
 an entry to it and writes none. When the work establishes a new way for a
 recurring concern, or openly replaces a listed one, draft the entry: the
 concern, the chosen way as a pointer to the code or template that shows it,
@@ -130,7 +131,7 @@ deterministically belong to those tools, not to a judgment corrector.
   established way even right?" is reason-dont-recite's, and the evidence for a
   better way is `/discipline:do-your-research`'s. Reuse-or-replace governs the
   *second way*; those govern the *justification*.
-- **`/discipline:pick-for-the-problem` (carve-out. Does NOT overlap).** That
+- **`/discipline:pick-for-the-problem` (carve-out. Does not overlap).** That
   skill governs selecting a tool, library, framework, or dependency to fit
   the problem, and names incumbency as a *selection sin*. This skill
   **never governs that selection.** Consistency of idioms, structure, and
@@ -159,8 +160,40 @@ Name concrete, located findings (per the method doc's step 2, self-audit; on loa
 
 Correct each forward now: reuse the established way for the new work; or,
 where replacement is warranted, record the rationale at the blast-radius-
-appropriate level AND, if the established way is genuinely superseded, migrate the existing uses and retire it rather than leaving both. Never settle
+appropriate level and, if the established way is genuinely superseded, migrate the existing uses and retire it rather than leaving both. Never settle
 for the silent second way.
+
+Resolve the verification level once with
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill reuse-or-replace --file docs/conventions/discipline.yaml`
+and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
+The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries.
+
+## Several repositories
+
+A target form from
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md)
+(`--repo <repo>` and the others) runs the audit once per repository, per the
+method doc's "Several repositories"; with none, the skill audits the work in
+flight as above. Each repository's pass audits that repository's tracked
+code, structure and docs for two coexisting ways of one concern with no
+recorded reason, and returns its concern-to-way list (paved-path entries
+first, then the ways its codebase shows) for the merge.
+
+Across repositories, the merge adds one finding of its own: two
+repositories solving the same concern two ways is the silent second way this
+skill exists to catch, unless one of them records why it differs. It covers
+only concerns inside this skill's Scope above: never a tool or dependency
+choice, which stays `/discipline:pick-for-the-problem`'s, and never
+mechanical style. Name both ways and propose the one way both repositories
+converge on, either one of the two or a new way that replaces both. A
+paved-path entry is still written only in its own repository, behind the
+ask in "Writing the paved-path entry".
+
+## Related
+
+- Challenge whether the established way is justified: /discipline:reason-dont-recite.
+- Gather evidence for a better alternative: /discipline:do-your-research.
+- Select a tool, library, or dependency: /discipline:pick-for-the-problem.
 
 ## Gotchas
 

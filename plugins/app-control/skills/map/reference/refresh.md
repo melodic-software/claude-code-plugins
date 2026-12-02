@@ -5,17 +5,17 @@ cap; this page holds the rest of each step.
 
 ## Contents
 
-- Outcomes
-- What a pass may edit
-- 1\. Find the control skill
-- 2\. Decide whether to run
-- 3\. Refuse an attended-only skill when unattended
-- Upkeep branch
-- 4\. Source wave
-- 5\. Live pass
-- 6\. Triage, then act
-- Converting a legacy map
-- Report
+- [Outcomes](#outcomes)
+- [What a pass may edit](#what-a-pass-may-edit)
+- [1. Find the control skill](#1-find-the-control-skill)
+- [2. Decide whether to run](#2-decide-whether-to-run)
+- [3. Refuse an attended-only skill when unattended](#3-refuse-an-attended-only-skill-when-unattended)
+- [Upkeep branch](#upkeep-branch)
+- [4. Source wave](#4-source-wave)
+- [5. Live pass](#5-live-pass)
+- [6. Triage, then act](#6-triage-then-act)
+- [Converting a legacy map](#converting-a-legacy-map)
+- [Report](#report)
 
 ## Outcomes
 
@@ -66,7 +66,7 @@ plugin's control skill holds it, say refresh edits only the repository's. An arg
 existing directory that holds a `SKILL.md` is a path; any other is a feature id. When that control
 skill is due a conversion (below), the outcome is **blocked**: refresh its path first, from the
 default branch. Steps 4 and 5
-then cover that feature only, and a clean outcome skips the `record` command, since the other
+then cover that feature only, plus any new feature step 4 maps on a ticket branch, and a clean outcome skips the `record` command, since the other
 features went unchecked.
 
 Without an argument, take each `.claude/skills/control-*/` directory, each held to the same rules
@@ -152,8 +152,9 @@ directory into a new temporary directory outside the checkout (`mktemp -d`). The
 files into `.claude/skills/control-<slug>/` with `git mv` (plain move for an untracked map) and
 rewrite them in place per Converting a legacy map, re-running the
 [real-path checks](naming.md#real-paths) before each write and listing every path the conversion
-creates, moved files' new paths included. Commit nothing yet; the `sources` globs and each entry
-point's `driven` mark wait for step 6.2. Both passes then read the converted control skill. The
+creates, moved files' new paths included. Commit nothing yet; the `sources` globs, each entry
+point's `driven` mark, and each Drive step's `Result:` and proof step wait for step 6.2. Both
+passes then read the converted control skill. The
 step-6 ask then covers the pass's other edits. A pass that stops before step 6.3, or whose step-6
 edits are declined, undoes the conversion before it ends: it unstages each listed path
 (`git reset -q -- <path>`) and deletes it, then each directory the conversion created that is left
@@ -180,9 +181,20 @@ wave through another agent. Give each its feature file, the index
 line's `sources` globs (none yet in a conversion), the changed-file list and these questions: which
 parts, entry points, handles, routes or commands the file lists are gone, renamed or moved in the
 source; which entry points the source now has that the file does not list; which gotchas no longer
-apply; and one drive recipe for the live pass. The first subagent also gets the hub and is asked
-which of its `## Gotchas` no longer apply. Every answer cites `file:line`. Features whose sources
-did not change still get a subagent: a rename can sit in a shared file.
+apply; which states the steps need that the `## Drive` `Preconditions:` line does not name; which `## Drive` steps state no `Result:`, or a result the source no longer produces, and
+whether the last step is a `**Proof.**` step with a `Result:` and `Captures:` (for a `## Drive`
+that hands off to another feature or a steps file, ask this of the steps there, the proof step in
+the feature's own steps file); and one drive recipe for the live pass, naming the app state it
+needs (environment, account and seed data). The first subagent also gets the hub and is asked
+which of its `## Gotchas` no longer apply, which port, route, command or check its `## Ready`
+names that the source has moved or removed, and which user-facing surfaces (routes, commands,
+screens, menu items, flags) the changed files add that no feature file lists, each with the source
+path that adds it. It also gets `config/defaults.json` and is asked which logs, telemetry,
+databases, tracker or error reporter the source shows for an environment that the entry's
+`sources` does not list, or lists at a `where` the source has moved (the contract's "Data
+sources"). Every answer cites `file:line`. Features whose sources did not change still get
+a subagent: a rename can sit in a shared file. With no base commit, the first subagent skips the
+unmapped-surface question, and the report says the sweep did not run.
 
 Each prompt opens with this:
 
@@ -213,26 +225,109 @@ report names each changed path, and nothing is reverted, written or opened. This
 backstop behind the agent's tool list: it cannot see a write under `.git/` (hooks, config), to an
 ignored path, or outside the checkout, and the report states those three blind spots.
 
+**Spot-check cited drift.** Before step 5, open at least one cited `file:line` from each answer
+that reports drift and confirm the source says what the claim says; when one fails, check every
+claim in that answer. A claim its citation does not support is dropped from triage and listed in
+the report. A feature an answer reports unchanged is not checked again here: the live pass covers
+it. An unmapped surface with no source path is dropped too.
+
+**New features on a ticket branch.** A pass that follows § Ticket branch (started on a ticket
+branch with no legacy conversion) maps a feature the ticket adds, so the control skill gains it in
+the same commit as the ticket's other corrections. A
+surface the sweep found is new to this ticket when its source path is among
+`git diff --no-ext-diff --no-textconv --name-only <tip>...HEAD` (tip per § Return to the starting
+branch); any other unmapped surface stays in the report, as the Not mapped row says. Before writing,
+record and judge § Ticket branch step 1's status; when it blocks, write nothing and report each new surface
+unwritten. Otherwise, for each new surface:
+
+1. **Read it.** Dispatch one more `app-control:source-reader`, framed and fenced as above, with the
+   hub, the surface and its source path. Ask for the feature's name, its parts, its entry points,
+   the state its steps need, one drive recipe (one action per step, each with its exact handle,
+   route or command), the step that shows its end state, and whether any step sends, signs in or
+   writes to an environment or external system. Its tripwire compares `git status --porcelain`
+   from just before this dispatch with the status after it, so an earlier new feature's write is
+   in both. Spot-check one cited `file:line` as above; an
+   answer whose citation fails is dropped and the surface stays in the report.
+2. **Write it, uncommitted**, as Create step 4 writes a seeded feature, re-running the
+   [real-path checks](naming.md#real-paths) before each write: `features/<slug>/README.md` by the
+   [slug rule](naming.md#slug-rule) (under `features/<module>/` when the hub's index groups by
+   module and that module's `sources` globs match the source path, its `## Sub-features` line
+   added there), and its index line with `sources` globs covering the source path and a true
+   entry-point count. The `## Drive` ends in a provisional `**Proof.**` step, the step the
+   answer named as showing the end state, with its `Captures:` line, so step 5's drive takes the
+   proof. Each step's `Result:` is the source-reader's cited claim, marked provisional, and each
+   entry point is `not driven: not yet driven`; step 6.2 rewrites all three from what the drive
+   showed. A step that sends, signs in or writes, with no `cli/` command to
+   run it, is a driver gap: its entry point is `not driven: needs a cli/ command` and the step is
+   not written.
+3. **Ask only the residue.** An attended pass asks what the answer left open, as Create step 3
+   asks, one question at a time with a recommendation; a safety question left unanswered keeps the
+   safe floor. An unattended pass asks nothing: an open choice takes its safe or recommended
+   value, and the report lists each with that value.
+
+Step 5 then drives each new feature like any other. Its final `Result:` lines and proof step come
+from what that drive showed, never from the source; no provisional text ships. When the drive does not reach the proof step, or
+an attended person declines the feature at step 6, undo it: delete the folder and remove only the
+index line and `## Sub-features` line this step added for it, leaving every other line as it
+stands, and report the surface as not mapped with the unmet prerequisite and the command tried. A pass that stops before § Ticket branch step 3 undoes each new feature the
+same way.
+
 ## 5. Live pass
 
-Drive every feature once (or the one feature a feature id names), whatever the source wave found,
-through `/app-control:drive` invoked with the Skill tool, in a new temporary `--out` directory
-outside the checkout, passing `--unattended` on every call when the pass is unattended and the
-candidates as hints on where a handle may have moved. Three invariants hold for the whole pass:
+Drive every feature once (or the one feature a feature id names), and each new feature step 4
+wrote, whatever the source wave found,
+through `/app-control:drive` invoked with the Skill tool, each launch in a new temporary `--out`
+directory outside the checkout, passing `--unattended` on every call when the pass is unattended. Drive runs
+the steps as written; the candidates inform step 6's triage only. Three invariants hold for the whole pass:
 
 1. **Ready first.** Run `/app-control:drive ready <slug> --out <dir>` before the first drive, and
    again after any failed drive, before that failure counts against the app.
-2. **Clean up each drive.** Run `/app-control:drive cleanup <slug> --out <dir>` when each feature's
-   drive finishes; no process or browser session a drive opened survives it. The no-orphan check in
+2. **Clean up each launch.** Run `/app-control:drive cleanup <slug> --out <dir>` when each
+   feature's drive finishes, or a group's last drive (below); no process or browser session a
+   drive opened survives it. The no-orphan check in
    [prove.md](prove.md#checks-after-the-proof) holds for every launch record the pass leaves.
-3. **Evidence survives.** After each cleanup, every evidence path drive reported exists and is not
-   empty.
+3. **Evidence survives.** After each cleanup, every evidence path drive reported, in each copied
+   report of a shared launch (below), exists and is not empty.
+
+**A stale Ready.** When Ready fails and the source wave cited a port, route, command or check the
+hub's `## Ready` names as moved or removed, open that citation yourself; when it shows the move,
+the control skill is out of date, not the app. An attended pass shows the corrected `## Ready` text
+with the citation and, once the person agrees, records the hub's current `## Ready` text (on a
+ticket branch, also § Ticket branch step 1's status, unless § 4 already recorded it), writes the
+correction in the hub and runs
+Ready once more. When that retry passes, the live pass goes on
+and the fix ships as doc drift. When it fails, or the person declines, the outcome is **blocked**
+with the evidence and the corrected text in the report. An unattended pass writes nothing and runs
+Ready no further: the outcome is **blocked**, with the corrected text in the report, unwritten. A
+fix to a `cli/` command Ready calls is a driver gap (§ 6), never this retry. Unless the step 6.3
+commit or § Ticket branch's commit carries the written fix, the recorded text goes back into the
+hub before the pass returns (§ Return to the starting branch), whatever ended it. § Ticket branch
+step 1 judges the caller's changes from its one recorded status, so this write never counts as
+the caller's.
+
+**One launch for features that share app state.** When the hub's launch model has no `Session:`
+line and a reused instance may run its Reset (the contract's "Reset on a reused instance"), one
+instance may serve several drives. Group the features whose source-wave recipes need
+the same app state, and drive each group in order against one launch: one `--out` directory per
+group, so drive reuses the instance in its launch record, with Ready before the group's first drive
+and cleanup after its last. Drive performs each later feature's `## Reset` before its steps. Each
+drive rewrites the directory's `report.md` and `report.json`, so after each drive copy both into
+`<out>/reports/<feature id>/`; triage and the evidence check read those copies. A failed drive
+ends its group: run Ready on that instance (invariant 1), then cleanup, then drive the rest of the
+group on a new launch in a new `--out`. Any other launch model, or a feature no other feature
+shares a state with, keeps one launch per feature, cleaned up after its drive.
+
+A feature or entry point the live pass cannot reach is reported `blocked` or `not driven` with the
+unmet prerequisite (an account, a grant, a floor, a tool, a person) and the command or route the
+pass tried, from drive's `blocked` entries; it is never reported as driven. A feature the pass
+never drove, because an earlier stop such as a failed sign-in ended the live pass, is listed
+`not driven` with that stop as its reason and no command.
 
 The sign-in rule in [prove.md](prove.md#sign-in-comes-first) holds across the whole pass: one
 attempt per account per refresh run, and a failed sign-in stops the live pass.
 
-When the app does not build or start, or Ready still fails, the outcome is **blocked** with drive's
-evidence. When drive reports that the hub's driving tool cannot run on this host, the outcome is
+When the app does not build or start, or Ready still fails after any stale-Ready retry above, the
+outcome is **blocked** with drive's evidence. When drive reports that the hub's driving tool cannot run on this host, the outcome is
 **blocked: driver unavailable**, with drive's report: no candidate is written, the report lists
 each with its `file:line`, and the tool is not switched.
 
@@ -242,10 +337,11 @@ Sort every difference between the control skill and the app:
 
 | Class | What the passes show | Where it goes |
 |---|---|---|
-| Doc drift | The app works and the files describe it wrongly: a renamed handle, a moved route, a missing or extra entry point, a stale gotcha, a changed step order, a missing prerequisite, a lesson to place (SKILL.md Lessons) | A correction to the feature file or hub, in the contract's shape, with the index's entry-point counts and `sources` globs kept true, on the hub's lines and on a module `README.md`'s `## Sub-features` lines. An added, removed or changed entry point, its `driven` or `not driven` mark included, is written in the feature's own `README.md`, the copy a drive result is recorded in; the same edit rewrites the module `README.md`'s `## Entry points` from its features and the hub count with it. Ships in the pull request |
+| Doc drift | The app works and the files describe it wrongly: a renamed handle, a moved route, a missing or extra entry point, a stale gotcha, a changed step order, a state the steps need that the `Preconditions:` line does not name, a hub `## Launch` with no `Data:` or `Side by side:` line (the contract's "The launch model"), a hub `## Ready` corrected by § 5's stale-Ready retry, a `not driven:` entry point or a step drive reported `blocked:` whose unmet prerequisite the feature file names nowhere (the entry point's reason, `Preconditions:` or `## Gotchas`), a data source missing from an environment's `sources` or listed at a moved `where`, or a lesson to place (SKILL.md Lessons). While the feature still reaches its end state, also: a Drive step with no `Result:`; a stated result that differs from what the step showed, only when the source wave cites the `file:line` that produces the shown result or finds the stated result was never produced (otherwise it is a product regression); and a missing `**Proof.**` step or one whose `Result:` or `Captures:` no longer matches what the live pass showed (a `## Drive` that hands off is judged by the steps it hands off to, its proof step in the feature's own steps file) | A correction to the feature file or hub, in the contract's shape, each corrected result written from what the live pass observed, with the index's entry-point counts and `sources` globs kept true, on the hub's lines and on a module `README.md`'s `## Sub-features` lines. A source entry is written in `config/defaults.json` with its `kind` and `where`; an added one takes `read: never`, and a read level changes only when a person in an attended pass gives it, after the `data`, `credential` and `grants` fields create asks for (SKILL.md step 3). An added, removed or changed entry point, its `driven` or `not driven` mark included, is written in the feature's own `README.md`, the copy a drive result is recorded in; the same edit rewrites the module `README.md`'s `## Entry points` from its features and the hub count with it. Ships in the pull request |
 | Driver gap | The behavior works but the control skill cannot drive it: a `cli/` command that fails or is missing, a Ready that misses a wedged app | Attended: after the person agrees, a fix in `cli/` or the hub, documented in `cli/README.md`, then that feature driven again live; it ships only when that re-drive passes, else it goes in the report unwritten. Unattended: the fix goes in the report unwritten and nothing is driven again, since the `cli/` code enforces the safety floors and no one has reviewed the change. Never a floor loosened |
-| Product regression | A behavior the files list is gone, or fails against a healthy app | The entry stays as written: the control skill never records a lost behavior as current. Written up through `/bugs:write` when it is enabled, else in the report with drive's evidence. Kept out of the pull request |
-| Not mapped | A user-facing feature the control skill does not list | The report |
+| Missing data | A step failed because the data lacks a precondition the feature's `Preconditions:` line names, while the rest of the app works | The steps, their results, the proof step and the `Preconditions:` line stay as written (the contract's "Preconditions"): the reason goes in that feature's `## Gotchas`, which ships in the pull request, and the data fix (a seed, a test account, a change to `## Reset`) goes in the report |
+| Product regression | A behavior the files list is gone, or fails against a healthy app, a step's stated `Result:` included when the step no longer shows it and the source still claims it or nothing the source wave found explains the change | The entry stays as written: the control skill never records a lost behavior as current. Written up through `/bugs:write` when it is enabled, else in the report with drive's evidence. Kept out of the pull request |
+| Not mapped | A user-facing feature the control skill does not list, such as a surface step 4's sweep found, with the source path that adds it | The report, each with its source path. On a ticket branch, one the ticket's diff adds and step 5 drove to its proof is a new feature instead: its folder ships in § Ticket branch's commit (step 4, New features on a ticket branch) |
 
 Then the outcome:
 
@@ -262,7 +358,8 @@ Then the outcome:
   these four steps. Then:
   1. **Branch.** The pass switched to the upkeep branch before step 4 (§ Upkeep branch) and stays
      on it. Done when `git branch --show-current` prints the upkeep branch.
-  2. **Write** the edits (for a legacy conversion, also the `sources` globs and `driven` marks),
+  2. **Write** the edits (for a legacy conversion, also the `sources` globs, `driven` marks, step
+     results and proof steps),
      re-running the [real-path checks](naming.md#real-paths) before each write. Then run the Check steps in SKILL.md on the result; a structural finding
      in a file this pass wrote is fixed before the commit, and one it cannot fix makes the outcome
      **blocked** with the finding.
@@ -286,11 +383,15 @@ its corrections ship with that code, in the ticket's pull request, never through
 request that could merge first or without it. A ticket branch is a starting branch (§ Return to the
 starting branch) other than the default branch and the control skill's upkeep branch.
 
-1. **Stay.** Switch nothing. When `git status --porcelain -- "<dir>"` prints a line not starting
-   `??` (tracked control skill files with uncommitted changes, the caller's own), the outcome is
+1. **Stay.** Switch nothing. Record `git status --porcelain -- "<dir>"` once, before this pass's
+   first write to the control skill: at § 4's new-feature check, else before § 5's stale-Ready
+   write, else here. When that recorded status prints a line not starting `??` (tracked control
+   skill files with uncommitted changes, the caller's own), the outcome is
    **blocked** with the edits in the report unwritten: the caller commits or stashes those first.
+   Every write this pass makes after the recording is its own and never counts here.
    Changes outside the directory are the caller's work and stay untouched.
-2. **Write**, as step 2 above.
+2. **Write**, as step 2 above, with each new feature's results, proof step and `driven` marks
+   from its drive.
 3. **Commit** on the ticket branch: stage each control skill path, new files included, with
    `git add -- <paths>`, then `git commit -- <paths>` with the same paths, so only they are
    committed and any work the caller already staged stays staged. Done when
@@ -340,7 +441,9 @@ legacy map's conversion is written before step 4 (see there); a flat one's at st
   (keeping `build: not exposed`), and `Features` the index in the contract's line form, with the
   `sources` globs the source wave found. `## Capture` names only what the repository shows, and
   `## Cleanup` stops only what a run started.
-- **Feature files.** Each takes the contract's six sections: `Parts` and `Drive` carry over,
+- **Feature files.** Each takes the contract's six sections: `Parts` and `Drive` carry over, with a
+  `Result:` on each Drive step and a closing `**Proof.**` step, written at step 6.2 from what the
+  live pass observed,
   `Traps` becomes `Gotchas`, `Sub-features` is `none` unless the old file pointed at a state or
   branch of this feature, per the contract's Feature files, `Reset` takes the starting data `Drive` named (a flat control-skill file's `## States`
   goes there too), and each entry point ends `driven` or `not driven: <reason>` from the live pass.
@@ -359,11 +462,21 @@ legacy map's conversion is written before step 4 (see there); a flat one's at st
 - the skip line from step 2, or why a conversion ran past it;
 - when a source wave ran, its tripwire result and the tripwire's blind spots: writes under `.git/`,
   to ignored paths and outside the checkout;
+- each claim the spot-check dropped, with its citation;
+- a stale-Ready fix: the corrected text, whether it was written and the retry's result, or that
+  the unattended pass left it unwritten;
+- the feature groups that shared a launch, or that each feature had its own;
+- each feature or entry point not reached, with the unmet prerequisite and the command or route
+  tried;
 - the driving tool and the hub line naming it;
 - each edit, by triage class, with the `file:line` or drive evidence behind it;
 - each regression and whether it went to `/bugs:write`;
-- each lesson and the Gotchas it went to, or that it is left for `/corrections:codify`;
-- the features found but not mapped;
+- each lesson, with the report it was handed in from when it came from one, and the Gotchas it
+  went to, or that it is left for `/corrections:codify` or unwritten;
+- each data source entry added or moved, by environment, with its read level;
+- the features found but not mapped, each with its source path, or that the sweep did not run;
+- on a ticket branch, each new feature mapped, with its folder and source path, and each choice
+  an unattended pass took for it with the value; and each new surface left unwritten, with why;
 - each `feature-map-upkeep/*` branch found, local or remote, by name, and not adopted;
 - for a conversion, the old and new paths, whether a stopped pass undid the conversion, and the pointer and setting
   left to change;

@@ -4,7 +4,6 @@ The skills of `plugins/autonomy`. Each one is driven with `<plugin-dir>` set to 
 
 ## Parts
 
-- `check`: Report whether node and jq resolve for the autonomy hooks. Never installs.
 - `setup`: Configure the autonomy plugin for this repository. No plain-words entry.
 
 ## Sub-features
@@ -15,7 +14,7 @@ none
 
 - `/autonomy:<skill> <args>` as the `logs` prompt, in print mode | driven
 - `/autonomy:<skill> <args>`, typed at the prompt of the terminal session | driven
-- A request in plain words that names the skill's job, typed at the prompt | driven
+- A request in plain words that names the skill's job, typed at the prompt | not driven: the only skill, setup, has no plain-words entry
 - The same skill in Claude Desktop | not driven: terms
 
 ## Reset

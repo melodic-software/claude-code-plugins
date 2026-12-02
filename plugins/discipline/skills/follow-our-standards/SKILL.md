@@ -1,5 +1,6 @@
 ---
-description: "Re-anchors to the organization's engineering standards, audits the work in flight against them, and corrects violations with doc citations. Use when: 'follow our standards', 'follow the standards', 're-anchor to standards', 'does this match our conventions', 'audit against standards', 'you're drifting from our conventions', or at conversation start on a repo governed by shared conventions."
+description: "Re-anchor to organization engineering standard, audit work in flight (or --repo) for drifting from our standard and convention, and correct violation with doc citation. Use when 'follow our standards', 'does this match our conventions', 'audit against standards', or at conversation start on a repo governed by shared standard and convention."
+argument-hint: "[--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -25,7 +26,7 @@ from recall of them. Resolve a readable copy per the method doc's ladder:
 1. **The consuming project declares its standards source.** When the
    repo's own `CLAUDE.md` / `.claude/rules/` names where the conventions
    live (a shared standards repository, a docs tree, a conventions
-   directory), resolve and read THAT. Prefer a local checkout when one
+   directory), resolve and read that. Prefer a local checkout when one
    exists; a remote read (via the host's CLI or web tree) is the fallback.
 2. **No external source declared → the repo's own conventions.** Read the
    conventions the repo carries itself (its `CLAUDE.md`, `.claude/rules/`,
@@ -74,24 +75,45 @@ the audit runs against.
   silent conformance.** A change that belongs in the shared standards, not
   this repo, is **named and drafted** for that repo's proper change path and
   routed to the human, rather than patched into the downstream copy.
-  "Routed" means proposed and OFFERED: name the change, draft it, and offer
+  "Routed" means proposed and offered: name the change, draft it, and offer
   to open the standards PR. Do not open that PR, or any outward artifact,
   without the user's explicit opt-in (the plugin-wide outward-artifact gate
-  in the method doc, mirroring the OFFER gate the fan-out tier of
+  in the method doc, mirroring the offer gate the fan-out tier of
   `/discipline:recheck-against-upstream` applies to its work-items routing). When the work disagrees with a standard, that
   disagreement goes upstream too: neither quietly ignore the standard nor
   quietly comply with one you have reason to think is wrong. (This is the
   upstream-routing path that `/discipline:reason-dont-recite` hands a
   standards disagreement to.)
+- **Verification level.** Resolve it once with
+  `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill follow-our-standards --file docs/conventions/discipline.yaml`
+  and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
+  The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries.
+
+## Several repositories
+
+A target form from
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md)
+(`--repo <repo>` and the others) runs the audit once per repository, per the
+method doc's "Several repositories"; with none, the skill audits the work in
+flight as above. Each repository's pass audits that repository's tracked
+code and docs against the standards it resolves itself: run "Resolve the
+standards source" and route through the index under "Loading" inside that
+repository, so one repository's standards never judge another's. Each
+finding cites the doc from its own repository's source.
 
 ## Out of scope
 
 Upstream/downstream sync and dedup design; this skill only respects an
 existing managed / locally-owned seam when one is declared.
 
+## Related
+
+- Check against external vendor docs instead of org standards: /discipline:recheck-against-upstream.
+- Challenge whether an inherited convention still holds: /discipline:reason-dont-recite.
+
 ## Gotchas
 
-- When only a remote fetch or the portable baseline resolved, cite THAT, not
+- When only a remote fetch or the portable baseline resolved, cite that, not
   an assumed local path a reader might expect, since the standards may live
   in several places.
 - The convention set evolves; trust the source's own index over any doc

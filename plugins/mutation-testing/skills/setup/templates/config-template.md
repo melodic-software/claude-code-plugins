@@ -1,3 +1,5 @@
+<!-- portability-scope: ecosystem=dotnet - R6 kept-adapter runner examples in YAML template -->
+
 # Mutation testing configuration
 
 `/mutation-testing:setup apply` writes the YAML block below, without the Markdown around it, as
@@ -7,8 +9,8 @@ the team layer `docs/conventions/mutation-testing.yaml`, validated by the plugin
 
 Layers resolve the user layer (the plugin's `userConfig`, which carries only `operators` and
 `max_mutants`) → team (`docs/conventions/mutation-testing.yaml`) → personal override
-(`.claude/mutation-testing.local.md`). Scalars override; lists union. The team file is
-team-shared and must be committed.
+(`docs/conventions/mutation-testing.local.yaml`, gitignored). Scalars override; lists union. The
+team file is team-shared and must be committed.
 
 Arid-node suppressions live in a separate file, `.claude/mutation-testing-arid.md`,
 so that a config diff reads as a policy change and a suppression diff reads as an
@@ -18,10 +20,12 @@ accepted finding.
 # Team layer for the mutation-testing plugin. Schema: the plugin's
 # schemas/mutation-testing.schema.json; keys: its skills/setup/templates/config-template.md.
 
-# The mutation tool driving this project's test runner.
-# One of: stryker-js | stryker-net | stryker4s | pitest | infection | mutmut | manual
-# `manual` means no off-the-shelf tool covers this language; the audit falls back
-# to the single-operator manual protocol documented in the principles skill.
+# The mutation tool driving this project's test runner. Any id is accepted.
+# Shipped adapters: stryker-js | stryker-net | stryker4s | pitest | infection | mutmut
+# Any other id (cargo-mutants, say) keeps this file valid, but the audit reports
+# it as having no shipped adapter and offers `manual` instead of running it.
+# `manual` is reserved: no off-the-shelf tool covers this language, and the audit
+# applies each mutant by the single-operator manual protocol in the principles skill.
 tool: <tool-id>
 
 # How to invoke it. Left explicit rather than derived, because every project wraps
@@ -65,17 +69,16 @@ max-mutants: <n>
 # Optional. The project's own test command for runs restricted to named test
 # files, used by `audit --exercised` under the manual protocol. `{tests}` must
 # be a standalone, unquoted word; it is replaced with the test paths, each
-# single-quoted as its own argument, so the runner
-# must take file paths (`python -m pytest {tests}`, `npx vitest run {tests}`).
+# single-quoted as its own argument, so the runner must take file paths.
 # `dotnet test {tests}` is the one name-filter form: the audit runs it once per
 # test project, with `{tests}` replaced by that project and a class filter.
-# Other runners that only filter by name (Maven `-Dtest`) cannot use it.
+# Other runners that only filter by name cannot use it.
 test-command: <command containing {tests}>
 
 # Optional. How much independent checking the audit runs: off | light | standard
-# | strict, default standard. light and off skip the Phase 4 triage subagent and
-# report every survivor unclassified. Read from the default branch only, so a
-# branch cannot lower it; verification_skills.audit beats it. Levels:
+# | strict, default standard. light and off skip the Phase 4 classification
+# subagent and report every survivor unclassified. Read from the default branch
+# only, so a branch cannot lower it; verification_skills.audit beats it. Levels:
 # docs/contracts/verification-level/README.md in the marketplace repository.
 verification: standard
 ```

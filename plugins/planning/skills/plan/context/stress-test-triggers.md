@@ -1,8 +1,8 @@
 # Stress-Test Trigger Criteria
 
-When to invoke `/planning:devils-advocate` on a plan under `plan_stress_test`'s `auto`; the other values decide without these criteria (SKILL.md Step 3b). The goal is to catch plans that carry enough risk to warrant systematic adversarial review, without stress-testing every trivial change.
+When to invoke `/planning:devils-advocate` on a plan under `plan_stress_test`'s `auto`, where a matching trigger, or a MEDIUM or higher blast radius, also runs the Step 3 `plan-reviewer`; the other values decide without these criteria (SKILL.md Step 3b). The goal is to catch plans that carry enough risk to warrant systematic adversarial review, without stress-testing every trivial change.
 
-## Always stress-test when ANY of these match
+## Always stress-test when any of these match
 
 - **Infrastructure changes:** hooks, CI/CD workflows, build configuration, deployment scripts, MCP server config. These affect every session or every build
 - **Architecture decisions affecting multiple projects:** new shared libraries, dependency direction changes, layer boundary modifications
@@ -40,4 +40,4 @@ Combine into: LOW / MEDIUM / HIGH / CRITICAL
 
 ## Domain-specialist skills for stress-testing
 
-When a stress-test trigger touches a domain with a dedicated installed skill or plugin (cloud deployment, AI/ML, edge compute, MCP design), cite that skill's slash invocation for deeper analysis. See [plan-template.md](plan-template.md) "Domain-specialist skills during planning".
+When a stress-test trigger touches a domain with a dedicated enabled skill or plugin (cloud deployment, AI/ML, edge compute, MCP design), cite that skill's slash invocation for deeper analysis. See [plan-template.md](plan-template.md) "Domain-specialist skills during planning".

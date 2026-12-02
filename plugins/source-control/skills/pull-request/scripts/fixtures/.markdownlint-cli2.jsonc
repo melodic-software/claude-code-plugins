@@ -1,0 +1,18 @@
+{
+  "config": {
+    "MD033": {
+      // reader: body-with-reviewer-media.md is a GitHub PR body sample whose <details> section media.test.sh rewrites:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/pull-request/scripts/media.test.sh
+      "allowed_elements": ["details", "summary"]
+    }
+  },
+  "overrides": [
+    {
+      // reader: media.test.sh edits this as a PR body, which opens with its `Closes #<n>` line, not a title:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/pull-request/scripts/media.test.sh
+      "filter": ["body-with-reviewer-media.md"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    }
+  ]
+}

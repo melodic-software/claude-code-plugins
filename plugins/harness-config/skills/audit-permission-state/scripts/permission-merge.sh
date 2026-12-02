@@ -1,48 +1,4 @@
 #!/usr/bin/env bash
-# permission-merge.sh — effective permission set with per-rule provenance, from
-# permission-state.sh's scope records.
-#
-# Permission rules "merge across scopes rather than override", so every scope's
-# rules, except `!` carve-outs, are live at once and there is no same-kind
-# winner to elect. What a rule
-# text CAN lose is its kind: "deny rules from any scope are evaluated before
-# allow rules", in both directions — a user deny blocks a project allow and a
-# project deny blocks a user allow. That is the only election this script makes,
-# and every merged rule says which mechanic put it where it is.
-#
-# A deny or ask Read/Edit rule whose pattern starts with "!" is not merged: we
-# treat it as a carve-out scoped to its own source, one settings file, with
-# --disallowedTools a source of its own. Pointer: when the carve-out scope
-# matters, fetch https://code.claude.com/docs/en/permissions#read-and-edit live.
-# As of: 2026-10-10. Recheck trigger: that section changes what a carve-out
-# reaches. A bare "!" pattern is a known gap: the changelog (v2.1.269) changed
-# how it is handled and that section does not cover it, so the merge reports
-# it, tagged bare, and models no effect.
-#
-# Input: permission-state.sh records, on stdin. With no piped input the sibling
-# reader is run directly, and its exit status is propagated (a reader that could
-# not run must not become an empty merge).
-#
-# Output (merge section; the input records pass through above it unless
-# --merge-only):
-#   CAVEAT: <text>                                                what bounds the claim
-#   effective <kind> scopes=<a,b> precedence_basis=<token> <rule> one per live rule
-#   inert <kind> scopes=<a,b> outranked_by=<kind> <rule>          one per beaten entry
-#   carveout <kind> source=<scope>:<surface> [bare] <rule>        one per ! Read/Edit rule
-#
-#   token  uncontested | merged-across-scopes | evaluation-order
-#          | evaluation-order+merged-across-scopes
-#
-# `scopes=` lists contributors in the reader's emission order. That is NOT a
-# precedence claim: the rules merge, so no contributor outranks another.
-# reference/criteria.md maps every token to the sentence it follows from.
-#
-# Prerequisites: none beyond POSIX text tools. Invoked with no piped input it
-# inherits the reader's jq requirement, and its exit 2.
-#
-# Usage:
-#   permission-state.sh | permission-merge.sh
-#   permission-merge.sh [--merge-only|--help]
 
 set -uo pipefail
 
@@ -72,16 +28,16 @@ EOF
 
 passthrough=1
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
---merge-only) passthrough=0 ;;
-"") ;;
-*)
-  echo "ERROR: unknown argument '$1'" >&2
-  exit 2
-  ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  --merge-only) passthrough=0 ;;
+  "") ;;
+  *)
+    echo "ERROR: unknown argument '$1'" >&2
+    exit 2
+    ;;
 esac
 
 if [[ -t 0 ]]; then
@@ -95,10 +51,6 @@ else
   records="$(cat)"
 fi
 
-# A reader that failed and a machine with no settings look identical downstream,
-# and the second is a lie the first can tell. No scope records at all is an
-# error, never an empty merge — and the output is held until that is known, so a
-# failed run never emits a half-written merge section ahead of its own error.
 merged="$(printf '%s\n' "$records" | awk -v passthrough="$passthrough" '
 function text_of(start,   i, s) {
   s = $start
@@ -219,7 +171,8 @@ function managed_scopes_only(list,   n, i, parts, out) {
 NF >= 3 {
   n_surfaces++
   status = $3
-  if (status == "skipped" || status == "unreadable" || status == "invalid-json") {
+  is_unread = (status == "skipped" || status == "unreadable" || status == "invalid-json")
+  if (is_unread) {
     unread[++n_unread] = $1 " " $2 " (" status ") " $4
     unread_status[n_unread] = status
     unread_scope[n_unread] = $1
@@ -236,7 +189,7 @@ NF >= 3 {
       guard_basis = (guard_basis == "" ? $2 : guard_basis "," $2)
     else if ($2 == "remote-cache" && status == "present")
       remote_cache = 1
-    else if ($2 != "remote-cache" && (status == "skipped" || status == "unreadable" || status == "invalid-json"))
+    else if ($2 != "remote-cache" && is_unread)
       managed_unread = 1
   }
 }
@@ -244,10 +197,15 @@ NF >= 3 {
 END {
   if (n_surfaces == 0) exit 2
 
+  # The v2.1.257 and v2.1.259 gates below are copied from the changelog.
+  # Pointer: https://code.claude.com/docs/en/changelog#2-1-257 and
+  # https://code.claude.com/docs/en/changelog#2-1-259. As of: 2026-09-28.
+  # Recheck trigger: either entry changes, or the settings reference moves the
+  # reload behavior of the lock or the managed-parse refusal to another version.
   if (managed_rules_only)
-    print "CAVEAT: the command-line scope under allowManagedPermissionRulesOnly: --allowedTools is ignored, and allow, ask, and deny rules in user, project, local, and --settings files are ignored. --disallowedTools and the session deny and ask rules still apply, including after a settings reload (v2.1.257+). This merge keeps managed-file rules only."
+    print "CAVEAT: the command-line scope under allowManagedPermissionRulesOnly: --allowedTools is ignored, and allow, ask, and deny rules in user, project, local, and --settings files are ignored. --disallowedTools and the session deny and ask rules still apply, including after a settings reload (v2.1.257+, as of 2026-09-28; basis: https://code.claude.com/docs/en/changelog#2-1-257). This merge keeps managed-file rules only."
   else
-    print "CAVEAT: the command-line scope (--settings, --allowedTools, --disallowedTools) ranks above local, project and user settings and has no file to read. This merge is the effective set the settings FILES define. When a managed file sets allowManagedPermissionRulesOnly, --allowedTools is ignored and --disallowedTools plus session deny and ask rules are kept across reloads (v2.1.257+); that lock is applied here only when a managed conf record carries it."
+    print "CAVEAT: the command-line scope (--settings, --allowedTools, --disallowedTools) ranks above local, project and user settings and has no file to read. This merge is the effective set the settings FILES define. When a managed file sets allowManagedPermissionRulesOnly, --allowedTools is ignored and --disallowedTools plus session deny and ask rules are kept across reloads (v2.1.257+, as of 2026-09-28; basis: https://code.claude.com/docs/en/changelog#2-1-257); that lock is applied here only when a managed conf record carries it."
   print "CAVEAT: rules are compared by exact text. A broad deny blocks calls that also match a narrower allow, so a narrow allow shadowed only by a broader deny pattern is still reported effective here — the error direction is over-reporting allow."
   if (guard_basis != "" && prepend_set && !prepend_guard)
     guard = "not seated (managed prependPlugins does not name sec-default@builtin)"
@@ -268,7 +226,7 @@ END {
   for (i = 1; i <= n_unread; i++) {
     extra = " The merged set below is incomplete by that surface."
     if (unread_status[i] == "invalid-json" && unread_scope[i] == "managed" && (unread_surface[i] == "file" || unread_surface[i] == "plist" || unread_surface[i] == "registry" || index(unread_surface[i], "dropin-file:") == 1))
-      extra = " From Claude Code v2.1.259 a managed settings file, drop-in, MDM plist, or HKLM Settings value that cannot be parsed refuses startup (exit 1) and names the source. A malformed HKCU value does not refuse startup; it is a notice in /status. This is not silent non-enforcement." extra
+      extra = " From Claude Code v2.1.259 a managed settings file, drop-in, MDM plist, or HKLM Settings value that cannot be parsed refuses startup (exit 1) and names the source (as of 2026-09-28; basis: https://code.claude.com/docs/en/changelog#2-1-259). A malformed HKCU value does not refuse startup; it is a notice in /status. This is not silent non-enforcement." extra
     else if (unread_status[i] == "invalid-json")
       extra = " An interactive session shows a Settings Error for a user, project, or local file; after continue, /status names the file. A -p run skips the broken file. An unparsable user settings.json pauses the retention sweep and warns in /status unless managed settings supply cleanupPeriodDays." extra
     print "CAVEAT: " unread[i] " contributed no rules because it could not be read, not because it is empty." extra
@@ -287,11 +245,10 @@ END {
 
   for (i = 1; i <= n_bare; i++) {
     split(bare_order[i], b, " ")
-    if (b[1] == "deny" && !(b[2] in bare_deny)) continue
-    if (b[1] == "ask" && !(b[2] in bare_ask)) continue
-    if (b[1] == "deny")
-      print "NOTE: deny " b[2] " names the whole tool, which removes " b[2] " from the model context entirely. Every other rule naming that tool is reported inert below — including denies, which are moot rather than weakened."
-    else
+    if (b[1] == "deny") {
+      if (b[2] in bare_deny)
+        print "NOTE: deny " b[2] " names the whole tool, which removes " b[2] " from the model context entirely. Every other rule naming that tool is reported inert below — including denies, which are moot rather than weakened."
+    } else if (b[2] in bare_ask)
       print "NOTE: ask " b[2] " names the whole tool, so every " b[2] " call prompts and no scoped allow for it can take effect."
   }
 

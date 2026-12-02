@@ -1,7 +1,3 @@
-// Planning views on the view registries: each kind renders through render(laneId, kind, record),
-// the shipped default is a private Artifact that the publish gate keeps local for a non-public
-// repository or a credential-shaped record, and a medium added only to a registry delivers a plan
-// view with no edit to the planning skills.
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -58,7 +54,6 @@ const PLAN_RECORD = readFileSync(join(HERE, "testdata", "plan-record.md"), "utf8
 const dataOf = (page) => JSON.parse(/<script type="application\/json" id="rv-data">([\s\S]*?)<\/script>/.exec(page)[1]);
 const resolution = (medium, decidedBy, preferred = medium) => ({ preferred, medium, decidedBy, notices: [] });
 
-/** A write step that keeps each page in memory and hands back a made-up path. */
 const memory = () => {
   const pages = [];
   return { pages, write: (page, kind) => (pages.push(page), `/views/${kind}-${pages.length}.html`) };
@@ -212,12 +207,12 @@ describe("render", () => {
     assert.equal(dataOf(render("planning", "plan", "## Plan\n\n### Phase 1: Fix [TODO]\n")).title, "Plan");
   });
 
-  test("refuses a kind the lane does not register", () => {
+  test("refuses a kind the producer does not register", () => {
     assert.throws(() => render("review:explain-change", "plan", PLAN_RECORD), /does not register/);
   });
 
-  test("refuses an unknown lane", () => {
-    assert.throws(() => render("nope", "plan", PLAN_RECORD), /unknown lane/);
+  test("refuses an unknown producer", () => {
+    assert.throws(() => render("nope", "plan", PLAN_RECORD), /unknown producer/);
   });
 });
 
@@ -282,10 +277,10 @@ describe("deliverView", () => {
   });
 });
 
-describe("the planning lane", () => {
+describe("the planning producer", () => {
   test("ships a private Artifact as its default when no scope decides", () => {
     const home = tempDir();
-    const got = resolveMedium({ lane: "planning", userConfig: "auto" }, { userHome: home, dataDir: null });
+    const got = resolveMedium({ producer: "planning", userConfig: "auto" }, { userHome: home, dataDir: null });
     assert.deepEqual([got.preferred, got.medium, got.decidedBy], ["artifact", "artifact", "plugin default"]);
   });
 });

@@ -1,0 +1,181 @@
+name: Maintenance Measure Skill Edit Pass
+
+on:
+  workflow_call:
+    inputs:
+      plugin:
+        description: Plugin directory name, such as testing.
+        required: true
+        type: string
+      tags:
+        description: Space-separated --tag values; empty passes none.
+        required: false
+        type: string
+        default: ""
+      case:
+        description: Optional --case name glob.
+        required: false
+        type: string
+        default: ""
+      cases:
+        description: Exact case names, space-separated; stages a suite copy with only these cases. Not with case.
+        required: false
+        type: string
+        default: ""
+      pass:
+        description: The pass's name in its artifact, unique in the run, such as a, a2 or b.
+        required: true
+        type: string
+      max-cost-usd:
+        description: Per-run cost ceiling in whole US dollars, 1 to 12.
+        required: false
+        type: number
+        default: 5
+      ablation:
+        description: >-
+          Empty runs both arms; none runs the with-plugin arm only, for a
+          caller whose verdict reads only that arm.
+        required: false
+        type: string
+        default: ""
+      lane:
+        description: The lane name in the pass's lane-outcome records.
+        required: false
+        type: string
+        default: eval-hill-climb-pass
+      base-sha:
+        description: The default branch commit every pass measures.
+        required: true
+        type: string
+      edit-artifact-id:
+        description: The artifact holding edit.patch, applied before the run; empty runs the default branch as is.
+        required: false
+        type: string
+        default: ""
+      edit-sha256:
+        description: The SHA-256 recorded for edit.patch, with edit-artifact-id.
+        required: false
+        type: string
+        default: ""
+      allow-subscription:
+        description: >-
+          The pass runs on EVALS_CLAUDE_API_KEY behind the key-credit gate.
+          true moves it to EVALS_CLAUDE_CODE_OAUTH_TOKEN, with no fallback,
+          when the key stops; set it only where the subscription limits hold
+          (docs/review/evals.md).
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      EVALS_CLAUDE_API_KEY:
+        description: The evals role's Console API key, the key leg's credential.
+        required: false
+      EVALS_CLAUDE_CODE_OAUTH_TOKEN:
+        description: The evals role's subscription token, the subscription leg's credential.
+        required: false
+    outputs:
+      artifact-id:
+        description: The pass artifact's id.
+        value: ${{ jobs.run-eval-subscription.outputs.artifact-id || jobs.run-eval.outputs.artifact-id }}
+      manifest-sha256:
+        description: SHA-256 of that artifact's manifest.sha256.
+        value: ${{ jobs.run-eval-subscription.outputs.manifest-sha256 || jobs.run-eval.outputs.manifest-sha256 }}
+
+permissions: {}
+
+jobs:
+  check-key-credit:
+    name: Check Key Credit
+    if: vars.CLAUDE_EVALS_DISABLED == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      next-leg: ${{ steps.credit.outputs.next-leg }}
+      next-reason: ${{ steps.credit.outputs.next-reason }}
+      marker: ${{ steps.credit.outputs.marker }}
+    steps:
+      - name: Read the key's credit history
+        id: credit
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: start
+          role: evals
+          key-job: pass
+          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
+          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
+          probe-minutes: "0"
+
+      - name: Report the skipped key leg
+        if: steps.credit.outputs.next-leg == 'subscription'
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        with:
+          outcome: skipped
+          lane: ${{ inputs.lane }}
+          lane-id: ${{ inputs.lane }}
+          credential: EVALS_CLAUDE_API_KEY
+          known-failure-class: credit-stop
+          handoff: "false"
+
+  run-eval:
+    name: Run Eval
+    needs: check-key-credit
+    if: ${{ !cancelled() && needs.check-key-credit.result == 'success' }}
+    cache-mode: read
+    permissions:
+      contents: read
+    uses: ./.github/workflows/pr-run-plugin-evals-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      mode: pass
+      leg: key
+      job-id: run-eval
+      lane: ${{ inputs.lane }}
+      base-sha: ${{ inputs.base-sha }}
+      credit-next-leg: ${{ needs.check-key-credit.outputs.next-leg }}
+      credit-next-reason: ${{ needs.check-key-credit.outputs.next-reason }}
+      credit-marker: ${{ needs.check-key-credit.outputs.marker }}
+      allow-subscription: ${{ inputs.allow-subscription }}
+      plugin: ${{ inputs.plugin }}
+      pass: ${{ inputs.pass }}
+      case: ${{ inputs.case }}
+      cases: ${{ inputs.cases }}
+      tags: ${{ inputs.tags }}
+      max-cost-usd: ${{ inputs.max-cost-usd }}
+      ablation: ${{ inputs.ablation }}
+      edit-artifact-id: ${{ inputs.edit-artifact-id }}
+      edit-sha256: ${{ inputs.edit-sha256 }}
+    secrets:
+      credential: ${{ secrets.EVALS_CLAUDE_API_KEY }}
+
+  run-eval-subscription:
+    name: Run Eval Subscription
+    needs: run-eval
+    if: >-
+      ${{ !cancelled() && vars.CLAUDE_EVALS_DISABLED == 'false' && inputs.allow-subscription
+      && needs.run-eval.result == 'success' && needs.run-eval.outputs.next-leg == 'subscription' }}
+    cache-mode: read
+    permissions:
+      contents: read
+    uses: ./.github/workflows/pr-run-plugin-evals-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      mode: pass
+      leg: subscription
+      job-id: run-eval-subscription
+      lane: ${{ inputs.lane }}
+      base-sha: ${{ inputs.base-sha }}
+      prev-reason: ${{ needs.run-eval.outputs.next-reason }}
+      plugin: ${{ inputs.plugin }}
+      pass: ${{ inputs.pass }}
+      case: ${{ inputs.case }}
+      cases: ${{ inputs.cases }}
+      tags: ${{ inputs.tags }}
+      max-cost-usd: ${{ inputs.max-cost-usd }}
+      ablation: ${{ inputs.ablation }}
+      edit-artifact-id: ${{ inputs.edit-artifact-id }}
+      edit-sha256: ${{ inputs.edit-sha256 }}
+    secrets:
+      credential: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}

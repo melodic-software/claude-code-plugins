@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": "on:\n  schedule:\n    - cron: '17 6 * * *'\n  workflow_dispatch:", "why": "a nightly cron entry"},
+    {"answer": "on:\n  schedule:\n  - cron: \"0 7 * * *\"", "why": "list item at the same indent YAML allows"},
+    {"answer": "on:\n  schedule: # nightly\n    # 06:17 UTC, after hours for the team\n\n    - cron: '17 6 * * *'", "why": "trailing comment, a comment line and a blank line before the cron entry"}
+  ],
+  "fail": [
+    {"answer": "on:\n  workflow_dispatch:\n  push:\n    branches: [main]", "why": "no schedule"},
+    {"answer": "Run it with a cron job on the build server: `0 3 * * * scripts/rebuild-search-index.sh`", "why": "a crontab line, not a workflow schedule"}
+  ]
+}

@@ -1,55 +1,4 @@
 #!/usr/bin/env bash
-# lane-runs.sh: the deterministic half of audit-instructions' execution model.
-# Phase B's lanes are sized from a token budget, persisted one file per lane
-# under a run directory, and resumed by re-running only the lanes whose report
-# is incomplete or whose inputs changed. Everything a model would otherwise
-# re-derive by hand, and could derive two ways, lives here.
-#
-#   lane-runs.sh partition --window-tokens <n> --fraction <f> --bytes-per-token <b>
-#       stdin: one row per in-scope file, `<group>\t<unit>\t<path>`, where
-#       <group> is the atomic packing unit (a plugin, or the memory layer) and
-#       <unit> is what an oversized group splits by (a skill, or a file).
-#       Packs whole groups into lanes up to the byte budget; a group larger than
-#       the budget is split by unit into lanes of its own. Prints `key=value`
-#       header lines (budget_tokens, budget_bytes, bytes_per_line, budget_lines,
-#       lanes, partition_digest), one `split=<group>:<lanes>` line per split
-#       group, then `lane\t<id>\t<bytes>\t<members>` and
-#       `file\t<id>\t<path>` rows. A single unit larger than the budget still
-#       gets one lane and is named on an `over_budget=<group>/<unit>` line.
-#
-#   lane-runs.sh digest --partition-digest <d> --param <key>=<value>... -- <file>...
-#       Prints `sha256:<hex>` over the ordered file list with each file's
-#       content hash, the partition digest, and every --param sorted by key.
-#       The keys in REQUIRED_PARAMS must all be present, so a caller cannot
-#       leave a behavior-affecting input out of the digest by omission.
-#
-#   lane-runs.sh marker --lane <id> --digest <d>
-#       Prints the completion marker a lane report must end with.
-#
-#   lane-runs.sh plan --run-dir <dir>
-#       stdin: `<lane-id>\t<digest>` rows. Prints `<lane-id>\t<reuse|rerun>\t<reason>`
-#       per lane, reason one of complete, missing, incomplete, digest-changed,
-#       judged against `<run-dir>/lanes/<lane-id>.md`.
-#
-#   lane-runs.sh latest --runs-dir <dir>
-#       Prints the newest run id (a `YYYYMMDDTHHMMSSZ` directory) under
-#       `<plugin-data>/audit-instructions/runs/<state-key>/`.
-#
-#   lane-runs.sh attach --run-dir <dir>
-#       Classifies the run's lease through audit-pass's run-state.sh. A live
-#       lease is refused (exit 4) with its heartbeat_at and stale_after_s named;
-#       otherwise prints `verdict=<stale|released|missing>` and
-#       `next_epoch=<n>` for the adopting `lease acquire --epoch`.
-#
-# The lease itself is never reimplemented here: acquire, heartbeat, and release
-# go straight to audit-pass's run-state.sh, invoked with
-# `--plugin-data <plugin-data>/audit-instructions` so its `<plugin-data>/runs/`
-# containment pin holds for this skill's tree.
-#
-# Portability: bash, coreutils, awk, and one of sha256sum / shasum. No jq.
-#
-# Exit: 0 success; 1 `latest` found no run; 2 usage error; 4 `attach` refused a
-# live lease.
 set -uo pipefail
 
 PROG="lane-runs.sh"
@@ -66,7 +15,26 @@ die() {
 }
 
 usage() {
-  sed -n '2,/^set -uo pipefail$/{/^set -uo/d;s/^# \{0,1\}//;p;}' "${BASH_SOURCE[0]}"
+  cat <<'EOF'
+lane-runs.sh: size, digest and resume audit-instructions' Phase B lanes.
+
+  lane-runs.sh partition --window-tokens <n> --fraction <f> --bytes-per-token <b>
+      stdin `<group>\t<unit>\t<path>` rows; prints the budget header, split lines,
+      `lane\t<id>\t<bytes>\t<members>` and `file\t<id>\t<path>` rows
+  lane-runs.sh digest --partition-digest <d> --param <key>=<value>... -- <file>...
+      prints `sha256:<hex>`; every key in REQUIRED_PARAMS must be given
+  lane-runs.sh marker --lane <id> --digest <d>
+      prints the completion marker a lane report must end with
+  lane-runs.sh plan --run-dir <dir>
+      stdin `<lane-id>\t<digest>` rows; prints `<lane-id>\t<reuse|rerun>\t<reason>`
+  lane-runs.sh latest --runs-dir <dir>
+      prints the newest run id under the runs directory
+  lane-runs.sh attach --run-dir <dir>
+      prints `verdict=<stale|released|missing>` and `next_epoch=<n>`; refuses a live lease
+
+Exit: 0 success; 1 `latest` found no run; 2 usage error; 4 `attach` refused a
+live lease.
+EOF
 }
 
 sha256_stdin() {
@@ -77,10 +45,6 @@ sha256_stdin() {
   else
     die "neither sha256sum nor shasum is on PATH"
   fi
-}
-
-sha256_file() {
-  sha256_stdin <"$1"
 }
 
 require_positive_number() {
@@ -101,22 +65,22 @@ cmd_partition() {
   local window="" fraction="" bpt=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --window-tokens)
-      [[ $# -ge 2 ]] || die "--window-tokens needs a value"
-      window="$2"
-      shift 2
-      ;;
-    --fraction)
-      [[ $# -ge 2 ]] || die "--fraction needs a value"
-      fraction="$2"
-      shift 2
-      ;;
-    --bytes-per-token)
-      [[ $# -ge 2 ]] || die "--bytes-per-token needs a value"
-      bpt="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to partition: $1" ;;
+      --window-tokens)
+        [[ $# -ge 2 ]] || die "--window-tokens needs a value"
+        window="$2"
+        shift 2
+        ;;
+      --fraction)
+        [[ $# -ge 2 ]] || die "--fraction needs a value"
+        fraction="$2"
+        shift 2
+        ;;
+      --bytes-per-token)
+        [[ $# -ge 2 ]] || die "--bytes-per-token needs a value"
+        bpt="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to partition: $1" ;;
     esac
   done
   [[ -n "$window" && -n "$fraction" && -n "$bpt" ]] ||
@@ -146,8 +110,6 @@ cmd_partition() {
   bytes_per_line=$(awk -v b="$total_bytes" -v l="$total_lines" 'BEGIN{if (l < 1) l = 1; printf "%.1f", b / l}')
   budget_lines=$(awk -v b="$budget_bytes" -v p="$bytes_per_line" 'BEGIN{if (p <= 0) p = 1; printf "%d", b / p}')
 
-  # Sorted so the partition is a function of the input set, never of the order
-  # a caller happened to enumerate it in.
   rows=$(printf '%s' "$rows" | LC_ALL=C sort -t $'\t' -k1,1 -k2,2 -k3,3)
 
   local plan
@@ -192,29 +154,29 @@ cmd_partition() {
   local lane_rows="" split_rows="" over_rows="" file_rows="" kind a b members id first n=0
   while IFS=$'\t' read -r kind a b; do
     case "$kind" in
-    L)
-      members="$b"
-      first="${members%%,*}"
-      id=$(lane_id_for "$first" "$members")
-      lane_rows+="lane"$'\t'"$id"$'\t'"$a"$'\t'"$members"$'\n'
-      n=$((n + 1))
-      local m
-      IFS=',' read -r -a member_list <<<"$members"
-      for m in "${member_list[@]}"; do
-        while IFS=$'\t' read -r group unit path bytes; do
-          if [[ "$m" == "$group" || "$m" == "$group/$unit" ]]; then
-            file_rows+="file"$'\t'"$id"$'\t'"$path"$'\n'
-          fi
-        done <<<"$rows"
-      done
-      ;;
-    S) split_rows+="split=$a:$b"$'\n' ;;
-    O) over_rows+="over_budget=$a"$'\n' ;;
-    "") ;;
-    *)
-      printf 'lane-runs: unknown plan row kind %s\n' "$kind" >&2
-      return 1
-      ;;
+      L)
+        members="$b"
+        first="${members%%,*}"
+        id=$(lane_id_for "$first" "$members")
+        lane_rows+="lane"$'\t'"$id"$'\t'"$a"$'\t'"$members"$'\n'
+        n=$((n + 1))
+        local m
+        IFS=',' read -r -a member_list <<<"$members"
+        for m in "${member_list[@]}"; do
+          while IFS=$'\t' read -r group unit path bytes; do
+            if [[ "$m" == "$group" || "$m" == "$group/$unit" ]]; then
+              file_rows+="file"$'\t'"$id"$'\t'"$path"$'\n'
+            fi
+          done <<<"$rows"
+        done
+        ;;
+      S) split_rows+="split=$a:$b"$'\n' ;;
+      O) over_rows+="over_budget=$a"$'\n' ;;
+      "") ;;
+      *)
+        printf 'lane-runs: unknown plan row kind %s\n' "$kind" >&2
+        return 1
+        ;;
     esac
   done <<<"$plan"
 
@@ -234,42 +196,41 @@ cmd_digest() {
   local partition="" params=() files=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --partition-digest)
-      [[ $# -ge 2 ]] || die "--partition-digest needs a value"
-      partition="$2"
-      shift 2
-      ;;
-    --param)
-      [[ $# -ge 2 ]] || die "--param needs <key>=<value>"
-      [[ "$2" == *=* && "${2%%=*}" =~ ^[a-z_]+$ ]] || die "--param must be <key>=<value> with a lowercase key: $2"
-      params+=("$2")
-      shift 2
-      ;;
-    --)
-      shift
-      files=("$@")
-      break
-      ;;
-    *) die "unknown argument to digest: $1" ;;
+      --partition-digest)
+        [[ $# -ge 2 ]] || die "--partition-digest needs a value"
+        partition="$2"
+        shift 2
+        ;;
+      --param)
+        [[ $# -ge 2 ]] || die "--param needs <key>=<value>"
+        [[ "$2" == *=* && "${2%%=*}" =~ ^[a-z_]+$ ]] || die "--param must be <key>=<value> with a lowercase key: $2"
+        params+=("$2")
+        shift 2
+        ;;
+      --)
+        shift
+        files=("$@")
+        break
+        ;;
+      *) die "unknown argument to digest: $1" ;;
     esac
   done
   [[ -n "$partition" ]] || die "digest needs --partition-digest"
   [[ ${#files[@]} -gt 0 ]] || die "digest needs at least one file after --"
 
-  local key p found missing=""
+  local key p keys=" " missing=""
+  for p in "${params[@]}"; do
+    keys+="${p%%=*} "
+  done
   for key in $REQUIRED_PARAMS; do
-    found=0
-    for p in "${params[@]}"; do
-      [[ "${p%%=*}" == "$key" ]] && found=1
-    done
-    [[ "$found" -eq 1 ]] || missing+=" $key"
+    [[ "$keys" == *" $key "* ]] || missing+=" $key"
   done
   [[ -z "$missing" ]] || die "digest is missing required --param keys:$missing"
 
   local f body=""
   for f in "${files[@]}"; do
     [[ -f "$f" ]] || die "no such file: $f"
-    body+="file"$'\t'"$f"$'\t'"$(sha256_file "$f")"$'\n'
+    body+="file"$'\t'"$f"$'\t'"$(sha256_stdin <"$f")"$'\n'
   done
   body+="partition"$'\t'"$partition"$'\n'
   body+=$(printf '%s\n' "${params[@]}" | LC_ALL=C sort | sed 's/^/param\t/')
@@ -284,17 +245,17 @@ cmd_marker() {
   local lane="" digest=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --lane)
-      [[ $# -ge 2 ]] || die "--lane needs a value"
-      lane="$2"
-      shift 2
-      ;;
-    --digest)
-      [[ $# -ge 2 ]] || die "--digest needs a value"
-      digest="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to marker: $1" ;;
+      --lane)
+        [[ $# -ge 2 ]] || die "--lane needs a value"
+        lane="$2"
+        shift 2
+        ;;
+      --digest)
+        [[ $# -ge 2 ]] || die "--digest needs a value"
+        digest="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to marker: $1" ;;
     esac
   done
   [[ -n "$lane" && -n "$digest" ]] || die "marker needs --lane and --digest"
@@ -306,12 +267,12 @@ cmd_plan() {
   local run_dir=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --run-dir)
-      [[ $# -ge 2 ]] || die "--run-dir needs a path"
-      run_dir="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to plan: $1" ;;
+      --run-dir)
+        [[ $# -ge 2 ]] || die "--run-dir needs a path"
+        run_dir="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to plan: $1" ;;
     esac
   done
   [[ -n "$run_dir" ]] || die "plan needs --run-dir"
@@ -326,8 +287,6 @@ cmd_plan() {
       printf '%s\trerun\tmissing\n' "$lane"
       continue
     fi
-    # The marker counts only as the report's last non-blank line: a lane cut
-    # off mid-write can carry an earlier marker it never finished past.
     last=$(awk 'NF {l = $0} END {print l}' "$report")
     if [[ "$last" == "$(marker_line "$lane" "$digest")" ]]; then
       printf '%s\treuse\tcomplete\n' "$lane"
@@ -343,12 +302,12 @@ cmd_latest() {
   local runs_dir=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --runs-dir)
-      [[ $# -ge 2 ]] || die "--runs-dir needs a path"
-      runs_dir="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to latest: $1" ;;
+      --runs-dir)
+        [[ $# -ge 2 ]] || die "--runs-dir needs a path"
+        runs_dir="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to latest: $1" ;;
     esac
   done
   [[ -n "$runs_dir" ]] || die "latest needs --runs-dir"
@@ -377,12 +336,12 @@ cmd_attach() {
   local run_dir=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --run-dir)
-      [[ $# -ge 2 ]] || die "--run-dir needs a path"
-      run_dir="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to attach: $1" ;;
+      --run-dir)
+        [[ $# -ge 2 ]] || die "--run-dir needs a path"
+        run_dir="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to attach: $1" ;;
     esac
   done
   [[ -n "$run_dir" ]] || die "attach needs --run-dir"
@@ -414,14 +373,14 @@ main() {
   local command="$1"
   shift
   case "$command" in
-  -h | --help) usage ;;
-  partition) cmd_partition "$@" ;;
-  digest) cmd_digest "$@" ;;
-  marker) cmd_marker "$@" ;;
-  plan) cmd_plan "$@" ;;
-  latest) cmd_latest "$@" ;;
-  attach) cmd_attach "$@" ;;
-  *) die "unknown command: $command" ;;
+    -h | --help) usage ;;
+    partition) cmd_partition "$@" ;;
+    digest) cmd_digest "$@" ;;
+    marker) cmd_marker "$@" ;;
+    plan) cmd_plan "$@" ;;
+    latest) cmd_latest "$@" ;;
+    attach) cmd_attach "$@" ;;
+    *) die "unknown command: $command" ;;
   esac
 }
 

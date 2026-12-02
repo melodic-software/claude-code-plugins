@@ -1,0 +1,31 @@
+{
+  "remote": {
+    "git_url": "https://github.com/melodic-software/claude-code-plugins",
+    "ref": "main",
+    "config": "plugins/python-format/git-hooks/lefthook-remote.yml",
+    "aggregate": "lefthook-remote.yml"
+  },
+  "earlierNames": ["ruff-format"],
+  "earlierEntries": [{ "from": "ruff-check", "to": ["format", "lint"] }],
+  "ecosystems": ["python"],
+  "entries": [
+    {
+      "name": "format",
+      "event": "pre-commit",
+      "script": "format.sh",
+      "tools": ["ruff"],
+      "rewrites": true,
+      "resolved": true,
+      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
+    },
+    {
+      "name": "lint",
+      "event": "pre-commit",
+      "script": "lint.sh",
+      "tools": ["ruff"],
+      "rewrites": false,
+      "resolved": true,
+      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
+    }
+  ]
+}

@@ -1,15 +1,4 @@
-/**
- * Optional local ASR rung: faster-whisper `large-v3` via batched
- * inference (`batch_size=8`), invoked through the machine's Python.
- *
- * Delivery contract: the toolchain is a DOCUMENTED OPTIONAL PREREQUISITE
- * detected at runtime — never auto-installed, by this module or anything it
- * spawns. Absent toolchain = capability absent; the strategy seam then
- * degrades explicitly (`transcriptDegradation`).
- */
-
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { spawnAsync } from "@melodic/video-digestion/shared/process";
 
@@ -19,10 +8,8 @@ import { spawnAsync } from "@melodic/video-digestion/shared/process";
 export const ASR_MODEL = "large-v3";
 export const ASR_BATCH_SIZE = 8;
 
-/** Child env var carrying the `asr_python` option (set by `run.mjs --asr-python`). */
 const ASR_PYTHON_ENV = "VIDEO_DIGEST_ASR_PYTHON";
 
-/** PATH interpreter candidates probed in order after any configured one; first importable wins. */
 const PYTHON_CANDIDATES = Object.freeze(["python", "python3", "py"]);
 
 const DETECT_ARGS = Object.freeze([
@@ -30,10 +17,7 @@ const DETECT_ARGS = Object.freeze([
   "import faster_whisper; print(faster_whisper.__version__)",
 ]);
 
-const ASR_SCRIPT_PATH = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "asr_transcribe.py",
-);
+const ASR_SCRIPT_PATH = path.join(import.meta.dirname, "asr_transcribe.py");
 
 /**
  * @typedef {Object} AsrDetection
@@ -73,7 +57,6 @@ export async function detectAsrCapability({ spawn = spawnAsync, env = process.en
   /** @type {string[]} */
   const attempts = [];
   for (const candidate of candidates) {
-    // spawnAsync never rejects — a spawn failure resolves success:false + error.
     const result = await spawn(candidate, [...DETECT_ARGS], { timeout: 30_000 });
     if (result.success) {
       const version = (result.stdout ?? "").trim() || null;
@@ -137,7 +120,6 @@ export async function runAsrTranscription({
     String(ASR_BATCH_SIZE),
     ...(initialPrompt ? ["--initial-prompt", initialPrompt] : []),
   ];
-  // spawnAsync never rejects — a spawn failure resolves success:false + error.
   const result = await spawn(python, args, {});
   if (!result.success) {
     return {

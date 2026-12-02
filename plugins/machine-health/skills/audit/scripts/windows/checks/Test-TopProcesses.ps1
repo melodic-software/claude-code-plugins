@@ -33,8 +33,6 @@ $commands = @(
     ("Get-Counter -Counter $(($counter.Paths.Values | ForEach-Object { "'$_'" }) -join ', ') " +
         "-SampleInterval $($counter.SampleInterval) -MaxSamples $SampleSeconds")
 )
-# The shortest window that grades disk latency (catalog section 26). The orchestrator's
-# -SampleSeconds maximum must reach it; Get-CheckArgument.Tests.ps1 checks that.
 $SustainedSeconds = 60
 
 $FailureSummary = 'Top-processes sample failed.'
@@ -42,7 +40,6 @@ $PassThru = $false
 $CheckBody = {
     $thresholdsLabel = 'Windows Server guidance (Microsoft Learn)'
     $topCount = 10
-    # Values per band, keyed by the severity each reads as (mapping: catalog section 26).
     $band = @{
         CpuPct           = @{ INFO = 50; WARN = 80 }
         QueuePerCpu      = 2
@@ -79,19 +76,11 @@ $CheckBody = {
             & $add 'available_mb' 'INFO' "$availablePct% memory available"
         }
     }
-    if ($null -ne $c.CommittedPct) {
-        if ($c.CommittedPct -ge $band.CommittedPct.WARN) {
-            & $add 'committed_pct' 'WARN' "$($c.CommittedPct)% committed"
-        } elseif ($c.CommittedPct -ge $band.CommittedPct.INFO) {
-            & $add 'committed_pct' 'INFO' "$($c.CommittedPct)% committed"
-        }
+    if ($null -ne $c.CommittedPct -and $c.CommittedPct -ge $band.CommittedPct.INFO) {
+        & $add 'committed_pct' ($c.CommittedPct -ge $band.CommittedPct.WARN ? 'WARN' : 'INFO') "$($c.CommittedPct)% committed"
     }
-    if ($sustained -and $null -ne $c.DiskLatencyMs) {
-        if ($c.DiskLatencyMs -gt $band.DiskMs.WARN) {
-            & $add 'disk_latency_ms' 'WARN' "disk latency $($c.DiskLatencyMs) ms"
-        } elseif ($c.DiskLatencyMs -gt $band.DiskMs.INFO) {
-            & $add 'disk_latency_ms' 'INFO' "disk latency $($c.DiskLatencyMs) ms"
-        }
+    if ($sustained -and $null -ne $c.DiskLatencyMs -and $c.DiskLatencyMs -gt $band.DiskMs.INFO) {
+        & $add 'disk_latency_ms' ($c.DiskLatencyMs -gt $band.DiskMs.WARN ? 'WARN' : 'INFO') "disk latency $($c.DiskLatencyMs) ms"
     }
 
     $byCpu = @($sample.Processes | Where-Object { $null -ne $_.CpuPct } |
@@ -99,7 +88,6 @@ $CheckBody = {
     $byMemory = @($sample.Processes | Sort-Object -Property @{ Expression = 'PrivateBytes'; Descending = $true }, Name |
             Select-Object -First $topCount)
     $seen = [System.Collections.Generic.HashSet[int]]::new()
-    # Keyed by image file name, so a mute covers every instance of that program in every run.
     $items = @(foreach ($p in @($byCpu) + @($byMemory)) {
             if (-not $seen.Add($p.Id)) { continue }
             $image = $p.Path ? [System.IO.Path]::GetFileName($p.Path) : "$($p.Name).exe"
@@ -127,8 +115,6 @@ $CheckBody = {
     $unread = $sample.ReadState -ne 'ok' ? 'system counters unreadable' : $null
     $top = @($byCpu | Select-Object -First 3 | ForEach-Object { "$($_.Name) $($_.CpuPct)%" }) -join ', '
     $flagged = @($signals | Where-Object severity -NE 'OK' | ForEach-Object text) -join '; '
-    # The bands label always survives the summary cap; the process list goes first, then the
-    # rest of the body is cut.
     $summaryMax = 240
     $label = "bands: $thresholdsLabel."
     $body = @($lead, $unread, ($top ? "top: $top" : $null), ($flagged ? $flagged : $null), $diskNote) |

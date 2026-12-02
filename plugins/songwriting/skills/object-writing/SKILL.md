@@ -1,9 +1,11 @@
 ---
-description: "Raw sensory material with Pat Pattison's methods: sense-bound object writing (timed dives, the pivot chain, the seven-channel sense inventory, Rusty's-collar/Kami-kazi), an agent that performs the write itself, cliche taxonomy and redemption, and point of view (camera distance, pronoun consistency). Use when: 'object writing', 'you do the object writing', 'make this less abstract', 'show don't tell', '90-second writing prompt', 'this line sounds cliched', 'who is speaking in this lyric'. For metaphor use /songwriting:metaphor; for rhyme use /songwriting:rhyme; for daily curriculum use /songwriting:practice."
+description: "Raw sensory material (Pat Pattison): sense-bound object writing (timed dives, pivot chain, seven-channel sense inventory, Rusty's-collar/Kami-kazi), agent write, cliche taxonomy/redemption (line sounds cliched), point of view (camera, pronouns). Use when: 'object writing', 'show don't tell', 'who is speaking in this lyric'."
 argument-hint: "[object-writing|generate|cliche|pov|worksheet] [args]"
 user-invocable: true
 disable-model-invocation: false
 ---
+
+# Object writing
 
 **Arguments.** `[object-writing|generate|cliche|pov|worksheet] [args]`. e.g.,
 /songwriting:object-writing, /songwriting:object-writing generate rain. Full actions in body.
@@ -12,7 +14,7 @@ disable-model-invocation: false
 
 Before emitting any image, metaphor, sensory prompt, or rewrite, run **§7 Image filter (object
 writing + metaphor)** of [response-filter](../../context/pat-pattison/research/response-filter.md)
-(add **§2 Line-writing** when producing lines). NAME each box's pass / fail / skip-with-reason
+(add **§2 Line-writing** when producing lines). Name each box's pass / fail / skip-with-reason
 (aloud or in reasoning); correct before emission. Skips are valid; silent skips are not. Abstract
 telling and cliche imagery are the defaults this filter catches.
 
@@ -33,7 +35,7 @@ curriculum).
 | Action | Use when the user asks for | Load |
 | --- | --- | --- |
 | `object-writing` (default) | sensory writing, showing instead of telling, raw material | [object-writing](../../context/pat-pattison/research/object-writing.md), [templates/object-writing-prompt](../../context/pat-pattison/templates/object-writing-prompt.md) |
-| `generate` | **YOU** do the object writing. "you write it", "do the object writing", "I don't want to write it", or any request for raw sensory material the writer is not going to produce | dispatch the `object-writer` agent. See below |
+| `generate` | **You** do the object writing. "you write it", "do the object writing", "I don't want to write it", or any request for raw sensory material the writer is not going to produce | dispatch the `object-writer` agent. See below |
 | `cliche` | cliche phrase, cliche image, stale metaphor, cliche rhyme | [cliche](../../context/pat-pattison/research/cliche.md), [worksheets](../../context/pat-pattison/research/worksheets.md), [metaphor](../../context/pat-pattison/research/metaphor.md) |
 | `pov` | first/second/third person, direct address, dialogue, pronoun consistency, camera distance | [point-of-view](../../context/pat-pattison/research/point-of-view.md) |
 | `worksheet` | broader sense-bound worksheets (not rhyme worksheets) | [worksheets](../../context/pat-pattison/research/worksheets.md) |
@@ -51,7 +53,7 @@ curriculum).
 
 **Who writes matters more than what is loaded.** Reading this skill's files and then writing a dive
 in the main thread reliably produces a static scene description, because the discipline was read
-rather than carried. Dispatch the `object-writer` agent, whose system prompt IS the discipline.
+rather than carried. Dispatch the `object-writer` agent, whose system prompt is the discipline.
 
 Dispatch rules:
 
@@ -76,18 +78,15 @@ Dispatch rules:
    does not simply inherit the session's model, a tier picked for the orchestrator's work, not the
    writers'. Whether the pin can still resolve to the session's own model is the Choose a model
    pointer below's to state; check it before relying on the pin.
-   The pin is not the fleet tier: every call still names the fleet default below. The environment
-   can force every subagent onto one model, overriding a per-call `model`. Stop to ask before
-   spawning when such a forcing setting is on and would put the fleet on a tier above the fleet
-   default, or on the session's model and so on the orchestrator's tier.
+   The pin is not the fleet tier: every call still names the fleet default below. Stop to ask
+   before spawning when a setting that puts every subagent on one model (pointer below) is on and
+   would put the fleet on a tier above the fleet default, or on the session's model and so on the
+   orchestrator's tier.
 
    - **Pointer**: before trusting a per-call `model` to set the fleet's tier, fetch
      [Choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model) and
      [Run every subagent on one model](https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model)
      live, and read the session's subagent-model environment variables against them.
-   - **As of**: 2026-10-11
-   - **Recheck trigger**: either section changes the resolution order or what the forcing
-     setting overrides, or a release note names subagent model resolution.
 
    **The fleet default is the tier whose writing has cleared the writer's bar**, not a fixed model
    name, which goes stale at the next release. Resolve it from the consuming project's own
@@ -95,25 +94,21 @@ Dispatch rules:
    than inheriting. When a new tier appears it becomes eligible by clearing the same bar, not by
    being newer.
 
-   **Never run a fleet on a tier priced above the fleet default.** Premium tiers are priced higher per
-   token (rates: [Pricing](https://platform.claude.com/docs/en/about-claude/pricing)), and a fan-out
-   multiplies that by the agent count. A tier above the
-   default belongs at a judge or verifier stage at most, where one call reads many writes.
+   **Never run a fleet on a tier priced above the fleet default.** A fan-out multiplies a tier's
+   per-token rate by the agent count. A tier above the default belongs at a judge or verifier stage
+   at most, where one call reads many writes. Pointer for the rates:
+   [Model pricing](https://platform.claude.com/docs/en/about-claude/pricing#model-pricing).
 
    **Reach for effort before reaching for a cheaper tier.** Effort scales the tokens one agent
-   spends; tier scales the price of every token AND changes which model wrote the lines. Across a
+   spends; tier scales the price of every token and changes which model wrote the lines. Across a
    fleet both multiply, but only one of them changes the writing. A fan-out that needs the lever
    sets it on the spawn, not through a workflow (the pointer below, to
    [Choose an effort level](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level),
-   says which spawns take it; as of 2026-10-11; recheck when that pointer's URL or as-of date
-   changes, or it is dropped). A spawn of `object-writer` omits `effort` unless the writer asks for
+   says which spawns take it). A spawn of `object-writer` omits `effort` unless the writer asks for
    another level.
 
    - **Pointer**: before relying on the effort of an agent spawn, whether or not it passes
      `effort`, fetch <https://code.claude.com/docs/en/sub-agents#choose-an-effort-level> live.
-   - **As of**: 2026-10-11
-   - **Recheck trigger**: that section changes which spawns take a per-call `effort` or how it
-     ranks against an agent definition's `effort`.
 
    **A tier step-down is a per-stage decision, never a fleet default.** Mechanical legs (rhyme-field
    enumeration, word-pool merge, syllable counting, dedup) are reading-heavy and low-reasoning, and
@@ -121,7 +116,7 @@ Dispatch rules:
    to save cost is the writer's call, not the plugin's: ask, and never record the answer as his
    without a source that says so.
 
-   Model tier is not what makes the fleet diverge; rule 2's isolation is. Any creative fan-out this
+   Capability tier is not what makes the fleet diverge; rule 2's isolation is. Any creative fan-out this
    plugin adds later inherits this rule.
 
 **Never transcribe a write into lines.** The whole page is ore; Pat's discipline is to pull one
@@ -143,7 +138,7 @@ one. Before loading any bundled `templates/<name>.md`, check
 `${CLAUDE_PROJECT_DIR}/songwriting/templates/pat-pattison/<name>.md` first: a project-level
 override wins over the bundled default, first match, per that file's "Template override".
 
-## Boundary. What this skill must NOT emit
+## Boundary. What this skill must not emit
 
 This skill produces raw sensory material and figurative language. It does **not** produce finished
 lyric lines, and being mid-conversation about a song does not authorize it to.
@@ -160,9 +155,15 @@ line from here is the specific failure the boundary exists to catch: the generat
 lives in the skill that owns it, and material that skips that skill arrives as an LLM default
 wearing the vocabulary.
 
-## Related skills
+## Next
 
-- Metaphor generation and diagnosis → `/songwriting:metaphor`
-- Rhyme choice and rhyme cliche → `/songwriting:rhyme`
-- Daily practice curriculum and numbered exercises → `/songwriting:practice`
-- Whole-draft diagnosis (where images fail in context) → `/songwriting:diagnose`
+- Turn mined imagery into metaphor: /songwriting:metaphor.
+- Turn mined imagery into lyric lines: /songwriting:co-write.
+
+## Related
+
+- Rhyme choice and rhyme cliche: /songwriting:rhyme.
+- Daily practice curriculum and numbered exercises: /songwriting:practice.
+- Whole-draft diagnosis: /songwriting:revise diagnose.
+- Section placement judgment: /songwriting:song-form.
+- Scansion or stress-map claim: /songwriting:meter-prosody.

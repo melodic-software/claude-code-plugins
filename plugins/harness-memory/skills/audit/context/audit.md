@@ -43,7 +43,7 @@ each discovered file. Apply by entity type:
   rather than a CLAUDE.md, so it takes every C-check a project `claude-md` row takes, C9 included.
   Report it under its own path; never relabel it as a CLAUDE.md finding. A repo under a one-line
   `@AGENTS.md` shim emits no such row, because the CLAUDE.md row already covers that content
-- **C9 is project-scoped: skip it for CLAUDE.local.md AND for every `user`-scope file.** The criteria
+- **C9 is project-scoped: skip it for CLAUDE.local.md and for every `user`-scope file.** The criteria
   file says so directly: C9 applies to project CLAUDE.md only, and `~/.claude/CLAUDE.md` is "not
   repo-scoped". This is the reason Step 1 emits a scope tag. A user-scope `CLAUDE.md` carrying no build
   and test commands is correct, not a FAIL, and reporting one there would be a false positive
@@ -63,23 +63,23 @@ each discovered file. Apply by entity type:
   (where the depth-1 `CLAUDE.md` *is* `~/.claude/CLAUDE.md`). Discovery emits such a file once with
   this tag. Report it once, and never compare it against itself in Step 3
 - **C7/R3 (currency)**: version pins and counts are checked against the repo's own pin files
-  (`global.json`, `.nvmrc`, `.python-version`, `.mcp.json`, or ecosystem equivalents). File-path-existence
+  and `.mcp.json`. File-path-existence
   currency is **agent judgment**: read each path reference in context, since instructional files cite
   non-existent paths on purpose (examples, counter-examples, future-deferred refs, regex patterns),
   so a blind existence check false-flags heavily. Judgment is the correct tool for that half
 - **M1-M4**: Auto-memory files (doc-derived health checks)
 - **M2 (deterministic backing)**: run
   `bash "<skill-dir>/scripts/memory-index-refs-check.sh"` for
-  index↔topic-file integrity, forward (index links an absent file) AND reverse (topic file present
-  but not indexed, the orphan direction). Fold WARN lines into the report; do NOT hand-derive what the
+  index↔topic-file integrity, forward (index links an absent file) and reverse (topic file present
+  but not indexed, the orphan direction). Fold WARN lines into the report; do not hand-derive what the
   script computes
 - **RD1**: Always-loaded rules layer (reverse-drift orphan check; deterministic-WARN). Run
   `bash "<skill-dir>/scripts/orphan-rule-check.sh"` and fold each WARN
-  line into the report. Do NOT re-derive by hand. Each line already carries the file's
+  line into the report. Do not re-derive by hand. Each line already carries the file's
   provenance and the matching fix route
 - **N1**: Nested `AGENTS.md` reachability (deterministic-FAIL). Run
   `bash "<skill-dir>/scripts/nested-agents-check.sh"` and fold each FAIL
-  line into the report. Do NOT re-derive by hand. Discovery stays depth-1 for the C-checks; this
+  line into the report. Do not re-derive by hand. Discovery stays depth-1 for the C-checks; this
   check asks only whether each nested file loads at all, and it fires only where a `CLAUDE.md` on
   that file's own path is read instead of it
 - **C1 counts the expanded file**: the pre-computed header's root-file figure comes from
@@ -90,7 +90,7 @@ each discovered file. Apply by entity type:
   `bash "<skill-dir>/scripts/file-provenance.sh" <path>`. A `synced` file
   keeps its finding, and the fix line names the sync's source (criteria.md, "Provenance routing")
 - **One invocation for the whole spine**: `bash "<skill-dir>/scripts/audit-spine.sh"`
-  prints the header the skill pre-computes plus every spine finding (N1, RD1, M2) in one block. It
+  (`--root <dir>` audits a directory other than the working one) prints the header the skill pre-computes plus every spine finding (N1, RD1, M2) in one block. It
   is the same output as the per-check scripts above, so re-running it after a fix is the cheapest
   way to confirm the spine is clean
 - **REPO checks**: any additional criteria or documented exemptions the consuming repo's own
@@ -117,7 +117,9 @@ where a project CLAUDE.md would in every pass below. Concrete passes:
 1. Compare each CLAUDE.md (any scope) against every co-resident rule for contradictions
 2. Compare CLAUDE.md against CLAUDE.local.md (same or cross-scope) for contradictions and redundancy
 3. Compare rules against other co-resident rules for contradictions (same-scope and cross-scope)
-4. Check if any CLAUDE.md instruction is already enforced by rule, hook, or analyzer
+4. Check if any CLAUDE.md instruction is already enforced by rule, hook, or analyzer; when a
+   deterministic check enforces it, report it under C8 (flag the prose for deletion, name the
+   check, hold a protected class)
 5. Compare the **user**-scope surfaces against the project ones for any remaining pair not covered
    above. Both load together in every session here, so a user instruction that contradicts a project
    one is a live conflict rather than a layering choice, and a user instruction the project already
@@ -130,7 +132,7 @@ where a project CLAUDE.md would in every pass below. Concrete passes:
 
 ## Step 4: Generate report
 
-Use the output format from criteria.md. Save to **the path SKILL.md resolves in "Report location"**,
+Use the output format from criteria.md. Save to **the path SKILL.md resolves in "Derive the report location before writing or reading"**,
 `audit/<state-key>/last-audit.md` under the plugin data directory, with `<state-key>` produced by the
 resolver SKILL.md names. Derive it there rather than restating a path here, so the writer and the two
 readers (`report` and `fix`) cannot drift apart. Create the directory if absent; audit output stays
@@ -139,7 +141,7 @@ contributor-local because it covers personal auto-memory.
 **A `health/` directory or an unkeyed `audit/last-audit.md` is never migrated into a project's
 key.** It carries no project segment, so nothing records which repository produced it, and adopting
 it would invent that attribution. Where one is present, name its path to the user as a leftover
-they may delete. See SKILL.md "Report location".
+they may delete. See SKILL.md "Derive the report location before writing or reading".
 
 Present the report to the user with:
 
@@ -149,7 +151,7 @@ Present the report to the user with:
 4. INFO findings (informational only)
 5. Estimated context cost: the `instruction-load-stats.sh --tokens` figure (bytes / 4 over the
    always-loaded set, labeled as an estimate) with the `--breakdown` rows when the reader would act
-   on them. The model cannot run `/context`; when the `context-budget` plugin is installed, name
+   on them. The model cannot run `/context`; when the `context-budget` plugin is enabled, name
    `/context-budget:audit` as the measured alternative
 
 ## Step 5: Suggest next action

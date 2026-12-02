@@ -1,4 +1,3 @@
-"""End-to-end adapter tests. Paid binaries and APIs are stand-ins that speak the documented contract."""
 import base64
 import contextlib
 import io
@@ -42,7 +41,9 @@ PNG_B64 = solid_png(32, 32)
 def write_fake_aseprite(directory):
     log = directory / "aseprite.log"
     fake = directory / "aseprite"
-    fake.write_text(_FAKE_BODY.format(executable=sys.executable, scripts=SCRIPTS, log=str(log)))
+    fake.write_text(
+        _FAKE_BODY.format(executable=sys.executable, scripts=SCRIPTS, log=str(log))
+    )
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     return fake, log
 
@@ -140,10 +141,20 @@ class BackendTest(unittest.TestCase):
 
     def test_lua_uses_the_documented_api(self):
         lua = aseprite_backend.build_lua(SPEC)
-        for needle in ("json.decode", "Sprite(", "ColorMode.RGB", "app.pixelColor.rgba",
-                       "image:drawPixel", "sprite:newTag", "sprite:saveAs", "app.params"):
+        for needle in (
+            "json.decode",
+            "Sprite(",
+            "ColorMode.RGB",
+            "app.pixelColor.rgba",
+            "image:drawPixel",
+            "sprite:newTag",
+            "sprite:saveAs",
+            "app.params",
+        ):
             self.assertIn(needle, lua)
-        argv = aseprite_backend.export_argv("aseprite", "a.aseprite", "sheet.png", "sheet.json", 1)
+        argv = aseprite_backend.export_argv(
+            "aseprite", "a.aseprite", "sheet.png", "sheet.json", 1
+        )
         self.assertIn("--batch", argv)
         self.assertIn("json-hash", argv)
         self.assertIn("--list-tags", argv)
@@ -164,7 +175,9 @@ class BackendTest(unittest.TestCase):
             spec.write_text(json.dumps(SPEC))
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                code = backends.main([str(spec), "--out", str(root / "out"), "--backend", "pixellab"])
+                code = backends.main(
+                    [str(spec), "--out", str(root / "out"), "--backend", "pixellab"]
+                )
             self.assertEqual(code, 0)
             self.assertIn("Unknown backend pixellab", buf.getvalue())
 
@@ -202,7 +215,14 @@ class BackendTest(unittest.TestCase):
             out = root / "out"
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                files = backends.run(SPEC, out, "aseprite", 2, None, quiet_env(ASEPRITE=str(fake), PATH=tmp))
+                files = backends.run(
+                    SPEC,
+                    out,
+                    "aseprite",
+                    2,
+                    None,
+                    quiet_env(ASEPRITE=str(fake), PATH=tmp),
+                )
             self.assertIn("source.aseprite", files)
             sheet = json.loads((out / "sheet.json").read_text())
             self.assertEqual(sheet["meta"]["frameTags"][0]["from"], 0)
@@ -213,7 +233,9 @@ class BackendTest(unittest.TestCase):
             self.assertTrue((out / "preview.png").is_file())
             self.assertTrue((out / "blink.gif").is_file())
             _w, _h, rows = palette_mod.read_png(out / "sheet.png")
-            self.assertEqual(image_pipeline.palette_violations(rows, SPEC["palette"]), 0)
+            self.assertEqual(
+                image_pipeline.palette_violations(rows, SPEC["palette"]), 0
+            )
             logged = log.read_text()
             self.assertIn("--script", logged)
             self.assertIn("--batch", logged)
@@ -231,7 +253,14 @@ class BackendTest(unittest.TestCase):
             fake, _log = write_fake_aseprite(root)
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                backends.run(spec, root / "out", "aseprite", 1, None, quiet_env(ASEPRITE=str(fake), PATH=tmp))
+                backends.run(
+                    spec,
+                    root / "out",
+                    "aseprite",
+                    1,
+                    None,
+                    quiet_env(ASEPRITE=str(fake), PATH=tmp),
+                )
             self.assertIn("contiguous", buf.getvalue())
             self.assertFalse((root / "out" / "source.aseprite").exists())
 
@@ -240,18 +269,31 @@ class BackendTest(unittest.TestCase):
             "palette": SPEC["palette"],
             "frames": {"a": ["kr", "rk"], "b": ["rr", "kk"]},
             "sheet": {"columns": 2, "order": ["a", None, "b"]},
-            "animations": {"hop": {"frames": ["a"], "fps": 4}, "land": {"frames": ["b"], "fps": 4}},
+            "animations": {
+                "hop": {"frames": ["a"], "fps": 4},
+                "land": {"frames": ["b"], "fps": 4},
+            },
         }
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             fake, _log = write_fake_aseprite(root)
             out = root / "out"
             with contextlib.redirect_stdout(io.StringIO()):
-                backends.run(spec, out, "aseprite", 1, None, quiet_env(ASEPRITE=str(fake), PATH=tmp))
+                backends.run(
+                    spec,
+                    out,
+                    "aseprite",
+                    1,
+                    None,
+                    quiet_env(ASEPRITE=str(fake), PATH=tmp),
+                )
             sheet = json.loads((out / "sheet.json").read_text())
             self.assertEqual(list(sheet["frames"]), ["a", "b"])
             self.assertEqual(sheet["meta"]["image"], "sheet.png")
-            tags = {tag["name"]: (tag["from"], tag["to"]) for tag in sheet["meta"]["frameTags"]}
+            tags = {
+                tag["name"]: (tag["from"], tag["to"])
+                for tag in sheet["meta"]["frameTags"]
+            }
             self.assertEqual(tags, {"hop": (0, 0), "land": (1, 1)})
 
     def test_aseprite_frame_count_mismatch_falls_back_without_a_partial_sheet(self):
@@ -262,8 +304,16 @@ class BackendTest(unittest.TestCase):
             out = root / "out"
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                backends.run(spec, out, "aseprite", 1, None,
-                             quiet_env(ASEPRITE=str(fake), PATH=tmp, FAKE_ASEPRITE_DROP_FRAME="1"))
+                backends.run(
+                    spec,
+                    out,
+                    "aseprite",
+                    1,
+                    None,
+                    quiet_env(
+                        ASEPRITE=str(fake), PATH=tmp, FAKE_ASEPRITE_DROP_FRAME="1"
+                    ),
+                )
             self.assertIn("1 frames for 2 sheet cells", buf.getvalue())
             self.assertFalse((out / "source.aseprite").exists())
             sheet = json.loads((out / "sheet.json").read_text())
@@ -289,10 +339,22 @@ class BackendTest(unittest.TestCase):
             png = root / "in.png"
             blob = base64.b64decode(PNG_B64)
             png.write_bytes(blob)
-            code = backends.main([
-                "--ingest", str(png), "--palette", json.dumps(SPEC["palette"]),
-                "--out", str(root / "out"), "--width", "32", "--height", "32", "--scale", "1",
-            ])
+            code = backends.main(
+                [
+                    "--ingest",
+                    str(png),
+                    "--palette",
+                    json.dumps(SPEC["palette"]),
+                    "--out",
+                    str(root / "out"),
+                    "--width",
+                    "32",
+                    "--height",
+                    "32",
+                    "--scale",
+                    "1",
+                ]
+            )
             self.assertEqual(code, 0)
             self.assertTrue((root / "out" / "sheet.png").is_file())
             self.assertTrue((root / "out" / "all.gif").is_file())

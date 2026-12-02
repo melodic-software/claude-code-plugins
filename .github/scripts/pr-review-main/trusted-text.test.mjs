@@ -1,9 +1,3 @@
-// pr-review-main.yml's trusted-text job reads the PR's trusted text once per
-// run (outage posture element 6). Each leg takes that read only when it is this
-// run attempt's, read at the leg's main commit for its PR and head, with the
-// bytes the job's sha256 names; anything else, a missing artifact included,
-// leaves the leg to read its own. The job and the edges to it never fail the
-// run or skip a leg.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -12,29 +6,26 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { admits } from "../lib/gate-expression.mjs";
+import { ifOf as stepIf, workflowText } from "../lib/workflow-text.mjs";
 
 const text = readFileSync(new URL("../../workflows/pr-review-main.yml", import.meta.url), "utf8");
+const legText = readFileSync(new URL("../../workflows/pr-review-main-leg.yml", import.meta.url), "utf8");
 const TAKE = new URL("./take-shared-text.sh", import.meta.url).pathname;
 const LEGS = ["review", "review-subscription", "review-fallback"];
-const TEXT = "trusted-text";
-const jobText = (id) => {
-  const found = new RegExp(`\\n  ${id}:\\n([\\s\\S]*?)(?=\\n  [a-z-]+:\\n|$)`).exec(text);
-  assert.ok(found, `a job ${id}`);
-  return found[1];
-};
-const stepsOf = (id) =>
-  jobText(id)
-    .split(/\n(?=      - name: )/)
-    .slice(1)
-    .map((block) => ({ name: /^      - name: (.*)$/m.exec(block)[1], block: block.replace(/\n\n {2}(?: {4})?#[\s\S]*$/, "") }));
-const step = (job, name) => {
-  const found = stepsOf(job).find((s) => s.name === name);
+const TEXT = "collect-trusted-text";
+const wf = workflowText(text);
+const legWf = workflowText(legText);
+const jobText = wf.job;
+const stepsOf = wf.steps;
+const step = (job, name, source = wf) => {
+  const found = source.steps(job).find((s) => s.name === name);
   assert.ok(found, `a step named ${name} in ${job}`);
-  return found.block;
+  return found.text;
 };
-const ifOf = (block) => /^ {8}if: (.*)$/m.exec(block)?.[1];
+const ifOf = (block) => stepIf(block, 8);
 const envOf = (block, key) => new RegExp(`^ {10}${key}: (.*)$`, "m").exec(block)?.[1];
-const jobGate = (id) => /^ {4}if: >-\n((?: {6}.*\n)+)/m.exec(jobText(id))?.[1].replace(/\s+/g, " ").trim();
+const withOf = (job, key) => new RegExp(`^ {6}${key}: (.*)$`, "m").exec(jobText(job))?.[1];
+const jobGate = wf.jobIf;
 
 const PR = 7;
 const HEAD = "b".repeat(40);
@@ -42,8 +33,6 @@ const CONTEXT = `${JSON.stringify({ pr: { number: PR, head_sha: HEAD, base_sha: 
 
 const secondsAgo = (seconds) => Math.floor(Date.now() / 1000) - seconds;
 
-// A main checkout with one commit, the shared read's context.json and its
-// sha256 taken here with node's crypto, and the leg's matching values.
 function harness() {
   const dir = mkdtempSync(path.join(tmpdir(), "pr-review-main-shared-"));
   const base = path.join(dir, ".base");
@@ -105,7 +94,6 @@ test("a leg takes the shared read only when its hash, main commit, PR, head and 
       assert.equal(own.taken, null, reason);
       assert.match(own.stdout, new RegExp(`^the shared trusted PR text is not used \\(${reason}\\); this leg reads its own$`, "m"), reason);
     }
-    // A 20-minute limit: a read 19 minutes old is taken, 21 minutes old is not.
     assert.equal(h.run({ SHARED_READ_AT: String(secondsAgo(19 * 60)) }).out, "shared=true\n", "a read inside the age limit is taken");
     const stale = h.run({ SHARED_READ_AT: String(secondsAgo(21 * 60)) });
     assert.equal(stale.out, "", "a stale read is not taken");
@@ -123,7 +111,6 @@ test("a leg takes the shared read only when its hash, main commit, PR, head and 
         assert.match(own.stdout, new RegExp(`\\(${reason}\\); this leg reads its own$`, "m"), reason);
       }
     }
-    // A hash over a file naming another PR still leaves the leg its own read.
     const other = CONTEXT.replace(`"number": ${PR}`, '"number": 8');
     writeFileSync(h.shared, other);
     const named = h.run({ SHARED_SHA256: createHash("sha256").update(other).digest("hex") });
@@ -134,92 +121,96 @@ test("a leg takes the shared read only when its hash, main commit, PR, head and 
   }
 });
 
-test("each leg reads its own text unless the shared read was taken, from the trusted-text job's outputs", () => {
+test("each leg reads its own text unless the shared read was taken, from the collect-trusted-text job's outputs", () => {
+  const sharedInputs = {
+    "shared-sha256": "${{ needs.collect-trusted-text.outputs.sha256 }}",
+    "shared-attempt": "${{ needs.collect-trusted-text.outputs.run-attempt }}",
+    "shared-main": "${{ needs.collect-trusted-text.outputs.main-sha }}",
+    "shared-pr": "${{ needs.collect-trusted-text.outputs.pr-number }}",
+    "shared-head": "${{ needs.collect-trusted-text.outputs.head-sha }}",
+    "shared-read-at": "${{ needs.collect-trusted-text.outputs.read-at }}",
+  };
   for (const job of LEGS) {
-    const names = stepsOf(job).map((s) => s.name);
-    const at = names.indexOf("Select the trusted PR text");
-    assert.deepEqual(names.slice(at - 2, at + 1), ["Download the shared trusted PR text", "Take the shared trusted PR text", "Select the trusted PR text"], job);
-    const download = step(job, "Download the shared trusted PR text");
-    assert.match(download, /^ {8}continue-on-error: true$/m, job);
-    assert.match(download, /^ {8}uses: actions\/download-artifact@[0-9a-f]{40} # /m, job);
-    assert.match(download, /^ {10}name: trusted-text-pr-review-main$/m, job);
-    const take = step(job, "Take the shared trusted PR text");
-    assert.match(take, /^ {8}id: shared$/m, job);
-    assert.match(take, /^ {8}continue-on-error: true$/m, job);
-    assert.match(take, /^ {8}run: bash \.base\/\.github\/scripts\/pr-review-main\/take-shared-text\.sh$/m, job);
-    for (const [key, value] of Object.entries({
-      SHARED_FILE: "${{ runner.temp }}/pr-review-main-shared-text/context.json",
-      SHARED_SHA256: "${{ needs.trusted-text.outputs.sha256 }}",
-      SHARED_ATTEMPT: "${{ needs.trusted-text.outputs.run-attempt }}",
-      SHARED_MAIN: "${{ needs.trusted-text.outputs.main-sha }}",
-      SHARED_PR: "${{ needs.trusted-text.outputs.pr-number }}",
-      SHARED_HEAD: "${{ needs.trusted-text.outputs.head-sha }}",
-      SHARED_READ_AT: "${{ needs.trusted-text.outputs.read-at }}",
-      RUN_ATTEMPT: "${{ github.run_attempt }}",
-      PR_NUMBER: "${{ steps.trigger.outputs.pr-number }}",
-      HEAD_SHA: "${{ steps.trigger.outputs.head-sha }}",
-      BASE_DIR: ".base",
-      CONTEXT_FILE: "${{ github.workspace }}/pr-review-main-data/context.json",
-    })) {
-      assert.equal(envOf(take, key), value, `${job}: ${key}`);
+    for (const [key, value] of Object.entries(sharedInputs)) {
+      assert.equal(withOf(job, key), value, `${job}: ${key}`);
     }
-    // The age limit is set once, for the whole workflow.
-    assert.equal(envOf(take, "SHARED_TEXT_MAX_AGE_MINUTES"), undefined, job);
-    assert.match(text, /^env:\n(?: {2}#.*\n)* {2}SHARED_TEXT_MAX_AGE_MINUTES: "[1-9][0-9]*"$/m);
-    // The download lands where the take step reads it.
-    assert.equal(envOf(download, "path"), "${{ runner.temp }}/pr-review-main-shared-text", job);
-    const reviewed = { steps: { diff: { outcome: "success", outputs: { stop: "" } } } };
-    const select = ifOf(step(job, "Select the trusted PR text"));
-    for (const shared of [undefined, "", "false"]) {
-      const context = { steps: { ...reviewed.steps, shared: { outputs: shared === undefined ? {} : { shared } } } };
-      assert.ok(admits(select, context), `${job}: own read on ${shared}`);
-      assert.ok(admits(ifOf(take), context), `${job}: take runs`);
-    }
-    assert.ok(!admits(select, { steps: { ...reviewed.steps, shared: { outputs: { shared: "true" } } } }), `${job}: no own read once taken`);
-    // A failed or missing shared read downloads nothing.
-    const downloads = (outputs, attempt = "1") => admits(ifOf(download), { ...reviewed, github: { run_attempt: attempt }, needs: { [TEXT]: { outputs } } });
-    assert.ok(downloads({ sha256: "f".repeat(64), "run-attempt": "1" }), job);
-    assert.ok(!downloads({ sha256: "", "run-attempt": "1" }), job);
-    assert.ok(!downloads({ sha256: "f".repeat(64), "run-attempt": "1" }, "2"), job);
   }
+  const names = legWf.steps("review").map((s) => s.name);
+  const at = names.indexOf("Select the trusted PR text");
+  assert.deepEqual(names.slice(at - 2, at + 1), ["Download the shared trusted PR text", "Take the shared trusted PR text", "Select the trusted PR text"]);
+  const download = step("review", "Download the shared trusted PR text", legWf);
+  assert.match(download, /^ {8}continue-on-error: true$/m);
+  assert.match(download, /^ {8}uses: actions\/download-artifact@v8$/m);
+  assert.match(download, /^ {10}name: trusted-text-pr-review-main$/m);
+  const take = step("review", "Take the shared trusted PR text", legWf);
+  assert.match(take, /^ {8}id: shared$/m);
+  assert.match(take, /^ {8}continue-on-error: true$/m);
+  assert.match(take, /^ {8}run: bash \.base\/\.github\/scripts\/pr-review-main\/take-shared-text\.sh$/m);
+  for (const [key, value] of Object.entries({
+    SHARED_FILE: "${{ runner.temp }}/pr-review-main-shared-text/context.json",
+    SHARED_SHA256: "${{ inputs.shared-sha256 }}",
+    SHARED_ATTEMPT: "${{ inputs.shared-attempt }}",
+    SHARED_MAIN: "${{ inputs.shared-main }}",
+    SHARED_PR: "${{ inputs.shared-pr }}",
+    SHARED_HEAD: "${{ inputs.shared-head }}",
+    SHARED_READ_AT: "${{ inputs.shared-read-at }}",
+    RUN_ATTEMPT: "${{ github.run_attempt }}",
+    PR_NUMBER: "${{ steps.trigger.outputs.pr-number }}",
+    HEAD_SHA: "${{ steps.trigger.outputs.head-sha }}",
+    BASE_DIR: ".base",
+    CONTEXT_FILE: "${{ github.workspace }}/pr-review-main-data/context.json",
+  })) {
+    assert.equal(envOf(take, key), value, key);
+  }
+  assert.equal(envOf(take, "SHARED_TEXT_MAX_AGE_MINUTES"), undefined);
+  assert.match(legText, /^env:\n(?: {2}#.*\n)* {2}SHARED_TEXT_MAX_AGE_MINUTES: "[1-9][0-9]*"$/m);
+  assert.equal(envOf(download, "path"), "${{ runner.temp }}/pr-review-main-shared-text");
+  const reviewed = { steps: { diff: { outcome: "success", outputs: { stop: "" } } } };
+  const select = ifOf(step("review", "Select the trusted PR text", legWf));
+  for (const shared of [undefined, "", "false"]) {
+    const context = { steps: { ...reviewed.steps, shared: { outputs: shared === undefined ? {} : { shared } } } };
+    assert.ok(admits(select, context), `own read on ${shared}`);
+    assert.ok(admits(ifOf(take), context), "take runs");
+  }
+  assert.ok(!admits(select, { steps: { ...reviewed.steps, shared: { outputs: { shared: "true" } } } }), "no own read once taken");
+  const downloads = (inputs, attempt = "1") => admits(ifOf(download), { ...reviewed, github: { run_attempt: attempt }, inputs });
+  assert.ok(downloads({ "shared-sha256": "f".repeat(64), "shared-attempt": "1" }));
+  assert.ok(!downloads({ "shared-sha256": "", "shared-attempt": "1" }));
+  assert.ok(!downloads({ "shared-sha256": "f".repeat(64), "shared-attempt": "1" }, "2"));
 });
 
 const upstreamRun = { ref: "refs/heads/main", repository: "o/r", run_attempt: "1", event: { workflow_run: { event: "pull_request", conclusion: "success", head_repository: { full_name: "o/r" } } } };
 const triggered = { result: "success", outputs: { "run-attempt": "1", proceed: "true", review: "true", judged: "", held: "" } };
 
-test("every leg needs the trusted-text job and still runs when it failed, was skipped or left no hash", () => {
+test("every leg needs the collect-trusted-text job and still runs when it failed, was skipped or left no hash", () => {
   const needs = (job) => /^ {4}needs: \[(.*)\]$/m.exec(jobText(job))?.[1].split(", ") ?? [];
   for (const job of LEGS) assert.ok(needs(job).includes(TEXT), job);
-  // Without a status function GitHub adds success(), which a failed
-  // trusted-text job would fail; each leg's gate starts with its own.
   for (const job of LEGS) assert.ok(/^(?:\S+ != '[a-z-]+' && )?!cancelled\(\) && /.test(jobGate(job)), `${job}: ${jobGate(job)}`);
   for (const result of ["failure", "skipped", "success"]) {
     const text = { result, outputs: {} };
-    assert.ok(admits(jobGate("review"), { github: upstreamRun, needs: { trigger: triggered, "review-handoffs-credit": { result: "success", outputs: {} }, [TEXT]: text } }), `review: ${result}`);
+    assert.ok(admits(jobGate("review"), { github: upstreamRun, needs: { "check-trigger": triggered, "review-handoffs-credit": { result: "success", outputs: {} }, [TEXT]: text } }), `review: ${result}`);
     assert.ok(admits(jobGate("review-subscription"), { github: upstreamRun, needs: { "review-handoffs": { result: "success", outputs: {} }, [TEXT]: text } }), `subscription: ${result}`);
-    assert.ok(admits(jobGate("review-fallback"), { github: upstreamRun, needs: { "subscription-handoffs": { result: "success", outputs: {} }, [TEXT]: text } }), `fallback: ${result}`);
+    assert.ok(admits(jobGate("review-fallback"), { github: upstreamRun, needs: { "collect-subscription-handoffs": { result: "success", outputs: {} }, [TEXT]: text } }), `fallback: ${result}`);
   }
-  for (const job of LEGS) assert.doesNotMatch(jobGate(job), /needs\.trusted-text/, job);
+  for (const job of LEGS) assert.doesNotMatch(jobGate(job), /needs\.collect-trusted-text/, job);
 });
 
-test("the trusted-text job never fails the run, and runs only where this attempt's trigger job starts the legs", () => {
+test("the collect-trusted-text job never fails the run, and runs only where this attempt's check-trigger job starts the legs", () => {
   const job = jobText(TEXT);
   assert.match(job, /^ {4}continue-on-error: true$/m);
-  assert.match(job, /^ {4}permissions:\n {6}contents: read #.*\n {6}pull-requests: read #.*\n {4}outputs:/m);
+  assert.match(job, /^ {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n {4}outputs:/m);
   assert.doesNotMatch(job, /secrets\.|run-claude-cli|exit 1/);
-  // Each step that can fail carries its own continue-on-error, so the job ends green.
   for (const s of stepsOf(TEXT)) {
     if (s.name === "Report the kill switch") continue;
-    assert.match(s.block, /^ {8}continue-on-error: true$/m, s.name);
+    assert.match(s.text, /^ {8}continue-on-error: true$/m, s.name);
   }
-  const runs = (trigger, github = upstreamRun) => admits(jobGate(TEXT), { github, needs: { trigger } });
+  const runs = (trigger, github = upstreamRun) => admits(jobGate(TEXT), { github, needs: { "check-trigger": trigger } });
   assert.ok(runs(triggered));
   for (const outputs of [{ "run-attempt": "2" }, { proceed: "" }, { review: "false" }, { judged: "true" }, { held: "true" }]) {
     assert.ok(!runs({ ...triggered, outputs: { ...triggered.outputs, ...outputs } }), JSON.stringify(outputs));
   }
   assert.ok(!runs({ ...triggered, result: "failure" }));
   assert.ok(!runs(triggered, { ...upstreamRun, ref: "refs/heads/x" }));
-  // The read runs only under the legs' kill switch and upstream status.
   const report = step(TEXT, "Report the kill switch");
   const script = /^ {8}run: \|\n((?: {10}.*\n)+)/m.exec(`${report}\n`)[1].replace(/^ {10}/gm, "");
   const dir = mkdtempSync(path.join(tmpdir(), "pr-review-main-text-switch-"));
@@ -239,7 +230,6 @@ test("the trusted-text job never fails the run, and runs only where this attempt
     rmSync(dir, { recursive: true, force: true });
   }
   assert.equal(ifOf(step(TEXT, "Select the trusted PR text")), "steps.switch.outputs.proceed == 'true'");
-  // A hash leaves the job only for bytes that uploaded after a clean scan.
   assert.equal(ifOf(step(TEXT, "Upload the trusted PR text")), "(steps.select.outcome == 'success') && steps.scan.outputs.clean == 'true'");
   assert.equal(ifOf(step(TEXT, "Record what was read")), "steps.upload.outcome == 'success'");
   for (const [output, from] of [["sha256", "hash"], ["main-sha", "hash"], ["pr-number", "hash"], ["head-sha", "hash"], ["read-at", "hash"]]) {
@@ -248,7 +238,7 @@ test("the trusted-text job never fails the run, and runs only where this attempt
   assert.match(job, /^ {6}run-attempt: \$\{\{ github\.run_attempt \}\}$/m);
 });
 
-test("the trusted-text job's record holds only fixed shapes, hashing the uploaded bytes", () => {
+test("the collect-trusted-text job's record holds only fixed shapes, hashing the uploaded bytes", () => {
   const record = step(TEXT, "Record what was read");
   const script = /^ {8}run: \|\n((?: {10}.*\n)+)/m.exec(`${record}\n`)[1].replace(/^ {10}/gm, "");
   const h = harness();
@@ -266,7 +256,6 @@ test("the trusted-text job's record holds only fixed shapes, hashing the uploade
     assert.match(lines["main-sha"], /^[0-9a-f]{40}$/);
     assert.equal(lines["pr-number"], String(PR));
     assert.equal(lines["head-sha"], HEAD);
-    // The read time is when the uploaded file was written, in epoch seconds.
     utimesSync(h.shared, 1767225600, 1767225600);
     assert.equal(Object.fromEntries(run({}).trim().split("\n").map((line) => line.split("=")))["read-at"], "1767225600");
     assert.equal(run({ PR_NUMBER: "7; echo x" }), "");

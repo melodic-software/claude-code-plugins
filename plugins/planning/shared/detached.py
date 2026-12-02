@@ -37,10 +37,17 @@ if WINDOWS:
     _k32.OpenProcess.restype = wintypes.HANDLE
     _k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
     _k32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
-    _k32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
-    _k32.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (ctypes.POINTER(wintypes.FILETIME),) * 4
+    _k32.QueryFullProcessImageNameW.argtypes = (
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    )
+    _k32.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (
+        ctypes.POINTER(wintypes.FILETIME),
+    ) * 4
     _k32.CloseHandle.argtypes = (wintypes.HANDLE,)
-    _QUERY = 0x1000  # PROCESS_QUERY_LIMITED_INFORMATION
+    _QUERY = 0x1000
     _STILL_ACTIVE = 259
 else:
     import fcntl
@@ -109,15 +116,18 @@ def which(name):
     """`name` on PATH, never from the current folder: Windows searches it first unless told not to."""
     if not WINDOWS:
         return shutil.which(name)
-    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"  # honored by shutil.which from Python 3.12
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     found = shutil.which(name)
-    if found and Path(found).resolve().parent == Path.cwd().resolve():  # older Pythons still look there
+    if found and Path(found).resolve().parent == Path.cwd().resolve():
         return None
     return found
 
 
 def _is_wsl():
-    return bool(os.environ.get("WSL_DISTRO_NAME")) or "microsoft" in platform.uname().release.lower()
+    return (
+        bool(os.environ.get("WSL_DISTRO_NAME"))
+        or "microsoft" in platform.uname().release.lower()
+    )
 
 
 def _unescape_mount(field):
@@ -128,10 +138,18 @@ def _unescape_mount(field):
 def _mount_table():
     """(mount point, file system type, options) per line of /proc/self/mounts; [] when unreadable."""
     try:
-        lines = Path("/proc/self/mounts").read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = (
+            Path("/proc/self/mounts")
+            .read_text(encoding="utf-8", errors="replace")
+            .splitlines()
+        )
     except OSError:
         return []
-    return [(_unescape_mount(f[1]), f[2], f[3]) for f in (line.split() for line in lines) if len(f) >= 4]
+    return [
+        (_unescape_mount(f[1]), f[2], f[3])
+        for f in (line.split() for line in lines)
+        if len(f) >= 4
+    ]
 
 
 def data_dir_problem(path):
@@ -144,7 +162,7 @@ def data_dir_problem(path):
         home = ntpath.normcase(ntpath.realpath(profile)) if profile else ""
         try:
             inside = bool(home) and ntpath.commonpath([where, home]) == home
-        except ValueError:  # another drive
+        except ValueError:
             inside = False
         if not inside:
             return f"the data folder {path} is outside your user profile ({profile or 'USERPROFILE is not set'}); Windows keeps it private only there"
@@ -152,7 +170,11 @@ def data_dir_problem(path):
     if not _is_wsl():
         return None
     where = os.path.realpath(path)
-    mounts = [m for m in _mount_table() if where == m[0] or where.startswith(m[0].rstrip("/") + "/")]
+    mounts = [
+        m
+        for m in _mount_table()
+        if where == m[0] or where.startswith(m[0].rstrip("/") + "/")
+    ]
     if not mounts:
         return None
     point, fstype, options = max(mounts, key=lambda m: len(m[0]))
@@ -165,14 +187,23 @@ def data_dir_problem(path):
 def spawn(cmd, log=None, env=None, cwd=None):
     """Start cmd detached in `cwd`: no stdin, stdout and stderr to `log` (truncated) or nowhere. Returns the Popen."""
     out = open_private(log, "wb") if log else subprocess.DEVNULL
-    kw = {"stdin": subprocess.DEVNULL, "stdout": out, "stderr": subprocess.STDOUT if log else subprocess.DEVNULL, "close_fds": True, "env": env, "cwd": cwd}
+    kw = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": out,
+        "stderr": subprocess.STDOUT if log else subprocess.DEVNULL,
+        "close_fds": True,
+        "env": env,
+        "cwd": cwd,
+    }
     try:
         if not WINDOWS:
             return subprocess.Popen(cmd, start_new_session=True, **kw)
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
         try:
-            return subprocess.Popen(cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw)
-        except OSError:  # the job this process runs in forbids breakaway
+            return subprocess.Popen(
+                cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw
+            )
+        except OSError:
             return subprocess.Popen(cmd, creationflags=flags, **kw)
     finally:
         if log:
@@ -182,58 +213,87 @@ def spawn(cmd, log=None, env=None, cwd=None):
 def release(proc):
     """Stop tracking a spawned child that should run on: `alive` reaps it once it exits."""
     if proc.poll() is None:
-        proc.returncode = 0  # Popen then neither warns about it nor waits for it at exit
+        proc.returncode = 0
+
+
+def _pid_ok(pid):
+    """True for an int pid (not a bool) above 1: never the idle or init process."""
+    return isinstance(pid, int) and not isinstance(pid, bool) and pid > 1
+
+
+def _output(cmd, timeout=5, env=None):
+    try:
+        return subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout, env=env
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+@contextlib.contextmanager
+def _handle(pid):
+    """A Windows query handle on pid, closed on exit; falsy when the process cannot be opened."""
+    h = _k32.OpenProcess(_QUERY, False, pid)
+    try:
+        yield h
+    finally:
+        if h:
+            _k32.CloseHandle(h)
 
 
 def describe(pid):
     """The pid's command line (POSIX) or executable path (Windows), or None when it cannot be read."""
     if WINDOWS:
-        h = _k32.OpenProcess(_QUERY, False, pid)
-        if not h:
-            return None
-        try:
+        with _handle(pid) as h:
+            if not h:
+                return None
             size = wintypes.DWORD(32768)
             buf = ctypes.create_unicode_buffer(size.value)
-            return buf.value if _k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else None
-        finally:
-            _k32.CloseHandle(h)
+            return (
+                buf.value
+                if _k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size))
+                else None
+            )
     try:
-        return (Path("/proc") / str(pid) / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+        return (
+            (Path("/proc") / str(pid) / "cmdline")
+            .read_bytes()
+            .replace(b"\0", b" ")
+            .decode("utf-8", "replace")
+            .strip()
+        )
     except OSError:
         pass
-    try:
-        out = subprocess.run(["ps", "-o", "args=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return out.stdout.strip() or None
+    return (_output(["ps", "-o", "args=", "-p", str(pid)]) or "").strip() or None
 
 
 def exe_name(pid):
     """The file name of the program pid runs, as the OS reports it, or None when pid is not running
     or that cannot be read: /proc/<pid>/exe on Linux, `ps -o comm=` elsewhere on POSIX, the image
     path on Windows. Unlike a command line, the process cannot set it."""
-    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or not _running(pid):
+    if not _pid_ok(pid) or not _running(pid):
         return None
     if WINDOWS:
         seen = describe(pid)
         return ntpath.basename(seen) if seen else None
     try:
-        return os.path.basename(os.readlink(f"/proc/{pid}/exe")).removesuffix(" (deleted)")
+        return os.path.basename(os.readlink(f"/proc/{pid}/exe")).removesuffix(
+            " (deleted)"
+        )
     except OSError:
         if Path("/proc/self/exe").exists():
-            return None  # Linux, and the link cannot be read (another user's process)
-    try:
-        out = subprocess.run(["ps", "-o", "comm=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return os.path.basename(out.stdout.strip()) or None
+            return None
+    return (
+        os.path.basename((_output(["ps", "-o", "comm=", "-p", str(pid)]) or "").strip())
+        or None
+    )
 
 
 def command_line(pid):
     """pid's arguments as a list, or None when they cannot be read: /proc/<pid>/cmdline on Linux,
     `ps -ww -o args=` elsewhere on POSIX (split on spaces), and on Windows the CommandLine the
     Win32_Process CIM class reports (split on spaces outside double quotes)."""
-    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+    if not _pid_ok(pid):
         return None
     if WINDOWS:
         query = f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"
@@ -245,11 +305,12 @@ def command_line(pid):
         except OSError:
             pass
         cmd = ["ps", "-ww", "-o", "args=", "-p", str(pid)]
-    try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    args = [a or b for a, b in re.findall(r'"([^"]*)"|(\S+)', out.stdout.strip())]
+    args = [
+        a or b
+        for a, b in re.findall(
+            r'"([^"]*)"|(\S+)', (_output(cmd, timeout=30) or "").strip()
+        )
+    ]
     return args or None
 
 
@@ -258,44 +319,46 @@ def started(pid):
     its start names one process: a later program the OS gives the pid to starts later. Windows:
     the creation time GetProcessTimes reports; Linux: starttime in /proc/<pid>/stat; elsewhere on
     POSIX: `ps -o lstart=` in the C locale and UTC."""
-    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+    if not _pid_ok(pid):
         return None
     if WINDOWS:
-        h = _k32.OpenProcess(_QUERY, False, pid)
-        if not h:
-            return None
-        try:
+        with _handle(pid) as h:
+            if not h:
+                return None
             times = [wintypes.FILETIME() for _ in range(4)]
             if not _k32.GetProcessTimes(h, *(ctypes.byref(t) for t in times)):
                 return None
             return str(times[0].dwHighDateTime << 32 | times[0].dwLowDateTime)
-        finally:
-            _k32.CloseHandle(h)
     try:
-        return (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[19]
+        return (
+            (Path("/proc") / str(pid) / "stat")
+            .read_text()
+            .rsplit(")", 1)[1]
+            .split()[19]
+        )
     except (OSError, IndexError):
         if Path("/proc/self/stat").exists():
-            return None  # Linux, and pid is gone or hidden
-    try:
-        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5, env={**os.environ, "LC_ALL": "C", "TZ": "UTC"})
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return " ".join(out.stdout.split()) or None
+            return None
+    out = _output(
+        ["ps", "-o", "lstart=", "-p", str(pid)],
+        env={**os.environ, "LC_ALL": "C", "TZ": "UTC"},
+    )
+    return " ".join((out or "").split()) or None
 
 
 def _running(pid):
     """True while the pid names a process that has not exited (a zombie counts as exited)."""
     if WINDOWS:
-        h = _k32.OpenProcess(_QUERY, False, pid)
-        if not h:
-            return False
-        try:
+        with _handle(pid) as h:
+            if not h:
+                return False
             code = wintypes.DWORD()
-            return bool(_k32.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == _STILL_ACTIVE
-        finally:
-            _k32.CloseHandle(h)
+            return (
+                bool(_k32.GetExitCodeProcess(h, ctypes.byref(code)))
+                and code.value == _STILL_ACTIVE
+            )
     with contextlib.suppress(ChildProcessError, OSError):
-        if os.waitpid(pid, os.WNOHANG)[0] == pid:  # our own child that exited: reap it
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
             return False
     try:
         os.kill(pid, 0)
@@ -308,20 +371,24 @@ def _running(pid):
         return stat.rsplit(")", 1)[1].split()[0] != "Z"
     except (OSError, IndexError):
         pass
-    try:
-        out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
-    except (OSError, subprocess.SubprocessError):
+    out = _output(["ps", "-o", "stat=", "-p", str(pid)])
+    if out is None:
         return True
-    return bool(out.stdout.strip()) and not out.stdout.strip().startswith("Z")
+    state = out.strip()
+    return bool(state) and not state.startswith("Z")
 
 
 def alive(pid, marker, start=None):
     """True when pid runs, its command line or executable names `marker`, and, when `start` is
     given, its `started` value equals it."""
-    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or not _running(pid):
+    if not _pid_ok(pid) or not _running(pid):
         return False
     seen = describe(pid)
-    return seen is not None and marker.lower() in seen.lower() and (start is None or started(pid) == start)
+    return (
+        seen is not None
+        and marker.lower() in seen.lower()
+        and (start is None or started(pid) == start)
+    )
 
 
 def stop(pid, marker, start=None, wait=5.0):
@@ -330,19 +397,23 @@ def stop(pid, marker, start=None, wait=5.0):
     if pid == os.getpid() or not alive(pid, marker, start):
         return False
     with contextlib.suppress(OSError):
-        os.kill(pid, signal.SIGTERM)  # TerminateProcess on Windows
+        os.kill(pid, signal.SIGTERM)
+    if _gone_within(pid, wait):
+        return True
+    if not WINDOWS:
+        with contextlib.suppress(OSError):
+            os.kill(pid, signal.SIGKILL)
+        _gone_within(pid, wait)
+    return not _running(pid)
+
+
+def _gone_within(pid, wait):
     deadline = time.monotonic() + wait
     while time.monotonic() < deadline:
         if not _running(pid):
             return True
         time.sleep(0.05)
-    if not WINDOWS:
-        with contextlib.suppress(OSError):
-            os.kill(pid, signal.SIGKILL)
-        deadline = time.monotonic() + wait
-        while time.monotonic() < deadline and _running(pid):
-            time.sleep(0.05)
-    return not _running(pid)
+    return False
 
 
 @contextlib.contextmanager

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Tests for catalog.sh against fixture catalogs written into a temp dir.
 # test-scope: plugins/playbooks/skills/repo-sweep/catalogs/*.md
 set -uo pipefail
 
@@ -7,13 +6,8 @@ SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/catalog.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
+# shellcheck source=../../../lib/test-helpers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/test-helpers.sh"
 
 cat_file="$TMP/good.md"
 printf '%s\n' \
@@ -82,7 +76,7 @@ assert_eq "prime fixture keeps 8 columns" "8
 8
 8" "$(bash "$SCRIPT" "$prime" | awk -F'\t' '{print NF}')"
 
-bad_run() { # <label> <file> <stderr-substring>
+bad_run() {
   local out err rc
   out=$(bash "$SCRIPT" "$2" 2>"$TMP/err")
   rc=$?
@@ -104,7 +98,6 @@ bad_run "entry with an empty skill value" "$TMP/emptyskill.md" "a has no skill"
 bash "$SCRIPT" >/dev/null 2>&1
 assert_eq "no catalog argument: usage exit 2" "2" "$?"
 
-# Shipped catalogs: every entry with an issue carries an override naming it. Pins no ids or order.
 for shipped in "$(dirname "$SCRIPT")"/../catalogs/*.md; do
   name=$(basename "$shipped")
   rows=$(bash "$SCRIPT" "$shipped")

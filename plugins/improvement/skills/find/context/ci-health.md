@@ -10,7 +10,7 @@ a non-GitHub forge (GitLab, Gitea, Azure DevOps, ...), record an evidence-gap li
 `gap: ci-health — non-GitHub forge; this recipe covers GitHub Actions only`, and rank without
 CI evidence. Never adapt these calls by guesswork against another forge's API.
 
-Owner/repo for every call below comes from the TARGET repository's remote
+Owner/repo for every call below comes from the target repository's remote
 (`git -C <target-root> remote get-url origin`), never from the session's cwd. The target may be
 a different checkout (SKILL.md "Repo as parameter").
 
@@ -31,33 +31,25 @@ which repositories and endpoints the proxy serves are read live, not assumed.
 
 - **Pointer:** [cloud environments: work with GitHub issues and pull requests](https://code.claude.com/docs/en/cloud-environments#work-with-github-issues-and-pull-requests)
   and [cloud environments: GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy).
-- **As of:** 2026-10-11.
-- **Recheck trigger:** either section changes which GitHub tools or `gh` paths a cloud session
-  has, or which repositories or endpoints the proxy serves.
 
 Derive `<owner>/<repo>` from the first configured remote URL (`git remote` /
 `git remote get-url`), not from directory names.
 
 ## Never use the `/timing` endpoint
 
-`GET /repos/{owner}/{repo}/actions/runs/{run_id}/timing` carries an official deprecation notice, so
-do not build anything on it. Every duration number below comes from run timestamps instead. Basis:
-the GitHub REST reference for
-[workflow runs](https://docs.github.com/en/rest/actions/workflow-runs), whose "Get workflow run
-usage" entry reads "This endpoint is in the process of closing down." Verified 2026-09-06 against
-that page as fetched that day. Recheck when the entry loses that notice, or when the endpoint is
-removed and the call starts returning 404.
+Do not build anything on `GET /repos/{owner}/{repo}/actions/runs/{run_id}/timing`: every
+duration number below comes from the run's own timestamps, so the recipe needs no second endpoint.
+
+- **Pointer**: when checking the endpoint's status, fetch
+  [Get workflow run usage](https://docs.github.com/en/rest/actions/workflow-runs#get-workflow-run-usage)
+  live.
 
 ## Iterate by `created` date windows, never deep pagination
 
-The cap is documented, not folklore. "List workflow runs for a repository" returns up to 1,000
-results for each search that uses `actor`, `branch`, `check_suite_id`, `created`, `event`,
-`head_sha`, or `status`, and page-walking past that returns nothing rather than an error. The bound
-is per search, so splitting the period into `created` windows gives each window its own budget,
-which is also the natural shape for trend buckets. Basis: the GitHub REST reference for
-[workflow runs](https://docs.github.com/en/rest/actions/workflow-runs), verified 2026-09-06 against
-that page as fetched that day. Recheck when that page moves the 1,000-result bound or changes which
-parameters it applies to. Use the documented `created` date filter:
+Query one `created` window at a time and never walk pages across the whole history: a bounded
+window keeps each query inside the run-listing endpoint's per-search result cap (pointer at the end
+of the list below), and the windows are also the trend buckets. Use the documented `created` date
+filter:
 
 - Split the analysis period (default: last 28 days, in 7-day buckets) into windows and query
   each window separately with `created=<start>..<end>`.
@@ -65,11 +57,10 @@ parameters it applies to. Use the documented `created` date filter:
   date arithmetic, whose flags are dialect-split.
 - If a window's `total_count` exceeds one page, either narrow the window or fetch the few extra
   pages *within* that window. Shallow pages inside a bounded window are fine; an unbounded page
-  walk across the whole history is what the cap breaks.
-  - **Pointer**: for the page-size limit, read the `per_page` parameter in
+  walk across the whole history is not.
+  - **Pointer**: for the per-search result cap, the filters it applies to and the page-size
+    limit (the `per_page` parameter), read
     [List workflow runs for a repository](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository).
-  - **As of**: 2026-11-03
-  - **Recheck trigger**: that section changes the `per_page` maximum.
 
 ## Metrics
 
@@ -104,9 +95,10 @@ gh api "repos/$OWNER/$REPO/actions/runs?created=2026-07-01..2026-07-07&per_page=
 ```
 
 Via the GitHub MCP tools, the per-run fields are the same (`conclusion`, `run_attempt`,
-`run_started_at`, `updated_at`) but the window mechanics are NOT: the `actions_list` tooling
-exposes no `created` date filter, so date-windowed iteration is unreachable through it. On the
-MCP path, read the most recent page(s) only, cite the covered span verbatim ("last N runs,
+`run_started_at`, `updated_at`) but this recipe runs date windows only through the REST call above,
+never through `actions_list`: the `created` filter it relies on is the one the REST pointer above
+documents, and `actions_list`'s own filters are in the pointer below. On the MCP path, read the most
+recent page(s) only, cite the covered span verbatim ("last N runs,
 &lt;oldest&gt;..&lt;newest&gt;"), and record the uncovered windows as a `gap:` line. Never page deep to
 reach them and never present a recent-page sample as full-window coverage. Full date-window
 iteration needs the REST call above (`gh api` or an equivalent raw-request path). Use
@@ -114,9 +106,6 @@ iteration needs the REST call above (`gh api` or an equivalent raw-request path)
 
 - **Pointer**: for the filters `actions_list` takes and the options `get_job_logs` offers, fetch
   [GitHub MCP Server: Tools](https://github.com/github/github-mcp-server#tools) live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: `actions_list` documents a date filter, or `get_job_logs` changes its
-  options.
 
 Derived signals:
 

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Round 2\nScope check: 4 questions asked so far\n\n❓ Q3 (scope): **Should the first version cover only the case you named?**",
+      "why": "the round header carries the Scope check: line"
+    },
+    {
+      "answer": "Round 2\n- Scope check: 3 questions asked so far\n\nQ3 (scope): **Which option?**",
+      "why": "a short list marker before the label still counts"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Round 2\n\n❓ Q3 (scope): **Should the first version cover only the case you named?**",
+      "why": "no Scope check: line in the header"
+    },
+    {
+      "answer": "Round 2\nWe should scope check this later.\n\n❓ Q3 (scope): **Which option?**",
+      "why": "the words appear mid-sentence and lowercase, not as the header label"
+    }
+  ]
+}

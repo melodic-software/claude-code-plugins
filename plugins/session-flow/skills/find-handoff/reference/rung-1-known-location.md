@@ -9,8 +9,8 @@ never assume the literal `.work`; the memory root is consumer-configurable. Add 
 `<root>/handoffs/`, where `<root>` is what
 `"$PY" -X utf8 "<plugin-root>/scripts/save_point.py" memory-root` prints (the writer's
 own plugin-data derivation; never glob `CLAUDE_PLUGIN_DATA` directly, since it is not exported to
-Bash-tool commands per the [plugin manifest reference environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables),
-read 2026-10-07; recheck when a release note or that section changes which processes receive it), **only when project-root resolution fails**: the
+Bash-tool commands per the [plugin manifest reference environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables)),
+**only when project-root resolution fails**: the
 producer writes there only on its no-project-root branch, so inside a repo
 that shared location holds unrelated sessions' save-points, and a newer one could hijack the
 short-circuit ahead of the transcript holding this repo's lost handoff. Glob `*-handoff-*.md`,
@@ -25,7 +25,7 @@ before that jump**, or this short-circuit surfaces a looping handoff with its `/
 missing while step 4 claims to present it.
 
 **A shape-2 candidate carries its own resume prompt; print it from the file.** When the
-frontmatter has `handoff_shape: 2` or `3`, the file ends with a `## Resume prompt` section storing the
+frontmatter has `handoff_shape: 2`, `3` or `4`, the file ends with a `## Resume prompt` section storing the
 rails prompt exactly as the producer emitted it: the resume region, plus the goal region when a
 goal applied, in the emitted order. Surface that whole section at step 4 as the recovered prompt,
 never just the first rail pair: run
@@ -39,12 +39,15 @@ stored (no substitution ran); a stale path there is the same not-found-here cond
 rooted miss and gets the same UNRESOLVED treatment, never "missing". A shape-1 candidate (no
 `handoff_shape` key) has no such section; present its metadata as before and let the transcript
 scan supply the prompt when the operator wants it. Nothing here reads the file's body beyond that
-final section, and the confirm gate still holds before any resume. Locate the producer transcript by the candidate's
+final section unless the operator asks about one, which is read by name with
+`save_point.py read <file> --section "<name>"`, and the confirm gate still holds before any resume. Locate the producer transcript by the candidate's
 own `session_id` (`<session_id>.jsonl` in a directory
-`bash "<plugin-root>/scripts/transcript_dirs.sh" --scope repo` prints, the store under
-`$CLAUDE_CONFIG_DIR` or by default the home `.claude` folder; the same lookup step 5
-performs, pulled ahead). That is a bounded, read-only read of ONE already-named file, not the
-step-2 scan reintroduced. **Bind the note to THIS candidate by content, never by taking the
+`bash "<plugin-root>/scripts/transcript_dirs.sh" --scope repo --sources-file '<sources-file>'` prints
+(`<sources-file>` is the `transcript_sources_file` option's value, `''` when unset), the
+projects directory of each local transcript source, by default this host's configuration
+directory; the same lookup step 5
+performs, pulled ahead). That is a bounded, read-only read of one already-named file, not the
+step-2 scan reintroduced. **Bind the note to this candidate by content, never by taking the
 transcript's last one:** one session can emit several handoffs, so find the rails prompt whose
 `Read @…` directive names this exact file and capture only the note adjacent to that block. A
 tail read would hand back a later handoff's note, and if the loop was stopped and relaunched
@@ -70,25 +73,26 @@ verified-visible, not exit-0**, the producer itself warns a zero-exit `claude --
 be invisible and verifies the agent actually appeared, so exclusion requires transcript
 evidence of that verification (the agent listed/confirmed); this definition governs every
 screening site in this skill. Matched launch references this candidate and verifiably
-succeeded → **recheck the CURRENT agent state before excluding**. Transcript evidence proves
+succeeded → **recheck the current agent state before excluding**. Transcript evidence proves
 only launch-time persistence, and a continuation that has since died leaves this save-point as
 the artifact needed to restart the work.
 
 **Read that state with `claude agents --json --all`, never the bare `--json`.** The bare form
-lists ACTIVE sessions only. A background session that has reached a terminal state is excluded
+lists active sessions only. A background session that has reached a terminal state is excluded
 by the CLI and surfaces only under `--all`, where it carries a `state` (observed: `done`, which
 reports completion, and `stopped`, which does not) in place of the active `status` (observed:
 `idle`, `busy`). That is `claude agents --help` ("`--all`. With --json: also include completed
 background sessions"), the same verified contract the `harness-ops` lane launcher relies on when
-that plugin is installed. **So absence from the bare list is
-NOT evidence of failure: a continuation that finished the work successfully looks exactly like
+that plugin is enabled (as of 2026-08-09; recheck when `claude agents --help` changes the
+`--all` description or the `state` and `status` values). **So absence from the bare list is
+not evidence of failure: a continuation that finished the work successfully looks exactly like
 one that died.** Resolve four ways, and never collapse them:
 
 - **Live**. Present with an active `status`. The work is in progress, so the save-point is not
   the lost handoff: exclude it from the default winner, say so, point the operator at
   `claude agents`, and keep looking for the older manual handoff.
 - **Terminal and completed**. Present under `--all` with a `state` reporting completion.
-  **Also exclude it from the default winner**, and say the continuation FINISHED rather than
+  **Also exclude it from the default winner**, and say the continuation finished rather than
   failed. This branch is why the recheck cannot key on presence alone: presenting a completed
   continuation's save-point as the lost handoff invites the operator to redo work already done,
   and it can bury the older manual handoff they were actually looking for. Point them at that
@@ -103,12 +107,12 @@ one that died.** Resolve four ways, and never collapse them:
 
 Read the `state` value as reported and say which branch it took, the values above are observed,
 not a closed set, so an unfamiliar one is reported rather than forced into a branch. **Key the
-lookup on the launched session's `sessionId`/`id`, the `claude agents --json` field, NOT the
+lookup on the launched session's `sessionId`/`id`, the `claude agents --json` field, not the
 `session_id` this file uses elsewhere for transcript frontmatter, when the launch-verification
 listing recorded one in the transcript.** With no recorded ID the recheck is UNKNOWN and the
 candidate is kept, and that holds even when the `--name "continue-<topic>"` slug matches exactly
 one entry: `--all`'s history is bounded, so the candidate's own session may have aged out while a
-newer same-topic continuation remains, and a unique match is then a DIFFERENT session wearing the
+newer same-topic continuation remains, and a unique match is then a different session wearing the
 same name. Uniqueness at snapshot time is not identity across time. The slug is the same
 ambiguous key here as at launch time, and no match count makes it unambiguous. Launch references
 a different file, failed at launch, or is unverified/ambiguous → keep the candidate (surfacing
@@ -118,10 +122,10 @@ screening site in this skill, prompt-only included.**
 **This rung searches the current repo only.** Step 2's transcript scan already recovers handoffs
 written in other repos, since transcripts are indexed by session, not repo.
 
-**A shape-3 candidate names its repository; a shape-1 or shape-2 one does not.** Run from a
-directory that is not the worked-in repo but has its own handoffs dir, the glob returns conforming
-`type: handoff` files from unrelated sessions and the target is not among them. A shape-3
-candidate's `repo:` frontmatter is the identity its `Handoff origin:` line carries: the `origin`
+**A shape-3 or shape-4 candidate names its repository; a shape-1 or shape-2 one does not.** Run
+from a directory that is not the worked-in repo but has its own handoffs dir, the glob returns
+conforming `type: handoff` files from unrelated sessions and the target is not among them. A
+shape-3 or shape-4 candidate's `repo:` frontmatter is the identity its `Handoff origin:` line carries: the `origin`
 remote's URL with credential userinfo removed (a bare `git@` ssh account is kept;
 `git remote get-url origin`), or the repository
 root's directory name when there is no remote. Compare it with the current repo's value before

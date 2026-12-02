@@ -1,6 +1,3 @@
-"""Whole-review requests: when one is wanted, the per-sweep limits, the
-draft toggle and the recovery of a draft a toggle left behind."""
-
 from __future__ import annotations
 
 import contextlib
@@ -18,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_risk as risk
+import diff_risk as risk
 import babysit_whole_review as wr
 
 HEAD = "a" * 40
@@ -44,12 +41,9 @@ class Wanted(unittest.TestCase):
         self.assertTrue(wr.wanted(None, result(HIGH), (CLEAN, CLEARS)))
 
     def test_a_reported_code_review_finding_alone_is_not_a_hold(self) -> None:
-        # Q25: a code-review finding does not hold, so nothing needs clearing.
         self.assertFalse(wr.wanted(None, result(MED), (REVIEW_STUCK, CLEAN)))
 
     def test_a_reported_code_review_finding_does_not_block_the_request(self) -> None:
-        # The code-review lane's findings a whole review cannot close do not
-        # keep a whole review from clearing the security finding that holds.
         self.assertTrue(wr.wanted(None, result(HIGH, MED), (REVIEW_STUCK, CLEARS)))
 
     def test_another_gate_refusing(self) -> None:
@@ -60,8 +54,6 @@ class Wanted(unittest.TestCase):
         self.assertFalse(wr.wanted(None, result(HIGH, other), (CLEAN, CLEARS)))
 
     def test_a_reason_that_does_not_hold_leaves_the_findings_alone(self) -> None:
-        # lines-over does not hold, so the finding is the only hold and a
-        # whole review can clear it.
         other = risk.Reason("lines-over", risk.Risk.MED, "201 > 200")
         self.assertTrue(wr.wanted(None, result(HIGH, other), (CLEAN, CLEARS)))
 
@@ -73,9 +65,6 @@ class Wanted(unittest.TestCase):
         self.assertFalse(wr.wanted(None, result(), (CLEAN,)))
 
 
-# A `review-path:` hold (owner decision Q26 option B) stands while the bound
-# security review counts any open finding (babysit_risk.security_review_clean),
-# as pull request #10908's did with no CRITICAL one among them.
 PATH = risk.Reason("review-path:.github/x.mjs", risk.Risk.HIGH, ".github/x.mjs")
 BELOW = risk.LaneEvidence("claude-security-review", True, None, 2, True, 0)
 
@@ -102,6 +91,175 @@ class WantedForAReviewPath(unittest.TestCase):
     def test_another_holding_reason_beside_it(self) -> None:
         other = risk.Reason("high-path:.github/**", risk.Risk.HIGH, ".github/y")
         self.assertFalse(wr.wanted(None, result(PATH, other), (CLEAN, BELOW)))
+
+
+REVIEW = "claude-review"
+SECURITY = "claude-security-review"
+RERUN = "rerun-not-allowed"
+RETARGETED = "base-retargeted"
+BOUND_REVIEW = risk.LaneEvidence(REVIEW, True, None, 0, False, None)
+BOUND_SECURITY = risk.LaneEvidence(SECURITY, True, None, 0, False, 0)
+
+
+def unbound(
+    lane: str, reason: str = RERUN, carried: int | None = None
+) -> risk.LaneEvidence:
+    return risk.LaneEvidence(lane, False, reason, None, False, carried)
+
+
+def scored(*lanes: risk.LaneEvidence) -> risk.RiskResult:
+    doc = risk.ChangedFile(
+        "docs/a.md", None, "modified", 1, 0, True, "100644", "100644"
+    )
+    return risk.score(risk.RiskInput((doc,), True, 200, (), lanes))
+
+
+class WantedForAnUnboundRerun(unittest.TestCase):
+    def assert_wanted(self, expected: bool, *lanes: risk.LaneEvidence) -> None:
+        self.assertIs(wr.wanted(None, scored(*lanes), lanes), expected)
+
+    def test_a_refused_rerun_on_either_lane_requests_a_whole_review(self) -> None:
+        for lanes in (
+            (unbound(REVIEW), BOUND_SECURITY),
+            (BOUND_REVIEW, unbound(SECURITY)),
+            (unbound(REVIEW), unbound(SECURITY)),
+        ):
+            with self.subTest(lanes=lanes):
+                self.assert_wanted(True, *lanes)
+
+    def test_a_refused_rerun_beside_findings_a_whole_review_closes(self) -> None:
+        self.assert_wanted(True, unbound(REVIEW), CLEARS)
+
+    def test_a_review_from_before_the_retarget_requests_a_whole_review(
+        self,
+    ) -> None:
+        for lanes in (
+            (unbound(REVIEW, RETARGETED), BOUND_SECURITY),
+            (BOUND_REVIEW, unbound(SECURITY, RETARGETED)),
+            (unbound(REVIEW, RETARGETED), unbound(SECURITY, RETARGETED)),
+            (unbound(REVIEW, RETARGETED), unbound(SECURITY)),
+        ):
+            with self.subTest(lanes=lanes):
+                self.assert_wanted(True, *lanes)
+
+    def test_a_retargeted_security_lane_carrying_a_blocking_finding(self) -> None:
+        self.assert_wanted(
+            False, BOUND_REVIEW, unbound(SECURITY, RETARGETED, carried=1)
+        )
+
+    def test_every_other_unbound_reason_requests_nothing(self) -> None:
+        for reason in (
+            "bad-head",
+            "changed-files-unread",
+            "comment-edited",
+            "count-inconsistent",
+            "evidence-error",
+            "evidence-missing",
+            "incremental-gap",
+            "no-lane-job",
+            "no-marker",
+            "no-record",
+            "no-run",
+            "record-malformed",
+            "run-missing",
+            "run-not-success",
+            "skip-not-no-change",
+            "threads-unread",
+            "tree-unread",
+        ):
+            for lanes in (
+                (unbound(REVIEW, reason), BOUND_SECURITY),
+                (BOUND_REVIEW, unbound(SECURITY, reason)),
+            ):
+                with self.subTest(reason=reason, lanes=lanes):
+                    self.assert_wanted(False, *lanes)
+
+    def test_another_lanes_other_reason_beside_a_refused_rerun(self) -> None:
+        lanes = (unbound(REVIEW), unbound(SECURITY, "incremental-gap"))
+        self.assert_wanted(False, *lanes)
+
+    def test_a_blocking_finding_the_unbound_security_lane_carries(self) -> None:
+        self.assert_wanted(False, BOUND_REVIEW, unbound(SECURITY, carried=1))
+
+    def test_a_finding_a_whole_review_cannot_close_beside_it(self) -> None:
+        stuck = risk.LaneEvidence(SECURITY, True, None, 1, False)
+        self.assert_wanted(False, unbound(REVIEW), stuck)
+
+    def test_doubled_or_missing_evidence_for_the_lane(self) -> None:
+        self.assert_wanted(False, unbound(REVIEW), unbound(REVIEW), BOUND_SECURITY)
+        self.assert_wanted(False, BOUND_SECURITY)
+
+    def test_another_gate_refusing(self) -> None:
+        lanes = (unbound(REVIEW), BOUND_SECURITY)
+        self.assertFalse(wr.wanted("checks-failing", scored(*lanes), lanes))
+
+    def test_a_refused_rerun_that_is_not_among_the_holding_reasons(self) -> None:
+        lanes = (unbound(REVIEW), BOUND_SECURITY)
+        self.assertFalse(wr.wanted(None, result(HIGH), lanes))
+
+    def test_another_holding_reason_beside_it(self) -> None:
+        lanes = (unbound(REVIEW), BOUND_SECURITY)
+        other = risk.Reason("files-incomplete", risk.Risk.MED, "unread")
+        held = result(*scored(*lanes).reasons, other)
+        self.assertFalse(wr.wanted(None, held, lanes))
+
+    def test_a_review_path_hold_still_needs_a_bound_security_review(self) -> None:
+        lanes = (BOUND_REVIEW, unbound(SECURITY))
+        held = result(*scored(*lanes).reasons, PATH)
+        self.assertFalse(wr.wanted(None, held, lanes))
+
+
+class RequestForAnUnboundRerun(unittest.TestCase):
+    """The caps `request` applies once `wanted` admits a refused rerun."""
+
+    AT = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
+
+    def setUp(self) -> None:
+        lanes = (unbound(REVIEW), BOUND_SECURITY)
+        self.assertTrue(wr.wanted(None, scored(*lanes), lanes))
+
+    def request(self, text: str, toggles: int = 0) -> tuple[list[str], Any]:
+        with (
+            mock.patch.object(wr, "lane_toggles", return_value=toggles),
+            mock.patch.object(wr, "limits", return_value=None),
+        ):
+            return wr.request("o/r", text, HEAD, "PR_1", "lanes[bot]", self.AT)
+
+    def test_a_pull_request_under_the_cap_is_toggled(self) -> None:
+        lines, answer = self.request("reasons", toggles=1)
+        self.assertEqual(answer, {"toggle": True})
+        self.assertEqual(lines, [wr.record_line(HEAD, self.AT)])
+
+    def test_two_recorded_requests_stop_it(self) -> None:
+        old = [wr.record_line(c * 40, self.AT) for c in "cd"]
+        lines, answer = self.request("\n".join(old))
+        self.assertEqual(answer, {"toggled": False, "skipped": "toggle-cap:2"})
+        self.assertEqual(lines, old)
+
+    def test_two_lane_conversions_stop_it(self) -> None:
+        lines, answer = self.request("reasons", toggles=2)
+        self.assertEqual(answer, {"toggled": False, "skipped": "toggle-cap:2"})
+        self.assertEqual(lines, [])
+
+    def test_a_head_already_recorded_is_not_toggled_again(self) -> None:
+        line = wr.record_line(HEAD, self.AT)
+        self.assertEqual(self.request(line), ([line], None))
+
+    def test_a_sweep_limit_stops_it(self) -> None:
+        with (
+            mock.patch.object(wr, "lane_toggles", return_value=0),
+            mock.patch.object(wr, "limits", return_value="sweep-limit"),
+        ):
+            answer = wr.request("o/r", "reasons", HEAD, "PR_1", "lanes[bot]", self.AT)
+        self.assertEqual(answer, ([], {"toggled": False, "skipped": "sweep-limit"}))
+
+
+class RequestForARetargetedReview(RequestForAnUnboundRerun):
+    """The same caps once `wanted` admits a review from before the retarget."""
+
+    def setUp(self) -> None:
+        lanes = (unbound(REVIEW, RETARGETED), BOUND_SECURITY)
+        self.assertTrue(wr.wanted(None, scored(*lanes), lanes))
 
 
 class RequestCommand(unittest.TestCase):
@@ -157,7 +315,12 @@ class RequestCommand(unittest.TestCase):
         argv = ["toggle", "--node-id", "PR_1", "--human-gated", "needs-human"]
         with mock.patch.object(wr, "toggle", return_value={"toggled": True}) as run:
             self.assertEqual(self.run_cli(argv), (0, {"toggled": True}))
-        run.assert_called_once_with("PR_1", human_gated="needs-human")
+        run.assert_called_once_with("PR_1", human_gated="needs-human", holds=[])
+        with mock.patch.object(wr, "toggle", return_value={"toggled": True}) as run:
+            self.run_cli([*argv, "--hold-label", "On Hold", "--hold-label", "freeze"])
+        run.assert_called_once_with(
+            "PR_1", human_gated="needs-human", holds=["On Hold", "freeze"]
+        )
         stranded = {"toggled": False, "error": "stranded-draft: mark-ready failed"}
         with mock.patch.object(wr, "toggle", return_value=stranded):
             self.assertEqual(self.run_cli(argv), (1, stranded))
@@ -173,8 +336,6 @@ class Record(unittest.TestCase):
         self.assertFalse(wr.recorded(None, HEAD))
 
     def test_a_line_inside_the_fenced_reasons_is_no_record(self) -> None:
-        # A changed path holding a newline lands inside the reasons' fence; a
-        # record there would spend the head's request or the cap.
         at = datetime(2026, 10, 20, 11, 0, 5, tzinfo=UTC)
         planted = f"review-path:x: docs/a\n{wr.record_line(HEAD, at)}\n.md"
         body = f"<!-- babysit-merge-risk -->\nheld\n\n```text\n{planted}\n```"
@@ -235,13 +396,47 @@ class Limits(unittest.TestCase):
         self.lane_left = self.job_left = 1500
         self.assertIsNone(self.limits())
 
-    def test_a_refusal_also_spends_the_sweep(self) -> None:
+    def test_a_refusal_leaves_the_sweep_to_the_next_candidate(self) -> None:
         self.lane_left = 1499
         self.assertEqual(self.limits(), "rate-limit:lane:core:1499/5000")
+        self.lane_left = 5000
+        self.assertIsNone(self.limits())
         self.assertEqual(self.limits(), "sweep-limit")
 
+    def test_a_running_jobs_refusal_leaves_the_sweep(self) -> None:
+        self.jobs = {1: ["in_progress"] * 30, 2: ["queued"] * 5}
+        self.assertEqual(self.limits(), "running-jobs:35")
+        self.jobs = {1: ["in_progress"], 2: ["queued"]}
+        self.assertIsNone(self.limits())
+
+    def test_a_spent_sweep_reads_nothing(self) -> None:
+        self.assertIsNone(self.limits())
+        self.calls.clear()
+        self.assertEqual(self.limits(), "sweep-limit")
+        self.assertEqual(self.calls, [])
+
+    def test_three_candidates_the_first_refused_for_budget(self) -> None:
+        env = {wr.SPENT_ENV: self.spent, wr.JOB_TOKEN_ENV: "job"}
+        at = datetime(2026, 11, 18, 22, 28, tzinfo=UTC)
+        answers = []
+        with (
+            mock.patch.dict(os.environ, env, clear=False),
+            mock.patch.object(wr, "gh_capture", side_effect=self._capture),
+            mock.patch.object(wr, "lane_toggles", return_value=0),
+        ):
+            for head, job_left in (("a" * 40, 350), ("b" * 40, 5000), ("c" * 40, 5000)):
+                self.job_left = job_left
+                answers.append(wr.request("o/r", "reasons", head, "PR", "lanes", at)[1])
+        self.assertEqual(
+            answers,
+            [
+                {"toggled": False, "skipped": "rate-limit:job:core:350/5000"},
+                {"toggle": True},
+                {"toggled": False, "skipped": "sweep-limit"},
+            ],
+        )
+
     def test_a_1000_call_job_token_with_400_left_is_allowed(self) -> None:
-        # GITHUB_TOKEN outside Enterprise Cloud: 1,000 calls an hour.
         self.job_limit, self.job_left = 1000, 400
         self.assertIsNone(self.limits())
 
@@ -310,7 +505,11 @@ def pr_state(
 
 class Toggle(unittest.TestCase):
     def run_toggle(
-        self, answers: list[int], state: Any = None, human_gated: str = "needs-human"
+        self,
+        answers: list[int],
+        state: Any = None,
+        human_gated: str = "needs-human",
+        holds: tuple[str, ...] = (),
     ) -> tuple[dict[str, Any], list[str]]:
         seen: list[str] = []
 
@@ -322,12 +521,21 @@ class Toggle(unittest.TestCase):
             return done({}, answers.pop(0))
 
         with mock.patch.object(wr, "gh_capture", side_effect=capture):
-            out = wr.toggle("PR_1", human_gated=human_gated, sleep=lambda s: None)
+            out = wr.toggle(
+                "PR_1", human_gated=human_gated, holds=holds, sleep=lambda s: None
+            )
         return out, [step for step in seen if step != "read"]
 
+    def test_a_binding_hold_label_holds_only_where_the_binding_lists_it(self) -> None:
+        state = pr_state(labels=("On Hold",))
+        out, writes = self.run_toggle([], state, holds=("on hold",))
+        self.assertEqual(out, {"toggled": False, "skipped": "hold-label"})
+        self.assertEqual(writes, [])
+        out, writes = self.run_toggle([0, 0], state)
+        self.assertEqual(out, {"toggled": True})
+        self.assertEqual(writes, ["draft", "ready"])
+
     def test_the_human_gated_label_set_since_the_listing_is_never_undone(self) -> None:
-        # The tracker's role label holds as the other hold labels do, in any
-        # case and under a mapped name.
         cases = {
             "needs-human": (("needs-human",), "needs-human"),
             "another case": (("Needs-Human",), "needs-human"),
@@ -351,13 +559,10 @@ class Toggle(unittest.TestCase):
         self.assertEqual(seen, ["read", "write", "write"])
 
     def test_a_draft_or_a_hold_set_since_the_listing_is_never_undone(self) -> None:
-        # A person who drafted the pull request, labeled it do-not-merge or
-        # wrote a hold after the run listed it keeps that hold: no write.
         cases = {
             "already a draft": (pr_state(draft=True), "already-draft"),
             "do-not-merge": (pr_state(labels=("ci", "do-not-merge")), "hold-label"),
             "pr-verify-failed": (pr_state(labels=("pr-verify-failed",)), "hold-label"),
-            "a body hold": (pr_state(body="Wait.\nHold: owner review"), "body-hold"),
             "labels past the read": (pr_state(total=101), "hold-state-unread"),
             "no answer": ({"data": {"node": None}}, "hold-state-unread"),
             "a failed read": ("not json", "hold-state-unread"),
@@ -367,6 +572,16 @@ class Toggle(unittest.TestCase):
                 out, writes = self.run_toggle([], state)
                 self.assertEqual(out, {"toggled": False, "skipped": skipped})
                 self.assertEqual(writes, [])
+
+    def test_body_hold_text_alone_is_no_hold(self) -> None:
+        body = "Wait.\nHold: owner review. Do not merge."
+        self.assertEqual(
+            self.run_toggle([0, 0], pr_state(body=body)),
+            ({"toggled": True}, ["draft", "ready"]),
+        )
+        out, writes = self.run_toggle([], pr_state(labels=("do-not-merge",), body=body))
+        self.assertEqual(out, {"toggled": False, "skipped": "hold-label"})
+        self.assertEqual(writes, [])
 
     def test_draft_then_ready(self) -> None:
         self.assertEqual(
@@ -477,7 +692,6 @@ class Recover(unittest.TestCase):
         self.assertEqual((out, writes), ([], []))
 
     def test_a_lane_draft_outside_the_window_stays_a_draft(self) -> None:
-        # The lane drafted it on purpose an hour after an old toggle.
         out, writes = self.recover(
             [self.draft()],
             [self.comment(self.reasons())],

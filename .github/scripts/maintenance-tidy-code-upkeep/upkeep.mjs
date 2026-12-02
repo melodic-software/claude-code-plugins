@@ -1,18 +1,3 @@
-// Code-tidying upkeep, no model. Two commands:
-//
-//   detect --before <sha> --after <sha> [--root <dir>]
-//     Per merge: names the areas a pushed range changed, on stdout and in the
-//     job summary. Opens nothing.
-//   gate [--root <dir>]
-//     Prints the batch as JSON: whether it may run and which areas to sweep,
-//     with `/code-tidying:tidy <glob>` opening one PR per area on the
-//     chore/tidy-adhoc-<slug>-YYYY-MM-DD branch that skill names, and the
-//     spec issue each pull request links. Exit 1 when a read fails, or when
-//     upkeep_spec_issue is not set: nothing is planned on a count it could
-//     not read, nor for a pull request with no spec.
-//
-// The gate derives churn from git log, so a push run GitHub lost drops no area
-// (dependabot-fragments.yml records that those happen).
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,33 +12,27 @@ const WINDOW_DAYS = { daily: 1, weekly: 7, monthly: 30 };
 const PULL_LIST_LIMIT = 1000;
 const NEVER_SWEPT_DAYS = 90;
 export const SWEEP_ARTIFACT = "tidy-code-upkeep-sweeps";
+export const POST_MERGE_SLUG = "post-merge";
+export const POST_MERGE_FALLBACK_DAYS = 2;
+export const POST_MERGE_MAX_LOOKBACK_DAYS = 14;
+export const TIDY_PASSED_RE = /<!--\s*tidy-diff:\s*passed\s*-->/;
 const SAFE_AREA = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9._-]+)?$/;
 const ADHOC_BRANCH = /^chore\/tidy-adhoc-(.+)-\d{4}-\d{2}-\d{2}$/;
+const POST_MERGE_BRANCH = /^chore\/tidy-adhoc-post-merge-\d{4}-\d{2}-\d{2}$/;
+const SHA40 = /^[0-9a-f]{40}$/;
 
 const dayOf = (ms) => Math.floor(ms / DAY_MS);
 
-// A path's area: plugins/<name>, docs/<dir>, else the first segment. A path under
-// a dot directory is left out: tidy's HARD list covers agent and CI config. A
-// file directly under plugins/ or docs/, or at the root, has no subtree of its
-// own, so its glob stops at that level.
 export function areaOf(path) {
   const parts = path.split("/");
   if (parts[0].startsWith(".")) return null;
-  let found;
-  if (parts.length === 1) {
-    found = { area: "root", glob: "*" };
-  } else if ((parts[0] === "plugins" || parts[0] === "docs") && parts.length > 2) {
-    const area = `${parts[0]}/${parts[1]}`;
-    found = { area, glob: `${area}/**` };
-  } else if (parts[0] === "plugins" || parts[0] === "docs") {
-    found = { area: parts[0], glob: `${parts[0]}/*` };
-  } else {
-    found = { area: parts[0], glob: `${parts[0]}/**` };
-  }
-  return SAFE_AREA.test(found.area) ? found : null;
+  if (parts.length === 1) return { area: "root", glob: "*" };
+  const nested = parts[0] === "plugins" || parts[0] === "docs";
+  const area = nested && parts.length > 2 ? `${parts[0]}/${parts[1]}` : parts[0];
+  const glob = nested && parts.length === 2 ? `${area}/*` : `${area}/**`;
+  return SAFE_AREA.test(area) ? { area, glob } : null;
 }
 
-// The <slug> tidy's ad hoc branch carries: the glob's literal directory prefix in kebab case.
 export const slugOf = (area) => area.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 export function detectAreas(paths) {
@@ -61,8 +40,6 @@ export function detectAreas(paths) {
   return [...new Set(names)].sort();
 }
 
-// pulls: { headRefName, createdAt, state, mergeCommit }. Slug to the newest sweep's time,
-// the slugs with one open, and each sweep's own merge commit, which is not churn.
 function sweepsOf(pulls) {
   const last = new Map();
   const open = new Set();
@@ -77,20 +54,170 @@ function sweepsOf(pulls) {
   return { last, open, merges };
 }
 
-// How far back the gate reads commits: to the oldest known sweep, so an area's
-// churn since its sweep is seen however long the cap held it, and at least
-// NEVER_SWEPT_DAYS for an area with no sweep on record.
 export function lookbackStart(pulls, now) {
   const sweeps = pulls.filter((pull) => ADHOC_BRANCH.test(pull.headRefName)).map((pull) => Date.parse(pull.createdAt));
   return Math.min(now - NEVER_SWEPT_DAYS * DAY_MS, ...sweeps);
 }
 
-// paths: every tracked file. commits: { sha, at (ms), paths } back to lookbackStart.
-// pulls: every sweep. Only an area with a commit after its
-// last sweep is eligible. It is overdue once that oldest unswept commit is past
-// the backstop window; overdue areas go first, then the oldest unswept.
-export function plan({ paths, commits, pulls, cleanSweeps = [], cadence, backstop, limit, open, throttled, now }) {
-  const stop = (reason) => ({ proceed: false, reason, areas: [] });
+export function postMergeSince({ sweeps = [], cleanSweeps = [], runs = [], now, currentRunId = "" }) {
+  const completedRuns = (runs ?? [])
+    .filter(
+      (r) =>
+        (r?.event === "schedule" || r?.event === "workflow_dispatch") &&
+        r?.conclusion === "success" &&
+        r?.head_branch === "main" &&
+        (!r.status || r.status === "completed") &&
+        (!currentRunId || String(r.id ?? "") !== String(currentRunId)),
+    )
+    .map((r) => ({
+      start: Date.parse(r.run_started_at ?? r.created_at ?? ""),
+      end: Date.parse(r.updated_at ?? ""),
+    }))
+    .filter((r) => Number.isFinite(r.start) && r.start > 0 && r.start < now);
+  const runStartFor = (ts) => {
+    const span = completedRuns.find((r) => r.start <= ts && (!Number.isFinite(r.end) || ts <= r.end + 60_000));
+    return span ? span.start : ts;
+  };
+  let latest = 0;
+  for (const s of cleanSweeps ?? []) {
+    if (s?.slug !== POST_MERGE_SLUG || !Number.isFinite(s.at) || s.at <= 0 || s.at >= now) continue;
+    const at = runStartFor(s.at);
+    if (at > latest) latest = at;
+  }
+  for (const p of sweeps ?? []) {
+    if (!POST_MERGE_BRANCH.test(p?.headRefName ?? "")) continue;
+    const created = Date.parse(p?.createdAt ?? "");
+    if (!Number.isFinite(created) || created <= 0 || created >= now) continue;
+    const at = runStartFor(created);
+    if (at > latest) latest = at;
+  }
+  if (latest > 0) {
+    const floor = now - POST_MERGE_MAX_LOOKBACK_DAYS * DAY_MS;
+    return { since: Math.max(latest, floor), source: "previous-sweep" };
+  }
+  return { since: now - POST_MERGE_FALLBACK_DAYS * DAY_MS, source: "fallback" };
+}
+
+export function fetchMergedPulls(root, sinceMs, { limit = PULL_LIST_LIMIT, maxPages = 64, now = Date.now(), read = (args) => JSON.parse(gh(root, args)) } = {}) {
+  const byNumber = new Map();
+  const stack = [[sinceMs, Math.max(now, sinceMs + 1000), true]];
+  let pages = 0;
+  while (stack.length) {
+    if (++pages > maxPages) throw new Error(`merged pull request list exceeded ${maxPages} pages of ${limit}`);
+    const [lo, rawHi, unbounded] = stack.pop();
+    const query = unbounded ? `merged:>=${new Date(lo).toISOString()}` : `merged:${new Date(lo).toISOString()}..${new Date(rawHi).toISOString()}`;
+    const rows = read(["pr", "list", "--state", "merged", "--base", "main", "--limit", String(limit), "--search", query, "--json", "number,headRefName,mergedAt,mergeCommit,body"]);
+    let hi = rawHi;
+    for (const row of rows) {
+      if (Number.isSafeInteger(row?.number)) byNumber.set(row.number, row);
+      const merged = Date.parse(row?.mergedAt ?? "");
+      if (unbounded && Number.isFinite(merged) && merged > hi) hi = merged;
+    }
+    if (rows.length < limit) continue;
+    const span = hi - lo;
+    if (span <= 1000) throw new Error(`merged pull request list reached limit ${limit} at ${new Date(lo).toISOString()} and could not narrow further`);
+    const mid = lo + Math.floor(span / 2);
+    stack.push([mid, hi, false], [lo, mid, false]);
+  }
+  return [...byNumber.values()];
+}
+
+export function selectPostMergePulls({ mergedPulls, since, openPulls = [] }) {
+  if (openPulls.some((p) => p?.state === "OPEN" && POST_MERGE_BRANCH.test(p?.headRefName ?? ""))) return [];
+  return (mergedPulls ?? [])
+    .filter((p) => {
+      const merged = Date.parse(p?.mergedAt ?? "");
+      if (!Number.isFinite(merged) || merged <= since) return false;
+      if (!Number.isSafeInteger(p?.number) || p.number <= 0) return false;
+      if (!SHA40.test(p?.mergeCommit?.oid ?? "")) return false;
+      const branch = p?.headRefName ?? "";
+      if (ADHOC_BRANCH.test(branch) || branch.startsWith("chore/tidy-adhoc-")) return false;
+      if (TIDY_PASSED_RE.test(p?.body ?? "")) return false;
+      return true;
+    })
+    .sort((a, b) => a.number - b.number)
+    .map((p) => ({ number: p.number, sha: p.mergeCommit.oid }));
+}
+
+export function collapseLines(lineNumbers, path) {
+  const sorted = [...new Set(lineNumbers)].filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
+  const rows = [];
+  for (const n of sorted) {
+    const prev = rows[rows.length - 1];
+    if (prev && n === prev.start + prev.count) prev.count++;
+    else rows.push({ start: n, count: 1, path });
+  }
+  return rows;
+}
+
+export function parseBlameLines(porcelain, commitSet) {
+  const hits = [];
+  for (const line of porcelain.split("\n")) {
+    const m = /^([0-9a-f]{40}) \d+ (\d+)/.exec(line);
+    if (m && commitSet.has(m[1])) hits.push({ sha: m[1], line: Number(m[2]) });
+  }
+  return hits;
+}
+
+export async function postMergeLines(root, baseSha, pulls, { run: runCmd = run, holdGlobs = null } = {}) {
+  if (!pulls?.length) return null;
+  const { matchesHoldPath } = await import("../pr-merge/merge-holds.mjs");
+  const globs = holdGlobs ?? (await import("../upstream-apply-changelog/upstream-apply-changelog.mjs")).loadHoldPaths();
+  const candidateFiles = new Map();
+  for (const pull of pulls) {
+    let diff;
+    try {
+      diff = runCmd(root, "git", ["-c", "core.quotepath=false", "diff", "--numstat", "--no-renames", "--diff-filter=AM", `${pull.sha}^1`, pull.sha]);
+    } catch {
+      continue;
+    }
+    for (const line of diff.split("\n")) {
+      if (!line) continue;
+      const parts = line.split("\t");
+      if (parts.length < 3) continue;
+      const [added, deleted, path] = parts;
+      if (added === "-" && deleted === "-") continue;
+      if (!path || path.startsWith("/") || path.split("/").includes("..") || path.startsWith(".changes/") || /[\s`$\r\n]/.test(path)) continue;
+      if (globs.some((g) => matchesHoldPath(path, g))) continue;
+      if (!candidateFiles.has(path)) candidateFiles.set(path, new Set());
+      candidateFiles.get(path).add(pull.sha);
+    }
+  }
+  if (!candidateFiles.size) return null;
+  const rows = [];
+  const files = [];
+  const activeShas = new Set();
+  for (const path of [...candidateFiles.keys()].sort()) {
+    let tree;
+    try {
+      tree = runCmd(root, "git", ["-c", "core.quotepath=false", "ls-tree", baseSha, "--", path]).trim();
+    } catch {
+      continue;
+    }
+    const mode = tree.split(/\s+/)[0];
+    if (mode !== "100644" && mode !== "100755") continue;
+    let porcelain;
+    try {
+      porcelain = runCmd(root, "git", ["blame", "--first-parent", "--line-porcelain", baseSha, "--", path]);
+    } catch {
+      continue;
+    }
+    const hits = parseBlameLines(porcelain, candidateFiles.get(path));
+    for (const hit of hits) activeShas.add(hit.sha);
+    const fileRows = collapseLines(hits.map((h) => h.line), path);
+    if (fileRows.length) {
+      files.push(path);
+      rows.push(...fileRows);
+    }
+  }
+  if (!rows.length) return null;
+  const prs = pulls.filter((p) => activeShas.has(p.sha)).map((p) => ({ number: p.number, sha: p.sha }));
+  return { slug: POST_MERGE_SLUG, prs, files, rows };
+}
+
+export function plan({ paths, commits, pulls, cleanSweeps = [], postMerge = undefined, cadence, backstop, limit, open, throttled, now }) {
+  const withPostMerge = postMerge !== undefined;
+  const stop = (reason) => (withPostMerge ? { proceed: false, reason, areas: [], postMerge: null } : { proceed: false, reason, areas: [] });
   const windowDays = WINDOW_DAYS[backstop];
 
   const { last, open: openSlugs, merges } = sweepsOf(pulls);
@@ -105,8 +232,7 @@ export function plan({ paths, commits, pulls, cleanSweeps = [], cadence, backsto
     const found = areaOf(path);
     if (!found || rows.has(found.area)) continue;
     const slug = slugOf(found.area);
-    const swept = last.get(slug) ?? 0;
-    rows.set(found.area, { ...found, slug, swept, unswept: Infinity });
+    rows.set(found.area, { ...found, slug, swept: last.get(slug) ?? 0, unswept: Infinity });
   }
   for (const commit of commits) {
     if (merges.has(commit.sha)) continue;
@@ -119,16 +245,14 @@ export function plan({ paths, commits, pulls, cleanSweeps = [], cadence, backsto
   const overdue = (row) => dayOf(now) - dayOf(row.unswept) >= windowDays;
   const eligible = [...rows.values()].filter((row) => row.unswept !== Infinity && !openSlugs.has(row.slug));
   eligible.sort((a, b) => Number(overdue(b)) - Number(overdue(a)) || a.unswept - b.unswept || a.area.localeCompare(b.area));
-  const areas = eligible.slice(0, slots).map((row) => ({ area: row.area, glob: row.glob, slug: row.slug, overdue: overdue(row) }));
-  return { proceed: areas.length > 0, reason: areas.length > 0 ? "due" : "nothing-due", areas };
+  const pm = withPostMerge && postMerge?.rows?.length > 0 ? postMerge : null;
+  const areaSlots = pm ? slots - 1 : slots;
+  const areas = eligible.slice(0, areaSlots).map((row) => ({ area: row.area, glob: row.glob, slug: row.slug, overdue: overdue(row) }));
+  const proceed = areas.length > 0 || pm !== null;
+  const reason = proceed ? "due" : "nothing-due";
+  return withPostMerge ? { proceed, reason, areas, postMerge: pm } : { proceed, reason, areas };
 }
 
-// The clean-sweep records: artifacts the scan job left, one per run. read(artifact)
-// gives its sweeps.json text, whose `at` is the swept commit's committer time in unix
-// seconds: a commit after it was not swept, however early the artifact's creation
-// followed. Only a run on this repository's main counts: any pull request's workflow
-// can upload an artifact of this name. A record that does not parse, has no valid `at`
-// or has a slug outside the shape is dropped, which costs a repeat sweep.
 export function readCleanSweeps(artifacts, read) {
   const sweeps = [];
   for (const artifact of artifacts) {
@@ -156,7 +280,6 @@ export function parseCount(text) {
   return { open: Number(open[1]), limit: Number(limit[1]), throttled: active[1] === "yes" };
 }
 
-// `\0<sha> <unix seconds>` before each commit's paths.
 export function parseLog(text) {
   return text
     .split("\0")
@@ -178,9 +301,6 @@ function run(root, file, args, env = {}) {
   });
 }
 
-// Every gh call, so the job's api-budget notice counts it: under api-budget.bash's
-// gh wrapper for the token API_BUDGET_TOKEN names, else gh itself (no token, as
-// in a local run, or no wrapper file). stdout and a failure's throw are gh's.
 export function gh(root, args, env = {}) {
   const token = env.API_BUDGET_TOKEN ?? process.env.API_BUDGET_TOKEN;
   if (!token || !existsSync(API_BUDGET)) return run(root, "gh", args, env);
@@ -202,24 +322,34 @@ function downloadRecord(root, artifact) {
   }
 }
 
-function gate(root, now) {
-  // Every pull request links this issue as its spec; without one, pr-verify fails them all.
+async function gate(root, now) {
   const specIssue = setting(root, "upkeep_spec_issue");
   if (!specIssue.value) throw new Error(`upkeep_spec_issue is not set (${specIssue.source}); every upkeep pull request links it as its spec, so the batch opens none`);
   const cadence = setting(root, "upkeep_cadence");
   const backstop = setting(root, "upkeep_backstop");
   const count = parseCount(run(root, "bash", [join(TIDY_SCRIPTS, "open-pr-count.sh")]));
-  // The sweeps, by branch prefix: listing all pull requests reaches about 3 days per 1000 here.
-  // A full list holds the newest; lookbackStart reads commits back to its oldest, and every one of
-  // those is after the last sweep of an area the list has lost, so that area is judged correctly.
   const sweeps = JSON.parse(gh(root, ["pr", "list", "--state", "all", "--limit", String(PULL_LIST_LIMIT), "--search", "head:chore/tidy-adhoc-", "--json", "headRefName,createdAt,state,mergeCommit"]));
   const openPulls = JSON.parse(gh(root, ["pr", "list", "--state", "open", "--limit", String(PULL_LIST_LIMIT), "--json", "headRefName,createdAt,state"]));
   const records = JSON.parse(gh(root, ["api", `repos/{owner}/{repo}/actions/artifacts?name=${SWEEP_ARTIFACT}&per_page=100`])).artifacts ?? [];
   const cleanSweeps = readCleanSweeps(records, (artifact) => downloadRecord(root, artifact));
+  const scheduleRuns = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?event=schedule&status=success&per_page=20"])).workflow_runs ?? [];
+  const dispatchRuns = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?event=workflow_dispatch&status=success&per_page=20"])).workflow_runs ?? [];
+  const { since: pmSince, source: pmSinceSource } = postMergeSince({
+    sweeps,
+    cleanSweeps,
+    runs: [...scheduleRuns, ...dispatchRuns],
+    now,
+    currentRunId: process.env.GITHUB_RUN_ID ?? "",
+  });
+  const mergedPulls = fetchMergedPulls(root, pmSince, { now });
+  const selectedPulls = selectPostMergePulls({ mergedPulls, since: pmSince, openPulls });
+  const baseSha = run(root, "git", ["rev-parse", "HEAD"]).trim();
+  const postMergeRaw = await postMergeLines(root, baseSha, selectedPulls);
+  const postMerge = postMergeRaw ? { ...postMergeRaw, since: new Date(pmSince).toISOString(), sinceSource: pmSinceSource } : null;
   const since = new Date(lookbackStart(sweeps, now)).toISOString();
   const commits = parseLog(run(root, "git", ["log", `--since=${since}`, "--no-renames", "--name-only", "--format=%x00%H %ct"]));
   const paths = run(root, "git", ["ls-files"]).split("\n").filter(Boolean);
-  const result = plan({ paths, commits, pulls: [...sweeps, ...openPulls], cleanSweeps, cadence: cadence.value, backstop: backstop.value, ...count, now });
+  const result = plan({ paths, commits, pulls: [...sweeps, ...openPulls], cleanSweeps, postMerge, cadence: cadence.value, backstop: backstop.value, ...count, now });
   return { ...result, settings: { upkeep_cadence: cadence, upkeep_backstop: backstop, upkeep_max_open: count.limit, upkeep_spec_issue: specIssue }, open: count.open };
 }
 
@@ -254,18 +384,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (command === "detect") {
     detect(root, option(args, "--before", ""), option(args, "--after", ""));
   } else if (command === "gate") {
-    try {
-      const now = Date.now();
-      const result = gate(root, now);
-      console.log(JSON.stringify(result, null, 2));
-      if (process.env.GITHUB_OUTPUT) {
-        const date = new Date(now).toISOString().slice(0, 10);
-        appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${result.proceed}\nareas=${JSON.stringify(result.areas)}\ndate=${date}\nspec-issue=${result.settings.upkeep_spec_issue.value}\n`);
-      }
-    } catch (error) {
-      console.error(`upkeep gate: ${error.message.split("\n")[0]}`);
-      process.exit(1);
-    }
+    const now = Date.now();
+    gate(root, now)
+      .then((result) => {
+        console.log(JSON.stringify(result, null, 2));
+        if (process.env.GITHUB_OUTPUT) {
+          const date = new Date(now).toISOString().slice(0, 10);
+          const pmOut = result.postMerge
+            ? JSON.stringify({ slug: result.postMerge.slug, since: result.postMerge.since, prs: result.postMerge.prs, files: result.postMerge.files })
+            : "";
+          appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${result.proceed}\nareas=${JSON.stringify(result.areas)}\npost-merge=${pmOut}\ndate=${date}\nspec-issue=${result.settings.upkeep_spec_issue.value}\n`);
+        }
+      })
+      .catch((error) => {
+        console.error(`upkeep gate: ${error.message.split("\n")[0]}`);
+        process.exit(1);
+      });
   } else {
     console.error("usage: upkeep.mjs detect --before <sha> --after <sha> [--root <dir>] | gate [--root <dir>]");
     process.exit(2);

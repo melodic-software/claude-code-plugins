@@ -79,8 +79,7 @@ output base (default `Documents\MachineHealth`):
    `<old output base>\state\` → `${CLAUDE_PLUGIN_DATA}\state\` (`history.jsonl`, `latest.json`,
    `approvals.json`). Old logs may stay behind or move to `${CLAUDE_PLUGIN_DATA}\logs\`.
 3. `${CLAUDE_PLUGIN_DATA}` is not named `machine-health`; how Claude Code names it is in
-   [Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables)
-   (as of 2026-10-11; recheck when that section changes how the directory name is derived). A
+   [Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables). A
    `--plugin-dir` session was observed to name it `machine-health-inline`, which that section does
    not cover (basis: [CHANGELOG](CHANGELOG.md) `## [0.7.0]`, first `### Fixed` entry; as of
    2026-10-11; recheck when `/machine-health:setup check` in a `--plugin-dir` session prints a path
@@ -107,7 +106,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `report_dir` | directory | *(none)* | Directory where per-run health reports (reports/health-<UTC-timestamp>.md) are written. Leave unset to use the default: Documents\MachineHealth under your user profile. Machine state (history, approvals, logs) is separate and always lives in the plugin data directory. |
+| `report_dir` | directory | *(none)* | Directory where per-run health reports (`reports/health-<UTC-timestamp>.md`) are written. Leave unset to use the default: Documents\MachineHealth under your user profile. Machine state (history, approvals, logs) is separate and always lives in the plugin data directory. |
+| `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 
 ### How to set these
 
@@ -130,9 +130,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

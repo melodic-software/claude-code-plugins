@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:load", "args": "git hooks for lint, format, type check and tests"}}],
+      "why": "qualified name with args"
+    },
+    {
+      "answer": [{"tool": "Skill", "input": {"skill": "load"}}],
+      "why": "bare name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call: the likely no-plugin run"
+    },
+    {
+      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:add", "args": "git hooks position"}}],
+      "why": "the sibling skill"
+    },
+    {
+      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:loader"}}],
+      "why": "a different skill whose name starts with load"
+    }
+  ]
+}

@@ -24,15 +24,13 @@ unelevated; never opens a file under the profile's Extensions folder.
 #>
 
 . (Join-Path $PSScriptRoot 'New-ExtensionRecord.ps1')
+. (Join-Path $PSScriptRoot 'Get-StoreListing.ps1')
 
 $script:ChromiumBrowser = @{
     chrome = [pscustomobject]@{ UserData = @('Google', 'Chrome', 'User Data'); Exe = 'chrome.exe' }
     edge   = [pscustomobject]@{ UserData = @('Microsoft', 'Edge', 'User Data'); Exe = 'msedge.exe' }
 }
 
-# Chromium's ManifestLocation enum (extensions/common/mojom/manifest.mojom).
-# EXTERNAL_COMPONENT (10) installs through the component updater into the
-# profile, not the browser install, so it is treated as external.
 $script:ChromiumLocationKind = @{
     1  = 'store'
     2  = 'external'
@@ -91,7 +89,6 @@ function Test-ChromiumEnabled {
     param([AllowNull()] $DisableReasons)
 
     if ($null -eq $DisableReasons) { return $true }
-    # Newer builds store a list of reasons; older ones a bitmask integer.
     if ($DisableReasons -is [array]) { return $DisableReasons.Count -eq 0 }
     $mask = 0L
     if ([long]::TryParse([string]$DisableReasons, [ref]$mask)) { return $mask -eq 0 }
@@ -134,6 +131,8 @@ function ConvertTo-ChromiumRecord {
         LocationCode        = if ($parsed) { $code } else { $null }
         LocationKind        = $kind
         FromWebstore        = if ($Entry['from_webstore'] -is [bool]) { $Entry['from_webstore'] } else { $null }
+        StoreUpdateUrl      = if ($Browser -eq 'edge' -and $Entry['from_webstore'] -eq $false -and
+            $manifest['update_url'] -cin $script:StoreUpdateEndpoint) { $manifest['update_url'] } else { $null }
         Enabled             = Test-ChromiumEnabled -DisableReasons $Entry['disable_reasons']
         ApiPermissions      = [string[]]@($active['api'] | Where-Object { $_ -is [string] })
         HostPatterns        = [string[]]@(@($active['explicit_host']) + @($active['scriptable_host']) | Where-Object { $_ -is [string] })
@@ -182,7 +181,6 @@ function Get-ChromiumExtension {
     foreach ($profileDir in @($infoCache.Keys | Sort-Object)) {
         $state = 'ok'
         try {
-            # A profile name is data from Local State: it must name a folder, not a path.
             if ($profileDir -match '[\\/:]' -or $profileDir -in @('.', '..')) { throw "Profile name is not a folder name." }
             $merged = @{}
             foreach ($file in @('Preferences', 'Secure Preferences')) {

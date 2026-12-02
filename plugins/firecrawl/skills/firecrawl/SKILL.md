@@ -1,18 +1,28 @@
 ---
-description: "Scrape, search, crawl, map, parse, or interact with web pages via the firecrawl-cli binary, writing results to disk instead of streaming them into context. Actions: scrape, batch-scrape, search, crawl, map, parse, interact, agent, monitor, developer, research, doctor, search-feedback, credit-usage. Use when: 'scrape this page', 'crawl this site', 'search the web for X', 'WebFetch is blocked', 'this page needs JS', 'extract the text from this PDF', when WebFetch returns 403 or 429 behind an anti-bot layer such as Cloudflare or PerimeterX, or for a natural-language web research task. Skip for plain unprotected pages (WebFetch suffices) or when synthesis is wanted rather than primary source."
+description: "Scrape/search/crawl web page/site via firecrawl-cli (disk): scrape, batch-scrape, search, crawl, map, parse, interact, agent, monitor, developer, research, doctor, search-feedback, credit-usage. Use when: 'scrape this page', 'WebFetch is blocked' (403/429/Cloudflare/JS page), 'extract text from this PDF/doc'. Not for plain WebFetch page/synthesis."
 argument-hint: "<scrape|search|crawl|map|parse|interact|agent|monitor|developer|research|doctor|…> [args]"
 user-invocable: true
 disable-model-invocation: false
-allowed-tools: Bash(command -v firecrawl*) Bash(firecrawl --status*)
+allowed-tools:
+  - "Bash(command -v firecrawl*)"
+  - "Bash(firecrawl --status*)"
+  - 'Bash(node "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs" latest "${CLAUDE_PLUGIN_ROOT}" --for skill:firecrawl --data-dir "${CLAUDE_PLUGIN_DATA}")'
+  - 'Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs latest ${CLAUDE_PLUGIN_ROOT} --for skill:firecrawl --data-dir ${CLAUDE_PLUGIN_DATA})'
 shell: bash
 metadata:
   workflow-stage: research
   summary: Scrape, search, crawl, or parse web pages when WebFetch is blocked
 ---
 
+# Firecrawl
+
 **Arguments.** `<scrape|search|crawl|map|parse|interact|agent|monitor|developer|research|doctor|…> [args]`. The command is required; the full set adds `batch-scrape`, `search-feedback` and `credit-usage`.
 
 ## Pre-computed context
+
+Latest release, checked at most once a day: !`node "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs" latest "${CLAUDE_PLUGIN_ROOT}" --for skill:firecrawl --data-dir "${CLAUDE_PLUGIN_DATA}" || echo "not checked (node did not run)"`
+
+When that line names a newer release or a missing CLI, tell the user once. Add the update hint after this colon when one is set, and nothing when it is empty or still a placeholder: ${user_config.cli_update_hint}
 
 Status: !`command -v firecrawl >/dev/null 2>&1 && firecrawl --status 2>/dev/null | head -10 || command -v firecrawl >/dev/null 2>&1 || echo "NOT INSTALLED — run: npm install -g firecrawl-cli"`
 
@@ -20,19 +30,19 @@ The `firecrawl --status` line above includes auth state. If it shows unauthentic
 
 ## Purpose
 
-`firecrawl-cli` is the CLI alternative to the `firecrawl-mcp` MCP server. It wraps api.firecrawl.dev with agent defaults: retry/rotation on anti-bot blocks, JS rendering, and an `-o <path>` flag that writes results to disk instead of streaming into the conversation.
+`firecrawl-cli` reaches the same API as the `firecrawl-mcp` MCP server. It wraps api.firecrawl.dev with agent defaults: retry/rotation on anti-bot blocks, JS rendering, and an `-o <path>` flag that writes results to disk instead of streaming into the conversation.
 
-When WebFetch fails on a large page, an MCP equivalent streams the whole document into the
-conversation. This skill writes it to a spill file and lets the agent `Read` only the slice it
-needs. The saving scales with document size, so it is largest on exactly the long pages that
-defeat WebFetch in the first place.
+An MCP tool call returns its whole result into the conversation; this skill writes it to a spill
+file and lets the agent `Read` only the slice it needs. That matters for crawls, batches and long
+pages; a single small page or search read in full can go through the MCP tools
+([context/mcp-or-cli.md](context/mcp-or-cli.md)).
 
 ## When to reach for this skill
 
 | Situation | Command | Why |
 |---|---|---|
 | WebFetch returned 403/429 (Cloudflare, PerimeterX, rate limit) | `firecrawl scrape` | Managed IP rotation + headless browser |
-| Page is a SPA or requires JS rendering | `firecrawl scrape` | WebFetch is a plain HTTP client. No JS |
+| Page is a SPA or requires JS rendering | `firecrawl scrape` | Renders the page in a headless browser. How WebFetch reads a page: [WebFetch tool behavior](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior) |
 | Page needs clicks, form fills, or login | `firecrawl interact` | Full browser actions, not just fetch |
 | Need web search, not a known URL | `firecrawl search` | Search-and-scrape in one call |
 | Discovering all URLs on a site | `firecrawl map` | Cheap URL-only discovery |
@@ -58,11 +68,12 @@ Escalation order when WebFetch fails:
 
 Both fetch and search the web, so "search the web" or "read this page" can route to either.
 
-- **`WebFetch` (built-in tool)**: fetches one URL, converts it to Markdown, and returns a small
-  model's answer to an extraction prompt, not the raw page; no JS rendering, no anti-bot handling.
+- **`WebFetch` (built-in tool)**: reads one URL. What it returns and which hosts it refuses:
+  [WebFetch tool behavior](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior).
   It writes nothing to disk. It is called by name.
-- **`WebSearch` (built-in tool)**: returns result titles and URLs inline; it does not fetch the
-  result pages. It writes nothing to disk. It is called by name.
+- **`WebSearch` (built-in tool)**: searches the web. What it returns:
+  [WebSearch tool behavior](https://code.claude.com/docs/en/tools-reference#websearch-tool-behavior).
+  It writes nothing to disk. It is called by name.
 - **This skill (marketplace plugin)**: scrape, search-and-scrape, crawl, map, and interact through
   a paid API, with full content written to disk.
 
@@ -75,6 +86,10 @@ rather than an extraction; or when results should land on disk.
 writes output files under the `-o` path only.
 
 The four-part records live in [context/native-web-tools.md](context/native-web-tools.md).
+
+**The Firecrawl MCP tools.** When `mcp__firecrawl__*` tools are connected, use them for one page or
+one search read in full, and this skill's CLI for crawls, batches and large results:
+[context/mcp-or-cli.md](context/mcp-or-cli.md).
 
 ## Core pattern. Write to disk, Read selectively
 
@@ -92,6 +107,7 @@ firecrawl scrape "https://www.gnu.org/software/bash/manual/bash.html" \
 ```bash
 # Search for recent posts on a topic, saving URL list + excerpts to JSON
 OUT=$(mktemp "${TMPDIR:-/tmp}/fc-search-XXXXXX"); echo "$OUT"
+# portability-ok: R9 example search query for firecrawl CLI
 firecrawl search "HybridCache .NET 10" \
   --limit 5 \
   --json \
@@ -129,7 +145,7 @@ Fourteen subcommands. One-line purpose below; **full flag detail + examples in `
 | `parse <file>` | Local PDF/DOCX/XLSX/HTML → markdown, server-side |
 | `interact "<p>"` | Prompt/code against a cached scrape session |
 | `agent "<p>"` | Hosted NL web-research task (Spark models) |
-| `monitor` | Server-side scheduled scrapes + change alerts (use sparingly, a local scheduler such as the built-in `/schedule` may fit better) |
+| `monitor` | Server-side scheduled scrapes + change alerts (use sparingly, a Claude Code scheduled task may fit better: see [Compare scheduling options](https://code.claude.com/docs/en/scheduled-tasks#compare-scheduling-options)) |
 | `developer "<q>"` | Search repositories, GitHub issues, merged PRs, and curated docs for coding questions |
 | `research <sub>` | Scientific paper index with citation expansion |
 | `doctor [job-id]` | Environment health check, or why a specific job failed |
@@ -138,7 +154,7 @@ Fourteen subcommands. One-line purpose below; **full flag detail + examples in `
 
 ## Configuration & defaults
 
-The CLI takes three env vars worth setting (`FIRECRAWL_API_KEY` / `FIRECRAWL_API_URL` / `FIRECRAWL_NO_TELEMETRY`), a set of global flags (`-o`, `--json`, `--status`, …), and built-in non-env defaults (5-job concurrency, 60s search timeout, automatic retry/backoff, `.firecrawl/` local cache). Full tables in `context/configuration.md`. **Prefer env-var auth over `firecrawl config` / `firecrawl login`**. Those persist to a user-level config dir that becomes a second source of truth alongside the env var.
+The CLI takes three env vars worth setting (`FIRECRAWL_API_KEY` / `FIRECRAWL_API_URL` / `FIRECRAWL_NO_TELEMETRY`), a set of global flags (`-o`, `--json`, `--status`, …), and built-in defaults that no env var sets, including a `.firecrawl/` local cache to keep out of git. Full tables in `context/configuration.md`. **Prefer env-var auth over `firecrawl config` / `firecrawl login`**. Those persist to a user-level config dir that becomes a second source of truth alongside the env var.
 
 ## Prerequisites
 
@@ -153,7 +169,7 @@ The second line turns off the CLI's background self-update, so the CLI changes o
 
 Authenticate via the `FIRECRAWL_API_KEY` environment variable (OS user scope); the CLI reads it automatically. Avoid `firecrawl login`. It writes a separate user-level config that diverges from the env-var flow.
 
-Do not run `firecrawl init --all --browser`. That command installs upstream's CLI skills globally for every detected agent, and its workflow skills too when selected, a parallel install that shadows nothing but duplicates this plugin's capability and drifts from it. What `init` installs is in the [firecrawl-cli README](https://www.npmjs.com/package/firecrawl-cli) (as of 2026-11-07, CLI 1.29.0; recheck when `/firecrawl:update` reports a CLI release). This plugin is the maintained integration; updates arrive through `/plugin marketplace update`.
+Do not run `firecrawl init --all --browser`. It sets up upstream's own skills as a parallel install that shadows nothing but duplicates this plugin's capability and drifts from it. What `init` installs: the README's [Setup Skills, Workflows, and MCP](https://github.com/firecrawl/cli#setup-skills-workflows-and-mcp) section. This plugin is the maintained integration; updates arrive through `/plugin marketplace update`.
 
 ## Updating the skill and CLI
 
@@ -166,14 +182,17 @@ Keeping in sync is a **maintainer-facing** concern, split into its own sibling s
 - **`-o` is mandatory for anything larger than a paragraph.** Streaming to stdout wastes the whole token-efficiency advantage. If a command lacks `-o` in this skill's examples, it's because the output is truly small (e.g., `credit-usage`). Everything else, scrape, search, crawl, interact, agent, writes to disk.
 - **Credits are a shared resource.** Every call charges the account. Use `map` before `crawl`, use `--limit` aggressively on search, and skip Firecrawl entirely when a plain fetch would do.
 - **`firecrawl login` creates a second source of truth.** Auth via the `FIRECRAWL_API_KEY` env var; the login command writes to a user-level config dir. Mixing them leaves two sources of truth.
-- **A global install updates itself unless turned off.** An npm, pnpm, bun or yarn global install checks for a new release in the background and switches to it; `npx` runs and other externally managed installs keep their release. Run `firecrawl update --disable-auto` after installing (Prerequisites above; `/firecrawl:update` does it on every upgrade), so CLI upgrades happen only through `/firecrawl:update`. Don't run a bare `firecrawl update`. The update controls are in the README's [CLI updates](https://github.com/firecrawl/cli#cli-updates) section (as of 2026-11-07, CLI 1.29.0; recheck when `/firecrawl:update` reports a CLI release).
+- **A global install updates itself unless turned off.** Run `firecrawl update --disable-auto` after installing (Prerequisites above; `/firecrawl:update` does it on every upgrade), so CLI upgrades happen only through `/firecrawl:update`. Don't run a bare `firecrawl update`. The update controls are in the README's [CLI updates](https://github.com/firecrawl/cli#cli-updates) section, including which install methods update themselves.
 - **A failed job: run `firecrawl doctor <job-id>` before guessing.** It asks Firecrawl's support endpoint why that run failed and suggests the parameters to fix, instead of retrying with flags changed by trial and error.
-- **Transient DNS 503 on `api.firecrawl.dev` from sandboxed sessions.** Some cloud egress proxies intermittently return "DNS cache overflow". Retry after ~30s. This affects both the CLI and direct curl; it's an egress issue, not a Firecrawl outage.
-- **Windows tmp paths depend on which shell the Bash tool is.** Where it is Git Bash, `${TMPDIR:-/tmp}` resolves through the `/tmp` mount to the user's Windows temp directory (`%TEMP%`, by default under `%LOCALAPPDATA%\Temp`), and both path forms work for `Read` with no normalization on the agent side. On a Windows host **without** Git Bash the PowerShell tool runs instead and `mktemp` does not exist. Fall back to a user-scoped temp under `%LOCALAPPDATA%\Temp`. The skill's `shell: bash` frontmatter does **not** cover this: that field governs only the `!` dynamic-context injection run at skill-load time, not the Bash tool calls this skill's body issues.
-- **Self-hosted Firecrawl.** Set `FIRECRAWL_API_URL` as an OS user environment variable to switch the CLI to a local instance. Default is `https://api.firecrawl.dev`. Only override when running against a self-hosted stack.
-- **CLI and `mcp__firecrawl__*` MCP tools overlap**. Running both wastes context and splits configuration. If the consuming project also has the Firecrawl MCP registered, pick one surface.
+- **Transient DNS 503 on `api.firecrawl.dev` from sandboxed sessions.** Some cloud egress proxies fail DNS intermittently. Retry after ~30s. This affects both the CLI and direct curl; it's an egress issue, not a Firecrawl outage.
+- **Windows tmp paths depend on which shell the Bash tool is.** Where it is Git Bash, `${TMPDIR:-/tmp}` resolves through the `/tmp` mount to the user's Windows temp directory (`%TEMP%`, by default under `%LOCALAPPDATA%\Temp`), and both path forms work for `Read` with no normalization on the agent side. On a Windows host **without** Git Bash the PowerShell tool runs instead and `mktemp` does not exist. Fall back to a user-scoped temp under `%LOCALAPPDATA%\Temp`. The skill's `shell: bash` frontmatter does **not** cover the Bash tool calls this skill's body issues (what that field governs: the `shell` row of [Frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference)).
+- **Self-hosted Firecrawl.** Set `FIRECRAWL_API_URL` as an OS user environment variable to switch the CLI to a local instance (the default endpoint: [Self-hosted / Local Development](https://github.com/firecrawl/cli#self-hosted--local-development)). Only override when running against a self-hosted stack.
+- **CLI and `mcp__firecrawl__*` MCP tools overlap.** Choose per call as [context/mcp-or-cli.md](context/mcp-or-cli.md) says. Give both the same `FIRECRAWL_API_KEY` source, so their configuration does not split.
 
 ## Related
 
-- `/firecrawl:setup`. Runtime prerequisite verification (CLI binary + `FIRECRAWL_API_KEY` auth).
+- Runtime prerequisite verification (CLI binary and `FIRECRAWL_API_KEY` auth): `/firecrawl:setup`.
+
+## See also
+
 - Firecrawl docs: <https://docs.firecrawl.dev/sdks/cli>. Upstream skill source: <https://www.firecrawl.dev/agent-onboarding/SKILL.md>. MCP-vs-CLI guidance: <https://www.firecrawl.dev/blog/mcp-vs-cli>.

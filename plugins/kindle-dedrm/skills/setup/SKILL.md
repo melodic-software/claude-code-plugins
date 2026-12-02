@@ -1,9 +1,11 @@
 ---
-description: "Verify and provision the Kindle for PC 2.8.0 + Calibre DeDRM workflow (Windows only, personal-use, books the user owns). check probes prerequisites and current state read-only (Calibre, Python, pwsh, admin, Kindle version, firewall/ICACLS lock, downloads, plugins) via the plugin's own status script; apply runs the first-time provisioning walkthrough: the gated artifact download, install, firewall block, ICACLS lock, Calibre plugins, and keyfinder. Use when: 'set up Kindle DRM removal', 'is my DeDRM setup ready', 'provision kindle-dedrm', 'download DeDRM tools', 'check DeDRM prerequisites'. Re-runnable and safe."
+description: "Verify prerequisites read-only (check) or provision Kindle for PC 2.8.0 + Calibre DeDRM on Windows for personal owned books (apply, apply download)."
 argument-hint: "[check|apply] [download]"
 user-invocable: true
 disable-model-invocation: true
 ---
+
+# Setup
 
 ## Purpose
 
@@ -72,8 +74,8 @@ confirmation.
   (`${CLAUDE_PLUGIN_ROOT}/skills/manage/reference/versions.md`). The DeDRM_tools tag resolves
   dynamically via the authenticated `gh` CLI and **falls back to the pinned tag in the versions
   reference** when `gh` is unavailable or returns nothing; the guard refuses to compose a URL with the
-  placeholder still in place. The Key_Finder zip URL resolves from the tutorial article and **stops with
-  the mirror-procedure pointer on an empty match**. On a SHA mismatch, stop and re-fetch.
+  placeholder still in place. The Key_Finder zip URL is the pinned direct URL in the versions reference,
+  and the download **stops with the repair-the-pin message on an empty match**. On a SHA mismatch, stop and re-fetch.
 - **Full `apply`.** Steps 1-9 of the workflow reference: download (as above) → extract → user runs
   the installer (UAC/EULA hand-off, CHECKPOINT) → sign-in race window (CHECKPOINT) → verify books on
   disk → firewall block (`${CLAUDE_PLUGIN_ROOT}/skills/manage/scripts/firewall.ps1 enable`) →

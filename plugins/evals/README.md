@@ -26,17 +26,19 @@ cookbook (`anthropics/claude-cookbooks` `misc/building_evals.ipynb`), fetched 20
 - **`/evals:validate [<eval dir>]`**: static check over a plugin's eval case files. It reports the
   load failures the CLI rejects and the authoring mistakes its docs name, with no model call and no
   spend, so a broken suite is found before a run pays to discover it.
+- **`/evals:audit <plugin dir | eval dir>`**: read-only health report for a suite: skills with no
+  case or no deterministic triggering case, judged graders with no labeled samples, legacy-only
+  skills, missing should-not-fire cases, and judged findings on gate pairs, duplicates, grader fit
+  and drift. Each finding names where its fix goes; it edits nothing.
 
 ## What runs where
 
 `claude plugin eval` is what runs and scores a plugin's eval cases. For what one run does and what
 it reports, read
-[How an eval run works](https://code.claude.com/docs/en/plugin-evals#how-an-eval-run-works) live
-(as of 2026-11-03; recheck when that section changes how a run is graded or reported). It needs a
-recent Claude Code; for the minimum version, see
-[Requirements](https://code.claude.com/docs/en/plugin-evals#requirements) (as of 2026-10-11;
-recheck when that section's version floor changes). Every run and every judge grader is a metered
-model call on your own account.
+[How an eval run works](https://code.claude.com/docs/en/plugin-evals#how-an-eval-run-works) live.
+It needs a recent Claude Code; for the minimum version, see
+[Requirements](https://code.claude.com/docs/en/plugin-evals#requirements). Every run and every
+judge grader is a metered model call on your own account.
 
 This plugin is the practice around that command rather than a second runner. `/evals:plugin-eval`
 preflights the machine and the target, validates the case files, prices the suite before it spends,
@@ -45,8 +47,8 @@ work.
 
 Here `/evals:design` writes a skill's cases and `claude plugin eval init` a whole plugin's, both in
 the suite layout the CLI reads, and `/evals:validate` checks them. For that layout, read
-[Write a case manually](https://code.claude.com/docs/en/plugin-evals#write-a-case-manually) live
-(as of 2026-11-03; recheck when that section changes the case layout). This repository converts
+[Write a case manually](https://code.claude.com/docs/en/plugin-evals#write-a-case-manually) live.
+This repository converts
 `skill-creator` `evals.json` cases into the suite rather than keeping both:
 `skills/plugin-eval/scripts/convert-evals-json.py <plugin-dir>` converts one plugin's `evals.json`
 cases into its `evals/` suite and removes the converted files.
@@ -54,8 +56,8 @@ cases into its `evals/` suite and removes the converted files.
 ## Shared grader matchers
 
 A `regex` or `tool_used` grader is static text in `case.yaml`, so the binary cannot call a helper
-when it grades. Shapes that recur across cases live once in `matchers/fragments.json` instead, and a
-case builds a grader from them in `<case>/matchers.json`:
+when it grades. Shapes that recur across cases live once in the `*.json` files under `matchers/` instead
+(`install_command` in `install-command.json`, the rest in `fragments.json`), and a case builds a grader from them in `<case>/matchers.json`:
 
 ```json
 {"no-token-shell": [{"use": "command_position"}, "(?:curl|wget)\\b",
@@ -69,6 +71,7 @@ fragment's `{{row}}` slot. The fragments cover mechanically exact shapes only:
 |---|---|
 | `command_position` | a Bash command string up to where a command starts (POSIX shells) |
 | `command_position_multishell` | the same, also through PowerShell, `cmd /c`, `python -m`, `$(` |
+| `install_command` | a package or tool install, after `command_position_multishell`; the one list every `no-install` grader builds from |
 | `command_anywhere` | anywhere inside the Bash command string |
 | `token_argument` | the rest of the same simple command, up to a token |
 | `table_header_rule` | a Markdown table's header rule line |
@@ -83,14 +86,15 @@ differs from its build; `--write` rewrites the drifted lines. Its suite, `check-
 runs it over every plugin's evals in CI.
 
 To add a fragment, give it a `summary`, its `text`, a `probe` grader built from it, and `samples`
-with answers that must pass and answers that must fail, near misses included. To build a grader,
+with answers that must pass and answers that must fail, near misses included, in a file under `matchers/`; a name defined in two files is
+an error. To build a grader,
 write its `matchers.json` entry, run `check-matchers.py --write`, and add `samples/<grader>.json`.
 
 ## Upstream sync
 
-The reference content distills a live Anthropic doc page. Every reference file carries a
-"fetched YYYY-MM-DD" stamp; `/evals:methodology update` is the maintainer drift-check action that
-re-fetches both sources, diffs, corrects, and refreshes the stamps.
+The methodology skill points at live Anthropic pages and holds only this repository's decisions;
+`/evals:methodology update` is the maintainer drift-check action that fetches each linked section,
+confirms its anchor resolves and that the decisions still follow from it, and fixes what moved.
 
 ## Eval-warrant verdicts
 
@@ -112,8 +116,7 @@ Eight `userConfig` keys. Two set the run's cost ceiling, read by `/evals:plugin-
 - **`max_cost_usd`** (number, default `5`): the ceiling passed to the CLI as `--max-cost-usd`.
   Raise it for a suite whose estimate is higher. For what the ceiling bounds and what a run that
   reaches it returns, read the `--max-cost-usd` row of
-  [Command options](https://code.claude.com/docs/en/plugin-evals#command-options) live (as of
-  2026-11-03; recheck when that row changes).
+  [Command options](https://code.claude.com/docs/en/plugin-evals#command-options) live.
 - **`unlimited_cost`** (boolean, default `false`): removes the ceiling and nothing else. The
   estimate still prints before the run, so an expensive suite is still visible before it starts.
 
@@ -137,8 +140,8 @@ where this repository departs from a source, the record is in the methodology sk
 No hooks and no MCP servers. The methodology, design, and validate surfaces make no network calls
 and no model calls; a `claude plugin eval` run does, on your own account, which is what the estimate
 and the ceiling exist for. The one other outbound surface is the maintainer-only
-`/evals:methodology update` action, which re-fetches the two upstream Anthropic doc pages to
-drift-check the distilled reference files.
+`/evals:methodology update` action, which fetches the upstream Anthropic pages the skill links to
+drift-check its pointers.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -149,7 +152,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `max_cost_usd` | number<br>*min 0* | `5` | Ceiling /evals:plugin-eval passes to the CLI as --max-cost-usd. Raise it for a suite whose estimate exceeds it. What the flag bounds: <https://code.claude.com/docs/en/plugin-evals#command-options> |
+| `max_cost_usd` | number, *min 0* | `5` | Ceiling /evals:plugin-eval passes to the CLI as --max-cost-usd. Raise it for a suite whose estimate exceeds it. What the flag bounds: <https://code.claude.com/docs/en/plugin-evals#command-options> |
 | `unlimited_cost` | boolean | `false` | Drop --max-cost-usd from the invocation so a suite always runs to completion. The estimate is still printed before the run; only the ceiling goes away. |
 | `split_policy` | string | `"train-test"` | How eval cases split when a skill or prompt is tuned against them. train-test (the default) splits train and test as the bundled hillclimb guide does; reporting-only also holds back a split that no keep-or-revert decision or final pick reads, used only to report the result. |
 | `interval_method` | string | `"normal"` | Interval the noise report puts on the count of cases that pass the threshold. normal (the default) uses the normal approximation; wilson uses the Wilson score interval; jeffreys uses the Jeffreys interval. Score intervals and the with-versus-without difference always use normal. |
@@ -179,8 +182,5 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->

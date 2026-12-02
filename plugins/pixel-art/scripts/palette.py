@@ -9,10 +9,7 @@ import struct
 import zlib
 
 TRANSPARENT = "."
-# Assigned, in order, to colors that do not name a key. 64 marks, none of them ".".
 KEY_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ~!"
-# 4x4 Bayer index matrix. Ordered dither adds ((index * 2 + 1) - 16) * AMP // 16
-# to each sRGB channel before the nearest-color pick. Off unless requested.
 BAYER_4X4 = (
     (0, 8, 2, 10),
     (12, 4, 14, 6),
@@ -20,7 +17,7 @@ BAYER_4X4 = (
     (15, 7, 13, 5),
 )
 DITHER_AMPLITUDE = 32
-ALPHA_CUTOFF = 128  # alpha below 128 (below 50% of 255) becomes transparent
+ALPHA_CUTOFF = 128
 
 
 def hex_rgb(value):
@@ -211,16 +208,8 @@ def read_png(path):
                 value = sample + paeth(left, up, up_left)  # identifier, not prose # spellchecker:disable-line
             recon[i] = value & 255
         previous = recon
-        row = []
-        if bpp == 4:
-            for x in range(width):
-                i = x * 4
-                row.append((recon[i], recon[i + 1], recon[i + 2], recon[i + 3]))
-        else:
-            for x in range(width):
-                i = x * 3
-                row.append((recon[i], recon[i + 1], recon[i + 2], 255))
-        rows.append(row)
+        opaque = () if bpp == 4 else (255,)
+        rows.append([tuple(recon[i:i + bpp]) + opaque for i in range(0, width * bpp, bpp)])
     return width, height, rows
 
 
@@ -258,9 +247,7 @@ def snap_rgba(rows, colors, dither=False):
                 continue
             if dither:
                 offset = dither_offset(x, y)
-                red = min(255, max(0, red + offset))
-                green = min(255, max(0, green + offset))
-                blue = min(255, max(0, blue + offset))
+                red, green, blue = (min(255, max(0, channel + offset)) for channel in (red, green, blue))
             cr, cg, cb = colors[nearest_index(red, green, blue, colors)]
             out.append((cr, cg, cb, 255))
         snapped.append(out)
@@ -273,10 +260,7 @@ def snap_frame_rows(rows, palette, dither=False):
     by_rgb = {}
     for key, rgb in zip(keys, colors):
         by_rgb.setdefault(rgb, key)
-    frame = []
-    for row in snap_rgba(rows, colors, dither):
-        chars = []
-        for red, green, blue, alpha in row:
-            chars.append(TRANSPARENT if alpha == 0 else by_rgb[(red, green, blue)])
-        frame.append("".join(chars))
-    return frame
+    return [
+        "".join(TRANSPARENT if alpha == 0 else by_rgb[(red, green, blue)] for red, green, blue, alpha in row)
+        for row in snap_rgba(rows, colors, dither)
+    ]

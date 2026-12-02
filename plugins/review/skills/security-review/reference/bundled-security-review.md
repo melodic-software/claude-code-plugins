@@ -9,6 +9,7 @@ worth checking again.
 | We treat the native `/security-review` as a developer's single pass over their current branch, with no target this lane could hand it, so this lane never routes a PR to it; what it diffs against and what it needs are read from its row | Pointer: the `/security-review` row of [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) | 2026-10-11 | The row gains a Skill label, a flag, or a target argument |
 | The installed binary still registers it as plugin-backed, not as a bundled skill: `pluginName:"security-review", pluginCommand:"security-review"`, description "Complete a security review of the pending changes on the current branch", and the prompt refuses to run outside a git repository | String search of the installed 2.1.263 binary | 2026-09-11 | An extraction reports the name under bundled skills, or the commands row gains a Skill label |
 | It is one layer of a defense-in-depth stack that also holds a deep-scan plugin and managed products; a request for a deeper or continuous scan routes to those layers, never to this lane. Which layers exist and their plan tiers are read live | Pointer: [claude-security: how the plugin fits with other security tools](https://code.claude.com/docs/en/claude-security#how-the-plugin-fits-with-other-security-tools) | 2026-10-11 | The table adds, removes, or re-tiers a layer |
+| Attack surface reduction and triage of another scanner's SARIF findings are Claude Security plugin jobs this lane never runs; Related names them (if enabled) | Pointer: [claude-security: analyze your attack surface](https://code.claude.com/docs/en/claude-security#analyze-your-attack-surface) and [claude-security: triage findings you already have](https://code.claude.com/docs/en/claude-security#triage-findings-you-already-have) | 2026-12-02 | Either section is removed, or the plugin renames the command it names |
 | It is unusable in CI, so this skill is the CI path | Pointer: the opening paragraph under the title of [SKILL.md](../SKILL.md#ci-security-review-reviewsecurity-review) carries that record with its own pointer and recheck trigger; not repeated here | 2026-10-11 | That paragraph moves out from under the title, or stops carrying its own pointer and trigger |
 
 On 2026-09-11 the commands page gave the command no Skill label, so nothing on it contradicted the
@@ -31,8 +32,6 @@ Nothing in this lane depends on the native command: the CI wrapper never invokes
 
 - **Pointer**: for what decides whether the command is present, see the `/security-review` row of
   [commands: All commands](https://code.claude.com/docs/en/commands#all-commands).
-- **As of**: 2026-11-03
-- **Recheck trigger**: that row changes what the command needs to run.
 
 ## Extraction record
 

@@ -6,7 +6,7 @@ Structured confirmation that a bug fix actually resolves the reported issue. Cor
 
 - A bug was reported and a fix was implemented
 - User asks "is this fixed?" or "does this resolve the issue?"
-- `/testing:diagnose` (reproduce-fix-retest-regression) cycle completed and needs summary evidence
+- `/testing:fix-failing` (reproduce-fix-retest-regression) cycle completed and needs summary evidence
 
 ## Process
 
@@ -22,7 +22,7 @@ If the original problem description is vague, ask user to clarify before proceed
 
 ### 2. Confirm the fix addresses the root cause
 
-The fix should address ROOT CAUSE, not the symptom:
+The fix should address root cause, not the symptom:
 
 - **Root cause fix**: "Null check was missing because the query returned null for deleted users" → added null handling in the query
 - **Symptom fix**: "Added a try-catch around the null reference exception" → exception is suppressed but underlying issue persists
@@ -36,7 +36,7 @@ If the fix appears to be a symptom fix rather than a root cause fix, flag it.
 | **Reproduction test** | A test that fails on the pre-fix code and passes on the fix | Required |
 | **User-flow reproduction** | When the symptom was reported at user level (a UI, an API response), a user-flow test through that surface, not only a unit test at the guessed root | Recommended (PARTIALLY CONFIRMED without it) |
 | **Regression tests** | All existing tests still pass | Required |
-| **Root cause identified** | Explanation of WHY the bug occurred | Required |
+| **Root cause identified** | Explanation of why the bug occurred | Required |
 | **Fix is minimal** | Only the necessary change was made, no unrelated changes | Recommended |
 | **Sibling check** | Similar code paths checked for the same bug pattern | Recommended |
 
@@ -47,7 +47,7 @@ Gold standard for fix confirmation is a test that:
 1. **Fails** when run against pre-fix code (proves the bug exists)
 2. **Passes** when run against fixed code (proves the fix works)
 
-If `/testing:diagnose` was used, this test should already exist. Reference it by name:
+If `/testing:fix-failing` was used, this test should already exist. Reference it by name:
 
 ```
 Reproduction test: returns_null_when_user_is_deleted  # name it per your framework's convention
@@ -57,7 +57,7 @@ Reproduction test: returns_null_when_user_is_deleted  # name it per your framewo
 
 If no reproduction test exists, flag this as a gap.
 
-**Reproduce at the level the symptom was reported.** When the report came from a user-facing surface (a UI, an API response), the reproduction is a user-flow test through that surface that fails on the pre-fix code. A unit test at the guessed root cause proves the guessed code changed; if the guess was wrong, it passes while the reported symptom remains. Keep the unit test as well when it pins the root cause. When no user-flow test can run here (no browser, no running app), say so and mark the user-level reproduction NOT VERIFIED rather than counting the unit test in its place. Basis: the end-to-end slice of the agent-self-check research, 2026-10-06 (repo gap; the external guidance behind it is held there as a Gap, not settled). Recheck trigger: that slice's Gap row is graded.
+**Reproduce at the level the symptom was reported.** When the report came from a user-facing surface (a UI, an API response), the reproduction is a user-flow test through that surface that fails on the pre-fix code. A unit test at the guessed root cause proves the guessed code changed; if the guess was wrong, it passes while the reported symptom remains. Keep the unit test as well when it pins the root cause. When no user-flow test can run here (no browser, no running app), say so and mark the user-level reproduction NOT VERIFIED rather than counting the unit test in its place. Basis: the end-to-end slice of the agent-self-check research (repo gap; the external guidance behind it is held there as a Gap, not settled). Recheck trigger: that slice's Gap row is graded.
 
 ### 5. Verify regression
 
@@ -94,11 +94,19 @@ Pay special attention to tests in same module or feature area as the fix. These 
 | All existing tests pass | PASS/FAIL | <from Stage 1 results> |
 | Fix is minimal (no unrelated changes) | PASS/FAIL | <assessment> |
 | Sibling code paths checked | PASS/SKIP | <findings> |
+| Observation check | RULED OUT/RULED IN/NOT VERIFIED/N/A | <per failed check: the observation suspected first, the second route observed, and whether that ruled the observation in or out; N/A when no check failed> |
 | Verifier model | <model> / NOT MATCHED | <model passed to the fresh-context verifier, or: producing model unknown> |
+| Verifier verdicts | <each, in order> / none | <each verdict returned on this head, as returned; the last is the verdict; or why no verifier ran> |
 
 ### Sibling Check
 <did the same pattern exist elsewhere? If so, were those instances fixed too?>
 ```
+
+**Criterion rows.** The first `--row` the verdict record stores (SKILL.md, "Record the verdict for
+the head it judged") is the reported symptom: the Symptom, the Files changed, the reproduction test,
+and its result on both commits, such as `fails on base, passes on head`. A second row covers
+regression: `existing tests still pass`, the suite Stage 1 ran, and its result. Any other
+acceptance criterion the bug report states gets a row of its own.
 
 ### 7. Verdict
 

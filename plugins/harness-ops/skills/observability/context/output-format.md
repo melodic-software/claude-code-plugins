@@ -6,8 +6,8 @@ Markdown report. Structured for quick visual scan + machine grep.
 
 | Bucket | Rule | Action |
 |---|---|---|
-| `HIGH` | rate-limit projected exhaustion before window reset; hook p95 > 3s; ≥3 failed-then-fixed retries on same hook | act this session |
-| `MEDIUM` | velocity > 25%/hr sustained; hook p95 in 1-3s; drift candidate (rule cites missing path); recurring 3-gram appearing 5+ times | review within sprint |
+| `HIGH` | rate-limit projected exhaustion before window reset; hook event p95 or hook median > 3s | act this session |
+| `MEDIUM` | velocity > 25%/hr sustained; hook event p95 or hook median in 1-3s; drift candidate (rule cites missing path) | review within sprint |
 | `INFO` | trend tables, breakdowns, cost/token totals, calibration counts | reference only |
 
 Severity is computed per finding, not per section. A section with all-INFO findings still renders.
@@ -57,39 +57,24 @@ something keeps changing the request prefix. Causes:
 
 <table of paired-sample deltas>
 
-## Hook latency (top 10 by p95)
+## Hook latency
 
-| Hook | Event | n | p50 ms | p95 ms | p99 ms | err % | Severity |
-|---|---|---:|---:|---:|---:|---:|---|
-| sarif-diagnostics | PostToolUse | 142 | 850 | 3200 | 4100 | 0% | HIGH |
-| bash-format | PostToolUse | 67 | 120 | 380 | 520 | 0% | INFO |
+Per event (OTEL `hook_execution_complete`, the `latency` action):
 
-## Recurring patterns
+| Lane | Event | Fires | p50 ms | p95 ms | Budget | Severity |
+|---|---|---:|---:|---:|---:|---|
+| windows | Stop | 412 | 180 | 3400 | 2000 | HIGH |
 
-3-grams appearing 5+ times:
+Per hook (transcripts, the `hooks` action; Stop complete, other events sampled):
 
-- `12× PostToolUse:bash-format → PostToolUse:bash-format → PostToolUse:bash-format`
-- `7× PostToolUse:eol-normalizer → PostToolUse:bash-format → PostToolUse:typescript-format`
-
-Failed-then-fixed retries:
-
-- `<hook>: <N> retries`
+| Event | Hook | Samples | Median ms | Coverage | Severity |
+|---|---|---:|---:|---|---|
+| PostToolUse | Formatting shell scripts... | 67 | 120 | sampled | INFO |
 
 ## Hallucination-guard catches
 
-`PostToolUse` events from `cli-flag-verify` hook (advisory exit 1).
-
-- Total: `<N>` violations · unique `<bin>:<sha16>` pairs: `<U>`
-
-| Binary | Catches | Unique pairs | Severity |
-|---|---:|---:|---|
-| claude | 12 | 4 | MEDIUM |
-| gh | 3 | 3 | INFO |
-
-Top recurring (same `<bin>:<sha16>` ≥ 3×):
-
-- `5× claude:<sha16>`: repeated hallucination, escalation candidate
-- (or) `_no recurrences_`
+`not collected: cli-flag-verify runs in guardrails' reference-verify pre-PR check`
+(data-sources.md 4.5).
 
 ## Drift candidates
 
@@ -105,18 +90,15 @@ Top recurring (same `<bin>:<sha16>` ≥ 3×):
 
 - Commits: <N> · PRs opened: <N> · merged: <N>
 
-## Toggles and retention in effect
+## OTEL store
 
-root: .observability/claude (default)
-guard: ok
-sessions: 12 file(s), newest <session_id>
-shared: 340 event(s) in hook-events.jsonl (rotated .1 included)
-prune-pending: none
-envelope: 1210 row(s) from the audit hooks, outside the switch; event log: on; categories: all; keep: 30 sessions or 14 days; pre-prune: none
+hot: <bytes> (cc-logs.json, cc-metrics.json, cc-traces.json) · cold: <bytes> (<n> files)
+last-prune: <UTC time> (<age>) · prune-task: <state>
 ```
 
-The last section is the six lines of `probe-observability-state.sh --pipeline`, verbatim. A
-`WARN` on the `prune-pending:` line is a MEDIUM finding; `guard: operator-edited` is HIGH.
+The last section is the OTEL store lines from the skill body. A `prune-task:` state other than
+`provisioned` or `n/a (not Windows)` is a MEDIUM finding, and so, on Windows only, is
+`last-prune:never` or an age of 2 days or more; elsewhere the age only says when `clean` last ran.
 
 ## Per-session skeleton (`session` and `session:<id>` scopes)
 
@@ -124,53 +106,62 @@ The last section is the six lines of `probe-observability-state.sh --pipeline`, 
 # Claude observability: session <session_id>
 
 Generated: <ISO timestamp>
-Repo: <slug> · Branch: <name> · File: sessions/<session_id>.jsonl (<N> rows, <first ts> → <last ts>)
+Repo: <slug> · Branch: <name> · Source: OTEL store (<N> events, <first> → <last>) | transcript only
 
 ## Summary
 
 - <one-line per HIGH finding, max 5>
 - <one-line per MEDIUM finding, max 5>
 
-## Hooks fired
+## Events
 
-| Hook | Events | n | err | p50 ms | max ms |
-|---|---|---:|---:|---:|---:|
-| permission-denied-audit | PermissionDenied | 3 | 0 | 4 | 6 |
+| Event | n |
+|---|---:|
+| tool_result | 715 |
 
-Whole-session hook cost: <sum> ms across <n> envelope rows. Per-hook rows cover producers that
-emit `data.session_id`; other hooks appear only in the whole-root report.
+## Hooks
 
-## Blocked
+| Event | Fires | p50 ms | max ms | total ms |
+|---|---:|---:|---:|---:|
+| PreToolUse | 615 | 70 | 5125 | 67019 |
 
-- `<ts>` `<hook>` `<event>`: `<subject>`
-- (or) `_nothing blocked_`
+Per hook, from the transcript (Stop complete, other events sampled):
 
-## Rewrote
+| Event | Hook | Samples | Median ms | Coverage |
+|---|---|---:|---:|---|
 
-- `<ts>` `<hook>`: `<subject>`
-- (or) `_nothing rewritten_` when rows carry `changed` and every value is false
-- (or) `_no data: no producer in this session reported a rewrite verdict_` when no row carries it
+## Refused
 
-## Event timeline
+- `<ts>` `<tool>` (`<source>`)
+- (or) `_nothing refused_`
 
-| ts | event | category | tool | file | agent |
-|---|---|---|---|---|---|
+## Failed tool calls
 
-Per turn (`prompt_id`): <N> turns, <max> events in the busiest. Subagents (`agent_id`): <N>.
-(or) `_no data: session_event_log_enabled is off; /harness-ops:setup to turn it on_`
+- `<ts>` `<tool>`: `<error type>`
+- (or) `_no failed tool calls_`
 
-## Toggles and retention in effect
+## Skills
 
-<the six probe lines>
+- `<ts>` `<skill>` (`<invocation_trigger>`)
+- (or) `_no skill activated_`
+
+## API errors
+
+- `<ts>` `<model>` `<status>` `<error type>`
+- (or) `_no API errors_`
+
+## OTEL store
+
+<the OTEL store lines>
 ```
 
-Legacy rows from the shared `hook-events.jsonl` are never joined to a session; when the reader
-mentions them the line reads "legacy rows, shared file, time proximity only".
+On a lane with no OTEL export, every section but Hooks renders `_no data: no OTEL store on this
+lane; transcript only_`, and Hooks carries the transcript table alone.
 
 ## Rendering rules
 
 - **Tables for ≥3 rows**, otherwise inline list
-- **Top-N caps** prevent runaway reports: top 10 hooks, top 10 patterns, top 5 HIGH findings in summary
+- **Top-N caps** prevent runaway reports: top 10 hooks, top 5 HIGH findings in summary
 - **Counts before percents** in summary lines (`12× retries` not `0.85% of events`)
 - **Currencies** always 2-decimal, prefixed `$`
 - **Durations** ms when < 1000, otherwise `Xs` with one decimal
@@ -183,8 +174,7 @@ mentions them the line reads "legacy rows, shared file, time proximity only".
   cost falls back to ccusage rows by model with the Effort column left out
 - **The Token / cost caveat line is fixed copy.** Claude Code documents the same list-rate
   limitation for its own locally computed dollar figures
-  (<https://code.claude.com/docs/en/costs.md>, verified 2026-08-10; recheck when the costs page
-  stops stating that limitation)
+  (<https://code.claude.com/docs/en/costs.md>)
 
 ## Severity coloring (terminal)
 
@@ -208,7 +198,7 @@ bash "<skill-dir>/scripts/report-path.sh" --mkdir
 
 That prints `${CLAUDE_PLUGIN_DATA}/reports/<state-key>/claude-observability-<date>.md` and creates the parent directory. Same content. After write, print that path on stdout (only) for the user to pick up.
 
-`<state-key>` is `<repo-identity>/<worktree-discriminator>` from `lib/state-key.sh`. The report is project-local (its source is the hook event log inside the checkout), and `${CLAUDE_PLUGIN_DATA}` carries no project segment, so without the key every project sharing a date shares one file. See `SKILL.md` "Reporting scopes" and [`docs/contracts/plugin-data-report-keying/`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-data-report-keying/README.md).
+`<state-key>` is `<repo-identity>/<worktree-discriminator>` from `lib/state-key.sh`. `${CLAUDE_PLUGIN_DATA}` carries no project segment, so without the key every project sharing a date shares one file. See `SKILL.md` "Reporting scopes" and [`docs/contracts/plugin-data-report-keying/`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-data-report-keying/README.md).
 
 One file per project per date is the deliberate retention shape: a same-day rerun of the same project replaces its own earlier report. Any `claude-observability-<date>.md` sitting directly under `reports/` is an unkeyed leftover from the older layout. The script names it on stderr: offer it to the operator as a file they may delete, and do not read it.
 
@@ -217,5 +207,5 @@ Reports are working artifacts. Copy one into the consumer project only if it is 
 ## What this template intentionally omits
 
 - Recommendations / action items: `/harness-ops:observability` surfaces signals, user decides what to act on
-- Per-session token and cost drill-down: the per-session skeleton covers hooks and events; use ccusage MCP directly for a session's tokens
+- Per-session token and cost drill-down: the per-session skeleton covers hooks and events; use the `compare` action or ccusage MCP for a session's tokens
 - Cross-repo data: out of scope; observability is project-local

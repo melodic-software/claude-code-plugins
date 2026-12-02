@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tests for the core dispatcher: usage, binding resolution, capability gating, and
-# list-frontier derivation — all against a fake adapter (no network, no gh).
+# test-scope: plugins/work-items/tools/work-item-tracker/seeds/*/capabilities.json
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/local-markdown/* plugins/work-items/tools/work-item-tracker/adapters/*/capabilities.json
 # test-scope: plugins/work-items/tools/work-item-tracker/lib/id.sh plugins/work-items/tools/work-item-tracker/lib/lease.sh
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/get-field-options.sh plugins/work-items/tools/work-item-tracker/adapters/github/common.sh
 set -uo pipefail
+unset RUNNER_TEMP GITHUB_ACTIONS
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DISPATCHER="$SCRIPT_DIR/work-item-tracker.sh"
@@ -15,7 +15,6 @@ command -v jq >/dev/null 2>&1 || skip_suite "jq not on PATH"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# Fake adapter: provider "fake" so the gh prerequisite gate stays out of the way.
 FAKE_DIR="$TEST_TMPDIR/adapters/fake"
 mkdir -p "$FAKE_DIR"
 cat >"$FAKE_DIR/capabilities.json" <<'EOF'
@@ -62,15 +61,11 @@ run_dispatcher() {
     bash "$DISPATCHER" "$@"
 }
 
-# --- usage errors → exit 2 ---
-
 run_dispatcher >/dev/null 2>&1
 assert_eq "no verb → exit 2" "2" "$?"
 
 run_dispatcher bogus-verb >/dev/null 2>&1
 assert_eq "unknown verb → exit 2" "2" "$?"
-
-# --- binding errors → exit 3 ---
 
 ERR="$(cd "$TEST_TMPDIR" && WORK_ITEM_TRACKER_BINDING="$TEST_TMPDIR/nope.json" bash "$DISPATCHER" capabilities 2>&1 >/dev/null)"
 assert_eq "missing binding → exit 3" "3" "$?"
@@ -81,19 +76,11 @@ printf 'nope\n' >"$BAD"
 WORK_ITEM_TRACKER_BINDING="$BAD" bash "$DISPATCHER" capabilities >/dev/null 2>&1
 assert_eq "invalid binding → exit 3" "3" "$?"
 
-# --- unknown provider → exit 3 ---
-
 NOPROV="$TEST_TMPDIR/noprov.json"
 printf '%s\n' '{"schema_version":"1.0","provider":"ghost","config":{"lease_ttl_hours":24}}' >"$NOPROV"
 WORK_ITEM_TRACKER_BINDING="$NOPROV" WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" bash "$DISPATCHER" capabilities >/dev/null 2>&1
 assert_eq "missing adapter dir → exit 3" "3" "$?"
 
-# --- contract-version handshake (CONTRACT.md "Contract-version handshake") ---
-# Major skew refuses (exit 3, direction-appropriate fix named); a newer minor
-# proceeds with a stderr notice.
-
-# make_skew_adapter <provider> <schema_version-json> — fake adapter + binding for
-# handshake cases; capabilities.sh present so a passing handshake can dispatch.
 make_skew_adapter() {
   local provider="$1" version_json="$2"
   local dir="$TEST_TMPDIR/adapters/$provider"
@@ -108,7 +95,6 @@ EOF
     >"$TEST_TMPDIR/$provider-binding.json"
 }
 
-# run_skew <provider> <args…> — dispatcher against the skew provider's binding.
 run_skew() {
   local provider="$1"
   shift
@@ -131,8 +117,6 @@ ERR="$(run_skew oldermajor capabilities 2>&1 >/dev/null)"
 assert_eq "older-major manifest → exit 3" "3" "$?"
 assert_contains "older-major error says regenerate the adapter" "$ERR" "update or regenerate the adapter"
 
-# Leading-zero components are read base-10: "08.0" is major 8 and must refuse, not
-# error as octal and wave the adapter through.
 make_skew_adapter "leadingzero" "\"schema_version\":\"08.0\","
 ERR="$(run_skew leadingzero capabilities 2>&1 >/dev/null)"
 assert_eq "leading-zero major manifest → exit 3" "3" "$?"
@@ -145,52 +129,46 @@ assert_eq "newer-minor capabilities passthrough intact" "newerminor" "$(jq -r '.
 ERR="$(run_skew newerminor capabilities 2>&1 >/dev/null)"
 assert_contains "newer-minor proceeds with a stderr notice" "$ERR" "newer than core"
 
-# --- capability gate: declared-false verb → exit 6, clear stderr ---
-
 ERR="$(run_dispatcher create-item --title x 2>&1 >/dev/null)"
 RC_CAPTURE=$?
 assert_eq "declared-false verb → exit 6" "6" "$RC_CAPTURE"
 assert_contains "exit-6 stderr names verb + provider" "$ERR" "create-item"
 
-# A manifest written before `release` existed has no key for it: the gate reads the
-# absent key as unsupported, so an older adapter degrades instead of failing.
 ERR="$(run_dispatcher release "fake:o/r#1" --lease-comment-id 1 2>&1 >/dev/null)"
 RC_CAPTURE=$?
 assert_eq "undeclared release verb → exit 6" "6" "$RC_CAPTURE"
 assert_contains "exit-6 stderr names the release verb" "$ERR" "release"
 
-# An adapter that cannot read label provenance declares no label-provenance key, and the
-# work-loop admission gate reads any non-zero exit as "not admitted".
 ERR="$(run_dispatcher label-provenance "fake:o/r#1" --label agent-ready 2>&1 >/dev/null)"
 RC_CAPTURE=$?
 assert_eq "undeclared label-provenance verb → exit 6" "6" "$RC_CAPTURE"
 assert_contains "exit-6 stderr names the label-provenance verb" "$ERR" "label-provenance"
 
-# An adapter with no issue fields declares no set-fields key: the verb degrades, never writes.
 ERR="$(run_dispatcher set-fields "fake:o/r#1" --field 1=2 2>&1 >/dev/null)"
 RC_CAPTURE=$?
 assert_eq "undeclared set-fields verb → exit 6" "6" "$RC_CAPTURE"
 assert_contains "exit-6 stderr names the set-fields verb" "$ERR" "set-fields"
 
-# An adapter with no issue fields declares no get-field-options key: the verb reports unsupported.
 ERR="$(run_dispatcher get-field-options --field Size 2>&1 >/dev/null)"
 RC_CAPTURE=$?
 assert_eq "undeclared get-field-options verb → exit 6" "6" "$RC_CAPTURE"
 assert_contains "exit-6 stderr names the get-field-options verb" "$ERR" "get-field-options"
 
-# An adapter that declares no add-recurrence key exits 6 rather than recording anything.
 ERR="$(run_dispatcher add-recurrence "fake:o/r#1" --source-link https://example.com/1 --note seen 2>&1 >/dev/null)"
 RC_CAPTURE=$?
 assert_eq "undeclared add-recurrence verb → exit 6" "6" "$RC_CAPTURE"
 assert_contains "exit-6 stderr names the add-recurrence verb" "$ERR" "add-recurrence"
 
-# --- capabilities passthrough ---
+for v in set-native-status put-artifact list-artifacts get-artifact link-relates unlink-relates list-relates; do
+  ERR="$(run_dispatcher "$v" "fake:o/r#1" 2>&1 >/dev/null)"
+  RC_CAPTURE=$?
+  assert_eq "undeclared $v verb → exit 6" "6" "$RC_CAPTURE"
+  assert_contains "exit-6 stderr names the $v verb" "$ERR" "$v"
+done
 
 OUT="$(run_dispatcher capabilities)"
 assert_eq "capabilities → exit 0" "0" "$?"
 assert_eq "capabilities schema_version" "1.0" "$(jq -r '.schema_version' <<<"$OUT")"
-
-# --- list-frontier derivation over the fake adapter (CR-laden output) ---
 
 OUT="$(run_dispatcher list-frontier)"
 assert_eq "list-frontier → exit 0" "0" "$?"
@@ -205,16 +183,11 @@ assert_eq "autonomous frontier drops needs-human" "fake:o/r#1" "$IDS"
 run_dispatcher list-frontier --bogus >/dev/null 2>&1
 assert_eq "list-frontier bad flag → exit 2" "2" "$?"
 
-# --parent + --repo is an invalid combination: --repo cannot re-target a
-# container-scoped frontier, so it must be rejected loudly, not silently dropped.
 ERR="$(run_dispatcher list-frontier --parent 'fake:o/r#9' --repo o/r 2>&1 >/dev/null)"
 RC_CAPTURE=$?
 assert_eq "list-frontier --parent + --repo → exit 2" "2" "$RC_CAPTURE"
 assert_contains "--parent + --repo error names --repo/--parent" "$ERR" "--repo is not valid with --parent"
 
-# --- core list-items and --label (CONTRACT.md "Verbs", "Adapter contract") ---
-# The fake adapter logs its argv, and its listing holds "area: ci" on #1 and "Area: CI"
-# on #2, so an exact-match filter keeps #1 alone whatever the adapter was asked.
 export FAKE_ARGS_LOG="$TEST_TMPDIR/fake-args.log"
 
 : >"$FAKE_ARGS_LOG"
@@ -248,6 +221,57 @@ assert_eq "core still filters exactly after a provider label filter" "fake:o/r#1
 cp "$TEST_TMPDIR/fake-capabilities.json" "$FAKE_DIR/capabilities.json"
 unset FAKE_ARGS_LOG
 
+HIST_DIR="$TEST_TMPDIR/adapters/histfake"
+mkdir -p "$HIST_DIR"
+jq '.provider = "histfake"' "$FAKE_DIR/capabilities.json" >"$HIST_DIR/capabilities.json"
+cat >"$HIST_DIR/get-item.sh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$HIST_ARGS_LOG"
+if [[ "${2:-}" == "--history" ]]; then
+  [[ -n "${HIST_FAIL:-}" ]] && { echo "events read failed" >&2; exit 8; }
+  printf '%s\n' '{"schema_version":"1.0","id":"histfake:o/r#1","state":"open","state_history":{"available":true,"events":[{"state":"closed","at":"2026-01-01T00:00:00Z","actor":"a"},{"state":"reopened","at":"2026-01-02T00:00:00Z","actor":"b"}],"reopen_count":1,"reason":null}}'
+else
+  printf '%s\n' '{"schema_version":"1.0","id":"histfake:o/r#1","state":"open"}'
+fi
+EOF
+HIST_BINDING="$TEST_TMPDIR/histfake-binding.json"
+printf '%s\n' '{"schema_version":"1.0","provider":"histfake","config":{"lease_ttl_hours":24}}' >"$HIST_BINDING"
+export HIST_ARGS_LOG="$TEST_TMPDIR/hist-args.log"
+run_hist() {
+  WORK_ITEM_TRACKER_BINDING="$HIST_BINDING" WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" bash "$DISPATCHER" "$@"
+}
+
+: >"$HIST_ARGS_LOG"
+OUT="$(run_hist get-item "histfake:o/r#1" --history)"
+assert_eq "get-item --history without the feature → exit 0" "0" "$?"
+assert_eq "an adapter without state_history gets no --history" "histfake:o/r#1" "$(cat "$HIST_ARGS_LOG")"
+assert_eq "core marks the history not available" "false|null|null" \
+  "$(jq -r '"\(.state_history.available)|\(.state_history.events)|\(.state_history.reopen_count)"' <<<"$OUT")"
+assert_contains "the reason names the provider" "$(jq -r '.state_history.reason' <<<"$OUT")" \
+  "state history not available for provider 'histfake'"
+assert_eq "the item fields pass through" "open" "$(jq -r '.state' <<<"$OUT")"
+
+: >"$HIST_ARGS_LOG"
+OUT="$(run_hist get-item "histfake:o/r#1")"
+assert_eq "plain get-item carries no state_history" "false" "$(jq 'has("state_history")' <<<"$OUT")"
+
+jq '.features = {state_history: true}' "$FAKE_DIR/capabilities.json" | jq '.provider = "histfake"' >"$HIST_DIR/capabilities.json"
+: >"$HIST_ARGS_LOG"
+OUT="$(run_hist get-item "histfake:o/r#1" --history)"
+assert_eq "an adapter that declares state_history gets --history" "histfake:o/r#1 --history" "$(cat "$HIST_ARGS_LOG")"
+assert_eq "the adapter's history passes through" "true|1" \
+  "$(jq -r '"\(.state_history.available)|\(.state_history.reopen_count)"' <<<"$OUT")"
+
+OUT="$(HIST_FAIL=1 run_hist get-item "histfake:o/r#1" --history 2>/dev/null)"
+assert_eq "a failed history read keeps the adapter's exit code" "8" "$?"
+assert_eq "a failed history read prints nothing" "" "$OUT"
+
+run_hist get-item --history >/dev/null 2>&1
+assert_eq "get-item --history without an id → exit 2" "2" "$?"
+run_hist get-item "histfake:o/r#1" --history --history >/dev/null 2>&1
+assert_eq "get-item --history twice → exit 2" "2" "$?"
+unset HIST_ARGS_LOG
+
 run_dispatcher list-items --autonomous >/dev/null 2>&1
 assert_eq "list-items --autonomous → exit 2" "2" "$?"
 run_dispatcher list-frontier --state all >/dev/null 2>&1
@@ -257,12 +281,6 @@ assert_eq "--label without a value → exit 2" "2" "$?"
 run_dispatcher list-items --label "" >/dev/null 2>&1
 assert_eq "--label with an empty value → exit 2" "2" "$?"
 
-# --- two-root adapter resolution (CONTRACT.md "Adapter resolution") ---
-# WIT_ADAPTERS_DIR is left UNSET here so the consumer-local-first / plugin-bundled
-# fallback search runs.
-
-# make_fake_adapter <dir> <provider-sentinel> — a capabilities-only adapter whose
-# manifest echoes <provider-sentinel>, so the resolved dir can be attributed.
 make_fake_adapter() {
   local dir="$1" sentinel="$2"
   mkdir -p "$dir"
@@ -277,43 +295,34 @@ EOF
 PROJECT="$TEST_TMPDIR/project"
 LOCAL_ADAPTERS="$PROJECT/tools/work-item-tracker/adapters"
 
-# Unshipped provider "acme" works purely from a consumer-local adapter.
 make_fake_adapter "$LOCAL_ADAPTERS/acme" "acme-local"
 ACME_BINDING="$TEST_TMPDIR/acme.json"
 printf '%s\n' '{"schema_version":"1.0","provider":"acme","config":{"lease_ttl_hours":24}}' >"$ACME_BINDING"
 OUT="$(WORK_ITEM_TRACKER_BINDING="$ACME_BINDING" CLAUDE_PROJECT_DIR="$PROJECT" bash "$DISPATCHER" capabilities 2>/dev/null)"
 assert_eq "consumer-local resolves an unshipped provider" "acme-local" "$(jq -r '.provider' <<<"$OUT")"
 
-# A consumer-local dir of a BUNDLED provider name shadows the shipped adapter.
 make_fake_adapter "$LOCAL_ADAPTERS/local-markdown" "local-markdown-shadow"
 LM_BINDING="$TEST_TMPDIR/lm.json"
 printf '%s\n' '{"schema_version":"1.0","provider":"local-markdown","config":{"lease_ttl_hours":24,"storage_dir":"/tmp/wit-x"}}' >"$LM_BINDING"
 OUT="$(WORK_ITEM_TRACKER_BINDING="$LM_BINDING" CLAUDE_PROJECT_DIR="$PROJECT" bash "$DISPATCHER" capabilities 2>/dev/null)"
 assert_eq "consumer-local shadows a bundled adapter" "local-markdown-shadow" "$(jq -r '.provider' <<<"$OUT")"
 
-# With no consumer-local adapters dir, the plugin-bundled adapter is the fallback.
 EMPTY_PROJECT="$TEST_TMPDIR/empty-project"
 mkdir -p "$EMPTY_PROJECT"
 OUT="$(WORK_ITEM_TRACKER_BINDING="$LM_BINDING" CLAUDE_PROJECT_DIR="$EMPTY_PROJECT" bash "$DISPATCHER" capabilities 2>/dev/null)"
 assert_eq "plugin-bundled adapter is the fallback" "local-markdown" "$(jq -r '.provider' <<<"$OUT")"
 
-# WIT_ADAPTERS_DIR still short-circuits both roots (single explicit override).
 OUT="$(WORK_ITEM_TRACKER_BINDING="$BINDING" WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" CLAUDE_PROJECT_DIR="$PROJECT" bash "$DISPATCHER" capabilities 2>/dev/null)"
 assert_eq "WIT_ADAPTERS_DIR override wins over consumer-local" "fake" "$(jq -r '.provider' <<<"$OUT")"
 
-# --- consumer-local resolution in a bare shell (no CLAUDE_PROJECT_DIR) ---
-# The root anchors at the git toplevel, the same anchor the binding read uses (#2941).
 git init -q "$PROJECT"
 mkdir -p "$PROJECT/deep"
 OUT="$(cd "$PROJECT/deep" && env -u CLAUDE_PROJECT_DIR WORK_ITEM_TRACKER_BINDING="$ACME_BINDING" bash "$DISPATCHER" capabilities 2>/dev/null)"
 assert_eq "bare shell resolves consumer-local via git toplevel" "acme-local" "$(jq -r '.provider' <<<"$OUT")"
 
-# --- change-link (CONTRACT.md "Change links") ---
-# The fake manifest predates the verb: it is gated off (exit 6), so callers keep their default.
 run_dispatcher change-link "fake:o/r#1" >/dev/null 2>&1
 assert_eq "change-link absent from verbs → exit 6" "6" "$?"
 
-# --branch is core-side: the manifest's pattern picks the ref, the adapter gets --branch-ref.
 make_skew_adapter "linkfake" "\"schema_version\":\"1.0\","
 jq '.verbs["change-link"] = true | .change_link = {branch_pattern: "^[a-z]+/(routine-issue-)?([0-9]+)-"}' \
   "$TEST_TMPDIR/adapters/linkfake/capabilities.json" >"$TEST_TMPDIR/linkfake.json"
@@ -332,9 +341,6 @@ assert_eq "a branch with no item reference → exit 5" "5" "$?"
 run_skew linkfake change-link --branch >/dev/null 2>&1
 assert_eq "--branch without a value → exit 2" "2" "$?"
 
-# --- create-item --body-file (core-side, #6929) ---
-# The dispatcher reads the file and hands the adapter --body <content>, so a caller needs
-# no "$(cat …)" command substitution, which worktree isolation refuses.
 make_skew_adapter "bodyfake" "\"schema_version\":\"1.0\","
 jq '.verbs["create-item"] = true' "$TEST_TMPDIR/adapters/bodyfake/capabilities.json" >"$TEST_TMPDIR/bodyfake.json"
 cp "$TEST_TMPDIR/bodyfake.json" "$TEST_TMPDIR/adapters/bodyfake/capabilities.json"
@@ -364,8 +370,6 @@ assert_eq "empty --body-file → exit 2" "2" "$?"
 run_skew bodyfake create-item --title t --body-file >/dev/null 2>&1
 assert_eq "--body-file without a value → exit 2" "2" "$?"
 
-# Every bundled and seed branch grammar needs a delimiter after the ref, so `ENG-12oops`
-# never names ENG-12, and its last capture group is the ref.
 for m in "$SCRIPT_DIR"/adapters/*/capabilities.json "$SCRIPT_DIR"/seeds/*/capabilities.json; do
   p="$(jq -r '.change_link.branch_pattern' "$m")"
   a="$(basename "$(dirname "$m")")"
@@ -382,9 +386,6 @@ for m in "$SCRIPT_DIR"/adapters/*/capabilities.json "$SCRIPT_DIR"/seeds/*/capabi
   fi
 done
 
-# --- status-storage: the bundled adapters over fixtures (no network) ---
-# github reads the org issue-field listing through a gh stub; local-markdown declares no
-# get-field-options, so it reports labels without any read.
 STATUS_STUB="$TEST_TMPDIR/status-stub-bin"
 mkdir -p "$STATUS_STUB"
 cat >"$STATUS_STUB/gh" <<'EOF'
@@ -407,7 +408,6 @@ chmod +x "$STATUS_STUB/gh"
 STATUS_GH_BINDING="$TEST_TMPDIR/status-github.json"
 printf '%s\n' '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}' >"$STATUS_GH_BINDING"
 
-# run_status_github <fixture>: status-storage on the bundled github adapter; stdout to OUT.
 run_status_github() {
   OUT="$(STATUS_FIELDS="$1" PATH="$STATUS_STUB:$PATH" WORK_ITEM_TRACKER_BINDING="$STATUS_GH_BINDING" \
     WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" status-storage --repo o/r 2>/dev/null)"
@@ -443,9 +443,6 @@ run_status_github "dial tcp: connection refused"
 assert_eq "status-storage github, provider unreachable → adapter's exit 8" "8" "$RC"
 assert_eq "status-storage github, provider unreachable → no answer" "" "$OUT"
 
-# --- list-frontier --autonomous: the Work status field adds holds to the label floor ---
-# A fake adapter whose tracker stores status in the field (FIELD_STORAGE=field) or not
-# (labels), and whose get-statuses answers FIELD_STATUSES, or fails when it is `fail`.
 FIELD_DIR="$TEST_TMPDIR/adapters/fieldfake"
 mkdir -p "$FIELD_DIR"
 printf '%s\n' '{"schema_version":"1.0","provider":"fieldfake","verbs":{"list-items":true,"get-field-options":true,"get-statuses":true,"capabilities":true}}' \
@@ -475,7 +472,6 @@ printf '%s\n' '{"schema_version":"1.0","provider":"fieldfake","config":{"lease_t
 FIELD_LOG="$TEST_TMPDIR/fieldfake.log"
 FIELD_ALL='{"fieldfake:o/r#1":"agent-ready","fieldfake:o/r#2":"needs-human","fieldfake:o/r#3":null,"fieldfake:o/r#4":"agent-ready","fieldfake:o/r#5":"agent-ready"}'
 
-# run_field_frontier <storage> <statuses> [args…]: list-frontier on fieldfake; OUT, ERR.
 run_field_frontier() {
   : >"$FIELD_LOG"
   OUT="$(FIELD_STORAGE="$1" FIELD_STATUSES="$2" FIELD_LOG="$FIELD_LOG" WORK_ITEM_TRACKER_BINDING="$FIELD_BINDING" \
@@ -487,7 +483,7 @@ ids() { jq -r '[.items[].id | sub("^fieldfake:o/r"; "")] | join(",")' <<<"$OUT";
 
 run_field_frontier field "$FIELD_ALL" --autonomous
 assert_eq "field storage: autonomous frontier → exit 0" "0" "$RC"
-assert_eq "a field hold holds; a field ready state frees nothing the labels hold" "#5" "$(ids)"
+assert_eq "on field storage a field hold holds and a hold label holds nothing" "#1,#3,#5" "$(ids)"
 assert_contains "the statuses are read for the candidates" "$(cat "$FIELD_LOG")" "get-statuses --field Work status fieldfake:o/r#1"
 
 run_field_frontier labels "$FIELD_ALL" --autonomous
@@ -503,7 +499,7 @@ assert_eq "a status read refused for its trust configuration fails closed with e
 assert_eq "a status read refused for its trust configuration prints no envelope" "" "$OUT"
 
 run_field_frontier field '{"fieldfake:o/r#1":null,"fieldfake:o/r#2":"needs-owner-decision","fieldfake:o/r#3":null,"fieldfake:o/r#4":null,"fieldfake:o/r#5":"ready"}' --autonomous
-assert_eq "an answered hold on an item without a hold label drops it from the frontier" "#5" "$(ids)"
+assert_eq "a hold state on the field drops the item from the frontier" "#1,#3,#5" "$(ids)"
 
 run_field_frontier unreachable "$FIELD_ALL" --autonomous
 assert_eq "an unread status storage fails closed with the adapter's exit" "8" "$RC"
@@ -532,9 +528,6 @@ assert_eq "status-storage local-markdown schema_version" "1.0" "$(jq -r '.schema
 run_dispatcher status-storage --bogus >/dev/null 2>&1
 assert_eq "status-storage bad flag → exit 2" "2" "$?"
 
-# --- gh version gate is scoped to the native sub-issue/dependency surface ---
-# Provider "github" applies the gate while WIT_ADAPTERS_DIR points at stub verbs:
-# the gate keys on the bound provider, so this stays offline.
 GH_ADAPTERS="$TEST_TMPDIR/gh-adapters"
 mkdir -p "$GH_ADAPTERS/github"
 printf '%s\n' '{"schema_version":"1.0","provider":"github","verbs":{"create-item":true,"get-item":true,"claim":true,"renew-lease":true,"release":true,"reclaim":true,"link-blocks":true,"add-sub-item":true,"list-items":true,"list-sub-items":true,"change-link":true,"capabilities":true}}' \
@@ -548,7 +541,6 @@ done
 GH_BINDING="$TEST_TMPDIR/github.json"
 printf '%s\n' '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}' >"$GH_BINDING"
 
-# Stub gh reporting a version BELOW the 2.94 minimum, first on PATH.
 STUB_BIN="$TEST_TMPDIR/stub-bin"
 mkdir -p "$STUB_BIN"
 cat >"$STUB_BIN/gh" <<'EOF'
@@ -563,7 +555,6 @@ run_gh_verb() {
   printf '%s\n' "$?"
 }
 
-# Verbs that never pass a native-surface flag dispatch on gh 2.45.
 for v in capabilities claim renew-lease release reclaim get-item; do
   assert_eq "old gh: $v dispatches (not gated)" "0" "$(run_gh_verb "$v" "github:o/r#1")"
 done
@@ -572,7 +563,6 @@ assert_eq "old gh: create-item without gated flags dispatches" \
 assert_eq "old gh: create-item --type still dispatches (adapter degrades)" \
   "0" "$(run_gh_verb create-item --title t --type Task)"
 
-# Verbs / flags that DO touch the native surface still fail closed (exit 3).
 for v in list-sub-items link-blocks add-sub-item; do
   assert_eq "old gh: $v still gated → exit 3" "3" "$(run_gh_verb "$v" "github:o/r#1")"
 done
@@ -581,8 +571,6 @@ assert_eq "old gh: create-item --parent gated → exit 3" \
 assert_eq "old gh: create-item --blocked-by gated → exit 3" \
   "3" "$(run_gh_verb create-item --title t --blocked-by "github:o/r#1")"
 
-# list-frontier gates through whichever list verb it resolves to — including the
-# --parent form, which dispatches list-sub-items rather than carrying its own entry.
 assert_eq "old gh: list-frontier gated via list-items" "3" "$(run_gh_verb list-frontier)"
 assert_eq "old gh: list-frontier --parent gated via list-sub-items" \
   "3" "$(run_gh_verb list-frontier --parent "github:o/r#9")"
@@ -600,7 +588,6 @@ ERR="$(PATH="$STUB_BIN:$PATH" WORK_ITEM_TRACKER_BINDING="$GH_BINDING" \
   WIT_ADAPTERS_DIR="$GH_ADAPTERS" bash "$DISPATCHER" create-item --title t 2>&1 >/dev/null)"
 assert_not_contains "old gh: plain create-item does not quote the version floor" "$ERR" "2.94"
 
-# A conforming gh in a cloud session (CLAUDE_CODE_REMOTE=true) still gates the edge verbs.
 run_gh_verb_remote() {
   CLAUDE_CODE_REMOTE=true run_gh_verb "$@"
 }
@@ -619,7 +606,6 @@ ERR="$(CLAUDE_CODE_REMOTE=true PATH="$STUB_BIN:$PATH" WORK_ITEM_TRACKER_BINDING=
   WIT_ADAPTERS_DIR="$GH_ADAPTERS" bash "$DISPATCHER" add-sub-item "github:o/r#1" --parent "github:o/r#2" 2>&1 >/dev/null)"
 assert_contains "remote session: the gate names the session" "$ERR" "unavailable in this Claude Code cloud session"
 
-# A conforming gh lifts the gate for every verb, including gated flags.
 cat >"$STUB_BIN/gh" <<'EOF'
 #!/usr/bin/env bash
 printf 'gh version 2.94.0 (2026-01-01)\n'
@@ -632,7 +618,6 @@ assert_eq "gh 2.94: create-item --parent dispatches" \
 assert_eq "gh 2.94: create-item --blocked-by dispatches" \
   "0" "$(run_gh_verb create-item --title t --blocked-by "github:o/r#1")"
 
-# A non-github provider is never version-gated, whatever gh reports.
 cat >"$STUB_BIN/gh" <<'EOF'
 #!/usr/bin/env bash
 printf 'gh version 1.0.0 (2020-01-01)\n'
@@ -644,12 +629,6 @@ RC="$(
 )"
 assert_eq "non-github provider is not version-gated" "0" "$RC"
 
-# --- gh ABSENT stays a clean exit 3 (CONTRACT.md "Degradation without gh") ---
-# Only capabilities, which never shells out, answers without the binary.
-# A PATH lacking gh: entries without gh pass through, and each entry that holds
-# it is replaced in place by a dir of native symlinks to its other files (Git
-# Bash's default `ln -s` copies). A non-executable stub fails (`command -v`
-# skips it), and dropping the entry loses jq and git, which can share it.
 NOGH_BIN=""
 IFS=: read -ra _path_dirs <<<"$PATH"
 for _d in "${_path_dirs[@]}"; do
@@ -665,8 +644,6 @@ for _d in "${_path_dirs[@]}"; do
   done
   NOGH_BIN+="${NOGH_BIN:+:}$_m"
 done
-# Guard only that gh does not resolve inside NOGH_BIN: requiring an ambient gh would
-# skip the block on the very runner these cases exist to cover.
 [[ -z "$(PATH="$NOGH_BIN" command -v gh 2>/dev/null)" ]] ||
   skip_suite "could not build a gh-free PATH for the presence-gate cases"
 

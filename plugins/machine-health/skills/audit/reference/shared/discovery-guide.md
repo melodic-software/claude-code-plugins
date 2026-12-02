@@ -25,7 +25,7 @@ A proposal is **straightforward** when *all* of these hold:
 - **Read-only.** Only calls cmdlets/CLIs inspecting state. No writes, no service restarts, no temp file generation beyond PowerShell's normal pipeline handling.
 - **No new permissions.** Runs fine non-elevated, or clearly degrades to `UNKNOWN` with `needs_admin: true` without prompting.
 - **No new egress.** Either no network calls, or only to URLs already on the egress allowlist (Microsoft Update, winget sources, CISA KEV).
-- **No parsing risk.** If check depends on vendor CLI output, either CLI emits structured JSON or the parser is trivial. "Fragile regex against English prose" does not qualify. Trivial syntax is not enough: the semantics must hold too. `chezmoi status` marks always-run scripts `R` on every run, so a pending count built from its second column never reaches zero; `chezmoi status --exclude=scripts` counts only files that drifted.
+- **No parsing risk.** If check depends on vendor CLI output, either CLI emits structured JSON or the parser is trivial. "Fragile regex against English prose" does not qualify. Trivial syntax is not enough: the semantics must hold too. A `chezmoi status` pending count excludes scripts (`chezmoi status --exclude=scripts`), so that always-run scripts cannot hold it above zero; what each status column means is in [chezmoi status](https://www.chezmoi.io/reference/commands/status/).
 - **Narrow scope.** One metric, one category. Don't pack five unrelated signals into one check.
 - **Schema-compliant.** Emits the `CheckResult` schema from `output-schema.md`.
 
@@ -53,13 +53,13 @@ no script and no overlay entry):
 
 **Proposing removal** of a deprecated check:
 
-- After **3 consecutive crashes** (`crash_count: 3`), propose removal in `<StateBase>/TODO.md`. Human decides whether to delete script + catalog entry or keep for investigation.
+- After 3 consecutive crashes (`crash_count: 3`), propose removal in `<StateBase>/TODO.md`. Human decides whether to delete script + catalog entry or keep for investigation.
 
 **Proposing demotion** of a chronically quiet check:
 
-- After **4 consecutive identical outputs** (`identical_streak: 4`), propose in `<StateBase>/TODO.md` that the check move to monthly cadence. Cadence changes are never applied automatically. Only the human redefines "how often."
+- After 4 consecutive identical outputs (`identical_streak: 4`), propose in `<StateBase>/TODO.md` that the check move to monthly cadence. Cadence changes are never applied automatically. Only the human redefines "how often."
 
-**Never** rewrite `state/history.jsonl`. If historical data was wrong, add a correction entry; don't mutate old lines.
+Never rewrite `state/history.jsonl`. If historical data was wrong, add a correction entry; don't mutate old lines.
 
 ## Candidate directions per OS
 
@@ -70,12 +70,9 @@ Discovery dimensions to probe. Not all apply on every host. The point is to noti
 Seed the inventory pass with these dimensions. For each, discovery determines presence via a read-only probe and, if present-but-not-in-catalog, considers a check proposal.
 
 - **Hyper-V and WSL distros.** Presence: `Get-WindowsOptionalFeature -FeatureName Microsoft-Hyper-V-All -Online` (needs admin, so probe gracefully), `wsl --list --verbose`. Proposed check: per-distro update status (`wsl -d <distro> -- cat /etc/os-release` + vendor EOL lookup if allowlisted).
-- **Docker Desktop image disk usage.** Presence: `docker --version`. Proposed check: `docker system df --format json` → flag WARN if images + volumes exceed a user-set threshold (default 50 GB).
-- **Dev-tool version skew.** Presence: VS via `Get-ItemProperty HKLM:\SOFTWARE\Microsoft\VisualStudio\Setup\*`, VS Code via `code --version` if on PATH, SSMS via registry, Rider via `%LOCALAPPDATA%\JetBrains\Toolbox\apps`, .NET SDKs via `dotnet --list-sdks`, Node via `fnm ls` or `node --version`. Proposed checks: per-tool "behind latest LTS by ≥N minor versions" severity.
 - **Domain secure channel.** Presence: `(Get-WmiObject Win32_ComputerSystem).PartOfDomain`. Proposed check: `Test-ComputerSecureChannel`, WARN on false.
 - **TPM + BitLocker.** Presence: `Get-Tpm` (needs admin). Proposed check: TPM present/enabled/owned; BitLocker volume status. Needs admin → UNKNOWN path required.
 - **Vendor health CLIs.** Presence: Dell Command Update (`dcu-cli.exe`), Lenovo System Update (`TVSU_Launcher.exe`), HP Image Assistant, Surface UEFI (`Microsoft.Surface.IT.Toolkit`). Proposed check: last known vendor health status, firmware update availability. Often needs admin.
-- **SDK / runtime EOL.** Presence: `dotnet --list-sdks`, `node --version`, `python --version`. Proposed check: is this LTS, when does support end (local EOL table shipped with skill).
 - **Expiring user certs.** Presence: `Get-ChildItem Cert:\CurrentUser\My`. Proposed check: WARN on any cert within 30 days of expiry, CRIT within 7.
 - **Windows Terminal profile drift.** Presence: `settings.json` at `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_*\LocalState\`. Proposed check: parse last-modified, surface if updated outside a known window (low priority, INFO at best).
 - **Package manager health.** `winget source list`: WARN if sources are disabled; `choco --version` if Chocolatey is installed.
@@ -96,5 +93,5 @@ When `reference/linux/not-implemented.md` is replaced, seed the inventory pass w
 
 - Not a license to install things. Discovery inspects; never runs `winget install`, `brew install`, `apt install`.
 - Not a generalized "security scanner." Skill covers a narrow posture (pending security updates, Defender signatures, CISA KEV apps) and does not replicate a vulnerability scanner.
-- Not a replacement for operational monitoring. Machine-health looks at weekly trends on one workstation, not real-time telemetry across a fleet.
-- Not a silent force. Every self-modification appears in the week's report; no change is invisible to the human.
+- Not a replacement for operational monitoring. Machine-health looks at trends across runs on one workstation, not real-time telemetry across a fleet.
+- Not a silent force. Every self-modification appears in that run's report; no change is invisible to the human.

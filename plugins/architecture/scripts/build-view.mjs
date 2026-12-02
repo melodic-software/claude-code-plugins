@@ -1,25 +1,61 @@
 #!/usr/bin/env node
-// Build an interactive view of one map-* record: the checked-in template plus
-// the record's own rows as escaped JSON data, through the shared view builder
-// (interactive profile). Writes the page to one deterministic path under the OS
-// temp directory, never beside the record, and prints that path.
-//
-//   node build-view.mjs <kind> --record <record.json> [--from <node-id>]
-//
-// kind: landscape containers components dependencies data events flow context deployment.
-// --from keeps the nodes reachable from that node id and the edges between
-// them (the closure a component view charts), and drops the record's other
-// arrays; it needs a nodes and an edges array.
-//
-// Every value in the record reaches the page as data, never as markup or script.
-//
-// Exit 0 built, 1 the record or the page fails its checks, 2 usage or environment.
-
 import { chmodSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyBranding } from "../lib/html-branding.mjs";
+import { escapeHtml } from "../lib/html-escape.mjs";
+import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "../lib/plugin-options.mjs";
 import { buildView, ViewBuildError } from "../lib/view-builder.mjs";
+import { brandingReportLines, findRoot, resolveBranding } from "../lib/view-settings.mjs";
+import { DeepeningRecordError, parseDeepening, renderDeepening, validateDeepeningPage } from "./deepening-report.mjs";
+
+const PLUGIN_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+
+const breakSlots = (text, sep) => {
+  let out = text;
+  while (out.includes("{{")) out = out.replaceAll("{{", `{${sep}{`);
+  return out;
+};
+
+const applyTemplateBranding = (template, { tokensCss, branding }) => {
+  const logo = branding?.logo;
+  if (!logo || (!logo.label?.includes("{{") && !logo.svg?.includes("{{"))) {
+    return applyBranding(template, { tokensCss, branding });
+  }
+  const safeLabel = logo.label ? breakSlots(logo.label, " ") : logo.label;
+  const safeSvg = logo.svg ? breakSlots(logo.svg, " ") : logo.svg;
+  let branded = applyBranding(template, {
+    tokensCss,
+    branding: { ...branding, logo: { ...logo, label: safeLabel, svg: safeSvg } },
+  });
+  if (logo.label?.includes("{{")) {
+    const from = `<span class="rv-brand-label">${escapeHtml(safeLabel)}</span>`;
+    const to = `<span class="rv-brand-label">${breakSlots(escapeHtml(logo.label), "<span></span>")}</span>`;
+    branded = branded.replace(from, () => to);
+  }
+  return branded;
+};
+
+const readBrandingOption = (flagValue, env = process.env) => {
+  if (typeof flagValue === "string" && flagValue !== "" && !/^\$\{user_config\./.test(flagValue)) {
+    return flagValue;
+  }
+  if (env.CLAUDE_PLUGIN_OPTION_BRANDING) {
+    return env.CLAUDE_PLUGIN_OPTION_BRANDING;
+  }
+  try {
+    const install = resolveInstall(PLUGIN_ROOT);
+    const userSettings = install.userSettings ?? (env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, "settings.json") : null);
+    return readOperatorOptions({ ...install, userSettings }, managedSettingsFiles(), ["branding"]).branding?.value ?? null;
+  } catch (err) {
+    if (err instanceof OptionsError) {
+      console.error(`notice: branding userConfig: ${err.message}`);
+      return null;
+    }
+    throw err;
+  }
+};
 
 const TITLES = {
   landscape: "Landscape",
@@ -31,6 +67,7 @@ const TITLES = {
   flow: "Flow",
   context: "Context",
   deployment: "Deployment",
+  deepening: "Deepening review",
 };
 const NAME_KEYS = ["id", "name", "message", "title", "path", "entry", "resource"];
 
@@ -47,8 +84,6 @@ const rowOf = (kind, item) => {
   return { kind, name, fields: Object.entries(item).map(([field, value]) => `${field}: ${show(value)}`) };
 };
 
-// The project nodes reachable from `start` over resolved project edges, `start` included.
-// Package edges and unresolved edges are not reachability, as in render-components.sh.
 const closureFrom = (record, start) => {
   const { nodes, edges } = record;
   if (!Array.isArray(nodes) || !Array.isArray(edges)) throw new RecordError("--from needs a record with nodes and edges");
@@ -71,7 +106,6 @@ const closureFrom = (record, start) => {
       }
     }
   }
-  // Findings and cycles name nodes outside the closure, so only the scalars, nodes and edges stay.
   const scalars = Object.entries(record).filter(([, value]) => value === null || typeof value !== "object");
   return {
     ...Object.fromEntries(scalars),
@@ -80,7 +114,6 @@ const closureFrom = (record, start) => {
   };
 };
 
-// Scalars become facts; each array is counted and its items become rows; an object becomes one row.
 const viewData = (kind, record, from) => {
   const source = from ? closureFrom(record, from) : record;
   const facts = from ? [`scope: reachable from ${from}`] : [];
@@ -98,11 +131,23 @@ const viewData = (kind, record, from) => {
   return { title: `${TITLES[kind]} view`, facts, rows };
 };
 
+const deepeningPage = (record, branding) => {
+  const page = renderDeepening(parseDeepening(record), { branding });
+  const checked = validateDeepeningPage(page);
+  if (!checked.ok) throw new ViewBuildError(checked.failures);
+  return page;
+};
+
+const ALLOWED_FLAGS = ["--record", "--from", "--branding-option", "--team-ref"];
 const [kind, ...rest] = process.argv.slice(2);
 const flags = {};
-for (let i = 0; i < rest.length; i += 2) flags[rest[i]] = rest[i + 1];
-if (!Object.hasOwn(TITLES, kind) || !flags["--record"] || Object.keys(flags).some((flag) => !["--record", "--from"].includes(flag))) {
-  console.error(`usage: build-view.mjs ${Object.keys(TITLES).join("|")} --record <record.json> [--from <node-id>]`);
+let flagError = rest.length % 2 !== 0;
+for (let i = 0; i < rest.length; i += 2) {
+  flags[rest[i]] = rest[i + 1];
+  if (typeof rest[i + 1] !== "string") flagError = true;
+}
+if (flagError || !Object.hasOwn(TITLES, kind) || !flags["--record"] || Object.keys(flags).some((flag) => !ALLOWED_FLAGS.includes(flag))) {
+  console.error(`usage: build-view.mjs ${Object.keys(TITLES).join("|")} --record <record.json> [--from <node-id>] [--branding-option <json>] [--team-ref <ref>]`);
   process.exit(2);
 }
 
@@ -113,23 +158,38 @@ try {
   } catch (err) {
     throw err instanceof SyntaxError ? new RecordError("the record is not JSON") : err;
   }
-  if (!isObject(record) || record.schema_version !== 1) throw new RecordError("the record is not a schema_version 1 map record");
-  const page = buildView({
+  if (kind === "deepening" && flags["--from"]) throw new RecordError("--from does not apply to the deepening record");
+  if (kind !== "deepening" && (!isObject(record) || record.schema_version !== 1)) throw new RecordError("the record is not a schema_version 1 record");
+  const branding = resolveBranding({
+    userConfig: readBrandingOption(flags["--branding-option"]),
+    projectRoot: findRoot(),
+    teamRef: flags["--team-ref"] ?? null,
+  });
+  const tokensCss = readFileSync(fileURLToPath(new URL("../reference/html-tokens.css", import.meta.url)), "utf8");
+  const page = kind === "deepening" ? deepeningPage(record, branding) : buildView({
     profile: "interactive",
-    template: readFileSync(fileURLToPath(new URL("../templates/map-view.html", import.meta.url)), "utf8"),
+    template: applyTemplateBranding(
+      readFileSync(fileURLToPath(new URL("../templates/map-view.html", import.meta.url)), "utf8"),
+      { tokensCss, branding },
+    ),
     data: viewData(kind, record, flags["--from"]),
   });
-  // The temp root is shared: keep the directory private and never write through a link.
+  if (branding.notices.length) {
+    for (const line of brandingReportLines(branding)) {
+      if (line.startsWith("notice:")) console.error(line);
+    }
+  }
   const dir = join(tmpdir(), "architecture-views");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (!lstatSync(dir).isDirectory())
     throw new Error("build-view: refusing a symlinked or non-directory output path");
   chmodSync(dir, 0o700);
-  const out = join(dir, `${kind}.html`);
+  const stem = basename(flags["--record"]).replace(/\.json$/i, "");
+  const out = join(dir, kind === "deepening" && /^[A-Za-z0-9._-]{1,80}$/.test(stem) && !stem.startsWith(".") ? `${stem}.html` : `${kind}.html`);
   rmSync(out, { force: true });
   writeFileSync(out, page, { mode: 0o600 });
   console.log(out);
 } catch (err) {
   console.error(err instanceof RecordError ? `build-view: ${err.message}` : err.message);
-  process.exit(err instanceof RecordError || err instanceof ViewBuildError ? 1 : 2);
+  process.exit(err instanceof RecordError || err instanceof DeepeningRecordError || err instanceof ViewBuildError ? 1 : 2);
 }

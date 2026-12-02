@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Both implementation worker agents carry the same worker contract inline, so a worker that never
-# reads a reference file still gets the scope fence, STOP rules and return shape. This suite fails
-# when the text between the contract markers, or the skills: and tools: frontmatter, differs
-# between implementer.md and scoped-implementer.md.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,12 +20,10 @@ bad() {
   FAIL=$((FAIL + 1))
 }
 
-# contract <file>: the lines strictly between the one begin and one end marker.
 contract() {
   awk -v b="$BEGIN" -v e="$END" '$0 == e { on = 0 } on { print } $0 == b { on = 1 }' "$1"
 }
 
-# frontmatter_key <file> <key>: the key's line plus its indented continuation lines.
 frontmatter_key() {
   awk -v k="$2:" '
     NR == 1 && $0 == "---" { fm = 1; next }
@@ -40,9 +34,8 @@ frontmatter_key() {
   ' "$1"
 }
 
-# check_pair <a> <b>: print one line per violation; return 1 when any.
 check_pair() {
-  local a="$1" b="$2" f rc=0 key
+  local a="$1" b="$2" f rc=0 key want
   for f in "$a" "$b"; do
     if [[ ! -f "$f" ]]; then
       echo "missing agent: $f"
@@ -63,10 +56,11 @@ check_pair() {
     rc=1
   fi
   for key in skills tools; do
-    if [[ -z "$(frontmatter_key "$a" "$key")" ]]; then
+    want="$(frontmatter_key "$a" "$key")"
+    if [[ -z "$want" ]]; then
       echo "no $key: frontmatter in $a"
       rc=1
-    elif [[ "$(frontmatter_key "$a" "$key")" != "$(frontmatter_key "$b" "$key")" ]]; then
+    elif [[ "$want" != "$(frontmatter_key "$b" "$key")" ]]; then
       echo "$key: frontmatter differs"
       rc=1
     fi
@@ -84,8 +78,6 @@ else
   printf '%s\n' "$out" | sed 's/^/       /'
 fi
 
-# The check must be able to fail. Each case perturbs a copy of the shipped pair.
-# perturb <label> <expected substring> <sed expression applied to the scoped copy>
 perturb() {
   local dir="$TMP/$1" out
   mkdir -p "$dir"

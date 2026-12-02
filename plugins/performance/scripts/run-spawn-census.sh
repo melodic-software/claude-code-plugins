@@ -1,33 +1,4 @@
 #!/usr/bin/env bash
-# Before/after spawn census, with the rule-1 self-proof built in.
-#
-# harness-integrity.md rule 1: run the harness twice against an UNCHANGED
-# subject; if the two runs disagree beyond characterized noise, the harness is a
-# variable rather than an instrument. A spawn count has no noise band, so the
-# runs must agree exactly, and a disagreement is a hard failure here rather than
-# a footnote in the report.
-#
-# The comparison is between WARM runs only. Run 1 of each arm is discarded as
-# cold and reported separately: a cold cache legitimately changes a spawn count,
-# and a gate that fired on that would be loosened by the next person to hit it.
-#
-# Usage:
-#   run-spawn-census.sh --shim-dir <dir> --before <command> --after <command> [options]
-#
-#   --shim-dir <dir>        REQUIRED. Passed through to spawn-census.sh.
-#   --before <command>      REQUIRED. Shell command string for the baseline arm.
-#   --after <command>       REQUIRED. Shell command string for the changed arm.
-#   --before-label <s>      Default: before
-#   --after-label <s>       Default: after
-#   --warm <n>              Warm runs per arm, all of which must agree. Default 2.
-#   --reset-command <cmd>   Run once up front, for a targeted cache reset.
-#   --tool <name>           Passed through. Repeatable.
-#   --stdin <text>          Passed through.
-#   --stdin-file <path>     Passed through.
-#   --allow-windows-paths   Passed through.
-#
-# Exit: 0 both arms were stable; 2 a precondition failed, including an arm whose
-# warm runs disagreed.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -70,59 +41,59 @@ HAVE_AFTER=0
 
 while (($# > 0)); do
   case "$1" in
-  --shim-dir)
-    SHIM_DIR="${2:-}"
-    shift 2
-    ;;
-  --before)
-    BEFORE_COMMAND="${2:-}"
-    HAVE_BEFORE=1
-    shift 2
-    ;;
-  --after)
-    AFTER_COMMAND="${2:-}"
-    HAVE_AFTER=1
-    shift 2
-    ;;
-  --before-label)
-    BEFORE_LABEL="${2:-}"
-    shift 2
-    ;;
-  --after-label)
-    AFTER_LABEL="${2:-}"
-    shift 2
-    ;;
-  --warm)
-    WARM="${2:-}"
-    shift 2
-    ;;
-  --reset-command)
-    RESET_COMMAND="${2:-}"
-    shift 2
-    ;;
-  --tool)
-    PASSTHROUGH+=(--tool "${2:-}")
-    shift 2
-    ;;
-  --stdin)
-    PASSTHROUGH+=(--stdin "${2:-}")
-    shift 2
-    ;;
-  --stdin-file)
-    PASSTHROUGH+=(--stdin-file "${2:-}")
-    shift 2
-    ;;
-  --allow-windows-paths)
-    PASSTHROUGH+=(--allow-windows-paths)
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    harness_die "unknown argument: $1 (see --help)"
-    ;;
+    --shim-dir)
+      SHIM_DIR="${2:-}"
+      shift 2
+      ;;
+    --before)
+      BEFORE_COMMAND="${2:-}"
+      HAVE_BEFORE=1
+      shift 2
+      ;;
+    --after)
+      AFTER_COMMAND="${2:-}"
+      HAVE_AFTER=1
+      shift 2
+      ;;
+    --before-label)
+      BEFORE_LABEL="${2:-}"
+      shift 2
+      ;;
+    --after-label)
+      AFTER_LABEL="${2:-}"
+      shift 2
+      ;;
+    --warm)
+      WARM="${2:-}"
+      shift 2
+      ;;
+    --reset-command)
+      RESET_COMMAND="${2:-}"
+      shift 2
+      ;;
+    --tool)
+      PASSTHROUGH+=(--tool "${2:-}")
+      shift 2
+      ;;
+    --stdin)
+      PASSTHROUGH+=(--stdin "${2:-}")
+      shift 2
+      ;;
+    --stdin-file)
+      PASSTHROUGH+=(--stdin-file "${2:-}")
+      shift 2
+      ;;
+    --allow-windows-paths)
+      PASSTHROUGH+=(--allow-windows-paths)
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      harness_die "unknown argument: $1 (see --help)"
+      ;;
   esac
 done
 
@@ -140,9 +111,6 @@ fi
 
 CENSUS_COUNT=""
 
-# Sets CENSUS_COUNT. Not a $( ) helper, so a precondition
-# failure inside spawn-census.sh can terminate this script rather than a
-# subshell nobody is checking.
 census_run() {
   local label="$1" command="$2" rc line
   set +e

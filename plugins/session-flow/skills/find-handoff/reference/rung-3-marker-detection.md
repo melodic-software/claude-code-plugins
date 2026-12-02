@@ -38,7 +38,7 @@ section names. **Accept hits only from assistant text output**, in two stages:
     nothing there. That is exactly the case the producer emits `Handoff origin:` for, so on a
     rooted miss, read that line and re-resolve its repo-relative path against the repository it
     names; a hit there surfaces the recovered file normally, and only if that re-resolution
-    ALSO finds nothing does the candidate fall through to the shared rule below. Never treat a
+    also finds nothing does the candidate fall through to the shared rule below. Never treat a
     rooted miss as absence: it is the same not-found-here condition, reached from the other
     direction. **Read both origin forms:** the shape-2 two-slot line
     `Handoff origin: <remote URL> <repo-relative path>` (a slot containing whitespace is
@@ -61,7 +61,7 @@ section names. **Accept hits only from assistant text output**, in two stages:
     and surface it at step 4 marked UNRESOLVED. Before doing so, spend one bounded, read-only
     widening: glob that filename under the **verified repository roots** already in hand, the
     current repo, and the repository named by any `Handoff origin:` line. **A candidate
-    transcript's `cwd` earns a place in that set only once it is confirmed to BE a repository
+    transcript's `cwd` earns a place in that set only once it is confirmed to be a repository
     root**. `git -C <cwd> rev-parse --show-toplevel`, and glob under the top level it prints
     rather than `cwd` itself. A session launched from a home directory records that home
     directory as its `cwd`, so globbing under an unverified `cwd` is a recursive sweep of most
@@ -77,7 +77,11 @@ section names. **Accept hits only from assistant text output**, in two stages:
   successful `claude --bg` launch (step 1's definition) delivered is not a lost handoff, wherever
   it was discovered.
 - **Prompt-only mode**, no file, no directive. Detect off the `─` rails and the instruction
-  line; the resume content is the region inline between its rails. `Prior session:` is
+  line; the resume content is the region inline between its rails. A handoff printed on a
+  markdown surface (`save-point.md`, "Markdown surfaces") carries each region as a fenced `text`
+  block instead, the resume one under the ``Run `/clear`, then paste this:`` line and a goal one
+  under the goal line ending ``then paste this.``; take the block's content as the region, the
+  same as the text between rails, and apply every rule below to it. `Prior session:` is
   **optional corroboration, never a required key**, the producer's prompt-only checklist
   requires only a self-contained prompt between the rails plus the copy instruction, so
   requiring it would skip valid handoffs. **Apply the same placeholder filter as file mode:** a
@@ -158,7 +162,7 @@ section names. **Accept hits only from assistant text output**, in two stages:
   "Loop-aware re-arm"), so rejecting on them would discard a
   genuine note; a transcript that merely read
   `save-point.md` is already rejected by the existing rails-template filter.
-- **Un-escape before surfacing.** Each transcript message is ONE physical JSONL line with its
+- **Un-escape before surfacing.** Each transcript message is one physical JSONL line with its
   text JSON-string-escaped (`\n` for newlines, `\"` for quotes, `\\` for backslashes). A raw grep
   hit is that escaped blob. Decode it back to plain text (JSON-unescape the matched string)
   before surfacing, or the user sees a wall of `\n`/`\"` instead of the prompt. This matters most

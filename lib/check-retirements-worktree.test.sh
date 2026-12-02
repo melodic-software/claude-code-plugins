@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Tests for lib/check-retirements.sh run from a linked worktree: a `.git/`
-# record path names git's own files, which a linked worktree keeps in the main
-# checkout's git directory, so detection and cleanup find them there.
-# Run directly: bash lib/check-retirements-worktree.test.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PROJECT_DIR
 
@@ -14,7 +10,7 @@ export GIT_CONFIG_GLOBAL="$TEST_TMPDIR/no-global" GIT_CONFIG_NOSYSTEM=1
 
 PASS=0
 FAIL=0
-expect() { # <label> <want> <got>
+expect() {
   if [[ "$2" == "$3" ]]; then
     echo "ok: $1"
     PASS=$((PASS + 1))
@@ -38,7 +34,7 @@ printf '%s\n' \
   'id: t-r002' 'retired: 2026-01-01' 'plugin_version: 1.0.0' 'kind: dir' \
   'path: .git/hooks/old-lib' 'action: delete' 'note: "old lib"' >"$MANIFEST"
 
-run() { # [args...] -> "<rc>|<stdout>"
+run() {
   local out rc
   out="$(bash "$SCRIPT" --manifest "$MANIFEST" "$@" 2>/dev/null)"
   rc=$?

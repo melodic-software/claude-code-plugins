@@ -1,9 +1,11 @@
 ---
-description: "Build a songwriting practice habit with Pat Pattison's curriculum, the daily object-writing/craft routine and numbered exercises drawn from all four books (Essential Guide to Lyric Form and Structure structural exercises, Songwriting Without Boundaries 56-day curriculum, Essential Guide to Rhyming worksheets). Use when: 'daily practice plan', 'build a writing habit', 'give me a 90-second writing prompt', 'run me a numbered exercise', 'exercise 4.6', 'daily craft prompt'. For a one-off object-writing prompt use /songwriting:object-writing."
+description: "Build a songwriting practice habit with Pat Pattison's curriculum: daily object-writing/craft routine and numbered exercises across all four books (Essential Guide structural, 56-day curriculum, rhyming worksheets). Use when: 'daily practice plan', 'give me a 90-second writing prompt', 'exercise 4.6'. Not for one-offs: /songwriting:object-writing."
 argument-hint: "[daily|exercise] [args]"
 user-invocable: true
 disable-model-invocation: false
 ---
+
+# Practice
 
 **Arguments.** `[daily|exercise] [args]`. e.g., /songwriting:practice, /songwriting:practice
 exercise 4.6. Full actions in body.
@@ -12,7 +14,7 @@ exercise 4.6. Full actions in body.
 
 When a practice run produces sample lines, images, or rhymes, run the applicable section of
 [response-filter](../../context/pat-pattison/research/response-filter.md) (§1 rhyme, §2 line,
-§7 image) before emitting them. NAME each box's pass / fail / skip-with-reason (aloud or in
+§7 image) before emitting them. Name each box's pass / fail / skip-with-reason (aloud or in
 reasoning); correct before emission. Skips are valid; silent skips are not. Prompt-only runs
 (assigning an exercise) need no filter pass.
 
@@ -50,7 +52,8 @@ loading any bundled `templates/<name>.md`, check
 `${CLAUDE_PROJECT_DIR}/songwriting/templates/pat-pattison/<name>.md` first: a project-level
 override wins over the bundled default, first match, per that file's "Template override".
 
-## Related skills
+## Related
 
-- A single in-session object-writing or metaphor prompt → `/songwriting:object-writing`
-- Rhyme worksheets specifically → `/songwriting:rhyme worksheet`
+- Single in-session object-writing prompt: /songwriting:object-writing.
+- Rhyme worksheets specifically: /songwriting:rhyme.
+- Start or route a song project: /songwriting:workflow.

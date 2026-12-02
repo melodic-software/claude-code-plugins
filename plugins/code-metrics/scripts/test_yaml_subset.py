@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for yaml_subset.py: the pure parser through the module
-loaded by path, the command line through subprocess."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -67,7 +64,7 @@ class ParseTests(unittest.TestCase):
             registries:
               - scripts/a.txt
               - scripts/b.txt
-            lanes:
+            languages:
             - typescript
             - python
             """
@@ -75,7 +72,7 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(doc["globs"], ["*.sh", "*.bash", "plain"])
         self.assertEqual(doc["none"], [])
         self.assertEqual(doc["registries"], ["scripts/a.txt", "scripts/b.txt"])
-        self.assertEqual(doc["lanes"], ["typescript", "python"])
+        self.assertEqual(doc["languages"], ["typescript", "python"])
 
     def test_an_escaped_quote_does_not_end_a_quoted_flow_item(self) -> None:
         doc = parse('x: ["a\\",b", c]  # note\ny: ["p\\\\", q]\n')
@@ -105,7 +102,7 @@ class ParseTests(unittest.TestCase):
     def test_the_contract_example_round_trips(self) -> None:
         doc = parse(
             """
-            lanes:
+            languages:
               typescript:
                 enabled: true
                 collectors:            # measure -> ordered tool list
@@ -115,10 +112,10 @@ class ParseTests(unittest.TestCase):
             """
         )
         self.assertEqual(
-            doc["lanes"]["typescript"]["collectors"]["cyclomatic"],
+            doc["languages"]["typescript"]["collectors"]["cyclomatic"],
             ["lizard", "eslint-complexity"],
         )
-        self.assertIs(doc["lanes"]["dotnet"]["enabled"], True)
+        self.assertIs(doc["languages"]["dotnet"]["enabled"], True)
 
     def test_empty_document_is_none(self) -> None:
         self.assertIsNone(parse("# only a comment\n\n"))
@@ -143,9 +140,7 @@ class ParseTests(unittest.TestCase):
         self.assert_error("a:\n  b: 1\n c: 2\n", 3, "unexpected indent")
 
     def test_quotes_and_comments_in_plain_values(self) -> None:
-        self.assertEqual(
-            parse("title: it's fine # comment\n"), {"title": "it's fine"}
-        )
+        self.assertEqual(parse("title: it's fine # comment\n"), {"title": "it's fine"})
         self.assertEqual(parse('say: a"b # c\n'), {"say": 'a"b'})
         self.assertEqual(
             parse("name: 'quoted # kept' # dropped\n"), {"name": "quoted # kept"}
@@ -174,7 +169,7 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout), {"size": {"file_lines": 500}})
             bad = Path(tmp) / "bad.yaml"
             bad.write_text(
-                "lanes:\n  typescript: { enabled: true }\n", encoding="utf-8"
+                "languages:\n  typescript: { enabled: true }\n", encoding="utf-8"
             )
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), str(bad)],

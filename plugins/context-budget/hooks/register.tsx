@@ -2,6 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionContextUsage } from 'claude-code'
 
 import type { LiveMode, LiveState, LiveView } from '../types'
+import { DesktopBand } from './desktop-band'
+import { createModEnablement, refreshModEnablement } from './mod-hook-enabled'
 import { Band, PaneBody } from './parts'
 
 const COMMAND = 'context-budget'
@@ -14,7 +16,6 @@ const isMode = (value: unknown): value is LiveMode => MODES.includes(value as Li
 
 const live = atom({ plugin: 'context-budget', key: 'live' } as const, { view: null, error: null })
 
-// The header alone, from the window figures; none before a response is measured.
 const figures = (context: SessionContextUsage): LiveView | null =>
   context.tokens === undefined ? null : { used: context.tokens, window: context.window, percent: context.percent ?? 0, categories: [] }
 
@@ -37,7 +38,6 @@ const toView = (context: SessionContextUsage): LiveView | null => {
   }
 }
 
-// Each refresh takes a number; one that resolves after a newer one started writes nothing.
 let latest = 0
 
 const refresh = async ($: EngineInterface) => {
@@ -50,7 +50,6 @@ const refresh = async ($: EngineInterface) => {
         ? { view: null, error: null }
         : { view: toView(context), error: context.breakdown === undefined ? 'no breakdown in this session' : null }
   } catch (err) {
-    // The breakdown failed: the plain figures still give the header, when they answer.
     const plain = await $.session.usage().catch(() => undefined)
     state = { view: plain === undefined ? null : figures(plain.context), error: err instanceof Error ? err.message : String(err) }
   }
@@ -58,6 +57,22 @@ const refresh = async ($: EngineInterface) => {
 }
 
 const paneOpen = async ($: EngineInterface) => (await $.ui.panes()).some(pane => pane.id === PANE)
+
+const NATIVE = 'The Desktop app shows this breakdown under Context in the session details panel; /context-budget live band keeps it above the prompt'
+
+const desktopOnly = async ($: EngineInterface) => {
+  const surfaces = await $.session.surfaces()
+  return surfaces.includes('desktop') && !surfaces.includes('terminal')
+}
+
+const openPane = async ($: EngineInterface) => {
+  if (await desktopOnly($)) {
+    $.ui.toast(NATIVE)
+    return
+  }
+  await refresh($)
+  await $.ui.open({ id: PANE, title: TITLE })
+}
 
 const registerCommand = ($: EngineInterface) =>
   $.command.register({
@@ -68,20 +83,25 @@ const registerCommand = ($: EngineInterface) =>
   })
 
 export const register: Register = (on, options) => {
-  // Unwritten, mode reads the option; a /context-budget live write outlasts a hot reload.
+  const gate = createModEnablement(options, {
+    plugin: 'context-budget',
+    key: 'context_budget_enabled',
+    defaultValue: true,
+  })
+  if (gate.isDisabledAtLoad()) return
+
   const mode = atom({ plugin: 'context-budget', key: 'mode' } as const, isMode(options.live_display) ? options.live_display : 'pane')
 
   on('session.start', async ($, e, next) => {
+    if (!(await refreshModEnablement($, gate, e.cwd))) return next(e)
     await registerCommand($)
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  // No session.start fires after /clear, /resume or /branch, so the next prompt registers the command
-  // again; registering again is harmless when the command survived.
   let reregister = false
 
-  // The old conversation's figures go with it; a refresh still in flight writes nothing.
   on('session.end', async ($, e, next) => {
+    if (!gate.isEnabled()) return next(e)
     reregister = true
     latest++
     await update($, live, () => ({ view: null, error: null }))
@@ -89,6 +109,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('prompt.submit', async ($, e, next) => {
+    if (!gate.isEnabled()) return next(e)
     if (reregister) {
       reregister = false
       await registerCommand($).catch(() => undefined)
@@ -96,8 +117,8 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  // Answers with no text: the pane or band is the output, and nothing lands in the transcript Claude reads.
-  on('command.run', { command: COMMAND }, async ($, e) => {
+  on('command.run', { command: COMMAND }, async ($, e, next) => {
+    if (!gate.isEnabled()) return next(e)
     const [sub, arg, ...rest] = e.args.trim().split(/\s+/)
     if (sub !== 'live' || rest.length > 0 || (arg !== undefined && !isMode(arg))) {
       $.ui.toast(USAGE)
@@ -109,8 +130,7 @@ export const register: Register = (on, options) => {
       } else if (await paneOpen($)) {
         await $.ui.close({ id: PANE })
       } else {
-        await refresh($)
-        await $.ui.open({ id: PANE, title: TITLE })
+        await openPane($)
       }
       return {}
     }
@@ -119,28 +139,32 @@ export const register: Register = (on, options) => {
       if (await paneOpen($)) await $.ui.close({ id: PANE })
       return {}
     }
-    await refresh($)
-    if (arg === 'pane' && !(await paneOpen($))) await $.ui.open({ id: PANE, title: TITLE })
+    if (arg === 'band' || (await paneOpen($))) await refresh($)
+    else await openPane($)
     return {}
   }).catch(($, e, next) => next(e))
 
-  // The breakdown is asked for only while it is shown and only when the context fill moved.
   on('session.measure', async ($, e, next) => {
+    if (!gate.isEnabled()) return next(e)
     if (e.changed.includes('context') && ((await read($, mode)) === 'band' || (await paneOpen($)))) await refresh($)
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => PaneBody($.ui.resolve(e), await read($, live), e.props.bodyColumns))
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    if (!gate.isEnabled()) return next(e)
+    return PaneBody($.ui.resolve(e), await read($, live), e.props.bodyColumns)
+  })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const theirs = await next(e)
-    if (e.props.hasSurvey || (await read($, mode)) !== 'band') return theirs
+    if (!gate.isEnabled() || e.props.hasSurvey || (await read($, mode)) !== 'band') return theirs
     const { view: v, error } = await read($, live)
     if (v === null || v.categories.length === 0 || error !== null) return theirs
-    const { Box } = $.ui.resolve(e)
+    const draw = $.ui.resolve(e)
+    const { Box } = draw
     return (
       <Box flexDirection="column">
-        {Band($.ui.resolve(e), v, e.props.bodyColumns)}
+        {e.surface === 'desktop' ? DesktopBand(draw, v) : Band(draw, v, e.props.bodyColumns)}
         {theirs}
       </Box>
     )

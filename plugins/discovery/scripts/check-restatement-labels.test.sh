@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Black-box contract test for check-restatement-labels.py.
-#
-# Self-contained and cwd-independent; mutates only its own guarded mktemp dir.
-# The two fixture slices under tests/fixtures/restatement-labels/ are read in
-# place and never written.
-#
-# The cases that matter are the ones where a wrong answer is invisible: a
-# summary line, handoff bullet, catalog row or abstract that names a flagged or
-# MEDIUM claim without its label must fail, and the same slice with the labels
-# restored must pass.
 # test-scope: plugins/discovery/tests/fixtures/restatement-labels/*
 set -uo pipefail
 
@@ -23,20 +13,9 @@ if [[ -z "$WORK" || ! -d "$WORK" ]]; then
 fi
 trap 'rm -rf "$WORK"' EXIT
 
-passes=0
-fails=0
-pass() {
-  printf 'ok   - %s\n' "$1"
-  passes=$((passes + 1))
-}
-fail() {
-  printf 'FAIL - %s\n' "$1" >&2
-  fails=$((fails + 1))
-}
+# shellcheck source=../lib/test-helpers.sh
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-# run <expected-exit> <label> [--err <stderr-substring>] [args...]
-# --err also requires stderr to contain the substring, so a case fails for its
-# intended reason rather than for any violation at all.
 run() {
   local expected="$1" label="$2" want_err=""
   shift 2
@@ -57,7 +36,6 @@ run() {
   fi
 }
 
-# expect_out <label> <want>: the last run's stdout equals <want>.
 expect_out() {
   local out
   out="$(cat "$WORK/stdout")"
@@ -68,19 +46,12 @@ expect_out() {
   fi
 }
 
-# claim <id or -> <confidence> [text]; "-" omits the id: key, and the text
-# defaults to "c".
 claim() {
   printf '  - claim: "%s"\n' "${3-c}"
   if [[ "$1" != - ]]; then printf '    id: %s\n' "$1"; fi
   printf '    confidence: %s\n    applies_to: version-independent\n    sources: []\n' "$2"
 }
 
-# mkslice <name> <claims text> <index body> [sidecar body]; prints the slice dir.
-# The sidecar abstract quotes the first claim that has an id, as
-# <id> (<confidence>): "<claim>", and the index mirrors it after the body as
-# "- s: <abstract>", so a slice passes the abstract rules unless a case
-# overrides them. With no id'd claim the abstract is "a" and is not mirrored.
 mkslice() {
   local d="$WORK/$1" first abstract="a" mirror=""
   mkdir -p "$d"
@@ -102,8 +73,6 @@ mkslice() {
 FLAGGED="$(claim M1 'HIGH (single source)')"
 MEDIUM="$(claim CI-02 MEDIUM)"
 PLAIN="$(claim K9 HIGH)"
-
-# --- the fixture pair -------------------------------------------------------
 
 run 1 "unlabeled fixture fails" --err 'RESEARCH.md:13: M1 (HIGH (single source)) appears without its label' \
   "$FIXTURES/unlabeled"
@@ -137,8 +106,6 @@ fi
 run 0 "corrected fixture passes" "$FIXTURES/corrected"
 expect_out "corrected fixture summary line" 'status=pass ids=3 labeled=2 mentions=7 quoted=4'
 
-# --- labels -----------------------------------------------------------------
-
 run 0 "labeled mentions pass" \
   "$(mkslice labeled "$FLAGGED
 $MEDIUM" 'See M1 (HIGH (single source)) and CI-02 (MEDIUM).')"
@@ -156,15 +123,11 @@ run 0 "a claim without an id is not looked for" \
   "$(mkslice no-id "$(claim - MEDIUM)" 'Nothing names it.')"
 expect_out "a slice with no ids passes with ids=0" 'status=pass ids=0 labeled=0 mentions=0 quoted=0'
 
-# --- matching ---------------------------------------------------------------
-
 run 0 "M1 is not found in M10" "$(mkslice m10 "$FLAGGED" 'M10 is another claim.')"
 run 0 "S2 is not found in S2a" "$(mkslice s2a "$(claim S2 MEDIUM)" 'S2a is another claim.')"
 run 1 "a range names both ends" --err 'P3 (MEDIUM)' \
   "$(mkslice range "$(claim P1 HIGH)
 $(claim P3 MEDIUM)" 'Causes P1-P3 hold.')"
-# mkslice puts the index body on line 6, and a one-claim sidecar's body on
-# line 15.
 run 1 "a table row is one line" --err 'RESEARCH.md:6: CI-02 (MEDIUM)' \
   "$(mkslice row "$MEDIUM" '| CI-02 | started_at - created_at |')"
 run 1 "a sidecar body line is checked" --err 'RESEARCH-s.md:15: M1 (HIGH (single source))' \
@@ -197,10 +160,6 @@ run 1 "a fetch-log heading inside a code fence does not open a skip" --err 'RESE
 
 See M1.')"
 
-# --- sweep words ------------------------------------------------------------
-# An index line that cites a claim ID carries no sweep word: "every", "all",
-# "none" or "only" there widens the claim it points at.
-
 run 1 "a sweep word beside a cited ID fails" --err 'RESEARCH.md:6: M1 cited beside the sweep word "every"' \
   "$(mkslice sweep "$FLAGGED" 'M1 (HIGH (single source)) holds for every version.')"
 expect_out "sweep summary line" 'status=fail violations=1 ids=1 labeled=1 mentions=3 quoted=2'
@@ -218,12 +177,6 @@ run 0 "a sweep word with no cited ID passes" \
   "$(mkslice no-cite "$PLAIN" 'None of this is settled.')"
 run 0 "a sidecar body line may carry a sweep word" \
   "$(mkslice sweep-sidecar "$PLAIN" 'Index.' 'K9: "c" holds for every hook.')"
-
-# --- verbatim quotes --------------------------------------------------------
-# A sidecar line that cites a claim ID quotes the claim as <id>[ (<label>)]: "<claim>",
-# matched byte for byte. A dropped condition, a "prefer" turned into a rule or
-# an added "only" carries no sweep word and keeps its label, so only the exact
-# match catches it.
 
 SD2="$(claim SD2 HIGH 'Prefer one phase per concern unless the phase mixes independent concerns')"
 run 0 "a sidecar line quoting its claim verbatim passes" \
@@ -262,14 +215,6 @@ printf -- "---\ntopic: t\nsection: s\nabstract: 'M1 (MEDIUM): \"it''s c\"'\nclai
 run 0 "a quoted YAML abstract is read as its unquoted value" "$quoted_abstract"
 expect_out "the abstract's quote is counted" 'status=pass ids=1 labeled=1 mentions=2 quoted=2'
 
-# --- abstracts --------------------------------------------------------------
-# A sidecar that declares an id'd claim quotes one of its claims in its
-# abstract, and the index mirrors that abstract as "- <section>: <abstract>"
-# byte for byte. An abstract that names no ID escapes every rule above, so a
-# seed abstract that drops its claim's exception would reach the index unseen.
-
-# abstracts <name> <sidecar abstract, as YAML> <index mirror line>: an SD2 slice
-# whose sidecar abstract and index mirror line are the given ones.
 abstracts() {
   local d
   d="$(mkslice "$1" "$SD2" 'Index.')"
@@ -305,8 +250,6 @@ run 0 "another bullet with the abstract's prefix does not fail an exact copy" \
 run 0 "a sidecar whose claims carry no id needs no abstract quote" \
   "$(mkslice abstract-no-ids "$(claim - MEDIUM)" 'Index.')"
 
-# --- ungradeable ------------------------------------------------------------
-
 run 2 "missing slice" "$WORK/does-not-exist"
 no_index="$(mkslice no-index "$FLAGGED" 'x')"
 rm "$no_index/RESEARCH.md"
@@ -330,19 +273,11 @@ run 2 "unknown flag" "$FIXTURES/corrected" --strict
 run 2 "two slice dirs" "$FIXTURES/corrected" "$FIXTURES/unlabeled"
 expect_out "ungradeable summary line" 'status=ungradeable'
 
-# A labeled mention in a sub-slice is never read.
 nested="$(mkslice nested "$FLAGGED" 'Index.')"
 mkdir -p "$nested/sub"
 printf -- '---\nabstract: a\n---\nM1 here.\n' >"$nested/sub/RESEARCH.md"
 run 0 "sub-slices are not recursed into" "$nested"
 
-# --- a claim-free slice root, checked against its sub-slices ----------------
-# A synthesis that adds no claims cites each sub-slice claim by ID. Without
-# --sub-slice no script sees those pointers; with it, the sub-slices' declared
-# IDs and labels grade the root's index lines.
-
-# mkroot <name> <index body> [claims-free]: a slice root with no sidecar, or
-# with one holding only claims: [] when a third argument is given.
 mkroot() {
   local d="$WORK/$1"
   mkdir -p "$d"
@@ -354,7 +289,6 @@ mkroot() {
   printf '%s' "$d"
 }
 
-# The sub-slice's own index drops M1's label; only the root's lines are read.
 sub_a="$(mkslice sub-a "$FLAGGED" 'M1 unlabeled in the sub-slice.')"
 sub_b="$(mkslice sub-b "$MEDIUM" 'Index.')"
 run 0 "a claim-free root citing sub-slice claims with their labels passes" \
@@ -372,9 +306,38 @@ run 1 "a root holding claims: [] is checked against its sub-slices" \
   "$claims_free" --sub-slice "$sub_a"
 run 0 "without --sub-slice a claims: [] root finds no ID to look for" "$claims_free"
 expect_out "the unchecked root reports ids=0" 'status=pass ids=0 labeled=0 mentions=0 quoted=0'
-run 2 "one ID declared in two sub-slices is ambiguous" --err 'id M1 is already declared' \
-  "$(mkroot root-dup 'Settled.')" --sub-slice "$sub_a" \
-  --sub-slice "$(mkslice sub-dup "$(claim M1 MEDIUM)" 'Index.')"
+
+x1_a="$(mkslice x1-a "$(claim X1 MEDIUM)" 'Index.')"
+x1_b="$(mkslice x1-b "$(claim X1 LOW)" 'Index.')"
+x1_c="$(mkslice x1-c "$(claim X1 HIGH)" 'Index.')"
+run 0 "three sub-slices that each declare X1 are gradeable" \
+  "$(mkroot root-x1 'Settled: x1-c/X1; gap: x1-a/X1 (MEDIUM).')" \
+  --sub-slice "$x1_a" --sub-slice "$x1_b" --sub-slice "$x1_c"
+expect_out "each sub-slice's X1 is its own claim" 'status=pass ids=3 labeled=2 mentions=1 quoted=0'
+run 0 "a bare shared ID carrying each claim's label passes" \
+  "$(mkroot root-x1-bare 'Gaps: X1 (MEDIUM; LOW).')" \
+  --sub-slice "$x1_a" --sub-slice "$x1_b" --sub-slice "$x1_c"
+run 1 "a bare shared ID missing one claim's label fails" \
+  --err 'RESEARCH.md:6: x1-b/X1 (LOW) appears without its label' \
+  "$(mkroot root-x1-half 'Gap: X1 (MEDIUM).')" \
+  --sub-slice "$x1_a" --sub-slice "$x1_b" --sub-slice "$x1_c"
+run 0 "a qualified ID is graded against its one sub-slice's claim" \
+  "$(mkroot root-x1-qual 'Gap: x1-a/X1 (MEDIUM).')" --sub-slice "$x1_a" --sub-slice "$x1_b"
+run 1 "a qualified ID needs its own claim's label" \
+  --err 'RESEARCH.md:6: x1-b/X1 (LOW) appears without its label' \
+  "$(mkroot root-x1-wrong 'Gap: x1-b/X1 (MEDIUM).')" --sub-slice "$x1_a" --sub-slice "$x1_b"
+run 0 "a sweep word inside a sub-slice name is not a sweep word" \
+  "$(mkroot root-all 'Settled: all-x/X1 (MEDIUM).')" \
+  --sub-slice "$(mkslice all-x "$(claim X1 MEDIUM)" 'Index.')"
+run 2 "a root claim reusing a sub-slice ID is ambiguous" --err 'id X1 is already declared' \
+  "$(mkslice root-x1-own "$(claim X1 MEDIUM)" 'Index.')" --sub-slice "$x1_a"
+run 2 "one ID declared twice in one sub-slice is ambiguous" --err 'id X1 is already declared' \
+  "$(mkroot root-x1-dup 'Settled.')" \
+  --sub-slice "$(mkslice x1-dup "$(claim X1 MEDIUM)
+$(claim X1 LOW)" 'Index.')"
+run 2 "two sub-slices sharing a directory name are ambiguous" --err 'is empty or already used' \
+  "$(mkroot root-x1-name 'Settled.')" --sub-slice "$(mkslice one/same "$(claim X1 MEDIUM)" 'Index.')" \
+  --sub-slice "$(mkslice two/same "$(claim X2 MEDIUM)" 'Index.')"
 empty_sub="$WORK/sub-empty"
 mkdir -p "$empty_sub"
 run 2 "a sub-slice with no sidecar" --err 'no RESEARCH-*.md sidecar in sub-slice' \

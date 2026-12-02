@@ -1,25 +1,6 @@
 #!/usr/bin/env bash
-# setup-check.sh — verify the docs-naming consumer configuration.
-#
-# Read-only. Prints one row per check and changes nothing, so it is safe to run
-# against a repository nobody has reviewed.
-#
-# WHAT IT IS FOR. Every value the file-name skills act on comes from
-# `<home>/docs-naming.yaml` and its two personal layers: which tree is scoped,
-# which names are legal, which references may be rewritten in which form, and
-# which shell command runs after a generated file moves. A malformed layer, a
-# regex that no grep accepts, or a regenerator whose command is not installed all
-# fail LATE otherwise: the audit reports nothing, or the realign stops with a
-# tree half migrated. This turns each of those into a row before any of it runs.
-#
-# Every single-quoted `${...}` below is a jq program argument, substituted by jq
-# from --arg/--argjson, never by the shell.
+# Every single-quoted `${...}` below is a jq program argument, never a shell expansion.
 # shellcheck disable=SC2016
-#
-# Usage:
-#   setup-check.sh [--root <dir>] [--home <dir>]
-#   setup-check.sh --help
-#
 # Exit: 0 every check passed (WARN and INFO rows do not fail the run),
 #       1 at least one FAIL row, 2 usage or a missing prerequisite.
 set -uo pipefail
@@ -38,7 +19,14 @@ die() {
 }
 
 usage() {
-  sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//; $d'
+  cat <<'EOF'
+Verify the docs-naming consumer configuration; prints one row per check, changes nothing.
+Usage: setup-check.sh [--root <dir>] [--home <dir>]
+  --root <dir>  repository root
+  --home <dir>  convention home holding docs-naming.yaml
+Exit: 0 every check passed (WARN and INFO rows do not fail); 1 at least one FAIL row;
+2 usage or a missing prerequisite.
+EOF
 }
 
 row() {
@@ -52,23 +40,28 @@ HOME_DIR="${HOME:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --root)
-    shift
-    [[ $# -gt 0 ]] || die "--root needs a directory"
-    ROOT="$1"
-    ;;
-  --home)
-    shift
-    [[ $# -gt 0 ]] || die "--home needs a directory"
-    HOME_DIR="$1"
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    die "unknown argument '$1'"
-    ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || die "--root needs a directory"
+      ROOT="$1"
+      ;;
+    --home)
+      shift
+      [[ $# -gt 0 ]] || die "--home needs a directory"
+      HOME_DIR="$1"
+      ;;
+    --user-config)
+      shift
+      [[ $# -gt 0 ]] || die "--user-config needs a value"
+      export CLAUDE_PLUGIN_OPTION_FILE_NAMES="$1"
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown argument '$1'"
+      ;;
   esac
   shift
 done
@@ -84,8 +77,6 @@ fi
 resolver() {
   bash "$RESOLVER" "$@" --root "$ROOT" --home "$HOME_DIR"
 }
-
-# --- prerequisites -----------------------------------------------------------
 
 if command -v jq >/dev/null 2>&1; then
   row PASS "jq" "$(jq --version 2>/dev/null || echo present)"
@@ -103,29 +94,27 @@ else
   HAVE_GIT=0
 fi
 
-# --- layers ------------------------------------------------------------------
-
 TEAM_FILE="" TEAM_STATE="" PERSONAL_FILE="" PERSONAL_STATE=""
 layer_paths="$(resolver paths)" || die "cannot resolve the layer paths"
 while IFS="$(printf '\t')" read -r name path state; do
   [[ -n "$name" ]] || continue
-  case "$state" in
-  present) row PASS "layer $name" "$path" ;;
-  legacy) row WARN "layer $name" "$path is the retired docs-hygiene name; rename it to docs-naming.json in the same directory" ;;
-  absent) row INFO "layer $name" "absent; the layer below it supplies these keys" ;;
-  *) row INFO "layer $name" "$state" ;;
+  case "$name:$state" in
+    userConfig:present) row PASS "layer userConfig" "the file_names option is set" ;;
+    userConfig:absent) row INFO "layer userConfig" "the file_names option is unset; the layer below it supplies these keys" ;;
+    userConfig:invalid) row WARN "layer userConfig" "the file_names option is not one JSON object and is ignored; fix it with /plugin configure" ;;
+    *:present) row PASS "layer $name" "$path" ;;
+    *:absent) row INFO "layer $name" "absent; the layer below it supplies these keys" ;;
+    *) row INFO "layer $name" "$state" ;;
   esac
   case "$name" in
-  team) TEAM_FILE="$path" TEAM_STATE="$state" ;;
-  personal-override) PERSONAL_FILE="$path" PERSONAL_STATE="$state" ;;
-  *) ;;
+    team) TEAM_FILE="$path" TEAM_STATE="$state" ;;
+    personal-override) PERSONAL_FILE="$path" PERSONAL_STATE="$state" ;;
+    *) ;;
   esac
 done <<EOF
 $layer_paths
 EOF
 
-# The JSON files the team layer and personal override used to live in are no longer read.
-# setup apply seeds an absent team YAML from the first of the two team files.
 if [[ "$TEAM_STATE" == present || "$TEAM_STATE" == absent ]]; then
   seeds=0
   [[ "$TEAM_STATE" == absent ]] && seeds=1
@@ -153,8 +142,6 @@ row PASS "resolve" "every present layer parses and declares this contract's sche
 get() {
   printf '%s' "$CONFIG" | jq -r "$1" 2>/dev/null
 }
-
-# --- key shapes --------------------------------------------------------------
 
 shape_errors="$(printf '%s' "$CONFIG" | jq -r '
   .file_names as $f
@@ -197,11 +184,9 @@ fi
 
 rule="$(get '.file_names.rule')"
 case "$KNOWN_RULES" in
-*" $rule "*) row PASS "rule" "$rule" ;;
-*) row FAIL "rule" "'$rule' is not a rule this version implements (known:${KNOWN_RULES%?})" ;;
+  *" $rule "*) row PASS "rule" "$rule" ;;
+  *) row FAIL "rule" "'$rule' is not a rule this version implements (known:${KNOWN_RULES%?})" ;;
 esac
-
-# --- the casing regex --------------------------------------------------------
 
 regex="$(get '.file_names.regex')"
 if grep -Eq "$regex" <<<'probe.md' >/dev/null 2>&1; then
@@ -213,11 +198,9 @@ else
 fi
 
 case "$regex" in
-*"'"*) row FAIL "regex quoting" "holds a single quote; the emitted gate inlines this value" ;;
-*) row PASS "regex quoting" "free of the single quote the gate emitter cannot inline" ;;
+  *"'"*) row FAIL "regex quoting" "holds a single quote; the emitted gate inlines this value" ;;
+  *) row PASS "regex quoting" "free of the single quote the gate emitter cannot inline" ;;
 esac
-
-# --- tiers -------------------------------------------------------------------
 
 tier_names="$(get '.file_names.tiers[].name')"
 dupes="$(printf '%s\n' "$tier_names" | sort | uniq -d | tr '\n' ' ')"
@@ -231,8 +214,8 @@ bad_forms=""
 while IFS= read -r form; do
   [[ -n "$form" ]] || continue
   case "$KNOWN_FORMS" in
-  *" $form "*) ;;
-  *) bad_forms="$bad_forms $form" ;;
+    *" $form "*) ;;
+    *) bad_forms="$bad_forms $form" ;;
   esac
 done <<EOF
 $(get '.file_names.tiers[].forms')
@@ -242,8 +225,6 @@ if [[ -n "$bad_forms" ]]; then
 else
   row PASS "tier forms" "every tier names a form this version applies"
 fi
-
-# --- generated files and their regenerators ----------------------------------
 
 gen_count="$(get '.file_names.generated | length')"
 if [[ "$gen_count" == "0" ]]; then
@@ -255,16 +236,14 @@ else
       row FAIL "generated $gpath" "no regenerate command; the realign would leave it stale"
       continue
     fi
-    # An interpreter as the first word says nothing about whether the script it
-    # runs exists, so step past it and resolve the argument that does.
     first="${gcmd%% *}"
     rest="${gcmd#* }"
     target="$first"
     case "$first" in
-    bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
-      [[ "$rest" != "$gcmd" ]] && target="${rest%% *}"
-      ;;
-    *) ;;
+      bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
+        [[ "$rest" != "$gcmd" ]] && target="${rest%% *}"
+        ;;
+      *) ;;
     esac
     if command -v "$target" >/dev/null 2>&1 || [[ -e "$ROOT/$target" ]]; then
       row PASS "generated $gpath" "regenerator resolves: $target"
@@ -276,16 +255,10 @@ $(printf '%s' "$CONFIG" | jq -r '.file_names.generated[] | [.path, (.regenerate 
 EOF
 fi
 
-# --- tracked team layer, ignored personal override ---------------------------
-
 TEAM_LAYER="${TEAM_FILE#"$ROOT"/}"
 PERSONAL_PATH="${PERSONAL_FILE#"$ROOT"/}"
-team_read=0
-[[ "$TEAM_STATE" == present ]] && team_read=1
-personal_read=0
-[[ "$PERSONAL_STATE" == present ]] && personal_read=1
 
-if [[ "$HAVE_GIT" -eq 1 && "$team_read" -eq 1 ]]; then
+if [[ "$HAVE_GIT" -eq 1 && "$TEAM_STATE" == present ]]; then
   if git -C "$ROOT" check-ignore -q "$TEAM_LAYER" 2>/dev/null; then
     row FAIL "team layer tracked" "$TEAM_LAYER is gitignored; an ignored team layer never reaches the team"
   elif git -C "$ROOT" ls-files --error-unmatch "$TEAM_LAYER" >/dev/null 2>&1; then
@@ -293,19 +266,17 @@ if [[ "$HAVE_GIT" -eq 1 && "$team_read" -eq 1 ]]; then
   else
     row WARN "team layer tracked" "$TEAM_LAYER is written but untracked; commit it to share it"
   fi
-elif [[ "$team_read" -eq 0 ]]; then
+elif [[ "$TEAM_STATE" != present ]]; then
   row INFO "team layer tracked" "no team layer yet; run setup apply --defaults to write one"
 fi
 
-if [[ "$HAVE_GIT" -eq 1 && "$personal_read" -eq 1 ]]; then
+if [[ "$HAVE_GIT" -eq 1 && "$PERSONAL_STATE" == present ]]; then
   if git -C "$ROOT" check-ignore -q "$PERSONAL_PATH" 2>/dev/null; then
     row PASS "personal override ignored" "$PERSONAL_PATH is gitignored"
   else
     row WARN "personal override ignored" "$PERSONAL_PATH is not gitignored; the recommended line is ${PERSONAL_PATH%/*}/$GITIGNORE_LINE"
   fi
 fi
-
-# --- policy-floor declarations a personal layer cannot supply ----------------
 
 inert="$(resolver layers | grep '^!inert:' || true)"
 if [[ -n "$inert" ]]; then
@@ -319,9 +290,6 @@ else
   row PASS "policy floor" "no personal layer declares a key only the team layer supplies"
 fi
 
-if [[ "$FAILS" -eq 0 ]]; then
-  printf '\nsetup-check: 0 FAIL\n'
-  exit 0
-fi
 printf '\nsetup-check: %d FAIL\n' "$FAILS"
-exit 1
+[[ "$FAILS" -eq 0 ]] || exit 1
+exit 0

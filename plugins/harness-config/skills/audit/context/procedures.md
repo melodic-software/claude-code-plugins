@@ -12,15 +12,13 @@ The safety here is *what gets emitted*, not what gets opened. `check-structure.s
 emits counts and never values. The `cat … | jq` recipes below emit values, and a project whose
 settings carry a `Read(./.claude/settings.local.json)` deny may block them. That is the correct
 outcome. Do not route around the block with an interpreter one-liner
-(`python -c`, `node -e`) to dump content the sanctioned script will not emit. See "Scope of a Read
+to dump content the sanctioned script will not emit. See "Scope of a Read
 deny" in [reference/required-permissions.md](../reference/required-permissions.md); that file's
 "Relation to the standards permission floor" says why the deny is a project's choice, not part of the
 baseline.
 
 - **Pointer**: when deciding which commands a `Read` deny blocks, fetch
   [permissions: read and edit](https://code.claude.com/docs/en/permissions#read-and-edit) live.
-  **As of**: 2026-11-03. **Recheck trigger**: that section changes which Bash commands or
-  subprocesses a `Read` deny covers.
 
 **Counts are not guaranteed.** Where the project also enables the sandbox, a `Read` deny on the file
 can block `check-structure.sh` too. The script distinguishes that case: it reports
@@ -31,8 +29,7 @@ anyway. A `Present: yes` / `Readable: no` pair is a correct result, not a broken
 
 - **Pointer**: when deciding whether the sandbox blocks the script, fetch
   [sandboxing: how sandboxing relates to permissions and permission modes](https://code.claude.com/docs/en/sandboxing#how-sandboxing-relates-to-permissions-and-permission-modes)
-  live. **As of**: 2026-11-03. **Recheck trigger**: that section changes how permission deny rules
-  feed the sandbox boundary.
+  live.
 
 ```bash
 # Key inventory (no values)
@@ -74,13 +71,20 @@ built-in `update-config` skill when it resolves in this session, and directly wh
 explicit approval of a fix is the consent for it. When the classifier refuses an operation, such as
 writing the team suppression record or re-running `scripts/audit-engine.sh` for the after-fix
 summary, the fallback is the operator applying the edit or running the re-run and pasting the output
-back; never retry around the refusal. The probe record of which operations were refused is in
-[SKILL.md](../SKILL.md) "Refusals in auto mode".
+back; never retry around the refusal.
+
+Probe record of the two refusals: a `harness-config:audit@0.48.2` `--fix` run in auto mode on Claude
+Code 2.1.283, while the team record still lived under `.claude/`, saw the suppression-record write
+refused as `[Instruction Poisoning]` and the engine re-run as `[Self-Modification]`.
+
+- **Probe**: [melodic-software/.github PR #153](https://github.com/melodic-software/.github/pull/153).
+- **As of**: 2026-09-27
+- **Recheck trigger**: a release changes the auto-mode classifier's refusal categories, either
+  refusal stops firing, or an auto-mode run first writes `harness-config.yaml`.
 
 - **Pointer**: when deciding what the classifier blocks, fetch
   [permission modes: what the classifier blocks by default](https://code.claude.com/docs/en/permission-modes#what-the-classifier-blocks-by-default)
-  live. **As of**: 2026-11-03. **Recheck trigger**: that section changes what it blocks for edits to
-  settings or agent configuration.
+  live.
 
 **The judgment on a baseline deny addition, stated.** Two things have to be checked before the rule is
 added, and neither is mechanical:
@@ -93,8 +97,7 @@ added, and neither is mechanical:
    [validation-categories.md](validation-categories.md) Category D, and which
    `strictPluginOnlyCustomization` values cover hooks from
    [settings reference: strictPluginOnlyCustomization](https://code.claude.com/docs/en/settings-reference#strictpluginonlycustomization)
-   live, as of 2026-11-03; recheck when that entry changes which values cover hooks),
-   a `Bash` hook does not cover the `Read`-pattern family, and one command family's coverage says
+   live), a `Bash` hook does not cover the `Read`-pattern family, and one command family's coverage says
    nothing about another's. **The inventory half is a lookup**: Phase 1.0's
    `scripts/check-hook-coverage.sh` enumerates settings-declared *and* plugin-declared hooks,
    resolving each enabled plugin through the installed-plugin registry. What stays a judgment is
@@ -106,8 +109,7 @@ added, and neither is mechanical:
    security one. See "Interaction with hook-based gates" in the same file. Whether a hook's outcome
    survives a deny or ask rule is read from
    [permissions: precedence among rules, hooks, and mods](https://code.claude.com/docs/en/permissions#precedence-among-rules-hooks-and-mods)
-   live (as of 2026-11-03; recheck when that section changes how deny or ask rules rank against a
-   hook's result).
+   live.
 
 *Moving* an existing deny rule from local to project stays mechanical, since it is bug #8961 placement,
 not a policy change.
@@ -126,7 +128,8 @@ two runs agree on the identity.
 The same identity keys the consumer's suppression record, layered per the config-cascade
 convention. The engine reads the team layer (the `suppressions` mapping of
 `<home>/harness-config.yaml`, `<home>` being the convention home the repository binds, default
-`docs/conventions`), the user-global layer, and the personal override, and lists each in
+`docs/conventions`), the `userConfig` layer (the file the `audit_pass_suppressions_file` option
+names), and the personal override (`<home>/audit-pass.local.md`), and lists each in
 `suppressions.layers` with the file read and its state; every applied entry names its layer and
 file. Only the team layer suppresses, a personal-only entry is reported as `personal-only, not
 applied`, and an entry whose constituents do not hash to its key, or that lacks a required key, is

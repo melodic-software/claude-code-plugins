@@ -91,17 +91,22 @@ def check_claim(claim: dict) -> list[str]:
     if not owner:
         problems.append("source_owner is missing or empty")
     if confidence not in CONFIDENCES:
-        problems.append(f"confidence is {confidence!r}, not one of {', '.join(CONFIDENCES)}")
+        problems.append(
+            f"confidence is {confidence!r}, not one of {', '.join(CONFIDENCES)}"
+        )
         return problems
 
     has_reason = bool(norm(claim.get("single_source")))
     if confidence == FLAG:
         if kind != "content":
-            problems.append(f"{FLAG} needs claim_kind: content; a {kind} claim gets no flag")
+            problems.append(
+                f"{FLAG} needs claim_kind: content; a {kind} claim gets no flag"
+            )
         if not has_reason:
             problems.append(f"{FLAG} needs a single_source: reason")
-        primaries = [s for s in sources if s.get("role") == "primary"]
-        if owner and not any(norm(s.get("pool")) == owner for s in primaries):
+        if owner and not any(
+            s.get("role") == "primary" and norm(s.get("pool")) == owner for s in sources
+        ):
             problems.append(
                 f"{FLAG} needs a primary whose pool is the source_owner "
                 f"({claim.get('source_owner')}); a third-party report is not eligible"
@@ -127,7 +132,9 @@ def check_claim(claim: dict) -> list[str]:
         if confidence in ("HIGH", FLAG):
             problems.append(f"a subject_pool claim is at most MEDIUM, not {confidence}")
         if has_reason:
-            problems.append("a claim carries single_source: or subject_pool:, never both")
+            problems.append(
+                "a claim carries single_source: or subject_pool:, never both"
+            )
     return problems
 
 
@@ -136,7 +143,6 @@ def grade(csa, slice_dir: Path) -> tuple[int, str]:
         raise csa.Ungradeable(f"slice directory not found: {slice_dir}")
     if not (slice_dir / "RESEARCH.md").is_file():
         raise csa.Ungradeable(f"no index: {slice_dir / 'RESEARCH.md'}")
-    # fnmatchcase, not glob: pathlib's glob is case-insensitive on Windows.
     sidecars = sorted(
         p
         for p in slice_dir.iterdir()

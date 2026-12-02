@@ -1,20 +1,23 @@
 ---
-description: "Verify the disk-hygiene plugin's runtime prerequisites and platform posture for this machine. Use when: 'set up disk-hygiene', 'configure disk-hygiene', 'is disk-hygiene working', a clean run reported a missing prerequisite, or before a first audit on a new machine. Actions: check (read-only verification, default) | apply (resolve what check found). Re-runnable and safe."
+description: "Verify disk-hygiene prerequisites, platform posture, kill switch, and old policy files; check (read-only) or apply (remediation/migration)."
 argument-hint: "[check|apply]"
 user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`
 "Setup is explicit and repeatable" in the marketplace repository): `check` inspects and
-reports, `apply` resolves. This plugin owns no consumer-project configuration, targets
-and modes arrive as `/disk-hygiene:clean` arguments, and the only tunable is the native
-`userConfig` toggle, so `apply` is pure guidance and writes nothing.
+reports, `apply` resolves. Targets and modes arrive as `/disk-hygiene:clean` arguments. The
+tunables are two `userConfig` options, the `disk_hygiene_enabled` toggle and `policy_file`,
+plus the standing policy layers. `apply` writes nothing and installs nothing; it points at
+the remediation for each FAIL.
 
 Action routing: no argument or `check` runs the check; `apply` runs the check first, then
-points at each remediation. Both are non-interactive, never prompt when the action is given.
+points at each remediation. Neither prompts.
 
 ## `check` (read-only)
 
@@ -36,8 +39,7 @@ unconditionally and still scans with the toggle off, so most prerequisite absenc
 FAIL semantics regardless of the toggle. Only the execution-tier tools the audit lane never
 invokes (step 4's `lsof`-class probes) downgrade from FAIL to INFO when the toggle is
 disabled, report those informationally and note that re-enabling restores the FAIL semantics.
-A missing `git` stays FAIL either way: the audit lane itself calls it, and its absence degrades
-the VCS-tracked-content evidence the plugin's fail-closed posture depends on.
+A missing `git` keeps its step-3 verdict either way: the audit lane itself calls it, and its absence degrades the VCS-tracked-content evidence the plugin's fail-closed posture depends on.
 
 Every step-1 and step-2 failure likewise stays FAIL with the toggle disabled.
 Audit-only mode is *enforced by* the guard, every guard surface
@@ -53,9 +55,8 @@ stubbed `python3` alongside a working `python` or `py -3`: the launcher skips th
 guard launches, and that is a WARN (see step 2), not a failure to downgrade.
 Launching the version probe proves only that something executes, not that it can run
 the guard's own source: Python 3.6, for example, rejects the guard's
-`from __future__ import annotations` and exits without a deny, the same silent fail-open through a
-different door ([Other exit codes](https://code.claude.com/docs/en/hooks#other-exit-codes), as of
-2026-10-11; recheck when that section changes what a `PreToolUse` exit other than 0 or 2 does). Unproven guard execution
+`from __future__ import annotations` and exits without a deny, which this plugin treats as the
+same fail-open (what such an exit does to the call: [Other exit codes](https://code.claude.com/docs/en/hooks#other-exit-codes)). Unproven guard execution
 fails closed like every other guard-relevant unknown in this plugin.
 
 1. **Node exec-form launcher registration**. All three registrations (both wired hooks in
@@ -70,13 +71,12 @@ fails closed like every other guard-relevant unknown in this plugin.
    - **Pointer**: when checking how exec form spawns `command`, or what a hook that fails to start
      does to the call, fetch [Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form)
      and [Block the action when a hook fails](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
-     live. **As of**: 2026-10-11. **Recheck trigger**: either section changes what Windows needs
-     in `command`, how `shell` and `args` interact, or the default outcome of a failed launch.
+     live.
 
    **`node` and bash**, probed with the Bash tool, not through the launcher. FAIL if
    `command -v node` finds nothing: every guard and detector row runs `node`, so none launches and no guard
-   is enforced. FAIL if no bash resolves in the launcher's own order, which the header comment of
-   `${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs` lists per platform (read it; do not recite it). On
+   is enforced. FAIL if no bash resolves in the launcher's own order, which `resolveBash` in
+   `${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs` sets per platform (read it; do not recite it). On
    Windows the remediation is either `CLAUDE_CODE_GIT_BASH_PATH`, a Git for Windows install, or a
    `bash.exe` on `PATH` outside `System32`, `Sysnative` and `WindowsApps`; elsewhere, a `bash` on
    `PATH`. Both FAILs stay FAIL with the toggle disabled, like the interpreter ladder. State the
@@ -87,16 +87,12 @@ fails closed like every other guard-relevant unknown in this plugin.
    - **Pointer**: when checking whether Claude Code ships or needs Node, fetch
      [Install with npm](https://code.claude.com/docs/en/setup#install-with-npm) live; for the
      failed-launch notice, [Other exit codes](https://code.claude.com/docs/en/hooks#other-exit-codes).
-     **As of**: 2026-10-11. **Recheck trigger**: the setup page lists Node as bundled or required,
-     the hooks section changes what a failed launch shows, or `hooks/hooks.json` stops using
-     `node` as `command`.
 2. **Python floor on `PATH`**. The interpreter used by scanning, validation, the
    guard, and cleanup. (The guard registers on two surfaces: a plugin-level engine gate
    that acts only on engine-referencing commands, and the skill-frontmatter belt `/disk-hygiene:clean`
    arms (the clean skill's safety model holds how long the plugin counts on it; for how long a skill
    hook stays registered, fetch [Hooks in skills and agents](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents)
-   live, as of 2026-11-03; recheck when that section changes a skill hook's lifetime or resume
-   behavior). Both register unconditionally and resolve the kill switch by
+   live). Both register unconditionally and resolve the kill switch by
    reading `disk_hygiene_enabled` from managed settings first, then the user `settings.json`.) The required version has one origin: the `MIN_PYTHON`
    constant in `${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/hygiene.py`, parse it from
    there with the Grep tool or this one command, alone on its line:
@@ -107,7 +103,7 @@ fails closed like every other guard-relevant unknown in this plugin.
    absolute interpreter path (guarded engine calls must use the same absolute interpreter
    the guard reports. Bash aliases and functions cannot substitute).
 
-   On Windows, confirm the name the guard resolves is real BEFORE anything executes it,
+   On Windows, confirm the name the guard resolves is real before anything executes it,
    including this floor check's own version probe. `python3` is the first rung of the ladder
    `hooks/run-python-hook.sh` walks for every guard surface, and on Windows that name can resolve
    to an App Execution Alias stub rather than an interpreter, so setup never executes it
@@ -115,8 +111,7 @@ fails closed like every other guard-relevant unknown in this plugin.
    and falls through to `python`, then `py -3`.
    - **Pointer**: when checking what the alias stub does or how to clear it, fetch
      [Using Python on Windows: Troubleshooting](https://docs.python.org/3/using/windows.html#troubleshooting)
-     live. **As of**: 2026-11-03. **Recheck trigger**: that section stops covering the app
-     execution aliases.
+     live.
 
    **The ladder, not the first
    rung, is the verdict.** A host with real Python installed without "Add to PATH" but with the
@@ -127,7 +122,7 @@ fails closed like every other guard-relevant unknown in this plugin.
    against the parsed floor.
    Order of operations: (a) locate the resolution without executing it (`Get-Command python3`
    / `command -v python3`, locating is inspection; running is not); (b) classify it with the
-   bundled inspect-only probe, launched via an interpreter that is NOT the bare name
+   bundled inspect-only probe, launched via an interpreter that is not the bare name
    `python3` (`py -3`, `python`, or an absolute interpreter path, any interpreter already
    proven real):
    `"<python>" "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/python3_alias_probe.py"`; if no
@@ -186,7 +181,8 @@ fails closed like every other guard-relevant unknown in this plugin.
    preferring either channel (the probe sees user settings only; managed settings or a
    `--settings` flag can carry a value the probe cannot see).
 6. **Plugin registration**. INFO: confirm the plugin is enabled for this project
-   (`/plugin` → Installed) rather than parsing settings files.
+   with `claude plugin list` rather than parsing settings files; read its output fields in
+   [plugin list](https://code.claude.com/docs/en/plugins/cli-reference#plugin-list).
 
 ## `apply` (idempotent)
 
@@ -198,37 +194,30 @@ tool or an OS capability, so `apply` installs nothing and writes nothing, it onl
 - missing git (worktree targets): platform install instructions.
 - missing `node` or no bash the launcher accepts: the platform's own install channel for Node.js
   or Git for Windows, or on Windows `CLAUDE_CODE_GIT_BASH_PATH` naming an existing `bash.exe`.
-- toggle off: reconfigure through Claude Code's native flow, per the marketplace's
-  plugin-reconfiguration convention, which owns the verified-version record
-  (<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md>):
-  interactive `/plugin configure disk-hygiene@<marketplace>` any time. Headless, preferred on
-  Claude Code 2.1.285 or later:
-  `claude plugin configure disk-hygiene@<marketplace> --values-stdin < values.json`, where
-  `values.json` holds `{"disk_hygiene_enabled": "true"}` (every value a string, booleans
-  included; keys left out keep their saved values). Headless fallback, before 2.1.285:
-  `claude plugin install disk-hygiene@<marketplace> -s <scope> --config disk_hygiene_enabled=true`
-  (repeatable per key); the convention above records how it behaves against an installed plugin. Do **not** uninstall to
-  reconfigure: this skill never trades the operator's saved options for a reconfigure. For what an
-  uninstall removes, fetch
-  [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps)
-  live (as of 2026-11-03; recheck when that section changes what it deletes). The value always
-  lands in user settings, whichever route writes it.
-  `claude plugin configure` has no scope flag, so run it from the project the plugin is installed
-  in. For the rerun, `-s` defaults to `user`; pass the scope `claude plugin list` reports for this
-  plugin (from the home directory pass `user`), and run from that project's directory for a `project`/`local` scope, or the rerun adds a
-  second install record at the scope passed and enables the plugin there. Check each route's own
-  failure signal: `--values-stdin` rejects a bad value with exit 1 and saves nothing, but stores
-  an empty string as `""`; the `--config` rerun prints a warning for a rejected value yet exits 0,
-  so read its output. This skill never writes user settings or
-  `pluginConfigs`. Afterwards rerun `check` in a **fresh session**, because the rendered
-  `${user_config.*}` is injected at skill load and each hook receives its
-  `CLAUDE_PLUGIN_OPTION_*` from an environment fixed at session start, so a same-session `check`
-  still reports the OLD value; report the observed effective value, never an unobserved change.
+- toggle off: set `disk_hygiene_enabled` to `true` through Claude Code's native flow,
+  interactively with `/plugin configure disk-hygiene@<marketplace>` or by a headless route, as the
+  marketplace's plugin-reconfiguration convention gives them in
+  [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
+  (it owns the verified-version record). Apply the scope and failure-signal caveats in its
+  [§ Caveats every setup skill's short form carries](../../reference/plugin-reconfiguration.md#caveats-every-setup-skills-short-form-carries).
+  Read both sections and print what they give, the fallback route, its behavior on an
+  already-installed plugin and the scope to pass included, rather than only naming them, and
+  leave out the verified-version record.
+  Never uninstall to reconfigure; that section links what an uninstall deletes. This skill never
+  writes user settings or `pluginConfigs`. Afterwards rerun `check` in a **fresh session**, since a
+  same-session `check` can still show the old value, and report the observed effective value,
+  never an unobserved change.
+
+  - **Pointer**: for the headless command's flags, how it reports a saved or refused value, and
+    when a saved value applies, fetch
+    [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
+    live.
 
 Re-running `apply` after everything passes changes nothing and reports "already configured".
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Run an audit or cleanup, that is `/disk-hygiene:clean`.
-- Write the plugin cache, Claude Code user settings, or `pluginConfigs`.
+- Write the plugin cache, Claude Code user settings, or `pluginConfigs` directly. `policy_file`
+  is set only through Claude Code's own configure route.
 - Install any tool or runtime, during either `check` or `apply`, guidance only.

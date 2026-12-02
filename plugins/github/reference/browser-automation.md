@@ -23,7 +23,7 @@ An offer is only possible when a browser integration is actually present in the 
    presence in the session's tool surface is the gate). No tools present means this
    integration is absent; do not name it in the offer.
 2. **playwright**: invoke the `playwright` plugin's browser skill (when that plugin is
-   installed); when it is not installed, this integration is absent and the ladder falls
+   enabled); when it is not enabled, this integration is absent and the ladder falls
    through to guided manual steps with a settings deep link.
 
 When neither integration is present, no offer is made. State plainly that the surface is
@@ -41,10 +41,7 @@ user names an integration, their choice is honored over this order.
 
 - **Pointer**: when deciding whether Claude in Chrome works under WSL, fetch the platform note
   above the first heading of <https://code.claude.com/docs/en/chrome> live; that note has no
-  section anchor as of 2026-10-11.
-- **As of**: 2026-10-11
-- **Recheck trigger**: the page moves its platform support into a section with its own anchor, or
-  changes which platforms it supports.
+  section anchor.
 
 ## The routing precondition: resolved `guided-apply` only
 

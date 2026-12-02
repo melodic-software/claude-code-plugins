@@ -1,6 +1,3 @@
-// Resolve a declarative, schema-validated brand.json profile overlay over the
-// engine's neutral defaults. Profile data is never executed as JavaScript.
-
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -85,8 +82,8 @@ export async function resolveBrand({ defaultBrand, defaultTheme, configDir }) {
   }
 
   const overlay = overlaySchema.parse(JSON.parse(fs.readFileSync(overlayPath, "utf-8")));
-  const brand = { ...defaultBrand, ...(overlay.brand ?? {}) };
-  const theme = { ...defaultTheme, ...(overlay.theme ?? {}) };
+  const brand = { ...defaultBrand, ...overlay.brand };
+  const theme = { ...defaultTheme, ...overlay.theme };
 
   for (const key of LOGO_KEYS) {
     if (overlay.brand?.[key]) brand[key] = resolveLogo(configDir, overlay.brand[key]);

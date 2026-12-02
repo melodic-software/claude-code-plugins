@@ -13,7 +13,7 @@ Subcommands (standard library only; every input is a file the caller produced):
 
   diff --current <summary.json> [--previous <summary.json>] [--store <records.json>]
        [--detect <detect.json>] --self-check-exit <0|1|3> [--max-items <n>]
-       [--out <drift.json>]
+       [--ci] [--out <drift.json>]
       Compare two summaries, evaluate each extraction-evidence store row against
       the current summary, and emit the drift report with its `items`: one per
       work item to file, each carrying a stable dedupe `key`
@@ -29,7 +29,13 @@ Subcommands (standard library only; every input is a file the caller produced):
       `quote` is the facts block a filed body carries. When `--store` names no file, the
       run is report-only (`report_only: true`), the same condition under which
       `overlap.py self-check` declares report-only mode: `items` is empty, the
-      would-be items are in `unfiled`, and there is no `overflow`.
+      would-be items are in `unfiled`, and there is no `overflow`. With `--ci`,
+      a broken or degraded extraction files no inventory item when the binary
+      source is unavailable and was no native build (an npm launcher, or no
+      executable found; a native build whose bundle cannot be read still
+      files), or when there is no previous
+      summary and that alone keeps a degraded run from `revalidate`;
+      `ci_skip` then names the skip, else it is null.
 
   has-key --key <key> --body <body.txt>
       Whether a filed item's body holds the dedupe line for <key>: a line that,
@@ -58,6 +64,7 @@ LANE_CLASS = {
     "bundled_workflows": "bundled-workflow",
     "plugin_backed": "plugin-backed-builtin",
 }
+CLASS_LANE = {klass: lane for lane, klass in LANE_CLASS.items()}
 MARKERS = ("hidden", "gated", "model-invocation-disabled")
 VERSION_DRIFT = re.compile(r"^cli (\S+) differs from the last validated build (\S+)")
 RENAME_MIN_SIMILARITY = 0.6
@@ -65,6 +72,9 @@ DESCRIPTION_CHARS = 300
 FACT_CHARS = 300
 MAX_ITEMS = 10
 KEY_LINE = "Drift key: "
+BINARY_UNAVAILABLE = "binary source unavailable: "
+NATIVE_SELECTED_BY = "auto-detected native build"
+NATIVE_MIN_BYTES = 20_000_000
 
 
 class InputError(Exception):
@@ -88,7 +98,6 @@ def _strs(value: Any) -> bool:
 
 
 def _record_ok(rec: Any) -> bool:
-    """A summary's surface record: the diff reads these without a guard."""
     return (
         isinstance(rec, dict)
         and _str_list(rec.get("aliases", []))
@@ -136,6 +145,8 @@ def shape_error(kind: str, data: Any) -> str | None:
             isinstance(a, str) for a in integrity.get("advisories") or []
         ):
             bad.append("integrity.advisories")
+        elif not _strs(integrity.get("problems")):
+            bad.append("integrity.problems")
         if not isinstance(surfaces, dict) or not all(
             isinstance(names, dict) and all(_record_ok(r) for r in names.values())
             for names in surfaces.values()
@@ -149,17 +160,15 @@ def shape_error(kind: str, data: Any) -> str | None:
             bad.append("candidates")
         if not _strs(data.get("unresolved_descriptions")):
             bad.append("unresolved_descriptions")
+        if not _opt(data.get("native_build"), bool):
+            bad.append("native_build")
     elif kind == "detect":
-        # Required, not optional: a summary with a detect block becomes the
-        # candidate baseline, so `{}` would mark every later candidate new.
         if data.get("schema") != 1:
             return "not a schema-1 overlap.py detect report"
         bad = [
             k for k in ("discovery", "integrity") if not isinstance(data.get(k), dict)
         ]
         candidates = data.get("candidates")
-        # A candidate's identity builds its dedupe key, so its leaves are
-        # required: a missing one would key the baseline as `None:None:None`.
         if not _objects(candidates) or not all(
             isinstance(c.get("native"), dict)
             and isinstance(c["native"].get("name"), str)
@@ -201,8 +210,6 @@ def load(path: str | None, kind: str, *, required: bool = True) -> Any:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError) as exc:
-        # ValueError covers JSONDecodeError, UnicodeDecodeError and an integer
-        # literal past the interpreter's digit limit.
         raise InputError(f"unreadable input {path}: {exc}") from exc
     error = shape_error(kind, data)
     if error:
@@ -271,6 +278,20 @@ def surface_record(klass: str, regs: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def native_build(binary: Any) -> bool | None:
+    """Whether the binary source was a native build, whether or not its bundle
+    could be read; None without a binary source. A launcher, or no executable
+    found at all, is False."""
+    if not isinstance(binary, dict):
+        return None
+    if binary.get("selected_by") == NATIVE_SELECTED_BY:
+        return True
+    size = binary.get("size")
+    return (
+        isinstance(size, int) and not isinstance(size, bool) and size > NATIVE_MIN_BYTES
+    )
+
+
 def summarize(inventory: Any, detect: Any) -> dict[str, Any]:
     if not isinstance(inventory, dict) or inventory.get("schema") != 1:
         raise InputError("inventory is not a schema-1 inventory.py extraction")
@@ -279,14 +300,13 @@ def summarize(inventory: Any, detect: Any) -> dict[str, Any]:
         if isinstance(inventory.get("integrity"), dict)
         else {}
     )
+    plugin_backed = inventory.get("plugin_backed") or {}
     surfaces: dict[str, dict[str, Any]] = {}
     for lane, klass in LANE_CLASS.items():
         payload = inventory.get(lane)
         if not isinstance(payload, dict):
             continue
         if lane == "plugin_backed":
-            # The registration of a plugin-backed name sits in the command or
-            # skill lane; its fields describe the plugin-backed surface.
             other = {
                 **(inventory.get("builtin_commands") or {}),
                 **(inventory.get("bundled_skills") or {}),
@@ -298,7 +318,7 @@ def summarize(inventory: Any, detect: Any) -> dict[str, Any]:
             surfaces[lane] = {
                 n: surface_record(klass, registrations(e))
                 for n, e in payload.items()
-                if n not in (inventory.get("plugin_backed") or {})
+                if n not in plugin_backed
             }
     docs = inventory.get("docs_crosscheck")
     docs_block = None
@@ -313,15 +333,25 @@ def summarize(inventory: Any, detect: Any) -> dict[str, Any]:
     candidates: list[str] | None = None
     detect_block = None
     if isinstance(detect, dict):
-        candidates = []
-        threshold = (detect.get("discovery") or {}).get("threshold")
         detect_block = {
             "status": (detect.get("integrity") or {}).get("status"),
-            "threshold": threshold,
+            "threshold": (detect.get("discovery") or {}).get("threshold"),
         }
-        for c in detect.get("candidates") or []:
-            if isinstance(c, dict):
-                candidates.append(candidate_key(c))
+        candidates = [
+            candidate_key(c)
+            for c in detect.get("candidates") or []
+            if isinstance(c, dict)
+        ]
+    listed = integrity.get("problems")
+    problems = (
+        [p for p in listed if isinstance(p, str)] if isinstance(listed, list) else []
+    )
+    sources = inventory.get("sources")
+    binary = sources.get("binary") if isinstance(sources, dict) else None
+    if isinstance(binary, dict) and binary.get("available") is False:
+        why = binary.get("error") or binary.get("reason")
+        why = why if isinstance(why, str) else "no reason given"
+        problems.append(BINARY_UNAVAILABLE + why)
     lanes = integrity.get("lanes") if isinstance(integrity.get("lanes"), dict) else {}
     undetermined = integrity.get("undetermined")
     unresolved = (
@@ -340,16 +370,16 @@ def summarize(inventory: Any, detect: Any) -> dict[str, Any]:
             "advisories": [
                 a for a in integrity.get("advisories") or [] if isinstance(a, str)
             ],
+            "problems": problems,
         },
         "surfaces": surfaces,
         "docs": docs_block,
         "detect": detect_block,
         "candidates": None if candidates is None else sorted(set(candidates)),
-        # Names whose description the extraction could not resolve; None when
-        # the inventory carries no `integrity.undetermined` block.
         "unresolved_descriptions": sorted({n for n in unresolved if isinstance(n, str)})
         if isinstance(unresolved, list)
         else None,
+        "native_build": native_build(binary),
     }
 
 
@@ -424,17 +454,8 @@ def diff_surfaces(
         return out
 
     before, after = flat(prev), flat(cur)
-    changes: dict[str, list[dict[str, Any]]] = {
-        k: []
-        for k in (
-            "added",
-            "removed",
-            "renamed",
-            "reclassified",
-            "invocability",
-            "markers",
-        )
-    }
+    kinds = ("added", "removed", "renamed", "reclassified", "invocability", "markers")
+    changes: dict[str, list[dict[str, Any]]] = {k: [] for k in kinds}
     for name in sorted(before.keys() & after.keys()):
         (lane_a, a), (lane_b, b) = before[name], after[name]
         if lane_a != lane_b:
@@ -531,7 +552,7 @@ def evaluate_row(
     native = row.get("native") or {}
     name, klass = native.get("name"), native.get("class")
     lanes = cur.get("integrity", {}).get("lanes") or {}
-    home = {c: lane for lane, c in LANE_CLASS.items()}.get(klass)
+    home = CLASS_LANE.get(klass)
     if home is None or lanes.get(home) == "broken":
         return None
     rec = find(cur, name)
@@ -550,8 +571,6 @@ def evaluate_row(
         )
     recorded = set(native.get("markers") or [])
     observed = set(rec.get("markers") or [])
-    # A recorded marker the row sources from the docs is one the extraction
-    # does not set, so neither side counts it: its basis is the docs.
     unjudged = recorded & set(native.get("docs_markers") or [])
     if rec.get("model_invocable") is None:
         unjudged.add("model-invocation-disabled")
@@ -593,7 +612,38 @@ def inventory_verdict(
         "validated_against": cur.get("validated_against"),
         "surface_changes_known": surface_changes is not None,
         "advisories": advisories,
+        "problems": integrity.get("problems") or [],
     }
+
+
+def ci_skip_reason(
+    cur: dict[str, Any],
+    prev: dict[str, Any] | None,
+    self_check_exit: int,
+    inventory: dict[str, Any],
+) -> str | None:
+    """Why a CI run files no inventory item, or None when it files one.
+
+    A CI runner has no native build when it installs Claude Code from npm, and
+    keeps no previous summary between runs. Neither is a break in the
+    extraction. A broken extraction of a native build still files, including
+    one whose bundle could not be read: only a summary that records no native
+    build (`native_build` false) skips for an unavailable binary source.
+    """
+    if inventory["verdict"] not in ("broken", "degraded"):
+        return None
+    if cur.get("native_build") is False and any(
+        p.startswith(BINARY_UNAVAILABLE) for p in inventory["problems"]
+    ):
+        return "native drift not run in CI: no native build"
+    no_changes = {k: [] for k in ("added", "removed", "renamed")}
+    if (
+        prev is None
+        and inventory_verdict(cur, self_check_exit, no_changes)["verdict"]
+        == "revalidate"
+    ):
+        return "native drift not run in CI: no baseline"
+    return None
 
 
 def diff(
@@ -605,14 +655,13 @@ def diff(
     max_items: int = MAX_ITEMS,
     *,
     report_only: bool,
+    ci: bool = False,
 ) -> dict[str, Any]:
     surface = diff_surfaces(prev, cur) if prev else None
     renames = {r["from"]: r["to"] for r in (surface or {}).get("renamed", [])}
     items: list[dict[str, Any]] = []
 
     threshold = ((detect or {}).get("discovery") or {}).get("threshold")
-    # A previous summary written without a detect report does not know the
-    # candidates; reading its absence as "none" would file every candidate.
     known = (prev or {}).get("candidates")
     knows_candidates = isinstance((prev or {}).get("detect"), dict) and isinstance(
         known, list
@@ -687,14 +736,6 @@ def diff(
             }
         )
 
-    # A description the extraction cannot resolve leaves detect scoring that
-    # surface on its name, user-facing name and search hint alone. Each name
-    # the previous summary did not already list is an item, so a release that
-    # adds a shape the resolver cannot read is filed, not absorbed. Unlike a
-    # candidate, an unknown previous state (a baseline, or an older summary)
-    # files every listed name: each is a standing gap in the extraction, not
-    # a claim that it just appeared, the list is short, and the key dedupes a
-    # refiled item against the open one.
     unresolved = cur.get("unresolved_descriptions")
     known_unresolved = (prev or {}).get("unresolved_descriptions")
     new_unresolved = [
@@ -719,13 +760,19 @@ def diff(
         )
 
     inventory = inventory_verdict(cur, self_check_exit, surface)
-    if inventory["verdict"] != "ok":
+    skip_reason = ci_skip_reason(cur, prev, self_check_exit, inventory) if ci else None
+    if inventory["verdict"] != "ok" and skip_reason is None:
         kind = (
             "revalidate"
             if inventory["verdict"] == "revalidate"
             else f"inventory-{inventory['verdict']}"
         )
-        facts = list(inventory["advisories"])
+        facts = list(inventory["problems"]) + list(inventory["advisories"])
+        if inventory["verdict"] == "broken":
+            facts.append(
+                "a broken extraction is not kept as the baseline: the next run "
+                "compares against the last kept summary, or has none"
+            )
         if not inventory["surface_changes_known"]:
             facts.append(
                 "no previous extraction summary: surface changes since the last run are unknown"
@@ -786,6 +833,7 @@ def diff(
         "report_only": report_only,
         "unfiled": unfiled,
         "inventory": inventory,
+        "ci_skip": skip_reason,
         "items": items,
         "max_items": max_items,
         "overflow": overflow,
@@ -822,6 +870,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--detect")
     d.add_argument("--self-check-exit", type=int, required=True, choices=(0, 1, 3))
     d.add_argument("--max-items", type=int, default=MAX_ITEMS)
+    d.add_argument("--ci", action="store_true")
     d.add_argument("--out")
     k = sub.add_parser("has-key")
     k.add_argument("--key", required=True)
@@ -849,13 +898,13 @@ def main(argv: list[str] | None = None) -> int:
                 args.self_check_exit,
                 args.max_items,
                 report_only=store is None,
+                ci=args.ci,
             )
         write(payload, args.out)
     except InputError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except (TypeError, AttributeError) as exc:
-        # Backstop for a shape shape_error does not check: still an input error.
         print(f"error: an input has an unexpected shape: {exc}", file=sys.stderr)
         return 2
     return 0

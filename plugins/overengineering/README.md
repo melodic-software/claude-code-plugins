@@ -21,6 +21,11 @@ The shared method every skill applies lives once, in
 joins them is specified once, in
 [`context/findings-artifact.md`](context/findings-artifact.md).
 
+`audit` and `delta` cover this repository by default. Given `--repo`, `--repos-from`, `--owner`,
+`--fleet` or `--skip`, they run once per selected repository, per the shipped
+[`reference/target-scope.md`](reference/target-scope.md), and merge the results into one report.
+Each repository keeps its own findings artifact and spine baseline.
+
 ## Why this exists
 
 Enforcement accumulates. Each hook, gate, guard, and standing instruction was individually
@@ -121,7 +126,8 @@ operator's personal options would defeat the FLAG-FOR-HUMAN cap for everyone rea
 report, with no diff anywhere to show it happened.
 
 Configuration therefore rides a tracked file in the consuming repo, layered per the config-cascade
-convention: `.claude/overengineering.md`, carrying
+convention: `<home>/overengineering.yaml` (default `docs/conventions/overengineering.yaml`), with a
+gitignored personal override beside it at `<home>/overengineering.local.yaml`. The file carries
 
 - the **protected-categories set**. Extend, narrow, or empty it;
 - **threshold overrides** for the analogical rows, each of which can also be switched off entirely;
@@ -153,10 +159,9 @@ The property that makes a recurring run worth having is that it **stops re-servi
 first cycle establishes a baseline and reports no deltas; every later cycle reports only what moved,
 filtered through a noise budget with per-class rules, and a cycle where nothing moved is one line.
 Recurrence changes nothing about the read-only boundary: no cadence reaches `realign`, and verdict
-changes queue for a human rather than being acted on. That queue is always in the report; **routing
-it durably to a work-item tracker is opt-in**, because a tracker that refuses to file on inferred
-intent needs an authorization an unattended cycle has nobody to give. The operator setting
-`queue_route: auto` in tracked config is that authorization.
+changes queue for a human rather than being acted on. That queue is always in the report, with a
+draft work item a human or the triage lane can file; the lane never files one itself, because
+`work-items:track` accepts no other skill's steps as authorization to file.
 
 ## Where the artifacts land
 
@@ -176,7 +181,7 @@ The method's reasoning is grounded in primary sources, cited in full with their 
 
 - [Martin Fowler, "Yagni"](https://martinfowler.com/bliki/Yagni.html). The four costs, the
   carry-cost frame, and the explicit scope boundary around quality-enabling practices
-- [Kohavi et al., controlled-experiment case studies](https://ai.stanford.edu/~ronnyk/ExP_DMCaseStudies.pdf).
+- [Kohavi et al., controlled-experiment case studies](https://exp-platform.com/Documents/ExP_DMCaseStudies.pdf).
   The base rate behind the default-skeptical posture
 - [John Ousterhout, *A Philosophy of Software Design*](https://milkov.tech/assets/psd.pdf).
   Incremental accumulation, and why a single removal reads as no improvement

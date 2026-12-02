@@ -3,6 +3,136 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.23] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.6.22] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.6.21] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.6.20] - 2026-11-28
+
+### Changed
+
+- Trimmed `/sql-server:setup` user-invoked frontmatter description (387 -> 140 chars) to a one-line summary without trigger phrasing.
+
+## [0.6.19] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.6.18] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.6.17] - 2026-11-24
+
+### Changed
+
+- **Bump tedious from 20.4.0 to 20.4.1 in /plugins/sql-server in the npm-minor-patch group** (#18838).
+  - `tedious` 20.4.0→20.4.1
+
+## [0.6.16] - 2026-11-24
+
+### Changed
+
+- **Bump tedious from 20.3.9 to 20.4.0 in /plugins/sql-server in the npm-minor-patch group across 1 directory** (#18631).
+  - `tedious` 20.3.9→20.4.0
+
+## [0.6.15] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.6.14] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.6.13] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.6.12] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.6.11] - 2026-11-15
+
+### Changed
+
+- The `query`, `list_objects`, `describe_object` and `write` tool descriptions now state what each returns, the default row cap and request timeout, and the errors a call can end in.
+
+## [0.6.10] - 2026-11-14
+
+### Changed
+
+- **Bump tedious from 20.3.8 to 20.3.9 in /plugins/sql-server in the npm-minor-patch group** (#16118).
+  - `tedious` 20.3.8→20.3.9
+
+## [0.6.9] - 2026-11-13
+
+### Changed
+
+- `scripts/measure-read-safety.mjs` writes its results into `reference/read-safety-measurement.md` between `<!-- BEGIN GENERATED: measure-read-safety-results. ... -->` and `<!-- END GENERATED: measure-read-safety-results -->`, the markers the ai-slop audit skips, so its fix pass no longer edits the measured results. The committed doc carries the new markers. A doc that still carries the older `<!-- measure-read-safety:results:start -->` markers is refused before any container starts, with a message naming them and the two lines to put in their place.
+
+## [0.6.8] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.6.7] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.6.6] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.6.5] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.6.4] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.6.3] - 2026-11-11
+
+### Changed
+
+- The setup skill points at its upstream record for why the server copy lives in the plugin data
+  directory, and that record is restamped. No behavior change.
+
 ## [0.6.2] - 2026-11-06
 
 ### Changed

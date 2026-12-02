@@ -23,10 +23,9 @@ gate is not enforced. The setup `check` reports whether `node` resolves. The hoo
 whether `node` and `jq` resolve.
 
 - **Pointer**: when checking whether a Claude Code install brings Node, fetch
-  <https://code.claude.com/docs/en/setup#install-with-npm> live. **As of**: 2026-10-11.
-  **Recheck trigger**: the setup page says the native binary ships or uses Node.
+  <https://code.claude.com/docs/en/setup#install-with-npm> live.
 
-## Shipped capability (0.7.0)
+## Shipped capability
 
 - **Topology contracts** (`reference/`): role topology for the repositories an adoption spans,
   the binding-seam shape that maps contract roles to an org's real instances, and the
@@ -42,10 +41,10 @@ whether `node` and `jq` resolve.
   estimate the human fields.
 - **Trigger-dispatch contract** (`reference/trigger-dispatch.md`): four signal-surface
   classes normalized by adapters into the governed work-item queue under six class-generic
-  obligations, a schema-versioned signal envelope, security-surface work-class stamping, and
-  one dispatch entrypoint (push kick + scheduled drain through the queue seam's race-safe
-  lease), plus the setup trigger/dispatch slice, its adapter and acknowledgment templates,
-  and the signal-envelope conformance check.
+  obligations, a schema-versioned signal envelope, work-class stamping from the security
+  surface's classification rules, and one dispatch entrypoint (push kick + scheduled drain
+  through the queue seam's race-safe lease), plus the setup trigger/dispatch slice, its
+  adapter and acknowledgment templates, and the signal-envelope conformance check.
 - **Guardrail matrix** (`reference/guardrails.md`): five semantic work classes (`C1`–`C5`)
   crossed with six enforcement columns: isolation floor, verification layers, verification
   topology, merge policy, cost tier, escalation, as one progressive-disclosure hub with
@@ -68,7 +67,7 @@ whether `node` and `jq` resolve.
   detect-diff-reconciles existing org schedulers and bots instead of duplicating them.
 - **Routine prerequisite resolution** (`reference/prerequisite-resolution.md`): fail-closed,
   per-identity-per-surface verdicts (`supported` / `conditional` / `unsupported` / `unknown`) for
-  which catalog identities can run against a repository, composing owning seams rather than a new
+  which catalog identities can run against a repository, composing the interfaces that own those facts rather than a new
   prober, with `deferred(<trigger>)` (the row's own join trigger) marking `join:` rows that
   have no identities yet. Per-identity
   facts live in each `v1` leaf; `generated/identity-prerequisites.json` is the drift-gated
@@ -76,7 +75,7 @@ whether `node` and `jq` resolve.
   `skills/setup/scripts/resolve-prerequisites.mjs` is the deterministic per-surface resolver;
   the setup skill's prerequisite-resolution slice (`check` / `apply`) consumes it.
 - **Runner design pack** (`reference/runner.md`): the architect-ready design contract for the
-  autonomous-drain runner, the composition spine and its eight seams, the lifecycle state
+  autonomous-drain runner, the composition spine and its eight interfaces, the lifecycle state
   model, the two-family stop-criteria taxonomy with terminal-handoff escalation and
   severity-routed notification fan-out, the matrix-derived launch backend set, and the topology
   ownership seam map, as a progressive-disclosure hub with `reference/runner/` leaves. Design
@@ -98,12 +97,15 @@ whether `node` and `jq` resolve.
   recover-instead-of-stopping sentence carry the two behaviors the Claude Fable 5.1 prompting guide
   adds in its section "Finish the whole task"
   (<https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1#finish-the-whole-task>,
-  fetched 2026-09-06). Recheck a clause when its guide section is renamed or stops carrying the
-  behavior. Both are authored locally rather than reproduced, per this repository's rule
+  fetched 2026-09-06). The recovery clause's deliberate-block sentence carries the split between
+  ordinary obstacles and deliberate blockers that the Claude Fable 5.2 guide's section of the same
+  name draws (<https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#finish-the-whole-task>,
+  fetched 2026-11-09). Recheck a clause when its guide section is renamed or stops carrying the
+  behavior. All are authored locally rather than reproduced, per this repository's rule
   against hand-copying upstream content. The citation lives here rather than in the contract file
   because `reference/` docs are written in surface classes and may not name vendors.
-  **Recheck trigger:** either section changing its clause set, a later model guide restating this
-  guidance in materially different terms, or a model release that supersedes Claude Fable 5.1.
+  **Recheck trigger:** any of those sections changing its clause set, a later model guide restating
+  this guidance in materially different terms, or a model release that supersedes Claude Fable 5.2.
 - **Guided setup** (`/autonomy:setup`): discovery-first interview of the adopting org's state,
   covering role homes, substrate availability, and budget posture, that writes a schema-versioned
   binding under
@@ -145,8 +147,7 @@ marker file. The gate reads those signals itself and does not lean on the `/goal
 (pointer: when deciding whether a command hook could use that evaluator instead, fetch
 [goal: how evaluation works](https://code.claude.com/docs/en/goal#how-evaluation-works) and
 [hooks guide: prompt-based hooks](https://code.claude.com/docs/en/hooks-guide#prompt-based-hooks)
-live; as of 2026-11-03; recheck when either section changes what a command hook can trigger). The
-marker is consumed (deleted) when it authorizes a stop, one marker, one stop, so a file left in the
+live). The marker is consumed (deleted) when it authorizes a stop, one marker, one stop, so a file left in the
 checkout by a prior completed run never authorizes the stops of a later lane run. Use `/goal` for a
 single session, this gate for a standing lane.
 
@@ -171,13 +172,13 @@ settings precedence:
    a record under the plugin's own install-derived data directory) and injects the random record id
    as `lane_stop_gate_arm_id` in the session's `--settings`. The id is a capability pointer, never
    authority: the gate validates it, honors only its own store, binds it to the first presenting
-   session, and expires it after 7 days. The record is not consumed on a stop, a lane is one
+   session, and expires it after 31 days. The record is not consumed on a stop, a lane is one
    session across many `/loop` cycles, each of whose stops must stay gated, so it lives for the
    claiming session and is retired by TTL plus the launcher's relaunch sweep. To arm a hand-launched
    session, run the arm helper from the installed plugin the same way, then pass the id as this
    plugin's `lane_stop_gate_arm_id` option through `--settings`. Read the option's settings shape
    from [settings reference: pluginConfigs](https://code.claude.com/docs/en/settings-reference#pluginconfigs)
-   live (as of 2026-11-03; recheck when that entry changes its shape).
+   live.
 3. **User `settings.json`**, located from the hook's own install path, a *persistent* enable that
    also gates interactive sessions, which defeats the default-OFF design; prefer the launcher.
 
@@ -197,8 +198,6 @@ location, so only managed settings can enable the gate there.
 
 - **Pointer**: when checking how an option value reaches a hook, fetch
   <https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value> live.
-  **As of**: 2026-11-03. **Recheck trigger**: that section changes how an option value reaches a
-  hook process.
 
 It is fail-open (unreadable stdin / missing `jq` / a `SubagentStop` never trips it) and bounded
 against runaway by the `stop_hook_active` one-nudge guard plus Claude Code's own cap on
@@ -206,13 +205,11 @@ consecutive Stop-hook continuations. It catches a graceful self-stop only: a clo
 killed process, or `/loop` expiry emit no `Stop` event.
 
 - **Pointer**: when checking the Stop input field the guard reads, fetch
-  <https://code.claude.com/docs/en/hooks#stop-input> live. **As of**: 2026-10-11. **Recheck
-  trigger**: a Claude Code changelog entry changes the Stop hook's input fields.
+  <https://code.claude.com/docs/en/hooks#stop-input> live.
 - **Pointer**: when checking Claude Code's own cap on consecutive Stop-hook continuations and the
   setting that raises it, fetch
   [Stop hook hits the block cap](https://code.claude.com/docs/en/hooks-guide#stop-hook-hits-the-block-cap)
-  live. **As of**: 2026-10-18. **Recheck trigger**: that section changes the number of consecutive
-  blocks it allows, or renames `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`.
+  live.
 
 When the consuming repo sets `HOOK_TELEMETRY_SINK`, the gate emits one fire-and-forget envelope per
 evaluated outcome (`hook: "lane-stop-gate"`; payload contract in the marketplace's hook-telemetry
@@ -327,8 +324,5 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->

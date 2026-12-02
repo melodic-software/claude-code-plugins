@@ -35,7 +35,9 @@ produced findings, its Tier 1 rows are class-A input here.
 **Carve-out for issue references.** A comment is class A on the ticket-back-reference shape only
 when the reference is its **whole content**. An issue reference that is a citation inside a
 rationale sentence stays with the sentence and takes that sentence's class, because the citation is
-one half of a rationale-and-regression-test pair and deleting either half breaks the pair.
+one half of a rationale-and-regression-test pair and deleting either half breaks the pair. An ADR
+pointer ([keep-list.md](keep-list.md)) is not a ticket back-reference: it names a record a reader
+can open in the tree, and it is class A only when that record is missing.
 
 ## Class B, real information the code could carry: refactor, then delete
 
@@ -75,6 +77,9 @@ A comment survives only if **all three** hold:
    clone, unreadable blame) is recorded as unavailable and the comment is kept. Note the carve-out
    in the sentence above is about *constraints*, not rationale: a silent-breakage constraint is
    restated here even when history also carries it, and rationale gets no such exception.
+   An ADR pointer ([keep-list.md](keep-list.md)) **passes**: it carries no rationale, and the
+   record it names existing is its purpose, not a reason to delete it. A comment that restates the
+   record's reason is rationale and takes this test.
 3. **Within the line budget.** The exempt-surface list in [safety.md](safety.md) is checked
    **before** the budget, and it wins outright: an exempt comment is never measured against
    `class_c_max_lines` and is never rewritten to fit it, at any length. Only a comment that has
@@ -106,14 +111,25 @@ criterion 2 does not ask: criterion 2 asks only whether the reasoning can be fou
   report marks the claim unverified.
 - **Confirmed or not contradicted**: the criteria below decide as usual.
 
+**Trace a thin claim before judging it.** A comment that leans on emphasis instead of evidence
+(`IMPORTANT`, `do not remove`, `too risky`, `fine for now`, or a long justification) is a prompt
+to look, never a reason to keep. Read the code around it; when that does not settle the claim,
+trace the symbol or call it names to its definition and its callers. The claim holds only when it
+is true of today's code on a path that still runs.
+
+- Contradicted, or about a path nothing reaches: class A, obsolete, in every posture.
+- Under `necessary`, it stays only when the resolved keep list applies and the traced claim holds;
+  otherwise it is deleted with a reshape flag naming the symbol it guards. Under `none` only the
+  floor keeps it. A claim the trace leaves open counts as not holding under both.
+- Under `explanatory`, a claim the trace confirms or leaves open goes on to the criteria.
+
 An unverified claim is not exempt from the criteria. It goes on to them like any class-C comment,
 so under `explanatory` a rationale that fails criterion 2 is still deleted; the re-check only adds a
 route to class A and never keeps a comment the criteria would remove.
 
 Under `necessary` and `none` the keeps listed in `SKILL.md` that state a fact about the code take
-the same re-check; a contradicted keep is obsolete, and under `necessary` an outside-constraint
-keep stays only when verified: the adjacent code depends on the named party and nothing in this
-repository could remove the reason. The outside fact itself need not be provable from here.
+the same re-check; a contradicted keep is obsolete, and under `necessary` a keep stays only when it
+meets every condition its entry in the resolved keep list sets.
 The mode still decides what is applied: `safe` applies the class-A deletion, and
 `report` proposes it.
 
@@ -126,10 +142,9 @@ Criterion 3 has its own treatment, the rewrite above; only criterion 2 sends a c
 Under `safe` this deletion is **proposed, never applied**. That mode applies class-A deletions only, and a comment that reached this branch is class C whatever its
 test returned. What the run may apply is set by the mode, never by a verdict reached inside it.
 
-Under `necessary` and `none` the criteria are not what decides. The keep list in `SKILL.md`
-does: the floor, public-API doc comments, and (under `necessary`) a verified outside-constraint
-comment stay,
-and every other comment here is staged and deleted behind the same token proof, recoverable
+Under `necessary` and `none` the criteria are not what decides. The posture's keep list does
+(`SKILL.md`, Postures): the floor stays, and above it public-API doc comments under `none` and the
+resolved keep list under `necessary`; every other comment here is staged and deleted behind the same token proof, recoverable
 rationale or not. Criterion 2 is not evaluated for them, since its answer changes nothing.
 
 **Whole-file verdict.** Where the majority of a file's class-C comments carry contract, negative, or
@@ -145,9 +160,7 @@ untouched; the suspension is of the budget, not of the triage.
 
 A rewrite is an edit with a gate: the comment's replacement text is checked by
 `change-shape.py` like any deletion (COMMENT-ONLY, since only comment tokens changed), and the
-original wording is staged before the deletion is final. Prose quality of what remains can be
-linted by Vale where a repository runs it (tree-sitter-backed, about 25 languages, none of Bash or
-YAML); it is an optional lane, never a dependency.
+original wording is staged before the deletion is final.
 
 **Justification routing.** Rationale defaults to routing out of code, to a commit message, a PR
 description, or an ADR, with a terse in-code why as the legitimate remainder. A lengthy why-comment is
@@ -157,14 +170,16 @@ before the deletion is final. See [safety.md](safety.md).
 
 ## Doc comments
 
-- **Public-API doc comments are exempt entirely**: docstrings, C# XML docs, JSDoc/TSDoc on
-  exported surfaces. They feed documentation generators and IDE surfaces; deleting them is
-  quasi-behavioral. Never deleted, in any posture; `none` proposes deleting one that only restates
-  its signature.
+- **Public-API doc comments are exempt entirely**: the language's structured doc-comment form on
+  an exported or public surface ([safety.md](safety.md) sets what counts). They feed
+  documentation generators and IDE surfaces; deleting them is quasi-behavioral. Never deleted, in
+  any posture; `none` proposes deleting one that only restates its signature.
 - **Private/internal doc comments** get the same three-way triage as any comment, a deliberate
-  doctrine choice (the Martin pole for internal interfaces): a private method whose docstring
+  doctrine choice (the Martin pole for internal interfaces): a private method whose doc comment
   restates its name and parameters is class A/B; one carrying a real contract (constraints, units,
-  side effects, surprising behavior) is class C.
+  side effects, surprising behavior) is class C. A Python docstring is a string, not a comment, so
+  deleting a module or class-free function docstring carries DOCSTRING-ONLY in place of
+  COMMENT-ONLY, and deleting a class or method docstring is a proposal ([safety.md](safety.md), tier 0).
 
 ## Worked examples
 
@@ -181,4 +196,7 @@ before the deletion is final. See [safety.md](safety.md).
 | `// items must stay sorted; binary search below depends on it` | C | Keep (constraint, load-bearing, terse) |
 | `// we retry twice here because the upstream 502s on cold start`, and the commit that added it says exactly that | C, criterion 2 fails | Stage the narrative, delete behind the COMMENT-ONLY proof (recoverable where a reader would look) |
 | `// this is NOT thread-safe; callers serialize`, recorded nowhere else | C | Keep (negative information, load-bearing and terse: not exempt, but it passes the test) |
+| `# See docs/adr/0042` at a module header, and `docs/adr/0042-*.md` exists | C, ADR pointer | Keep under `explanatory` and `necessary`; delete under `none` |
+| `# See docs/adr/0042: retries stay at two because the upstream 502s on cold start` | C, rationale | The ordinary rules: under `explanatory`, criterion 2 fails (the ADR holds it), so stage and delete; under `necessary`, off the keep list, so stage and delete |
+| `# Exit codes:` / `#   2  usage error` in a script's opening header, and the script exits 2 on bad arguments | C, exit-code list | Keep under `necessary` (the keep list); delete under `none`; under `explanatory` the earn-its-keep test decides. The header's other prose is judged on its own |
 | 12-line comment explaining why approach X was chosen over Y | C, criterion 3 fails | Extract any durable constraint to one line; stage the narrative for the commit message; delete the rest |

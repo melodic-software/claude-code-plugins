@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Tests for concat-gotchas.sh.
-# Each case: PASS prints, FAIL prints. Non-zero exit on any FAIL.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -14,8 +12,8 @@ fi
 PASS=0
 FAIL=0
 
-# Fixture repos must never inherit the caller's git environment.
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 NO_GIT=0
 
 FIXTURES="$(mktemp -d)"
@@ -29,11 +27,12 @@ layer() {
 
 run_case() {
   local desc="$1" expected="$2"
+  shift 2
   local actual
   if [[ "$NO_GIT" -eq 0 && ! -e "$CLAUDE_PROJECT_DIR/.git" && "$CLAUDE_PROJECT_DIR" != "$HOME" ]]; then
     git init -q "$CLAUDE_PROJECT_DIR"
   fi
-  actual="$(HOME="$HOME" CLAUDE_PROJECT_DIR="$CLAUDE_PROJECT_DIR" bash "$SCRIPT")"
+  actual="$(HOME="$HOME" CLAUDE_PROJECT_DIR="$CLAUDE_PROJECT_DIR" bash "$SCRIPT" "$@")"
   if [[ "$actual" == "$expected" ]]; then
     echo "PASS: $desc"
     PASS=$((PASS + 1))
@@ -59,22 +58,22 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '# bugs config
 
 ```yaml
-lanes: []
+areas: []
 ```
 
 ## Gotchas
 
-- Team lane: skip the billing sandbox.
+- Team focus area: skip the billing sandbox.
 '
 # shellcheck disable=SC2016  # backticks are the literal markdown code span in the expected fixture, not substitution
-run_case "team-only layer" "$(printf '### Consumer gotchas (cascade)\n\n#### team (`%s`)\n\n- Team lane: skip the billing sandbox.\n' "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md")"
+run_case "team-only layer" "$(printf '### Consumer gotchas (cascade)\n\n#### team (`%s`)\n\n- Team focus area: skip the billing sandbox.\n' "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md")"
 
 HOME="${FIXTURES}/home-k"
 CLAUDE_PROJECT_DIR="${FIXTURES}/repo-k"
 mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '# bugs
 
-Why the lanes are what they are.
+Why the focus areas are what they are.
 
 ## Gotchas
 
@@ -85,8 +84,8 @@ run_case "team layer from docs/conventions/bugs.md" "$(printf '### Consumer gotc
 
 HOME="${FIXTURES}/home-b"
 CLAUDE_PROJECT_DIR="${FIXTURES}/repo-b"
-mkdir -p "$HOME/.claude" "$CLAUDE_PROJECT_DIR/.claude"
-layer "$HOME/.claude/bugs.md" '## Gotchas
+mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+layer "$HOME/notes/bugs-gotchas.md" '## Gotchas
 
 - User: this machine has no GPU.
 '
@@ -94,18 +93,55 @@ layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '# bugs
 
 ## Keys
 
-lanes concatenate.
+focus areas concatenate.
 
 ## Gotchas
 
 - Team: do not file from the sandbox.
 '
-layer "$CLAUDE_PROJECT_DIR/.claude/bugs.local.md" '## Gotchas
+layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md" '## Gotchas
 
 - Personal override: my fork uses a different tracker.
 '
 # shellcheck disable=SC2016  # backticks are the literal markdown code spans in the expected fixture, not substitution
-run_case "three layers concatenate in cascade order" "$(printf '### Consumer gotchas (cascade)\n\n#### user-global (`%s`)\n\n- User: this machine has no GPU.\n\n#### team (`%s`)\n\n- Team: do not file from the sandbox.\n\n#### personal override (`%s`)\n\n- Personal override: my fork uses a different tracker.\n' "$HOME/.claude/bugs.md" "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" "$CLAUDE_PROJECT_DIR/.claude/bugs.local.md")"
+run_case "new layers only concatenate in cascade order, no warning" "$(printf '### Consumer gotchas (cascade)\n\n#### userConfig (`%s`)\n\n- User: this machine has no GPU.\n\n#### team (`%s`)\n\n- Team: do not file from the sandbox.\n\n#### personal override (`%s`)\n\n- Personal override: my fork uses a different tracker.\n' "$HOME/notes/bugs-gotchas.md" "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md")" --user-file "$HOME/notes/bugs-gotchas.md"
+
+HOME="${FIXTURES}/home-l"
+CLAUDE_PROJECT_DIR="${FIXTURES}/repo-l"
+mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+layer "$HOME/.claude/bugs.md" '## Gotchas
+
+- Old user: ignored.
+'
+layer "$CLAUDE_PROJECT_DIR/.claude/bugs.local.md" '## Gotchas
+
+- Old personal: ignored.
+'
+# shellcheck disable=SC2016  # literal placeholder passed to test the unexpanded option form
+run_case "retired old paths alone are ignored, no warning" $'(none)' --user-file '${user_config.gotchas_file}'
+run_case "empty option value is unset: retired old paths are ignored" $'(none)' --user-file ''
+run_case "option naming a missing file ignores retired old paths" $'(none)' --user-file "$HOME/notes/missing.md"
+
+layer "$HOME/notes/bugs-gotchas.md" '## Gotchas
+
+- New user: read.
+'
+layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md" '## Gotchas
+
+- New personal: read.
+'
+# shellcheck disable=SC2016  # backticks are the literal markdown code spans in the expected fixture, not substitution
+run_case "new files beside retired old paths: only new files are read, no warning" "$(printf '### Consumer gotchas (cascade)\n\n#### userConfig (`%s`)\n\n- New user: read.\n\n#### personal override (`%s`)\n\n- New personal: read.\n' "$HOME/notes/bugs-gotchas.md" "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md")" --user-file "$HOME/notes/bugs-gotchas.md"
+
+HOME="${FIXTURES}/home-m"
+CLAUDE_PROJECT_DIR="${FIXTURES}/repo-m"
+mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '## Gotchas
+
+- Shared: read once, as the userConfig layer.
+'
+# shellcheck disable=SC2016  # backticks are literal markdown in the expected output
+run_case "team file named by the option is read once, as the userConfig layer" "$(printf '### Consumer gotchas (cascade)\n\n#### userConfig (`%s`)\n\n- Shared: read once, as the userConfig layer.\n' "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md")" --user-file "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md"
 
 HOME="${FIXTURES}/home-c"
 CLAUDE_PROJECT_DIR="${FIXTURES}/repo-c"
@@ -150,7 +186,7 @@ CLAUDE_PROJECT_DIR="${FIXTURES}/repo-e"
 mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR/.claude"
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '## Keys
 
-lanes.
+focus areas.
 
 ## Gotchas
 '
@@ -158,12 +194,12 @@ run_case "empty Gotchas section is skipped" $'(none)'
 
 HOME="${FIXTURES}/home-f"
 CLAUDE_PROJECT_DIR="${FIXTURES}/repo-f"
-mkdir -p "$HOME/.claude" "$CLAUDE_PROJECT_DIR"
-layer "$HOME/.claude/bugs.md" '# no gotchas heading
+mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+layer "$HOME/bugs-gotchas.md" '# no gotchas heading
 
-lanes: []
+areas: []
 '
-run_case "layer without Gotchas heading is skipped" $'(none)'
+run_case "layer without Gotchas heading is skipped" $'(none)' --user-file "$HOME/bugs-gotchas.md"
 
 HOME="${FIXTURES}/home-g"
 CLAUDE_PROJECT_DIR="${FIXTURES}/repo-g"
@@ -184,17 +220,17 @@ run_case "fenced block inside Gotchas is kept whole" "$(printf '### Consumer got
 
 HOME="${FIXTURES}/home-h"
 CLAUDE_PROJECT_DIR="$HOME"
-mkdir -p "$HOME/.claude"
-layer "$HOME/.claude/bugs.md" '## Gotchas
+mkdir -p "$HOME"
+layer "$HOME/docs/conventions/bugs.md" '## Gotchas
 
 - User: read once.
 '
-layer "$HOME/.claude/bugs.local.md" '## Gotchas
+layer "$HOME/docs/conventions/bugs.local.md" '## Gotchas
 
 - Personal override under home: not a layer here.
 '
 # shellcheck disable=SC2016  # backticks are literal markdown in the expected output
-run_case "home-rooted session reads user-global once, no team layer or personal override" "$(printf '### Consumer gotchas (cascade)\n\n#### user-global (`%s`)\n\n- User: read once.\n' "$HOME/.claude/bugs.md")"
+run_case "home-rooted session reads the userConfig file once, no team layer or personal override" "$(printf '### Consumer gotchas (cascade)\n\n#### userConfig (`%s`)\n\n- User: read once.\n' "$HOME/docs/conventions/bugs.md")" --user-file "$HOME/docs/conventions/bugs.md"
 
 HOME="${FIXTURES}/home-i"
 CLAUDE_PROJECT_DIR="${FIXTURES}/not-a-repo"
@@ -207,8 +243,6 @@ NO_GIT=1
 run_case "root outside a git work tree has no team layer" $'(none)'
 NO_GIT=0
 
-# A root that differs from $HOME only in case is home on a case-insensitive
-# filesystem (Windows, macOS). Two real directories stand in for that here.
 HOME="${FIXTURES}/home-j/user"
 CLAUDE_PROJECT_DIR="${FIXTURES}/home-j/USER"
 mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR/.claude"

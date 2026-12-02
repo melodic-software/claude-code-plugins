@@ -11,8 +11,8 @@ versions independently, per its own boundary rule.
 
 ## What this is for, and what it is not
 
-A finding an operator has judged and decided to keep must not be re-reported forever. An audit
-whose report is permanently noisy is an audit nobody reads. But a suppression can also hide a real
+A finding an operator has judged and decided to keep must not be re-reported forever. A report
+that is permanently noisy stops being read. But a suppression can also hide a real
 defect, so the shape below is deliberately stricter than a bare id list.
 
 Not for: a finding that is simply wrong (fix the check), a file the audit should never have read
@@ -29,9 +29,11 @@ The consuming plugin names its own surface. The first adopter, `harness-config`'
 
 | Order | Layer | Path |
 |---|---|---|
-| 1 | user-global | `~/.claude/audit-pass.md` |
+| 1 | `userConfig` | the file the plugin's `audit_pass_suppressions_file` option names |
 | 2 | team (tracked) | `<home>/harness-config.yaml` (`<home>` from the convention-home pointer line, default `docs/conventions`) |
-| 3 | personal override (gitignored) | `.claude/audit-pass.local.md` |
+| 3 | personal override (gitignored) | `<home>/audit-pass.local.md` |
+
+Retired `~/.claude/audit-pass.md` and `.claude/audit-pass.local.md` files are not read; see [config locations](../config-cascade/locations.md).
 
 In a YAML concern file the `suppressions` mapping sits at the root with the entry shape below; a
 reader that uses the shared YAML-subset parser needs the `"anchor/v1":` key quoted.
@@ -86,9 +88,8 @@ Unknown keys are inert, per the cascade's soft-degradation rule. An entry missin
 is **reported as malformed and does not suppress**. A silent partial parse would turn a formatting
 slip into a lost check.
 
-**The keys and anchors in the example above are derived, not illustrative.** They were hand-written
-once and did not derive, which meant copying or scaffolding from this document produced entries the
-consumer rejects as malformed, so the authoritative example could not suppress anything. The anchor
+**The keys and anchors in the example above are derived, not illustrative**, so an entry copied or
+scaffolded from this document passes the consumer's check instead of being rejected as malformed. The anchor
 suffix is the excerpt's duplicate discriminator, `sha256(heading_path)` truncated to 8 hex, and is
 **never a positional ordinal**; the three shown correspond to enclosing heading paths
 `## generated code`, `## repository rules`, and `## instruction precedence`. Anyone editing the
@@ -110,8 +111,7 @@ def finding_id(check, claim, sites):          # sites: [(surface, anchor), …]
 
 This is the same rule the consumer enforces on every entry, so an example that does not satisfy it is
 a defect in the document rather than a special case. Both halves are shown because editing an anchor
-changes the key that hashes it. Fixing one and not the other is how the example went stale the first
-time.
+changes the key that hashes it.
 
 ### Constituents, not a bare id
 
@@ -166,7 +166,7 @@ It qualifies on all three of the class's conditions:
 Condition 3 is behavioral, not declarative: a surface that declares the inversion but does not report
 which layer supplied each entry has not met the class.
 
-**What the inversion itself decides is narrower than it looks, and saying so is the point.** The
+**What the inversion itself decides is narrower than it looks.** The
 constituents-hash-to-the-key rule means two entries sharing a `finding_id` have identical `check`,
 `claim`, and `sites` by construction. The only fields that can differ are `reason` and `date`. So
 the inversion protects the team's recorded *justification* for an accepted finding. Which findings
@@ -243,8 +243,7 @@ A skill reading this surface:
 - **No expiry key.** An expiry would be a second staleness mechanism competing with obligation 3,
   which already retires an entry the moment its finding is gone. Revisit if a consumer demonstrates a
   suppression that should lapse while its finding persists. Age is still reported: per
-  [ADR 0080](../../adr/0080-set-check-precision-defaults-at-zero-false-positives-blocking-and-under-10-percent-advisory.md)
-  and owner decision Q199 (2026-10-20), exceptions expire after `exceptions.max_days`, default 90, a
+  owner decision Q199 (2026-10-20), exceptions expire after `exceptions.max_days`, default 90, a
   team setting. A consumer reports an entry whose required `date` is older than that as a finding
   that names the entry, its reason and its age, and removes nothing, so obligation 3 stays the only
   retirement path and no key is added.
@@ -258,10 +257,7 @@ A skill reading this surface:
   the fix attempt. `needs-reconfirmation` is what makes carrying-forward safe. Tiered matching over a
   fingerprint that is *stable enough* rather than exact is the prior art here. SARIF devotes
   Appendix B (Normative) to it, and GitHub's documented mismatch behavior is close-and-reopen.
-- **Claude-specific location, for now.** Every surface the first adopter audits is a Claude Code
-  artifact, so a finding about one belongs under `.claude/`. A cross-vendor instruction surface
-  entering scope would break that premise, and the location argument must then be re-derived rather
-  than inherited.
+- **Convention-home and `userConfig` locations.** The team layer lives in `<home>/harness-config.yaml`, the personal layer in `<home>/audit-pass.local.md`, and the user layer in the file `audit_pass_suppressions_file` names (ADR 0064, ADR 0075).
 
 ## Implementers
 

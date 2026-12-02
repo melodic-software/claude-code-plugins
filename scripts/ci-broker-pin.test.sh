@@ -1,16 +1,4 @@
 #!/usr/bin/env bash
-# Runs the `Require a broker deploy PR for a resolve-config dependency change` step body of
-# .github/workflows/pr-require-checks.yml's ci-status under the shell Actions
-# gives a step with no `shell:` (bash -e), against a stub `gh` that prints a
-# pull-request files fixture. The step leaves the pages it read under
-# RUNNER_TEMP for the review-lane step.
-#
-# The lanes token broker in melodic-software/azure-iac loads resolve-config's
-# modules from main's tip but imports ajv and yaml from its own deployment, and
-# denies every token while main's package.json or package-lock.json under
-# .github/actions/resolve-config differs from the deployed one. A pull request
-# that changes either file must name the azure-iac pull request that deploys
-# the new dependencies.
 # test-scope: .github/workflows/pr-require-checks.yml
 set -uo pipefail
 
@@ -19,6 +7,8 @@ WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=lib/ci-step.sh
+. "$ROOT/scripts/lib/ci-step.sh"
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -29,19 +19,7 @@ export RUNNER_TEMP="$TMP_ROOT"
 ci_gh_read::install "$WORKFLOW" "$TMP_ROOT" budget || fail "the ci-status gh_read helper step is missing or fails"
 
 NAME='Require a broker deploy PR for a resolve-config dependency change'
-step="$(awk -v name="      - name: $NAME" '$0 == name { on = 1; print; next }
-  on && /^      - / { exit }
-  on { print }' "$WORKFLOW")"
-awk '/^        run: \|$/ { on = 1; next }
-  on && /^          / { print substr($0, 11); next }
-  on && /^[[:blank:]]*$/ { print ""; next }
-  on { exit }' <<<"$step" >"$TMP_ROOT/body.sh"
-
-if [[ ! -s "$TMP_ROOT/body.sh" ]]; then
-  fail "no '$NAME' step with a run: | body in $WORKFLOW"
-  test_harness::report
-  exit 1
-fi
+step="$(ci_step::read "$WORKFLOW" "$NAME" "$TMP_ROOT/body.sh")" || ci_step::abort "$WORKFLOW" "$NAME"
 # shellcheck disable=SC2016 # workflow literals to match, not shell expansions
 for line in "if: \${{ !cancelled() && github.event_name == 'pull_request' }}" \
   'PR_BODY: ${{ github.event.pull_request.body }}' \
@@ -61,8 +39,6 @@ else
   fail "step is not inside ci-status before the aggregate (lines: $order)"
 fi
 
-# The stub logs its arguments, fails the first STUB_FAILS calls, then prints
-# STUB_JSON, one page.
 mkdir -p "$TMP_ROOT/bin"
 cat >"$TMP_ROOT/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -77,14 +53,12 @@ chmod +x "$TMP_ROOT/bin/gh" "$TMP_ROOT/bin/sleep"
 RC=.github/actions/resolve-config
 LINE='Broker deploy: melodic-software/azure-iac#44'
 
-# files <path>... : a pulls/<n>/files page with one entry per path.
 files() {
   local p out='['
   for p in "$@"; do out+="{\"filename\":\"$p\",\"status\":\"modified\"},"; done
   printf '%s]' "${out%,}"
 }
 
-# expect <label> <want-rc> <want-gh-calls> <STUB_JSON> <PR_BODY> <STUB_FAILS> [want-out]
 expect() {
   local label="$1" want_rc="$2" want_calls="$3" out rc calls
   : >"$TMP_ROOT/log"

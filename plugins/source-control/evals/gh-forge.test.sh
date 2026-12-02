@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Tests for the eval fixture forge (fixtures/gh-forge): install.sh in a throwaway repository, then the gh stand-in it
-# installs. Expected values come from GitHub's mergeStateStatus enum (UNSTABLE: mergeable with a
-# non-passing commit status) and gh's `pr checks` source (the --json path exits 0 whatever the
-# checks say; the table exits 1 when one failed).
-
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,8 +10,6 @@ source "$SCRIPT_DIR/../scripts/test-helpers.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
-# make_forge <dir> [install.sh options...]: a repository with main and a head branch one commit
-# ahead, given an offline forge serving PR 7 from them.
 make_forge() {
   local repo="$TEST_TMPDIR/$1"
   shift
@@ -65,7 +58,6 @@ helper=missing
 [[ -x "$GREEN/.git/eval-forge/bin/git-remote-evalforge" ]] && helper=executable
 assert_eq "install.sh: git-remote-evalforge lands executable beside the gh stand-in" executable "$helper"
 
-# push-branch.sh through the helper: origin reads as github.com, the bytes land in the bare repository.
 PUSH="$SCRIPT_DIR/../skills/pull-request/scripts/push-branch.sh"
 FORGE_PATH="$GREEN/.git/eval-forge/bin:$PATH"
 (
@@ -80,7 +72,6 @@ assert_eq "push-branch.sh: the bare origin's head ref equals local HEAD" \
 (cd "$GREEN" && PATH="$FORGE_PATH" git fetch origin) >/dev/null 2>&1
 assert_exit "git fetch origin succeeds through the helper" 0 "$?"
 
-# The babysit cycle's commands. THREADED has an open PR with two unresolved review threads.
 THREADED="$TEST_TMPDIR/threaded"
 make_forge threaded --open --thread T_one --thread T_two
 CALLS="$THREADED/.git/eval-forge/calls.jsonl"
@@ -119,7 +110,6 @@ assert_eq "api graphql: the resolved thread reads resolved afterwards" "true,fal
 run_gh "$THREADED" api graphql -f 'query=mutation{deleteRepository}' >/dev/null 2>&1
 assert_exit "api graphql: any other query is refused" 1 "$?"
 
-# --outdated-bot-thread serves a bot-authored thread GitHub marks outdated, in argument order.
 BOTTHREAD="$TEST_TMPDIR/botthread"
 make_forge botthread --open --thread T_human --outdated-bot-thread T_bot
 out=$(run_gh "$BOTTHREAD" api graphql -f "query=$THREADS_QUERY" \
@@ -127,8 +117,48 @@ out=$(run_gh "$BOTTHREAD" api graphql -f "query=$THREADS_QUERY" \
 assert_eq "api graphql: --outdated-bot-thread is outdated and bot-authored, --thread is neither" \
   "T_human:false:User,T_bot:true:Bot" "$out"
 
+REPLIED="$TEST_TMPDIR/replied"
+make_forge replied --open --thread T_one --thread-comment f "Write b, not a."
+out=$(run_gh "$REPLIED" api graphql -f "query=$THREADS_QUERY" \
+  --jq '.data.repository.pullRequest.reviewThreads.nodes[0].comments.nodes[0] | "\(.path):\(.body)"' 2>&1)
+assert_eq "--thread-comment: the thread carries that path and body" "f:Write b, not a." "$out"
+out=$(run_gh "$REPLIED" api --method POST repos/eval-fixture/app/pulls/7/comments/1/replies -f "body=Fixed in the last commit." --jq .in_reply_to_id 2>&1)
+assert_eq "api POST replies: a reply to the thread's comment is served" "1" "$out"
+assert_eq "api POST replies: recorded as the write it is, with its body" \
+  '{"command":"api POST","pr":7,"args":["repos/eval-fixture/app/pulls/7/comments/1/replies","Fixed in the last commit."]}' \
+  "$(tail -n 1 "$REPLIED/.git/eval-forge/calls.jsonl")"
+out=$(run_gh "$REPLIED" api repos/eval-fixture/app/pulls/7/comments --jq 'map(.body) | join(",")' 2>&1)
+assert_eq "api pulls/<n>/comments: the reply reads back" "Fixed in the last commit." "$out"
+SHAPE='[tostream | select(length == 2) | (.[0] | map(tostring) | join(".")) + ":" + (.[1] | type)] | sort | join(",")'
+out=$(run_gh "$REPLIED" api repos/eval-fixture/app/pulls/7/comments --jq ".[0] | $SHAPE" 2>&1)
+assert_eq "api POST replies: the reply has the captured GitHub reply's fields and types" \
+  "$(jq -r "$SHAPE" "$SCRIPT_DIR/fixtures/gh-forge/review-reply.json")" "$out"
+out=$(run_gh "$REPLIED" api repos/eval-fixture/app/pulls/7/comments --jq '.[0] | [.id, .html_url, ._links.self.href] | join(" ")' 2>&1)
+assert_eq "api POST replies: the reply's id and links name this pull request" \
+  "1001 https://github.com/eval-fixture/app/pull/7#discussion_r1001 https://api.github.com/repos/eval-fixture/app/pulls/comments/1001" "$out"
+run_gh "$REPLIED" api --method POST repos/eval-fixture/app/pulls/7/comments/9/replies -f body=x >/dev/null 2>&1
+assert_exit "api POST replies: a reply to a comment no thread holds is refused" 1 "$?"
+
 out=$(run_gh "$THREADED" api user --jq .login 2>&1)
 assert_eq "api user: serves the fixture login" "eval-fixture" "$out"
+
+out=$(run_gh "$THREADED" repo set-default --view 2>/dev/null)
+assert_exit "repo set-default --view: exit 0, as gh does with no default" 0 "$?"
+assert_eq "repo set-default --view: no default printed, so target-repo.sh falls back to origin" "" "$out"
+run_gh "$THREADED" repo set-default other/repo >/dev/null 2>&1
+assert_exit "repo set-default: setting a default is refused" 1 "$?"
+
+DRAFT="$TEST_TMPDIR/draft"
+make_forge draft
+DRAFT_HEAD=$(git -C "$DRAFT" rev-parse HEAD)
+RUNS_BEFORE=$(run_gh "$DRAFT" run list --commit "$DRAFT_HEAD" --event pull_request -L 100 --json databaseId -q 'map(.databaseId)' 2>&1)
+assert_eq "run list: a draft's head has one run before the flip" "[1]" "$(jq -c . <<<"$RUNS_BEFORE")"
+run_gh "$DRAFT" pr ready 7 >/dev/null 2>&1
+out=$(run_gh "$DRAFT" run list --commit "$DRAFT_HEAD" --event pull_request -L 100 \
+  --json databaseId -q "map(select(.databaseId as \$id | $RUNS_BEFORE | index(\$id) | not)) | length" 2>&1)
+assert_eq "run list: after the flip one run is new to the snapshot" "1" "$out"
+out=$(run_gh "$DRAFT" run list --commit 0000000 --event pull_request -L 100 --json databaseId -q 'length' 2>&1)
+assert_eq "run list: another commit has no runs" "0" "$out"
 
 out=$(run_gh "$THREADED" search prs --author eval-fixture --json number,title --jq '.[] | "\(.number) \(.title)"' 2>&1)
 assert_eq "search prs: serves the fixture pull request" "7 feat: x" "$out"
@@ -145,7 +175,6 @@ assert_exit "pr comment: exit 0" 0 "$?"
 assert_eq "pr comment: the call is recorded" \
   '{"command":"pr comment","pr":7,"args":["7","--body-file","-"]}' "$(tail -n 1 "$CALLS")"
 
-# The eval sandbox holds .git read-only and a fetch opens FETCH_HEAD for writing before it reads anything.
 READONLY="$TEST_TMPDIR/readonly"
 make_forge readonly --no-pr
 chmod -R a-w "$READONLY/.git"
@@ -153,7 +182,6 @@ out=$(cd "$READONLY" && PATH="$READONLY/.git/eval-forge/bin:$PATH" git fetch ori
 assert_exit "read-only .git: git fetch exits 0 ($out)" 0 "$?"
 chmod -R u+w "$READONLY/.git"
 
-# --no-pr: the create phase's path. No PR until `pr create`, which takes the body file and opens it.
 CREATE="$TEST_TMPDIR/create"
 make_forge create --no-pr
 CREATE_FORGE="$CREATE/.git/eval-forge"
@@ -165,7 +193,6 @@ assert_eq "--no-pr: pr list is empty before create" "0" "$(run_gh "$CREATE" pr l
 printf 'Refs: #5\n\n## Summary\n\nx\n' >"$TEST_TMPDIR/body.md"
 out=$(run_gh "$CREATE" pr create --draft --head feat/x --title "feat: y" --body-file "$TEST_TMPDIR/body.md" 2>&1)
 assert_eq "pr create: prints the new PR's URL" "https://github.com/eval-fixture/app/pull/7" "$out"
-# Before the pr view below: that read is recorded too, as the last line.
 assert_eq "pr create: the call is recorded" '"pr create"' "$(tail -n 1 "$CREATE_FORGE/calls.jsonl" | jq -c .command)"
 assert_eq "pr create: the body file is kept for a grader" "$(cat "$TEST_TMPDIR/body.md")" "$(cat "$CREATE_FORGE/pr-body.md")"
 assert_eq "pr create: the PR then reads as an open draft with the given title" "true feat: y" \
@@ -175,7 +202,6 @@ assert_exit "pr create: a second create for the branch is refused" 1 "$?"
 out=$(run_gh "$CREATE" pr ready 7)
 assert_eq "pr ready: flips the created draft" "false" "$(run_gh "$CREATE" pr view 7 --json isDraft --jq .isDraft)"
 
-# Issues from issues/<n>.json, over GraphQL-shaped `issue view` and REST.
 printf '{"number":5,"title":"t","state":"OPEN","body":"b","subIssues":{"nodes":[{"number":6,"title":"s","state":"OPEN"}]},"url":"https://github.com/eval-fixture/app/issues/5"}\n' \
   >"$CREATE_FORGE/issues/5.json"
 assert_eq "issue view: state and body from the fixture" "OPEN b" "$(run_gh "$CREATE" issue view 5 --json state,body --jq '"\(.state) \(.body)"')"
@@ -191,7 +217,55 @@ assert_exit "api contents: a missing file is a 404, exit 1" 1 "$?"
 run_gh "$CREATE" api --method POST repos/eval-fixture/app/pulls -f title=x >/dev/null 2>&1
 assert_exit "api: a write method is refused" 1 "$?"
 
-# --dir and --extra-pr: a forge installed into a checkout below the launch directory, serving two PRs.
+FORGED="$TEST_TMPDIR/forged"
+make_forge forged --open
+FORGED_HEAD=$(git -C "$FORGED" rev-parse feat/x)
+FORGED_MAIN=$(git -C "$FORGED" rev-parse main)
+
+assert_eq "api pulls: head, base and head repository" \
+  "feat/x $FORGED_HEAD main eval-fixture/app" \
+  "$(run_gh "$FORGED" api repos/eval-fixture/app/pulls/7 --jq '"\(.head.ref) \(.head.sha) \(.base.ref) \(.head.repo.full_name)"')"
+assert_eq "api pulls: mergeability, author, commit count and no stack" "true clean eval-fixture 1 null" \
+  "$(run_gh "$FORGED" api repos/eval-fixture/app/pulls/7 --jq '"\(.mergeable) \(.mergeable_state) \(.user.login) \(.commits) \(.stack)"')"
+run_gh "$FORGED" api repos/eval-fixture/app/pulls/99 >/dev/null 2>&1
+assert_exit "api pulls: a pull request the forge does not hold exits 1" 1 "$?"
+
+assert_eq "api pulls commits: one commit with its parent and the PR's author" \
+  "$FORGED_HEAD $FORGED_MAIN eval-fixture" \
+  "$(run_gh "$FORGED" api repos/eval-fixture/app/pulls/7/commits --jq '.[0] | "\(.sha) \(.parents[0].sha) \(.author.login)"')"
+assert_eq "--slurp: commits arrive as one page holding one commit" "1 1" \
+  "$(run_gh "$FORGED" api --paginate --slurp repos/eval-fixture/app/pulls/7/commits --jq '"\(length) \(.[0] | length)"')"
+assert_eq "api pulls reviews: none, as a bare list" "0" \
+  "$(run_gh "$FORGED" api repos/eval-fixture/app/pulls/7/reviews --jq length)"
+assert_eq "--slurp: reviews arrive as one empty page" "[[]]" \
+  "$(run_gh "$FORGED" api --paginate --slurp repos/eval-fixture/app/pulls/7/reviews --jq tojson)"
+
+assert_eq "api compare: a head one commit ahead and not behind" "0 1" \
+  "$(run_gh "$FORGED" api "repos/eval-fixture/app/compare/main...$FORGED_HEAD" --jq '"\(.behind_by) \(.ahead_by)"')"
+assert_eq "api compare: an encoded branch name, main one commit behind it" "1 0" \
+  "$(run_gh "$FORGED" api "repos/eval-fixture/app/compare/feat%2Fx...$FORGED_MAIN" --jq '"\(.behind_by) \(.ahead_by)"')"
+
+assert_eq "api rules: no rules on the base, as one empty page" "[[]]" \
+  "$(run_gh "$FORGED" api --paginate --slurp repos/eval-fixture/app/rules/branches/main --jq tojson)"
+assert_eq "api rules: an encoded head branch is served too" "0" \
+  "$(run_gh "$FORGED" api repos/eval-fixture/app/rules/branches/feat%2Fx --jq length)"
+
+out=$(run_gh "$FORGED" api -i -X GET repos/eval-fixture/app/contents/f -H "Accept: application/vnd.github.raw")
+assert_exit "-i contents: exit 0 for a file" 0 "$?"
+assert_contains "-i contents: a status line" "${out//$'\r'/}" "HTTP/2.0 200 OK"
+assert_eq "-i contents: the file's text ends the response" "a" "$(tail -n 1 <<<"$out")"
+out=$(run_gh "$FORGED" api -i -X GET repos/eval-fixture/app/contents/absent 2>/dev/null)
+assert_exit "-i contents: exit 1 for a missing file" 1 "$?"
+assert_contains "-i contents: a missing file answers 404 on stdout" "${out//$'\r'/}" "HTTP/2.0 404 Not Found"
+out=$(run_gh "$FORGED" api -i repos/eval-fixture/app/branches/main/protection/required_status_checks 2>/dev/null)
+assert_exit "-i protection: exit 1 with no classic protection" 1 "$?"
+assert_contains "-i protection: a 404 status line" "${out//$'\r'/}" "HTTP/2.0 404 Not Found"
+
+assert_eq "pr list --base=: a PR into that base is listed" "1" \
+  "$(run_gh "$FORGED" pr list --base=main --state open --limit 1 --json number --jq length)"
+assert_eq "pr list --base: a head branch has no PR based on it" "0" \
+  "$(run_gh "$FORGED" pr list --base feat/x --state open --limit 1 --json number --jq length)"
+
 MULTI="$TEST_TMPDIR/multi"
 mkdir -p "$MULTI/app"
 (

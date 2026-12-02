@@ -1,25 +1,27 @@
 #!/usr/bin/env bash
-# changed-code-files.sh — list uncommitted code files for remove-comments' audit
-# action.
-#
-# Kept out of SKILL.md: skill argument substitution rewrites `$<digit>` anywhere in a
-# skill body, which corrupted this awk's `substr($0, ...)` calls inline.
-#
-# Usage: changed-code-files.sh [max]
-#   max — cap on emitted paths (default 10)
-#
-# Output: up to <max> repo-relative paths of changed or untracked code files, one
-# per line, in `git status` order; empty when nothing matches. Rename and copy
-# entries emit the new path only. Exit 1 when git status is unavailable; callers
-# supply their own fallback text.
 set -u
 
 MAX="${1:-10}"
+EXT_LIST="$(dirname "${BASH_SOURCE[0]}")/code-extensions.txt"
+EXTS=""
+[[ -f "$EXT_LIST" && -r "$EXT_LIST" ]] && EXTS="$(tr -d '\r' <"$EXT_LIST" | grep . | paste -sd'|' -)"
+if [[ -z "$EXTS" ]]; then
+  printf 'changed-code-files: cannot read the extension list %s\n' "$EXT_LIST" >&2
+  exit 4
+fi
 
+CODE_EXT="\\.(${EXTS,,})\$"
+SHEBANG="$(dirname "${BASH_SOURCE[0]}")/code-shebang.ere"
+top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 1
 git status --porcelain -z >/dev/null 2>&1 || exit 1
 
 git status --porcelain -z 2>/dev/null |
   awk 'BEGIN { RS = "\0" } skip { skip = 0; next } { if (substr($0, 1, 2) ~ /[RC]/) skip = 1; print substr($0, 4) }' |
-  grep -Ei '\.(cs|ts|tsx|js|jsx|py|sh|ps1|go|rs|java|rb|lua|sql|c|h|cpp|hpp|yaml|yml|toml)$' |
+  while IFS= read -r f; do
+    if [[ "${f,,}" =~ $CODE_EXT ]] ||
+      { [[ "${f##*/}" != *.* && -f "$top/$f" ]] && grep -qE -f "$SHEBANG" < <(head -n 1 -- "$top/$f"); }; then
+      printf '%s\n' "$f" 2>/dev/null || break
+    fi
+  done |
   head -n "$MAX"
 exit 0

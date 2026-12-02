@@ -1,65 +1,44 @@
 #!/usr/bin/env bash
-# Deterministic gate for a /discovery:research coverage ledger.
-#
-# The ledger enumerates a bounded corpus one row per item, each with the depth
-# criterion that counts as covering THAT item, and a Done box. This gate decides
-# whether every box is marked — deterministically, with NO model involvement, so
-# the verdict survives a context that would rather be finished. The research
-# outcome gate cites this exit status rather than a reading of the table.
-#
 # Exit 0 = every row's Done box is marked (status=complete)
 # Exit 1 = at least one row is unmarked (status=incomplete)
 # Exit 2 = the ledger cannot be graded — missing, empty, no table, no rows, no
 #          Done column, a short row, or a Done cell that is neither marked nor
 #          unmarked — plus usage errors. FAIL CLOSED: a ledger this gate cannot
 #          read is never reported as complete.
-#
-# Usage:
-#   bash check-coverage-complete.sh <ledger-path>
-#   bash check-coverage-complete.sh --help
-#   ./check-coverage-complete.sh <ledger-path>
-#
-# Python twin (same exit contract): check-coverage-complete.py — use when the
-# Bash tool cannot run this form but python3 is reachable.
-#
-# Ledger shape (the Done column is located by header name, not by position, so
-# adding a column ahead of it does not silently change what is graded):
-#
-#   | # | Corpus item | Depth criterion | Done |
-#   |---|-------------|-----------------|------|
-#   | 1 | <item>      | <criterion>     | [x]  |
-#
-# Output (stdout, greppable): `rows=<n> unmarked=<m> status=<complete|incomplete>`
-# On status=incomplete each unmarked row is named on stderr.
 
 set -uo pipefail
 
 usage() {
-  # Sentinel range (not fixed line numbers) so the printed usage never silently
-  # truncates when the header grows or shrinks on a future edit.
-  sed -n '/^# Deterministic gate/,/^# Output/ s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  cat <<'EOF'
+Deterministic gate for a /discovery:research coverage ledger.
+Usage: check-coverage-complete.sh <ledger-path>
+  <ledger-path>  markdown ledger whose table has a Done column ([x] marked)
+Output: rows=<n> unmarked=<m> status=<complete|incomplete>
+Exit: 0 every row's Done box is marked; 1 at least one row is unmarked;
+2 the ledger cannot be graded, or a usage error (fail closed).
+EOF
 }
 
 ledger=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  -*)
-    echo "error: unknown argument: $1" >&2
-    exit 2
-    ;;
-  *)
-    if [[ -n "$ledger" ]]; then
-      echo "error: expected exactly one ledger path, got a second: $1" >&2
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "error: unknown argument: $1" >&2
       exit 2
-    fi
-    ledger="$1"
-    shift
-    ;;
+      ;;
+    *)
+      if [[ -n "$ledger" ]]; then
+        echo "error: expected exactly one ledger path, got a second: $1" >&2
+        exit 2
+      fi
+      ledger="$1"
+      shift
+      ;;
   esac
 done
 
@@ -76,11 +55,6 @@ if [[ ! -s "$ledger" ]]; then
   exit 2
 fi
 
-# The whole grade happens in awk so the Done column is read positionally within
-# each row rather than pattern-matched across the line: a `[ ]` written inside a
-# corpus item or a depth criterion is prose, not an unmarked row.
-#
-# awk exit codes mirror this script's: 0 complete, 1 incomplete, 2 ungradeable.
 awk '
 BEGIN {
   # The mandated ledger header, lowercased. Every one must appear exactly once
@@ -183,7 +157,7 @@ function is_separator(line) {
     next
   } else if (box ~ /^\[[ \t]*\][ \t]*$/) {
     unmarked++
-    item = (header_cols >= 2 && done_col != 2) ? cell[2] : cell[1]
+    item = (done_col != 2) ? cell[2] : cell[1]
     printf "unmarked: row %d — %s\n", rows, item > "/dev/stderr"
   } else {
     printf "error: row %d has an ungradeable Done cell: %s\n", rows, (box == "" ? "<empty>" : box) > "/dev/stderr"
@@ -211,12 +185,10 @@ END {
 ' "$ledger"
 status=$?
 
-# awk exiting for a reason of its own (a broken interpreter, a signal) must not
-# read as "complete". Anything outside the three documented codes is ungradeable.
 case "$status" in
-0 | 1 | 2) exit "$status" ;;
-*)
-  echo "error: grading failed unexpectedly (awk exit $status)" >&2
-  exit 2
-  ;;
+  0 | 1 | 2) exit "$status" ;;
+  *)
+    echo "error: grading failed unexpectedly (awk exit $status)" >&2
+    exit 2
+    ;;
 esac

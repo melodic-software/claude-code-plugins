@@ -30,9 +30,6 @@ CHECK_FAILURE_STATES = {
     "TIMED_OUT",
 }
 CHECK_SUCCESS_STATES = {"NEUTRAL", "SKIPPED", "SUCCESS"}
-# Documentation of GitHub's pending vocabulary rather than a lookup table:
-# `check_category` treats every state that is neither failing nor success as
-# pending, so adding a value here does not change any classification.
 CHECK_PENDING_STATES = {
     "EXPECTED",
     "IN_PROGRESS",
@@ -48,8 +45,6 @@ def check_category(state: str) -> str:
         return "failing"
     if state in CHECK_SUCCESS_STATES:
         return "success"
-    # Pending, empty, and any state GitHub adds later all land here: an
-    # unrecognized state must never read as success or failure.
     return "pending"
 
 
@@ -78,17 +73,12 @@ def normalize_check(check: dict[str, Any]) -> dict[str, Any]:
         or check.get("createdAt")
         or ""
     )
-    # Inception timestamp for stuck-check ageing -- distinct from `_sort_key`,
-    # which prefers `completedAt` for latest-wins dedupe. Here we want when the
-    # check began, so a still-running/queued check can be aged against the
-    # snapshot's `generated_at`. gh's `statusCheckRollup` exposes `startedAt`
-    # on a CheckRun (no `createdAt`) and `createdAt` on a StatusContext.
+    # statusCheckRollup gives a CheckRun `startedAt` (no `createdAt`) and a StatusContext `createdAt`:
+    # https://docs.github.com/en/graphql/reference/checks#checkrun
     created_at = str(check.get("startedAt") or check.get("createdAt") or "")
 
     return {
         "name": name,
-        # The check run's own id: GraphQL `databaseId`, which `rest_check_rollup`
-        # fills from REST; `gh pr view --json statusCheckRollup` omits it.
         "id": str(check.get("databaseId") or ""),
         "type": typename,
         "category": check_category(effective_state),
@@ -106,12 +96,9 @@ def normalize_check(check: dict[str, Any]) -> dict[str, Any]:
 
 def summarized_state(checks: list[dict[str, Any]]) -> str:
     categories = {check["category"] for check in checks}
-    if "failing" in categories:
-        return "failing"
-    if "pending" in categories:
-        return "pending"
-    if "success" in categories:
-        return "success"
+    for category in ("failing", "pending", "success"):
+        if category in categories:
+            return category
     return "absent"
 
 
@@ -144,13 +131,12 @@ def dedupe_latest_checks(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [latest[key] for key in sorted(latest, key=lambda k: latest[k]["_order"])]
 
 
+_IDENTITY_FIELDS = ("type", "name", "workflow_name")
+
+
 def check_identity(check: dict[str, Any]) -> dict[str, str]:
     """Return the durable identity for one normalized status-rollup entry."""
-    return {
-        "type": str(check.get("type") or ""),
-        "name": str(check.get("name") or ""),
-        "workflow_name": str(check.get("workflow_name") or ""),
-    }
+    return dict(zip(_IDENTITY_FIELDS, check_identity_key(check), strict=True))
 
 
 RERUN_ID_LENGTH = 32
@@ -168,11 +154,8 @@ def check_rerun_id(identity: dict[str, Any]) -> str:
 
 
 def check_identity_key(identity: dict[str, Any]) -> tuple[str, str, str]:
-    return (
-        str(identity.get("type") or ""),
-        str(identity.get("name") or ""),
-        str(identity.get("workflow_name") or ""),
-    )
+    kind, name, workflow = (str(identity.get(key) or "") for key in _IDENTITY_FIELDS)
+    return kind, name, workflow
 
 
 def persisted_check_identity_keys(value: Any, field: str) -> set[tuple[str, str, str]]:
@@ -182,10 +165,7 @@ def persisted_check_identity_keys(value: Any, field: str) -> set[tuple[str, str,
     for index, raw_identity in enumerate(value):
         if not is_json_object(raw_identity):
             raise ValueError(f"persisted {field}[{index}] must be an object")
-        if not all(
-            key in raw_identity and isinstance(raw_identity[key], str)
-            for key in ("type", "name", "workflow_name")
-        ):
+        if not all(isinstance(raw_identity.get(key), str) for key in _IDENTITY_FIELDS):
             raise ValueError(
                 f"persisted {field}[{index}] must contain string type, name, and workflow_name"
             )
@@ -211,9 +191,6 @@ def classify_checks(status_rollup: Any) -> dict[str, Any]:
             if is_json_object(check)
         ]
     )
-    # The name list and the identity list of each bucket are two views of the
-    # SAME filtered checks; deriving both from one filter keeps them from
-    # drifting out of index-for-index correspondence.
     failing_checks = [check for check in checks if check["category"] == "failing"]
     pending_checks = [check for check in checks if check["category"] == "pending"]
 
@@ -232,10 +209,6 @@ def classify_checks(status_rollup: Any) -> dict[str, Any]:
 
 
 APPROVAL_HELD = "awaiting_approval"
-# The conclusion GitHub gives a run or check that needs a person to act before
-# it proceeds: a workflow run held for maintainer approval (a first-time or
-# outside contributor's fork PR, or a run GitHub flagged as potentially
-# malicious) or a check run requesting a manual action.
 APPROVAL_HELD_STATES = frozenset({"ACTION_REQUIRED"})
 
 
@@ -265,7 +238,6 @@ STUCK_NEVER_SETTLING = "never_settling"
 
 
 def _check_age_seconds(check: dict[str, Any], observed: Any) -> float | None:
-    """Age of one normalized check at snapshot time, or None if unknowable."""
     if observed is None:
         return None
     created = parse_timestamp(check.get("created_at"))
@@ -320,10 +292,7 @@ def classify_stuck_checks(
             continue
         age = _check_age_seconds(check, observed)
         aged_out = age is not None and age >= age_threshold_seconds
-        if (
-            check.get("type") == "StatusContext"
-            and not check.get("target_url")
-        ):
+        if check.get("type") == "StatusContext" and not check.get("target_url"):
             stuck_class = STUCK_ORPHANED_STATUS
         elif (
             check.get("type") == "CheckRun"

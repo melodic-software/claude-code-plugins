@@ -1,19 +1,12 @@
 #!/usr/bin/env bash
-# Tests for tick.sh: a stub gh on PATH keeps the PR body in a temp file, so each edit is
-# read back the way the real round trip would.
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/tick.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
+# shellcheck source=../../../lib/test-helpers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/test-helpers.sh"
 
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/gh" <<'EOF'
@@ -31,14 +24,14 @@ esac
 EOF
 chmod +x "$TMP/bin/gh"
 
-body() { # <two-line> <three-line>: a CRLF body with no final newline, as GitHub returns it
+body() {
   printf '%s\r\n' 'No related issue: sweep' '## Summary' '<!-- repo-sweep:begin playbook=fixture -->' \
     '- [x] one: p:a@1.0, committed abc1234' '- [ ] two-b: p:z' "$1" "$2" '<!-- repo-sweep:end -->' '' \
     'Not run:'
   printf '%s' '- [ ] four: p:q'
 }
 body '- [ ] two: p:b, p:c' '- [x] three: p:d' >"$TMP/body"
-run() { # sets out, rc
+run() {
   out=$(PATH="$TMP/bin:$PATH" GH_BODY="$TMP/body" bash "$SCRIPT" "$@" 2>"$TMP/err")
   rc=$?
 }
@@ -149,9 +142,6 @@ assert_eq "--partial with filed" "0 - [x] four: p:q@2.0, filed https://github.co
 run four in-progress
 assert_eq "filed line with the suffix cannot be re-ticked: exit 1" "1" "$rc"
 
-# A native jq.exe without -b writes text-mode stdout: every LF leaves as CRLF. The fake below
-# does that unless called with -b, so on a Windows platform tick.sh must pass -b to keep a
-# CRLF body byte for byte.
 mkdir -p "$TMP/textjq"
 # shellcheck disable=SC2016 # the fake's own source: its $-expansions run when it does
 {

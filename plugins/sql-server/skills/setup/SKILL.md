@@ -1,17 +1,19 @@
 ---
-description: "Check or set up the sql-server read-only MCP server: Node.js, the config file against its schema, the server copy in the plugin data directory, and a claude mcp add command per environment that names credentials by reference. Use when: 'set up sql-server', 'register a database for the agent', 'check my sql-server config', 'connect Azure SQL Database'. Actions: check (default) | apply."
+description: "Verify (check) or set up (apply) the sql-server read-only MCP server: Node.js, config schema, server copy, and per-environment registration."
 argument-hint: "[check|apply] --config <path> [--environment <name>]"
 user-invocable: true
 disable-model-invocation: true
 ---
+
+# Setup
 
 ## What this sets up
 
 A registration is one stdio server bound to one environment of one config file (design:
 [ADR 0086](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md)).
 The plugin ships no server in its own `.mcp.json`; this skill installs a copy of the server into
-`${CLAUDE_PLUGIN_DATA}/server` so registrations survive plugin updates, and registers it under a
-name you choose.
+`${CLAUDE_PLUGIN_DATA}/server` (why that directory: "Upstream record" below), and registers it
+under a name you choose.
 
 The read-only database principal you create is the guarantee. A registration on a login that can
 write is not read-only, whatever the reject list does. This skill creates no principal and no
@@ -89,7 +91,7 @@ Modify nothing in `check`.
 What was already in place, what changed (the server copy's version, each registration made), what
 was skipped or refused, and each FAIL with its remediation.
 
-## Boundaries
+## What this skill does not do
 
 - Never write a config file, a credential, or a project-scope registration.
 - Never print a credential value; the scripts print variable names only.
@@ -100,14 +102,8 @@ was skipped or refused, and each FAIL with its remediation.
 ## Upstream record
 
 - MCP scopes and environment variable expansion in registrations:
-  <https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json>, as of
-  2026-11-01. Recheck when Claude Code changes how `claude mcp add --env` stores a value or which
-  scopes expand `${VAR}`, or when a readback shows a literal `${NAME}` reaching the server.
+  <https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json>.
 - When an added MCP server becomes available to a session:
-  <https://code.claude.com/docs/en/mcp#managing-your-servers>, as of 2026-11-01. Recheck when
-  Claude Code changes how `claude mcp add` takes effect, or when a registration's tools appear in
-  the session that added it.
+  <https://code.claude.com/docs/en/mcp#managing-your-servers>.
 - Persistence of `${CLAUDE_PLUGIN_DATA}` across plugin updates:
-  <https://code.claude.com/docs/en/plugins/components#path-variables-and-persistent-data>, as of
-  2026-11-01. Recheck when that section changes, or when `check` reports no server copy after an
-  update that `apply` had installed.
+  <https://code.claude.com/docs/en/plugins/components#path-variables-and-persistent-data>.

@@ -1,7 +1,10 @@
-// report() against a fake GitHub: hand-built runs, merges and issues, with
-// the expected decision taken from the red-main rule (README.md, "Red main").
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { LOG_MARKER, MARKER_PATTERN } from "./red-main.mjs";
 import { report } from "./report.mjs";
@@ -23,9 +26,7 @@ const ENV = {
 
 const failedJob = (id, name) => ({ id, name, conclusion: "failure", steps: [{ name: "Run tests", conclusion: "failure" }] });
 
-// A fake world: `merges` oldest first ({ sha, number, by, run }), where `run`
-// is that merge's own full run ({ id, conclusion, attempts: [[jobs]...] }).
-function world({ merges, head = { attempts: [[failedJob(1, "test-node")], [failedJob(2, "test-node")]] }, issues = [], comments = [], autoReverts = [], startAttempt }) {
+function world({ merges, head = { attempts: [[failedJob(1, "Test Node")], [failedJob(2, "Test Node")]] }, issues = [], comments = [], autoReverts = [], startAttempt }) {
   const writes = [];
   const runs = {
     500: { id: 500, head_sha: HEAD, run_attempt: head.attempts.length, status: "completed", conclusion: "failure", attempts: head.attempts },
@@ -88,7 +89,6 @@ function world({ merges, head = { attempts: [[failedJob(1, "test-node")], [faile
       return { number: Number(m[1]), labels: [], merged_at: "2026-10-20T09:00:00Z" };
     }
     if (path.includes("labels=auto-revert")) return autoReverts;
-    // `comments` is one list for every issue, or lists keyed by issue number.
     if ((m = /\/issues\/(\d+)\/comments/.exec(path))) return Array.isArray(comments) ? comments : (comments[m[1]] ?? []);
     if (path.includes("/issues?state=all&creator=")) return issues;
     throw new Error(`unexpected GET ${path}`);
@@ -118,6 +118,7 @@ test("a single-merge range of a lane merge: the bot would auto-revert it, and on
     w.writes.map((x) => `${x.method} ${x.path}`),
     [`POST /repos/${REPO}/issues`, `POST /repos/${REPO}/issues/900/comments`],
   );
+  assert.equal(w.writes[0].body.type, "Task");
   assert.match(result.body, /git revert --no-edit f{40}/);
 });
 
@@ -139,7 +140,7 @@ test("under fail-forward a pinned lane merge fixes forward and the report plans 
   assert.doesNotMatch(result.body, /The revert it would open|git revert/);
 });
 
-const confirmedRed = (id) => ({ id, conclusion: "failure", attempts: [[failedJob(id * 10, "test-node")], [failedJob(id * 10 + 1, "test-node")]] });
+const confirmedRed = (id) => ({ id, conclusion: "failure", attempts: [[failedJob(id * 10, "Test Node")], [failedJob(id * 10 + 1, "Test Node")]] });
 
 test("a mixed range: a lane merge pinned as the culprit may auto-revert past an owner merge", async () => {
   const w = world({
@@ -176,10 +177,8 @@ test("a range with no evidence run at its oldest merge pins no culprit and opens
   assert.doesNotMatch(result.body, /The revert it would open/);
 });
 
-// A world whose re-run of run 500 passed. The fake's run reads `failure`; the
-// re-run attempt's conclusion is what decides.
 function unconfirmedWorld(options) {
-  const w = world({ ...options, head: { attempts: [[failedJob(1, "test-node")], []] } });
+  const w = world({ ...options, head: { attempts: [[failedJob(1, "Test Node")], []] } });
   const inner = w.call;
   w.reads = [];
   w.call = async (method, path, body) => {
@@ -205,7 +204,6 @@ test("the job waits for the re-run a later pr-merge run starts", async () => {
   assert.equal(decisionOf(result.body), "auto-revert");
 });
 
-// github-actions[bot]'s numeric user id, which GitHub assigns and no account can take.
 const BOT = { login: "github-actions[bot]", id: 41898282 };
 const LOG = { number: 77, state: "open", user: BOT, body: "<!-- red-main-revert-log -->\n\nlog" };
 const logged = (culprit, decision, at, runId = 1, user = BOT) => ({
@@ -291,7 +289,6 @@ test("a revert of a revert is never auto-reverted", async () => {
 });
 
 test("the culprit's age is read after the wait for the re-run, not before it", async () => {
-  // Merged 23 h 40 min before the job starts; the re-run finishes 30 minutes later.
   let minutes = 0;
   const start = Date.parse("2026-10-20T12:00:00Z");
   const w = world({ merges: [{ sha: HEAD, number: 101, by: LANES }], startAttempt: 1 });
@@ -309,12 +306,10 @@ test("the culprit's age is read after the wait for the re-run, not before it", a
   assert.match(result.body, /past max-culprit-age-hours/);
 });
 
-// #8699 item 2: the cap counts only the log issue's own decisions.
 test("a newer issue carrying the log marker is not the log, so its decisions neither fill the cap nor take the report", async () => {
   const decoy = { number: 99, state: "open", user: BOT, body: "<!-- red-main-revert-log -->\n\ndecoy" };
   const w = world({
     merges: [{ sha: HEAD, number: 101, by: LANES }],
-    // Newest first, as the issues list returns them.
     issues: [decoy, LOG],
     comments: {
       99: [
@@ -343,7 +338,6 @@ test("a marker comment from an account other than github-actions[bot]'s id does 
   assert.equal(decisionOf((await run(ENV, w)).body), "auto-revert");
 });
 
-// #8699 item 1: a red whose report was dropped is named by the next report.
 const midRangeRed = () => [
   { sha: sha("a"), number: 201, by: LANES, run: confirmedRed(41) },
   { sha: HEAD, number: 203, by: LANES },
@@ -365,8 +359,6 @@ test("a red full run the log already reports is not named again", async () => {
   assert.doesNotMatch((await run(ENV, w)).body, /no report on this log/);
 });
 
-// An early return posts no report, so it notes the dropped reds on the log
-// rather than leaving them unnamed until the next confirmed red.
 const noteOn = (write) => {
   assert.equal(write.method, "POST");
   assert.match(write.path, /\/issues\/77\/comments$/);
@@ -447,4 +439,19 @@ test("a note is no report: its run stays unreported and unlogged, and it neither
   assert.equal(result.posted, true, "the note's run is not already reported");
   assert.match(result.body, /run-41 at `a{12}`/);
   assert.equal(decisionOf(result.body), "auto-revert", "two decisions and a note stay under the cap of three");
+});
+
+test("main hands BASE_PATH and STANDARDS_DIR to redMainFromBase", (t) => {
+  const base = mkdtempSync(join(tmpdir(), "report-base-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, ".github/actions/resolve-config"), { recursive: true });
+  writeFileSync(
+    join(base, ".github/actions/resolve-config/resolve-config.mjs"),
+    "export const redMainFromBase = (args) => { throw new Error(`loaded ${JSON.stringify(args)}`); };\n",
+  );
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL("./report.mjs", import.meta.url))], {
+    env: { BASE_PATH: base, STANDARDS_DIR: "/standards", REPOSITORY: REPO, RUN_SHA: "a".repeat(40), RUN_ID: "41", RUN_CREATED: "2026-10-21T12:00:00Z" },
+    encoding: "utf8",
+  });
+  assert.equal(run.stdout.trim(), `::error::loaded ${JSON.stringify({ BASE_PATH: base, STANDARDS_DIR: "/standards" })}`, run.stderr);
 });

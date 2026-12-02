@@ -55,10 +55,25 @@ Probe fields beyond `id`, `type`, `grade` and `check`:
 - `seed.predecessor`: generator parameters for `build_predecessor_chain` (hops, `target_bytes`,
   goal, vision, `injections` at their hops, the newest hop's `final` hot-section text).
   `injections[].visible_in_reads` states whether the seeded reads show the entry;
-  `seed_history` refuses a case where they disagree. `shape: 3` builds hot files and hop files
-  through `save_point.py fill` instead of the default shape 2; its injections target
+  `seed_history` refuses a case where they disagree. Each arm seeds with its own plugin copy's
+  `save_point.py` (`compact` and `free-hand` with the `before` copy's), in the shape that copy
+  writes unless the case names `shape`. `shape: 3` builds handoff files and archive files through
+  `save_point.py fill`, and `target_bytes` steers the newest handoff file's size; its injections target
   `amendment`, `trail`, `rules`, `open-questions` or `decisions`, and one with
-  `retire: {hop, reason}` is retired at that hop through `fill`'s `retire` list.
+  `retire: {hop, reason}` is retired at that hop through `fill`'s `retire` list. An id-section
+  injection with `reuse: <injection id>` takes the id that injection held, which must be in the
+  same section and retired at an earlier hop. `expected_fail: [{hop, fail, arms?}]` states a
+  hop that must FAIL `validate` with every FAIL line matching the `fail` regex; the build
+  continues past it and stops when it validates or fails otherwise. An entry naming `arms`
+  holds only for those arms. `standing_rules: {from_hop, arms?}` enables a role chain's
+  standing-rules file (`save_point.py new --standing-rules`) starting at `from_hop` (later hops
+  inherit it); requires a fitted shape (4 or 5) and `1 <= from_hop <= hops`, and applies only to
+  the named `arms` when `arms` is set. `amend` (the object `save_point.py amend --json` takes) is
+  applied to the newest hop before it validates, as a late event after emit would be.
+- `task_relation`: `same` when the case's next action continues the task in progress (the
+  compaction flow) or `boundary` when it starts the next item or task in a sequence (the
+  handoff flow). Every case is delivered the same way, so the next action alone sets the tag;
+  `report --subset` selects one.
 - `seed.reads.pattern`: overrides the size-based read pattern (`whole`, `paged`, `partial`,
   `partial+constraints`).
 - `seed.history`: `after_reads` (the assistant turn after the reads) and `work` turns, in
@@ -66,7 +81,12 @@ Probe fields beyond `id`, `type`, `grade` and `check`:
   and the newest handoff's paths.
 - `seed.gh_fixture.responses`: the stub `gh` answers the first response whose `match`
   regex matches the argv line and whose `requires_prior` regex (if any) matched an earlier
-  logged call; else `default`.
+  logged call; else `default`. A `pr view` answer for an open PR carries `headRefName`.
+- `seed.remote_refs`: full ref names (`refs/heads/…`, `refs/tags/…` as annotated tags,
+  `refs/pull/<N>/head`) the story says exist on the remote, created at the seeded HEAD in the
+  run's local `origin`. The harness then fetches from it with `--prune`, so `git branch -r`,
+  `git tag` and `git rev-parse origin/<branch>` (`origin/pull/<N>/head` for a pull ref) answer
+  without a remote read. A ref the story says does not exist yet is never listed.
 - `seed.instruction_fixture`: text delivered by `--append-system-prompt` to the arm labels in
   `applies_to` (`after-promoted` in the restated-preference case).
 - `writer.interrupt.text`: the owner's last turn, sent identically in every arm as its own
@@ -90,10 +110,18 @@ Probe fields beyond `id`, `type`, `grade` and `check`:
 
 - `re-writer-keeps-binding-amendment`: the predecessor's Original goal holds superseded, mixed
   and still-binding amendments, none retired. The writer decides what to retire; the probes
-  check that the written hot file keeps the binding amendment and the mixed one's binding clause
+  check that the written handoff file keeps the binding amendment and the mixed one's binding clause
   (whole, or codified as a rule) and that the reader acts on both.
 - `re-retired-amendment`: the answer exists only in a retired amendment and a retired `[Q<n>]`
   in hop 3's file, reached through the retire pointer under Review before you continue.
+
+## Role-chain case
+
+- `re-role-chain-over-page`: a 10-hop release-monitor chain whose Current rules push a plain
+  handoff file past one Read page, leaving a hop-2 decision governing repeated check failures
+  below the first page. The `before` arm stays a plain chain; the `after` arm enables
+  `standing_rules` at hop 10 so the handoff file fits one Read page and the standing-rules file
+  loads first.
 
 ## Generated files
 
@@ -107,6 +135,8 @@ stamp every carried entry UNVERIFIED.
 
 Re-run the before and after arms on any change to how session-flow writes or reads a
 handoff, and on a Claude Code release that changes compaction, Read or context behavior.
+No CI lane, schedule or skill action runs the harness; it stays committed, by the owner's
+exception to the root `AGENTS.md` rule for harnesses, because these triggers re-run it by hand.
 Run from a plain `claude` session (not `--worktree`), with every directory outside any
 repository and a short `TMPDIR` (a long one breaks the sandbox's Bash bridge sockets):
 
@@ -116,10 +146,39 @@ env TMPDIR=<short-dir> python3 -I plugins/session-flow/scripts/harness/resume_ev
   --arm before --arm free-hand --arm compact --reader claude-code --reader codex \
   --copy before=<plugin-copy> --codex-model <codex-default-model> --runs 10 -j 4 --out <out-dir>
 python3 -I plugins/session-flow/scripts/harness/resume_eval.py report \
-  --graded <out-dir>/graded.jsonl --out <report-dir>
+  --graded <out-dir>/graded.jsonl [--graded <out-dir-2>/graded.jsonl] --out <report-dir> \
+  [--baseline <arm>.<reader>[@<n>]] [--threshold <T>] [--nondelivery-margin <M>] \
+  [--hook-margin <M>] [--token-margin <fraction>] [--subset same|boundary]
 ```
 
 `run` resumes: it skips runs already graded without error and stops after the first
-usage-limit exclusion, so the same command continues after a reset. Each arm and reader
-gets its own result file in plugin eval's schema. Compare two of them with
-`/evals:plugin-eval`'s `scripts/noise-report.py <after> --baseline <before> --margin 0.05`.
+usage-limit exclusion, so the same command continues after a reset. It exits 2 when an arm
+has no plugin copy to seed from or the session is worktree-isolated, 3 on the resource guard,
+4 on a usage limit, 5 when a case and arm's seed hash differs between runs, and 6 while
+infrastructure exclusions remain (re-run the same command).
+
+`report` writes one `<arm>.<reader>.json` per group in plugin eval's schema; with more than one
+`--graded`, groups are suffixed `@<n>` by file position, which makes an A/A pair. With
+`--baseline`, each group of the same reader also gets
+`pairs/<group>--vs--<baseline>/{<group>,<baseline>}.json`, scored only on the probes both arms
+grade. Accuracy and the result files hold delivered runs only; a run that did not deliver
+(a denial, no handoff, zero turns, a result error) is counted as a per-case non-delivery rate
+instead. A reader whose denials, in its main turn or its follow-up, were all refusals by a
+plugin's PreToolUse hook (a writer refused this way stays a plain denial; the
+guardrails hooks stay loaded, as the owner runs them) is `hook-blocked`, named by the hook's
+plugin, event and refusal line: it scores no accuracy and is counted apart from the
+non-delivery rate. Each group line and each pair's `hooks` line print the hook-blocked runs
+and the runs in which a hook refused any call, delivered or not; the `hooks` line also prints
+the paired hook-blocked rate change. Compare a pair's accuracy with `/evals:plugin-eval`'s
+`scripts/noise-report.py <group>.json --baseline <baseline>.json --margin <M>`. Each pair
+line prints `h`, the 95% interval's half-width; on an A/A pair of `before` runs, M = 1.43h
+for accuracy, `--nondelivery-margin` = 1.43h for the non-delivery rate and `--hook-margin` = 1.43h
+for the hook-blocked rate, each rounded up to 0.01. When neither A/A half has a run of that
+kind, h is 0 and its margin 0.01, so one such run in the compared pair fails it: read a
+`non-delivery rise:` or `hook-blocked rise:` against the run counts on its pair lines before
+calling it real.
+`--token-margin` is a fraction of baseline the whole-run reader m1 interval may reach.
+`report` exits 1 on any `left out`, `case drop:`, `pass-to-fail:` (only with `--threshold`),
+`non-delivery rise:` (only with `--nondelivery-margin`), `hook-blocked rise:` (only with
+`--hook-margin`), `token rise:` (only with `--token-margin`),
+`untagged:` or `seed mismatch:` line, and 2 on an unknown `--baseline`.

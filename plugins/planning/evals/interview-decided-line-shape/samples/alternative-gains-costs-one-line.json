@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": "Alternatives:\n- (a) platform-oncall@example.invalid: gains a pager-backed inbox; costs waking on-call for a next-morning fix (config/alerts.yaml:3; origin: new (ours))", "why": "gains and costs on the alternative's one line"},
+    {"answer": "- b) both addresses: gains no single point of failure; costs duplicate mail (judgment)", "why": "letter without an opening parenthesis"}
+  ],
+  "fail": [
+    {"answer": "Alternatives:\n- (a) platform-oncall@example.invalid\n  Gains: a pager-backed inbox\n  Costs: night pages", "why": "gains and costs on separate lines"},
+    {"answer": "Alternatives:\n- (a) platform-oncall@example.invalid (config/alerts.yaml:3)", "why": "no tradeoff"}
+  ]
+}

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Decide whether a feature-map refresh pass has work to do, and record a clean
-# pass. Runs git only.
 set -euo pipefail
 
 usage() {
@@ -28,32 +26,32 @@ die() {
 
 cmd="${1:-}"
 case "$cmd" in
--h | --help)
-  usage
-  exit 0
-  ;;
-check | record) shift ;;
-*) die "unknown subcommand '${cmd}' (want check, record or --help)" ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  check | record) shift ;;
+  *) die "unknown subcommand '${cmd}' (want check, record or --help)" ;;
 esac
 
 repo='' map='' state_dir='' since=24h
 while (($# > 0)); do
   case "$1" in
-  --repo | --map | --state-dir | --since)
-    (($# >= 2)) || die "$1 needs a value"
-    case "$1" in
-    --repo) repo="$2" ;;
-    --map) map="$2" ;;
-    --state-dir) state_dir="$2" ;;
-    --since)
-      [[ "$cmd" == check ]] || die "--since applies to check only"
-      since="$2"
+    --repo | --map | --state-dir | --since)
+      (($# >= 2)) || die "$1 needs a value"
+      case "$1" in
+        --repo) repo="$2" ;;
+        --map) map="$2" ;;
+        --state-dir) state_dir="$2" ;;
+        --since)
+          [[ "$cmd" == check ]] || die "--since applies to check only"
+          since="$2"
+          ;;
+        *) ;;
+      esac
+      shift 2
       ;;
-    *) ;;
-    esac
-    shift 2
-    ;;
-  *) die "unknown argument '$1'" ;;
+    *) die "unknown argument '$1'" ;;
   esac
 done
 
@@ -61,9 +59,9 @@ done
 [[ -n "$state_dir" ]] || die "--state-dir is required"
 [[ -n "$map" ]] || die "--map is required"
 case "$map" in
-/* | \\* | ~* | [A-Za-z]:*) die "--map must be relative to the repository: '$map'" ;;
-*..*) die "--map must not contain '..': '$map'" ;;
-*) ;;
+  /* | \\* | ~* | [A-Za-z]:*) die "--map must be relative to the repository: '$map'" ;;
+  *..*) die "--map must not contain '..': '$map'" ;;
+  *) ;;
 esac
 [[ "$since" =~ ^[1-9][0-9]*[hd]$ ]] || die "--since must be <N>h or <N>d with N >= 1: '$since'"
 while [[ "$map" == */ ]]; do map="${map%/}"; done
@@ -104,7 +102,6 @@ now="$(date +%s)"
 n="${since%?}"
 unit=3600
 [[ "$since" == *d ]] && unit=86400
-# A count past nine digits is a window wider than any commit's age.
 if ((${#n} <= 9 && now - committed > n * unit)); then
   printf 'skip no commit within %s and no state on this host\n' "$since"
 else

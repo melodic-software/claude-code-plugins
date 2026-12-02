@@ -24,9 +24,9 @@ It does not own:
   layers exist, how they merge, the pointer-line grammar that binds a consumer's convention home,
   and the expression doctrine that puts this surface in convention-doc form rather than a
   dedicated file.
-- **The stamp shape on the upstream fact below.**
-  [`upstream-drift`](../upstream-drift/README.md) owns the four required parts of a record and the
-  observability bar its recheck trigger must clear.
+- **The record shape for the upstream-dependent decision below.**
+  [`upstream-drift`](../upstream-drift/README.md) owns the required parts of a record and the
+  observability bar a recheck trigger must clear.
 - **Diagram craft.** Nothing here teaches a dialect. A skill emitting one cites installed craft
   guidance presence-gated, or emits the plainest correct form of the dialect it was told to use.
 
@@ -49,7 +49,7 @@ diagram_dialect:
 
 `acceptance_criteria_format: ears` selects the five EARS patterns (ubiquitous, event-driven,
 state-driven, unwanted-behavior, optional-feature) as the shape emitted criteria are tagged with.
-`free-text` emits prose criteria, which is what every skill does today.
+`free-text` emits prose criteria, the behavior every reading skill has with no convention doc.
 
 `diagram_dialect` is split by artifact kind because the two kinds have disjoint dialect sets and
 disjoint defaults; one flat key would force a value that is meaningless for the other kind. A
@@ -77,18 +77,17 @@ output.
 ### Why mermaid is not offered for the system key
 
 Mermaid is not one of the system key's values. This convention offers a C4 dialect only once its
-maintainers document the C4 syntax as stable and a reader of the key can emit it. Mermaid meets
-neither condition as of the date below. No reader of the key can emit it: the architecture
+maintainers document the C4 syntax as stable and a reader of the key can emit it. The second
+condition fails on its own: the architecture
 plugin's resolver fixes the system set to `likec4` and `c4-plantuml`, and neither
 `/planning:design` nor the four C4 map views' render scripts have a mermaid C4 path. Adding the
 value would mean a resolver change and five emitters, which no consumer has asked for. The
-landscape keeps its mermaid default and its `C4Context` output without a focal system, since
-mermaid offers no dedicated landscape type as of the same date. The decision depends on mermaid's
-C4 docs, so it carries a record per [`upstream-drift`](../upstream-drift/README.md):
+landscape keeps its mermaid default and its `C4Context` output without a focal system. The first
+condition, and whether mermaid has a landscape type the landscape could use, are read in mermaid's
+C4 docs, so the decision carries a record per [`upstream-drift`](../upstream-drift/README.md):
 
 - **Pointer**: when deciding whether mermaid can be a system-key value or whether the landscape's
   mermaid output shape should change, fetch <https://mermaid.js.org/syntax/c4.html> live.
-- **As of**: 2026-11-04
 - **Recheck trigger**: Any of these observable events: the pointer page, or a sibling mermaid C4
   syntax page linked from it, documents the C4 syntax as stable; mermaid documents a dedicated
   landscape diagram type; or an issue in this repository asks for mermaid C4 output from a reader
@@ -131,7 +130,7 @@ already emits; it does not add a new deliverable.
 The system key refuses mermaid for the reasons in
 [Why mermaid is not offered for the system key](#why-mermaid-is-not-offered-for-the-system-key).
 That refusal is not a claim that mermaid is unfit for the landscape surface, whose allowed set is
-`structurizr | mermaid`. The four-part record in that section is the single recheck trigger for
+`structurizr | mermaid`. The record in that section is the single recheck trigger for
 both surfaces: when it fires, re-derive the system-key allowed
 set, whether the landscape key's mermaid default should change, and whether the landscape
 emitter's mermaid output should use a dedicated landscape type.
@@ -174,7 +173,7 @@ behavior substituted:
    one, then the team convention doc, then the documented default. A convention-doc
    surface has no personal override, so there is no further layer to consult.
 5. Defaults: `acceptance_criteria_format` is `free-text`; `diagram_dialect.data` is
-   `mermaid`; `diagram_dialect.system` has NO default. When it is unset, emit no C4
+   `mermaid`; `diagram_dialect.system` has no default. When it is unset, emit no C4
    container view and behave exactly as with no convention doc at all.
 6. Degrade soft, and say so. No pointer line, no convention home on disk, no
    `authoring-formats/README.md`, no YAML block, an absent key, or an unrecognized value

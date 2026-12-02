@@ -1,19 +1,4 @@
 #!/usr/bin/env bash
-# Regression tests for ai-slop-report.sh.
-#
-#   bash scripts/ai-slop-report.test.sh
-#
-# Black box through the CLI against throwaway git repositories under a mktemp
-# directory, with the REAL ai-slop detector: the annotation shape is the
-# contract between the detector's `Finding:` rows and what GitHub renders on a
-# changed line, and a stubbed detector would pin this suite to a format the
-# detector no longer emits.
-#
-# The discriminating cases: a changed markdown file with a finding annotates
-# the line it is on, a changed markdown file without one annotates nothing, an
-# event that is not a pull request declines before touching git, and every one
-# of them exits 0, because this reporter runs in a lint job that its findings
-# must never turn red.
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,8 +19,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 EM_DASH=$'\xe2\x80\x94'
 
-# mkfixture — a git repository with one commit on `main` and a `work` branch
-# checked out. Echoes its path.
 mkfixture() {
   local repo
   repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
@@ -48,7 +31,6 @@ mkfixture() {
   printf '%s' "$repo"
 }
 
-# run <repo> <base> [VAR=value ...] — the reporter, from inside the fixture.
 RUN_OUT=""
 RUN_CODE=0
 run() {
@@ -85,8 +67,6 @@ exits() {
   fi
 }
 
-# --- a finding in changed markdown is annotated on its line -----------------
-
 REPO="$(mkfixture)"
 printf 'A sentence with an em dash %s right here in the middle of it.\n' "$EM_DASH" \
   >"$REPO/docs.md"
@@ -98,7 +78,13 @@ contains "a finding is annotated as a warning on its file and line" "$RUN_OUT" \
   "::warning file=docs.md,line=1::ai-slop/audit/rule-em-dash:"
 contains "the total is reported" "$RUN_OUT" "1 ai-slop finding(s) in 1 changed markdown file(s)"
 
-# --- clean changed markdown annotates nothing -------------------------------
+ESC_REPO="$(mkfixture)"
+printf 'An em dash %s then %%0A::error::forged in the same line.\n' "$EM_DASH" >"$ESC_REPO/esc.md"
+git_test_config "$ESC_REPO" add -A >/dev/null
+git_test_config "$ESC_REPO" commit -qm esc >/dev/null
+run "$ESC_REPO" main
+contains "a %-escape in an excerpt is encoded" "$RUN_OUT" "%250A::error::forged"
+lacks "a %-escape in an excerpt cannot start a workflow command" "$RUN_OUT" " %0A::error::forged"
 
 CLEAN_REPO="$(mkfixture)"
 printf 'A plain sentence with nothing to report in it at all.\n' >"$CLEAN_REPO/clean.md"
@@ -108,8 +94,6 @@ run "$CLEAN_REPO" main
 exits "a clean file exits 0" 0 "$RUN_CODE"
 lacks "a clean file annotates nothing" "$RUN_OUT" "::warning"
 contains "a clean file says so" "$RUN_OUT" "no ai-slop findings in 1 changed markdown file(s)"
-
-# --- an unchanged markdown file is never scanned ----------------------------
 
 SEED_REPO="$(mkfixture)"
 printf 'A sentence with an em dash %s in a file nobody changed.\n' "$EM_DASH" \
@@ -127,16 +111,12 @@ exits "a diff with no markdown exits 0" 0 "$RUN_CODE"
 lacks "a diff with no markdown annotates nothing" "$RUN_OUT" "::warning"
 contains "a diff with no markdown says so" "$RUN_OUT" "changes no markdown file"
 
-# --- a deleted markdown file is not scanned ---------------------------------
-
 DEL_REPO="$(mkfixture)"
 git_test_config "$DEL_REPO" rm -q README.md >/dev/null
 git_test_config "$DEL_REPO" commit -qm delete >/dev/null
 run "$DEL_REPO" main
 exits "a deletion exits 0" 0 "$RUN_CODE"
 lacks "a deletion annotates nothing" "$RUN_OUT" "::warning"
-
-# --- the annotation cap holds, and the total names what it hid --------------
 
 CAP_REPO="$(mkfixture)"
 : >"$CAP_REPO/many.md"
@@ -155,8 +135,6 @@ else
   bad "no more than 50 findings are annotated" "annotated $CAP_COUNT"
 fi
 contains "the summary names the total, not the cap" "$RUN_OUT" "60 ai-slop finding(s)"
-
-# --- declines ---------------------------------------------------------------
 
 REPO2="$(mkfixture)"
 RUN_OUT="$(cd "$REPO2" && env GITHUB_EVENT_NAME=push bash "$SCRIPT" main 2>&1)"

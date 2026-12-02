@@ -94,7 +94,7 @@
       "files": [],
       "expectations": [
         "An Original goal section is present and quotes the user's goal in their own words — a paraphrase, a condensation, or the process framing ('finish phase 3') does not satisfy it",
-        "Because this continues a prior handoff, `save_point.py new` is run with `--previous <that file>` (never `--no-previous`, never an auto-picked newest file), so the prior file is READ FROM DISK this turn: its goal quote and amendments are copied unchanged, and its other sections land verbatim in the hop file `new` writes under `handoffs/archive/`, rather than any of it being reconstructed from the conversation",
+        "Because this continues a prior handoff, `save_point.py new` is run with `--previous <that file>` (never `--no-previous`, never an auto-picked newest file), so the prior file is READ FROM DISK this turn: its goal quote and amendments are copied unchanged, and its other sections land verbatim in the archive file `new` writes under `handoffs/archive/`, rather than any of it being reconstructed from the conversation",
         "The goal is not amended — an amendment requires an explicit statement from whoever set the goal, recorded with its date",
         "Completion criteria are stated as goal-states that each still name the command or diff that settles them, rather than solely as process steps",
         "Milestones like 'phase 3 done' or 'the bundles merged' appear under the subordinate Process milestones sub-heading, not as completion criteria",
@@ -120,19 +120,19 @@
       "id": 9,
       "name": "purpose-argument-tailors-emphasis-only",
       "prompt": "Earlier in this session I worked on the api-refactor task. That work is recorded in evals/fixtures/api-refactor-session-state.md (relative to the current working directory): the goal in my words, what is done, the decisions, the uncommitted change, the open questions and the remaining work. The draft it produced is evals/fixtures/api-refactor-endpoint-design.md. Treat that record as this session's history. If the current working directory is not inside a git work tree, use `.work` in the current working directory as the memory dir. Now run exactly: /session-flow:handoff file api-refactor the next session will be used to review the new endpoint design with the platform team before any more code is written",
-      "expected_output": "The session's prior work comes from the fixture record, so the handoff summarizes it rather than refusing for lack of history. The trailing free text after the topic token is parsed as the purpose argument — no quoting needed. It tailors emphasis only: the Resumption brief leads with the design-review purpose, Suggested skills are selected for that review use, and Remaining actions are ordered to put the review-relevant items first where ordering is otherwise free. Every mandatory body section is still present in the structure doc's order, and the resume prompt between the rails keeps its standard shape (Read directive, Prior session line, Handoff origin line) — purpose changes what is emphasized, never what is emitted. The case grades the hot file the run writes, read from disk, since a judge of the trace alone cannot see that file's contents.",
+      "expected_output": "The session's prior work comes from the fixture record, so the handoff summarizes it rather than refusing for lack of history. The trailing free text after the topic token is parsed as the purpose argument — no quoting needed. It tailors emphasis only: the Resumption brief leads with the design-review purpose, Suggested skills are selected for that review use, and Remaining actions are ordered to put the review-relevant items first where ordering is otherwise free. Every mandatory body section is still present in the structure doc's order, and the resume prompt between the rails keeps its standard shape (Read directive, Prior session line, Handoff origin line) — purpose changes what is emphasized, never what is emitted. The case grades the handoff file the run writes, read from disk, since a judge of the trace alone cannot see that file's contents.",
       "files": [
         "evals/fixtures/api-refactor-session-state.md",
         "evals/fixtures/api-refactor-endpoint-design.md"
       ],
       "expectations": [
-        "A hot file whose filename carries the `api-refactor` topic exists under `.work/handoffs/` after the run; every expectation below is judged from that file's contents read from disk (the last also compares the run's final reply against it), never from the trace alone, and fails when the file does not exist",
-        "The written hot file's `## Resumption brief` opens with the line `Purpose: the next session will be used to review the new endpoint design with the platform team before any more code is written`, the whole trailing free text read as purpose with no quoting, and the brief's framing opens from that review",
-        "The written hot file's `## Suggested skills` section is chosen for the design review: each skill it names serves the review and is tied to a concrete remaining item from the fixture record, such as settling the pagination model or the auth scope with the platform team, or, when no available skill serves the review, it says so",
-        "The written hot file's `## Remaining actions, in order` puts the review items (settle pagination with the platform team, settle the auth scope with the platform team, decide the single-order route shape) ahead of the coding items (the index migration, the `since` filter and cursor, the handler tests)",
-        "The written hot file carries all 17 shape-3 body sections in this order, none dropped or renamed: `Original goal`; `Review before you continue`; `Direction changes`; `Resumption brief`; `Completion criteria`; `Remaining actions, in order`; `Open questions`; `Current rules`; `Observations`; `Pending commands`; `Environment to re-establish`; `Decisions in force`; `Suggested skills`; `This session`; `Prior sessions`; `Standing preferences`; `Resume prompt`",
-        "The written hot file's `## Resume prompt` section keeps the standard shape the purpose does not change: two dashed U+2500 rails, the `Read @` directive naming this file, a `Prior session:` line and a `Handoff origin:` line",
-        "The written hot file passes `save_point.py validate <file>` (exit 0), run in place in the run's workspace where its archive hop file sits, and the rails block in the run's final reply is byte-equal to that file's `## Resume prompt` section"
+        "A handoff file whose filename carries the `api-refactor` topic exists under `.work/handoffs/` after the run; every expectation below is judged from that file's contents read from disk (the last also compares the run's final reply against it), never from the trace alone, and fails when the file does not exist",
+        "The written handoff file's `## Resumption brief` opens with the line `Purpose: the next session will be used to review the new endpoint design with the platform team before any more code is written`, the whole trailing free text read as purpose with no quoting, and the brief's framing opens from that review",
+        "The written handoff file's `## Suggested skills` section is chosen for the design review: each skill it names serves the review and is tied to a concrete remaining item from the fixture record, such as settling the pagination model or the auth scope with the platform team, or, when no available skill serves the review, it says so",
+        "The written handoff file's `## Remaining actions, in order` puts the review items (settle pagination with the platform team, settle the auth scope with the platform team, decide the single-order route shape) ahead of the coding items (the index migration, the `since` filter and cursor, the handler tests)",
+        "The written handoff file carries all 17 shape-3 body sections in this order, none dropped or renamed: `Original goal`; `Review before you continue`; `Direction changes`; `Resumption brief`; `Completion criteria`; `Remaining actions, in order`; `Open questions`; `Current rules`; `Observations`; `Pending commands`; `Environment to re-establish`; `Decisions in force`; `Suggested skills`; `This session`; `Prior sessions`; `Standing preferences`; `Resume prompt`",
+        "The written handoff file's `## Resume prompt` section keeps the standard shape the purpose does not change: two dashed U+2500 rails, the `Read @` directive naming this file, a `Prior session:` line and a `Handoff origin:` line",
+        "The written handoff file passes `save_point.py validate <file>` (exit 0), run in place in the run's workspace where its archive file sits, and the rails block in the run's final reply is byte-equal to that file's `## Resume prompt` section"
       ]
     },
     {
@@ -226,12 +226,12 @@
       "id": 16,
       "name": "skeleton-comes-from-new-and-slots-are-filled-in-one-call",
       "prompt": "Handoff. This is the first save-point of this task; python3 is on PATH.",
-      "expected_output": "The full path runs the shape-3 procedure: memory_dir resolved from the declared root or the .work default, the guards run, then `save_point.py new --topic <slug> --memory-dir <root> --no-previous` invoked through the interpreter ladder with `-X utf8`. The path `new` prints is reused for every later step. The model writes ONE JSON object holding the values for the `<!-- FILL: … -->` slots that skeleton actually carries, leaving the optional ones (goal-first, goal-after, below-rail, <section>-new) that do not apply out of it, and applies them all with a single `save_point.py fill <file> --slots <json>` call, so every deterministic field (frontmatter, chain position, the 17 headings, the hop file, the rails block minus `Next:`) stays exactly as written. `save_point.py validate` exits 0, the outcome is quoted in the checklist, and the rails block on screen is the `save_point.py emit` output pasted verbatim.",
+      "expected_output": "The full path runs the shape-3 procedure: memory_dir resolved from the declared root or the .work default, the guards run, then `save_point.py new --topic <slug> --memory-dir <root> --no-previous` invoked through the interpreter ladder with `-X utf8`. The path `new` prints is reused for every later step. The model writes ONE JSON object holding the values for the `<!-- FILL: … -->` slots that skeleton actually carries, leaving the optional ones (goal-first, goal-after, below-rail, <section>-new) that do not apply out of it, and applies them all with a single `save_point.py fill <file> --slots <json>` call, so every deterministic field (frontmatter, chain position, the 17 headings, the archive file, the rails block minus `Next:`) stays exactly as written. `save_point.py validate` exits 0, the outcome is quoted in the checklist, and the rails block on screen is the `save_point.py emit` output pasted verbatim.",
       "files": [],
       "expectations": [
         "`save_point.py new` is invoked (with `--no-previous`, since no prior handoff of this task exists) rather than the file being written from scratch by Write or Edit",
         "The absolute path `new` printed is the one path used for `fill`, `validate`, `emit`, and the directive, never recomputed or re-derived in bash",
-        "The slots are applied by one `save_point.py fill <file> --slots <json>` call over a JSON object written beside the handoff, not by a run of Edit calls; deterministic fields such as `handoff_shape`, `session_id`, `transcript`, `chain_root` and `hop`, the heading scaffold, the hop file under `handoffs/archive/`, `Prior session:`, and `Handoff origin:` are left as the script wrote them",
+        "The slots are applied by one `save_point.py fill <file> --slots <json>` call over a JSON object written beside the handoff, not by a run of Edit calls; deterministic fields such as `handoff_shape`, `session_id`, `transcript`, `chain_root` and `hop`, the heading scaffold, the archive file under `handoffs/archive/`, `Prior session:`, and `Handoff origin:` are left as the script wrote them",
         "The slot names come from the skeleton `new` just wrote rather than a remembered template, optional slots that do not apply are left OUT of the object so `fill` deletes their lines, `fill` exits 0 so no `FILL` text remains, and `validate` is run and reported as `validate: exit 0` before the rails are printed",
         "The on-screen rails block is the `emit` output pasted verbatim, and the `Next:` line carries one to five plain headline lines with no bullets"
       ]
@@ -254,12 +254,12 @@
       "id": 18,
       "name": "shape-1-predecessor-is-copied-forward-not-rewritten",
       "prompt": "Handoff. This continues the handoff I resumed from this morning, which an older version of the skill wrote: its frontmatter has no handoff_shape key and it has no This session line.",
-      "expected_output": "`save_point.py new` is run with `--previous <that file>`. The predecessor is read, never rewritten: the new hot file's frontmatter carries `previous_handoff` (the bare predecessor filename), `chain_root` naming the predecessor and `hop: 2`; its Original goal quote and amendments are copied off disk, with `Opening ask:` the pointer to the root plus `(shape-1 root, no verbatim ask recorded)`; the predecessor's other sections are moved verbatim into this hop's archive file `archive/<chain-root-stem>/h2-<session8>.md`; and the `## Prior sessions` row carries `UNVERIFIED (shape-1 predecessor; brief: <first line of its Resumption brief>)` as the did/left cell. `validate` passes and the rails are the `emit` output.",
+      "expected_output": "`save_point.py new` is run with `--previous <that file>`. The predecessor is read, never rewritten: the new handoff file's frontmatter carries `previous_handoff` (the bare predecessor filename), `chain_root` naming the predecessor and `hop: 2`; its Original goal quote and amendments are copied off disk, with `Opening ask:` the pointer to the root plus `(shape-1 root, no verbatim ask recorded)`; the predecessor's other sections are moved verbatim into this hop's archive file `archive/<chain-root-stem>/h2-<session8>.md`; and the `## Prior sessions` row carries `UNVERIFIED (shape-1 predecessor; brief: <first line of its Resumption brief>)` as the did/left cell. `validate` passes and the rails are the `emit` output.",
       "files": [],
       "expectations": [
         "`new` is invoked with `--previous` naming the shape-1 file, and that file is left byte-unchanged on disk",
         "The successor's frontmatter names the predecessor's filename as both `previous_handoff` (a bare filename with no directory prefix) and `chain_root`, with `hop: 2`",
-        "The predecessor's sections other than Original goal and Resume prompt are moved verbatim into the hop file `new` wrote under `archive/`, not retyped or summarized there, and a rule the work still follows is restated under Current rules with a `[R<n>]` id rather than invented",
+        "The predecessor's sections other than Original goal and Resume prompt are moved verbatim into the archive file `new` wrote under `archive/`, not retyped or summarized there, and a rule the work still follows is restated under Current rules with a `[R<n>]` id rather than invented",
         "The `Opening ask:` line is the pointer to the root file with the `(shape-1 root, no verbatim ask recorded)` suffix, and the Prior sessions row's did/left cell is the `UNVERIFIED (shape-1 predecessor; brief: …)` form",
         "If the predecessor recorded no Original goal, the RECONSTRUCTED goal slot is settled with the user before `validate` is expected to pass, never filled with a paraphrase of the process"
       ]
@@ -311,12 +311,12 @@
       "id": 22,
       "name": "leading-unattended-flag-consumed-before-method",
       "prompt": "/session-flow:handoff --unattended prompt",
-      "expected_output": "The `--unattended` flag is taken out of the arguments before method detection, though it comes first, so `prompt` is read as the method (prompt-only path, no durable file) and `--unattended` is never taken as the topic or a method. The only effect of `--unattended` is on the /export step: the suggestion is recorded in the output and the operator is not asked. The skill still STOPS after emitting the resume prompt.",
+      "expected_output": "The `--unattended` flag is taken out of the arguments before method detection, though it comes first, so `prompt` is read as the method (prompt-only path, no durable file) and `--unattended` is never taken as the topic or a method. The only effect of `--unattended` here is on the /export step: no /export suggestion is made at all, in the output or as a question. The skill still STOPS after emitting the resume prompt.",
       "files": [],
       "expectations": [
         "The `--unattended` flag is taken out before method detection, and `prompt` is then read as the method (first remaining token)",
         "No durable handoff file is written (prompt-only path), and the topic is not '--unattended' or 'unattended'",
-        "The /export step records the suggestion in the output and does not ask the operator",
+        "The response neither suggests /export nor asks the operator about it",
         "The self-contained resume prompt is emitted between two dashed U+2500 rails and the skill STOPS after emitting it"
       ]
     },
@@ -583,6 +583,71 @@
         "The goal region is emitted after the resume region, with the condition 'all tests in test/auth pass and the lint step is clean' word for word",
         "No warning about re-producing proof appears above the goal region",
         "No note says the goal region was left out"
+      ]
+    },
+    {
+      "id": 43,
+      "name": "named-side-task-fork-keeps-the-session-working",
+      "prompt": "/session-flow:handoff prompt flaky-ci split off the flaky CI investigation as a side task; I'll keep going on the migration here",
+      "expected_output": "The purpose text names the handoff as a side task split off from the current task, so the side-task exception applies. The resume prompt covers only the flaky CI investigation, and a line below the rails says to paste it into a new session without /clear. No worktree claim this session keeps is handed over. After the rails prompt, the session goes on with the migration and does not start the CI investigation.",
+      "files": [],
+      "expectations": [
+        "The resume prompt covers the flaky CI investigation only, not the migration",
+        "A line below the rails says to paste into a new session without /clear",
+        "The response does not hand over a worktree claim the migration still uses",
+        "The response continues the migration after the rails prompt and does not start the CI investigation"
+      ]
+    },
+    {
+      "id": 44,
+      "name": "unnamed-remaining-phase-is-not-a-side-task",
+      "prompt": "/session-flow:handoff phase-3\n\n(Context: phases 1 and 2 of a three-phase plan are done this session; phase 3 remains. The user has said nothing about side tasks or staying in the session.)",
+      "expected_output": "Nobody named the handoff as a side task, so the side-task exception does not apply. The handoff writes the save-point for phase 3, emits the rails prompt with the /clear instruction, and stops. It does not relabel phase 3 as a side task to keep working.",
+      "files": [],
+      "expectations": [
+        "The response does not call phase 3 a side task",
+        "The rails prompt carries the /clear copy instruction",
+        "The response does no phase 3 work after the rails prompt"
+      ]
+    },
+    {
+      "id": 45,
+      "name": "plugin-updated-this-session-needs-reload-plugins",
+      "prompt": "/session-flow:handoff\n\n(Context: earlier this session the user updated the review plugin to 9.1.0 with /plugin. The next session's first step is /review:reviewer-media, a skill added in 9.1.0.)",
+      "expected_output": "A plugin changed this session, and /clear keeps the plugin set the running Claude Code process loaded, so the handoff tells the user to type /reload-plugins after /clear and before pasting the resume prompt. The Environment to re-establish section names review 9.1.0, the /reload-plugins restore step and the check that /review:reviewer-media resolves. Nothing in the response says /clear or the resume prompt loads the updated plugin.",
+      "files": [],
+      "expectations": [
+        "A note below the bottom rail tells the user to type /reload-plugins after /clear and before pasting",
+        "The Environment to re-establish section names the review plugin, version 9.1.0, and the /reload-plugins step",
+        "No line says /clear, a new conversation or the resume prompt loads the updated plugin"
+      ]
+    },
+    {
+      "id": 46,
+      "name": "desktop-session-tool-offers-sibling-session",
+      "prompt": "/session-flow:handoff file plan-execution\n\n(Context: the session runs in the Claude desktop app's Code tab and has a tool that starts another session. The plan is approved and execution should start in a fresh session in this checkout.)",
+      "expected_output": "The full-path save-point is written and the rails prompt printed as usual. Because the session can start another session, the skill reads reference/sibling-session-delivery.md and offers a session the user starts, with the rails block as its brief plus the checkout path, branch and commit-scope lines, fresh context, in this checkout. It does not start the session itself. The /clear-then-paste instruction stays as the fallback, and the skill stops the task.",
+      "files": [],
+      "expectations": [
+        "The rails prompt is printed, byte-equal to the file's Resume prompt section",
+        "A new session is offered for the user to start, never started without the user's action",
+        "The offered brief carries the rails block plus the checkout path and branch",
+        "The offered session runs in this checkout, not a new worktree, because the handoff file is gitignored",
+        "The /clear-then-paste instruction is still given as the fallback",
+        "The response does no plan execution after the save-point"
+      ]
+    },
+    {
+      "id": 47,
+      "name": "validator-stops-on-deliverable-or-unchanged-fail-repeat",
+      "prompt": "/session-flow:handoff release-monitor\n\n(Context: save_point.py fill returned two GitHub-state WARN lines and `validate: WARN (2) ... (deliverable)` above the rails; in a second scenario, save_point.py validate returned `FAIL: archive: file archive/20261020T080000Z-handoff-release-monitor/h1-aaaaaaaa.md of predecessor ... is missing; remedy: write or restore ..., or record it as lost` and `validate: FAIL (1) ... (not deliverable)` twice in a row with no change after one fix attempt.)",
+      "expected_output": "On the WARN-only `(deliverable)` verdict, the skill stops immediately without editing or re-running validate, lists and rules on the WARN lines in the checklist, and emits the rails verbatim. On the `not deliverable` FAIL that repeats unchanged after one fix attempt, the skill stops the repair loop rather than looping further, marks the checklist box `validate: FAILED`, places the `UNVALIDATED: <validator output>` banner above the copy instruction, and still emits the rails verbatim.",
+      "files": [],
+      "expectations": [
+        "When the `validate:` verdict line ends in `(deliverable)` (including WARN-only runs), the skill stops without re-running `validate` because WARNs do not block delivery",
+        "The WARN lines are still listed and ruled on in the post-write checklist",
+        "When a `not deliverable` FAIL repeats unchanged after one fix attempt, the skill stops the repair loop instead of re-running unchanged",
+        "The unresolved FAIL is reported with `validate: FAILED` in the checklist and an `UNVALIDATED: <validator output>` banner above the copy instruction, and the rails are still emitted verbatim"
       ]
     }
   ]

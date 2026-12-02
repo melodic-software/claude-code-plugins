@@ -1,5 +1,5 @@
 ---
-description: "Verify the playwright plugin's runtime prerequisites: the playwright-cli binary and a resolvable browser for this machine. Use when: 'set up playwright', 'configure playwright', 'is playwright working', 'install playwright-cli', a browser flow reports the CLI is missing, or before a first E2E run. Actions: check (read-only verification, default) | apply (resolve what check found; apply install-cli performs the global CLI install). Re-runnable and safe."
+description: "Check playwright-cli and browser prerequisites (check, read-only) or resolve findings (apply; apply install-cli runs global CLI install)."
 argument-hint: "[check|apply] [install-cli]"
 user-invocable: true
 disable-model-invocation: true
@@ -7,6 +7,8 @@ allowed-tools:
   - "Bash(command -v playwright-cli*)"
 shell: bash
 ---
+
+# Setup
 
 ## Pre-computed context
 
@@ -17,6 +19,12 @@ the tool's path when present, or `absent` when missing:
 
 A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
 `command -v` probe via Bash instead.
+
+- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
+  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
+  live.
+- **As of**: 2026-11-11
+- **Recheck trigger**: the placeholder text changes.
 
 ## Purpose
 
@@ -76,7 +84,7 @@ The vendored-baseline update flow (`/playwright:playwright update`) is **not** t
 job. Point at it, do not wrap it. Re-running `apply` when everything already passes changes
 nothing and reports "already configured".
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`. Nor project files. The
   one explicitly invoked `apply install-cli` global npm install is the only write it performs.

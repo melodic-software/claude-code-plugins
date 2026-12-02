@@ -1,22 +1,10 @@
-// Expected values come from pr-merge.yml: a job waiting in its concurrency
-// group starts after the running one, and it sweeps every candidate when its
-// run is scheduled or a listed human started it (the "Check who started the
-// run" step). superseded.mjs counts the starter and any re-runner as listed
-// humans only by account id, since a login can pass to another account. Only
-// schedule runs re-fire refused lane runs, and
-// pull_request_target runs start no full CI run, so a merge job is superseded
-// only by one that does at least what it does. Every enable-auto-merge run
-// disarms on a hold, and only a scheduled or hand-started one arms. GitHub
-// lists a run as pending while any one of its jobs waits on a group: run
-// 40113925144 (schedule) read pending at 17:19Z on 2026-10-24 with its merge
-// job completed at 17:14:54Z and its enable-auto-merge job pending.
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { GitHubError } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
+import { GitHubError } from "../lib/github-client.mjs";
 import { main } from "./superseded.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
@@ -30,8 +18,6 @@ const LISTING = `/repos/${REPO}/actions/workflows/pr-merge.yml/runs?status=pendi
 const dir = tempDir("superseded-");
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-// `actor` started the run and `rerunner` (its triggering_actor) started
-// attempt `attempt`.
 const pending = (id, event, actor = OWNER, { rerunner = actor, branch = "main", attempt = 1 } = {}) => ({
   id,
   event,
@@ -43,11 +29,10 @@ const pending = (id, event, actor = OWNER, { rerunner = actor, branch = "main", 
 });
 
 const jobsOf = (id) => `/repos/${REPO}/actions/runs/${id}/jobs?filter=latest&per_page=100`;
-const waiting = (name = "merge", status = "pending") => [{ name, status }];
+const NAMES = { merge: "Merge", "enable-auto-merge": "Enable Auto Merge" };
+const waiting = (job = "merge", status = "pending") => [{ name: NAMES[job], status }];
 
 let n = 0;
-// `jobs` maps a run id to its jobs read; a run missing from it has `job`
-// waiting. `jobsFail` is thrown by every jobs read.
 async function check({ event = "schedule", runs = [], fail, body, job, jobs = {}, jobsFail, env: extra = {} } = {}) {
   n += 1;
   const output = join(dir, `output-${n}`);
@@ -99,6 +84,13 @@ test("a pending scheduled run whose merge job waits supersedes a scheduled run, 
   assert.match(run.stdout, /^::notice::.*run 600 \(schedule\)/m);
 });
 
+test("a pending run queued before the rename, its jobs listed by id, still supersedes", async () => {
+  for (const job of ["merge", "enable-auto-merge"]) {
+    const run = await check({ job, runs: [pending(600, "schedule", QUEUE_BOT)], jobs: { 600: [{ name: job, status: "pending" }] } });
+    assert.equal(run.superseded, true, job);
+  }
+});
+
 test("no other pending run: the gate runs", async () => {
   const run = await check({ runs: [] });
   assert.equal(run.superseded, false);
@@ -115,8 +107,6 @@ test("a pending run a listed human started by hand supersedes a pull_request_tar
   assert.equal(run.superseded, true);
 });
 
-// An event run gates only its own pull request (pr-merge.yml EVENT_PR), so
-// another event's run does not do this one's work.
 test("a pending pull_request_target run supersedes no other pull_request_target run", async () => {
   const run = await check({ event: "pull_request_target", runs: [pending(600, "pull_request_target")] });
   assert.equal(run.superseded, false);
@@ -198,7 +188,7 @@ test("an unreadable listing runs the gate, with a warning", async () => {
 });
 
 test("an unknown current event, or an unknown job, does its work without a listing call", async () => {
-  const unknown = await check({ job: "gate-check", runs: [pending(600, "schedule")] });
+  const unknown = await check({ job: "report-gate-checks", runs: [pending(600, "schedule")] });
   assert.equal(unknown.superseded, false);
   assert.deepEqual(unknown.calls, []);
   const run = await check({ event: "push", runs: [pending(600, "schedule")] });
@@ -206,11 +196,10 @@ test("an unknown current event, or an unknown job, does its work without a listi
   assert.deepEqual(run.calls, []);
 });
 
-// Run 40113925144 above: pending only because another of its jobs waits.
 test("a pending run whose merge job already ran supersedes nothing", async () => {
   const run = await check({
     runs: [pending(600, "schedule", QUEUE_BOT)],
-    jobs: { 600: [{ name: "merge", status: "completed" }, { name: "enable-auto-merge", status: "pending" }] },
+    jobs: { 600: [{ name: "Merge", status: "completed" }, { name: "Enable Auto Merge", status: "pending" }] },
   });
   assert.equal(run.superseded, false);
 });
@@ -218,7 +207,7 @@ test("a pending run whose merge job already ran supersedes nothing", async () =>
 test("the first pending run whose job still waits supersedes, and later runs are not read", async () => {
   const run = await check({
     runs: [pending(700, "schedule"), pending(600, "schedule"), pending(550, "schedule")],
-    jobs: { 700: [{ name: "merge", status: "completed" }] },
+    jobs: { 700: [{ name: "Merge", status: "completed" }] },
   });
   assert.equal(run.superseded, true);
   assert.match(run.stdout, /run 600 \(schedule\)/);
@@ -234,7 +223,7 @@ test("a queued or waiting job counts as waiting; one missing from the run does n
 
 test("at most five pending runs have their jobs read", async () => {
   const runs = Array.from({ length: 7 }, (_, i) => pending(600 + i, "schedule"));
-  const jobs = Object.fromEntries(runs.map((r) => [r.id, [{ name: "merge", status: "completed" }]]));
+  const jobs = Object.fromEntries(runs.map((r) => [r.id, [{ name: "Merge", status: "completed" }]]));
   const run = await check({ runs, jobs });
   assert.equal(run.superseded, false);
   assert.equal(run.calls.length, 1 + 5);
@@ -268,15 +257,12 @@ test("enable-auto-merge: an event run, which never arms, supersedes no scheduled
 });
 
 test("enable-auto-merge: a waiting merge job, or an enable-auto-merge job a condition skipped, supersedes nothing", async () => {
-  for (const jobs of [waiting("merge"), [{ name: "enable-auto-merge", status: "completed", conclusion: "skipped" }]]) {
+  for (const jobs of [waiting("merge"), [{ name: "Enable Auto Merge", status: "completed", conclusion: "skipped" }]]) {
     const run = await check({ job: "enable-auto-merge", runs: [pending(600, "schedule")], jobs: { 600: jobs } });
     assert.equal(run.superseded, false);
   }
 });
 
-// A re-run keeps its event, and the who step lets a scheduled run's later
-// attempt on only when a listed human started that attempt; a scheduled run's
-// actor is whoever last changed the schedule, often a bot.
 test("a scheduled run counts on its first attempt, or on a later one a listed human started", async () => {
   const first = await check({ runs: [pending(600, "schedule", QUEUE_BOT)] });
   assert.equal(first.superseded, true);
@@ -295,10 +281,8 @@ test("a repository name GitHub cannot hold reads nothing and runs the job", asyn
   assert.deepEqual(run.calls, []);
 });
 
-// pr-verify's wake: a PR-scoped dispatch (pr-merge.yml run-name
-// `pr-merge: arm #<pr>`) that github-actions[bot] starts with its GITHUB_TOKEN.
 const ACTIONS_BOT = { id: 41898282, login: "github-actions[bot]" };
-const scoped = (id, pr, actor = ACTIONS_BOT, options = {}) => ({ ...pending(id, "workflow_dispatch", actor, options), display_title: `pr-merge: arm #${pr}` });
+const scoped = (id, pr, actor = ACTIONS_BOT, options = {}) => ({ ...pending(id, "workflow_dispatch", actor, options), display_title: `PR Merge: arm #${pr}` });
 
 test("a PR-scoped dispatch, the bot's or a listed human's, supersedes no sweep", async () => {
   for (const event of ["schedule", "workflow_dispatch"]) {
@@ -310,11 +294,31 @@ test("a PR-scoped dispatch, the bot's or a listed human's, supersedes no sweep",
   }
 });
 
-test("a PR-scoped run is superseded by a sweep, which arms its pull request too", async () => {
+test("a PR-scoped run is not superseded by a waiting sweep, which may not arm its pull request, so it arms it itself", async () => {
   for (const next of [pending(600, "schedule", QUEUE_BOT), pending(600, "workflow_dispatch")]) {
     const run = await check({ job: "enable-auto-merge", event: "workflow_dispatch", runs: [next], env: { DISPATCH_PR: "42" } });
-    assert.equal(run.superseded, true, next.event);
+    assert.equal(run.superseded, false, next.event);
+    assert.match(run.written, /^superseded=false$/m, next.event);
+    assert.deepEqual(run.calls, [`GET ${LISTING}`], `${next.event}: no jobs read`);
   }
+});
+
+test("a PR-scoped run with a waiting sweep and a waiting dispatch for the same pull request is superseded by the dispatch", async () => {
+  const runs = [pending(700, "schedule", QUEUE_BOT), scoped(600, 42)];
+  const run = await check({ job: "enable-auto-merge", event: "workflow_dispatch", runs, env: { DISPATCH_PR: "42" } });
+  assert.equal(run.superseded, true);
+  assert.match(run.stdout, /run 600 \(workflow_dispatch\)/);
+  assert.deepEqual(run.calls, [`GET ${LISTING}`, `GET ${jobsOf(600)}`]);
+});
+
+test("a dispatch whose pull request input is not a number is not superseded by a waiting sweep", async () => {
+  const run = await check({ job: "enable-auto-merge", event: "workflow_dispatch", runs: [pending(600, "schedule", QUEUE_BOT)], env: { DISPATCH_PR: "abc" } });
+  assert.equal(run.superseded, false);
+});
+
+test("an unscoped hand-started run is still superseded by a waiting sweep", async () => {
+  const run = await check({ job: "enable-auto-merge", event: "workflow_dispatch", runs: [pending(600, "schedule", QUEUE_BOT)], env: { DISPATCH_PR: "" } });
+  assert.equal(run.superseded, true);
 });
 
 test("a PR-scoped run is superseded by a newer dispatch for the same pull request, and no other", async () => {
@@ -329,7 +333,7 @@ test("a PR-scoped run is superseded by a newer dispatch for the same pull reques
     ["re-run by another bot", scoped(600, 42, ACTIONS_BOT, { rerunner: LANES_BOT })],
     ["another bot's", scoped(600, 42, LANES_BOT)],
     ["another branch", scoped(600, 42, ACTIONS_BOT, { branch: "fix/other" })],
-    ["not a number", { ...scoped(600, 42), display_title: "pr-merge: arm #42 " }],
+    ["not a number", { ...scoped(600, 42), display_title: "PR Merge: arm #42 " }],
   ]) {
     const run = await check({ job: "enable-auto-merge", event: "workflow_dispatch", runs: [other], env });
     assert.equal(run.superseded, false, why);

@@ -1,5 +1,5 @@
 ---
-description: "Coordinate Git/GitHub hygiene across a cross-repository fleet: discover canonical repositories, collect and roll up cross-repository evidence (including merged remote-tracking heads still on origin), and hand an action plan to repo-hygiene/source-control, which own per-repository cleanup. The current collector is read-only and emits detailed exact handoffs; it never deletes, prunes, repairs, fetches, checks out, or rewrites. Use when: 'audit repositories across a fleet', 'stale branches across repos', 'orphaned worktrees across repos', 'merged remote branches still on origin', 'moved or renamed GitHub repos'."
+description: "Read-only Git/GitHub fleet hygiene audit: discover each canonical repo, merged remote branch still on origin, orphaned worktree, and moved/renamed GitHub entry into an action plan (never mutates). Use when: 'audit the fleet', 'stale branches across repos', 'orphaned worktrees across repos'. Not for applying: /repo-fleet-hygiene:apply."
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[[<dir>]... [--root <dir>]... [--repo <dir>]... [--config <file>] [--detail]|--apply-plan <path>]"
@@ -11,7 +11,9 @@ metadata:
   cadence: weekly
 ---
 
-**Arguments.** `[[<dir>]... [--root <dir>]... [--repo <dir>]... [--config <file>] [--detail]|--apply-plan <path>]`. Full form: [[<dir>]... [--root <dir>]... [--repo <dir>]... [--config <file>] [--canonical <github.com/owner/repo=path>]... [--skip <name>]... [--extend-skip <name>]... [--max-depth <1..12>] [--detail] [--plan-file <path>]|--apply-plan <path>]
+# Audit
+
+**Arguments.** `[[<dir>]... [--root <dir>]... [--repo <dir>]... [--config <file>] [--detail]|--apply-plan <path>]`. Full form: `[[<dir>]... [--root <dir>]... [--repo <dir>]... [--config <file>] [--canonical <github.com/owner/repo=path>]... [--skip <name>]... [--extend-skip <name>]... [--max-depth <1..12>] [--detail] [--plan-file <path>]|--apply-plan <path>]`
 
 ## Purpose
 
@@ -75,9 +77,6 @@ the project rung below reachable at all.
   [Available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions),
   and which processes receive the variable is in
   [Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves).
-  **As of**: 2026-10-11. **Recheck trigger**: the first section stops substituting
-  `${CLAUDE_PROJECT_DIR}` in skill content, the second starts listing the Bash tool among the
-  processes that receive it, or either is renamed.
 
 If no explicit scope and no config-supplied `fleet.root`/`fleet.repo` resolve, the run uses the
 shared no-scope ladder: `--named` paths, then `ghq root --all` when `ghq` is installed, then the
@@ -86,9 +85,9 @@ outside a checkout) that directly holds 2 or more Git repositories, so a run ins
 covers its sibling fleet, then the checkout holding the working directory, else exit 3 naming every
 rung. A Git checkout in the working directory is a rung; the session project directory is not one
 on its own. **Claim:** `ghq root --all` prints every configured root. **Basis:** the
-[ghq README](https://github.com/x-motemen/ghq#usage) (`ghq root [--all]`; "Without '--all' option,
+[ghq README](https://github.com/x-motemen/ghq#commands) (`ghq root [--all]`; "Without '--all' option,
 the primary one is shown") and `ghq help root` on ghq 1.10.1 ("--all  Show all roots"). **As of:**
-2026-09-29. **Recheck:** the README's `root` entry drops or renames `--all`. Pass that guidance
+2026-11-10. **Recheck:** the README's `root` entry drops or renames `--all`. Pass that guidance
 through rather than re-deriving a root yourself. Config resolution is the script's own ladder. Do not
 pre-resolve or pass a probed path yourself:
 explicit `--config` wins, else the script probes
@@ -125,8 +124,7 @@ The bundled collector is authoritative for classifications. Preserve its evidenc
    repository's **main worktree**, read from `git worktree list --porcelain`, never from the
    checkout discovery reached first. Which record is the main worktree: git-worktree's
    [`list`](https://git-scm.com/docs/git-worktree#Documentation/git-worktree.txt-list) entry and
-   [List output format](https://git-scm.com/docs/git-worktree#_list_output_format), as of 2026-11-03; recheck when that entry changes the order it lists worktrees
-   in. When a supplied or discovered path resolves to a different main
+   [List output format](https://git-scm.com/docs/git-worktree#_list_output_format). When a supplied or discovered path resolves to a different main
    worktree, the header states the substitution on one `Resolved to main worktree:` line per
    repository, naming every path that resolved into it. Relay it, because the operator named one
    path and the report is about another. The report always shows
@@ -142,8 +140,11 @@ The bundled collector is authoritative for classifications. Preserve its evidenc
    never touch non-404/403 failures or successful-response evidence.
 3. **Merged branch:** one aliased `gh api graphql` query per repository page of local branches
    (up to `MERGED_PR_GRAPHQL_ALIAS_PAGE` `headRefName` aliases per call, `first:1`,
-   `states:[MERGED]`). GraphQL's `headRefName` argument is an **exact** match, never the search
-   API's prefix-matching `head:` qualifier, so `feature/auth` and `feature/auth-v2` never conflate.
+   `states:[MERGED]`). We filter by GraphQL's `headRefName` argument, never the search API's
+   `head:` qualifier, so `feature/auth` and `feature/auth-v2` never conflate; for how each matches
+   a branch name, read the
+   [Repository `pullRequests` arguments](https://docs.github.com/en/graphql/reference/repos#object-repository)
+   and [Search by branch name](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-branch-name).
    Measured rate cost stays 1 per call (nodeCount equals the alias count), well under GitHub's
    limits:
    [Primary rate limit](https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#primary-rate-limit)
@@ -221,14 +222,14 @@ The bundled collector is authoritative for classifications. Preserve its evidenc
    linkage problem but **manual review only**. Missing/prunable registrations never trigger pruning.
    Linked, unlocked registrations with reliable admin emit one `MEDIUM` `worktree-status-handoff`
    per repository naming those paths. Disposability (stranded / unknown / safe) is owned by
-   `/source-control:worktree status`, and this collector emits no `git status`-based substitute
+   `/source-control:worktree status` (if enabled), and this collector emits no `git status`-based substitute
    verdict. Separately, every linked worktree that passes existence and root-verifiability checks
    is classified against its own repository's configured worktree root (`worktreeroot.path` read
    with `git -C <canonical>`, which honors `includeIf`, else the project directory's key, then
    source-control `worktree_root`):
    conforming, outside/wrong-layout
    (expected `<root>/<owner>-<repo>-<slug>` or `<root>/<repo>-<slug>` without origin, matching
-   `/source-control:worktree create`; create-shaped basenames stay conforming after branch
+   `/source-control:worktree create` (if enabled); create-shaped basenames stay conforming after branch
    rename/detach; comparisons use physical paths so symlink aliases of the configured root do not
    false-positive), or tool-owned (Codex/Cursor).
    Missing, prunable, non-root, and root-unverifiable registrations keep their own finding kinds and
@@ -303,10 +304,9 @@ verb:
 4. re-derives mutable facts, including relevant branch/worktree OIDs, at execution time. An old
    artifact is evidence, not authorization.
 
-The rollup, the `--apply-plan` dry-run, and `/repo-fleet-hygiene:apply` all ship. Do not
-invent `--cleanup-plan`, `--execute`, or report-and-execute behavior on `audit-fleet.sh`. Return the
-report, rollup, and plan path; tell the user to run `/repo-fleet-hygiene:apply` for execution. A
-`HIGH` evidence tier is never itself permission to delete a branch or worktree.
+Do not invent `--cleanup-plan`, `--execute`, or report-and-execute behavior on `audit-fleet.sh`.
+Return the report, rollup, and plan path; tell the user to run `/repo-fleet-hygiene:apply` for
+execution. A `HIGH` evidence tier is never itself permission to delete a branch or worktree.
 
 Related fleet contracts that remain separate:
 
@@ -318,7 +318,7 @@ Related fleet contracts that remain separate:
 ## Graceful degradation
 
 - Git missing or too old: stop before scanning and give the prerequisite error.
-- Invalid config SYNTAX, invalid override, or an invalid CLI-supplied `--repo`/`--root` path: report
+- Invalid config syntax, invalid override, or an invalid CLI-supplied `--repo`/`--root` path: report
   the exact invalid input and stop; never silently fall back.
 - No scope given and no rung of the no-scope ladder resolves (exit 3): stop, and relay the script's
   remedy block verbatim. The operator did not choose that path, so the rejection alone is not
@@ -340,8 +340,8 @@ Related fleet contracts that remain separate:
   as an `UNKNOWN` `discovery-symlink-skip` finding and counted on the discovery-skips header line.
   Like `discovery-skip`, it is disclosure-only and does not make the fleet BLOCKED. What a Windows
   directory junction is:
-  [Creating directory junctions](https://gitforwindows.org/symbolic-links.html#creating-directory-junctions),
-  as of 2026-11-03; recheck when that page moves or covers how Git Bash tests a junction. Symlinked
+  [Creating directory junctions](https://gitforwindows.org/symbolic-links.html#creating-directory-junctions).
+  Symlinked
   discovery *roots* remain a hard refusal (CLI) or `stale-config-entry` (configured).
 - `gh` missing/unauthenticated or API/timeout failure: continue Git/worktree checks, report GitHub
   evidence as `UNKNOWN`, and make no merged/migration claim. Compatible `timeout`/`gtimeout` is
@@ -358,19 +358,19 @@ Related fleet contracts that remain separate:
 
 | Finding | Handoff (not executed here) |
 |---|---|
-| `merged-local-branch` | Run `/repo-hygiene:clean git` in the named canonical repository |
+| `merged-local-branch` | Run `/repo-hygiene:clean git` (if enabled) in the named canonical repository |
 | `merged-remote-branch` | Optional preview only: `git push --delete --dry-run <remote> <branch>` in the canonical repository (never executed here). Enabling GitHub `delete_branch_on_merge` is complementary and owned by the repository's settings automation. This audit does not change it |
 | `unmerged-remote-branch` | Gated delete: `apply-plan.sh --plan-file <path> --apply --remote-branches` in the operator's own terminal, one prompt per branch, deleted only at the recorded tip; `/repo-fleet-hygiene:apply --remote-branches` from a session without a terminal only previews. Preview by hand: `git push --delete --dry-run <remote> <branch>` in the canonical repository |
 | `unmerged-remote-branch-unverified` | Confirm `git ls-remote --heads` works by hand, then rerun. No deletion is planned |
 | `unmerged-remote-branch-review` | Manual review of the branch and its closed PRs; never a deletion candidate |
 | `remote-branch-family` | None. Report only: no deletion and no deletion preview. Read the family, age and on-default fields and decide by hand |
-| `merged-worktree`, `prunable-worktree`, `missing-worktree` | Run `/source-control:worktree cleanup --dry-run` in the canonical repository |
-| `worktree-status-handoff` | Run `/source-control:worktree status` in the canonical repository (stranded-work axis); use cleanup `--dry-run` only after Work is safe. If `source-control` is not installed, name the listed worktree targets and the missing collaborator. Emit no porcelain-based substitute verdict |
+| `merged-worktree`, `prunable-worktree`, `missing-worktree` | Run `/source-control:worktree cleanup --dry-run` (if enabled) in the canonical repository |
+| `worktree-status-handoff` | Run `/source-control:worktree status` (if enabled) in the canonical repository (stranded-work axis); use cleanup `--dry-run` only after Work is safe. If `source-control` is not enabled, name the listed worktree targets and the missing collaborator. Emit no porcelain-based substitute verdict |
 | `worktree-admin-mismatch` | Manual inspection; `git worktree repair` is an option only after validating which administrative directory is authoritative |
-| `worktree-not-a-root` | Manual inspection of the registered path; a `git -C` probe of it describes the CONTAINING repository, so no cleanup handoff is safe until the path is resolved |
+| `worktree-not-a-root` | Manual inspection of the registered path; a `git -C` probe of it describes the containing repository, so no cleanup handoff is safe until the path is resolved |
 | `worktree-root-unverifiable` | Manual inspection of the registered path. Root-ness is unproven here rather than disproven. The probe itself failed, so infer nothing about the path in either direction |
-| `worktree-nested-in-repository` | Recreate at an external root with `/source-control:worktree create`, then remove the nested one |
-| `worktree-outside-configured-root` | Recreate at the expected location named in evidence with `/source-control:worktree create`, then remove the misplaced one |
+| `worktree-nested-in-repository` | Recreate at an external root with `/source-control:worktree create` (if enabled), then remove the nested one |
+| `worktree-outside-configured-root` | Recreate at the expected location named in evidence with `/source-control:worktree create` (if enabled), then remove the misplaced one |
 | `worktree-wrong-layout` | Recreate at the expected `<owner>-<repo>-<slug>` path under the configured root, then remove the wrong-layout one |
 | `worktree-tool-owned` | Leave to Codex/Cursor lifecycle, or migrate deliberately to the configured root |
 | `worktree-root-conformance` | Read the per-worktree outside/wrong-layout findings for expected paths; migrate toward the configured root |
@@ -379,13 +379,23 @@ Related fleet contracts that remain separate:
 | `ls-remote-fleet-unavailable` | Confirm `git ls-remote --heads` works by hand with the operator's usual Git transport, then rerun |
 | `worktree-root-pluginconfigs-unreadable` | Install `jq`, or set `worktreeroot.path`; do not treat the fleet as unconfigured |
 | `worktree-placement-unverifiable` | Inspect the canonical checkout; placement was not checked for any of its worktrees, so their placement is unknown rather than confirmed |
-| `bare-repo-with-working-tree` | Manual review: `core.bare=true` coincides with working-tree content or registered linked worktrees. What the setting does: the [`core.bare`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-corebare) entry, as of 2026-11-03; recheck when that entry changes |
+| `bare-repo-with-working-tree` | Manual review: `core.bare=true` coincides with working-tree content or registered linked worktrees. What the setting does: the [`core.bare`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-corebare) entry |
 | `github-remote-moved` | Human-reviewed `git remote set-url`; this plugin never changes remotes |
 
 This plugin remains useful if those optional collaborators are absent: the report names the local
 Git/GitHub evidence and target so another tool or human can act. For `worktree-status-handoff`, when
 `source-control` is missing, name the listed worktree paths and the missing collaborator and do not
 invent a porcelain-based disposability substitute.
+
+## Next
+
+/repo-fleet-hygiene:apply
+
+## Related
+
+- Per-repository cleanup tiers: /repo-hygiene:clean.
+- Worktree status or cleanup per repo: /source-control:worktree.
+- Fast-forward canonical checkouts first: /repo-fleet-hygiene:sync.
 
 ## Gotchas
 

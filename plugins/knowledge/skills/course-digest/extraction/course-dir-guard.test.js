@@ -28,7 +28,6 @@ function repo(at, remote) {
   if (remote) execFileSync("git", ["remote", "add", "origin", remote], { cwd: at, env: gitEnv });
 }
 
-/** run.mjs launching validate-extraction.js, which fails on the empty course directory only if it runs. */
 function run(args, ghAnswer = "") {
   const result = spawnSync(process.execPath, [path.join(dir, "run.mjs"), "validate-extraction.js", ...args], {
     encoding: "utf8",
@@ -43,7 +42,6 @@ beforeAll(() => {
   fs.mkdirSync(home);
   fs.mkdirSync(loose);
   fs.mkdirSync(bin);
-  // A gh stand-in answering `gh api ... --jq .visibility` with FAKE_GH_ANSWER.
   fs.writeFileSync(path.join(bin, "gh"), '#!/bin/sh\nprintf "%s\\n" "$FAKE_GH_ANSWER"\n', { mode: 0o755 });
   repo(noRemote);
   repo(elsewhere, "https://gitlab.com/acme/corpus.git");

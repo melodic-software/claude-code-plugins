@@ -1,75 +1,23 @@
 #!/usr/bin/env bash
-# Render the landscape artifacts from the committed record.
-#
-# WHY. Table rows, dependency truncation, diagram alias sanitizing, boundary
-# grouping and node labels are all mechanical, and rendering them by hand makes
-# two runs on identical facts produce different files. Everything this script
-# does is decided by the record: nothing here weighs, judges, or describes. Prose
-# comes from the annotations file, written by a person or a model, and this
-# script only appends it.
-#
-# Usage:
-#   render-landscape.sh --record <landscape.json> --out <dir> [options]
-#   render-landscape.sh --help
-#
-# Options:
-#   --record <file>     The landscape record. Required.
-#   --out <dir>         Directory the artifacts are written into. Required.
-#   --dialect <name>    mermaid (default) or structurizr.
-#   --notes <file>      Annotations appended verbatim to the landscape artifact.
-#   --top-external <N>  How many external systems the diagram draws, most
-#                       referenced first (default 5). Every internal system is
-#                       always drawn. The remainder is counted in a line under
-#                       the diagram, and stays in the record and the portfolio.
-#
-# Writes, into <dir>:
-#
-#   landscape.md   with --dialect mermaid: a `C4Context` block used without a
-#                  focal system, one `System` per internal repository inside an
-#                  `Enterprise_Boundary` per owner, one `System_Ext` per external
-#                  repository, and one `Rel` per drawn edge.
-#   landscape.dsl  with --dialect structurizr: a `workspace` whose `model` holds
-#                  the same systems, grouped by owner, plus a `systemLandscape`
-#                  view.
-#   portfolio.md   the application-portfolio table, one row per repository in
-#                  the record, sorted by name.
-#
-# Determinism is the contract: the same record and flags produce byte-identical
-# files, so a re-run shows a diff only when the facts moved.
-#
-# Prints, on stdout, one summary line after the artifacts are written:
-#
-#   landscape: internal=<i> external=<e> drawn_systems=<s> edges=<n>
-#              drawn_edges=<d> unresolved_edges=<u> thin=<yes|no>
-#
-# (one line in the output; wrapped here). The fields:
-#
-#   internal          internal systems; every one is drawn.
-#   external          every external system in the model, drawn or not.
-#   drawn_systems     internal plus the externals the diagram draws.
-#   edges             every edge in the record.
-#   drawn_edges       edges the diagram draws.
-#   unresolved_edges  edges whose source is not a charted repository. Their
-#                     target is still a node: a system reached only by an
-#                     unresolved edge is counted, but gets no arrow.
-#   thin              yes when drawn_systems <= 2 or drawn_edges == 0.
-#
-# The artifacts never carry this line, so they stay byte-identical.
-#
-# Portability: bash plus POSIX awk/grep/sed. No jq, no `grep -P`, no python.
-#
-# Exit: 0 = written; 1 = the record is unreadable, not schema_version 1, or not
-# in the one-object-per-line layout landscape-record.sh writes (nothing is
-# written then), or the output directory does not exist; 2 = usage.
 set -uo pipefail
 
 # shellcheck source=../../../lib/record-layout.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/record-layout.sh"
 
 usage() {
-  # Print the header comment block only, selected by comment marker so --help
-  # stays correct as the block grows.
-  sed -n '2,${/^#/!q;p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+Render the landscape artifacts from the committed record.
+Usage: render-landscape.sh --record <landscape.json> --out <dir> [options]
+  --record <file>     the landscape record. Required.
+  --out <dir>         directory the artifacts are written into. Required.
+  --dialect <name>    mermaid (default) or structurizr
+  --notes <file>      annotations appended verbatim to the landscape artifact
+  --top-external <N>  external systems the diagram draws, most referenced first (default 5)
+Prints: landscape: internal=<i> external=<e> drawn_systems=<s> edges=<n> drawn_edges=<d> unresolved_edges=<u> thin=<yes|no>
+The same record and flags produce byte-identical files.
+Exit: 0 written; 1 the record is unreadable, not schema_version 1, or not one object per line,
+or the output directory does not exist; 2 usage.
+EOF
 }
 
 die() {
@@ -85,58 +33,58 @@ top_external=5
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --record)
-    [[ $# -ge 2 ]] || die "--record needs a path" 2
-    record="$2"
-    shift 2
-    ;;
-  --record=*)
-    record="${1#--record=}"
-    shift
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a path" 2
-    outdir="$2"
-    shift 2
-    ;;
-  --out=*)
-    outdir="${1#--out=}"
-    shift
-    ;;
-  --dialect)
-    [[ $# -ge 2 ]] || die "--dialect needs a value" 2
-    dialect="$2"
-    shift 2
-    ;;
-  --dialect=*)
-    dialect="${1#--dialect=}"
-    shift
-    ;;
-  --notes)
-    [[ $# -ge 2 ]] || die "--notes needs a path" 2
-    notes="$2"
-    shift 2
-    ;;
-  --notes=*)
-    notes="${1#--notes=}"
-    shift
-    ;;
-  --top-external)
-    [[ $# -ge 2 ]] || die "--top-external needs a number" 2
-    top_external="$2"
-    shift 2
-    ;;
-  --top-external=*)
-    top_external="${1#--top-external=}"
-    shift
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a path" 2
+      record="$2"
+      shift 2
+      ;;
+    --record=*)
+      record="${1#--record=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      outdir="$2"
+      shift 2
+      ;;
+    --out=*)
+      outdir="${1#--out=}"
+      shift
+      ;;
+    --dialect)
+      [[ $# -ge 2 ]] || die "--dialect needs a value" 2
+      dialect="$2"
+      shift 2
+      ;;
+    --dialect=*)
+      dialect="${1#--dialect=}"
+      shift
+      ;;
+    --notes)
+      [[ $# -ge 2 ]] || die "--notes needs a path" 2
+      notes="$2"
+      shift 2
+      ;;
+    --notes=*)
+      notes="${1#--notes=}"
+      shift
+      ;;
+    --top-external)
+      [[ $# -ge 2 ]] || die "--top-external needs a number" 2
+      top_external="$2"
+      shift 2
+      ;;
+    --top-external=*)
+      top_external="${1#--top-external=}"
+      shift
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 
@@ -145,12 +93,12 @@ done
   exit 2
 }
 case "$dialect" in
-mermaid | structurizr) ;;
-*) die "unknown dialect: $dialect (mermaid or structurizr)" 2 ;;
+  mermaid | structurizr) ;;
+  *) die "unknown dialect: $dialect (mermaid or structurizr)" 2 ;;
 esac
 case "$top_external" in
-'' | *[!0-9]*) die "--top-external needs a whole number, got: $top_external" 2 ;;
-*) ;;
+  '' | *[!0-9]*) die "--top-external needs a whole number, got: $top_external" 2 ;;
+  *) ;;
 esac
 [[ -r "$record" ]] || die "cannot read record: $record" 1
 [[ -d "$outdir" ]] || die "not a directory: $outdir" 1
@@ -162,82 +110,15 @@ layout_problem="$(record_layout_problem "$record")"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout landscape-record.sh writes ($layout_problem); regenerate it: $record" 1
 
-# Which organization the landscape is drawn from. A checkout is internal because
-# its owner matches this one, not because someone happened to have it on disk.
-# A record that names no subject owner cannot make that call, so every checkout
-# in it stays internal and the drawing is the same as it was.
-subject_owner="$(sed -n 's/^[[:space:]]*"subject_owner"[[:space:]]*:[[:space:]]*"\(.*\)".*$/\1/p' "$record" | head -1)"
-[[ -n "$subject_owner" ]] || subject_owner="unknown"
+record_string() {
+  local value
+  value="$(sed -n "s/^[[:space:]]*\"$1\"[[:space:]]*:[[:space:]]*\"\\(.*\\)\".*\$/\\1/p" "$record" | head -1)"
+  printf '%s' "${value:-$2}"
+}
 
-# The top-level key/value split, shared with landscape-record.sh: it walks the
-# object rather than matching a pattern, so a value carrying a brace, a comma or
-# an escaped quote does not split the record in the wrong place.
+subject_owner="$(record_string subject_owner unknown)"
+
 read -r -d '' SPLIT_AWK <<'AWK' || true
-function split_object(line, keys, vals,   i, n, c, k, v, depth, instr, start) {
-  n = 0
-  i = index(line, "{")
-  if (i == 0) return 0
-  i++
-  while (i <= length(line)) {
-    c = substr(line, i, 1)
-    if (c == " " || c == ",") { i++; continue }
-    if (c == "}") break
-    if (c != "\"") return n
-    i++
-    start = i
-    while (i <= length(line)) {
-      c = substr(line, i, 1)
-      if (c == "\\") { i += 2; continue }
-      if (c == "\"") break
-      i++
-    }
-    k = substr(line, start, i - start)
-    i++
-    while (substr(line, i, 1) == " " || substr(line, i, 1) == ":") i++
-    start = i
-    c = substr(line, i, 1)
-    if (c == "\"") {
-      i++
-      while (i <= length(line)) {
-        c = substr(line, i, 1)
-        if (c == "\\") { i += 2; continue }
-        if (c == "\"") break
-        i++
-      }
-      i++
-    } else if (c == "[" || c == "{") {
-      depth = 0
-      instr = 0
-      while (i <= length(line)) {
-        c = substr(line, i, 1)
-        if (instr) {
-          if (c == "\\") { i += 2; continue }
-          if (c == "\"") instr = 0
-        } else if (c == "\"") {
-          instr = 1
-        } else if (c == "[" || c == "{") {
-          depth++
-        } else if (c == "]" || c == "}") {
-          depth--
-          if (depth == 0) { i++; break }
-        }
-        i++
-      }
-    } else {
-      while (i <= length(line) && substr(line, i, 1) != "," && substr(line, i, 1) != "}") i++
-    }
-    v = substr(line, start, i - start)
-    n++
-    keys[n] = k
-    vals[n] = v
-  }
-  return n
-}
-function field(line, want,   keys, vals, n, i) {
-  n = split_object(line, keys, vals)
-  for (i = 1; i <= n; i++) if (keys[i] == want) return vals[i]
-  return ""
-}
 # The record is JSON, so a quote or a backslash inside a value arrives escaped.
 # Stripping the delimiters without undoing the escapes hands the next stage a
 # stray backslash and a quote it will read as its own, so the value is decoded
@@ -284,15 +165,8 @@ function md(v,   n, parts, i, out) {
   return out
 }
 AWK
-
-# --- The shared node and edge model ----------------------------------------
-#
-# Both renderers read the same three streams, so a system drawn in one dialect
-# is the same system in the other.
-#
-#   node<TAB>alias<TAB>owner/repo<TAB>display<TAB>relation<TAB>description<TAB>owner
-#   edge<TAB>from-alias<TAB>to-alias<TAB>label<TAB>relation
-#   omit<TAB>external-systems-not-drawn
+SPLIT_OBJECT_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/split-object.awk"
+SPLIT_AWK="$(<"$SPLIT_OBJECT_AWK")"$'\n'"$SPLIT_AWK"
 
 model="$(awk -v top="$top_external" -v subject_owner="$subject_owner" "$SPLIT_AWK"'
 function alias(s,   a) {
@@ -329,6 +203,14 @@ function safe(s) {
 function primary(list,   parts) {
   split(list, parts, ",")
   return parts[1]
+}
+# The owner half of an owner/repo key, "unknown" for a bare repository name.
+function owner_of(k,   seg) {
+  split(k, seg, "/")
+  return (seg[2] == "" ? "unknown" : seg[1])
+}
+function emit_node(k, rel) {
+  printf "node\t%s\t%s\t%s\t%s\t%s\t%s\n", aliasof[k], k, safe(ndisp[k]), rel, safe(ndesc[k]), safe(owner_of(k))
 }
 /^[[:space:]]*\{"name":/ {
   name = unquote(field($0, "name"))
@@ -409,10 +291,7 @@ END {
   # calling out to sort(1), so the ordering here is stable and self-contained.
   # Internals sort by owner FIRST so each owner forms one contiguous run and the
   # boundary opened for it is never reopened further down the list.
-  for (i = 1; i <= ni; i++) {
-    split(ints[i], oseg, "/")
-    sortkey[ints[i]] = (oseg[2] == "" ? "unknown" : oseg[1]) "\t" ndisp[ints[i]]
-  }
+  for (i = 1; i <= ni; i++) sortkey[ints[i]] = owner_of(ints[i]) "\t" ndisp[ints[i]]
   for (i = 1; i <= ni; i++)
     for (j = i + 1; j <= ni; j++)
       if (sortkey[ints[j]] < sortkey[ints[i]]) { t = ints[i]; ints[i] = ints[j]; ints[j] = t }
@@ -436,17 +315,8 @@ END {
     drawn[exts[i]] = 1
     shown_ext++
   }
-  for (i = 1; i <= ni; i++) {
-    k = ints[i]
-    split(k, seg, "/")
-    printf "node\t%s\t%s\t%s\t%s\t%s\t%s\n", aliasof[k], k, safe(ndisp[k]), "internal", safe(ndesc[k]), safe(seg[2] == "" ? "unknown" : seg[1])
-  }
-  for (i = 1; i <= ne; i++) {
-    k = exts[i]
-    if (!(k in drawn)) continue
-    split(k, seg, "/")
-    printf "node\t%s\t%s\t%s\t%s\t%s\t%s\n", aliasof[k], k, safe(ndisp[k]), "external", safe(ndesc[k]), safe(seg[2] == "" ? "unknown" : seg[1])
-  }
+  for (i = 1; i <= ni; i++) emit_node(ints[i], "internal")
+  for (i = 1; i <= ne; i++) if (exts[i] in drawn) emit_node(exts[i], "external")
   drawn_edges = 0
   unresolved = 0
   for (i = 1; i <= en; i++) {
@@ -464,16 +334,11 @@ END {
 }
 ' "$record")"
 
-gen_on="$(sed -n 's/^[[:space:]]*"generated_on"[[:space:]]*:[[:space:]]*"\(.*\)".*$/\1/p' "$record" | head -1)"
-disco="$(sed -n 's/^[[:space:]]*"discovery_source"[[:space:]]*:[[:space:]]*"\(.*\)".*$/\1/p' "$record" | head -1)"
-remote_state="$(sed -n 's/^[[:space:]]*"remote"[[:space:]]*:[[:space:]]*"\(.*\)".*$/\1/p' "$record" | head -1)"
-[[ -n "$gen_on" ]] || gen_on="unknown"
-[[ -n "$disco" ]] || disco="unknown"
-[[ -n "$remote_state" ]] || remote_state="not used"
+gen_on="$(record_string generated_on unknown)"
+disco="$(record_string discovery_source unknown)"
+remote_state="$(record_string remote 'not used')"
 
 omit_ext="$(printf '%s\n' "$model" | awk -F'\t' '$1 == "omit" { print $2 }')"
-
-# --- Artifact one, the landscape -------------------------------------------
 
 if [[ "$dialect" == "mermaid" ]]; then
   target="$outdir/landscape.md"
@@ -487,7 +352,7 @@ if [[ "$dialect" == "mermaid" ]]; then
     printf 'contain.\n\n'
     printf '```mermaid\nC4Context\n  title System Landscape\n'
     printf '%s\n' "$model" | awk -F'\t' '
-      $1 == "node" && $5 == "internal" { owners[$7] = 1; io[++n] = $0 }
+      $1 == "node" && $5 == "internal" { io[++n] = $0 }
       $1 == "node" && $5 == "external" { eo[++m] = $0 }
       END {
         b = 0
@@ -556,10 +421,6 @@ else
     printf '%s\n' "$model" | awk -F'\t' '$1 == "edge" { printf "    %s -> %s \"%s\"\n", $2, $3, $4 }'
     printf '  }\n  views {\n    systemLandscape "landscape" {\n'
     printf '      include *\n      autoLayout\n    }\n'
-    # Structurizr removed the internal/external `location` property, so a tag is
-    # the only carrier left for that fact. Without a style to read it the tag
-    # renders nothing, and the DSL artifact would lose a distinction the mermaid
-    # one keeps through System versus System_Ext.
     printf '    styles {\n      element "External" {\n'
     printf '        background #999999\n        color #ffffff\n      }\n    }\n'
     printf '  }\n}\n'
@@ -572,8 +433,6 @@ if [[ -n "$notes" ]]; then
     cat "$notes"
   } >>"$target"
 fi
-
-# --- Artifact two, the portfolio table -------------------------------------
 
 {
   printf '# Application portfolio\n\n'
@@ -603,16 +462,16 @@ fi
       return md(out) " (+" (n - 10) ")"
     }
     /^[[:space:]]*\{"name":/ {
+      name = unquote(field($0, "name"))
       rows[++n] = sprintf("| %s | %s | %s | %s | %s | %s | %s |", \
-        md(unquote(field($0, "name"))) \
-          (unquote(field($0, "archived")) == "true" ? " (archived)" : ""), \
+        md(name) (unquote(field($0, "archived")) == "true" ? " (archived)" : ""), \
         cell(unquote(field($0, "owner"))), \
         cell(unquote(field($0, "target_framework"))), \
         cell(gensub_commas(unquote(field($0, "runtime")))), \
         deplist(field($0, "dependencies")), \
         cell(gensub_commas(unquote(field($0, "tooling")))), \
         cell(unquote(field($0, "last_touched"))))
-      keys[n] = unquote(field($0, "name"))
+      keys[n] = name
     }
     function gensub_commas(v) { gsub(/,/, ", ", v); return v }
     END {
@@ -625,8 +484,6 @@ fi
       for (i = 1; i <= n; i++) print rows[i]
     }
   ' "$record"
-  # Development-scope dependencies stay out of the table: they are the longest
-  # list in the record and would push every other column off the page.
   dev_lines="$(awk "$SPLIT_AWK"'
     function deplist(v,   n, list, parts, i, out) {
       n = arraycount(v)

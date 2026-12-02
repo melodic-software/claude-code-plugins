@@ -1,19 +1,3 @@
-/**
- * Course code repository analysis tool.
- *
- * Clones the course's companion GitHub repo (shallow), analyzes its structure,
- * detects frameworks, and generates analysis metadata for the course digest.
- *
- * Usage:
- *   node analyze-code-repo.js --course-dir <path> [--verbose] [--quiet] [--skip-clone]
- *
- * Options:
- *   --course-dir    Path to directory containing course.json (required)
- *   --skip-clone    Skip cloning, analyze existing code/ directory
- *   --verbose       Show debug output
- *   --quiet         Show only warnings and errors
- */
-
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
@@ -50,21 +34,16 @@ function checkRepoSize(parsed) {
   const sizeResult = spawnSync(
     "gh",
     ["api", `repos/${parsed.owner}/${parsed.repo}`, "--jq", ".size"],
-    {
-      encoding: "utf-8",
-      timeout: 15000,
-    },
+    { encoding: "utf-8", timeout: 15000 },
   );
 
   if (sizeResult.status !== 0 || !sizeResult.stdout.trim()) {
-    log.warn(
-      "  Could not check repo size (gh api failed). Proceeding with clone.",
-    );
+    log.warn("  Could not check repo size (gh api failed). Proceeding with clone.");
     log.debug(`  gh stderr: ${sizeResult.stderr?.trim()}`);
     return;
   }
 
-  const sizeKB = Number.parseInt(sizeResult.stdout.trim(), 10);
+  const sizeKB = Number.parseInt(sizeResult.stdout, 10);
   const sizeMB = Math.round(sizeKB / 1024);
   log.info(`  Repo size: ~${sizeMB} MB`);
 
@@ -90,9 +69,6 @@ async function cloneRepoToTemp(parsed, tempRoot) {
   const githubUrl = `https://github.com/${parsed.owner}/${parsed.repo}`;
   log.info(`  Cloning to temp: ${cloneDir}`);
 
-  // A course repository is one the enrolled user may reach only with their own
-  // credentials, so git runs in the user's environment; LFS objects stay
-  // pointers, since the analysis reads only structure and file names.
   let gitStderr = "";
   const cloned = await shallowCloneGitHubRepo(githubUrl, cloneDir, undefined, {
     inheritGitEnvironment: true,
@@ -121,7 +97,6 @@ async function resolveCloneDir(parsed, codeOutputDir) {
   }
 
   checkRepoSize(parsed);
-  // mkdtemp creates the directory with mode 0700 and an unpredictable name.
   const tempRoot = await mkdtemp(join(tmpdir(), "course-repo-"));
   /** @type {string | null} */
   let cloneDir = null;

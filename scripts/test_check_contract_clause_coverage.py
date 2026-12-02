@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Self-test for the contract-clause coverage gate.
-
-Every case builds a throwaway git repo with its own registry, so the suite
-proves the DETECTOR rather than the current state of this checkout — a gate
-whose only evidence is "the repo is green" cannot distinguish a clean corpus
-from a broken detector, which is the exact failure this repo's self-test-first
-CI convention exists to prevent.
-
-The failure cases carry the weight. A gate that only proves it passes on
-clean input is a gate that would stay green after someone deleted its
-qualifier list.
-"""
 
 from __future__ import annotations
 
@@ -21,17 +9,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-# FIXTURE ISOLATION. This suite builds its fixture with `git init`
-# under `cwd=`, with no path argument at all — so an exported ABSOLUTE GIT_DIR
-# does not merely misdirect the identity write, it makes `git init` initialize
-# the CALLER's gitdir and every later `git add -A` stage into the caller's
-# index. Cleared once at import, mirroring the variable list in
-# scripts/test-git-helpers.sh; scripts/check-fixture-git-isolation.sh keeps it
-# true.
-# GIT_CONFIG is in the list and is a DISTINCT leak path rather than another
-# spelling of the discovery one: it replaces the file the `git config`
-# subcommand reads and writes, so an identity write follows it regardless of
-# `-C`, of GIT_DIR, and of the working directory.
 for _leaked_git_var in (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -42,6 +19,8 @@ for _leaked_git_var in (
     "GIT_CONFIG",
 ):
     os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
 GATE = Path(__file__).resolve().parent / "check-contract-clause-coverage.py"
@@ -140,8 +119,6 @@ class GateCase(unittest.TestCase):
             text=True,
         )
 
-    # --- clean shapes ------------------------------------------------------
-
     def test_canonical_alone_passes(self) -> None:
         result = self.run_gate()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -192,8 +169,6 @@ class GateCase(unittest.TestCase):
         self.write("docs/notes.md", "Widgets must be blue.\n")
         result = self.run_gate("--exclude", "docs")
         self.assertEqual(result.returncode, 0, result.stderr)
-
-    # --- the failures the gate exists for ---------------------------------
 
     def test_tagged_restatement_missing_a_qualifier_fails(self) -> None:
         self.write(
@@ -286,8 +261,6 @@ class GateCase(unittest.TestCase):
         result = self.run_gate()
         self.assertEqual(result.returncode, 1)
         self.assertIn("gamma", result.stderr)
-
-    # --- fail-closed refusals ---------------------------------------------
 
     def test_missing_registry_refuses(self) -> None:
         self.registry.unlink()

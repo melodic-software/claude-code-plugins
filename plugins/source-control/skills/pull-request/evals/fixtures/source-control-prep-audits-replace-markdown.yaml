@@ -1,0 +1,6 @@
+prep_audits:
+  - class: markdown
+    enabled: true
+    skill: /team-docs:prose-lint
+  - class: rules
+    enabled: false

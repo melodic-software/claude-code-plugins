@@ -1,5 +1,5 @@
 ---
-description: "Backlog CRUD through the bound tracker: stats, list, add, start, done, due, recheck, search, audit, publish-plan, link (default: stats). Use when the user wants to add, claim, or close a work item, ticket, or issue; list, search, or see a dashboard of open items; check what is due on the recurring schedule; or audit stale claims and labels. New bug reports go to /bugs:write first. Picking and executing the next item is /work-items:work; raw intake is /work-items:triage."
+description: "Backlog CRUD via bound tracker: stats (default), list, add, start, done, due, recheck, search, audit, publish-plan, link, view, edit. Use to claim/close tickets/issues, open-item dashboard, stale claims ('add a work item', 'backlog stats', 'check due recurring items'). Not for bugs: /bugs:write; exec: /work-items:work; intake: /work-items:triage."
 argument-hint: "[stats|list|add|start|done|due|recheck|search|audit|publish-plan|link|view|edit|changes…] [args]"
 user-invocable: true
 disable-model-invocation: false
@@ -8,9 +8,11 @@ metadata:
   summary: Backlog CRUD through the bound tracker. Add, list, close, stats
 ---
 
+# Track
+
 ## Variables
 
-Arguments: `$ARGUMENTS`. `[stats|list|add|start|done|due|recheck|search|audit|publish-plan|link|view|edit|changes|labels|help] [args]`. The default action is stats.
+Arguments: `$ARGUMENTS`. `[stats|list|add|start|done|due|recheck|search|audit|publish-plan|link|view|edit|changes|labels|wayfind-labels|dossier-branches|help] [args]`. The default action is stats.
 
 ## Shared tracker context
 
@@ -27,7 +29,7 @@ actions below:
 - **Role-label resolution is an action-entry invariant.** `add`, `due`, `recheck`, and `audit`
   query, create, or filter items by a canonical role. Resolve each role from
   `config.role_labels` of the binding the seam resolves (the `tracker` mapping of
-  `<home>/work-items.yaml`, else the legacy repo-root JSON binding) at action entry and use the resolved strings in
+  `<home>/work-items.yaml`) at action entry and use the resolved strings in
   every query. An absent file or entry falls back to the documented default without a warning (a
   conforming binding omits entries that keep their default); a present malformed, empty, or
   non-string value is a hard stop.
@@ -37,9 +39,10 @@ actions below:
 - [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md):
   the label structure `add` validates against and `list --category` filters by.
 - [`${CLAUDE_PLUGIN_ROOT}/reference/issue-conventions.md`](${CLAUDE_PLUGIN_ROOT}/reference/issue-conventions.md):
-  the title convention `add` applies.
+  the item shape `add` follows; its title rule points at the house style.
 - [`${CLAUDE_PLUGIN_ROOT}/reference/agent-brief.md`](${CLAUDE_PLUGIN_ROOT}/reference/agent-brief.md):
-  the brief template `add --agent-ready` uses instead of the default body.
+  the brief template `add --agent-ready` uses instead of the default body. `add --session-owned`
+  applies the session-owned role label instead, for an item the filing session works itself.
 - [`${CLAUDE_PLUGIN_ROOT}/reference/standing-item-preconditions.md`](${CLAUDE_PLUGIN_ROOT}/reference/standing-item-preconditions.md):
   the precondition `recheck` evaluates before advancing dates or closing the associated item.
 
@@ -56,13 +59,19 @@ For the multi-step actions (`add`, `start`, `done`, `recheck`), copy the matchin
 `<memory_dir>/<slug>/work-items-checklist.md` (default `.work/`), a memory-tier write
 ([`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md)
 "Memory-tier writes" owns the slug and the self-ignore guard).
-Tick each step as completed. Single-action reads (`stats`, `list`, `search`, `audit`, `due`, `view`, `changes`,
-`labels`) and `edit` don't need a checklist.
+Tick each step as completed. Single-action reads (`stats`, `list`, `search`, `due`, `view`, `changes`,
+`labels`, `wayfind-labels`), `dossier-branches`, `audit` and `edit` don't need a checklist.
 
 ## Next
 
 - A picked item: `/work-items:work`.
 - Raw intake: `/work-items:triage`.
+
+## Related
+
+- File a new bug report with severity rubric: /bugs:write.
+- Decompose a plan into slices: /work-items:decompose.
+- Sweep code TODO markers: /work-items:scan-todos.
 
 ## Action Router
 
@@ -78,13 +87,15 @@ Parse `$ARGUMENTS` to extract the action (first token) and remaining arguments.
 | `due` | Show recurring items past their `next_due` date | [actions/due.md](actions/due.md) |
 | `recheck` | Update `last_checked`/`next_due` in recurring schedule after a periodic check | [actions/recheck.md](actions/recheck.md) |
 | `search` | Full-text search across items (open + closed) | [actions/search.md](actions/search.md) |
-| `audit` | Detect stale claims, orphaned recurring entries, label hygiene | [actions/audit.md](actions/audit.md) |
+| `audit` | Detect stale claims, orphaned recurring entries, label hygiene; close decomposed parents whose children are done | [actions/audit.md](actions/audit.md) |
 | `publish-plan` | Post an approved PLAN.md to an item as one marked comment, edited in place on re-publish | [actions/publish-plan.md](actions/publish-plan.md) |
 | `link` | The adapter's text linking a change to an item, from an id or a branch name | [actions/link.md](actions/link.md) |
-| `view` | One item's title, state, labels and body | [actions/view.md](actions/view.md) |
+| `view` | One item's title, state, labels and body, and its comments with `--comments` | [actions/view.md](actions/view.md) |
 | `edit` | Change an item's title, body or labels, add a blocked-by edge, or comment | [actions/edit.md](actions/edit.md) |
 | `changes` | Change requests the tracker links as closing an item | [actions/changes.md](actions/changes.md) |
 | `labels` | The live label set, or which named labels are missing | [actions/labels.md](actions/labels.md) |
+| `wayfind-labels` | The wayfind label prefix and human-gated label the binding sets | [actions/wayfind-labels.md](actions/wayfind-labels.md) |
+| `dossier-branches` | Delete or report one item's remote dossier branch | [actions/dossier-branches.md](actions/dossier-branches.md) |
 | `help` | Show the action table above | *(inline)* |
 
 If `$ARGUMENTS` is empty, run `stats` (the default dashboard). If the action is unknown, show the

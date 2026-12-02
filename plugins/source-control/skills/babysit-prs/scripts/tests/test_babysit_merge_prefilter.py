@@ -1,12 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py
-"""pr-merge's candidate prefilter: a held candidate never reaches the gate.
-
-A candidate whose listed labels or body carry a hold the gate refuses on is
-dropped with no API call, the gate still refuses the same inputs on its own,
-and when every candidate is held one stays so a gate process still sweeps the
-merge queue. Expected holds come from `PullRequestBodyHold`, the gate's own
-cases.
-"""
 
 from __future__ import annotations
 
@@ -36,7 +28,7 @@ def _candidate(number: int, *, labels: list[str] | None = None, body: str = "") 
     }
 
 
-HELD_BODIES = (
+HOLD_TEXT_BODIES = (
     "Refs: #1\r\n\r\nHold: a human merges this\r\n",
     "Superseded. Do not merge this draft.",
     "Refs: #1\rHold: a bare CR line break",
@@ -49,7 +41,9 @@ FREE_BODIES = (
 
 
 class HeldCandidatesNeverReachTheGate(unittest.TestCase):
-    def _run(self, candidates: list[dict]) -> tuple[list[dict], list[dict]]:
+    def _run(
+        self, candidates: list[dict], argv: list[str] | None = None
+    ) -> tuple[list[dict], list[dict]]:
         """Run the CLI as the workflow does, with every process and gh seam
         refusing, so any API call fails the test."""
         refuse = mock.Mock(side_effect=AssertionError("prefilter made a call"))
@@ -62,7 +56,7 @@ class HeldCandidatesNeverReachTheGate(unittest.TestCase):
             mock.patch.object(sys, "stdin", io.StringIO(json.dumps(candidates))),
             mock.patch.object(sys, "stdout", out),
         ):
-            self.assertEqual(prefilter.main([]), 0)
+            self.assertEqual(prefilter.main(argv or []), 0)
         refuse.assert_not_called()
         result = json.loads(out.getvalue())
         return result["candidates"], result["held"]
@@ -70,26 +64,35 @@ class HeldCandidatesNeverReachTheGate(unittest.TestCase):
     def test_held_candidates_are_dropped_with_no_call(self) -> None:
         candidates = [
             _candidate(1),
-            _candidate(2, body=HELD_BODIES[0]),
-            _candidate(3, labels=["Do-Not-Merge"]),
+            _candidate(2, body=HOLD_TEXT_BODIES[0]),
+            _candidate(3, labels=["Do-Not-Merge"], body=HOLD_TEXT_BODIES[0]),
             _candidate(4, labels=["needs-review"], body=FREE_BODIES[1]),
             _candidate(7, labels=["Needs-Human"]),
         ]
         kept, held = self._run(candidates)
-        self.assertEqual([c["number"] for c in kept], [1, 4])
+        self.assertEqual([c["number"] for c in kept], [1, 2, 4])
         self.assertEqual(
             [(h["number"], h["reason"]) for h in held],
-            [(2, "body-hold"), (3, "do-not-merge"), (7, "needs-human")],
+            [(3, "do-not-merge"), (7, "needs-human")],
         )
-        # The gate loop reads exactly the fields it read before.
         self.assertEqual(set(kept[0]), {"number", "head", "updatedAt"})
-        self.assertEqual(held[0]["head"], candidates[1]["head"])
+        self.assertEqual(held[0]["head"], candidates[2]["head"])
+
+    def test_body_text_alone_holds_nothing(self) -> None:
+        for body in HOLD_TEXT_BODIES:
+            with self.subTest(body=body):
+                self.assertIsNone(prefilter.hold(_candidate(1, body=body)))
+                self.assertEqual(
+                    prefilter.hold(_candidate(1, labels=["do-not-merge"], body=body)),
+                    "do-not-merge",
+                )
 
     def test_one_held_candidate_stays_when_every_candidate_is_held(self) -> None:
-        # Its gate process sweeps the merge queue, so a held entry the
-        # identity queued before the hold still leaves it.
         kept, held = self._run(
-            [_candidate(5, body=HELD_BODIES[1]), _candidate(6, labels=["do-not-merge"])]
+            [
+                _candidate(5, labels=["needs-human"]),
+                _candidate(6, labels=["do-not-merge"]),
+            ]
         )
         self.assertEqual(
             kept, [{k: _candidate(5)[k] for k in ("number", "head", "updatedAt")}]
@@ -107,6 +110,14 @@ class HeldCandidatesNeverReachTheGate(unittest.TestCase):
             [(h["number"], h["reason"]) for h in held], [(8, "pr-verify-failed")]
         )
 
+    def test_a_binding_hold_label_drops_only_where_the_caller_passes_it(self) -> None:
+        candidates = [_candidate(1), _candidate(2, labels=["On Hold"])]
+        kept, held = self._run(candidates, ["--hold-label=on hold"])
+        self.assertEqual([c["number"] for c in kept], [1])
+        self.assertEqual([(h["number"], h["reason"]) for h in held], [(2, "on hold")])
+        kept, held = self._run(candidates)
+        self.assertEqual(([c["number"] for c in kept], held), ([1, 2], []))
+
     def test_no_candidates_stay_none(self) -> None:
         self.assertEqual(self._run([]), ([], []))
 
@@ -119,7 +130,7 @@ class PrefilterDropsOnlyWhatTheGateRefuses(fixtures.TierEvaluateHarness):
 
     def test_agrees_with_the_gate(self) -> None:
         cases = [
-            *({"body": b} for b in HELD_BODIES + FREE_BODIES),
+            *({"body": b} for b in HOLD_TEXT_BODIES + FREE_BODIES),
             {"labels": ["do-not-merge"]},
             {"labels": ["needs-review"]},
             {"labels": ["needs-human"]},
@@ -140,8 +151,6 @@ class PrefilterDropsOnlyWhatTheGateRefuses(fixtures.TierEvaluateHarness):
                     self.assertEqual(expected, not gate["ready"], gate["blockers"])
 
 
-# The tracker's human-gated label read an autonomous gate makes: stubbed so
-# no test reads GitHub.
 _role_label = fixtures.role_label_stub()
 
 

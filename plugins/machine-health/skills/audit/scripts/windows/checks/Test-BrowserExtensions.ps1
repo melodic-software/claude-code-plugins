@@ -19,7 +19,8 @@ instructions. Read-only, unelevated.
 [CmdletBinding()]
 param(
     [switch]$Human,
-    [string[]]$MutedKeys = @()
+    [string[]]$MutedKeys = @(),
+    [string]$LogPath
 )
 
 Set-StrictMode -Version 3.0
@@ -38,13 +39,9 @@ $commands = @(
     'Get-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Edge\ExtensionInstallForcelist'
 )
 
-# Permissions that let an extension read or change browsing data broadly or
-# reach outside the browser (judgment over Chrome's permission-warning list).
 $highAttentionApi = @('debugger', 'nativeMessaging', 'proxy', 'management')
 $allSitePatterns = @('<all_urls>', '*://*/*', 'http://*/*', 'https://*/*')
-# Locations that bypass store review.
 $developerKinds = @('unpacked', 'command-line')
-# Locations whose install path the browser keeps relative to the profile.
 $relativePathKinds = @('store', 'external', 'policy')
 
 function Get-HighAttention {
@@ -69,15 +66,18 @@ function Get-ExtensionReason {
     param(
         [Parameter(Mandatory = $true)] $Record,
         [AllowEmptyCollection()] [string[]] $HighAttention = @(),
-        [Parameter(Mandatory = $true)] [bool] $ClaimedByPolicy
+        [Parameter(Mandatory = $true)] [bool] $ClaimedByPolicy,
+        [AllowNull()] [string] $StoreListing
     )
 
     $chromium = $Record.Browser -ne 'firefox'
-    # A Chromium component claim counts only when its path is inside the browser's own install.
     $component = $Record.LocationKind -eq 'component' -and (-not $chromium -or $Record.UnderBrowserInstall -eq $true)
+    $offStore = $Record.LocationKind -eq 'store' -and $Record.FromWebstore -eq $false
     $reasons = @(
         if ($Record.LocationKind -in $developerKinds) { "loaded as $($Record.LocationKind)" }
-        if ($Record.LocationKind -eq 'store' -and $Record.FromWebstore -eq $false) { 'not from the web store' }
+        if ($offStore -and -not $Record.StoreUpdateUrl) { 'not from the web store' }
+        if ($offStore -and $Record.StoreUpdateUrl -and $StoreListing -eq 'unlisted') { 'not from the web store: the store it names does not list it' }
+        if ($offStore -and $Record.StoreUpdateUrl -and $StoreListing -notin 'listed', 'unlisted') { 'not from the web store: the store it names could not confirm it' }
         if ($Record.Signed -eq $false) { 'not signed' }
         if ($Record.ForeignInstall -eq $true) { 'installed by another program' }
         if ($chromium -and $Record.LocationKind -in $relativePathKinds -and $Record.PathIsAbsolute -eq $true) { 'install path outside the profile' }
@@ -101,7 +101,6 @@ $CheckBody = {
     $installed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($read in $browserReads) { foreach ($ext in $read.Extensions) { [void]$installed.Add("$($ext.Browser)|$($ext.ExtId)") } }
 
-    # install_state rule: check-catalog.md section 23, "Policy entries".
     $offDomain = $policy.DomainJoined -eq $false
     $claimedBy = @{}
     $policyEntries = [System.Collections.Generic.List[object]]::new()
@@ -125,11 +124,20 @@ $CheckBody = {
         }
     }
 
+    $storeListing = @{}
+    $storeClaims = @($browserReads | ForEach-Object { $_.Extensions } | Where-Object { $_.StoreUpdateUrl })
+    foreach ($group in ($storeClaims | Group-Object -Property StoreUpdateUrl)) {
+        $listing = Get-StoreListing -UpdateUrl $group.Name -ExtId @($group.Group.ExtId) -LogPath $LogPath
+        foreach ($id in $listing.Keys) { $storeListing["$($group.Name)|$id"] = $listing[$id] }
+    }
+
     $items = foreach ($read in $browserReads) {
         foreach ($ext in $read.Extensions) {
             $claim = "$($ext.Browser)|$($ext.ExtId)"
+            $listingState = if ($ext.StoreUpdateUrl) { $storeListing["$($ext.StoreUpdateUrl)|$($ext.ExtId)"] } else { $null }
             $highAttention = @(Get-HighAttention -Record $ext)
-            $reasons = @(Get-ExtensionReason -Record $ext -HighAttention $highAttention -ClaimedByPolicy $claimedBy.ContainsKey($claim))
+            $reasons = @(Get-ExtensionReason -Record $ext -HighAttention $highAttention -ClaimedByPolicy $claimedBy.ContainsKey($claim) `
+                    -StoreListing $listingState)
             $label = if ($ext.Name) { $ext.Name } else { $ext.ExtId }
             New-FindingItem -Kind 'ext' -Identity @($ext.Browser, $ext.ProfileDir, $ext.ExtId) -MutedKeys $MutedKeys `
                 -Severity ($reasons.Count -gt 0 ? 'WARN' : 'INFO') -Title "$label ($($ext.Browser), $($ext.ProfileDir))" -Fields @{
@@ -141,6 +149,7 @@ $CheckBody = {
                 location_code  = $ext.LocationCode
                 location_kind  = $ext.LocationKind
                 from_webstore  = $ext.FromWebstore
+                store_listing  = $listingState
                 enabled        = $ext.Enabled
                 high_attention = $highAttention
                 policy_hive    = $claimedBy[$claim]
@@ -161,8 +170,6 @@ $CheckBody = {
 
     $readStates = @($browserReads | ForEach-Object { $_.ReadState }) + @($policy.ReadState)
     $severity = Get-UnmutedSeverity -Items $items -ReadState $readStates
-    # A source that could not be read can hide anything, so no item verdict stands;
-    # the check still ran, and every source it could read is listed.
     if ($unreadableSources.Count -gt 0) { $severity = 'UNKNOWN' }
 
     $flagged = @($items | Where-Object { -not $_.muted -and $_.severity -eq 'WARN' }).Count

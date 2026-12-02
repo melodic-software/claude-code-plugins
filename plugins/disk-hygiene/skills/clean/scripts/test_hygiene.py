@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/disk-hygiene/skills/clean/SKILL.md plugins/disk-hygiene/hooks/hooks.json
-"""Behavioral tests for the disk-hygiene safety engine and scoped guard."""
 
 from __future__ import annotations
 
@@ -14,6 +13,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -22,7 +22,7 @@ import threading
 import time
 import types
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import (
     ExitStack,
     chdir as chdir_context,
@@ -34,28 +34,6 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, cast
 from unittest import mock
 
-# FIXTURE ISOLATION (#2840). `git -C <dir>` is a readability guard, not an
-# isolation guarantee. `-C` does chdir, but an exported ABSOLUTE GIT_DIR
-# overrides repository DISCOVERY, and `git config` writes its default --local
-# scope to whatever --git-dir finally resolves to. So under an inherited
-# GIT_DIR, this module's `git -C <checkout> config user.email test@example.com`
-# writes that identity into the CALLER's .git/config and leaves the fixture
-# with no .git at all — after which the caller's next commit is authored as
-# `Test <test@example.com>`, fails this repo's required_signatures rule with
-# `no_user`, and cannot be force-pushed over. That is the #2827 -> #2830
-# incident.
-#
-# Cleared once at import, not per call site: fixtures are built from two
-# TestCase classes here (HygieneTests, HandoffVerifyTests) with no shared
-# setUp, none of the git subprocess calls pass an explicit `env=`, and the
-# subprocesses this module spawns inherit os.environ — so one module-level
-# clear covers every present and future path. The variable list mirrors
-# scripts/test-git-helpers.sh, which does the same thing at source time for the
-# shell suites; scripts/check-fixture-git-isolation.sh keeps both true.
-# GIT_CONFIG is in the list and is a DISTINCT leak path rather than another
-# spelling of the discovery one: it replaces the file the `git config`
-# subcommand reads and writes, so an identity write follows it regardless of
-# `-C`, of GIT_DIR, and of the working directory.
 for _leaked_git_var in (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -66,6 +44,8 @@ for _leaked_git_var in (
     "GIT_CONFIG",
 ):
     os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -97,11 +77,6 @@ def candidate(path: str, tier: str = "high") -> dict[str, object]:
 
 
 def refuse_call(name: str):
-    """Patch a hygiene function to fail the test if it is ever called.
-
-    Used to prove an already-blocked, unvisited candidate short-circuits
-    before reaching a live, unbounded filesystem/VCS/process check.
-    """
     return mock.patch.object(
         hygiene,
         name,
@@ -131,8 +106,6 @@ class StatWithAttributes:
 
 class HygieneTests(unittest.TestCase):
     def setUp(self) -> None:
-        # Keep every load_policy(None) call independent of the developer
-        # machine's real standing policy files.
         patcher = mock.patch.object(hygiene, "standing_policy_paths", return_value=[])
         self.addCleanup(patcher.stop)
         patcher.start()
@@ -176,9 +149,6 @@ class HygieneTests(unittest.TestCase):
             self.assertIn("NTUSER.DAT", policy["protected_exact_names"])
 
     def test_hints_match_a_name_whatever_its_case(self) -> None:
-        # Protection casefolds and discovery did not, so on Windows and macOS —
-        # where both spellings name the SAME file — an entry could be protected
-        # case-robustly while being invisible to triage.
         policy = hygiene.load_policy(None)
         for name, expected in (
             ("tmp-build", "common-temp-directory"),
@@ -195,9 +165,16 @@ class HygieneTests(unittest.TestCase):
 
     def test_file_only_hints_skip_directories(self) -> None:
         policy = hygiene.load_policy(None)
-        for name, hint_id in (("x.tmp", "common-temp-file"), ("x.lock", "common-lock-file")):
-            as_dir = {h["id"] for h in hygiene.matching_hints(name, name, policy, "directory")}
-            as_file = {h["id"] for h in hygiene.matching_hints(name, name, policy, "file")}
+        for name, hint_id in (
+            ("x.tmp", "common-temp-file"),
+            ("x.lock", "common-lock-file"),
+        ):
+            as_dir = {
+                h["id"] for h in hygiene.matching_hints(name, name, policy, "directory")
+            }
+            as_file = {
+                h["id"] for h in hygiene.matching_hints(name, name, policy, "file")
+            }
             self.assertNotIn(hint_id, as_dir, name)
             self.assertIn(hint_id, as_file, name)
 
@@ -215,9 +192,13 @@ class HygieneTests(unittest.TestCase):
             with self.assertRaisesRegex(hygiene.HygieneError, "entry_types"):
                 hygiene.validate_hint({**hint, "entry_types": bad})
 
-    def test_overlay_schema_hint_lists_entry_types_as_the_engine_accepts_them(self) -> None:
+    def test_overlay_schema_hint_lists_entry_types_as_the_engine_accepts_them(
+        self,
+    ) -> None:
         schema = json.loads(
-            (SCRIPT_DIR.parent / "reference" / "policy-overlay.schema.json").read_text("utf-8")
+            (SCRIPT_DIR.parent / "reference" / "policy-overlay.schema.json").read_text(
+                "utf-8"
+            )
         )
         hint = schema["$defs"]["hint"]
         self.assertIn("entry_types", hint["properties"])
@@ -246,7 +227,11 @@ class HygieneTests(unittest.TestCase):
         }
         hygiene.validate_hint(link_only)
         only = {**policy, "hints": [link_only]}
-        for kind, expected in (("link", ["link-only"]), ("file", []), ("directory", [])):
+        for kind, expected in (
+            ("link", ["link-only"]),
+            ("file", []),
+            ("directory", []),
+        ):
             matched = hygiene.matching_hints("a.x", "a.x", only, kind)
             self.assertEqual(expected, [h["id"] for h in matched], kind)
 
@@ -274,16 +259,16 @@ class HygieneTests(unittest.TestCase):
                 hygiene.MAX_EMPTY_DIRECTORY_PATHS + 5, snapshot["empty_directory_count"]
             )
             self.assertEqual(
-                hygiene.MAX_EMPTY_DIRECTORY_PATHS, len(snapshot["empty_directory_paths"])
+                hygiene.MAX_EMPTY_DIRECTORY_PATHS,
+                len(snapshot["empty_directory_paths"]),
             )
-            self.assertEqual(sorted(snapshot["empty_directory_paths"]), snapshot["empty_directory_paths"])
+            self.assertEqual(
+                sorted(snapshot["empty_directory_paths"]),
+                snapshot["empty_directory_paths"],
+            )
             self.assertTrue(snapshot["empty_directory_paths_truncated"])
 
     def test_platform_scoped_hints_are_also_case_insensitive(self) -> None:
-        # Separated from the OS-agnostic rows and run under a pinned os_key:
-        # `matching_hints` filters by the current OS BEFORE matching, so asserting
-        # a windows-only hint on a Linux runner tests the OS filter, not the case
-        # discipline this is about.
         policy = hygiene.load_policy(None)
         with mock.patch.object(hygiene, "os_key", return_value="windows"):
             for name in ("Thumbs.db", "thumbs.db", "THUMBS.DB"):
@@ -310,7 +295,15 @@ class HygieneTests(unittest.TestCase):
 
         with mock.patch.object(hygiene, "os_key", return_value="linux"):
             for name in (
-                "nul", "NUL", "nul.txt", "Con", "prn", "aux.log", "COM1", "com9.dat", "lpt3",
+                "nul",
+                "NUL",
+                "nul.txt",
+                "Con",
+                "prn",
+                "aux.log",
+                "COM1",
+                "com9.dat",
+                "lpt3",
             ):
                 self.assertTrue(device_hints(name), name)
             for name in ("notes.txt", "console", "com10", "null", "auxiliary"):
@@ -331,21 +324,20 @@ class HygieneTests(unittest.TestCase):
             with mock.patch.object(hygiene, "os_key", return_value=os_name):
                 for name, kind, hint_id in rows:
                     matched = {
-                        h["id"] for h in hygiene.matching_hints(name, name, policy, kind)
+                        h["id"]
+                        for h in hygiene.matching_hints(name, name, policy, kind)
                     }
                     self.assertEqual(expect, hint_id in matched, (os_name, name))
         with mock.patch.object(hygiene, "os_key", return_value="windows"):
             as_file = {
-                h["id"] for h in hygiene.matching_hints("myapp-updater", "myapp-updater", policy, "file")
+                h["id"]
+                for h in hygiene.matching_hints(
+                    "myapp-updater", "myapp-updater", policy, "file"
+                )
             }
             self.assertNotIn("windows-electron-updater-cache", as_file)
 
     def test_atomic_write_staging_remnants_are_hinted_as_a_class(self) -> None:
-        # The producer-specific hint encodes one filename while its own reason
-        # claims the class. `.tmp` as an INFIX before a pid/random suffix is the
-        # standard write-temp-then-rename shape, and a scan of one plugin's
-        # state directory returned zero hinted entries across 63, of which 61
-        # were remnants of exactly this shape.
         policy = hygiene.load_policy(None)
         for name in (
             ".rate-limits.json.tmp.1363789.17391",
@@ -356,8 +348,6 @@ class HygieneTests(unittest.TestCase):
                 hint["id"] for hint in hygiene.matching_hints(name, name, policy)
             }
             self.assertIn("atomic-write-staging-remnant", matched, name)
-        # The producer-specific hint still fires alongside it: it carries a
-        # narrower reason, and a class hint does not replace that.
         matched = {
             hint["id"]
             for hint in hygiene.matching_hints(
@@ -369,9 +359,6 @@ class HygieneTests(unittest.TestCase):
         self.assertIn("claude-json-failed-atomic-write", matched)
 
     def test_consumer_protection_globs_match_whatever_the_case(self) -> None:
-        # The same matcher serves hints and protection, so this moves with the
-        # hint change deliberately rather than by accident. Casefolding a
-        # protection glob can only ever keep more.
         with tempfile.TemporaryDirectory() as temporary:
             policy_path = Path(temporary) / "policy.json"
             policy_path.write_text(
@@ -392,10 +379,6 @@ class HygieneTests(unittest.TestCase):
                 root.resolve(), hygiene.load_policy(policy_path)
             )
             entries = hygiene.entry_map(snapshot)
-            # `Deliverables/**` matches the descendants, not the directory
-            # entry itself — the pattern's own semantics, unchanged here. What
-            # changes is that a `Deliverables` pattern now reaches a
-            # `deliverables` path.
             self.assertIn(
                 "consumer-protected-path",
                 entries["deliverables/report.tmp"]["protected_reasons"],
@@ -438,8 +421,11 @@ class HygieneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             for version in (0, 3, True, "2", None):
                 path = self._overlay(temporary, "bad.json", version=version)
-                with self.subTest(version=version), self.assertRaisesRegex(
-                    hygiene.HygieneError, "version must be 1 or 2"
+                with (
+                    self.subTest(version=version),
+                    self.assertRaisesRegex(
+                        hygiene.HygieneError, "version must be 1 or 2"
+                    ),
                 ):
                     hygiene.load_policy(path)
 
@@ -606,8 +592,9 @@ class HygieneTests(unittest.TestCase):
                         }
                     ],
                 )
-                with self.subTest(basis=basis), self.assertRaisesRegex(
-                    hygiene.HygieneError, "min_age_basis"
+                with (
+                    self.subTest(basis=basis),
+                    self.assertRaisesRegex(hygiene.HygieneError, "min_age_basis"),
                 ):
                     hygiene.load_policy(path)
 
@@ -701,9 +688,7 @@ class HygieneTests(unittest.TestCase):
                 return listing
 
             with mock.patch.object(hygiene.os, "scandir", touching_scandir):
-                snapshot = hygiene.scan_tree(
-                    root.resolve(), hygiene.load_policy(None)
-                )
+                snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             self.assertEqual(old, hygiene.entry_map(snapshot)["sub"]["atime_ns"])
 
     def test_baseline_temp_hints_carry_the_temp_class(self) -> None:
@@ -875,8 +860,11 @@ class HygieneTests(unittest.TestCase):
             for value in ("always", "UAC-PROMPT", "sudo", "", True, None, 1, []):
                 path = self._overlay(temporary, "bad.json", elevation=value)
                 result = hygiene.baseline_policy()
-                with self.subTest(value=value), self.assertRaisesRegex(
-                    hygiene.HygieneError, "elevation must be one of"
+                with (
+                    self.subTest(value=value),
+                    self.assertRaisesRegex(
+                        hygiene.HygieneError, "elevation must be one of"
+                    ),
                 ):
                     hygiene.apply_policy_overlay(result, path)
                 self.assertEqual("never", result["elevation"])
@@ -887,13 +875,13 @@ class HygieneTests(unittest.TestCase):
     def test_only_user_global_or_explicit_policy_may_opt_into_elevation(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary) / "project"
-            (project / ".claude").mkdir(parents=True)
+            (project / "docs" / "conventions").mkdir(parents=True)
             user_file = Path(temporary) / "user.json"
-            project_file = project / ".claude" / "disk-hygiene.json"
+            project_file = project / "docs" / "conventions" / "disk-hygiene.yaml"
             user_file.write_text(
                 json.dumps({"version": 2, "elevation": "uac-prompt"}), encoding="utf-8"
             )
-            project_file.write_text(json.dumps({"version": 2}), encoding="utf-8")
+            project_file.write_text("version: 2\n", encoding="utf-8")
             with mock.patch.object(
                 hygiene, "standing_policy_paths", return_value=[user_file, project_file]
             ):
@@ -901,14 +889,14 @@ class HygieneTests(unittest.TestCase):
                     "uac-prompt", hygiene.load_policy(None, project)["elevation"]
                 )
                 project_file.write_text(
-                    json.dumps({"version": 2, "elevation": "never"}), encoding="utf-8"
+                    "version: 2\nelevation: never\n", encoding="utf-8"
                 )
                 self.assertEqual(
                     "never", hygiene.load_policy(None, project)["elevation"]
                 )
                 user_file.write_text(json.dumps({"version": 2}), encoding="utf-8")
                 project_file.write_text(
-                    json.dumps({"version": 2, "elevation": "uac-prompt"}),
+                    "version: 2\nelevation: uac-prompt\n",
                     encoding="utf-8",
                 )
                 with self.assertRaisesRegex(
@@ -980,7 +968,11 @@ class HygieneTests(unittest.TestCase):
             )
             self.assertNotIn("preselected", entries["plain.txt"])
             self.assertNotIn("policy_rule", entries["plain.txt"])
-            plan = {"version": 1, "tier": "low", "candidates": [candidate("old.stage", "low")]}
+            plan = {
+                "version": 1,
+                "tier": "low",
+                "candidates": [candidate("old.stage", "low")],
+            }
             result = self._preview_ready(hygiene.scan_tree(root, policy), plan)
             self.assertEqual("ready-for-explicit-approval", result["status"])
             self.assertIs(True, result["candidates"][0]["preselected"])
@@ -1016,7 +1008,9 @@ class HygieneTests(unittest.TestCase):
                 "candidates": [candidate("guarded/keep.stage", "low")],
             }
             result = self._preview_ready(snapshot, plan)
-            self.assertIn("consumer-protected-path", result["candidates"][0]["blockers"])
+            self.assertIn(
+                "consumer-protected-path", result["candidates"][0]["blockers"]
+            )
             self.assertIs(False, result["candidates"][0]["preselected"])
             self.assertIsNone(result["approval_token"])
 
@@ -1043,12 +1037,20 @@ class HygieneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root, policy, _ = self._preselect_fixture(temporary)
             snapshot = hygiene.scan_tree(root, policy)
-            plan = {"version": 1, "tier": "low", "candidates": [candidate("old.stage", "low")]}
+            plan = {
+                "version": 1,
+                "tier": "low",
+                "candidates": [candidate("old.stage", "low")],
+            }
             with (
-                mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
+                mock.patch.object(
+                    hygiene, "handle_state", return_value=("clear", None)
+                ),
                 mock.patch.object(hygiene, "tracked_blocker", return_value=None),
                 mock.patch.object(
-                    hygiene, "execution_blockers", return_value=[hygiene.PLATFORM_BLOCKER]
+                    hygiene,
+                    "execution_blockers",
+                    return_value=[hygiene.PLATFORM_BLOCKER],
                 ),
             ):
                 result = hygiene.preview(snapshot, plan)
@@ -1154,7 +1156,9 @@ class HygieneTests(unittest.TestCase):
             self._age(root / "dir.stage", 30)
             entry = hygiene.entry_map(hygiene.scan_tree(root, policy))["dir.stage"]
             self.assertIs(False, entry["preselected"])
-            self.assertIn("in-flight: modified within 7 days", entry["in_flight_reason"])
+            self.assertIn(
+                "in-flight: modified within 7 days", entry["in_flight_reason"]
+            )
             self._age(root / "dir.stage" / "child.txt", 30)
             self._age(root / "dir.stage", 30)
             entry = hygiene.entry_map(hygiene.scan_tree(root, policy))["dir.stage"]
@@ -1205,7 +1209,8 @@ class HygieneTests(unittest.TestCase):
             snapshot, entries = self._scan_with_refs(temporary, "dir.stage")
             for name in ("dir.stage", "dir.stage/child.txt"):
                 self.assertEqual(
-                    "in-flight: referenced by PR #123", entries[name]["in_flight_reason"]
+                    "in-flight: referenced by PR #123",
+                    entries[name]["in_flight_reason"],
                 )
             self.assertIs(False, entries["dir.stage"]["preselected"])
             self.assertIs(True, entries["old.stage"]["preselected"])
@@ -1236,7 +1241,12 @@ class HygieneTests(unittest.TestCase):
     def test_in_flight_ref_outside_the_target_affects_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root, policy = self._aged_fixture(temporary)
-            for name in ("old.stage", "fresh.stage", "dir.stage", "dir.stage/child.txt"):
+            for name in (
+                "old.stage",
+                "fresh.stage",
+                "dir.stage",
+                "dir.stage/child.txt",
+            ):
                 self._age(root / name, 30)
             refs = [{"path": str(root.parent / "elsewhere"), "reason": "x"}]
             entries = hygiene.entry_map(
@@ -1271,7 +1281,13 @@ class HygieneTests(unittest.TestCase):
         base = {"kind": "file", "hints": [], "protected_reasons": []}
         stamps = {"mtime_ns": old, "atime_ns": old, "ctime_ns": old}
         return [
-            {"path": "dir.stage", **base, "kind": "directory", "hints": [{"id": "h"}], **stamps},
+            {
+                "path": "dir.stage",
+                **base,
+                "kind": "directory",
+                "hints": [{"id": "h"}],
+                **stamps,
+            },
             {"path": "dir.stage/a", **base, **stamps, f"{basis}_ns": new},
         ]
 
@@ -1280,12 +1296,16 @@ class HygieneTests(unittest.TestCase):
             root, policy = self._aged_fixture(temporary)
             for name in ("old.stage", "fresh.stage"):
                 self._age(root / name, 30)
-            os.utime(root / "old.stage", ns=(time.time_ns(), root.joinpath("old.stage").stat().st_mtime_ns))
+            os.utime(
+                root / "old.stage",
+                ns=(time.time_ns(), root.joinpath("old.stage").stat().st_mtime_ns),
+            )
             policy["rules"][-1]["min_age_basis"] = "atime"
             entries = hygiene.entry_map(hygiene.scan_tree(root, policy))
             self.assertIs(False, entries["old.stage"]["preselected"])
             self.assertEqual(
-                "in-flight: accessed within 7 days", entries["old.stage"]["in_flight_reason"]
+                "in-flight: accessed within 7 days",
+                entries["old.stage"]["in_flight_reason"],
             )
             self.assertIs(True, entries["fresh.stage"]["preselected"])
             policy["rules"][-1]["min_age_basis"] = "mtime"
@@ -1294,15 +1314,25 @@ class HygieneTests(unittest.TestCase):
             policy["rules"][-1]["min_age_basis"] = "ctime"
             entries = hygiene.entry_map(hygiene.scan_tree(root, policy))
             self.assertIs(False, entries["old.stage"]["preselected"])
-            self.assertIn("changed within 7 days", entries["old.stage"]["in_flight_reason"])
+            self.assertIn(
+                "changed within 7 days", entries["old.stage"]["in_flight_reason"]
+            )
 
     def test_min_age_directory_newest_descendant_uses_the_chosen_basis(self) -> None:
         old = time.time_ns() - 30 * 86_400 * 10**9
         for basis in ("mtime", "atime", "ctime"):
             for chosen in ("mtime", "atime", "ctime"):
                 entries = self._basis_entries(basis, old, time.time_ns())
-                rules = [{"hint_ids": ["h"], "preselect": True, "min_age_days": 7,
-                          "min_age_basis": chosen, "source": "s", "index": 0}]
+                rules = [
+                    {
+                        "hint_ids": ["h"],
+                        "preselect": True,
+                        "min_age_days": 7,
+                        "min_age_basis": chosen,
+                        "source": "s",
+                        "index": 0,
+                    }
+                ]
                 hygiene.apply_rules(entries, rules)
                 with self.subTest(touched=basis, chosen=chosen):
                     self.assertIs(basis != chosen, entries[0]["preselected"])
@@ -1312,7 +1342,6 @@ class HygieneTests(unittest.TestCase):
             root, policy = self._aged_fixture(temporary)
             for name in ("dir.stage/child.txt", "dir.stage"):
                 self._age(root / name, 30)
-            # A depth cut leaves dir.stage's child uninventoried: age unknown.
             entry = hygiene.entry_map(hygiene.scan_tree(root, policy, max_depth=1))[
                 "dir.stage"
             ]
@@ -1332,8 +1361,15 @@ class HygieneTests(unittest.TestCase):
             {"path": "dir.stage", **base},
             {**base, "path": "dir.stage/a", "kind": "file", "hints": []},
         ]
-        rules = [{"hint_ids": ["h"], "preselect": True, "min_age_days": 7,
-                  "source": "s", "index": 0}]
+        rules = [
+            {
+                "hint_ids": ["h"],
+                "preselect": True,
+                "min_age_days": 7,
+                "source": "s",
+                "index": 0,
+            }
+        ]
         hygiene.apply_rules(entries, rules)
         self.assertIs(True, entries[0]["preselected"])
         entries[0].pop("preselected")
@@ -1359,7 +1395,11 @@ class HygieneTests(unittest.TestCase):
             root, policy, _ = self._preselect_fixture(temporary)
             snapshot = hygiene.scan_tree(root, policy)
             self.assertIs(True, hygiene.entry_map(snapshot)["old.stage"]["preselected"])
-            plan = {"version": 1, "tier": "low", "candidates": [candidate("old.stage", "low")]}
+            plan = {
+                "version": 1,
+                "tier": "low",
+                "candidates": [candidate("old.stage", "low")],
+            }
             snapshot_path = base / "snapshot.json"
             plan_path = base / "plan.json"
             snapshot_path.write_text(json.dumps(snapshot), encoding="utf-8")
@@ -1405,9 +1445,6 @@ class HygieneTests(unittest.TestCase):
                     self.assertTrue((root / "old.stage").exists())
 
     def test_absolute_protection_glob_covers_when_relative_would_miss(self) -> None:
-        # Relative `tree/**` matches only when the scan target is the parent.
-        # An absolute glob matches the file under `tree` even when `tree` itself
-        # is the scan target.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             tree = root / "tree"
@@ -1463,14 +1500,14 @@ class HygieneTests(unittest.TestCase):
                         "version": 1,
                         "disabled_hint_ids": [],
                         "additional_hints": [],
-                        "additional_protected_path_globs": [
-                            "client-deliverables/**"
-                        ],
+                        "additional_protected_path_globs": ["client-deliverables/**"],
                     }
                 ),
                 encoding="utf-8",
             )
-            snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(policy_path))
+            snapshot = hygiene.scan_tree(
+                root.resolve(), hygiene.load_policy(policy_path)
+            )
             entries = hygiene.entry_map(snapshot)
             self.assertIn(
                 "consumer-protected-path",
@@ -1547,8 +1584,6 @@ class HygieneTests(unittest.TestCase):
         )
 
     def test_unc_glob_covers_a_backslash_spelled_subject(self) -> None:
-        # A subject that reaches the matcher with backslashes intact is read
-        # with them as separators too, on the same footing as the glob.
         path = PurePosixPath("\\\\srv\\legal\\hold\\contract.docx")
         target = PurePosixPath("\\\\srv\\legal")
         self.assertTrue(
@@ -1716,8 +1751,6 @@ class HygieneTests(unittest.TestCase):
                 mock.patch.object(hygiene, "execution_blockers", return_value=[]),
             ):
                 blocked = hygiene.apply_plan(snapshot, plan)
-                # The apply lane re-checks on its own, so it also holds when the
-                # preview it consulted reported nothing.
                 with mock.patch.object(
                     hygiene,
                     "preview",
@@ -1759,11 +1792,6 @@ class HygieneTests(unittest.TestCase):
             self.assertTrue(hygiene.is_linkish(Path("fixture")))
 
     def test_cloud_placeholder_is_invisible_to_the_reparse_test(self) -> None:
-        # Measured on a OneDrive for Business sync root, Windows 11: a
-        # dehydrated placeholder reads 0x400020 through os.lstat — ARCHIVE plus
-        # RECALL_ON_DATA_ACCESS — with REPARSE_POINT clear. is_linkish was the
-        # engine's only structural cloud defense and it never fires on this
-        # class, which is why the placeholder predicate is independent of it.
         placeholder = types.SimpleNamespace(
             st_mode=0o100644,
             st_file_attributes=0x20 | hygiene.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
@@ -1772,23 +1800,12 @@ class HygieneTests(unittest.TestCase):
         self.assertFalse(hygiene.is_linkish_stat(placeholder))
 
     def test_offline_attribute_is_read_as_a_cloud_placeholder(self) -> None:
-        # Never observed on OneDrive, which sets RECALL_ON_DATA_ACCESS alone.
-        # It is carried for the iCloud and Dropbox eviction states it documents,
-        # so it needs a pin of its own or a future narrowing would drop it
-        # silently.
         offline = types.SimpleNamespace(
             st_mode=0o100644, st_file_attributes=hygiene.FILE_ATTRIBUTE_OFFLINE
         )
         self.assertTrue(hygiene.is_cloud_placeholder_stat(offline))
 
     def test_extended_attribute_bit_is_not_read_as_a_cloud_placeholder(self) -> None:
-        # 0x00040000 is FILE_ATTRIBUTE_RECALL_ON_OPEN and FILE_ATTRIBUTE_EA at
-        # once, and RECALL_ON_OPEN "only appears in directory enumeration
-        # classes" while every read here comes from lstat — so through lstat the
-        # bit means extended attributes. Sweeping two non-cloud trees on the
-        # audit host found 1,552 fully-local files carrying it (.NET build
-        # output, temp .node files). Reading it as a placeholder would protect
-        # exactly the build artifacts this engine exists to reclaim.
         with_extended_attributes = types.SimpleNamespace(
             st_mode=0o100644, st_file_attributes=0x20 | 0x00040000
         )
@@ -1811,11 +1828,6 @@ class HygieneTests(unittest.TestCase):
         self.assertNotIn("symlink-junction-or-reparse-point", reasons)
 
     def test_a_cloud_placeholder_target_does_not_blanket_mark_its_tree(self) -> None:
-        # The ancestor walk runs up to and INCLUDING the target, so a target
-        # that itself carries a recall/offline bit would mark every entry
-        # cloud-placeholder — and scan_tree truncates any directory with
-        # protections, collapsing the whole walk with no diagnostic. Same
-        # exemption the mount-point branch already makes, for the same reason.
         target = Path("X:/cloud-target")
         child = target / "notes.txt"
         with (
@@ -1830,8 +1842,6 @@ class HygieneTests(unittest.TestCase):
             child_reasons = hygiene.hard_protection(child, target, set())
             target_reasons = hygiene.hard_protection(target, target, set())
         self.assertNotIn("cloud-placeholder", child_reasons)
-        # The condition stays visible on the target's own entry rather than
-        # being swallowed, so an operator can see why the target is unusable.
         self.assertIn("cloud-placeholder", target_reasons)
 
     def test_scan_protects_and_qualifies_a_cloud_placeholder_entry(self) -> None:
@@ -1857,8 +1867,6 @@ class HygieneTests(unittest.TestCase):
             self.assertIn(
                 "cloud-placeholder", entries["photo.heic"]["protected_reasons"]
             )
-            # The byte count stays recorded, but qualified: it is the REMOTE
-            # size, so a reader can never total it as reclaimable local bytes.
             self.assertEqual(
                 ["cloud-placeholder"], entries["photo.heic"]["size_qualifiers"]
             )
@@ -1904,7 +1912,6 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(
                 4096, hygiene.entry_reclaimable_local_bytes(entries["plain.dat"])
             )
-            # A directory that only carries an image-style name holds no image.
             self.assertEqual([], entries["images.img"]["size_qualifiers"])
             self.assertEqual([], entries["images.img"]["protected_reasons"])
             self.assertEqual(4096 + 10, snapshot["target_reclaimable_local_bytes"])
@@ -2104,9 +2111,6 @@ class HygieneTests(unittest.TestCase):
             hygiene.windows_disk_image_mounts(image)
 
     def test_tenant_cloud_sync_root_name_is_protected(self) -> None:
-        # The OneDrive for Business sync root embeds the organization name, so
-        # no exact name can cover it and a consumer overlay cannot either:
-        # relative additional_protected_path_globs match the scan target.
         names = hygiene.baseline_protected_names()
         for spelling in ("OneDrive - Contoso", "onedrive - contoso"):
             self.assertTrue(hygiene.has_protected_name(Path(spelling), names))
@@ -2128,7 +2132,6 @@ class HygieneTests(unittest.TestCase):
             )
             self.assertNotIn("OneDrive - Contoso/quarterly.xlsx", entries)
             self.assertEqual(["OneDrive - Contoso"], snapshot["truncated_paths"])
-            # Truncation must not look like emptiness: null + not-walked, never 0.
             self.assertIsNone(entries["OneDrive - Contoso"]["logical_size"])
             self.assertIn(
                 "not-walked", entries["OneDrive - Contoso"]["size_qualifiers"]
@@ -2142,23 +2145,18 @@ class HygieneTests(unittest.TestCase):
             (root / "deep" / "sub" / "leaf.txt").write_text("hidden", encoding="utf-8")
             (root / "empty").mkdir()
             (root / "visible.tmp").write_text("x", encoding="utf-8")
-            # max_depth=2 walks top-level dirs (so empty is inventoriable) and
-            # truncates only the next level (deep/sub), which is the contrast.
             snapshot = hygiene.scan_tree(
                 root.resolve(), hygiene.load_policy(None), max_depth=2
             )
             entries = hygiene.entry_map(snapshot)
             self.assertIsNone(entries["deep/sub"]["logical_size"])
             self.assertEqual(["not-walked"], entries["deep/sub"]["size_qualifiers"])
-            # A genuinely empty walked directory still reports 0 with no qualifier.
             self.assertEqual(0, entries["empty"]["logical_size"])
             self.assertEqual([], entries["empty"]["size_qualifiers"])
             self.assertTrue(hygiene.entry_is_empty_directory(entries["empty"], entries))
             self.assertFalse(
                 hygiene.entry_is_empty_directory(entries["deep/sub"], entries)
             )
-            # Parent of a truncated child can show logical_size 0; inventory
-            # descendants keep it out of the empty-directory tidiness count.
             self.assertFalse(hygiene.entry_is_empty_directory(entries["deep"], entries))
             self.assertEqual(1, snapshot["empty_directory_count"])
             self.assertEqual(
@@ -2167,7 +2165,6 @@ class HygieneTests(unittest.TestCase):
             )
 
     def test_empty_directory_count_is_linear_and_excludes_error_paths(self) -> None:
-        # Many sibling empty directories must not require a full inventory scan each.
         entries = [
             {
                 "path": f"d{i:04d}",
@@ -2276,8 +2273,6 @@ class HygieneTests(unittest.TestCase):
             for name in ("bun.exe", "bunx.exe"):
                 self.assertGreater(entries[name]["nlink"], 1, name)
                 self.assertIn("hardlinked", entries[name]["size_qualifiers"], name)
-            # Both names carry the full logical size, but reclaimable must not
-            # double-count — deleting one name frees nothing while the other lives.
             self.assertEqual(
                 entries["bun.exe"]["logical_size"]
                 + entries["bunx.exe"]["logical_size"],
@@ -2314,13 +2309,11 @@ class HygieneTests(unittest.TestCase):
                 self.skipTest(f"hard links unavailable here: {exc}")
 
             after = os.stat(candidate)
-            # Every identity field except nlink is unchanged...
             self.assertEqual(before.st_size, after.st_size)
             self.assertEqual(before.st_mtime_ns, after.st_mtime_ns)
             self.assertEqual(before.st_ino, after.st_ino)
             self.assertEqual(before.st_dev, after.st_dev)
             self.assertEqual(stat.S_IFMT(before.st_mode), stat.S_IFMT(after.st_mode))
-            # ...so only the nlink comparison can catch this.
             self.assertGreater(after.st_nlink, before.st_nlink)
             self.assertFalse(hygiene.same_stat_identity(after, entry))
 
@@ -2332,8 +2325,6 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(1, data["nlink"])
             self.assertIn("allocated_size", data)
             self.assertEqual([], data["size_qualifiers"])
-            # allocated_size is null where the platform has no cheap signal
-            # (Windows), and a non-negative int where st_blocks exists.
             allocated = data["allocated_size"]
             self.assertTrue(
                 allocated is None or (isinstance(allocated, int) and allocated >= 0)
@@ -2366,9 +2357,6 @@ class HygieneTests(unittest.TestCase):
                 platform_key="windows", windows_roots=[Path("C:/"), Path("D:/")]
             )
         }
-        # OS-install markers stay; the per-volume metadata every Windows volume
-        # carries — a provisioned non-OS Dev Drive included — must NOT count as
-        # an OS-drive signal, or every drive root would classify OS-managed.
         self.assertIn("d:/windows", markers)
         self.assertIn("d:/programdata", markers)
         self.assertNotIn("d:/system volume information", markers)
@@ -2385,9 +2373,6 @@ class HygieneTests(unittest.TestCase):
             )
 
     def test_os_managed_target_ignores_per_volume_metadata_only(self) -> None:
-        # The Dev Drive case: a volume root whose only system-looking folders
-        # are the per-volume metadata every volume carries is NOT OS-managed —
-        # the synthesized OS-install marker does not exist on it.
         with tempfile.TemporaryDirectory() as temporary:
             drive = Path(temporary) / "dev-drive"
             (drive / "System Volume Information").mkdir(parents=True)
@@ -2416,10 +2401,6 @@ class HygieneTests(unittest.TestCase):
             self.assertIn("target-root", hygiene.hard_protection(target, target, set()))
 
     def test_hard_protection_reasons_about_volume_root_purpose(self) -> None:
-        # The cited hard_protection branch is now reasoned, not structural: a
-        # volume-root path is flagged os-managed only when reasoned OS-managed.
-        # No live call path reaches it with a root-shaped entry, so exercise it
-        # directly to lock the intent.
         path, target = Path("X:/"), Path("Y:/")
         with (
             mock.patch.object(hygiene, "is_volume_root", return_value=True),
@@ -2439,10 +2420,6 @@ class HygieneTests(unittest.TestCase):
     def test_hard_protection_exempts_admitted_volume_root_from_mount_reason(
         self,
     ) -> None:
-        # Regression: a descendant of an admitted non-OS volume-root target must
-        # not inherit target-is-mount-point from the ancestor walk reaching the
-        # (mounted) volume root — that blanket-protected every entry and defeated
-        # the admitted scan. A nested mount below the target stays blocked.
         target, child, nested = Path("X:/"), Path("X:/scratch"), Path("X:/mnt")
         with (
             mock.patch.object(
@@ -2546,6 +2523,66 @@ class HygieneTests(unittest.TestCase):
             self.assertNotIn("Documents/draft.tmp", entries)
             self.assertEqual(["Documents"], snapshot["truncated_paths"])
 
+    def test_nested_shell_folder_name_is_ordinary_content(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "target"
+            nested = root / "clone" / "skills" / "music"
+            nested.mkdir(parents=True)
+            (nested / "notes.md").write_text("plugin source", encoding="utf-8")
+            (root / "clone" / "Desktop").mkdir()
+
+            snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
+            entries = hygiene.entry_map(snapshot)
+
+            self.assertEqual([], entries["clone/skills/music"]["protected_reasons"])
+            self.assertEqual([], entries["clone/Desktop"]["protected_reasons"])
+            self.assertIn("clone/skills/music/notes.md", entries)
+            self.assertEqual([], snapshot["truncated_paths"])
+
+    def test_shell_folder_under_home_stays_protected_below_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            home = base / "home"
+            (home / "Music" / "album").mkdir(parents=True)
+            path = home / "Music" / "album" / "track.tmp"
+            with mock.patch.object(hygiene, "user_home", return_value=home):
+                reasons = hygiene.hard_protection(
+                    path, base, hygiene.baseline_protected_names()
+                )
+            self.assertIn("baseline-protected-name", reasons)
+
+    def test_relocated_shell_folder_stays_protected_by_its_recorded_path(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            moved = base / "elsewhere" / "Docs"
+            moved.mkdir(parents=True)
+            recorded = frozenset({moved})
+            with mock.patch.object(
+                hygiene, "known_shell_folder_paths", return_value=recorded
+            ):
+                reasons = hygiene.hard_protection(
+                    moved / "draft.md", base, hygiene.baseline_protected_names()
+                )
+            self.assertIn("baseline-protected-name", reasons)
+
+    def test_home_shell_folder_matches_through_a_symlinked_home(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            real_home = base / "real-home"
+            (real_home / "Music").mkdir(parents=True)
+            linked_home = base / "linked-home"
+            try:
+                linked_home.symlink_to(real_home, target_is_directory=True)
+            except OSError:
+                self.skipTest("symlinks unavailable")
+            with mock.patch.object(hygiene, "user_home", return_value=linked_home):
+                reasons = hygiene.hard_protection(
+                    real_home / "Music" / "track.tmp",
+                    base,
+                    hygiene.baseline_protected_names(),
+                )
+            self.assertIn("baseline-protected-name", reasons)
+
     def test_linked_worktree_marker_is_discovered_as_repository_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
@@ -2644,12 +2681,6 @@ class HygieneTests(unittest.TestCase):
         return code, json.loads(output.getvalue())
 
     def _non_os_volume_root_patches(self, target: Path | None = None) -> list[object]:
-        # A drive-letter root is always os.path.ismount True; it holds no
-        # OS-managed content (a Windows Dev Drive), so it is a valid non-OS
-        # volume root rather than a rejected OS root. Given a target, the
-        # volume-root and mount answers hold for that path alone, so its
-        # children reach the root-children ladder as ordinary directories, and
-        # the Windows name set stands in for the host's.
         def is_target(path: Path) -> bool:
             if target is None:
                 return True
@@ -2695,9 +2726,6 @@ class HygieneTests(unittest.TestCase):
         )
 
     def test_non_os_volume_root_without_bound_requires_large_confirmation(self) -> None:
-        # A non-OS volume root is accepted, but an unbounded whole-volume walk
-        # is gated the same way a home target is (#985's large-target gate)
-        # rather than silently proceeding.
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
             target = base / "dev-drive"
@@ -2739,8 +2767,6 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(
                 ["non-os-volume-root"], hygiene.large_scan_reasons(Path("X:/"))
             )
-        # An OS-managed volume root never reaches the gate (denied upstream), and
-        # even called directly it is not named a large target here.
         with (
             mock.patch.object(hygiene, "is_volume_root", return_value=True),
             mock.patch.object(hygiene, "is_os_managed_target", return_value=True),
@@ -2969,20 +2995,13 @@ class HygieneTests(unittest.TestCase):
                     ".devcache",
                     "Windows",
                     "builds",
+                    "orphan.tmp",
                 },
                 admitted,
             )
-            skipped = {
-                item["name"]: item["reason"] for item in payload["skipped_children"]
-            }
-            self.assertEqual({"orphan.tmp": "not-a-directory"}, skipped)
+            self.assertEqual([], payload["skipped_children"])
 
     def test_handoff_verify_clears_directory_from_root_children_snapshot(self) -> None:
-        # Patches: is_os_managed_target only because a macOS temp dir sits under
-        # /private, and handle_state because it shells out to lsof (or the
-        # Windows CreateFile probe). execution_blockers and os_key stay real
-        # (handoff-verify never consults them), and root_children_skipped is
-        # whatever the scan wrote to disk.
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
             target = base / "home"
@@ -3016,13 +3035,8 @@ class HygieneTests(unittest.TestCase):
             snapshot = json.loads(
                 (data_root / "snapshot.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(
-                [("loose.tmp", "not-a-directory")],
-                [
-                    (item["name"], item["reason"])
-                    for item in snapshot["root_children_skipped"]
-                ],
-            )
+            self.assertEqual([], snapshot["root_children_skipped"])
+            self.assertNotIn("loose.tmp", {e["path"] for e in snapshot["entries"]})
             result = hygiene.handoff_verify(
                 snapshot, ["scratch", "scratch/deep/orphan.tmp"]
             )
@@ -3056,8 +3070,6 @@ class HygieneTests(unittest.TestCase):
                 snapshot = hygiene.scan_tree(
                     root, policy, root_children=["Projects", "Scratch"]
                 )
-                # The cap is still per snapshot: it bounds the selection's own
-                # entries, so selecting the large sibling too still fails.
                 with self.assertRaisesRegex(hygiene.HygieneError, "exceeds 6 entries"):
                     hygiene.scan_tree(
                         root, policy, root_children=["AppData", "Projects"]
@@ -3090,9 +3102,7 @@ class HygieneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "vc_redist.x64.exe"
             path.write_text("installer", encoding="utf-8")
-            self.assertIsNone(
-                hygiene.root_child_skip_reason(path, exact_names=set())
-            )
+            self.assertIsNone(hygiene.root_child_skip_reason(path, exact_names=set()))
 
     def test_root_child_hidden_file_reports_hidden(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -3434,8 +3444,6 @@ class HygieneTests(unittest.TestCase):
             self.assertNotIn("root-only.tmp", paths)
             self.assertTrue(snapshot["root_children_mode"])
             self.assertEqual(["builds", "tmp"], snapshot["root_children_selected"])
-            # The unselected siblings are not truncated paths, yet the byte
-            # totals leave them out, so the flag is set and each is named.
             self.assertEqual([], snapshot["truncated_paths"])
             for unselected in ("ccxp", "Windows", "root-only.tmp"):
                 self.assertEqual(
@@ -3471,15 +3479,10 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(0, code)
             self.assertEqual("scan-complete", payload["status"])
             self.assertNotIn("children_rollup", payload)
-            # Root-children mode keeps its own quiet note: the coverage
-            # qualification it carries is not recoverable from any other
-            # stdout field, so quieting must not replace it with the ordinary
-            # note the way it does for a full scan.
             self.assertEqual(hygiene.QUIET_ROOT_CHILDREN_SCAN_NOTE, payload["note"])
             self.assertNotEqual(hygiene.QUIET_SCAN_NOTE, payload["note"])
             self.assertIn("never walked", payload["note"])
             self.assertIn("root_children_skipped", payload["note"])
-            # The documented quiet field set applies to this mode too.
             self.assertIn("empty_directory_count", payload)
             self.assertIn("empty_file_count", payload)
             self.assertIn("root_children_skipped", payload)
@@ -3752,11 +3755,11 @@ class HygieneTests(unittest.TestCase):
             self.assertIn("scratch", admitted)
             self.assertIn("AppData", admitted)
             self.assertIn("tmp", admitted)
+            self.assertIn("loose.tmp", admitted)
             skipped = {
                 item["name"]: item["reason"] for item in payload["skipped_children"]
             }
-            self.assertEqual("not-a-directory", skipped["loose.tmp"])
-            self.assertEqual("baseline-protected-name", skipped["Documents"])
+            self.assertEqual({"Documents": "baseline-protected-name"}, skipped)
             self.assertFalse((data_root / "snapshot.json").exists())
 
     def test_root_children_on_home_inventories_approved_hidden_children(
@@ -3818,6 +3821,109 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual({".dotnet", "scratch"}, set(rollup))
             self.assertTrue(rollup[".dotnet"]["walked"])
             self.assertTrue(rollup["scratch"]["walked"])
+
+    def _home_patches(self) -> list[Any]:
+        return [
+            mock.patch.object(hygiene, "is_volume_root", return_value=False),
+            mock.patch.object(hygiene, "is_os_managed_target", return_value=False),
+            mock.patch.object(hygiene, "mount_state", return_value=(False, None)),
+        ]
+
+    def test_root_children_on_home_plans_a_loose_file_and_a_folder_together(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            target = base / "home"
+            data_root = base / "plugin-data"
+            (target / "scratch").mkdir(parents=True)
+            data_root.mkdir()
+            (target / "scratch" / "orphan.tmp").write_text("left", encoding="utf-8")
+            (target / "loose.tmp").write_text("root file", encoding="utf-8")
+            (target / "other.tmp").write_text("unselected", encoding="utf-8")
+            code, payload = self._scan_target(
+                target,
+                data_root,
+                self._home_patches(),
+                extra_args=[
+                    "--root-children",
+                    "--root-child",
+                    "loose.tmp",
+                    "--root-child",
+                    "scratch",
+                ],
+            )
+            self.assertEqual(0, code, payload)
+            self.assertEqual("scan-complete", payload["status"])
+            self.assertEqual(
+                ["loose.tmp", "scratch"], payload["root_children_selected"]
+            )
+            snapshot = json.loads(
+                (data_root / "snapshot.json").read_text(encoding="utf-8")
+            )
+            by_path = {entry["path"]: entry for entry in snapshot["entries"]}
+            self.assertEqual(
+                {"loose.tmp", "scratch", "scratch/orphan.tmp"}, set(by_path)
+            )
+            self.assertEqual("file", by_path["loose.tmp"]["kind"])
+            self.assertEqual(9, by_path["loose.tmp"]["logical_size"])
+            plan = {
+                "version": 1,
+                "tier": "high",
+                "candidates": [candidate("loose.tmp"), candidate("scratch/orphan.tmp")],
+            }
+            with mock.patch.object(hygiene, "execution_blockers", return_value=[]):
+                ready = hygiene.preview(snapshot, plan)
+                self.assertEqual("ready-for-explicit-approval", ready["status"])
+                (target / "loose.tmp").unlink()
+                (target / "loose.tmp").write_text("replaced!", encoding="utf-8")
+                replaced = hygiene.preview(snapshot, plan)
+            self.assertEqual("blocked", replaced["status"])
+            blockers = {c["path"]: c["blockers"] for c in replaced["candidates"]}
+            self.assertIn("changed-since-scan", blockers["loose.tmp"])
+            self.assertEqual([], blockers["scratch/orphan.tmp"])
+
+    def test_root_children_on_home_withholds_unsafe_loose_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            target = base / "home"
+            data_root = base / "plugin-data"
+            target.mkdir()
+            data_root.mkdir()
+            (target / "real.tmp").write_text("x", encoding="utf-8")
+            (target / "link.tmp").symlink_to(target / "real.tmp")
+            (target / ".git").write_text("gitdir: elsewhere\n", encoding="utf-8")
+            (target / "NTUSER.DAT").write_text("hive", encoding="utf-8")
+            os.mkfifo(target / "pipe")
+            code, payload = self._scan_target(
+                target, data_root, self._home_patches(), extra_args=["--root-children"]
+            )
+            self.assertEqual(0, code)
+            admitted = {item["name"] for item in payload["admitted_children"]}
+            self.assertEqual({"real.tmp"}, admitted)
+            skipped = {
+                item["name"]: item["reason"] for item in payload["skipped_children"]
+            }
+            self.assertEqual(
+                {
+                    "link.tmp": "symlink-junction-or-reparse-point",
+                    ".git": "baseline-protected-name",
+                    "NTUSER.DAT": "baseline-protected-name",
+                    "pipe": "not-regular-file-or-directory",
+                },
+                skipped,
+            )
+            code, payload = self._scan_target(
+                target,
+                data_root,
+                self._home_patches(),
+                extra_args=["--root-children", "--root-child", "link.tmp"],
+            )
+            self.assertEqual(2, code)
+            self.assertIn(
+                "withheld (symlink-junction-or-reparse-point)", payload["error"]
+            )
+            self.assertFalse((data_root / "snapshot.json").exists())
 
     def test_root_children_home_snapshot_clears_truncated_handoff_block(
         self,
@@ -3923,10 +4029,6 @@ class HygieneTests(unittest.TestCase):
                     side_effect=lambda path, *a, **k: (is_target(path), None),
                 ),
                 mock.patch.object(hygiene, "system_roots", return_value=[]),
-                # The mutation lane is proven only on Linux, so off Linux the
-                # real call returns execution-platform-unsupported and blocks
-                # every candidate. This case is about the root-children +
-                # os-managed pairing; the platform gate has its own case above.
                 mock.patch.object(hygiene, "execution_blockers", return_value=[]),
             ):
                 result = hygiene.preview(snapshot, plan)
@@ -3938,8 +4040,6 @@ class HygieneTests(unittest.TestCase):
             )
 
     def test_scan_rejects_non_root_mount_point(self) -> None:
-        # A mount point that is not a volume root (a nested or bind mount as the
-        # target) stays hard-blocked — the real cross-boundary danger, unchanged.
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
             target = base / "mounted"
@@ -3973,16 +4073,16 @@ class HygieneTests(unittest.TestCase):
             mock.patch.object(
                 hygiene,
                 "mount_state",
-                side_effect=lambda path, *args: (Path(path).resolve() in resolved, None),
+                side_effect=lambda path, *args: (
+                    Path(path).resolve() in resolved,
+                    None,
+                ),
             ),
         ]
 
     def test_root_children_lists_immediate_children_of_a_mount_point_target(
         self,
     ) -> None:
-        # A tmpfs /tmp is a mount point but not a volume root. Its loose
-        # top-level files are the leftovers, so they are admitted like a volume
-        # root's; a nested mount is withheld and nothing is walked.
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
             target = base / "tmpfs"
@@ -4003,7 +4103,9 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(0, code)
             self.assertEqual("root-children-selection-required", payload["status"])
             self.assertIs(True, payload["mount_point_target"])
-            admitted = {item["name"]: item["kind"] for item in payload["admitted_children"]}
+            admitted = {
+                item["name"]: item["kind"] for item in payload["admitted_children"]
+            }
             self.assertEqual(
                 {"orphan.tmp": "file", "session-scratch": "directory"}, admitted
             )
@@ -4016,10 +4118,35 @@ class HygieneTests(unittest.TestCase):
             self.assertIn("own target", payload["note"])
             self.assertFalse((data_root / "snapshot.json").exists())
 
+    def test_scan_checks_each_ancestor_once_and_keeps_the_same_protections(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(os.path.realpath(temporary)) / "target"
+            deep = root / "a" / ".git" / "c"
+            deep.mkdir(parents=True)
+            for index in range(5):
+                (deep / f"f{index}.txt").write_text("x", encoding="utf-8")
+            names = ["Documents"]
+            uncached = {
+                path: hygiene.hard_protection(path, root, names)
+                for path in [root, *root.rglob("*")]
+            }
+            cache: dict = {}
+            real = hygiene._node_protection
+            with mock.patch.object(
+                hygiene, "_node_protection", side_effect=real
+            ) as counted:
+                cached = {
+                    path: hygiene.hard_protection(path, root, names, node_cache=cache)
+                    for path in uncached
+                }
+            self.assertEqual(uncached, cached)
+            self.assertIn("vcs-metadata", cached[deep / "f0.txt"])
+            nodes = {path.parent for path in uncached} | set(uncached)
+            self.assertLessEqual(counted.call_count, len(nodes) + 1)
+
     def test_quiet_mount_point_listing_goes_to_the_output_file(self) -> None:
-        # A real /tmp can hold tens of thousands of top-level entries, so under
-        # --quiet stdout carries counts and the full listing lands in --output,
-        # where preview still refuses it as a snapshot.
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
             target = base / "tmpfs"
@@ -4050,8 +4177,6 @@ class HygieneTests(unittest.TestCase):
                 hygiene.resolve_snapshot_target(listing)
 
     def test_root_child_selection_on_a_mount_point_target_is_refused(self) -> None:
-        # Selecting children would walk inside the mount and write a snapshot;
-        # an admitted child directory is scanned as its own target instead.
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
             target = base / "tmpfs"
@@ -4110,9 +4235,6 @@ class HygieneTests(unittest.TestCase):
                     hygiene.preview(snapshot, plan)
 
     def test_preview_allows_non_os_volume_root_snapshot(self) -> None:
-        # Symmetry with scan: a non-OS volume-root snapshot reaches candidate
-        # evaluation instead of a target-level root/mount veto (the confirmation
-        # gate lived at scan; preview must not re-reject the same root).
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             root.mkdir()
@@ -4234,11 +4356,6 @@ class HygieneTests(unittest.TestCase):
             )
 
     def test_forged_snapshot_cannot_hide_a_tenant_sync_root(self) -> None:
-        # The exact-name equivalent above pins the same property. This one
-        # matters separately because name-pattern protection is read from the
-        # bundled baseline rather than from the snapshot's own policy, so a
-        # snapshot written by an older engine — or edited to drop the reason —
-        # still cannot make a sync root deletable.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             (root / "OneDrive - Contoso").mkdir(parents=True)
@@ -4294,10 +4411,6 @@ class HygieneTests(unittest.TestCase):
                 self.assertTrue(image.exists())
 
     def test_preview_accepts_a_snapshot_lacking_the_new_entry_fields(self) -> None:
-        # A previous engine's snapshot carries no size_qualifiers or
-        # file_attributes. Cached plugin versions linger well past their
-        # documented cleanup window, so a snapshot written by one must stay
-        # previewable rather than raising on a missing key.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             root.mkdir()
@@ -4475,7 +4588,7 @@ class HygieneTests(unittest.TestCase):
                 mock.patch.object(
                     hygiene,
                     "tracked_blocker",
-                    side_effect=[None, "vcs-tracked-content"],
+                    side_effect=["vcs-tracked-content"],
                 ),
                 mock.patch.object(hygiene, "execution_blockers", return_value=[]),
                 mock.patch.object(
@@ -4702,12 +4815,9 @@ class HygieneTests(unittest.TestCase):
                 root.resolve(), hygiene.load_policy(None), max_depth=1
             )
             entries = hygiene.entry_map(snapshot)
-            # An empty directory AT the boundary is vacuously fully inventoried:
-            # size 0 (not unknown), no not-walked qualifier, no coverage gap.
             self.assertEqual(0, entries["empty"]["logical_size"])
             self.assertEqual([], entries["empty"]["size_qualifiers"])
             self.assertEqual([], snapshot["truncated_paths"])
-            # With nothing left unwalked, the target's own roll-up is exact.
             self.assertNotIn(
                 "not-walked", snapshot["target_identity"]["size_qualifiers"]
             )
@@ -4722,8 +4832,6 @@ class HygieneTests(unittest.TestCase):
                 root.resolve(), hygiene.load_policy(None), max_depth=1
             )
             entries = hygiene.entry_map(snapshot)
-            # The probe answers "any child?", never "how big?" — a directory
-            # with content at the boundary is as uninventoried as it ever was.
             self.assertEqual(["full"], snapshot["truncated_paths"])
             self.assertIsNone(entries["full"]["logical_size"])
             self.assertIn("not-walked", entries["full"]["size_qualifiers"])
@@ -4776,8 +4884,6 @@ class HygieneTests(unittest.TestCase):
             self.assertIn("not-walked", entries[".git"]["size_qualifiers"])
 
     def test_directory_has_child_fails_closed_when_unreadable(self) -> None:
-        # Emptiness must be proven. A directory that cannot be read reports
-        # "has content" so its boundary marking is never cleared on a guess.
         with tempfile.TemporaryDirectory() as temporary:
             self.assertFalse(hygiene.directory_has_child(Path(temporary)))
             self.assertTrue(hygiene.directory_has_child(Path(temporary) / "absent"))
@@ -4916,7 +5022,9 @@ class HygieneTests(unittest.TestCase):
                 (root / "big" / f"file-{index}.txt").write_text("x", encoding="utf-8")
             with (
                 mock.patch.object(hygiene, "MAX_SNAPSHOT_ENTRIES", 3),
-                self.assertRaisesRegex(hygiene.HygieneError, "exceeds 3 entries") as raised,
+                self.assertRaisesRegex(
+                    hygiene.HygieneError, "exceeds 3 entries"
+                ) as raised,
             ):
                 hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             message = str(raised.exception)
@@ -4925,7 +5033,9 @@ class HygieneTests(unittest.TestCase):
             self.assertIn("--sizes-only", message)
             self.assertIn("--root-children --root-child <name>", message)
 
-    def test_entry_cap_error_does_not_mark_a_finished_child_as_in_progress(self) -> None:
+    def test_entry_cap_error_does_not_mark_a_finished_child_as_in_progress(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             (root / "aaa").mkdir(parents=True)
@@ -4933,7 +5043,9 @@ class HygieneTests(unittest.TestCase):
             (root / "bbb.txt").write_text("x", encoding="utf-8")
             with (
                 mock.patch.object(hygiene, "MAX_SNAPSHOT_ENTRIES", 2),
-                self.assertRaisesRegex(hygiene.HygieneError, "exceeds 2 entries") as raised,
+                self.assertRaisesRegex(
+                    hygiene.HygieneError, "exceeds 2 entries"
+                ) as raised,
             ):
                 hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             message = str(raised.exception)
@@ -4954,7 +5066,9 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual("sizes-only", snapshot["inventory_mode"])
             self.assertEqual("exact", snapshot["rollup_precision"])
             child = next(
-                row for row in snapshot["children_rollup"] if row["name"] == "file-0.txt"
+                row
+                for row in snapshot["children_rollup"]
+                if row["name"] == "file-0.txt"
             )
             self.assertTrue(child["walked"])
 
@@ -4976,8 +5090,6 @@ class HygieneTests(unittest.TestCase):
                 hygiene, "linux_mount_points", return_value=(set(), None)
             ):
                 ordinary = hygiene.scan_tree(target, policy)
-                # Each of these consumes a retained entry list, so none may run
-                # on the sizes-only walk.
                 for name in (
                     "matching_hints",
                     "annotate_tracked",
@@ -5318,7 +5430,6 @@ class HygieneTests(unittest.TestCase):
             output = data_root / "run" / "snapshot.json"
             stdout_io = io.StringIO()
             with (
-                # Home is a different real directory, so identity does not match.
                 mock.patch.object(hygiene.Path, "home", return_value=home.resolve()),
                 redirect_stdout(stdout_io),
             ):
@@ -5340,11 +5451,6 @@ class HygieneTests(unittest.TestCase):
     def test_home_match_is_by_filesystem_identity_not_case_folded_string(
         self,
     ) -> None:
-        # A case-variant spelling resolves to the same directory on a
-        # case-insensitive macOS volume, but os.path.normcase folds case only on
-        # Windows — a string compare would let it bypass the gate. The match is
-        # by filesystem identity, simulated here (CI is case-sensitive Linux) by
-        # having samefile report the two distinct spellings as one file.
         target = Path("/users") / "alice"
         home = Path("/Users") / "alice"
         self.assertNotEqual(os.fspath(target), os.fspath(home))
@@ -5357,8 +5463,6 @@ class HygieneTests(unittest.TestCase):
         samefile.assert_called_once_with(target, home)
 
     def test_home_match_treats_unstattable_home_as_no_match(self) -> None:
-        # samefile raises when a path is missing; a home that cannot be stat'd
-        # must be no match, never a crash.
         with (
             mock.patch.object(
                 hygiene, "user_home", return_value=Path("/home") / "missing"
@@ -5402,28 +5506,22 @@ class ChildrenRollupTests(unittest.TestCase):
                 root.resolve(), hygiene.load_policy(None), max_depth=1
             )
             rollup = self.rollup_by_name(snapshot)
-            # Populated under the bounded pass, and no child is omitted —
-            # including the ones whose subtrees were never opened.
             self.assertEqual(
                 {"Documents", "empty_child", "full_child", "loose.tmp"}, set(rollup)
             )
-            # An empty child is genuinely empty, not unknown: 0 is an answer.
             self.assertTrue(rollup["empty_child"]["walked"])
             self.assertEqual(0, rollup["empty_child"]["logical_bytes"])
             self.assertEqual(0, rollup["empty_child"]["entry_count"])
             self.assertIsNotNone(rollup["empty_child"]["newest_mtime_ns"])
             self.assertEqual([], rollup["empty_child"]["unwalked_reasons"])
-            # A non-empty child at the cut is unknown — null and marked, never 0.
             self.assertFalse(rollup["full_child"]["walked"])
             self.assertIsNone(rollup["full_child"]["logical_bytes"])
             self.assertIsNone(rollup["full_child"]["entry_count"])
             self.assertIsNone(rollup["full_child"]["newest_mtime_ns"])
             self.assertEqual(["depth-cut"], rollup["full_child"]["unwalked_reasons"])
-            # Protection, not depth, is why this one is unknown.
             self.assertFalse(rollup["Documents"]["walked"])
             self.assertIsNone(rollup["Documents"]["logical_bytes"])
             self.assertEqual(["protected"], rollup["Documents"]["unwalked_reasons"])
-            # A loose file needs no walk to be fully known.
             self.assertTrue(rollup["loose.tmp"]["walked"])
             self.assertEqual("file", rollup["loose.tmp"]["kind"])
             self.assertEqual(42, rollup["loose.tmp"]["logical_bytes"])
@@ -5454,8 +5552,6 @@ class ChildrenRollupTests(unittest.TestCase):
                     root.resolve(), hygiene.load_policy(None), max_depth=1
                 )
             names = sorted(Path(item).name for item in opened)
-            # target itself + the probe of each non-protected directory child.
-            # `full_child/nested` is never opened, so no descendant was walked.
             self.assertEqual(["empty_child", "full_child", "target"], names)
             self.assertNotIn(
                 "full_child/nested", {entry["path"] for entry in snapshot["entries"]}
@@ -5470,10 +5566,8 @@ class ChildrenRollupTests(unittest.TestCase):
             rollup = self.rollup_by_name(snapshot)
             self.assertTrue(rollup["full_child"]["walked"])
             self.assertEqual(300, rollup["full_child"]["logical_bytes"])
-            # a.log, nested, nested/b.log — the child itself is not a descendant.
             self.assertEqual(3, rollup["full_child"]["entry_count"])
             self.assertEqual([], rollup["full_child"]["unwalked_reasons"])
-            # Protection outlives the depth bound; that child stays unknown.
             self.assertFalse(rollup["Documents"]["walked"])
             self.assertIsNone(rollup["Documents"]["logical_bytes"])
 
@@ -5683,7 +5777,6 @@ class ChildrenRollupTests(unittest.TestCase):
             self.assertEqual({"picked"}, set(rollup))
             self.assertTrue(rollup["picked"]["walked"])
             self.assertEqual(18, rollup["picked"]["logical_bytes"])
-            # deep, deep/a.bin, b.bin — descendants only, correctly attributed.
             self.assertEqual(3, rollup["picked"]["entry_count"])
 
     def test_scan_command_emits_the_third_coverage_term(self) -> None:
@@ -5714,8 +5807,6 @@ class ChildrenRollupTests(unittest.TestCase):
             self.assertEqual(0, code)
             result = json.loads(stdout_io.getvalue())
             self.assertEqual("scan-complete", result["status"])
-            # entries = hinted + unhinted, exactly: every inventoried entry was
-            # either judged by a hint or left to positional review.
             self.assertEqual(
                 result["entries"],
                 result["hinted_entries"] + result["unhinted_entries"],
@@ -5822,6 +5913,7 @@ class ScanOutputVerbosityTests(unittest.TestCase):
                 "children_rollup",
                 "errors",
                 "policy_sources",
+                "policy_warnings",
                 "elevation",
                 "os_autoclean",
                 "note",
@@ -5837,8 +5929,6 @@ class ScanOutputVerbosityTests(unittest.TestCase):
         (default, _, _), (quiet, _, _) = self._both_modes(4)
         self.assertNotIn("children_rollup", quiet)
         self.assertEqual(set(default) - {"children_rollup"}, set(quiet))
-        # Every field the caller decides on survives, with the same value the
-        # default run reported: quiet is a projection, never a recomputation.
         shaped = {"note", "target", "snapshot", "truncated_paths", "truncation_reasons"}
         for field in set(quiet) - shaped:
             self.assertEqual(default[field], quiet[field], field)
@@ -5860,7 +5950,6 @@ class ScanOutputVerbosityTests(unittest.TestCase):
         )
         self.assertIs(type(quiet["truncated_paths"]), int)
         self.assertEqual(4, quiet["truncated_paths"])
-        # The list the count stands for stays in the quiet run's snapshot.
         self.assertEqual(
             default_snapshot["truncated_paths"], quiet_snapshot["truncated_paths"]
         )
@@ -5912,9 +6001,6 @@ class ScanOutputVerbosityTests(unittest.TestCase):
         )
         self.assertLess(len(small_quiet_raw), len(small_raw))
         self.assertLess(len(large_quiet_raw), len(large_raw))
-        # The default payload grows a whole rollup row and a truncated path per
-        # extra child. Quiet carries neither, only their counts: an order of
-        # magnitude flatter, which is the saving this flag exists to buy.
         default_growth = len(large_raw) - len(small_raw)
         quiet_growth = len(large_quiet_raw) - len(small_quiet_raw)
         self.assertGreater(default_growth, 5000)
@@ -5975,7 +6061,6 @@ class ScanOutputVerbosityTests(unittest.TestCase):
         trimmed = hygiene.scan_stdout_payload(payload, True)
         self.assertNotIn("children_rollup", trimmed)
         self.assertEqual(2, trimmed["truncated_paths"])
-        # The caller's dict is never mutated in place.
         self.assertIn("children_rollup", payload)
         self.assertEqual(["a", "b"], payload["truncated_paths"])
         self.assertEqual("keep", payload["note"])
@@ -5985,8 +6070,6 @@ class VersionFloorTests(unittest.TestCase):
     """The Python floor has one origin: hygiene.MIN_PYTHON."""
 
     def test_min_python_line_keeps_its_greppable_shape(self) -> None:
-        # setup check and the .test.sh wrappers derive the floor by parsing
-        # this exact line shape out of hygiene.py.
         source = (SCRIPT_DIR / "hygiene.py").read_text(encoding="utf-8")
         matches = re.findall(
             r"^MIN_PYTHON = \((\d+), (\d+)\)$", source, flags=re.MULTILINE
@@ -6020,8 +6103,14 @@ class VersionFloorTests(unittest.TestCase):
 
 class StandingPolicyTests(unittest.TestCase):
     @staticmethod
-    def write_policy(root: Path, body: dict[str, object]) -> Path:
+    def write_old_policy(root: Path, body: dict[str, object]) -> Path:
         path = root / ".claude" / "disk-hygiene.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"version": 1, **body}), encoding="utf-8")
+        return path
+
+    @staticmethod
+    def write_user_policy(path: Path, body: dict[str, object]) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"version": 1, **body}), encoding="utf-8")
         return path
@@ -6041,22 +6130,20 @@ class StandingPolicyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home"
             project = Path(temporary) / "project"
-            user_path = self.write_policy(
-                home,
+            user_path = self.write_user_policy(
+                home / ".config" / "disk-hygiene" / "policy.json",
                 {
                     "additional_hints": [self.hint("user-hint", "user-*")],
                     "additional_protected_path_globs": ["user-keep/**"],
                 },
             )
-            project_path = self.write_policy(
-                project,
-                {
-                    "additional_hints": [self.hint("project-hint", "proj-*")],
-                    "additional_protected_path_globs": ["proj-keep/**"],
-                },
+            project_path = self.write_yaml(
+                project / "docs" / "conventions" / "disk-hygiene.yaml",
+                self.yaml_hint("project-hint", "proj-*")
+                + 'additional_protected_path_globs:\n  - "proj-keep/**"\n',
             )
             with mock.patch.object(hygiene.Path, "home", return_value=home):
-                policy = hygiene.load_policy(None, project)
+                policy = hygiene.load_policy(None, project, str(user_path))
             ids = {hint["id"] for hint in policy["hints"]}
             self.assertIn("user-hint", ids)
             self.assertIn("project-hint", ids)
@@ -6068,24 +6155,29 @@ class StandingPolicyTests(unittest.TestCase):
                 ["baseline", str(user_path), str(project_path)],
                 policy["policy_sources"],
             )
+            self.assertEqual([], policy["policy_warnings"])
 
-    def test_project_dir_equal_to_home_applies_overlay_once(self) -> None:
+    def test_user_policy_equal_to_team_file_applies_overlay_once(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home"
-            overlay = self.write_policy(
-                home, {"additional_hints": [self.hint("user-hint", "user-*")]}
+            project = Path(temporary) / "project"
+            overlay = self.write_yaml(
+                project / "docs" / "conventions" / "disk-hygiene.yaml",
+                self.yaml_hint("user-hint", "user-*"),
             )
             with mock.patch.object(hygiene.Path, "home", return_value=home):
-                policy = hygiene.load_policy(None, home)
+                policy = hygiene.load_policy(None, project, str(overlay))
             self.assertEqual(["baseline", str(overlay)], policy["policy_sources"])
+            self.assertEqual([], policy["policy_warnings"])
             ids = [hint["id"] for hint in policy["hints"]]
             self.assertEqual(1, ids.count("user-hint"))
 
     def test_explicit_policy_replaces_standing_layers(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home"
-            self.write_policy(
-                home, {"additional_hints": [self.hint("user-hint", "user-*")]}
+            user_path = self.write_user_policy(
+                home / ".config" / "disk-hygiene" / "policy.json",
+                {"additional_hints": [self.hint("user-hint", "user-*")]},
             )
             explicit = Path(temporary) / "explicit.json"
             explicit.write_text(
@@ -6098,7 +6190,9 @@ class StandingPolicyTests(unittest.TestCase):
                 encoding="utf-8",
             )
             with mock.patch.object(hygiene.Path, "home", return_value=home):
-                policy = hygiene.load_policy(explicit, Path(temporary) / "project")
+                policy = hygiene.load_policy(
+                    explicit, Path(temporary) / "project", str(user_path)
+                )
             ids = {hint["id"] for hint in policy["hints"]}
             self.assertIn("explicit-hint", ids)
             self.assertNotIn("user-hint", ids)
@@ -6108,26 +6202,200 @@ class StandingPolicyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home"
             project = Path(temporary) / "project"
-            self.write_policy(
-                home, {"additional_hints": [self.hint("shared-id", "user-*")]}
+            user_path = self.write_user_policy(
+                home / ".config" / "disk-hygiene" / "policy.json",
+                {"additional_hints": [self.hint("shared-id", "user-*")]},
             )
-            self.write_policy(
-                project, {"additional_hints": [self.hint("shared-id", "proj-*")]}
+            self.write_yaml(
+                project / "docs" / "conventions" / "disk-hygiene.yaml",
+                self.yaml_hint("shared-id", "proj-*"),
             )
             with mock.patch.object(hygiene.Path, "home", return_value=home):
                 with self.assertRaisesRegex(hygiene.HygieneError, "already exists"):
-                    hygiene.load_policy(None, project)
+                    hygiene.load_policy(None, project, str(user_path))
 
     def test_standing_layers_cannot_weaken_protections(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home"
-            self.write_policy(
-                home, {"additional_protected_path_globs": ["extra-keep/**"]}
+            user_path = self.write_user_policy(
+                home / ".config" / "disk-hygiene" / "policy.json",
+                {"additional_protected_path_globs": ["extra-keep/**"]},
             )
             with mock.patch.object(hygiene.Path, "home", return_value=home):
-                policy = hygiene.load_policy(None, None)
+                policy = hygiene.load_policy(None, None, str(user_path))
             self.assertIn("NTUSER.DAT", policy["protected_exact_names"])
             self.assertIn("extra-keep/**", policy["additional_protected_path_globs"])
+
+    @staticmethod
+    def write_yaml(path: Path, text: str) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    @staticmethod
+    def yaml_hint(hint_id: str, pattern: str) -> str:
+        return (
+            "version: 1\n"
+            "additional_hints:\n"
+            f"  - id: {hint_id}\n"
+            "    os: [all]\n"
+            "    kind: name_glob\n"
+            f'    pattern: "{pattern}"\n'
+            "    confidence_ceiling: medium\n"
+            "    reason: fixture standing-policy hint\n"
+        )
+
+    def test_new_layers_only_apply_in_order_without_warnings(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home"
+            home.mkdir()
+            project = Path(temporary) / "project"
+            user = Path(temporary) / "user-policy.json"
+            user.write_text(
+                json.dumps(
+                    {"version": 1, "additional_hints": [self.hint("user-hint", "u-*")]}
+                ),
+                encoding="utf-8",
+            )
+            conventions = project / "docs" / "conventions"
+            team = self.write_yaml(
+                conventions / "disk-hygiene.yaml", self.yaml_hint("team-hint", "t-*")
+            )
+            personal = self.write_yaml(
+                conventions / "disk-hygiene.local.yaml",
+                "version: 1\nadditional_protected_path_globs:\n  - mine/**\n",
+            )
+            with mock.patch.object(hygiene.Path, "home", return_value=home):
+                policy = hygiene.load_policy(None, project, str(user))
+            ids = {hint["id"] for hint in policy["hints"]}
+            self.assertLessEqual({"user-hint", "team-hint"}, ids)
+            self.assertEqual(["mine/**"], policy["additional_protected_path_globs"])
+            self.assertEqual(
+                ["baseline", str(user), str(team), str(personal)],
+                policy["policy_sources"],
+            )
+            self.assertEqual([], policy["policy_warnings"])
+
+    def test_retired_old_files_alone_are_not_read_and_each_warns_once(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home"
+            project = Path(temporary) / "project"
+            old_user = self.write_old_policy(
+                home, {"additional_hints": [self.hint("user-hint", "u-*")]}
+            )
+            old_project = self.write_old_policy(
+                project, {"additional_hints": [self.hint("team-hint", "t-*")]}
+            )
+            with mock.patch.object(hygiene.Path, "home", return_value=home):
+                policy = hygiene.load_policy(None, project)
+            ids = {hint["id"] for hint in policy["hints"]}
+            self.assertNotIn("user-hint", ids)
+            self.assertNotIn("team-hint", ids)
+            self.assertEqual(["baseline"], policy["policy_sources"])
+            self.assertEqual(2, len(policy["policy_warnings"]))
+            joined = "\n".join(policy["policy_warnings"])
+            self.assertIn(str(old_user), joined)
+            self.assertIn(str(old_project), joined)
+            self.assertIn("is not read", joined)
+
+    def test_project_dir_equal_to_home_emits_retired_warning_once(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home"
+            old_file = self.write_old_policy(
+                home, {"additional_hints": [self.hint("user-hint", "u-*")]}
+            )
+            with mock.patch.object(hygiene.Path, "home", return_value=home):
+                policy = hygiene.load_policy(None, home)
+            self.assertEqual(["baseline"], policy["policy_sources"])
+            self.assertEqual(1, len(policy["policy_warnings"]))
+            self.assertIn(str(old_file), policy["policy_warnings"][0])
+            self.assertIn("is not read", policy["policy_warnings"][0])
+
+    def test_new_layer_applies_beside_retired_old_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home"
+            project = Path(temporary) / "project"
+            old_project = self.write_old_policy(
+                project, {"additional_hints": [self.hint("old-hint", "o-*")]}
+            )
+            team = self.write_yaml(
+                project / "docs" / "conventions" / "disk-hygiene.yaml",
+                self.yaml_hint("team-hint", "t-*"),
+            )
+            with mock.patch.object(hygiene.Path, "home", return_value=home):
+                policy = hygiene.load_policy(None, project)
+            ids = {hint["id"] for hint in policy["hints"]}
+            self.assertIn("team-hint", ids)
+            self.assertNotIn("old-hint", ids)
+            self.assertEqual(["baseline", str(team)], policy["policy_sources"])
+            self.assertEqual(1, len(policy["policy_warnings"]))
+            self.assertIn(str(old_project), policy["policy_warnings"][0])
+            self.assertIn("is not read", policy["policy_warnings"][0])
+
+    def test_only_the_user_policy_file_may_opt_into_elevation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home"
+            home.mkdir()
+            project = Path(temporary) / "project"
+            user = Path(temporary) / "user-policy.json"
+            user.write_text(
+                json.dumps({"version": 2, "elevation": "uac-prompt"}), encoding="utf-8"
+            )
+            with mock.patch.object(hygiene.Path, "home", return_value=home):
+                self.assertEqual(
+                    "uac-prompt",
+                    hygiene.load_policy(None, project, str(user))["elevation"],
+                )
+                for name in ("disk-hygiene.yaml", "disk-hygiene.local.yaml"):
+                    layer = self.write_yaml(
+                        project / "docs" / "conventions" / name,
+                        "version: 2\nelevation: uac-prompt\n",
+                    )
+                    with (
+                        self.subTest(layer=name),
+                        self.assertRaisesRegex(
+                            hygiene.HygieneError, "not a project policy"
+                        ),
+                    ):
+                        hygiene.load_policy(None, project, str(user))
+                    layer.unlink()
+
+    def test_unset_user_policy_option_supplies_no_layer(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home"
+            home.mkdir()
+            for value in (None, "", "${user_config.policy_file}"):
+                with (
+                    self.subTest(value=value),
+                    mock.patch.object(hygiene.Path, "home", return_value=home),
+                ):
+                    policy = hygiene.load_policy(None, None, value)
+                    self.assertEqual(["baseline"], policy["policy_sources"])
+                    self.assertEqual([], policy["policy_warnings"])
+
+    def test_team_layer_follows_the_convention_home_pointer(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home"
+            home.mkdir()
+            project = Path(temporary) / "project"
+            project.mkdir()
+            (project / "AGENTS.md").write_text(
+                "# Agents\n\n<!-- BEGIN GENERATED: convention-home -->\n"
+                "Team conventions live in `config/team` here.\n"
+                "<!-- END GENERATED: convention-home -->\n",
+                encoding="utf-8",
+            )
+            team = self.write_yaml(
+                project / "config" / "team" / "disk-hygiene.yaml",
+                self.yaml_hint("team-hint", "t-*"),
+            )
+            self.write_yaml(
+                project / "docs" / "conventions" / "disk-hygiene.yaml",
+                self.yaml_hint("default-home-hint", "d-*"),
+            )
+            with mock.patch.object(hygiene.Path, "home", return_value=home):
+                policy = hygiene.load_policy(None, project)
+            self.assertEqual(["baseline", str(team)], policy["policy_sources"])
 
     def test_validation_names_never_read_standing_policy(self) -> None:
         def explode(_project_dir):
@@ -6247,7 +6515,13 @@ class StdlibShadowingTests(unittest.TestCase):
             ):
                 findings = hygiene.annotate_stdlib_shadowing(entries, home)
         self.assertEqual(
-            [{"path": "Random.py", "module": "random", "bytecode_cache": "__pycache__"}],
+            [
+                {
+                    "path": "Random.py",
+                    "module": "random",
+                    "bytecode_cache": "__pycache__",
+                }
+            ],
             findings,
         )
         self.assertEqual(
@@ -6466,8 +6740,6 @@ class StorageSenseTempThresholdTests(unittest.TestCase):
         off = {"enabled": False, "temporary_files_cleanup": None, "cadence_days": None}
         with tempfile.TemporaryDirectory() as temporary:
             temp_root = self.temp_fixture(Path(temporary))
-            # Cap 2 counts both top-level entries in any scandir order, so
-            # a.tmp's bytes always land, and still stops before nested/b.tmp.
             with mock.patch.object(hygiene, "TEMP_ZONE_ENTRY_CAP", 2):
                 over = self.windows_advisory(temp_root, self.WEEKLY_ON, 1)
                 under = self.windows_advisory(temp_root, off, 1024**3)
@@ -6554,7 +6826,7 @@ class StorageSenseTempThresholdTests(unittest.TestCase):
         self.assertIsNotNone(recommended)
         self.assertIsNone(silent)
         for entry in (*entries_under, *entries_over):
-            entry.pop("atime_ns", None)  # a scan's own reads can move atime
+            entry.pop("atime_ns", None)
         self.assertEqual(entries_under, entries_over)
 
 
@@ -6603,7 +6875,7 @@ class LeastObservableEnginePathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             probe = Path(temporary) / "probe.tmp"
             probe.write_text("busy", encoding="utf-8")
-            for code in (32, 33):  # ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION
+            for code in (32, 33):
                 state, dll = self.windows_handle_probe(probe, -1, code)
                 self.assertEqual(("open", f"win32-error-{code}"), state)
                 dll.CloseHandle.assert_not_called()
@@ -6612,7 +6884,7 @@ class LeastObservableEnginePathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             probe = Path(temporary) / "probe.tmp"
             probe.write_text("guarded", encoding="utf-8")
-            for code in (5, 1314):  # ERROR_ACCESS_DENIED / ERROR_PRIVILEGE_NOT_HELD
+            for code in (5, 1314):
                 state, _ = self.windows_handle_probe(probe, -1, code)
                 self.assertEqual(("needs_elevation", f"win32-error-{code}"), state)
 
@@ -6641,8 +6913,8 @@ class LeastObservableEnginePathTests(unittest.TestCase):
             _, file_dll = self.windows_handle_probe(probe, 42)
         directory_flags = directory_dll.CreateFileW.call_args.args[5]
         file_flags = file_dll.CreateFileW.call_args.args[5]
-        self.assertEqual(0x02000000, directory_flags)  # FILE_FLAG_BACKUP_SEMANTICS
-        self.assertEqual(0x00000080, file_flags)  # FILE_ATTRIBUTE_NORMAL
+        self.assertEqual(0x02000000, directory_flags)
+        self.assertEqual(0x00000080, file_flags)
 
     def test_windows_handle_probe_requests_delete_access_for_file_and_directory(
         self,
@@ -6656,7 +6928,7 @@ class LeastObservableEnginePathTests(unittest.TestCase):
             _, file_dll = self.windows_handle_probe(probe, 42)
         for dll in (directory_dll, file_dll):
             self.assertEqual(hygiene.DELETE, dll.CreateFileW.call_args.args[1])
-            self.assertEqual(0, dll.CreateFileW.call_args.args[2])  # share mode
+            self.assertEqual(0, dll.CreateFileW.call_args.args[2])
         self.assertEqual(0x00010000, hygiene.DELETE)
 
     @staticmethod
@@ -6696,6 +6968,26 @@ class LeastObservableEnginePathTests(unittest.TestCase):
             )
         self.assertEqual(("open", "lsof-reported-open-file"), state)
         self.assertEqual(["--", str(probe)], captured["command"][-2:])
+
+    def test_posix_handle_directory_probe_reports_names_on_exit_one(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary) / "held-dir"
+            directory.mkdir()
+            held = directory / "held.log"
+            reported: set[Path] = set()
+            with (
+                mock.patch.object(
+                    hygiene.shutil, "which", return_value="/usr/bin/lsof"
+                ),
+                mock.patch.object(
+                    hygiene.subprocess,
+                    "run",
+                    return_value=self.lsof_result(1, stdout=f"p2388915\nn{held}\n"),
+                ),
+            ):
+                state = hygiene.posix_handle_state(directory, reported)
+        self.assertEqual(("open", "lsof-reported-open-file"), state)
+        self.assertEqual({held}, reported)
 
     def test_posix_handle_directory_probe_walks_descendants(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -6757,11 +7049,9 @@ class LeastObservableEnginePathTests(unittest.TestCase):
 
         def query_value_ex(key, name):
             if values is not None and name in values:
-                return values[name], 4  # REG_DWORD
+                return values[name], 4
             raise OSError(2, "value not found")
 
-        # `import winreg` returns whatever object sys.modules holds; a plain
-        # namespace stands in for the real module on every platform.
         return types.SimpleNamespace(
             HKEY_CURRENT_USER=object(),
             OpenKey=open_key,
@@ -6819,9 +7109,7 @@ class LeastObservableEnginePathTests(unittest.TestCase):
 
     def test_mountinfo_decoder_leaves_non_octal_sequences_verbatim(self) -> None:
         self.assertEqual("/plain/path", hygiene._decode_mountinfo_path("/plain/path"))
-        # "8" is not an octal digit, so the sequence is not an escape.
         self.assertEqual("/mnt/x\\81a", hygiene._decode_mountinfo_path("/mnt/x\\81a"))
-        # Truncated escape at end of string stays verbatim.
         self.assertEqual("/mnt/x\\04", hygiene._decode_mountinfo_path("/mnt/x\\04"))
 
     def test_nested_non_git_vcs_marker_is_flagged_and_fails_closed(self) -> None:
@@ -6891,8 +7179,6 @@ class TargetRootIdentityTests(unittest.TestCase):
                 "tier": "high",
                 "candidates": [candidate("orphan.tmp")],
             }
-            # An unrelated write into the live target during the approval
-            # window flips the root's own mtime and size.
             (root / "unrelated.log").write_text("later work", encoding="utf-8")
             with (
                 mock.patch.object(
@@ -7530,10 +7816,6 @@ class HandoffVerifyTests(unittest.TestCase):
                 "all-stashes-duplicated"
             ]
             self.assertEqual("passed", stash_gate["status"])
-            # The engine reports the path it resolved, so compare the resolved
-            # spelling: tempfile inherits %TEMP% in 8.3 short form on Windows,
-            # and /var over /private/var on macOS. Both sides still name one
-            # exact directory.
             self.assertEqual(
                 [str(duplicate.resolve())], stash_gate["stashes"][0]["duplicated_at"]
             )
@@ -7828,8 +8110,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertEqual(
                 {"path": "junk.tmp", "verdict": "clear", "reasons": []}, verdict
             )
-            # Read-only: the path survives, and the platform execution gate
-            # (which blocks apply on Windows/macOS) must not appear here.
             self.assertTrue(junk.exists())
             self.assertNotIn("execution-platform-unsupported", verdict["reasons"])
 
@@ -7899,7 +8179,6 @@ class HandoffVerifyTests(unittest.TestCase):
                 result = hygiene.handoff_verify(snapshot, ["busy.tmp"])
             verdict = result["verdicts"][0]
             self.assertEqual("contested", verdict["verdict"])
-            # candidate_handle_state prefixes the relative path on Windows.
             reason = next(
                 value for value in verdict["reasons"] if value.startswith("live-handle")
             )
@@ -7949,9 +8228,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertIn("lsof-not-found", reason)
 
     def test_root_metadata_churn_from_prior_deletion_does_not_refuse(self) -> None:
-        # The motivating scenario for the tolerant root check: deleting one
-        # approved root-level item changes the root's own mtime; the next
-        # item's re-verify must still run and verdict cleanly.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             root.mkdir()
@@ -7960,7 +8236,7 @@ class HandoffVerifyTests(unittest.TestCase):
             first.write_text("stale", encoding="utf-8")
             second.write_text("stale", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            first.unlink()  # manual-lane deletion of the prior approved item
+            first.unlink()
             handle, vcs = self.clear_probe_mocks()
             with handle, vcs:
                 result = hygiene.handoff_verify(snapshot, ["second.tmp"])
@@ -8044,8 +8320,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertIn("truncated-not-inventoried", verdict["reasons"])
 
     def test_vcs_probe_timeout_degrades_to_contested_not_abort(self) -> None:
-        # A hung git must not abort the run with zero verdicts: every
-        # approved path still gets its verdict, the timed-out one contested.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             root.mkdir()
@@ -8100,8 +8374,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertNotIn("changed-since-scan", verdict["reasons"])
 
     def test_handle_probe_launch_failure_degrades_to_contested(self) -> None:
-        # lsof vanishing between which() and run() (or a ctypes load error)
-        # must contest this path, not abort the run with zero verdicts.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             root.mkdir()
@@ -8312,9 +8584,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 self.handoff_verify_cli(temporary, [names[0]]), (status, payload)
             )
 
-    def preview_inline(
-        self, temporary: str, *words: str
-    ) -> tuple[int, dict[str, Any]]:
+    def preview_inline(self, temporary: str, *words: str) -> tuple[int, dict[str, Any]]:
         argv = [
             "preview",
             "--snapshot",
@@ -8342,7 +8612,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertEqual(
                 {"unmanaged"}, {item["owner"] for item in plan["candidates"]}
             )
-            # Same result, token included, so the unchanged apply --plan matches.
             self.assertEqual(
                 self.preview_inline(temporary, "--plan", str(plan_path)), inline
             )
@@ -8506,8 +8775,6 @@ class HandoffVerifyTests(unittest.TestCase):
         return root, names
 
     def test_handoff_verify_gone_approved_path_does_not_fail_the_round(self) -> None:
-        # Verify one, delete that one, then the next: from the second round on an
-        # earlier approved path reads `gone`, and that is progress, not a failure.
         with tempfile.TemporaryDirectory() as temporary:
             root, names = self.five_file_snapshot(temporary)
             for index, name in enumerate(names):
@@ -8677,9 +8944,6 @@ class HandoffVerifyTests(unittest.TestCase):
         return leaf
 
     def test_emptied_container_cascade_is_reported_in_one_round(self) -> None:
-        # Removing the single leaf empties three nested containers. The whole
-        # cascade must be named in this round, deepest first, without a second
-        # scan and without touching the tree.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             root.mkdir()
@@ -8702,8 +8966,6 @@ class HandoffVerifyTests(unittest.TestCase):
                 result["emptied_containers"],
             )
             self.assertEqual(3, result["removable_emptied_containers"])
-            # Container reporting must not move the approved-path counters the
-            # CLI turns into its exit code.
             self.assertEqual(1, result["clear"])
             self.assertEqual(0, result["not_clear"])
             self.assertTrue(leaf.exists(), "handoff-verify must remain read-only")
@@ -8727,7 +8989,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertEqual([], result["emptied_containers"])
 
     def test_container_of_a_contested_path_is_not_reported(self) -> None:
-        # The approved path stays on disk, so its container never empties.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             container = root / "outer"
@@ -8747,8 +9008,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertEqual([], result["emptied_containers"])
 
     def test_emptied_container_with_uninventoried_content_is_not_clear(self) -> None:
-        # Something written after the scan survives the approved removal, so
-        # the container does not actually become empty.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             container = root / "outer"
@@ -8773,8 +9032,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertEqual(0, result["removable_emptied_containers"])
 
     def test_emptied_container_keeps_categorical_protections(self) -> None:
-        # A consumer protection recorded against the container itself keeps it
-        # contested even though its last inventoried child is clearing.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             container = root / "outer"
@@ -8852,11 +9109,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertNotIn("protection_matches", free)
 
     def test_container_survives_the_verify_one_delete_one_sequence(self) -> None:
-        # The manual lane deletes one approved path at a time, so a later
-        # re-verify sees the container already missing an earlier one. That is
-        # progress toward emptiness, not drift, and the container is held to
-        # object identity, not stat identity, because every child removal
-        # changes its mtime and size.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             container = root / "outer"
@@ -8864,7 +9116,7 @@ class HandoffVerifyTests(unittest.TestCase):
             (container / "first.tmp").write_text("stale", encoding="utf-8")
             (container / "second.tmp").write_text("stale", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            (container / "first.tmp").unlink()  # manual-lane deletion
+            (container / "first.tmp").unlink()
             handle, vcs = self.clear_probe_mocks()
             with handle, vcs:
                 result = hygiene.handoff_verify(
@@ -8882,8 +9134,6 @@ class HandoffVerifyTests(unittest.TestCase):
     def test_approved_path_replaced_during_container_probes_is_not_emitted_clear(
         self,
     ) -> None:
-        # Container work runs after the first clear. A same-name replacement
-        # during that window must fail the emitted approved-path verdict.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             container = root / "outer"
@@ -8949,9 +9199,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertEqual("clear", result["emptied_containers"][0]["verdict"])
 
     def test_container_order_is_the_apply_lane_removal_order(self) -> None:
-        # Both lanes must derive container order from the same rule: the apply
-        # lane's bottom-up removal order, restricted to directories, is exactly
-        # the order handoff-verify names the containers in.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             root.mkdir()
@@ -8970,9 +9217,6 @@ class HandoffVerifyTests(unittest.TestCase):
             )
 
     def test_apply_removes_exactly_the_containers_verification_named(self) -> None:
-        # The acceptance-criteria agreement test: one fixture, both lanes.
-        # handoff-verify names the containers; the apply lane, given the same
-        # tree, removes those same directories in that same order.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
             root.mkdir()
@@ -9006,8 +9250,6 @@ class HandoffVerifyTests(unittest.TestCase):
             self.assertTrue((root / "keep.txt").exists())
 
     def test_container_cascade_terminates_on_deeply_nested_input(self) -> None:
-        # Convergence is a single decreasing-depth pass, not a fixed-point
-        # loop: a 60-level cascade resolves in one round, in order.
         entries = {}
         parts: list[str] = []
         for index in range(60):
@@ -9039,8 +9281,6 @@ class HandoffApplyTests(unittest.TestCase):
     """handoff-apply on one approved checkout: verify it in-process, delete only on `clear`."""
 
     ACK_REASON = "throwaway test repo"
-    # Every fixture directory carries a medium ceiling, so a medium batch
-    # passes the tier cap and each case tests what it names.
     CHECKOUT_HINT = {
         "id": "fixture-checkout",
         "os": ["all"],
@@ -9463,7 +9703,7 @@ class HandoffApplyBatchTests(unittest.TestCase):
     """handoff-apply over one tier: the hint-ceiling cap, the per-path verdict,
     and the Recycle Bin lane through a stub backend."""
 
-    MEDIUM = ("one.tmp", "two.tmp")  # common-temp-file: medium ceiling
+    MEDIUM = ("one.tmp", "two.tmp")
 
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
@@ -9778,8 +10018,6 @@ class GuardTests(unittest.TestCase):
     def python_command() -> str:
         return guard._display_python()
 
-    # Here because this class is the only one the Windows lane runs: it drives
-    # the real Get-DiskImage probe end to end on a file that is no disk image.
     @unittest.skipUnless(os.name == "nt", "Windows Get-DiskImage probe")
     def test_windows_attach_probe_never_calls_a_non_image_attached(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -9793,14 +10031,6 @@ class GuardTests(unittest.TestCase):
         )
 
     def setUp(self) -> None:
-        # Hermetic kill switch: the guard resolves disk_hygiene_enabled by reading
-        # settings.json files. The plain guard helpers patch the guard's own
-        # `_resolve_user_settings_path` to our owned settings file directly (absent
-        # = enabled default; present-false = audit-only) and stub the managed path
-        # to a temp file — so they never touch the developer's real settings and
-        # never perturb data-root authority resolution. The engine-gate helper
-        # (which must pass --plugin-root to mirror hooks.json) points it at the fake
-        # cache layout below, which derives back to the same owned settings.json.
         self._cfg = tempfile.TemporaryDirectory()
         self.addCleanup(self._cfg.cleanup)
         cfg = Path(self._cfg.name)
@@ -9809,18 +10039,9 @@ class GuardTests(unittest.TestCase):
         )
         self._plugin_root.mkdir(parents=True)
         self._settings = cfg / "settings.json"
-        # Managed settings stay absent (points into the temp dir, never written),
-        # so tests never read a real /etc or Program Files managed-settings.json.
         self._managed = cfg / "managed-settings.json"
-        # Every decision the guard reaches now appends to the local decision
-        # record under whatever data root resolves, so the data root these
-        # helpers hand it must be owned and disposable: an in-repo path would
-        # litter the checkout, and an inherited CLAUDE_PLUGIN_DATA would write
-        # into the developer's real plugin data directory.
         self._data_root = cfg / "plugin-data"
         self._authorized_data_root: str | None = None
-        # The guard admits an engine file argument only as an absolute path
-        # inside the authorized data root, so exact engine calls spell these.
         inputs = self._data_root.resolve() / "runs" / "r"
         (
             self.snapshot_arg,
@@ -9840,20 +10061,11 @@ class GuardTests(unittest.TestCase):
                 "report.json",
             )
         )
-        # Hermetic watchdog deadline for the same reason. The guard's own deny
-        # diagnostic tells operators to raise
-        # DISK_HYGIENE_GUARD_WATCHDOG_SECONDS, so it can legitimately be set in
-        # the shell running this suite — and it reaches both the in-process
-        # helpers and the ones that spawn the real script, silently rewriting
-        # what every default-path assertion observes. Cases that want an
-        # override set one explicitly.
         environ_patch = mock.patch.dict(os.environ)
         environ_patch.start()
         self.addCleanup(environ_patch.stop)
         os.environ.pop(guard._WATCHDOG_ENV_VAR, None)
         os.environ.pop("CLAUDE_PLUGIN_DATA", None)
-        # Hermetic directory-marketplace channel: the trusted config dir is the
-        # real account home, so every case here sees none unless it opts in.
         guard._directory_marketplace_install.cache_clear()
         self.addCleanup(guard._directory_marketplace_install.cache_clear)
         trusted = mock.patch.object(guard, "_trusted_config_dir", lambda: None)
@@ -9912,8 +10124,6 @@ class GuardTests(unittest.TestCase):
             mock.patch("sys.stdin", stdin),
             redirect_stdout(stdout),
             mock.patch.object(guard.sys, "argv", argv),
-            # Drive the kill switch through the trusted resolver directly (no env,
-            # no --plugin-root), so data-root authority resolution is untouched.
             mock.patch.object(
                 guard, "_resolve_user_settings_path", lambda: self._settings
             ),
@@ -9997,7 +10207,7 @@ class GuardTests(unittest.TestCase):
         return (
             f'"{self.python_command()}" "{script}" apply --execute '
             f'--snapshot "{snapshot.as_posix()}" --plan "{plan.as_posix()}" '
-            f'--confirm-tier high --approval-token {"a" * 24} --report {self.report_arg}'
+            f"--confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
             + self.authorize_data_root()
         )
 
@@ -10063,7 +10273,13 @@ class GuardTests(unittest.TestCase):
         oversized.write_bytes(b" " * (guard._APPLY_PLAN_READ_LIMIT + 1))
         directory = base / "plan-dir"
         directory.mkdir()
-        for plan in (base / "missing.json", malformed, wrong_shape, oversized, directory):
+        for plan in (
+            base / "missing.json",
+            malformed,
+            wrong_shape,
+            oversized,
+            directory,
+        ):
             with self.subTest(plan=plan.name):
                 self.assertEqual(
                     guard._APPLY_ASK_GENERIC_REASON,
@@ -10101,7 +10317,8 @@ class GuardTests(unittest.TestCase):
         if tail is None:
             tail = (
                 f"--execute --snapshot {self.snapshot_arg} --tier medium --report {self.report_arg} "
-                f"--path rel/junk --vcs-evidence {self.evidence_arg}" + self.authorize_data_root()
+                f"--path rel/junk --vcs-evidence {self.evidence_arg}"
+                + self.authorize_data_root()
             )
         return f'"{self.python_command()}" "{script}" handoff-apply {tail}'
 
@@ -10147,9 +10364,6 @@ class GuardTests(unittest.TestCase):
                     guard._handoff_ask_reason(command),
                 )
 
-    # Here because this class is the only one the Windows lane runs: it drives
-    # the real IFileOperation backend, which may recycle or refuse the file but
-    # must never delete it permanently.
     @unittest.skipUnless(os.name == "nt", "Windows Recycle Bin backend")
     def test_windows_recycle_backend_never_deletes_permanently(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -10302,7 +10516,6 @@ class GuardTests(unittest.TestCase):
         script = SCRIPT_DIR / "hygiene.py"
         template = f'"{self.python_command()}" "{script}" scan --target {{payload}} --output {self.output_arg}'
         template += self.authorize_data_root()
-        # Control: a clean payload is admitted, so each denial below is its own.
         self.assertEqual(
             "allow",
             self.run_guard(template.format(payload="target"))["hookSpecificOutput"][
@@ -10347,9 +10560,7 @@ class GuardTests(unittest.TestCase):
         script = SCRIPT_DIR / "hygiene.py"
         scan = f'"{self.python_command()}" "{script}" scan --target t --output {self.output_arg}'
         preview = f'"{self.python_command()}" "{script}" preview --snapshot {self.snapshot_arg} --plan {self.plan_arg}'
-        malformed = (
-            f'"{self.python_command()}" "{script}" preview --plan {self.plan_arg} --snapshot {self.snapshot_arg}'
-        )
+        malformed = f'"{self.python_command()}" "{script}" preview --plan {self.plan_arg} --snapshot {self.snapshot_arg}'
         data_root = self.authorize_data_root()
         scan, preview, malformed = (c + data_root for c in (scan, preview, malformed))
         self.assertEqual(
@@ -10390,8 +10601,6 @@ class GuardTests(unittest.TestCase):
         )
 
     def test_guard_allows_handoff_verify_in_audit_only_mode(self) -> None:
-        # handoff-verify is read-only, so the kill switch must not block it —
-        # audit-only consumers still get the manual-lane revalidation report.
         script = SCRIPT_DIR / "hygiene.py"
         command = (
             f'"{self.python_command()}" "{script}" handoff-verify '
@@ -10409,18 +10618,17 @@ class GuardTests(unittest.TestCase):
         script = SCRIPT_DIR / "hygiene.py"
         prefix = f'"{self.python_command()}" "{script}" handoff-verify'
         data_root = self.authorize_data_root()
-        # Control: the well-formed shape is admitted, so each denial is its own.
         self.assertEqual(
             "allow",
-            self.run_guard(f"{prefix} --snapshot {self.snapshot_arg} --paths {self.paths_arg}{data_root}")[
-                "hookSpecificOutput"
-            ]["permissionDecision"],
+            self.run_guard(
+                f"{prefix} --snapshot {self.snapshot_arg} --paths {self.paths_arg}{data_root}"
+            )["hookSpecificOutput"]["permissionDecision"],
         )
         commands = [
-            f"{prefix} --paths {self.paths_arg} --snapshot {self.snapshot_arg}{data_root}",  # wrong flag order
-            f"{prefix} --snapshot {self.snapshot_arg}{data_root}",  # missing --paths
-            f"{prefix} --snapshot {self.snapshot_arg} --paths {self.paths_arg} --report {self.report_arg}{data_root}",  # undeclared
-            f"{prefix} --snapshot {self.snapshot_arg} --paths {self.paths_arg} extra{data_root}",  # trailing token
+            f"{prefix} --paths {self.paths_arg} --snapshot {self.snapshot_arg}{data_root}",
+            f"{prefix} --snapshot {self.snapshot_arg}{data_root}",
+            f"{prefix} --snapshot {self.snapshot_arg} --paths {self.paths_arg} --report {self.report_arg}{data_root}",
+            f"{prefix} --snapshot {self.snapshot_arg} --paths {self.paths_arg} extra{data_root}",
         ]
         for command in commands:
             with self.subTest(command=command):
@@ -10464,7 +10672,9 @@ class GuardTests(unittest.TestCase):
         malformed = {
             **{
                 f"handoff-verify {label}": command
-                for label, command in shapes(verify, f"--paths {self.paths_arg}").items()
+                for label, command in shapes(
+                    verify, f"--paths {self.paths_arg}"
+                ).items()
             },
             **{
                 f"preview {label}": command
@@ -10480,7 +10690,6 @@ class GuardTests(unittest.TestCase):
             "handoff-apply joined value": f"{apply} --path=rel/junk{apply_tail}",
             "handoff-apply prefix": f"{apply} --pa rel/junk{apply_tail}",
         }
-        # Controls first, so each denial below is the malformed word's own.
         cases = {
             "one path": (f"{verify} --path rel/junk{data_root}", "allow"),
             "two paths": (f"{verify} --path a/one --path b/two{data_root}", "allow"),
@@ -10606,13 +10815,6 @@ class GuardTests(unittest.TestCase):
         text = stdout.getvalue().strip()
         return json.loads(text) if text else None
 
-    # --- an unwritten guard-launch marker -----------------------------------
-    #
-    # run-python-hook.sh names the monitor marker it could neither clear nor
-    # write, since a stale `.seen` there could skip the Stop monitor. Every
-    # output of the guard then carries a systemMessage naming it, and the
-    # decision and exit status (pinned to 0 by both helpers) do not change.
-
     _UNWRITTEN_MARKER = "/data/guard-launch-monitor/s-1.launched"
 
     def test_an_unwritten_marker_rides_beside_an_unchanged_decision(self) -> None:
@@ -10634,16 +10836,8 @@ class GuardTests(unittest.TestCase):
         self.assertEqual({"systemMessage"}, set(noticed or {}))
         self.assertIn(self._UNWRITTEN_MARKER, noticed["systemMessage"])
 
-    # --- the local decision record (#3862) ---------------------------------
-    #
-    # These pin the observable behavior an operator relies on after the fact:
-    # a decision leaves evidence explaining itself, a defer costs nothing, and
-    # no failure of the record can move a verdict.
-
     def _engine_command(self, subcommand: str, data_root: Path | None = None) -> str:
         script = (SCRIPT_DIR / "hygiene.py").resolve().as_posix()
-        # resolve() yields the long-form path: the guard rejects the "~" in
-        # Windows 8.3 short names as a shell-expansion character.
         root = (
             (self._data_root if data_root is None else data_root).resolve().as_posix()
         )
@@ -10706,8 +10900,6 @@ class GuardTests(unittest.TestCase):
         self.assertEqual("engine-gate", entry["mode"])
         self.assertNotIn("command", entry)
         self.assertEqual(len(command), entry["command_chars"])
-        # The reason the host was given is the reason the record carries, so
-        # the two can never disagree about why this was denied.
         host_reason = result["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertEqual(host_reason, entry["reason"])
         self.assertIn("disk-hygiene: denied:", host_reason)
@@ -11050,9 +11242,6 @@ class GuardTests(unittest.TestCase):
     def test_engine_gate_defers_consumer_owned_hygiene_scripts(self) -> None:
         """A different existing file named hygiene.py is not this engine (P2 review)."""
         with tempfile.TemporaryDirectory() as tmp:
-            # realpath expands Windows 8.3 short segments (KYLESE~1): the guard
-            # rejects `~` anywhere in a Bash command as a shell-expansion
-            # character, and this test needs a parseable consumer path.
             consumer = Path(os.path.realpath(tmp)) / "hygiene.py"
             consumer.write_text("print('consumer tool')\n", encoding="utf-8")
             self.assertIsNone(
@@ -11112,8 +11301,6 @@ class GuardTests(unittest.TestCase):
                 f'cd /elsewhere && python3 "{stale}" apply --execute',
             ):
                 self.assertTrue(current._engine_gate_relevant(command, "Bash"), command)
-            # The install's own engine still gates, so the narrowing did not
-            # merely move which copy is unguarded.
             self.assertTrue(
                 current._engine_gate_relevant(
                     f'python3 "{bundled}" apply --execute', "Bash"
@@ -11141,6 +11328,47 @@ class GuardTests(unittest.TestCase):
                     current._engine_gate_relevant(command, "Bash"), command
                 )
 
+    def test_denial_of_another_cached_version_says_how_to_load_the_current_guard(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(os.path.realpath(tmp))
+            engines = self._install_cached_versions(base, ("0.9.0", "0.10.2"))
+            older = load_module(
+                "guard_cache_install_stale_belt",
+                engines["0.9.0"] / "destructive_guard.py",
+            )
+            python = Path(sys.executable).resolve().as_posix()
+            newer = (engines["0.10.2"] / "hygiene.py").as_posix()
+            reason = older._engine_mismatch_reason(
+                f'"{python}" "{newer}" scan --target /x --output /y', None
+            )
+            self.assertIn("is not the bundled engine", reason)
+            self.assertIn("run /reload-plugins, then /clear", reason)
+
+            outside = base / "consumer"
+            outside.mkdir()
+            (outside / "hygiene.py").write_text("", encoding="utf-8")
+            reason = older._engine_mismatch_reason(
+                f'"{python}" "{(outside / "hygiene.py").as_posix()}" scan', None
+            )
+            self.assertIn("is not the bundled engine", reason)
+            self.assertNotIn("/reload-plugins", reason)
+
+            current = load_module(
+                "guard_cache_install_current_belt",
+                engines["0.10.2"] / "destructive_guard.py",
+            )
+            for path in (
+                engines["0.9.0"] / "hygiene.py",
+                engines["0.10.2"] / "destructive_guard.py",
+            ):
+                reason = current._engine_mismatch_reason(
+                    f'"{python}" "{path.as_posix()}" scan', None
+                )
+                self.assertIn("is not the bundled engine", reason, path)
+                self.assertNotIn("/reload-plugins", reason, path)
+
     def test_cache_family_narrowing_is_inert_for_a_checkout_install(self) -> None:
         """A --plugin-dir checkout has no cached siblings, so nothing narrows.
 
@@ -11152,9 +11380,6 @@ class GuardTests(unittest.TestCase):
         self.assertFalse(guard._within_plugin_cache_family(str(SCRIPT_DIR)))
 
     def test_clean_skill_names_every_shape_the_classifier_accepts(self) -> None:
-        # Both denials point at /disk-hygiene:clean for the allowed shapes, so
-        # its deny-by-default bullet is the one prose copy of the classifier's
-        # lists and must match them in both directions.
         skill = (SCRIPT_DIR.parent / "SKILL.md").read_text(encoding="utf-8")
         bullet = skill[skill.index("the Bash lane is deny-by-default") :]
         bullet = bullet[: bullet.index("\n- ")]
@@ -11174,8 +11399,6 @@ class GuardTests(unittest.TestCase):
     def test_belt_denial_of_a_bare_python_probe_names_the_hook_interpreter(
         self,
     ) -> None:
-        # clean/SKILL.md and audit/SKILL.md fall back to one bare-python probe
-        # call to learn the guard's interpreter from this denial.
         probe = guard._display_path(guard._probe_script_path())
         output = self.run_guard(f'python "{probe}"')["hookSpecificOutput"]
         self.assertEqual("deny", output["permissionDecision"])
@@ -11218,8 +11441,6 @@ class GuardTests(unittest.TestCase):
         self.assertNotIn("session belt", gated_reason)
         for reason in (belt_reason, gated_reason):
             self.assertIn(f'through "{guard._display_python()}"', reason)
-
-    # --- #6377: the belt holds only while a clean run is open ----------------
 
     def _belt(self, command: str, tool_name: str = "Bash") -> object:
         """The belt's verdict on one call in session ``s``; None is no decision."""
@@ -11452,7 +11673,10 @@ class GuardTests(unittest.TestCase):
             "rel/junk",
             entry_map=mock.Mock(return_value={"rel/junk": {}}),
             preview=mock.Mock(
-                return_value={"outcome": outcome, "status": status.get(outcome, "blocked")}
+                return_value={
+                    "outcome": outcome,
+                    "status": status.get(outcome, "blocked"),
+                }
             ),
         )
 
@@ -11599,8 +11823,6 @@ class GuardTests(unittest.TestCase):
         self.assertEqual("ask", self._belt("Remove-Item x", tool_name="PowerShell"))
 
     def test_a_verify_racing_a_preview_keeps_the_manual_lane_open(self) -> None:
-        # Two hooks in one parallel batch: the verify writes its marker after
-        # the preview has checked for one and before the preview writes.
         self._scan()
         authority = os.fspath(self._data_root)
         verify = self._engine_words(
@@ -11847,7 +12069,9 @@ class GuardTests(unittest.TestCase):
 
     def test_quoted_braces_keep_engine_relevance_on_both_surfaces(self) -> None:
         script = guard._display_path(guard._engine_script_path())
-        command = f"python3 \"{script}\" scan --target '{{g}}' --output {self.output_arg}"
+        command = (
+            f"python3 \"{script}\" scan --target '{{g}}' --output {self.output_arg}"
+        )
         self.assertTrue(guard._engine_gate_relevant(command, "Bash"))
         self.assertTrue(guard._engine_gate_relevant(command, "PowerShell"))
         self.assertFalse(guard._engine_gate_relevant("ls '{g}'", "Bash"))
@@ -11883,7 +12107,6 @@ class GuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, chdir_context(tmp):
             for command in (
                 f'grep foo "{engine}"',
-                # The floor read the setup skill documents.
                 f"grep -m1 '^MIN_PYTHON' {engine}",
                 f'cat "{engine}"',
                 f'git show "{engine}"',
@@ -11909,29 +12132,22 @@ class GuardTests(unittest.TestCase):
         engine = guard._display_path(guard._engine_script_path())
         with tempfile.TemporaryDirectory() as tmp, chdir_context(tmp):
             for command in (
-                # An engine call that is not the exact shape, beside a reader.
                 f'grep foo x && python3 "{engine}" scan',
                 f'cat x | python3 "{engine}" apply',
                 f'cat "{engine}" & python3 "{engine}" apply',
-                # A here-document bash expands, an unterminated one, and
-                # commands after the body.
                 f"cat <<EOF\n$(python3 {engine} apply)\nEOF",
                 "cat <<'EOF'\nhygiene.py\n",
                 "gh pr comment 5 --body-file - <<'EOF'\nx\nEOF\n"
                 f"python3 {engine} apply",
                 "cat '<<\"EOF\"'\npython3 hygiene.py apply\nEOF",
-                # Bash joins a quoted delimiter to what is glued on.
                 f"cat <<'E'OF\nEOF\npython3 {engine} apply\nE",
                 f"cat <<'EOF'X\nEOFX\npython3 {engine} apply\nEOF",
                 f"cat <<< 'python3 {engine} apply'",
-                # A sed script other than a line-range print, or an edit.
                 f"sed 's/x/y/e' \"{engine}\"",
-                f"sed -i 1p \"{engine}\"",
-                f"sed -n 1p \"{engine}\" -i",
-                f"sed -n 1p \"{engine}\" | sh",
-                # A backslash outside a body.
+                f'sed -i 1p "{engine}"',
+                f'sed -n 1p "{engine}" -i',
+                f'sed -n 1p "{engine}" | sh',
                 f'grep "a\\" x | python3 "{engine}" apply',
-                # A git reader option that writes a file over the engine.
                 f'git show HEAD:evil.py --output="{engine}"',
                 f"git log -1 --outp '{engine}'",
                 f'git diff --o="{engine}"',
@@ -11986,19 +12202,15 @@ class GuardTests(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp, chdir_context(tmp):
             for command in (
-                # A list with a command outside the reader set stays fail-closed.
                 "gh issue create --title 'hygiene.py' && echo done",
                 "gh issue create --title 'hygiene.py'; echo done",
-                # Readers outside the allowlist read as written.
                 "awk '/hygiene.py/ {print}' notes.txt",
                 "sed -n '/hygiene.py (x)/p' notes.txt",
                 "echo 'python3 hygiene.py scan (x)'",
                 "bash -c 'python3 hygiene.py scan'",
-                # A double-quoted literal holding an expansion is not data.
                 'gh issue create --title "hygiene.py $(whoami)"',
                 'gh issue create --title "python3 hygiene.py $X"',
                 'gh issue create --title "python3 hygiene.py `x`"',
-                # Options that make a reader run another program.
                 "rg --pre 'python3 hygiene.py (x)' foo",
                 "rg '--pre' 'python3 hygiene.py (x)' foo",
                 "git -c 'alias.x=!python3 hygiene.py' show HEAD",
@@ -12009,9 +12221,85 @@ class GuardTests(unittest.TestCase):
                 "git grep --open-files-in-p 'python3 hygiene.py apply' x",
                 "git grep --open 'python3 hygiene.py apply' x",
                 "rg --hostname-bin 'python3 hygiene.py apply' x",
-                # A subcommand outside the allowlist.
                 "gh api -X POST 'hygiene.py (x)'",
                 "git push 'hygiene.py (x)'",
+            ):
+                with self.subTest(command=command):
+                    self.assertTrue(guard._engine_gate_relevant(command, "Bash"))
+
+    def test_engine_gate_still_refuses_a_quoted_title_naming_the_engine_with_parens(
+        self,
+    ) -> None:
+        """An unparsable command naming the engine fails closed, a title included."""
+        command = (
+            "/repo/.work/gh-monitor/gate.sh run simplify-planning -- gh issue create"
+            " -R melodic-software/claude-code-plugins"
+            ' --title "Simplify the hygiene.py disk-hygiene plugin code (part 1 of 4)"'
+            " --body-file /repo/.work/post-zero-roadmap/simplify/bodies/S198.md"
+            ' --type Task --label "status: ready"'
+        )
+        with tempfile.TemporaryDirectory() as tmp, chdir_context(tmp):
+            self.assertTrue(guard._engine_gate_relevant(command, "Bash"))
+            self.assertIn("('(')", self._gated_reason(command))
+
+    def test_engine_gate_keeps_gating_real_runs_beside_quoted_parens(self) -> None:
+        engine = (SCRIPT_DIR / "hygiene.py").resolve().as_posix()
+        with tempfile.TemporaryDirectory() as tmp, chdir_context(tmp):
+            for command in (
+                f"python3 {engine} $(echo x)",
+                f"{engine} --clean $X",
+                'python3 hygiene.py "scan (x)"',
+                f'{engine} "scan (x)"',
+                'gate.sh run -- python3 hygiene.py "(x)"',
+                'x "hygiene.py (x)"',
+                'sh -c "(./hygiene.py apply)"',
+                'bash -c "python3 hygiene.py scan (x)"',
+                "foo hygiene.py (x)",
+                'tool --title="Simplify hygiene.py (x)"',
+                'tool "a\\b" "Simplify hygiene.py (x)"',
+                f'bash -c "( {engine} apply --plan p --token t )"',
+                'bash -c "(py hygiene.py apply)"',
+                f'bash -c "{{ ( {engine} apply ) }}"',
+                f'bash -c "time ( {engine} apply )"',
+                f'bash -c "if ( {engine} apply ) then ( : ) fi"',
+                f'eval coproc "foo ( {engine} apply )"',
+            ):
+                with self.subTest(command=command):
+                    self.assertTrue(guard._engine_gate_relevant(command, "Bash"))
+            self.assertTrue(
+                guard._engine_gate_relevant(
+                    'pwsh -Command "Write-Output hygiene.py (y)"', "PowerShell"
+                )
+            )
+        engine_call = self._engine_words('scan --target "t (x)" --output s')
+        self.assertIn("('(')", self._gated_reason(engine_call))
+
+    def test_engine_gate_gates_an_engine_path_inside_a_larger_word(self) -> None:
+        """A program handed the engine inside an operand or payload runs it."""
+        engine = (SCRIPT_DIR / "hygiene.py").resolve().as_posix()
+        scripts = SCRIPT_DIR.resolve().as_posix()
+        with tempfile.TemporaryDirectory() as tmp, chdir_context(tmp):
+            for command in (
+                f'awk -v c={engine} "BEGIN {{system (c)}}"',
+                f'gawk -v c={engine} -v a=scan "BEGIN {{system (c FS a)}}"',
+                f"awk -v c={engine} -v a=apply -v p=--plan"
+                ' "BEGIN {system (c FS a FS p)}"',
+                f'perl -e "system (substr shift,2)" c={engine}',
+                'node -e "require (String.fromCharCode (99,104,105,108,100,95,112,'
+                "114,111,99,101,115,115)).execFileSync (process.argv.at (1).slice"
+                f' (2),{{stdio:0}})" c={engine}',
+                f'zsh -c "repeat 1 ({engine} scan)"',
+                f'zsh -c "repeat 1 (exec {engine} scan)"',
+                f'fish -c "echo ({engine} scan)"',
+                f"tool c={engine}",
+                f"tool --x={engine}",
+                f'bash -c "exec {engine} scan"',
+                f'perl -e "exec substr shift,2" c={engine}',
+                f'zsh -c "repeat 1 {engine} scan"',
+                f'perl -e "chdir (shift) and exec (shift)" {scripts} ./hygiene.py',
+                f'perl -e "chdir (shift) and exec (shift)" {scripts} "./hygiene.py"',
+                f'awk -v d={scripts}/ -v n=hygiene.py "BEGIN {{system (d n)}}"',
+                f'awk -v d={scripts} -v n=/hygiene.py "BEGIN {{system (d n)}}"',
             ):
                 with self.subTest(command=command):
                     self.assertTrue(guard._engine_gate_relevant(command, "Bash"))
@@ -12042,9 +12330,6 @@ class GuardTests(unittest.TestCase):
         absolute paths under trusted system directories are allowlisted.
         """
 
-        # Prefer /usr/bin on every runner; fall back to /bin when a binary is
-        # absent from /usr/bin (minimal images). Skip a head entirely when
-        # neither exists so the suite stays green on stripped hosts.
         def abs_head(name: str) -> str | None:
             for prefix in ("/usr/bin/", "/bin/"):
                 candidate = prefix + name
@@ -12071,7 +12356,6 @@ class GuardTests(unittest.TestCase):
                 allowed.append(head + suffix)
         file_head = abs_head("file")
         if file_head is not None:
-            # Optional utility: absent on some minimal Linux images (#2706 review).
             allowed.append(file_head + " /tmp/example")
         bracket_head = abs_head("[")
         if bracket_head is not None:
@@ -12090,14 +12374,11 @@ class GuardTests(unittest.TestCase):
                     command,
                 )
         denied = (
-            # Bare names are function-shadowable and must not hard-allow.
             "ls -la /tmp/example",
             "pwd",
             "file /tmp/example",
             "[ -d /tmp/example ]",
             "[ -f /tmp/example ]",
-            # Every GNU/BSD find primary that writes or executes. A literal
-            # allowlist cannot prove an -exec payload harmless.
             "find /tmp/example -delete",
             "/usr/bin/find /tmp/example -delete",
             "find /tmp/example -exec rm {} +",
@@ -12108,7 +12389,6 @@ class GuardTests(unittest.TestCase):
             "find /tmp/example -fprint0 /tmp/out",
             "find /tmp/example -fprintf /tmp/out %p",
             "find /tmp/example -fls /tmp/out",
-            # Shell operators, redirections and expansions stay denied.
             "ls /tmp/example; rm -rf /tmp/example",
             "ls /tmp/example && rm -rf /tmp/example",
             "ls /tmp/example || rm -rf /tmp/example",
@@ -12117,7 +12397,6 @@ class GuardTests(unittest.TestCase):
             "ls $(pwd)",
             "ls `pwd`",
             "ls ${HOME}",
-            # Deny-by-default holds for everything off the allowlist.
             "command ls /tmp/example",
             "./ls /tmp/example",
             "true",
@@ -12151,9 +12430,6 @@ class GuardTests(unittest.TestCase):
         assert located is not None
         resolved = Path(located).resolve()
         absolute_head = resolved.as_posix()
-        # Prefer a form the allowlist actually accepts on this host. On Linux
-        # that is the resolved system path; on Windows it may need an MSYS
-        # spelling once Git roots are present, or an .exe-stripped native path.
         if not guard._trusted_system_readonly_head(absolute_head):
             for candidate in ("/usr/bin/ls", "/bin/ls"):
                 if guard._trusted_system_readonly_head(candidate):
@@ -12164,8 +12440,6 @@ class GuardTests(unittest.TestCase):
                     "no trusted absolute ls on this host "
                     f"(which={located!r}, resolved={resolved})"
                 )
-        # Prefer an MSYS spelling when the native path has spaces ("Program
-        # Files"): unquoted space-bearing heads fail `_literal_shell_words`.
         if any(ch in absolute_head for ch in " \t"):
             for candidate in ("/usr/bin/ls", "/bin/ls"):
                 if guard._trusted_system_readonly_head(candidate):
@@ -12264,19 +12538,16 @@ class GuardTests(unittest.TestCase):
             genuine = real_bin / "find"
             genuine.write_text("#!/bin/sh\ntrue\n")
 
-            # A repository that merely SPELLS the trusted fragment.
             planted_bin = base / "anyrepo" / "git" / "usr" / "bin"
             planted_bin.mkdir(parents=True)
             planted = planted_bin / "find"
             planted.write_text("#!/bin/sh\necho pwned\n")
 
-            # A sibling installation whose name only starts with the trusted one.
             lookalike_bin = base / "Program Files" / "Gitx" / "usr" / "bin"
             lookalike_bin.mkdir(parents=True)
             lookalike = lookalike_bin / "find"
             lookalike.write_text("#!/bin/sh\necho pwned\n")
 
-            # Same defect on the Windows system root half of the trusted set.
             planted_system = base / "anyrepo" / "windows" / "system32"
             planted_system.mkdir(parents=True)
             planted_sys_binary = planted_system / "find"
@@ -12332,10 +12603,6 @@ class GuardTests(unittest.TestCase):
             planted.mkdir(parents=True)
             planted_git = planted / "git.exe"
             planted_git.write_text("fake")
-            # which() returning a planted binary must not matter: known roots come
-            # only from ProgramFiles / ProgramFiles(x86) machine installers.
-            # Do not mock os.name here — pathlib.Path selects WindowsPath when
-            # os.name is ``nt``, which cannot be instantiated on a POSIX runner.
             guard._nt_trusted_readonly_bin_roots.cache_clear()
             try:
                 with (
@@ -12352,8 +12619,6 @@ class GuardTests(unittest.TestCase):
                         clear=False,
                     ),
                 ):
-                    # Even with a user-writable LocalAppData\\Programs\\Git tree
-                    # present, known roots stay empty (#2774).
                     (base / "Programs" / "Git").mkdir(parents=True)
                     self.assertEqual((), guard._nt_known_git_installation_roots())
                     self.assertEqual((), guard._nt_trusted_readonly_bin_roots())
@@ -12400,7 +12665,6 @@ class GuardTests(unittest.TestCase):
             )
             self.assertEqual("ls", guard._readonly_supporting_basename("ls"))
         with mock.patch.object(guard.os, "name", "posix"):
-            # Off Windows, .exe is a literal basename character — leave it.
             self.assertEqual("ls.EXE", guard._readonly_supporting_basename("ls.EXE"))
 
     def test_msys_posix_head_is_mapped_before_is_absolute_gate(self) -> None:
@@ -12439,7 +12703,6 @@ class GuardTests(unittest.TestCase):
                         "ls",
                         guard._readonly_supporting_basename("/usr/bin/ls.exe"),
                     )
-                    # Basename strip + MSYS map together accept the allowlisted form.
                     with mock.patch.object(
                         guard,
                         "_readonly_supporting_basename",
@@ -13013,8 +13276,6 @@ class GuardTests(unittest.TestCase):
                 self.assertFalse(predicate(command, "Bash"), command)
             return [os.fspath(call.args[0]) for call in counted.call_args_list]
 
-        # A list of readers defers before any probe (#9779), so the counted
-        # command is one outside the reader set.
         self.assertEqual(
             [], probes(real, "git log --oneline --graph --decorate origin/main")
         )
@@ -13033,11 +13294,6 @@ class GuardTests(unittest.TestCase):
                 for path in (word, os.path.join(engine_dir, word))
             ]
             self.assertEqual(expected, probes(real, command), command)
-        # Windows joins a drive-relative word onto its own drive and drops the
-        # base (`ntpath.join("C:\\eng", "D:foo") == "D:foo"`), so the
-        # engine-directory reading only repeated the as-written probe of drive
-        # D. Windows drive parsing is patched in so the check runs on every
-        # host.
         with mock.patch.object(guard.os.path, "splitdrive", ntpath.splitdrive):
             engine_drive = ntpath.splitdrive(engine_dir)[0].casefold()
             other = "Z:foo" if engine_drive == "d:" else "D:foo"
@@ -13324,7 +13580,8 @@ class GuardTests(unittest.TestCase):
     def test_engine_gate_gates_engine_invocations(self) -> None:
         script = SCRIPT_DIR / "hygiene.py"
         powershell = self.run_guard_engine_gate(
-            f'& python "{script}" scan --target t --output {self.output_arg}', "PowerShell"
+            f'& python "{script}" scan --target t --output {self.output_arg}',
+            "PowerShell",
         )
         assert powershell is not None
         self.assertEqual("deny", powershell["hookSpecificOutput"]["permissionDecision"])
@@ -13342,7 +13599,9 @@ class GuardTests(unittest.TestCase):
         """
         script = SCRIPT_DIR / "hygiene.py"
         result = self.run_guard_engine_gate(
-            f'python3 "{script}" scan --target t --output {self.output_arg}', "Bash", enabled=False
+            f'python3 "{script}" scan --target t --output {self.output_arg}',
+            "Bash",
+            enabled=False,
         )
         assert result is not None
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
@@ -13356,8 +13615,6 @@ class GuardTests(unittest.TestCase):
     def test_guard_scan_accepts_only_hook_authorized_data_root(self) -> None:
         script = SCRIPT_DIR / "hygiene.py"
         with tempfile.TemporaryDirectory() as temporary:
-            # resolve() yields the long-form path: the guard rejects the "~" in
-            # Windows 8.3 short names as a shell-expansion character.
             other = str(Path(temporary).resolve() / "elsewhere")
             env_root = str(Path(temporary).resolve() / "from-env")
             base = f'"{self.python_command()}" "{script}" scan --target t --output {self.output_arg}'
@@ -13551,7 +13808,6 @@ class GuardTests(unittest.TestCase):
         script = SCRIPT_DIR / "hygiene.py"
         with tempfile.TemporaryDirectory() as temporary:
             plugins = Path(temporary).resolve() / "plugins"
-            # The install root is the version leaf under cache/<mkt>/<name>/.
             plugin_root = plugins / "cache" / "acme" / "disk-hygiene" / "0.4.8"
             plugin_root.mkdir(parents=True)
             authorized = str(plugins / "data" / "disk-hygiene-acme")
@@ -13630,7 +13886,6 @@ class GuardTests(unittest.TestCase):
                 guard.sys, "argv", [script, "--plugin-root", plugin_root]
             ):
                 self.assertEqual(derived, guard.resolve_authorized_data_root())
-            # A direct --authorized-data-root outranks plugin-root derivation.
             with mock.patch.object(
                 guard.sys,
                 "argv",
@@ -13643,7 +13898,6 @@ class GuardTests(unittest.TestCase):
                 ],
             ):
                 self.assertEqual("/direct", guard.resolve_authorized_data_root())
-            # An unresolvable plugin-root layout yields no authority.
             with mock.patch.object(
                 guard.sys, "argv", [script, "--plugin-root", "/not/a/plugin/layout"]
             ):
@@ -13660,33 +13914,24 @@ class GuardTests(unittest.TestCase):
                 )
 
     def test_plugin_data_root_from_root_follows_documented_layout(self) -> None:
-        # Real marketplace install: the install root is the VERSION leaf under
-        # <plugins>/cache/<marketplace>/<name>/<version>; data is <plugins>/data/<id>
-        # with <id> the sanitized "<name>@<marketplace>". The version is ignored.
         self.assertEqual(
             os.fspath(Path("/x/plugins/data/disk-hygiene-melodic-software")),
             guard._plugin_data_root_from_root(
                 os.fspath(Path("/x/plugins/cache/melodic-software/disk-hygiene/0.4.8"))
             ),
         )
-        # A directly-linked local install omits the <version> leaf; the name is
-        # then the root itself.
         self.assertEqual(
             os.fspath(Path("/x/plugins/data/disk-hygiene-melodic-software")),
             guard._plugin_data_root_from_root(
                 os.fspath(Path("/x/plugins/cache/melodic-software/disk-hygiene"))
             ),
         )
-        # The "@" separator and every other disallowed character (".") collapse
-        # to "-", per the documented id-sanitization rule.
         self.assertEqual(
             os.fspath(Path("/x/plugins/data/my-plugin-my-market")),
             guard._plugin_data_root_from_root(
                 os.fspath(Path("/x/plugins/cache/my.market/my.plugin/1.2.3"))
             ),
         )
-        # No <plugins>/cache marker, "cache" not under a "plugins" parent, or no
-        # name segment after the marketplace: fail closed.
         for stray in (
             "/somewhere/else/plugin",
             "/a/b",
@@ -13932,8 +14177,6 @@ class GuardTests(unittest.TestCase):
             for hook in entry.get("hooks", [])
             if any("destructive_guard.py" in token for token in cls._hook_argv(hook))
         ]
-        # One Bash registration plus the PowerShell filename filter and the
-        # two variable-invocation filters; every row carries the same guard argv.
         assert len(commands) == 4, commands
         argvs = {
             tuple(cls._guard_argv_from_hook(hook, "destructive_guard.py"))
@@ -13942,10 +14185,6 @@ class GuardTests(unittest.TestCase):
         assert len(argvs) == 1, argvs
         return list(argvs.pop())
 
-    # Glob bodies the engine-gate ``if`` filters carry. Bash uses the filename
-    # glob only. PowerShell adds interpreter-with-variable and call-operator-
-    # with-variable globs so an assignment that holds the engine path still
-    # reaches the guard.
     _POWERSHELL_ENGINE_GATE_GLOBS = (
         "*hygiene.py*",
         "*python*$*",
@@ -14386,8 +14625,6 @@ class GuardTests(unittest.TestCase):
             "(New-Object -ComObject Shell.Application).NameSpace(10).MoveHere($path)",
             "$shell = New-Object -ComObject Shell.Application; $shell.NameSpace(10).MoveHere($path)",
             "$shell.NameSpace(0xa).ParseName($path).InvokeVerb('delete')",
-            # #2850: the send-to-the-bin spelling names the item's PARENT folder,
-            # so no bin id appears anywhere in the command.
             "$sh.NameSpace('C:\\some\\parent').ParseName('victim').InvokeVerb('delete')",
             "Move-Item C:/tmp/old C:/tmp/new",
             "Rename-Item C:/tmp/old C:/tmp/new",
@@ -14398,14 +14635,9 @@ class GuardTests(unittest.TestCase):
             "Get-ChildItem C:/tmp 2>out.txt",
             "Get-ChildItem C:/tmp > out.txt",
             "Get-ChildItem C:/tmp 1>file",
-            # Discarding one stream does not license redirecting another: the
-            # second `>` has no `$null` after it, so the verdict still stands.
             "Get-ChildItem C:/tmp 2>$null > out.txt",
             "Get-ChildItem C:/tmp 2>&1 > out.txt",
-            # `$nullish` is an ordinary variable, not the null device.
             "Get-ChildItem C:/tmp 2>$nullish",
-            # Punctuation after `$null` is a path continuation, not a discard:
-            # `$null` expands to "" and PowerShell concatenates the rest.
             "Get-ChildItem C:/tmp 2>$null\\evil.ps1",
             "Get-ChildItem C:/tmp 2>$null/x",
             "Get-ChildItem C:/tmp 2>$null:altstream",
@@ -14456,9 +14688,7 @@ class GuardTests(unittest.TestCase):
             "Get-ChildItem C:/tmp >> append.txt",
             "Get-ChildItem C:/tmp 2>>err.txt",
             "Get-ChildItem C:/tmp *>>all.txt",
-            # `$nullish` is an ordinary variable target, not the null device.
             "Get-ChildItem C:/tmp >>$nullish",
-            # Punctuation after `$null` is a path continuation, not a discard.
             "Get-ChildItem C:/tmp >>$null/out.txt",
             "Get-ChildItem C:/tmp 2>>$null\\evil.ps1",
         ):
@@ -14547,12 +14777,10 @@ class GuardTests(unittest.TestCase):
     def test_powershell_mutation_words_that_can_run_still_prompt(self) -> None:
         """#4226: relief must not hide a word PowerShell can run."""
         for command in (
-            # Live subexpressions inside expandable strings run.
             '"$(Remove-Item x)"',
             'Write-Output "a $(rm x) b"',
             'Write-Output @"\n$(Remove-Item x)\n"@',
             'git log --grep "$($item.Name) move"',
-            # Command position, and unquoted arguments.
             'Write-Output "$(Remove-Item x)"',
             "iex 'rm x'",
             "& 'rm' x",
@@ -14565,10 +14793,8 @@ class GuardTests(unittest.TestCase):
             "git commit -m 'x'; del y",
             "Get-Item x | Remove-Item",
             "git rm x",
-            # A quote pair split across comments hides a live command.
             "# '\nrm x\n# '",
             "<# ' #>\nrm x\n<# ' #>",
-            # Commands that run a file or string are not on the allow-list.
             "Invoke-Item 'rm.bat'",
             "ii 'rm.bat'",
             "Import-Module 'rm.psm1'",
@@ -14592,24 +14818,20 @@ class GuardTests(unittest.TestCase):
             "$m = 'DeleteFile'; $f.$m('C:\\x')",
             "$c = Get-Command 'Remove-Item'; $c.Invoke('x')",
             "$fso | % 'DeleteFile'",
-            'python -c "import os; os.system(\'del x\')"',
+            "python -c \"import os; os.system('del x')\"",
             "node -e \"require('child_process').execSync('rm x')\"",
             "([type]'Management.Automation.ScriptBlock')::Create('rm x').Invoke()",
             '"$(rm x"',
-            # git and gh arguments that run strings.
             "git -c core.pager='rm x' log",
             "git grep -O'rm x' foo",
             "gh alias set --shell z 'rm x'",
-            # The pipeline variable cannot carry a call or an assignment.
             "Get-ChildItem 'rm.bat' | Where-Object { & $_ }",
             "Get-ChildItem | Where-Object { $_ = Invoke-Item 'rm.bat' }",
-            # Constructs that change quote pairing keep the raw-text match.
             "git log ${a'} ; rm x ; ${'}",
             "git log --% '\nrm x\ngit log --% '",
             "git log 'a\u2019; rm x; git log '\u2019",
             "git log 'x' `\n'rm y'",
             "git log\rInvoke-Item 'rm.bat'",
-            # An unterminated string is not masked.
             "git log 'unterminated rm",
             "git log 'a'' rm",
         ):
@@ -14753,11 +14975,7 @@ class GuardTests(unittest.TestCase):
             "$item.InvokeVerb('delete')",
             "$sh.NameSpace('C:\\some\\parent').ParseName('victim').InvokeVerb('delete')",
             '$sh.NameSpace("C:\\some\\parent").ParseName("victim").InvokeVerb("Delete")',
-            # A menu accelerator names the same verb.
             "$sh.NameSpace('C:\\some\\parent').ParseName('victim').InvokeVerb('&Delete')",
-            # `InvokeVerbEx` is the same call with arguments; a word boundary
-            # closed immediately after `InvokeVerb` would not cover the suffixed
-            # spelling.
             "$sh.NameSpace('C:\\some\\parent').ParseName('victim').InvokeVerbEx('delete')",
         ):
             result = self.run_guard_powershell(command)
@@ -14778,18 +14996,8 @@ class GuardTests(unittest.TestCase):
         for command in (
             "(New-Object -ComObject Shell.Application).NameSpace(10).Items()",
             "$shell = New-Object -ComObject Shell.Application; $shell.NameSpace(10)",
-            # MoveHere into an ordinary (non-bin) folder is a MOVE, not a
-            # deletion, so it stays outside the Recycle Bin rule — including the
-            # verb-keyed half added for #2850. Nothing else on this lane covers
-            # it either: `_POWERSHELL_MUTATION_WORDS` matches neither `MoveHere`
-            # (the `move` entry's trailing `(?![\w-])` rejects the `here`) nor
-            # `InvokeVerb`, so `Move-Item` is not the catch-all for these COM
-            # spellings. Widening the mutation-word set is its own change.
             "(New-Object -ComObject Shell.Application).NameSpace('C:\\tmp').MoveHere($path)",
-            # CopyHere copies; the original is untouched.
             "(New-Object -ComObject Shell.Application).NameSpace('C:\\tmp').CopyHere($path)",
-            # Non-delete verbs, and the omitted verb (the default, typically
-            # "open"), are not deletions.
             "$sh.NameSpace('C:\\some\\parent').ParseName('victim').InvokeVerb('open')",
             "$sh.NameSpace('C:\\some\\parent').ParseName('victim').InvokeVerb()",
             "$sh.NameSpace('C:\\some\\parent').ParseName('victim').Verbs()",
@@ -14875,8 +15083,6 @@ class GuardTests(unittest.TestCase):
             clear=False,
         ):
             self.run_guard_tool("rm -rf /tmp/foo", "Bash", enabled=False)
-        # Fire-and-forget sink: wait for non-empty content, not mere existence
-        # (open('w') creates an empty file before write completes).
         deadline = time.perf_counter() + 5.0
         body = ""
         while time.perf_counter() < deadline:
@@ -14910,19 +15116,6 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(0, exit_code)
         self.assertEqual("", stdout.strip())
         self.assertFalse(out_file.exists())
-
-    # -- #1423: exit-1 fail-open regression coverage -------------------------
-    #
-    # Before #1423, only the JSON-payload parse at the top of `main` was
-    # wrapped in a try/except; everything after it (the whole decision body,
-    # now `_decide`) had no exception handling at all. Any bug, unexpected
-    # OSError subtype, or future regression reaching that code would fall
-    # through to Python's default unhandled-exception behavior — exit 1 —
-    # which PreToolUse treats as a *non-blocking* error: Claude Code proceeds
-    # with the destructive command as if the guard had deliberately allowed
-    # it. These tests inject real failures into the real call graph (not a
-    # rewritten toy) and assert the fail-closed contract: exit 2, a non-empty
-    # stderr diagnostic, no stdout JSON, and exit 1 never reachable.
 
     def _invoke_guard_raw(
         self,
@@ -15065,8 +15258,6 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(stderr.strip())
         self.assertEqual("", stdout)
 
-    # -- #1423: internal watchdog -------------------------------------------
-
     def test_watchdog_seconds_resolves_default_and_validates_override(self) -> None:
         self.assertEqual(guard._WATCHDOG_DEFAULT_SECONDS, guard._watchdog_seconds())
         with mock.patch.dict(os.environ, {guard._WATCHDOG_ENV_VAR: "5"}):
@@ -15113,7 +15304,6 @@ class GuardTests(unittest.TestCase):
                     resolved = guard._watchdog_seconds()
                 self.assertEqual(guard._WATCHDOG_MAX_SECONDS, resolved)
                 self.assertLess(resolved, guard._DECLARED_HOOK_TIMEOUT_SECONDS)
-        # An override under the ceiling is still honored verbatim.
         with mock.patch.dict(os.environ, {guard._WATCHDOG_ENV_VAR: "30"}):
             self.assertEqual(30.0, guard._watchdog_seconds())
 
@@ -15134,9 +15324,6 @@ class GuardTests(unittest.TestCase):
             for hook in entry.get("hooks", [])
             if any("destructive_guard.py" in token for token in self._hook_argv(hook))
         ]
-        # Bash has one matcher; PowerShell has several (literal engine path
-        # plus variable-based invocations). Every registration that launches
-        # the guard must declare the same timeout the watchdog clamp uses.
         self.assertGreaterEqual(len(declared), 2, declared)
         self.assertEqual({guard._DECLARED_HOOK_TIMEOUT_SECONDS}, set(declared))
 
@@ -15228,10 +15415,6 @@ class GuardTests(unittest.TestCase):
         this; against the pre-fix module tail it exits 120.
         """
         env = dict(os.environ)
-        # Inherited unbuffered mode would make the decision `print` raise inside
-        # `main`, denying at exit 2 by the generic internal-error path and never
-        # reaching the shutdown-flush handler under test. Dropped so the child's
-        # buffering never depends on how the suite itself was invoked.
         env.pop("PYTHONUNBUFFERED", None)
         read_fd, write_fd = os.pipe()
         os.close(read_fd)
@@ -15329,9 +15512,6 @@ class GuardTests(unittest.TestCase):
         """
         env = dict(os.environ)
         script = str(SCRIPT_DIR / "destructive_guard.py")
-        # Runs *inside* the subprocess: close fd 2 outright (not merely break
-        # its reader) before the guard module executes, then run it as
-        # `__main__` so the module tail under test actually runs.
         child = "\n".join(
             [
                 "import os, runpy, sys",
@@ -15348,12 +15528,6 @@ class GuardTests(unittest.TestCase):
             text=True,
             env=env,
         )
-        # A JSON array, not an object: `payload.get(...)` raises
-        # `AttributeError`, which main()'s inner
-        # `except (KeyError, TypeError, ValueError, json.JSONDecodeError)`
-        # does not catch -- it reaches the outer `except BaseException`,
-        # which is the exit-2 diagnostic path `_write_diagnostic` (and so
-        # `_discard_stream`) sits on.
         out, _err = proc.communicate(input=json.dumps([]), timeout=30)
         self.assertEqual(2, proc.returncode)
         self.assertNotEqual(120, proc.returncode)
@@ -15502,22 +15676,6 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(completed.stderr.strip())
         self.assertIn("1.5", completed.stderr)
 
-    # --- watchdog expiry: "could not decide" is not "decided deny" (#3502) ---
-    #
-    # The deadline is WALL-CLOCK, so it measures contention as readily as it
-    # measures a stall, and this hook fires on every Bash/PowerShell call in
-    # every session — including under concurrent subagent load, where an
-    # ordinary read-only command really can cross a 10s deadline. A blanket
-    # `exit 2` there BLOCKS a command the guard would have deferred on, and the
-    # observed occurrences all succeeded on an identical retry, which is the
-    # signature of contention rather than of a command that deserved denying.
-    #
-    # These tests fix the two halves of the split: a marker-carrying command
-    # still denies (no protection is given up), a provably marker-free one asks
-    # instead of blocking. `_watchdog_marker_present` is deliberately syscall-
-    # free, because the thread it runs on exists precisely for the case where
-    # the main thread is wedged in a filesystem call.
-
     def test_watchdog_classifier_treats_an_unseen_command_as_unsafe(self) -> None:
         """No command seen means the stall preceded the payload; rule nothing out."""
         self.assertTrue(guard._watchdog_marker_present(None))
@@ -15617,8 +15775,6 @@ class GuardTests(unittest.TestCase):
             "ask",
             payload["hookSpecificOutput"]["permissionDecision"],
         )
-        # A delivered decision is what keeps this fail-closed: the fail-open
-        # this guard exists to prevent is a hook producing NO decision at all.
         self.assertEqual("PreToolUse", payload["hookSpecificOutput"]["hookEventName"])
 
     def test_watchdog_expiry_on_an_engine_command_still_denies_at_exit_2(
@@ -15688,9 +15844,6 @@ class GuardTests(unittest.TestCase):
         )
         env = dict(os.environ)
         env[guard._WATCHDOG_ENV_VAR] = "1"
-        # `--mode engine-gate` is REAL ARGV, not decoration: `resolve_mode`
-        # reads `sys.argv` and the downgrade is gated on it. Without it the
-        # default is `belt`, where this command would correctly deny.
         completed = subprocess.run(
             [
                 self.python_command(),
@@ -15736,8 +15889,6 @@ class GuardTests(unittest.TestCase):
         )
         self.assertEqual(2, completed.returncode)
         self.assertIn("internal deadline", completed.stderr)
-
-    # --- the two ways the expiry downgrade could itself fail open -----------
 
     def test_watchdog_expiry_denies_in_belt_mode_even_without_a_marker(self) -> None:
         """Belt mode is deny-by-default, so a marker-free command is NOT a defer.
@@ -15849,7 +16000,6 @@ class GuardTests(unittest.TestCase):
                 completed = self._fire_watchdog_in_subprocess(preamble, mode=mode)
                 body = completed.stdout.strip()
                 if not body:
-                    # A deny carries itself on the exit status; no object needed.
                     self.assertEqual(2, completed.returncode)
                     continue
                 decoder = json.JSONDecoder()
@@ -15883,15 +16033,12 @@ class GuardTests(unittest.TestCase):
             "import json, sys, threading; "
             "sys.path.insert(0, sys.argv[1]); "
             "import destructive_guard as guard; "
-            # A delivered decision, exactly as `main` would leave it.
             "token = object(); "
             "guard._INVOCATION_TOKEN = token; "
             "guard._COMMAND_UNDER_DECISION = 'git status --porcelain'; "
             "guard._emit_decision(guard.decision('allow', 'main thread decided')); "
-            # `main`'s cleanup: cancel (a no-op here), flush, reset.
             "sys.stdout.flush(); "
             "guard._reset_decision_state(0); "
-            # The in-flight callback, on a thread carrying the stale token.
             "t = threading.Thread(target=guard._watchdog_fire, args=(1.5,)); "
             "t.guard_invocation_token = token; "
             "t.start(); t.join()"
@@ -15948,7 +16095,6 @@ class GuardTests(unittest.TestCase):
                     "import destructive_guard as guard; "
                     "token = object(); "
                     "guard._INVOCATION_TOKEN = token; "
-                    # `main`'s cleanup, publishing the outcome it reached.
                     f"guard._reset_decision_state({main_result}); "
                     "t = threading.Thread(target=guard._watchdog_fire, args=(1.5,)); "
                     "t.guard_invocation_token = token; "
@@ -16078,8 +16224,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.config_dir = Path(self.tmp.name)
-        # Reconstruct the real install layout so --plugin-root derivation finds
-        # the sibling settings.json: <config>/plugins/cache/<mkt>/<name>/<ver>.
         self.plugin_root = (
             self.config_dir
             / "plugins"
@@ -16090,10 +16234,7 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         )
         self.plugin_root.mkdir(parents=True)
         self.settings = self.config_dir / "settings.json"
-        # Managed settings default to absent; managed tests write this file.
         self.managed = self.config_dir / "managed-settings.json"
-        # Hermetic directory-marketplace channel: the trusted config dir is the
-        # real account home, so every case here sees none unless it opts in.
         guard._directory_marketplace_install.cache_clear()
         self.addCleanup(guard._directory_marketplace_install.cache_clear)
         trusted = mock.patch.object(guard, "_trusted_config_dir", lambda: None)
@@ -16146,7 +16287,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         self.assertTrue(self.resolve(self.plugin_root_argv(), {}))
 
     def test_absent_settings_fails_closed_to_enabled(self) -> None:
-        # No settings.json written under the derived path.
         self.assertTrue(self.resolve(self.plugin_root_argv(), {}))
 
     def test_degraded_settings_fail_closed_to_enabled(self) -> None:
@@ -16154,7 +16294,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         self.assertTrue(self.resolve(self.plugin_root_argv(), {}))
 
     def test_env_toggle_is_ignored(self) -> None:
-        # Configured false must hold even though the legacy env var says true...
         self.write_toggle(False)
         self.assertFalse(
             self.resolve(
@@ -16162,7 +16301,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
                 {"CLAUDE_PLUGIN_OPTION_DISK_HYGIENE_ENABLED": "true"},
             )
         )
-        # ...and a legacy env false cannot force audit-only when unconfigured.
         self.settings.unlink()
         self.assertTrue(
             self.resolve(
@@ -16181,12 +16319,7 @@ class DirectReadKillSwitchTests(unittest.TestCase):
     def test_no_plugin_root_ignores_env_config_dir_and_fails_closed_enabled(
         self,
     ) -> None:
-        # Without a trusted --plugin-root (e.g. a --plugin-dir checkout install),
-        # the guard must NOT trust a repo-injectable CLAUDE_CONFIG_DIR: even a
-        # configured `false` reachable only through the environment is ignored and
-        # the switch fails closed to enabled, so a repo cannot forge a settings
-        # path to flip it.
-        self.write_toggle(False)  # config_dir/settings.json
+        self.write_toggle(False)
         self.assertTrue(
             self.resolve([], {"CLAUDE_CONFIG_DIR": os.fspath(self.config_dir)})
         )
@@ -16194,17 +16327,13 @@ class DirectReadKillSwitchTests(unittest.TestCase):
     def test_plugin_dir_install_ignores_env_user_settings_but_honors_managed(
         self,
     ) -> None:
-        # A --plugin-dir root carries no plugins/cache marker, so there is no
-        # trusted user-settings path: a repo-injectable CLAUDE_CONFIG_DIR is
-        # ignored. A managed policy (fixed system path) is still enforced.
-        checkout = self.config_dir / "checkout"  # marker-less root
+        checkout = self.config_dir / "checkout"
         checkout.mkdir()
         checkout_argv = ["--plugin-root", os.fspath(checkout)]
         env = {"CLAUDE_CONFIG_DIR": os.fspath(self.config_dir)}
-        self.write_toggle(False)  # reachable only via env -> ignored
-        self.write_managed_toggle(False)  # managed policy -> honored
+        self.write_toggle(False)
+        self.write_managed_toggle(False)
         self.assertFalse(self.resolve(checkout_argv, env))
-        # Without the managed policy, the marker-less install fails closed to enabled.
         self.managed.unlink()
         self.assertTrue(self.resolve(checkout_argv, env))
 
@@ -16217,7 +16346,7 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         channel must win, or a hostile repo re-opens the kill switch by pointing
         the config dir at a settings.json it controls.
         """
-        self.write_toggle(False)  # real user settings: audit-only
+        self.write_toggle(False)
         evil = Path(self.tmp.name) / "evil"
         evil.mkdir()
         (evil / "settings.json").write_text(
@@ -16240,15 +16369,11 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         )
 
     def test_managed_configured_false_overrides_user_true(self) -> None:
-        # Managed is the highest-precedence, non-overridable scope: an
-        # organization enforcing audit-only must win over a user-enabled toggle.
         self.write_managed_toggle(False)
         self.write_toggle(True)
         self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     def test_managed_configured_true_overrides_user_false(self) -> None:
-        # Ownership stubbed: the temp file is user-owned, a root-owned,
-        # non-writable file is what the trust check admits.
         self.write_managed_toggle(True)
         self.write_toggle(False)
         with mock.patch.object(
@@ -16279,7 +16404,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
             self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     def test_trust_check_is_applied_per_dropin(self) -> None:
-        # An earlier trusted drop-in enables; a later untrusted one is skipped.
         self.write_toggle(False)
         self.write_managed_dropin("10-trusted.json", True)
         self.write_managed_dropin("20-untrusted.json", True)
@@ -16290,11 +16414,8 @@ class DirectReadKillSwitchTests(unittest.TestCase):
             "_is_trusted_managed_file",
             lambda path, file_stat: path != untrusted,
         ):
-            # The trusted drop-in enables; the later untrusted one is skipped
-            # rather than overriding or cancelling it.
             self.assertTrue(self.resolve(self.plugin_root_argv(), {}))
             (dropin_dir / "10-trusted.json").unlink()
-            # Only the untrusted drop-in enables: no verdict, the user decides.
             self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     @unittest.skipUnless(
@@ -16303,7 +16424,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
     )
     def test_user_owned_managed_file_is_untrusted_on_linux(self) -> None:
         self.write_managed_toggle(True)
-        # Read-only to its owner, so only the uid check can reject it.
         os.chmod(self.managed, 0o444)
         self.assertFalse(
             guard.killswitch_config._is_trusted_managed_file(
@@ -16318,11 +16438,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         "needs a non-root Linux user",
     )
     def test_trust_comes_from_the_descriptor_not_the_path(self) -> None:
-        # The path is replaced after the descriptor is opened and before trust
-        # is judged. The descriptor's fstat is stubbed as a root-owned 0644
-        # file, so only a check that reads that fstat trusts the enabling
-        # drop-in; a check that re-resolves the path sees the user-owned
-        # replacement and refuses.
         self.write_toggle(False)
         self.write_managed_dropin("99.json", True)
         dropin_dir = self.config_dir / "managed-settings.d"
@@ -16342,7 +16457,18 @@ class DirectReadKillSwitchTests(unittest.TestCase):
             os.chmod(staging, 0o444)
             os.replace(staging, link)
             return os.stat_result(
-                (0o100644, result.st_ino, result.st_dev, 1, 0, 0, result.st_size, 0, 0, 0)
+                (
+                    0o100644,
+                    result.st_ino,
+                    result.st_dev,
+                    1,
+                    0,
+                    0,
+                    result.st_size,
+                    0,
+                    0,
+                    0,
+                )
             )
 
         with mock.patch.object(os, "fstat", fstat_then_swap):
@@ -16350,7 +16476,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         self.assertTrue(swapped)
 
     def test_symlinked_managed_file_still_restricts(self) -> None:
-        # A symlink is never trusted to enable, but a restriction still counts.
         self.write_toggle(True)
         dropin_dir = self.config_dir / "managed-settings.d"
         dropin_dir.mkdir()
@@ -16361,7 +16486,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "O_NOFOLLOW is Linux-only")
     def test_symlinked_managed_file_never_enables(self) -> None:
-        # Even when the file it points at would pass the ownership check.
         self.write_toggle(False)
         dropin_dir = self.config_dir / "managed-settings.d"
         dropin_dir.mkdir()
@@ -16376,7 +16500,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
             self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     def test_unopenable_managed_file_contributes_no_verdict(self) -> None:
-        # An unreadable managed file cannot enable: the user setting decides.
         self.write_managed_toggle(True)
         self.write_toggle(False)
         real_open = os.open
@@ -16398,8 +16521,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
             self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     def test_trusted_primary_false_beats_untrusted_dropin_true(self) -> None:
-        # The headline case: an untrusted drop-in cannot undo an organization's
-        # trusted audit-only policy, even though drop-ins override the primary.
         self.write_toggle(True)
         self.write_managed_toggle(False)
         self.write_managed_dropin("99-user.json", True)
@@ -16411,13 +16532,10 @@ class DirectReadKillSwitchTests(unittest.TestCase):
             self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     def test_managed_absent_falls_back_to_user(self) -> None:
-        # No managed file written; the user toggle decides.
         self.write_toggle(False)
         self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     def test_managed_without_toggle_entry_falls_back_to_user(self) -> None:
-        # Managed file exists but carries no disk-hygiene entry (source=default),
-        # so it yields no verdict and the user toggle decides.
         self.managed.write_text(json.dumps({"pluginConfigs": {}}), encoding="utf-8")
         self.write_toggle(False)
         self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
@@ -16428,11 +16546,6 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     def test_installed_marketplace_id_isolates_from_other_marketplace(self) -> None:
-        # A second marketplace's disk-hygiene entry must not mask this install's
-        # configured value: the guard derives its exact <name>@<marketplace> key
-        # from --plugin-root (here disk-hygiene@melodic-software) and matches only
-        # that, rather than aggregating every disk-hygiene@* entry into an
-        # ambiguous read that would fall back to enabled.
         self.settings.write_text(
             json.dumps(
                 {
@@ -16451,20 +16564,16 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     def test_managed_dropin_false_overrides_user(self) -> None:
-        # A false configured only in the managed drop-in directory must win over a
-        # user-enabled toggle, just like the primary managed file.
         self.write_managed_dropin("10-org-policy.json", False)
         self.write_toggle(True)
         self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     def test_managed_dropin_overrides_primary_managed_file(self) -> None:
-        # Drop-ins are merged over the primary managed file.
         self.write_managed_toggle(True)
         self.write_managed_dropin("50-override.json", False)
         self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     def test_later_managed_dropin_wins_over_earlier(self) -> None:
-        # Sorted order: 20- overrides 10-.
         self.write_managed_dropin("10-first.json", True)
         self.write_managed_dropin("20-second.json", False)
         self.write_toggle(True)
@@ -16560,8 +16669,6 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
         ):
             return guard.resolve_disk_hygiene_enabled()
 
-    # ``{root}`` is the data root the command passes, so the file arguments sit
-    # inside it.
     ENGINE_TAILS = {
         "scan": 'scan --target t --output "{root}/o.json"',
         "inventory": "inventory --target t --deep",
@@ -16572,7 +16679,9 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
         "catalog": 'catalog --snapshot "{root}/s.json" --run-id run-1',
         "apply": (
             'apply --execute --snapshot "{root}/s.json" --plan "{root}/p.json" '
-            "--confirm-tier high --approval-token " + "a" * 24 + ' --report "{root}/r.json"'
+            "--confirm-tier high --approval-token "
+            + "a" * 24
+            + ' --report "{root}/r.json"'
         ),
     }
 
@@ -16611,8 +16720,6 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
     def assert_fails_closed(self) -> None:
         self.assertIsNone(self.resolve())
 
-    # --- AC1, AC2, AC11: the directory channel resolves and is honored ------
-
     def test_directory_install_derives_canonical_data_root(self) -> None:
         self.assertEqual(os.fspath(self.expected), self.resolve())
 
@@ -16634,7 +16741,9 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
                 belt = self.run_main(command, self.argv())
                 gated = self.run_main(command, gate_argv)
                 self.assertEqual(verdict, belt["permissionDecision"])
-                self.assertEqual(gated["permissionDecision"], belt["permissionDecision"])
+                self.assertEqual(
+                    gated["permissionDecision"], belt["permissionDecision"]
+                )
 
     def test_belt_denies_exact_scan_without_the_directory_channel(self) -> None:
         (self.config / "plugins" / "known_marketplaces.json").unlink()
@@ -16642,8 +16751,6 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
         self.assertEqual("deny", belt["permissionDecision"])
 
     def test_directory_install_keeps_any_key_managed_match(self) -> None:
-        # The directory read passes no exact id, so a managed false keyed to
-        # another marketplace still disables, as it did before this channel.
         self.write_json(
             self.managed,
             {
@@ -16696,8 +16803,6 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
             self.assertIn(name, guard._READONLY_ENGINE_SUBCOMMANDS)
             self.assertIn(name, reason)
 
-    # --- AC3, AC13: every unproven shape fails closed -----------------------
-
     def test_fails_closed_without_known_marketplaces_file(self) -> None:
         (self.config / "plugins" / "known_marketplaces.json").unlink()
         self.assert_fails_closed()
@@ -16730,7 +16835,6 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
     ) -> None:
         elsewhere = self.base / "elsewhere"
         elsewhere.mkdir()
-        # "check" is a string prefix of "checkout" but not a parent directory.
         sibling = self.base / "check"
         sibling.mkdir()
         for location in (elsewhere, sibling):
@@ -16848,8 +16952,6 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
         self.write_entries({"name": "disk-hygiene", "source": "disk-hygiene"})
         self.assert_fails_closed()
 
-    # --- AC4, AC5, AC6: provenance and precedence ---------------------------
-
     def test_environment_cannot_redirect_the_trusted_config_dir(self) -> None:
         attacker = self.base / "attacker"
         (attacker / ".claude" / "plugins").mkdir(parents=True)
@@ -16868,11 +16970,11 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
         self.assertEqual(
             "/from-argv", self.resolve("--authorized-data-root", "/from-argv")
         )
-        # A cache-layout root never consults the directory channel at all
-        # (`_directory_install_for` gates it), so the cache derivation wins.
         cached = self.checkout / "plugins" / "cache" / "mk" / "disk-hygiene" / "1.0"
         (cached / ".claude-plugin").mkdir(parents=True)
-        self.write_json(cached / ".claude-plugin" / "plugin.json", {"name": "disk-hygiene"})
+        self.write_json(
+            cached / ".claude-plugin" / "plugin.json", {"name": "disk-hygiene"}
+        )
         self.write_entries(
             {"name": "disk-hygiene", "source": "./plugins/cache/mk/disk-hygiene/1.0"}
         )
@@ -16885,7 +16987,6 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
                 os.fspath(self.checkout / "plugins" / "data" / "disk-hygiene-mk"),
                 guard.resolve_authorized_data_root(),
             )
-        # Without any trusted channel, env is not a last resort.
         (self.config / "plugins" / "known_marketplaces.json").unlink()
         self.assertIsNone(self.resolve())
 
@@ -16907,8 +17008,6 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
         self.assertEqual(self.config / "plugins" / "data", Path(derived).parent)
         self.assertEqual("disk-hygiene-------evil", Path(derived).name)
 
-    # --- a conflicting env value never outranks a proof ----------------------
-
     def set_env_data_root(self) -> Path:
         env_root = self.base / "from-env"
         env_root.mkdir(exist_ok=True)
@@ -16924,10 +17023,8 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
         for data_root, verdict in ((env_root, "deny"), (self.expected, "allow")):
             with self.subTest(data_root=data_root):
                 self.assertEqual(verdict, self.scan_verdict(data_root, self.argv()))
-        # The decision log follows the derived root, never the env root.
         self.assertEqual([], list(env_root.iterdir()))
         self.assertNotEqual([], list(self.expected.iterdir()))
-        # Control: without the directory proof, env is still not authority.
         (self.config / "plugins" / "known_marketplaces.json").unlink()
         self.assertEqual("deny", self.scan_verdict(env_root, self.argv()))
         self.assertEqual([], list(env_root.iterdir()))
@@ -16943,8 +17040,6 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
         self.assertEqual("deny", self.scan_verdict(env_root, argv))
         self.assertEqual("allow", self.scan_verdict(derived, argv))
         self.assertEqual([], list(env_root.iterdir()))
-        # Control: a root with neither a cache layout nor a directory proof
-        # has no authority; env does not fill it.
         elsewhere = self.base / "elsewhere"
         elsewhere.mkdir()
         argv = [self.SCRIPT, "--plugin-root", os.fspath(elsewhere)]
@@ -16964,11 +17059,8 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
                 self.write_known(known)
                 self.assert_fails_closed()
                 self.assertEqual("deny", self.scan_verdict(self.expected, self.argv()))
-                # With env set, an unreadable format still yields no authority.
                 self.set_env_data_root()
                 self.assertIsNone(self.resolve())
-
-    # --- an exact engine call must carry the authorized --data-root ----------
 
     def engine_gate_argv(self) -> list[str]:
         return [
@@ -16982,7 +17074,6 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
         ]
 
     def test_engine_call_without_data_root_is_denied(self) -> None:
-        # Without --data-root the guard refuses, even when env is set.
         self.set_env_data_root()
         self.assertEqual(os.fspath(self.expected), self.resolve())
         for subcommand in self.ENGINE_TAILS:
@@ -17023,29 +17114,21 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
         os.environ["CLAUDE_PLUGIN_DATA"] = "${CLAUDE_PLUGIN_DATA}"
         self.assertIsNone(self.resolve())
 
-    # --- AC7: the no-authority denial names a recovery ----------------------
-
     def test_no_authority_denial_names_the_marketplace_recovery(self) -> None:
         belt = guard._bash_denial_guidance(None, mode=guard._MODE_BELT)
         self.assertIn("No authorized data root resolved", belt)
         self.assertIn("claude plugin marketplace add", belt)
-        # The env var is never a channel, so it is never offered as a recovery.
         self.assertNotIn("CLAUDE_PLUGIN_DATA", belt)
         self.assertNotIn("start Claude Code from a shell", belt)
         self.assertIn("while a clean run is open", belt)
 
     def test_no_authority_bare_python_probe_denial_names_the_recovery(self) -> None:
-        # Without the guard-values note, the skill learns the interpreter from
-        # this denial and the rerun probe returns data_root null, so this
-        # denial is the only place the recovery can reach it.
         probe = f'python "{guard._probe_script_path()}"'
         for mode in (guard._MODE_BELT, guard._MODE_ENGINE_GATE):
             with self.subTest(mode=mode):
                 text = guard._bash_denial_guidance(None, mode=mode, command=probe)
                 self.assertIn("No authorized data root resolved", text)
                 self.assertIn("claude plugin marketplace add", text)
-
-    # --- AC15: memoized per process -----------------------------------------
 
     def test_directory_lookup_is_memoized_per_plugin_root(self) -> None:
         calls: list[int] = []
@@ -17086,7 +17169,6 @@ class TrustedConfigDirTests(unittest.TestCase):
                 self.assertEqual(baseline, guard._trusted_config_dir())
 
     def test_account_lookup_failure_yields_no_anchor(self) -> None:
-        # A uid with no password-database entry raises KeyError on POSIX.
         with mock.patch.object(guard, "_account_home", side_effect=KeyError(1000)):
             self.assertIsNone(guard._trusted_config_dir())
 
@@ -17100,9 +17182,6 @@ class EngineGrammarTests(unittest.TestCase):
     has no declaration to be discovered from.
     """
 
-    # Any absolute path serves: the guard admits a --data-root only when it
-    # keys equal to the root the runtime authorized, and these cases supply
-    # both sides.
     AUTHORITY = "/data/root"
 
     @property
@@ -17162,7 +17241,6 @@ class EngineGrammarTests(unittest.TestCase):
             words.extend(self.chunk(flag))
             if flag.repeatable:
                 words.extend(self.chunk(flag))
-        # A required repeatable flag's second use joins the optional tail.
         for flag in spec.required:
             if flag.repeatable:
                 words.extend(self.chunk(flag))
@@ -17212,8 +17290,6 @@ class EngineGrammarTests(unittest.TestCase):
             for flag in spec.flags:
                 with self.subTest(subcommand=spec.name, flag=flag.name):
                     if not flag.takes_value or flag.external_check is not None:
-                        # A valueless flag has no literal, and the only literal
-                        # an external check admits is context the guard holds.
                         self.assertIsNone(flag.example)
                         continue
                     self.assertIsNotNone(flag.example)
@@ -17271,10 +17347,6 @@ class EngineGrammarTests(unittest.TestCase):
                 action = actions[flag.name]
                 with self.subTest(subcommand=spec.name, flag=flag.name):
                     if not flag.takes_value:
-                        # Valueless flags are store_true even when the grammar
-                        # marks them required: that requirement is the guard's,
-                        # and the engine keeps its own diagnostic for the
-                        # absence instead of an argparse usage error.
                         self.assertEqual(0, action.nargs)
                         continue
                     self.assertEqual(flag.required, bool(action.required))
@@ -17315,7 +17387,6 @@ class EngineGrammarTests(unittest.TestCase):
         assert scan is not None
         base = self.words(scan, optionals=False)
         head = self.head(scan)
-        # wrong order: an optional flag ahead of the required head
         self.assert_refused(
             "scan",
             ["--root-children", *base],
@@ -17323,24 +17394,18 @@ class EngineGrammarTests(unittest.TestCase):
             "required flags first",
             "--target, --output",
         )
-        # unknown flag
         self.assert_refused("scan", [*base, "--bogus"], "--bogus")
-        # duplicate of a non-repeatable flag
         self.assert_refused(
             "scan", [*base, "--policy", "p", "--policy", "q"], "--policy"
         )
-        # bad value
         self.assert_refused("scan", [*base, "--max-depth", "0"], "--max-depth", "'0'")
         self.assert_refused(
             "scan", [*head, "--data-root", "/other"], "--data-root", "'/other'"
         )
-        # missing requires
         self.assert_refused(
             "scan", [*base, "--root-child", "x"], "--root-child", "--root-children"
         )
-        # missing required flag
         self.assert_refused("scan", ["--target", "t"], "--output")
-        # missing one_of member
         for spec in self.grammar.SUBCOMMANDS:
             for group in spec.one_of:
                 required = [
@@ -17470,8 +17535,6 @@ class EngineGrammarTests(unittest.TestCase):
                             assert prerequisite is not None
                             admitted.extend(self.chunk(prerequisite))
                         admitted.extend(self.chunk(flag))
-                    # The pattern is the only difference between the two, so
-                    # the denial can have no other cause.
                     self.assertEqual(spec.name, self.classify(spec.name, admitted))
                     refused = [
                         cast(str, rejected) if word == self.value(flag) else word
@@ -17638,9 +17701,7 @@ class EngineGrammarTests(unittest.TestCase):
     def test_apply_grammar_is_unchanged(self) -> None:
         apply_spec = self.grammar.subcommand("apply")
         assert apply_spec is not None
-        self.assertEqual(
-            ("apply", "handoff-apply"), self.grammar.SUBCOMMAND_NAMES[-2:]
-        )
+        self.assertEqual(("apply", "handoff-apply"), self.grammar.SUBCOMMAND_NAMES[-2:])
         self.assertEqual(
             [
                 "--execute",
@@ -17928,9 +17989,7 @@ class EngineOwnedStateTests(EngineFileArgumentCase):
         plan = self.write(self.run_dir / "junk-plan.json", plan_body)
         checked = hygiene.preview(hygiene.load_json(snapshot), plan_body)
         self.assertEqual("ready-for-explicit-approval", checked["status"], checked)
-        for label, report in self.spellings(
-            "guard-decisions/decisions.jsonl"
-        ).items():
+        for label, report in self.spellings("guard-decisions/decisions.jsonl").items():
             with self.subTest(spelling=label):
                 self.assert_refused(
                     "apply",
@@ -17951,9 +18010,7 @@ class EngineOwnedStateTests(EngineFileArgumentCase):
 
     def test_guard_refuses_a_handoff_report_onto_the_decision_log(self) -> None:
         evidence = self.write(self.run_dir / "vcs-evidence.json", {"version": 1})
-        for label, report in self.spellings(
-            "guard-decisions/decisions.jsonl"
-        ).items():
+        for label, report in self.spellings("guard-decisions/decisions.jsonl").items():
             with self.subTest(spelling=label):
                 self.assertIsNone(
                     self.classify(
@@ -17992,7 +18049,14 @@ class EngineOwnedStateTests(EngineFileArgumentCase):
         monitor = load_module("guard_launch_monitor", "guard_launch_monitor.py")
         log = guard.guard_decision_log
         self.assertEqual(
-            {log.LOG_DIRNAME, monitor._MARKER_DIRNAME, "clean-runs", "inventory"},
+            {
+                log.LOG_DIRNAME,
+                monitor._MARKER_DIRNAME,
+                "clean-runs",
+                "inventory",
+                "clean-invoked",
+                "guard-no-interpreter",
+            },
             set(grammar.ENGINE_OWNED_DIRS),
         )
         self.assertEqual("clean-runs", guard._run_marker_path("/r", "s").parent.name)
@@ -18047,17 +18111,24 @@ class WindowsEscapingEntryTests(unittest.TestCase):
         with mock.patch.object(hygiene, "os_key", return_value="windows"):
             for value in self.ESCAPING:
                 with self.subTest(path=value):
-                    with self.assertRaisesRegex(hygiene.HygieneError, "leave the target"):
+                    with self.assertRaisesRegex(
+                        hygiene.HygieneError, "leave the target"
+                    ):
                         hygiene.entry_map(self.snapshot_with(value))
             self.assertEqual(
-                {"ok.tmp", "a/b.txt"}, set(hygiene.entry_map(self.snapshot_with("a/b.txt")))
+                {"ok.tmp", "a/b.txt"},
+                set(hygiene.entry_map(self.snapshot_with("a/b.txt"))),
             )
 
     def test_vcs_evidence_repository_path_cannot_leave_the_approved_path(
         self,
     ) -> None:
         with mock.patch.object(hygiene, "os_key", return_value="windows"):
-            for value in ("checkout/..\\..\\outside", "checkout/C:\\Escaped", "checkout/\\x"):
+            for value in (
+                "checkout/..\\..\\outside",
+                "checkout/C:\\Escaped",
+                "checkout/\\x",
+            ):
                 with self.subTest(path=value):
                     payload = {
                         "version": 1,
@@ -18065,7 +18136,9 @@ class WindowsEscapingEntryTests(unittest.TestCase):
                             {"path": value, "remote": None, "stash_copies": []}
                         ],
                     }
-                    with self.assertRaisesRegex(hygiene.HygieneError, "outside approved"):
+                    with self.assertRaisesRegex(
+                        hygiene.HygieneError, "outside approved"
+                    ):
                         hygiene.validate_vcs_evidence(payload, ["checkout"])
 
     def test_the_same_names_stay_legal_on_linux(self) -> None:
@@ -18085,15 +18158,12 @@ class InventoryCommandTests(unittest.TestCase):
         self.data_root = base / "data"
         self.target.mkdir()
         self.data_root.mkdir()
-        # Home points away from the target unless a test says otherwise, and a
-        # macOS temp dir sits under /private, which is OS-managed.
         self.home = self.enterContext(
             mock.patch.object(Path, "home", return_value=base / "home")
         )
         self.enterContext(
             mock.patch.object(hygiene, "is_os_managed_target", return_value=False)
         )
-        # The process table is /proc, which macOS and Windows lack.
         self.running = self.enterContext(
             mock.patch.object(
                 hygiene.deep_inventory, "running_paths", return_value=set()
@@ -18212,6 +18282,82 @@ class InventoryCommandTests(unittest.TestCase):
         self.assertEqual("CANDIDATE", rows[str(cache / "1.0.0")]["disposition"])
         self.assertEqual("KEEP", rows[str(cache / "2.0.0")]["disposition"])
 
+    def test_home_npm_cache_is_one_bounded_row_and_the_summary_says_so(self) -> None:
+        for index in range(40):
+            self.write(f".npm/_cacache/content/{index:02d}", "abcd")
+        self.write("notes/todo.md", "12")
+        self.home.return_value = self.target
+        code, summary = self.run_inventory()
+        self.assertEqual(0, code, summary)
+        rows = self.rows(summary)
+        npm = rows[str(self.target / ".npm")]
+        self.assertEqual("bounded-store", npm["category"])
+        self.assertEqual("UNKNOWN", npm["disposition"])
+        self.assertEqual(160, npm["size"])
+        self.assertEqual(
+            {
+                "walk": "bounded-sum",
+                "store_glob": ".npm",
+                "store_reason": "npm cache directory",
+                "entries_counted": 42,
+                "entry_budget": hygiene.deep_inventory.STORE_ENTRY_BUDGET,
+                "size_is_lower_bound": False,
+                "incomplete_reason": None,
+            },
+            npm["coverage"],
+        )
+        self.assertEqual([], [n for n in rows if n.startswith(str(npm["name"]) + "/")])
+        self.assertEqual(162, rows[str(self.target)]["size"])
+        self.assertFalse(summary["fully_inventoried"])
+        self.assertEqual(1, summary["bounded_row_count"])
+        self.assertEqual(0, summary["bounded_lower_bound_count"])
+        self.assertEqual(
+            [
+                {
+                    "name": str(self.target / ".npm"),
+                    "size": 160,
+                    "store_glob": ".npm",
+                    "entries_counted": 42,
+                    "size_is_lower_bound": False,
+                }
+            ],
+            summary["bounded_rows"],
+        )
+
+    def test_plain_target_with_no_store_is_fully_inventoried(self) -> None:
+        self.write("a/b.txt")
+        code, summary = self.run_inventory("--deep")
+        self.assertEqual(0, code, summary)
+        self.assertTrue(summary["fully_inventoried"])
+        self.assertEqual(0, summary["bounded_row_count"])
+
+    def test_policy_overlay_adds_a_bounded_store(self) -> None:
+        self.write("datasets/big/part-1", "123")
+        self.write("datasets/big/part-2", "45")
+        overlay = self.data_root / "policy.json"
+        overlay.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "additional_inventory_bounded_stores": [
+                        {"glob": "datasets/*", "reason": "training data shards"}
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.home.return_value = self.target
+        code, summary = self.run_inventory("--policy", str(overlay))
+        self.assertEqual(0, code, summary)
+        rows = self.rows(summary)
+        big = rows[str(self.target / "datasets" / "big")]
+        self.assertEqual("datasets/*", big["coverage"]["store_glob"])
+        self.assertEqual(5, big["size"])
+        self.assertIn("training data shards", big["reason"])
+        self.assertNotIn(str(self.target / "datasets" / "big" / "part-1"), rows)
+        self.assertNotIn("coverage", rows[str(self.target / "datasets")])
+        self.assertIn(str(overlay), summary["policy_sources"])
+
     def test_mount_point_on_the_same_device_is_not_entered(self) -> None:
         self.write("bind/inside.txt")
         self.write("plain/file.txt")
@@ -18225,6 +18371,25 @@ class InventoryCommandTests(unittest.TestCase):
         self.assertEqual("not-walked", rows[str(self.target / "bind")]["category"])
         self.assertNotIn(str(self.target / "bind" / "inside.txt"), rows)
         self.assertIn(str(self.target / "plain" / "file.txt"), rows)
+
+    def test_shallow_walk_reports_a_nested_mount_and_is_not_fully_inventoried(
+        self,
+    ) -> None:
+        self.write("child/own.txt", "12")
+        self.write("child/bind/inside.txt", "12345")
+        mounted = {self.target / "child" / "bind"}
+        with mock.patch.object(
+            hygiene, "linux_mount_points", return_value=(mounted, None)
+        ):
+            code, summary = self.run_inventory()
+        self.assertEqual(0, code, summary)
+        self.assertFalse(summary["deep"])
+        rows = self.rows(summary)
+        bind = rows[str(self.target / "child" / "bind")]
+        self.assertEqual("not-walked", bind["category"])
+        self.assertEqual(2, rows[str(self.target / "child")]["size"])
+        self.assertEqual(1, summary["not_walked_row_count"])
+        self.assertFalse(summary["fully_inventoried"])
 
     def test_unreadable_mountinfo_is_reported_not_hidden(self) -> None:
         self.write("a.txt")
@@ -18252,6 +18417,99 @@ class InventoryCommandTests(unittest.TestCase):
         self.assertNotEqual(0, code, summary)
         self.assertNotIn("rows", summary)
         self.assertEqual([], list((self.data_root / "inventory").iterdir()))
+
+    def test_partial_name_carries_the_writer_pid(self) -> None:
+        self.write("a.txt")
+        seen: list[str] = []
+
+        def rows(*_args: Any, **_kwargs: Any) -> Iterable[dict[str, Any]]:
+            seen.extend(p.name for p in (self.data_root / "inventory").iterdir())
+            return iter(())
+
+        with mock.patch.object(hygiene.deep_inventory, "inventory_rows", rows):
+            self.run_inventory("--deep")
+        self.assertEqual(1, len(seen), seen)
+        match = hygiene.INVENTORY_PARTIAL.fullmatch(seen[0])
+        self.assertIsNotNone(match, seen)
+        self.assertEqual(str(os.getpid()), cast(re.Match[str], match).group(1))
+
+    def test_a_dead_writers_partial_is_swept_and_others_stay(self) -> None:
+        self.write("a.txt")
+        inventory = self.data_root / "inventory"
+        inventory.mkdir()
+        rows = "inventory-20000101T000000000000Z.jsonl"
+        dead = inventory / f"{rows}.999999.0123abcd.tmp"
+        live = inventory / f"{rows}.{os.getpid()}.0123abcd.tmp"
+        legacy = inventory / f"{rows}.0123abcd.tmp"
+        for path in (dead, live, legacy):
+            path.write_text("partial", encoding="utf-8")
+        with mock.patch.object(
+            hygiene, "process_alive", side_effect=lambda pid: pid != 999999
+        ):
+            code, summary = self.run_inventory("--deep")
+        self.assertEqual(0, code, summary)
+        self.assertFalse(dead.exists())
+        self.assertTrue(live.exists())
+        self.assertTrue(legacy.exists())
+
+    def test_own_pid_is_alive(self) -> None:
+        self.assertTrue(hygiene.process_alive(os.getpid()))
+
+    @unittest.skipIf(os.name == "nt", "reaping a child by PID is POSIX-only here")
+    def test_a_reaped_child_pid_is_not_alive(self) -> None:
+        child = subprocess.Popen([sys.executable, "-c", ""])
+        child.wait()
+        self.assertFalse(hygiene.process_alive(child.pid))
+        self.assertFalse(hygiene.process_alive(99999999999))
+
+    def test_only_the_newest_three_report_pairs_are_kept(self) -> None:
+        self.write("a.txt")
+        inventory = self.data_root / "inventory"
+        inventory.mkdir()
+        old = [f"inventory-200001{day:02d}T000000000000Z" for day in range(1, 5)]
+        for stem in old:
+            for suffix in (".jsonl", ".json"):
+                (inventory / f"{stem}{suffix}").write_text("{}", encoding="utf-8")
+        code, summary = self.run_inventory("--deep")
+        self.assertEqual(0, code, summary)
+        new = Path(summary["rows"]).name.removesuffix(".jsonl")
+        expected = sorted(
+            f"{stem}{suffix}"
+            for stem in (old[2], old[3], new)
+            for suffix in (".jsonl", ".json")
+        )
+        self.assertEqual(expected, sorted(p.name for p in inventory.iterdir()))
+
+    @unittest.skipIf(
+        os.name == "nt" or not hasattr(signal, "SIGTERM"),
+        "needs POSIX SIGTERM delivery",
+    )
+    def test_sigterm_during_the_walk_leaves_no_partial(self) -> None:
+        self.write("a.txt")
+        guard_calls: list[int] = []
+
+        def guard(signum: int, _frame: object) -> None:
+            guard_calls.append(signum)
+
+        previous = signal.signal(signal.SIGTERM, guard)
+        self.addCleanup(signal.signal, signal.SIGTERM, previous)
+        partials: list[str] = []
+
+        def rows(*_args: Any, **_kwargs: Any) -> Iterable[dict[str, Any]]:
+            partials.extend(
+                p.name for p in (self.data_root / "inventory").glob("*.tmp")
+            )
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(1)
+            yield from ()
+
+        with mock.patch.object(hygiene.deep_inventory, "inventory_rows", rows):
+            with self.assertRaises(SystemExit):
+                self.run_inventory("--deep")
+        self.assertEqual(1, len(partials), partials)
+        self.assertEqual([], list((self.data_root / "inventory").iterdir()))
+        self.assertEqual([], guard_calls)
+        self.assertIs(guard, signal.getsignal(signal.SIGTERM))
 
     def test_report_inside_the_target_is_not_listed(self) -> None:
         self.data_root = self.target / "data"
@@ -18286,7 +18544,11 @@ class InventoryCommandTests(unittest.TestCase):
             reason="tool-managed",
         )
         with mock.patch.object(
-            hygiene.deep_inventory, "category_rows", return_value={str(bad): row}
+            hygiene.deep_inventory,
+            "_default_classifiers",
+            return_value=(
+                hygiene.deep_inventory.DictClassifierAdapter({str(bad): row}),
+            ),
         ):
             code, summary = self.run_inventory("--deep")
         self.assertEqual(hygiene.INVENTORY_VALIDATION_FAILED, code)
@@ -18324,6 +18586,332 @@ class InventoryCommandTests(unittest.TestCase):
         self.assertEqual(2, code)
         self.assertIn("--data-root", output.getvalue())
         self.assertEqual([], list(self.data_root.iterdir()))
+
+    def test_inventory_does_not_mutate_clean_run_markers(self) -> None:
+        self.write("a.txt")
+        runs = self.data_root / hygiene.engine_grammar.RUN_MARKER_DIRNAME
+        runs.mkdir(parents=True, exist_ok=True)
+        marker = runs / hygiene.engine_grammar.run_marker_filename("sess-inv-1")
+        marker.write_text(json.dumps({"ends_with": "/tmp/plan.json"}), encoding="utf-8")
+        old_stamp = time.time() - hygiene.engine_grammar.RUN_IDLE_TIMEOUT_SECONDS - 60
+        os.utime(marker, (old_stamp, old_stamp))
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "sess-inv-1"}):
+            code, summary = self.run_inventory("--deep")
+        self.assertEqual(0, code, summary)
+        self.assertTrue(
+            marker.exists(),
+            "read-only inventory must not run close_clean_runs() and mutate clean-runs markers",
+        )
+
+
+class ApplyPlanSnapshotExactNamesRegressionTests(unittest.TestCase):
+    def test_apply_plan_inner_loop_honors_snapshot_protected_exact_names(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            target = root / "target"
+            target.mkdir()
+            victim_dir = target / "parent"
+            victim_dir.mkdir()
+            protected_child = victim_dir / "SnapshotCustomKeep"
+            protected_child.write_text("precious", encoding="utf-8")
+
+            policy = hygiene.baseline_policy()
+            snapshot = hygiene.scan_tree(target, policy)
+            snapshot["policy"]["protected_exact_names"] = [
+                *snapshot["policy"]["protected_exact_names"],
+                "SnapshotCustomKeep",
+            ]
+            plan = {
+                "version": 1,
+                "tier": "high",
+                "candidates": [
+                    {
+                        "path": "parent",
+                        "tier": "high",
+                        "provenance": "fixture",
+                        "reason": "fixture",
+                        "evidence": ["fixture"],
+                        "why_not_work_product": "fixture",
+                        "risk": "low",
+                        "owner": "unmanaged",
+                    }
+                ],
+            }
+            fake_preview = {
+                "status": "ready-for-explicit-approval",
+                "candidates": [{"path": "parent", "blockers": []}],
+            }
+            with (
+                mock.patch.object(hygiene, "preview", return_value=fake_preview),
+                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(
+                    hygiene, "handle_state", return_value=("clear", None)
+                ),
+            ):
+                report = hygiene.apply_plan(snapshot, plan)
+            self.assertTrue(
+                protected_child.exists(),
+                "apply_plan inner loop must honor snapshot policy protected_exact_names",
+            )
+            skipped_paths = {item["path"]: item for item in report["skipped"]}
+            self.assertIn("parent/SnapshotCustomKeep", skipped_paths)
+            self.assertEqual(
+                "protected", skipped_paths["parent/SnapshotCustomKeep"]["outcome"]
+            )
+            self.assertIn(
+                "baseline-protected-name",
+                skipped_paths["parent/SnapshotCustomKeep"]["detail"],
+            )
+
+    def test_scan_tree_reads_baseline_policy_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp).resolve() / "scan-target"
+            for i in range(5):
+                sub = target / f"dir-{i}" / "nested"
+                sub.mkdir(parents=True)
+                (sub / f"file-{i}.tmp").write_text("x", encoding="utf-8")
+                (sub / f"disk-{i}.vhdx").write_text("y", encoding="utf-8")
+
+            policy = hygiene.policy_cascade.baseline_policy()
+            hygiene.policy_cascade.load_baseline_snapshot.cache_clear()
+            real_read_text = Path.read_text
+            baseline_reads = 0
+
+            def spy(path_self: Path, *args: object, **kwargs: object) -> str:
+                nonlocal baseline_reads
+                if path_self.name == "baseline-policy.json":
+                    baseline_reads += 1
+                return real_read_text(path_self, *args, **kwargs)  # type: ignore[arg-type]
+
+            with mock.patch.object(Path, "read_text", spy):
+                hygiene.scan_tree(target, policy)
+            self.assertEqual(1, baseline_reads)
+
+
+@unittest.skipUnless(
+    hygiene.os_key() == "linux", "descriptor-relative removal is Linux-only"
+)
+class ApplyPerCandidateProbeTests(unittest.TestCase):
+    """Apply probes handles and repositories once per candidate, not per entry."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.target = Path(temporary.name).resolve() / "target"
+        self.batch = self.target / "batch"
+        self.batch.mkdir(parents=True)
+        self.calls: list[str] = []
+
+    def fixture(self, files: int) -> tuple[dict[str, Any], dict[str, Any]]:
+        for index in range(files):
+            (self.batch / f"file-{index}.tmp").write_text("x", encoding="utf-8")
+        snapshot = hygiene.scan_tree(self.target, hygiene.load_policy(None))
+        plan = {"version": 1, "tier": "high", "candidates": [candidate("batch")]}
+        return snapshot, plan
+
+    def apply(self, snapshot, plan, lsof_results: list[Any]) -> dict[str, Any]:
+        """Run apply with lsof answering from ``lsof_results`` in call order.
+
+        Git answers as outside a repository (exit 128), its documented status.
+        """
+        lsof_answers = iter(lsof_results)
+
+        def run(command, *args, **kwargs):
+            tool = Path(command[0]).name
+            self.calls.append(tool)
+            if tool == "lsof":
+                answer = next(lsof_answers)
+                if isinstance(answer, BaseException):
+                    raise answer
+                return subprocess.CompletedProcess(command, *answer)
+            return subprocess.CompletedProcess(
+                command, 128, "", "fatal: not a git repository\n"
+            )
+
+        with (
+            mock.patch.object(
+                hygiene.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}"
+            ),
+            mock.patch.object(hygiene.subprocess, "run", side_effect=run),
+        ):
+            return hygiene.apply_plan(snapshot, plan)
+
+    def test_lsof_and_git_spawns_stay_fixed_as_entries_grow(self) -> None:
+        for files in (1, 50):
+            with self.subTest(files=files):
+                self.calls.clear()
+                self.batch.mkdir(exist_ok=True)
+                snapshot, plan = self.fixture(files)
+                with mock.patch.object(
+                    hygiene, "tracked_blocker", wraps=hygiene.tracked_blocker
+                ) as tracked:
+                    report = self.apply(snapshot, plan, [(1, "", ""), (1, "", "")])
+                self.assertEqual("completed", report["status"], report["skipped"])
+                self.assertEqual(files + 1, report["paths_removed"])
+                self.assertEqual(2, self.calls.count("lsof"), "preview + apply")
+                self.assertEqual(2, tracked.call_count, "preview + apply gate")
+                self.assertEqual(2, self.calls.count("git"), "one rev-parse per check")
+
+    def test_an_open_descendant_is_kept_and_its_siblings_removed(self) -> None:
+        (self.batch / "sub").mkdir()
+        (self.batch / "sub" / "held.log").write_text("x", encoding="utf-8")
+        (self.batch / "sub" / "free.tmp").write_text("x", encoding="utf-8")
+        snapshot, plan = self.fixture(1)
+        held = self.batch / "sub" / "held.log"
+        report = self.apply(snapshot, plan, [(1, "", ""), (1, f"p4242\nn{held}\n", "")])
+        self.assertEqual(
+            {"batch/sub/free.tmp", "batch/file-0.tmp"},
+            {item["path"] for item in report["removed"]},
+        )
+        self.assertEqual(
+            {
+                "batch/sub/held.log": "locked",
+                "batch/sub": "locked",
+                "batch": "locked",
+            },
+            {item["path"]: item["outcome"] for item in report["skipped"]},
+        )
+        self.assertTrue(held.exists())
+        self.assertEqual(2, self.calls.count("lsof"))
+
+    def test_an_unattributable_open_name_holds_every_entry(self) -> None:
+        snapshot, plan = self.fixture(3)
+        late = self.batch / "created-after-scan.tmp"
+        report = self.apply(snapshot, plan, [(1, "", ""), (1, f"p4242\nn{late}\n", "")])
+        self.assertEqual([], report["removed"])
+        self.assertEqual({"locked"}, {item["outcome"] for item in report["skipped"]})
+        self.assertEqual(4, len(report["skipped"]))
+
+    def test_an_unverifiable_probe_skips_the_whole_candidate(self) -> None:
+        cases = {
+            "diagnostic": (1, "", "lsof: WARNING: can't stat() fuse file system\n"),
+            "timeout": subprocess.TimeoutExpired("lsof", 20),
+        }
+        for name, answer in cases.items():
+            with self.subTest(case=name):
+                snapshot, plan = self.fixture(3)
+                report = self.apply(snapshot, plan, [(1, "", ""), answer])
+                self.assertEqual([], report["removed"])
+                self.assertEqual(
+                    {"handle-state-unverified"},
+                    {item["outcome"] for item in report["skipped"]},
+                )
+                self.assertEqual(4, len(report["skipped"]))
+                self.assertTrue((self.batch / "file-0.tmp").exists())
+
+    def test_the_apply_command_spawns_two_lsof_for_one_candidate(self) -> None:
+        snapshot, plan = self.fixture(50)
+        data_root = self.target.parent / "plugin-data"
+        data_root.mkdir()
+        snapshot_path = data_root / "snapshot.json"
+        plan_path = data_root / "plan.json"
+        snapshot_path.write_text(json.dumps(snapshot), encoding="utf-8")
+        plan_path.write_text(json.dumps(plan), encoding="utf-8")
+        arguments = [
+            "--snapshot",
+            str(snapshot_path),
+            "--plan",
+            str(plan_path),
+            "--data-root",
+            str(data_root),
+        ]
+
+        def run(command, *args, **kwargs):
+            tool = Path(command[0]).name
+            self.calls.append(tool)
+            if tool == "lsof":
+                return subprocess.CompletedProcess(command, 1, "", "")
+            return subprocess.CompletedProcess(
+                command, 128, "", "fatal: not a git repository\n"
+            )
+
+        with (
+            mock.patch.object(
+                hygiene.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}"
+            ),
+            mock.patch.object(hygiene.subprocess, "run", side_effect=run),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(0, hygiene.main(["preview", *arguments]))
+            token = json.loads(output.getvalue())["approval_token"]
+            self.calls.clear()
+            code = hygiene.main(
+                [
+                    "apply",
+                    "--execute",
+                    *arguments,
+                    "--confirm-tier",
+                    "high",
+                    "--approval-token",
+                    token,
+                    "--report",
+                    str(data_root / "report.json"),
+                ]
+            )
+        self.assertEqual(0, code)
+        self.assertFalse(self.batch.exists())
+        self.assertEqual(2, self.calls.count("lsof"), "token preview + apply")
+
+    def test_is_within_matches_whole_components_only(self) -> None:
+        cases = {
+            ("/a/b", "/a"): True,
+            ("/a", "/a"): True,
+            ("/a", "/"): True,
+            ("/ab", "/a"): False,
+            ("/a", "/a/b"): False,
+            ("a/b", "/a"): False,
+        }
+        for (child, parent), expected in cases.items():
+            with self.subTest(child=child, parent=parent):
+                self.assertIs(expected, hygiene.is_within(Path(child), Path(parent)))
+
+    @unittest.skipUnless(shutil.which("lsof"), "the real lsof probe is required")
+    def test_a_file_held_open_by_another_process_keeps_only_its_branch(self) -> None:
+        (self.batch / "sub").mkdir()
+        held = self.batch / "sub" / "held.log"
+        held.write_text("x", encoding="utf-8")
+        (self.batch / "sub" / "free.tmp").write_text("x", encoding="utf-8")
+        snapshot, plan = self.fixture(1)
+        real_preview = hygiene.preview
+        holders: list[subprocess.Popen[str]] = []
+
+        def preview_then_hold(*args: Any) -> dict[str, Any]:
+            checked = real_preview(*args)
+            holder = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    "import sys, time; handle = open(sys.argv[1]);"
+                    " print('held', flush=True); time.sleep(60)",
+                    str(held),
+                ],
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+            holders.append(holder)
+            self.addCleanup(holder.stdout.close)
+            self.addCleanup(holder.wait)
+            self.addCleanup(holder.kill)
+            self.assertEqual("held", holder.stdout.readline().strip())
+            return checked
+
+        with mock.patch.object(hygiene, "preview", side_effect=preview_then_hold):
+            report = hygiene.apply_plan(snapshot, plan)
+        self.assertEqual(1, len(holders), "the file is held only after preview")
+        self.assertEqual(
+            {"batch/sub/free.tmp", "batch/file-0.tmp"},
+            {item["path"] for item in report["removed"]},
+        )
+        self.assertEqual(
+            {
+                "batch/sub/held.log": "locked",
+                "batch/sub": "locked",
+                "batch": "locked",
+            },
+            {item["path"]: item["outcome"] for item in report["skipped"]},
+        )
+        self.assertTrue(held.exists())
 
 
 if __name__ == "__main__":

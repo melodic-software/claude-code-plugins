@@ -1,5 +1,5 @@
 ---
-description: "EventStorming facilitation reference for Big Picture, Process Modeling and Design-Level workshops: choosing a format, facilitation patterns and anti-patterns, notation, glossary, remote sessions. Use when: 'run EventStorming', 'model a domain', 'discover bounded contexts', 'Big Picture session', 'map domain events', 'find aggregates', 'DDD workshop', 'bounded context heuristics'. Not for an AI-simulated workshop (/event-storming:simulation), types and module boundaries in code (/planning:design), or message topology read from code (/architecture:map-events)."
+description: "EventStorming workshop facilitation to run Big Picture/Process Modeling/Design-Level: facilitation patterns/anti-patterns, notation, glossary, remote, aggregates, heuristics. Use when: 'run EventStorming', 'Big Picture session', 'DDD workshop'. Not for AI runs: /event-storming:simulation, code: /planning:design, or maps: /architecture:map-events."
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[--big-picture|--process|--design-level|--patterns|--glossary|--notation|--remote]"
@@ -7,6 +7,8 @@ metadata:
   workflow-stage: plan
   summary: EventStorming facilitation reference across all three formats
 ---
+
+# Methodology
 
 ## Variables
 
@@ -28,7 +30,7 @@ Parse `$ARGUMENTS` for:
 
 If no filter is specified, run the **Interactive Discovery** flow below.
 
-To *run* an agentic AI-driven workshop (multi-persona simulation on Miro) rather than read facilitation guidance, invoke `/event-storming:simulation` via the Skill tool.
+To *run* an agentic AI-driven workshop (multi-persona simulation on a markdown or Miro board) rather than read facilitation guidance, invoke `/event-storming:simulation` via the Skill tool.
 
 ---
 
@@ -38,23 +40,19 @@ When invoked with no arguments, help the user figure out what they need. Don't d
 
 ### Step 1: Check for existing boards
 
-**Miro availability gate:** this step needs the first-party `miro` plugin, a separately enabled
-plugin that bundles a local-stdio MCP server. Its tools resolve under one of two prefixes: normally
-`mcp__plugin_miro_miro__` when the plugin provides the server, or `mcp__miro__` when the same server
-is configured directly at user or project scope. A bare `miro_*` name does not resolve. Look for a
-callable tool whose name ends in `__miro_list_boards` under either prefix; match that
-Miro-specific tool name, not a server that merely happens to be called `miro`. If none is
-callable, skip board discovery entirely and go straight to Step 2. Do not error. Reference-only
-guidance (every `--<format>` action) works with no Miro at all. Every `miro_*` tool named below
-denotes that tool under whichever prefix the gate found.
+Existing boards are listed through `list_boards`, the board operation in the plugin's
+[board-operations.md](../../reference/board-operations.md), on each backend that answers without
+setup. Never error, and never ask for setup here: reference-only guidance (every `--<format>`
+action) needs no board at all.
 
-- **Pointer**: when the prefixes above need re-deriving, fetch
-  [Plugin-provided MCP servers](https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers)
-  live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: that section changes the MCP tool-name format.
+- **Markdown boards:** glob `*/*.md` under the board directory, `docs/event-storming` unless the
+  team file `event-storming.yaml` in the convention home sets `board_dir`
+  ([markdown.md](../../reference/board-backends/markdown.md#where-boards-live)), and read each
+  file's frontmatter for its title, format and `updated`.
+- **Miro boards:** only when the Miro backend's `check_available` passes
+  ([miro.md](../../reference/board-backends/miro.md#tool-namespace)); otherwise skip Miro silently.
 
-When Miro IS available, query it for recent boards with that prefix's `miro_list_boards`. Look for boards with EventStorming-related names (containing "Big Picture", "Process Model", "Design-Level", "EventStorming", or domain-specific names from prior sessions). Sort by last modified.
+With no board found on either, go straight to Step 2. Sort what you found by last change.
 
 If recent boards exist, present them:
 > "I found these EventStorming boards:
@@ -68,7 +66,7 @@ If recent boards exist, present them:
 > 2. Start a new EventStorming session
 > 3. Just learn about EventStorming (reference mode)"
 
-If the user picks an existing board, read it via `miro_list_board_items` (`limit=1000`) to understand what's there: what format was used, what phase it's in, what building blocks are present. Then suggest next steps:
+If the user picks an existing board, `read_board` it, the whole board, to understand what's there: what format was used, what phase it's in, what building blocks are present. Then suggest next steps:
 
 - If it's a Big Picture with no PM/DL follow-up → suggest `/event-storming:simulation --process-model` or `/event-storming:simulation --value` on the winning problem
 - If it's a Big Picture with PM done → suggest `/event-storming:simulation --design-level` or `/event-storming:simulation --crc`
@@ -134,7 +132,7 @@ Brandolini's book (*Introducing EventStorming*, Leanpub) is the **canonical sour
 1. **Always cross-check against Brandolini** before adopting into the skill
 2. Secondary sources are **enrichments** tagged `[BOURGAU]` or `[SUPPLEMENTED]`, never replacements for canonical content
 3. **When sources conflict, Brandolini wins**
-4. **When Brandolini is silent** (e.g., Design-Level at ~10% written), secondary sources fill the gap with clear attribution
+4. **When Brandolini is silent** (e.g., the parts of Design-Level the book does not cover yet), secondary sources fill the gap with clear attribution
 
 This matters because secondary authors publish their *interpretations* of how to facilitate Brandolini's method. Often good interpretations, but not Brandolini's prescribed sequence.
 

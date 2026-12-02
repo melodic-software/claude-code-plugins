@@ -1,11 +1,3 @@
-/**
- * CLI-level proof for a caption-less YouTube watch (caption ladder exhausted,
- * video downloaded): the run exits 0, selects `asr` when the capability is
- * detected, and otherwise completes with a recorded `transcriptDegradation`.
- * `detectAsrCapability` and `runAsrTranscription` are stubbed; no real Whisper
- * model runs.
- */
-
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -35,6 +27,10 @@ vi.mock("../adapters/registry.js", async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, acquireMedia: vi.fn() };
 });
+
+vi.mock("./temp-space-check.js", () => ({
+  checkTempSpace: vi.fn(async () => ({ state: "enough", message: "" })),
+}));
 
 vi.mock("../transcript/asr-transcribe.js", async (importOriginal) => {
   const actual = await importOriginal();
@@ -79,7 +75,6 @@ let workRoot;
 let fixtureDir;
 let previousTmpdir;
 
-/** Mock acquisition as the YouTube adapter returns it for a caption-less full run. */
 async function mockCaptionlessAcquisition() {
   const mediaPath = path.join(fixtureDir, `${VIDEO_ID}.mp4`);
   await fs.writeFile(mediaPath, "binary", "utf8");

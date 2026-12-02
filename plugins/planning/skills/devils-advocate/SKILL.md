@@ -1,5 +1,5 @@
 ---
-description: "Stress-test a plan or proposal adversarially before implementation: assumptions, evidence, failure scenarios, operational gotchas. Use when: 'devil's advocate', 'stress test', 'poke holes', 'what could go wrong', or before new dependencies, CI/build changes, or cross-module architecture. `incumbent` mode attacks the status quo: 'is there a better way now', 'should we still use X'. Not for code bugs or pre-PR verification."
+description: "Stress-test a plan or proposal adversarially before code: assumptions, evidence, failure scenarios, operational gotchas; `incumbent` attacks status quo (better way, should we still use X). Use to poke holes ('devil's advocate', 'stress test', 'what could go wrong') before deps, CI/build, cross-module arch. Not for bugs or pre-PR verification."
 argument-hint: "[deep|shallow] [incumbent [target]|<plan text or file path>]"
 user-invocable: true
 disable-model-invocation: false
@@ -8,21 +8,10 @@ metadata:
   summary: Stress-test a plan or the incumbent approach adversarially
 ---
 
+# Devils advocate
+
 **Arguments.** `[deep|shallow] [incumbent [target]|<plan text or file path>]`. An optional leading
 deep/shallow sets research depth; with no argument, work from conversation context.
-
-## Repository context. Gather first
-
-Collect these with **individual** Bash calls, one command per call, never combined:
-
-- Current branch, `git branch --show-current`
-- Recent commits, `git log --oneline -5`
-
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-body Bash calls, not pre-compute lines: a worktree-isolated session refuses a compound command that
-contains git, and the pre-compute block runs as one. Record: the
-[gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation),
-"The pre-compute block runs as one shell invocation".
 
 ## Variables
 
@@ -44,15 +33,15 @@ replacing it.
 
 Dispatch the stress-test to a fresh-context sub-agent in two cases:
 
-- **Plan-review mode**, when the plan under review was produced in THIS context/session: the
+- **Plan-review mode**, when the plan under review was produced in this context/session: the
   producing context shares the plan's blind spots and drifts toward approving its own work. When
   invoked on an artifact this context did not author (a file, a plan from another session, a
   diff), you are already the fresh pair of eyes. Proceed directly.
 - **`incumbent` mode**, always: any read of the incumbent you already hold is a digest. The
-  sub-agent invokes `/discovery:explore` via the Skill tool (if enabled, else explores directly)
+  sub-agent invokes `/discovery:explore` (if enabled) via the Skill tool (otherwise explores directly)
   on the incumbent itself (Alternatives Sweep, Step 1).
 
-The dispatch prompt carries only WHAT to investigate (the plan artifact, or the incumbent's identity
+The dispatch prompt carries only what to investigate (the plan artifact, or the incumbent's identity
 and location), never your conclusions: "here is the target; go look yourself," not "here is what I
 found; confirm it." Where the verdict is high-stakes and correlated blind spots are the risk, prefer
 a cross-vendor advisor **when one is enabled and set up** (for example the OpenAI Codex plugin, when
@@ -109,8 +98,8 @@ call and the plan may not change it silently.
 ### Research depth
 
 Both modes default to **risk-scaled** research (Round 2's scale). A leading `deep` forces the
-heaviest tier: route load-bearing evaluations to `/discovery:research` with its `deep` token,
-invoked via the Skill tool, if enabled. `shallow` restricts to codebase read/grep with no external
+heaviest tier: route load-bearing evaluations to `/discovery:research` (if enabled) with its `deep` token,
+invoked via the Skill tool. `shallow` restricts to codebase read/grep with no external
 research. Depth is per invocation, not a stored setting.
 
 ## Analysis Process
@@ -142,7 +131,7 @@ Verify each assumption against evidence; mark one you could not confirm as uncon
 you looked. Match research depth to risk:
 
 - **High risk**: deep multi-source research: official docs, issue trackers, and web search, with
-  the strongest capability available (`/discovery:research` via the Skill tool if enabled, a
+  the strongest capability available (`/discovery:research` (if enabled) via the Skill tool, a
   research MCP server, or WebSearch/WebFetch)
 - **Medium risk**: a targeted search or single authoritative doc fetch
 - **Low risk**: codebase grep/read
@@ -154,13 +143,14 @@ Check for:
 - **Version-specific changes** that may have broken assumptions since training cutoff
 - **Cross-platform issues** (Windows/Git Bash, macOS, Linux)
 - **Conflicts with the consuming project's conventions**: `CLAUDE.md` is already in context; also
-  read every rule file under `.claude/rules/`, path-scoped and unscoped alike, since neither
-  reliably reaches a plan review's context on its own
+  read every rule file under `.claude/rules/`, path-scoped and unscoped alike, so a rule whose
+  trigger the review never fired still counts (when each loads:
+  [path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules))
 
 | # | Assumption | Verified? | Evidence | Impact |
 |---|-----------|-----------|----------|--------|
 | 1 | `transcript_path` in stdin | YES | Official docs confirm base field | None. Assumption holds |
-| 2 | `if` field fires under skip-perms | NO | silently no-ops (known issue) | CRITICAL. Use explicit guards |
+| 2 | `if` field fires under skip-perms | NO | silently no-ops (issue `#<number>`, linked) | CRITICAL. Use explicit guards |
 
 **Incumbency-only support fails this check.** An assumption whose *only* backing is that the status
 quo already relies on it ("we already use X", no requirement, benchmark, or doc behind the original
@@ -220,7 +210,7 @@ Every finding is backed by a specific bug number, doc reference, code path, or c
 argument, never training-data recall.
 
 1. **Explore the incumbent first-hand.** The fresh sub-agent (see Fresh-context requirement)
-   invokes `/discovery:explore` via the Skill tool (if the `discovery` plugin is installed; otherwise it explores
+   invokes `/discovery:explore` (if enabled) via the Skill tool (otherwise it explores
    directly and the report says once that `discovery` would add a persisted exploration) on the
    incumbent: what it is, where it is used,
    what it is coupled to, and any recorded reason it was chosen. It receives the incumbent's
@@ -233,13 +223,13 @@ argument, never training-data recall.
    **vetted third-party** (well-maintained, known, safe, secure); an earlier rung wins when it
    covers the requirements. Price each dependency's coupling: abandonment, a pricing pivot, a
    license change, security posture, exit cost. The full selection discipline lives in
-   `/discipline:pick-for-the-problem` (apply it if enabled); this baseline is enough to run the
+   `/discipline:pick-for-the-problem` (if enabled) (apply it); this baseline is enough to run the
    sweep without it. The seam between the two: that corrector is the light in-session nudge when
    selection drift surfaces mid-conversation; this sweep is the formal, dispatched,
    verdict-producing review to run before a plan commits to the incumbent.
 4. **"Is there a better way now?" Evidence, not memory.** Scale research to risk (Round 2) or the
-   depth token; route load-bearing evaluations to `/discovery:research` (with its `deep` token for
-   the heaviest tier), invoked via the Skill tool, if enabled. Look especially for what changed
+   depth token; route load-bearing evaluations to `/discovery:research` (if enabled) (with its `deep` token for
+   the heaviest tier), invoked via the Skill tool. Look especially for what changed
    since the incumbent was chosen: a new native capability, a shifted dependency, a since-published
    better-fit option.
 5. **Verdict per candidate.** One of:
@@ -283,7 +273,7 @@ For each finding:
 - **Failure scenario**: What breaks
 - **Mitigation**: How to fix
 - **Residual risk**: What remains after mitigation
-- **Supersedes**: interview Q<N> (<displaced answer>) (only when the mitigation replaces a user answer)
+- **Supersedes**: interview `Q<N>` (`<displaced answer>`) (only when the mitigation replaces a user answer)
 - **New external effect**: <remote write, irreversible action, or externally visible artifact> (only when the mitigation adds one)
 
 ### Revised Plan Recommendations
@@ -301,16 +291,16 @@ a MIGRATE, the migration cost.
 
 Suggest the follow-ups the findings call for:
 
-- Verifying the changes end-to-end (`/verification:confirm` if enabled) if code changes were
+- Verifying the changes end-to-end (`/verification:confirm` (if enabled)) if code changes were
   involved
-- Targeted research (`/discovery:research` if enabled, or the strongest research capability
+- Targeted research (`/discovery:research` (if enabled), or the strongest research capability
   available) if critical assumptions remain unverified
 - The Alternatives Sweep on any incumbent a Round 2 finding flagged as supported only by
   incumbency (the finding's Mitigation names the invocation)
 - Filing deferred research or monitoring items in the project's work-item tracker
-  (`/work-items:track` if enabled)
+  (`/work-items:track` (if enabled))
 
-## What This Skill Does NOT Do
+## What This Skill Does Not Do
 
 - **Does not block execution**. It advises, the user decides
 - **Does not replace code review**. It reviews plans, not code (use your code-review tooling for

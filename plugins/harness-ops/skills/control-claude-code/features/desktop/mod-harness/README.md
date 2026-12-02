@@ -22,15 +22,20 @@ None: the test kit runs no session and keeps no state.
 
 ## Drive
 
-1. Check the mod has a test that mounts a render site for the Desktop app; without one, record
-   that and stop this feature.
-2. Run `claude plugin test <plugin-dir>`, and save its output and exit status to
-   `<run-dir>/desktop-mod-harness.txt`.
+First check the mod has a test that mounts a render site for the Desktop app; without one, record
+that and stop this feature.
+
+1. Run `claude plugin test <plugin-dir>`, and save its output and exit status to
+   `<run-dir>/desktop-mod-harness.txt`. Result: the saved file names the Desktop render-site test
+   and shows it passed, and the command succeeded. How the test kit prints its results and how it
+   fails: the test-kit pointer in Gotchas.
+2. **Proof.** Result: `<run-dir>/desktop-mod-harness.txt` shows the Desktop render-site test
+   passed and the command succeeded; that saved output, no `## Capture` kind, is the evidence.
+   Captures: none
 
 ## Gotchas
 
 - A drawing test checks the tree the mod returns for the Desktop app, not how Desktop paints it;
   the evidence is the test output, never a Desktop screenshot.
 - What the test kit runs and what a drawing test covers:
-  <https://code.claude.com/docs/en/plugins/mods/test#test-a-drawing> (as of 2026-10-26; recheck
-  when that section changes what `$.ui.mount` checks or which apps a test can draw for).
+  <https://code.claude.com/docs/en/plugins/mods/test#test-a-drawing>.

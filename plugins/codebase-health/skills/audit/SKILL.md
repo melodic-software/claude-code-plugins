@@ -1,6 +1,6 @@
 ---
-description: "Audit a codebase for drift between docs, config, code, and architecture. Verifies every factual claim against reality via parallel subagent fan-out, severity-rates findings and reports read-only; remediation is delegated to the implementation/verification lanes (`--fix` hands the findings to `/implementation:implement` then `/verification:confirm`). Use when: 'audit codebase', 'check for drift', 'verify docs', 'full audit'. Flags: `--fix` (hand findings to the remediation lanes after reporting), `--docs-only`, `--code-only`, `--config-only`, `--arch-only`."
-argument-hint: "[scope] [--fix] [--medium <value>] [--docs-only|--code-only|--config-only|--arch-only]"
+description: "Audit codebase for factual drift across docs, config, code, and architecture; read-only report (`--docs-only`, `--code-only`, `--config-only`, `--arch-only`; `--fix` suggests remediation). Use when 'audit codebase', 'check for drift', 'verify docs'. Not for upstream drift: /discipline:recheck-against-upstream; harness: /harness-config:audit."
+argument-hint: "[scope] [--repo <repo> ...] [--fix] [--medium <value>] [--docs-only|--code-only|--config-only…]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -8,31 +8,7 @@ metadata:
   summary: Audit for drift between docs, config, code, and architecture via verified findings
 ---
 
-## Repository context. Gather first
-
-Collect these with **individual** Bash calls, one command per call, never combined into a single
-invocation:
-
-- Current branch, `git branch --show-current`
-- Working tree status (empty = clean), `git status --porcelain | head -20`
-- Changed files (staged+unstaged), `git diff --name-only HEAD`
-
-The pipe is the bound and belongs in the command. A read-time cap ("read only the first 20 entries")
-bounds nothing: the cap applies only after the command's output has come back. What a large output
-returns is in [Output limits](https://code.claude.com/docs/en/tools-reference#output-limits).
-As of: 2026-10-11. Recheck trigger: that section changes what a valid result returns.
-
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-separate body Bash calls rather than pre-compute lines, so a worktree-isolated session screens each
-git read on its own. The dated record for why a pre-compute block that carries git is refused is
-kept by `/source-control:worktree`, in its gather-block reference under "The pre-compute block
-runs as one shell invocation". Relay as of 2026-10-11; recheck when that skill drops or renames
-that section.
-
-Pointer for how injected commands run:
-[How injected commands run](https://code.claude.com/docs/en/skills#how-injected-commands-run).
-As of: 2026-10-11. Recheck trigger: that section documents how a block's commands are grouped into
-shell invocations.
+# Audit
 
 ## Variables
 
@@ -43,10 +19,13 @@ Arguments: `$ARGUMENTS`
 Parse `$ARGUMENTS` for:
 
 - **Scope** (optional): directory or file path to limit the audit (default: entire repo)
-- **`--fix`**: after reporting, hand the findings off to the remediation lanes
-  (`/implementation:implement` then `/verification:confirm`) rather than fixing inline. See
+- **Target forms** (optional): `--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the
+  same request in words, run the audit once per repository. See
+  [Several repositories](#several-repositories). With none, the audit covers this repository only.
+- **`--fix`**: after reporting, hand the findings off to the remediation skills
+  (`/implementation:implement` (if enabled) then `/verification:confirm` (if enabled)) rather than fixing inline. See
   [Remediation](#remediation-delegated-to-other-plugins). Per the naming doctrine's verb
-  contract, bare `audit` is READ-ONLY. It reports at Phase 3 and stops; remediation intent sits
+  contract, bare `audit` is read-only. It reports at Phase 3 and stops; remediation intent sits
   behind this explicit override. (`--review-only` is also accepted and means the bare read-only
   default.)
 - **`--medium <value>`**: governs only the offer of a rendered view
@@ -73,18 +52,18 @@ externally-unverifiable part `needs-review` rather than guessing.
 
 ---
 
-## Boundary, the adjacent drift lanes
+## Boundary, the adjacent drift skills
 
 This skill verifies **factual claims** in a repo's docs, config, code, and architecture notes
-against the repo's actual state. Seven adjacent lanes each own a different kind of drift, and this
+against the repo's actual state. Seven adjacent skills each own a different kind of drift, and this
 skill owns none of them.
 
 **This table is a router for the operator, not a dispatch list for this skill.** Bare `audit` is
-READ-ONLY, and some of these lanes mutate: `/discipline:recheck-against-upstream` says to "Correct
+read-only, and some of these skills mutate: `/discipline:recheck-against-upstream` (if enabled) says to "Correct
 each forward now: fix gaps toward upstream", and others carry a fix mode. Invoking one from inside a
 read-only run would let this skill edit the repo through a sibling, which its own verb contract
-forbids. So a request that belongs to another lane is **reported as uncovered**, and that lane is
-**named as the next thing the operator can run** rather than invoked here. Name the lane whether or
+forbids. So a request that belongs to another skill is **reported as uncovered**, and that skill is
+**named as the next thing the operator can run** rather than invoked here. Name the skill whether or
 not its plugin is installed, and never assert that an absent one is available. `--fix` authorizes
 remediation of this skill's own findings only; it does not extend to running a sibling's.
 
@@ -92,15 +71,15 @@ Each row states its own invocation form, since one row is an agent and the rest 
 
 | The drift is about | Owner |
 |---|---|
-| Whether a page **deserves to exist**: derivable from the code it describes, aspirational, or redundant. Also doc freshness scoped to a change under review | the `review` plugin's `doc-drift-detector` **agent**, so invoke it with the Agent tool as `@review:doc-drift-detector`, or run `/review:fanout run-everything`. Name that mode: fanout's default lifecycle-tiered mode never dispatches this agent, only `run-everything` does, so an unqualified `/review:fanout` can finish without ever reaching the owner. **The dispatch rule is the question asked, not the scope swept:** whether a page should exist is the agent's, it runs a derivability admission gate this skill has no equivalent of; whether a page's claims are TRUE is always this skill's, repo-wide included. `--docs-only` is this skill's own exhaustive claim pass and never routes out |
-| A session's own working assumptions: base-branch movement, a stale handoff, a referenced PR, issue, or branch whose state has since changed | `/session-flow:reanchor` |
-| Whether the surface in flight still matches the CURRENT official upstream docs | `/discipline:recheck-against-upstream` |
-| Prose restating an external source with no pointer, and verification stamps past their expiry window | `/attribution:audit` |
-| Claude Code's own configuration and instruction surfaces: `settings.json`, `.mcp.json`, hooks, permissions, environment variables, and the text of `CLAUDE.md`, `AGENTS.md`, and `.claude/rules/` judged against current model capability or against how Claude Code actually behaves | `/harness-config:audit`, with `/harness-config:audit-automation-gaps` for automation-landscape gaps and `/harness-config:audit-instructions` for instruction-surface drift. Phase 0 reads those instruction files here too, but only as the convention lens: a claim they make about this repo is this skill's to verify, a claim they make about the harness or a prescription aimed at the model is not |
-| What moved in the instruction-placement findings since the last placement audit | `/instruction-placement:delta` |
-| What moved in the enforcement surface since the last enforcement audit | `/overengineering:delta` |
+| Whether a page **deserves to exist**: derivable from the code it describes, aspirational, or redundant. Also doc freshness scoped to a change under review | the `review` plugin's `doc-drift-detector` **agent**, so invoke it with the Agent tool as `@review:doc-drift-detector`, or run `/review:fanout run-everything` (if enabled). Name that mode: fanout's default lifecycle-tiered mode never dispatches this agent, only `run-everything` does, so an unqualified `/review:fanout` (if enabled) can finish without ever reaching the owner. **The dispatch rule is the question asked, not the scope swept:** whether a page should exist is the agent's, it runs a derivability admission gate this skill has no equivalent of; whether a page's claims are true is always this skill's, repo-wide included. `--docs-only` is this skill's own exhaustive claim pass and never routes out |
+| A session's own working assumptions: base-branch movement, a stale handoff, a referenced PR, issue, or branch whose state has since changed | `/session-flow:reanchor` (if enabled) |
+| Whether the surface in flight still matches the current official upstream docs | `/discipline:recheck-against-upstream` (if enabled) |
+| Prose restating an external source with no pointer, and verification stamps past their expiry window | `/attribution:audit` (if enabled) |
+| Claude Code's own configuration and instruction surfaces: `settings.json`, `.mcp.json`, hooks, permissions, environment variables, and the text of `CLAUDE.md`, `AGENTS.md`, and `.claude/rules/` judged against current model capability or against how Claude Code actually behaves | `/harness-config:audit` (if enabled), with `/harness-config:audit-automation-gaps` (if enabled) for automation-landscape gaps and `/harness-config:audit-instructions` (if enabled) for instruction-surface drift. Phase 0 reads those instruction files here too, but only as the convention lens: a claim they make about this repo is this skill's to verify, a claim they make about the harness or a prescription aimed at the model is not |
+| What moved in the instruction-placement findings since the last placement audit | `/instruction-placement:delta` (if enabled) |
+| What moved in the enforcement surface since the last enforcement audit | `/overengineering:delta` (if enabled) |
 
-The last two are delta lanes over their own prior runs, not over this audit's findings. This skill
+The last two are delta skills over their own prior runs, not over this audit's findings. This skill
 keeps no baseline and reports no deltas: each run is a full pass.
 
 ---
@@ -109,17 +88,22 @@ keeps no baseline and reports no deltas: each run is a full pass.
 
 Per-dimension audit targets. `primary-sources` (where claims live), `verification-sources` (where
 to verify), and `example-claims` (illustrative `{ claim, verify-via }` rows for the claim-extraction
-pass). Come from the consuming repo's tracked config, resolved additively across three layers:
+pass). Come from the consuming repo's config, resolved additively across the config-cascade
+layers that
+[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) owns (one Read of that
+file; it also owns `<home>`, the root rule and the merge semantics):
 
-1. `~/.claude/codebase-health.md` (user-global, optional): one Read of that literal path, `~` kept; never Glob for it, spell out a home directory, or search the home tree
-2. `.claude/codebase-health.md` (team, tracked)
-3. `.claude/codebase-health.local.md` (personal override, gitignored)
+1. `userConfig`: the file the `dimensions_file` option names. Claude Code substituted its value
+   here: `${user_config.dimensions_file}`. Empty, or a literal `${user_config.…}` placeholder,
+   means unset.
+2. team: `<home>/codebase-health.md` (tracked)
+3. personal: `<home>/codebase-health.local.md` (gitignored)
 
 The four bundled dimensions are `documentation`, `configuration`, `code-quality`, and
 `architecture`; the config may tune their globs, remove a dimension, or add custom ones.
 
 **Merge semantics when the same dimension name appears in two layers:** additive by default. The
-later layer's `primary-sources` and `verification-sources` globs UNION with the earlier layer's (not
+later layer's `primary-sources` and `verification-sources` globs union with the earlier layer's (not
 replace), and `example-claims` concatenate with duplicate `claim` text collapsed. A layer removes an
 inherited dimension by declaring it with empty source lists (an explicit opt-out), never by silent
 omission. This keeps a personal override purely additive to team config unless it deliberately zeroes a
@@ -145,7 +129,6 @@ an effort level, this body was read directly instead of skill-loaded, so the sub
 ran: treat the run as `high` and audit every resolved dimension. Pointer for the token and the
 levels it carries:
 [Available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions).
-As of: 2026-10-11. Recheck trigger: that section renames the token or changes its levels.
 
 Effort selects a **prefix of the resolved dimension list**, in the declaration order the ladder above
 settled. It never adds a dimension the config removed, and never reorders one:
@@ -166,12 +149,65 @@ Research follows the audited prefix, not a named dimension. Phase 2's claim-type
 (best-practice, library API, configuration behavior) still decides which claims need a tool, and
 `medium` collects those types only from the two dimensions this run actually audits.
 
+## Several repositories
+
+A target form from [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md)
+(`--repo <repo>` and the others its "Target forms" lists, or the same request in words) runs
+Phases 0 to 3 once per repository. That file's "Target forms", "Resolving repositories",
+"Fan-out", "Merging findings" and "Writes stay per repository" sections say how. With no target
+form, nothing in this skill changes. What differs here:
+
+- **The scope applies inside each repository.** A `[scope]` path and the dimension filters apply
+  in every repository, and the path is read relative to each repository's root. A repository
+  without that path is reported as skipped, with the reason.
+- **The cost gate runs before any dispatch.** List every repository's primary-source files first,
+  then apply the Phase 1 cost gate to the total before dispatching any repository's subagent.
+- **Each repository is read from its own tree.** That tree is the session's own checkout, read in
+  place. For another clone, it is the clone itself when it has no uncommitted change and its
+  `HEAD` equals `origin/HEAD` after the fetch. Otherwise it is a detached worktree of `origin/HEAD`
+  under the session scratchpad (`git -C <root> worktree add --detach <scratch path> origin/HEAD`),
+  removed after the pass. Phase 1's file agents and Phase 2's validator read only that tree.
+- **Discovery and validation stay separate.** Each repository's subagent dispatches that
+  repository's Phase 1 file agents and Phase 2 validator. When it cannot spawn agents of its own,
+  run that repository's Phases 1 and 2 from the main thread with its root anchored. Never let one
+  context both discover and validate the findings.
+- **Phase 0 and the config are resolved per repository.** Read the `.claude/rules/` files of each
+  repository's tree. Resolve `<home>` and the team config layer (`<home>/codebase-health.md`) from
+  that tree. Read the personal layer (`<home>/codebase-health.local.md`) from the
+  clone's own root, never from a scratch worktree: it is gitignored, so a detached worktree of
+  `origin/HEAD` never holds it, and reading it there would drop a clone's override only because
+  the clone is behind or dirty. The `userConfig` layer is shared by all repositories. Run `read-verification.sh` as
+  `CLAUDE_PROJECT_DIR=<tree> bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" ...`, because
+  it otherwise reads the session's own project.
+- **A claim about another repository in scope is checked against that repository.** A claim in
+  one repository about another one in scope can now be checked. Examples: a path in it, a version
+  it publishes, a reusable workflow or action it calls (`uses: <owner>/<name>/...@<ref>`). Verify
+  the claim against the other repository's tree, or against the ref the claim names. Report the
+  finding in the repository that makes the claim, and name the repository the claim is about in
+  its Verification cell. A claim about a repository outside the scope is verified as it is today.
+- **Duplicated files across repositories belong to another skill.** Exact and diverged copies
+  between repositories are measured by `/coupling:reduce` (if enabled), as the contract's "Cross-repository
+  signals" says. After the report, name its read-only form
+  (`/coupling:reduce dry-run --repo <repo> ...` (if enabled)) as a skill the operator can run next, the way the
+  [Boundary](#boundary-the-adjacent-drift-skills) table names a skill. Never invoke it from this run.
+- **One report for all repositories.** Merge the findings as "Merging findings" says, with the
+  repository in the File:Line cell (`<owner>/<name>:<path>:<line>`), and write one Needs you line.
+  The verification line, the dimensions effort skipped and the config-gap observations are given
+  per repository, because each repository resolves its own config. Offer a config gap's
+  `/codebase-health:setup apply` in the repository it belongs to.
+- **`--fix` hands off per repository.** For each repository with findings, the handoff suggests
+  `/implementation:implement` (if enabled) then `/verification:confirm` (if enabled), run from a worktree of that
+  repository, as "Writes stay per repository" says.
+
+This skill keeps no state of its own between runs, so it has no ledger or cursor to keep per
+repository.
+
 ## Emit checklist
 
 For any audit run (Phases 0–3), copy
 `${CLAUDE_PLUGIN_ROOT}/skills/audit/templates/checklist.md` into wherever the consuming
 repo keeps working task notes (or keep it in-response). Tick each phase as completed. Remediation is
-delegated to the `implementation`/`verification` lanes and is not part of this checklist.
+delegated to the `implementation`/`verification` skills and is not part of this checklist.
 
 ---
 
@@ -187,8 +223,6 @@ Before auditing, load what "correct" looks like in this repo:
    [Path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules); what a
    dispatched agent receives,
    [What loads at startup](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup).
-   As of: 2026-10-11. Recheck trigger: either section changes when rule files or CLAUDE.md files
-   load.
 2. **Resolve the audit config** per the dimension seam above; read the convention files its
    `verification-sources` name.
 
@@ -203,18 +237,21 @@ reading conventions first.
 The goal is exhaustive verification, not sampling. Every factual claim in every relevant file must
 be checked against reality. The most common audit failure is skipping items.
 
-Discovery runs as a **parallel subagent fan-out. One agent per primary-source file**, NOT a single
+Discovery runs as a **parallel subagent fan-out. One agent per primary-source file**, not a single
 sequential pass. A single context skips claims as it fills, which is the most common way an audit
 misses drift; a fresh context per file does not. Each agent applies the claim-extraction method
 (read top-to-bottom → extract every factual claim → verify each independently → record), fenced per
-the scope-fencing rules of the discovery method linked below.
+the scope-fencing rules of the discovery method linked below. Route these per-file agents per the
+caller contract of `/multi-agent:route` (if enabled); otherwise run them here as before.
 
 **Scope first (cost gate):** require a `[scope]` or dimension filter (`--docs-only`
 etc.) for large targets; if the enumerated list exceeds ~20 files, confirm with the user before
 dispatching. Never fan out the whole repo unprompted: one subagent per doc, config, and source
-file is a very large token cost.
+file is a very large token cost. Across repositories, the ~20-file threshold applies to the file
+lists of all repositories added together. A target form names repositories but does not confirm
+the cost.
 
-Full method. Claim-extraction steps, the verify-ALL-claims-on-a-line rule,
+Full method. Claim-extraction steps, the verify-all-claims-on-a-line rule,
 enumerate/scope/dispatch/collect detail with the scope-fencing rules, and the per-finding report
 format. In
 [`${CLAUDE_PLUGIN_ROOT}/skills/audit/context/discovery-method.md`](context/discovery-method.md).
@@ -229,11 +266,11 @@ Re-read each finding to confirm accuracy. This is the false-positive gate. Every
 survive scrutiny before being reported.
 
 **Validate independently, not by self-review.** When Phase 1 ran as a fan-out, dispatch the
-false-positive gate as a SEPARATE subagent that re-verifies each finding against the source of
-truth. Do NOT let the discovering agent grade its own findings. A model re-checking its own work
-rubber-stamps it; an independent agent re-reading the doc claim AND the actual code catches both
+false-positive gate as a separate subagent that re-verifies each finding against the source of
+truth. Do not let the discovering agent grade its own findings. A model re-checking its own work
+rubber-stamps it; an independent agent re-reading the doc claim and the actual code catches both
 false positives and miscategorized-but-correct claims. Where the finding set is high-stakes and
-correlated blind spots are the risk, prefer a cross-vendor advisor **when one is installed and set
+correlated blind spots are the risk, prefer a cross-vendor advisor **when one is enabled and set
 up**, e.g. the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per
 its own docs, with the fresh-context same-vendor subagent as the stated fallback, never a route to
 a command that may not resolve. Fence each validator to read-only (its findings' files +
@@ -267,13 +304,13 @@ Verify whatever the local repo can confirm, then confidence-tag the externally-u
 
 ### False-positive prevention
 
-**If uncertain, it is NOT a finding.** Ambiguous items go to `needs-review` and are separated from
+**If uncertain, it is not a finding.** Ambiguous items go to `needs-review` and are separated from
 confirmed findings in output. The cost of a false positive (eroding trust in the audit) exceeds the
 cost of missing a marginal issue (catchable next run).
 
 ### Tag findings with confidence
 
-- **verified**: confirmed by reading source files AND (where applicable) external research
+- **verified**: confirmed by reading source files and (where applicable) external research
 - **likely**: strong evidence, one piece ambiguous. Still reported as a finding
 - **needs-review**: requires human judgment. Separated from confirmed findings in the output
 
@@ -307,7 +344,7 @@ config-gap observations to persist. Write "Needs you: none" when nothing waits. 
 4. **Enforcement escalation**. For each finding, what automated enforcement (formatter, linter,
    analyzer, type check, test, git hook, CI gate) could catch this class automatically?
 5. **Config-gap observations**. Dimensions, globs, or `example-claims` this run showed are worth
-   adding to the tracked `.claude/codebase-health.md` (e.g. a source tree that held drift but wasn't
+   adding to the tracked `<home>/codebase-health.md` (e.g. a source tree that held drift but wasn't
    a configured `primary-source`). Offer to persist them via `/codebase-health:setup apply` so the
    next run covers them deterministically.
 
@@ -317,26 +354,30 @@ If the audit finds no discrepancies, report a clean bill of health:
 
 - Present the **verified non-issues** list as proof of thoroughness (this is the whole point: showing what was checked)
 - State explicitly: "No findings. All claims verified as correct."
-- Do NOT invent findings to justify the audit. A clean codebase is the goal, not a guaranteed list
+- Do not invent findings to justify the audit. A clean codebase is the goal, not a guaranteed list
   of issues.
 - Nothing to remediate, so no handoff. Still include the config-gap observations (§5), a clean run
   is the best time to note coverage gaps worth persisting via `/codebase-health:setup apply`.
 
 ### Rendered view (offered, never emitted)
 
-Genre: reports. The report feeds a fix pass (`/implementation:implement`), so it offers a view and
+Genre: reports. The report feeds a fix pass (`/implementation:implement` (if enabled)), so it offers a view and
 never builds one. The report stays the record; a view is a second presentation of it, never a
-place a finding first appears. In a session with no one reading, skip this section. When `medium`
+place a finding first appears. In a session with no one reading, skip this section. With a person
+reading, run the resolver below on every run, whatever the number of findings and whether or not
+the run has a `--medium` value, and print its report line and notices. When `medium`
 resolves to `terminal`, make no offer and print no unavailable line. Otherwise, with
 `visualization:visualize` installed, offer it in one line after the report, before any `--fix`
 handoff. Without that plugin, say in one line that the optional view is unavailable, and never
 hand-build an HTML file, chart or extra markdown file instead.
+Run the resolver whether or not `visualization:visualize` is installed: its report line and notices print either way.
+Copy the resolver's `view: ...` report line and each notice line into the reply word for word, after the report.
 
 Resolve `medium` first with the shared resolver. `<option>` is this plugin's `medium` option,
 `${user_config.medium}`, or `""` when that reads empty or unsubstituted; never put a `${user_config.*}` string in a shell command. Add `--argument` only when the run has a `--medium` value:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/lib/view-settings.mjs" resolve --lane codebase-health:audit --option "<option>" [--argument <the --medium value>]
+node "${CLAUDE_PLUGIN_ROOT}/lib/view-settings.mjs" resolve --producer codebase-health:audit --option "<option>" [--argument <the --medium value>]
 ```
 
 It prints one JSON line, then the report line naming the medium and what decided it, then any
@@ -355,9 +396,9 @@ one line and take the `null` row.
 ### Fix gate
 
 **Without `--fix`** (the default, including every model auto-invocation): present the full
-report, then the rendered-view offer line when one applies, and **STOP**; the Phase 3 report is
+report, then the rendered-view offer line when one applies, and **stop**; the Phase 3 report is
 the deliverable.
-**With `--fix`**: present the full Phase 3 report, then hand off to the remediation lanes below.
+**With `--fix`**: present the full Phase 3 report, then hand off to the remediation skills below.
 
 ---
 
@@ -366,25 +407,33 @@ the deliverable.
 - Findings to fix: /implementation:implement.
 - Fixes applied: /verification:confirm.
 
+## Related
+
+- Session assumptions drifted: /session-flow:reanchor.
+- Upstream vendor docs drift: /discipline:recheck-against-upstream.
+- Unattributed claims or stale stamps: /attribution:audit.
+- Harness config or instruction drift: /harness-config:audit.
+- Cross-repo duplicated files: /coupling:reduce.
+
 ## Remediation (delegated to other plugins)
 
 The audit ends at the Phase 3 report: the findings table, verified-non-issues proof, drift patterns,
-fix priority, enforcement escalation, and config-gap observations ARE the deliverable. Fixing,
-verifying, self-reviewing, and retrospecting are separate lanes owned end-to-end by other plugins; re-implementing them here would duplicate those skills, so this skill delegates instead.
+fix priority, enforcement escalation, and config-gap observations are the deliverable. Fixing,
+verifying, self-reviewing, and retrospecting are separate skills owned end-to-end by other plugins; re-implementing them here would duplicate those skills, so this skill delegates instead.
 
-Route remediation to the dedicated lanes (soft dependencies. Use when the plugin is installed):
+Route remediation to the dedicated skills (soft dependencies. Use when the plugin is enabled):
 
-- **Fix** → `/implementation:implement` (when the `implementation` plugin is installed). Hand it the
+- **Fix** → `/implementation:implement` (if enabled). Hand it the
   Phase 3 findings, whose "Fix priority" section already carries the Config Drift → Missing
   Enforcement → Code Quality → Doc Drift order (see
-  [`reference/category-playbook.md`](reference/category-playbook.md)); that lane owns the fix cadence:
+  [`reference/category-playbook.md`](reference/category-playbook.md)); that skill owns the fix cadence:
   TDD, build/test at each checkpoint, and the post-fix simplification pass.
-- **Verify** → `/verification:confirm` (when the `verification` plugin is installed). Confirms the
+- **Verify** → `/verification:confirm` (if enabled). Confirms the
   fixes against the repo's own build/test/lint gates with no regressions, and covers the self-review
-  and retrospective that the fix lane hands it.
+  and retrospective that the fix skill hands it.
 
 **With `--fix`**, present the Phase 3 findings and output an explicit user-directed suggestion to run
-`/implementation:implement` with those findings, then `/verification:confirm`. Do NOT auto-invoke
-either skill, the user drives both. When those plugins are not installed, say so and stop: the
+`/implementation:implement` (if enabled) with those findings, then `/verification:confirm` (if enabled). Do not auto-invoke
+either skill, the user drives both. When those plugins are not enabled, say so and stop: the
 Phase 3 findings table is the handoff, to be remediated manually in the reported fix-priority order.
 Never re-inline a fix/verify/review/retro loop here.

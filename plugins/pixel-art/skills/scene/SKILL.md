@@ -1,5 +1,5 @@
 ---
-description: "Pixel-art scenes as one self-contained HTML file (cutscenes, title screens, dialogue, ambient loops), with optional audio. Use when asked for a 'pixel-art scene', 'cutscene', 'title screen', 'animated pixel background', 'pixel-art short', 'make it a little pixel-art movie', 'intro sequence', or 'ambient loop'. One sprite: /pixel-art:sprite; a sprite sheet: /pixel-art:animate; not hand-drawn animation or video."
+description: "Pixel-art scenes as one self-contained HTML file (cutscene, title screen, intro sequence, dialogue, ambient loop, pixel-art short or movie, animated pixel background) with optional audio. Use when: 'pixel-art scene', 'cutscene', 'title screen'. Not for one sprite: /pixel-art:sprite; sprite sheets: /pixel-art:animate; hand-drawn animation; or video."
 argument-hint: "<scene description> [resolution] [duration] [audio file]"
 user-invocable: true
 disable-model-invocation: false
@@ -15,7 +15,7 @@ Compose a moving pixel-art scene the user opens in any browser.
 ## 1. Brief
 
 Follow [`brief.md`](${CLAUDE_PLUGIN_ROOT}/reference/brief.md): the shared fields, the `brief.md`
-file before the first build, one-line defaults, and the presence-gated `/planning:interview`
+file before the first build, one-line defaults, and the presence-gated `/planning:interview` (if enabled)
 offer (planning owns a numbered-question brief; the in-skill brief is the fallback and the
 default). Then add:
 
@@ -102,11 +102,18 @@ recording with `ffmpeg`, trimmed to the recording length. Without `ffmpeg` the W
 
 /pixel-art:animate to add or fix a cycle a scene character needs.
 
+## Related
+
+- Authoring a static character or prop sprite: /pixel-art:sprite.
+- Building background tiles or parallax: /pixel-art:tileset.
+- Creating window skins, HUD, or bitmap fonts: /pixel-art:ui.
+- Adding particle or spell effects: /pixel-art:vfx.
+
 ## Gotchas
 
-- Browser automation tools may refuse `file:` URLs (the Playwright CLI blocks the protocol), which is
-  why review goes through a localhost server. A Linux browser also needs its system libraries; a
-  launch error naming a missing `.so` means those are not installed, not that the scene is broken.
+- Browser automation tools may refuse `file:` URLs, which is why review goes through a localhost
+  server. A Linux browser also needs its system libraries; a launch error naming a missing `.so`
+  means those are not installed, not that the scene is broken.
 
 - `image-rendering: pixelated` plus `imageSmoothingEnabled = false` both matter; either alone
   smooths somewhere.

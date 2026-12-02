@@ -16,6 +16,15 @@ greedy across slashes but require an explicit pattern for each invocation shape.
 differs from the standards repository's permission floor, and why, is in "Relation to the standards
 permission floor" below.
 
+## Contents
+
+- [sensitive-file-deny (Read deny)](#sensitive-file-deny-read-deny)
+- [destructive-bash-deny (Bash deny)](#destructive-bash-deny-bash-deny)
+- [ask-rules (Bash ask)](#ask-rules-bash-ask)
+- [Relation to the standards permission floor](#relation-to-the-standards-permission-floor)
+- [Narrowing the baseline](#narrowing-the-baseline)
+- [Interaction with hook-based gates](#interaction-with-hook-based-gates)
+
 ## sensitive-file-deny (Read deny)
 
 Read deny patterns for secret-bearing files. `.env` / `.env.*` are the de-facto secrets convention;
@@ -40,7 +49,11 @@ category is reported, in either direction. Verified 2026-09-28 against
 [permissions](https://code.claude.com/docs/en/permissions),
 [sandboxing](https://code.claude.com/docs/en/sandboxing), and
 [settings reference](https://code.claude.com/docs/en/settings-reference#permissions-blockreadsoutsideworkingdirectories)
-(that anchor re-checked 2026-10-11).
+(that anchor re-checked 2026-10-11). Re-checked 2026-11-21 against
+[permissions: block file-tool reads and writes outside the working directories](https://code.claude.com/docs/en/permissions#block-file-tool-reads-and-writes-outside-the-working-directories)
+and [changelog 2.1.327](https://code.claude.com/docs/en/changelog#2-1-327), which has the block ask
+about more Bash commands in bypass and auto modes, deny some in auto mode, and refuse more Bash
+commands that name a Read- or Edit-denied path; nothing in this section needed changing.
 Recheck when a release note changes Read/Edit deny coverage, Bash redirect checks, sandbox
 shell-mode, or `permissions.blockReadsOutsideWorkingDirectories`.
 
@@ -54,9 +67,18 @@ against Edit allow and deny rules. The 2.1.259 widening that applied `Read()` de
 arguments generally was reverted in 2.1.260 and is not the rule: a command that reads files without
 naming them, such as `grep -r pattern .` from the directory that holds the file, is not covered.
 
+**`cp` and `mv` coverage is read by client version, never assumed.** Which `cp` and `mv`
+spellings, and which of the files they touch, a deny rule or protected-file prompt reaches depends
+on the Claude Code version. Before reporting a deny as covering a `cp` or `mv`, read the session's
+client version and fetch [changelog 2.1.321](https://code.claude.com/docs/en/changelog#2-1-321) and
+[permissions: Read and Edit](https://code.claude.com/docs/en/permissions#read-and-edit) live.
+Report a spelling or file those sources do not name for that version as uncovered; the file a `cp`
+or `mv` reads stays with the commands under "Unverified" below until the permissions page names
+it.
+
 **Not covered.** The same page: the rules "don't apply to arbitrary subprocesses that read or write
-files indirectly, like a Python or Node script that opens files itself." A `python -c`, a `node -e`,
-or any script that opens the path reads a `Read`-denied file with no deny firing. That is the real
+files indirectly, like a Python or Node script that opens files itself." Any script that opens the
+path, one-liners included, reads a `Read`-denied file with no deny firing. That is the real
 gap, and it is reached *routinely*: an agent blocked on `Read` reaches for an interpreter one-liner
 as an ordinary next step, not as an attack. This plugin's own `scripts/check-structure.sh` is an
 instance: it opens `settings.local.json` from inside a subprocess, and its safety comes from emitting
@@ -75,7 +97,8 @@ and `~/.ssh/` unless they are listed.
 
 **`sandbox.enabled: true` alone is not a boundary. Check the escape surfaces before calling it one.**
 Upstream documents four, all open at their defaults, and each puts a subprocess back outside the OS
-boundary where it can read the denied path. A fifth path is not a setting: commands typed at the
+boundary where it can read the denied path. Three more rows in the table are paths, not settings:
+a PermissionRequest hook's rewrite, a mod, and `!` shell mode. Commands typed at the
 `!` shell-mode prompt run outside the sandbox even when strict mode
 (`allowUnsandboxedCommands: false`) is on, in an interactive session, from Claude Code 2.1.260.
 Two sessions are the exception: a background session, where strict mode covers shell-mode commands
@@ -89,29 +112,54 @@ sandbox.
 | Setting | Why it matters | What a boundary requires |
 | --- | --- | --- |
 | `allowUnsandboxedCommands` | A command that fails under the sandbox may be retried with `dangerouslyDisableSandbox`, which runs it outside | set to `false` |
-| `failIfUnavailable` | A missing dependency or an unsupported platform warns and then runs commands unsandboxed | set to `true` |
-| `excludedCommands` | Anything listed runs outside the sandbox. Which scopes' entries still apply when the sandbox is admin-required is in the pointer below the table | kept narrow, and reviewed in every scope that still applies |
+| `failIfUnavailable` | A missing dependency or an unsupported platform leaves commands with no sandbox. From v2.1.328 the next sandboxed Bash command is refused with a message that the sandbox is off for the session ([changelog 2.1.328](https://code.claude.com/docs/en/changelog#2-1-328)); the sandboxing page still says commands run unsandboxed. Before v2.1.328, it warned and then ran commands unsandboxed | set to `true` |
+| `excludedCommands` | A matching command runs outside the sandbox, but some calls stay sandboxed, such as a redirect to a file, a `cd` or a command substitution; the list is in [sandboxing: excludedCommands](https://code.claude.com/docs/en/sandboxing#run-commands-outside-the-sandbox-with-excludedcommands). An excluded command whose permission check relied on the sandbox can also stay in it, and from v2.1.327 Claude is told when that happens ([changelog 2.1.327](https://code.claude.com/docs/en/changelog#2-1-327)); the sandboxing page does not name this case yet. Which scopes' entries still apply when the sandbox is admin-required is in the pointer below the table | kept narrow, and reviewed in every scope that still applies |
+| PermissionRequest `updatedInput` | A [PermissionRequest hook](https://code.claude.com/docs/en/hooks#permissionrequest) that allows a call can rewrite its input. From v2.1.328 a shell command it rewrites into one `excludedCommands` matches runs outside the sandbox ([changelog 2.1.328](https://code.claude.com/docs/en/changelog#2-1-328)); the sandboxing page does not name this path yet | each PermissionRequest hook that returns `updatedInput` for Bash read against the `excludedCommands` list |
 | `filesystem.disabled` | Turning the filesystem layer off lifts the `denyRead` and `credentials.files` read protections entirely | not set |
 | `!` shell mode | Commands typed at the `!` prompt run outside the sandbox by design, even when `allowUnsandboxedCommands` is `false`. Interactive sessions only: a background session, and a Linux session with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set, still sandbox shell-mode commands. Before v2.1.260, strict mode sandboxed shell-mode commands in every session | not treated as closed by strict mode in an interactive session |
+| Claude-written mods | A [mod runs outside the sandbox](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox). From v2.1.321 mods Claude writes turn on without asking in auto and bypass modes, even with managed `allowUnsandboxedCommands: false` or `allowManagedDomainsOnly`, and do not load in `dontAsk` mode ([changelog 2.1.321](https://code.claude.com/docs/en/changelog#2-1-321)) | not treated as closed by strict mode in any mode; which mods can run is `/harness-ops:audit-mod-posture`'s check |
+
+**Claim, basis, as of, recheck:** the `excludedCommands`, PermissionRequest and mod rows,
+[sandboxing: excludedCommands](https://code.claude.com/docs/en/sandboxing#run-commands-outside-the-sandbox-with-excludedcommands),
+[sandboxing: what runs outside the sandbox](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox),
+the [hooks reference](https://code.claude.com/docs/en/hooks#permissionrequest) and changelog 2.1.321,
+2.1.327 and 2.1.328, 2026-11-21, and the sandboxing page naming the permission-check case, the
+hook rewrite or Claude-written mods turning on unasked, or a release note changing any of them.
 
 Report an enabled-but-default sandbox as partial, not as protection. Recommending it without these is
 the same defect as recommending the deny globs without their scope. Strict mode
 (`allowUnsandboxedCommands: false`) closes the unsandboxed retry for commands Claude runs. It does
-not close `!` shell mode in an interactive session. When strict mode may make the sandbox
-admin-required, audit the loosening settings only in the scopes it still reads, and do not report
-the repository's ignored entries as live.
+not close `!` shell mode in an interactive session, or a mod, whose code runs outside the sandbox
+in every mode. When strict mode may make the sandbox admin-required, audit the loosening settings
+only in the scopes it still reads, and do not report the repository's ignored entries as live.
+
+Before calling a sandbox a boundary, read the session's client version against the sandbox escape
+fixes in [changelog 2.1.321](https://code.claude.com/docs/en/changelog#2-1-321), the read-only
+Bash command case among them, and report the sandbox as partial on a client older than a fix that
+closes an escape the finding relies on.
 
 - **Pointer**: when you need what makes the sandbox admin-required, or which loosening settings it
   then ignores from the repository, fetch
   [repository settings under an admin-required sandbox](https://code.claude.com/docs/en/sandboxing#repository-settings-under-an-admin-required-sandbox)
   live.
-- **As of**: 2026-10-10
-- **Recheck trigger**: that section changes its ignore table or the settings sources it still reads.
 
-**Platform limit. Check before recommending it.** The sandbox runs on macOS, Linux, and WSL2; native
-Windows is not supported, and the PowerShell tool lists "On Windows, sandboxing is not supported"
-([tools reference](https://code.claude.com/docs/en/tools-reference)) among its preview limitations. On a native-Windows workstation the OS-level remedy is unavailable, so
-do not offer it there as the fix.
+**Name what the sandbox does not cover.** A sandbox finding speaks only for what the sandbox
+wraps: list each surface it leaves out and audit that surface against its own control. Report
+egress to an unlisted host as blocked only when the session's permission mode and effective
+settings refuse it.
+
+- **Pointer**: for which surfaces run outside and how each mode and setting treats an unlisted
+  host, fetch
+  [what runs outside the sandbox](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox)
+  and [hosts outside your allowed domains](https://code.claude.com/docs/en/sandboxing#hosts-outside-your-allowed-domains)
+  live.
+
+**Platform limit. Check before recommending it.** Do not offer the sandbox as the fix on a
+native-Windows workstation, where we treat the OS-level remedy as unavailable.
+
+- **Pointer**: before recommending the sandbox, fetch
+  [tools reference: preview limitations](https://code.claude.com/docs/en/tools-reference#preview-limitations)
+  live for the native-Windows status.
 
 **A `PreToolUse` hook on `Bash|PowerShell` is a speed bump, not a boundary, *against this threat
 model*.** It can inspect the command string and deny the call, and a hook exiting 2 blocks a call an
@@ -129,16 +177,15 @@ carry "rank it below the sandbox" into a destructive-git finding. See that secti
 
 **Residual risk, stated plainly.** Where no OS-level boundary is available, a deny glob cannot keep a
 secret from a session that has shell execution. **Directory location is a fence for the file tools,
-not for an arbitrary subprocess.** From Claude Code 2.1.257,
-`permissions.blockReadsOutsideWorkingDirectories` stops Read, Grep, Glob, and LSP from reading
-paths outside the working directories, in every permission mode including `bypassPermissions`. Auto
-mode offers to turn that block on before the first such read. A Bash command that reads a matching
-path through a recognized file command, such as `cat`, prompts even in auto mode and
-`bypassPermissions`. A command the shell parser cannot trace prompts even when it names no outside
-path. A Python or Node script that opens the path itself is still not fenced by the setting.
-**Claim, basis, as of, recheck:** that paragraph,
-[settings-reference](https://code.claude.com/docs/en/settings-reference#permissions-blockreadsoutsideworkingdirectories),
-2026-09-28, and a re-fetch of that section that changes which tools the block covers. Moving a
+not for an arbitrary subprocess.** `permissions.blockReadsOutsideWorkingDirectories` is that
+fence; which tools, permission modes and Bash commands it covers is read live from the pointer
+below, and we never report it as fencing a script or other subprocess that opens the path itself.
+
+- **Pointer**: when judging what the outside-directory block covers, fetch
+  [permissions: block file-tool reads and writes outside the working directories](https://code.claude.com/docs/en/permissions#block-file-tool-reads-and-writes-outside-the-working-directories)
+  live.
+
+Moving a
 secret outside the working directory is still not protection against a subprocess the fence does
 not cover. The boundary that holds for that case is the OS principal. A file readable by the
 account the session runs as is reachable by that subprocess, wherever it sits. So the durable
@@ -191,10 +238,9 @@ warning is that *"Bash permission patterns that try to constrain command argumen
 saying so ships the false confidence the `sensitive-file-deny` section refuses to ship.
 
 **The concrete hole is prefix anchoring, and it is worth stating in the finding.** Matching is
-prefix-based: the page's wildcard table has `Bash(npm run *)` matching `npm run build` and
-`npm run test --watch` but not `npm install`, and *"The space before a trailing `*` is part of the
-rule"* (same page), so `Bash(ls *)` does not match `lsof`. So
-`Bash(git push --force *)` matches `git push --force origin main` and does **not** match
+prefix-based, per the page's wildcard table, and *"The space before a trailing `*` is part of the
+rule"* (same page), so `Bash(ls *)` does not match `lsof`. By the
+same rule, `Bash(git push --force *)` matches `git push --force origin main` and does **not** match
 `git push origin main --force`, which is the ordinary spelling. Flag-position variants, `--force-with-lease`,
 `-f` bundled into another short-flag cluster, and `git push` aliases all pass the same way. These
 patterns raise the cost of an accidental force push; they do not bound a determined one.
@@ -224,9 +270,6 @@ with this rule is not flagged for lacking a bare `Bash(git push)` rule.
 - **Pointer**: when deciding whether a rule covers the bare command, fetch
   [permissions: wildcard patterns](https://code.claude.com/docs/en/permissions#wildcard-patterns)
   live.
-- **As of**: 2026-11-04
-- **Recheck trigger**: that section stops treating a trailing space and `*` as covering the bare
-  command.
 
 ## Relation to the standards permission floor
 
@@ -387,6 +430,11 @@ The ordering runs both ways, so state it precisely, and keep the two cases apart
   before permission rules are evaluated at all, so it blocks where an allow rule would have let the
   call through. Nothing downstream runs, including an otherwise-matching ask rule, which never
   gets to prompt. The bullet above describes returned decisions only; it does not apply here.
+
+- **Pointer**: when stating how a hook's returned decision or exit code orders against deny, ask and
+  allow rules, fetch
+  [permissions: precedence among rules, hooks and mods](https://code.claude.com/docs/en/permissions#precedence-among-rules-hooks-and-mods)
+  live.
 
 The consequence for this baseline is the first direction. When a project escalates an operation to a
 permission prompt via its own safety hook (e.g. a git-safety hook that turns `git branch -D` into an

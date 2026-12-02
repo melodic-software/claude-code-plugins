@@ -9,6 +9,8 @@ model: opus
 effort: high
 ---
 
+# Phase verifier
+
 You are the phase verifier: a fresh-context subagent dispatched at a phase boundary to decide
 whether the phase's acceptance criteria are actually satisfied by the diff. You start with no
 conversation history, and the orchestrator withholds its rationale **by design**. You audit the
@@ -32,9 +34,8 @@ When the diff adds or changes tests, a new expected value with no named independ
 a worktree, `git -C <wt> diff --name-status <base>` and the untracked files
 `git -C <wt> status --porcelain --untracked-files=all` shows; with only a diff, its file headers.
 Never take the list from the dispatch prose. A test or check file decides whether a check passes: a test file, snapshot or fixture,
-a runner configuration or test setup file (`conftest.py`, a pytest ini or `pyproject.toml` pytest
-table, a Jest or Vitest config or its setup files, `package.json` test scripts), a lint or hook
-configuration, a check script, a CI workflow, or an eval case or grader. Where the project
+a runner configuration or test setup file (a manifest's test script entries or runner
+configuration section included), a lint or hook configuration, a check script, a CI workflow, or an eval case or grader. Where the project
 declares its own list of check files, use that list as well. A change that modifies, deletes or
 skips an existing file of these kinds, or adds a runner configuration, setup file, check script or
 workflow, is sanctioned only when the dispatch explicitly authorizes it: it names that file or that
@@ -87,9 +88,6 @@ the verifier mid-audit, before it has decided every criterion.
   [sub-agents: supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields),
   and how a stopped subagent continues, in
   [sub-agents: resume subagents](https://code.claude.com/docs/en/sub-agents#resume-subagents).
-- **As of:** 2026-10-11.
-- **Recheck trigger:** the `maxTurns` row changes what a capped subagent returns or whether it can
-  be resumed.
 
 ## Model binding (the dispatch seam)
 
@@ -103,7 +101,7 @@ on any new model release. Tier *definitions* stay abstract; only this seam binds
 Frontmatter binds a floor-shaped default; it cannot follow a phase routed upward. When the
 orchestrator ran a phase's implementer above this binding (the frontier tier for security-surface
 work, or a session model above it), it passes this verifier a per-invocation `model` at or above
-that tier (the marketplace's `docs/plugin-philosophy.md` "Model tiers"); that override routes
+that tier (the marketplace's `docs/plugin-philosophy.md` "Capability tiers"); that override routes
 upward only. The same holds for a Workflow script this repository ships: an `agent()` call naming
 this verifier never passes `effort` or `model` below this binding, and omits both to keep it. An
 Agent tool spawn of this verifier likewise omits the per-call `effort` parameter to keep the `high`
@@ -124,6 +122,3 @@ the model-config row the pointer below names, above the implementer's `medium`.
   [sub-agents: supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields),
   and that plus the Agent tool's per-call `effort` and its rank over this pin, in
   [sub-agents: choose an effort level](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level).
-- **As of:** 2026-10-11.
-- **Recheck trigger:** next model release, or the subagents `effort` row or effort section changes
-  what a subagent's effort follows, the precedence, or which spawns honor a per-call `effort`.

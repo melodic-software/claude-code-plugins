@@ -1,5 +1,5 @@
 ---
-description: "Re-anchors terseness discipline (markdown in fewer words without semantic loss, code in fewer lines when readability holds), then audits the work in flight for avoidable verbosity and tightens it. Use when: 'tighten your output', 'tighten this', 'too verbose', 'say it in fewer words', 'this is bloated', 'trim the code', 'simpler form', 'cut the wordiness', 'be more concise', or at conversation start on prose- or code-heavy work."
+description: "Re-anchor terseness discipline (tighten markdown in fewer words without semantic loss, cut wordiness, simpler code form in fewer lines if readability holds), audit work in flight for avoidable verbosity/bloat, tighten this output. Use when 'tighten your output', 'too verbose', 'trim the code', say fewer words, bloated, conversation start."
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -69,22 +69,26 @@ the code without spending clarity, tests, error handling, conventions, or
 observability. When a cut would cost any of those, leave the longer form and
 say why.
 
+Resolve the verification level once with
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill tighten-your-output --file docs/conventions/discipline.yaml`
+and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
+The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries.
+
 ## Routing, where batch and proactive work live
 
 - **Prose a person reads (a ticket comment, a pull-request body, a doc, a
-  status update) → `/writing:be-concise`** when the `writing` plugin is
-  installed. It owns the point-first, scannable shape those readers need,
+  status update) → `/writing:be-concise` (if enabled)**. It owns the point-first, scannable shape those readers need,
   which this corrector does not. Without that plugin, reduce against the
   markdown discipline above and say the point-first shape went unapplied.
 - **Batch prose remediation → the docs-hygiene compress capability** when
-  that plugin is installed (its semantic-diff safety net is the guardrail for
+  that plugin is enabled (its semantic-diff safety net is the guardrail for
   large prose cuts); otherwise run that same semantic-diff discipline as an
   explicit in-thread pass rather than hand-rolling a rubric here.
 - **Batch code reduction → the code-tidying batch-simplify capability** over a
-  change set when that plugin is installed; otherwise reduce in-thread against
+  change set when that plugin is enabled; otherwise reduce in-thread against
   the simpler-code convention, spending no clarity, test, error handling,
   convention, or observability to do it.
-- **Proactive code-side enforcement is NOT here.** It lives in review and
+- **Proactive code-side enforcement is not here.** It lives in review and
   design gates that cite the simpler-code convention; this corrector
   re-anchors the discipline and corrects the work in flight.
 
@@ -117,6 +121,13 @@ this table gives the other.
 
 Once either skill is loaded, route by the target in front of you, not by the
 phrase that reached it; the sections above say where.
+
+## Related
+
+- Reshape human-read tickets, PRs, or docs: /writing:be-concise.
+- Batch markdown compression with semantic-diff guard: /docs-hygiene:compress.
+- Batch code simplification sweep: /code-tidying:batch-simplify.
+- Remove duplicated content rather than wordiness: /discipline:point-dont-copy.
 
 ## Gotchas
 

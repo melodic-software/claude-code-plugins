@@ -1,27 +1,15 @@
 #!/usr/bin/env node
 
-// Generates the grouped plugin catalog in docs/catalog.md from the manifests,
-// per the generation contract in docs/catalog-taxonomy.md: marketplace.json owns
-// the ordering; plugin.json owns each description and category (metadata.category,
-// copied into marketplace.json by scripts/generate-marketplace.mjs). The
-// block between the catalog markers is generated, never hand-edited. Run with no
-// argument to rewrite the block; run with --check to fail on drift (CI gate).
-
 import { readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import process from "node:process";
 
-// scripts/lib/marker-block.mjs: the locate / compare / report-drift-or-write
-// flow shared with scripts/generate-cheatsheet.mjs, whose suite exercises it.
-import { findMarkerBlock, syncMarkerBlock } from "./lib/marker-block.mjs";
+import { findMarkerBlock, markerForms, syncMarkerBlock, wrapMarkerBlock } from "./lib/marker-block.mjs";
 
-// Paths render with forward slashes on every platform, in messages and in
-// generated links alike.
 function toPosix(path) {
   return path.split(sep).join("/");
 }
 
-// CHECK_DATA_ROOT: the tree to check, when it is not the one holding this script.
 const root = process.env.CHECK_DATA_ROOT || join(import.meta.dirname, "..");
 const outputPath = join(root, "docs", "catalog.md");
 const outputLabel = toPosix(relative(root, outputPath));
@@ -29,15 +17,8 @@ const marketplacePath = join(root, ".claude-plugin", "marketplace.json");
 const taxonomyPath = join(root, "docs", "catalog-taxonomy.md");
 const taxonomyLabel = toPosix(relative(root, taxonomyPath));
 
-const START = "<!-- catalog:start -->";
-const END = "<!-- catalog:end -->";
+const FORMS = markerForms("catalog", "Run node scripts/generate-catalog.mjs");
 
-// Category render order, conforming to the vocabulary tiers owned by
-// docs/catalog-taxonomy.md (lifecycle spine, then domain-and-cross-cutting).
-// The generator conforms to that document; it does not redefine the vocabulary
-// — and taxonomyCategories() below holds it to that: the list here is asserted
-// equal, in order, to the document's own tables on every run, so editing one
-// side without the other fails --check instead of drifting quietly.
 const CATEGORY_ORDER = [
   "discovery",
   "design",
@@ -60,12 +41,6 @@ const CATEGORY_ORDER = [
   "personal",
 ];
 
-// The document's own statement of the vocabulary: the backticked first column
-// of the two tier tables under "## Vocabulary", in document order. This is a
-// deliberately narrow parse of a stable shape, not a markdown engine — and it
-// FAILS CLOSED on shape: a reworked section that yields no rows, or rows this
-// pattern no longer matches, throws rather than returning a shorter list that
-// happens to compare equal to a shorter CATEGORY_ORDER.
 function taxonomyCategories() {
   const text = readFileSync(taxonomyPath, "utf8");
   const section = text.match(/^## Vocabulary$([\s\S]*?)(?=^## )/m);
@@ -85,11 +60,6 @@ function taxonomyCategories() {
   return values;
 }
 
-// An unknown category hard-errors below, but that gate is
-// one-way: it never compares CATEGORY_ORDER back to the document that claims
-// sole ownership of the vocabulary. Assert full order equality on
-// every run (generate and --check both), so a value added, dropped, renamed,
-// or reordered on either side is loud.
 {
   const documented = taxonomyCategories();
   if (JSON.stringify(documented) !== JSON.stringify(CATEGORY_ORDER)) {
@@ -110,7 +80,48 @@ function heading(category) {
     .join(" ");
 }
 
-function buildBlock() {
+// A `<name>` placeholder and the non-space text joined to it; an autolink such
+// as <https://example.com> and an HTML comment are left alone.
+const NAME = String.raw`<(?![A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>)[^\s<>!][^<>]*>`;
+const PLACEHOLDER = new RegExp(String.raw`(?:[^\s<]|${NAME})*${NAME}(?:[^\s<]|${NAME})*`, "g");
+const PAIRS = { "(": ")", "[": "]" };
+const count = (text, ch) => text.split(ch).length - 1;
+
+// A bare <name> is raw HTML to markdown: https://spec.commonmark.org/0.31.2/#raw-html
+function codeSpanPlaceholders(text) {
+  return text
+    .split(/(`[^`]*`)/)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part.replace(PLACEHOLDER, (match) => {
+            let token = match;
+            let head = "";
+            let tail = "";
+            for (;;) {
+              const last = token.at(-1);
+              const first = token[0];
+              const opener = Object.keys(PAIRS).find((o) => PAIRS[o] === last);
+              if (".,;:".includes(last) || (opener && count(token, last) > count(token, opener))) {
+                tail = last + tail;
+                token = token.slice(0, -1);
+              } else if (first in PAIRS && (last === PAIRS[first] || count(token, first) > count(token, PAIRS[first]))) {
+                if (last === PAIRS[first]) {
+                  tail = last + tail;
+                  token = token.slice(0, -1);
+                }
+                head += first;
+                token = token.slice(1);
+              } else {
+                return `${head}\`${token}\`${tail}`;
+              }
+            }
+          }),
+    )
+    .join("");
+}
+
+function buildBody() {
   const marketplace = JSON.parse(readFileSync(marketplacePath, "utf8"));
 
   const byCategory = new Map(CATEGORY_ORDER.map((category) => [category, []]));
@@ -125,37 +136,35 @@ function buildBlock() {
     const manifest = join(root, path, ".claude-plugin", "plugin.json");
     const { description } = JSON.parse(readFileSync(manifest, "utf8"));
     if (!description) throw new Error(`${plugin.name}: plugin.json has no description`);
-    // Link relative to the output file's directory, so the rendered links
-    // resolve wherever outputPath points.
     const link = toPosix(relative(dirname(outputPath), join(root, path)));
-    byCategory.get(plugin.category).push(`- [\`${plugin.name}\`](${link}): ${description}`);
+    byCategory
+      .get(plugin.category)
+      .push(`- [\`${plugin.name}\`](${link}): ${codeSpanPlaceholders(description)}`);
   }
 
   const sections = [];
   for (const category of CATEGORY_ORDER) {
     const items = byCategory.get(category);
-    if (items.length === 0) continue; // skip empty categories (e.g. reserved deployment)
-    // H2: the categories sit directly under the output page's H1.
+    if (items.length === 0) continue;
     sections.push(`## ${heading(category)}\n\n${items.join("\n")}`);
   }
 
-  return `${START}\n\n${sections.join("\n\n")}\n\n${END}`;
-}
-
-function currentBlock(content) {
-  const block = findMarkerBlock(content, START, END);
-  if (block === null) {
-    throw new Error(
-      `${outputLabel} is missing the catalog markers (${START} … ${END}); add them once.`,
-    );
-  }
-  return block;
+  return sections.join("\n\n");
 }
 
 const check = process.argv.includes("--check");
 const content = readFileSync(outputPath, "utf8");
-const expected = buildBlock();
-const existing = currentBlock(content);
+const found = findMarkerBlock(content, FORMS);
+if (found.error === "missing") {
+  throw new Error(
+    `${outputLabel} is missing the catalog markers (${FORMS.map((f) => `${f.start} … ${f.end}`).join(" or ")}); add one pair once.`,
+  );
+}
+if (found.error) throw new Error(`${outputLabel} ${found.error}.`);
+const existing = found.block;
+const wrapped = wrapMarkerBlock(found.form, buildBody(), FORMS);
+if (wrapped.error) throw new Error(`${outputLabel} ${wrapped.error}.`);
+const expected = wrapped.block;
 
 syncMarkerBlock({
   path: outputPath,

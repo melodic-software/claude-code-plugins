@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Regression tests for lib/version.sh: the plugin's one version comparator
-# and the measured-on stamp parser precompute.sh's mechanics line reads.
-#
-# Fixture strings only: no live `claude` call and no network. One case reads
-# the shipped mechanics record, to prove the parser still finds a stamp in it
-# after an edit to its citation markers.
 # test-scope: plugins/instruction-placement/context/verified-mechanics.md
 
 set -uo pipefail
@@ -15,29 +9,14 @@ trap 'rm -rf "$TMP"' EXIT
 # shellcheck source=./version.sh
 . "$SCRIPT_DIR/version.sh"
 
-FAILED=0
-CASE_NUM=0
+# shellcheck source=../../lib/test-helpers.sh
+source "$SCRIPT_DIR/../../lib/test-helpers.sh"
 
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
 status_of() {
   "$@"
   printf '%s' "$?"
 }
 
-# --------------------------------------------------------------------------
-# ip_ver_ge / ip_ver_gt
-# --------------------------------------------------------------------------
 assert_eq "equal versions are >=" "0" "$(status_of ip_ver_ge 2.1.278 2.1.278)"
 assert_eq "equal versions are not >" "1" "$(status_of ip_ver_gt 2.1.278 2.1.278)"
 assert_eq "a newer third component is >" "0" "$(status_of ip_ver_gt 2.1.296 2.1.278)"
@@ -55,16 +34,10 @@ assert_eq "a non-numeric side is not strictly newer" "2" "$(status_of ip_ver_gt 
 assert_eq "a malformed later component is caught after an earlier one decided" "2" \
   "$(status_of ip_ver_ge 0.16.bad 0.15.0)"
 
-# --------------------------------------------------------------------------
-# ip_version_in
-# --------------------------------------------------------------------------
 assert_eq "reads the version off a --version line" "2.1.296" \
   "$(ip_version_in '2.1.296 (Claude Code)')"
 assert_eq "an unversioned line yields nothing" "" "$(ip_version_in 'command not found')"
 
-# --------------------------------------------------------------------------
-# ip_mechanics_measured_max
-# --------------------------------------------------------------------------
 cat >"$TMP/record.md" <<'EOF'
 | Surface | When |
 |---|---|

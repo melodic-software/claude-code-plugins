@@ -1,49 +1,27 @@
 #!/usr/bin/env bash
-# Self-contained tests for list-targets.sh and list-pointers.sh --json, the two
-# scripts that build the drift-audit workflow's args. Assertions match
-# substrings, so no JSON tool is needed.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=1
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_contains() {
-  case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "contains: $3" "$2" ;;
-  esac
-}
-assert_lacks() {
-  case "$2" in
-  *"$3"*) fail "$1" "does not contain: $3" "$2" ;;
-  *) pass "$1" ;;
-  esac
-}
+# shellcheck source=../../../lib/test-helpers.sh
+source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
 
-# ---- list-targets.sh ----
 R="$T/repo"
 mkdir -p "$R/plugins/p/skills/s" "$R/docs/upstream" "$R/docs/x" "$R/plugins/p/skills/s/evals" "$R/plugins/q"
 git -C "$R" init -q
 printf 'Run workers on opus at medium effort.\n' >"$R/plugins/p/skills/s/SKILL.md"
 printf -- '---\nmodel: sonnet\n---\n' >"$R/plugins/q/agent.md"
-# A path with a quote tests the JSON escape; Windows paths cannot hold one, so the
-# fixture and its assertion run only where the file system accepts the name.
 QUOTE_PATH=0
-# Git Bash maps the quote to another character instead of failing, so test the platform.
 case "$(uname -s)" in
-MINGW* | MSYS* | CYGWIN*) printf 'The Workflow tool caps concurrency.\n' >"$R/docs/x/a_q.md" ;;
-*)
-  QUOTE_PATH=1
-  printf 'The Workflow tool caps concurrency.\n' >"$R/docs/x/a \"q\".md"
-  ;;
+  MINGW* | MSYS* | CYGWIN*) printf 'The Workflow tool caps concurrency.\n' >"$R/docs/x/a_q.md" ;;
+  *)
+    QUOTE_PATH=1
+    printf 'The Workflow tool caps concurrency.\n' >"$R/docs/x/a \"q\".md"
+    ;;
 esac
 printf 'Use opus.\n' >"$R/README.md"
 printf 'Nothing relevant here.\n' >"$R/docs/x/plain.md"
@@ -54,12 +32,10 @@ printf 'Use opus.\n' >"$R/.changes/p/fragment.md"
 printf 'Use opus.\n' >"$R/plugins/p/skills/s/evals/case.md"
 printf 'Use opus.\n' >"$R/untracked.md"
 printf 'Use opus.\n' >"$T/outside.md"
-# Plain ln -s copies the file on Windows, so there is no symlink to leave out;
-# Linux CI covers the symlink guard.
 IS_WINDOWS=0
 case "$(uname -s)" in
-MINGW* | MSYS* | CYGWIN*) IS_WINDOWS=1 ;;
-*) ;;
+  MINGW* | MSYS* | CYGWIN*) IS_WINDOWS=1 ;;
+  *) ;;
 esac
 if ! ((IS_WINDOWS)); then ln -s "$T/outside.md" "$R/docs/x/link.md"; fi
 git -C "$R" add plugins docs README.md .changes
@@ -89,7 +65,6 @@ else
   pass 'a missing root exits non-zero'
 fi
 
-# ---- list-pointers.sh --json ----
 json="$("$SCRIPT_DIR/list-pointers.sh" --json fanout)"
 assert_contains 'json starts an array' "$json" '[{"owner":"fanout","key":"pointer","value":"https://'
 assert_contains 'json carries the value rows with full keys' "$json" '{"owner":"fanout","key":"fanout.model","value":"opus"}'

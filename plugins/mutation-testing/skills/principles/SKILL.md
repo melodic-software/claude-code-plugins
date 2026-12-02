@@ -1,5 +1,5 @@
 ---
-description: "Mutation-testing theory from the primary literature: what a surviving mutant means and why. Use when: the user asks what mutation testing is or whether it is worth doing, how the score relates to coverage ('mutation score vs coverage', 'what is test strength'), what a mutant's state or disposition means ('equivalent mutant', 'what is an arid node'), which operators to use or why a score is low, whether to gate a build on the score, or names the theory ('coupling effect', 'competent programmer hypothesis')."
+description: "Mutation-testing theory from primary literature: surviving mutants, operators, test strength, equivalent mutants, arid nodes, low scores, build gating, coupling effect, and competent programmer hypothesis. Use when asking 'mutation score vs coverage', 'equivalent mutant', or 'what is an arid node'. Not for runs: /mutation-testing:audit."
 argument-hint: "[question or concept]"
 user-invocable: true
 disable-model-invocation: false
@@ -21,7 +21,7 @@ tool documentation that defines the vocabulary everyone else borrows. Reference 
 | Mutant states (killed/survived/no-coverage/timeout), operator catalogs, what a mutation actually is | [operators-and-states.md](reference/operators-and-states.md) |
 | Mutation score, covered-code score, test strength, MSI, the oracle gap, what to report | [metrics.md](reference/metrics.md) |
 | Cost, diff-scoping, arid nodes, productive vs unproductive mutants, suppression, why not to gate | [scaling-and-suppression.md](reference/scaling-and-suppression.md) |
-| Which tool for which ecosystem, what each supports, what to do when no tool exists | [tooling.md](reference/tooling.md) |
+| What each tool the audit drives supports, what to do when no tool exists | [tooling.md](reference/tooling.md) |
 | Equivalent mutants, coupling effect, competent programmer hypothesis, the theory | [theory.md](reference/theory.md) |
 
 ## Quick decision guide (no load required)
@@ -68,19 +68,33 @@ skill:
 `/mutation-testing:audit` delegates it to a fresh context rather than to the context that authored
 the tests.
 
+**"Mutants or hand-seeded faults?"**. Both plant a known fault and ask whether the tests notice.
+A mutant comes from a fixed operator catalog applied to every eligible line, so its score is
+repeatable and per line; a seeded fault is a realistic bug written by hand, so it tests the
+suite against the kind of defect a developer ships. Andrews, Briand and Labiche (ICSE 2005) found
+mutants behave like real faults while hand-seeded faults were harder to detect than real ones, so
+a seeded result is an estimate of thoroughness, never a defect count. Seeding is
+`/mutation-testing:seed-faults`.
+
 ## Next
 
 - No mutation run on the change yet: `/mutation-testing:audit`.
+- The question is whether the suite catches realistic bugs: `/mutation-testing:seed-faults`.
 - A survivor is judged productive: `/testing:write`.
+
+## Related
+
+- General test-design questions: /tdd:principles.
+- Coverage or complexity caveats: /code-metrics:principles.
 
 ## What this skill does NOT do
 
 - Run a mutation tool. That is `/mutation-testing:audit`.
+- Plant hand-written faults. That is `/mutation-testing:seed-faults`.
 - Install or configure one. That is `/mutation-testing:setup`.
 - Answer general test-design questions (mocking, four pillars, classical vs London). Those belong to
-  `/tdd:principles` when the `tdd` plugin is installed; without it, consult your project's own
+  `/tdd:principles` (if enabled); without it, consult your project's own
   test-design guidance.
 - Explain what a coverage, CRAP, or complexity number can and cannot say on its own. Those
-  cross-metric caveats belong to `/code-metrics:principles` when the `code-metrics` plugin is
-  installed; without it, hold to the one rule this skill does own: coverage records execution,
+  cross-metric caveats belong to `/code-metrics:principles` (if enabled); without it, hold to the one rule this skill does own: coverage records execution,
   not detection, and no coverage figure substitutes for a mutation score.

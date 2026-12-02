@@ -39,8 +39,6 @@ Downloads to a temp file first, then validates JSON and atomically replaces
 the cache. Partial/corrupt downloads do not clobber a previously-good cache.
 #>
 
-# Write egress lines only through Write-EgressLogLine: a hand-rolled line gets
-# double-stamped and breaks Read-EgressLog's urls_called ingestion.
 . (Join-Path $PSScriptRoot 'Invoke-AllowlistedWeb.ps1')
 
 $script:CisaKevUrl = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json'
@@ -93,7 +91,6 @@ function Get-CisaKevCache {
         if ($null -eq $fetch.Error) {
             $cached = $fetch.Data
         } else {
-            # Keep the prior cache, but say so: a fallback is never reported as fresh.
             $fetchError = $fetch.Error
             $state = 'stale'
         }
@@ -106,8 +103,6 @@ function Get-CisaKevCache {
 
     $ageDays = $null
     if (@($cached.vulnerabilities).Count -eq 0) {
-        # Nothing to correlate against: after a failed refresh that is unavailable,
-        # after a good one the feed itself was empty.
         $state = $null -ne $fetchError ? 'unavailable' : 'empty'
     } elseif (Test-Path -LiteralPath $CachePath) {
         $mtime = (Get-Item -LiteralPath $CachePath).LastWriteTime
@@ -121,8 +116,6 @@ function Get-CisaKevCache {
 }
 
 function Invoke-KevFetch {
-    # Returns @{ Data; Error }: the downloaded document on success, the failure message
-    # otherwise, so the caller never mistakes a failed fetch for an empty feed.
     [CmdletBinding()]
     [OutputType([hashtable])]
     param(
@@ -151,14 +144,12 @@ function Invoke-KevFetch {
         Move-Item -LiteralPath $tempPath -Destination $CachePath -Force
         return @{ Data = $downloaded; Error = $null }
     } catch {
-        $fetchFailure = $_.Exception.Message
-        Write-EgressLogLine -LogPath $LogPath -Kind 'FAIL' -Uri $script:CisaKevUrl `
-            -Message $_.Exception.Message
-        Write-Warning "Get-CisaKevCache: fetch failed; keeping prior cache. $($_.Exception.Message)"
+        $message = $_.Exception.Message
+        Write-EgressLogLine -LogPath $LogPath -Kind 'FAIL' -Uri $script:CisaKevUrl -Message $message
+        Write-Warning "Get-CisaKevCache: fetch failed; keeping prior cache. $message"
         if (Test-Path -LiteralPath $tempPath) {
             Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
         }
-        $message = $fetchFailure
         if ([string]::IsNullOrWhiteSpace($message)) { $message = 'KEV fetch failed (no error detail).' }
         return @{ Data = $null; Error = $message }
     }

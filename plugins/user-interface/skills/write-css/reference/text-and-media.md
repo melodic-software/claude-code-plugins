@@ -1,11 +1,10 @@
 # Text and media
 
-The project's design system, tokens and conventions override everything in this file. Literal
-values in the examples are this skill's defaults: use one only where the project has no token for
-it, and name each default you used.
+The project's design system, tokens and conventions override everything in this file. Fill each
+`{{key}}` placeholder as [`values.md`](../../../reference/values.md) says. Other numbers in the
+examples illustrate the technique.
 
-Each `Baseline:` line links the live compat entry; never copy version numbers from it. As of
-2026-10-11; recheck when that entry's Baseline status changes or the project's browser target moves.
+Each `Baseline:` line links the live compat entry; never copy version numbers from it.
 
 Contents: `long-text-that-wraps-truncates-or-clamps`, `image-box-that-holds-any-upload`,
 `tabular-numbers`, `label-centered-on-its-letters-with-text-box`, `icon-sized-by-the-text-beside-it`.
@@ -18,7 +17,6 @@ few-line clamp up front keeps it from breaking the layout.
 Baseline: [`text-overflow`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-overflow#browser_compatibility),
 [`line-clamp`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/line-clamp#browser_compatibility),
 [`overflow-wrap`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overflow-wrap#browser_compatibility).
-As of 2026-10-29, recheck on a status change.
 
 Use it on names, titles, URLs and excerpts that come from a user or a CMS.
 
@@ -68,7 +66,7 @@ so nothing shifts.
 Baseline: [`aspect-ratio`](https://developer.mozilla.org/en-US/docs/Web/CSS/aspect-ratio#browser_compatibility),
 [`object-fit`](https://developer.mozilla.org/en-US/docs/Web/CSS/object-fit#browser_compatibility),
 [`outline`](https://developer.mozilla.org/en-US/docs/Web/CSS/outline#browser_compatibility) (following
-the radius). As of 2026-10-11, recheck on a status change.
+the radius).
 
 Use it on every image, video or embed whose file you do not control: thumbnails, cover photos,
 avatars.
@@ -77,19 +75,19 @@ avatars.
 .thumb {
   inline-size: 100%;
   block-size: auto;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: {{layout.media_aspect_ratio}};
   object-fit: cover;
   background-color: var(--surface-muted);
 }
 
 .avatar {
   flex: none;
-  inline-size: 3.5rem;
-  block-size: 3.5rem;
+  inline-size: {{layout.media_small}};
+  block-size: {{layout.media_small}};
   border-radius: 50%;
   object-fit: cover;
-  outline: 1px solid var(--border-subtle);
-  outline-offset: -1px;
+  outline: {{css.border_px.standard}}px solid var(--border-subtle);
+  outline-offset: -{{css.border_px.standard}}px;
 }
 ```
 
@@ -119,7 +117,6 @@ Rules:
 Why: equal-width digits keep changing numbers from jittering and keep columns aligned.
 
 Baseline: [`font-variant-numeric`](https://developer.mozilla.org/en-US/docs/Web/CSS/font-variant-numeric#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it on any number that changes or sits in a column: prices, tables, timers, counters.
 
@@ -142,24 +139,23 @@ Rules:
 Why: trimming the line box to cap height and baseline makes equal padding look equal in any font.
 
 Baseline: [`text-box`](https://developer.mozilla.org/en-US/docs/Web/CSS/text-box#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it on single-line labels in buttons, badges and chips.
 
 ```css
 .button {
   display: inline-block;
-  padding-block: 0.75rem;
-  padding-inline: 1.25rem;
+  padding-block: {{spacing.control_padding[0]}};
+  padding-inline: {{spacing.control_padding[1]}};
   text-box: trim-both cap alphabetic;
 }
 
 .button-with-icon {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding-block: 0.75rem;
-  padding-inline: 1.25rem;
+  gap: {{spacing.xs}};
+  padding-block: {{spacing.control_padding[0]}};
+  padding-inline: {{spacing.control_padding[1]}};
 }
 
 .button-with-icon > span { text-box: trim-both cap alphabetic; }
@@ -182,7 +178,6 @@ Why: the icon takes its size from the font, so it follows the text and never nee
 variant.
 
 Baseline: [`cap` and `lh` units](https://developer.mozilla.org/en-US/docs/Web/CSS/length#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it on every icon next to a label: buttons, links, list rows, notices.
 
@@ -190,7 +185,7 @@ Use it on every icon next to a label: buttons, links, list rows, notices.
 .with-icon {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.5em;
+  gap: {{icon.label_gap_em}}em;
 }
 
 .with-icon > svg {
@@ -202,12 +197,12 @@ Use it on every icon next to a label: buttons, links, list rows, notices.
 .notice {
   display: flex;
   align-items: start;
-  gap: 0.5em;
+  gap: {{icon.label_gap_em}}em;
 }
 
 .notice > svg {
   flex: none;
-  inline-size: 1em;
+  inline-size: {{icon.size_em}}em;
   block-size: 1lh;
 }
 ```

@@ -18,9 +18,9 @@ the answer only shows up by doing something to a running model and watching the 
 
 ## Model auto-invoke gate
 
-When the model reaches for a prototype without an explicit request to spike, **STOP** and confirm
+When the model reaches for a prototype without an explicit request to spike, stop and confirm
 scope before writing any throwaway code. Do not detour out of an active workflow without
-checkpointing your current work first (`/session-flow:handoff` when installed).
+checkpointing your current work first (`/session-flow:handoff` when enabled).
 
 ## Rules (every facet)
 
@@ -61,6 +61,40 @@ files can stay reachable on a pushed throwaway branch. That branch
 holds the evidence only when the repository's own secrets and machine-data check passed over those
 files; otherwise nothing is pushed, and the note records where the files were and why they were not
 pushed.
+
+A fifth exception, to rule 6, for `/prototype:explore-directions`'s notes session on a named map
+item: the distilled notes, shots and mockup page can stay on the map's dossier branch, pushed only
+when the same check passed over them
+([reference/feedback.md](../skills/explore-directions/reference/feedback.md), "Where a notes session's files go").
+
+## Clean-state proof and check list
+
+`/prototype:pressure-test` and `/prototype:explore-directions` run this before they hand a
+prototype over. The person's first look should be at a prototype already shown to work, starting
+from the same state they will start from, with a list that tells them what to try and in what
+order.
+
+1. **Start clean.** Start the prototype the way the person will: the one command, a fresh process
+   or a fresh page load. Nothing from building it or from an earlier run is left behind: no
+   leftover records, no test entry typed while building, no state carried in the prototype's own
+   scratch store. When storage is the question (rule 3), wipe that store, the one whose name says
+   it may be wiped, and never a project or dev database the prototype did not create. When the
+   prototype has a reset control, the clean state is what reset gives.
+2. **Write the check list.** Number the steps in the order the person should take them, each one
+   action and the result to expect: "3. Press `w` to renew. Expect: refused, the copy is reserved."
+   Cover the question the prototype exists to answer, at least one case the rules or the screen
+   must refuse or handle, and one ordinary run.
+3. **Drive it yourself.** From the clean start, walk the list in order with the same entry point
+   the person uses: feed a terminal app its keys on standard input, or open a page with
+   `/playwright:playwright` when it is among the available skills. Where the shell cannot take
+   scripted input, drive the module through the same events from a scratch script and say the
+   shell itself was not driven. This is a run, not a test suite (rule 4): nothing it uses is kept.
+   Fix what fails and walk the list again. Mark each step you could not drive `not driven:
+   <why>`, and never report a step as working that you did not run.
+4. **Leave it clean.** Restart it, or press reset, so the person starts where the list starts.
+5. **Hand over, then ask.** Give the check list with the handover, say what you drove and what
+   you saw, and ask for the verdict only after the list, so the person tries each step before
+   judging.
 
 ## When done
 
@@ -120,12 +154,12 @@ repository's own secrets and machine-data check, and pushes only when that check
 
 | When | Skill | How it composes |
 |------|-------|-----------------|
-| Product intent locked | `/planning:prd` (when installed) | PRD says "users need X", and the prototype proves X works |
-| Architecture discovery surfaced a design question | `/architecture:improve` (when installed) | Improvement pass surfaces the opportunity → prototype validates the approach |
-| Prototype answered the question | `/planning:plan` (when installed) | Validated decision feeds the plan |
-| Logic module worth keeping | `/implementation:implement` (when installed) | Lift the pure module into production; delete the TUI shell |
+| Product intent locked | `/planning:prd` (when enabled) | PRD says "users need X", and the prototype proves X works |
+| Architecture discovery surfaced a design question | `/architecture:improve` (when enabled) | Improvement pass surfaces the opportunity → prototype validates the approach |
+| Prototype answered the question | `/planning:plan` (when enabled) | Validated decision feeds the plan |
+| Logic module worth keeping | `/implementation:implement` (when enabled) | Lift the pure module into production; delete the TUI shell |
 
 Ordering note: **mock before you wire**. When a change has both a "does the interaction work"
-question and real integration work, run the throwaway mock (this plugin) before any wiring. A
-mock that fails kills the wiring work for free; wiring first turns every design misfire into
+question and real integration work, run the throwaway mock (this plugin) before any wiring. When
+a mock fails, no wiring work has been spent; wiring first turns every design misfire into
 rework of live code.

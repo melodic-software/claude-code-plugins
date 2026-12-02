@@ -1,5 +1,5 @@
 ---
-description: "Keep-or-revert loop on a frozen harness: one hypothesis and one commit per attempt, both arms re-measured every time, kept by a rule written before the first attempt, logged outside the tree, in its own worktree and branch. Use when: 'keep trying changes until this counter drops', 'hill-climb this benchmark', 'iterate on this until the target is met', 'run an optimization loop'. After /performance:snapshot baseline, before /performance:verify. Skip when: the score comes from an eval set for an LLM app (`/claude-api hillclimb`); one before-and-after comparison (`/performance:snapshot`)."
+description: "Keep-or-revert loop on a frozen baseline harness in a worktree: one change and commit at a time, re-measuring both arms by a pre-written rule logged outside the tree. Use when: 'hill-climb this benchmark', 'run an optimization loop', 'keep trying changes until this counter drops'. Not for an LLM app's eval-set score: /claude-api hillclimb."
 user-invocable: true
 argument-hint: "[<goal-slug>]"
 disable-model-invocation: false
@@ -7,6 +7,8 @@ metadata:
   workflow-stage: implement
   summary: Keep or revert one measured change at a time until the goal is met
 ---
+
+# Climb
 
 **Arguments.** `[<goal-slug>]`. e.g. /performance:climb site-build-template-parses
 
@@ -98,9 +100,8 @@ before the first attempt.
    4. Otherwise: `reverted`.
 8. **Keep or revert.**
    - Kept: move the baseline arm to the attempt, `git -C <baseline-path> checkout --detach <attempt-sha>`.
-   - Reverted: in `<climb-path>`, `git reset --keep <last kept sha>`. That moves only climb's own
-     branch, and it refuses rather than overwrite uncommitted edits. If it refuses, stop and report
-     the files; never use another reset form to force it.
+   - Reverted: in `<climb-path>`, `git reset --keep <last kept sha>`, which moves only climb's own
+     branch. If it refuses, stop and report the files; never use another reset form to force it.
 9. **Log the row**: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/climb/scripts/climb_log.py" append --log <slice>/log.tsv`.
    Every row passes all nine flags. The outcome goes in `--verdict` (`kept` or `reverted`) and
    `--tests` (`pass` or `fail`); the measured numbers in `--before`, `--after` and `--delta`; the
@@ -109,7 +110,6 @@ before the first attempt.
 
 - **Pointer**: for what `--keep` refuses and what it moves, see
   [git-reset `--keep`](https://git-scm.com/docs/git-reset#Documentation/git-reset.txt---keep).
-  **As of**: 2026-10-04. **Recheck trigger**: the git-reset page changes the `--keep` description.
 
 ## When the run ends
 
@@ -141,7 +141,7 @@ counter has more room. The goal, the keep rule and the budget stay as written un
 ## Unattended runs
 
 The skill starts no `/goal` and sets no loop. For a run nobody watches, draft its stop condition
-first with `/planning:draft-goal-condition` when that skill is among the available skills,
+first with `/planning:draft-goal-condition` (if enabled),
 naming the goal's target, `min_attempts` and the budget; without it, write the condition from
 those same three items. The person starts the run with that condition.
 
@@ -159,10 +159,9 @@ those same three items. The person starts the run with that condition.
    showed no gain. The holdout informs and never reverts: a gain that did not hold is still the
    climb's result. Do this before step 1 removes the worktrees.
 1. Remove both worktrees with `git worktree remove <path>`. The branch `climb/<goal-slug>` stays
-   and holds the kept commits in commit order. `git worktree remove` refuses a worktree with
-   modified tracked files or untracked files that `.gitignore` does not cover; ignored files do not
-   block it. When it refuses, leave that worktree in place, name its path and the files
-   `git status --porcelain` lists in the report, and let the person clean it. Never pass `--force`.
+   and holds the kept commits in commit order. When `git worktree remove` refuses, leave that
+   worktree in place, name its path and the files `git status --porcelain` lists in the report, and
+   let the person clean it. Never pass `--force`.
 2. Report:
 
 ```text
@@ -179,8 +178,6 @@ Changes, oldest first, one line each:
 
 - **Pointer**: for which worktrees `remove` accepts, see
   [git-worktree `remove`](https://git-scm.com/docs/git-worktree#Documentation/git-worktree.txt-remove).
-  **As of**: 2026-10-04 (ignored-only output was also checked by hand: removal succeeds). **Recheck
-  trigger**: that section changes what counts as a clean worktree.
 
 ## Boundary
 

@@ -13,20 +13,19 @@ mcp__context7__resolve-library-id(libraryName: "<name>", query: "<query>")
 ```
 
 - Use the **official library name** with proper punctuation: `"Next.js"` not `"nextjs"`, `"Customer.io"` not `"customerio"`, `"Three.js"` not `"threejs"`
-- `query` argument is **required** and directly affects result ranking. Distill the user's intent into a focused library/topic query. That query disambiguates when multiple libraries share a name
+- Always pass the `query` argument: it directly affects result ranking. Distill the user's intent into a focused library/topic query. That query disambiguates when multiple libraries share a name
 - Queries are sent to Context7's backend. Never include secrets (API keys, passwords, credentials), personal data, proprietary code, pasted stack traces, or internal endpoints/identifiers. Send distilled library/topic terms only
 
 ## Result fields
 
-Each result includes:
+The fields each result carries are listed in [Context7 CLI § Query Library Documentation](https://context7.com/docs/clients/cli#query-library-documentation).
+How this skill reads them:
 
-- **Library ID**: Context7-compatible identifier (format: `/org/project`)
-- **Title**: library or package name
-- **Description**: short summary
-- **Code Snippets**: number of available code examples (higher = better coverage)
-- **Source Reputation**: `High` / `Medium` / `Low` / `Unknown` (prefer High/Medium)
-- **Benchmark Score**: quality indicator, 100 is max (higher is better)
-- **Versions**: list of versions if indexed. Use a version-specific ID when the user specifies a version
+- **Library ID**: the `/org/project` identifier the next step passes
+- **Code Snippets**: higher means better coverage
+- **Source Reputation**: prefer High or Medium
+- **Benchmark Score**: higher is better
+- **Versions**: pass the project's or question's version via `--tag` (CLI) or `version` (MCP); see [Versions](#versions)
 
 ## Selection process
 
@@ -59,21 +58,25 @@ MSYS_NO_PATHCONV=1 ctx7 docs /websites/twilio "How to send an SMS" --language Ru
 
 - **Pointer**: when deciding whether `--language` exists and what it changes, read the installed
   CLI's `ctx7 docs --help` output live (the probe above).
-- **As of**: 2026-10-13
-- **Recheck trigger**: that help output renames or drops `--language`, or this plugin starts
-  requiring a minimum `ctx7` version, which would let the probe go.
+- **Recheck trigger**: this plugin starts requiring a minimum `ctx7` version, which would let the
+  probe go.
 
-### Version-specific IDs
+### Versions
 
-If the user mentions a specific version, use the version-specific ID:
+When the user's project or question names a version, pass it as its own argument rather than appending a version suffix to the library ID:
+
+- **CLI:** run `ctx7 docs --help` once per session; when it lists `--tag`, pass `--tag <version>` using the version as written in the project or question (for example `--tag 14.3.0` or `--tag ^15.4.3`), even when it is not listed in `ctx7 library` output. On an older install that lacks `--tag`, fall back to a listed `/org/project/<version>` ID from `ctx7 library`.
+- **MCP:** pass the version through `query-docs`'s `version` input when the tool schema lists it.
 
 ```bash
 # Latest indexed
 MSYS_NO_PATHCONV=1 ctx7 docs /vercel/next.js "app router proxy"
 
-# Version-specific (version format comes from the library result's Versions field)
-MSYS_NO_PATHCONV=1 ctx7 docs /vercel/next.js/v14.3.0 "app router middleware"
+# Versioned lookup (when ctx7 docs --help lists --tag)
+MSYS_NO_PATHCONV=1 ctx7 docs /vercel/next.js "app router middleware" --tag 14.3.0
 ```
+
+- **Pointer**: when deciding whether `--tag` or `query-docs`'s `version` input exists and how Context7 matches an unlisted version, check `ctx7 docs --help` live and fetch [Context7 CLI § Query Library Documentation](https://context7.com/docs/clients/cli#query-library-documentation) and [Context7: MCP Tools](https://github.com/upstash/context7#mcp-tools) live.
 
 ## Writing good queries
 
@@ -99,7 +102,7 @@ Output contains two kinds of snippets:
 - **Code snippets**: titled, with language-tagged code blocks. Primary value
 - **Info snippets**: prose explanations with breadcrumb context. Secondary value
 
-MCP returns more content per call than CLI at default settings; the measured ratio is in [mcp.md](mcp.md). If a CLI response feels thin, re-run via MCP or re-issue with a more targeted query.
+If a CLI response feels thin, re-run via MCP or re-issue with a more targeted query.
 
 ## Quota / rate limit handling
 
@@ -113,7 +116,7 @@ Do not silently fall back to training data. Always tell the user why Context7 wa
 
 ## Common mistakes
 
-- Library IDs require a `/` prefix: `/facebook/react` not `facebook/react`
+- Library IDs require a `/` prefix: `/reactjs/react.dev` not `reactjs/react.dev`
 - Always run `library` / `resolve-library-id` first. `ctx7 docs react "hooks"` fails without a valid ID
 - Use descriptive queries, not single words
 - Do not include secrets, personal data, proprietary code, stack traces, or internal identifiers in queries. Send distilled library/topic terms only

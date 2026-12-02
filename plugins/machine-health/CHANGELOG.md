@@ -3,6 +3,319 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.30.1] - 2026-12-02
+
+### Fixed
+
+- `network-listeners` now runs in the elevated pass. A standard token cannot open system processes (`wininit`, `services`) or a service's child processes (such as `tailscaled`'s), so their listeners stayed unresolved and the check read `UNKNOWN` even after an elevated pass. The admin token resolves their image paths, and the imported result replaces the standard one.
+
+- `startup-items` reads a StartupApproved value whose first byte is `0x04` as enabled instead of `unknown`. On one host, Explorer launched both such entries (Windows Security's tray icon and the Realtek audio service) at logon, which it does only for an enabled entry. Other undecoded bytes, such as `0x01`, stay `unknown` with their raw value.
+
+## [0.30.0] - 2026-12-01
+
+### Changed
+
+- `browser-extensions` no longer takes an Edge extension's manifest at its word. For an Edge extension recorded as not from the store whose manifest names the Edge Add-ons or Chrome Web Store update endpoint, the check asks that store's update service, in one batched request per store, whether it lists the id. Listed counts as from the store; unlisted, or a lookup that fails, stays flagged with the reason. The two store hosts join the egress allowlist, and any check that declares `-LogPath` now receives the run log.
+
+## [0.29.7] - 2026-12-01
+
+### Fixed
+
+- The audit and setup skills' PowerShell commands now pass the guardrails hook. Each command calls its script through a variable (`$run = Join-Path …; & $run`, `$lib = Join-Path …; . $lib`) instead of a computed call target (`& (Join-Path …)`), which guardrails refuses because it cannot rule out git. Before this, every audit run was blocked at its first command on hosts with guardrails enabled.
+
+## [0.29.6] - 2026-12-01
+
+### Fixed
+
+- `reliability` counts only `Application Error` and `Application Hang` records toward its repeat-crash WARN. Before this, a bulk install or update (MsiInstaller, WindowsUpdateClient records) read as an application crashing 5 or more times.
+- `browser-extensions` no longer flags Edge extensions from the Edge Add-ons store, or from the Chrome Web Store through Edge's "allow extensions from other stores", as "not from the web store". Edge records `from_webstore` false for both; the manifest update URL now decides.
+
+## [0.29.5] - 2026-12-01
+
+### Fixed
+
+- `/machine-health:setup check` no longer FAILs a custom check registered for another OS when its script is absent on this host; such entries report as INFO, since the audit runs only this OS's checks and an overlay synced to hosts of several OSes may carry only this OS's scripts.
+
+## [0.29.4] - 2026-11-30
+
+### Fixed
+
+- The generated options table puts bare placeholders such as `<path>` in code spans and escapes `$`, so they show when the README renders instead of being read as raw HTML or math.
+
+## [0.29.3] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.29.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.29.1] - 2026-11-28
+
+### Changed
+
+- Trimmed `machine-health` skill frontmatter descriptions (`audit` 508 -> 348 chars, `setup` 974 -> 148 chars; total 1482 -> 496 chars, -986 chars) while preserving OS-specific catalog checks, pre-approved remediation posture, Windows/macOS/Linux support, and all four `setup` actions.
+
+## [0.29.0] - 2026-11-28
+
+### Added
+
+- Adopt the shared rendered-views token layer (`reference/html-tokens.css`), `lib/view-settings.mjs`, chrome theme toggle, and branding overrides (palette, type stacks, logo slot, and `branding` `userConfig` option) in the checkup HTML view.
+
+## [0.28.3] - 2026-11-28
+
+### Changed
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [0.28.2] - 2026-11-27
+
+### Fixed
+
+- Exclude validated `<style>` bodies without raw `<` from the HTML text escaping scan in shared `html-escape.mjs` and `view-builder.mjs` so quoted CSS font stacks, attribute selectors and child combinators pass validation.
+
+## [0.28.1] - 2026-11-27
+
+### Changed
+
+- Extracted a builder spawn helper in the checkup-view test so its CLI cases share one call.
+
+- `/machine-health:setup` points at the Desktop scheduled tasks page's permissions section for whether the owner's allow rules apply in a scheduled run, instead of stating it ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [0.28.0] - 2026-11-26
+
+### Changed
+
+- Shared `view-builder.mjs` and `html-escape.mjs` synced: an interactive page's policy adds `img-src data:` and `font-src data:`, and both validator profiles admit a base64 `data:` URL in two places only, a PNG or JPEG as the `.rv-logo` rule's one `background-image`, and a WOFF2, WOFF, TTF or OTF font inside `@font-face`. Every other `url(`, scheme and URL-bearing attribute is still refused. Pages built today look the same; no other change to this plugin.
+
+## [0.27.9] - 2026-11-26
+
+### Changed
+
+- The synced view registry and builder name a registered skill a producer, not a lane
+  (`PRODUCERS`, `producerOf`, `render(producerId, ...)`).
+
+## [0.27.8] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.27.7] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.27.6] - 2026-11-23
+
+### Changed
+
+- `audit` gains a `## Related` section per the accepted skill-link table.
+
+## [0.27.5] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.27.4] - 2026-11-19
+
+### Changed
+
+- **audit:** the discovery guide's Windows directions no longer suggest Docker Desktop image disk
+  usage, dev-tool version skew or SDK and runtime end-of-life as probes, with the tool commands
+  each one named. The shipped container disk-usage and SDK-version checks are unchanged.
+
+## [0.27.3] - 2026-11-18
+
+### Changed
+
+- The Windows check catalog's Claude Code temp root entry keeps its base order and the rule that every candidate ends in `claude`, and points at the `CLAUDE_CODE_TMPDIR` row of the environment variables reference instead of stating what Claude Code appends. The environment and PATH health entry's 2047 User Path `CRIT` threshold now names its source, with an as-of date and a recheck trigger. No behavior change.
+
+## [0.27.2] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.27.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.27.0] - 2026-11-16
+
+### Added
+
+- The monthly Task Scheduler run can start in a plugin profile: `setup schedule` asks for one, and the wrapper's `-PluginProfile <name>` asks plugin-profiles for the profile's launch command at each run, clears the variables it names from the run's environment without `env`, and passes its `--settings` before the audit's arguments. When plugin-profiles is missing, the launch refuses, or the profile leaves machine-health off, the run does not start and the reason goes to the stderr log. With no profile the run is unchanged.
+
+## [0.26.35] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.26.34] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [0.26.33] - 2026-11-15
+
+### Changed
+
+- The audit skill says the orchestrator writes the report, `latest.json` and the history line,
+  and the session writes none of them.
+- The severity rubric and remediation policy now match the checks: tamper protection off is WARN,
+  a detection is CRIT only with no recorded remediation, Clear-TempFiles triggers on the
+  `disk-space` check, and a first run is a dry run. Capital-letter emphasis is lower-cased.
+
+## [0.26.32] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [0.26.31] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [0.26.30] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.7.1] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [0.26.29] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.26.28] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.26.27] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.26.26] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.26.25] - 2026-11-12
+
+### Fixed
+
+- Corrected stated facts that had gone stale or were wrong, each checked against its current source.
+
+## [0.26.24] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.26.23] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- Eval cases that graded the removed reconfiguration wording now grade the decisions: the native configure route, the option key and value, a pointer at the convention, no uninstall, and the fresh-session recheck.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [0.26.22] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.26.21] - 2026-11-11
+
+### Fixed
+
+- The monthly wrapper template's help text links the permission-modes page's live auto mode anchor (`#eliminate-prompts-with-auto-mode`) instead of a heading-derived anchor that the page does not define. The wrapper's behavior is unchanged, but an installed copy no longer matches the template, so `/machine-health:setup check` reports it stale and offers the refresh.
+
+## [0.26.20] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.26.19] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.26.18] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.26.17] - 2026-11-11
+
+### Changed
+
+- The audit skill and its references describe the cadence as monthly or on-demand instead of weekly, say checks receive no history (the orchestrator applies trend after them), and scope the no-prompts guardrail to the run so it no longer contradicts the elevated pass's yes. Restated upstream behavior (the Bash tool and plugin variables, the foreground limit, the KEV schema fields, `DISABLE_AUTOUPDATER`, `--bare`, browser off-store handling, `CreateEnvironmentBlock`) is replaced by pointers with as-of dates and recheck triggers, and the setup skill's auto mode link points at its current section. No behavior change.
+
+## [0.26.16] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.26.15] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [0.26.14] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [0.26.13] - 2026-11-09
+
+### Changed
+
+- Simplified the shared HTML escape helper without changing its output.
+
+## [0.26.12] - 2026-11-09
+
+### Changed
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
 ## [0.26.11] - 2026-11-06
 
 ### Fixed
@@ -1321,7 +1634,7 @@ All notable changes to the `machine-health` plugin are documented here. Format f
   silently uninstalled a separate user-scope record while the effective project/local install kept
   loading, and the reinstall landed at a scope that does not load. Both commands now carry
   `-s <scope>`, sourced from what `claude plugin list` reports for this plugin, the same fix
-  already applied to `session-flow` and `rate-limit-guard` in #1393.
+  already applied to `session-flow` and `rate-limits` in #1393.
 
 ## [0.7.0]
 

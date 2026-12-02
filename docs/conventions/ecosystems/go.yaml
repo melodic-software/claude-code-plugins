@@ -1,0 +1,6 @@
+globs: ["*.go"]
+build-cmd: null
+test-cmd: null
+check-cmd: null
+fix-cmd: null
+code-fix-cmd: null

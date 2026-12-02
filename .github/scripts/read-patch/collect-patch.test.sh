@@ -1,14 +1,9 @@
 #!/usr/bin/env bash
-# Tests for collect-patch.sh on throwaway repositories. Each fixture commits
-# a gated head, changes the working tree as an activity would, and the patch
-# must rebuild that tree when applied to a fresh checkout of the head.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COLLECT="$SCRIPT_DIR/collect-patch.sh"
 
-# Keep the developer's own git configuration, and any inherited repository
-# location, out of every fixture.
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
@@ -44,8 +39,6 @@ new_repo() {
   PATCH="$TMP/out.$RANDOM/patch.diff"
   mkdir -p "$(dirname "$PATCH")"
 }
-# run_collect [<head>]: runs from the checkout as the runner does; sets OUT,
-# ERR and RC.
 run_collect() {
   local head=${1-$HEAD_SHA}
   RC=0
@@ -53,10 +46,7 @@ run_collect() {
   ERR=$(cat "$TMP/err")
 }
 field() { sed -n "s/^$1=//p" <<<"$OUT"; }
-# The SHA-256 by an implementation other than the script's.
 sha256_of() { python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"; }
-# apply_to_fresh: applies the patch to a fresh clone of the gated head and
-# compares that tree with the fixture's, ignored files aside.
 apply_to_fresh() {
   local fresh="$TMP/fresh.$RANDOM"
   git clone -q --no-checkout "$R" "$fresh"
@@ -77,7 +67,6 @@ check 'clean: no SHA-256' '' "$(field sha256)"
 check 'clean: no patch file' no "$([[ -e $PATCH ]] && echo yes || echo no)"
 
 echo '# planted patch file'
-# A file already at the patch path is not the activity's patch.
 new_repo
 printf 'planted\n' >"$PATCH"
 run_collect
@@ -112,8 +101,6 @@ check 'binary: the patch applies' 0 "$APPLY_RC"
 check 'binary: the applied tree matches' yes "$SAME"
 
 echo '# committed and staged'
-# The activity was told to commit nothing; a commit or a staged change is
-# still part of what it changed against the gated head.
 new_repo
 put edit.txt 'committed\n'
 tg commit -q -am 'model commit'
@@ -134,8 +121,6 @@ run_collect
 check 'undone: state is empty' empty "$(field state)"
 
 echo '# an exact move'
-# A moved file is a rename header with no content, so a large move stays
-# well under the patch cap.
 new_repo
 big=$(head -c 200000 /dev/zero | tr '\0' 'x')
 mkdir -p "$R/skills/old"
@@ -162,7 +147,6 @@ check 'move: the patch applies' 0 "$APPLY_RC"
 check 'move: the applied tree matches' yes "$SAME"
 
 echo '# a move with an edit'
-# Below 100% similarity a move stays a deletion and an addition.
 new_repo
 mkdir -p "$R/docs"
 git -C "$R" mv edit.txt docs/edit.txt
@@ -177,7 +161,6 @@ check 'edited move: the patch applies' 0 "$APPLY_RC"
 check 'edited move: the applied tree matches' yes "$SAME"
 
 echo '# repository config'
-# Config the activity could set does not change the patch's form.
 new_repo
 tg config diff.noprefix true
 tg config color.diff always
@@ -198,8 +181,6 @@ check 'config: the patch applies' 0 "$APPLY_RC"
 check 'config: the applied tree matches' yes "$SAME"
 
 echo '# planted git config, attributes and hooks'
-# Each plant writes a marker when git runs it; none may run, and the patch
-# holds the bytes on disk, never what a clean filter would stage.
 planted() {
   local name=$1
   run_collect
@@ -242,8 +223,6 @@ put edit.txt 'on disk\n'
 planted 'a core.fsmonitor command'
 
 echo '# CLI scrub stubs'
-# The empty files the CLI's Bash leaves at the top of the checkout under
-# its environment scrub are not the activity's change.
 STUBS=(bunfig.toml package.json .npmrc .yarnrc .yarnrc.yml .gitmodules package-lock.json yarn.lock
   pnpm-lock.yaml .env .env.local .env.development .env.development.local .env.test .env.test.local
   .env.production .env.production.local)
@@ -299,9 +278,6 @@ check 'a nested sub/.npmrc is in the patch' 1 "$(in_patch sub/.npmrc)"
 check 'a new empty .ENV is in the patch' 1 "$(in_patch .ENV)"
 
 echo '# from-tree'
-# merge-base mode: the patch is measured from the conflict tree prepare.sh
-# wrote (a base-side file, and a marker file), so it holds only the model's
-# resolution, and it applies to that tree.
 new_repo
 put base-side.txt 'from main\n'
 put edit.txt '<<<<<<< HEAD\none\n=======\nuno\n>>>>>>> main\n'

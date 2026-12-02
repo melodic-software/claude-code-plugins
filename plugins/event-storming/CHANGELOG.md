@@ -3,6 +3,232 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.5] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.11.4] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [0.11.3] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.11.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.11.1] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [0.11.0] - 2026-11-28
+
+### Added
+
+- Adopt the shared rendered-views token layer (`reference/html-tokens.css`), `lib/view-settings.mjs`, and branding overrides (palette, type stacks, logo slot, and `branding` `userConfig` option) in the bounded-context HTML view.
+
+## [0.10.3] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across both `event-storming` skills (1,219 -> 696 chars, -523 / -42.9%): `methodology` (564 -> 348) and `simulation` (655 -> 348), while preserving all three workshop formats, all ten simulation action modes, markdown/Miro backends, and sibling exclusions. The `simulation` Miro trigger is scoped to EventStorming (`'Miro EventStorming'`), so a plain Miro board request does not match it.
+
+## [0.10.2] - 2026-11-27
+
+### Fixed
+
+- Exclude validated `<style>` bodies without raw `<` from the HTML text escaping scan in shared `html-escape.mjs` and `view-builder.mjs` so quoted CSS font stacks, attribute selectors and child combinators pass validation.
+
+## [0.10.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.10.0] - 2026-11-26
+
+### Changed
+
+- Shared `html-escape.mjs` synced: the report validator admits a base64 `data:` URL in two places only, a PNG or JPEG as the `.rv-logo` rule's one `background-image`, and a WOFF2, WOFF, TTF or OTF font inside `@font-face`. Every other `url(`, scheme and URL-bearing attribute is still refused. Pages built today look the same; no other change to this plugin.
+
+## [0.9.9] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.9.8] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.9.7] - 2026-11-24
+
+### Changed
+
+- The markdown board script validates version and personas, and trims blank lines, through one shared helper each.
+
+## [0.9.6] - 2026-11-21
+
+### Fixed
+
+- The simulation skill and its references, the quoted Brandolini passage included, spell the
+  persona zone GRAY and the word gray in American English. In-place correction to the released
+  0.6.13 entry about the zone's corrective prompt: it now spells the zone GRAY.
+
+## [0.9.5] - 2026-11-20
+
+### Fixed
+
+- The Miro board backend reference points its OAuth scope link at Miro's Permission scopes page and its board sharing link at the Create board reference, replacing two links whose anchors on the REST API reference guide no longer exist.
+
+## [0.9.4] - 2026-11-19
+
+### Changed
+
+- The Design-Level reference's architecture table no longer gives the C#-style `ICommand<T>` and
+  `IQuery<T>` interface names as examples for commands and queries. It still says to use the
+  project's own base types.
+
+## [0.9.3] - 2026-11-19
+
+### Fixed
+
+- A simulation on the markdown backend no longer runs shell commands before its first reply: the
+  board directory and the backend check resolve just before the first board write, and the first
+  reply names markdown as the default and `docs/event-storming` as the board directory.
+
+## [0.9.2] - 2026-11-18
+
+### Changed
+
+- The Miro backend reference drops the restated sticky height from its spacing and legend-frame rules and points at Miro's Create frame page for the frame position origin; the spacing values stay as they are.
+- The methodology skill drops the written-percentage figure for Design-Level, the simulation evaluation drops its "Book %" column and defines its coverage footnote once, and the simulation skill gives the reason it reads run state with the Read tool rather than a shell.
+
+## [0.9.1] - 2026-11-18
+
+### Fixed
+
+- A board write that fails no longer leaves a temp file beside the board, a temp file left by a killed run no longer blocks a later write, and rewriting a board keeps its file mode.
+
+## [0.9.0] - 2026-11-18
+
+### Added
+
+- Boards sit behind named board operations (`reference/board-operations.md`) with two backends: markdown, the default, and Miro (`reference/board-backends/`). A run picks its backend from a `--backend markdown|miro` argument, then the board it is given (a Miro board URL or a `.md` path), then the new `board_backend` option, then markdown. When the chosen backend is not available the run stops and offers the routes; it never switches backends on its own.
+- Markdown boards: one file per board under the team file's new `board_dir` key (default `docs/event-storming`), one folder per session. The skill writes them only through the tested `scripts/board-md.mjs` (`new`, `apply`, `check`, `parse`) and never commits them; people edit them by hand. Board text is escaped and never read back as structure.
+- Only the facilitator writes to a board; persona agents read it and return their stickies as data.
+- Eval cases `simulation-default-markdown` (renamed from `simulation-miro-absent`), `simulation-backend-miro-unavailable` and `simulation-evaluate-markdown-board`.
+
+### Changed
+
+- **Breaking:** enabling the `miro` plugin no longer puts runs on a Miro board. Set `board_backend` to `miro`, pass `--backend miro`, or give the run a Miro board URL to keep using Miro.
+- **Breaking:** the plugin now needs Claude Code v2.1.271 or later, because the `board_backend` option limits its value with `options`; earlier versions cannot load the plugin.
+- The Miro reference moves to `reference/board-backends/miro.md` and now holds every Miro tool name, color and coordinate; the skills name operations only.
+- Run-state entries record each board as `{backend, ref}`; an older entry with a bare URL reads as a Miro board.
+
+## [0.8.4] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.8.3] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.8.2] - 2026-11-15
+
+### Changed
+
+- The simulation references settle counts that disagreed between files (personas, events per persona, focal moments, legend size, sticky spacing) and use a random temp directory for the extracted book.
+- The methodology skill uses the notation table's colors throughout, drops a fixed search quota, and names the run-state file the iteration workflow actually writes.
+
+## [0.8.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.8.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.7.11] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.7.10] - 2026-11-12
+
+### Fixed
+
+- Corrected stated facts that had gone stale or were wrong, each checked against its current source.
+
+## [0.7.9] - 2026-11-11
+
+### Changed
+
+- The Miro gates no longer spell out the MCP tool prefixes, and the session-archive and persona
+  notes no longer restate Claude Code behavior: each links the upstream section to read live. The
+  plugin-data link points at the section's current anchor. The simulation guide's persona
+  template, temporal-milestone and value-round lines now use the board's declared colors (red hot
+  spots, dark_green milestones, pink value destroyed). No behavior change.
+
+## [0.7.8] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.7.7] - 2026-11-10
+
+### Changed
+
+- Glossary graduation delegates to `/domain-driven-design:ubiquitous-language curate`, the renamed glossary skill.
+
+## [0.7.6] - 2026-11-09
+
+### Changed
+
+- Simplified the shared HTML escape helper without changing its output.
+
+## [0.7.5] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.7.4] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+## [0.7.3] - 2026-11-08
+
+### Changed
+
+- The README and the Miro integration reference point at the marketplace's miro trust record, in `docs/adr/0093-record-plugin-acceptance-security-reviews.md`, and its MCP carry verdict, `docs/adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md`.
+
 ## [0.7.2] - 2026-11-06
 
 ### Changed
@@ -147,7 +373,7 @@ All notable changes to the `event-storming` plugin are documented here. Format f
 
 ### Changed
 
-- The simulation's GREY-zone corrective prompt tells personas not to research or double-check
+- The simulation's GRAY-zone corrective prompt tells personas not to research or double-check
   their stale events, replacing a "think carefully" phrasing that steered reasoning depth.
 
 ## [0.6.12] - 2026-09-21

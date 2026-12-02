@@ -1,7 +1,18 @@
+<!-- GENERATED from docs/contracts/link-dispositions/README.md by scripts/sync-shared-copies.sh. Do not edit this copy:
+edit the canonical source, then rerun the script. -->
+
 # Dispositions: what `fix` is allowed to do, and what guards each edit
 
 Read this whole file inside `fix` or `sweep`. The default `audit` action never edits, so it reads
-only "Fix eligibility" below, to report which findings `fix` could reach.
+only "Fix eligibility" below, to report which findings `fix` could reach. `fix`, `sweep` and
+`audit` are actions of `/attribution:audit`.
+
+This file is copied into plugins by the marketplace repository's `scripts/sync-shared-copies.sh`,
+its text unchanged under a generated header, so it contains no relative markdown links;
+`scripts/shared-copies.txt` there lists the copies. Every other path in backticks is relative to
+the `/attribution:audit` skill folder (`plugins/attribution/skills/audit/`), except
+`skills/audit/evals/...` and `CHANGELOG.md`, which are relative to the plugin root
+(`plugins/attribution/`).
 
 ## Fix eligibility
 
@@ -31,7 +42,7 @@ Three edit. Two do not.
 |---|---|---|
 | `convert-to-pointer` | Replaces the restatement with a link to the source | The reader can follow the link at the moment they need the fact |
 | `trim-to-citation` | Keeps a short quoted excerpt, attributed, and drops the rest | A specific span is worth quoting verbatim and the surrounding restatement is not |
-| `condense-to-stamped-record` | Condenses to a stamped record: the surface's own decision in its own words, a pointer, an as-of date, a recheck trigger | The surface must act on the fact even when the source is unreachable |
+| `condense-to-stamped-record` | Condenses to a record: the surface's own decision in its own words and a pointer, plus an as-of date and a recheck trigger when the decision stores a number or string copied or measured from upstream | The surface must act on the fact even when the source is unreachable |
 | `leave-with-reason` | Records why the passage stays | A carve-out applies, or a review veto fired, or the human decided |
 | `neutral-not-found` | Records that no source was identified | Budgets were exhausted; every searched surface is named |
 
@@ -61,8 +72,8 @@ read often" does not make a copy acceptable, it makes a stamped record the right
 
 ## The stamped record, when condensing
 
-A stamped record stores no source text, quoted or paraphrased. It carries all of these parts or
-it is not one:
+A condensed record stores no source text, quoted or paraphrased. It carries these parts or it is
+not one:
 
 1. **The decision**: what the surface does, in its own words, narrow enough to check. Where the
    surface must act on a value offline, the value appears as the surface's own setting or firing
@@ -71,6 +82,13 @@ it is not one:
    record with no pointer is not re-checkable.
 3. **The as-of date**: when the decision was last derived from the source.
 4. **The recheck trigger**: the observable event that obliges re-deriving it.
+
+Parts 3 and 4 belong to a stored value: a decision that holds a number or string copied or measured
+from upstream (a default, limit, version gate, price, error string, measured figure or pinned SHA),
+which is what an offline surface acting on the fact usually holds. A condensed record whose
+decision holds no such number or string, an observed behavior included, is a pointer record:
+the decision and the pointer alone, with no as-of date or trigger, since a link check catches a
+dead pointer and whoever fetches it sees what changed.
 
 The labels the marketplace's upstream-drift convention uses are `**Pointer**`, `**As of**` and
 `**Recheck trigger**`, each on its own bullet under the decision.
@@ -98,10 +116,10 @@ The dispositions below are what the report recommends, not what a run performs.
 | `condense-to-stamped-record` | The surface must act on the fact without the source. The offline-load-bearing rule above still applies: it selects the stamped record over a bare pointer whatever the finding's tier. |
 | `leave-with-reason` | A carve-out applies (a conforming pointer or record, owned content, a distilling-file surface whose own attribution enumerates the fact, quoted and cited text), or the human decided. |
 
-A recommended stamped record carries the parts above: the surface's decision in its own words, the
-pointer, an ISO 8601 as-of date `check-stamps.sh` can parse, and a trigger naming an event someone
-could notice. When
-no such trigger exists, recommend `convert-to-pointer`.
+A recommended record carries the parts above: the surface's decision in its own words and the
+pointer, and, for a stored value, an ISO 8601 as-of date `check-stamps.sh` can parse and a trigger
+naming an event someone could notice. When a stored value has no such trigger, recommend
+`convert-to-pointer`.
 
 ## Guards, all of which must pass before an edit is kept
 
@@ -158,7 +176,7 @@ worth more than the report they appeared in, and both are lost unless the loop b
 **Rejected findings and discovered misses are converted into golden cases.** The set lives at
 `skills/audit/evals/fixtures/golden/`, one directory per case, carrying `case.md`, `expected.json`
 and, where the case needs one, `source.md`. Each directory is named for what its case tests, which
-means the name states the case's answer; a case is relabelled, and its harness scaffolding
+means the name states the case's answer; a case is relabeled, and its harness scaffolding
 dropped, before any subagent reads it, per `reference/nomination.md` "Neutral labels
 (required)". A class stays report-only until the set carries it past `min_n_per_class` at or
 above the precision bar and the owner declares it in "Fix eligibility" above. `near-verbatim` is
@@ -171,7 +189,7 @@ Convert like this, in order:
    it is not about the sweep's convenience. A fixture holding real externally-owned prose would
    make this repository carry the exact defect this plugin exists to find, in the one tree that
    is categorically excluded from its own scan and so could never report it. Invent a fictional
-   product and rewrite the passage against it, preserving nothing but the SHAPE that produced
+   product and rewrite the passage against it, preserving nothing but the shape that produced
    the wrong verdict: the rotation density, the citation distance, the register, and the ratio
    of copied text to host file. If the shape cannot survive the rewrite, the case is not
    ready; say so rather than shipping the original.
@@ -179,12 +197,13 @@ Convert like this, in order:
    becomes a case with `negatives: true` and a note naming the carve-out or the failing criterion
    that cleared it. A discovered miss becomes a positive with the class, the tier its evidence
    actually supports, and the span. The point of the case is the disagreement.
-3. **Register it before you call it landed.** `check-orphaned-fixtures.sh --check` fails on a
+3. **Keep it readable before you call it landed.** `check-orphaned-fixtures.sh --check` fails on a
    fixture file no grader names, and a golden case nothing reads is a case that measures nothing.
-   The golden set still sits in this skill's existing `evals/evals.json`, the file that gate reads
-   for it, so add every new file to a golden-set case in that file. That file is legacy; new
-   behavior cases go in the plugin suite (`plugins/attribution/evals/<case>/case.yaml`), checked
-   with `/evals:validate`.
+   The skill's own tests name `case.md`, `source.md` and `expected.json`, and
+   `scripts/fingerprint.test.mjs` reads every case directory's `case.md`, so a case directory with
+   only those three files passes the gate; any other file name needs a test that reads it. Behavior
+   cases go in the plugin suite (`plugins/attribution/evals/<case>/case.yaml`), checked with
+   `/evals:validate`.
 4. **Re-score the whole set, not the new case.** Precision and recall are properties of the set.
    Record the new per-class n, precision and recall in `CHANGELOG.md` beside the previous ones, so
    a class crossing its gate is a visible event with a date rather than a discovery.

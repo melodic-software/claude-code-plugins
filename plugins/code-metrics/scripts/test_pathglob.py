@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for pathglob.py, driven at its command line and, for the
-pure translator, through the module loaded by path (its name is importable,
-but the subprocess seam is the contract every caller uses)."""
 
 from __future__ import annotations
 
@@ -102,10 +99,6 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("usage", result.stderr)
 
     def test_a_trailing_slash_excludes_the_directory_contents(self) -> None:
-        # Gitignore semantics: `vendor/` names a directory and covers what is
-        # under it. Dropping the slash would leave a bare segment matching only
-        # a path literally called `vendor`, so the exclusion would match
-        # nothing and the whole directory would stay in scope.
         result = run(
             "vendor/", "vendor/a.py", "vendor/sub/b.py", "vendor", "vendorish/c.py"
         )
@@ -119,15 +112,85 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(), ["vendor", "a/vendor"])
 
     def test_an_unusable_glob_is_a_named_error_not_a_traceback(self) -> None:
-        # A consumer writes these by hand in an ecosystem file. A traceback
-        # would be unreadable, and a zero exit would let the caller read
-        # "matched nothing" as an answer.
         result = run("[z-a]", "a.py")
         self.assertEqual(result.returncode, 2)
         self.assertIn("[z-a]", result.stderr)
         self.assertIn("not a usable glob", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(result.stdout, "")
+
+    def test_exclude_from_batches_multiple_globs_in_one_call(self) -> None:
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            patterns = root / "patterns.txt"
+            patterns.write_text(
+                "**/vendor/**\n*.min.js\n**/empty/**\n", encoding="utf-8"
+            )
+            scope_map = root / "scope.tsv"
+            scope_map.write_text(
+                "src/a.py\t../src/a.py\n"
+                "pkg/vendor/x.py\t../pkg/vendor/x.py\n"
+                "web/app.min.js\t../web/app.min.js\n"
+                "pkg/vendor/lib.min.js\t../pkg/vendor/lib.min.js\n",
+                encoding="utf-8",
+            )
+            kept = root / "kept.txt"
+            counts = root / "counts.json"
+            result = run(
+                "--exclude-from",
+                str(patterns),
+                "--paths-from",
+                str(scope_map),
+                "--kept-out",
+                str(kept),
+                "--counts-out",
+                str(counts),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                kept.read_text(encoding="utf-8").splitlines(), ["../src/a.py"]
+            )
+            data = json.loads(counts.read_text(encoding="utf-8"))
+            self.assertEqual(data["excluded"], 3)
+            self.assertEqual(
+                data["rows"],
+                [
+                    {"pattern": "**/vendor/**", "files": 2},
+                    {"pattern": "*.min.js", "files": 2},
+                ],
+            )
+
+    def test_exclude_from_normalizes_dot_and_parent_segments_at_root(self) -> None:
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            patterns = root / "patterns.txt"
+            patterns.write_text("generated/**\n", encoding="utf-8")
+            paths = root / "paths.txt"
+            paths.write_text("src/../generated/a.py\nsrc/./ok.py\n", encoding="utf-8")
+            kept = root / "kept.txt"
+            counts = root / "counts.json"
+            result = run(
+                "--exclude-from",
+                str(patterns),
+                "--paths-from",
+                str(paths),
+                "--kept-out",
+                str(kept),
+                "--counts-out",
+                str(counts),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                kept.read_text(encoding="utf-8").splitlines(), ["src/./ok.py"]
+            )
+            data = json.loads(counts.read_text(encoding="utf-8"))
+            self.assertEqual(data["excluded"], 1)
 
 
 if __name__ == "__main__":

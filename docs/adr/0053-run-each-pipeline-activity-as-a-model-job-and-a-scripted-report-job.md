@@ -4,6 +4,11 @@
 - Date: 2026-10-04
 - Amended by [ADR 0069](0069-trust-the-default-branch-tip-for-a-conflicting-pr.md): point 1, for
   callers that pass `trusted-base: default-tip`
+- Superseded in part by `.github/workflows/pr-run-activity-write.yml` and
+  `pr-run-activity-read.yml` (contract: `docs/conventions/pr-pipeline/pr-run-activity.md`): one
+  workflow no longer runs every activity. The write workflow runs scripts only and fails a skill
+  (`skill-in-write-runner`) and a `read` effect; skills and other `read` activities run in the
+  read workflow.
 
 ## Context
 
@@ -37,7 +42,7 @@ lane in two jobs. Its contract is
 2. **The `report` job** holds `checks: write` plus the two reads and has no model step. It posts one
    check run named `<lane> / <activity>` through the Checks API and refuses either name part
    `ci-status`
-   ([`decide.mjs:47-56`](../../.github/actions/report-check-run/decide.mjs)).
+   ([`decide.mjs:44-53`](../../.github/actions/report-check-run/decide.mjs)).
 3. **The report job trusts only what the runner computed.** Lane and activity come from its own
    `workflow_call` inputs. From the run job it trusts `needs.run.result` and the outputs `base-sha`,
    `head-sha`, `pr-number`, `gate-reason`, `can-commit` and `act-outcome`. Each is a step outcome or
@@ -98,3 +103,13 @@ lane in two jobs. Its contract is
 - Accepted residual: on `pull_request`, the caller and `pr-run-activity.yml` load from the PR's
   merge commit, so a PR that edits `.github/workflows/` controls both jobs. The bound is who can push
   `.github/workflows/`, not the job split.
+
+## Amendment (2026-11-16): a third exemption to the `GITHUB_TOKEN` rule
+
+Point 5's recheck trigger has fired. GitHub now also exempts `pull_request` events with the
+`opened`, `synchronize` or `reopened` activity types: when a workflow using `GITHUB_TOKEN` creates or
+updates a pull request, "the resulting `pull_request` event creates workflow runs in an
+**approval-required** state"
+([triggering a workflow from a workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow),
+fetched 2026-11-16). A check run written with `GITHUB_TOKEN` still starts no workflow run, so the
+decision stands.

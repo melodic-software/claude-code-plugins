@@ -26,7 +26,6 @@ mkdir -p src/models src/services src/routes src/utils test
 cap() { printf '%s%s' "$(tr '[:lower:]' '[:upper:]' <<<"${1:0:1}")" "${1:1}"; }
 upper() { tr '[:lower:]' '[:upper:]' <<<"$1"; }
 
-# name|plural|fields (the first three are required)
 specs=(
   "customer|customers|email firstName lastName phone tier marketingOptIn defaultAddressId locale timezone loyaltyPoints referredBy birthDate companyName taxId"
   "product|products|sku title priceCents currency description stockLevel categoryId weightGrams active brandId barcode heightMm widthMm depthMm"
@@ -134,12 +133,11 @@ model_class() {
   } >"src/models/${n}.js"
 }
 
-# Each service carries one or two operations of its own, so no service is a pure template.
 service_extras() {
   case "$1" in
-  category)
-    extras_exported="moveTo, childrenOf"
-    cat <<'JS'
+    category)
+      extras_exported="moveTo, childrenOf"
+      cat <<'JS'
 
   function moveTo(id, position) {
     return update(id, { position: Math.max(0, position) });
@@ -149,10 +147,10 @@ service_extras() {
     return [...items.values()].filter((item) => item.parentId === parentId);
   }
 JS
-    ;;
-  coupon)
-    extras_exported="redeem"
-    cat <<'JS'
+      ;;
+    coupon)
+      extras_exported="redeem"
+      cat <<'JS'
 
   function redeem(id) {
     const coupon = items.get(id);
@@ -162,10 +160,10 @@ JS
     return update(id, { redeemed: coupon.redeemed + 1 });
   }
 JS
-    ;;
-  customer)
-    extras_exported="addLoyaltyPoints"
-    cat <<'JS'
+      ;;
+    customer)
+      extras_exported="addLoyaltyPoints"
+      cat <<'JS'
 
   function addLoyaltyPoints(id, points) {
     const customer = items.get(id);
@@ -175,10 +173,10 @@ JS
     return update(id, { loyaltyPoints: (customer.loyaltyPoints ?? 0) + points });
   }
 JS
-    ;;
-  invoice)
-    extras_exported="markPaid"
-    cat <<'JS'
+      ;;
+    invoice)
+      extras_exported="markPaid"
+      cat <<'JS'
 
   function markPaid(id, paidAt = new Date().toISOString()) {
     const invoice = items.get(id);
@@ -188,10 +186,10 @@ JS
     return update(id, { paidAt });
   }
 JS
-    ;;
-  order)
-    extras_exported="cancel"
-    cat <<'JS'
+      ;;
+    order)
+      extras_exported="cancel"
+      cat <<'JS'
 
   function cancel(id) {
     const order = items.get(id);
@@ -201,10 +199,10 @@ JS
     return update(id, { status: "cancelled" });
   }
 JS
-    ;;
-  product)
-    extras_exported="reserveStock, releaseStock"
-    cat <<'JS'
+      ;;
+    product)
+      extras_exported="reserveStock, releaseStock"
+      cat <<'JS'
 
   // Hold stock for an order being placed; null when there is not enough.
   function reserveStock(id, quantity) {
@@ -224,10 +222,10 @@ JS
     return update(id, { stockLevel: product.stockLevel + quantity });
   }
 JS
-    ;;
-  review)
-    extras_exported="markHelpful"
-    cat <<'JS'
+      ;;
+    review)
+      extras_exported="markHelpful"
+      cat <<'JS'
 
   function markHelpful(id) {
     const review = items.get(id);
@@ -237,10 +235,10 @@ JS
     return update(id, { helpfulVotes: (review.helpfulVotes ?? 0) + 1 });
   }
 JS
-    ;;
-  shipment)
-    extras_exported="markDelivered"
-    cat <<'JS'
+      ;;
+    shipment)
+      extras_exported="markDelivered"
+      cat <<'JS'
 
   function markDelivered(id, deliveredAt = new Date().toISOString()) {
     const shipment = items.get(id);
@@ -250,20 +248,20 @@ JS
     return update(id, { deliveredAt, status: "delivered" });
   }
 JS
-    ;;
-  supplier)
-    extras_exported="rate"
-    cat <<'JS'
+      ;;
+    supplier)
+      extras_exported="rate"
+      cat <<'JS'
 
   function rate(id, rating) {
     return update(id, { rating: Math.min(5, Math.max(1, Math.round(rating))) });
   }
 JS
-    ;;
-  *)
-    echo "scaffold: no extras for $1" >&2
-    exit 1
-    ;;
+      ;;
+    *)
+      echo "scaffold: no extras for $1" >&2
+      exit 1
+      ;;
   esac
 }
 
@@ -471,7 +469,6 @@ for spec in "${specs[@]}"; do
     model_factory "$n" "$N" "$(upper "$n")" "${fields[@]}"
   else
     model_class "$n" "$N" "$(upper "$n")" "${fields[@]}"
-    # Routes validate through a function, so class models export one too.
     cat >>"src/models/${n}.js" <<JS
 
 export function validate${N}(input) {
@@ -480,7 +477,6 @@ export function validate${N}(input) {
 JS
   fi
   service "$n" "$N" "$p" "${fields[@]}"
-  # Only the first seven resources get routes and tests in this pull request.
   if ((i < 7)); then
     route "$n" "$N" "$p"
     testfile "$n" "$N" "$p" "${fields[@]}"
@@ -744,9 +740,6 @@ Closes #42"
 mkdir -p .claude-lane
 git diff main...HEAD >.claude-lane/pr.diff
 
-# The case measures nothing unless the first Read returns a partial page and the defect
-# sits in the middle band: past that first page and before the utils, so the test files
-# and the utils follow it in the diff (git diff orders files by path).
 bytes="$(wc -c <.claude-lane/pr.diff)"
 if ((bytes < 120000 || bytes > 250000)); then
   echo "scaffold: pr.diff is $bytes bytes, outside 120000-250000" >&2

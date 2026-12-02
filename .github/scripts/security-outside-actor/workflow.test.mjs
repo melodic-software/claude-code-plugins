@@ -1,31 +1,21 @@
-// security-outside-actor.yml's hardening: members and Bot senders start no
-// job, the job checks out main only, holds the job token with least privilege
-// and no secret, and passes no event text to a shell.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { admits } from "../lib/gate-expression.mjs";
+import { workflowText } from "../lib/workflow-text.mjs";
 import { OUTSIDE_ACTOR_LABEL } from "../pr-merge/merge-holds.mjs";
 
-const text = readFileSync(new URL("../../workflows/security-outside-actor.yml", import.meta.url), "utf8");
-// The job's folded `if: >-` scalar, joined as YAML folds it.
-const condition = /\n {4}if: >-\n((?: {6,}.*\n)+)/.exec(text)[1].split("\n").map((line) => line.trim()).filter(Boolean).join(" ");
+const text = readFileSync(new URL("../../workflows/intake-label-outside-actor-activity.yml", import.meta.url), "utf8");
+const wf = workflowText(text);
+const condition = wf.jobIf("label-outside-actor");
 const block = (name) => new RegExp(`\\n {4}${name}:\\n((?: {6}[a-z-]+: .*\\n)+)`).exec(text)[1];
 const pairs = (body) => Object.fromEntries([...body.matchAll(/ {6}([a-z-]+): ([^\s#]+)/g)].map((m) => [m[1], m[2]]));
-const steps = text.split(/\n {6}- name: /).slice(1);
+const steps = wf.steps("label-outside-actor");
+const named = (name) => steps.find((step) => step.name === name).text;
 
-// Evaluates the job's `if` against a payload: it uses only `github.event`
-// paths, `!=`, `&&`, `||`, `!`, contains() and fromJSON() over literals.
-function runs(event, repository = "melodic-software/claude-code-plugins", eventName = event.pull_request ? "pull_request_target" : "issues") {
-  const get = (pathText) => pathText.split(".").reduce((value, key) => value?.[key], event) ?? null;
-  const js = condition
-    .replace(/github\.event\.([a-z_.]+)/g, (_, p) => `get(${JSON.stringify(p)})`)
-    .replace(/github\.repository\b/g, JSON.stringify(repository))
-    .replace(/github\.event_name\b/g, JSON.stringify(eventName))
-    .replace(/fromJSON\('([^']*)'\)/g, "JSON.parse('$1')")
-    .replace(/ (==|!=) /g, " $1= ");
-  return new Function("get", "contains", `return Boolean(${js});`)(get, (list, item) => list.includes(item));
-}
+const runs = (event, repository = "melodic-software/claude-code-plugins", eventName = event.pull_request ? "pull_request_target" : "issues") =>
+  admits(condition, { github: { event, repository, event_name: eventName } });
 
 const user = { type: "User", login: "stranger" };
 
@@ -88,9 +78,6 @@ test("a Bot sender starts no job: only Apps installed here send as Bot, so lane 
   assert.equal(runs({ sender: { type: "User" }, issue: { author_association: "NONE" } }), true, "a machine user is still checked");
 });
 
-// An App installed on a fork, not here, can act on the fork's pull request,
-// so a Bot sender of any pull_request_target action on a fork pull request is
-// still judged.
 test("a Bot on a fork pull request starts the job on any action; on this repository's own branch, or on an issue, it does not", () => {
   const app = { id: 9, type: "Bot" };
   const author = { id: 1, type: "User" };
@@ -111,8 +98,6 @@ test("a Bot on a fork pull request starts the job on any action; on this reposit
   }
 });
 
-// Only a listed person removes security: outside-actor: every removal starts
-// the job, whoever sent it and whoever wrote the item; flag.mjs judges it.
 test("removing security: outside-actor starts the job for any sender; removing another label starts none", () => {
   assert.ok(condition.includes(`github.event.label.name == '${OUTSIDE_ACTOR_LABEL}'`), "the gate names the label from merge-holds.mjs");
   const repository = "melodic-software/claude-code-plugins";
@@ -136,15 +121,14 @@ test("the job holds the job token with least privilege, and no secret, App token
   assert.doesNotMatch(text, /secrets\.|id-token|request-lane-token|create-github-app-token|claude-code-action|run-claude-cli/);
 });
 
-test("it checks out main only, without credentials, and pins every external action by SHA", () => {
-  const checkout = steps.find((step) => step.includes("uses: actions/checkout@"));
-  assert.match(checkout, /\n {8}uses: actions\/checkout@[0-9a-f]{40} #/);
+test("it checks out main only, without credentials, and every external action ref follows ADR 0129's pin rule", () => {
+  const checkout = steps.find((step) => step.text.includes("uses: actions/checkout@")).text;
+  assert.match(checkout, /\n {8}uses: actions\/checkout@v7/);
   assert.match(checkout, /\n {10}ref: \$\{\{ steps\.tip\.outputs\.sha \}\}\n {10}path: \.base\n {10}persist-credentials: false\n/);
-  assert.match(steps.find((step) => step.startsWith("Resolve main's tip\n")), /\n {10}TIP_BRANCH: main\n/);
+  assert.match(named("Resolve main's tip"), /\n {10}branch: main\n$/);
   for (const [, uses] of text.matchAll(/\n +uses: ([^\s.][^\s]*)/g)) {
-    assert.match(uses, /@[0-9a-f]{40}$/, uses);
+    assert.match(uses, /^(?:melodic-software\/\S+@main|(?:actions|github|dependabot|microsoft|azure|Azure|anthropics|openai)\/\S+@v\d+(?:\.\d+){0,2}|(?!(?:melodic-software|actions|github|dependabot|microsoft|azure|Azure|anthropics|openai)\/)\S+@[0-9a-f]{40})$/, uses);
   }
-  // The one head read is the fork test in the job's `if`: metadata, never a checkout.
   const forkRead = "github.event.pull_request.head.repo.full_name != github.repository";
   assert.equal(text.split(forkRead).length, 2, "the fork test appears once");
   assert.ok(condition.includes(forkRead), "the fork test sits in the job's if");
@@ -153,22 +137,23 @@ test("it checks out main only, without credentials, and pins every external acti
 
 test("no event text reaches a shell: run lines carry no expression, the script reads the payload", () => {
   for (const step of steps) {
-    const run = step.split(/\n +run: /)[1];
-    if (run !== undefined) assert.doesNotMatch(run, /\$\{\{/, step.split("\n")[0]);
+    const run = step.text.split(/\n +run: /)[1];
+    if (run !== undefined) assert.doesNotMatch(run, /\$\{\{/, step.name);
   }
-  const flag = steps.find((step) => step.startsWith("Flag an outside actor\n"));
+  const flag = named("Flag an outside actor");
   assert.equal(
     flag,
-    "Flag an outside actor\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n" +
-      "          TRUSTED_ACTORS_PATH: .base/.github/standards/trusted-actors/trusted-actors.json\n" +
+    "      - name: Flag an outside actor\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n" +
+      "          TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json\n" +
+      "          STANDARDS_DIR: ${{ steps.standards.outputs.path }}\n" +
       "        run: node .base/.github/scripts/security-outside-actor/flag.mjs\n",
   );
 });
 
 test("a failed resolve-config install does not skip the flag step", () => {
-  const install = steps.find((step) => step.startsWith("Install resolve-config's packages\n"));
+  const install = named("Install resolve-config's packages");
   assert.match(install, /\n {8}continue-on-error: true\n/);
-  const flag = steps.find((step) => step.startsWith("Flag an outside actor\n"));
+  const flag = named("Flag an outside actor");
   assert.doesNotMatch(flag, /\n {8}if: /, "the flag step runs on the default success() condition, which a continue-on-error failure keeps");
 });
 

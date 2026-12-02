@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Unit tests for sync-shared-copies.sh, driven through its CLI against a
-# throwaway tree that carries its own scripts/shared-copies.txt.
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,7 +18,6 @@ cleanup_tmp() {
 trap cleanup_tmp EXIT
 HEADER_JS='// GENERATED from lib/esc.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:'
 
-# fixture: canonical lib/esc.mjs carried by plugins/alpha and plugins/beta.
 fixture() {
   fixture_tree::build root --sut sync-shared-copies.sh --label shared-copies || exit 2
   mkdir -p "$root/lib" "$root/plugins/alpha/.claude-plugin" "$root/plugins/beta/.claude-plugin"
@@ -33,11 +30,10 @@ fixture() {
 
 run() { (cd "$root" && bash scripts/sync-shared-copies.sh "$@" 2>&1); }
 
-expect() { # <name> <want-rc> <got-rc> <output>
+expect() {
   if [[ "$3" -eq "$2" ]]; then pass "$1"; else bad "$1" "want exit $2, got $3: $4"; fi
 }
 
-# --- regen writes the header, then the canonical, into every copy -----------
 fixture
 out="$(run)"
 expect "regen exits 0" 0 $? "$out"
@@ -50,7 +46,6 @@ for copy in plugins/alpha/lib/esc.mjs plugins/beta/lib/esc.mjs; do
   fi
 done
 
-# --- running it twice produces no diff -------------------------------------
 git_init_test_repo "$root" >/dev/null || exit 2
 git -C "$root" add -A && git -C "$root" commit -qm base
 out="$(run)"
@@ -60,11 +55,9 @@ else
   bad "a second regen changes nothing" "status: $(git -C "$root" status --porcelain) out: $out"
 fi
 
-# --- --check passes on generated copies --------------------------------------
 out="$(run --check)"
 expect "--check passes when every copy is generated" 0 $? "$out"
 
-# --- --check fails on a hand-edited copy and never writes --------------------
 printf '// hand edit\n' >>"$root/plugins/beta/lib/esc.mjs"
 before="$(cat "$root/plugins/beta/lib/esc.mjs")"
 out="$(run --check)"
@@ -78,12 +71,10 @@ else
 fi
 git -C "$root" checkout -q -- .
 
-# --- --check fails when the canonical changed without a regen ----------------
 printf 'export const esc = (s) => String(s ?? "");\n' >"$root/lib/esc.mjs"
 out="$(run --check)"
 expect "--check fails when the canonical changed without a regen" 1 $? "$out"
 
-# --- --check-bump --------------------------------------------------------------
 base="$(git -C "$root" rev-parse HEAD)"
 run >/dev/null
 out="$(run --check-bump "$base")"
@@ -103,7 +94,6 @@ expect "--check-bump passes when no canonical changed" 0 $? "$out"
 out="$(run --check-bump no-such-ref)"
 expect "--check-bump rejects a base that does not resolve" 2 $? "$out"
 
-# A plugin absent at the base is new; its first release carries the change.
 mkdir -p "$root/plugins/gamma/.claude-plugin"
 printf '{"name":"gamma","version":"0.1.0"}\n' >"$root/plugins/gamma/.claude-plugin/plugin.json"
 printf 'lib/esc.mjs plugins/gamma/lib/esc.mjs\n' >>"$root/scripts/shared-copies.txt"
@@ -119,7 +109,6 @@ else
   bad "regen creates a newly registered copy" "plugins/gamma/lib/esc.mjs missing"
 fi
 
-# A copy that changed while its canonical did not (a new header) still needs a bump.
 fixture
 run >/dev/null
 git_init_test_repo "$root" >/dev/null || exit 2
@@ -131,7 +120,6 @@ expect "--check-bump fails when only a copy changed" 1 $? "$out"
 LAST_OUTPUT="$out"
 assert_output_contains "--check-bump names the changed copy" "its copy plugins/alpha/lib/esc.mjs changed"
 
-# A fragment carries a carrier's bump only when that carrier is in fragment mode.
 mkdir -p "$root/.changes/alpha" "$root/.changes/beta"
 for name in alpha beta; do
   printf -- '---\nbump: patch\n---\n\n### Fixed\n\n- Shared esc.mjs synced.\n' >"$root/.changes/$name/sync-esc-0123abcd.md"
@@ -155,7 +143,6 @@ else
   bad "--check-bump tells only a legacy carrier to bump its version" "$out"
 fi
 
-# A fragment-mode carrier with no fragment is told to add one, not to bump.
 git -C "$root" rm -q --cached .changes/alpha/sync-esc-0123abcd.md
 rm "$root/.changes/alpha/sync-esc-0123abcd.md"
 out="$(run --check-bump "$base")"
@@ -171,7 +158,6 @@ else
   bad "--check-bump does not tell a fragment-mode carrier to bump its manifest" "$out"
 fi
 
-# A fragment-mode carrier that already has its fragment is left out of the command.
 printf 'alpha\nbeta\n' >"$root/scripts/fragment-plugins.txt"
 out="$(run --check-bump "$base")"
 expect "--check-bump fails while one fragment-mode carrier lacks a fragment" 1 $? "$out"
@@ -183,8 +169,6 @@ else
   bad "--check-bump does not ask the carrier with a fragment for another" "$out"
 fi
 
-# Only one copy changed: --carriers-of would also write a fragment for the
-# untouched fragment-mode carrier, so the stale plugin is listed instead.
 git -C "$root" checkout -q -- lib/esc.mjs plugins
 git -C "$root" rm -q -r --cached .changes
 rm -rf "$root/.changes"
@@ -194,9 +178,6 @@ expect "--check-bump fails when only a fragment-mode carrier's copy changed" 1 $
 LAST_OUTPUT="$out"
 assert_output_contains "--check-bump lists the one carrier whose copy changed" "scripts/new-changelog-fragment.sh --stdin alpha patch <<'EOF'"
 
-# --- a branch behind its base is compared from the fork point ---------------------
-# The base later syncs a shared file and its copies; a branch that changed none of
-# them must not be charged for that sync.
 fixture
 run >/dev/null
 git_init_test_repo "$root" >/dev/null || exit 2
@@ -214,7 +195,6 @@ git -C "$root" checkout -q feature
 out="$(run --check-bump main-ahead)"
 expect "--check-bump passes a branch behind its base that changed no shared file" 0 $? "$out"
 
-# The same branch that changes the shared file itself still fails.
 printf 'export const esc = (s) => String(s) + "";\n' >"$root/lib/esc.mjs"
 run >/dev/null
 out="$(run --check-bump main-ahead)"
@@ -222,7 +202,6 @@ expect "--check-bump fails a branch behind its base that changed a shared file i
 LAST_OUTPUT="$out"
 assert_output_contains "--check-bump names the stale carrier of the branch's own change" "STALE VERSION: lib/esc.mjs or its copy plugins/alpha/lib/esc.mjs changed vs main-ahead"
 
-# --- the executable bit follows the canonical, on regen and in --check ----------
 fixture
 printf '#!/usr/bin/env bash\necho hi\n' >"$root/lib/tool.sh"
 printf 'lib/tool.sh plugins/alpha/scripts/tool.sh\n' >"$root/scripts/shared-copies.txt"
@@ -246,7 +225,6 @@ else
   bad "regen removes the executable bit the canonical dropped" "still executable"
 fi
 
-# --- a shebang stays on line one; the header follows it ------------------------
 fixture
 mkdir -p "$root/lib"
 printf '#!/usr/bin/env bash\necho hi\n' >"$root/lib/tool.sh"
@@ -266,7 +244,6 @@ else
   bad "a new copy takes the canonical's executable bit" "not executable"
 fi
 
-# --- a Markdown copy takes an HTML-comment header, after any frontmatter --------
 fixture
 printf '# Title\n\nbody\n' >"$root/lib/plain.md"
 printf -- '---\nkey: 1.0.0\n---\n\n# Title\n' >"$root/lib/front.md"
@@ -287,7 +264,21 @@ fi
 out="$(run --check)"
 expect "--check passes on generated Markdown copies" 0 $? "$out"
 
-# --- an HTML copy takes an HTML-comment header, after any doctype ---------------
+fixture
+printf '{\n  "a": 1\n}\n' >"$root/lib/data.json"
+printf 'lib/data.json plugins/alpha/ref/data.json\n' >"$root/scripts/shared-copies.txt"
+run >/dev/null
+if cmp -s "$root/lib/data.json" "$root/plugins/alpha/ref/data.json"; then
+  pass "a JSON copy is byte-identical to its canonical"
+else
+  bad "a JSON copy is byte-identical to its canonical" "got: $(cat "$root/plugins/alpha/ref/data.json")"
+fi
+out="$(run --check)"
+expect "--check passes on a generated JSON copy" 0 $? "$out"
+printf '{\n  "a": 2\n}\n' >"$root/plugins/alpha/ref/data.json"
+out="$(run --check)"
+expect "--check fails on an edited JSON copy" 1 $? "$out"
+
 fixture
 printf '<!doctype html>\n<html lang="en">\n</html>\n' >"$root/lib/page.html"
 printf '<html lang="en">\n</html>\n' >"$root/lib/bare.html"
@@ -308,7 +299,32 @@ fi
 out="$(run --check)"
 expect "--check passes on generated HTML copies" 0 $? "$out"
 
-# --- --print-manifest publishes one block per canonical ------------------------
+fixture
+printf 'body { color: red; }\n' >"$root/lib/style.css"
+printf 'lib/style.css plugins/alpha/ref/style.css\n' >"$root/scripts/shared-copies.txt"
+run >/dev/null
+want=$'/* GENERATED from lib/style.css by scripts/sync-shared-copies.sh. Do not edit this copy:\n   edit the canonical source, then rerun the script. */\nbody { color: red; }'
+if [[ "$(cat "$root/plugins/alpha/ref/style.css")" == "$want" ]]; then
+  pass "a CSS copy opens with a block-comment header"
+else
+  bad "a CSS copy opens with a block-comment header" "got: $(cat "$root/plugins/alpha/ref/style.css")"
+fi
+out="$(run --check)"
+expect "--check passes on a generated CSS copy" 0 $? "$out"
+
+fixture
+printf 'NAME=value\n' >"$root/lib/data.env"
+printf 'lib/data.env plugins/alpha/hooks/data.env\n' >"$root/scripts/shared-copies.txt"
+run >/dev/null
+want=$'# GENERATED from lib/data.env by scripts/sync-shared-copies.sh. Do not edit this copy:\n# edit the canonical source, then rerun the script.\nNAME=value'
+if [[ "$(cat "$root/plugins/alpha/hooks/data.env")" == "$want" ]]; then
+  pass "an env-file copy opens with a # header"
+else
+  bad "an env-file copy opens with a # header" "got: $(cat "$root/plugins/alpha/hooks/data.env" 2>&1)"
+fi
+out="$(run --check)"
+expect "--check passes on a generated env-file copy" 0 $? "$out"
+
 fixture
 printf 'lib/b.sh plugins/beta/hooks/b.sh\n' >>"$root/scripts/shared-copies.txt"
 printf 'echo b\n' >"$root/lib/b.sh"
@@ -320,8 +336,7 @@ else
   bad "--print-manifest emits a src line then its copies, per canonical" "got: $out"
 fi
 
-# --- malformed registries and inputs exit 2 ------------------------------------
-reject() { # <name> <needle> <registry line> [file to create]
+reject() {
   fixture
   if [[ -n "${4:-}" ]]; then
     mkdir -p "$root/${4%/*}" && printf 'x\n' >"$root/$4"
@@ -342,13 +357,12 @@ reject "a copy registered twice is rejected" "registered twice" "lib/esc.mjs plu
 reject "a canonical registered as a copy is rejected" "both a canonical and a copy" \
   "plugins/alpha/lib/esc.mjs plugins/gamma/lib/esc.mjs" plugins/alpha/lib/esc.mjs
 reject "an extension with no known comment syntax is rejected" "no comment syntax known" \
-  "lib/data.json plugins/alpha/data.json" lib/data.json
+  "lib/data.toml plugins/alpha/data.toml" lib/data.toml
 
 fixture
 out="$(run --bogus)"
 expect "an unknown flag exits 2" 2 $? "$out"
 
-# --- registry paths that leave the checkout exit 2 ------------------------------
 reject "a copy with a .. segment is rejected" "not a path inside the checkout" \
   "lib/esc.mjs plugins/alpha/../../escape.mjs"
 reject "an absolute canonical is rejected" "not a path inside the checkout" \
@@ -388,8 +402,6 @@ else
 fi
 rm -rf "$outside"
 
-# --- a checkout's own script syncs its checkout, whatever the caller's cwd -------
-# A session standing in the main checkout runs a worktree's script by path.
 fixture
 git_init_test_repo "$root" >/dev/null || exit 2
 git -C "$root" add -A && git -C "$root" commit -qm base
@@ -426,9 +438,6 @@ LAST_OUTPUT="$out"
 assert_output_contains "--check-bump from another checkout's cwd names the own checkout's stale carrier" \
   "STALE VERSION: lib/esc.mjs or its copy plugins/alpha/lib/esc.mjs changed vs $base"
 
-# --- a copy of scripts/ run from outside the checkout syncs the checkout ---------
-# The issue lane runs a read-only copy of only scripts/, with the working
-# directory at the pull request's checkout.
 fixture
 git_init_test_repo "$root" >/dev/null || exit 2
 git -C "$root" add -A && git -C "$root" commit -qm base
@@ -460,10 +469,6 @@ assert_output_contains "an outside copy refuses --check-bump, with the reason" "
 chmod -R u+w "$tools"
 rm -rf "$tools"
 
-# --- a copy of scripts/ staged inside the checkout is still an outside copy ------
-# The issue lane stages its copy at .lane/verify/scripts inside the pull request's
-# checkout (collect-base-activity/action.yml), so the probe finds that checkout as
-# the copy's own top level; only the <top>/scripts comparison keeps it outside.
 fixture
 git_init_test_repo "$root" >/dev/null || exit 2
 git -C "$root" add -A && git -C "$root" commit -qm base
@@ -482,7 +487,6 @@ expect "a copy staged inside the checkout refuses --check-bump" 2 $? "$out"
 LAST_OUTPUT="$out"
 assert_output_contains "a copy staged inside the checkout refuses --check-bump, with the reason" "refused: --check-bump"
 
-# --- with no work tree to resolve, --check-bump is refused (fails closed) -------
 fixture
 out="$(run --check-bump HEAD)"
 expect "--check-bump outside any work tree exits 2" 2 $? "$out"

@@ -2,6 +2,6 @@
   "name": "maintenance-reconcile-lost-runs",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node ../../../scripts/node-test.mjs"
   }
 }

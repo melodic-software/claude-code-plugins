@@ -29,18 +29,19 @@ gracefully when absent, no hard dependencies:
 
 - **`toolchain`**. `/toolchain:check` runs after each logical block and at completion;
   when the plugin is absent this skill runs the project's own build/test command.
-- **`testing`**. `/testing:plan`, `/testing:write`, `/testing:diagnose` for coverage,
+- **`testing`**. `/testing:plan`, `/testing:write`, `/testing:fix-failing` for coverage,
   authoring, and failure diagnosis.
 - **`verification`**. `/verification:confirm` for outcome verification at the pre-PR
-  handoff; when absent, self-verify the outcome against the plan/intent directly.
+  handoff; when absent, the run says outcome verification did not run.
 
 ## Works in any repo
 
 - **Document placement, via the artifact protocol.** Plan progress marks, the
-  autonomous-run `DEVIATIONS.md` log, status summaries, and handoff notes land per the
-  plugin's lifecycle artifact protocol (`reference/artifact-protocol.md`): in the
-  self-ignoring `<memory_dir>/<slug>/` (default `.work/<slug>/`), never committed. Durable
-  plan content is pasted into the pull request body or the linked issue.
+  autonomous-run `DEVIATIONS.md` log, and status summaries land per the plugin's lifecycle
+  artifact protocol (`reference/artifact-protocol.md`): in the self-ignoring
+  `<memory_dir>/<slug>/` (default `.work/<slug>/`), never committed; handoff notes go under
+  `<memory_dir>/handoffs/` (default `.work/handoffs/`), also self-ignored and never committed.
+  Durable plan content is pasted into the pull request body or the linked issue.
 - **Reads your conventions, assumes none.** Testing structure, commit conventions,
   branch policy, and project invariants come from your own `CLAUDE.md` and rules.
 - **Cross-plugin refs degrade gracefully.** Companion plugins (`toolchain`, `testing`,
@@ -72,8 +73,8 @@ plugins. Install the plugins you relied on:
 ```
 
 `/implementation:implement` and `/implementation:implement-dispatch` still run without them.
-Build/test falls back to the project's own command and outcome verification falls back to
-self-verification, but installing the companion plugins restores the full former surface.
+Build/test falls back to the project's own command and outcome verification is reported as not
+run, but installing the companion plugins restores the full former surface.
 
 ## Configuration
 
@@ -87,6 +88,12 @@ share a worktree under the default worker authority are further serialized to on
 whatever the cap allows. A `--wave-cap` argument from a chaining caller, such as `/work-items:work`
 threading its own `work_dispatch_concurrency_cap`, takes precedence for that invocation. The
 Options reference lists the key.
+
+`native_suggestions` (`on` or `off`, default `on`) sets whether
+`/implementation:implement-dispatch` offers `/batch`, a Claude Code command only you can run. A
+repository's `native_suggestions` in `docs/conventions/implementation.yaml` beats the option. A run
+called with `--unattended` never offers it and writes `Withheld suggestion (unattended): /batch`
+instead.
 
 Testing cadence is project policy. TDD remains the fallback when the consuming project's
 `CLAUDE.md` or rules do not declare another cadence. To opt out, add an explicit project
@@ -131,8 +138,7 @@ Basis: the Claude Code sub-agents page ("Control subagent capabilities": `disall
 specifiers and Bash deny rules; "Choose the subagent scope": fields ignored for plugin
 subagents) and the permissions page ("What a Bash rule doesn't match"), at
 <https://code.claude.com/docs/en/sub-agents> and
-<https://code.claude.com/docs/en/permissions>, verified 2026-09-27. Recheck when a release note
-touches subagent tool restrictions or Bash permission-rule matching.
+<https://code.claude.com/docs/en/permissions>.
 
 ### Option details
 
@@ -171,7 +177,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `implement_dispatch_wave_cap` | number<br>*min 1* | *(none)* | Maximum worker rows /implementation:implement-dispatch runs at once in one wave, counting rows from every plan phase in it. Leave unset to keep the internal 3-5 wave default. A fractional value is floored. A --wave-cap argument from a chaining caller takes precedence for that invocation. |
+| `implement_dispatch_wave_cap` | number, *min 1* | *(none)* | Maximum worker rows /implementation:implement-dispatch runs at once in one wave, counting rows from every plan phase in it. Leave unset to keep the internal 3-5 wave default. A fractional value is floored. A --wave-cap argument from a chaining caller takes precedence for that invocation. |
 | `verify_mechanical_phases` | boolean | `false` | When on, /implementation:implement and /implementation:implement-dispatch send every phase, mechanical ones included, to a fresh-context verifier. Off (default) keeps the mechanical carve-out. True here or in a repository's docs/conventions/implementation.yaml wins. |
 | `drain_cadence` | string | `"on-arrival"` | When /implementation:implement-dispatch reads worker returns. on-arrival (default): each return as it comes in. batched: held until the orchestrator step in progress finishes, for long multi-wave runs. A repository's docs/conventions/implementation.yaml drain_cadence key overrides this value. |
 | `code_writing` | string | `"inline"` | Who writes the code in /implementation:implement. inline (default): this session edits, unless the run is autonomous or the plan routes phases to workers. dispatch: implement-dispatch workers write every plan phase. A repository's docs/conventions/implementation.yaml code_writing key overrides it. |
@@ -179,7 +185,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `integration_posture` | string | `"by-kind"` | How far /implementation:implement reshapes surrounding code without an approved plan. by-kind (default): a feature redesigns the code it lands in as if built in from the start, a fix or config change stays minimal, a refactor keeps the plan's scope. day-one: all redesign. minimal: all stay minimal. |
 | `refactor_compat` | string | `"same-wave"` | What an /implementation:implement refactor does with the old shape. same-wave (default): update all call sites and remove it in that same change, unless code outside the repository relies on it. deprecate: keep an adapter with a removal condition. A repository's implementation.yaml overrides it. |
 | `competing_attempts` | string | `"suggest"` | What /implementation:implement-dispatch does with a plan phase marked multi-shape. suggest (default): offer several attempts with a cost line. auto: run them without asking. off: one attempt, as for any phase. A repository's docs/conventions/implementation.yaml key overrides it. |
-| `competing_attempt_count` | number<br>*min 2, max 5* | `3` | How many attempts /implementation:implement-dispatch runs for a multi-shape phase when competing attempts run: a whole number from 2 to 5, default 3. A repository's docs/conventions/implementation.yaml key overrides it. |
+| `competing_attempt_count` | number, *min 2, max 5* | `3` | How many attempts /implementation:implement-dispatch runs for a multi-shape phase when competing attempts run: a whole number from 2 to 5, default 3. A repository's docs/conventions/implementation.yaml key overrides it. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /batch. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in implementation.yaml beats this option. |
 
 ### How to set these
 
@@ -202,9 +209,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

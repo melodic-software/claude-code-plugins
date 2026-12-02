@@ -33,6 +33,23 @@ it; the plugin never installs, downloads or ships it.** The plugin also avoids t
 that bundle it (`espeakng-loader`) or wrap it under the GPL (`phonemizer`): it runs your
 `espeak-ng` command directly.
 
+## The backend chain
+
+`narrate.py --backend-chain edge-tts,kokoro` tries the named backends in order and lets one of
+them voice the whole script: `edge-tts` (Microsoft's free read-aloud endpoint, through the pinned
+`edge-tts` package and ffmpeg), `kokoro`, `openai` and `elevenlabs` (paid, only with
+`--allow-paid-voice`) and `command` (your own command line, with `{script}` and `{out}`). Before
+any of the online ones the script passes a secret and machine-data scan; a hit stops the run with
+nothing sent. Retries, the timeout, exit codes and `voice.json` are in `narrate.py`'s docstring.
+
+The `openai` backend voices with `gpt-realtime-2.1-mini` by default, through one
+[Realtime API](https://developers.openai.com/api/docs/guides/realtime) WebSocket session per call
+(the `aiohttp` package from `requirements.txt`), and fails the call unless the transcript of its
+audio holds the script's words exactly. The `openai_model`, `openai_voice` and `openai_instructions`
+options set the model, voice and tone; a `tts-1*` or `gpt-4o-mini-tts*` model still posts
+`/v1/audio/speech` until those models shut down on 2027-01-06
+([deprecations](https://developers.openai.com/api/docs/deprecations)).
+
 ## The elevenlabs backend (optional, third-party)
 
 `scripts/elevenlabs.py` sends the script text to the [ElevenLabs](https://elevenlabs.io) REST API at
@@ -75,7 +92,7 @@ Word times come from the API's per-character alignment: a word spans its first t
 | Python 3.12 or later | you | the install hook and every script |
 | Node.js | you | starting the SessionStart hook |
 | espeak-ng | you (`apt`/`dnf`/`pacman`/`brew install espeak-ng`, `winget install eSpeak-NG.eSpeak-NG`) | `/speech:narrate` |
-| numpy, onnxruntime | the SessionStart hook | `/speech:narrate` |
+| numpy, onnxruntime | the SessionStart hook (`install_python_deps_enabled`, off by default) or the repair line | `/speech:narrate` |
 | Kokoro model, tokenizer, voices (about 340 MB) | `/speech:setup apply install-model`, into the `model_dir` option's folder when set | `/speech:narrate` |
 
 `prerequisites.json` declares the tools, with their install hints and what stops without each
@@ -84,9 +101,11 @@ one. `scripts/check.py`, the read-only report behind `/speech:setup check`, read
 The Python packages follow the
 [on-demand dependencies convention](../../docs/contracts/on-demand-dependencies/README.md#python).
 `requirements.in` pins them, `requirements.txt` hash-locks every wheel, and the SessionStart hook
-installs them into `${CLAUDE_PLUGIN_DATA}/python/<lock hash>-<interpreter>/` with
-`pip install --require-hashes --only-binary :all:`. Nothing else installs a package. A failed
-install shows a notice at session start with the repair command.
+(`install_python_deps_enabled`, off by default) can install them into
+`${CLAUDE_PLUGIN_DATA}/python/<lock hash>-<interpreter>/` with
+`pip install --require-hashes --only-binary :all:`. Nothing else installs a package; running
+without them prints the one-line install command, and a failed install shows a notice at session
+start with the repair command.
 
 ## Output
 
@@ -115,11 +134,21 @@ dash, spans its pause.
 
 ```bash
 bash plugins/speech/scripts/speech.test.sh
-bash plugins/speech/hooks/install-python-deps.test.sh
+bash lib/install-python-deps.test.sh
 ```
 
 Set `SPEECH_E2E_DATA_DIR` to a data directory that holds the installed packages and the model, with
 espeak-ng on `PATH`, to also run a real narration.
+
+## Configuration
+
+A repository can commit `speech.yaml` in its convention home (default `docs/conventions`)
+to set these keys, checked against
+[`schemas/speech.schema.json`](schemas/speech.schema.json):
+
+| Key | Values | Default | What it controls |
+|---|---|---|---|
+| `install_python_deps_enabled` | `true`, `false` | `false` | Whether the SessionStart `install-python-deps` hook installs speech's hash-locked Python packages (numpy, onnxruntime) into the plugin data directory. A user-layer value in `pluginConfigs` wins when set; otherwise this repository value overrides the plugin default ([hook enablement](../../docs/contracts/hook-enablement/README.md)). |
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -130,8 +159,12 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
+| `install_python_deps_enabled` | boolean | `false` | Install speech Python packages (numpy, onnxruntime) into the plugin data directory at session start. Off by default; running /speech:narrate without them prints the one-line install command. |
 | `elevenlabs_model` | string | `"eleven_v4"` | Model id the elevenlabs backend uses when a run names none, one of the ids in the MODELS table of scripts/elevenlabs.py. The default matches the script's own default. |
-| `model_dir` | directory | *(none)* | Folder that holds the downloaded Kokoro model set (a kokoro-<revision> subfolder per pin), for a larger disk or one cache shared across worktrees and plugins. Unset keeps it under the plugin data directory's models folder. |
+| `openai_model` | string | `"gpt-realtime-2.1-mini"` | Model id the paid openai backend of a backend chain voices with. A Realtime model such as the default opens a Realtime session; tts-1 or gpt-4o-mini-tts posts the speech endpoint until its shutdown. Used as written, never upgraded. |
+| `openai_voice` | string | `"cedar,marin"` | Voice the openai backend uses when a run names none with --voice openai:NAME: one voice, or a comma-separated list tried in order (the next is tried only when one is unavailable, such as a retired voice), such as cedar,marin. |
+| `openai_instructions` | string | *(none)* | Tone, pacing and intonation the openai backend asks the model for, such as: Calm and unhurried, with short pauses between sentences. Unset sends none. |
+| `model_dir` | directory | *(none)* | Folder that holds the downloaded Kokoro model set (a `kokoro-<revision>` subfolder per pin), for a larger disk or one cache shared across worktrees and plugins. Unset keeps it under the plugin data directory's models folder. |
 
 ### How to set these
 
@@ -154,8 +187,5 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->

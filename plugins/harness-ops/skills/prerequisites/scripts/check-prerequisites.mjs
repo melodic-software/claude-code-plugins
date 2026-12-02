@@ -1,36 +1,16 @@
 #!/usr/bin/env node
-// Read-only fleet prerequisite table. Never installs.
-//
-//   check-prerequisites.mjs --plugin-root <dir> [--plugin-root <dir>...]
-//   check-prerequisites.mjs
-//
-// With no roots and a claude executable on PATH, read the enabled set and each
-// install path from `claude plugin list --json`: user and managed rows, plus
-// project and local rows whose projectPath is the current project
-// ($CLAUDE_PROJECT_DIR, else the git toplevel); the most specific scope wins per
-// id. When claude is absent or prints nothing, merge enabledPlugins from
-// settings.json and settings.local.json in ~/.claude (or $CLAUDE_CONFIG_DIR) and
-// the project's .claude directory instead, skipping a whole file whose
-// enabledPlugins holds a non-Boolean value (Claude Code ignores that file's
-// keys), and pick install records by the same project and scope rule; that
-// fallback does not read the managed scope. Output that is not a
-// JSON list is an error (exit 2), never a fallback. Only when none of that state
-// exists and this repo has plugins/*/prerequisites.json, scan those.
-//
-// The table is lib/prerequisites.mjs report mode:
-//   plugin id kind need status check install
-// then `missing=N present=M`. Exit 0 when no required entry is missing, 1 when
-// one is, 2 on a usage error, an unreadable listing or a manifest that fails
-// the schema.
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { rootsFromListing, rootsFromSettings, sessionSettingsFile } from "../../../lib/enabled-plugin-roots.mjs";
+import { managedSettingsFiles } from "../../../lib/plugin-options.mjs";
 import { report, which } from "../../../lib/prerequisites.mjs";
 
-const RANK = { user: 0, project: 1, local: 2, managed: 3 };
+export { rootsFromListing, rootsFromSettings };
+
 const LISTING_TIMEOUT_MS = 30_000;
 const LISTING_MAX_BYTES = 256 * 1024 * 1024;
 
@@ -49,22 +29,12 @@ const realOr = (p) => {
     return path.resolve(p);
   }
 };
-const sameDir = (a, b) => Boolean(a && b) && realOr(a) === realOr(b);
-
-function readJson(file) {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return undefined;
-  }
-}
 
 function gitToplevel(cwd) {
   const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : "";
 }
 
-// The text of `claude plugin list --json`, or "" when claude is absent or fails.
 function claudeListing(env, platform) {
   const claude = which("claude", env, platform);
   if (!claude) return "";
@@ -78,59 +48,12 @@ function claudeListing(env, platform) {
   return r.stdout ?? "";
 }
 
-// Install paths of the enabled rows; the most specific scope wins per id.
-export function rootsFromListing(rows, project) {
-  const best = new Map();
-  for (const row of rows) {
-    if (!row || typeof row !== "object" || !row.id || !(row.scope in RANK)) continue;
-    if ((row.scope === "project" || row.scope === "local") && !sameDir(row.projectPath ?? "", project)) continue;
-    const held = best.get(row.id);
-    if (!held || RANK[row.scope] >= RANK[held.scope]) best.set(row.id, row);
+function managedFiles() {
+  try {
+    return managedSettingsFiles();
+  } catch {
+    return [];
   }
-  return [...best.keys()]
-    .sort()
-    .map((id) => best.get(id))
-    .filter((row) => row.enabled === true && row.installPath)
-    .map((row) => row.installPath);
-}
-
-// { read, roots } from enabledPlugins in the settings files and installed_plugins.json.
-// managed: managed settings files, applied last so a managed true/false wins.
-export function rootsFromSettings(config, project, managed = []) {
-  // User, then project, then local, then managed: a later scope's true/false wins.
-  const files = [path.join(config, "settings.json"), path.join(config, "settings.local.json")];
-  if (project) {
-    files.push(path.join(project, ".claude", "settings.json"), path.join(project, ".claude", "settings.local.json"));
-  }
-  files.push(...managed);
-  const state = {};
-  let read = false;
-  for (const file of files) {
-    if (!existsSync(file) || !statSync(file).isFile()) continue;
-    const doc = readJson(file);
-    if (doc === undefined) continue;
-    read = true;
-    const plugins = doc?.enabledPlugins;
-    if (!plugins || typeof plugins !== "object" || Array.isArray(plugins)) continue;
-    if (!Object.values(plugins).every((v) => typeof v === "boolean")) continue;
-    Object.assign(state, plugins);
-  }
-  const enabled = Object.keys(state).filter((key) => state[key]);
-  const installedFile = path.join(config, "plugins", "installed_plugins.json");
-  const hasInstalled = existsSync(installedFile) && statSync(installedFile).isFile();
-  if (hasInstalled) read = true;
-  const roots = [];
-  if (enabled.length && hasInstalled) {
-    const installed = readJson(installedFile)?.plugins ?? {};
-    for (const key of enabled.sort()) {
-      let records = installed[key] ?? [];
-      if (!Array.isArray(records)) records = [records];
-      // The listing's rule: another project's records drop out, and the most specific scope wins.
-      const rows = records.filter((r) => r && typeof r === "object").map((r) => ({ ...r, id: key, enabled: true }));
-      roots.push(...rootsFromListing(rows, project));
-    }
-  }
-  return { read, roots };
 }
 
 function parseArgs(argv) {
@@ -148,7 +71,6 @@ function parseArgs(argv) {
   return { help: false, roots };
 }
 
-// run(argv, ctx, io) -> exit code. ctx and io are injectable.
 export function run(argv, ctx = {}, io = {}) {
   const env = ctx.env ?? process.env;
   const platform = ctx.platform ?? process.platform;
@@ -172,7 +94,7 @@ export function run(argv, ctx = {}, io = {}) {
   if (roots.length === 0) {
     const config = env.CLAUDE_CONFIG_DIR || path.join(env.HOME || homedir(), ".claude");
     const project = env.CLAUDE_PROJECT_DIR || gitToplevel(cwd);
-    const listing = claudeListing(env, platform);
+    const listing = sessionSettingsFile(env) ? "" : claudeListing(env, platform);
     if (listing.trim()) {
       let rows;
       let detail = "not a JSON list";
@@ -188,12 +110,10 @@ export function run(argv, ctx = {}, io = {}) {
       stateRead = true;
       roots = rootsFromListing(rows, project);
     } else {
-      const found = rootsFromSettings(config, project);
+      const found = rootsFromSettings(config, project, ctx.managed ?? managedFiles(), env);
       stateRead = found.read;
       roots = found.roots;
     }
-    // The repository scan stands in only when no settings or install state exists;
-    // a read state with nothing enabled is an empty fleet, not a reason to scan.
     if (roots.length === 0 && !stateRead) {
       const repo = gitToplevel(cwd);
       const pluginsDir = path.join(repo, "plugins");
@@ -203,10 +123,10 @@ export function run(argv, ctx = {}, io = {}) {
           .map((name) => path.join(pluginsDir, name))
           .filter((dir) => existsSync(path.join(dir, "prerequisites.json")));
       }
-    }
-    if (roots.length === 0 && !stateRead) {
-      err("check-prerequisites.mjs: no plugin roots to read");
-      return 2;
+      if (roots.length === 0) {
+        err("check-prerequisites.mjs: no plugin roots to read");
+        return 2;
+      }
     }
   }
   return report(roots, { env, platform, cwd }, { stdout: out, stderr: err });

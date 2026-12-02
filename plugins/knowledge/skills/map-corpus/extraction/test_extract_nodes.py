@@ -246,7 +246,6 @@ class TestEncodings(unittest.TestCase):
         assert_partition(self, m, data)
         titles = [n["title"] for n in m["nodes"] if n["kind"] == "section"]
         self.assertEqual(titles, ["Title"])
-        # BOM bytes land in a preamble node, not lost, not a heading shift
         self.assertEqual(m["nodes"][0]["kind"], "preamble")
         self.assertEqual(m["nodes"][0]["end_byte"], 3)
 
@@ -260,13 +259,13 @@ class TestEncodings(unittest.TestCase):
         self.assertEqual(titles, ["H"])
 
     def test_utf16_bom_rejected(self):
-        data = "<h1>Hi</h1>".encode("utf-16")  # LE with BOM
+        data = "<h1>Hi</h1>".encode("utf-16")
         with temp_snapshot(data, suffix=".html") as path:
             proc = run_cli([path], expect_code=2)
             self.assertIn(b"UTF-16", proc.stderr)
 
     def test_utf32_bom_rejected(self):
-        data = "# Hi\n".encode("utf-32")  # LE with BOM
+        data = "# Hi\n".encode("utf-32")
         with temp_snapshot(data) as path:
             proc = run_cli([path], expect_code=2)
             self.assertIn(b"UTF-32", proc.stderr)

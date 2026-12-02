@@ -21,11 +21,6 @@ function Invoke-CheckWithTimeout {
         [hashtable] $Arguments = @{}
     )
     $jobSw = [System.Diagnostics.Stopwatch]::StartNew()
-    # Splat per-check arguments across the job boundary. -ArgumentList serializes
-    # the hashtable; @ArgMap binds it to the check's named params. An empty map
-    # (the common case) runs the check argument-less. The job's pwsh puts the user module
-    # folder back on PSModulePath at startup, so it takes this process's value instead and
-    # an elevated pass's pinned path holds in the check too.
     $job = Start-Job -ScriptBlock {
         param($ScriptToRun, $ArgMap, $ModulePath)
         $env:PSModulePath = $ModulePath
@@ -33,27 +28,28 @@ function Invoke-CheckWithTimeout {
     } -ArgumentList $ScriptPath, $Arguments, $env:PSModulePath
     $completed = Wait-Job -Job $job -Timeout $TimeoutSec
     $jobSw.Stop()
+    $elapsedMs = [int]$jobSw.ElapsedMilliseconds
     if (-not $completed) {
         Stop-Job -Job $job -ErrorAction SilentlyContinue | Out-Null
         Remove-Job -Job $job -Force -ErrorAction SilentlyContinue | Out-Null
-        return @{ ok = $false; reason = 'timeout'; elapsed_ms = [int]$jobSw.ElapsedMilliseconds }
+        return @{ ok = $false; reason = 'timeout'; elapsed_ms = $elapsedMs }
     }
     $outputLines = Receive-Job -Job $job -ErrorAction SilentlyContinue
     Remove-Job -Job $job -Force -ErrorAction SilentlyContinue | Out-Null
     $joined = ($outputLines | Where-Object { $_ }) -join "`n"
     if ([string]::IsNullOrWhiteSpace($joined)) {
-        return @{ ok = $false; reason = 'no_output'; elapsed_ms = [int]$jobSw.ElapsedMilliseconds }
+        return @{ ok = $false; reason = 'no_output'; elapsed_ms = $elapsedMs }
     }
     try {
         $parsed = $joined | ConvertFrom-Json -ErrorAction Stop
-        return @{ ok = $true; result = $parsed; elapsed_ms = [int]$jobSw.ElapsedMilliseconds }
+        return @{ ok = $true; result = $parsed; elapsed_ms = $elapsedMs }
     } catch {
         return @{
             ok         = $false
             reason     = 'invalid_json'
             raw_output = $joined
             error      = $_.Exception.Message
-            elapsed_ms = [int]$jobSw.ElapsedMilliseconds
+            elapsed_ms = $elapsedMs
         }
     }
 }

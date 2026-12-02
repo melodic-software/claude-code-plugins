@@ -1,8 +1,5 @@
-// The job if: gates that keep a pipeline workflow from starting a runner that
-// could only skip or fail: pr-feedback-dispatch.yml on a review run GitHub
-// skipped (a draft) or cancelled (a newer push superseded it). And the gates
-// of pr-unblock.yml's address-feedback and review-dependency jobs, which a
-// skipped subscription call or a forged model-call output must not turn.
+// test-scope: .github/actions/select-pr-unblock-activity/action.yml
+// test-scope: .github/scripts/pr-unblock/fixtures/artifacts-46196013228-none.json .github/scripts/pr-unblock/fixtures/artifacts-46196579344-fail.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -10,81 +7,79 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { isVerdictName } from "../pr-verify/write-verdict.mjs";
+import { WAIT_BUDGET_SECONDS } from "../../actions/log-api-budget/rate-guard.mjs";
+import { cdnPinsFrom } from "../apply-patch/apply-patch.mjs";
+import { isVerdictName, verifyStatusMarker } from "../pr-verify/write-verdict.mjs";
 import { laneBranchIssue } from "../work-resolve-issue/report-outcome.mjs";
 import { MAX_THREADS } from "./adjudicate-feedback.mjs";
 import { DEFERRED_RECORD } from "./feedback-dispatch.mjs";
+import { REFINE_ACTIVITIES } from "./refine-event-dispatch.mjs";
+import { evaluate as evaluateIn } from "../lib/gate-expression.mjs";
+import { ifOf, stepsOf, workflowText } from "../lib/workflow-text.mjs";
 
-// A job's folded `if: >-` scalar, joined the way YAML folds it.
-function jobIf(file, job) {
-  const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-  const block = new RegExp(`\\n  ${job}:\\n(?: {4}#.*\\n)*    if: >-\\n((?: {6}.*\\n)+)`).exec(text);
-  assert.ok(block, `${file}: job ${job} has a folded if:`);
-  return block[1]
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join(" ");
-}
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-// A job's block of the workflow text: from `  <job>:` to the next job.
-function jobBlock(file, job) {
-  const lines = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8").split("\n");
-  const start = lines.indexOf(`  ${job}:`);
-  assert.notEqual(start, -1, `${file}: job ${job}`);
-  const end = lines.findIndex((line, i) => i > start && /^ {2}[a-z][\w-]*:$/.test(line));
-  return lines.slice(start + 1, end === -1 ? undefined : end);
-}
+const read = (file) => readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
+const readAction = (name) => readFileSync(new URL(`../../actions/${name}/action.yml`, import.meta.url), "utf8");
 
-// The if: at lines[at], indented by `indent` spaces, single-line or folded.
-function ifAt(lines, at, indent) {
-  const gate = lines[at].slice(indent + "if: ".length);
-  if (gate !== ">-") {
-    return gate;
-  }
+function actionOutput(name, key) {
+  const lines = readAction(name).split("\n");
+  const at = lines.findIndex((line) => line === `  ${key}:`);
+  assert.notEqual(at, -1, `${name}: missing output ${key}`);
+  const valLine = lines.findIndex((line, i) => i > at && /^ {4}value: /.test(line));
+  assert.notEqual(valLine, -1, `${name}: output ${key} has no value`);
+  const first = lines[valLine].slice("    value: ".length);
+  if (first !== ">-") return first;
   const folded = [];
-  for (const line of lines.slice(at + 1)) {
-    if (!line.startsWith(" ".repeat(indent + 2))) break;
+  for (const line of lines.slice(valLine + 1)) {
+    if (!line.startsWith("      ")) break;
     folded.push(line.trim());
   }
   return folded.join(" ");
 }
 
-// A job's if:, single-line or folded, and its needs, as written.
+function actionStepBlock(name, stepName) {
+  const lines = readAction(name).split("\n");
+  const start = lines.findIndex((line) => line === `    - name: ${stepName}`);
+  assert.notEqual(start, -1, `${name}: missing step ${stepName}`);
+  const end = lines.findIndex((line, i) => i > start && /^ {4}- /.test(line));
+  return lines.slice(start, end === -1 ? undefined : end);
+}
+
+function jobIf(file, job) {
+  const block = workflowText(read(file)).job(job);
+  assert.match(block, /^ {2}\S+:\n(?: {4}#.*\n)*(?: {4}name: .*\n)? {4}if: >-\n/, `${file}: job ${job} has a folded if:`);
+  return ifOf(block, 4);
+}
+
+const jobBlock = (file, job) => workflowText(read(file)).job(job).split("\n").slice(1);
+
+const ifAt = (lines, at, indent) => ifOf(lines.slice(at).join("\n"), indent);
+
 function jobGate(file, job) {
-  const block = jobBlock(file, job);
-  const at = block.findIndex((line) => /^ {4}if: /.test(line));
-  assert.notEqual(at, -1, `${file}: job ${job} has an if:`);
-  const gate = ifAt(block, at, 4);
-  const needsLine = block.find((line) => /^ {4}needs: /.test(line)) ?? "    needs: []";
-  const needs = needsLine.slice("    needs: ".length).replace(/^\[|\]$/g, "").split(",").map((name) => name.trim()).filter(Boolean);
+  const block = workflowText(read(file)).job(job);
+  const gate = ifOf(block, 4);
+  assert.notEqual(gate, "", `${file}: job ${job} has an if:`);
+  const needs = (/^ {4}needs: (.*)$/m.exec(block)?.[1] ?? "[]").replace(/^\[|\]$/g, "").split(",").map((name) => name.trim()).filter(Boolean);
   return { gate, needs };
 }
 
-// Evaluates the expression with each context reference replaced by its value.
-// Covers only the operators and functions these gates use (&&, ||, ==, !=, !,
-// format('{0}', x), startsWith(x, 'y')); GitHub compares strings
-// case-insensitively, and every value here is already in the case the gate
-// names.
-function evaluate(expression, context) {
-  let body = expression.replace(/^\$\{\{([\s\S]*)\}\}$/, "$1").replaceAll("!cancelled()", "true");
-  for (const name of Object.keys(context).sort((a, b) => b.length - a.length)) {
-    body = body.replaceAll(name, JSON.stringify(context[name]));
-  }
-  body = body.replace(/format\('\{0\}', ([^)]*)\)/g, "String($1)");
-  body = body.replace(/startsWith\(([^,]*), ('[^']*')\)/g, "String($1).startsWith($2)");
-  // String literals, a workflow path among them, hold no reference.
-  assert.doesNotMatch(body.replace(/'[^']*'|"[^"]*"/g, "''"), /[A-Za-z_][\w-]*\.[\w.-]+/, `an unresolved context reference in ${body}`);
-  return Function(`return (${body});`)();
-}
+const evaluate = (expression, context) =>
+  evaluateIn(expression, (path) => {
+    assert.ok(Object.hasOwn(context, path), `an unresolved context reference ${path} in ${expression}`);
+    return context[path];
+  });
+
+const evaluateSelectAction = (expression, context) =>
+  evaluateIn(expression, (path) => (Object.hasOwn(context, path) ? context[path] : path.startsWith("steps.") ? "" : assert.fail(`an unresolved context reference ${path} in ${expression}`)));
 
 const LANE_BRANCH = "work-resolve-issue/issue-12-345-1";
-// The review-comment relay clause's one term no other case sets, so a review,
-// verify, sweep or pr-merge case below also shows the relay clause admits none.
-const RELAY_ON = { "github.event.workflow_run.actor.type": "User" };
+const LANES_APP_ID = "2";
+const RELAY_ON = { "github.event.workflow_run.actor.type": "User", "github.event.workflow_run.actor.id": 1001, "vars.AUTOMATION_LANES_APP_SENDER_ID": LANES_APP_ID };
 
-test("pr-feedback-dispatch.yml starts no runner for a skipped or cancelled review run", () => {
-  const gate = jobIf("pr-feedback-dispatch.yml", "dispatch");
+test("pr-dispatch-feedback.yml starts no runner for a skipped or cancelled review run", () => {
+  const gate = jobIf("pr-dispatch-feedback.yml", "dispatch");
   const runs = (conclusion, event = "pull_request", posted = "", branch = LANE_BRANCH, passed = "", rerun = {}) =>
     evaluate(gate, {
       "github.ref": "refs/heads/main",
@@ -107,35 +102,27 @@ test("pr-feedback-dispatch.yml starts no runner for a skipped or cancelled revie
   for (const conclusion of ["success", "failure"]) {
     assert.equal(runs(conclusion), true, conclusion);
   }
-  // A pr-verify run dispatches only once its notes are on the PR.
   assert.equal(runs("success", "workflow_run"), false);
   assert.equal(runs("success", "workflow_run", "a".repeat(40)), true);
-  // A pr-verify run's branch is main, and its notes still dispatch.
   assert.equal(runs("success", "workflow_run", "a".repeat(40), "main"), true);
-  // A pass dispatches only once its job found a stale fail-note thread.
   assert.equal(runs("success", "workflow_run", "", "main"), false);
   assert.equal(runs("success", "workflow_run", "", "main", "a".repeat(40)), true);
-  // The reconciler's re-run of a verdict the kill switch stopped posts the
-  // notes but dispatches nothing: the gate trusts that dispatcher only at
-  // attempt 1 or re-run by a listed human.
   const bot = { "github.run_attempt": "2", "github.triggering_actor": "github-actions[bot]" };
   assert.equal(runs("success", "workflow_run", "a".repeat(40), "main", "", bot), false);
   assert.equal(runs("success", "workflow_run", "", "main", "a".repeat(40), bot), false);
   assert.equal(runs("success", "workflow_run", "a".repeat(40), "main", "", { "github.run_attempt": "2" }), true);
 });
 
-test("pr-feedback-dispatch.yml starts no runner for a review run off a lane branch", () => {
-  const gate = jobIf("pr-feedback-dispatch.yml", "dispatch");
-  const prefix = /startsWith\(github\.event\.workflow_run\.head_branch, '([^']+)'\)/.exec(gate)?.[1];
-  assert.ok(prefix, "the dispatch gate checks the head branch");
-  const runs = (branch) =>
+test("pr-dispatch-feedback.yml starts a runner for a same-repository review run on any branch but Dependabot's", () => {
+  const gate = jobIf("pr-dispatch-feedback.yml", "dispatch");
+  const runs = (branch, head = "melodic-software/claude-code-plugins") =>
     evaluate(gate, {
       "github.ref": "refs/heads/main",
       "github.repository": "melodic-software/claude-code-plugins",
       "github.event.workflow_run.path": ".github/workflows/pr-review-hosted.yml",
       "github.event.workflow_run.event": "pull_request",
       "github.event.workflow_run.repository.full_name": "melodic-software/claude-code-plugins",
-      "github.event.workflow_run.head_repository.full_name": "melodic-software/claude-code-plugins",
+      "github.event.workflow_run.head_repository.full_name": head,
       "github.event.workflow_run.head_branch": branch,
       "github.event.workflow_run.conclusion": "success",
       "needs.post-verify-notes.outputs.head-sha": "",
@@ -144,20 +131,56 @@ test("pr-feedback-dispatch.yml starts no runner for a review run off a lane bran
       "github.triggering_actor": "a-person",
       ...RELAY_ON,
     });
-  // Every branch the issue lane opens a PR from passes; a rename of the lane
-  // branch fails here instead of silently stopping dispatches.
-  assert.equal(laneBranchIssue(LANE_BRANCH), 12);
-  assert.ok(LANE_BRANCH.startsWith(prefix), `${LANE_BRANCH} starts with ${prefix}`);
+  for (const branch of [LANE_BRANCH, "feat/x", "fix/pr-merge-infra-ejections", "release/plugins"]) {
+    assert.equal(runs(branch), true, branch);
+  }
   assert.equal(laneBranchIssue(`x${LANE_BRANCH}`), null);
-  assert.equal(runs(LANE_BRANCH), true);
   for (const branch of ["feat/x", "release/plugins", "dependabot/npm/x", "work-resolve-issue"]) {
     assert.equal(laneBranchIssue(branch), null, branch);
-    assert.equal(runs(branch), false, branch);
   }
+  assert.equal(runs("dependabot/npm_and_yarn/x"), false, "a Dependabot branch");
+  assert.equal(runs("feat/x", "fork/claude-code-plugins"), false, "a fork's head");
+  const prefix = /startsWith\(github\.event\.workflow_run\.head_branch, '(work-resolve-issue[^']*)'\)/.exec(gate)?.[1];
+  assert.ok(prefix, "the pr-merge and relay clauses check the lane branch");
+  assert.equal(laneBranchIssue(LANE_BRANCH), 12);
+  assert.ok(LANE_BRANCH.startsWith(prefix), `${LANE_BRANCH} starts with ${prefix}`);
 });
 
-test("pr-feedback-dispatch.yml sweeps only after a scheduled pr-unblock-dispatch.yml run on main of this repository", () => {
-  const gate = jobIf("pr-feedback-dispatch.yml", "dispatch");
+test("pr-dispatch-feedback.yml starts no runner for a review run a bot other than the lanes App made", () => {
+  const gate = jobIf("pr-dispatch-feedback.yml", "dispatch");
+  const repo = "melodic-software/claude-code-plugins";
+  const runs = (actor, overrides = {}) =>
+    evaluate(gate, {
+      "github.ref": "refs/heads/main",
+      "github.repository": repo,
+      "github.event.workflow_run.path": ".github/workflows/pr-review-hosted.yml",
+      "github.event.workflow_run.event": "pull_request",
+      "github.event.workflow_run.repository.full_name": repo,
+      "github.event.workflow_run.head_repository.full_name": repo,
+      "github.event.workflow_run.head_branch": "release/plugins",
+      "github.event.workflow_run.conclusion": "success",
+      "needs.post-verify-notes.outputs.head-sha": "",
+      "needs.post-verify-notes.outputs.pass-head-sha": "",
+      "github.run_attempt": "1",
+      "github.triggering_actor": "a-person",
+      ...RELAY_ON,
+      "github.event.workflow_run.actor.type": actor.type,
+      "github.event.workflow_run.actor.id": actor.id,
+      ...overrides,
+    });
+  assert.equal(runs({ type: "User", id: 1001 }), true, "a person");
+  assert.equal(runs({ type: "Bot", id: Number(LANES_APP_ID) }), true, "the lanes App");
+  assert.equal(runs({ type: "Bot", id: 49699333 }), false, "another bot, such as the release bot");
+  assert.equal(runs({ type: "Bot", id: Number(LANES_APP_ID) }, { "vars.AUTOMATION_LANES_APP_SENDER_ID": "" }), false, "no lanes App id set");
+  assert.equal(
+    runs({ type: "Bot", id: 49699333 }, { "github.event.workflow_run.path": ".github/workflows/pr-unblock-dispatch.yml", "github.event.workflow_run.event": "schedule", "github.event.workflow_run.head_branch": "main" }),
+    true,
+    "the sweep does not read the review actor",
+  );
+});
+
+test("pr-dispatch-feedback.yml sweeps only after a scheduled pr-unblock-dispatch.yml run on main of this repository", () => {
+  const gate = jobIf("pr-dispatch-feedback.yml", "dispatch");
   const repo = "melodic-software/claude-code-plugins";
   const runs = (overrides = {}) =>
     evaluate(gate, {
@@ -190,8 +213,8 @@ test("pr-feedback-dispatch.yml sweeps only after a scheduled pr-unblock-dispatch
   }
 });
 
-test("pr-feedback-dispatch.yml dispatches for a relayed review comment only from a person on a lane branch of this repository", () => {
-  const gate = jobIf("pr-feedback-dispatch.yml", "dispatch");
+test("pr-dispatch-feedback.yml dispatches for a relayed review comment only from a person on a lane branch of this repository", () => {
+  const gate = jobIf("pr-dispatch-feedback.yml", "dispatch");
   const repo = "melodic-software/claude-code-plugins";
   const runs = (overrides = {}) =>
     evaluate(gate, {
@@ -214,7 +237,6 @@ test("pr-feedback-dispatch.yml dispatches for a relayed review comment only from
   for (const [label, overrides] of [
     ["a relay run its own condition skipped", { "github.event.workflow_run.conclusion": "skipped" }],
     ["a relay run that failed", { "github.event.workflow_run.conclusion": "failure" }],
-    // A pull_request event is the review clause's, which the script checks by path.
     ["a relay run on another event", { "github.event.workflow_run.event": "pull_request_target" }],
     ["a review-comment run of another workflow", { "github.event.workflow_run.path": ".github/workflows/copy.yml" }],
     ["a fork's PR", { "github.event.workflow_run.head_repository.full_name": "fork/claude-code-plugins" }],
@@ -227,15 +249,12 @@ test("pr-feedback-dispatch.yml dispatches for a relayed review comment only from
   }
 });
 
-// The relay is listed by the name its file gives, and holds nothing a
-// PR-controlled copy could use: no permission, no checkout, no secret, and no
-// event field in a step (only the job's condition reads the event).
 test("pr-review-comment-relay.yml is a workflow_run upstream and reaches no token, secret or event text in a step", () => {
   const relay = readFileSync(new URL("../../workflows/pr-review-comment-relay.yml", import.meta.url), "utf8");
-  const dispatcher = readFileSync(new URL("../../workflows/pr-feedback-dispatch.yml", import.meta.url), "utf8");
-  assert.equal(/^name: (\S+)$/m.exec(relay)?.[1], "pr-review-comment-relay");
+  const dispatcher = readFileSync(new URL("../../workflows/pr-dispatch-feedback.yml", import.meta.url), "utf8");
+  assert.equal(/^name: (.+)$/m.exec(relay)?.[1], "PR Review Comment Relay");
   const upstreams = dispatcher.match(/\n    workflows: \[([^\]]*)\]\n/)[1].split(",").map((name) => name.trim());
-  assert.ok(upstreams.includes("pr-review-comment-relay"));
+  assert.ok(upstreams.includes("PR Review Comment Relay"));
   assert.match(relay, /\non:\n  pull_request_review_comment:\n    types: \[created\]\n\npermissions: \{\}\n/);
   const steps = relay.slice(relay.indexOf("    steps:"));
   assert.doesNotMatch(relay, /secrets\.|actions\/checkout|permissions: (?!\{\})/);
@@ -254,32 +273,26 @@ test("pr-review-comment-relay.yml starts a runner only for a person's comment on
       ...o,
     });
   assert.equal(runs(), true);
-  // The lanes App's own replies (publish-feedback, report-escalation) and any
-  // review bot's comments are Bot accounts: no relay, so no dispatcher loop.
   assert.equal(runs({ "github.event.comment.user.type": "Bot" }), false);
   assert.equal(runs({ "github.event.pull_request.head.repo.full_name": "fork/repo" }), false);
   assert.equal(runs({ "github.event.pull_request.head.ref": "feat/x" }), false);
 });
 
-// The relay's round passes the dispatch job's kill switch and upstream status
-// checks like every other upstream: the dispatch step runs behind both.
-test("pr-feedback-dispatch.yml dispatches only behind the kill switch, for a relayed round too", () => {
-  const block = jobBlock("pr-feedback-dispatch.yml", "dispatch");
+test("pr-dispatch-feedback.yml dispatches only behind the kill switch, for a relayed round too", () => {
+  const block = jobBlock("pr-dispatch-feedback.yml", "dispatch");
   const at = block.findIndex((line) => line.trim() === "- name: Dispatch address-feedback");
   assert.notEqual(at, -1);
   const gate = ifAt(block, block.findIndex((line, i) => i > at && /^ {8}if: /.test(line)), 8);
   assert.match(gate, /steps\.kill\.outputs\.proceed == 'true'/);
 });
 
-// A needs-human unlabel reaches pr-feedback-dispatch.yml only through this
-// run's completion, so dropping the type strands a head the human gate skipped.
 test("pr-merge.yml wakes on a pull request's unlabeled event", () => {
   const text = readFileSync(new URL("../../workflows/pr-merge.yml", import.meta.url), "utf8");
   assert.match(text, /\n {2}pull_request_target:.*\n {4}types: \[unlabeled\]\n/);
 });
 
-test("pr-feedback-dispatch.yml decides a lane branch's head again after a pull_request_target run of pr-merge.yml, whatever its conclusion", () => {
-  const gate = jobIf("pr-feedback-dispatch.yml", "dispatch");
+test("pr-dispatch-feedback.yml decides a lane branch's head again after a pull_request_target run of pr-merge.yml, whatever its conclusion", () => {
+  const gate = jobIf("pr-dispatch-feedback.yml", "dispatch");
   const repo = "melodic-software/claude-code-plugins";
   const runs = (overrides = {}) =>
     evaluate(gate, {
@@ -309,12 +322,12 @@ test("pr-feedback-dispatch.yml decides a lane branch's head again after a pull_r
   ]) {
     assert.equal(runs(overrides), false, label);
   }
-  const text = readFileSync(new URL("../../workflows/pr-feedback-dispatch.yml", import.meta.url), "utf8");
-  assert.match(text, /\n    workflows: \[[^\]]*\bpr-merge\b[^\]]*\]\n/, "pr-merge is a workflow_run upstream");
+  const text = readFileSync(new URL("../../workflows/pr-dispatch-feedback.yml", import.meta.url), "utf8");
+  assert.match(text, /\n    workflows: \[[^\]]*\bPR Merge\b[^\]]*\]\n/, "PR Merge is a workflow_run upstream");
 });
 
-test("pr-feedback-dispatch.yml posts verifier notes only for a pr-verify run of main", () => {
-  const gate = jobIf("pr-feedback-dispatch.yml", "post-verify-notes");
+test("pr-dispatch-feedback.yml posts verifier notes only for a pr-verify run of main", () => {
+  const gate = jobIf("pr-dispatch-feedback.yml", "post-verify-notes");
   const repo = "melodic-software/claude-code-plugins";
   const runs = (overrides = {}) =>
     evaluate(gate, {
@@ -333,17 +346,14 @@ test("pr-feedback-dispatch.yml posts verifier notes only for a pr-verify run of 
   assert.equal(runs({ "github.event.workflow_run.event": "pull_request" }), false);
   assert.equal(runs({ "github.event.workflow_run.head_branch": "feat/x" }), false);
   assert.equal(runs({ "github.event.workflow_run.head_repository.full_name": "fork/repo" }), false);
-  // A skipped pr-verify run judged nothing and uploaded no verdict.
   assert.equal(runs({ "github.event.workflow_run.conclusion": "skipped" }), false);
   for (const conclusion of ["success", "failure", "cancelled"]) {
     assert.equal(runs({ "github.event.workflow_run.conclusion": conclusion }), true, conclusion);
   }
 });
 
-// Every same-repository PR's completed review re-runs its head's ci-status,
-// whatever the branch: ci-status needs both review lanes on the head.
-test("pr-feedback-dispatch.yml re-runs ci-status for a completed review run of a same-repository PR only", () => {
-  const gate = jobIf("pr-feedback-dispatch.yml", "rerun-ci-status");
+test("pr-dispatch-feedback.yml re-runs ci-status for a completed review run of a same-repository PR only", () => {
+  const gate = jobIf("pr-dispatch-feedback.yml", "rerun-ci-status");
   const repo = "melodic-software/claude-code-plugins";
   const runs = (overrides = {}) =>
     evaluate(gate, {
@@ -354,7 +364,6 @@ test("pr-feedback-dispatch.yml re-runs ci-status for a completed review run of a
       "github.event.workflow_run.conclusion": "success",
       "github.event.workflow_run.repository.full_name": repo,
       "github.event.workflow_run.head_repository.full_name": repo,
-      // Not gated on a lanes App branch: a person's PR needs its ci-status re-run too.
       "github.event.workflow_run.head_branch": "feat/x",
       ...overrides,
     });
@@ -363,7 +372,6 @@ test("pr-feedback-dispatch.yml re-runs ci-status for a completed review run of a
   for (const conclusion of ["failure", "cancelled", "timed_out"]) {
     assert.equal(runs({ "github.event.workflow_run.conclusion": conclusion }), true, conclusion);
   }
-  // A draft's review run is skipped: it reviewed nothing.
   assert.equal(runs({ "github.event.workflow_run.conclusion": "skipped" }), false);
   assert.equal(runs({ "github.event.workflow_run.path": ".github/workflows/pr-verify.yml" }), false);
   assert.equal(runs({ "github.event.workflow_run.event": "workflow_dispatch" }), false);
@@ -372,10 +380,8 @@ test("pr-feedback-dispatch.yml re-runs ci-status for a completed review run of a
   assert.equal(runs({ "github.ref": "refs/heads/feat/x" }), false);
 });
 
-// A relayed approval changes what ci-status reads, so it re-runs it too. A
-// pr-unblock run does not: ci-status reads no pr-unblock/* status.
-test("pr-feedback-dispatch.yml re-runs ci-status after a relayed review, not a pr-unblock dispatch on main", () => {
-  const gate = jobIf("pr-feedback-dispatch.yml", "rerun-ci-status");
+test("pr-dispatch-feedback.yml re-runs ci-status after a relayed review, not a pr-unblock dispatch on main", () => {
+  const gate = jobIf("pr-dispatch-feedback.yml", "rerun-ci-status");
   const repo = "melodic-software/claude-code-plugins";
   const base = {
     "github.ref": "refs/heads/main",
@@ -402,18 +408,75 @@ test("pr-feedback-dispatch.yml re-runs ci-status after a relayed review, not a p
       ...o,
     });
   assert.equal(review(), true);
-  // A review that is not an approval skips the relay's job, so its run is skipped.
   assert.equal(review({ "github.event.workflow_run.conclusion": "skipped" }), false);
   assert.equal(review({ "github.event.workflow_run.event": "pull_request" }), false);
   assert.equal(review({ "github.event.workflow_run.head_repository.full_name": "fork/repo" }), false);
   assert.equal(review({ "github.ref": "refs/heads/feat/x" }), false);
-  const text = readFileSync(new URL("../../workflows/pr-feedback-dispatch.yml", import.meta.url), "utf8");
+  const text = readFileSync(new URL("../../workflows/pr-dispatch-feedback.yml", import.meta.url), "utf8");
   const upstreams = text.match(/\n    workflows: \[([^\]]*)\]\n/)[1].split(",").map((name) => name.trim());
-  assert.ok(upstreams.includes("pr-review-approved"), "pr-review-approved is a workflow_run upstream");
-  assert.ok(!upstreams.includes("pr-unblock"), "pr-unblock is no workflow_run upstream");
+  assert.ok(upstreams.includes("PR Review Approved"), "PR Review Approved is a workflow_run upstream");
+  assert.ok(!upstreams.includes("PR Unblock"), "PR Unblock is no workflow_run upstream");
 });
 
-// The relay starts a runner only for an approval of a same-repository PR.
+test("pr-dispatch-feedback.yml re-runs ci-status after a PR Verify verdict in post-verify-notes' last steps, after its label changes", () => {
+  const { gate, needs } = jobGate("pr-dispatch-feedback.yml", "rerun-ci-status");
+  assert.deepEqual(needs, ["lift-verify-fail"], "rerun-ci-status no longer waits on post-verify-notes, so a PR Verify run queues one runner");
+  const repo = "melodic-software/claude-code-plugins";
+  const verifyRun = {
+    "github.ref": "refs/heads/main",
+    "github.repository": repo,
+    "github.event.workflow_run.path": ".github/workflows/pr-verify.yml",
+    "github.event.workflow_run.event": "workflow_run",
+    "github.event.workflow_run.head_branch": "main",
+    "github.event.workflow_run.conclusion": "success",
+    "github.event.workflow_run.repository.full_name": repo,
+    "github.event.workflow_run.head_repository.full_name": repo,
+  };
+  assert.equal(evaluateIn(gate, verifyRun, { status: "failure" }), false, "the rerun-ci-status job takes no PR Verify run");
+  const steps = verifyNotesSteps();
+  assert.deepEqual(
+    steps.slice(-5).map(({ name }) => name),
+    ["Find the ci-status to re-run", "Scan the re-run record for credentials", "Record the re-run", "Re-run ci-status", "Log the API budget at the end"],
+    "the re-run follows every notes, label and deferred-verdict step",
+  );
+  const gates = Object.fromEntries(steps.map(({ name, gate: g }) => [name, g]));
+  const head = "a".repeat(40);
+  const find = (o = {}, status) => evaluateIn(gates["Find the ci-status to re-run"], { "steps.verdict.outputs.head": head, "steps.list.outputs.reposted-head": "", ...o }, { status });
+  assert.equal(find(), true);
+  assert.equal(find({}, "failure"), true, "a failed notes step does not stop the re-run");
+  assert.equal(find({}, "cancelled"), false);
+  assert.equal(find({ "steps.verdict.outputs.head": "", "steps.list.outputs.reposted-head": head }), true, "a re-posted head");
+  assert.equal(find({ "steps.verdict.outputs.head": "" }), false, "a run that uploaded no verdict");
+  const reposted = { "steps.list.outputs.name": "", "steps.list.outputs.reposted-head": head, "steps.kill.outputs.proceed": "true" };
+  for (const name of ["Download standards", "Set up Node", "Check the kill switch"]) {
+    assert.equal(evaluate(gates[name], reposted), true, `${name} runs for the re-run of a re-posted head`);
+  }
+  assert.equal(evaluate(gates["Download the verdict"], reposted), false, "a re-posted head has no verdict to download");
+  const rerun = (o = {}, status) =>
+    evaluateIn(gates["Re-run ci-status"], { "steps.find.outcome": "success", "steps.record.outcome": "skipped", "steps.find.outputs.job-id": "1", ...o }, { status });
+  assert.equal(rerun(), true);
+  assert.equal(rerun({}, "failure"), true, "a failed notes step does not stop the re-run");
+  assert.equal(rerun({ "steps.record.outcome": "success" }), true);
+  assert.equal(rerun({ "steps.record.outcome": "failure" }), false, "no re-run without the record it uploads first");
+  assert.equal(rerun({ "steps.find.outcome": "failure" }), false, "a failed decision re-runs nothing");
+  assert.equal(rerun({ "steps.find.outputs.job-id": "" }), false);
+  const record = (o = {}) =>
+    evaluateIn(gates["Record the re-run"], { "steps.find.outcome": "success", "steps.find.outputs.record": "rerun-ci-status-1-2-x", "steps.scan-record.outputs.clean": "true", ...o }, { status: "failure" });
+  assert.equal(record(), true);
+  assert.equal(record({ "steps.scan-record.outputs.clean": "false" }), false);
+  const find2 = stepBlock("pr-dispatch-feedback.yml", "post-verify-notes", "Find the ci-status to re-run");
+  assert.ok(find2.includes("          HEAD_SHA: ${{ steps.verdict.outputs.head || steps.list.outputs.reposted-head }}"));
+  assert.ok(find2.includes("          PR_NUMBER: ${{ steps.verdict.outputs.pr || steps.list.outputs.reposted-pr }}"));
+  const shared = (job, name) => stepBlock("pr-dispatch-feedback.yml", job, name).filter((line) => !/^ {8}if: |^ {10}(HEAD_SHA|PR_NUMBER): /.test(line));
+  for (const name of ["Find the ci-status to re-run", "Re-run ci-status"]) {
+    assert.deepEqual(shared("post-verify-notes", name), shared("rerun-ci-status", name), `${name}: one script, two callers`);
+  }
+  const notes = jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n");
+  assert.match(notes, /\n {4}permissions:\n {6}contents: read\n {6}actions: write\n {6}pull-requests: write\n/, "actions: write for the re-run");
+  const minutes = (job) => Number(/\n {4}timeout-minutes: ([0-9]+)\n/.exec(`\n${jobBlock("pr-dispatch-feedback.yml", job).join("\n")}\n`)?.[1]);
+  assert.ok(minutes("post-verify-notes") >= minutes("rerun-ci-status") + 10, "post-verify-notes has its own time and the re-run's");
+});
+
 test("pr-review-approved.yml relays only an approval of a same-repository PR, with no permission", () => {
   const gate = jobIf("pr-review-approved.yml", "relay");
   const repo = "melodic-software/claude-code-plugins";
@@ -443,29 +506,57 @@ const JOBS = [
   "address-feedback-subscription-handoff",
   "address-feedback-fallback",
   "apply-feedback-patch",
-  "adjudicate-key-credit",
+  "check-adjudicator-key-credit",
   "adjudicate-feedback",
   "publish-feedback",
 ];
 
-// Run 39783964241's shape: an API-key run skips the subscription call, and a
-// job that needs a skipped job and lacks !cancelled() (or always()) is skipped
-// too, so the push and the reply would never run.
+// A job whose needs include a skipped job is skipped unless its if: uses always() or !cancelled().
+// https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
 test("pr-unblock.yml: every address-feedback job after a model call starts its if: with !cancelled()", () => {
   const after = JOBS.filter((job) => jobGate(UNBLOCK, job).needs.some((need) => need === "address-feedback" || need === "address-feedback-subscription" || need === "address-feedback-fallback"));
-  assert.deepEqual(after, ["address-feedback-handoff", "address-feedback-subscription", "address-feedback-subscription-handoff", "address-feedback-fallback", "apply-feedback-patch", "adjudicate-key-credit", "adjudicate-feedback", "publish-feedback"]);
+  assert.deepEqual(after, ["address-feedback-handoff", "address-feedback-subscription", "address-feedback-subscription-handoff", "address-feedback-fallback", "apply-feedback-patch", "check-adjudicator-key-credit", "adjudicate-feedback", "publish-feedback"]);
   for (const job of [...after, "address-feedback", "address-feedback-not-run"]) {
     assert.match(jobGate(UNBLOCK, job).gate, /^\$\{\{ !cancelled\(\) && /, job);
   }
 });
 
-// The reply job decides on the select job's proceed alone: a hostile model
-// job can forge a handoff, a neutral check or any output of its own, and the
-// round still posts its marker, so the round cap holds.
+test("pr-unblock.yml: each key call is skipped while API keys are off and runs as before otherwise, and its subscription call starts on the handoff's no-post", () => {
+  for (const [key, select] of [
+    ["resolve-conflicts", "resolve-conflicts-select"],
+    ["address-feedback", "address-feedback-select"],
+    ["review-dependency", "review-dependency-select"],
+    ["fix-ci", "fix-ci-context"],
+  ]) {
+    const { gate, needs } = jobGate(UNBLOCK, key);
+    assert.deepEqual(needs, [select], key);
+    const proceed = `needs.${select}.outputs.proceed`;
+    for (const [keysOff, runs] of [
+      ["true", false],
+      ["false", true],
+      ["", true],
+    ]) {
+      assert.equal(evaluate(gate, { [proceed]: "true", "vars.CLAUDE_API_KEYS_DISABLED": keysOff }), runs, `${key} keys-off=${keysOff}`);
+    }
+    assert.equal(evaluate(gate, { [proceed]: "false", "vars.CLAUDE_API_KEYS_DISABLED": "" }), false, `${key} not proceeding`);
+    const handoff = jobGate(UNBLOCK, `${key}-handoff`);
+    assert.ok(handoff.needs.includes(key), `${key}-handoff needs ${key}`);
+    assert.doesNotMatch(handoff.gate, new RegExp(`needs\\.${key}\\.result`), `${key}-handoff runs whatever ${key}'s result`);
+    const subscription = jobGate(UNBLOCK, `${key}-subscription`);
+    assert.doesNotMatch(subscription.gate, new RegExp(`needs\\.${key}\\.result`), `${key}-subscription runs whatever ${key}'s result`);
+    for (const [posted, runs] of [
+      ["false", true],
+      ["", true],
+      ["true", false],
+    ]) {
+      assert.equal(evaluate(subscription.gate, { [proceed]: "true", [`needs.${key}-handoff.outputs.posted`]: posted }), runs, `${key}-subscription posted=${posted}`);
+    }
+  }
+});
+
 test("pr-unblock.yml: publish-feedback runs exactly when the select job proceeded or listed stale fail notes, whatever a model call reports", () => {
   const { gate, needs } = jobGate(UNBLOCK, "publish-feedback");
   assert.deepEqual(needs, ["address-feedback-select", "address-feedback", "address-feedback-subscription", "address-feedback-fallback", "apply-feedback-patch", "adjudicate-feedback"]);
-  // The evaluator refuses any reference left unset: the gate reads nothing else.
   for (const [proceed, resolveOnly, runs] of [
     ["true", "", true],
     ["", "true", true],
@@ -480,10 +571,6 @@ test("pr-unblock.yml: publish-feedback runs exactly when the select job proceede
   }
 });
 
-// resolve-threads.mjs serves only a PR a listed person opened, and leaves
-// open every thread a person wrote in, so a lanes App PR's round and a
-// relayed person's reply start no resolve job and ask the broker for no token
-// (#13580). A person's PR on a review-completion round runs as before.
 test("pr-unblock.yml: resolve-feedback-threads starts no job on a PR no listed person opened or a relayed reply", () => {
   const { gate } = jobGate(UNBLOCK, "resolve-feedback-threads");
   const runs = (overrides = {}) =>
@@ -491,70 +578,61 @@ test("pr-unblock.yml: resolve-feedback-threads starts no job on a PR no listed p
       "needs.publish-feedback.result": "success",
       "needs.publish-feedback.outputs.skip-reason": "",
       "needs.address-feedback-select.outputs.person-opened": "true",
+      "needs.address-feedback-select.outputs.head-sha": "a".repeat(40),
+      "inputs.cleared-head": "",
       "inputs.upstream-relay": "",
       ...overrides,
     });
   assert.equal(runs(), true, "a person's PR on a review-completion round");
+  const clearedOnly = { "needs.publish-feedback.result": "skipped", "inputs.cleared-head": "a".repeat(40) };
+  assert.equal(runs(clearedOnly), true, "a cleared-only round at the head, with publish-feedback skipped");
+  assert.equal(runs({ ...clearedOnly, "inputs.cleared-head": "b".repeat(40) }), false, "a cleared-only round whose head moved");
+  assert.equal(runs({ ...clearedOnly, "needs.address-feedback-select.outputs.person-opened": "false" }), false, "a cleared-only round on a lanes App PR");
+  assert.equal(runs({ ...clearedOnly, "inputs.upstream-relay": "true" }), false, "a cleared-only round marked as a relay");
+  assert.equal(runs({ "needs.publish-feedback.result": "skipped" }), false, "no publish-feedback and no cleared head");
+  assert.equal(runs({ "needs.publish-feedback.result": "skipped", "needs.address-feedback-select.outputs.head-sha": "" }), false, "an empty cleared head never matches an unread head");
   assert.equal(runs({ "needs.publish-feedback.outputs.skip-reason": "lane-stopped" }), true, "and on the reply script's own stop");
   assert.equal(runs({ "needs.address-feedback-select.outputs.person-opened": "false" }), false, "a lanes App PR");
   assert.equal(runs({ "needs.address-feedback-select.outputs.person-opened": "" }), false, "an unread author");
   assert.equal(runs({ "inputs.upstream-relay": "true" }), false, "a relayed person's reply");
   assert.equal(runs({ "needs.address-feedback-select.outputs.person-opened": "false", "inputs.upstream-relay": "true" }), false, "a relay on a lanes App PR");
-  // The input feedback-dispatch.mjs sends on a relay round is declared, or
-  // GitHub refuses the dispatch.
   assert.match(readFileSync(new URL(`../../workflows/${UNBLOCK}`, import.meta.url), "utf8"), /\n      upstream-relay:\n        description: .+\n        required: false\n        type: string\n        default: ""\n/);
 });
 
-// A pass-only round lists only stale fail-note threads: its select job's
-// proceed stays empty, so no model job and no neutral check runs, and only
-// resolve-only turns on the reply job.
 test("pr-unblock.yml: a pass-only select uploads its context but never proceeds to a model", () => {
-  const block = jobBlock(UNBLOCK, "address-feedback-select");
-  const output = (key) => {
-    const at = block.findIndex((line) => line.startsWith(`      ${key}: `));
-    const first = block[at].slice(`      ${key}: `.length);
-    if (first !== ">-") return first;
-    const folded = [];
-    for (const line of block.slice(at + 1)) {
-      if (!line.startsWith("        ")) break;
-      folded.push(line.trim());
-    }
-    return folded.join(" ");
-  };
+  const caller = jobBlock(UNBLOCK, "address-feedback-select").join("\n");
+  assert.match(caller, /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m);
+  assert.match(caller, /^ {6}activity: address-feedback$/m);
   const outputs = (upload, select) =>
     Object.fromEntries(
       ["proceed", "resolve-only"].map((key) => [
         key,
-        evaluate(output(key), {
-          "steps.upload.outcome": upload,
+        evaluateSelectAction(actionOutput("select-pr-unblock-activity", key), {
+          "inputs.activity": "address-feedback",
+          "steps.current.outputs.stale": "",
+          "steps.upload-feedback.outcome": upload,
           "steps.slot.outputs.applies": "true",
-          "steps.select.outputs.proceed": select.proceed ?? "",
-          "steps.select.outputs.resolve-only": select.resolveOnly ?? "",
+          "steps.select-feedback.outputs.proceed": select.proceed ?? "",
+          "steps.select-feedback.outputs.resolve-only": select.resolveOnly ?? "",
         }),
       ]),
     );
   assert.deepEqual(outputs("success", { proceed: "true" }), { proceed: "true", "resolve-only": "" });
   assert.deepEqual(outputs("success", { resolveOnly: "true" }), { proceed: "", "resolve-only": "true" });
   assert.deepEqual(outputs("skipped", {}), { proceed: "", "resolve-only": "" });
-  // The context is scanned on the same condition and uploads only on the scan's clean output.
-  const scan = block.findIndex((line) => line === "        id: scan-upload");
-  assert.equal(ifAt(block, scan + 1, 8), "steps.select.outputs.proceed == 'true' || steps.select.outputs.resolve-only == 'true'");
-  const upload = block.findIndex((line) => line === "        id: upload");
+  const lines = readAction("select-pr-unblock-activity").split("\n");
+  const scan = lines.findIndex((line) => line === "      id: scan-feedback");
+  assert.equal(ifAt(lines, scan + 1, 6), "inputs.activity == 'address-feedback' && (steps.select-feedback.outputs.proceed == 'true' || steps.select-feedback.outputs.resolve-only == 'true')");
+  const upload = lines.findIndex((line) => line === "      id: upload-feedback");
   assert.ok(scan > 0 && scan < upload);
   assert.equal(
-    ifAt(block, upload + 1, 8),
-    "(steps.select.outputs.proceed == 'true' || steps.select.outputs.resolve-only == 'true') && steps.scan-upload.outputs.clean == 'true'",
+    ifAt(lines, upload + 1, 6),
+    "(inputs.activity == 'address-feedback' && (steps.select-feedback.outputs.proceed == 'true' || steps.select-feedback.outputs.resolve-only == 'true')) && steps.scan-feedback.outputs.clean == 'true'",
   );
 });
 
-// The post-hoc review of #9565: the job checked out, set up and staged on
-// every round, though only an INCORRECT reply gives it work. Skipping it is
-// fail-closed: an INCORRECT reply with no verdict escalates
-// feedback-unadjudicated (adjudicate-feedback.mjs settleDisputes).
 test("pr-unblock.yml: adjudicate-feedback runs on an INCORRECT reply from the leg that answered, whatever its patch", () => {
   const { gate } = jobGate(UNBLOCK, "adjudicate-feedback");
-  // The answering leg: the fallback call when it ran, else the subscription
-  // call when it ran, else the key call. Every other leg reports `other`.
   const runs = (proceed, subResult, replies, disputed = "true", other = "", fbResult = "skipped") => {
     const leg = fbResult !== "skipped" ? "fb" : subResult !== "skipped" ? "sub" : "key";
     return evaluate(gate, {
@@ -579,18 +657,12 @@ test("pr-unblock.yml: adjudicate-feedback runs on an INCORRECT reply from the le
   assert.equal(runs("false", "skipped", "1"), false, "a select job that did not proceed");
 });
 
-// prepare's contents reads go through request-budget.mjs, which records each
-// reading under API_BUDGET_TOKEN; the job ends by logging them.
 test("pr-unblock.yml: adjudicate-feedback logs the API budget its prepare step spends", () => {
   const block = jobBlock(UNBLOCK, "adjudicate-feedback").join("\n");
   assert.match(block, /\n {6}- name: Stage the disputed threads\n(?: {8}.*\n)*? {10}API_BUDGET_TOKEN: github-token\n/);
   assert.match(block, /\n {6}- name: Log the API budget at the end\n {8}if: always\(\)\n {8}continue-on-error: true\n(?: {8}.*\n)*? {8}uses: \.\/\.base\/\.github\/actions\/log-api-budget.*\n {8}with:\n {10}tokens: github-token\n/);
 });
 
-// adjudicate-feedback.mjs stages up to MAX_THREADS slots, and the job has one
-// stage step, three judge legs (key, subscription, fallback) and one keep
-// step per slot; a slot with no steps would read as unadjudicated with no
-// error.
 test("pr-unblock.yml: adjudicate-feedback judges every slot prepare stages, each with the same grants", () => {
   const steps = [];
   for (const line of jobBlock(UNBLOCK, "adjudicate-feedback")) {
@@ -612,21 +684,16 @@ test("pr-unblock.yml: adjudicate-feedback judges every slot prepare stages, each
     const counted = `fromJSON(steps.prepare.outputs.count || '0') > ${n}`;
     const any = "(steps.key.outputs.present == 'true' || steps.sub.outputs.present == 'true' || steps.fb.outputs.present == 'true')";
     assert.equal(gateOf(stage), `${any} && ${counted}`, `stage ${n}`);
-    // Each leg runs on its credential call's present and the leg the slot's
-    // next-leg call names; credential-legs.test.mjs drives these through
-    // select-model-credential against the conditions before it.
     assert.equal(gateOf(key), `steps.key.outputs.present == 'true' && ${counted}`, `key leg ${n}`);
     assert.equal(gateOf(sub), `steps.sub.outputs.present == 'true' && ${counted} && steps.next-${n}.outputs.next-leg == 'subscription'`, `subscription leg ${n}`);
     assert.equal(gateOf(fb), `steps.fb.outputs.present == 'true' && ${counted} && steps.next-${n}-subscription.outputs.next-leg == 'fallback'`, `fallback leg ${n}`);
     assert.match(gateOf(keep), new RegExp(`^always\\(\\) && \\(steps\\.judge-${n}\\.outputs\\.structured-output-file != ''`), `keep ${n}`);
     assert.equal(slotOf(stage), String(n), `stage ${n} copies its own slot`);
     assert.equal(slotOf(keep), String(n), `keep ${n} writes its own slot`);
-    // Each leg passes exactly one credential, the fallback-ready only on the subscription leg.
     const credentials = (step) => step.filter((line) => /^ {10}(?:api-key|subscription-token|fallback-token|fallback-ready): /.test(line)).map((line) => line.trim());
     assert.deepEqual(credentials(key), ["api-key: ${{ secrets.PR_UNBLOCK_CLAUDE_API_KEY }}"], `key leg ${n}`);
     assert.deepEqual(credentials(sub), ["subscription-token: ${{ secrets.PR_UNBLOCK_CLAUDE_CODE_OAUTH_TOKEN }}", "fallback-ready: ${{ steps.sub.outputs.fallback-ready }}"], `subscription leg ${n}`);
     assert.deepEqual(credentials(fb), ["fallback-token: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"], `fallback leg ${n}`);
-    // Every leg writes its own lane record.
     for (const leg of [key, sub, fb]) {
       const id = field(leg, "id");
       const record = steps.find((step) => /report-lane-outcome@/.test(field(step, "uses") ?? "") && gateOf(step) === `always() && steps.${id}.outcome != 'skipped'`);
@@ -682,8 +749,8 @@ const DEPENDENCY_JOBS = [
   "apply-dependency-verdict",
 ];
 
-// As for address-feedback: a job that needs a skipped subscription call and
-// lacks !cancelled() is skipped too, so the push and the verdict would never run.
+// A job whose needs include a skipped job is skipped unless its if: uses always() or !cancelled().
+// https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
 test("pr-unblock.yml: every review-dependency job after a model call starts its if: with !cancelled()", () => {
   const after = DEPENDENCY_JOBS.filter((job) => jobGate(UNBLOCK, job).needs.some((need) => need === "review-dependency" || need === "review-dependency-subscription" || need === "review-dependency-fallback"));
   assert.deepEqual(after, ["review-dependency-handoff", "review-dependency-subscription", "review-dependency-subscription-handoff", "review-dependency-fallback", "apply-dependency-patch", "apply-dependency-verdict"]);
@@ -692,20 +759,14 @@ test("pr-unblock.yml: every review-dependency job after a model call starts its 
   }
 });
 
-// The verdict job decides on the select job's proceed alone: a hostile model
-// job can forge a handoff, a neutral check or any output of its own, and the
-// round still posts its marker, so the round cap holds.
 test("pr-unblock.yml: apply-dependency-verdict runs exactly when the select job proceeded, whatever a model call reports", () => {
   const { gate, needs } = jobGate(UNBLOCK, "apply-dependency-verdict");
   assert.deepEqual(needs, ["review-dependency-select", "review-dependency", "review-dependency-subscription", "review-dependency-fallback", "apply-dependency-patch"]);
-  // The evaluator refuses any reference left unset: the gate reads nothing else.
   for (const [proceed, runs] of [["true", true], ["false", false], ["", false]]) {
     assert.equal(evaluate(gate, { "needs.review-dependency-select.outputs.proceed": proceed }), runs, JSON.stringify(proceed));
   }
 });
 
-// A select that does not proceed posts the review-dependency check neutral on
-// the head it read, so dependency-dispatch.mjs does not send that head again.
 test("pr-unblock.yml: review-dependency-not-run posts only when the select job decided not to proceed on a head it read", () => {
   const { gate, needs } = jobGate(UNBLOCK, "review-dependency-not-run");
   assert.deepEqual(needs, ["review-dependency-select"]);
@@ -758,8 +819,8 @@ const CONFLICT_JOBS = [
   "report-stop-status",
 ];
 
-// As for review-dependency: a job that needs a skipped subscription call and
-// lacks !cancelled() is skipped too, so a clean merge would never be pushed.
+// A job whose needs include a skipped job is skipped unless its if: uses always() or !cancelled().
+// https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
 test("pr-unblock.yml: every resolve-conflicts job after the select job starts its if: with !cancelled()", () => {
   for (const job of CONFLICT_JOBS.slice(1)) {
     assert.match(jobGate(UNBLOCK, job).gate, /^\$\{\{ !cancelled\(\) && /, job);
@@ -767,9 +828,6 @@ test("pr-unblock.yml: every resolve-conflicts job after the select job starts it
   assert.deepEqual(jobGate(UNBLOCK, "apply-conflict-patch").needs, ["resolve-conflicts-select", "resolve-conflicts", "resolve-conflicts-subscription", "resolve-conflicts-fallback"]);
 });
 
-// The push job decides on the select job's merge state, proceed and the
-// answering leg's scanned patch state; a forged run-job output reaches none.
-// The evaluator refuses any reference left unset, so the gate reads nothing else.
 test("pr-unblock.yml: apply-conflict-patch runs on a clean merge or a conflicted one with the answering leg's patch, whatever else a model call reports", () => {
   const { gate } = jobGate(UNBLOCK, "apply-conflict-patch");
   const runs = (state, proceed, subResult = "skipped", sub = "", first = "", fbResult = "skipped", fb = "") =>
@@ -794,9 +852,6 @@ test("pr-unblock.yml: apply-conflict-patch runs on a clean merge or a conflicted
   assert.equal(runs("conflicted", "true", "skipped", "", "garbage"), false);
 });
 
-// A reply or verdict job can stop after its activity's push job moved the
-// head; a failing status on the head before the push leaves the PR's head
-// with none, so ci-status passes and pr-merge arms over the stop.
 test("pr-unblock.yml: report-stop-status posts on the commit the activity's push job pushed, else its select head", () => {
   const step = stepBlock(UNBLOCK, "report-stop-status", "Post the stop status");
   const at = step.indexOf("          HEAD_SHA: >-");
@@ -811,8 +866,11 @@ test("pr-unblock.yml: report-stop-status posts on the commit the activity's push
     ["apply-feedback-patch", "address-feedback-select"],
     ["apply-dependency-patch", "review-dependency-select"],
     ["apply-dependency-pin", "review-dependency-select"],
+    ["apply-dependency-relock", "review-dependency-select"],
+    ["apply-cdn-pins-sync", "review-dependency-select"],
     [null, "fix-ci-context"],
     [null, "sync-shared-copies-select"],
+    [null, "fix-test-scope-select"],
   ];
   const block = jobBlock(UNBLOCK, "report-stop-status");
   const needs = block.slice(block.indexOf("    needs:") + 1, block.findIndex((line) => /^ {4}if: /.test(line))).map((line) => line.replace(/^ {6}- /, ""));
@@ -837,7 +895,7 @@ test("pr-unblock.yml: the resolve-conflicts model calls run only when the select
   const { gate, needs } = jobGate(UNBLOCK, "resolve-conflicts");
   assert.deepEqual(needs, ["resolve-conflicts-select"]);
   for (const [proceed, runs] of [["true", true], ["false", false], ["", false]]) {
-    assert.equal(evaluate(gate, { "needs.resolve-conflicts-select.outputs.proceed": proceed }), runs, JSON.stringify(proceed));
+    assert.equal(evaluate(gate, { "needs.resolve-conflicts-select.outputs.proceed": proceed, "vars.CLAUDE_API_KEYS_DISABLED": "" }), runs, JSON.stringify(proceed));
   }
 });
 
@@ -859,9 +917,8 @@ const FIX_CI_JOBS = [
 ];
 const FIX_CI_CALLS = ["fix-ci", "fix-ci-subscription", "fix-ci-fallback", "fix-ci-rung-up", "fix-ci-rung-up-subscription", "fix-ci-rung-up-fallback"];
 
-// As for address-feedback: a job that needs a skipped call and lacks
-// !cancelled() is skipped too, so the fallback, the push and the unreported
-// post would never run.
+// A job whose needs include a skipped job is skipped unless its if: uses always() or !cancelled().
+// https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
 test("pr-unblock.yml: every fix-ci job after a model call starts its if: with !cancelled()", () => {
   const after = FIX_CI_JOBS.filter((job) => jobGate(UNBLOCK, job).needs.some((need) => FIX_CI_CALLS.includes(need)));
   assert.deepEqual(after, [
@@ -880,9 +937,6 @@ test("pr-unblock.yml: every fix-ci job after a model call starts its if: with !c
   for (const job of after) assert.match(jobGate(UNBLOCK, job).gate, /^\$\{\{ !cancelled\(\) && /, job);
 });
 
-// A hostile model job can forge handed-off, lane-class, credential-present or
-// any output of its own. The fallback calls start on the handoff jobs' reads,
-// and the unreported post on fix-ci-context alone, so no forged output turns them.
 test("pr-unblock.yml: fix-ci's fallback calls and unreported post decide on base jobs alone, whatever a model call reports", () => {
   const forged = /needs\.fix-ci(?:-rung-up)?(?:-subscription|-fallback)?\.outputs\./;
   for (const job of [
@@ -898,7 +952,6 @@ test("pr-unblock.yml: fix-ci's fallback calls and unreported post decide on base
   ]) {
     assert.doesNotMatch(jobGate(UNBLOCK, job).gate, forged, job);
   }
-  // The evaluator refuses any reference left unset: each gate reads nothing else.
   const sub = (posted, proceed = "true") =>
     evaluate(jobGate(UNBLOCK, "fix-ci-subscription").gate, { "needs.fix-ci-context.outputs.proceed": proceed, "needs.fix-ci-handoff.outputs.posted": posted });
   assert.equal(sub("false"), true);
@@ -943,10 +996,75 @@ test("pr-unblock.yml: apply-patch runs on a written or empty patch, or a refused
   assert.equal(runs("skipped", [], ["", ""]), false, "a call that left no patch and refused none");
 });
 
-// #9365: a hostile model job can forge lane-class, credential-present,
-// handed-off or any output of its own. address-feedback's and
-// review-dependency's fallback calls start on their handoff jobs' reads, so
-// no forged output starts or suppresses them.
+function jobOutput(file, job, name) {
+  const lines = jobBlock(file, job);
+  const at = lines.findIndex((line) => line.startsWith(`      ${name}: `));
+  assert.notEqual(at, -1, `${file}: job ${job} has output ${name}`);
+  const value = lines[at].slice(`      ${name}: `.length);
+  if (value !== ">-") return value;
+  const end = lines.findIndex((line, i) => i > at && !line.startsWith("        "));
+  return lines
+    .slice(at + 1, end)
+    .map((line) => line.trim())
+    .join(" ");
+}
+
+test("pr-unblock.yml: fix-ci-context hands a stale head to apply-base-merge only on a clean merge, else to the fixer as before", () => {
+  const TIP = "b".repeat(40);
+  const caller = jobBlock(UNBLOCK, "fix-ci-context").join("\n");
+  assert.match(caller, /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m);
+  assert.match(caller, /^ {6}activity: fix-ci$/m);
+  const outputs = (stale, state, proceed = "false", skip = "") => {
+    const context = {
+      "inputs.activity": "fix-ci",
+      "steps.current.outputs.stale": "",
+      "steps.context.outputs.stale-base-sha": stale,
+      "steps.ci-prepare.outputs.merge-state": state,
+      "steps.context.outputs.proceed": proceed,
+      "steps.context.outputs.skip-reason": skip,
+    };
+    return Object.fromEntries(["proceed", "base-merge", "skip-reason"].map((name) => [name, evaluateSelectAction(actionOutput("select-pr-unblock-activity", name), context)]));
+  };
+  assert.deepEqual(outputs(TIP, "clean"), { proceed: "false", "base-merge": true, "skip-reason": "no-model-turn" }, "a clean merge: no model turn");
+  for (const state of ["conflicted", "escalate", ""]) {
+    assert.deepEqual(outputs(TIP, state), { proceed: "true", "base-merge": false, "skip-reason": "" }, `merge state ${JSON.stringify(state)}: the fixer runs`);
+  }
+  for (const [proceed, skip] of [["true", ""], ["false", "not-applicable"], ["false", "lane-stopped"], ["", ""]]) {
+    assert.deepEqual(outputs("", "", proceed, skip), { proceed, "base-merge": false, "skip-reason": skip }, `no stale base: ${proceed}/${skip} as before`);
+  }
+  const pack = actionStepBlock("select-pr-unblock-activity", "Pack activity-specific outputs").join("\n");
+  const baseShaLine = /^ {8}BASE_SHA: (.+)$/m.exec(pack)?.[1] ?? "";
+  assert.equal(evaluate(baseShaLine, { "inputs.activity": "fix-ci", "steps.context.outputs.stale-base-sha": TIP, "steps.base-sha.outputs.sha": "" }), TIP);
+  const uploadStep = actionStepBlock("select-pr-unblock-activity", "Upload the context");
+  const uploadIf = ifAt(uploadStep, uploadStep.findIndex((line) => /^ {6}if: /.test(line)), 6);
+  const upload = (stale, state, proceed) =>
+    evaluate(uploadIf, {
+      "inputs.activity": "fix-ci",
+      "steps.context.outputs.stale-base-sha": stale,
+      "steps.ci-prepare.outputs.merge-state": state,
+      "steps.context.outputs.proceed": proceed,
+      "steps.scan-ci.outputs.clean": "true",
+    });
+  assert.equal(upload("", "", "true"), true);
+  assert.equal(upload("", "", "false"), false);
+  assert.equal(upload(TIP, "conflicted", "false"), true, "the fallback round gets its context");
+  assert.equal(upload(TIP, "clean", "false"), false);
+});
+
+test("pr-unblock.yml: apply-base-merge pushes the clean merge through the merge-base row as a fix-ci commit, and only on base-merge", () => {
+  const { gate, needs } = jobGate(UNBLOCK, "apply-base-merge");
+  assert.deepEqual(needs, ["fix-ci-context"]);
+  for (const [value, runs] of [["true", true], ["false", false], ["", false]]) {
+    assert.equal(evaluate(gate, { "needs.fix-ci-context.outputs.base-merge": value }), runs, JSON.stringify(value));
+  }
+  const block = jobBlock(UNBLOCK, "apply-base-merge").join("\n");
+  for (const line of ["activity: apply-patch", "patch-activity: fix-ci", "patch-prepare: merge-base", "patch-merge-state: clean"]) {
+    assert.match(block, new RegExp(`^ {6}${line}$`, "m"), line);
+  }
+  assert.doesNotMatch(block, /^ {6}patch-state:/m, "no patch: a clean merge alone");
+  assert.doesNotMatch(block, /secrets:/);
+});
+
 test("pr-unblock.yml: address-feedback's and review-dependency's fallback calls start on base jobs alone, whatever a model call reports", () => {
   for (const [first, handoff, sub, select] of [
     ["address-feedback", "address-feedback-handoff", "address-feedback-subscription", "address-feedback-select"],
@@ -954,8 +1072,6 @@ test("pr-unblock.yml: address-feedback's and review-dependency's fallback calls 
   ]) {
     const forged = new RegExp(`needs\\.${first}(?:-subscription)?\\.outputs\\.`);
     assert.doesNotMatch(jobGate(UNBLOCK, sub).gate, forged, sub);
-    // Every forged pair a run job can report: a credit stop, an empty key, a
-    // clean run. The start follows the handoff job's read alone.
     const forgeries = [
       { "lane-class": "credit-stop", "credential-present": "true", "handed-off": "true" },
       { "lane-class": "", "credential-present": "false", "handed-off": "true" },
@@ -974,26 +1090,20 @@ test("pr-unblock.yml: address-feedback's and review-dependency's fallback calls 
     }
     assert.deepEqual(jobGate(UNBLOCK, sub).needs, [select, first, handoff]);
     assert.doesNotMatch(jobGate(UNBLOCK, handoff).gate, forged, handoff);
-    // The handoff job runs whenever the select job proceeded.
     for (const [proceed, runs] of [["true", true], ["false", false], ["", false]]) {
       assert.equal(evaluate(jobGate(UNBLOCK, handoff).gate, { [`needs.${select}.outputs.proceed`]: proceed }), runs, `${handoff} ${JSON.stringify(proceed)}`);
     }
   }
 });
 
-// A step's if:, single-line or folded, by its name.
 function stepIf(file, name) {
-  const lines = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8").split("\n");
-  const start = lines.indexOf(`      - name: ${name}`);
-  assert.notEqual(start, -1, `${file}: step ${name}`);
-  const end = lines.findIndex((line, i) => i > start && /^ {6}- /.test(line));
-  const step = lines.slice(start + 1, end === -1 ? undefined : end);
-  const at = step.findIndex((line) => /^ {8}if: /.test(line));
-  assert.notEqual(at, -1, `${file}: step ${name} has an if:`);
-  return ifAt(step, at, 8);
+  const step = stepsOf(read(file)).find((s) => s.name === name);
+  assert.ok(step, `${file}: step ${name}`);
+  const gate = ifOf(step.text, 8);
+  assert.notEqual(gate, "", `${file}: step ${name} has an if:`);
+  return gate;
 }
 
-// The minutes of a workflow's one `cron:` line.
 function cronMinutes(file) {
   const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
   const crons = [...text.matchAll(/^ {4}- cron: "([0-9,]+) \* \* \* \*"$/gm)];
@@ -1003,26 +1113,80 @@ function cronMinutes(file) {
 
 const DISPATCHER = "pr-unblock-dispatch.yml";
 
-// A write token the broker would refuse is decided before the select jobs, so
-// no later job, publish-feedback and apply-dependency-verdict included, starts.
-for (const [file, jobs] of [
-  ["pr-unblock.yml", ["resolve-conflicts-select", "address-feedback-select", "review-dependency-select", "fix-ci-context"]],
-  ["pr-refine.yml", ["plan", "fix-docs-head"]],
-]) {
-  test(`${file}: a dispatcher on an older copy of its file starts no first job`, () => {
-    const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-    assert.match(text, /\n {2}dispatcher-current:\n(?: {4}.*\n| {6}.*\n|\n)*? {8}run: bash \.base\/\.github\/scripts\/pr-unblock\/dispatcher-current\.sh\n/);
-    const blocks = text.slice(text.indexOf("\njobs:\n")).split(/\n {2}(?=[a-z-]+:\n)/).slice(1);
-    const starts = blocks.filter((block) => !/^ {4}needs:/m.test(block)).map((block) => block.split(":")[0]);
-    assert.deepEqual(starts, ["dispatcher-current"], "every other job waits on a job");
-    for (const job of jobs) {
-      // needs: dispatcher-current, alone or first in a list.
-      const block = new RegExp(`\\n  ${job}:\\n    needs: (?:dispatcher-current|\\[dispatcher-current(?:, [a-z-]+)*\\])\\n    if: >-\\n((?: {6}.*\\n)+)`).exec(text);
-      assert.ok(block, `${job} needs dispatcher-current`);
-      assert.match(block[1], /needs\.dispatcher-current\.outputs\.stale != 'true'/, job);
-    }
-  });
-}
+const ACTIVITY_FIRST_JOBS = [
+  "resolve-conflicts-select",
+  "sync-shared-copies-select",
+  "fix-test-scope-select",
+  "address-feedback-select",
+  "fix-ci-context",
+];
+
+test("pr-unblock.yml: a dispatcher on an older copy of its file reads no PR in any activity's first job", () => {
+  const text = read(UNBLOCK);
+  const blocks = text.slice(text.indexOf("\njobs:\n")).split(/\n {2}(?=[a-z-]+:\n)/).slice(1);
+  const starts = blocks.filter((block) => !/^ {4}needs:/m.test(block)).map((block) => block.split(":")[0]);
+  assert.deepEqual(starts, ["check-dispatcher-current", ...ACTIVITY_FIRST_JOBS], "every other job waits on a job");
+  const wf = workflowText(text);
+  const current = wf.job("check-dispatcher-current");
+  assert.match(current, /^ {8}run: bash \.base\/\.github\/scripts\/pr-unblock\/dispatcher-current\.sh$/m);
+  const separate = ifOf(current, 4);
+  assert.equal(
+    evaluate(separate, { "inputs.activity": "review-dependency" }),
+    true,
+    "review-dependency keeps the separate job: its select job holds no actions: read for dispatcher-current.sh's run read",
+  );
+  for (const activity of ["resolve-conflicts", "sync-shared-copies", "fix-test-scope", "address-feedback", "fix-ci"]) {
+    assert.equal(evaluate(separate, { "inputs.activity": activity }), false, `${activity} starts no separate job`);
+  }
+  const dependency = jobGate(UNBLOCK, "review-dependency-select");
+  assert.deepEqual(dependency.needs, ["check-dispatcher-current"]);
+  assert.match(dependency.gate, /needs\.check-dispatcher-current\.outputs\.stale != 'true'/);
+  for (const job of ACTIVITY_FIRST_JOBS) {
+    assert.match(wf.job(job), /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m, `${job} calls pr-unblock-select.yml`);
+    assert.doesNotMatch(wf.job(job), /^ {6}check-dispatcher: false$/m, `${job} keeps dispatcher verification enabled`);
+    assert.doesNotMatch(wf.job(job), /check-dispatcher-current/, `${job} reads no separate dispatcher job`);
+    assert.match(wf.job(job), /^ {4}permissions:\n(?: {6}[a-z-]+: read\n)*? {6}actions: read\n/m, `${job} holds the actions: read the compare's run read needs`);
+  }
+  const selectWf = workflowText(read("pr-unblock-select.yml"));
+  const selectSteps = selectWf.steps("select");
+  const killIdx = selectSteps.findIndex((s) => s.name === "Check the kill switch");
+  const runIdx = selectSteps.findIndex((s) => s.name === "Run activity selection");
+  assert.ok(killIdx !== -1 && runIdx > killIdx, "pr-unblock-select.yml checks the kill switch before running selection");
+  assert.equal(ifOf(selectSteps[runIdx].text, 8), "steps.kill.outputs.proceed == 'true'");
+  const actionText = readAction("select-pr-unblock-activity");
+  const actionSteps = actionText.split("\n    - name: ").slice(1).map((part) => ({
+    name: part.split("\n", 1)[0],
+    text: `    - name: ${part}`,
+  }));
+  const compare = actionSteps.findIndex((s) => s.name === "Compare the dispatcher file with the tip's");
+  assert.equal(compare, 0, "pr-unblock-select action compares the dispatcher file first, before any PR read");
+  assert.match(actionSteps[compare].text, /^ {6}run: bash \.base\/\.github\/scripts\/pr-unblock\/dispatcher-current\.sh$/m);
+  const compareIf = ifOf(actionSteps[compare].text, 6);
+  assert.equal(evaluate(compareIf, { "inputs.check-dispatcher": "true", "inputs.dispatcher-run-id": "" }), false, "a hand dispatch skips the compare");
+  assert.equal(evaluate(compareIf, { "inputs.check-dispatcher": "true", "inputs.dispatcher-run-id": "123" }), true, "a dispatched run compares");
+  assert.equal(evaluate(compareIf, { "inputs.check-dispatcher": "false", "inputs.dispatcher-run-id": "123" }), false, "review-dependency skips the in-job compare");
+  for (const later of actionSteps.slice(1).filter((s) => s.name !== "Pack activity-specific outputs")) {
+    const gate = ifOf(later.text, 6);
+    assert.match(gate, /steps\./, `pr-unblock-select action: ${later.name} runs only on an earlier step's output`);
+    assert.doesNotMatch(gate, /always\(\)|cancelled\(\)/, `pr-unblock-select action: ${later.name} does not run past a stopped step`);
+  }
+  assert.equal(evaluate(ifOf(actionSteps.find((s) => s.name === "Read the PR head").text, 6), { "steps.current.outputs.stale": "true", "inputs.activity": "resolve-conflicts" }), false, "a stale dispatcher skips the PR head read");
+  assert.equal(evaluate(ifOf(actionSteps.find((s) => s.name === "Write the failing checks' context").text, 6), { "steps.current.outputs.stale": "true", "inputs.activity": "fix-ci" }), false, "a stale dispatcher skips fix-ci context");
+});
+
+test("pr-refine.yml: a dispatcher on an older copy of its file starts no plan step and no later job", () => {
+  const file = "pr-refine.yml";
+  const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
+  const blocks = text.slice(text.indexOf("\njobs:\n")).split(/\n {2}(?=[a-z-]+:\n)/).slice(1);
+  const starts = blocks.filter((block) => !/^ {4}needs:/m.test(block)).map((block) => block.split(":")[0]);
+  assert.deepEqual(starts, ["select-passes"], "every other job waits on a job");
+  const select = blocks.find((block) => block.startsWith("select-passes:"));
+  const compare = select.indexOf("        run: bash .base/.github/scripts/pr-unblock/dispatcher-current.sh\n");
+  const planStart = select.indexOf("        id: start\n");
+  assert.ok(compare !== -1 && planStart > compare, "the compare runs before the plan starts");
+  assert.match(stepIf(file, "Note the start"), /steps\.current\.outputs\.stale != 'true'/);
+  assert.equal(stepIf(file, "List the PR's changed files"), "steps.start.outcome == 'success'");
+});
 
 test("pr-unblock-dispatch.yml gates a hand run and every re-run, and no first push or scheduled attempt", () => {
   const gate = stepIf(DISPATCHER, "Check the trigger");
@@ -1034,7 +1198,6 @@ test("pr-unblock-dispatch.yml gates a hand run and every re-run, and no first pu
   assert.equal(runs("push", "2"), true);
   assert.equal(runs("schedule", "2"), true);
   assert.equal(runs("schedule", "1", "false"), false);
-  // A skipped gate lets the dispatch step run; a checked one must proceed.
   const dispatches = (outcome, proceed = "", paced = "false", degraded = "false") =>
     evaluate(stepIf(DISPATCHER, "Dispatch pr-unblock for conflicting, review-tier Dependabot and failing lanes App PRs"), {
       "steps.kill.outputs.proceed": "true",
@@ -1046,11 +1209,8 @@ test("pr-unblock-dispatch.yml gates a hand run and every re-run, and no first pu
   assert.equal(dispatches("skipped"), true);
   assert.equal(dispatches("success", "true"), true);
   assert.equal(dispatches("success", "false"), false);
-  // A tick the burn-rate pacer paces dispatches nothing (log-api-budget/pace.mjs).
   assert.equal(dispatches("skipped", "", "true"), false);
   assert.equal(dispatches("skipped", "", ""), true, "a pacer that wrote nothing");
-  // A degraded Actions or npm component dispatches nothing; an upstream check
-  // that failed or wrote nothing fails open (check-upstream-status).
   assert.equal(dispatches("skipped", "", "false", "true"), false);
   assert.equal(dispatches("skipped", "", "false", ""), true, "an upstream check that wrote nothing");
 });
@@ -1073,9 +1233,17 @@ test("pr-unblock-dispatch.yml installs the FAIL-cap reader only on a run that di
   }
 });
 
-test("pr-unblock-dispatch.yml ticks five minutes after each lost-run reconciler tick", () => {
+test("pr-unblock-dispatch.yml ticks within 30 minutes after each lost-run reconciler tick, five after its 4 and 34", () => {
+  const dispatcher = cronMinutes(DISPATCHER);
+  assert.deepEqual(dispatcher, [9, 39], "the dispatcher keeps its 9 and 39 ticks");
   const reconciler = cronMinutes("maintenance-reconcile-lost-runs.yml");
-  assert.deepEqual(cronMinutes(DISPATCHER), reconciler.map((minute) => (minute + 5) % 60));
+  for (const minute of [4, 34]) {
+    assert.ok(reconciler.includes(minute) && dispatcher.includes(minute + 5), `a dispatcher tick five minutes after the reconciler's minute ${minute}`);
+  }
+  for (const minute of reconciler) {
+    const after = Math.min(...dispatcher.map((d) => (d - minute + 60) % 60 || 60));
+    assert.ok(after <= 30, `the reconciler's minute ${minute} is followed by a dispatcher tick ${after} minutes later`);
+  }
 });
 
 test("pr-unblock-dispatch.yml: only a push cancels the dispatcher run going; a tick or hand run waits", () => {
@@ -1089,16 +1257,11 @@ test("pr-unblock-dispatch.yml: only a push cancels the dispatcher run going; a t
   assert.equal(cancels("push"), true);
   assert.equal(cancels("schedule"), false);
   assert.equal(cancels("workflow_dispatch"), false);
-  // GitHub's default keeps one pending run: a newer tick replaces a waiting one.
   const end = block.findIndex((line, i) => i > at && !line.startsWith("      "));
   const keys = block.slice(at + 1, end).map((line) => line.trim().split(":")[0]);
   assert.deepEqual(keys, ["group", "cancel-in-progress"], "the default single pending run");
 });
 
-// The owner's one automatic hop past the subscription call: each lane's
-// third call starts only on its handoff jobs' reads, never on a call output a
-// hostile run job could forge, and only when the handoff job found the
-// fallback token set, so with the token empty neither new job runs.
 const THIRD_HOPS = [
   ["pr-unblock.yml", "resolve-conflicts"],
   ["pr-unblock.yml", "address-feedback"],
@@ -1125,15 +1288,12 @@ test("every read-runner lane starts its fallback call only on its handoff jobs' 
     assert.equal(reads("skipped", "true"), false, `${evidence} with no subscription call`);
     const third = jobGate(file, fallback);
     assert.doesNotMatch(third.gate, forged, fallback);
-    // The issue lane's third call keeps its second call's admission, Work
-    // status field and slot gates (field 48484079 set to agent-ready,
-    // 84879220, models.issue-status).
     const base =
       file === "work-resolve-issue.yml"
         ? {
             "github.event.issue_field.id": 48484079,
             "github.event.issue_field_value.option.id": 84879220,
-            "needs.admit.outputs.proceed": "true",
+            "needs.check-admission.outputs.proceed": "true",
             "needs.pick-slot.outputs.capped": "false",
           }
         : {};
@@ -1145,7 +1305,7 @@ test("every read-runner lane starts its fallback call only on its handoff jobs' 
     assert.equal(starts("true", "false"), false, `${fallback} with the fallback token empty`);
     if (file === "work-resolve-issue.yml") {
       assert.equal(
-        evaluate(third.gate, { ...base, "needs.admit.outputs.proceed": "false", [`needs.${evidence}.outputs.handed-off`]: "true", [`needs.${handoff}.outputs.fallback-ready`]: "true" }),
+        evaluate(third.gate, { ...base, "needs.check-admission.outputs.proceed": "false", [`needs.${evidence}.outputs.handed-off`]: "true", [`needs.${handoff}.outputs.fallback-ready`]: "true" }),
         false,
         `${fallback} without admission`,
       );
@@ -1154,23 +1314,27 @@ test("every read-runner lane starts its fallback call only on its handoff jobs' 
     assert.match(block, /\n {6}fallback: fallback\n/, fallback);
     assert.match(block, /\n {6}fallback-claude-code-oauth-token: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}\n/, fallback);
     assert.doesNotMatch(block, /claude-api-key|\n {6}claude-code-oauth-token:|\n {6}fallback-ready:/, `${fallback} holds the fallback token alone and is the last leg`);
-    // The subscription call may hand off only on the presence read, a job
-    // that runs no head code, and holds no fallback token itself.
     const subBlock = jobBlock(file, sub).join("\n");
     assert.match(subBlock, new RegExp(`\\n {6}fallback-ready: \\$\\{\\{ needs\\.${handoff}\\.outputs\\.fallback-ready \\}\\}\\n`), sub);
     assert.doesNotMatch(subBlock, /FALLBACK_CLAUDE_CODE_OAUTH_TOKEN/, sub);
     const handoffBlock = jobBlock(file, handoff).join("\n");
-    assert.match(handoffBlock, /\n {10}PRESENT: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' \}\}\n/, handoff);
-    assert.doesNotMatch(handoffBlock.replace("secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != ''", ""), /secrets\./, `${handoff} reads only whether the token is set`);
+    if (file === UNBLOCK) {
+      assert.match(handoffBlock, /\n {4}uses: \.\/\.github\/workflows\/pr-unblock-handoff\.yml\b/, handoff);
+      assert.match(handoffBlock, /\n {6}fallback-claude-code-oauth-token: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}\n/, handoff);
+      assert.doesNotMatch(handoffBlock.replace("secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN", ""), /secrets\./, `${handoff} passes only the fallback token`);
+      const reusable = jobBlock("pr-unblock-handoff.yml", "handoff").join("\n");
+      assert.match(reusable, /\n {10}PRESENT: \$\{\{ secrets\.fallback-claude-code-oauth-token != '' \}\}\n/, handoff);
+      assert.doesNotMatch(reusable.replace("secrets.fallback-claude-code-oauth-token != ''", ""), /secrets\./, `pr-unblock-handoff.yml reads only whether the token is set`);
+    } else {
+      assert.match(handoffBlock, /\n {10}PRESENT: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' \}\}\n/, handoff);
+      assert.doesNotMatch(handoffBlock.replace("secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != ''", ""), /secrets\./, `${handoff} reads only whether the token is set`);
+    }
   }
 });
 
-// post-verify-notes takes a pass or pass-notes verdict as well as a fail, by
-// write-verdict.mjs NAME's grammar: `-i` is a fail's alone. A verdict-shaped
-// name its filter drops fails the run.
-test("pr-feedback-dispatch.yml: post-verify-notes reads the names write-verdict.mjs NAME allows, pass names included", () => {
-  const step = jobBlock("pr-feedback-dispatch.yml", "post-verify-notes").join("\n").split("\n      - name: ").find((text) => text.startsWith("Download the verdict"));
-  assert.ok(step, "the download step");
+test("pr-dispatch-feedback.yml: post-verify-notes reads the names write-verdict.mjs NAME allows, pass names included", () => {
+  const step = jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n").split("\n      - name: ").find((text) => text.startsWith("List the verdict"));
+  assert.ok(step, "the listing step");
   const listFilter = /listed=\$\(jq -r '([^']+)' <<<"\$listing"\)/.exec(step)?.[1];
   const nameFilter = /names=\$\(jq -Rr '([^']+)' <<<"\$listed"\)/.exec(step)?.[1];
   assert.ok(listFilter && nameFilter, "the step's two filters");
@@ -1199,15 +1363,23 @@ test("pr-feedback-dispatch.yml: post-verify-notes reads the names write-verdict.
   }
 });
 
-test("pr-feedback-dispatch.yml: a newer completion at a head queues behind a pending one, never cancels it", () => {
-  const text = readFileSync(new URL("../../workflows/pr-feedback-dispatch.yml", import.meta.url), "utf8");
-  const block = /\nconcurrency:\n((?: {2}.*\n)+)/.exec(text);
-  assert.ok(block, "the workflow sets top-level concurrency");
-  assert.match(block[1], /^ {2}cancel-in-progress: false$/m);
-  assert.match(block[1], /^ {2}queue: max$/m);
+test("pr-dispatch-feedback.yml: a newer completion at a head queues behind a pending one, never cancels it", () => {
+  const text = readFileSync(new URL("../../workflows/pr-dispatch-feedback.yml", import.meta.url), "utf8");
+  assert.doesNotMatch(text, /\nconcurrency:/, "no workflow-level group holds Post Verify Notes or Rerun CI Status behind an earlier run");
+  const block = jobBlock("pr-dispatch-feedback.yml", "dispatch");
+  const at = block.indexOf("    concurrency:");
+  assert.notEqual(at, -1, "the dispatch job sets concurrency");
+  const end = block.findIndex((line, i) => i > at && !line.startsWith("      "));
+  const group = block.slice(at + 1, end).join("\n");
+  assert.match(group, /^ {6}group: >-\n {8}pr-dispatch-feedback-\$\{\{ github\.event\.workflow_run\.path == '\.github\/workflows\/pr-verify\.yml'\n/);
+  assert.match(group, /\|\| github\.event\.workflow_run\.head_sha \}\}$/m);
+  assert.match(group, /^ {6}cancel-in-progress: false$/m);
+  assert.match(group, /^ {6}queue: max$/m);
+  for (const job of ["post-verify-notes", "rerun-ci-status"]) {
+    assert.ok(!jobBlock("pr-dispatch-feedback.yml", job).includes("    concurrency:"), `${job} joins no group`);
+  }
 });
 
-// A step of a job, as its lines from `- name:` to the next step.
 function stepBlock(file, job, name) {
   const block = jobBlock(file, job);
   const start = block.indexOf(`      - name: ${name}`);
@@ -1216,7 +1388,6 @@ function stepBlock(file, job, name) {
   return block.slice(start, end === -1 ? undefined : end);
 }
 
-// A step's `run: |` script, indentation removed.
 function stepScript(step) {
   const at = step.findIndex((line) => line === "        run: |");
   assert.notEqual(at, -1, "the step has a run: | script");
@@ -1227,21 +1398,110 @@ function stepScript(step) {
     .join("\n");
 }
 
-// While the switch is on, every pr-verify run fails at its own kill step and
-// carries no verdict; the reconciler re-runs that run itself. Only a run that
-// finished, and so may hold a verdict, is recorded by failing this job.
-test("post-verify-notes fails at the kill switch only for a pr-verify run that succeeded", () => {
-  const step = stepBlock("pr-feedback-dispatch.yml", "post-verify-notes", "Stop on the kill switch");
-  const gate = ifAt(step, step.findIndex((line) => /^ {8}if: /.test(line)), 8);
-  const fails = (proceed, conclusion) => evaluate(gate, { "steps.kill.outputs.proceed": proceed, "github.event.workflow_run.conclusion": conclusion });
-  assert.equal(fails("false", "success"), true);
-  assert.equal(fails("", "success"), true, "an unreadable switch stops it too");
-  assert.equal(fails("false", "failure"), false, "a pr-verify run its own kill switch stopped");
-  assert.equal(fails("true", "success"), false);
+const VERIFY_RUN = { none: "46196013228", fail: "46196579344" };
+
+function verifyNotesSteps() {
+  return jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n").split("\n      - name: ").slice(1).map((text) => {
+    const lines = `      - name: ${text}`.split("\n");
+    const at = lines.findIndex((line) => /^ {8}if: /.test(line));
+    return { name: lines[0].slice("      - name: ".length), lines, gate: at === -1 ? "" : ifAt(lines, at, 8).replace(/\s+# zizmor: .*$/, "") };
+  });
+}
+
+function listVerdict(run, edit = (listing) => listing) {
+  const step = verifyNotesSteps().find(({ name }) => name === "List the verdict");
+  assert.ok(step, "post-verify-notes has a listing step");
+  const dir = mkdtempSync(join(tmpdir(), "list-verdict-"));
+  try {
+    const fixture = join(dir, "listing.json");
+    writeFileSync(fixture, JSON.stringify(edit(JSON.parse(readFileSync(new URL(`./fixtures/artifacts-${VERIFY_RUN[run]}-${run}.json`, import.meta.url), "utf8")))));
+    writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash\nexec cat ${JSON.stringify(fixture)}\n`, { mode: 0o755 });
+    const output = join(dir, "output");
+    writeFileSync(output, "");
+    const result = spawnSync("bash", ["-e", "-c", stepScript(step.lines)], {
+      cwd: dir,
+      env: { PATH: `${dir}:${process.env.PATH}`, RUN_ID: VERIFY_RUN[run], GITHUB_REPOSITORY: "melodic-software/claude-code-plugins", GITHUB_OUTPUT: output },
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return { stdout: result.stdout, outputs: Object.fromEntries([...readFileSync(output, "utf8").matchAll(/^([a-z-]+)=(.*)$/gm)].map((m) => [m[1], m[2]])) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("post-verify-notes stops after the checkout and its counted listing read on a pr-verify run that uploaded no verdict", () => {
+  const { stdout, outputs } = listVerdict("none");
+  assert.deepEqual(outputs, {}, "a run with no artifacts names no verdict");
+  assert.match(stdout, /^::notice::run 46196013228 uploaded no verdict; nothing to post$/m);
+  const steps = verifyNotesSteps();
+  const at = steps.findIndex(({ name }) => name === "List the verdict");
+  assert.deepEqual(steps.slice(0, at).map(({ name }) => name), ["Resolve main's tip", "Check out the default branch tip"], "only the checkout that holds the counted client comes first");
+  const context = {
+    "steps.list.outputs.name": "",
+    "steps.list.outputs.reposted-head": "",
+    "steps.kill.outputs.proceed": "",
+    "steps.verdict.outputs.name": "",
+    "steps.verdict.outputs.head": "",
+    "steps.find.outcome": "skipped",
+    "steps.find.outputs.record": "",
+    "steps.find.outputs.job-id": "",
+    "steps.scan-record.outputs.clean": "",
+    "steps.record.outcome": "skipped",
+    "steps.post.outputs.head-sha": "",
+    "steps.post.outputs.pass-head-sha": "",
+    "steps.deferred.outputs.suffix": "",
+    "steps.scan-upload.outputs.clean": "",
+    "github.event.workflow_run.conclusion": "success",
+    "github.run_attempt": "2",
+    "github.triggering_actor": "github-actions[bot]",
+  };
+  const ran = steps.slice(at + 1).filter(({ gate }) => gate === "" || evaluate(gate, context));
+  assert.deepEqual(ran.map(({ name }) => name), ["Log the API budget at the end"], "standards, Node, the kill switch and its stop on a successful run all skip; the budget log still runs");
+});
+
+test("post-verify-notes names the head report-status re-posted an already-judged verdict on, from its marker, and lists no verdict", () => {
+  const head = "69137e25841db0da5bdfe239fafe59d4f9de5866";
+  const marked = (name, expired = false) => (listing) => ({ ...listing, total_count: 1, artifacts: [{ ...listing.artifacts[0], name, expired }] });
+  const { stdout, outputs } = listVerdict("fail", marked(verifyStatusMarker(19861, head)));
+  assert.deepEqual(outputs, { "reposted-pr": "19861", "reposted-head": head }, "the reader parses the name write-verdict.mjs verifyStatusMarker builds, the one report-status uploads");
+  assert.match(stdout, /^::notice::run 46196579344 uploaded no verdict; nothing to post$/m);
+  for (const [label, edit] of [
+    ["an expired marker", marked(verifyStatusMarker(19861, head), true)],
+    ["a short head", marked(verifyStatusMarker(19861, head.slice(1)))],
+    ["a number with a leading zero", marked(verifyStatusMarker("019861", head))],
+    ["a suffix", marked(`${verifyStatusMarker(19861, head)}-x`)],
+  ]) {
+    assert.deepEqual(listVerdict("fail", edit).outputs, {}, label);
+  }
+  const find = stepBlock("pr-dispatch-feedback.yml", "post-verify-notes", "Find the ci-status to re-run").join("\n");
+  assert.match(find, /^ {10}PR_NUMBER: \$\{\{ steps\.verdict\.outputs\.pr \|\| steps\.list\.outputs\.reposted-pr \}\}$/m);
+  assert.match(find, /^ {10}HEAD_SHA: \$\{\{ steps\.verdict\.outputs\.head \|\| steps\.list\.outputs\.reposted-head \}\}$/m);
+});
+
+test("post-verify-notes lists a FAIL a pr-verify run uploaded and downloads it by the listed id behind the kill switch", () => {
+  const { outputs } = listVerdict("fail");
+  assert.deepEqual(outputs, { name: "pr-verify-19861-69137e25841db0da5bdfe239fafe59d4f9de5866-fail-i19782", id: "15284181448" }, "the FAIL verdict, not its index artifacts");
+  const steps = Object.fromEntries(verifyNotesSteps().map(({ name, gate }) => [name, gate]));
+  const listed = { "steps.list.outputs.name": outputs.name, "steps.list.outputs.reposted-head": "" };
+  for (const name of ["Download standards", "Set up Node", "Check the kill switch"]) {
+    assert.equal(evaluate(steps[name], listed), true, name);
+  }
+  const stops = (proceed, conclusion, name = outputs.name) => evaluate(steps["Stop on the kill switch"], { "steps.list.outputs.name": name, "steps.kill.outputs.proceed": proceed, "github.event.workflow_run.conclusion": conclusion });
+  assert.equal(stops("false", "success"), true, "the switch fails the run so the reconciler re-runs it");
+  assert.equal(stops("", "success"), true, "an unreadable switch stops it too");
+  assert.equal(stops("false", "failure"), false, "a pr-verify run its own kill switch stopped");
+  assert.equal(stops("true", "success"), false);
+  assert.equal(stops("", "success", ""), false, "a run with no verdict has nothing for the reconciler to apply");
+  assert.equal(evaluate(steps["Download the verdict"], { ...listed, "steps.kill.outputs.proceed": "true" }), true);
+  assert.equal(evaluate(steps["Download the verdict"], { ...listed, "steps.kill.outputs.proceed": "false" }), false);
 });
 
 test("post-verify-notes names a deferred verdict exactly as recoverDeferred reads it", () => {
-  const script = stepScript(stepBlock("pr-feedback-dispatch.yml", "post-verify-notes", "Name the deferred verdict"));
+  const script = stepScript(stepBlock("pr-dispatch-feedback.yml", "post-verify-notes", "Name the deferred verdict"));
+  const upload = stepBlock("pr-dispatch-feedback.yml", "post-verify-notes", "Record the deferred verdict");
+  const prefix = /^ {10}name: (.*)\$\{\{ steps\.deferred\.outputs\.suffix \}\}$/.exec(upload.find((line) => /^ {10}name: /.test(line)) ?? "")?.[1];
+  assert.equal(prefix, "pr-feedback-deferred-", "the upload names the record by its suffix");
   const dir = mkdtempSync(join(tmpdir(), "deferred-name-"));
   try {
     for (const [fail, pass, verdict] of [["a".repeat(40), "", "fail"], ["", "b".repeat(40), "pass"]]) {
@@ -1249,7 +1509,7 @@ test("post-verify-notes names a deferred verdict exactly as recoverDeferred read
       writeFileSync(output, "");
       const run = spawnSync("bash", ["-e", "-c", script], { env: { PATH: process.env.PATH, FAIL_HEAD: fail, PASS_HEAD: pass, GITHUB_OUTPUT: output, RUNNER_TEMP: dir }, encoding: "utf8" });
       assert.equal(run.status, 0, run.stdout + run.stderr);
-      const name = /^name=(.*)$/m.exec(readFileSync(output, "utf8"))?.[1] ?? "";
+      const name = `${prefix}${/^suffix=(.*)$/m.exec(readFileSync(output, "utf8"))?.[1] ?? ""}`;
       const match = DEFERRED_RECORD.exec(name);
       assert.ok(match, name);
       assert.deepEqual([match[1], match[2]], [fail || pass, verdict]);
@@ -1261,15 +1521,12 @@ test("post-verify-notes names a deferred verdict exactly as recoverDeferred read
   }
 });
 
-// The dispatcher sends only same-repository PRs, but a hand dispatch can name
-// any PR. The step runs against a stub gh that applies the step's own --jq
-// filter to a PR payload, printing a null as the empty line gh prints.
 for (const [job, written] of [
   ["resolve-conflicts-select", "\ndefault-base=true\n"],
   ["address-feedback-select", "\n"],
   ["review-dependency-select", "\n"],
 ]) test(`pr-unblock.yml: ${job} stops on a head outside this repository, before any sha output`, () => {
-  const script = stepScript(stepBlock(UNBLOCK, job, "Read the PR head"));
+  const script = headRun(job);
   const repo = "melodic-software/claude-code-plugins";
   const sha = "a".repeat(40);
   const dir = mkdtempSync(join(tmpdir(), "pr-head-"));
@@ -1292,7 +1549,6 @@ for (const [job, written] of [
     assert.equal(own.status, 0, own.stdout);
     assert.equal(own.written, `sha=${sha}${written}`);
     if (job === "address-feedback-select") {
-      // The whole answer, for the select step in place of a second read.
       assert.deepEqual(JSON.parse(readFileSync(join(dir, "own.pull.json"), "utf8")), { head: { sha, repo: { full_name: repo } }, base: { ref: "main" } });
     }
     for (const [name, headRepo] of [["fork", { full_name: "fork/claude-code-plugins" }], ["deleted-fork", null]]) {
@@ -1306,38 +1562,44 @@ for (const [job, written] of [
   }
 });
 
-// One GET /pulls/{n} serves the head check and select's hold checks: the
-// select step reads the file the head step wrote (address-feedback.mjs
-// pullFromFile), so the job reads the PR twice (this and resolve-config's
-// labels and draft), not three times.
 test("pr-unblock.yml: address-feedback-select hands the head step's PR read to the select step", () => {
-  const file = (step) => /^ {10}PULL_FILE: (.+)$/m.exec(stepBlock(UNBLOCK, "address-feedback-select", step).join("\n"))?.[1];
+  const file = (step) => /^ {8}PULL_FILE: (.+)$/m.exec(actionStepBlock("select-pr-unblock-activity", step).join("\n"))?.[1];
   assert.match(file("Read the PR head") ?? "", /^\$\{\{ runner\.temp \}\}\/pr-head\.json$/);
   assert.equal(file("Select the review threads"), file("Read the PR head"));
-  assert.match(stepScript(stepBlock(UNBLOCK, "address-feedback-select", "Read the PR head")), /^printf '%s\\n' "\$pr_fields" >"\$PULL_FILE"$/m);
+  assert.match(HEAD_SCRIPT, /^ {4}printf '%s\\n' "\$pr_fields" >"\$PULL_FILE"$/m);
 });
 
-// The default branch checkout's copy of the shared PR read, as the steps source it.
+const HEAD_SCRIPT = readFileSync(new URL("./check-pr-head.sh", import.meta.url), "utf8");
+
+function headRun(job) {
+  const activity = job.replace(/-select$/, "");
+  const caller = jobBlock(UNBLOCK, job).join("\n");
+  assert.match(caller, /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m, `${job} calls pr-unblock-select.yml`);
+  assert.match(caller, new RegExp(`^ {6}activity: ${activity}$`, "m"), `${job} passes activity ${activity}`);
+  const headStep = actionStepBlock("select-pr-unblock-activity", "Read the PR head");
+  assert.ok(headStep.includes('      run: bash .base/.github/scripts/pr-unblock/check-pr-head.sh "$ACTIVITY"'), `pr-unblock-select reads its head with check-pr-head.sh "$ACTIVITY"`);
+  assert.ok(headStep.includes("        ACTIVITY: ${{ inputs.activity }}"), "pr-unblock-select passes inputs.activity as ACTIVITY");
+  return `bash .base/.github/scripts/pr-unblock/check-pr-head.sh ${activity}`;
+}
+
 function placeReader(dir) {
   const target = join(dir, ".base/.github/scripts/pr-unblock");
   mkdirSync(target, { recursive: true });
-  copyFileSync(new URL("./read-pr-head.bash", import.meta.url), join(target, "read-pr-head.bash"));
+  for (const name of ["read-pr-head.bash", "check-pr-head.sh"]) copyFileSync(new URL(`./${name}`, import.meta.url), join(target, name));
 }
 
-for (const job of ["resolve-conflicts-select", "sync-shared-copies-select", "address-feedback-select", "review-dependency-select"]) {
+for (const job of ["resolve-conflicts-select", "sync-shared-copies-select", "address-feedback-select", "review-dependency-select", "fix-test-scope-select"]) {
   test(`pr-unblock.yml: ${job} reads the PR head through the shared helper from the default branch checkout`, () => {
-    const script = stepScript(stepBlock(UNBLOCK, job, "Read the PR head"));
-    assert.match(script, /^\. \.base\/\.github\/scripts\/pr-unblock\/read-pr-head\.bash$/m);
-    assert.match(script, /^read_pr_fields "\$PR_NUMBER" '[^']+' \|\| exit 1$/m);
-    assert.doesNotMatch(script, /^ *\{ read .*< <\(gh api/m);
+    const activity = headRun(job).split(" ").at(-1);
+    const branch = new RegExp(`^ {2}${activity}\\)\\n([\\s\\S]*?)^ {4};;$`, "m").exec(HEAD_SCRIPT)?.[1] ?? "";
+    assert.match(branch, /^ {4}read_pr_fields "\$PR_NUMBER" '[^']+' \|\| exit 1$/m, `${activity} reads through read_pr_fields`);
+    assert.match(HEAD_SCRIPT, /^\. \.base\/\.github\/scripts\/pr-unblock\/read-pr-head\.bash$/m);
+    assert.doesNotMatch(HEAD_SCRIPT, /^ *\{ read .*< <\(gh api/m);
   });
 }
 
-// A failed read of the PR reports its error text and class. The stub gh answers
-// from a script of one spec per call (ok, empty, or fail:<stderr>); the stub
-// sleep records its argument.
 test("pr-unblock.yml: resolve-conflicts-select classifies a failed PR read and retries only a transient one", () => {
-  const script = stepScript(stepBlock(UNBLOCK, "resolve-conflicts-select", "Read the PR head"));
+  const script = headRun("resolve-conflicts-select");
   const repo = "melodic-software/claude-code-plugins";
   const sha = "a".repeat(40);
   const dir = mkdtempSync(join(tmpdir(), "pr-read-"));
@@ -1375,7 +1637,6 @@ esac
       assert.equal(run.status, 0, `${text}: ${run.stdout}`);
       assert.equal(run.calls, 2, text);
       assert.equal(run.sleeps.length, 1, text);
-      // Full jitter (outage posture element 1): a wait drawn from 0 to the 10 s cap.
       assert.ok(/^(?:[0-9]|10)$/.test(run.sleeps[0]), `${text}: waited ${run.sleeps[0]}`);
       assert.match(run.stdout, /^::warning::reading #7 failed \(transient\): /m, text);
       assert.equal(run.written, `sha=${sha}\ndefault-base=true\n`, text);
@@ -1415,7 +1676,6 @@ esac
   }
 });
 
-// With no head-sha output, no later job posts a status on that head.
 for (const [activity, select] of [
   ["resolve-conflicts", "resolve-conflicts-select"],
   ["address-feedback", "address-feedback-select"],
@@ -1437,26 +1697,27 @@ for (const [activity, select] of [
   }
 });
 
-// The pull_request_target refine job of pr-unblock-dispatch.yml starts Refine
-// under the four invariants of owner decision Q12 (ADR 0090). Comment lines
-// are dropped, so only what the job runs is read.
 const refineLines = () => jobBlock(DISPATCHER, "refine").filter((line) => !/^\s*#/.test(line));
 
-test("pr-unblock-dispatch.yml starts the refine job on a ready same-repository PR's event into main, and the listing job never on one", () => {
+test("pr-unblock-dispatch.yml starts the refine job on a ready same-repository PR's event into main from a person or the lanes App, and the listing job never on one", () => {
   const text = readFileSync(new URL(`../../workflows/${DISPATCHER}`, import.meta.url), "utf8");
   assert.match(text, /\n {2}pull_request_target: # zizmor: ignore\[dangerous-triggers\]\n {4}types: \[opened, reopened, ready_for_review, synchronize\]\n {4}branches: \[main\]\n/);
-  const refine = (event, draft = false, head = "o/r") =>
+  const refine = (event, draft = false, head = "o/r", sender = { type: "User", id: 4242 }) =>
     evaluate(jobGate(DISPATCHER, "refine").gate, {
       "github.event_name": event,
       "github.event.pull_request.draft": draft,
       "github.event.pull_request.head.repo.full_name": head,
       "github.repository": "o/r",
+      "github.event.sender.type": sender.type,
+      "github.event.sender.id": sender.id,
+      "vars.AUTOMATION_LANES_APP_SENDER_ID": "1",
     });
   assert.equal(refine("pull_request_target"), true);
+  assert.equal(refine("pull_request_target", false, "o/r", { type: "Bot", id: 1 }), true, "the lanes App");
+  assert.equal(refine("pull_request_target", false, "o/r", { type: "Bot", id: 337859524 }), false, "another bot, which the script would refuse");
   assert.equal(refine("pull_request_target", true), false, "a draft");
   assert.equal(refine("pull_request_target", false, "fork/r"), false, "a fork PR");
   assert.equal(refine("push"), false);
-  // A pull_request_target run's ref is the base branch, main.
   const listing = (event) => evaluate(jobGate(DISPATCHER, "dispatch").gate, { "github.ref": "refs/heads/main", "github.event_name": event });
   assert.equal(listing("pull_request_target"), false);
   for (const event of ["push", "schedule", "workflow_dispatch"]) {
@@ -1474,8 +1735,6 @@ test("refine invariant 1: it checks out only the commit its workflow file ran fr
   const body = lines.join("\n");
   assert.doesNotMatch(body, /github\.head_ref|pull_request\.head\.(?:sha|ref)|merge_commit_sha|refs\/pull\//, "no head ref or SHA");
   assert.match(body, /\n {10}persist-credentials: false\n/);
-  // A run: step could fetch and check out the head itself, so each script is
-  // pinned whole: any change to one needs this test changed with it.
   const runs = {};
   let step = "";
   for (let at = 0; at < lines.length; at += 1) {
@@ -1506,14 +1765,27 @@ test("refine invariant 1: it checks out only the commit its workflow file ran fr
       '  >"$RUNNER_TEMP/pr-unblock-target-dispatched.json"',
       'echo "name=pr-unblock-target-dispatched-$WORKFLOW_SHA-$RUN_ID" >>"$GITHUB_OUTPUT"',
     ].join("\n"),
+    "Name the second dispatched-run record": [
+      'if [ -n "$(sed -n 3p "$RUN_IDS_FILE" 2>/dev/null)" ]; then',
+      '  echo "::error::more runs were dispatched than the record slots hold"',
+      "  exit 1",
+      "fi",
+      'RUN_ID=$(sed -n 2p "$RUN_IDS_FILE" 2>/dev/null) || RUN_ID=""',
+      'if [ -z "$RUN_ID" ]; then',
+      '  echo "no second run dispatched"',
+      "  exit 0",
+      "fi",
+      'if [[ ! "$RUN_ID" =~ ^[1-9][0-9]{0,14}$ || ! "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]; then',
+      '  echo "::error::the run id or the workflow commit is malformed"',
+      "  exit 1",
+      "fi",
+      `printf '{"dispatcher_run_id":%s,"workflow_sha":"%s","run_id":%s}\\n' "$GITHUB_RUN_ID" "$WORKFLOW_SHA" "$RUN_ID" \\`,
+      '  >"$RUNNER_TEMP/pr-unblock-target-dispatched-2.json"',
+      'echo "name=pr-unblock-target-dispatched-$WORKFLOW_SHA-$RUN_ID" >>"$GITHUB_OUTPUT"',
+    ].join("\n"),
   });
 });
 
-// The modules the refine job's script loads, statically or through
-// import(new URL(...)), read no event text from the environment. A module
-// whose own entry point reads one (feedback-dispatch.mjs's main reads its
-// workflow_run event) passes only while every read sits inside its exported
-// main and nothing in the graph imports that main or the whole module.
 const EVENT_READ = /GITHUB_EVENT_PATH|GITHUB_HEAD_REF|GITHUB_REF_NAME/g;
 
 function mainBody(source) {
@@ -1552,7 +1824,6 @@ test("refine invariant 2: refine-event-dispatch.mjs and every module it loads re
   for (const [href, source] of sources) {
     const reads = [...source.matchAll(EVENT_READ)];
     if (reads.length === 0) continue;
-    // The job runs the entry module's main, so it has no exemption.
     assert.notEqual(href, entry, `${href} reads event text`);
     const main = mainBody(source);
     assert.ok(main && reads.every((read) => read.index > main[0] && read.index < main[1]), `${href} reads event text outside its main`);
@@ -1564,7 +1835,6 @@ test("refine invariant 2: refine-event-dispatch.mjs and every module it loads re
 
 test("refine invariant 2: no PR text reaches a step; run: holds no expression and env: only numbers and SHAs", () => {
   const lines = refineLines();
-  // Every run: script, inline or block, is free of ${{ }}.
   for (let at = 0; at < lines.length; at += 1) {
     if (/^ {8}run: /.test(lines[at])) {
       const script = [lines[at]];
@@ -1575,7 +1845,6 @@ test("refine invariant 2: no PR text reaches a step; run: holds no expression an
       assert.doesNotMatch(script.join("\n"), /\$\{\{/, `run: at line ${at}`);
     }
   }
-  // Each expression is one the job needs; the event supplies two numbers alone.
   const allowed = new Set([
     "github.event.pull_request.number",
     "github.event.sender.id",
@@ -1588,6 +1857,8 @@ test("refine invariant 2: no PR text reaches a step; run: holds no expression an
     "vars.CLAUDE_LANES_DISABLED",
     "vars.CLAUDE_LANES_REPO_DISABLED",
     "steps.record.outputs.name",
+    "steps.record-2.outputs.name",
+    "steps.standards.outputs.path",
   ]);
   const used = [...lines.join("\n").matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map((match) => match[1].trim());
   assert.ok(used.includes("github.event.pull_request.number"));
@@ -1616,7 +1887,7 @@ test("refine invariant 4: no secret and no token beyond GITHUB_TOKEN; only the l
   const body = lines.join("\n");
   assert.doesNotMatch(body, /secrets\.|secrets\[|id-token|toJSON\(secrets\)/);
   const uses = lines.filter((line) => /^\s+(?:- )?uses: /.test(line)).map((line) => line.trim().replace(/^- /, "").replace(/\s*#.*$/, ""));
-  const allowed = /^uses: (?:actions\/(?:checkout|upload-artifact)@[0-9a-f]{40}|\.\/\.base\/\.github\/actions\/(?:setup-pinned-node|check-kill-switch|scan-upload|log-api-budget))$/;
+  const allowed = /^uses: (?:actions\/(?:checkout|upload-artifact)@v7|melodic-software\/ci-workflows\/\.github\/actions\/(?:setup-pinned-node|scan-upload|download-standards)@main|\.\/\.base\/\.github\/actions\/(?:check-kill-switch|log-api-budget))$/;
   for (const use of uses) {
     assert.match(use, allowed, `${use} is not an action the refine job may run`);
   }
@@ -1640,7 +1911,6 @@ test("refine: the record is named from the workflow commit and the dispatched ru
       });
       return { status: result.status, out: readFileSync(join(dir, "out"), "utf8") };
     };
-    // ADR 0090's form, pr-unblock-target-dispatched-<commit>-<run id>.
     assert.deepEqual(record("9001\n"), { status: 0, out: `name=pr-unblock-target-dispatched-${"b".repeat(40)}-9001\n` });
     assert.deepEqual(JSON.parse(readFileSync(join(dir, "pr-unblock-target-dispatched.json"), "utf8")), { dispatcher_run_id: 42, workflow_sha: "b".repeat(40), run_id: 9001 });
     assert.deepEqual(record(""), { status: 0, out: "" }, "no dispatch, no record");
@@ -1651,9 +1921,105 @@ test("refine: the record is named from the workflow commit and the dispatched ru
   }
 });
 
+test("refine: a record slot per possible dispatch, the second reading the second line in the same form", () => {
+  const uploads = jobBlock(DISPATCHER, "refine").filter((line) => /^\s+uses: actions\/upload-artifact@/.test(line));
+  assert.equal(uploads.length, 1 + REFINE_ACTIVITIES.length, "one record upload per dispatch the job can send");
+  const step = stepBlock(DISPATCHER, "refine", "Name the second dispatched-run record");
+  const env = step.slice(step.indexOf("        env:") + 1, step.findIndex((line) => line.startsWith("        run:"))).map((line) => line.trim());
+  assert.deepEqual(env, ["WORKFLOW_SHA: ${{ github.workflow_sha }}", "RUN_IDS_FILE: ${{ runner.temp }}/pr-refine-run-id"]);
+  const dir = mkdtempSync(join(tmpdir(), "refine-record-2-"));
+  try {
+    const record = (ids, sha = "b".repeat(40)) => {
+      writeFileSync(join(dir, "ids"), ids);
+      writeFileSync(join(dir, "out"), "");
+      const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", stepScript(step)], {
+        env: { PATH: process.env.PATH, WORKFLOW_SHA: sha, RUN_IDS_FILE: join(dir, "ids"), RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, "out"), GITHUB_RUN_ID: "42" },
+        encoding: "utf8",
+      });
+      return { status: result.status, out: readFileSync(join(dir, "out"), "utf8") };
+    };
+    assert.deepEqual(record("9001\n9002\n"), { status: 0, out: `name=pr-unblock-target-dispatched-${"b".repeat(40)}-9002\n` });
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, "pr-unblock-target-dispatched-2.json"), "utf8")), { dispatcher_run_id: 42, workflow_sha: "b".repeat(40), run_id: 9002 });
+    assert.deepEqual(record("9001\n"), { status: 0, out: "" }, "one dispatch, no second record");
+    assert.deepEqual(record(""), { status: 0, out: "" }, "no dispatch, no record");
+    assert.equal(record("9001\n9002x\n").status, 1, "a malformed id");
+    assert.equal(record("9001\n9002\n9003\n").status, 1, "more dispatches than slots");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("refine: one run per PR at a time, a newer event cancelling the run going, within a time limit", () => {
   const lines = jobBlock(DISPATCHER, "refine");
   const at = lines.indexOf("    concurrency:");
   assert.deepEqual(lines.slice(at + 1, at + 3), ["      group: pr-unblock-dispatch-refine-${{ github.event.pull_request.number }}", "      cancel-in-progress: true"]);
-  assert.ok(lines.includes("    timeout-minutes: 10"));
+  assert.ok(lines.includes("    timeout-minutes: 30"));
+});
+
+test("refine: the dispatch waits out a rate-limit reset for WAIT_BUDGET_SECONDS.workResolveIssue, inside the job's timeout", () => {
+  const step = stepBlock(DISPATCHER, "refine", "Dispatch pr-refine for this PR");
+  assert.ok(step.includes(`          API_BUDGET_WAIT_SECONDS: "${WAIT_BUDGET_SECONDS.workResolveIssue}"`));
+  const minutes = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobBlock(DISPATCHER, "refine").join("\n"))?.[1]);
+  assert.ok(minutes * 60 >= 600 + WAIT_BUDGET_SECONDS.workResolveIssue, `${minutes} min`);
+});
+
+test("the CDN pins sync runs in a digest-pinned container without a token, as the runner user that owns the result directory", () => {
+  const sync = workflowText(read(UNBLOCK)).job("review-cdn-pins-sync");
+  assert.match(sync, /^    permissions: \{\}$/m);
+  assert.match(sync, /docker run --rm -i --user "\$\(id -u\):\$\(id -g\)" --cap-drop ALL --security-opt no-new-privileges /);
+  assert.match(sync, /^          CDN_SYNC_IMAGE: node:[\d.]+-slim@sha256:[a-f0-9]{64}$/m);
+  assert.match(sync, /"\$request:\/request:ro"/);
+  assert.match(sync, /\[script, "sync", work\]/);
+  assert.doesNotMatch(sync, /token|secrets\.|actions\/checkout|--env|-e /i);
+  const patch = workflowText(read(UNBLOCK)).job("review-cdn-pins-sync-patch");
+  assert.match(patch, /sha256sum/);
+  assert.match(patch, /name: patch-pr-unblock-review-dependency-/);
+  const apply = workflowText(read(UNBLOCK)).job("apply-cdn-pins-sync");
+  assert.match(apply, /patch-prepare: cdn-pins-sync/);
+  assert.match(apply, /patch-sha256: .*review-cdn-pins-sync-patch\.outputs\.pin-sha256/);
+});
+
+test("the write runner's apply-patch base holds the base CDN registry and script for a cdn-pins-sync patch, and only then", () => {
+  const script = stepScript(stepBlock("pr-run-activity-write.yml", "run", "Copy the apply-patch base files"));
+  const copy = (prepare, { cdn = true } = {}) => {
+    const dir = mkdtempSync(join(tmpdir(), "apply-base-"));
+    const base = join(dir, ".base");
+    for (const sub of [".github/actions/resolve-config", ".github/scripts/lib", ".github/scripts/pr-unblock", ".github/scripts/pr-merge", "lib/cdn-pins"]) {
+      mkdirSync(join(base, sub), { recursive: true });
+    }
+    for (const file of ["lib/retry-fetch.mjs", "lib/run-main.mjs", "lib/lane-branch.mjs", "pr-unblock/thread-scope.mjs", "pr-unblock/test-scope.mjs", "pr-unblock/dependency-classify.mjs", "pr-unblock/escalation-routes.mjs", "pr-unblock/escalation-routes.json", "pr-merge/merge-holds.mjs"]) {
+      writeFileSync(join(base, ".github/scripts", file), "");
+    }
+    writeFileSync(join(base, ".github/actions/resolve-config/patch-rules.json"), "{}");
+    if (cdn) {
+      writeFileSync(join(base, "lib/cdn-pins/pins.json"), JSON.stringify({ targets: [{ path: "docs/view.md", packages: ["x"] }] }));
+      writeFileSync(join(base, "lib/cdn-pins/sync.mjs"), "export function check() { return []; }\n");
+    }
+    const temp = join(dir, "temp");
+    mkdirSync(temp);
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", script], {
+      cwd: dir,
+      env: { PATH: process.env.PATH, RULES: ".github/actions/resolve-config/patch-rules.json", DEST: join(temp, "apply-patch-base"), PATCH_PREPARE: prepare, MERGE_BASE_SHA: "", RUNNER_TEMP: temp, GITHUB_OUTPUT: join(dir, "out") },
+      encoding: "utf8",
+    });
+    return { dir, dest: join(temp, "apply-patch-base"), status: result.status, stderr: result.stderr };
+  };
+  const dirs = [];
+  try {
+    const synced = copy("cdn-pins-sync");
+    dirs.push(synced.dir);
+    assert.equal(synced.status, 0, synced.stderr);
+    assert.deepEqual([...cdnPinsFrom(synced.dest)].sort(), ["docs/view.md", "lib/cdn-pins/pins.json"]);
+    assert.equal(readFileSync(join(synced.dest, "lib/cdn-pins/sync.mjs"), "utf8"), "export function check() { return []; }\n");
+    const other = copy("dependency-relock");
+    dirs.push(other.dir);
+    assert.equal(other.status, 0, other.stderr);
+    assert.equal(cdnPinsFrom(other.dest), null, "no other row reads the CDN registry");
+    const absent = copy("cdn-pins-sync", { cdn: false });
+    dirs.push(absent.dir);
+    assert.equal(absent.status, 0, absent.stderr);
+    assert.equal(cdnPinsFrom(absent.dest), null, "a base without the registry copies nothing, so the class allows nothing");
+  } finally {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  }
 });

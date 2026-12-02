@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Tests for remove-path.sh
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,15 +15,11 @@ mkdir -p "$ROOT"
 
 git_quiet() { git "$@" >/dev/null 2>&1; }
 
-# run_remove <arg>...: run remove-path.sh, leaving stdout in $out and the exit
-# status in $rc. stderr passes through so a refusal message stays visible.
 run_remove() {
   rc=0
   out="$(bash "$REMOVE" "$@")" || rc=$?
 }
 
-# run_remove_quiet <arg>...: same, with both streams discarded for the cases
-# that assert on $rc alone.
 run_remove_quiet() {
   rc=0
   bash "$REMOVE" "$@" >/dev/null 2>&1 || rc=$?
@@ -40,7 +35,6 @@ make_repo() {
   git_quiet -C "$path" commit -m init
 }
 
-# Push everything to a local bare "remote" so the repo reads as fully pushed.
 make_pushed_repo() {
   local path="$1" bare="$2"
   make_repo "$path"
@@ -49,9 +43,6 @@ make_pushed_repo() {
   git_quiet -C "$path" push -u origin HEAD
 }
 
-# make_ignoring_repo <path> <bare> <pattern> — a fully pushed repo whose
-# committed .gitignore ignores <pattern>, so a file the caller then drops under
-# it reads as ignored (not dirty) and only the secret/skill-data scans see it.
 make_ignoring_repo() {
   local path="$1" bare="$2" pattern="$3"
   make_pushed_repo "$path" "$bare"
@@ -119,9 +110,6 @@ run_remove "$ROOT/unpushed-repo" --root "$ROOT"
 assert_exit "unpushed repo blocked exits 4" 4 "$rc"
 assert_contains "unpushed repo blocked reason" "$out" "Blocked: unpushed"
 
-# A repo/global status.showUntrackedFiles=no must not hide untracked local data:
-# the dirty guard forces --untracked-files=all, so a fully pushed clone with an
-# untracked file still blocks (exit 3) instead of reading clean and being deleted.
 make_pushed_repo "$ROOT/hidden-untracked-repo" "$TEST_TMPDIR/hidden-untracked-remote.git"
 git_quiet -C "$ROOT/hidden-untracked-repo" config status.showUntrackedFiles no
 printf 'local\n' >"$ROOT/hidden-untracked-repo/untracked.txt"
@@ -151,9 +139,6 @@ assert_contains "linked worktree block reason" "$out" "Blocked: linked-worktrees
 run_remove_quiet "$ROOT/wt-repo-linked" --root "$ROOT"
 assert_exit "linked worktree target refused" 2 "$rc"
 
-# Reparse-point refusal — prefer a real Windows junction (creatable without
-# elevation and the exact traversal hazard); fall back to a POSIX symlink.
-# Whichever the platform can create MUST be refused — no silent skip.
 REPARSE_MADE=""
 if command -v cmd >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1; then
   cmd //c "mklink /J $(cygpath -w "$ROOT/reparse-target") $(cygpath -w "$ROOT/pushed-repo")" >/dev/null 2>&1 && REPARSE_MADE=junction
@@ -181,39 +166,28 @@ run_remove "$ROOT/aws-repo" --root "$ROOT"
 assert_exit "ignored .aws credentials block exits 3" 3 "$rc"
 assert_contains "SSOT secret-class block reason" "$out" "Blocked: secrets"
 
-# Default root resolution (no --root): first chain link is `git config ghq.root`
-# from the (test-scoped) global config.
 FAKE_HOME="$TEST_TMPDIR/fake-home"
 mkdir -p "$FAKE_HOME" "$ROOT/default-root-dir"
-HOME="$FAKE_HOME" git config --global ghq.root "$ROOT"
-out="$(HOME="$FAKE_HOME" bash "$REMOVE" "$ROOT/default-root-dir")"
+HOME="$FAKE_HOME" GIT_CONFIG_GLOBAL="$FAKE_HOME/.gitconfig" git config --global ghq.root "$ROOT"
+out="$(HOME="$FAKE_HOME" GIT_CONFIG_GLOBAL="$FAKE_HOME/.gitconfig" bash "$REMOVE" "$ROOT/default-root-dir")"
 rc=$?
 assert_exit "default ghq.root resolution exits 0" 0 "$rc"
-# The script resolves paths physically (pwd -P), so the reported Root is the
-# physical form of $ROOT — mirror that here so the assertion holds wherever the
-# tmpdir sits under a symlink (macOS /var -> /private/var, etc.).
 ROOT_PHYS="$(cd "$ROOT" && pwd -P)"
 ROOT_PHYS="${ROOT_PHYS//\\//}"
 assert_contains "default root resolved from git config" "$out" "Root: $ROOT_PHYS"
 
-# Nested git repos inside a plain-dir target are refused (exit 2) so a leftover
-# owner dir cannot take child clones' state down with it.
 mkdir -p "$ROOT/owner-dir"
 make_repo "$ROOT/owner-dir/child-clone"
 run_remove "$ROOT/owner-dir" --root "$ROOT"
 assert_exit "plain dir with nested git repo refused exits 2" 2 "$rc"
 assert_file_exists "nested child repo left intact by refusal" "$ROOT/owner-dir/child-clone/file.txt"
 
-# A nested *bare* repo (HEAD + objects/ + refs/, no .git entry) is caught by the
-# structural scan, not the .git-name scan.
 mkdir -p "$ROOT/mirror-owner"
 git_quiet init --bare "$ROOT/mirror-owner/project.git"
 run_remove "$ROOT/mirror-owner" --root "$ROOT"
 assert_exit "plain dir with nested bare repo refused exits 2" 2 "$rc"
 assert_file_exists "nested bare repo left intact by refusal" "$ROOT/mirror-owner/project.git/HEAD"
 
-# Plain leftover directory holding a secret-class file blocks like a repo does,
-# and --include-secrets clears it.
 mkdir -p "$ROOT/leftover-dir"
 printf 'TOKEN=x\n' >"$ROOT/leftover-dir/.env"
 run_remove "$ROOT/leftover-dir" --root "$ROOT"
@@ -222,7 +196,6 @@ assert_contains "plain dir secret block reason" "$out" "Blocked: secrets"
 run_remove "$ROOT/leftover-dir" --root "$ROOT" --include-secrets
 assert_exit "--include-secrets clears plain dir secret block" 0 "$rc"
 
-# Skill-owned data/ is irreplaceable — blocked with NO override, in a plain dir.
 mkdir -p "$ROOT/synth-dir/.claude/skills/notes/data"
 printf 'synthesis\n' >"$ROOT/synth-dir/.claude/skills/notes/data/corpus.md"
 run_remove "$ROOT/synth-dir" --root "$ROOT"
@@ -231,8 +204,6 @@ assert_contains "plain dir skill-data block reason" "$out" "Blocked: skill-data"
 run_remove "$ROOT/synth-dir" --root "$ROOT" --include-secrets
 assert_exit "--include-secrets does NOT clear skill-data block" 3 "$rc"
 
-# Gitignored skill data in an otherwise-clean pushed repo blocks: it is neither
-# dirty (ignored) nor secret-class, so only the skill-data scan catches it.
 make_ignoring_repo "$ROOT/skill-repo" "$TEST_TMPDIR/skill-remote.git" '.claude/skills/*/data/'
 mkdir -p "$ROOT/skill-repo/.claude/skills/notes/data"
 printf 'synthesis\n' >"$ROOT/skill-repo/.claude/skills/notes/data/corpus.md"
@@ -240,15 +211,12 @@ run_remove "$ROOT/skill-repo" --root "$ROOT"
 assert_exit "repo with gitignored skill data blocked exits 3" 3 "$rc"
 assert_contains "repo skill-data block reason" "$out" "Blocked: skill-data"
 
-# A local-only (never-pushed) tag counts as unpushed work: the branch is pushed
-# but the annotated tag has no upstream.
 make_pushed_repo "$ROOT/tag-repo" "$TEST_TMPDIR/tag-remote.git"
 git_quiet -C "$ROOT/tag-repo" tag -a v1.0.0-rc1 -m rc
 run_remove "$ROOT/tag-repo" --root "$ROOT"
 assert_exit "local-only tag blocks exits 4" 4 "$rc"
 assert_contains "local tag unpushed reason" "$out" "Blocked: unpushed"
 
-# Stash guard: a clean-tree repo with a stash entry blocks.
 make_pushed_repo "$ROOT/stash-repo" "$TEST_TMPDIR/stash-remote.git"
 printf 'z\n' >>"$ROOT/stash-repo/file.txt"
 git_quiet -C "$ROOT/stash-repo" stash push -m wip
@@ -256,8 +224,6 @@ run_remove "$ROOT/stash-repo" --root "$ROOT"
 assert_exit "stash entry blocks exits 3" 3 "$rc"
 assert_contains "stash block reason" "$out" "Blocked: stash"
 
-# Pruned upstream fails closed as unpushed: the branch keeps its upstream config
-# but the remote-tracking ref is gone (as after fetch --prune on an orphan clone).
 make_pushed_repo "$ROOT/pruned-repo" "$TEST_TMPDIR/pruned-remote.git"
 pruned_branch="$(git -C "$ROOT/pruned-repo" branch --show-current | tr -d '\r')"
 git_quiet -C "$ROOT/pruned-repo" update-ref -d "refs/remotes/origin/$pruned_branch"
@@ -265,10 +231,6 @@ run_remove "$ROOT/pruned-repo" --root "$ROOT"
 assert_exit "pruned upstream ref blocks exits 4" 4 "$rc"
 assert_contains "pruned upstream unpushed reason" "$out" "Blocked: unpushed"
 
-# Symlinked intermediate component must not bypass physical containment: pwd -P
-# resolves it to the physical path outside the root, so the target is refused and
-# rm -rf never traverses the link. POSIX symlink only (Windows-junction pwd -P
-# resolution is platform-uncertain); skip where symlinks cannot be created.
 OUTSIDE="$TEST_TMPDIR/outside-root"
 mkdir -p "$OUTSIDE/victim"
 printf 'keep\n' >"$OUTSIDE/victim/.keep"

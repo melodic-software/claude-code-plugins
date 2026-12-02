@@ -1,19 +1,4 @@
 #!/usr/bin/env node
-// Computed contrast on the shared page, against `share.sh ensure-running` with the fake cloudflared: on the main page
-// states (the focus view on a choice and a written question with answers, chat, the Host view, the Inbox, Session
-// settings, the Propose form, and a guest's phone with the chat closed and open), in dark and light each, every visible text run reaches WCAG 2.2 AA (1.4.3: 4.5:1, or 3:1 for large text, 24 px or
-// 18.66 px bold), placeholders included; text-field boundaries and icon-only buttons' icons reach
-// 3:1 against what they sit on (1.4.11); and the Propose button's boundary reaches 3:1 too, since it is the one way in
-// to Propose (research/propose-question-discoverability). Colors are read from computed styles and composited through
-// a canvas, so they are the sRGB the browser paints (oklch may be gamut-mapped); an inactive control (disabled or
-// aria-disabled) is exempt, as WCAG exempts it, and a run over a background image is skipped as unmeasurable.
-//   node plugins/planning/shared/tests/ui_contrast.js
-// Needs playwright-core and a Chromium it can launch; without them it prints SKIP and exits 0.
-// Expected values come from WCAG 2.2 (https://www.w3.org/TR/WCAG22/#contrast-minimum and #non-text-contrast) and the
-// relative-luminance formula it defines; the self-checks use WebAIM's published ratios (#777 on white is 4.48:1).
-// Per mode, the accent's text reaches 4.5:1 on every surface and text on the accent 4.5:1, a hovered primary button's
-// label 4.5:1 on its hover fill, and the ten person colors keep their AA ratios (initials 4.5:1 on the color, the color 3:1
-// on the page). The page has no palette or accent choice: the canonical chrome's System/Light/Dark toggle is its only one.
 "use strict";
 const { loadPlaywright, suite, recorder, until, settled, joinAs } = require("./browser_harness");
 
@@ -21,8 +6,6 @@ const q = (id, text, format, purpose = "decide") => ({ id, text, alternatives: [
 const choice = labels => ({ kind: "choice", options: labels.map((label, i) => ({ id: `opt-${i + 1}`, label })) });
 const MAX_LIST = 8, SETTLE_MS = 10000, MODES = ["dark", "light"];
 
-/** In the page: per mode (set on #app for the measurement, then put back), every token pair below its WCAG AA ratio,
- *  and the page background each mode paints. */
 function tokenMatrix(modes) {
   const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const rgb = c => { cx.globalAlpha = 1; cx.fillStyle = "#fff"; cx.fillRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
@@ -36,14 +19,13 @@ function tokenMatrix(modes) {
     const tag = theme, need = (what, r, n) => { if (r + 0.005 < n) out.push(`${tag}: ${what} ${r.toFixed(2)}:1 < ${n}`); };
     bgs[theme] = rgb(tok("--bg")).join(",");
     for (const s of ["--bg", "--sunk", "--pane", "--raise"]) need(`--accent-text on ${s}`, ratio(tok("--accent-text"), tok(s)), 4.5);
-    need("--on-accent on --accent", ratio(tok("--on-accent"), tok("--accent")), 4.5);
-    // The hovered primary button (the caller holds the pointer on it): its label 4.5:1 on its hover fill, which must differ from the resting fill.
+    need("--on-accent on --link", ratio(tok("--on-accent"), tok("--link")), 4.5);
     if (hb?.isConnected && hb.matches(":hover")) {
       const cs = getComputedStyle(hb), r = ratio(cs.color, cs.backgroundColor);
       hover.hovered++;
       for (const c of [cs.color, cs.backgroundColor]) { cx.fillStyle = "#000"; cx.fillStyle = c; if (cx.fillStyle === "#000000") hover.out.push(`${tag}: the canvas could not read ${c}`); }
       if (!hover.min || r < hover.min.r) hover.min = { tag, r: +r.toFixed(2) };
-      if (rgb(cs.backgroundColor).join() === rgb(tok("--accent")).join()) hover.out.push(`${tag}: hover fill equals --accent`);
+      if (rgb(cs.backgroundColor).join() === rgb(tok("--link")).join()) hover.out.push(`${tag}: hover fill equals --link`);
       if (r + 0.005 < 4.5) hover.out.push(`${tag}: ${r.toFixed(2)}:1 < 4.5`);
     }
     for (let i = 1; i <= 10; i++) {
@@ -58,11 +40,9 @@ function tokenMatrix(modes) {
   return { out, bgs, hover };
 }
 
-/** In the page: every contrast failure under #app as [{what, ratio, need, fg, bg}], plus how many runs were measured. */
 function scan() {
   const cv = document.createElement("canvas"); cv.width = cv.height = 1;
   const cx = cv.getContext("2d", { willReadFrequently: true });
-  /** Paint layers (CSS colors, each with an optional alpha multiplier) over white, bottom first; the pixel is sRGB. */
   const paint = layers => {
     cx.globalAlpha = 1; cx.fillStyle = "#fff"; cx.fillRect(0, 0, 1, 1);
     for (const [c, a = 1] of layers) { cx.globalAlpha = a; cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); }
@@ -71,7 +51,6 @@ function scan() {
   const opaque = c => { cx.globalAlpha = 1; cx.clearRect(0, 0, 1, 1); cx.fillStyle = "rgba(0,0,0,0)"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); return cx.getImageData(0, 0, 1, 1).data[3] === 255; };
   const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-  /** The background layers under `el`, bottom first, or null where a background image makes it unmeasurable. */
   const under = el => {
     const layers = [];
     for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
@@ -102,26 +81,22 @@ function scan() {
   for (const el of app.querySelectorAll("*")) {
     if (el.closest("svg") || !shown(el) || inactive(el)) continue;
     const cs = getComputedStyle(el);
-    // 1.4.3: an element's own text
     if ([...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) {
       const px = parseFloat(cs.fontSize), large = px >= 24 || (px >= 18.66 && +cs.fontWeight >= 700);
       judge(el, cs.color, large ? 3 : 4.5, "text");
     }
     if (el.matches("input:not([type=checkbox]):not([type=radio]), textarea")) {
       if (el.placeholder && !el.value) judge(el, getComputedStyle(el, "::placeholder").color, 4.5, "placeholder");
-      // 1.4.11: the field's boundary against what is around it
       if (parseFloat(cs.borderTopWidth) >= 1 && el.parentElement) {
         const bgL = under(el.parentElement);
         if (bgL) { measured++; const r = ratio(paint([...bgL, [cs.borderTopColor, alphaOf(el)]]), paint(bgL)); if (r + 0.005 < 3) out.push({ what: `field boundary ${name(el)}`, ratio: +r.toFixed(2), need: 3 }); }
       }
     }
-    // 1.4.11: an icon-only button's icon (stroked in currentColor)
     if (el.matches("button") && el.querySelector("svg") && !el.textContent.trim() && el.getAttribute("aria-hidden") !== "true") judge(el, cs.color, 3, "icon");
   }
   return { out, measured };
 }
 
-/** In the page: the boundary of the Propose button against the rail, as {ratio}. */
 function proposeEdge() {
   const cv = document.createElement("canvas"); cv.width = cv.height = 1;
   const cx = cv.getContext("2d", { willReadFrequently: true });
@@ -138,9 +113,9 @@ function proposeEdge() {
 
 async function main() {
   const pw = loadPlaywright();
-  if (!pw) { console.log("SKIP: ui_contrast.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; } // silent-skip-ok: a browser suite needs a local Playwright
+  if (!pw) { console.log("SKIP: ui_contrast.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
   let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; } // silent-skip-ok: no browser binary
+  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
   const s = suite("ui_contrast"), { ok } = s, rec = recorder(browser);
   try {
     const A = await s.start("contrast");
@@ -156,7 +131,6 @@ async function main() {
     await ann.waitForTimeout(1100);
     await ann.evaluate(() => window.Core.idea("Should guests see shipping costs before the cart?"));
     await until(owner, () => (window.Core.snapshot().cards?.Q1 || []).length > 0 && (window.Core.state.chat || []).length > 0);
-    // the owner's own bubble (the accent), a reply's quote, a mention and a reaction, so the open chat shows the accent's text
     await until(owner, () => Object.values(window.Core.state.people || {}).some(p => p.name === "Ann"));
     await owner.evaluate(() => { const m = window.Core.state.chat[0]; window.Core.chatReact(m.id, "👍", true); return window.Core.chat("@Ann welcome, start with the order summary", m.id); });
     await until(owner, () => (window.Core.state.chat || []).length > 1);
@@ -164,18 +138,16 @@ async function main() {
     await ann.evaluate(n => window.Core.chat(`@${n} the summary goes on the right`), ownerName);
     await until(owner, () => !!document.querySelector(".vf-bubble .vf-mention-me") || (window.Core.state.chat || []).length > 2);
 
-    // ---------- the calculator itself ----------
     const probe = async (fg, bg) => {
       await owner.evaluate(([f, b]) => { const d = document.createElement("span"); d.className = "probe"; d.textContent = "Probe text"; Object.assign(d.style, { color: f, background: b, fontSize: "14px", position: "fixed", top: "0", left: "0" }); document.getElementById("app").append(d); }, [fg, bg]);
       const r = await owner.evaluate(scan);
       await owner.evaluate(() => document.querySelector(".probe").remove());
       return r.out.filter(x => x.what.includes("Probe text"));
     };
-    const self = { black: await probe("#000", "#fff"), grey: await probe("#777", "#fff"), pass: await probe("#595959", "#fff") };
-    ok("self-check: #777 on white measures 4.48:1 (WebAIM) and fails 4.5:1", self.grey.length === 1 && Math.abs(self.grey[0].ratio - 4.48) < 0.01, JSON.stringify(self.grey));
+    const self = { black: await probe("#000", "#fff"), gray: await probe("#777", "#fff"), pass: await probe("#595959", "#fff") };
+    ok("self-check: #777 on white measures 4.48:1 (WebAIM) and fails 4.5:1", self.gray.length === 1 && Math.abs(self.gray[0].ratio - 4.48) < 0.01, JSON.stringify(self.gray));
     ok("self-check: black on white and #595959 on white pass", self.black.length === 0 && self.pass.length === 0, JSON.stringify(self));
 
-    // ---------- per mode: the accent and person colors keep their AA ratios ----------
     await owner.evaluate(() => { const b = document.createElement("button"); b.className = "vf-btn vf-btn-primary hover-probe"; b.textContent = "Send";
       Object.assign(b.style, { position: "fixed", top: "50%", left: "50%", zIndex: "2147483647", transition: "none" }); document.getElementById("app").append(b); });
     await owner.hover(".hover-probe");
@@ -188,7 +160,6 @@ async function main() {
       h.hovered === MODES.length && h.out.length === 0, `hovered in ${h.hovered} of ${MODES.length}; ` + h.out.join("; "));
     ok("dark and light each paint their own page background", new Set(Object.values(m.bgs)).size === MODES.length, JSON.stringify(m.bgs));
 
-    // ---------- the page states, dark and light ----------
     const go = async (p, text) => { await p.locator(".vf-q", { hasText: text }).first().click(); return until(p, t => document.querySelector(".vf-qtext")?.textContent === t, text); };
     const closeAll = async p => { for (let i = 0; i < 3; i++) await p.keyboard.press("Escape"); };
     const phone = await rec.open(A.localUrl, { context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } });
@@ -214,7 +185,6 @@ async function main() {
           (still ? "" : `not settled in ${theme} within ${SETTLE_MS} ms `) + JSON.stringify(out.slice(0, MAX_LIST)) + (out.length > MAX_LIST ? ` and ${out.length - MAX_LIST} more` : ""));
       }
     }
-    // ---------- the Propose button is a bordered button whose edge reaches 3:1 ----------
     await closeAll(owner);
     for (const theme of MODES) {
       await owner.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });

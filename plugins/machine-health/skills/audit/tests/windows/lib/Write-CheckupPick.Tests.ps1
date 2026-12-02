@@ -1,10 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Write-CheckupPick.ps1 -- the picks the owner
-confirmed by number, checked whole and then written through Set-ApprovalState.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Write-CheckupPick.ps1' -MockHelpers
@@ -31,7 +26,6 @@ Describe 'Write-CheckupPick' -Tag 'lib' {
                 'remediations-1'         = @{ action = 'approve'; remediation_id = 'clear-temp-files' }
             }
         } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $views 'checkup-2026-10-21T120000000Z.ids.json')
-        # Numbered as setup lists them: the same resolver call over the same payload.
         $script:Picks = @(Resolve-CheckupPick -ViewsDir $views.FullName -Payload $script:Payload)
         $script:N = @{}
         for ($i = 0; $i -lt $script:Picks.Count; $i++) {

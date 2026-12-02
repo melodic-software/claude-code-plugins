@@ -1,9 +1,11 @@
 ---
-description: "Configure the autonomy plugin for this repository: discover the adopting org's state (role homes, substrate availability, budget posture), interview where discovery cannot infer, and write the schema-versioned binding under .claude/autonomy/. Use when: 'set up autonomy', 'autonomy setup', 'configure autonomy', 'bind the autonomy contracts', or another autonomy capability reports a missing binding. Re-runnable. Safe to invoke again to reconfigure."
+description: "Check or configure the repository's autonomy binding under .claude/autonomy/ (org role homes, substrates, budget posture, pipeline slots)."
 argument-hint: "<check|apply> [--org-policy-home <locator>|none] [--budget-posture free|paid-opt-in]"
 user-invocable: true
 disable-model-invocation: true
 ---
+
+# Setup
 
 ## Purpose
 
@@ -26,7 +28,7 @@ it cannot infer, and every landed change is reviewable per
   warned as not-considered, never silently omitted. Also report whether `node` resolves on PATH
   (`command -v node` through the Bash tool, so the probe works without the hook launcher): every
   hook row runs through `node hooks/exec-bash.mjs`, so without it the hooks do not launch and
-  are not enforced. No writes.
+  are not enforced. Report each pipeline slot from the record that owns it. No writes.
 - **`apply`** (idempotent): run discovery, then write or update the project binding. Re-running
   reads the existing binding and proposes deltas; it never overwrites blind and never touches
   unrelated user content. All project paths anchor at the project root. Resolve
@@ -64,6 +66,13 @@ ask and offer to persist; otherwise → safe free-tier default).
    self-run infrastructure). Recorded as declared posture, not probed destructively.
 3. **Budget posture**: `free` unless the user explicitly opts into `paid-opt-in`; anything
    paid is advisory + explicit opt-in with cost surfaced first (wiring-vs-advisor).
+4. **Pipeline slots**: runner, git host, ticket tracker, observability. Each slot reads what steps
+   1 and 2, the telemetry slice, and the work-items tracker binding already found, lays out the
+   option classes with no preference, looks up the price of any option that can bill at run time,
+   and hands wiring to the slot's owner. No price is ever written to the binding or this skill.
+   Read [`context/pipeline-slots.md`](context/pipeline-slots.md) when `apply` reaches this step or
+   `check` reports slots: it owns the slot-to-owner table, the option classes, and the live
+   price-research step.
 
 ## Written binding
 
@@ -116,8 +125,7 @@ paid sinks are advisory + explicit opt-in with cost surfaced first.
 3. **Agent-session wiring (Claude Code specifics)**. Turn the session's telemetry export on with
    the variables
    [monitoring: common configuration variables](https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables)
-   names, read live (as of 2026-11-03; recheck when that section renames the enable or exporter
-   variables), and for work-item-dispatched sessions set
+   names, read live, and for work-item-dispatched sessions set
    `OTEL_RESOURCE_ATTRIBUTES` carrying `autonomy.work_item.url=<canonical item URL>`. The
    slice treats spans as optional and never depends on beta span shapes. It joins on
    `autonomy.work_item.url`, never on inbound trace context; relying on native inbound-context
@@ -198,13 +206,11 @@ bind in this plugin's `userConfig` rather than either governance surface: the ve
 pool, and whether the advisory visual narration lane runs. Neither counts anything, the pool
 contributes to no floor, and the narration lane has no security-binding cell at all, so neither can
 weaken a floor, which is what lets them sit on an operator surface. The placement holds only while
-a watched repository's own settings cannot supply plugin options, so a repo cannot dial its own
-verification. The slice proposes neither as a binding field.
+no settings file a watched repository commits can set this plugin's options, so a repo cannot dial
+its own verification. The slice proposes neither as a binding field.
 
 - **Pointer**: when checking which settings scopes plugin options are read from, fetch
-  <https://code.claude.com/docs/en/settings-reference#pluginconfigs> live. **As of**: 2026-10-11.
-  **Recheck trigger**: a Claude Code changelog entry changes the scopes `pluginConfigs` is read
-  from.
+  <https://code.claude.com/docs/en/settings-reference#pluginconfigs> live.
 
 **Layered resolution order.** Org-policy-home defaults → settings-as-code per-repo
 security binding → repo-local non-security remaps. Later layers refine earlier ones for
@@ -242,7 +248,8 @@ policy resolves; this slice is the action that produces the security binding it 
 slice: it owns the per-layer wiring, the isolation-ladder probe (recipe in
 [`templates/isolation-probe.md`](templates/isolation-probe.md)), the security-binding schema and
 its validator, and the paid-SKU opt-in surface. It reads
-[`context/windows-surfaces.md`](context/windows-surfaces.md) when a surface's host is Windows. The
+[`context/windows-surfaces.md`](context/windows-surfaces.md) when a surface's host is Windows, and
+[`context/container-surfaces.md`](context/container-surfaces.md) on a local surface. The
 slice is argument-selected, so a run that does not select it never needs the file.
 
 ## Routine slice
@@ -294,7 +301,9 @@ fails loud on internal failure, never a verdict-shaped fallback.
 
 The [runner design pack](${CLAUDE_PLUGIN_ROOT}/reference/runner.md) is bindable-when-born:
 until a build trigger fires and the runner-execution home is born, setup records nothing
-runner-specific. No probe, no wiring, no binding section for the unborn home. The single
+runner-specific. No probe, no wiring, no binding section for the unborn home. The runner
+pipeline slot is a different thing, the surface agent jobs run on today, and records only into
+`substrate`. The single
 exception is escalation notification routes, which already home on the security surface: the
 severity axis (`notice`/`attention`/`urgent`) and the personal-push tier are prepared as route
 options through the security binding's `escalation_severity`, `escalation_severity_routes`, and
@@ -311,6 +320,11 @@ specified by the [runner topology leaf](${CLAUDE_PLUGIN_ROOT}/reference/runner/t
 it directly when placing a runner obligation on its home, since this note does not re-derive the
 split.
 
+## Next
+
+- After `apply`: /autonomy:setup check.
+- The binding checks clean: /work-items:work-loop, launched via /loop.
+
 ## Gotchas
 
 Run-time failure modes, the two-binding split (repo-local autonomy binding vs the separate
@@ -318,15 +332,19 @@ security binding), detector-fired temporal signals that carry no routine identit
 scheduling surface recorded in two `surfaces` maps resolving as ambiguous, are catalogued in
 [`context/gotchas.md`](context/gotchas.md).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Wire capability slices that have not shipped yet. Each lands with its own work package and
   extends this skill.
-- Estimate, impute, or backfill the two human-attested return fields. Ever.
+- Estimate, impute, or backfill the two human-attested return fields: the return-accounting
+  contract forbids it, and an eval in this repository showing a model's estimates match
+  human-attested effort bands is only its recheck trigger.
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`, per the uniform setup
   contract (`docs/plugin-philosophy.md` "Setup is explicit and repeatable" in the marketplace
   repository). Nor platform settings.
 - Assume the shape of any particular org or fleet, a run against an unknown repo asks or
   defaults; it never guesses silently.
-- Recommend or privilege any observability vendor. Sink classes only; the deployment picks
-  instances.
+- Recommend or privilege any observability vendor, or any option in another pipeline slot.
+  Classes only; the deployment picks instances.
+- State a price from memory or store one anywhere: prices are fetched live and shown, cited, in
+  the run's reply only.

@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Self-test for scripts/validate-plugins.sh's argument contract. The validation
-# passes themselves need node and the claude CLI and run in CI's manifest step;
-# what is pinned here is that a plugin list the script cannot honor is refused
-# before anything runs, rather than narrowing the per-plugin pass to nothing.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,8 +23,6 @@ expect_usage "--only with a stray second argument is a usage error" "usage: vali
 expect_usage "a name that is not a plugin is refused" "'no-such-plugin' is not a plugin" --only "guardrails no-such-plugin"
 expect_usage "a path in place of a name is refused" "is not a plugin" --only "../scripts"
 
-# A contract warning fails the run (#6215), before any later pass runs. A
-# stand-in `node` plays the contract validator: exit 0, one warning line.
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 printf '#!/usr/bin/env bash\necho "warning: plugins/x/.claude-plugin/plugin.json: probe" >&2\nexit 0\n' >"$TMP_ROOT/node"
@@ -40,6 +34,23 @@ if [[ "$rc" -eq 1 && "$out" == *"warning: plugins/x/.claude-plugin/plugin.json: 
   ok "a contract warning fails the run and is printed"
 else
   fail "a contract warning should fail the run with the warning shown, got rc=$rc: $out"
+fi
+
+printf '#!/usr/bin/env bash\necho "node ran: $*"\nexit 1\n' >"$TMP_ROOT/node"
+mkdir -p "$TMP_ROOT/checked"
+rc=0
+out="$(PATH="$TMP_ROOT:$PATH" CHECK_DATA_ROOT="$TMP_ROOT/checked" CHECK_SKIP_CONTRACTS="the branch changes the validator" bash "$SCRIPT" --only "" 2>&1)" || rc=$?
+if [[ "$out" == *"SKIP contract-validator (the branch changes the validator)"* && "$out" != *"validate-plugin-contracts.mjs"* ]]; then
+  ok "a foreign checked tree skips the contract step, naming why, when told to"
+else
+  fail "a foreign checked tree should skip the contract step with its reason, got rc=$rc: $out"
+fi
+rc=0
+out="$(PATH="$TMP_ROOT:$PATH" CHECK_SKIP_CONTRACTS="the branch changes the validator" bash "$SCRIPT" --only "" 2>&1)" || rc=$?
+if [[ "$rc" -eq 1 && "$out" == *"node ran: "*"/scripts/validate-plugin-contracts.mjs"* && "$out" != *"SKIP contract-validator"* ]]; then
+  ok "the script's own tree runs the contract validator whatever CHECK_SKIP_CONTRACTS says"
+else
+  fail "the script's own tree should run the contract validator, got rc=$rc: $out"
 fi
 
 test_harness::report

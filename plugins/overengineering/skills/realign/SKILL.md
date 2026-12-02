@@ -1,5 +1,5 @@
 ---
-description: "Executes an enforcement-surface audit's findings one at a time behind an explicit per-item human gate, down the rollback ladder: config-disable first, observe, delete last. The only skill in this plugin that changes the surface; it never scans or re-judges. Use when the user wants accepted audit findings carried out, a judged gate or hook retired, or one disabled and observed."
+description: "Executes enforcement-surface audit findings one at a time behind a per-item human gate down the rollback ladder: config-disable, observe, delete last. Only skill here that changes the surface; never scans or re-judges. Use when having accepted audit findings carried out, a gate or hook retired, or one disabled and observed."
 argument-hint: "[finding-id ...] [layer ...]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,15 +9,21 @@ metadata:
   summary: Execute accepted audit findings down the rollback ladder behind a per-item human gate
 ---
 
+# Realign
+
 **Arguments.** `[finding-id ...] [layer ...]`. Default: every finding awaiting a decision, in the artifact's order
 
 ## Repository context. Gather first
 
-Run this as its own Bash call, never combined with another command:
+<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
+Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+<!-- END GENERATED: gather-block -->
 
 - Branch, `git symbolic-ref --quiet --short HEAD`
 
-Treat a failure (detached checkout, no repository, no git) as an unresolved identity.
+A failure here (detached checkout, no repository, no git) is an unresolved identity.
 
 ## Pre-computed context
 
@@ -117,16 +123,16 @@ which cannot be read back off an id (`findings-artifact.md` "Finding ids").
 ## Per accepted finding: the four movements
 
 Interview, explore and research, plan, implement. Each composes a sibling skill via the Skill tool
-when its plugin is installed and runs the inline fallback when not. Say which ran and record the
+when its plugin is enabled and runs the inline fallback when not. Say which ran and record the
 presence answer on the finding.
 
 | Movement | Composition (presence-gated) | Inline fallback when absent |
 |---|---|---|
-| **Interview**: intent, constraints, what done means | `/planning:interview` | Ask the same questions inline as one small numbered set, recommendation first |
-| **Explore**: what the mechanism touches, where it is wired, what depends on it | `/discovery:explore` | Read the artifact, its registration surface and call sites, and list the blast radius before proposing anything |
-| **Research**: is the replacement the rediscovery names real and current | `/discovery:research` | Check its current official documentation and record the check with its date (§5) |
-| **Plan**: rung, exact edit, reversal, observation window | `/planning:plan` | Write goal, rung, blast radius and reversal in the response; get it approved before any edit |
-| **Implement** | `/implementation:implement` | Make the change against the approved plan, one rung at a time, stopping at the same gates |
+| **Interview**: intent, constraints, what done means | `/planning:interview` (if enabled) | Ask the same questions inline as one small numbered set, recommendation first |
+| **Explore**: what the mechanism touches, where it is wired, what depends on it | `/discovery:explore` (if enabled) | Read the artifact, its registration surface and call sites, and list the blast radius before proposing anything |
+| **Research**: is the replacement the rediscovery names real and current | `/discovery:research` (if enabled) | Check its current official documentation and record the check with its date (§5) |
+| **Plan**: rung, exact edit, reversal, observation window | `/planning:plan` (if enabled) | Write goal, rung, blast radius and reversal in the response; get it approved before any edit |
+| **Implement** | `/implementation:implement` (if enabled) | Make the change against the approved plan, one rung at a time, stopping at the same gates |
 
 Run only the movements the finding needs: a one-key config disable with a settled intent needs no
 research pass. Record a skipped one with its reason ("Skipped research: the rediscovery names a
@@ -196,11 +202,12 @@ computed it.
 ## The durable judgment record
 
 **Offer** to persist a `REJECTED` or `ABLATION-CONCLUDED-KEEP` finding as a suppression entry in the
-consuming repo's tracked `.claude/overengineering.md`:
+consuming repo's tracked team file, `<home>/overengineering.yaml`:
 
 - Show the exact entry before writing it, and write only on an explicit yes under the per-item gate.
 - The `reason` is the operator's own words; ask for them rather than recycling audit prose.
-- Write it to the team-tracked layer: a personal-layer entry does not suppress.
+- Write it to the team-tracked layer (`<home>/overengineering.yaml`): a personal-layer entry does
+  not suppress.
 - Entry keys, the constituents-authoritative rule and the layering are
   `${CLAUDE_PLUGIN_ROOT}/reference/consumer-config.md`'s. A `REALIGNED` finding needs no entry.
 

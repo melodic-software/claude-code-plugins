@@ -1,20 +1,14 @@
 #!/usr/bin/env bash
-# Tests for history.sh: a stub gh on PATH serves merged sweep PRs, a fixture repo holds
-# Playbook-Step trailers, and a fixture installed_plugins.json supplies current versions.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/history.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
+# shellcheck source=../../../lib/test-helpers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/test-helpers.sh"
 
 mkdir -p "$TMP/bin" "$TMP/gh"
 cat >"$TMP/bin/gh" <<'EOF'
@@ -39,7 +33,7 @@ commit "$(trailers $'Playbook-Step: a:x@1.9\nPlaybook-Step: b:x@1.0')"
 commit "$(trailers $'Playbook-Step: claude-api@builtin\nPlaybook-Step: loop@builtin-2.1.283')"
 gitf -C "$repo" update-ref refs/remotes/origin/main HEAD
 gitf -C "$repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
-commit "$(trailers 'Playbook-Step: new:x@1.0')" # local only: not on the default branch
+commit "$(trailers 'Playbook-Step: new:x@1.0')"
 assert_eq "fixture trailers parse" "claude-api@builtin
 loop@builtin-2.1.283" \
   "$(git -C "$repo" log -1 --format='%(trailers:key=Playbook-Step,valueonly)' origin/HEAD | awk NF)"
@@ -49,16 +43,16 @@ jq -n '{version: 2, plugins: {
   "c@m": [{scope: "user", version: "3.0"}], "d@m": [{scope: "user", version: "1.0"}],
   "new@m": [{scope: "user", version: "1.0"}], "p@m": [{scope: "user", version: "1.0"}], "n@m": [{scope: "user", version: "1.0"}]}}' >"$TMP/installed.json"
 
-body() { # <done lines...>
+body() {
   printf 'Summary\n<!-- repo-sweep:begin playbook=fixture -->\r\n'
   printf '%s\r\n' "$@"
   printf '<!-- repo-sweep:end -->\r\n'
 }
 # shellcheck disable=SC2016 # literal payload, never expanded
 jq -n --arg old "$(body '- [x] e-rerun: a:x@0.5, committed 1111111' '- [ ] e-run: new:x' \
-    '- [x] e-cleared: b:x@1.0, no findings, partial coverage: docs only' '- [x] e-still: b:x@1.0, no findings' \
-    '- [x] e-na: n:x@0.5, no findings' '- [x] e-bare-x: b:x@1.0, no findings, partial coverage: docs only' \
-    '- [x] e-filed-newest: b:x@1.0, no findings, partial coverage: docs only')" \
+  '- [x] e-cleared: b:x@1.0, no findings, partial coverage: docs only' '- [x] e-still: b:x@1.0, no findings' \
+  '- [x] e-na: n:x@0.5, no findings' '- [x] e-bare-x: b:x@1.0, no findings, partial coverage: docs only' \
+  '- [x] e-filed-newest: b:x@1.0, no findings, partial coverage: docs only')" \
   --arg new "$(body '- [x] e-rerun: a:x@1.0, committed 2222222' '- [x] e-unknown: gone:x@3.0, no findings' \
     '- [x] e-multi: c:x@2.0, d:x, no findings' '- [x] e-bare: d:x' \
     '- [x] e-same: b:x@1.0, no findings, partial coverage: docs only' '- [x] e-commit-partial: p:x@1.0, committed abc1234, partial coverage: 2 files' '- [x] e-declined: p:x@1.0, findings declined (2)' \
@@ -112,8 +106,8 @@ e-na-at${T}run${T}never ran: new:x
 e-na-partial${T}rerun${T}partial coverage on a prior sweep" "$out"
 assert_eq "no warning when gh works" "" "$(cat "$TMP/err")"
 case "$(cat "$TMP/gh.log")" in
-*"--limit 1000"*"--json headRefName,body,mergedAt,isCrossRepository"*) pass "gh called with --limit 1000" ;;
-*) fail "gh called with --limit 1000" "--limit 1000" "$(cat "$TMP/gh.log")" ;;
+  *"--limit 1000"*"--json headRefName,body,mergedAt,isCrossRepository"*) pass "gh called with --limit 1000" ;;
+  *) fail "gh called with --limit 1000" "--limit 1000" "$(cat "$TMP/gh.log")" ;;
 esac
 
 mv "$TMP/gh/merged.json" "$TMP/gh/merged.json.off"
@@ -121,8 +115,8 @@ out=$(run "$TMP/cat.md" 2>"$TMP/err")
 assert_eq "gh failing: exit 0" "0" "$?"
 assert_eq "gh failing: trailers only" "e-rerun${T}rerun${T}version changed: a:x 1.9 -> 2.0" "$(grep '^e-rerun' <<<"$out")"
 case "$(cat "$TMP/err")" in
-*"trailers only"*) pass "gh failing: warning on stderr" ;;
-*) fail "gh failing: warning on stderr" "*trailers only*" "$(cat "$TMP/err")" ;;
+  *"trailers only"*) pass "gh failing: warning on stderr" ;;
+  *) fail "gh failing: warning on stderr" "*trailers only*" "$(cat "$TMP/err")" ;;
 esac
 
 run >/dev/null 2>&1

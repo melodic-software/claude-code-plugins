@@ -5,19 +5,45 @@
 # install of its own; the scaffold shares the run's HOME with the agent and has the network.
 # Hash-pinned wheels only, so no build code runs. Exits non-zero when the import still fails,
 # so no run is scored that could only propose deletions.
-# Usage: comment-tooling-seed.sh
+# The pins are the pygments and tree-sitter* blocks of the repository's
+# .github/requirements-ci.txt, read at seed time, so the seed installs exactly what CI installs
+# and a bump there needs no second file moved.
+# Usage: comment-tooling-seed.sh [--print-requirements [<ci requirements>]]
+#   --print-requirements prints the requirement blocks the seed installs, then exits.
 set -euo pipefail
 
 here="$(dirname "${BASH_SOURCE[0]}")"
-# --user installs into the invoking interpreter's own user site. The scaffold's python3 must take
-# the tooling: a failure there fails the run. /usr/bin/python3, the sandbox's fallback when the
-# operator's interpreter is hidden, is best-effort: a failure there only warns, and the in-sandbox
-# probe-environment case catches a fallback that never got it. The pinned tree-sitter wheels cover
-# CPython 3.11 and 3.14 only (.github/requirements-ci.txt), so another minor fails at the install.
+ci_requirements="$here/../../../../.github/requirements-ci.txt"
+
+requirements() {
+  awk '
+    !cont {
+      name = tolower($1)
+      sub(/[^a-z0-9._-].*/, "", name)
+      keep = (name == "pygments" || name ~ /^tree-sitter(-|$)/)
+    }
+    keep { print }
+    { cont = /\\$/ }
+  ' "$1"
+}
+
+if [[ "${1:-}" == --print-requirements ]]; then
+  requirements "${2:-$ci_requirements}"
+  exit 0
+fi
+
+[[ -f "$ci_requirements" ]] || {
+  echo "comment-tooling-seed: $ci_requirements is missing; the seed installs the pins of the repository's .github/requirements-ci.txt" >&2
+  exit 1
+}
+pins="$(mktemp)"
+trap 'rm -f "$pins"' EXIT
+requirements "$ci_requirements" >"$pins"
+
 install() {
   "$1" -m pip install --user --break-system-packages --require-hashes --only-binary=:all: \
     --no-deps --no-cache-dir --disable-pip-version-check --no-warn-script-location --quiet \
-    -r "$here/comment-tooling.requirements.txt" &&
+    -r "$pins" &&
     "$1" -c 'import pygments, tree_sitter, tree_sitter_bash, tree_sitter_python'
 }
 minor() { "$1" -c 'import sys; print("%d.%d" % sys.version_info[:2])'; }
@@ -33,4 +59,4 @@ fallback="$(minor /usr/bin/python3)" || {
 [[ "$fallback" != "$own" ]] || exit 0
 # shellcheck disable=SC2310 # best-effort by design: a failure only warns
 install /usr/bin/python3 ||
-  echo "comment-tooling-seed: /usr/bin/python3 $fallback did not take the tooling (wheels cover 3.11 and 3.14); continuing" >&2
+  echo "comment-tooling-seed: /usr/bin/python3 $fallback did not take the tooling (wheels cover 3.11, 3.12 and 3.14); continuing" >&2

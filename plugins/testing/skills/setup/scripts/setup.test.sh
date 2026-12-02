@@ -1,25 +1,15 @@
 #!/usr/bin/env bash
-# Tests for setup.sh: check's four sections, lint findings, the consumer hook
-# entry, and an apply that writes only the docs convention file or .claude/testing.yaml.
 # test-scope: plugins/testing/skills/audit/adapters/*.yaml
-# test-scope: plugins/testing/hooks/hooks.json
+# test-scope: plugins/testing/hooks/hooks.json plugins/testing/.claude-plugin/plugin.json
+# test-scope: plugins/testing/scripts/* plugins/testing/lib/*
 # shellcheck disable=SC2016 # fence lines in fixtures are literal text
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SETUP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/setup.sh"
-FAILED=0
-CASE_NUM=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi; }
+# shellcheck source=../../../lib/test-pass-fail.sh
+source "$(dirname "$SETUP")/../../../lib/test-pass-fail.sh"
 assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "expected to contain: $3"; fi; }
 assert_not_contains() { if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "expected not to contain: $3"; fi; }
 assert_line() { if grep -Eq "$3" <<<"$2"; then pass "$1"; else fail "$1" "no line matches: $3"; fi; }
@@ -95,8 +85,6 @@ assert_contains "the hook-entry section points at /testing:audit" "$out" "none: 
 assert_contains "and names the consumer glob the test-weaken rows skip" "$out" "/testing:audit scans *.it.ts too"
 assert_eq "and prints no settings hook entry" "" "$(grep -F -e 'PostToolUse' -e '"if":' -e 'test-scan.sh' <<<"$out")"
 
-# A paths.include glob adds no basename to the hook's `if` rows, so it needs
-# no entry.
 cp "$TY" "$T/kept.yaml"
 run apply --include 'legacy/**' --include 'tests/*.py'
 run check
@@ -105,7 +93,6 @@ assert_eq "and no scans-too line" "" "$(grep -F 'scans' <<<"$out")"
 assert_eq "and no Write(**) or Write(*.py) row" "" "$(grep -F -e 'Write(**)' -e 'Write(*.py)' <<<"$out")"
 cp "$T/kept.yaml" "$TY"
 
-# Interleaved --extend flags still write one mapping per adapter.
 run apply --extend js-vitest.files='*.it.ts' --extend py-pytest.files='check_*.py' \
   --extend js-vitest.assertion.calls='verify'
 assert_eq "apply accepts --extend flags that interleave adapters" 0 "$rc"
@@ -118,29 +105,44 @@ expected="extend:
 assert_eq "and groups each adapter's fields under one key" "$expected" "$(sed -n '/^extend:/,$p' "$TY")"
 cp "$T/kept.yaml" "$TY"
 
-# A test file only an extend.*.files glob or a consumer adapter claims still
-# gets the lint check.
 L="$T/lintonly"
-mkdir -p "$L/.claude" "$L/adapters"
+mkdir -p "$L/docs/conventions" "$L/adapters"
 git -C "$L" init -q
 printf '{ "devDependencies": { "vitest": "^3.0.0" } }\n' >"$L/package.json"
 printf "import { it } from 'vitest';\n" >"$L/a.it.ts"
-printf "extend:\n  js-vitest:\n    files: ['*.it.ts']\n" >"$L/.claude/testing.yaml"
+printf "extend:\n  js-vitest:\n    files: ['*.it.ts']\n" >"$L/docs/conventions/testing.yaml"
 git -C "$L" add -A
 rc=0
 out="$(bash "$SETUP" check --root "$L" 2>&1)" || rc=$?
 assert_line "an extend.*.files test file gets the Vitest lint check" "$out" '^js +vitest/valid-expect +FINDING'
 assert_eq "and check exits 1" 1 "$rc"
 printf "id: js-spec\nextends: js-vitest\nfiles: ['*.it.ts']\n" >"$L/adapters/js-spec.yaml"
-printf 'adapter_dirs: [adapters]\n' >"$L/.claude/testing.yaml"
+printf 'adapter_dirs: [adapters]\n' >"$L/docs/conventions/testing.yaml"
 rc=0
 out="$(bash "$SETUP" check --root "$L" 2>&1)" || rc=$?
 assert_line "an adapter_dirs adapter's files glob gets it too" "$out" '^js +vitest/valid-expect +FINDING'
+assert_not_contains "a shipped language draws no no-lint-check line" "$out" "has no lint check for"
 
-# The instruction line names the file Claude Code loads here: AGENTS.md only
-# when no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md exists; CLAUDE.local.md
-# always loads, and the user file follows CLAUDE_CONFIG_DIR
-# (code.claude.com/docs/en/memory#agents-md).
+P="$T/plugin"
+PLUGIN_DIR="$(cd "$(dirname "$SETUP")/../../.." && pwd)"
+mkdir -p "$P/skills/setup/scripts" "$P/skills/audit/scripts"
+cp -R "$PLUGIN_DIR/scripts" "$P/scripts"
+cp -R "$PLUGIN_DIR/lib" "$P/lib"
+cp -R "$PLUGIN_DIR/skills/audit/adapters" "$P/skills/audit/adapters"
+cp "$SETUP" "$P/skills/setup/scripts/setup.sh"
+sed 's/\^(js|cs|python|bash|pwsh|go)\$/^[a-z]+$/' "$PLUGIN_DIR/skills/audit/scripts/adapter-load.awk" >"$P/skills/audit/scripts/adapter-load.awk"
+U="$T/unknownlang"
+mkdir -p "$U/docs/conventions" "$U/adapters"
+git -C "$U" init -q
+printf "id: rs-test\nlanguage: rust\nblock_model: brace\nfiles: ['*_test.rs']\ntest_start: ['^fn ']\n" >"$U/adapters/rs-test.yaml"
+printf 'adapter_dirs: [adapters]\n' >"$U/docs/conventions/testing.yaml"
+printf 'fn checks() {}\n' >"$U/lib_test.rs"
+git -C "$U" add -A
+rc=0
+out="$(bash "$P/skills/setup/scripts/setup.sh" check --root "$U" 2>&1)" || rc=$?
+assert_line "a detected language with no setup arm is named" "$out" '^rust +- +NONE +setup has no lint check for this language$'
+assert_eq "and it is no finding" 0 "$rc"
+
 target() {
   local d="$T/instr-$1" f
   shift
@@ -168,17 +170,16 @@ assert_eq "and leaves the file as it was after a line break" "$(cat "$T/kept.yam
 run apply --rule weak-oracle=loud
 assert_eq "apply refuses a rule level other than off, warn or error" 2 "$rc"
 
-# apply never writes through a symlink a repository commits.
 S="$T/sym"
-mkdir -p "$S/.claude" "$S/elsewhere"
+mkdir -p "$S/docs/conventions" "$S/elsewhere"
 git -C "$S" init -q
 printf '# Team instructions\n' >"$S/CLAUDE.md"
-ln -s ../CLAUDE.md "$S/.claude/testing.yaml"
+ln -s ../../CLAUDE.md "$S/docs/conventions/testing.yaml"
 rc=0
 out="$(bash "$SETUP" apply --root "$S" --exclude 'legacy/**' 2>&1)" || rc=$?
-assert_eq "apply refuses a .claude/testing.yaml symlink" 2 "$rc"
+assert_eq "apply refuses a docs/conventions/testing.yaml symlink" 2 "$rc"
 assert_eq "and CLAUDE.md is unchanged" "# Team instructions" "$(cat "$S/CLAUDE.md")"
-rm -rf "$S/.claude"
+rm -rf "$S/docs"
 mkdir -p "$S/docs"
 ln -s ../elsewhere "$S/docs/conventions"
 rc=0
@@ -200,16 +201,7 @@ out="$(bash "$SETUP" apply --root "$S" --exclude 'legacy/**' 2>&1)" || rc=$?
 assert_eq "apply refuses a symlinked docs file" 2 "$rc"
 assert_eq "and never reads what it points at" 0 "$(grep -c "bad line" <<<"$out")"
 rm -rf "$S/docs" "$S/elsewhere/target.md"
-ln -s elsewhere "$S/.claude"
-printf 'paths:\n  exclude: [a]\n' >"$S/elsewhere/testing.yaml"
-rc=0
-out="$(bash "$SETUP" apply --root "$S" --exclude 'legacy/**' 2>&1)" || rc=$?
-assert_eq "apply refuses a symlinked .claude directory holding the team file" 2 "$rc"
-assert_eq "and leaves that file alone" "paths:
-  exclude: [a]" "$(cat "$S/elsewhere/testing.yaml")"
 
-# The target: testing.yaml when it exists, else the docs block when the docs file has one, else .claude/testing.yaml
-# when that is the file in use, else a new testing.yaml. Other text in the docs file stays.
 G="$T/target"
 mkdir -p "$G/.claude" "$G/docs/conventions"
 git -C "$G" init -q
@@ -219,17 +211,13 @@ run_g() {
   out="$(bash "$SETUP" apply --root "$G" "$@" 2>&1)" || rc=$?
 }
 run_g --exclude 'new/**'
-assert_eq "with only a .claude/testing.yaml in use, apply rewrites it" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
+assert_eq "with only a retired .claude/testing.yaml present, apply creates docs/conventions/testing.yaml" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
-  exclude: ['new/**']" "$rc:$(cat "$G/.claude/testing.yaml")"
-assert_eq "and creates no docs file" "" "$(ls "$G/docs/conventions")"
-printf '# Testing\n\nProse first.\n' >"$G/docs/conventions/testing.md"
-run_g --exclude 'new/**'
-assert_eq "a docs file with no block and a .claude file in use: the docs file is not touched" "# Testing
-
-Prose first." "$(cat "$G/docs/conventions/testing.md")"
+  exclude: ['new/**']" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
+assert_eq "and leaves the retired .claude/testing.yaml untouched" "paths:
+  exclude: [old]" "$(cat "$G/.claude/testing.yaml")"
+rm -f "$G/docs/conventions/testing.yaml"
 printf '# Testing\n\nBefore.\n\n```yaml config\npaths:\n  exclude: [old]\n```\n\nAfter.\n' >"$G/docs/conventions/testing.md"
-printf 'paths:\n  exclude: [claude-file]\n' >"$G/.claude/testing.yaml"
 run_g --exclude 'replaced/**' --include 'keep/**'
 assert_eq "an existing block's body is replaced, the text around it kept" "0:# Testing
 
@@ -242,8 +230,6 @@ paths:
 \`\`\`
 
 After." "$rc:$(cat "$G/docs/conventions/testing.md")"
-assert_eq "and the .claude file, shadowed by the block, is untouched" "paths:
-  exclude: [claude-file]" "$(cat "$G/.claude/testing.yaml")"
 printf '# Testing\n\n```yaml config\npaths:\n  excludes: [x]\n```\n' >"$G/docs/conventions/testing.md"
 run_g --exclude 'y/**'
 assert_eq "a docs block that does not parse is refused, not overwritten" 2 "$rc"
@@ -290,6 +276,16 @@ paths:
   exclude: ['yaml/**']
 tdd_refactor_step: off
 first_test: unit" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
+printf 'map_unit: part\npaths:\n  exclude: [old]\nmap_entry_points: first\nmap_report_order: gone,new,pre-existing\nfile_findings: new\nfile_findings_floor: medium\n' >"$G/docs/conventions/testing.yaml"
+run_g --exclude 'yaml/**'
+assert_eq "testing.yaml in use: apply keeps the map keys" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
+paths:
+  exclude: ['yaml/**']
+map_unit: part
+map_entry_points: first
+map_report_order: gone,new,pre-existing
+file_findings: new
+file_findings_floor: medium" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
 
 assert_eq "neither check nor apply changed CLAUDE.md or AGENTS.md" "$before" "$(sums)"
 assert_eq "apply wrote no file but docs/conventions/testing.yaml" "docs/conventions/testing.yaml" \

@@ -46,10 +46,7 @@ _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-# Re-exported, not merely used: `registrations_of` is part of this extractor's
-# surface (its own tests read it from here), and `lib/registrations.py` is
-# shared with the sibling overlap consumer so the registration-shape rule the
-# extractor writes and the consumer reads has exactly one home.
+import transcript_sources  # noqa: E402  (path set above; plugin-bundled module)
 from registrations import registrations_of  # noqa: E402  (path set above; plugin-bundled module)
 
 if str(Path(__file__).resolve().parent) not in sys.path:
@@ -60,23 +57,13 @@ from docs_crosscheck import build_crosscheck  # noqa: E402  (sibling module)
 
 MIN_PYTHON = (3, 11)
 
-# The CLI release this extractor was last verified against by a human running
-# the skill's evals. Drift from it is not an error - the extraction is designed
-# to survive ordinary releases - but it downgrades every count from "verified"
-# to "believed", which the report has to say out loud.
-VALIDATED_AGAINST = "2.1.318"
+VALIDATED_AGAINST = "2.1.333"
 
-# Commands that have shipped in every build observed. Their absence means the
-# extraction broke, not that Anthropic deleted /help. This is the cheapest
-# guard against the failure mode that matters: a layout change that yields a
-# clean-looking but badly incomplete list instead of an error.
 CANARY_COMMANDS = ("help", "clear", "config", "resume", "status")
 
-# Registrar-shaped exports known to funnel into registerBundledSkill. A new
-# name here is the signal that a fourth registration path appeared and this
-# script may now be under-reporting silently.
 KNOWN_REGISTRAR_EXPORTS = frozenset(
     {
+        "registerApprovalsPolicySkill",
         "registerBundledSkill",
         "registerBundledSkillSessionReset",
         "registerClaudeApiSkill",
@@ -84,99 +71,54 @@ KNOWN_REGISTRAR_EXPORTS = frozenset(
         "registerContinueInProjectsSkill",
         "registerCoworkSetupSkill",
         "registerLoopSkill",
+        "registerMotionSkill",
         "registerRunSkill",
         "registerRunSkillGeneratorSkill",
         "registerScheduleRemoteAgentsSkill",
+        "registerShipLocalSkill",
         "registerAgentProxyEnvFn",
         "registerDesignCanvasSkill",
         "registerSlidesSkill",
+        "registerWhiteboardSkill",
         "registerWorkflowAuthoringSkill",
+        "registerWorktreeHookCommand",
     }
 )
 
-# Below this ratio of extracted commands to `type:"local…"` tokens present, the
-# brace reader is failing to resolve enclosing objects and the list is partial.
 MIN_COMMAND_YIELD = 0.40
 
-# Plugin-backed built-ins that have shipped in every build observed. Absence
-# means the `pluginName` scan broke, not that the product dropped the command.
 PLUGIN_BACKED_CANARY = ("security-review",)
 
-# The bundle is minified JS. These markers sit at the top of the embedded CLI
-# chunk and are stable across the releases observed so far; each is tried in
-# turn so one rename does not break discovery.
 BUNDLE_MARKERS = (b"// @bun @bytecode @bun-cjs", b"// @bun @bun-cjs", b"// @bun")
 
-# Region rule. A bytecode-fragmented bundle scatters its readable JavaScript
-# across thousands of printable runs, some only a few kilobytes, with
-# registrations in the small ones. From the first bundle marker to end of file,
-# every printable run of at least this many bytes is taken and the runs are
-# joined with newlines. The floor is what keeps the single regex pass cheap;
-# below it the regex costs minutes and above it registrations go missing.
 MIN_RUN_BYTES = 256
 RUN_RE = re.compile(rb"[\t\n\r\x20-\x7e]{%d,}" % MIN_RUN_BYTES)
-# A whole module below the floor is still taken: a printable run that opens
-# with the module header. A module holding one exported constant
-# (`var Vf="WebSearch";export{Vf};` under the header) fits under the floor.
 MODULE_RUN_RE = re.compile(rb"(?<![\t\n\r\x20-\x7e])// @bun[\t\n\r\x20-\x7e]*")
-# Every registration literal, of any registrar, opens with `({name:`. Counting
-# it in the raw region against the joined source is how a registration that
-# sits in a run below the floor is counted rather than silently lost. Minified
-# source puts the value flush against the colon; `({name: "` with a space is
-# prose in a message string (the bytecode string table holds several), not code.
 REGISTRATION_TOKEN_RE = re.compile(rb"\(\{name:(?=[\"`A-Za-z_$])")
 
-# A single-character identifier is a function-local minifier name reused
-# everywhere, so its nearest preceding string binding is only trusted when it
-# lies within this many bytes of the registration; a longer identifier is a
-# module-level constant and its nearest preceding binding is trusted at any
-# distance (the constants are hoisted megabytes ahead of the registrations in
-# the bytecode layout).
 SHORT_IDENT_LOCALITY_BYTES = 65_536
 
-# Extraction lanes, in the order the self-check prints them. Each lane carries
-# its own status so one broken lane never silently voids the others' counts.
 LANES = ("builtin_commands", "bundled_skills", "plugin_backed")
-# Evaluated whenever the binary is read; optional in `check_integrity` so a
-# caller that extracts no workflows is not reported as a broken lane.
 WORKFLOW_LANE = "bundled_workflows"
 
-# A bundled workflow that has shipped in every build since workflows gained a
-# bundled roster. Absence means the workflow scan broke.
 WORKFLOW_CANARY = ("deep-research",)
 
-# Built-in subagent types and built-in tools, each its own lane. Like the
-# workflow lane, each is optional in `check_integrity` so a caller that
-# extracts neither is not reported as broken.
 AGENT_LANE = "builtin_agents"
 TOOL_LANE = "builtin_tools"
 
-# Built-in subagents and tools that have shipped in every build observed and
-# that the docs name (sub-agents.md, tools-reference.md). Absence means the
-# scan broke, not that the product dropped them.
 AGENT_CANARY = ("general-purpose", "Explore", "Plan", "statusline-setup")
 TOOL_CANARY = ("Bash", "Read", "Edit", "Write", "WebFetch")
 
-# Built-in plugins (`cc-plugin-*@builtin`), optional in `check_integrity` like
-# the lanes above. The canaries are the loader's unconditional plugins in every
-# build observed (2.1.285 through 2.1.287); absence means the scan broke.
 PLUGIN_LANE = "builtin_plugins"
 PLUGIN_CANARY = ("cc-plugin-sec-default", "cc-plugin-agents-md")
 
-# Value shapes a name constant may hold. A subagent type is PascalCase or
-# kebab-case (`Explore`, `claude-code-guide`); a tool is PascalCase, or
-# snake_case for a few remote and memory tools.
 AGENT_NAME_RE = r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*"
-TOOL_NAME_RE = r"[A-Z][A-Za-z0-9]*|[a-z][a-z0-9]*(?:_[a-z0-9]+)+"
+TOOL_NAME_RE = (
+    r"[A-Z][A-Za-z0-9]*|[a-z][a-z0-9]*(?:_[a-z0-9]+)+|[a-z]+__mcp__[A-Za-z0-9_-]+"
+)
 
-# A description or argument hint held in a single-character identifier is
-# trusted only when its binding lies this close to the registration: such names
-# are function-local, and a farther binding belongs to another function.
 SHORT_VALUE_LOCALITY_BYTES = 4_096
 
-# Component types a plugin may ship, from the plugin manifest schema and the
-# standard plugin layout. Directory is the default location; the manifest may
-# redirect most of them, which is why the manifest is read before the tree.
 PLUGIN_COMPONENTS: dict[str, dict[str, str]] = {
     "skills": {"dir": "skills", "manifest": "skills", "kind": "dir-of-dirs"},
     "commands": {"dir": "commands", "manifest": "commands", "kind": "dir-of-files"},
@@ -215,14 +157,17 @@ PLUGIN_COMPONENTS: dict[str, dict[str, str]] = {
 }
 
 
-# --------------------------------------------------------------------------
-# Locating the binary
-# --------------------------------------------------------------------------
-
-
 def candidate_binaries() -> list[Path]:
-    """Ordered candidates for the Claude Code executable."""
     out: list[Path] = []
+
+    pid = os.environ.get("CLAUDE_PID", "")
+    if pid.isdigit():
+        try:
+            exe = Path(os.readlink(f"/proc/{pid}/exe"))
+        except OSError:
+            exe = None
+        if exe and not re.match(r"(node|nodejs|bun)(\.exe)?$", exe.name):
+            out.append(exe)
 
     resolved = shutil.which("claude")
     if resolved:
@@ -276,7 +221,6 @@ def pick_binary(explicit: str | None) -> tuple[Path | None, str]:
             continue
         if size > 20_000_000:
             return p, "auto-detected native build"
-        # Keep looking; a shim may precede the real binary on PATH.
     for p in candidates:
         try:
             if p.is_file():
@@ -356,7 +300,6 @@ def _graph_modules(data: bytes) -> tuple[range, dict[int, str]]:
 
 
 def _graph_sources(data: bytes) -> dict[int, str]:
-    """Each module's path by the file offset of its source (`_graph_modules`)."""
     return _graph_modules(data)[1]
 
 
@@ -438,31 +381,21 @@ def _select_region(
 def _select_longest_run(
     data: bytes, meta: dict[str, Any]
 ) -> tuple[str | None, dict[str, Any]]:
-    """Legacy region selection: the largest printable run around a known anchor."""
     meta["region_rule"] = (
         "no bundle marker found; largest printable run around an anchor"
     )
-    printable = bytearray(256)
-    for c in b"\t\n\r":
-        printable[c] = 1
-    for c in range(0x20, 0x7F):
-        printable[c] = 1
+    printable = frozenset(b"\t\n\r" + bytes(range(0x20, 0x7F)))
 
     def run_bounds(pos: int) -> tuple[int, int]:
         n = len(data)
         end = pos
-        while end < n and printable[data[end]]:
+        while end < n and data[end] in printable:
             end += 1
         begin = pos
-        while begin > 0 and printable[data[begin - 1]]:
+        while begin > 0 and data[begin - 1] in printable:
             begin -= 1
         return begin, end
 
-    # Anchor on the export name the extraction needs rather than on the chunk
-    # header. The header appears several times (small helper chunks carry it
-    # too), so the first hit is routinely a few hundred bytes of the wrong
-    # chunk; the export name occurs only in the CLI bundle. Markers stay as a
-    # fallback for a build that renames the export.
     anchors: list[bytes] = [b"registerBundledSkill", *BUNDLE_MARKERS]
 
     best: tuple[int, int] | None = None
@@ -505,10 +438,6 @@ def detect_container(data: bytes) -> str:
         return "Mach-O"
     return "unknown"
 
-
-# --------------------------------------------------------------------------
-# Minified-JS scanning
-# --------------------------------------------------------------------------
 
 _ID_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$")
 _REGEX_PRECEDERS = set("(,=:[!&|?{};+-*%^~<>") | {"\n"}
@@ -568,12 +497,7 @@ def build_brace_map(s: str) -> BraceMap:
 
 
 def _brace_pairs(s: str, lo: int, n: int, pairs: dict[int, int]) -> None:
-    """Add to `pairs` every matched {...} pair in `s[lo:n]`."""
     stack: list[int] = []
-    # Brace depth at which each open template `${` substitution began. The
-    # substitution is ordinary code (it can hold regex literals, nested
-    # templates, and object literals), so the main loop tokenizes it; the `}`
-    # that returns to that depth resumes the template's literal text.
     templates: list[int] = []
     i = lo
     prev_sig = "\n"
@@ -605,16 +529,10 @@ def _brace_pairs(s: str, lo: int, n: int, pairs: dict[int, int]) -> None:
                 i += 1
             prev_sig, prev_word = q, ""
             continue
-        if c == "`":
-            i, opened = _scan_template_text(s, i + 1, n)
-            if opened:
-                templates.append(len(stack))
-                prev_sig, prev_word = "{", ""
-            else:
-                prev_sig, prev_word = "`", ""
-            continue
-        if c == "}" and templates and templates[-1] == len(stack):
-            templates.pop()
+        resumes_template = c == "}" and templates and templates[-1] == len(stack)
+        if c == "`" or resumes_template:
+            if resumes_template:
+                templates.pop()
             i, opened = _scan_template_text(s, i + 1, n)
             if opened:
                 templates.append(len(stack))
@@ -630,7 +548,6 @@ def _brace_pairs(s: str, lo: int, n: int, pairs: dict[int, int]) -> None:
             prev_sig, prev_word = "/", ""
             continue
         if s.startswith("...", i):
-            # A spread operand can be a regex literal: `[...a, .../x/.test(y)]`.
             prev_sig, prev_word = "(", ""
             i += 3
             continue
@@ -638,11 +555,10 @@ def _brace_pairs(s: str, lo: int, n: int, pairs: dict[int, int]) -> None:
             j = i
             while j < n and s[j] in _ID_CHARS:
                 j += 1
-            # `of` is a keyword only after a `for` binding (`x of`, `] of`);
-            # elsewhere it is a minified name, as in `${of/1000}`.
             word = s[i:j]
             of_ident = word == "of" and not (
-                prev_sig in ("]", "}") or (prev_word and prev_word not in _REGEX_KEYWORDS)
+                prev_sig in ("]", "}")
+                or (prev_word and prev_word not in _REGEX_KEYWORDS)
             )
             prev_word = "" if of_ident else word
             prev_sig = s[j - 1]
@@ -658,11 +574,6 @@ def _brace_pairs(s: str, lo: int, n: int, pairs: dict[int, int]) -> None:
 
 
 def _scan_template_text(s: str, i: int, n: int) -> tuple[int, bool]:
-    """Skip a template literal's text from `i`; True when it stopped at a `${`.
-
-    Returns the index just past the closing backtick, or just past the `${`
-    that opens a substitution the caller must tokenize as code.
-    """
     while i < n:
         if s[i] == "\\":
             i += 2
@@ -707,10 +618,6 @@ def _unescape(raw: str) -> str:
         return raw
 
 
-# --------------------------------------------------------------------------
-# Static values: descriptions and argument hints
-# --------------------------------------------------------------------------
-
 _QUOTES = "\"'`"
 _ELLIPSIS = "\u2026"
 _ID_START = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$")
@@ -721,8 +628,6 @@ _JS_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v"}
 _ESCAPE_RE = re.compile(r"\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[\s\S])")
 _MAX_HOPS = 6
 _MAX_COMBINATIONS = 16
-# The names a function body cannot read from the bundle: each parameter maps
-# to None (a runtime value) or to the values its call site passed.
 Scope = Mapping[str, "list[str] | None"]
 NO_SCOPE: Scope = MappingProxyType({})
 _NONSTRING = object()
@@ -737,7 +642,6 @@ _FUNCTION_KEYWORD_RE = re.compile(r"function\s*\*?\s*[\w$]*\s*\Z")
 
 
 def _open_paren(src: str, close: int) -> int | None:
-    """The `(` matching the `)` at `close`, within 4 KiB, or None."""
     depth, k = 0, close
     while k >= 0 and close - k < 4096:
         depth += (src[k] == ")") - (src[k] == "(")
@@ -747,27 +651,24 @@ def _open_paren(src: str, close: int) -> int | None:
     return None
 
 
-def _opens_function(src: str, braces: BraceMap, brace: int) -> bool:
-    """Whether the `{` at `brace` opens a `function` body. The parameter
-    list is matched by depth with quoted text blanked, so a default holding
-    a call (`a=g()`) or a quoted paren (`s=")"`) counts. Raises ValueError
-    when the head cannot be read, so the caller's value stays unresolved."""
+def _close_paren_before(src: str, brace: int) -> int | None:
     j = brace - 1
     while j >= 0 and src[j] in " \t\r\n":
         j -= 1
-    if j < 0 or src[j] != ")":
+    return j if j >= 0 and src[j] == ")" else None
+
+
+def _opens_function(src: str, braces: BraceMap, brace: int) -> bool:
+    j = _close_paren_before(src, brace)
+    if j is None:
         return False
     k = _head_open(src, braces, j)
     return bool(_FUNCTION_KEYWORD_RE.search(src, max(0, k - 200), k))
 
 
 def _catch_params(src: str, braces: BraceMap, brace: int) -> Scope:
-    """The parameters of the `catch (...)` whose block opens at `brace`, each
-    a runtime value; empty when the block is not a catch block."""
-    j = brace - 1
-    while j >= 0 and src[j] in " \t\r\n":
-        j -= 1
-    if j < 0 or src[j] != ")":
+    j = _close_paren_before(src, brace)
+    if j is None:
         return NO_SCOPE
     k = _head_open(src, braces, j)
     if not re.search(r"(?<![\w$.])catch\s*$", src[max(0, k - 16) : k]):
@@ -780,34 +681,19 @@ _FOR_DECL_RE = re.compile(r"\s*(?:let|const)(?![\w$])([^;]*)")
 
 
 def _for_params(src: str, braces: BraceMap, brace: int) -> Scope:
-    """The `let`/`const` names of the `for (...)` head whose body opens at
-    `brace`, each a runtime value; empty for any other block."""
-    j = brace - 1
-    while j >= 0 and src[j] in " \t\r\n":
-        j -= 1
-    if j < 0 or src[j] != ")":
-        return NO_SCOPE
-    return _for_head_names(src, braces, j)
+    j = _close_paren_before(src, brace)
+    return NO_SCOPE if j is None else _for_head_names(src, braces, j)
 
 
 def _for_head_names(src: str, braces: BraceMap, close: int) -> Scope:
-    """The `let`/`const` names of the `for (...)` head closing at `close`.
-
-    The whole head after the keyword is taken, iterable included: shadowing
-    extra names only leaves more unresolved, and a binding named `of` or `in`
-    is still caught.
-    """
-    j = close
-    k = _head_open(src, braces, j)
+    k = _head_open(src, braces, close)
     if not _FOR_KEYWORD_RE.search(src[max(0, k - 24) : k]):
         return NO_SCOPE
-    decl = _FOR_DECL_RE.match(_mask_strings(src[k + 1 : j]))
+    decl = _FOR_DECL_RE.match(_mask_strings(src[k + 1 : close]))
     return _param_names(decl.group(1)) if decl else NO_SCOPE
 
 
 def _head_open(src: str, braces: BraceMap, close: int) -> int:
-    """The `(` matching the `)` at `close`, matched with quoted text blanked
-    from the enclosing block's start. Raises ValueError when unmatched."""
     outer = braces.enclosing(close)
     lo = outer[0] + 1 if outer else max(_chunk_span(src, close)[0], close - 4096)
     k = _open_paren(_mask_strings(src[lo : close + 1]), close - lo)
@@ -817,9 +703,6 @@ def _head_open(src: str, braces: BraceMap, close: int) -> int:
 
 
 def _mask_strings(text: str) -> str:
-    """`text` with the quoted text of each string and template literal
-    blanked to spaces, so a search for code (a parameter write) never matches
-    it; a template substitution's `${...}` is code and is kept."""
     out, i, n = [], 0, len(text)
     while i < n:
         q = text[i]
@@ -849,35 +732,29 @@ def _mask_strings(text: str) -> str:
 
 
 def _primitive_text(text: str, *, joined: bool) -> str | None:
-    """How a template (or, `joined`, `Array.join`) renders a known
-    primitive literal: `true`, `false`, `null`, `undefined`, or a plain
-    decimal integer. None for anything else, which stays a runtime value."""
     text = text.strip()
     if text in ("null", "undefined") or text.startswith("void "):
         return "" if joined else ("null" if text == "null" else "undefined")
     if text in ("true", "false"):
         return text
-    # 15 digits stay below 2**53, where a JS double renders them exactly.
     if re.fullmatch(r"-?(?:0|[1-9]\d{0,14})", text):
         return str(int(text))
     return None
 
 
 def _unparen(text: str) -> str:
-    """`text` without whitespace and wrapping parentheses: `((1))` is `1`."""
     text = text.strip()
     while text.startswith("(") and text.endswith(")"):
         depth = 0
         for k, ch in enumerate(text):
             depth += (ch == "(") - (ch == ")")
             if depth == 0 and k < len(text) - 1:
-                return text  # `(a)||(b)`: the first group closes early
+                return text
         text = text[1:-1].strip()
     return text
 
 
 def _literal_truthy(text: str) -> bool | None:
-    """How `||` sees a non-string literal: truthy, falsy, or None (unknown)."""
     text = _unparen(text)
     if text.startswith("!"):
         inner = _literal_truthy(text[1:])
@@ -891,7 +768,6 @@ def _literal_truthy(text: str) -> bool | None:
 
 
 def _literal_nullish(text: str) -> bool | None:
-    """How `??` sees a non-string literal: nullish, not, or None (unknown)."""
     text = _unparen(text)
     if text.startswith(_NULLISH_WORDS):
         return True
@@ -905,8 +781,6 @@ def _literal_nullish(text: str) -> bool | None:
 
 
 def _number_value(text: str) -> int | float | None:
-    """The value of a JavaScript numeric literal, or None for anything else.
-    A radix literal stays an exact integer, however large."""
     if not _NUMBER_RE.fullmatch(text):
         return None
     text = text.replace("_", "").rstrip("n")
@@ -932,11 +806,6 @@ def _js_unescape(raw: str) -> str:
 
 
 def _read_literal(src: str, i: int, n: int) -> tuple[str, int, bool]:
-    """A string or template literal at `i`: (text, index past it, has substitution).
-
-    A template substitution renders as an ellipsis: its value exists only at
-    runtime. Raises ValueError on an unterminated literal.
-    """
     q = src[i]
     j = i + 1
     if q != "`":
@@ -1002,7 +871,6 @@ def _ident_end(src: str, i: int) -> int:
 
 
 def _match_close(src: str, braces: BraceMap, i: int, n: int) -> int:
-    """Index past the `(` or `[` group opening at `i`."""
     depth = 0
     while i < n:
         ch = src[i]
@@ -1042,14 +910,6 @@ class _Values:
 def _object_fields(
     src: str, braces: BraceMap, open_i: int, *, methods: bool = False
 ) -> dict[str, tuple[str, int]]:
-    """Top-level fields of the object literal at `open_i`.
-
-    Maps each key to ("value", offset of its value) or ("getter", offset of
-    the getter body's `{`); with `methods`, a method or async method
-    (`description(){...}`) maps to ("method", offset of its body's `{`).
-    Nested objects, strings, and groups are skipped, so a nested object's
-    field never answers for the outer one.
-    """
     close = braces.pairs.get(open_i)
     if close is None:
         return {}
@@ -1108,17 +968,6 @@ def _scan(
     shadow: Scope = NO_SCOPE,
     deferred: bool = False,
 ) -> int:
-    """Collect the string values an expression (or a function body) yields.
-
-    Expression mode reads one expression from `i`, stopping at a top-level
-    `,`, `;`, or closing bracket. Block mode reads a function body and
-    collects what each `return` yields. Within a yielded expression, the
-    operands in value position (the start, after a ternary `?` or `:`, and
-    after a `||` or `??` fallback) are the candidates; an operand followed by
-    `?` is a condition, not a value. `shadow` names the enclosing function's
-    parameters: their values exist only at runtime, so they never resolve
-    to a same-named binding elsewhere in the bundle.
-    """
     active = at_value = not block
     depth = 0
     prev, prev_word = "", ""
@@ -1165,7 +1014,6 @@ def _scan(
                 block
                 and depth == 0
                 and (prev == ")" or prev_word in ("else", "try", "finally"))
-                # A nested function declaration is not a branch of this body.
                 and not _opens_function(src, braces, i)
             ):
                 _scan(
@@ -1183,7 +1031,6 @@ def _scan(
                     | _for_params(src, braces, i),
                     deferred=deferred,
                 )
-                # A statement block ends the unbraced loop body holding it.
                 ends = not re.match(
                     r"\s*(?:else|catch|finally)(?![\w$])", src[close + 1 : close + 17]
                 )
@@ -1200,7 +1047,6 @@ def _scan(
                 break
             depth -= 1
             if depth == 0 and c == ")" and block:
-                # An unbraced loop body is no block, so its head binds here.
                 nxt = _skip_ws(src, i + 1, n)
                 if not src.startswith("{", nxt):
                     loop = loop | _for_head_names(src, braces, i)
@@ -1212,9 +1058,6 @@ def _scan(
                 active = False
         elif depth == 0 and (c == "?" or src.startswith("||", i)):
             if src.startswith(("??", "||"), i):
-                # A fallback: its right side is what shows when the left is
-                # empty, unless it is an empty string itself (`x??""`), which
-                # says nothing.
                 i = _skip_ws(src, i + 2, n)
                 after = _skip_ws(src, i + 2, n)
                 empty = src[i : i + 2] in ('""', "''", "``") and (
@@ -1266,15 +1109,6 @@ def _table_arrow(
     anchor: int | None,
     shadow: Scope,
 ) -> int | None:
-    """An arrow body `<local>().<member>()` (or `.<member>`) read through a
-    mode table, as its index past the body; None for any other shape.
-
-    `<local>` is a binding of `()=><table>[<expr>??"<key>"]` and `<table>`
-    an object literal of object literals. Each row's `<member>` that reduces
-    to a string is a variant, the `<key>` row's last, so it is `value`. A
-    default row that does not reduce, or no row that does, leaves the field
-    unresolved.
-    """
     read = _TABLE_READ_RE.match(src, k, n)
     if read is None or hops <= 0 or read.group(1) in shadow:
         return None
@@ -1329,14 +1163,6 @@ def _operand(
     shadow: Scope = NO_SCOPE,
     deferred: bool = False,
 ) -> int:
-    """Read one operand in value position; record it when it is a string value.
-
-    An operand is a `+` concatenation of string or template literals,
-    identifiers, member reads and calls, parenthesized expressions, and
-    `[...].join(sep)` arrays. A part whose value exists only at runtime (a
-    parameter, a call the reader cannot follow) renders as an ellipsis, and
-    a result with no static word left in it is unresolved, never recorded.
-    """
     kw = {"hops": hops, "anchor": anchor, "shadow": shadow, "deferred": deferred}
     if src[i] == "(":
         close = _match_close(src, braces, i, n)
@@ -1353,10 +1179,8 @@ def _operand(
             return _arrow_body(src, braces, k + 2, n, acc, **{**kw, "shadow": params})
     start = i
     parts: list[Any] = []
-    # A call or a group can also yield a non-string (`void 0`, `null`) this
-    # reader does not record, so its values never settle a fallback.
     computed = False
-    quoted = True  # every part a string or template literal: never nullish
+    quoted = True
     while True:
         i = _skip_ws(src, i, n)
         if i >= n:
@@ -1369,12 +1193,10 @@ def _operand(
             acc.via |= via
         elif c == "(":
             close = _match_close(src, braces, i, n)
-            # `(x()?a:b)` yields both branches.
             group = _sub_value(src, braces, i + 1, close - 1, acc, **kw)
             computed = computed or bool(group and group.partial)
             inner = src[i + 1 : close - 1]
             known = _literal_truthy(inner) is not None or _literal_nullish(inner)
-            # `(true)`: a known primitive stays one, for the fallback below.
             parts.append(_NONSTRING if group is None and known else group)
             i = close
         elif c == "[":
@@ -1385,7 +1207,6 @@ def _operand(
             word = src[i:j]
             k = _skip_ws(src, j, n)
             if word == "async" and k < n and (src[k] == "(" or src[k] in _ID_START):
-                # `async()=>...` or `async x=>...`: the keyword, not a callee.
                 return _operand(src, braces, k, n, acc, **kw)
             if src.startswith("=>", k):
                 return _arrow_body(
@@ -1438,8 +1259,6 @@ def _operand(
         p = parts[0]
         values = p if isinstance(p, list) else [p] if isinstance(p, str) else None
         if p is _NONSTRING:
-            # A non-string (`void 0`, `null`, a number): nothing to record,
-            # but the expression is not a string for certain.
             values = []
             acc.unresolved += 1
     elif len(parts) > 1 and any(isinstance(p, (str, list)) and p for p in parts):
@@ -1452,11 +1271,6 @@ def _operand(
             ]
         )
     if fallback:
-        # `a||b`: when every value `a` can take is a non-empty string, `b`
-        # never shows, so it is skipped; otherwise `b` is read as a value
-        # after the values of `a` that are non-empty strings.
-        # `a??b` tests only null and undefined, so any string `a` keeps it.
-        # A non-string literal settles it by its own truthiness.
         literal = src[start:i].strip() if parts == [_NONSTRING] else None
         or_op = src.startswith("||", i)
         kept = (not or_op and quoted and bool(parts)) or (
@@ -1470,10 +1284,7 @@ def _operand(
         if kept:
             values = values if quoted else []
         elif (
-            computed
-            or not values
-            or _ELLIPSIS in values  # a bare runtime value settles nothing
-            or (or_op and not all(values))
+            computed or not values or _ELLIPSIS in values or (or_op and not all(values))
         ):
             for v in values or []:
                 if v:
@@ -1490,9 +1301,6 @@ def _operand(
 
 
 def _combine(choices: list[list[str]], sep: str = "") -> list[str]:
-    """Every way to pick one value per part, joined by `sep`, with the
-    fallthrough (each part's last value) last; past `_MAX_COMBINATIONS`, the
-    fallthrough alone."""
     if math.prod(len(c) for c in choices) > _MAX_COMBINATIONS:
         choices = [[c[-1]] for c in choices]
     return [sep.join(combo) for combo in itertools.product(*choices)]
@@ -1509,11 +1317,6 @@ _STATIC_WORD_RE = re.compile(r"[A-Za-z0-9]")
 
 
 def _add_static(acc: _Values, text: str) -> None:
-    """Record `text` unless its runtime substitutions left no static word in it.
-
-    `${a}\\n\\n${b}` with neither part resolved reads as an ellipsis pair; that
-    is not a description, so it counts as unresolved rather than as a value.
-    """
     if _ELLIPSIS in text and not _STATIC_WORD_RE.search(text.replace(_ELLIPSIS, "")):
         acc.unresolved += 1
     else:
@@ -1521,20 +1324,12 @@ def _add_static(acc: _Values, text: str) -> None:
 
 
 def _param_names(text: str) -> Scope:
-    """Every identifier in a parameter list: each is a runtime value.
-
-    Destructuring keys (`{tools:n}`) and default-value callees are included
-    too; shadowing an extra name only leaves more unresolved, never less.
-    """
     return {name: None for name in re.findall(_IDENT, text)}
 
 
 def _params_before(src: str, braces: BraceMap, body_open: int) -> Scope:
-    """The parameters of the method or function whose body opens at `body_open`."""
-    j = body_open - 1
-    while j >= 0 and src[j] in " \t\r\n":
-        j -= 1
-    if j < 0 or src[j] != ")":
+    j = _close_paren_before(src, body_open)
+    if j is None:
         return NO_SCOPE
     return _param_names(src[_head_open(src, braces, j) + 1 : j])
 
@@ -1547,12 +1342,6 @@ def _sub_value(
     acc: _Values,
     **kw: Any,
 ) -> _Alternatives | None:
-    """The values of the one expression spanning `[start, end)`, or None.
-
-    None when it yields nothing or does not span the range (a comma
-    expression, a trailing member read), so a partial read never stands in
-    for the whole.
-    """
     sub = _Values()
     stop = _scan(src, braces, start, end, sub, block=False, **kw)
     if not sub.variants or _skip_ws(src, stop, end) < end:
@@ -1574,13 +1363,6 @@ def _read_string(
     shadow: Scope,
     deferred: bool = False,
 ) -> tuple[list[str], int, set[str]]:
-    """A string or template literal: (its values, index past it, how it was read).
-
-    Each template substitution is resolved like any other expression and
-    contributes each of its values, the texts combined (see `_combine`); one
-    that does not resolve renders as an ellipsis and marks the text
-    `template`.
-    """
     if src[i] != "`":
         text, end, _ = _read_literal(src, i, n)
         return [text], end, {"literal"}
@@ -1621,8 +1403,6 @@ def _read_string(
                 parts.append([_ELLIPSIS])
                 via.add("template")
             else:
-                # A branch that may yield something unrecorded stays a runtime
-                # alternative ahead of the resolved ones.
                 parts.append(([_ELLIPSIS] if value.partial else []) + list(value))
                 if value.partial:
                     via.add("template")
@@ -1633,15 +1413,14 @@ def _read_string(
     raise ValueError("unterminated template")
 
 
+_JOIN_CALL_RE = re.compile(r"\s*\.join\(\s*")
+
+
 def _array_join(
     src: str, braces: BraceMap, i: int, n: int, acc: _Values, **kw: Any
 ) -> tuple[list[str] | None, int]:
-    """`[a, ...[b, c], d].join(sep)` as its joined values; None for any other array.
-
-    An element that does not resolve renders as an ellipsis.
-    """
     close = _match_close(src, braces, i, n)
-    m = re.compile(r"\s*\.join\(\s*").match(src, close, n)
+    m = _JOIN_CALL_RE.match(src, close, n)
     if not m:
         return None, close
     k = m.end()
@@ -1664,7 +1443,7 @@ def _array_join(
             if src.startswith("]", start):
                 continue
             if start > stop or src.startswith(",", start):
-                out.append([""])  # a hole joins as the empty string
+                out.append([""])
                 continue
             if src.startswith("...[", start):
                 inner = _match_close(src, braces, start + 3, n)
@@ -1675,7 +1454,6 @@ def _array_join(
             if value is None and primitive is not None:
                 out.append([primitive])
                 continue
-            # A partial element keeps a runtime alternative ahead of its values.
             partial = not value or value.partial
             out.append(([_ELLIPSIS] if partial else []) + list(value or []))
             if partial:
@@ -1713,7 +1491,6 @@ def _arrow_body(
 def _read_chain(
     src: str, braces: BraceMap, i: int, n: int
 ) -> tuple[list[tuple[str, str]], int]:
-    """An identifier with its member reads and calls: `a`, `f()`, `a.b`, `a.b()`."""
     j = _ident_end(src, i)
     chain = [("id", src[i:j])]
     i = j
@@ -1752,15 +1529,11 @@ def _chunk_starts(src: str) -> tuple[int, ...]:
 
 
 def _chunk_span(src: str, at: int) -> tuple[int, int]:
-    """The `[start, end)` of the module holding offset `at`."""
     starts = _chunk_starts(src)
     k = bisect.bisect_right(starts, at) - 1
     return starts[k], starts[k + 1] if k + 1 < len(starts) else len(src)
 
 
-# A module's statements that link it to others: its header comment lines, its
-# leading imports, and its closing export list. Only these positions count,
-# so `import{x}` quoted in a string or comment elsewhere links nothing.
 _HEADER_LINE_RE = re.compile(r"[ \t]*(?://[^\n]*)?\n")
 _IMPORT_STMT_RE = re.compile(r'\s*import\s*(?:\{([^{}]*)\}\s*from\s*)?"[^"\n]*"\s*;?')
 _EXPORT_TAIL_RE = re.compile(r"export\s*\{([^{}]*)\}\s*;?\s*\Z")
@@ -1777,8 +1550,8 @@ def _chunk_imports(src: str, lo: int, hi: int) -> dict[str, str]:
         i = m.end()
         for part in (m.group(1) or "").split(","):
             exported, _, local = part.strip().partition(" as ")
-            if exported.strip():
-                out[(local or exported).strip()] = exported.strip()
+            if exported := exported.strip():
+                out[local.strip() or exported] = exported
     return out
 
 
@@ -1788,18 +1561,14 @@ def _export_index(src: str) -> dict[str, list[tuple[int, str]]]:
     local name it has there."""
     out: dict[str, list[tuple[int, str]]] = {}
     starts = _chunk_starts(src)
-    for k, lo in enumerate(starts):
-        hi = starts[k + 1] if k + 1 < len(starts) else len(src)
-        tail = max(lo, hi - 65_536)
-        m = _EXPORT_TAIL_RE.search(src[tail:hi])
+    for lo, hi in zip(starts, starts[1:] + (len(src),)):
+        m = _EXPORT_TAIL_RE.search(src[max(lo, hi - 65_536) : hi])
         if not m:
             continue
         for part in m.group(1).split(","):
             local, _, exported = part.strip().partition(" as ")
-            if local.strip():
-                out.setdefault((exported or local).strip(), []).append(
-                    (lo, local.strip())
-                )
+            if local := local.strip():
+                out.setdefault(exported.strip() or local, []).append((lo, local))
     return out
 
 
@@ -1808,8 +1577,6 @@ _KEYWORD_START_RE = re.compile(r"\s*(var|let|const)\s")
 
 
 def _function_block(src: str, braces: BraceMap, pos: int) -> tuple[int, int] | None:
-    """The body of the function that holds `pos`, or None at module level:
-    a `var` belongs to it whatever blocks sit in between."""
     block = braces.enclosing(max(pos - 1, 0))
     while block is not None:
         j = block[0] - 1
@@ -1829,18 +1596,12 @@ def _function_block(src: str, braces: BraceMap, pos: int) -> tuple[int, int] | N
 
 
 def _statement_keyword(src: str, pos: int) -> str | None:
-    """`var`, `let`, or `const` when the statement holding `pos` starts with
-    it, else None. The walk back skips balanced brackets, so an earlier
-    declarator's initializer (`var a=f(1),x=`) does not hide the keyword."""
     start = _statement_start(src, pos)
     m = None if start is None else _KEYWORD_START_RE.match(src, start)
     return m.group(1) if m else None
 
 
 def _for_scope(src: str, braces: BraceMap, pos: int) -> tuple[int, int] | None:
-    """For a `let` or `const` declared in a `for (...)` head, the span it is
-    visible in, from the head's `(` to the end of a braced body. Raises
-    ValueError for an unbraced body, whose end is not read."""
     start = _statement_start(src, pos)
     if not start or src[start - 1] != "(":
         return None
@@ -1856,8 +1617,6 @@ def _for_scope(src: str, braces: BraceMap, pos: int) -> tuple[int, int] | None:
 
 
 def _statement_start(src: str, pos: int) -> int | None:
-    """Offset just past the `;` or unmatched opener starting the statement
-    that holds `pos`, or None when that is more than 4 KiB back."""
     lo = max(0, pos - 4096)
     text = _mask_strings(src[lo:pos])
     depth, k = 0, len(text) - 1
@@ -1878,28 +1637,25 @@ def _statement_start(src: str, pos: int) -> int | None:
 
 
 def _is_var(src: str, pos: int) -> bool:
-    """Whether the binding at `pos` is declared by a `var` statement."""
     return _statement_keyword(src, pos) == "var"
 
 
 def _declares(src: str, pos: int) -> bool:
-    """Whether the name at `pos` is a declarator: right after `var`, `let`,
-    or `const`, or after a `,` in such a statement."""
     head = src[max(0, pos - 8) : pos]
     if re.search(r"\b(?:var|let|const)\s+$", head):
         return True
     return bool(re.search(r",\s*$", head)) and _statement_keyword(src, pos) is not None
 
 
+def _name_re(ident: str) -> re.Pattern[str]:
+    return re.compile(r"(?<![\w$.])" + re.escape(ident) + r"(?![\w$])")
+
+
 def _redeclared_later(src: str, braces: BraceMap, ident: str, at: int) -> bool:
-    """Whether the function reading `ident` at `at` declares it again after
-    `at`: a `var` there hoists, and a `let` or `const` in a block holding the
-    read is not yet initialized, so an earlier binding is not what it reads."""
     reader = _function_block(src, braces, at)
     if reader is None:
         return False
-    name = re.compile(r"(?<![\w$.])" + re.escape(ident) + r"(?![\w$])")
-    for m in name.finditer(_mask_strings(src[at : reader[1]])):
+    for m in _name_re(ident).finditer(_mask_strings(src[at : reader[1]])):
         pos = at + m.start()
         if not _declares(src, pos):
             continue
@@ -1912,11 +1668,7 @@ def _redeclared_later(src: str, braces: BraceMap, ident: str, at: int) -> bool:
 
 
 def _unset_between(src: str, braces: BraceMap, ident: str, lo: int, at: int) -> bool:
-    """Whether, after the binding at `lo`, the read at `at` sees a newer
-    declaration of `ident` with no initializer (`let x;`, `var a,x`) or a
-    `catch (x)` parameter: its value is not that binding's."""
-    name = re.compile(r"(?<![\w$.])" + re.escape(ident) + r"(?![\w$])")
-    for m in name.finditer(_mask_strings(src[lo:at]), 1):
+    for m in _name_re(ident).finditer(_mask_strings(src[lo:at]), 1):
         pos = lo + m.start()
         if re.search(r"catch\s*\(\s*$", src[max(0, pos - 12) : pos]):
             if _visible(braces, pos, at):
@@ -1931,11 +1683,6 @@ def _unset_between(src: str, braces: BraceMap, ident: str, lo: int, at: int) -> 
 
 
 def _visible(braces: BraceMap, pos: int, at: int, src: str | None = None) -> bool:
-    """Whether a declaration at `pos` is visible from a reader at `at`: at
-    the top level, or in a block that also holds the reader; with `src`, a
-    `var` is visible throughout its function. A binding local to an
-    unrelated function is not the one `at` reads; with `src`, a `let` or
-    `const` in a `for` head is visible only in that loop."""
     if src is not None and (loop := _for_scope(src, braces, pos)) is not None:
         return loop[0] < at <= loop[1]
     block = braces.enclosing(pos)
@@ -1947,8 +1694,6 @@ def _visible(braces: BraceMap, pos: int, at: int, src: str | None = None) -> boo
     return scope is not None and scope[0] < at <= scope[1]
 
 
-# The parser that answers binding lookups, or None for the regex reader.
-# `use_reader` sets it; every lookup below reads it.
 _PARSER: parser_reader.ParserReader | None = None
 
 
@@ -1972,13 +1717,6 @@ def use_reader(reader: parser_reader.ParserReader | None) -> Iterator[None]:
 def _parsed_candidates(
     src: str, ident: str, at: int, pattern_for: Any
 ) -> tuple[list[tuple[re.Match[str], bool]], bool] | None:
-    """Where the variable `ident` read at `at` is set, as the parser resolves
-    it: each `pattern_for` match at one of its plain writes (for
-    `_function_pattern`, its function declarations), in source order, with
-    whether that site is at its module's top level; and whether the name was
-    reached through an import. A name the module imports is followed to the
-    top level of the one module exporting it. None when nothing declares it.
-    """
     assert _PARSER is not None
     found = _PARSER.binding(src, *_chunk_span(src, at), ident, at)
     imported = False
@@ -2009,11 +1747,6 @@ def _parsed_candidates(
 def _parsed_declaration(
     src: str, braces: BraceMap, ident: str, at: int, pattern_for: Any, later_ok: Any
 ) -> re.Match[str] | None:
-    """`_declaration` with the parser choosing the variable. Which of its
-    writes the read sees keeps the regex rule: the nearest visible one before
-    `at`, else the first after it when `later_ok` allows. An imported name
-    takes its exporter's one top-level write; a function name its last
-    declaration, which is the one a hoisted function binding holds."""
     resolved = _parsed_candidates(src, ident, at, pattern_for)
     if resolved is None:
         return None
@@ -2039,17 +1772,6 @@ def _declaration(
     pattern_for: Any,
     later_ok: Any = lambda _m: True,
 ) -> re.Match[str] | None:
-    """The declaration of `ident` that the code at `at` reads.
-
-    In a bundle of concatenated modules, where minified names repeat from
-    module to module: a name the module imports is declared at the top level
-    of the one module exporting it (anything else is unresolved); any other
-    name is declared in the module itself (nearest before `at`, else first
-    after when `later_ok` allows it), and a name neither imported nor
-    declared there is unresolved.
-    A single-module source keeps the plain rule: nearest before `at`.
-    Under the parser reader, `_parsed_declaration` answers instead.
-    """
     if _PARSER is not None:
         return _parsed_declaration(src, braces, ident, at, pattern_for, later_ok)
     if len(_chunk_starts(src)) == 1:
@@ -2078,8 +1800,6 @@ def _declaration(
         return top[0] if len(top) == 1 else None
     pattern = pattern_for(ident)
     if pattern_for is _function_pattern:
-        # A function declaration is hoisted through its whole block, so the
-        # innermost visible one wins wherever it sits, then the nearest.
         visible = [
             m for m in pattern.finditer(src, lo, hi) if _visible(braces, m.start(), at)
         ]
@@ -2096,10 +1816,6 @@ def _declaration(
         if _visible(braces, m.start(), at, src):
             found = m
     if found is not None:
-        # A declaration later in a scope nearer the reader shadows `found`
-        # and is not yet initialized when read: the value is not static.
-        # A `var` hoists to its function, so one anywhere in the reader's
-        # function counts, however deeply it is nested there.
         outer = braces.enclosing(found.start())
         outer_open = outer[0] if outer else -1
         reader = _function_block(src, braces, at)
@@ -2137,10 +1853,6 @@ def _declaration(
 
 
 def _write_pattern(ident: str) -> re.Pattern[str]:
-    """Any write to `ident`: plain or compound assignment, `++` or `--`, a
-    destructuring target at any depth (`[x]=`, `{a:{b:x}}=`), or a
-    `for (x of|in ...)` head. A pattern is not parsed: `x` followed in its
-    statement by `]=` or `}=` counts, which can only over-report a write."""
     name = re.escape(ident)
     return re.compile(
         r"(?<![\w$.])(?:(?:\+\+|--)\s*"
@@ -2171,21 +1883,6 @@ def _binding_value(
     deferred: bool = False,
     window: int = SHORT_VALUE_LOCALITY_BYTES,
 ) -> int | None:
-    """Offset of the `ident=` value `at` reads.
-
-    A single-character name is function-local: the nearest binding before
-    `at` in `at`'s own module, within `window` bytes. A longer
-    one follows the module rule in `_declaration`. A binding after `at` is
-    taken only when the read is `deferred`, reached through a getter, a
-    method, an arrow, or a function-valued field, which run after the module
-    has loaded, and only when that binding is at the module's top level: an
-    eager read, such as a field's `f()` call at load time, sees no later
-    initializer.
-
-    Under the parser reader the parser picks the variable, so a nearer
-    declaration, a hoisted `var` or an uninitialized redeclaration is
-    already the variable read and needs no separate check.
-    """
     if len(ident) == 1:
         lo = max(_chunk_span(src, at)[0], at - window)
         found = None
@@ -2210,8 +1907,6 @@ def _binding_value(
         return None
     if _PARSER is not None:
         return found.end()
-    # An imported binding lives in another module: what can shadow it is
-    # declared in the reader's own module.
     home = _chunk_span(src, at)[0]
     lo = found.start() if home <= found.start() < at else home
     if _redeclared_later(src, braces, ident, at) or _unset_between(
@@ -2222,24 +1917,15 @@ def _binding_value(
 
 
 def _spread_array(src: str, braces: BraceMap, ident: str, at: int) -> int | None:
-    """The `[` of the array literal `...ident` at `at` spreads, or None.
-
-    The binding is the one `at`'s module and scope see (`_binding_value`),
-    and another function must not write it: `var x=[a];function f(){x=[b]}`
-    reads b once f has run, so the list is not static.
-    """
     try:
         v = _binding_value(src, braces, ident, at, window=SHORT_IDENT_LOCALITY_BYTES)
     except (ValueError, IndexError, RecursionError):
         return None
     if v is None or not src.startswith("[", v):
         return None
-    head = re.search(
-        r"(?<![\w$.])" + re.escape(ident) + r"\s*=\s*$", src[max(0, v - 256) : v]
-    )
-    if head is None:
-        return None
-    if _written_elsewhere(src, braces, ident, max(0, v - 256) + head.start()):
+    head_lo = max(0, v - 256)
+    head = re.search(r"(?<![\w$.])" + re.escape(ident) + r"\s*=\s*$", src[head_lo:v])
+    if head is None or _written_elsewhere(src, braces, ident, head_lo + head.start()):
         return None
     return v
 
@@ -2266,9 +1952,6 @@ def _written_elsewhere(src: str, braces: BraceMap, ident: str, pos: int) -> bool
         + simple
         + r"\s*,\s*)*$"
     )
-    # `_declares` misses a declarator whose statement follows a function
-    # declaration's `}`; a `var` reached back through simple declarators is
-    # one too.
     if not (_declares(src, pos) or chain.search(src, max(0, pos - 4096), pos)):
         return True
     lo, hi = _chunk_span(src, pos)
@@ -2284,25 +1967,19 @@ def _written_elsewhere(src: str, braces: BraceMap, ident: str, pos: int) -> bool
     home_block = braces.enclosing(pos)
 
     def separate(d: int) -> bool:
-        """Whether a declaration at `d` introduces its own binding: a `var`
-        in another function, or a `let`/`const` in another block. A `var`
-        in the same function is this binding again, and its initializer a
-        write."""
         if d == pos or not _declares(src, d):
             return False
         if _is_var(src, d) or re.search(r"\bvar\s+$", src[max(0, d - 8) : d]):
             return _function_block(src, braces, d) != home_fn
         return braces.enclosing(d) != home_block
 
-    name = re.compile(r"(?<![\w$.])" + re.escape(ident) + r"(?![\w$])")
+    name = _name_re(ident)
     for m in _write_pattern(ident).finditer(src, lo, hi):
-        w = name.search(src, m.start(), m.end())
-        if w is None or w.start() == pos:
+        found = name.search(src, m.start(), m.end())
+        if found is None or found.start() == pos:
             continue
-        if separate(w.start()):
-            continue
-        w = w.start()
-        if not _visible(braces, pos, w, src):
+        w = found.start()
+        if separate(w) or not _visible(braces, pos, w, src):
             continue
         scope = _function_block(src, braces, w) or braces.enclosing(w)
         if scope is None or not any(
@@ -2338,7 +2015,6 @@ def _parsed_written_elsewhere(src: str, ident: str, pos: int) -> bool:
     return not _flow_holds(src, ident, pos)
 
 
-# How many module-level steps `_flow_holds` takes before it gives up.
 FLOW_HOPS = 256
 
 
@@ -2470,14 +2146,18 @@ def _passes_fresh(
         for name, index in needs:
             for source in dict.fromkeys(p for n, p in imported if n == name):
                 start = _PARSER.module_start(src, source)
-                if start != lo and (start is not None or source.rsplit("/", 1)[-1] != file):
+                if start != lo and (
+                    start is not None or source.rsplit("/", 1)[-1] != file
+                ):
                     continue
                 taken = _PARSER.fresh_args(src, *span, name, source, index)
                 if taken is None:
                     return None
                 trusted.update(taken["trusted"])
                 if taken["needs"]:
-                    more = _passes_fresh(src, span[0], taken["needs"], loaders, depth + 1)
+                    more = _passes_fresh(
+                        src, span[0], taken["needs"], loaders, depth + 1
+                    )
                     if more is None:
                         return None
                     trusted |= more
@@ -2485,8 +2165,6 @@ def _passes_fresh(
 
 
 def _module_spans(src: str) -> list[tuple[int, int]]:
-    """The bundle's modules, in order: the runs the parser parsed for
-    `src`, else every `_chunk_span`."""
     assert _PARSER is not None
     return _PARSER.module_spans(src) or [
         (lo, _chunk_span(src, lo)[1]) for lo in _chunk_starts(src)
@@ -2517,11 +2195,6 @@ def _exporter_of(
 
 
 def _imports_of(src: str, name: str) -> list[tuple[tuple[int, int], str]] | None:
-    """Every module whose import or re-export declaration takes `name` by
-    name (`import{name}from f`, `export{name}from f`), as the
-    `_chunk_span` the flow reads, with the path `f`. The declarations come
-    from the parser's AST, so a comment inside one hides none. None when a
-    module does not parse, since it may be one."""
     assert _PARSER is not None
     out: list[tuple[tuple[int, int], str]] = []
     for lo, hi in _module_spans(src):
@@ -2618,11 +2291,6 @@ def _named_loaders(src: str) -> tuple[str, ...]:
 
 
 def _reassigned(src: str, ident: str, body: tuple[int, int], masked: str) -> bool:
-    """Whether the function body `body` (its braces) reassigns the
-    parameter `ident`. The regex reader searches the masked body text, so a
-    nested function's own `ident` counts too; the parser reader takes the
-    parameter's write references inside the body, and a name it cannot
-    answer for counts as reassigned."""
     if _PARSER is None:
         return _write_pattern(ident).search(masked) is not None
     found = _PARSER.writes(src, *_chunk_span(src, body[0]), ident, body[0])
@@ -2636,39 +2304,29 @@ def _function_pattern(ident: str) -> re.Pattern[str]:
 def _function_body(
     src: str, braces: BraceMap, ident: str, at: int
 ) -> tuple[int, Scope, str] | None:
-    """The `{` of `function ident(...){...}` and its parameter names.
-
-    A single-character name is usually function-local; it resolves only to
-    the one top-level declaration in `at`'s own module, and only when the
-    source is split into modules. A declaration of `ident` in `at`'s module
-    whose parameter list holds parentheses is not read, so any such
-    declaration leaves the name unresolved rather than skipped.
-    """
     lo, hi = _chunk_span(src, at)
+    pattern = _function_pattern(ident)
     head = re.compile(r"function\s+" + re.escape(ident) + r"\s*\(")
-    if len(head.findall(src, lo, hi)) != len(
-        _function_pattern(ident).findall(src, lo, hi)
-    ):
+    if len(head.findall(src, lo, hi)) != len(pattern.findall(src, lo, hi)):
         return None
+    single_module = len(_chunk_starts(src)) == 1
     if len(ident) == 1:
-        if len(_chunk_starts(src)) == 1:
+        if single_module:
             return None
-        lo, hi = _chunk_span(src, at)
         top = [
             m
-            for m in _function_pattern(ident).finditer(src, lo, hi)
+            for m in pattern.finditer(src, lo, hi)
             if braces.enclosing(m.start()) is None
         ]
         if len(top) != 1:
             return None
-        return top[0].end() - 1, _param_names(top[0].group(1)), top[0].group(1)
-    if len(_chunk_starts(src)) == 1:
-        found = _declaration(src, braces, ident, at, _function_pattern)
-        found = found or _function_pattern(ident).search(src, at)
+        found: re.Match[str] | None = top[0]
     else:
         found = _declaration(src, braces, ident, at, _function_pattern)
-    if found is None:
-        return None
+        if found is None and single_module:
+            found = pattern.search(src, at)
+        if found is None:
+            return None
     return found.end() - 1, _param_names(found.group(1)), found.group(1)
 
 
@@ -2682,8 +2340,6 @@ def _bound_arguments(
     shadow: Scope,
     deferred: bool = False,
 ) -> dict[str, list[str]]:
-    """Each plain parameter mapped to the values its call-site argument
-    resolves to; a destructured or defaulted list binds nothing."""
     names = [p.strip() for p in params.split(",")] if params.strip() else []
     if hops <= 0 or not all(re.fullmatch(_IDENT, p) for p in names):
         return {}
@@ -2708,7 +2364,6 @@ def _bound_arguments(
             deferred=deferred,
         )
         if value:
-            # A partial argument keeps a runtime alternative ahead of its values.
             out[name] = ([_ELLIPSIS] if value.partial else []) + list(value)
     return out
 
@@ -2725,13 +2380,6 @@ def _resolve_chain(
     shadow: Scope = NO_SCOPE,
     deferred: bool = False,
 ) -> list[str] | None:
-    """The string values a constant, a call, or a member read yields.
-
-    A call is followed into its function declaration whatever its arguments.
-    A plain parameter takes the values its argument resolves to at the call
-    site; every other parameter is a runtime value, so what depends on it
-    stays unresolved while the rest of the body resolves.
-    """
     ident = chain[0][1]
     if ident in shadow:
         bound = shadow[ident]
@@ -2740,21 +2388,14 @@ def _resolve_chain(
         return None
     at = anchor if anchor is not None else pos
     sub = _Values()
-    # A bare identifier naming a function declaration is a function-valued
-    # field, which the registrars read through a getter: resolve it as a call
-    # when the declaration is nearer than any `ident=` binding.
-    v = (
-        _binding_value(src, braces, ident, at, deferred=deferred)
-        if len(chain) == 1
-        else None
-    )
-    fn = _function_body(src, braces, ident, at) if len(chain) == 1 else None
+    single = len(chain) == 1
+    v = _binding_value(src, braces, ident, at, deferred=deferred) if single else None
+    fn = _function_body(src, braces, ident, at) if single else None
     if fn is not None and v is not None and (fn[0] > at or fn[0] < v):
         fn = None
-    if len(chain) == 1 and fn is None:
+    if single and fn is None:
         if v is None:
             return None
-        # A local binding (inside a function) reads that function's scope.
         local = braces.enclosing(v) is not None
         _scan(
             src,
@@ -2774,8 +2415,6 @@ def _resolve_chain(
         close = None if fn is None else braces.pairs.get(fn[0])
         if fn is None or close is None:
             return None
-        # A nested function closes over its caller's parameters; a top-level
-        # one sees none of them.
         nested = braces.enclosing(fn[0] - 1) is not None
         scope = {**shadow, **fn[1]} if nested else fn[1]
         if len(chain) == 2:
@@ -2783,7 +2422,6 @@ def _resolve_chain(
             scope = {
                 **scope,
                 **{
-                    # A parameter the body reassigns is not its argument.
                     name: values
                     for name, values in _bound_arguments(
                         src,
@@ -2807,16 +2445,12 @@ def _resolve_chain(
             hops=hops - 1,
             anchor=None,
             shadow=scope,
-            # A function-valued field is read through a getter: deferred.
-            deferred=deferred or len(chain) == 1,
+            deferred=deferred or single,
         )
         acc.via.add("call")
     elif len(chain) == 2 and chain[1][0] == "prop":
         if len(ident) == 1:
             return None
-        # The object the reader sees: the visible binding holding a literal,
-        # following aliases (`let t=c`) through each one's own visible
-        # binding; no visible binding at all is unresolved.
         obj, target, where, hop_deferred = None, ident, at, deferred
         for _ in range(_MAX_HOPS):
             v = _binding_value(src, braces, target, where, deferred=hop_deferred)
@@ -2829,8 +2463,6 @@ def _resolve_chain(
             alias = re.match(_IDENT + r"(?=[;,)\s])", src[v : v + 64])
             if not alias:
                 break
-            # An alias initializer runs when its own scope does: a top-level
-            # one at load time, so it reads no later binding.
             hop_deferred = hop_deferred and braces.enclosing(v) is not None
             target, where = alias.group(0), v
         if obj is None:
@@ -2843,7 +2475,6 @@ def _resolve_chain(
             sub,
             hops=hops - 1,
             anchor=None,
-            # A local object literal reads the enclosing function's scope.
             shadow=shadow if braces.enclosing(obj[0] - 1) is not None else NO_SCOPE,
         )
         if found is None:
@@ -2852,8 +2483,6 @@ def _resolve_chain(
     else:
         return None
     acc.via |= sub.via
-    # A branch the reader could not settle stays visible to the caller, so a
-    # substitution or argument built from this value keeps its runtime part.
     acc.unresolved += sub.unresolved
     return sub.variants or None
 
@@ -2870,7 +2499,6 @@ def _eval_field(
     methods: bool = False,
     shadow: Scope = NO_SCOPE,
 ) -> str | None:
-    """Evaluate one top-level field into `acc`; returns its form, or None when absent."""
     entry = _object_fields(src, braces, open_i, methods=methods).get(key)
     if entry is None:
         return None
@@ -2890,7 +2518,6 @@ def _eval_field(
             block=True,
             hops=hops,
             anchor=anchor,
-            # A getter or method closes over the scope it was read in.
             shadow={**shadow, **_params_before(src, braces, pos)},
             deferred=True,
         )
@@ -2959,16 +2586,11 @@ def resolve_field(
 def _apply_field(
     rec: dict[str, Any], key: str, resolved: dict[str, Any] | None
 ) -> None:
-    """Write a resolved field as `<key>`, `<key>_source`, and `<key>_variants`."""
     rec[key] = resolved["value"] if resolved else None
     rec[f"{key}_source"] = resolved["source"] if resolved else "absent"
     if resolved and "variants" in resolved:
         rec[f"{key}_variants"] = resolved["variants"]
 
-
-# --------------------------------------------------------------------------
-# Extracting the registries
-# --------------------------------------------------------------------------
 
 _TYPE_RE = re.compile(r'type:"(local|local-jsx|prompt)"')
 _NAME_RE = re.compile(r"(?:^|[,{])name:" + _STR)
@@ -2977,7 +2599,6 @@ _UFN_RE = re.compile(r"userFacingName\(\)\{return" + _STR)
 _ALIAS_RE = re.compile(r"aliases:\[([^\]]*)\]")
 _NAME_OK = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9:_-]{0,40}")
 
-# Names that exist in the build but are never typed by a user.
 INTERNAL_NAMES = {
     "mcp__",
     "workflow-launch-exec",
@@ -3001,15 +2622,9 @@ def extract_builtin_commands(src: str, braces: BraceMap) -> dict[str, dict[str, 
             continue
         open_i, close_i = enc
         if close_i - open_i > 4000:
-            # Too large to be a command literal - this is some enclosing scope.
             continue
         literals.append((m, open_i, src[open_i : close_i + 1]))
 
-    # A name held in a hoisted constant (`name:EMr` where `EMr="commit-push-pr"`)
-    # resolves by the same nearest-preceding rule as a bundled skill. A
-    # single-character identifier here is a factory's parameter
-    # (`function t1t(e,...){return{type:...,name:e}}`), not one command, so it
-    # is never resolved.
     idents = {
         c.group(1)
         for _, _, body in literals
@@ -3072,10 +2687,7 @@ def command_invocability(rec: dict[str, Any], origin: str | None) -> dict[str, A
     not the bundle, and is not read here.
     """
     flag_driven = set(rec.get("flag_driven") or [])
-    if "user_invocable" in flag_driven:
-        user: bool | None = None
-    else:
-        user = rec.get("user_invocable", True)
+    user = None if "user_invocable" in flag_driven else rec.get("user_invocable", True)
     if rec["type"] != "prompt":
         model: bool | None = False
     elif "disable_model_invocation" in flag_driven:
@@ -3110,9 +2722,6 @@ def _read_aliases(body: str) -> list[str]:
 
 
 _IDENT = r"[A-Za-z_$][A-Za-z0-9_$]*"
-# The canary registration: `doctor` has shipped in every build observed and its
-# alias makes the literal unambiguous. The callee immediately before it is the
-# registrar when no export map names one.
 _CANARY_REGISTRATION = r'\(\{name:"doctor",aliases:\["checkup"\]'
 
 
@@ -3146,7 +2755,6 @@ def discover_registrar_route(
 
 
 def discover_registrar(src: str, export_name: str) -> str | None:
-    """The registrar identifier alone; see `discover_registrar_route`."""
     return discover_registrar_route(src, export_name)[0]
 
 
@@ -3173,8 +2781,6 @@ def build_const_index(
     if idents is not None:
         if not idents:
             return {}
-        # `(?<![\w$])`, not `\b`: minified names may start with `$`, before
-        # which `\b` needs a word character and so never matches a real start.
         pattern = re.compile(
             r"(?<![\w$])("
             + "|".join(re.escape(i) for i in sorted(idents, key=len, reverse=True))
@@ -3222,8 +2828,6 @@ def resolve_name_ident(
     return _scoped_constant(src, braces, ident, at, value)
 
 
-# A binding's value is a constant only when one string literal is the whole
-# expression: `x="a",` or `x="a";`, not `x="a"+y` or `x="a"?b:c`.
 _CONST_VALUE_RE = re.compile(_STR + r"(?=[ \t]*(?:[,;)}\n]|\Z))")
 
 
@@ -3247,14 +2851,6 @@ def _scoped_constant(
 
 
 def _nearest_binding(src: str, ident: str, at: int) -> int | None:
-    """Offset of the value in the nearest `ident=<value>` binding before `at`.
-
-    The same locality rule as `resolve_name_ident`: nearest preceding wins, and
-    a single-character identifier is only looked for within
-    `SHORT_IDENT_LOCALITY_BYTES`. Under the parser reader only the bindings
-    of the variable the parser resolves count, an imported one being its
-    exporter's single top-level binding.
-    """
     lo = max(0, at - SHORT_IDENT_LOCALITY_BYTES) if len(ident) == 1 else 0
     if _PARSER is not None:
         resolved = _parsed_candidates(src, ident, at, _binding_pattern)
@@ -3266,13 +2862,8 @@ def _nearest_binding(src: str, ident: str, at: int) -> int | None:
             return top[0].end() if len(top) == 1 and len(ident) > 1 else None
         before = [m for m, _ in sites if lo <= m.start() < at]
         return before[-1].end() if before else None
-    # The identifier leads and the boundary check trails it: a pattern that
-    # opens with a lookbehind loses the regex engine's literal-prefix scan and
-    # runs about thirty times slower over a 45 MB source.
-    name = re.escape(ident)
-    pattern = re.compile(name + r"(?<![\w$.]" + name + r")\s*=(?![=>])\s*")
     last = None
-    for m in pattern.finditer(src, lo, at):
+    for m in _binding_pattern(ident).finditer(src, lo, at):
         last = m
     return last.end() if last else None
 
@@ -3280,11 +2871,6 @@ def _nearest_binding(src: str, ident: str, at: int) -> int | None:
 def _resolve_object(
     src: str, braces: BraceMap, ident: str, at: int, hops: int = 4
 ) -> tuple[int, str] | None:
-    """The object literal an identifier is bound to, following `a=b` aliases.
-
-    Returns the literal's open-brace offset and its text, or None when the
-    nearest binding is anything else.
-    """
     for _ in range(hops):
         v = _nearest_binding(src, ident, at)
         if v is None:
@@ -3302,12 +2888,6 @@ def _resolve_object(
 def _argument_object(
     src: str, braces: BraceMap, ident: str, at: int
 ) -> tuple[int, str] | Literal[False] | None:
-    """The object literal parameter `ident` of the function holding `at`
-    receives: `function h(t,r){...}` whose module names `h` only in that
-    declaration and one call `h(c)`, with `c={...}` in scope there. None when
-    `ident` is not that function's parameter; False when it is but the call
-    is not that one plain shape (exported, passed around, called twice) or
-    the body assigns `ident` before `at`."""
     body = _function_block(src, braces, at)
     if body is None:
         return None
@@ -3326,12 +2906,7 @@ def _argument_object(
         return False
     fn, k = head.group(1), params.index(ident)
     lo, hi = _chunk_span(src, at)
-    refs = {
-        lo + m.start()
-        for m in re.finditer(
-            r"(?<![\w$.])" + re.escape(fn) + r"(?![\w$])", _mask_strings(src[lo:hi])
-        )
-    }
+    refs = {lo + m.start() for m in _name_re(fn).finditer(_mask_strings(src[lo:hi]))}
     calls = refs - {head_lo + head.start(1)}
     call = min(calls) if len(calls) == 1 else -1
     if len(refs) != 2 or not src.startswith("(", call + len(fn)):
@@ -3357,14 +2932,6 @@ def _argument_object(
 def _resolve_descriptor_name(
     src: str, braces: BraceMap, ident: str, at: int
 ) -> tuple[str, int] | None:
-    """Resolve `name:x.name`: the registration reads its fields from a descriptor.
-
-    `let t=c;registrar({name:t.name,description:t.description,...})` where
-    `c={name:o,...}` and `o="slides"`, or `function h(t){registrar({...})}`
-    called once as `h(c)` (`_argument_object`). Returns the name and the
-    descriptor's offset, whose fields stand in for the registration's member
-    reads.
-    """
     obj = _argument_object(src, braces, ident, at)
     if obj is None:
         obj = _resolve_object(src, braces, ident, at)
@@ -3383,6 +2950,191 @@ def _resolve_descriptor_name(
     return (_unescape(lit.group(1)), open_i) if lit else None
 
 
+def _object_name(src: str, braces: BraceMap, open_i: int) -> str | None:
+    """The string a descriptor object's own `name` field holds: a literal, or
+    a constant read through `_binding_value`, which follows a module import,
+    across up to three aliases (`Ln=l4`, with `l4="ship-local"` imported)."""
+    close = braces.pairs.get(open_i)
+    if close is None:
+        return None
+    fields = _object_fields(src, braces, open_i)
+    if "name" not in fields:
+        return None
+    kind, text = _name_expr(src, fields, "name")
+    if kind == "literal":
+        return text
+    if kind != "ident" or not text:
+        return None
+    at = open_i
+    for _ in range(4):
+        try:
+            v = _binding_value(src, braces, text, at, window=SHORT_IDENT_LOCALITY_BYTES)
+        except (ValueError, IndexError, RecursionError):
+            return None
+        if v is None:
+            return None
+        if m := _CONST_VALUE_RE.match(src, v):
+            return _unescape(m.group(1))
+        alias = re.compile(_IDENT + r"(?=\s*[,;\n])").match(src, v)
+        if alias is None:
+            return None
+        text, at = alias.group(0), v
+    return None
+
+
+def _top_level_params(text: str) -> list[str]:
+    out, depth, start = [], 0, 0
+    for i, ch in enumerate(text):
+        if ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            out.append(text[start:i].strip())
+            start = i + 1
+    out.append(text[start:].strip())
+    return out
+
+
+def _wrapper_registrations(
+    src: str, braces: BraceMap, ident: str, member: bool, at: int
+) -> list[tuple[str, int, bool]] | None:
+    """Registrations a wrapper makes for each of its callers.
+
+    A registrar call inside `function a(t){Mu({name:t.name,...})}` or
+    `function yr({name:e,...},l){Mu({name:e,...})}` takes its name from the
+    descriptor each caller passes. Every call of the wrapper in its module is
+    read: the argument in the descriptor's position is an object literal or
+    an identifier bound to one, and its `name` field is the skill's name. One
+    record per call. Any call that cannot be read, or the wrapper passed by
+    reference, leaves the whole registration unresolved, never a partial list.
+    The third item says whether the registration spreads the descriptor
+    (`...h` or `...t`), so the caller's own fields reach it.
+    """
+    body = _function_block(src, braces, at)
+    if body is None:
+        return None
+    head_lo = max(0, body[0] - 512)
+    head = re.compile(r"function\s+(" + _IDENT + r")\s*\(([^()]*)\)\s*\Z").search(
+        src[head_lo : body[0]]
+    )
+    if head is None:
+        return None
+    params = _top_level_params(head.group(2))
+    if member:
+        k = params.index(ident) if ident in params else -1
+    else:
+        named = re.compile(r"(?:^\{|,)\s*name\s*:\s*" + re.escape(ident) + r"\s*[,}=]")
+        k = next(
+            (i for i, p in enumerate(params) if p.startswith("{") and named.search(p)),
+            -1,
+        )
+    if k < 0 or re.search(
+        r"(?<![\w$.])" + re.escape(ident) + r"\s*[-+*/%&|^?]*=(?![=>])",
+        _mask_strings(src[body[0] : at]),
+    ):
+        return None
+    rest = ident if member else None
+    if not member:
+        tail = re.search(r"\.\.\.\s*(" + _IDENT + r")\s*\}\s*(?:=[^,]*)?$", params[k])
+        rest = tail.group(1) if tail else None
+    reg_open = src.find("{", at)
+    reg_close = braces.pairs.get(reg_open)
+    spread = bool(
+        rest
+        and reg_close is not None
+        and re.search(
+            r"\.\.\." + re.escape(rest) + r"(?![\w$])", src[reg_open:reg_close]
+        )
+    )
+    fn = head.group(1)
+    lo, hi = _chunk_span(src, at)
+    defined_at = head_lo + head.start(1)
+    calls = sorted(
+        lo + m.start()
+        for m in _name_re(fn).finditer(_mask_strings(src[lo:hi]))
+        if lo + m.start() != defined_at
+    )
+    out: list[tuple[str, int, bool]] = []
+    for call in calls:
+        if not src.startswith("(", call + len(fn)):
+            return None
+        try:
+            starts = _split_args(src, braces, call + len(fn) + 1)
+        except ValueError:
+            return None
+        if k >= len(starts):
+            return None
+        s = starts[k]
+        if not src.startswith("{", s):
+            arg = re.compile(_IDENT + r"(?=\s*[,)])").match(src, s)
+            if arg is None:
+                return None
+            try:
+                s = _binding_value(
+                    src, braces, arg.group(0), call, window=SHORT_IDENT_LOCALITY_BYTES
+                )
+            except (ValueError, IndexError, RecursionError):
+                return None
+            if s is None or not src.startswith("{", s):
+                return None
+        name = _object_name(src, braces, s)
+        if name is None or not _NAME_OK.fullmatch(name):
+            return None
+        out.append((name, s, spread))
+    return out or None
+
+
+def _factory_registration(
+    src: str, braces: BraceMap, factory: str, at: int
+) -> tuple[str, int] | None:
+    """The descriptor a registrar call such as `Mu(QMd(n))` receives: the one
+    object literal with a `name` field at the top level of the factory's body,
+    and only when it is the value the body returns: the last operand of a
+    top-level `return` (`return ...,{name:"claude-api",...}`). None otherwise."""
+    found = _function_body(src, braces, factory, at)
+    if found is None:
+        return None
+    body_open = found[0]
+    close = braces.pairs.get(body_open)
+    if close is None:
+        return None
+    objs = [
+        m.start()
+        for m in re.compile(r"\{name:").finditer(src, body_open + 1, close)
+        if braces.enclosing(m.start() - 1) == (body_open, close)
+    ]
+    if len(objs) != 1 or not _returned_last(src, braces, body_open, objs[0]):
+        return None
+    name = _object_name(src, braces, objs[0])
+    return (name, objs[0]) if name and _NAME_OK.fullmatch(name) else None
+
+
+def _returned_last(src: str, braces: BraceMap, body_open: int, obj: int) -> bool:
+    """Whether the object at `obj` is the last operand of a `return` statement
+    at the top level of the function body opened at `body_open`."""
+    stmt, depth, i = body_open + 1, 0, body_open + 1
+    while i < obj:
+        ch = src[i]
+        if ch in _QUOTES:
+            i = _read_literal(src, i, obj)[1]
+            continue
+        if ch == "{" and i in braces.pairs:
+            i = braces.pairs[i] + 1
+            continue
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+        elif ch == ";" and depth == 0:
+            stmt = i + 1
+        i += 1
+    if depth != 0 or not re.match(r"\s*return\b", src[stmt:obj]):
+        return False
+    after = _skip_ws(src, braces.pairs[obj] + 1, len(src))
+    return src.startswith((";", "}"), after)
+
+
 _ROSTER_HEAD_RE = re.compile(
     r"for\(\s*(?:let|const|var)\s*\{(?P<pattern>[^{}]*)\}\s*of\s*(?P<table>"
     + _IDENT
@@ -3393,14 +3145,6 @@ _ROSTER_HEAD_RE = re.compile(
 def _resolve_roster(
     src: str, braces: BraceMap, call_start: int
 ) -> tuple[str, dict[str, str], list[str]] | None:
-    """A registration looping over a literal table: the table and its rows.
-
-    `for(let{kind:e,description:n}of Qi)registrar({name:\\`artifact-${e}\\`,...})`
-    where `Qi=[{kind:"table",description:"..."},...]` is enumerable without
-    running the binary. Returns the table identifier, the destructuring map
-    (local variable to row key), and each row's text. None when the loop, the
-    table binding, or any row is not a plain literal.
-    """
     pre = src[max(0, call_start - 300) : call_start]
     head = _ROSTER_HEAD_RE.search(pre)
     if not head:
@@ -3444,11 +3188,6 @@ _INVOCATION_FIELDS: tuple[tuple[str, str], ...] = (
 
 
 def _is_loop_registration(src: str, call_start: int, ident: str) -> bool:
-    """True when the registration sits inside a `for(... of ...)` whose head binds `ident`.
-
-    Such a registration is a dynamic roster (one call registering many
-    skills from a table), not one skill with a computed name.
-    """
     pre = src[max(0, call_start - 300) : call_start]
     m = _FOR_HEAD_RE.search(pre)
     if not m:
@@ -3508,25 +3247,23 @@ def extract_bundled_skills(
     if not fn:
         notes["error"] = "registerBundledSkill export not found - build layout changed"
         return {}, notes
+    homes = [
+        lo
+        for lo, local in _export_index(src).get("registerBundledSkill", [])
+        if local == fn
+    ]
+    home = homes[0] if homes else 0
 
-    # First pass: bound every call and read its name expression. A call whose
-    # object carries no `name:` is another module's function that happens to
-    # share the minified identifier, not a registration, so it is counted
-    # apart and never inflates the resolved-versus-seen gap.
     calls: list[tuple[int, int, str, re.Match[str]]] = []
     unbounded = 0
     same_ident_calls = 0
     name_re = re.compile(
         r"\bname:(?:" + _STR + r"|(" + _IDENT + r")(\.name\b)?|(`[^`]*`))"
     )
-    # A call is the registrar identifier standing alone: `xps({` is another
-    # function whose name merely ends in the registrar's.
     for m in re.finditer(r"(?<![\w$.])" + re.escape(fn) + r"\(\{", src):
-        open_i = m.end() - 1  # the '{' captured by the pattern
+        open_i = m.end() - 1
         close_i = braces.pairs.get(open_i)
         if close_i is None:
-            # An unmatched brace means the tokenizer desynced; skipping is the
-            # honest response, and the count difference surfaces it.
             unbounded += 1
             continue
         body = src[open_i : close_i + 1]
@@ -3556,7 +3293,6 @@ def extract_bundled_skills(
         existing = registrations_of(prev)
         if any(_same_registration(e, rec) for e in existing):
             return
-        # A genuine collision: keep every registration, keyed by name.
         for e in existing:
             e["collision"] = True
         rec["collision"] = True
@@ -3572,9 +3308,6 @@ def extract_bundled_skills(
         elif nm.group(4) is not None or _is_loop_registration(
             src, call_start, nm.group(2)
         ):
-            # A template literal or a loop variable: one call registering a
-            # family, enumerable statically only when the loop walks a
-            # literal table.
             roster = _resolve_roster(src, braces, call_start)
             rows = _roster_records(src, braces, open_i, nm, roster) if roster else None
             if roster is None or rows is None:
@@ -3588,23 +3321,55 @@ def extract_bundled_skills(
             for rec in rows:
                 add(rec)
             continue
-        elif nm.group(3) is not None:
-            found = _resolve_descriptor_name(src, braces, nm.group(2), call_start)
+        else:
+            member = nm.group(3) is not None
+            if member:
+                found = _resolve_descriptor_name(src, braces, nm.group(2), call_start)
+            else:
+                ident_name = resolve_name_ident(
+                    src, braces, nm.group(2), call_start, index
+                )
+                found = None if ident_name is None else (ident_name, None)
             if found is None:
-                unresolved.append(f"{nm.group(2)}.name")
+                fanned = _wrapper_registrations(
+                    src, braces, nm.group(2), member, call_start
+                )
+                if fanned is None:
+                    unresolved.append(nm.group(2) + (".name" if member else ""))
+                    continue
+                resolved_calls += 1
+                for name, descriptor, spread in fanned:
+                    add(
+                        _skill_record(
+                            src, braces, name, open_i, descriptor, spread=spread
+                        )
+                    )
                 continue
             name, descriptor = found
-        else:
-            resolved = resolve_name_ident(src, braces, nm.group(2), call_start, index)
-            if resolved is None:
-                unresolved.append(nm.group(2))
-                continue
-            name = resolved
         resolved_calls += 1
         add(_skill_record(src, braces, name, open_i, descriptor))
 
-    # Counted per call, not per row: a roster call is one registration however
-    # many rows it expands to, so it can never mask an unresolved one.
+    for m in re.finditer(
+        r"(?<![\w$.])" + re.escape(fn) + r"\((" + _IDENT + r")\(", src
+    ):
+        lo, hi = _chunk_span(src, m.start())
+        if lo != home and re.search(
+            r"function\s+"
+            + re.escape(fn)
+            + r"\s*\(|(?<![\w$.])"
+            + re.escape(fn)
+            + r"\s*=(?![=>])",
+            src[lo:hi],
+        ):
+            continue
+        seen += 1
+        got = _factory_registration(src, braces, m.group(1), m.start())
+        if got is None:
+            unresolved.append(m.group(1) + "(...)")
+            continue
+        resolved_calls += 1
+        add(_skill_record(src, braces, got[0], got[1]))
+
     notes["registrations_seen"] = seen
     notes["resolved"] = resolved_calls
     if rosters:
@@ -3630,22 +3395,24 @@ def _skill_record(
     open_i: int,
     descriptor: int | None = None,
     row: dict[str, str | None] | None = None,
+    *,
+    spread: bool = False,
 ) -> dict[str, Any]:
-    """One bundled-skill row from its registration literal at `open_i`.
-
-    `descriptor` is the offset of the object a `name:x.name` registration
-    reads its fields from; a field the literal does not resolve is read
-    there. `row` maps a looped registration's variables to one table row's
-    values, which answer for a field that reads a loop variable.
-    """
+    """One skill's record. With `spread`, the registration spreads the
+    descriptor at `descriptor` into itself, so the descriptor's aliases,
+    visibility and invocation fields apply wherever the registration's own
+    literal does not set them."""
     close = braces.pairs[open_i]
     body = src[open_i : close + 1]
+    carried = ""
+    if spread and descriptor is not None and descriptor in braces.pairs:
+        carried = src[descriptor : braces.pairs[descriptor] + 1]
     rec: dict[str, Any] = {
         "name": name,
         "source": "bundled-skill",
-        "aliases": _read_aliases(body),
-        "gated": "isEnabled" in body,
-        "hidden": "isHidden" in body,
+        "aliases": _read_aliases(body) or (_read_aliases(carried) if carried else []),
+        "gated": "isEnabled" in body or "isEnabled" in carried,
+        "hidden": "isHidden" in body or "isHidden" in carried,
     }
 
     def field_of(key: str) -> dict[str, Any] | None:
@@ -3668,7 +3435,16 @@ def _skill_record(
     if menu and menu["value"]:
         rec["menu_description"] = menu["value"]
     _apply_field(rec, "argument_hint", field_of("argumentHint"))
-    rec.update(read_invocation_fields(body))
+    fields = read_invocation_fields(carried) if carried else {}
+    own = read_invocation_fields(body)
+    flagged = [k for k in fields.get("flag_driven", []) if k not in own] + own.get(
+        "flag_driven", []
+    )
+    fields.update(own)
+    fields.pop("flag_driven", None)
+    if flagged:
+        fields["flag_driven"] = flagged
+    rec.update(fields)
     rec.update(skill_invocability(rec))
     return rec
 
@@ -3680,7 +3456,6 @@ def _roster_records(
     nm: re.Match[str],
     roster: tuple[str, dict[str, str], list[str]],
 ) -> list[dict[str, Any]] | None:
-    """Expand a looped registration over its table's rows; None if any row fails."""
     _, var_to_key, rows = roster
     template = nm.group(4)
     out: list[dict[str, Any]] = []
@@ -3701,20 +3476,18 @@ def _roster_records(
     return out
 
 
+_REGISTRATION_IDENTITY = (
+    "description",
+    "argument_hint",
+    "aliases",
+    "gated",
+    "hidden",
+    "flag_driven",
+) + tuple(k for k, _ in _INVOCATION_FIELDS)
+
+
 def _same_registration(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    # `flag_driven` is part of the identity: a constant-true invocation field
-    # and a function-valued one read as the same boolean, and the difference
-    # (decided at runtime versus fixed) is exactly the evidence a collision
-    # exists to preserve.
-    keys = (
-        "description",
-        "argument_hint",
-        "aliases",
-        "gated",
-        "hidden",
-        "flag_driven",
-    ) + tuple(k for k, _ in _INVOCATION_FIELDS)
-    return all(a.get(k) == b.get(k) for k in keys)
+    return all(a.get(k) == b.get(k) for k in _REGISTRATION_IDENTITY)
 
 
 _PLUGIN_NAME_RE = re.compile(r'(?<![\w$])pluginName:"([a-z0-9-]+)"')
@@ -3741,7 +3514,6 @@ _FUNC_HEAD_RE = re.compile(r"function\s+(" + _IDENT + r")\s*\(([^()]*)\)\s*\{")
 
 
 def _split_args(src: str, braces: BraceMap, i: int) -> list[int]:
-    """Start offsets of each top-level argument of the call whose `(` ends at `i`."""
     n = len(src)
     starts = [_skip_ws(src, i, n)]
     depth = 0
@@ -3768,13 +3540,17 @@ def _split_args(src: str, braces: BraceMap, i: int) -> list[int]:
     raise ValueError("unterminated call")
 
 
-def _workflow_registrars(src: str) -> dict[str, tuple[int | None, int | None]]:
+def _workflow_registrars(
+    src: str, braces: BraceMap
+) -> dict[str, tuple[int | None, int | None]]:
     """Each function that pushes onto `bundledWorkflows`, with its argument layout.
 
     The registrar has no readable export name, so it is found by what it
     does: `function f(script,meta,opts){...bundledWorkflows.push({...meta,
-    script, disableModelInvocation: opts?.disableModelInvocation})}`. Returns
-    the index of the spread (meta) argument and of the options argument.
+    script, disableModelInvocation: opts?.disableModelInvocation})}`, or
+    (2.1.333) `push({...meta,script,...opts})`. Returns the index of the first
+    spread (meta) argument and of the options argument: the one read through
+    `?.disableModelInvocation`, else the next spread parameter.
     """
     out: dict[str, tuple[int | None, int | None]] = {}
     for m in re.finditer(re.escape(_WORKFLOW_PUSH), src):
@@ -3783,20 +3559,23 @@ def _workflow_registrars(src: str) -> dict[str, tuple[int | None, int | None]]:
             continue
         head = heads[-1]
         params = [p.strip() for p in head.group(2).split(",")]
-        tail = src[m.end() : m.end() + 400]
-        spread = re.search(r"\.\.\.(" + _IDENT + r")", tail)
+        close = braces.pairs.get(m.end())
+        tail = src[m.end() : close if close is not None else m.end() + 400]
+        spreads = [
+            params.index(s)
+            for s in re.findall(r"\.\.\.(" + _IDENT + r")", tail)
+            if s in params
+        ]
         opts = re.search(r"(" + _IDENT + r")\?\.disableModelInvocation", tail)
-        out[head.group(1)] = (
-            params.index(spread.group(1))
-            if spread and spread.group(1) in params
-            else None,
-            params.index(opts.group(1)) if opts and opts.group(1) in params else None,
-        )
+        if opts and opts.group(1) in params:
+            opts_i: int | None = params.index(opts.group(1))
+        else:
+            opts_i = spreads[1] if len(spreads) > 1 else None
+        out[head.group(1)] = (spreads[0] if spreads else None, opts_i)
     return out
 
 
 def _array_titles(src: str, braces: BraceMap, ident: str, at: int) -> list[str] | None:
-    """`title` of each row of the array literal an identifier is bound to."""
     v = _binding_value(src, braces, ident, at)
     if v is None or not src.startswith("[", v):
         return None
@@ -3829,7 +3608,7 @@ def extract_bundled_workflows(
     real bindings under the nearest-preceding rule.
     """
     notes: dict[str, Any] = {"registrar": None, "registrar_route": None}
-    registrars = _workflow_registrars(src)
+    registrars = _workflow_registrars(src, braces)
     if not registrars:
         notes["error"] = (
             "no function pushes onto bundledWorkflows - build layout changed"
@@ -3848,49 +3627,37 @@ def extract_bundled_workflows(
     for callee, target in callees.items():
         meta_i, opts_i = registrars[target]
         for m in re.finditer(r"(?<![\w$.])" + re.escape(callee) + r"\(", src):
-            if src[max(0, m.start() - 9) : m.start()].endswith("function "):
+            at = m.start()
+            if src[max(0, at - 9) : at].endswith("function "):
                 continue
             seen += 1
             try:
                 args = _split_args(src, braces, m.end())
             except (ValueError, IndexError):
-                unresolved.append(f"{callee}(...) at {m.start()}")
-                continue
-            if meta_i is None or meta_i >= len(args):
-                unresolved.append(f"{callee}(...) at {m.start()}")
-                continue
-            meta = args[meta_i]
-            if not src.startswith("{", meta):
-                obj = _resolve_object(
-                    src, braces, src[meta : _ident_end(src, meta)], m.start()
-                )
+                args = []
+            meta = args[meta_i] if meta_i is not None and meta_i < len(args) else -1
+            if meta >= 0 and not src.startswith("{", meta):
+                ident = src[meta : _ident_end(src, meta)]
+                obj = _resolve_object(src, braces, ident, at)
                 meta = obj[0] if obj else -1
-            name = (
-                resolve_field(src, braces, meta, "name", anchor=m.start())
-                if meta >= 0
-                else None
-            )
+
+            def field(key: str) -> dict[str, Any] | None:
+                return resolve_field(src, braces, meta, key, anchor=at)
+
+            name = field("name") if meta >= 0 else None
             if not name or not name["value"] or not _NAME_OK.fullmatch(name["value"]):
-                unresolved.append(f"{callee}(...) at {m.start()}")
+                unresolved.append(f"{callee}(...) at {at}")
                 continue
             rec: dict[str, Any] = {"name": name["value"], "source": "bundled-workflow"}
-            _apply_field(
-                rec,
-                "description",
-                resolve_field(src, braces, meta, "description", anchor=m.start()),
-            )
+            _apply_field(rec, "description", field("description"))
             rec["description"] = rec["description"] or ""
-            when = resolve_field(src, braces, meta, "whenToUse", anchor=m.start())
+            when = field("whenToUse")
             rec["when_to_use"] = when["value"] if when else None
-            _apply_field(
-                rec,
-                "argument_hint",
-                resolve_field(src, braces, meta, "argumentHint", anchor=m.start()),
-            )
+            _apply_field(rec, "argument_hint", field("argumentHint"))
             phases = _object_fields(src, braces, meta).get("phases")
             if phases and phases[0] == "value" and src[phases[1]] in _ID_START:
                 ident = src[phases[1] : _ident_end(src, phases[1])]
-                rec["phases"] = _array_titles(src, braces, ident, m.start())
+                rec["phases"] = _array_titles(src, braces, ident, at)
             rec.update(_workflow_invocation(src, braces, args, opts_i))
             out[rec["name"]] = rec
     notes["registrations_seen"] = seen
@@ -3927,10 +3694,6 @@ def _workflow_invocation(
         rec["model_invocable"] = None
     return rec
 
-
-# --------------------------------------------------------------------------
-# Built-in subagents and tools
-# --------------------------------------------------------------------------
 
 _PASCAL_RE = re.compile(r"[A-Z][A-Za-z0-9]*")
 _NAME_EXPR_RE = re.compile(_STR + r"|(" + _IDENT + r")(\.[A-Za-z_$][\w$]*)?(?=\s*[,}])")
@@ -3974,8 +3737,6 @@ def resolve_tool_ident(
 def _name_expr(
     src: str, fields: dict[str, tuple[str, int]], key: str
 ) -> tuple[str, str | None]:
-    """How a name field is written: ("literal", text), ("ident", name),
-    ("member", name) for `e.name`, or ("expr", None) for anything else."""
     entry = fields.get(key)
     if entry is None or entry[0] != "value":
         return "expr", None
@@ -3990,8 +3751,6 @@ def _name_expr(
 def _literal_flag(
     src: str, fields: dict[str, tuple[str, int]], key: str, default: bool
 ) -> bool | None:
-    """A boolean field: `!0`/`!1` read as written, absent is `default`, and
-    anything else (a getter, a method, a call) is decided at runtime: None."""
     entry = fields.get(key)
     if entry is None:
         return default
@@ -4008,13 +3767,6 @@ def _array_names(
     at: int,
     hops: int = 2,
 ) -> tuple[list[str], bool]:
-    """Tool names in the array literal at `open_i`, and whether all resolved.
-
-    Elements are string literals, tool-name constants, or a `...spread` of
-    another array constant, which is followed `hops` deep. The spread reads
-    the binding its own module and scope see (`_binding_value`), not the
-    nearest same-name binding in the bundle.
-    """
     names: list[str] = []
     complete = True
     for start in _split_args(src, braces, open_i + 1):
@@ -4070,7 +3822,6 @@ def _tool_list(
 
 
 def _binding_ident(src: str, open_i: int) -> str | None:
-    """The identifier an object literal is assigned to (`var X={...}`)."""
     m = _BINDING_HEAD_RE.search(src, max(0, open_i - 80), open_i)
     return m.group(1) if m else None
 
@@ -4166,9 +3917,6 @@ def extract_builtin_agents(
         if enc is None or enc[0] in opens:
             continue
         fields = _object_fields(src, braces, enc[0], methods=True)
-        # A definition carries its prompt or its routing text; a runtime
-        # context object that merely copies `agentType` and `source` from a
-        # definition carries neither.
         if "agentType" not in fields or not {"whenToUse", "getSystemPrompt"} & set(
             fields
         ):
@@ -4240,9 +3988,6 @@ def extract_builtin_agents(
         status = roster.get(name, "absent")
         rec["roster"] = status
         rec["gated"] = status != "default"
-        # Users reach a registered subagent by @-mention or --agent, the model
-        # by the Agent tool's subagent_type; one outside the default roster is
-        # registered only when a runtime feature adds it.
         who: bool | None = None if status == "absent" else True
         rec["user_invocable"] = who
         rec["model_invocable"] = who
@@ -4299,13 +4044,20 @@ def extract_builtin_tools(
     found: list[tuple[int, dict[str, tuple[str, int]]]] = []
     opens: set[int] = set()
     templates = 0
-    for m in re.finditer(r"[{,](?:get\s+)?maxResultSizeChars\b", src):
+    for m in re.finditer(
+        r"[{,](?:(?:get\s+)?maxResultSizeChars|registryToolId:\")", src
+    ):
         enc = braces.enclosing(m.start() + 1)
         if enc is None or enc[0] in opens:
             continue
         opens.add(enc[0])
         fields = _object_fields(src, braces, enc[0], methods=True)
-        if "maxResultSizeChars" not in fields or "name" not in fields:
+        anchor = (
+            "registryToolId"
+            if src.startswith("registryToolId", m.start() + 1)
+            else "maxResultSizeChars"
+        )
+        if anchor not in fields or "name" not in fields:
             continue
         if _literal_flag(src, fields, "isMcp", False):
             templates += 1
@@ -4346,13 +4098,10 @@ def extract_builtin_tools(
         rec["aliases_source"] = alias_source
         rec["deferred"] = _literal_flag(src, fields, "shouldDefer", False)
         rec["always_load"] = _literal_flag(src, fields, "alwaysLoad", False)
-        rec["flag_driven"] = [
-            k for k in ("deferred", "always_load") if rec[k] is None
-        ] or None
-        if rec["flag_driven"] is None:
-            del rec["flag_driven"]
+        flag_driven = [k for k in ("deferred", "always_load") if rec[k] is None]
+        if flag_driven:
+            rec["flag_driven"] = flag_driven
         rec["gated"] = "isEnabled" in fields
-        # A tool is called by the model; no user types one.
         rec["user_invocable"] = False
         rec["model_invocable"] = True
         prev = out.get(name)
@@ -4379,10 +4128,6 @@ def extract_builtin_tools(
     return out, notes
 
 
-# A built-in plugin is registered by a function whose body stores the plugin
-# object in the `builtinPlugins` map under its own name; a loader whose body
-# sets the `builtinPluginsInitialized` latch requires each plugin's module.
-# Both are found by those property names, never by the minified callee.
 _PLUGIN_REGISTRAR_RE = re.compile(
     r"function\s+("
     + _IDENT
@@ -4399,21 +4144,26 @@ _MANIFEST_RE = re.compile(r"\{(?:scan|shipped):\{")
 _TENGU_RE = re.compile(r'"(tengu_[A-Za-z0-9_]+)"')
 
 
+def _skip_nested(src: str, braces: BraceMap, i: int, hi: int) -> int | None:
+    ch = src[i]
+    if ch in _QUOTES:
+        return _read_literal(src, i, hi)[1]
+    if ch == "{":
+        close = braces.pairs.get(i)
+        if close is None:
+            raise ValueError("unmatched brace")
+        return close + 1
+    if ch in "([":
+        return _match_close(src, braces, i, hi)
+    return None
+
+
 def _split_top(src: str, braces: BraceMap, lo: int, hi: int) -> list[tuple[int, int]]:
-    """The top-level comma-separated parts of `src[lo:hi]`."""
     parts, start, i = [], lo, lo
     while i < hi:
-        ch = src[i]
-        if ch in _QUOTES:
-            i = _read_literal(src, i, hi)[1]
-        elif ch == "{":
-            close = braces.pairs.get(i)
-            if close is None:
-                raise ValueError("unmatched brace")
-            i = close + 1
-        elif ch in "([":
-            i = _match_close(src, braces, i, hi)
-        elif ch == ",":
+        if (nxt := _skip_nested(src, braces, i, hi)) is not None:
+            i = nxt
+        elif src[i] == ",":
             parts.append((start, i))
             start, i = i + 1, i + 1
         else:
@@ -4423,19 +4173,10 @@ def _split_top(src: str, braces: BraceMap, lo: int, hi: int) -> list[tuple[int, 
 
 
 def _statement_end(src: str, braces: BraceMap, i: int, hi: int) -> int:
-    """The `;` that ends the statement at `i`, or `hi`."""
     while i < hi:
-        ch = src[i]
-        if ch in _QUOTES:
-            i = _read_literal(src, i, hi)[1]
-        elif ch == "{":
-            close = braces.pairs.get(i)
-            if close is None:
-                raise ValueError("unmatched brace")
-            i = close + 1
-        elif ch in "([":
-            i = _match_close(src, braces, i, hi)
-        elif ch == ";":
+        if (nxt := _skip_nested(src, braces, i, hi)) is not None:
+            i = nxt
+        elif src[i] == ";":
             return i
         else:
             i += 1
@@ -4443,21 +4184,11 @@ def _statement_end(src: str, braces: BraceMap, i: int, hi: int) -> int:
 
 
 def _expr_end(src: str, braces: BraceMap, i: int) -> int:
-    """Where the expression at `i` ends: the first `,`, `;`, or closer at
-    its own depth."""
     n = len(src)
     while i < n:
-        ch = src[i]
-        if ch in _QUOTES:
-            i = _read_literal(src, i, n)[1]
-        elif ch == "{":
-            close = braces.pairs.get(i)
-            if close is None:
-                raise ValueError("unmatched brace")
-            i = close + 1
-        elif ch in "([":
-            i = _match_close(src, braces, i, n)
-        elif ch in ",;)]}":
+        if (nxt := _skip_nested(src, braces, i, n)) is not None:
+            i = nxt
+        elif src[i] in ",;)]}":
             return i
         else:
             i += 1
@@ -4475,19 +4206,6 @@ def _strip_span(src: str, a: int, b: int) -> tuple[int, int]:
 def _loader_guards(
     src: str, braces: BraceMap, lo: int, hi: int
 ) -> dict[int, list[str] | None]:
-    """Each loader call in the body `src[lo:hi]`, mapped to the conditions it
-    runs under (empty when it always runs), or None when its position is not
-    one this walk reads: only `if (...)` statements, declarations, and
-    expression statements that are a bare call or a comma list of them.
-
-    In `if(a(),b(),c){...}` every operand but the last runs before the test.
-    An `if(x)` whose body always exits (a lone `return`/`throw`, or a block
-    whose last statement is one and which holds no other exit or loader
-    call) adds `!(x)` to what follows; a test that is exactly the loader's
-    own once-only latch adds nothing. Any other exit, or a latch test inside
-    a compound condition, leaves every later call unresolved. An `else`
-    voids the whole walk.
-    """
     out: dict[int, list[str] | None] = {}
     aliases: dict[str, str] = {}
     state = {"poisoned": False}
@@ -4495,8 +4213,6 @@ def _loader_guards(
     latch_re = re.compile(r"[\w$.]+" + re.escape(_PLUGIN_LATCH))
 
     def always_exits(a: int, b: int) -> bool:
-        """The span's last statement is a return/throw, and nothing before
-        it can exit or require a plugin."""
         stmts, i = [], a
         while i < b:
             while i < b and src[i] in " \t\r\n;":
@@ -4539,18 +4255,18 @@ def _loader_guards(
                 ca, cb = _strip_span(src, *parts[-1])
                 cond = aliases.get(src[ca:cb], src[ca:cb])
                 body = _skip_ws(src, close, b)
-                if src.startswith("{", body):
+                braced = src.startswith("{", body)
+                if braced:
                     end = braces.pairs[body]
-                    inner, nxt = (body + 1, end), end + 1
+                    inner = (body + 1, end)
                 else:
                     end = _statement_end(src, braces, body, b)
-                    inner, nxt = (body, end), end + 1
+                    inner = (body, end)
+                nxt = end + 1
                 exits = exit_re.search(src, inner[0], inner[1]) is not None
                 if _PLUGIN_LATCH in cond and not (
                     latch_re.fullmatch(cond) and always_exits(*inner)
                 ):
-                    # The latch inside a compound test, or in an odd body:
-                    # what the rest of the test gates is not read.
                     state["poisoned"] = True
                 if exits and always_exits(*inner):
                     if _PLUGIN_LATCH not in cond:
@@ -4559,18 +4275,10 @@ def _loader_guards(
                     src, inner[0], inner[1]
                 ):
                     state["poisoned"] = True
-                elif exits:
-                    # Calls before the exit keep their guard; what follows
-                    # depends on whether the exit ran, which is not read.
-                    if src.startswith("{", body):
-                        walk(inner[0], inner[1], [*guards, cond])
-                    else:
-                        record(inner[0], inner[1], [*guards, cond])
-                    state["poisoned"] = True
-                elif src.startswith("{", body):
-                    walk(inner[0], inner[1], [*guards, cond])
                 else:
-                    record(inner[0], inner[1], [*guards, cond])
+                    (walk if braced else record)(inner[0], inner[1], [*guards, cond])
+                    if exits:
+                        state["poisoned"] = True
                 if src.startswith("else", _skip_ws(src, nxt, b)):
                     raise ValueError("an else branch")
                 i = nxt
@@ -4597,8 +4305,6 @@ def _loader_guards(
 def _builtin_plugin_loader(
     src: str, braces: BraceMap
 ) -> tuple[dict[str, dict[str, Any]], list[str]]:
-    """The plugins the loader requires, each with its load condition, and the
-    loader callee names. A walk that fails leaves every load unresolved."""
     sites: dict[str, list[list[str] | None]] = {}
     callees: set[str] = set()
     for latch in re.finditer(re.escape(_PLUGIN_LATCH) + r"=!0", src):
@@ -4617,10 +4323,6 @@ def _builtin_plugin_loader(
 
 
 def _combined_load(sites: list[list[str] | None]) -> dict[str, Any]:
-    """One plugin's load condition from every call site that requires it.
-    Any unguarded site loads it unconditionally. Otherwise every site must be
-    read and guarded alike: `load_guards` is one conjunction, so sites guarded
-    differently (a disjunction) leave the load unresolved."""
     if [] in sites:
         return {"load": "unconditional", "load_guards": []}
     if None in sites or any(g != sites[0] for g in sites):
@@ -4628,23 +4330,27 @@ def _combined_load(sites: list[list[str] | None]) -> dict[str, Any]:
     return {"load": "conditional", "load_guards": sites[0]}
 
 
+def _local_binding(
+    src: str, braces: BraceMap, ident: str, at: int, *, deferred: bool = False
+) -> int | None:
+    try:
+        return _binding_value(
+            src,
+            braces,
+            ident,
+            at,
+            deferred=deferred,
+            window=SHORT_IDENT_LOCALITY_BYTES,
+        )
+    except (ValueError, IndexError, RecursionError):
+        return None
+
+
 def _object_value(
     src: str, braces: BraceMap, ident: str, at: int, *, deferred: bool
 ) -> int | None:
-    """The `{` of the object literal `ident` reads at `at`, through
-    `Object.freeze(...)` and `a=b` aliases; None for anything else."""
     for _ in range(4):
-        try:
-            v = _binding_value(
-                src,
-                braces,
-                ident,
-                at,
-                deferred=deferred,
-                window=SHORT_IDENT_LOCALITY_BYTES,
-            )
-        except (ValueError, IndexError, RecursionError):
-            return None
+        v = _local_binding(src, braces, ident, at, deferred=deferred)
         if v is None:
             return None
         frozen = re.match(r"Object\.freeze\(\s*", src[v : v + 32])
@@ -4659,14 +4365,10 @@ def _object_value(
     return None
 
 
-# An object part `_object_fields` reads: a plain `key:value`, or a getter,
-# setter, method or async method. Anything else is a key this reader cannot see.
 _PLAIN_PART_RE = re.compile(r"(?:(?:get|set|async)\s+)?" + _IDENT + r"\s*[:(]")
 
 
 def _object_keys(src: str, braces: BraceMap, open_i: int) -> tuple[list[str], bool]:
-    """An object literal's top-level keys, and whether every part was read: a
-    spread, or a quoted, computed or shorthand key, may hold any key."""
     keys = sorted(_object_fields(src, braces, open_i, methods=True))
     close = braces.pairs.get(open_i)
     if close is None:
@@ -4683,9 +4385,6 @@ def _object_keys(src: str, braces: BraceMap, open_i: int) -> tuple[list[str], bo
 
 
 def _conditional_spread(src: str, braces: BraceMap, a: int, b: int) -> int | None:
-    """The `{` of the object literal a part `...COND&&{...}` spreads, or None.
-    COND holds no `|`, `?`, `,` or brace, so `&&` binds the literal to it
-    and a false COND spreads nothing."""
     if not src.startswith("...", a) or src[b - 1] != "}":
         return None
     for m in re.finditer(r"&&\s*\{", src[a:b]):
@@ -4706,23 +4405,12 @@ def _merged_fields(
     depth: int = 3,
     conditional: bool = False,
 ) -> tuple[dict[str, tuple[int, str, int]], bool]:
-    """An object literal's fields with each `...spread` merged in source order.
-
-    Maps key -> (owning object's `{`, form, value offset). `bound` names
-    spreads whose object is already known (a factory's parameter). The flag
-    is False when a spread did not resolve: then an absent key may be in it.
-    A key written before an unresolved spread may be overridden by it, so it
-    is dropped and reads as unknown like any key the spread could hold.
-    With `conditional`, a fully read `...COND&&{...}` shadows only its own
-    keys, which map with form "conditional": present or absent at run time.
-    """
     close = braces.pairs.get(open_i)
     if close is None:
         return {}, False
     complete = True
     last_unresolved = -1
     entries: list[tuple[int, dict[str, tuple[int, str, int]]]] = []
-    # Methods too: `isAvailable(){...}` is a present key, not an absent one.
     own = _object_fields(src, braces, open_i, methods=True)
     for key, (form, pos) in own.items():
         entries.append((pos, {key: (open_i, form, pos)}))
@@ -4742,9 +4430,6 @@ def _merged_fields(
             continue
         if not m:
             if src.startswith("...", a) or not _PLAIN_PART_RE.match(src, a, b):
-                # A spread this reader cannot follow, or a quoted, computed or
-                # shorthand key: any key may sit there, so the object is not
-                # fully read. It shadows earlier keys like a spread does.
                 complete, last_unresolved = False, a
             continue
         target = bound.get(m.group(1))
@@ -4763,8 +4448,6 @@ def _merged_fields(
     for _, fields in sorted(entries, key=lambda e: e[0]):
         merged.update(fields)
     if last_unresolved >= 0:
-        # An inner incomplete spread's own keys sit at the spread's offset
-        # and survive; keys written before it do not.
         keep = {k for at, fields in entries if at >= last_unresolved for k in fields}
         merged = {k: v for k, v in merged.items() if k in keep}
     return merged, complete
@@ -4773,10 +4456,6 @@ def _merged_fields(
 def _merged_string(
     src: str, braces: BraceMap, fields: dict[str, tuple[int, str, int]], key: str
 ) -> dict[str, Any] | None:
-    """One string field of merged fields. A bare identifier `resolve_field`
-    leaves unresolved is retried as a module constant under the wider
-    locality the name rule uses (`_scoped_constant`): a plugin module's
-    top-level `var K="..."` sits kilobytes ahead of the registration."""
     entry = fields.get(key)
     if entry is None:
         return None
@@ -4787,13 +4466,26 @@ def _merged_string(
         return resolved
     ident = re.match(_IDENT + r"(?=\s*[,}])", src[entry[2] : entry[2] + 64])
     if entry[1] == "value" and ident:
-        try:
-            v = _binding_value(
-                src, braces, ident.group(0), entry[2], window=SHORT_IDENT_LOCALITY_BYTES
-            )
-        except (ValueError, IndexError, RecursionError):
-            v = None
+        v = _local_binding(src, braces, ident.group(0), entry[2])
         m = _CONST_VALUE_RE.match(src, v) if v is not None else None
+        if m:
+            return {"value": _unescape(m.group(1)), "source": "constant"}
+    member = re.match(
+        "(" + _IDENT + r")\.(" + _IDENT + r")(?=\s*[,}])",
+        src[entry[2] : entry[2] + 128],
+    )
+    if entry[1] == "value" and member:
+        obj = _object_value(src, braces, member.group(1), entry[2], deferred=True)
+        inner = (
+            _object_fields(src, braces, obj).get(member.group(2))
+            if obj is not None
+            else None
+        )
+        m = (
+            _CONST_VALUE_RE.match(src, inner[1])
+            if inner and inner[0] == "value"
+            else None
+        )
         if m:
             return {"value": _unescape(m.group(1)), "source": "constant"}
     return resolved
@@ -4802,7 +4494,6 @@ def _merged_string(
 def _merged_flag(
     src: str, fields: dict[str, tuple[int, str, int]], key: str
 ) -> bool | None:
-    """`!0`/`!1` as written; absent is None (the caller decides the default)."""
     entry = fields.get(key)
     if entry is None:
         return None
@@ -4812,7 +4503,6 @@ def _merged_flag(
 
 
 def _string_of(src: str, braces: BraceMap, ident: str, at: int) -> str | None:
-    """The string constant `ident` (or `ident()`, an arrow returning one) reads."""
     try:
         v = _binding_value(
             src, braces, ident, at, deferred=True, window=SHORT_IDENT_LOCALITY_BYTES
@@ -4820,7 +4510,6 @@ def _string_of(src: str, braces: BraceMap, ident: str, at: int) -> str | None:
     except (ValueError, IndexError, RecursionError):
         return None
     if v is None:
-        # `function ident(){return"tengu_x"}`, read through `ident()`.
         fn = _function_body(src, braces, ident, at)
         m = (
             re.match(r"\{\s*return\s*" + _STR + r"\s*;?\s*\}", src[fn[0] : fn[0] + 256])
@@ -4839,17 +4528,7 @@ def _bool_of(src: str, braces: BraceMap, text: str, at: int) -> bool | None:
     ident = re.fullmatch(r"(" + _IDENT + r")(\(\))?", text)
     if not ident:
         return None
-    try:
-        v = _binding_value(
-            src,
-            braces,
-            ident.group(1),
-            at,
-            deferred=True,
-            window=SHORT_IDENT_LOCALITY_BYTES,
-        )
-    except (ValueError, IndexError, RecursionError):
-        return None
+    v = _local_binding(src, braces, ident.group(1), at, deferred=True)
     arrow = r"\(\)\s*=>\s*" if ident.group(2) else ""
     m = (
         re.match(arrow + r"!([01])(?=\s*[;,)}\n])", src[v : v + 16])
@@ -4874,20 +4553,9 @@ def _gate_flags(src: str, braces: BraceMap, pos: int) -> list[dict[str, Any]] | 
     ident = re.fullmatch(_IDENT, src[text_lo:text_hi].strip())
     fn = None
     if ident:
-        try:
-            v = _binding_value(
-                src,
-                braces,
-                ident.group(0),
-                pos,
-                deferred=True,
-                window=SHORT_IDENT_LOCALITY_BYTES,
-            )
-        except (ValueError, IndexError, RecursionError):
-            v = None
+        v = _local_binding(src, braces, ident.group(0), pos, deferred=True)
         fn = _function_body(src, braces, ident.group(0), pos) if v is None else None
         if fn is not None and fn[0] in braces.pairs:
-            # `isAvailable:t` with `function t(){...}`: the gate is its body.
             text_lo, text_hi = fn[0], braces.pairs[fn[0]] + 1
         elif v is None:
             return None
@@ -4926,31 +4594,17 @@ def _gate_flags(src: str, braces: BraceMap, pos: int) -> list[dict[str, Any]] | 
                     ),
                 }
             )
-    # A declared function's flag test may sit behind a helper it calls: a
-    # body that shows none is unread, not flag-free.
     return None if fn is not None and not flags else flags
 
 
 def _array_elements(
     src: str, braces: BraceMap, pos: int, *, deferred: bool
 ) -> list[tuple[int, int]] | None:
-    """The element spans of the array literal at `pos`, or the one an
-    identifier there is bound to; None when neither."""
     if not src.startswith("[", pos):
         m = re.match(_IDENT + r"(?=\s*[,}])", src[pos : pos + 64])
         if not m:
             return None
-        try:
-            v = _binding_value(
-                src,
-                braces,
-                m.group(0),
-                pos,
-                deferred=deferred,
-                window=SHORT_IDENT_LOCALITY_BYTES,
-            )
-        except (ValueError, IndexError, RecursionError):
-            return None
+        v = _local_binding(src, braces, m.group(0), pos, deferred=deferred)
         if v is None or not src.startswith("[", v):
             return None
         pos = v
@@ -4961,10 +4615,6 @@ def _array_elements(
 def _factory_skill(
     src: str, braces: BraceMap, a: int, b: int, *, deferred: bool
 ) -> tuple[dict[str, tuple[int, str, int]], bool, str | None] | None:
-    """A skill built by a module function `f(key, {...})` returning an object
-    literal: its fields, with a spread of a parameter taken from that
-    argument, and its name when the literal reads `name:p` or `name:T[p]`
-    for a string-literal argument `p` and an object table `T`."""
     m = re.match(r"(" + _IDENT + r")\(", src[a:b])
     if not m:
         return None
@@ -5010,7 +4660,6 @@ def _factory_skill(
                 name = row["value"] if row and row["source"] == "literal" else None
     merged = fields.get("name")
     if entry and merged is not None and merged[1:] != (entry[0], entry[1]):
-        # A later spread (`...COND&&{name:...}`) sets the name at run time.
         name = None
     fields = {k: v for k, v in fields.items() if k != "name"}
     return fields, complete, name
@@ -5019,7 +4668,6 @@ def _factory_skill(
 def _plugin_skills(
     src: str, braces: BraceMap, pos: int, *, deferred: bool
 ) -> tuple[list[dict[str, Any]], bool]:
-    """The skills a plugin's `skills` field lists, and whether every one resolved."""
     elements = _array_elements(src, braces, pos, deferred=deferred)
     if elements is None:
         return [], False
@@ -5073,10 +4721,6 @@ def _plugin_skills(
 
 
 def _frontmatter(text: str) -> dict[str, str]:
-    """Top-level `key: value` pairs of a markdown file's YAML frontmatter,
-    including `|` and `>` block scalars (literal keeps line breaks, folded
-    joins lines with spaces). Anything else (a nested map, a flow
-    collection) is left out, so a caller treats the key as unresolved."""
     m = re.match(r"---\n(.*?)\n---", text, re.DOTALL)
     lines = (m.group(1) if m else "").splitlines()
     out: dict[str, str] = {}
@@ -5102,7 +4746,6 @@ def _frontmatter(text: str) -> dict[str, str]:
             if text_:
                 out[kv.group(1)] = text_
         elif value and not value.startswith(("{", "[", "&", "*", "!")):
-            # A plain scalar continues on indented lines, folded with spaces.
             more: list[str] = []
             while (
                 i < len(lines) and lines[i].startswith((" ", "\t")) and lines[i].strip()
@@ -5110,7 +4753,7 @@ def _frontmatter(text: str) -> dict[str, str]:
                 more.append(lines[i].strip())
                 i += 1
             if more and value.startswith(("'", '"')):
-                continue  # a multi-line quoted scalar is not read
+                continue
             out[kv.group(1)] = " ".join([value, *more]).strip("\"'")
     return out
 
@@ -5133,15 +4776,12 @@ def _plugin_manifest(
     decl = _object_fields(src, braces, decl_at)
 
     def has_spread(open_i: int) -> bool:
-        """A spread, or a quoted, computed or shorthand key: a part that may
-        hold or override any key."""
         close = braces.pairs.get(open_i)
         return close is None or any(
             not _PLAIN_PART_RE.match(src, *_strip_span(src, a, b))
             for a, b in _split_top(src, braces, open_i + 1, close)
         )
 
-    # Such a part in the manifest or its declaration can hold or override any key.
     manifest_spread = has_spread(found[0])
     decl_spread = (
         fields[decl_key][0] != "value"
@@ -5150,9 +4790,6 @@ def _plugin_manifest(
     )
 
     def strings(key: str) -> list[str] | None:
-        """[] when the manifest declares no such key; None when it does and
-        the value is not an array of string literals, or a spread could
-        hold or override it (unresolved)."""
         if manifest_spread or decl_spread:
             return None
         entry = decl.get(key)
@@ -5171,8 +4808,6 @@ def _plugin_manifest(
         return values
 
     files: dict[str, str | None] = {}
-    # False when an entry's path, or the files value itself, is not a literal:
-    # a component may then be missing from the lists built from `files`.
     files_complete = (
         not manifest_spread
         and fields["files"][0] == "value"
@@ -5190,7 +4825,6 @@ def _plugin_manifest(
             text = None
             if src[v : v + 1] in _QUOTES:
                 text, end, subst = _read_literal(src, v, b)
-                # A `${...}` substitution is runtime text: the file is not read.
                 text = text if end == b and not subst else None
             files[_unescape(key.group(1))] = text
     return {
@@ -5206,9 +4840,9 @@ def _plugin_commands(
 ) -> tuple[list[dict[str, Any]], bool]:
     """Commands a plugin's module registers through the hooks API
     (`x.command.register(obj)` or a `registerCommand(obj)` wrapper). An
-    argument that is the enclosing arrow's own parameter passes another
-    call's object through and is skipped; any other unresolved one leaves
-    the list partial."""
+    argument that is the enclosing arrow's own parameter, or an object that
+    spreads it, passes another call's object through and is skipped; any
+    other unresolved one leaves the list partial."""
     out: list[dict[str, Any]] = []
     complete = True
     for m in re.finditer(r"\.(?:command\.register|registerCommand)\(", src[lo:hi]):
@@ -5219,16 +4853,23 @@ def _plugin_commands(
             complete = False
             continue
         a, b = _strip_span(src, paren + 1, close)
+        start = lo + m.start()
+        while start > lo and src[start - 1] in _ID_CHARS | {"."}:
+            start -= 1
+        head = src[max(lo, start - 64) : start]
+
+        def arrow_param(ident: str) -> bool:
+            return bool(
+                re.search(r"\(?\s*" + re.escape(ident) + r"\s*\)?\s*=>\s*$", head)
+            )
+
         if src.startswith("{", a) and braces.pairs.get(a) == b - 1:
+            spread = re.match(r"\{\s*\.\.\.(" + _IDENT + r")\s*[,}]", src[a:b])
+            if spread and arrow_param(spread.group(1)):
+                continue
             obj = a
         elif re.fullmatch(_IDENT, src[a:b]):
-            start = lo + m.start()
-            while start > lo and src[start - 1] in _ID_CHARS | {"."}:
-                start -= 1
-            arg = re.escape(src[a:b])
-            if re.search(
-                r"\(?\s*" + arg + r"\s*\)?\s*=>\s*$", src[max(lo, start - 64) : start]
-            ):
+            if arrow_param(src[a:b]):
                 continue
             obj = _object_value(src, braces, src[a:b], a, deferred=True)
         else:
@@ -5251,8 +4892,6 @@ def _plugin_commands(
         if rec in out:
             continue
         if any(r["name"] == rec["name"] for r in out):
-            # Two registrations of one name: which runs last is not read, so
-            # both are kept and the list is partial.
             complete = False
         out.append(rec)
     return out, complete
@@ -5261,9 +4900,6 @@ def _plugin_commands(
 def _plugin_registrations(
     src: str,
 ) -> tuple[list[tuple[str, int]], list[re.Match[str]]]:
-    """The registrar functions and every call site that reaches one: the
-    registrar's own module calling it by name, or a module importing a name
-    the registrar's module exports for it."""
     registrars = [
         (m.group(1), _chunk_span(src, m.start())[0])
         for m in _PLUGIN_REGISTRAR_RE.finditer(src)
@@ -5296,6 +4932,21 @@ def _plugin_registrations(
     return registrars, calls
 
 
+def _called_functions(
+    src: str, braces: BraceMap, block: tuple[int, int], lo: int, hi: int
+) -> set[tuple[int, int]]:
+    """Bodies of the functions declared in `src[lo:hi]` that `block` calls."""
+    called = set(
+        re.findall(r"(?<![\w$.])(" + _IDENT + r")\(", src[block[0] : block[1]])
+    )
+    out: set[tuple[int, int]] = set()
+    for head in _FUNC_HEAD_RE.finditer(src, lo, hi):
+        close = braces.pairs.get(head.end() - 1)
+        if head.group(1) in called and close is not None:
+            out.add((head.end() - 1, close))
+    return out
+
+
 def extract_builtin_plugins(
     src: str, braces: BraceMap
 ) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
@@ -5320,16 +4971,15 @@ def extract_builtin_plugins(
         )
         return {}, notes
 
-    # The id is built where the registry is walked: a `${name}@${M}` template
-    # inside a function of the registrar's module that reads `.builtinPlugins`.
-    # Any other `@${...}` (a version string) is not it; no single value, no id.
     walkers: set[tuple[int, int]] = set()
+    helpers: set[tuple[int, int]] = set()
     for _, home in registrars:
-        end = _chunk_span(src, home)[1]
+        chunk_lo, end = _chunk_span(src, home)
         for m in re.finditer(re.escape(".builtinPlugins"), src[home:end]):
             block = _function_block(src, braces, home + m.start())
             if block:
                 walkers.add(block)
+                helpers.update(_called_functions(src, braces, block, chunk_lo, end))
     found: set[str | None] = set()
     defaults: set[str] = set()
     for lo_, hi_ in walkers:
@@ -5337,12 +4987,10 @@ def extract_builtin_plugins(
             r"`\$\{" + _IDENT + r"\}@\$\{(" + _IDENT + r")\}`", src[lo_:hi_]
         ):
             found.add(_string_of(src, braces, m.group(1), lo_ + m.start()))
+    for lo_, hi_ in walkers | helpers:
         defaults.update(re.findall(r"\.defaultEnabled\?\?(!0|!1|[\w$]+)", src[lo_:hi_]))
     marketplace = found.pop() if len(found) == 1 else None
     notes["marketplace"] = marketplace
-    # The consumer's default, `enabled = setting ?? plugin.defaultEnabled ?? true`,
-    # read only where the registry is walked; missing or ambiguous there, a
-    # plugin without its own `defaultEnabled` has no known default.
     default_rule = defaults == {"!0"}
     notes["default_enabled_rule_found"] = default_rule
 
@@ -5369,10 +5017,8 @@ def extract_builtin_plugins(
         named = _merged_string(src, braces, fields, "name")
         if not named or named["source"] not in ("literal", "constant"):
             text = src[name_entry[2] : name_entry[2] + 32]
-            if (
-                re.match(_IDENT + r"(?=\s*[,}])", text)
-                and len(re.match(_IDENT, text).group(0)) == 1
-            ):
+            ident = re.match(_IDENT + r"(?=\s*[,}])", text)
+            if ident and len(ident.group(0)) == 1:
                 factories += 1
             else:
                 unresolved.append(text.split(",")[0])
@@ -5401,8 +5047,6 @@ def extract_builtin_plugins(
         load = loader.get(name)
         rec["load"] = load["load"] if load else None
         rec["load_guards"] = load["load_guards"] if load else None
-        # False: the loader was read and never requires this plugin, so the
-        # registration is not proven live. None: no loader was found.
         rec["in_loader"] = (load is not None) if callees else None
         if rec["in_loader"] and rec["load"] is None:
             partial.append("load")
@@ -5425,11 +5069,9 @@ def extract_builtin_plugins(
             flag = _merged_flag(src, fields, key)
             if flag is None and (key in fields or not complete):
                 partial.append(out_key)
-            rec[out_key] = (
-                flag
-                if flag is not None
-                else (None if key in fields or not complete else False)
-            )
+            elif flag is None:
+                flag = False
+            rec[out_key] = flag
         gate = fields.get("isAvailable")
         rec["gated"] = gate is not None if (gate is not None or complete) else None
         if rec["gated"] is None:
@@ -5461,8 +5103,6 @@ def extract_builtin_plugins(
         hooks_module = "hooksModule" in fields
         rec["hook_events"] = [] if complete and not hooks_module else None
         if manifest is None and (hooks_module or not complete):
-            # The hooks module's manifest was not read: its embedded agents and
-            # commands, and commands it registers, are unknown.
             partial += ["agents", "commands", "skills"]
         if manifest is not None:
             rec["hook_events"] = manifest["hooks"]
@@ -5485,9 +5125,6 @@ def extract_builtin_plugins(
                     "file": path,
                     "source": "embedded-file",
                 }
-                # A file the reader could not read, or whose frontmatter names
-                # no component or describes it in a form `_frontmatter` does
-                # not parse, leaves that component kind partial.
                 if (
                     text is None
                     or entry["name_source"] != "frontmatter"
@@ -5498,8 +5135,6 @@ def extract_builtin_plugins(
                     kind.group(1)
                 ].append(entry)
             if manifest["calls"] is None:
-                # The declared calls did not read: whether the module registers
-                # commands is unknown, not "no".
                 partial.append("commands")
             elif "command.register" in manifest["calls"]:
                 registered, ok = _plugin_commands(src, braces, lo, hi)
@@ -5508,14 +5143,11 @@ def extract_builtin_plugins(
                     partial.append("commands")
         if rec["hook_events"] is None:
             partial.append("hook_events")
-        # An unresolved spread may hold any key the merge did not see: there an
-        # absent key is unknown (None, named in `partial`), not absent.
         rec["hooks_module"] = hooks_module or (False if complete else None)
         rec["user_config"] = "userConfig" in fields or (False if complete else None)
         classic = fields.get("hooks")
         classic_read = True
         if classic and classic[1] == "value" and src.startswith("{", classic[2]):
-            # The keys read are a floor when a part of the object is not.
             rec["classic_hooks"], classic_read = _object_keys(src, braces, classic[2])
         else:
             rec["classic_hooks"] = None if classic is None else "unresolved"
@@ -5531,9 +5163,6 @@ def extract_builtin_plugins(
         rec["commands"] = commands
         rec["partial"] = sorted(set(partial))
         if name in out:
-            # The registrar is a `Map.set`, so whichever call runs last wins,
-            # and run order is not read: the kept record may not be the live
-            # one. Name it partial as a whole and degrade the lane.
             notes.setdefault("duplicate_registrations", []).append(name)
             out[name]["partial"] = sorted({*out[name]["partial"], "registration"})
             continue
@@ -5541,9 +5170,6 @@ def extract_builtin_plugins(
 
     notes["registrations_seen"] = len(calls)
     notes["resolved"] = len(out)
-    # Lists that are floors by construction, never totals: `aliases` holds the
-    # short-name pairs the bundle spells as literals, and `gate_flags` only the
-    # flag checks in a gate whose other terms are runtime state.
     notes["floors"] = ["aliases", "gate_flags"]
     if factories:
         notes["factory_registrations"] = factories
@@ -5551,7 +5177,6 @@ def extract_builtin_plugins(
         notes["unresolved_names"] = sorted(set(unresolved))
     notes["loader_callees"] = callees
     notes["loaded_not_registered"] = sorted(set(loader) - set(out))
-    # Without a loader every plugin would land here; `loader_found` says that.
     notes["registered_not_loaded"] = sorted(set(out) - set(loader)) if callees else []
     return out, notes
 
@@ -5564,12 +5189,10 @@ def detect_cli_version(src: str) -> str | None:
     to execute the binary.
     """
     counts: dict[str, int] = {}
-    for m in re.finditer(r'"(\d+\.\d+\.\d+)"', src):
-        counts[m.group(1)] = counts.get(m.group(1), 0) + 1
-    if not counts:
-        return None
-    best = max(counts.items(), key=lambda kv: kv[1])
-    return best[0] if best[1] >= 20 else None
+    for version in re.findall(r'"(\d+\.\d+\.\d+)"', src):
+        counts[version] = counts.get(version, 0) + 1
+    best = max(counts, key=counts.__getitem__, default=None)
+    return best if best and counts[best] >= 20 else None
 
 
 def _lane_status(problems: list[str], advisories: list[str]) -> str:
@@ -5651,13 +5274,11 @@ def check_integrity(
         )
 
     bundled = lanes["bundled_skills"]
-    # Both export shapes: the CJS getter and the ESM export list. A
-    # registrar-shaped name in either that this script does not know is the
-    # signal of a registration path it is not reading.
-    found_registrars = set(re.findall(r"\b(register[A-Za-z]*)\s*:\(\)=>", src))
+    found_registrars = set(re.findall(r"\b(register[A-Z][A-Za-z]*)\s*:\(\)=>", src))
     found_registrars |= set(
         re.findall(
-            r"\b" + _IDENT + r" as (register[A-Za-z]*(?:Skill|Command|Agent))\b", src
+            r"\b" + _IDENT + r" as (register[A-Z][A-Za-z]*(?:Skill|Command|Agent))\b",
+            src,
         )
     )
     registrar_like = {
@@ -5692,10 +5313,6 @@ def check_integrity(
         )
 
     if runs_below_floor > 0:
-        # A registration literal in a run under the floor was never read by
-        # any lane. It is attributed to the bundled-skill lane, where the
-        # small runs sit, so the roster is labeled a floor rather than a
-        # total; the literal is generic, so the command lane may be short too.
         bundled["advisories"].append(
             f"{runs_below_floor} registration literal(s) sit in printable runs shorter "
             f"than the {MIN_RUN_BYTES}-byte floor and were not read; the bundled-skill "
@@ -5827,9 +5444,8 @@ def check_integrity(
             )
         advisories.extend(f"{lane}: {a}" for a in entry["advisories"])
 
-    status = "broken" if all_broken else ("degraded" if advisories else "ok")
     return {
-        "status": status,
+        "status": _lane_status(problems, advisories),
         "lanes": lanes,
         "cli_version": version,
         "validated_against": VALIDATED_AGAINST,
@@ -5842,16 +5458,6 @@ def check_integrity(
     }
 
 
-# --------------------------------------------------------------------------
-# Disk inventory
-# --------------------------------------------------------------------------
-
-
-def config_dir() -> Path:
-    env = os.environ.get("CLAUDE_CONFIG_DIR")
-    return Path(env) if env else Path.home() / ".claude"
-
-
 def _load_json(path: Path) -> Any | None:
     try:
         with path.open(encoding="utf-8") as fh:
@@ -5861,7 +5467,6 @@ def _load_json(path: Path) -> Any | None:
 
 
 def scan_disk(root: Path) -> dict[str, Any]:
-    """Enumerate installed plugins, their components, and config-scope surfaces."""
     out: dict[str, Any] = {"config_dir": str(root), "exists": root.is_dir()}
 
     settings = _load_json(root / "settings.json") or {}
@@ -5895,6 +5500,25 @@ def scan_disk(root: Path) -> dict[str, Any]:
     return out
 
 
+_CLI_TEMP_DIR_RE = re.compile(
+    r"temp_(?:local|npm|github|git|subdir|archive|command|unknown)"
+    r"_\d{10,}_[a-z0-9]{1,6}(?:_x|\.clone)?"
+)
+
+
+def _cache_marketplaces(cache: Path) -> list[Path]:
+    """Marketplace directories under the plugin cache, without the CLI's own
+    temp directories (`temp_<source>_<ms>_<rand>[_x|.clone]`), which a failed
+    marketplace clone leaves behind."""
+    if not cache.is_dir():
+        return []
+    return sorted(
+        p
+        for p in cache.iterdir()
+        if p.is_dir() and not _CLI_TEMP_DIR_RE.fullmatch(p.name)
+    )
+
+
 def scan_installed(root: Path) -> dict[str, Any]:
     """Plugins actually installed under the config dir's plugin cache.
 
@@ -5902,14 +5526,10 @@ def scan_installed(root: Path) -> dict[str, Any]:
     present locally. The two can disagree - a plugin can be installed from a
     marketplace that is no longer cached - so neither substitutes for the other.
     """
-    cache = root / "plugins" / "cache"
     out: dict[str, Any] = {}
-    if not cache.is_dir():
-        return out
-    for marketplace in sorted(p for p in cache.iterdir() if p.is_dir()):
+    for marketplace in _cache_marketplaces(root / "plugins" / "cache"):
         plugins: dict[str, Any] = {}
         for entry in sorted(p for p in marketplace.iterdir() if p.is_dir()):
-            # Installs may nest one version directory below the plugin name.
             candidate = entry
             if (
                 not (entry / ".claude-plugin").is_dir()
@@ -5925,7 +5545,6 @@ def scan_installed(root: Path) -> dict[str, Any]:
 
 
 def scan_marketplace(loc: Path) -> dict[str, Any]:
-    """Every plugin a marketplace checkout offers, with its component counts."""
     found: dict[str, Any] = {}
     if not loc.is_dir():
         return found
@@ -5940,7 +5559,6 @@ def scan_marketplace(loc: Path) -> dict[str, Any]:
 
 
 def scan_plugin(root: Path) -> dict[str, Any]:
-    """Component inventory for one plugin directory."""
     manifest = _load_json(root / ".claude-plugin" / "plugin.json") or {}
     info: dict[str, Any] = {
         "version": manifest.get("version"),
@@ -5994,7 +5612,6 @@ def _scan_component(
 
     out: list[str] = []
     for target in targets:
-        # A declared entry may point at a single file rather than a directory.
         if target.is_file():
             out.append(target.name)
             continue
@@ -6010,7 +5627,6 @@ def _scan_component(
 
 
 def scan_config_scope(root: Path) -> dict[str, Any]:
-    """Components installed directly in the config dir, outside any plugin."""
     out: dict[str, Any] = {}
     skills = root / "skills"
     if skills.is_dir():
@@ -6019,8 +5635,8 @@ def scan_config_scope(root: Path) -> dict[str, Any]:
             for e in skills.iterdir()
             if e.is_dir() and (e / "SKILL.md").is_file()
         )
-    for name, sub in (("agents", "agents"), ("commands", "commands")):
-        d = root / sub
+    for name in ("agents", "commands"):
+        d = root / name
         if d.is_dir():
             out[name] = sorted(e.name for e in d.iterdir() if e.is_file())
     settings = _load_json(root / "settings.json") or {}
@@ -6032,9 +5648,6 @@ def scan_config_scope(root: Path) -> dict[str, Any]:
     return out
 
 
-# Instruction files, per https://code.claude.com/docs/en/memory (file table and
-# "When Claude Code reads AGENTS.md"). The managed-policy CLAUDE.md is shown
-# under a symbolic prefix, since its directory is a fixed per-OS system path.
 _INSTRUCTION_GLOBS = (
     ":(glob)**/CLAUDE.md",
     ":(glob)**/CLAUDE.local.md",
@@ -6057,7 +5670,6 @@ def managed_policy_dir() -> Path | None:
 
 
 def git_toplevel(path: Path) -> Path:
-    """The git toplevel containing `path`, or `path` itself outside a repo."""
     try:
         out = subprocess.run(
             ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
@@ -6092,7 +5704,6 @@ def _repo_instruction_paths(root: Path) -> list[str]:
         if rules.is_dir():
             found += [p.relative_to(root).as_posix() for p in rules.rglob("*.md")]
         return sorted(p for p in found if (root / p).is_file())
-    # A name that is not UTF-8 is skipped on its own; the rest still count.
     paths = set()
     for raw in out.split(b"\0"):
         try:
@@ -6118,12 +5729,11 @@ def _instruction_dir(rel: str) -> str:
 
 
 def _classify(rel: str, present: set[str]) -> tuple[str, str, str] | None:
-    """(scope, kind, loads) for a repo-relative path, or None if not one."""
     name = rel.rpartition("/")[2]
     if re.search(r"(^|/)\.claude/rules/.+\.md$", rel):
         if not rel.startswith(".claude/rules/"):
             return "project", "rule", "on-demand"
-        return "project", "rule", ""  # launch or path-scoped, read from the file
+        return "project", "rule", ""
     if name not in ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"):
         return None
     folder = _instruction_dir(rel)
@@ -6132,7 +5742,6 @@ def _classify(rel: str, present: set[str]) -> tuple[str, str, str] | None:
         return "local", "claude-local-md", "launch" if root else "on-demand"
     if name == "CLAUDE.md":
         return "project", "claude-md", "launch" if root else "on-demand"
-    # A CLAUDE.md-family file in this folder or any folder above it counts.
     parts = folder.split("/") if folder else []
     prefixes = ["/".join(parts[:i]) + "/" if i else "" for i in range(len(parts) + 1)]
     if any(pre + p in present for pre in prefixes for p in _CLAUDE_MD_SET):
@@ -6207,7 +5816,6 @@ def instruction_files(
     return sorted(found, key=lambda e: (_SCOPE_ORDER[e["scope"]], e["path"]))
 
 
-# The remote rollout flag that lets installed plugins load hooks modules (mods).
 MODS_ROLLOUT_FLAG = "tengu_plugin_hooks_modules"
 BUILTIN_STATE_CAVEATS = (
     "`cached` is this account's flag value as last fetched into the global config; "
@@ -6236,15 +5844,12 @@ def _settings_scopes(root: Path, project_root: Path) -> dict[str, Path]:
 def _enabled_plugin_maps(
     scopes: dict[str, Path],
 ) -> tuple[dict[str, dict[str, Any]], dict[str, list[str]]]:
-    """Each scope's `enabledPlugins` map, and each scope's non-Boolean keys."""
     enabled: dict[str, dict[str, Any]] = {}
     rejected: dict[str, list[str]] = {}
     for scope, path in scopes.items():
         data = _load_json(path)
         found = data.get("enabledPlugins") if isinstance(data, dict) else None
         found = found if isinstance(found, dict) else {}
-        # Claude Code drops every enabledPlugins entry of a file holding one
-        # non-Boolean value, so that scope decides nothing.
         bad = sorted(k for k, v in found.items() if not isinstance(v, bool))
         if bad:
             rejected[scope] = bad
@@ -6259,6 +5864,19 @@ def global_config_path(root: Path, custom: bool) -> Path:
     return (root if custom else Path.home()) / ".claude.json"
 
 
+def custom_config_dir(
+    config_dir: str | None, sources: transcript_sources.Sources, root: Path
+) -> bool:
+    """A sources-file root equal to `~/.claude` is the default dir, whose `.claude.json` sits in home."""
+    if config_dir or os.environ.get("CLAUDE_CONFIG_DIR"):
+        return True
+    return (
+        sources.origin == "file"
+        and bool(sources.local())
+        and root.expanduser().resolve() != (Path.home() / ".claude").resolve()
+    )
+
+
 def builtin_plugin_state(
     plugins: dict[str, dict[str, Any]],
     root: Path,
@@ -6266,12 +5884,6 @@ def builtin_plugin_state(
     mods_flag_in_bundle: bool | None,
     custom_config_dir: bool,
 ) -> dict[str, Any]:
-    """What this account and these settings say about each built-in plugin.
-
-    The binary gives each gate flag's default and `default_enabled`; this adds
-    the flag values cached for the account and any `enabledPlugins` entry for
-    the plugin's id, so a reader can tell whether a gate's default applies here.
-    """
     gcfg_path = global_config_path(root, custom_config_dir)
     gcfg = _load_json(gcfg_path)
     cache = gcfg.get("cachedGrowthBookFeatures") if isinstance(gcfg, dict) else None
@@ -6304,7 +5916,6 @@ def builtin_plugin_state(
         "global_config": str(gcfg_path) if gcfg is not None else None,
         "flag_cache_read": cache_read,
         "settings_read": sorted(s for s, p in scopes.items() if p.is_file()),
-        # Scope -> its non-Boolean keys: Claude Code ignores that whole map.
         "enabled_plugins_rejected": rejected,
         "mods_flag": {
             "flag": MODS_ROLLOUT_FLAG,
@@ -6315,10 +5926,6 @@ def builtin_plugin_state(
         "caveats": list(BUILTIN_STATE_CAVEATS),
     }
 
-
-# --------------------------------------------------------------------------
-# Skills index
-# --------------------------------------------------------------------------
 
 SKILL_STATES = ("enabled", "disabled", "not-installed")
 
@@ -6343,9 +5950,7 @@ def _cached_plugin_root(entry: Path) -> Path | None:
     if (entry / ".claude-plugin").is_dir() or (entry / "skills").is_dir():
         return entry
     live = [
-        d
-        for d in entry.iterdir()
-        if d.is_dir() and not (d / ".orphaned_at").exists()
+        d for d in entry.iterdir() if d.is_dir() and not (d / ".orphaned_at").exists()
     ]
     return max(live, key=lambda d: (d.stat().st_mtime, d.name), default=None)
 
@@ -6376,8 +5981,6 @@ def _index_record(
     source: str,
     root_skill: str | None = None,
 ) -> dict[str, Any]:
-    """`root_skill` names a SKILL.md at the plugin root, whose parent directory
-    is the plugin root: for a cached plugin, its version directory."""
     try:
         text = skill_md.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -6419,8 +6022,6 @@ def _plugin_records(
     enabled: dict[str, dict[str, Any]] | None,
     entry: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """One record per skill of the plugin at `root`; `enabled` is None for a
-    plugin that is not installed."""
     manifest = _load_json(root / ".claude-plugin" / "plugin.json")
     manifest = manifest if isinstance(manifest, dict) else {}
     state = (
@@ -6428,8 +6029,6 @@ def _plugin_records(
         if enabled is None
         else _plugin_state(pid, enabled, entry, manifest)
     )
-    # A root SKILL.md takes the plugin's name: plugin.json's, else the id's,
-    # which is the `cache/<marketplace>/<plugin>/` directory above the version.
     declared_name = manifest.get("name")
     plugin_name = (
         declared_name
@@ -6501,16 +6100,14 @@ def skills_index(root: Path, project_root: Path) -> list[dict[str, Any]]:
                     }
                 )
 
-    # A cached plugin whose marketplace is no longer known still loads.
-    if cache.is_dir():
-        for market_dir in sorted(p for p in cache.iterdir() if p.is_dir()):
-            for plugin_dir in sorted(p for p in market_dir.iterdir() if p.is_dir()):
-                if (market_dir.name, plugin_dir.name) in catalogued:
-                    continue
-                cached = _cached_plugin_root(plugin_dir)
-                if cached is not None:
-                    pid = f"{plugin_dir.name}@{market_dir.name}"
-                    records += _plugin_records(pid, cached, "cache", enabled, {})
+    for market_dir in _cache_marketplaces(cache):
+        for plugin_dir in sorted(p for p in market_dir.iterdir() if p.is_dir()):
+            if (market_dir.name, plugin_dir.name) in catalogued:
+                continue
+            cached = _cached_plugin_root(plugin_dir)
+            if cached is not None:
+                pid = f"{plugin_dir.name}@{market_dir.name}"
+                records += _plugin_records(pid, cached, "cache", enabled, {})
 
     overrides = _skill_overrides(scopes)
     for plugin, base in (
@@ -6529,11 +6126,6 @@ def skills_index(root: Path, project_root: Path) -> list[dict[str, Any]]:
     return records
 
 
-# --------------------------------------------------------------------------
-# Assembly
-# --------------------------------------------------------------------------
-
-
 _BINARY_LANES = (
     ("builtin_commands", "command"),
     ("bundled_skills", "skill"),
@@ -6544,11 +6136,6 @@ _BINARY_LANES = (
 
 
 def undetermined_fields(report: dict[str, Any]) -> dict[str, Any]:
-    """Names whose invocability or text the bundle does not settle statically.
-
-    Informational, not a lane problem: a runtime-decided field is a real
-    property of the build, not an extraction failure.
-    """
     out: dict[str, list[str]] = {
         "model_invocable_null": [],
         "user_invocable_null": [],
@@ -6572,7 +6159,6 @@ def undetermined_fields(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def extract_binary(src: str, meta: dict[str, Any]) -> dict[str, Any]:
-    """Every report section read from the bundle, integrity verdict included."""
     braces = build_brace_map(src)
     meta["brace_pairs"] = len(braces.pairs)
     commands = extract_builtin_commands(src, braces)
@@ -6593,10 +6179,8 @@ def extract_binary(src: str, meta: dict[str, Any]) -> dict[str, Any]:
                 registration["plugin_name"] = plugin
                 registration["source"] = "plugin-backed-builtin"
 
-    # A name registered as a bundled skill is a skill, not a command.
-    for name in list(commands):
-        if name in skills:
-            del commands[name]
+    for name in commands.keys() & skills.keys():
+        del commands[name]
 
     out: dict[str, Any] = {
         "builtin_commands": commands,
@@ -6640,9 +6224,6 @@ def _read_with_parser(
     spans: list[tuple[int, int]],
     paths: dict[int, str] | None = None,
 ) -> None:
-    """The binary sections under --reader=parser or compare, plus a `reader`
-    block. A reader that cannot run leaves the binary source unavailable with
-    the repair command; it never falls back to the regex reader."""
     mode = args.reader
     block: dict[str, Any] = {"name": mode}
     report["reader"] = block
@@ -6732,13 +6313,20 @@ def build_report(args: argparse.Namespace) -> dict[str, Any]:
         )
 
     if not args.binary_only:
-        root = Path(args.config_dir) if args.config_dir else config_dir()
+        lookup = transcript_sources.lookup_report(
+            args.sources_file,
+            transcript_sources.retry_argv(__file__, args.argv),
+            args.diagnostics_dir,
+        )
+        root = (
+            Path(args.config_dir)
+            if args.config_dir
+            else transcript_sources.first_local_config_dir(lookup.sources)
+        )
+        report["header"] = lookup.header
         report["sources"]["disk"] = {"available": True}
         report["disk"] = scan_disk(root)
 
-        # Project scope is a third place components come from, and it is the one
-        # that changes as you move between repos: a project's .claude tree adds
-        # skills, agents, and hooks that no machine-scope scan would ever see.
         project_root = Path(args.project_dir) if args.project_dir else Path.cwd()
         project_claude = project_root / ".claude"
         report["project"] = {
@@ -6757,7 +6345,7 @@ def build_report(args: argparse.Namespace) -> dict[str, Any]:
                 root,
                 project_root,
                 report["builtin_plugin_notes"].get("mods_flag_in_bundle"),
-                bool(args.config_dir or os.environ.get("CLAUDE_CONFIG_DIR")),
+                custom_config_dir(args.config_dir, lookup.sources, root),
             )
 
     return report
@@ -6779,7 +6367,17 @@ def main(argv: list[str] | None = None) -> int:
         "--binary", help="path to the claude executable (default: auto-detect)"
     )
     ap.add_argument(
-        "--config-dir", help="config dir (default: $CLAUDE_CONFIG_DIR or ~/.claude)"
+        "--config-dir",
+        help="config dir (default: the first local source's, else $CLAUDE_CONFIG_DIR or ~/.claude)",
+    )
+
+    ap.add_argument(
+        "--sources-file",
+        default="",
+        help="the transcript_sources_file option: the first local source is the config dir",
+    )
+    ap.add_argument(
+        "--diagnostics-dir", help="write a lookup gap here as a diagnostics record"
     )
     ap.add_argument(
         "--project-dir", help="project root whose .claude tree to scan (default: cwd)"
@@ -6835,6 +6433,7 @@ def main(argv: list[str] | None = None) -> int:
         + ", ".join(SKILL_STATES),
     )
     args = ap.parse_args(argv)
+    args.argv = sys.argv[1:] if argv is None else list(argv)
 
     if args.exclude is not None and not args.skills_index:
         print("--exclude requires --skills-index", file=sys.stderr)
@@ -6845,7 +6444,17 @@ def main(argv: list[str] | None = None) -> int:
         if unknown:
             print(f"--exclude: unknown state {', '.join(unknown)}", file=sys.stderr)
             return 2
-        root = Path(args.config_dir) if args.config_dir else config_dir()
+        try:
+            root = (
+                Path(args.config_dir)
+                if args.config_dir
+                else transcript_sources.first_local_config_dir(
+                    transcript_sources.lookup_report(args.sources_file, ()).sources
+                )
+            )
+        except transcript_sources.SourcesError as exc:
+            print(f"--sources-file: {exc}", file=sys.stderr)
+            return 2
         project_root = Path(args.project_dir) if args.project_dir else Path.cwd()
         records = [
             r for r in skills_index(root, project_root) if r["state"] not in excluded
@@ -6864,7 +6473,11 @@ def main(argv: list[str] | None = None) -> int:
         args.binary_only = True
         args.docs = False
 
-    report = build_report(args)
+    try:
+        report = build_report(args)
+    except transcript_sources.SourcesError as exc:
+        print(f"--sources-file: {exc}", file=sys.stderr)
+        return 2
 
     if args.self_check:
         integrity = report.get("integrity")
@@ -6900,7 +6513,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _emit(text: str, out: str | None) -> int:
-    """Write `text` to `out`, or to stdout without one."""
     if out:
         try:
             Path(out).write_text(text, encoding="utf-8")

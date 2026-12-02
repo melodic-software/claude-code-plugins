@@ -23,6 +23,8 @@ Launch the `security-reviewer` agent with:
 - **Input**: the review diff base (SKILL.md "Shared inputs") or specific file paths
 - **Findings path**: per SKILL.md "Shared inputs" "Reviewer handback"; read the P1–P5 report from that file before folding it
 
+Then check the return is complete. An incomplete return per `<plugin-root>/reference/reviewer-handback.md` "Incomplete reply" (a partial-marked result, no report, a missing or empty file, or a `Coverage:` line that is missing or reads `Coverage: in progress`) is a **partial gate**. Recover it once as that section says, by resuming the agent. If it is still partial, the verdict and the findings artifact say the gate is partial and name what was missed. Only `Coverage: all changed files reviewed` can be clean; a partial gate never reads as clean. `Coverage: none, change set unresolved` is the agent declining to grade an unresolved base: the gate returned no result, never clean, and the agent is not resumed.
+
 The agent covers per-ecosystem injection/XSS/deserialization/path-traversal checks, the OWASP Top 10, security headers, and auth-specific checks (see the agent definition for the full baseline).
 
 ## Deep-scan escalation
@@ -30,8 +32,8 @@ The agent covers per-ecosystem injection/XSS/deserialization/path-traversal chec
 Some asks outgrow a diff-scoped agent pass: a whole-repository audit, threat-model depth, or
 independently verified findings with patch suggestions. For those, recommend the official Claude
 Security plugin's `/claude-security` command instead of widening this mode. Presence-gated: route to it only
-when its command appears in the skill listing; otherwise suggest installing
-`claude-security@claude-plugins-official`. Jobs, prerequisites, and output contract are
+when its command appears in the skill listing; otherwise suggest enabling
+`claude-security@claude-plugins-official`, installing it first if it is not installed. Jobs, prerequisites, and output contract are
 upstream-owned. Do not restate them. Pointer: prerequisites at
 [claude-security: prerequisites](https://code.claude.com/docs/en/claude-security#prerequisites),
 installation at
@@ -40,13 +42,15 @@ what a scan does at
 [claude-security: scan and fix your codebase](https://code.claude.com/docs/en/claude-security#scan-and-fix-your-codebase),
 and its output at
 [claude-security: read the scan results](https://code.claude.com/docs/en/claude-security#read-the-scan-results).
-As of: 2026-10-11. Recheck trigger: the page renames the command or the plugin's install id, or
-moves any of these sections.
+
+To reduce what an attacker can reach, or audit pre-auth reachability:
+/claude-security:attack-surface-analysis (if enabled). Pointer:
+[claude-security: analyze your attack surface](https://code.claude.com/docs/en/claude-security#analyze-your-attack-surface).
 
 ## After the review
 
 - **CRITICAL findings**: fix immediately, no exceptions
 - **Input validation gaps**: add validation at the boundary (entry point), not deep in the call stack
 - **Secrets exposure**: rotate exposed secrets first, then fix the code
-- **Dependency CVEs**: run the ecosystem's audit command; update or pin
-- **Static-analysis backstop**: when the project runs a security scanner (CodeQL or similar), consider triggering it for urgent checks
+- **Dependency CVEs**: name the ecosystem's audit command for the implementer to run in their own checkout, never in the reviewed tree; update or pin
+- **Static-analysis backstop**: when the project runs a security scanner, consider triggering it for urgent checks

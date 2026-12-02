@@ -1,49 +1,18 @@
 #!/usr/bin/env node
-// Review-lane precision series: how each claude-review and claude-security-review finding on
-// the pull requests merged in a closed window was answered, plus rounds-to-pass per PR.
-//
-//   review-precision.mjs [--since D] [--until D] [--repo owner/name] [--format json|md] [--save-snapshot FILE]
-//                                                      fetch, then compute
-//   review-precision.mjs fetch [--since D] [--until D] [--repo owner/name] --out FILE
-//                                                      write the snapshot only
-//   review-precision.mjs --snapshot FILE [--format json|md]
-//                                                      compute from a saved snapshot, no network
-//
-// D is a UTC date (YYYY-MM-DD) or ISO time. The window is [since, until); the default is the
-// 7 complete UTC days ending at today 00:00Z. Fetch reads with the operator's gh: one paged
-// GraphQL query for merged PRs with their review threads, comments and each comment's edit
-// history, from which each lane's reviewed heads are read. compute() is a pure function of the
-// snapshot: the same snapshot gives the same bytes. Fetch stops at the first rate-limit error
-// and says so.
-// Exit 0 done, 1 a read failed, 2 usage, 3 rate limited.
-
-import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { RateLimited, runGh } from "../../../lib/gh-run.mjs";
+import { laneChecker, withoutBinding } from "../../../lib/lane-binding.mjs";
+
 export const LANES = Object.freeze(["claude-review", "claude-security-review"]);
-// The current lane format (the reviewed-head comment with its counts line, and the
-// `claude-lane:` footer) is ci-workflows pr-review-cli (ci-workflows 8778094736, #862, and
-// 83b739f625, #865, both 2026-10-23). This repository's security lane moved to it in 5f8c010cab
-// (#9307) and its code lane in 0aca16f268 (#9348), both 2026-10-23, so the first full UTC day
-// both lanes ran it is 2026-10-24.
 export const EARLIEST_SUPPORTED = "2026-10-24T00:00:00Z";
-// The round cap: docs/conventions/pr-pipeline.yaml `loop.review-rounds`, read at fetch time.
 const CAP_SOURCE = "docs/conventions/pr-pipeline.yaml loop.review-rounds";
 const CAP_DEFAULT = 3;
-// pr-unblock's round record (.github/scripts/pr-unblock/gate-source.mjs ROUND_MARKER).
 const ROUND_MARKER = "<!-- pr-unblock:address-feedback-round -->";
-// Each lane keeps one summary comment per PR, edited in place on every reviewed head; every
-// version opens with the reviewed-head marker and its counts line, so the comment's edit history
-// is the lane's review record: `<!-- claude-lane-reviewed-head lane=L sha=S -->` and
-// "**L** reviewed `S`: read ...; N finding(s), K as inline comments."
 const REVIEWED_HEAD = /<!-- claude-lane-reviewed-head lane=([\w-]+) sha=([0-9a-f]{40}) -->/;
 const COUNTS = /\b(\d{1,6}) finding\(s\), (\d{1,6}) as inline comments\b/;
-// A lane comment's last non-blank line (babysit_review_evidence.py LANE_TAG_RE).
 const FOOTER = /^\s*`?claude-lane: ([\w-]+)`?\s*$/;
-// The D5 labels (plugins/source-control/reference/review-discipline.md), uppercase and whole.
-// pr-unblock's reply opens with one of them (`**pr-unblock / address-feedback: VALID (defer), left
-// open**`, .github/scripts/pr-unblock/publish-feedback.mjs LABELS), so the first label wins there too.
 const LABEL = /\b(?:VALID\s*\((?:defer|deferred)\)|VALID-defer\b|VALID,? (?:filed|deferred)\b|VALID\b|INTENTIONAL\b|INCORRECT\b|UNCERTAIN\b)/;
 const FIX_SHA = /\b(?:Fixed in|Fix:)\s*`?[0-9a-f]{7,40}\b/;
 const SUMMARY_HEADER = /^(claude-review|claude-security-review) findings? *(?:\(`?([0-9a-f]{7,40})`?\))?$/;
@@ -59,13 +28,6 @@ export const BUCKETS = Object.freeze([
   "unanswered",
 ]);
 const LABELED = ["valid-fixed", "valid-follow-up", "intentional", "incorrect", "uncertain"];
-// Who wrote the answer an outcome came from, derived in compute() from each snapshot comment's
-// raw `author_type` (GraphQL's author `__typename`, the Actor interface; null with no author) and
-// its full body. A Bot is the lanes App or any other app. A User answer with a line opening with
-// the D5 label marker (`<!-- d5 finding=`, review-discipline.md) is `user-marked`; any other User
-// answer is `user-unmarked`: a person, or an agent answer posted before the marker existed (it
-// landed in aae9ecdbe3, #11812, on 2026-11-01). Anything else, or no recorded type, is unknown.
-// No kind is called "person" (the decision on #11841).
 export const AUTHOR_KINDS = Object.freeze(["bot", "user-marked", "user-unmarked", "unknown"]);
 const D5_MARKER = /^\s*<!-- d5 finding=/m;
 const ANSWERED = BUCKETS.filter((bucket) => bucket !== "unanswered");
@@ -75,8 +37,6 @@ export function authorKind(type, body) {
   if (type !== "User") return "unknown";
   return D5_MARKER.test(String(body ?? "")) ? "user-marked" : "user-unmarked";
 }
-
-// ---------------------------------------------------------------- answer parsing
 
 function tables(text) {
   const out = [];
@@ -95,8 +55,9 @@ function tables(text) {
   return out.filter((t) => t.length > 1).map(([header, ...body]) => ({ header, body }));
 }
 
-// The label a piece of answer text carries, or null. A verdict column wins over the rest of the
-// row; prose counts only its uppercase D5 labels, never a paraphrase.
+const verdictColumn = (header) => header.findIndex((cell) => /^(verdict|classification)$/i.test(cell));
+const rowText = (cells, col) => (col >= 0 ? `${cells[col]} | ${cells.join(" | ")}` : cells.join(" | "));
+
 export function labelOf(text) {
   const match = LABEL.exec(text);
   if (match) {
@@ -107,8 +68,6 @@ export function labelOf(text) {
   return FIX_SHA.test(text) ? "valid" : null;
 }
 
-// The item numbers an answer cites in this repository: a bare `#N`, and this repository's
-// `owner/repo#N` and issue or pull URLs; another repository's never count.
 function citedItems(text, repo) {
   const out = [...String(text).matchAll(/(?<![\w./-])#(\d+)\b/g)].map((m) => Number(m[1]));
   if (repo) {
@@ -119,9 +78,6 @@ function citedItems(text, repo) {
   return out;
 }
 
-// One answer's bucket. A VALID (defer) counts as a follow-up only when it cites a tracker id
-// newer than the PR (issues and PRs share one numbering); a defer with no forward link is
-// answered but unlabeled, and says so.
 export function bucketOf(text, prNumber, repo = null) {
   const label = labelOf(text);
   if (label === null) return { bucket: "answered-unlabeled" };
@@ -133,14 +89,12 @@ export function bucketOf(text, prNumber, repo = null) {
   return { bucket: label };
 }
 
-// A reply's label-bearing text: the first table row whose verdict column carries a label, else
-// the whole reply.
 function replyText(body) {
   for (const { header, body: rows } of tables(body)) {
-    const col = header.findIndex((cell) => /^(verdict|classification)$/i.test(cell));
+    const col = verdictColumn(header);
     if (col < 0) continue;
     const row = rows.find((cells) => labelOf(cells[col] ?? "") !== null);
-    if (row) return `${row[col]} | ${row.join(" | ")}`;
+    if (row) return rowText(row, col);
   }
   return body;
 }
@@ -150,17 +104,12 @@ export const answerBucket = (body, prNumber, repo = null) => bucketOf(replyText(
 const lanesNamed = (text) => LANES.filter((lane) => new RegExp(`(?<![\\w-])${lane}(?![\\w-])`).test(text));
 const botLogin = (login) => String(login ?? "").replace(/\[bot\]$/, "");
 
-// The summary-answer rows an issue comment carries: { lane|null, sha|null, login|null, text } per
-// row. Two shapes: a `<lane> finding (<sha>)` header, and the D5 table
-// (`| # | Finding | Classification | ...`, review-discipline.md), whose lane is the one a row or the
-// comment names (null when neither names exactly one) and whose `<!-- d5 finding=N ... lane=L -->`
-// marker gives the login of the reviewer it answers.
 function summaryRows(body) {
   const out = [];
   for (const { header, body: rows } of tables(body)) {
-    const col = header.findIndex((cell) => /^(verdict|classification)$/i.test(cell));
+    const col = verdictColumn(header);
     const m = SUMMARY_HEADER.exec(header[0] ?? "");
-    const text = (cells) => (col >= 0 ? `${cells[col]} | ${cells.join(" | ")}` : cells.join(" | "));
+    const text = (cells) => rowText(cells, col);
     if (m) {
       for (const cells of rows) out.push({ lane: m[1], sha: m[2] ?? null, login: null, text: text(cells) });
     } else if (header[0] === "#" && col >= 0) {
@@ -182,6 +131,8 @@ function footerLane(body) {
   return tag && LANES.includes(tag[1]) ? tag[1] : null;
 }
 
+const laneOf = (comment) => (comment.lane_bound === false ? null : footerLane(comment.body));
+
 export function normalizeFirstLine(body) {
   const first = String(body).split(/\r?\n/).find((line) => line.trim() !== "") ?? "";
   return first
@@ -194,16 +145,13 @@ export function normalizeFirstLine(body) {
     .trim();
 }
 
-// ---------------------------------------------------------------- compute
-
-const byTime = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : String(a.key) < String(b.key) ? -1 : String(a.key) > String(b.key) ? 1 : 0);
-const emptyOutcomes = () => Object.fromEntries(BUCKETS.map((bucket) => [bucket, 0]));
-// The answered outcomes per answer author kind; an unanswered finding has no answerer.
-const emptyByAuthor = () => Object.fromEntries(AUTHOR_KINDS.map((kind) => [kind, { outcomes: Object.fromEntries(ANSWERED.map((bucket) => [bucket, 0])) }]));
+const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+const byTime = (a, b) => cmp(a.at, b.at) || cmp(String(a.key), String(b.key));
+const zeros = (keys) => Object.fromEntries(keys.map((key) => [key, 0]));
+const emptyByAuthor = () => Object.fromEntries(AUTHOR_KINDS.map((kind) => [kind, { outcomes: zeros(ANSWERED) }]));
+const emptyStats = () => ({ findings: 0, reposts: 0, outcomes: zeros(BUCKETS), by_author_kind: emptyByAuthor(), defer_unlinked: 0, resolved_unanswered: 0 });
 
 function laneRounds(reviews) {
-  // Heads in order, up to and including the first clean one after the last head with findings;
-  // 0 when the lane reviewed no head, null when it never came clean before the merge.
   if (!reviews.length) return 0;
   const lastDirty = reviews.findLastIndex((r) => r.findings > 0);
   const clean = reviews.findIndex((r, i) => i > lastDirty && r.findings === 0);
@@ -211,8 +159,7 @@ function laneRounds(reviews) {
 }
 
 function computePr(pr, until, repo, roundAuthor) {
-  const reviews = {};
-  for (const lane of LANES) reviews[lane] = [];
+  const reviews = Object.fromEntries(LANES.map((lane) => [lane, []]));
   for (const review of pr.reviews ?? []) {
     if (!(review.at < until) || !LANES.includes(review.lane) || !Number.isInteger(review.findings)) continue;
     reviews[review.lane].push({ sha: review.sha, at: review.at, key: review.sha, findings: review.findings, inline: review.inline });
@@ -223,7 +170,6 @@ function computePr(pr, until, repo, roundAuthor) {
     reviews[lane] = [...seen.values()].sort(byTime);
   }
 
-  // Inline findings: lane-footed thread roots, answered by the replies before `until`.
   const findings = [];
   const rootOf = new Map();
   for (const thread of pr.threads ?? []) {
@@ -234,15 +180,12 @@ function computePr(pr, until, repo, roundAuthor) {
     const root = comments[0];
     if (!root || root.replyTo) continue;
     for (const c of comments) rootOf.set(String(c.id), String(root.id));
-    const lane = footerLane(root.body);
+    const lane = laneOf(root);
     if (!lane) continue;
-    const replies = comments.slice(1).filter((c) => footerLane(c.body) === null);
+    const replies = comments.slice(1).filter((c) => laneOf(c) === null);
     findings.push({ lane, sha: root.commit ?? null, at: root.createdAt, key: root.id, id: String(root.id), path: thread.path ?? "", first: normalizeFirstLine(root.body), resolved: thread.resolved === true, answers: replies.map((c) => ({ body: c.body, kind: authorKind(c.author_type, c.body) })) });
   }
 
-  // Summary-only findings: N-K per review, answered by the lane's finding table rows in order. A
-  // D5 row naming no lane answers the only lane whose latest head before it has summary-only
-  // findings; a row whose marker names a reviewer other than the lanes' comment author is skipped.
   const comments = [...(pr.comments ?? [])].filter((c) => c.createdAt < until).map((c) => ({ ...c, at: c.createdAt, key: c.body })).sort(byTime);
   const laneLogins = new Set(comments.filter((c) => REVIEWED_HEAD.test(c.body)).map((c) => botLogin(c.author)));
   const latest = (lane, at) => reviews[lane].filter((r) => r.at <= at).at(-1);
@@ -272,8 +215,6 @@ function computePr(pr, until, repo, roundAuthor) {
     }
   }
 
-  // Reposts: the same lane flagged it on an earlier head (same path and first line), or the
-  // answer cites an earlier finding of that lane.
   findings.sort(byTime);
   const byId = new Map(findings.filter((f) => f.id).map((f) => [f.id, f]));
   const isRepost = (f) => {
@@ -290,10 +231,7 @@ function computePr(pr, until, repo, roundAuthor) {
     return false;
   };
 
-  const lanes = {};
-  for (const lane of LANES) {
-    lanes[lane] = { findings: 0, reposts: 0, outcomes: emptyOutcomes(), by_author_kind: emptyByAuthor(), defer_unlinked: 0, resolved_unanswered: 0 };
-  }
+  const lanes = Object.fromEntries(LANES.map((lane) => [lane, emptyStats()]));
   for (const f of findings) {
     const stats = lanes[f.lane];
     stats.findings++;
@@ -314,10 +252,8 @@ function computePr(pr, until, repo, roundAuthor) {
     lanes[lane].heads_reviewed = list.length;
     finish(lanes[lane]);
   }
-  // A round is a comment whose first line is the marker, from the lanes App when the snapshot
-  // names it (address-feedback.mjs isRoundMarker); a quote of the marker elsewhere is not one.
   const isRound = (c) => String(c.body).split(/\r?\n/)[0].trim() === ROUND_MARKER && (!roundAuthor || botLogin(c.author) === botLogin(roundAuthor));
-  const markers = (pr.comments ?? []).filter((c) => c.createdAt < until && isRound(c)).length;
+  const markers = comments.filter(isRound).length;
   return {
     number: pr.number,
     lanes,
@@ -343,7 +279,7 @@ export function compute(snapshot) {
     .map((pr) => computePr(pr, until, snapshot.repo, snapshot.round_author ?? null));
   const lanes = {};
   for (const lane of LANES) {
-    const total = { findings: 0, reposts: 0, outcomes: emptyOutcomes(), by_author_kind: emptyByAuthor(), defer_unlinked: 0, resolved_unanswered: 0, inline_mismatch: 0, heads_reviewed: 0 };
+    const total = { ...emptyStats(), inline_mismatch: 0, heads_reviewed: 0 };
     for (const pr of prs) {
       const one = pr.lanes[lane];
       for (const key of ["findings", "reposts", "defer_unlinked", "resolved_unanswered", "inline_mismatch", "heads_reviewed"]) total[key] += one[key];
@@ -374,7 +310,6 @@ export function compute(snapshot) {
   };
 }
 
-// JSON with every object's keys sorted, so equal data is equal bytes.
 export function stableStringify(value) {
   const sort = (v) =>
     Array.isArray(v) ? v.map(sort) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort(v[k])])) : v;
@@ -421,20 +356,12 @@ export function renderMarkdown(result) {
   return `${out.join("\n")}\n`;
 }
 
-// ---------------------------------------------------------------- fetch
-
-export class RateLimited extends Error {}
+export { RateLimited };
 let calls = 0;
 
-function gh(args) {
+function gh(args, encoding = "utf8") {
   calls++;
-  try {
-    return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
-  } catch (error) {
-    const why = `${error.stderr ?? ""}${error.stdout ?? ""}`.trim().split("\n")[0] || error.message;
-    if (/rate limit|HTTP 429|secondary rate/i.test(`${error.stderr ?? ""}${error.stdout ?? ""}`)) throw new RateLimited(`gh ${args[1] ?? ""}: ${why}`);
-    throw new Error(`gh ${args.slice(0, 2).join(" ")}: ${why}`);
-  }
+  return runGh(args, { encoding, tag: "review-precision" });
 }
 const ghJson = (args) => JSON.parse(gh(args));
 
@@ -450,7 +377,7 @@ const PR_QUERY = `query($owner:String!, $name:String!, $endCursor:String) {
             path line originalLine isResolved
             comments(first:50) {
               pageInfo { hasNextPage }
-              nodes { databaseId createdAt author { __typename login } body originalCommit { oid } replyTo { databaseId } }
+              nodes { databaseId createdAt lastEditedAt author { __typename login } body originalCommit { oid } replyTo { databaseId } }
             }
           }
         }
@@ -463,8 +390,6 @@ const PR_QUERY = `query($owner:String!, $name:String!, $endCursor:String) {
   }
 }`;
 
-// The lane reviews one comment records: its body when never edited, else each edit's full text
-// (the newest edit is the current body). One entry per version that carries the marker and counts.
 export function reviewsOf(comment) {
   const edits = comment.userContentEdits?.nodes ?? [];
   const versions = edits.length ? edits.map((e) => ({ at: e.editedAt, text: e.diff ?? "" })) : [{ at: comment.createdAt, text: comment.body ?? "" }];
@@ -477,7 +402,33 @@ export function reviewsOf(comment) {
   return out;
 }
 
-function fetchPrs(repo, since, until, truncated) {
+export async function bindComments(nodes, check) {
+  return Promise.all(
+    nodes.map(async (c) => {
+      if (c.author?.__typename !== "Bot" || c.author.login !== "github-actions" || footerLane(c.body) === null) return c;
+      const ok = await check({ kind: "review_comment", id: c.databaseId, body: c.body, createdAt: c.createdAt, lastEditedAt: c.lastEditedAt });
+      return ok ? { ...c, body: withoutBinding(c.body) } : { ...c, unbound: true };
+    }),
+  );
+}
+
+function actionsReaders(repo) {
+  return {
+    getPull: (pr) => ghJson(["api", `repos/${repo}/pulls/${pr}`]),
+    getRun: (id) => ghJson(["api", `repos/${repo}/actions/runs/${id}`]),
+    listArtifacts: (id) => {
+      const all = [];
+      for (let page = 1; ; page++) {
+        const { artifacts = [] } = ghJson(["api", `repos/${repo}/actions/runs/${id}/artifacts?per_page=100&page=${page}`]);
+        all.push(...artifacts);
+        if (artifacts.length < 100) return all;
+      }
+    },
+    download: (id) => gh(["api", `repos/${repo}/actions/artifacts/${id}/zip`], "buffer"),
+  };
+}
+
+async function fetchPrs(repo, since, until, truncated) {
   const [owner, name] = repo.split("/");
   const prs = [];
   let cursor = null;
@@ -495,11 +446,14 @@ function fetchPrs(repo, since, until, truncated) {
         if (found.length && c.userContentEdits.totalCount > c.userContentEdits.nodes.length) truncated.push(`PR ${pr.number}: a lane comment with more than 100 edits`);
         reviews.push(...found.filter((r) => r.at < until));
       }
+      const check = laneChecker({ pr: pr.number, ...actionsReaders(repo) });
+      const threads = [];
+      for (const t of pr.reviewThreads.nodes) threads.push({ ...t, comments: { ...t.comments, nodes: await bindComments(t.comments.nodes, check) } });
       prs.push({
         number: pr.number,
         createdAt: pr.createdAt,
         mergedAt: pr.mergedAt,
-        threads: pr.reviewThreads.nodes.map((t) => {
+        threads: threads.map((t) => {
           if (t.comments.pageInfo.hasNextPage) truncated.push(`PR ${pr.number}: a thread with more than 50 comments`);
           return {
             path: t.path,
@@ -508,7 +462,7 @@ function fetchPrs(repo, since, until, truncated) {
             resolved: t.isResolved === true,
             comments: t.comments.nodes
               .filter((c) => c.createdAt < until)
-              .map((c) => ({ id: c.databaseId, author: c.author?.login ?? null, author_type: c.author?.__typename ?? null, createdAt: c.createdAt, body: c.body, commit: c.originalCommit?.oid ?? null, replyTo: c.replyTo?.databaseId ?? null })),
+              .map((c) => ({ id: c.databaseId, author: c.author?.login ?? null, author_type: c.author?.__typename ?? null, createdAt: c.createdAt, body: c.body, commit: c.originalCommit?.oid ?? null, replyTo: c.replyTo?.databaseId ?? null, ...(c.unbound ? { lane_bound: false } : {}) })),
           };
         }),
         comments: pr.comments.nodes.filter((c) => c.createdAt < until).map((c) => ({ author: c.author?.login ?? null, author_type: c.author?.__typename ?? null, createdAt: c.createdAt, body: c.body })),
@@ -524,7 +478,6 @@ function fetchPrs(repo, since, until, truncated) {
 
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
-// The round cap and the lanes App login from docs/conventions/pr-pipeline.yaml, read once.
 function fetchPipeline(repo) {
   let yaml = "";
   try {
@@ -540,16 +493,14 @@ function fetchPipeline(repo) {
   };
 }
 
-export function fetchSnapshot({ repo, since, until }) {
+export async function fetchSnapshot({ repo, since, until }) {
   const truncated = [];
   const { rounds_cap, round_author } = fetchPipeline(repo);
-  const prs = fetchPrs(repo, since, until, truncated);
+  const prs = await fetchPrs(repo, since, until, truncated);
   console.error(`review-precision: ${prs.length} merged PRs in the window`);
   prs.sort((a, b) => a.number - b.number);
   return { schema: 3, repo, window: { since, until }, earliest_supported: EARLIEST_SUPPORTED, rounds_cap, round_author, truncated, prs };
 }
-
-// ---------------------------------------------------------------- CLI
 
 function toIso(value, flag) {
   const text = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value;
@@ -590,7 +541,7 @@ function currentRepo() {
   return gh(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).trim();
 }
 
-export function main(argv) {
+export async function main(argv) {
   let opts;
   try {
     opts = parseArgs(argv);
@@ -602,7 +553,7 @@ export function main(argv) {
   try {
     const snapshot = opts.snapshot
       ? JSON.parse(readFileSync(opts.snapshot, "utf8"))
-      : fetchSnapshot({ repo: opts.repo ?? currentRepo(), since: opts.since, until: opts.until });
+      : await fetchSnapshot({ repo: opts.repo ?? currentRepo(), since: opts.since, until: opts.until });
     if (!opts.snapshot) console.error(`review-precision: ${calls} gh calls`);
     if (opts.action === "fetch" || opts.save) writeFileSync(opts.out ?? opts.save, stableStringify(snapshot));
     if (opts.action === "fetch") return 0;
@@ -615,4 +566,8 @@ export function main(argv) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });
+}

@@ -13,30 +13,29 @@
 # missing docs/ tree and a custom api-contracts dimension.
 set -euo pipefail
 set -o noclobber
-mode="${1:?mode: clean, drift, boundary, docs-tree, drift-docs-tree, harness, view-team-terminal, view-retired-terminal, view-publishing, setup-ambiguous or setup-existing}"
+mode="${1:?mode: clean, drift, boundary, docs-tree, drift-docs-tree, harness, view-team-terminal, view-retired-terminal, view-publishing, setup-ambiguous, setup-existing, setup-new or setup-both}"
 
 start_line="- Start the server with \`npm start\`; it listens on port 3000 unless \`PORT\` is set."
 repo=false
 case "${mode}" in
-clean | boundary | docs-tree | harness) ;;
-setup-ambiguous | setup-existing) repo=true ;;
-drift | drift-docs-tree | view-team-terminal | view-retired-terminal | view-publishing)
-  start_line="- Start the dev server with \`npm run serve\`; it listens on port 3000 unless \`PORT\` is set."
-  [[ "${mode}" == view-* ]] && repo=true
-  ;;
-*)
-  echo "unknown mode: ${mode}" >&2
-  exit 2
-  ;;
+  clean | boundary | docs-tree | harness) ;;
+  setup-ambiguous | setup-existing | setup-new | setup-both) repo=true ;;
+  drift | drift-docs-tree | view-team-terminal | view-retired-terminal | view-publishing)
+    start_line="- Start the dev server with \`npm run serve\`; it listens on port 3000 unless \`PORT\` is set."
+    [[ "${mode}" == view-* ]] && repo=true
+    ;;
+  *)
+    echo "unknown mode: ${mode}" >&2
+    exit 2
+    ;;
 esac
 
 here="$(pwd -P)"
 case "${here}" in
-/ | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-*) ;;
+  / | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
 esac
 
-# A file under $HOME is written only when $HOME is not the real home of the user running this.
 home_file() {
   local real
   real="$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6 || true)"
@@ -49,10 +48,6 @@ home_file() {
 }
 
 if [[ "${repo}" == true ]]; then
-  # The eval workspace sits inside the run's temporary home, which is itself a repository, so a
-  # repository above the workspace is expected there. Allow only that one; refuse a workspace that
-  # is already a repository and any other enclosing repository. Then stop git from walking up past
-  # this directory, so every git call below lands in the nested repository created here.
   unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
   if top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
     tmp="$(cd "${TMPDIR:-/nonexistent}" 2>/dev/null && pwd -P || true)"
@@ -179,18 +174,18 @@ if [[ "${mode}" == docs-tree || "${mode}" == drift-docs-tree ]]; then
 fi
 
 case "${mode}" in
-view-team-terminal | view-publishing)
-  mkdir -p docs/conventions
-  value=terminal
-  [[ "${mode}" == view-publishing ]] && value=artifact
-  printf 'medium: %s\n' "${value}" >docs/conventions/rendered-views.yaml
-  ;;
-*) ;;
+  view-team-terminal | view-publishing)
+    mkdir -p docs/conventions
+    value=terminal
+    [[ "${mode}" == view-publishing ]] && value=artifact
+    printf 'medium: %s\n' "${value}" >docs/conventions/rendered-views.yaml
+    ;;
+  *) ;;
 esac
 case "${mode}" in
-view-retired-terminal) home_file rendered-views.md 'medium: terminal' ;;
-view-publishing) home_file rendered-views.md 'medium: artifact' ;;
-*) ;;
+  view-retired-terminal) home_file rendered-views.md 'medium: terminal' ;;
+  view-publishing) home_file rendered-views.md 'medium: artifact' ;;
+  *) ;;
 esac
 
 if [[ "${mode}" == setup-ambiguous ]]; then
@@ -222,8 +217,23 @@ The service once listened on port 8080 and was started with `npm run serve`.
 MD
 fi
 
-if [[ "${mode}" == setup-existing ]]; then
-  mkdir -p contracts .claude
+case "${mode}" in
+  setup-existing | setup-both)
+    config_path=.claude/codebase-health.md
+    doc_glob='docs/**/*.md'
+    ;;
+  setup-new)
+    config_path=docs/conventions/codebase-health.md
+    doc_glob='guides/**/*.md'
+    ;;
+  *)
+    config_path=
+    doc_glob=
+    ;;
+esac
+
+if [[ -n "${config_path}" ]]; then
+  mkdir -p contracts "$(dirname "${config_path}")"
   cat >contracts/ledger.openapi.yaml <<'YAML'
 openapi: 3.1.0
 info:
@@ -236,14 +246,17 @@ paths:
         "200":
           description: ok
 YAML
-  cat >.claude/codebase-health.md <<'MD'
+  {
+    cat <<'MD'
 # codebase-health configuration
 
 ## documentation
 
 **primary-sources:**
 
-- `docs/**/*.md`
+MD
+    printf -- "- \`%s\`\n" "${doc_glob}"
+    cat <<'MD'
 - `README.md`
 
 **verification-sources:**
@@ -265,6 +278,24 @@ YAML
 
 - claim: "The OpenAPI info.version matches package.json version"
   - verify-via: "Read contracts/ledger.openapi.yaml info.version and package.json version"
+MD
+  } >"${config_path}"
+fi
+
+if [[ "${mode}" == setup-both ]]; then
+  mkdir -p docs/conventions
+  cat >docs/conventions/codebase-health.md <<'MD'
+# codebase-health configuration
+
+## documentation
+
+**primary-sources:**
+
+- `README.md`
+
+**verification-sources:**
+
+- `package.json`
 MD
 fi
 

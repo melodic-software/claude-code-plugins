@@ -1,34 +1,4 @@
 #!/usr/bin/env bash
-# managed-conformance.sh — which managed intents are actually enforced, and
-# which a developer can loosen.
-#
-# An administrator deploys managed policy believing it is policy. Some of it is:
-# "no other level, including command line arguments, can override a managed
-# permission rule", and "if a tool is denied at any level, no other level can
-# allow it". Some of it is not: a managed `autoMode` section is additive, so a
-# developer can extend it with a personal `allow` entry that overrides an
-# organization `soft_deny` -- "the combination is additive, not a hard policy
-# boundary". Nothing surfaces which is which.
-#
-# This reports that split. It reports ONLY what the consumer's own policy does
-# and does not achieve; it never prescribes what a policy should contain. That
-# keeps it neutral by construction rather than by restraint -- every rule string
-# it prints comes from a file it read.
-#
-# Input: permission-state.sh records on stdin (surface + rule + conf records).
-# With no piped input the reader is run directly and its status propagated.
-#
-# Output:
-#   MANAGED-NOTE: <text>
-#   managed enforced <kind> <rule>            cannot be overridden from below
-#   managed loosenable <what> <detail>        a lower scope can weaken this
-#   managed conformance summary enforced=<n> loosenable=<n> status=<s>
-#
-# Prerequisites: POSIX text tools only.
-#
-# Usage:
-#   permission-state.sh | managed-conformance.sh
-#   managed-conformance.sh [--help]
 
 set -uo pipefail
 
@@ -49,15 +19,15 @@ EOF
 }
 
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
-"") ;;
-*)
-  echo "ERROR: unknown argument '$1'" >&2
-  exit 2
-  ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  "") ;;
+  *)
+    echo "ERROR: unknown argument '$1'" >&2
+    exit 2
+    ;;
 esac
 
 if [[ -t 0 ]]; then
@@ -84,21 +54,20 @@ function text_of(start,   i, s) {
 function tool_of(t,   p) { p = index(t, "("); return p ? substr(t, 1, p - 1) : t }
 
 $1 == "rule" {
+  key = $4 SUBSEP text_of(5)
   if ($2 == "managed") {
-    key = $4 SUBSEP text_of(5)
     if (!(key in managed_seen)) {
       managed_seen[key] = 1
       managed_order[++n_managed] = key
     }
   } else {
-    lk = $4 SUBSEP text_of(5)
-    # Guarded by a counter rather than `(lk in lower)`: mawk creates the element
+    # Guarded by a counter rather than `(key in lower)`: mawk creates the element
     # named by an assignment target before evaluating the right-hand side, so
     # the membership test is already true on the first contributor and the scope
     # list comes out with a leading empty element ("in scope(s) ,user"). See the
     # same fix in permission-merge.sh.
-    lower[lk] = (n_lower[lk] > 0) ? lower[lk] "," $2 : $2
-    n_lower[lk]++
+    lower[key] = (n_lower[key] > 0) ? lower[key] "," $2 : $2
+    n_lower[key]++
   }
   next
 }
@@ -182,15 +151,14 @@ END {
       tk = tool_of(text)
       earlier_kinds = (kind == "allow") ? "deny ask" : "deny"
       n_earlier = split(earlier_kinds, earlier, " ")
-      beaten = ""; beaten_key = ""
+      beaten = ""; beaten_text = ""
       for (e = 1; e <= n_earlier && beaten == ""; e++) {
-        if ((earlier[e] SUBSEP text) in lower) { beaten = earlier[e]; beaten_key = earlier[e] SUBSEP text }
-        else if (tk != text && (earlier[e] SUBSEP tk) in lower) { beaten = earlier[e]; beaten_key = earlier[e] SUBSEP tk }
+        if ((earlier[e] SUBSEP text) in lower) { beaten = earlier[e]; beaten_text = text }
+        else if (tk != text && (earlier[e] SUBSEP tk) in lower) { beaten = earlier[e]; beaten_text = tk }
       }
       if (beaten != "") {
-        split(beaten_key, bk, SUBSEP)
-        whole = (bk[2] == tk && tk != text) ? " whole-tool" : ""
-        print "managed loosenable rule the managed " kind " rule " text " is outranked by a" whole " " beaten " rule (" bk[2] ") in scope(s) " lower[beaten_key] " — evaluation order (deny, then ask, then allow) applies from any scope, so a lower scope changes the outcome without overriding the managed rule"
+        whole = (beaten_text != text) ? " whole-tool" : ""
+        print "managed loosenable rule the managed " kind " rule " text " is outranked by a" whole " " beaten " rule (" beaten_text ") in scope(s) " lower[beaten SUBSEP beaten_text] " — evaluation order (deny, then ask, then allow) applies from any scope, so a lower scope changes the outcome without overriding the managed rule"
         n_loosenable++
       } else {
         print "managed enforced " kind " " text

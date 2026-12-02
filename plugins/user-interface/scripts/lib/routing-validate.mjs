@@ -1,20 +1,10 @@
-// Validates a value against the JSON Schema keywords reference/routing.schema.json uses.
-//
-//   validate(schema, value, at = "$") -> ["<path>: <message>", ...], empty when the value fits
-//
-// Honored: const, enum, type (object, array, string, integer), required, properties,
-// additionalProperties: false, minItems, uniqueItems, items, minLength, pattern, minimum, allOf,
-// if/then/else and not. Object, array and string keywords apply to any value of that shape, whether
-// or not the sub-schema states `type`.
-
 /** A found value as JSON, clipped: file contents are data. */
 const show = (value) => {
   const text = JSON.stringify(value) ?? String(value);
   return text.length > 60 ? `${text.slice(0, 60)}...` : text;
 };
 
-/** Errors for `value` against the schema keywords routing.schema.json uses. Object, array and string
- * keywords apply to any value of that shape, whether or not the sub-schema states `type`. */
+/** Errors for `value` against the schema keywords routing.schema.json uses. */
 export function validate(s, value, at = "$") {
   const errors = [];
   const fail = (msg) => errors.push(`${at}: ${msg}`);

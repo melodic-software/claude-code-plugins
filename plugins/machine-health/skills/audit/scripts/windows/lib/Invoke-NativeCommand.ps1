@@ -42,8 +42,6 @@ function Invoke-NativeCommand {
         [switch] $DiscardStdErr
     )
 
-    # Non-zero exits stay a status on the result when the session would
-    # otherwise turn them into terminating errors.
     $PSNativeCommandUseErrorActionPreference = $false
 
     $command = Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue |
@@ -82,9 +80,8 @@ function Invoke-NativeCommand {
     } else {
         (($raw | Out-String) -replace '\r?\n$', '')
     }
-    $status = if ($null -ne $code -and $code -eq 0) { 'Ok' } else { 'NonZero' }
     return [pscustomobject]@{
-        status    = $status
+        status    = $code -eq 0 ? 'Ok' : 'NonZero'
         source    = $Name
         exit_code = $code
         output    = $text

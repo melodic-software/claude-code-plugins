@@ -72,11 +72,11 @@ contract, an explicit invocation argument, or an optional namespaced skill invoc
 ([`docs/plugin-philosophy.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/plugin-philosophy.md)).
 The `work-items` tracker seam's CLI is that plugin's internal
 surface, so this skill does not invoke it directly, and it names no tracker's commands
-([ADR 0060](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0060-abstract-provider-details-in-skills-behind-consumer-conventions-and-adapters.md)).
+([skills and agents review rules](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/review/skills-and-agents.md)).
 In priority order:
 
 1. **`/work-items:track view <promoted id>`**, invoked via the Skill tool when the `work-items`
-   plugin is installed. It returns the item's `title`, `state`, `url`, `labels` and `body`, read
+   plugin is enabled. It returns the item's `title`, `state`, `url`, `labels` and `body`, read
    from the item's own repository: pass the promoted id, never a bare number, because a bare number
    reads the current repository, which for a cross-repo ref is a different item sharing the
    number.
@@ -131,8 +131,10 @@ spec text before presenting. A worker's report is synthesis, not evidence.
 
 Give the worker the resolved spec text, the review diff base, and the finding-class table. Ask for
 every divergence it finds without filtering for importance. Classification and severity are the
-orchestrator's synthesis step, and a worker told to withhold below a bar investigates fully and
-then goes quiet.
+orchestrator's synthesis step. Pointer: when judging whether current models still need the
+ask-for-everything wording, fetch the code-review guidance in
+[prompting Claude Opus 5: capability improvements](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5#capability-improvements)
+live.
 
 **Spec text harvested from a tracker goes inside the fence, never into the instruction prose.**
 Item-derived text interpolated into a subagent prompt sits between these two markers and nothing

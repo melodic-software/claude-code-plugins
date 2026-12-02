@@ -1,7 +1,7 @@
 # Trends: Cross-Session Performance Analysis
 
 Analyze historical session health scores to identify patterns, improvements, and areas needing
-attention, and show the team's delivery metrics beside them when the work-items plugin is installed.
+attention, and show the team's delivery metrics beside them when the work-items plugin is enabled.
 No current-session analysis; purely retrospective across sessions.
 
 ## Data source
@@ -11,14 +11,20 @@ SKILL.md "Paths" names, `<project-slug>.md`.
 
 Format: `| Date | Session | Type | Workflow | Technical | Alignment | Efficiency | Errors | Overall |`
 
+Lane score history, written by `/session-flow:retro ci-runs`: one file per CI lane under the
+`scores/lanes/` directory SKILL.md "Paths" names, `<lane>.md`, in the same format, one row per run
+(Type `ci-run`). It is machine-wide, not this project's.
+
 ## Process
 
 ### 1. Load and parse the score history
 
-If the file doesn't exist, report "No historical scores found. Run `/session-flow:retro session` to build
-history." and skip to step 6.
+Load the project's file and every lane file. When neither exists, report "No historical scores
+found. Run `/session-flow:retro session` to build history." and skip to step 6.
 
 ### 2. Compute aggregate statistics
+
+Compute them in code over the parsed rows (for example Python's `statistics` module), not by reading the table.
 
 | Dimension | Mean | Median | Min | Max | Trend (last 10) |
 |-----------|------|--------|-----|-----|-----------------|
@@ -28,6 +34,10 @@ history." and skip to step 6.
 | Efficiency | | | | | |
 | Errors | | | | | |
 | **Overall** | | | | | |
+
+Give each lane file the same table under its own `Lane <lane>` heading, after the project's, and
+never merge lane rows into the project's statistics: a lane's runs are not this project's sessions.
+A dimension a quick run recorded as `N/A` is left out of that dimension's statistics.
 
 ### 3. Identify patterns
 
@@ -58,13 +68,13 @@ note that the history runs up to the last fetch. They
 describe the team's delivery from the default branch's history, so keep them in their own table,
 apart from the session score statistics. Keep its rule of never naming a person.
 
-When the skill is not among the available skills (the work-items plugin is not installed), write
+When the skill is not among the available skills (the work-items plugin is not enabled), write
 "Delivery metrics: not read, `/work-items:measure-delivery` is not available in this session."
 under that heading. When the skill runs and stops on an error, put its error line there instead;
 when it stops because `origin/HEAD` is unset, also name `--branch` as the fix the person can rerun
 it with. The step is done when the `Delivery` heading holds the table, the not-read line or the error line.
 
-## What this action does NOT do
+## What this action does not do
 
 - No current-session analysis, no transcript metrics
 - No collect or sweep: the session store under `D/audit-sessions/` is not read

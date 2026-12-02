@@ -4,7 +4,7 @@ Loaded when SKILL.md Step 1 picks own driving: app-control does not drive this r
 launches, operates and captures itself. Prerequisites, Resolve run config and the browser-driver
 check in Drive run first, in that order, before the drive subagent is dispatched; a stop in any of
 them dispatches no subagent and opens no browser session. The drive subagent runs the rest. The
-three commands that carry the run's settings stay in SKILL.md, under "Own driving", because only
+four commands that carry the run's settings stay in SKILL.md, under "Own driving", because only
 that file expands the values they need; the steps below name them.
 
 ## Contents
@@ -20,20 +20,20 @@ that file expands the values they need; the steps below name them.
 
 ## Prerequisites
 
-Check tool availability per the prerequisite matrix in [e2e.md](e2e.md). When the consuming project names a prerequisite orchestrator tool/MCP, its absence hard-fails: STOP and report what's missing and how to fix it. Attempt no workaround: a substitute path produces unverified pass/fail results, defeating live verification.
+Check tool availability per the prerequisite matrix in [e2e.md](e2e.md). When the consuming project names a prerequisite orchestrator tool/MCP, its absence hard-fails: stop and report what's missing and how to fix it. Attempt no workaround: a substitute path produces unverified pass/fail results, defeating live verification.
 
-On a hard-fail, before stopping, write a structured verification-environment gap report to the run's evidence output: what is missing (each key, CLI, MCP, or environment the run needs) and what the operator must provide to make the run possible. The STOP still holds; the report gives the operator a precise list to supply instead of a bare failure.
+On a hard-fail, before stopping, write a structured verification-environment gap report to the run's evidence output: what is missing (each key, CLI, MCP, or environment the run needs) and what the operator must provide to make the run possible. The stop still holds; the report gives the operator a precise list to supply instead of a bare failure.
 
 ## Resolve run config
 
 Five keys govern this path: `recording` (`video | gif | off`), `browser_mode` (`headed | headless`), `e2e_driver` (`auto | harness | run | playwright | chrome`), `reuse_running_instance` (`auto | true | false`) and `browser_driver`. [e2e-config.md](e2e-config.md) owns their surfaces, definitions, defaults, and precedence. Resolve them before driving, and report which layer supplied each effective value:
 
-- `recording` and `browser_mode`: anchor at the repo root, read every layer of `.claude/testing/e2e.md` that exists (user-global, team, personal override), and merge the two keys per key. The generic layer mechanics (anchoring, reading every layer, provenance, soft-degrade) are the [config-cascade contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/config-cascade/README.md)'s; this step names only the surface path, the keys, and the per-key merge.
+- `recording` and `browser_mode`: anchor at the repo root, resolve `<home>`, read every layer of the `e2e.md` file that exists (team `<home>/testing/e2e.md` and personal override `<home>/testing/e2e.local.md`), and merge the two keys per key. [e2e-config.md § Convention home](e2e-config.md#convention-home) owns the home resolution. The generic layer mechanics (anchoring, reading every layer, provenance, soft-degrade) are the [config-cascade contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/config-cascade/README.md)'s; this step names only the file path, the keys, and the per-key merge.
 - `e2e_driver` and `reuse_running_instance`: run SKILL.md's resolve command (Own driving) as one Bash call. It prints one line per key, `<key> <tab> <value> <tab> <source>`, the source
   being the file that set it, `userConfig`, or `default`, and names on stderr any value it
   rejected. Use the printed values; a rejected value has already resolved to the default.
-- `browser_driver` (the command name of the browser tool a `playwright` drive uses, default
-  `playwright-cli`): run SKILL.md's browser-driver resolve command as a separate Bash call and use its
+- `browser_driver` (the command name of the browser tool a `playwright` drive uses): run SKILL.md's
+  browser-driver resolve command as a separate Bash call and use its
   `browser_driver` line, `<key> <tab> <value> <tab> <source>`;
   the other lines it prints repeat the call above. [e2e-config.md](e2e-config.md) owns the key.
 - An explicit instruction in the session prompt overrides every layer for that run; the keys are defaults only. The precedence ladders are in [e2e-config.md](e2e-config.md).
@@ -97,7 +97,7 @@ settings or environment, plan, platform or provider, host surface; and the enabl
 documented start command per [e2e.md](e2e.md); mutation detected exits degraded
 instead of launching a second time.
 
-The `run` body enters context once and stays there.
+How long the `run` body stays in context once invoked: [skills § Skill content lifecycle](https://code.claude.com/docs/en/skills#skill-content-lifecycle).
 
 **Result block.** The drive subagent's evidence output carries this block after the Route block,
 whichever state the step ended in:
@@ -121,14 +121,14 @@ Before dispatching the drive subagent, once the driver for the run is known: whe
 `e2e_driver` pins it or `auto` picks it, run SKILL.md's browser-driver check
 as one Bash call. It exits non-zero when the resolved `browser_driver` command is not on PATH, and
 its message names the setting, the value, where the value came from, and the two ways forward
-(install that tool, or set `browser_driver` to a browser tool you have). On a non-zero exit, STOP
+(install that tool, or set `browser_driver` to a browser tool you have). On a non-zero exit, stop
 before driving anything and write the gap report from Prerequisites with that message. No other
 browser tool is a silent substitute, and the run never switches tools partway through.
 
 Pass the resolved config through to the executor:
 
-- `browser_mode` → the `/playwright:playwright` session invocation. The executor owns the headed/headless flag spelling; `run-e2e` supplies the resolved value.
-- `recording` → the capture path: `video` records via the playwright CLI, `gif` via `gif_creator`, `off` keeps the evidence-contract screenshots as the floor.
+- `browser_mode` → the browser tool's session invocation. The executor owns the headed/headless flag spelling; `run-e2e` supplies the resolved value.
+- `recording` → the capture path: `video` records with the browser tool's video capture, `gif` via `gif_creator`, `off` keeps the evidence-contract screenshots as the floor.
 - `e2e_driver` → what drives the flows, picked per the Driver ranking in [e2e.md](e2e.md). A pinned value the target cannot use, and `chrome` on an `unattended` run, stop with the gap report instead of switching drivers. When the app has a control skill, the driving tool its hub names comes before `e2e_driver`; only a session instruction overrides it ([Control skill on this path](#control-skill-on-this-path)).
 
 The workflow steps themselves live in [e2e.md](e2e.md). When the project has a committed E2E user-flow suite, the subagent runs it first and its pass or fail is the verdict; the ad-hoc drive and screenshots are evidence beside it, never the oracle. Each failed scenario returns a failure packet path with the evidence paths.
@@ -165,7 +165,7 @@ The scenario part is the scenario text through the slug rule; the joined name th
 rule again, so the 64-character cut only ever shortens the scenario part and the run id survives
 whole. Every name matches `^[a-z0-9-]{1,64}$`. Scenario `Checkout: apply coupon & pay` becomes
 `<run id>-checkout-apply-coupon-pay`. The subagent composes the name itself: the raw scenario text
-never reaches a shell, and only the finished name is passed, quoted, as `-s='<name>'`.
+never reaches a shell, and only the finished name is passed, quoted, as the session argument.
 
 When the run has a `WORKSPACE_ID` (a Workspace environment entry ran), the name starts with
 a workspace part, so runs in different worktrees never share a session name. `WORKSPACE_ID` is
@@ -178,7 +178,7 @@ the finished name is passed. With no `WORKSPACE_ID` the name has no workspace pa
 ## Control skill on this path
 
 When the app has a control skill (SKILL.md, Feature map) and this path runs anyway, because the
-person declined drive or app-control is not installed, the drive subagent reads its hub (from
+person declined drive or app-control is not enabled, the drive subagent reads its hub (from
 `<dir>` alone when the run has `trusted-root=<dir>`, never from the checkout; SKILL.md, Feature
 map) and:
 
@@ -191,10 +191,10 @@ map) and:
 
 ## Teardown
 
-Teardown closes each session this run opened, by its name (`playwright-cli -s='<name>' close`), and
-stops only processes this run started. Never `close-all` or `kill-all`: another run, worktree or
-person on the machine may own live sessions. A session that will not close is reported
-by name; recovery is the playwright skill's "Recover from stale sessions" step, not part of the run.
+Teardown closes each session this run opened, by its name, and stops only processes this run
+started. Never close or kill every session at once: another run, worktree or person on the machine
+may own live sessions. A session that will not close is reported by name; recovering it is not part
+of the run.
 
 After teardown, check that every evidence path the report names still exists and is not empty, one
 quoted path per check (`test -s '<path>'`). A missing file is reported as missing evidence, and no

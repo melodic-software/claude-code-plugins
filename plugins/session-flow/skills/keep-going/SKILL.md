@@ -89,10 +89,9 @@ itself the thing this skill removes.
    script can read only through `/proc/<pid>/wchan`, which flags a tty
    read and nothing else) is never read as `no`: inspect that process by
    other means before calling it slow. On Linux each row also carries
-   `stdin`, where fd 0 points: a Claude Code shell's children inherit
-   `/dev/null`, which cannot hang on a prompt, and a `pipe:[...]` there
-   is usually a pipeline waiting on its producer, not on a person. A Linux
-   `yes` needs `/proc/<pid>/syscall`, which only an ancestor can read
+   `stdin`, where fd 0 points: a `/dev/null` stdin cannot hang on a
+   prompt, and a `pipe:[...]` stdin is usually a pipeline waiting on
+   its producer, not on a person. A Linux `yes` needs `/proc/<pid>/syscall`, which only an ancestor can read
    under Yama `ptrace_scope` 1 or higher.
 2. **Inspect real state, never assume.** Read each item's actual state
    from the source of truth, per that doc's inspect-real-state invariant:
@@ -123,8 +122,8 @@ itself the thing this skill removes.
      lifts"; the operator's answer stands in for a missing reading, and
      with none the field is `unknown`.
    - **Windows**: the 5-hour and 7-day windows with reset times, from
-     `mcp__rate-limit-guard__status`.
-   - **Zone**: the word from `mcp__context-guard__status`, per "Zone
+     `mcp__rate-limits__status`.
+   - **Zone**: the word from `mcp__context-usage__status`, per "Zone
      input".
    - **Off-thread items**: each with its liveness verdict from this step,
      or `none found`.
@@ -132,10 +131,10 @@ itself the thing this skill removes.
    - **Cause**: the evidence for why the work stopped, quoted (the limit
      message, the error entry), or `none found`.
 
-   A field with no reading says `unknown` and why (plugin not installed,
+   A field with no reading says `unknown` and why (plugin not enabled,
    mods off, tool answer with no windows, no transcript); a value is never
    guessed. The cause line states evidence only and picks no recovery.
-3. **Goal alignment, before any recovery ACTION.** When the resume
+3. **Goal alignment, before any recovery action.** When the resume
    follows a `/session-flow:handoff`, read that file rather than trusting
    memory, and when the handoff's path was lost (a `/clear` without
    copying the resume prompt), recover it first with
@@ -160,8 +159,7 @@ itself the thing this skill removes.
    - **Resumable** → resume it. Prefer a real resume over a restart when
      the mechanism supports one (a workflow resume reuses the cached
      prefix instead of redoing work; see
-     <https://code.claude.com/docs/en/workflows#which-agents-run-again>, as of 2026-10-31; recheck
-     when that section changes which agents return saved results).
+     <https://code.claude.com/docs/en/workflows#which-agents-run-again>).
    - **Dead but safe to redo** → restart it (subject to the autonomy
      policy below). Read from the evidence why it died, and fit the
      restart to that cause. If the same command fails identically each
@@ -243,15 +241,15 @@ reason.
 
 Step 5 continues the main task in **this** session, and that is only right
 when this session's context is still fit for the work. When the
-`context-guard` plugin is enabled, look up this session's zone word with
-its `mcp__context-guard__status` pull tool, or resolve it per its reader
+`context-usage` plugin is enabled, look up this session's zone word with
+its `mcp__context-usage__status` pull tool, or resolve it per its reader
 contract, before continuing (the contract owns the snapshot
 path, staleness rule, and bands. Read them there; this skill consumes
 only the resulting word and inlines no band values). Never substitute
 your own estimate of the remaining window for the instrument's reading.
 Plugin not enabled, absent snapshot, or
 `unknown` → judge from response quality alone, conservatively. A degraded
-zone, or context-guard's evidence-degraded marker for this session, does
+zone, or context-usage's evidence-degraded marker for this session, does
 not stop the recovery (steps 1-4 are reads and evidence-gated actions
 either way); it changes where the *continuation* goes. Route it with
 `/session-flow:workflow continue`, whose router in
@@ -280,15 +278,15 @@ For any "is it stuck / check the monitor / poke it":
   status notes in the same message as the next action; never end on an
   offer to continue, a summary naming the next step without taking it, or
   a list of options that block nothing.
-- **GATE** before RE-FIRING anything with external side effects, a push,
+- **Gate** before re-firing anything with external side effects, a push,
   a PR comment, a sent message, a deploy, a mutation, **and** before
-  KILLING or RESTARTING off-thread work whose death you cannot prove from
-  step 2. When the inspection cannot prove the action did NOT already
+  killing or restarting off-thread work whose death you cannot prove from
+  step 2. When the inspection cannot prove the action did not already
   land, or cannot prove the work is actually dead, stop and ask.
   Double-firing a side effect, or killing live work, is worse than
   pausing.
 
-## After a usage limit lifts. GO, don't summarize
+## After a usage limit lifts. Go, don't summarize
 
 - If you are executing again, the block is already over: **continue the
   work**. Do not produce a summary and stop. Summarize-and-stall is the
@@ -324,33 +322,41 @@ For any "is it stuck / check the monitor / poke it":
   reset clause parsed but the IANA timezone could not be resolved (rare when
   the bundled `tzdata` under `scripts/vendor` is present); report the timezone
   failure rather than treating the message as unparsable. In a single
-  interactive session, if you are running, the answer is already GO. A date-bearing
+  interactive session, if you are running, the answer is already go. A date-bearing
   form such as `resets Sep 8, 6pm (America/New_York)` is unparsed (exit `2`); never
   treat exit `2` as lifted.
 - The limit **message text** (e.g. `resets 3:45pm`) is a capture bound to the
   account that emitted it. Two live readings of the *current* account count:
-  the `/usage` view, which the operator relays because the model cannot open
-  it, and the session's `rate_limits` windows, which this skill reads through
-  rate-limit-guard's `mcp__rate-limit-guard__status` pull tool when the guard
-  is installed and mods are on. For which fields the statusline `rate_limits`
+  the `/usage` view, which the operator relays (what it shows and to whom:
+  the record below), and the session's `rate_limits` windows, which this skill reads through
+  rate-limits's `mcp__rate-limits__status` pull tool when the `rate-limits`
+  plugin is enabled and mods are on. For which fields the statusline `rate_limits`
   object carries and who receives it, see
   [statusline: Available data](https://code.claude.com/docs/en/statusline#available-data);
   the record below holds its as-of date and recheck trigger. A captured
   message never drives a still-blocked verdict by itself: re-check live
   before handing back. When no
-  live reading is obtainable (mods off, the guard not installed, the
+  live reading is obtainable (mods off, the `rate-limits` plugin not enabled, the
   tool's registration refused by policy, or a tool answer with no windows,
-  `verdict: "unknown"`, as under API-key or enterprise auth), ask the
+  `verdict: "unknown"`; which auth types receive the windows: the record
+  below), ask the
   operator which account is active and whether it has
   headroom, as in the exit `2` path. Never invent a window and never conclude
   still-blocked.
 - **Name both accounts before reading the message against the live reading.**
-  Read the active account's identity from `claude auth status` at resume,
-  using whichever field in its output identifies the account. A field that
-  only describes how the CLI is configured never makes an identity known:
-  with no identifying field the state is unknown. The account at the time of the stop is the one the stop entry, the
-  handoff or the operator recorded. Report both, each with its source, and one
-  of three states:
+  Run the bundled comparison, with `--handoff` when the resume follows a
+  `/session-flow:handoff`:
+
+  ```shell
+  python3 "${CLAUDE_PLUGIN_ROOT}/skills/keep-going/scripts/compare-account.py" --handoff "<handoff file>"
+  ```
+
+  It prints JSON: `stop`, the `orgId` the handoff's Environment section
+  recorded; `active`, the `orgId` of the whole `claude auth status --json`
+  output (never a truncated read such as `head`); each with its source or why
+  it is missing; and `state`. With no recorded `orgId`, the stop-time account
+  is the one the stop entry or the operator recorded, else unknown. Report
+  both, each with its source, and one of three states:
   - **unchanged**: both identities are known and equal, so the captured
     message and the live reading describe one account and the limit may have
     lifted (apply the reset check above).
@@ -359,7 +365,7 @@ For any "is it stuck / check the monitor / poke it":
     account's own live reading (or the operator's answer when none is
     obtainable, as above) and say the account changed.
   - **unknown**: either side is missing, unreadable (`claude auth status`
-    fails or shows no identifying field) or ambiguous. Ask the
+    fails or shows no `orgId`) or ambiguous. Ask the
     operator which account is active and which one hit the limit; never infer
     a state, and say why the reading failed.
 
@@ -367,7 +373,7 @@ For any "is it stuck / check the monitor / poke it":
 
   | Decision | Pointer | As of | Recheck trigger |
   |---|---|---|---|
-  | A captured usage-limit message is account-bound. Still-blocked requires a live re-check of the current account, or the operator's answer when none is obtainable. The date-bearing `Sep 8, 6pm` form is unparsed (exit 2). | For the reset time a limit message carries, see [costs: When a developer asks about a limit](https://code.claude.com/docs/en/costs#when-a-developer-asks-about-a-limit). For what `/usage` shows a subscriber, see [costs: Using the `/usage` command](https://code.claude.com/docs/en/costs#using-the-/usage-command). For the `rate_limits` field, who receives it and when, see [statusline: Available data](https://code.claude.com/docs/en/statusline#available-data). For the parsed forms, see `check-usage-limit-reset.py` `RESET_RE` (no month token). For the account-identity reading, see [CLI reference: CLI commands](https://code.claude.com/docs/en/cli-reference#cli-commands) `claude auth status`. | 2026-10-18 | That costs section stops covering the reset time; `/usage` stops showing plan usage bars; the statusline page drops `rate_limits` or starts passing it to the model; `claude auth status` stops reporting an identifying field or changes its output; or `RESET_RE` starts matching a date-bearing form. |
+  | A captured usage-limit message is account-bound. Still-blocked requires a live re-check of the current account, or the operator's answer when none is obtainable. The date-bearing `Sep 8, 6pm` form is unparsed (exit 2). | For the reset time a limit message carries, see [costs: When a developer asks about a limit](https://code.claude.com/docs/en/costs#when-a-developer-asks-about-a-limit). For what `/usage` shows a subscriber, see [costs: Using the `/usage` command](https://code.claude.com/docs/en/costs#using-the-%2Fusage-command). For the `rate_limits` field, who receives it and when, see [statusline: Available data](https://code.claude.com/docs/en/statusline#available-data). For the parsed forms, see `check-usage-limit-reset.py` `RESET_RE` (no month token). For the account-identity reading, see [CLI reference: CLI commands](https://code.claude.com/docs/en/cli-reference#cli-commands) `claude auth status` and `claude auth status --help`; the `orgId` read is `org_id_from_status` in the plugin's `claude_cli.py`, which `save_point.py new` and `compare-account.py` share. | 2026-12-01 | That costs section stops covering the reset time; `/usage` stops showing plan usage bars; the statusline page drops `rate_limits` or starts passing it to the model; `claude auth status` drops `--json` or the `orgId` field, or changes its output; or `RESET_RE` starts matching a date-bearing form. |
 
 ## Still blocked (limit not yet reset). Hand back, don't busy-wait
 
@@ -388,7 +394,7 @@ step 5: reconcile the main thread from its real state and continue. The
 interruption may have hit mid-turn on the main thread alone. Recovering
 that is still the job.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Does not choose a recovery from the interruption type.** A short
   limit, a weekly limit, or a crash all take the same recovery. The
@@ -408,6 +414,13 @@ that is still the job.
 /session-flow:workflow continue
 
 It routes how the recovered session carries on at the next phase boundary.
+
+## Related
+
+- Retire finished off-thread work and square task ledger: /session-flow:reconcile.
+- Verify old premises before resuming: /session-flow:reanchor.
+- Recover a lost handoff path first: /session-flow:find-handoff.
+- Hand back if a usage limit still holds: /session-flow:handoff.
 
 ## Gotchas
 

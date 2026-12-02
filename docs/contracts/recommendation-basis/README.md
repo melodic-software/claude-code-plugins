@@ -30,8 +30,7 @@ re-statement. It does not own:
 
 - **What makes a source authoritative.** The source-tier, corroboration, and recency vocabulary is
   defined once in `/discipline:do-your-research`, section `"An authoritative source" is a bar with
-  three dimensions` ([`SKILL.md`](../../../plugins/discipline/skills/do-your-research/SKILL.md)),
-  which in turn defers to the contract `/discovery:research` states. This doc uses those terms and
+  three dimensions`, which in turn defers to the contract `/discovery:research` states. This doc uses those terms and
   does not redefine them.
 - **Durable records of upstream-derived facts.** A recommendation written into a committed file as
   a standing decision carries the record the
@@ -100,12 +99,11 @@ why**: the superseded recommendation named as superseded, the replacement in its
 `Basis:`-labeled recommendation, or the withheld open question), and the evidence that moved it. Re-state only the recommendations that moved; name the rest as
 unchanged in one line. When the evidence is dispatched work that returned while open items wait on
 the user, [async-round-presentation](../async-round-presentation/README.md) governs instead: the
-message ends with every open item in full, the moved one marked. A pending recommendation the
+moved item alone is re-sent in full, marked changed, and the rest are not re-sent. A pending recommendation the
 session has disproved is worse than none, because the user decides against it.
 
-The shape is adopted from `/planning:interview`'s out-of-band drift rule, outcome 2, in
-[`plugins/planning/skills/interview/context/loop.md`](../../../plugins/planning/skills/interview/context/loop.md).
-That file owns the wording; this doc generalizes it beyond an interview round.
+The shape is adopted from `/planning:interview`'s "Out-of-band drift" rule, outcome 2.
+That skill owns the wording; this doc generalizes it beyond an interview round.
 
 ## Routing
 
@@ -119,10 +117,10 @@ when it is not consequential and the withheld outcome when it is (see [Basis lab
 
 A shipped plugin cannot resolve a relative pointer into this repository's `docs/`, because only
 the plugin's own directory is installed. A plugin that applies this contract states its essentials
-(the grounding bar, the consequential threshold, the three outcomes, and the re-emit shape) in its own shipped text, once, and links here by absolute URL. The `discipline`
-plugin does so in `plugins/discipline/context/recommendation-basis.md`, the canonical copy; each
-other adopting plugin ships a byte-identical `context/recommendation-basis.md`, registered in
-`scripts/cross-plugin-source-registry.txt` so a drifted copy fails CI.
+(the grounding bar, the consequential threshold, the three outcomes, and the re-emit shape) in its own shipped text, once, and links here by absolute URL. The
+canonical text is `lib/recommendation-basis.md`; each adopting plugin ships a byte-identical
+`context/recommendation-basis.md`, registered in `scripts/shared-copies.txt` and written by
+`scripts/sync-shared-copies.sh`, whose `--check` fails CI on a drifted copy.
 
 ## Enforceability
 
@@ -137,20 +135,20 @@ Prior art, each practicing part of this contract under its own wording:
 
 | Surface | What it practices |
 |---|---|
-| `/improvement:find`, "Evidence ladder" ([`SKILL.md:94`](../../../plugins/improvement/skills/find/SKILL.md)) | Model judgment is the weakest rung, "always labeled as such": the `judgment` label. |
-| `/overengineering:audit`, "Consumer-agnostic" ([`SKILL.md:239-242`](../../../plugins/overengineering/skills/audit/SKILL.md)) | Nothing is assumed about the consumer; every discovery probe resolves what the consumer actually declares: the local side of the bar. |
-| `/github:advise`, "Ground every recommendation" ([`SKILL.md:36-39`](../../../plugins/github/skills/advise/SKILL.md)) | Fetch integrity and a refusal branch that labels unavoidable recall as unverified: the external side and the label. |
-| `/planning:interview`, out-of-band drift ([`loop.md:267-270`](../../../plugins/planning/skills/interview/context/loop.md)) | The old → new → why re-statement this doc adopts. |
+| `/improvement:find`, "Evidence ladder" | Model judgment is the weakest rung, "always labeled as such": the `judgment` label. |
+| `/overengineering:audit`, "Custody is detected, never assumed" | Nothing is assumed about the consumer; every discovery probe resolves what the consumer actually declares: the local side of the bar. |
+| `/github:advise`, "Ground every recommendation" | Fetch integrity and a refusal branch that labels unavoidable recall as unverified: the external side and the label. |
+| `/planning:interview`, "Out-of-band drift" | The old → new → why re-statement this doc adopts. |
 
 Conforming with this contract's 1.0.0:
 
 | Surface | What a reader can rely on |
 |---|---|
-| `discipline` shipped contract (`plugins/discipline/context/recommendation-basis.md`) | The essentials of this contract, stated once for the plugin's skills. |
+| `discipline` shipped contract (`plugins/discipline/context/recommendation-basis.md`, a copy of `lib/recommendation-basis.md`) | The essentials of this contract, stated once for the plugin's skills. |
 | `discipline` loop, step 4 "Report" (`plugins/discipline/context/re-anchor-audit-correct.md`) | A corrector whose audit changed a pending recommendation re-states it old → new → why. |
 | `/discipline:do-your-research` | Pending recommendations are an audit unit: each is grounded on both sides and reported old → new → why, or unchanged with why, as verified, judgment, or withheld. In its fan-out tier, recommendations are an inventory type with one ledger row each, including a withheld verdict for an unsettled consequential one. |
 | `/discipline:pick-for-the-problem` | The chosen tool or approach carries a `Basis:`, or is withheld as an open question when research cannot settle a consequential choice. |
-| Shipped copies of the contract (`plugins/<plugin>/context/recommendation-basis.md` in `planning`, `source-control`, `github`, `work-items`, `naming`, `architecture`, `code-tidying`, `debugging`, `harness-ops`, `session-flow`, `developer-experience`) | The essentials, byte-identical to the `discipline` copy, held in sync by `scripts/check-cross-plugin-source-drift.sh`. |
+| Shipped copies of the contract (`plugins/<plugin>/context/recommendation-basis.md` in `planning`, `source-control`, `github`, `work-items`, `naming`, `architecture`, `code-tidying`, `debugging`, `harness-ops`, `session-flow`, `developer-experience`, `user-experience`) | The essentials, byte-identical to `lib/recommendation-basis.md`, held in sync by `scripts/sync-shared-copies.sh`. |
 | `/planning:interview` (`SKILL.md` "Ground before recommending", "Recommended answers") | Every `My recommendation:` line has a `Basis:` line; a consequential question research cannot settle is asked open with a `Withheld:` line; a revised recommendation is re-stated old → new → why. |
 | `/planning:design`, `/planning:prd`, `/planning:brainstorm` | Each recommendation carries a `Basis:`; a consequential one is grounded through explore and research, or withheld as an open question. |
 | `/source-control:pull-request`, `/source-control:babysit-prs`, and their shared `reference/review-discipline.md` D3/D4 | A fix, verdict, or merge that changes a shared artifact lists and checks its consumers first; the verdict carries a `Basis:`, and an unsettled consequential one is UNCERTAIN, naming the evidence that would settle it. |

@@ -1,5 +1,5 @@
 ---
-description: "Re-runnable profile of this machine's facts and identity domains, with drift between the stored profile and the host now; read-only unless the operator confirms a write, never installs, never reapplies a stored value on its own. Use when: 'profile this machine', 'what does this host have configured', 'has this machine changed', 'which identity domains exist here', 'hand my machine facts to setup'."
+description: "Re-runnable profile of this machine's facts, identity domains, and drift vs the stored profile; read-only unless operator confirms a write (never installs, never reapplies stored values). Use when 'profile this machine', 'has this machine changed', 'which identity domains exist here', what this host has configured, or hand machine facts to setup."
 argument-hint: "[profile|diff|explain <key>|apply --option <key>]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,9 +9,11 @@ metadata:
   cadence: weekly
 ---
 
+# Machine profile
+
 ## Purpose
 
-Record, once per machine, what the host has and which identity domains it holds, with the observation behind every value, so a plugin `setup` run starts from observed answers and a kept default says whether anyone looked. The profile drives setups; it never replaces their prerequisite logic. Design and rulings: [machine-profile-design](https://github.com/melodic-software/claude-code-plugins/blob/038c2ae22c23f60500b339fd2f66e4569ecbe2fd/docs/specs/machine-profile-design.md), placement in ADR 0041.
+Record, once per machine, what the host has and which identity domains it holds, with the observation behind every value, so a plugin `setup` run starts from observed answers and a kept default says whether anyone looked. The profile drives setups; it never replaces their prerequisite logic. Design and rulings: [machine-profile-design](https://github.com/melodic-software/claude-code-plugins/blob/038c2ae22c23f60500b339fd2f66e4569ecbe2fd/docs/specs/machine-profile-design.md).
 
 Everything here is read-only except two steps the operator confirms in that turn: `record --confirm` (writes the profile document) and `apply --confirm` (prints what to hand to each setup; it writes nothing itself).
 
@@ -32,7 +34,7 @@ Exit codes: 0 ok, 1 refused, 2 usage or missing tool (`jq`), 3 no profile stored
 
 We keep the profile in the plugin data directory, accepting that an uninstall from the last scope can remove it.
 
-- **Pointer**: when stating where `${CLAUDE_PLUGIN_DATA}` resolves or when uninstall removes it, fetch [plugin manifest reference: environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables) and [plugin uninstall](https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall) live. **As of**: 2026-10-11. **Recheck trigger**: the plugins reference changes the data directory location or its uninstall behavior.
+- **Pointer**: when stating where `${CLAUDE_PLUGIN_DATA}` resolves or when uninstall removes it, fetch [plugin manifest reference: environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables) and [plugin uninstall](https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall) live.
 
 ## Document shape and verdicts
 
@@ -47,11 +49,11 @@ Records live in `machine.facts`, `machine.options`, and per domain in `identity`
 
 `mode` is `observed` or `reproduced`. A binary whose row in the prerequisites table names a `:setup check` is `reproduced`, because that setup is hidden and the profile cannot run its own check. A fact discovery measured directly (a binary present, a path, a core count) is recorded `set` with the source in `supplied_by`; absence is `default-verified`. There is no bare `keep`, and a value equal to its default is never written to mark it decided. `default-unexamined` becomes `default-verified` only through an observation, never through written rationale.
 
-Discovery reads identity domains from the `includeIf "gitdir:..."` entries in `git config --list --show-origin`. It attaches a `gh` directory to a tree only when that tree's own `.envrc` exports a literal `GH_CONFIG_DIR`, which it reads as text and never evaluates; otherwise `gh_config_dir` is `default-unexamined` and the machine's directory is not copied to the tree.
+Discovery reads identity domains from the `includeIf "gitdir:..."` entries in `git config --list --show-origin`. It attaches a `gh` directory to a tree only when that tree's own `.envrc` exports a literal `GH_CONFIG_DIR`, which it reads as text and never evaluates; otherwise `gh_config_dir` is `default-unexamined` and the machine's directory is not copied to the tree. `worktree_root` is the global `worktreeroot.path` git config key when set, else `default-unexamined`.
 
-**Claim:** `gh` takes its configuration directory from `GH_CONFIG_DIR`, then `$XDG_CONFIG_HOME/gh`, then `$AppData/GitHub CLI` on Windows, then `$HOME/.config/gh`, and reports no directory for the working directory. **Basis:** `gh help environment` on gh 2.98.0, run 2026-10-01. **As of:** 2026-10-01. **Recheck:** a gh release changes the `GH_CONFIG_DIR` lookup order in `gh help environment`.
+We attach a `gh` directory to a tree only through a literal `GH_CONFIG_DIR` in its `.envrc`, because we read `gh`'s lookup as naming no directory per working directory. **Pointer:** when stating where `gh` finds its configuration directory, read [gh help environment](https://cli.github.com/manual/gh_help_environment) live.
 
-**Claim:** `pluginConfigs` is read from user settings, `--settings` and managed settings only, and `claude plugin install --config` writes user settings whatever scope flag is given, so one slot serves the whole machine. **Basis:** facts 5 and 9 of `docs/contracts/hook-config-delivery` (Claude Code 2.1.292, 2026-10-07 for fact 5; 2.1.283, 2026-09-27 for fact 9). **As of:** 2026-10-07. **Recheck:** the settings guide stops letting `--settings` set user-scope keys, the documented `pluginConfigs` scope changes, or `--config` starts honoring a scope flag.
+We treat one `pluginConfigs` slot as serving the whole machine. **Pointer:** when stating which scopes `pluginConfigs` is read from, fetch [settings reference: pluginConfigs](https://code.claude.com/docs/en/settings-reference#pluginconfigs) live; for what `claude plugin install --config` writes, read facts 5 and 9 of `docs/contracts/hook-config-delivery` (probes on Claude Code 2.1.292, 2026-10-07, and 2.1.283, 2026-09-27).
 
 ## Next
 
@@ -60,7 +62,7 @@ Discovery reads identity domains from the `includeIf "gitdir:..."` entries in `g
 
 ## Gotchas
 
-Binary facts come only from the prerequisites table. Without `--prerequisites`, discovery records `binaries` as `default-unexamined` and adds no probe of its own, so a `diff` run without the table reports the per-tool rows as removed.
+Binary facts come only from the prerequisites table. Without `--prerequisites`, discovery records `binaries` as `default-unexamined` and adds no probe of its own, so a `diff` run without the table reports the per-tool rows as removed. Discovery finds the table's columns by its header and exits 1 on a table without one. It skips `env` and `mcp` rows, and an id declared by several plugins keeps its worst status (`missing`, `outdated`, `unverified`, `present`). A `node-pkg` or `python-pkg` row the check could not look for (`unverified`) is recorded `default-unexamined`.
 
 The writer refuses a record whose key contains `token`, `secret`, `password`, `credential`, `api_key` or `private_key`, and a record whose value looks like a credential: a GitHub, AWS, Slack or `sk-` token, a JWT, a private-key block, or a URL with an embedded password. A key discovery derives from host text (a binary such as `docker-credential-pass`, an include path under a `token` directory) gets the first letter of each such word bracketed, as `binary.docker-[c]redential-pass`, so the profile still records it. `explain` needs the bracketed key, and a hand-supplied record keyed `api_token` is still refused.
 

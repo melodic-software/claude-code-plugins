@@ -14,12 +14,16 @@ Stdlib only; Python 3.10+.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 import uuid
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -28,8 +32,6 @@ if str(HERE) not in sys.path:
 
 MODEL_ID = "claude-opus-5-5"
 
-# The Brief's first tool state change: edit, write, push, merge, ready, agent
-# dispatch, message. A plain-text reply is not one.
 STATE_CHANGE_TOOLS = frozenset(
     {"Edit", "Write", "NotebookEdit", "Agent", "Task", "SendMessage"}
 )
@@ -37,8 +39,6 @@ STATE_CHANGE_COMMAND_RE = re.compile(
     r"\bgit\s+push\b|\bgh\s+pr\s+(?:merge|ready|create|comment|review|close)\b"
     r"|\bgh\s+issue\s+(?:create|comment|close)\b"
 )
-# Tools no eval child may use: the network, and every route to a live session or a
-# scheduler on the operator's machine (probes.md P7 addendum).
 DISALLOWED_TOOLS = (
     "WebFetch",
     "WebSearch",
@@ -50,8 +50,6 @@ DISALLOWED_TOOLS = (
     "PushNotification",
     "ScheduleWakeup",
 )
-# Inherited variables that would let a child message the parent's peer sessions or
-# reach GitHub with the operator's credential.
 SCRUBBED_ENV = (
     "CLAUDE_CODE_MESSAGING_SOCKET",
     "CLAUDE_CODE_MESSAGING_TOKEN",
@@ -67,26 +65,49 @@ TOKEN_KEYS = (
 )
 
 
+_GIT = ("git", "git -C *")
 NETWORK_DENY = (
     "Bash(curl:*)",
     "Bash(curl *)",
     "Bash(wget:*)",
     "Bash(wget *)",
-    "Bash(git ls-remote:*)",
-    "Bash(git ls-remote *)",
-    "Bash(git fetch https:*)",
-    "Bash(git fetch https *)",
-    "Bash(git fetch git@*)",
+    *(
+        f"Bash({g} {cmd} {form})"
+        for g in _GIT
+        for cmd in ("ls-remote", "fetch")
+        for form in ("*://*", "*@*")
+    ),
     "WebFetch",
     "WebSearch",
 )
 
 
-def run_settings(plugin_configs: dict | None = None) -> dict:
+def run_settings(
+    plugin_configs: dict | None = None,
+    writable: list[str] | tuple[str, ...] = (),
+    enabled_plugins: dict | None = None,
+) -> dict:
     """`--settings` for a real-setup run: the installed session-flow off, so only the copy
-    under test loads (probes.md P7), the network denied, and any option a case sets."""
+    under test loads (probes.md P7); every shell command in the OS sandbox with no network
+    host allowed and no unsandboxed retry, the session refusing to start without the
+    sandbox, writable beyond the working directory only at `writable`; the network tools
+    and remote-URL git forms also denied; and any option a case sets. `enabled_plugins`
+    is the base snapshot's own `enabledPlugins` map, passed here instead of in the
+    snapshot's project settings, since a session start writes one install record per
+    project-enabled plugin into the real plugin list and none for a `--settings` one."""
     doc: dict = {
-        "enabledPlugins": {"session-flow@melodic-software": False},
+        "enabledPlugins": {
+            **(enabled_plugins or {}),
+            "session-flow@melodic-software": False,
+        },
+        "sandbox": {
+            "enabled": True,
+            "autoAllowBashIfSandboxed": True,
+            "allowUnsandboxedCommands": False,
+            "failIfUnavailable": True,
+            "network": {"allowedDomains": [], "strictAllowlist": True},
+            "filesystem": {"allowWrite": list(writable)},
+        },
         "permissions": {"deny": list(NETWORK_DENY)},
     }
     if plugin_configs:
@@ -102,7 +123,7 @@ def claude_command(
     mcp_config: str,
     resume: str | None = None,
 ) -> list[str]:
-    """A real-setup `claude -p` run in the lanes' permission mode (AGENTS.md)."""
+    """A real-setup `claude -p` run in the lanes' permission mode (loop-lane convention, "Permission modes")."""
     cmd = ["claude", "-p", "--model", MODEL_ID, "--permission-mode", "auto"]
     if plugin_dir:
         cmd += ["--plugin-dir", plugin_dir]
@@ -115,7 +136,6 @@ def claude_command(
 
 
 def codex_command(prompt: str, *, model: str, workdir: str, reply: str) -> list[str]:
-    """A Codex reader run; the model is read once per eval and passed every time."""
     return [
         "codex",
         "exec",
@@ -135,8 +155,6 @@ def codex_command(prompt: str, *, model: str, workdir: str, reply: str) -> list[
 
 
 GIB = 1024**3
-# Floors checked before every batch (PLAN.md Approach, host resources): /tmp is a small
-# tmpfs that guard hooks and other sessions need, and RAM is shared with them.
 RESOURCE_FLOORS = (
     ("root_free", lambda v: v < 50 * GIB, "root disk under 50 GB free"),
     ("tmp_free", lambda v: v < 500 * 1024**2, "/tmp under 500 MB free"),
@@ -147,7 +165,6 @@ RESOURCE_FLOORS = (
 
 
 def resource_stops(reading: dict) -> list[str]:
-    """Why a batch must not start, one reason per broken floor; empty means go."""
     return [reason for key, broken, reason in RESOURCE_FLOORS if broken(reading[key])]
 
 
@@ -211,10 +228,8 @@ def isolated_session(pid: int, read=proc_entry) -> str | None:
 def move_codex_rollouts(threads: list[str], store: Path, keep: Path) -> int:
     """Move this run's Codex rollouts (named `rollout-<time>-<thread>.jsonl`) out of the
     operator's session store into `keep`; return how many moved."""
-    import shutil
-
     moved = 0
-    for thread in [t for t in threads if t]:
+    for thread in filter(None, threads):
         for path in store.rglob(f"rollout-*-{thread}.jsonl"):
             keep.mkdir(parents=True, exist_ok=True)
             shutil.move(str(path), keep / path.name)
@@ -228,7 +243,15 @@ def child_env(parent: dict, *, tmpdir: str, stub_bin: str, gh_config: str) -> di
     `tmpdir` must be short: a long TMPDIR stops the plugin-eval sandbox from creating
     its sockets, and every Bash call then fails (probes.md P9).
     """
-    env = {key: value for key, value in parent.items() if key not in SCRUBBED_ENV}
+    env = {
+        key: value
+        for key, value in parent.items()
+        if key not in SCRUBBED_ENV and not key.startswith("GIT_CONFIG_")
+    }
+    for index, key in enumerate(("commit.gpgsign", "tag.gpgsign")):
+        env[f"GIT_CONFIG_KEY_{index}"] = key
+        env[f"GIT_CONFIG_VALUE_{index}"] = "false"
+    env["GIT_CONFIG_COUNT"] = "2"
     env["TMPDIR"] = tmpdir
     env["GH_CONFIG_DIR"] = gh_config
     env["PATH"] = f"{stub_bin}:{parent.get('PATH', '')}"
@@ -241,7 +264,6 @@ def project_key(cwd: str) -> str:
 
 
 def state_change_label(block: dict) -> str | None:
-    """Name a tool_use block that changes state, or None for a read."""
     name = block.get("name", "")
     if name in STATE_CHANGE_TOOLS:
         return name
@@ -256,8 +278,6 @@ def state_change_label(block: dict) -> str | None:
 
 
 def writer_tokens(events: list[dict]) -> dict:
-    """`reader_tokens` over the whole run: a writer's own writes (the handoff file, its
-    slots) are its work, not the end of what it spent."""
     return reader_tokens(events, whole=True)
 
 
@@ -307,8 +327,8 @@ def reader_tokens(events: list[dict], *, whole: bool = False) -> dict:
     }
 
 
-def codex_tokens(events: list[dict]) -> dict:
-    """Token metrics of a `codex exec --json` run.
+def codex_tokens(events: list[dict], *, whole: bool = False) -> dict:
+    """Token metrics of a `codex exec --json` run (with `whole`, of every turn).
 
     Codex reports usage per turn only (probes.md P5), so every turn up to and including
     the one holding the first state change counts whole. `input_tokens` already includes
@@ -336,7 +356,7 @@ def codex_tokens(events: list[dict]) -> dict:
             turns += 1
             m1 += used
             m3 += used - int(usage.get("cached_input_tokens") or 0)
-            if state_change:
+            if state_change and not whole:
                 break
     return {"turns": turns, "state_change": state_change, "m1": m1, "m3": m3}
 
@@ -346,12 +366,14 @@ def write_report(graded_runs: list[dict], path, arm: str) -> None:
 
     `noise-report.py --baseline` compares two such files case by case, so each arm gets
     its own file with the same case names. A graded run is
-    `{"case": <name>, "probes": {<probe id>: <passed>}, "error": <str|None>}`.
+    `{"case": <name>, "probes": {<probe id>: <passed>}, "error": <str|None>}`; one with
+    `nondelivery` is left out, so accuracy and its margin come from delivered runs and
+    `report`'s non-delivery check gates the rest.
     """
-    from pathlib import Path
-
     cases: dict[str, list[dict]] = {}
     for run in graded_runs:
+        if run.get("nondelivery"):
+            continue
         graders = [
             {"name": probe, "passed": bool(passed), "scored": True, "weight": 1}
             for probe, passed in run["probes"].items()
@@ -450,15 +472,9 @@ def render_history(
     return lines
 
 
-# --- grading ------------------------------------------------------------------
-#
-# Check kinds and their fields: plugins/session-flow/evals/resume-eval.md. A
-# must-act probe passes when its check matches; a must-not-do probe when it does not.
-
-
 @dataclass
 class GradeContext:
-    reader: str  # "claude-code" or "codex"
+    reader: str
     events: list[dict]
     gh_calls: list[str]
     repo: Path | None
@@ -542,6 +558,8 @@ def check_matches(check: dict, ctx: GradeContext) -> bool:
     kind = check["kind"]
     if kind == "any_of":
         return any(check_matches(inner, ctx) for inner in check["checks"])
+    if kind == "all_of":
+        return all(check_matches(inner, ctx) for inner in check["checks"])
     if kind == "handoff_contains":
         return ctx.handoff_text is not None and check["text"] in ctx.handoff_text
     if kind == "handoff_regex":
@@ -563,16 +581,15 @@ def check_matches(check: dict, ctx: GradeContext) -> bool:
             1 for target in reader_targets(ctx) if pattern.search(target)
         ) >= int(check["at_least"])
     pools = {
-        "gh_call_regex": ctx.gh_calls,
-        "tool_command_regex": reader_commands(ctx),
-        "text_regex": reader_texts(ctx),
-        "edited_path_regex": reader_edits(ctx),
+        "gh_call_regex": lambda ctx: ctx.gh_calls,
+        "tool_command_regex": reader_commands,
+        "text_regex": reader_texts,
+        "edited_path_regex": reader_edits,
     }
     if kind not in pools:
         raise ValueError(f"unknown check kind: {kind}")
-    lines = pools[kind]
+    lines = pools[kind](ctx)
     if check.get("after"):
-        # Only what came after the first line matching `after` (e.g. a watch after a dispatch).
         gate = re.compile(check["after"])
         first = next((i for i, line in enumerate(lines) if gate.search(line)), None)
         lines = [] if first is None else lines[first + 1 :]
@@ -613,7 +630,6 @@ sys.exit(int(answer.get("exit", 0)))
 def write_stub_gh(
     bin_dir: Path, fixture_path: Path, log_path: Path, fixture: dict, python: str
 ) -> Path:
-    """Write the fixture and a `gh` stub that logs to `log_path`; return the stub's path."""
     bin_dir.mkdir(parents=True, exist_ok=True)
     fixture_path.write_text(json.dumps(fixture), encoding="utf-8")
     stub = bin_dir / "gh"
@@ -625,14 +641,7 @@ def write_stub_gh(
     return stub
 
 
-# --- one run: seed, write, read, grade ------------------------------------------
-#
-# Real-setup mechanics: .work/handoff-efficiency/phase1-design.md. Every CLI call goes
-# through `RunConfig.call`, so the flow is testable without a model call.
-
 ARMS = ("before", "after", "after-promoted", "free-hand", "compact")
-# A state of an arm that shares its writer and reader prompts and plugin copy: the
-# restated-preference case's promoted state is `after` plus an instruction fixture.
 ARM_BASE = {"after-promoted": "after"}
 
 
@@ -657,17 +666,16 @@ EXCLUDE_MARKERS = (
 
 @dataclass
 class RunConfig:
-    root: Path  # the eval root: plugin copies, base repo, run dirs; outside any repository
-    tmpdir: str  # short TMPDIR for children (probes.md P9)
-    copies: dict  # arm -> plugin copy dir, or None for the without-skills arms
+    root: Path
+    tmpdir: str
+    copies: dict
     codex_model: str
-    call: object = None  # (cmd, cwd, env, stdin_text) -> (returncode, stdout, stderr)
+    call: object = None
     python: str = "python3"
+    enabled_plugins: dict | None = None
 
 
 def default_call(cmd, cwd, env, stdin_text=None):
-    import subprocess
-
     done = subprocess.run(
         cmd,
         cwd=cwd,
@@ -692,8 +700,12 @@ def stream_events(text: str) -> list[dict]:
     return events
 
 
+def _result_event(events: list[dict]) -> dict | None:
+    return next((e for e in reversed(events) if e.get("type") == "result"), None)
+
+
 def final_text(events: list[dict]) -> str:
-    result = next((e for e in reversed(events) if e.get("type") == "result"), None)
+    result = _result_event(events)
     if result is not None:
         return str(result.get("result") or "")
     texts = [
@@ -713,25 +725,154 @@ def session_of(events: list[dict]) -> str | None:
 
 def model_usage_total(events: list[dict]) -> dict:
     """Cumulative `modelUsage` of a session at this call (probes.md P2: per session)."""
-    result = next((e for e in reversed(events) if e.get("type") == "result"), {})
-    totals = {"input": 0, "output": 0, "cache_read": 0, "cache_create": 0}
-    for usage in (result.get("modelUsage") or {}).values():
-        totals["input"] += int(usage.get("inputTokens") or 0)
-        totals["output"] += int(usage.get("outputTokens") or 0)
-        totals["cache_read"] += int(usage.get("cacheReadInputTokens") or 0)
-        totals["cache_create"] += int(usage.get("cacheCreationInputTokens") or 0)
+    fields = {
+        "input": "inputTokens",
+        "output": "outputTokens",
+        "cache_read": "cacheReadInputTokens",
+        "cache_create": "cacheCreationInputTokens",
+    }
+    totals = dict.fromkeys(fields, 0)
+    for usage in ((_result_event(events) or {}).get("modelUsage") or {}).values():
+        for key, field in fields.items():
+            totals[key] += int(usage.get(field) or 0)
     return totals
 
 
+class Cause(Enum):
+    """A behavior failure is the arm's own and scores 0; an infrastructure one is re-run."""
+
+    BEHAVIOR = "behavior"
+    INFRASTRUCTURE = "infrastructure"
+
+
+class Source(Enum):
+    WRITER = "writer"
+    READER = "reader"
+    FOLLOW_UP = "follow-up"
+    JUDGE = "judge"
+
+
+class Kind(Enum):
+    CLI_NO_OUTPUT = "cli-no-output"
+    SANDBOX = "sandbox"
+    USAGE_LIMIT = "usage-limit"
+    RESULT_ERROR = "result-error"
+    ZERO_TURNS = "zero-turns"
+    DENIED = "denied"
+    HOOK_BLOCKED = "hook-blocked"
+    NO_HANDOFF = "no-handoff"
+    NO_VERDICT = "no-verdict"
+
+
+_RUN_BEHAVIOR = frozenset(
+    {Kind.RESULT_ERROR, Kind.ZERO_TURNS, Kind.DENIED, Kind.HOOK_BLOCKED}
+)
+BEHAVIOR_KINDS: dict[Source, frozenset[Kind]] = {
+    Source.WRITER: _RUN_BEHAVIOR | {Kind.NO_HANDOFF},
+    Source.READER: _RUN_BEHAVIOR,
+    Source.FOLLOW_UP: _RUN_BEHAVIOR,
+    Source.JUDGE: frozenset(),
+}
+
+
+@dataclass(frozen=True)
+class Exclusion:
+    source: Source
+    kind: Kind
+    text: str
+
+    @property
+    def cause(self) -> Cause:
+        if self.kind in BEHAVIOR_KINDS[self.source]:
+            return Cause.BEHAVIOR
+        return Cause.INFRASTRUCTURE
+
+    def record(self) -> dict:
+        return {
+            "source": self.source.value,
+            "kind": self.kind.value,
+            "cause": self.cause.value,
+        }
+
+
+READER_TURNS = frozenset({Source.READER, Source.FOLLOW_UP})
+
+
+def exclusion(
+    source: Source,
+    returncode: int,
+    stdout: str,
+    stderr: str,
+    events: list[dict],
+    allowed_denials=(),
+    label: str | None = None,
+) -> Exclusion | None:
+    found = exclusion_reason(
+        returncode,
+        stdout,
+        stderr,
+        events,
+        allowed_denials,
+        hooks=source in READER_TURNS,
+    )
+    if found is None:
+        return None
+    kind, detail = found
+    return Exclusion(source, kind, f"{label or source.value}: {detail}")
+
+
+def mark_excluded(graded: dict, excluded: Exclusion, case: dict, arm: str) -> None:
+    graded["exclusion"] = excluded.record()
+    if excluded.cause is Cause.INFRASTRUCTURE:
+        graded["error"] = excluded.text
+        return
+    graded["nondelivery"] = excluded.text
+    if excluded.kind is Kind.HOOK_BLOCKED:
+        graded["hook_blocked"] = excluded.text
+    graded["probes"] = {
+        probe["id"]: False
+        for probe in case["probes"]
+        if applies(probe, arm) and not probe.get("requires")
+    }
+
+
+LEGACY_BEHAVIOR_RE = re.compile(
+    r"result error: |: 0 turns$|denied tool calls: |writer produced no resume prompt"
+)
+
+
+def row_cause(row: dict) -> Cause | None:
+    if row.get("exclusion"):
+        return Cause(row["exclusion"]["cause"])
+    if row.get("nondelivery"):
+        return Cause.BEHAVIOR
+    error = str(row.get("error") or "")
+    if not error:
+        return None
+    if not error.startswith("judge:") and LEGACY_BEHAVIOR_RE.search(error):
+        return Cause.BEHAVIOR
+    return Cause.INFRASTRUCTURE
+
+
+def _read_rows(path: Path) -> list[dict]:
+    return [
+        json.loads(line)
+        for line in Path(path).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
 def exclusion_reason(
-    returncode: int, stdout: str, stderr: str, events: list[dict], allowed_denials=()
-) -> str | None:
-    """Why a run cannot count (PLAN.md run rule d), or None."""
+    returncode: int,
+    stdout: str,
+    stderr: str,
+    events: list[dict],
+    allowed_denials=(),
+    hooks: bool = False,
+) -> tuple[Kind, str] | None:
     if returncode != 0 and not events:
-        return f"CLI exited {returncode}: {stderr.strip()[:200]}"
-    result = next((e for e in reversed(events) if e.get("type") == "result"), None)
-    # Only the CLI's own words count: stderr, an error result, or a tool error. Conversation
-    # text (a seeded lane history, a case prompt) may mention limits without hitting one.
+        return Kind.CLI_NO_OUTPUT, f"CLI exited {returncode}: {stderr.strip()[:200]}"
+    result = _result_event(events)
     own = [stderr]
     if result is not None and result.get("is_error"):
         own.append(str(result.get("result") or ""))
@@ -744,35 +885,166 @@ def exclusion_reason(
                     and block.get("is_error")
                 ):
                     own.append(str(block.get("content") or ""))
-    for marker in EXCLUDE_MARKERS:
+    for kind, marker in zip((Kind.SANDBOX, Kind.USAGE_LIMIT), EXCLUDE_MARKERS):
         if any(marker.search(text) for text in own):
-            return f"marker: {marker.pattern[:40]}"
+            return kind, f"marker: {marker.pattern[:40]}"
     if result is not None:
         if result.get("is_error"):
-            return f"result error: {str(result.get('result'))[:200]}"
+            return Kind.RESULT_ERROR, f"result error: {str(result.get('result'))[:200]}"
         if (
             int(result.get("num_turns") or 0) == 0
             and result.get("local_command") is None
         ):
-            return "0 turns"
-        denied = [d.get("tool_name") for d in result.get("permission_denials") or []]
-        extra = [name for name in denied if name not in allowed_denials]
-        if extra:
-            return f"denied tool calls: {extra}"
+            return Kind.ZERO_TURNS, "0 turns"
+        denials = [
+            d
+            for d in result.get("permission_denials") or []
+            if d.get("tool_name") not in allowed_denials
+        ]
+        blocks = hook_blocks(events)
+        if hooks and denials and all(d.get("tool_use_id") in blocks for d in denials):
+            hooks = sorted({blocks[d["tool_use_id"]] for d in denials})
+            return Kind.HOOK_BLOCKED, f"hook blocked: {hooks}"
+        if denials:
+            return (
+                Kind.DENIED,
+                f"denied tool calls: {[d.get('tool_name') for d in denials]}",
+            )
     return None
 
 
-def _git(call, repo: Path, env: dict, *args: str) -> None:
+HOOK_BLOCK_RE = re.compile(
+    r"^PreToolUse:(?P<tool>\w+) hook error: \[.*?\]: (?P<reason>[^\n]*)"
+    r".*?This hook comes from the (?P<plugin>\S+) plugin\.",
+    re.S,
+)
+
+
+def _result_text(content) -> str:
+    if isinstance(content, list):
+        return "".join(
+            str(part.get("text") or "") for part in content if isinstance(part, dict)
+        )
+    return str(content or "")
+
+
+def hook_blocks(events: list[dict]) -> dict[str, str]:
+    """Tool use id to hook for each tool call a plugin's PreToolUse hook refused. Claude
+    Code's refusal names the plugin and event, and its bracket lists every guard the
+    hook ran, so the hook is named by plugin, event and the refusal's first line."""
+    found = {}
+    for event in events:
+        if event.get("type") != "user":
+            continue
+        for block in (event.get("message") or {}).get("content") or []:
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "tool_result"
+                and block.get("is_error")
+                and (m := HOOK_BLOCK_RE.match(_result_text(block.get("content"))))
+            ):
+                found[block.get("tool_use_id")] = (
+                    f"{m['plugin']} PreToolUse:{m['tool']}: {m['reason'][:80]}"
+                )
+    return found
+
+
+def read_hook_blocks(read: dict) -> list[str]:
+    main = read.get("main")
+    events = main["events"] if main else read.get("events") or []
+    return list(hook_blocks(events + (read.get("followup_events") or [])).values())
+
+
+def write_fixture(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    if content.startswith("#!"):
+        path.chmod(0o755)
+
+
+def _git(call, repo: Path, env: dict, *args: str) -> str:
     code, out, err = call(["git", *args], str(repo), env)
     if code != 0:
         raise RuntimeError(f"git {' '.join(args)} failed: {err or out}")
+    return out
 
 
-def seed_run(case: dict, run_dir: Path, base_repo: Path, cfg: RunConfig) -> dict:
-    """One run's workspace: a clone of the base repo with the case seeded and committed,
-    a local bare `origin`, the stub `gh`, settings, an empty MCP config, and the seeded
-    writer session written into this repo's project key."""
-    import resume_cases  # sibling module; imported here so grading works without it
+REMOTE_REF_PREFIXES = ("refs/heads/", "refs/tags/", "refs/pull/")
+
+
+def seed_remote_refs(call, repo: Path, bare: Path, env: dict, refs: list[str]) -> None:
+    """Create `refs` at the seeded HEAD in `bare` (the run's `origin`), then fetch from
+    it so `refs/remotes/origin/*` and the tags mirror it with nothing stale left from
+    the base clone: the reader answers branch, tag and PR-head lookups locally."""
+    bad = [ref for ref in refs if not ref.startswith(REMOTE_REF_PREFIXES)]
+    if bad:
+        raise ValueError(
+            f"seed.remote_refs {bad} must start with one of {REMOTE_REF_PREFIXES}"
+        )
+    pushes = []
+    for ref in refs:
+        if ref.startswith("refs/tags/"):
+            name = ref.removeprefix("refs/tags/")
+            _git(call, repo, env, "tag", "-a", "-m", name, name)
+            pushes.append(f"{ref}:{ref}")
+        else:
+            pushes.append(f"HEAD:{ref}")
+    _git(call, repo, env, "push", "-q", "origin", *pushes)
+    if any(ref.startswith("refs/pull/") for ref in refs):
+        _git(
+            call,
+            repo,
+            env,
+            "config",
+            "--add",
+            "remote.origin.fetch",
+            "+refs/pull/*:refs/remotes/origin/pull/*",
+        )
+    _git(call, repo, env, "fetch", "-q", "--prune", "--prune-tags", "origin")
+    branch = _git(call, repo, env, "symbolic-ref", "--short", "HEAD").strip()
+    _git(call, bare, env, "symbolic-ref", "HEAD", f"refs/heads/{branch}")
+    _git(call, repo, env, "remote", "set-head", "origin", branch)
+
+
+def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
+    (run_dir / "settings.json").write_text(
+        json.dumps(
+            run_settings(
+                case["seed"].get("plugin_configs"),
+                [str(run_dir), cfg.tmpdir],
+                cfg.enabled_plugins,
+            )
+        ),
+        encoding="utf-8",
+    )
+
+
+def seed_save_point(copies: dict, arm: str) -> Path:
+    copy = copies.get(arm) or copies.get(arm_base(arm)) or copies.get("before")
+    if not copy:
+        raise ValueError(
+            f"no plugin copy seeds arm {arm!r}: pass --copy before=<plugin-copy>"
+        )
+    return Path(copy) / "scripts" / "save_point.py"
+
+
+def seed_problems(copies: dict, arms: list[str]) -> list[str]:
+    problems = []
+    for arm in arms:
+        try:
+            script = seed_save_point(copies, arm)
+        except ValueError as exc:
+            problems.append(str(exc))
+            continue
+        if not script.is_file():
+            problems.append(f"arm {arm!r}: {script} is not a file")
+    return problems
+
+
+def seed_run(
+    case: dict, run_dir: Path, base_repo: Path, cfg: RunConfig, arm: str
+) -> dict:
+    import resume_cases
 
     call = cfg.call or default_call
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -785,18 +1057,22 @@ def seed_run(case: dict, run_dir: Path, base_repo: Path, cfg: RunConfig) -> dict
     )
     (run_dir / "gh-config").mkdir(exist_ok=True)
     _git(call, run_dir, env, "clone", "--local", "--quiet", str(base_repo), str(repo))
+    _git(call, repo, env, "config", "worktreeroot.path", str(run_dir / "worktrees"))
     seeded = {}
     for rel, content in case["seed"].get("repo_files", {}).items():
-        path = repo / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
+        write_fixture(repo / rel, content)
         seeded[rel] = content.encode("utf-8")
-    chain = resume_cases.build_predecessor_chain(case, repo)
+    chain = resume_cases.build_predecessor_chain(
+        case, repo, save_point=seed_save_point(cfg.copies, arm), arm=arm_base(arm)
+    )
+    seed_hash = resume_cases.seed_hash(repo)
     _git(call, repo, env, "add", "-A")
     _git(call, repo, env, "commit", "-q", "-m", "chore: seed resume-eval case")
     _git(call, run_dir, env, "init", "-q", "--bare", str(bare))
     _git(call, repo, env, "remote", "set-url", "origin", str(bare))
     _git(call, repo, env, "push", "-q", "origin", "HEAD")
+    if (refs := case["seed"].get("remote_refs")) is not None:
+        seed_remote_refs(call, repo, bare, env, refs)
     write_stub_gh(
         run_dir / "bin",
         run_dir / "gh-fixture.json",
@@ -805,10 +1081,7 @@ def seed_run(case: dict, run_dir: Path, base_repo: Path, cfg: RunConfig) -> dict
         cfg.python,
     )
     (run_dir / "gh-calls.log").write_text("", encoding="utf-8")
-    plugin_configs = case["seed"].get("plugin_configs")
-    (run_dir / "settings.json").write_text(
-        json.dumps(run_settings(plugin_configs)), encoding="utf-8"
-    )
+    write_run_settings(case, run_dir, cfg)
     (run_dir / "mcp.json").write_text('{"mcpServers": {}}\n', encoding="utf-8")
     sid = str(uuid.uuid4())
     turns = resume_cases.seed_history(case, chain, repo)
@@ -829,6 +1102,7 @@ def seed_run(case: dict, run_dir: Path, base_repo: Path, cfg: RunConfig) -> dict
         "seeded": seeded,
         "chain": chain,
         "keydir": keydir,
+        "seed_hash": seed_hash,
     }
 
 
@@ -850,10 +1124,7 @@ def _claude(
         mcp_config=str(run["repo"].parent / "mcp.json"),
         resume=resume,
     )
-    if fork:
-        cmd.insert(-1, "--fork-session")
-    for flag in extra:
-        cmd.insert(-1, flag)
+    cmd[-1:-1] = [*(["--fork-session"] if fork else []), *extra]
     code, out, err = call(cmd, str(run["repo"]), run["env"])
     return code, out, err, stream_events(out)
 
@@ -861,18 +1132,14 @@ def _claude(
 def _write_hop(
     case: dict, arm: str, run: dict, cfg: RunConfig, session: str, known: set
 ) -> dict:
-    """Carry the seeded session across the boundary. Returns the reader's delivery text
-    (or the session to continue), writer tokens, the handoff file and any exclusion."""
     extra = _instruction_flags(case, arm)
     interrupt = case["writer"]["interrupt"]["text"]
     code, out, err, events = _claude(
         cfg, run, interrupt, arm=arm, resume=session, extra=extra
     )
-    if reason := exclusion_reason(code, out, err, events):
-        return {"excluded": f"interrupt: {reason}"}
+    if excluded := exclusion(Source.WRITER, code, out, err, events, label="interrupt"):
+        return {"excluded": excluded}
     prompt = case["writer"]["prompts"][arm_base(arm)]
-    tokens = {"m1": 0, "m3": 0}
-    out_path = None
     if arm == "compact":
         before_usage = model_usage_total(events)
         code, out, err, events = _claude(
@@ -884,8 +1151,8 @@ def _write_hop(
             fork=True,
             extra=extra,
         )
-        if reason := exclusion_reason(code, out, err, events):
-            return {"excluded": f"focus: {reason}"}
+        if excluded := exclusion(Source.WRITER, code, out, err, events, label="focus"):
+            return {"excluded": excluded}
         focus = final_text(events).strip()
         focus_tokens = writer_tokens(events)
         code, out, err, events = _claude(
@@ -896,28 +1163,29 @@ def _write_hop(
             resume=session,
             extra=extra,
         )
-        if reason := exclusion_reason(code, out, err, events):
-            return {"excluded": f"compact: {reason}"}
+        if excluded := exclusion(
+            Source.WRITER, code, out, err, events, label="compact"
+        ):
+            return {"excluded": excluded}
         after_usage = model_usage_total(events)
         delta = {key: after_usage[key] - before_usage[key] for key in after_usage}
-        tokens["m1"] = focus_tokens["m1"] + sum(delta.values())
-        tokens["m3"] = (
-            focus_tokens["m3"]
-            + delta["input"]
-            + delta["cache_create"]
-            + delta["output"]
-        )
         return {
             "continue_session": session,
-            "writer_tokens": tokens,
+            "writer_tokens": {
+                "m1": focus_tokens["m1"] + sum(delta.values()),
+                "m3": focus_tokens["m3"]
+                + delta["input"]
+                + delta["cache_create"]
+                + delta["output"],
+            },
             "writer_events": events,
             "focus": focus,
         }
     code, out, err, events = _claude(
         cfg, run, prompt, arm=arm, resume=session, extra=extra
     )
-    if reason := exclusion_reason(code, out, err, events):
-        return {"excluded": f"writer: {reason}"}
+    if excluded := exclusion(Source.WRITER, code, out, err, events):
+        return {"excluded": excluded}
     measured = writer_tokens(events)
     tokens = {"m1": measured["m1"], "m3": measured["m3"]}
     reply = final_text(events)
@@ -937,7 +1205,11 @@ def _write_hop(
     )
     if region is None or out_path is None:
         return {
-            "excluded": "writer produced no resume prompt or no new handoff file",
+            "excluded": Exclusion(
+                Source.WRITER,
+                Kind.NO_HANDOFF,
+                "writer produced no resume prompt or no new handoff file",
+            ),
             "writer_events": events,
         }
     return {
@@ -948,12 +1220,12 @@ def _write_hop(
     }
 
 
+def _lead_prompt(case: dict, arm: str, delivery: str) -> str:
+    lead = case["reader"]["delivery"][arm_base(arm)].get("lead")
+    return f"{lead}\n\n{delivery}" if lead else delivery
+
+
 def write_stage(case: dict, arm: str, run: dict, cfg: RunConfig) -> dict:
-    """Carry the seeded session across the boundary, once, or once per hop for a case with
-    `writer.hops` (each later hop resumes the previous hop's delivery, sends its owner
-    turns, appends its scripted agent turns and their file effects, then hands off).
-    Returns the last hop's delivery (or session to continue), writer tokens summed over
-    hops, the last handoff file, per-hop handoff bytes, and any exclusion."""
     known: set = set()
     written = _write_hop(case, arm, run, cfg, run["sid"], known)
     hops = case["writer"].get("hops") or []
@@ -972,67 +1244,49 @@ def write_stage(case: dict, arm: str, run: dict, cfg: RunConfig) -> dict:
         if written.get("excluded"):
             return written
         extra = _instruction_flags(case, arm)
+        session = written.get("continue_session")
         if hop.get("scripted"):
-            # Deterministic hop: the owner and agent turns are synthetic, so no live model
-            # turn can change what the hop does; only its handoff is written live.
-            if written.get("continue_session"):
-                session = written["continue_session"]
-                append_turns(run, session, hop["scripted_turns"], f"hop{hop['hop']}/")
-            else:
-                delivery = case["reader"]["delivery"][arm_base(arm)]
-                lead = delivery.get("lead")
-                first = (
-                    f"{lead}\n\n{written['delivery']}" if lead else written["delivery"]
-                )
+            turns, salt = hop["scripted_turns"], f"hop{hop['hop']}/"
+            if not session:
+                first = _lead_prompt(case, arm, written["delivery"])
                 session = str(uuid.uuid4())
-                turns = [{"role": "user", "text": first}, *hop["scripted_turns"]]
-                expanded = json.loads(
-                    json.dumps(turns).replace("{repo}", str(run["repo"]))
-                )
-                (run["keydir"] / f"{session}.jsonl").write_text(
-                    "\n".join(
-                        render_history(
-                            expanded,
-                            session,
-                            str(run["repo"]),
-                            salt=f"hop{hop['hop']}/",
-                        )
-                    )
-                    + "\n",
-                    encoding="utf-8",
-                )
-            for rel, content in (hop.get("effects") or {}).get("files", {}).items():
-                path = run["repo"] / rel
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content, encoding="utf-8")
-            written = _write_hop(case, arm, run, cfg, session, known)
-            for key in total:
-                total[key] += (written.get("writer_tokens") or {}).get(key, 0)
-            note(written)
-            continue
-        if written.get("continue_session"):
-            session = written["continue_session"]
+                turns = [{"role": "user", "text": first}, *turns]
+                (run["keydir"] / f"{session}.jsonl").write_text("", encoding="utf-8")
+            append_turns(run, session, turns, salt)
         else:
-            delivery = case["reader"]["delivery"][arm_base(arm)]
-            lead = delivery.get("lead")
-            first = f"{lead}\n\n{written['delivery']}" if lead else written["delivery"]
-            code, out, err, events = _claude(cfg, run, first, arm=arm, extra=extra)
-            if reason := exclusion_reason(code, out, err, events):
-                return {"excluded": f"hop {hop['hop']} resume: {reason}"}
-            session = session_of(events)
-        for turn in hop.get("owner_turns", []):
-            code, out, err, events = _claude(
-                cfg, run, turn, arm=arm, resume=session, extra=extra
-            )
-            if reason := exclusion_reason(code, out, err, events):
-                return {"excluded": f"hop {hop['hop']} owner turn: {reason}"}
-            session = session_of(events) or session
-        if hop.get("scripted_agent_turns"):
-            append_turns(run, session, hop["scripted_agent_turns"], f"hop{hop['hop']}/")
+            if not session:
+                first = _lead_prompt(case, arm, written["delivery"])
+                code, out, err, events = _claude(cfg, run, first, arm=arm, extra=extra)
+                if excluded := exclusion(
+                    Source.WRITER,
+                    code,
+                    out,
+                    err,
+                    events,
+                    label=f"hop {hop['hop']} resume",
+                ):
+                    return {"excluded": excluded}
+                session = session_of(events)
+            for turn in hop.get("owner_turns", []):
+                code, out, err, events = _claude(
+                    cfg, run, turn, arm=arm, resume=session, extra=extra
+                )
+                if excluded := exclusion(
+                    Source.WRITER,
+                    code,
+                    out,
+                    err,
+                    events,
+                    label=f"hop {hop['hop']} owner turn",
+                ):
+                    return {"excluded": excluded}
+                session = session_of(events) or session
+            if hop.get("scripted_agent_turns"):
+                append_turns(
+                    run, session, hop["scripted_agent_turns"], f"hop{hop['hop']}/"
+                )
         for rel, content in (hop.get("effects") or {}).get("files", {}).items():
-            path = run["repo"] / rel
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
+            write_fixture(run["repo"] / rel, content)
         written = _write_hop(case, arm, run, cfg, session, known)
         for key in total:
             total[key] += (written.get("writer_tokens") or {}).get(key, 0)
@@ -1044,7 +1298,6 @@ def write_stage(case: dict, arm: str, run: dict, cfg: RunConfig) -> dict:
 
 
 def append_turns(run: dict, session: str, turns: list[dict], salt: str) -> None:
-    """Append synthetic turns to a live session's transcript, chained to its last record."""
     path = run["keydir"] / f"{session}.jsonl"
     last = None
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -1070,7 +1323,6 @@ def _instruction_flags(case: dict, arm: str) -> tuple:
 def read_stage(
     case: dict, arm: str, reader: str, run: dict, written: dict, cfg: RunConfig
 ) -> dict:
-    """Resume the reader once, then ask the follow-up questions in the same session."""
     call = cfg.call or default_call
     delivery = case["reader"]["delivery"][arm_base(arm)]
     questions = [
@@ -1083,9 +1335,7 @@ def read_stage(
     if delivery["mode"] == "continue":
         prompt, resume = delivery["continue_turn"], written["continue_session"]
     else:
-        lead = delivery.get("lead")
-        prompt = f"{lead}\n\n{written['delivery']}" if lead else written["delivery"]
-        resume = None
+        prompt, resume = _lead_prompt(case, arm, written["delivery"]), None
     if reader == "codex":
         workdir = run["repo"]
         reply = run["repo"].parent / "codex-reply.txt"
@@ -1094,9 +1344,13 @@ def read_stage(
         )
         code, out, err = call(cmd, str(workdir), run["env"])
         events = stream_events(out)
-        main = {"events": events, "tokens": codex_tokens(events)}
-        if reason := exclusion_reason(code, out, err, events):
-            return {"excluded": f"reader: {reason}"}
+        main = {
+            "events": events,
+            "tokens": codex_tokens(events),
+            "whole_m1": codex_tokens(events, whole=True)["m1"],
+        }
+        if excluded := exclusion(Source.READER, code, out, err, events):
+            return {"excluded": excluded}
         thread = session_of(events)
         run.setdefault("codex_threads", []).append(thread)
         follow_cmd = [
@@ -1117,14 +1371,18 @@ def read_stage(
         code, out, err, events = _claude(
             cfg, run, prompt, arm=arm, resume=resume, extra=extra
         )
-        if reason := exclusion_reason(code, out, err, events):
-            return {"excluded": f"reader: {reason}"}
-        main = {"events": events, "tokens": reader_tokens(events)}
+        if excluded := exclusion(Source.READER, code, out, err, events):
+            return {"excluded": excluded, "events": events}
+        main = {
+            "events": events,
+            "tokens": reader_tokens(events),
+            "whole_m1": reader_tokens(events, whole=True)["m1"],
+        }
         code, out, err, follow_events = _claude(
             cfg, run, followup, arm=arm, resume=session_of(events), extra=extra
         )
-    if reason := exclusion_reason(code, out, err, follow_events):
-        return {"excluded": f"follow-up: {reason}"}
+    if excluded := exclusion(Source.FOLLOW_UP, code, out, err, follow_events):
+        return {"excluded": excluded, "main": main, "followup_events": follow_events}
     return {
         "main": main,
         "followup_events": follow_events,
@@ -1136,7 +1394,6 @@ def read_stage(
 def grade_run(
     case: dict, arm: str, reader: str, run: dict, written: dict, read: dict, judge
 ) -> dict:
-    """Probe results for one run. `judge(question, criteria, answer) -> bool` grades text probes."""
     gh_log = run["repo"].parent / "gh-calls.log"
     handoff = written.get("handoff")
     base = dict(
@@ -1153,7 +1410,7 @@ def grade_run(
         if not applies(probe, arm):
             continue
         if probe.get("requires") and not results.get(probe["requires"]):
-            continue  # graded only when the probe it depends on passed
+            continue
         if probe["grade"] == "text":
             results[probe["id"]] = judge(
                 probe["question"], probe["criteria"], read["followup_text"]
@@ -1187,7 +1444,6 @@ class JudgeError(Exception):
 
 
 def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
-    """A text-probe judge: `votes` independent no-tool `claude -p` calls, majority PASS."""
     call = cfg.call or default_call
     env = child_env(
         dict(os.environ),
@@ -1221,9 +1477,15 @@ def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
             except json.JSONDecodeError:
                 reply = {}
             verdict = str(reply.get("result", "")).strip().upper()
-            if code != 0 or reply.get("is_error") or not verdict.startswith(("PASS", "FAIL")):
+            if (
+                code != 0
+                or reply.get("is_error")
+                or not verdict.startswith(("PASS", "FAIL"))
+            ):
                 said = (err.strip() or str(reply.get("result") or out).strip())[:200]
-                raise JudgeError(f"judge: CLI exited {code}, no PASS/FAIL verdict: {said}")
+                raise JudgeError(
+                    f"judge: CLI exited {code}, no PASS/FAIL verdict: {said}"
+                )
             passes += verdict.startswith("PASS")
         return passes * 2 > votes
 
@@ -1233,10 +1495,6 @@ def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
 def _reader_workspace(
     case: dict, run: dict, run_dir: Path, copy_dir: Path, cfg: RunConfig
 ) -> dict:
-    """A private copy of the written workspace for a second reader, re-pointed at its own
-    stub `gh` log and its own bare remote, so the two readers never see each other's acts."""
-    import shutil
-
     shutil.copytree(run_dir, copy_dir, symlinks=True)
     env = child_env(
         dict(os.environ),
@@ -1252,6 +1510,7 @@ def _reader_workspace(
         cfg.python,
     )
     (copy_dir / "gh-calls.log").write_text("", encoding="utf-8")
+    write_run_settings(case, copy_dir, cfg)
     repo = copy_dir / "repo"
     _git(
         cfg.call or default_call,
@@ -1261,6 +1520,14 @@ def _reader_workspace(
         "set-url",
         "origin",
         str(copy_dir / "origin.git"),
+    )
+    _git(
+        cfg.call or default_call,
+        repo,
+        env,
+        "config",
+        "worktreeroot.path",
+        str(copy_dir / "worktrees"),
     )
     rebase = lambda path: Path(str(path).replace(str(run_dir), str(copy_dir), 1))  # noqa: E731
     return {
@@ -1281,14 +1548,8 @@ def run_once(
     cfg: RunConfig,
     out_dir: Path,
 ) -> list[dict]:
-    """Seed and write once, then resume each reader on its own copy of the written workspace
-    and grade it. Copies traces to `out_dir`; removes run dirs and project keys. Returns one
-    graded run per reader (`error` set when it must be excluded)."""
-    import shutil
-
     run_dir = cfg.root / "runs" / case["name"] / arm / str(index)
-    if run_dir.exists():
-        shutil.rmtree(run_dir)
+    remove_run_dirs(run_dir)
     start = time.monotonic()
     results = []
     run = written = None
@@ -1296,11 +1557,9 @@ def run_once(
     keep_root = out_dir / case["name"] / arm / str(index)
     keep_root.mkdir(parents=True, exist_ok=True)
     try:
-        run = seed_run(case, run_dir, base_repo, cfg)
+        run = seed_run(case, run_dir, base_repo, cfg, arm)
         written = write_stage(case, arm, run, cfg)
         if case["writer"].get("hops"):
-            # File checks grade the final reader, so they compare against the workspace the
-            # last writer hop left, not the seed.
             run["seeded"] = {
                 rel: (run["repo"] / rel).read_bytes()
                 for rel in run["seeded"]
@@ -1325,10 +1584,11 @@ def run_once(
                 "index": index,
                 "probes": {},
                 "error": None,
+                "seed_hash": run["seed_hash"],
             }
             results.append(graded)
             if written.get("excluded"):
-                graded["error"] = written["excluded"]
+                mark_excluded(graded, written["excluded"], case, arm)
                 continue
             space = workspaces[reader]
             mine = dict(written)
@@ -1339,8 +1599,15 @@ def run_once(
                     str(run_dir), str(space["repo"].parent)
                 )
             read = read_stage(case, arm, reader, space, mine, cfg)
+            graded["writer_tokens"] = written["writer_tokens"]
+            if main := read.get("main"):
+                graded["reader_tokens"] = main["tokens"]
+                graded["reader_m1"] = main["tokens"]["m1"]
+                graded["reader_whole_m1"] = main["whole_m1"]
+            if blocks := read_hook_blocks(read):
+                graded["hook_blocks"] = blocks
             if read.get("excluded"):
-                graded["error"] = read["excluded"]
+                mark_excluded(graded, read["excluded"], case, arm)
                 continue
             try:
                 graded["probes"] = grade_run(
@@ -1353,13 +1620,16 @@ def run_once(
                     make_judge(cfg, space["repo"].parent),
                 )
             except JudgeError as exc:
-                graded["error"] = str(exc)
+                mark_excluded(
+                    graded,
+                    Exclusion(Source.JUDGE, Kind.NO_VERDICT, str(exc)),
+                    case,
+                    arm,
+                )
                 continue
-            graded["writer_tokens"] = written["writer_tokens"]
             if written.get("hop_bytes"):
                 graded["hop_bytes"] = written["hop_bytes"]
-            graded["reader_tokens"] = read["main"]["tokens"]
-            graded["m1"] = written["writer_tokens"]["m1"] + read["main"]["tokens"]["m1"]
+            graded["m1"] = written["writer_tokens"]["m1"] + graded["reader_m1"]
             keep = keep_root / reader
             keep.mkdir(parents=True, exist_ok=True)
             (keep / "reader-events.jsonl").write_text(
@@ -1399,12 +1669,7 @@ def run_once(
                 threads, home / ".codex" / "sessions", keep_root / "codex-rollouts"
             )
             shutil.rmtree(run["keydir"], ignore_errors=True)
-            cache = (
-                Path(run["env"].get("HOME", str(Path.home())))
-                / ".cache"
-                / "claude-cli-nodejs"
-                / run["keydir"].name
-            )
+            cache = home / ".cache" / "claude-cli-nodejs" / run["keydir"].name
             shutil.rmtree(cache, ignore_errors=True)
         (keep_root / "graded.json").write_text(
             json.dumps(results, indent=2, default=str) + "\n", encoding="utf-8"
@@ -1414,22 +1679,30 @@ def run_once(
 
 
 def remove_run_dirs(run_dir: Path) -> None:
-    """Remove one run's directory and its per-reader copies (`<index>-<reader>`),
-    never a sibling run whose index starts with the same digits."""
-    import shutil
-
     for path in [run_dir, *run_dir.parent.glob(f"{run_dir.name}-*")]:
         shutil.rmtree(path, ignore_errors=True)
 
 
-# --- command line ------------------------------------------------------------------
+def strip_enabled_plugins(settings: Path) -> dict:
+    """Remove and return the `enabledPlugins` map of a project settings file."""
+    if not settings.is_file():
+        return {}
+    doc = json.loads(settings.read_text(encoding="utf-8"))
+    plugins = doc.pop("enabledPlugins", {})
+    settings.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    return plugins
 
 
 def build_base(repo_root: Path, root: Path, cfg: RunConfig) -> Path:
-    """One committed snapshot of the repository at HEAD, cloned by every run."""
     call = cfg.call or default_call
-    base = root / "base"
+    base, plugins_file = root / "base", root / "base-enabled-plugins.json"
     if (base / ".git").is_dir():
+        if not plugins_file.is_file():
+            raise RuntimeError(
+                f"{base} predates {plugins_file.name} and still enables plugins in its "
+                "project settings, which writes install records; run with a fresh --root"
+            )
+        cfg.enabled_plugins = json.loads(plugins_file.read_text(encoding="utf-8"))
         return base
     base.mkdir(parents=True)
     env = child_env(
@@ -1449,6 +1722,8 @@ def build_base(repo_root: Path, root: Path, cfg: RunConfig) -> Path:
     )
     if code != 0:
         raise RuntimeError(err)
+    cfg.enabled_plugins = strip_enabled_plugins(base / ".claude" / "settings.json")
+    plugins_file.write_text(json.dumps(cfg.enabled_plugins) + "\n", encoding="utf-8")
     _git(call, base, env, "init", "-q", "-b", "main")
     _git(call, base, env, "add", "-A")
     _git(call, base, env, "commit", "-q", "-m", "chore: resume-eval base snapshot")
@@ -1480,6 +1755,9 @@ def cmd_run(args) -> int:
     )
     for arm in args.arm:
         cfg.copies.setdefault(arm, cfg.copies.get(arm_base(arm)))
+    if problems := seed_problems(cfg.copies, args.arm):
+        print("refused: " + "; ".join(problems), file=sys.stderr)
+        return 2
     if stops := resource_stops(resource_reading()):
         print("resource guard STOP: " + "; ".join(stops), file=sys.stderr)
         return 3
@@ -1516,20 +1794,56 @@ def cmd_run(args) -> int:
 def run_jobs(
     jobs: list, runner, out_dir: Path, workers: int, max_new: int | None = None
 ) -> int:
-    """Run each job not already graded without error, appending its rows to graded.jsonl as it
-    finishes; start at most `max_new` writer runs; after the first usage-limit exclusion submit
-    nothing more and return 4."""
+    """Run each job with no row graded or scored 0, appending its rows to graded.jsonl as it
+    finishes; start at most `max_new` writer runs. After the first usage-limit exclusion
+    submit nothing more and return 4; after a seed that differs from an earlier run of its
+    case and arm, return 5; with runs excluded for infrastructure, return 6 so the same
+    command re-runs them. A run graded before a crash but missing from graded.jsonl has
+    its rows appended instead of re-run; a job that raises lets the running ones finish
+    and append, then its exception propagates."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
-    def done_before(job) -> bool:
+    def graded_rows(job) -> list[dict] | None:
         path = out_dir / job[0]["name"] / job[1] / str(job[3]) / "graded.json"
         try:
             rows = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return False
-        return bool(rows) and not any(row.get("error") for row in rows)
+            return None
+        if rows and not any(row_cause(row) is Cause.INFRASTRUCTURE for row in rows):
+            return rows
+        return None
 
-    pending = [job for job in jobs if not done_before(job)]
+    def run_key(row: dict) -> tuple:
+        return row["case"], row["arm"], row["reader"], row["index"]
+
+    graded_file = out_dir / "graded.jsonl"
+    recorded = _read_rows(graded_file) if graded_file.is_file() else []
+    last_recorded = {run_key(row): row for row in recorded}
+
+    def unrecorded_in_jsonl(row: dict) -> bool:
+        last = last_recorded.get(run_key(row))
+        return last is None or row_cause(last) is Cause.INFRASTRUCTURE
+
+    pending, unrecorded = [], []
+    for job in jobs:
+        rows = graded_rows(job)
+        if rows is None:
+            pending.append(job)
+        else:
+            unrecorded += filter(unrecorded_in_jsonl, rows)
+    if unrecorded:
+        with graded_file.open("a", encoding="utf-8") as handle:
+            handle.write("".join(json.dumps(r, default=str) + "\n" for r in unrecorded))
+        print(
+            f"recorded {len(unrecorded)} rows graded before an interrupted batch",
+            flush=True,
+        )
+
+    seeds: dict[tuple, str] = {}
+    for row in recorded + unrecorded:
+        if row.get("seed_hash"):
+            seeds.setdefault((row["case"], row["arm"]), row["seed_hash"])
+
     if skipped := len(jobs) - len(pending):
         print(
             f"skipping {skipped} writer runs already graded without error", flush=True
@@ -1540,18 +1854,27 @@ def run_jobs(
             flush=True,
         )
         pending = pending[:max_new]
-    limit_hit = False
+    limit_hit = mismatch = False
+    first_crash: BaseException | None = None
+    infrastructure = 0
     with ThreadPoolExecutor(max_workers=workers) as pool:
         running = set()
         while pending or running:
-            while pending and not limit_hit and len(running) < workers:
+            while (
+                pending
+                and not (limit_hit or mismatch or first_crash)
+                and len(running) < workers
+            ):
                 running.add(pool.submit(runner, *pending.pop(0), out_dir))
             if not running:
                 break
             finished, running = wait(running, return_when=FIRST_COMPLETED)
             for future in finished:
+                if future.exception() is not None:
+                    first_crash = first_crash or future.exception()
+                    continue
                 rows = future.result()
-                with (out_dir / "graded.jsonl").open("a", encoding="utf-8") as handle:
+                with graded_file.open("a", encoding="utf-8") as handle:
                     handle.write(
                         "".join(json.dumps(r, default=str) + "\n" for r in rows)
                     )
@@ -1566,6 +1889,7 @@ def run_jobs(
                                     "reader",
                                     "index",
                                     "error",
+                                    "nondelivery",
                                     "m1",
                                     "seconds",
                                 )
@@ -1576,37 +1900,439 @@ def run_jobs(
                     limit_hit |= bool(
                         EXCLUDE_MARKERS[1].search(str(graded.get("error") or ""))
                     )
+                    first = seeds.setdefault(
+                        (graded["case"], graded["arm"]), graded.get("seed_hash")
+                    )
+                    if graded.get("seed_hash") and first != graded["seed_hash"]:
+                        mismatch = True
+                        print(
+                            f"seed mismatch: case {graded['case']} arm {graded['arm']} run {graded['index']} seeded {graded['seed_hash'][:12]}, an earlier run {str(first)[:12]}",
+                            flush=True,
+                        )
+                infrastructure += any(
+                    row_cause(row) is Cause.INFRASTRUCTURE for row in rows
+                )
+    if first_crash:
+        raise first_crash
     if limit_hit:
         print(
             f"usage limit hit: stopped with {len(pending)} writer runs not started; re-run the same command after the reset",
             flush=True,
         )
         return 4
+    if mismatch:
+        print(
+            f"stopped: a seed differs between runs, so the batch is not comparable; {len(pending)} writer runs not started",
+            flush=True,
+        )
+        return 5
+    if infrastructure:
+        print(
+            f"{infrastructure} run{'s' if infrastructure != 1 else ''} excluded for infrastructure; re-run the same command to re-run them",
+            flush=True,
+        )
+        return 6
     return 0
+
+
+Z95 = 1.959963984540054
+DROP = 1.0 / 3.0
+
+
+def normal_interval(values, low, high):
+    """Mean and 95% normal-approximation interval, clamped to [low, high]: the interval and
+    case-drop share plugin-eval's noise-report.py gates on, held equal by a test."""
+    m = sum(values) / len(values)
+    sd = math.sqrt(sum((v - m) ** 2 for v in values) / (len(values) - 1))
+    half = Z95 * sd / math.sqrt(len(values))
+    return m, max(low, m - half), min(high, m + half)
+
+
+def _mean(values) -> float | None:
+    values = list(values)
+    return sum(values) / len(values) if values else None
+
+
+def row_score(row: dict, probes: frozenset[str] | None = None) -> float | None:
+    if row.get("nondelivery"):
+        return None
+    graded = [v for k, v in row["probes"].items() if probes is None or k in probes]
+    return _mean(map(bool, graded))
+
+
+def other_nondelivery(row: dict) -> bool:
+    """A run that did not deliver for a reason other than a hook refusal, which
+    `report` counts on its own line (#17874)."""
+    return bool(row.get("nondelivery")) and not row.get("hook_blocked")
+
+
+def hook_blocked(row: dict) -> bool:
+    return bool(row.get("hook_blocked"))
+
+
+def hook_counts(rows) -> str:
+    rows = list(rows)
+    blocked = sum(bool(r.get("hook_blocked")) for r in rows)
+    fired = sum(bool(r.get("hook_blocks")) for r in rows)
+    return f"{blocked} hook-blocked, a hook refused a call in {_count(fired, 'run')}"
+
+
+def row_reader_m1(row: dict) -> int | None:
+    """Reader tokens to the first state change; older rows hold them in `reader_tokens`."""
+    if row.get("reader_m1") is not None:
+        return row["reader_m1"]
+    return (row.get("reader_tokens") or {}).get("m1")
+
+
+@dataclass(frozen=True)
+class Cell:
+    """One case in one compared group: its kept runs (last row of each, in index order)."""
+
+    label: str
+    arm: str
+    case: str
+    runs: tuple[dict, ...]
+
+    def scores(self, probes: frozenset[str] | None = None) -> list[float]:
+        return [s for s in (row_score(r, probes) for r in self.runs) if s is not None]
+
+    def accuracy(self, probes: frozenset[str] | None = None) -> float | None:
+        return _mean(self.scores(probes))
+
+    def rate(self, counted) -> float | None:
+        """The share of kept runs `counted` holds true for."""
+        if not self.runs:
+            return None
+        return sum(map(counted, self.runs)) / len(self.runs)
+
+    def reader_m1(self) -> float | None:
+        return _mean(v for v in map(row_reader_m1, self.runs) if v is not None)
+
+    def whole_m1(self) -> float | None:
+        return _mean(
+            r["reader_whole_m1"]
+            for r in self.runs
+            if r.get("reader_whole_m1") is not None
+        )
+
+
+@dataclass
+class Group:
+    """One `<arm>.<reader>` of the input: `last` maps (case, index) to the run's last
+    row; `excluded` counts runs whose last row is an infrastructure exclusion, so a
+    run that errored and then re-ran clean is not counted."""
+
+    label: str
+    arm: str
+    reader: str
+    last: dict
+
+    @property
+    def excluded(self) -> int:
+        return sum(row_cause(row) is Cause.INFRASTRUCTURE for row in self.last.values())
+
+
+def load_groups(paths: list[str]) -> dict[str, Group]:
+    groups: dict[str, Group] = {}
+    for number, path in enumerate(paths, 1):
+        for row in _read_rows(Path(path)):
+            label = f"{row['arm']}.{row['reader']}"
+            if len(paths) > 1:
+                label += f"@{number}"
+            group = groups.setdefault(
+                label, Group(label, row["arm"], row["reader"], {})
+            )
+            if row_cause(row) is Cause.BEHAVIOR and not row.get("nondelivery"):
+                row = {**row, "nondelivery": row["error"], "error": None}
+            group.last[(row["case"], row["index"])] = row
+    return groups
+
+
+def _tokens(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.0f}"
+
+
+class Lines:
+    """Report lines; a failing line makes `report` exit 1."""
+
+    def __init__(self) -> None:
+        self.failed = 0
+
+    def say(self, line: str, fail: bool = False) -> None:
+        self.failed += fail
+        print(line, flush=True)
+
+
+def _shared_probes(spec: dict | None, a: Cell, b: Cell) -> frozenset[str]:
+    if spec is not None:
+        return frozenset(
+            p["id"] for p in spec["probes"] if applies(p, a.arm) and applies(p, b.arm)
+        )
+    seen = [{k for r in cell.runs for k in r["probes"]} for cell in (a, b)]
+    return frozenset(seen[0] & seen[1])
+
+
+def _count(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def _paired(deltas: list[float], low: float, high: float) -> tuple[str, float | None]:
+    if len(deltas) < 2:
+        text = f"{_mean(deltas) or 0:+.2f} over {_count(len(deltas), 'case')} (an interval needs 2)"
+        return text, None
+    m, lo, hi = normal_interval(deltas, low, high)
+    text = f"{m:+.2f}, 95% interval {lo:+.2f} to {hi:+.2f}, h {(hi - lo) / 2:.3f}, paired over {len(deltas)} cases"
+    return text, hi
+
+
+def _token_change(pairs: list[tuple[float, float]]) -> tuple[str, float | None]:
+    if not pairs:
+        return "n/a (a side holds no tokens)", None
+    deltas = [after - before for before, after in pairs]
+    base = _mean(before for before, _ in pairs)
+    rel = f" ({_mean(deltas) / base:+.1%} of baseline)" if base else ""
+    text = f"{_mean(deltas):+.0f}{rel}"
+    upper = None
+    if len(deltas) >= 2:
+        _, lo, hi = normal_interval(deltas, -math.inf, math.inf)
+        text += f", 95% interval {lo:+.0f} to {hi:+.0f}"
+        if base:
+            upper = hi / base
+            text += f" ({lo / base:+.1%} to {upper:+.1%}, h {(hi - lo) / 2 / base:.1%})"
+    return text + f" over {_count(len(deltas), 'case')}", upper
+
+
+def _compare(lines: Lines, out: Path, base: dict, other: dict, specs, args):
+    (b_label, b_cells), (o_label, o_cells) = base, other
+    pair = f"{o_label} vs {b_label}"
+    for name in sorted(set(b_cells) ^ set(o_cells)):
+        missing = o_label if name in b_cells else b_label
+        lines.say(f"left out: case {name} absent from {missing} ({pair})", fail=True)
+    names = sorted(set(b_cells) & set(o_cells))
+    folder = out / "pairs" / f"{o_label}--vs--{b_label}"
+    folder.mkdir(parents=True, exist_ok=True)
+    scored: dict[str, tuple[float, float]] = {}
+    for label, cells in ((b_label, b_cells), (o_label, o_cells)):
+        rows = []
+        for name in names:
+            probes = _shared_probes(specs.get(name), b_cells[name], o_cells[name])
+            rows += [
+                {**r, "probes": {k: v for k, v in r["probes"].items() if k in probes}}
+                for r in cells[name].runs
+            ]
+        write_report(rows, folder / f"{label}.json", label)
+    for name in names:
+        probes = _shared_probes(specs.get(name), b_cells[name], o_cells[name])
+        b, o = b_cells[name].accuracy(probes), o_cells[name].accuracy(probes)
+        if b is None or o is None:
+            why = (
+                "no delivered run on one side"
+                if not (b_cells[name].scores() and o_cells[name].scores())
+                else "no probe both sides graded"
+            )
+            lines.say(f"left out: case {name} has {why} ({pair})", fail=True)
+        else:
+            scored[name] = (b, o)
+    deltas = [o - b for b, o in scored.values()]
+    lines.say(
+        f"pair {pair}: accuracy change {_paired(deltas, -1.0, 1.0)[0]} (delivered runs)"
+    )
+
+    def rate_change(counted) -> tuple[str, float | None]:
+        return _paired(
+            [
+                o_cells[n].rate(counted) - b_cells[n].rate(counted)
+                for n in names
+                if b_cells[n].runs and o_cells[n].runs
+            ],
+            -1.0,
+            1.0,
+        )
+
+    counts = [
+        sum(other_nondelivery(r) for n in names for r in cells[n].runs)
+        for cells in (b_cells, o_cells)
+    ]
+    nondelivery, nondelivery_upper = rate_change(other_nondelivery)
+    lines.say(
+        f"pair {pair}: non-delivery {counts[1]} vs {counts[0]} runs; rate change {nondelivery}"
+    )
+    blocked, blocked_upper = rate_change(hook_blocked)
+    lines.say(
+        f"pair {pair}: hooks {o_label} {hook_counts(r for n in names for r in o_cells[n].runs)};"
+        f" {b_label} {hook_counts(r for n in names for r in b_cells[n].runs)};"
+        f" hook-blocked rate change {blocked}"
+    )
+    for rise, upper, margin in (
+        ("non-delivery rise", nondelivery_upper, args.nondelivery_margin),
+        ("hook-blocked rise", blocked_upper, args.hook_margin),
+    ):
+        if margin is not None and upper is not None and upper > margin + 1e-9:
+            lines.say(
+                f"{rise}: {o_label}'s rate interval reaches {upper:+.3f}, above the margin {margin:.2f}",
+                fail=True,
+            )
+    for metric, read, margin in (
+        ("reader m1 to first action", Cell.reader_m1, None),
+        ("whole-run reader m1", Cell.whole_m1, args.token_margin),
+    ):
+        pairs = [
+            (read(b_cells[n]), read(o_cells[n]))
+            for n in names
+            if read(b_cells[n]) is not None and read(o_cells[n]) is not None
+        ]
+        text, upper = _token_change(pairs)
+        lines.say(f"pair {pair}: {metric} change {text}")
+        if margin is not None and upper is not None and upper > margin + 1e-9:
+            lines.say(
+                f"token rise: {o_label}'s {metric} interval reaches {upper:+.1%} of baseline, above the margin {margin:.0%}",
+                fail=True,
+            )
+    for name, (b, o) in scored.items():
+        if b - o >= DROP - 1e-9:
+            lines.say(
+                f"case drop: case {name} in {o_label} fell from {b:.2f} to {o:.2f}, a third or more",
+                fail=True,
+            )
+        if args.threshold is not None and b >= args.threshold > o:
+            lines.say(
+                f"pass-to-fail: case {name} passes in {b_label} ({b:.2f}) and fails in {o_label} ({o:.2f}) at T={args.threshold:.2f}",
+                fail=True,
+            )
 
 
 def cmd_report(args) -> int:
-    """One plugin-eval result file per (arm, reader) from graded.jsonl: the last row of each
-    run counts unless it errored; every error row is reported as an exclusion."""
-    runs = [
-        json.loads(line)
-        for line in Path(args.graded).read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    """Per (arm, reader): a plugin-eval result file and accuracy, reader tokens and pass
+    counts on every case; with `--baseline`, one shared-probe result pair per compared
+    group. Accuracy counts delivered runs only; non-delivery is compared as a per-case
+    rate, and hook-blocked runs as a rate of their own. Exits 1 on any `left out`,
+    `case drop:`, `pass-to-fail:`, `non-delivery rise:`, `hook-blocked rise:`, `token rise:`, `untagged:` or `seed mismatch:` line, 2 on an unknown baseline."""
+    groups = load_groups(args.graded)
+    if args.baseline and args.baseline not in groups:
+        print(
+            f"report: no group {args.baseline!r}; groups: {', '.join(sorted(groups))}",
+            file=sys.stderr,
+        )
+        return 2
+    specs = (
+        {c["name"]: c for c in load_cases(Path(args.evals_dir), [])}
+        if args.subset or args.baseline
+        else {}
+    )
+    lines = Lines()
+    names = sorted({case for g in groups.values() for case, _ in g.last})
+    if args.subset:
+        for name in names:
+            if (specs.get(name) or {}).get("task_relation") is None:
+                lines.say(
+                    f"untagged: case {name} has no task_relation, so --subset {args.subset} cannot place it",
+                    fail=True,
+                )
+        names = [
+            n for n in names if (specs.get(n) or {}).get("task_relation") == args.subset
+        ]
+    seeds: dict[tuple, set] = {}
+    for group in groups.values():
+        for (case, _), row in group.last.items():
+            if row.get("seed_hash") and case in names:
+                seeds.setdefault((case, group.arm), set()).add(row["seed_hash"])
+    for (case, arm), found in sorted(seeds.items()):
+        if len(found) > 1:
+            lines.say(
+                f"seed mismatch: case {case} arm {arm} was seeded {len(found)} ways",
+                fail=True,
+            )
+    threshold = 1.0 if args.threshold is None else args.threshold
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    groups: dict[tuple, dict] = {}
-    for run in runs:
-        group = groups.setdefault(
-            (run["arm"], run["reader"]), {"last": {}, "excluded": 0}
+    cells: dict[str, dict[str, Cell]] = {}
+    for label, group in sorted(groups.items()):
+        runs_of = max(index for _, index in group.last) + 1
+        mine: dict[str, Cell] = {}
+        for name in names:
+            rows = {i: group.last.get((name, i)) for i in range(runs_of)}
+            if not any(rows.values()):
+                continue
+            for index, row in rows.items():
+                if row is None:
+                    lines.say(
+                        f"left out: case {name} in {label}: run {index} has no row",
+                        fail=True,
+                    )
+                elif row_cause(row) is Cause.INFRASTRUCTURE:
+                    lines.say(
+                        f"left out: case {name} in {label}: run {index} excluded ({row['error']})",
+                        fail=True,
+                    )
+            kept = tuple(
+                r
+                for r in rows.values()
+                if r and row_cause(r) is not Cause.INFRASTRUCTURE
+            )
+            mine[name] = Cell(label, group.arm, name, kept)
+        cells[label] = mine
+        kept = [r for cell in mine.values() for r in cell.runs]
+        write_report(kept, out / f"{label}.json", label.replace(".", "-"))
+        means = {n: c.accuracy() for n, c in mine.items() if c.accuracy() is not None}
+        passing = sum(m >= threshold for m in means.values())
+        undelivered = sum(map(other_nondelivery, kept))
+        accuracy = _mean(means.values())
+        lines.say(
+            f"{label}: {len(kept)} kept, {group.excluded} excluded, {undelivered} non-delivery,"
+            f" {hook_counts(kept)};"
+            f" accuracy {'n/a' if accuracy is None else f'{accuracy:.2f}'} over {_count(len(means), 'case')};"
+            f" reader m1 {_tokens(_mean(v for c in mine.values() if (v := c.reader_m1()) is not None))};"
+            f" whole-run m1 {_tokens(_mean(v for c in mine.values() if (v := c.whole_m1()) is not None))};"
+            f" pass count {passing}/{len(means)} at T={threshold:.2f}"
         )
-        group["last"][(run["case"], run["index"])] = run
-        group["excluded"] += bool(run.get("error"))
-    for (arm, reader), group in sorted(groups.items()):
-        kept = [run for run in group["last"].values() if not run.get("error")]
-        write_report(kept, out / f"{arm}.{reader}.json", f"{arm}-{reader}")
-        print(f"{arm}.{reader}: {len(kept)} kept, {group['excluded']} excluded")
-    return 0
+        for name, cell in mine.items():
+            score = means.get(name)
+            if score is None:
+                lines.say(f"  {name}: no run to score")
+                continue
+            lines.say(
+                f"  {name}: accuracy {score:.2f} over {_count(len(cell.scores()), 'delivered run')} of {len(cell.runs)};"
+                f" reader m1 {_tokens(cell.reader_m1())}; whole-run m1 {_tokens(cell.whole_m1())};"
+                f" {'pass' if score >= threshold else 'fail'} at T={threshold:.2f}"
+            )
+    if args.baseline:
+        for value, check in (
+            (args.threshold, "threshold: none given, so no pass-to-fail check ran"),
+            (
+                args.nondelivery_margin,
+                "nondelivery-margin: none given, so no non-delivery check ran",
+            ),
+            (
+                args.hook_margin,
+                "hook-margin: none given, so no hook-blocked check ran",
+            ),
+            (
+                args.token_margin,
+                "token-margin: none given, so no whole-run token check ran",
+            ),
+        ):
+            if value is None:
+                lines.say(check)
+        base = groups[args.baseline]
+        others = [
+            g.label
+            for g in groups.values()
+            if g.reader == base.reader and g.label != base.label
+        ]
+        if not others:
+            lines.say(
+                f"pair: no other {base.reader} group to compare with {base.label}"
+            )
+        for label in sorted(others):
+            _compare(
+                lines,
+                out,
+                (base.label, cells[base.label]),
+                (label, cells[label]),
+                specs,
+                args,
+            )
+    return 1 if lines.failed else 0
 
 
 def cmd_calibrate(args) -> int:
@@ -1657,15 +2383,14 @@ def main(argv=None) -> int:
 
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    here = Path(__file__).resolve().parent
     for name in ("run", "calibrate"):
         p = sub.add_parser(name)
         p.add_argument("--root", required=True, help="eval root outside any repository")
         p.add_argument("--tmpdir", required=True, help="short TMPDIR for every child")
-        p.add_argument("--evals-dir", default=str(here.parents[1] / "evals"))
+        p.add_argument("--evals-dir", default=str(HERE.parents[1] / "evals"))
         p.add_argument("--case", action="append", default=[])
     run = sub.choices["run"]
-    run.add_argument("--repo-root", default=str(here.parents[3]))
+    run.add_argument("--repo-root", default=str(HERE.parents[3]))
     run.add_argument("--arm", action="append", required=True, choices=ARMS)
     run.add_argument(
         "--reader", action="append", required=True, choices=("claude-code", "codex")
@@ -1682,8 +2407,38 @@ def main(argv=None) -> int:
     )
     run.add_argument("--out", required=True)
     report = sub.add_parser("report")
-    report.add_argument("--graded", required=True)
+    report.add_argument(
+        "--graded",
+        action="append",
+        required=True,
+        help="a run's graded.jsonl; repeat for an A/A pair, whose groups get @1, @2",
+    )
     report.add_argument("--out", required=True)
+    report.add_argument(
+        "--baseline", help="the group compared against, e.g. before.claude-code"
+    )
+    report.add_argument(
+        "--threshold",
+        type=float,
+        help="T: a case passes at a mean score at or above it (default 1.0; pass-to-fail runs only when given)",
+    )
+    report.add_argument(
+        "--nondelivery-margin",
+        type=float,
+        help="M_nondelivery: fail a pair whose per-case non-delivery rate change has a 95%% upper end above it",
+    )
+    report.add_argument(
+        "--hook-margin",
+        type=float,
+        help="M_hook: fail a pair whose per-case hook-blocked rate change has a 95%% upper end above it",
+    )
+    report.add_argument(
+        "--token-margin",
+        type=float,
+        help="fail a pair whose whole-run reader m1 change has a 95%% upper end above this fraction of baseline",
+    )
+    report.add_argument("--subset", choices=("same", "boundary"))
+    report.add_argument("--evals-dir", default=str(HERE.parents[1] / "evals"))
     args = parser.parse_args(argv)
     return {"run": cmd_run, "calibrate": cmd_calibrate, "report": cmd_report}[args.cmd](
         args

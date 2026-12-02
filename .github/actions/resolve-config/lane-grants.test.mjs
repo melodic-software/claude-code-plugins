@@ -1,7 +1,3 @@
-// lane-grants.json: the central grant file, one row per repository the lanes
-// token broker admits (ADR 0085 Decision 2; README.md, Central lane grants).
-// Expected values come from the trust files and this repository's own
-// pipeline config, which the rows must reproduce, not from the rows.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -20,27 +16,22 @@ const CONFIG_PATH = "docs/conventions/pr-pipeline.yaml";
 const FILES = {
   config: read(`../../../${CONFIG_PATH}`),
   schema: json("../../../docs/conventions/pr-pipeline/pr-pipeline.schema.json"),
-  vocabulary: json("../../standards/github-actions-conventions/vocabulary.json"),
+  vocabulary: json("../../scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.json"),
   laneRules: LANE_RULES,
   effectGrants: EFFECT_GRANTS,
   activityRules: json("./activity-rules.json"),
 };
 const THIS_REPOSITORY = "1277265216";
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
-const ACTORS_SCHEMA = json("../../standards/trusted-actors/trusted-actors.schema.json");
+const ACTORS_SCHEMA = json("../../scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.schema.json");
 
-test("each row is keyed by a repository id and holds exactly the repository label, lanes, trusted-actor additions and ci-workflows commits", () => {
+test("each row is keyed by a repository id and holds exactly the repository label, lanes and trusted-actor additions", () => {
   assert.ok(Object.keys(GRANTS).length > 0);
   for (const [id, row] of Object.entries(GRANTS)) {
     assert.match(id, /^[1-9][0-9]{0,19}$/, id);
-    assert.deepEqual(Object.keys(row).sort(), ["ci-workflows-commits", "lanes", "repository", "trusted-actors"], id);
+    assert.deepEqual(Object.keys(row).sort(), ["lanes", "repository", "trusted-actors"], id);
     assert.match(row.repository, /^melodic-software\/[A-Za-z0-9._-]+$/, id);
     assert.ok(Array.isArray(row["trusted-actors"]), id);
-    assert.ok(Array.isArray(row["ci-workflows-commits"]), id);
-    for (const sha of row["ci-workflows-commits"]) {
-      assert.match(sha, /^[0-9a-f]{40}$/, `${id} ${sha}`);
-    }
-    assert.equal(new Set(row["ci-workflows-commits"]).size, row["ci-workflows-commits"].length, `${id} lists a commit twice`);
   }
   const labels = Object.values(GRANTS).map((row) => row.repository);
   assert.equal(new Set(labels).size, labels.length, "two rows carry one repository label");

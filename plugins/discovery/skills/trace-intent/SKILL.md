@@ -1,5 +1,5 @@
 ---
-description: "Reconstruct WHY something was built the way it was from evidence outside the code, and report what could not be found. Use when: 'why was this built this way', 'why did we pick X over Y', 'what were they thinking', 'design rationale', 'what problem was this solving', 'why does this still exist', 'archaeology on this decision'. Skip what the code does ('/discovery:explore'); whether a convention should still hold ('/discipline:reason-dont-recite'); a current external fact ('/discovery:research')."
+description: "Reconstruct why a decision was built this way from evidence outside code (design rationale, archaeology), reporting unknowns; persists INTENT.md. Use when: 'why did we pick X over Y', 'what were they thinking', 'what problem was this solving'. Not for code: /discovery:explore, facts: /discovery:research, or rules: /discipline:reason-dont-recite."
 argument-hint: "<target>"
 user-invocable: true
 disable-model-invocation: false
@@ -8,22 +8,9 @@ metadata:
   summary: Reconstruct why a thing was built this way, from evidence outside the code
 ---
 
+# Trace intent
+
 **Arguments.** `<target>`. e.g., /discovery:trace-intent the retry backoff in api/client.ts, /discovery:trace-intent why we chose the local-markdown adapter
-
-## Repository context. Gather first
-
-Collect these with **individual** Bash calls, one command per call, never combined into a single
-invocation:
-
-- Current branch, `git branch --show-current`
-- Project root, `git rev-parse --show-toplevel`
-
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-separate body Bash calls rather than pre-compute lines, one command per call, so each git read
-reaches the shell on its own. How the harness runs a skill's injected commands is
-[skills: inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)'s
-to say (as of 2026-11-03; recheck when that section states how a block's commands are grouped
-into shell invocations).
 
 ## Purpose
 
@@ -47,7 +34,9 @@ boundary** after: re-surfacing `open_questions`, dispatching the sibling verifie
 assignment, and writing that verdict back into the index. Before that verifier, run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discovery --skill trace-intent --file docs/conventions/discovery.yaml` and
 report its line: `light` and `off` skip it and write `verification: skipped (<level>)`, per the
-parent contract's "The sibling verifier, stated once".
+parent contract's "The sibling verifier, stated once". The spawn's `model` follows the parent
+contract's "The worker's model is the parent's call": pass one only when a multi-agent config
+layer moves the intent-tracer's role off its pin.
 
 **Run inline instead** for tight turn-by-turn iteration, for cost, or when the invoking context is
 already a subagent, and inline runs the identical discipline; the escape hatch relaxes nothing
@@ -56,11 +45,7 @@ checker before dispatching, and a denied or errored probe **halts** rather than 
 All three reasons in full, and the halt rule: [`context/dispatch.md`](context/dispatch.md).
 
 **Discipline-liveness token.** A dispatched agent receives this body through its `skills:` preload,
-and nothing else in its run shows whether that preload resolved. What the harness does with one
-that fails is
-[subagents: preload skills into subagents](https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents)'s
-to say (as of 2026-11-03; recheck when that section changes what a missing or disabled skill
-does). The dated record for that harness behavior is
+and nothing else in its run shows whether that preload resolved. The record for that harness behavior is
 [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
 "Harness facts the dispatch design rests on".
 The disk fallback Reads this same file, so a matching `preload_token` is file-identity, **not** proof that preload fired. A missing or mismatched token is a **hard failure: the parent discards the run**. Provenance is `preload: fired | fallback`; `fallback` is the accepted recovery.
@@ -151,9 +136,8 @@ repository resolves, which is the normal condition for a dispatched worker rathe
 An unavailable category is reported as a gap, never skipped in silence.
 
 Repo-local git archaeology is delegated by invoking `/discovery:explore git` via the Skill tool
-when that skill is installed, rather than reimplemented here; without it, read the history directly
-and say so. Tracker access routes through `/work-items:track`, invoked via the Skill tool, when the
-`work-items` plugin is installed, which owns the
+when that skill is enabled, rather than reimplemented here; without it, read the history directly
+and say so. Tracker access routes through `/work-items:track` (if enabled), invoked via the Skill tool, which owns the
 provider-neutral seam; without it, use whatever tracker interface the session actually has, and when
 none resolves, report the tracker category as unavailable.
 
@@ -222,13 +206,18 @@ never rely on a `${…}` token in a file read from disk being expanded later.
 
 - **Pointer**: when deciding whether a `${…}` reference in a supporting file resolves, fetch
   [plugin manifest reference: where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)
-  live. **As of**: 2026-10-11. **Recheck trigger**: that table adds supporting files or the Bash
-  environment to where a `${…}` reference resolves.
+  live.
 
 ## Next
 
 - The Preserve / Change / Avoid / Risk set touches types, contracts, or boundaries: `/planning:design`.
 - No design question is open: `/planning:plan`, reading the Preserve / Change / Avoid / Risk set.
+
+## Related
+
+- Understand what the code does now: /discovery:explore.
+- Challenge whether a convention should still hold: /discipline:reason-dont-recite.
+- Check current external facts: /discovery:research.
 
 ## Gotchas
 

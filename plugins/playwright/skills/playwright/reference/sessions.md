@@ -9,6 +9,7 @@ Named sessions isolate cookies, storage, cache, history, and tabs. Use `-s=<name
 - [Implicit session via env](#implicit-session-via-env)
 - [Persistent profiles](#persistent-profiles)
 - [Attach to a running browser (CDP)](#attach-to-a-running-browser-cdp)
+- [Attach to the user's browser (extension)](#attach-to-the-users-browser-extension)
 - [Patterns](#patterns)
 - [Naming discipline](#naming-discipline)
 
@@ -28,18 +29,18 @@ Each `-s=<name>` is its own daemon-managed browser. Default (unnamed) session is
 ```bash
 playwright-cli list                   # show active sessions
 playwright-cli -s=<name> close        # stop one
-playwright-cli close-all              # stop every session cleanly
+playwright-cli close-all              # stop all sessions (scope: below)
 playwright-cli kill-all               # force-kill zombie daemons; also the recovery for socket errors
 playwright-cli -s=<name> delete-data  # remove persistent profile data
 ```
 
-`close-all` and `kill-all` act on every playwright-cli browser on the machine, not just yours. When other agents may be driving browsers at the same time, close your own session by name and keep `kill-all` for recovering from a stuck daemon.
+`close-all` and `kill-all` reach past your own sessions (each one's scope: upstream's [Sessions](https://github.com/microsoft/playwright-cli#sessions)). When other agents may be driving browsers at the same time, close your own session by name and keep `kill-all` for recovering from a stuck daemon.
 
 **Always `close` when done.** Zombie browsers consume RAM and hold file locks on persistent profile directory.
 
 If a headless session reports the browser is not open after a pause, run `open` again and redo any in-memory setup. Before a long pause mid-flow, raise the idle limit with `open --idle-timeout=<ms>`.
 
-- **Pointer**: when you need the idle-shutdown default or which sessions it applies to, run `playwright-cli open --help` live; for the change, fetch the [v0.1.20 release notes](https://github.com/microsoft/playwright-cli/releases/tag/v0.1.20). **As of**: 2026-11-03. **Recheck trigger**: the frontmatter `upstream-version` moves.
+- **Pointer**: when you need the idle-shutdown default or which sessions it applies to, run `playwright-cli open --help` live, or fetch upstream's [session-management reference, "Browser Session Commands"](https://github.com/microsoft/playwright-cli/blob/main/skills/playwright-cli/references/session-management.md#browser-session-commands); correlate with the [v0.1.20 release notes](https://github.com/microsoft/playwright-cli/releases/tag/v0.1.20).
 
 ## Implicit session via env
 
@@ -52,7 +53,7 @@ Useful when an outer script pins session name and inner commands shouldn't repea
 
 ## Persistent profiles
 
-By default, profile is in-memory and lost on `close`. Use `--persistent` to save to disk (cookies + storage carry across browser restarts):
+Use `--persistent` to save the profile to disk (cookies + storage carry across browser restarts):
 
 ```bash
 playwright-cli -s=auth open https://app.example.com --persistent
@@ -60,6 +61,8 @@ playwright-cli -s=auth close
 # ... later ...
 playwright-cli -s=auth open https://app.example.com    # still logged in
 ```
+
+- **Pointer**: for what a session keeps without `--persistent`, read upstream's [storage-state reference, "Security Notes"](https://github.com/microsoft/playwright-cli/blob/main/skills/playwright-cli/references/storage-state.md#security-notes).
 
 For explicit profile location:
 
@@ -81,26 +84,43 @@ playwright-cli attach --cdp=msedge
 
 # By explicit CDP endpoint
 playwright-cli attach --cdp=http://localhost:9222
-
-# Via Playwright browser extension
-playwright-cli attach --extension
 ```
 
 Supported channels: `chrome`, `chrome-beta`, `chrome-dev`, `chrome-canary`, `msedge`, `msedge-beta`, `msedge-dev`, `msedge-canary`.
 
-## Patterns
+## Attach to the user's browser (extension)
 
-**Concurrent scraping**: open N browsers in parallel, then collect:
+To work in the user's own browser profile (their tabs and logins), attach through the Playwright Extension. Name the browser, and name the session for the task:
 
 ```bash
-playwright-cli -s=site1 open https://site1.com &
-playwright-cli -s=site2 open https://site2.com &
-playwright-cli -s=site3 open https://site3.com &
-wait
+playwright-cli attach --extension=chrome --session=checkout-review
+playwright-cli -s=checkout-review goto https://app.example.com
+playwright-cli -s=checkout-review detach
+```
+
+Preserve the user's tabs: end the session with plain `detach`, and close its tabs only when the user says they no longer need them.
+
+- **Pointer**: before any cleanup of the session, and for the browser choice, the tab-group flags and the error when the extension is missing, fetch upstream's [session-management reference, "Attach via browser extension"](https://github.com/microsoft/playwright-cli/blob/main/skills/playwright-cli/references/session-management.md#attach-via-browser-extension) live; correlate with the [v0.1.25 release notes](https://github.com/microsoft/playwright-cli/releases/tag/v0.1.25).
+
+## Patterns
+
+**Concurrent scraping**: open N browsers in parallel, wait on each pid (a bare `wait` returns 0
+even when an open failed), then collect:
+
+```bash
+pids=() rc=0
+for site in site1 site2 site3; do
+  playwright-cli -s="$site" open "https://$site.com" &
+  pids+=($!)
+done
+for p in "${pids[@]}"; do wait "$p" || rc=1; done
+[[ $rc -eq 0 ]] || echo "a session failed to open" >&2
 playwright-cli -s=site1 snapshot
 playwright-cli -s=site2 snapshot
 playwright-cli -s=site3 snapshot
-playwright-cli close-all
+playwright-cli -s=site1 close
+playwright-cli -s=site2 close
+playwright-cli -s=site3 close
 ```
 
 **A/B comparison**: two sessions, identical flow, diff screenshots:

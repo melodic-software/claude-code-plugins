@@ -39,9 +39,6 @@ here, not in the agent bodies, so neither agent spends a fetch on it.
   [sub-agents: supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields)
   and [sub-agents: what loads at startup](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup)
   live.
-- **As of**: 2026-10-10
-- **Recheck trigger**: the sub-agents `omitClaudeMd` row or the startup
-  section changes what the field drops or keeps.
 
 The three artifact-persisting skills (`/discovery:explore`, `/discovery:research`,
 `/discovery:trace-intent`) persist handoff artifacts (`EXPLORE.md` / `RESEARCH.md`
@@ -62,7 +59,8 @@ A `PostToolUse` hook on `WebFetch` (`hooks/webfetch-truncation.mjs`) adds one li
 the result's last line is a truncation marker or placeholder, such as `[Content truncated for
 length...]` or `[... content continues ...]`: the result covers only part of the page, and
 `/discovery:read-docs` reads the rest. It never blocks a call or changes the result, and it does not
-echo the fetched line back.
+echo the fetched line back. Control it with the `webfetch_truncation_enabled` on/off setting
+(default `true`; user `userConfig` beats `docs/conventions/discovery.yaml`).
 
 On current Claude Code, WebFetch ends a result for a page over its read cap with its own read-on
 note and takes an optional `offset` input. The hook flags that note too, and for it the context
@@ -73,8 +71,6 @@ the pull request that carries this change.
 - **Pointer**: when you need what WebFetch documents about pages over its read cap, fetch
   [tools reference: WebFetch tool behavior](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior)
   live.
-- **As of**: 2026-10-10
-- **Recheck trigger**: that section documents the note text or the `offset` input.
 
 The hook is partial by design. It has no length rule, so a page WebFetch summarized with no marker
 or placeholder gets no note; the captured CHANGELOG fetch is one. The routing rule in the
@@ -95,13 +91,13 @@ shape.
 ## Works in any repo
 
 - **Self-contained.** The research discipline file (source tiers, recency gates,
-  falsification recipes, failure patterns) and the per-ecosystem discovery
+  falsification recipes, failure patterns) and the ecosystem discovery
   reference ship inside the plugin and are referenced via `${CLAUDE_PLUGIN_ROOT}`.
-  Explore composes `/toolchain:check`'s covered-ecosystem detection and root
-  adjacency when that plugin is installed (documented fallback table when it is
-  not; explore-owned inventories for build configs, runtime probes, and
-  ecosystems `/toolchain:check` does not cover stay explore-owned). It does not bake a
-  second covered-ecosystem inventory.
+  Explore ships no per-ecosystem test globs, build files or version commands: it
+  resolves them from your repository through the plugin's copy of the
+  ecosystem-resolution steps (`reference/ecosystem-resolution.md`), and composes
+  `/toolchain:check`'s covered-ecosystem detection and root adjacency when that
+  plugin is installed.
 - **Reads your conventions, assumes none.** Project rules, preferred-source
   rosters, per-ecosystem source mappings, and any stated direction come from your
   own project's `CLAUDE.md` and rules; where none exist, the skills self-discover
@@ -139,7 +135,8 @@ committed, the memory root self-ignores. `<memory_dir>` is `.work/` unless your 
 instructions declare another root.
 `/discovery:setup check` reports read-only whether the session can run the dispatch design, prints
 the gate allow rules to paste into `~/.claude/settings.json`, and validates
-`docs/conventions/discovery.yaml`. `/discovery:setup apply` writes that file and nothing else: it
+`docs/conventions/discovery.yaml`. `/discovery:setup apply` writes that file, plus, on an explicit yes, a convention-home region in
+the instruction file and an ignore line in `.gitignore`: it
 validates against the schema first and shows the diff and asks before changing an existing file.
 
 **`explore_output`.** A repository sets it for everyone in `docs/conventions/discovery.yaml`
@@ -152,6 +149,18 @@ keys:
 corroborator floor (default 2) and its recency windows (14, 30 and 90 days). They resolve through
 the same layers, and each run reports the values and the layer that supplied them.
 
+**Agent models.** `explorer` runs on `sonnet`; `researcher`, `intent-tracer` and
+`research-verifier` run on `opus`. With the `multi-agent` plugin enabled, a model set in one of its
+config layers for the agent's role replaces that pin on the spawn: `retrieval` for `explorer`,
+`worker` for `researcher` and `intent-tracer`, `verifier` for `research-verifier`. Set it on the
+`research` workload to move these agents and the `research-sweep` stages without moving other
+plugins' agents in that role, for example
+`roles.worker.workloads.research.model: sonnet` in `docs/conventions/multi-agent.local.yaml`. Layers and
+keys: the multi-agent plugin's `reference/config.md`. A layer value of `inherit` keeps the pin,
+because a spawn's `model` takes an alias only
+([sub-agents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)). With no such layer, or without `multi-agent`, the
+pins apply. The rule: `reference/parent-contract.md`, "The worker's model is the parent's call".
+
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
 ### Options reference
@@ -162,11 +171,13 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `explore_output` | string | `"auto"` | Reply shape of /discovery:explore. auto (default): explain when a person asks how something works, else change-prep, including calls from other skills. change-prep: the handoff summary. explain: a walkthrough citing path:line. EXPLORE.md is unchanged. docs/conventions/discovery.yaml overrides this. |
-| `research_corroborators` | number<br>*min 1* | `2` | Independent current corroborators /discovery:research needs per accepted claim beside its primary. Default 2. The broad-topic minimum and the single-source exception are unchanged. docs/conventions/discovery.yaml overrides this. |
-| `research_recency_active_days` | number<br>*min 1* | `14` | Recency window /discovery:research applies to a very active project (weekly releases, breaking changes, security-sensitive). Default 14. docs/conventions/discovery.yaml overrides this. |
-| `research_recency_standard_days` | number<br>*min 1* | `30` | Recency window /discovery:research applies to a standard library, tool, CLI or API. Default 30. docs/conventions/discovery.yaml overrides this. |
-| `research_recency_guide_days` | number<br>*min 1* | `90` | Recency window /discovery:research applies to a tool- or vendor-specific architecture guide. Default 90. docs/conventions/discovery.yaml overrides this. |
+| `research_corroborators` | number, *min 1* | `2` | Independent current corroborators /discovery:research needs per accepted claim beside its primary. Default 2. The broad-topic minimum and the single-source exception are unchanged. docs/conventions/discovery.yaml overrides this. |
+| `research_recency_active_days` | number, *min 1* | `14` | Recency window /discovery:research applies to a very active project (weekly releases, breaking changes, security-sensitive). Default 14. docs/conventions/discovery.yaml overrides this. |
+| `research_recency_standard_days` | number, *min 1* | `30` | Recency window /discovery:research applies to a standard library, tool, CLI or API. Default 30. docs/conventions/discovery.yaml overrides this. |
+| `research_recency_guide_days` | number, *min 1* | `90` | Recency window /discovery:research applies to a tool- or vendor-specific architecture guide. Default 90. docs/conventions/discovery.yaml overrides this. |
 | `medium` | string | `"auto"` | Where the /discovery:blindspot view goes. auto (default): a local file. terminal: no page; file: a local file; artifact: a private Artifact; hosted = artifact. A terminal or file value in any rendered-views setting wins over this option. |
+| `webfetch_truncation_enabled` | boolean | `true` | Add a context note after a truncated WebFetch result naming /discovery:read-docs. Default true. Set false to stop the note; overrides docs/conventions/discovery.yaml for this user. |
+| `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 
 ### How to set these
 
@@ -189,9 +200,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

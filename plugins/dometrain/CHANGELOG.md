@@ -3,6 +3,151 @@
 All notable changes to the `dometrain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.19] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.9.18] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.9.17] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.9.16] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across all 3 `dometrain` skills (1,325 -> 617 chars, -708 / -53.4%): `grounding` (461 -> 345), `setup` (498 -> 128, `disable-model-invocation: true`), and `update` (366 -> 144, `disable-model-invocation: true`), while preserving course-catalog coverage, deep-link citation rules, no-key-exposure setup posture, and maintainer-only update bounds.
+
+## [0.9.15] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.9.14] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.9.13] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.9.12] - 2026-11-19
+
+### Changed
+
+- The grounding skill no longer gives C# and ASP.NET Core examples. Its sample search query,
+  sample code identifiers and sample lesson citation are removed. The skill still says how to
+  phrase a query and cite a lesson, without naming a language or framework.
+
+## [0.9.11] - 2026-11-19
+
+### Changed
+
+- The setup skill's mechanism note states its never-read-`/mcp` rule as its own decision, with the
+  reason, and neither that note nor the skill's closing rules restate which tools can see `/mcp`
+  output.
+
+## [0.9.10] - 2026-11-18
+
+### Changed
+
+- `/dometrain:grounding` no longer describes how `search_dometrain` results are ranked or what they contain. It says to rank a hit a result marks as a partial or semantic-only match below an exact one, and points to the server README's Tools section for the result shape.
+- `/dometrain:update`'s spoke-path rule no longer explains how Claude Code resolves `${…}` tokens. It says never to pass one from the `context/` files to the Bash tool, and links the plugins reference section on where each variable resolves.
+
+## [0.9.9] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.9.8] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.9.7] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.9.6] - 2026-11-15
+
+### Changed
+
+- The grounding and update instructions drop capital-letter emphasis.
+
+## [0.9.5] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.1.3] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [0.9.4] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.9.3] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.9.2] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.9.1] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.9.0] - 2026-11-11
+
+### Changed
+
+- **Breaking: the `sync` skill is renamed `/dometrain:update`**, matching the `update` skills in
+  `firecrawl` and `playbooks`. Its script now takes `--check` (the default, a read-only drift
+  report) and `--apply` (refresh the vendored baseline), replacing the bare report mode and
+  `--refresh-baseline`. `/dometrain:update --apply` runs the refresh from a working-tree checkout;
+  it stays human-only (`disable-model-invocation`). Type `/dometrain:update` where you typed the
+  old `sync` command.
+
+## [0.8.17] - 2026-11-11
+
+### Changed
+
+- The grounding skill points at the Dometrain MCP README's Tools, Notes and Troubleshooting sections
+  for ranking, quota and `429` behavior instead of restating them, including the quota-note
+  threshold (also kept in the vendored upstream skill `/dometrain:sync` diffs against). No behavior
+  change.
+
+## [0.8.16] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
 ## [0.8.15] - 2026-11-05
 
 ### Changed
@@ -452,7 +597,7 @@ All notable changes to the `dometrain` plugin are documented here. Format follow
   rationale attached to it. `-y` skips only `uninstall`'s `--prune` confirmation; the recipe never
   passes `--prune`, so the flag changed nothing and the claimed CI hang could not occur. Completes
   the same correction 0.21.2/0.17.2/0.3.1 landed for `claude-ops`, `session-flow`, and
-  `rate-limit-guard`, and 0.2.3 landed for `miro`.
+  `rate-limits`, and 0.2.3 landed for `miro`.
 
 ## [0.1.2]
 

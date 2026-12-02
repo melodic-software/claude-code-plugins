@@ -17,7 +17,6 @@ from conftest import FIXTURES
 
 READER = FIXTURES / "reader"
 
-# The record types type-inventory §1 names, in the fixture's order.
 KNOWN_TYPES = [
     "user",
     "assistant",
@@ -53,13 +52,11 @@ def test_other_record_types_classify_as_unknown_and_are_counted():
 
     kinds = Counter(transcript_reader.record_kind(r) for r in records)
 
-    # Fixture tail: future-record-kind twice, another-new-kind once, one record with no type.
     assert kinds["unknown"] == 4
     assert stats["unknown"] == 4
     assert stats["records"] == 17
 
 
-# Record types newer Claude Code versions write: one synthetic record each in `current-types.jsonl`.
 USED_CURRENT_TYPES = ["ai-title"]
 IGNORED_CURRENT_TYPES = [
     "atis-latch",
@@ -87,26 +84,32 @@ def test_current_record_type_is_known(kind):
 def test_current_record_types_count_no_unknown():
     records, stats = read(READER / "current-types.jsonl")
 
-    assert sorted(r["type"] for r in records) == sorted(USED_CURRENT_TYPES + IGNORED_CURRENT_TYPES)
+    assert sorted(r["type"] for r in records) == sorted(
+        USED_CURRENT_TYPES + IGNORED_CURRENT_TYPES
+    )
     assert (stats["records"], stats["unknown"]) == (11, 0)
 
 
 def test_ignored_types_are_exactly_the_unread_ones():
     assert transcript_reader.IGNORED_RECORD_TYPES == frozenset(IGNORED_CURRENT_TYPES)
     assert transcript_reader.IGNORED_RECORD_TYPES < transcript_reader.RECORD_TYPES
-    assert not transcript_reader.IGNORED_RECORD_TYPES & {*KNOWN_TYPES, *USED_CURRENT_TYPES}
+    assert not transcript_reader.IGNORED_RECORD_TYPES & {
+        *KNOWN_TYPES,
+        *USED_CURRENT_TYPES,
+    }
 
 
 def test_malformed_lines_are_counted_and_skipped():
     records, stats = read(READER / "malformed.jsonl")
 
-    # Truncated object, plain text, a JSON array and a JSON string are bad; the blank line is not.
     assert [r["uuid"] for r in records] == ["m-01", "m-07"]
     assert stats["bad_lines"] == 4
     assert stats["incomplete"] == 0
 
 
-GROWING_HEAD = '{"type": "user", "uuid": "g-01", "message": {"role": "user", "content": "go"}}\n'
+GROWING_HEAD = (
+    '{"type": "user", "uuid": "g-01", "message": {"role": "user", "content": "go"}}\n'
+)
 GROWING_TAIL = '{"type": "assistant", "uuid": "g-02", "message": {"id": "msg_g", "usage": {"output_tokens": 3}}}'
 
 
@@ -147,7 +150,11 @@ def test_crlf_and_lf_files_read_the_same(tmp_path):
 
     assert [r["uuid"] for r in crlf_records] == ["g-01", "g-02"]
     assert crlf_records == lf_records
-    assert crlf_stats == lf_stats == {"records": 2, "bad_lines": 1, "incomplete": 0, "unknown": 0}
+    assert (
+        crlf_stats
+        == lf_stats
+        == {"records": 2, "bad_lines": 1, "incomplete": 0, "unknown": 0}
+    )
 
 
 def test_decode_line_returns_objects_and_counts_the_rest():
@@ -155,7 +162,14 @@ def test_decode_line_returns_objects_and_counts_the_rest():
 
     decoded = [
         transcript_reader.decode_line(line, stats)
-        for line in ('{"type": "user"}\n', '{"type": "mystery"}\n', "\n", "{nope\n", "[1]\n", '{"type": "us')
+        for line in (
+            '{"type": "user"}\n',
+            '{"type": "mystery"}\n',
+            "\n",
+            "{nope\n",
+            "[1]\n",
+            '{"type": "us',
+        )
     ]
 
     assert decoded == [{"type": "user"}, {"type": "mystery"}, None, None, None, None]
@@ -164,7 +178,9 @@ def test_decode_line_returns_objects_and_counts_the_rest():
 
 def test_invalid_utf8_is_replaced_not_raised(tmp_path):
     session = tmp_path / "bytes.jsonl"
-    session.write_bytes(b'{"type": "user", "uuid": "b-01", "message": {"content": "data\xff"}}\n')
+    session.write_bytes(
+        b'{"type": "user", "uuid": "b-01", "message": {"content": "data\xff"}}\n'
+    )
 
     records, stats = read(session)
 
@@ -198,13 +214,32 @@ def ledger_totals(*records: dict) -> dict[str, int]:
 
 def test_usage_dedup_keeps_the_last_record_per_message_id():
     totals = ledger_totals(
-        assistant("a-1", "msg_A", input_tokens=10, output_tokens=5, cache_read_input_tokens=100),
-        assistant("a-2", "msg_A", input_tokens=10, output_tokens=20, cache_read_input_tokens=100),
-        assistant("a-3", "msg_A", input_tokens=10, output_tokens=40, cache_read_input_tokens=100),
-        assistant("a-4", "msg_B", input_tokens=3, output_tokens=7, cache_read_input_tokens=50),
+        assistant(
+            "a-1",
+            "msg_A",
+            input_tokens=10,
+            output_tokens=5,
+            cache_read_input_tokens=100,
+        ),
+        assistant(
+            "a-2",
+            "msg_A",
+            input_tokens=10,
+            output_tokens=20,
+            cache_read_input_tokens=100,
+        ),
+        assistant(
+            "a-3",
+            "msg_A",
+            input_tokens=10,
+            output_tokens=40,
+            cache_read_input_tokens=100,
+        ),
+        assistant(
+            "a-4", "msg_B", input_tokens=3, output_tokens=7, cache_read_input_tokens=50
+        ),
     )
 
-    # Per-record sums would be input 33, output 72, cache_read 350.
     assert (totals["input"], totals["output"], totals["cache_read"]) == (13, 47, 150)
     assert totals["unique_messages"] == 2
 
@@ -235,32 +270,52 @@ def test_cache_creation_split_is_read_from_the_nested_object():
             "a-1",
             "msg_A",
             cache_creation_input_tokens=30,
-            cache_creation={"ephemeral_1h_input_tokens": 20, "ephemeral_5m_input_tokens": 10},
+            cache_creation={
+                "ephemeral_1h_input_tokens": 20,
+                "ephemeral_5m_input_tokens": 10,
+            },
         )
     )
 
-    assert (totals["cache_creation"], totals["cache_creation_1h"], totals["cache_creation_5m"]) == (30, 20, 10)
+    assert (
+        totals["cache_creation"],
+        totals["cache_creation_1h"],
+        totals["cache_creation_5m"],
+    ) == (30, 20, 10)
 
 
 def test_usage_ledger_ignores_drifted_shapes_without_raising():
     totals = ledger_totals(
         {"type": "assistant", "uuid": "d-1", "message": "a string, not an object"},
-        {"type": "assistant", "uuid": "d-2", "message": {"id": "msg_D", "usage": [1, 2]}},
-        {"type": "assistant", "uuid": "d-3", "message": {"id": ["msg"], "usage": {"output_tokens": 5}}},
-        assistant("d-4", "msg_E", output_tokens="12", input_tokens=None, cache_creation=7),
+        {
+            "type": "assistant",
+            "uuid": "d-2",
+            "message": {"id": "msg_D", "usage": [1, 2]},
+        },
+        {
+            "type": "assistant",
+            "uuid": "d-3",
+            "message": {"id": ["msg"], "usage": {"output_tokens": 5}},
+        },
+        assistant(
+            "d-4", "msg_E", output_tokens="12", input_tokens=None, cache_creation=7
+        ),
         assistant("d-5", "msg_F", output_tokens=8),
     )
 
-    # d-3's list id is unusable as a key, so its uuid keys it; msg_E's string and null are not counts.
     assert totals["output"] == 5 + 8
     assert totals["unique_messages"] == 3
 
 
 def user(content: object = "Rename the widget", **fields) -> dict:
-    return {"type": "user", "uuid": "u-1", "message": {"role": "user", "content": content}, **fields}
+    return {
+        "type": "user",
+        "uuid": "u-1",
+        "message": {"role": "user", "content": content},
+        **fields,
+    }
 
 
-# The injected-prefix denylist of the design spike (spike signals.py:25-31).
 SPIKE_INJECTED_PREFIXES = [
     "<local-command-caveat>",
     "<local-command-stdout>",
@@ -291,7 +346,13 @@ SPIKE_INJECTED_PREFIXES = [
         user(promptSource="typed"),
         user(promptSource="queued"),
         user(origin={"kind": "human"}),
-        user([{"type": "text", "text": "Rename"}, {"type": "image"}, {"type": "text", "text": "the widget"}]),
+        user(
+            [
+                {"type": "text", "text": "Rename"},
+                {"type": "image"},
+                {"type": "text", "text": "the widget"},
+            ]
+        ),
         user("   Rename the widget  \n"),
     ],
     ids=["plain", "typed", "queued", "origin-human", "text-blocks", "padded"],
@@ -305,7 +366,12 @@ def test_typed_turns(record):
     [
         {**user(), "type": "assistant"},
         user([{"type": "tool_result", "tool_use_id": "t-1", "content": "ok"}]),
-        user([{"type": "text", "text": "see output"}, {"type": "tool_result", "tool_use_id": "t-2"}]),
+        user(
+            [
+                {"type": "text", "text": "see output"},
+                {"type": "tool_result", "tool_use_id": "t-2"},
+            ]
+        ),
         user(isMeta=True),
         user(isCompactSummary=True),
         user(isVisibleInTranscriptOnly=True),
@@ -340,7 +406,10 @@ def test_not_typed_turns(record):
 @pytest.mark.parametrize("prefix", SPIKE_INJECTED_PREFIXES)
 def test_injected_prefixes_are_not_typed_turns(prefix):
     assert transcript_reader.is_typed_turn(user(f"{prefix} trailing words")) is False
-    assert transcript_reader.is_typed_turn(user([{"type": "text", "text": f"  {prefix}"}])) is False
+    assert (
+        transcript_reader.is_typed_turn(user([{"type": "text", "text": f"  {prefix}"}]))
+        is False
+    )
 
 
 REMINDER = "<system-reminder>\nToday's date is 2026-10-04.\n</system-reminder>\n"
@@ -356,7 +425,12 @@ def desktop(content: object, **fields) -> dict:
     [
         (desktop("retry, keep using sonnet"), "retry, keep using sonnet"),
         (desktop(REMINDER + "retry, keep using sonnet"), "retry, keep using sonnet"),
-        (desktop([{"type": "text", "text": REMINDER}, {"type": "text", "text": "retry"}]), "retry"),
+        (
+            desktop(
+                [{"type": "text", "text": REMINDER}, {"type": "text", "text": "retry"}]
+            ),
+            "retry",
+        ),
     ],
     ids=["plain", "leading-reminder", "reminder-block"],
 )
@@ -398,13 +472,27 @@ def test_reminder_strip_and_sdk_source_need_a_human_origin(record):
     [
         ({"type": "user", "message": "a string, not an object"}, False),
         ({"type": "user", "message": {"content": ["text", 7, None]}}, False),
-        ({"type": "user", "message": {"content": [{"type": "text", "text": 42}]}}, False),
-        # A non-object origin carries no kind, so the rule reads it as absent.
+        (
+            {"type": "user", "message": {"content": [{"type": "text", "text": 42}]}},
+            False,
+        ),
         ({"type": "user", "origin": "human", "message": {"content": "hello"}}, True),
-        # A promptSource that is present but not typed/queued fails the rule, whatever its shape.
-        ({"type": "user", "promptSource": ["typed"], "message": {"content": "hello"}}, False),
+        (
+            {
+                "type": "user",
+                "promptSource": ["typed"],
+                "message": {"content": "hello"},
+            },
+            False,
+        ),
     ],
-    ids=["message-string", "content-scalars", "text-not-string", "origin-string", "prompt-source-list"],
+    ids=[
+        "message-string",
+        "content-scalars",
+        "text-not-string",
+        "origin-string",
+        "prompt-source-list",
+    ],
 )
 def test_typed_turn_rule_tolerates_drifted_shapes(record, typed):
     assert transcript_reader.is_typed_turn(record) is typed
@@ -414,9 +502,29 @@ def test_typed_turn_rule_tolerates_drifted_shapes(record, typed):
     ("record", "text"),
     [
         (user("  plain words \n"), "plain words"),
-        (user([{"type": "text", "text": "one"}, {"type": "image"}, {"type": "text", "text": "two"}]), "one\ntwo"),
-        (user("<command-name>/clear</command-name>"), "<command-name>/clear</command-name>"),
-        (user([{"type": "tool_result", "content": "out"}, {"type": "text", "text": "x"}]), None),
+        (
+            user(
+                [
+                    {"type": "text", "text": "one"},
+                    {"type": "image"},
+                    {"type": "text", "text": "two"},
+                ]
+            ),
+            "one\ntwo",
+        ),
+        (
+            user("<command-name>/clear</command-name>"),
+            "<command-name>/clear</command-name>",
+        ),
+        (
+            user(
+                [
+                    {"type": "tool_result", "content": "out"},
+                    {"type": "text", "text": "x"},
+                ]
+            ),
+            None,
+        ),
         ({"type": "user", "message": "a string, not an object"}, None),
     ],
     ids=["string", "text-blocks", "injected-kept", "tool-result", "drifted"],
@@ -427,13 +535,17 @@ def test_user_text_joins_text_blocks_and_drops_tool_results(record, text):
 
 def test_subagents_stream_with_their_meta(copy_fixture):
     root = copy_fixture("reader/subagents")
-    (root / "sess-0001" / "subagents" / "agent-c3.meta.json").write_text('{"agentType": ', encoding="utf-8")
+    (root / "sess-0001" / "subagents" / "agent-c3.meta.json").write_text(
+        '{"agentType": ', encoding="utf-8"
+    )
 
     subagents = list(transcript_reader.iter_subagents(root / "sess-0001.jsonl"))
 
-    # notes.jsonl is not an agent file and agent-d4 has meta but no transcript; neither is yielded.
-    # agent-b2 has no meta file and agent-c3's is malformed: both yield meta None.
-    assert [s.path.name for s in subagents] == ["agent-a1.jsonl", "agent-b2.jsonl", "agent-c3.jsonl"]
+    assert [s.path.name for s in subagents] == [
+        "agent-a1.jsonl",
+        "agent-b2.jsonl",
+        "agent-c3.jsonl",
+    ]
     assert [s.meta for s in subagents] == [
         {"agentType": "general-purpose", "model": "model-y", "spawnDepth": 1},
         None,
@@ -450,7 +562,6 @@ def test_subagent_records_stream_through_the_reader(copy_fixture):
         for record in transcript_reader.iter_records(subagent.path, stats):
             ledger.add(record)
 
-    # msg_a1 streams 3 then 9 (last wins), msg_b2 4, msg_c3 2; agent-b2 carries one bad line.
     assert ledger.totals()["output"] == 9 + 4 + 2
     assert stats["records"] == 5
     assert stats["bad_lines"] == 1

@@ -41,13 +41,6 @@ from pathlib import Path
 FORMATS = ("chrome-trace", "cpuprofile", "heapsnapshot")
 MAX_INPUT_BYTES = 512 * 1024 * 1024
 REDACTED = "<REDACTED>"
-# GitHub prefixes from
-# https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github#githubs-token-formats
-# and the ghs_ regex GitHub recommends for current and stateless installation tokens from
-# https://github.blog/changelog/2026-05-15-github-app-installation-tokens-per-request-override-header/
-# (as of 2026-10-21; recheck when GitHub changes a token format or its recommended regex).
-# Alternation takes the first branch that matches, so ghs_ comes before gh[pousr]_:
-# otherwise a JWT whose header is 36 alphanumerics loses only its header.
 SECRET = re.compile(
     r"ghs_[A-Za-z0-9._-]{36,}"
     r"|gh[pousr]_[A-Za-z0-9]{36}"
@@ -138,8 +131,6 @@ def insert_profile(con, profile, nodes, samples, deltas, start=None):
             one_based(frame.get("columnNumber")),
         )
     deltas = deltas if isinstance(deltas, list) else []
-    # ts: the profile's start plus every delta so far, on the clock the
-    # trace's events use; unknown from the first missing number on.
     ts = number(start)
     for seq, frame_id in enumerate(samples):
         delta = deltas[seq] if seq < len(deltas) else None
@@ -182,13 +173,14 @@ def load_chrome_trace(con, data):
             event.get("tid"),
             json.dumps(clean_tree(args)) if args is not None else None,
         )
+        if event.get("name") not in ("Profile", "ProfileChunk"):
+            continue
+        key = f"{event.get('pid')}:{event.get('id')}"
+        payload = (args or {}).get("data") or {}
         if event.get("name") == "Profile":
-            data = (args or {}).get("data") or {}
-            starts[f"{event.get('pid')}:{event.get('id')}"] = data.get("startTime")
-        if event.get("name") == "ProfileChunk":
-            payload = (args or {}).get("data") or {}
+            starts[key] = payload.get("startTime")
+        else:
             cpu = payload.get("cpuProfile") or {}
-            key = f"{event.get('pid')}:{event.get('id')}"
             chunk = chunks.setdefault(key, {"nodes": [], "samples": [], "deltas": []})
             chunk["nodes"] += cpu.get("nodes") or []
             chunk["samples"] += cpu.get("samples") or []
@@ -200,8 +192,6 @@ def load_chrome_trace(con, data):
 
 
 def pick(table, index, what):
-    """table[index] for a non-negative integer index; a negative one would
-    silently count from the end."""
     if not isinstance(index, int) or isinstance(index, bool) or index < 0:
         raise InputError(f"{what} index {index!r} is not a non-negative integer")
     return table[index]
@@ -324,13 +314,11 @@ def main(argv=None):
     parser.add_argument("--out", required=True, type=Path, help="SQLite file to create")
     parser.add_argument("--format", default="auto", choices=("auto", *FORMATS))
     args = parser.parse_args(argv)
-    if not args.src.is_file():
-        print(f"trace_to_sqlite: input not found: {args.src}", file=sys.stderr)
-        return 2
-    if args.out.exists():
-        print(f"trace_to_sqlite: refusing to overwrite {args.out}", file=sys.stderr)
-        return 2
     try:
+        if not args.src.is_file():
+            raise InputError(f"input not found: {args.src}")
+        if args.out.exists():
+            raise InputError(f"refusing to overwrite {args.out}")
         summary = convert(args.src, args.out, args.format)
     except (InputError, sqlite3.Error) as exc:
         print(f"trace_to_sqlite: {exc}", file=sys.stderr)

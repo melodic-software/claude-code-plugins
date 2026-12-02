@@ -1,10 +1,7 @@
-// Contract tests for the WebFetch truncation hook. The three fixtures are
-// PostToolUse payloads captured from Claude Code 2.1.289 (each file's
-// _capture key says how). Placeholder phrasings come from those captures and
-// from the earlier visible-text probe of the same pages.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,15 +20,8 @@ const fired = (decideFn, payload) => decideFn(payload) !== null
 
 const hooks = fixture('hooks')
 
-// The read-on note WebFetch appends when a page is over its read cap, in the
-// form observed on Claude Code 2.1.296 (2026-10-10). Synthesized from that
-// probe onto the captured hooks payload, not a stdin capture.
 const readOnNote = '[WebFetch note: this page\'s text is 250017 characters long and the answer above covers only characters 0 to 100000; the final 150017 were not read — to read on, call WebFetch again with the same url and offset: 100000.]'
 
-// Every case the hook must flag. The captured hooks payload ends in
-// "[... content continues ...]". The visible-text probe recorded
-// "[Content truncated for length...]" and "[The variables table continues ...]";
-// "[Content truncated due to length...]" is a defensive pattern, not an observed one.
 const mustFire = {
   'captured hooks payload ([... content continues ...])': hooks,
   'marker: [Content truncated for length...]': lastLineSwapped(hooks, '[Content truncated for length...]'),
@@ -59,7 +49,6 @@ test('noop-control: every must-fire case reports not fired against a stub that n
 })
 
 const stayQuiet = {
-  // A page summarized with no marker or placeholder: the hook is partial by design.
   'captured CHANGELOG payload (summary, no placeholder)': fixture('changelog'),
   'captured env-vars payload (prose summary, no bracketed placeholder)': fixture('env-vars'),
   'a normal full result (the hooks capture without its placeholder line)':
@@ -93,7 +82,12 @@ test('the read-on note gets the offset re-read guidance; the older markers do no
   assert.doesNotMatch(decide(hooks), /offset/)
 })
 
-const run = input => spawnSync(process.execPath, [hook], { input, encoding: 'utf8' })
+const run = (input, envOverrides = {}) => {
+  const env = { ...process.env }
+  delete env.CLAUDE_PLUGIN_OPTION_WEBFETCH_TRUNCATION_ENABLED
+  delete env.CLAUDE_PROJECT_DIR
+  return spawnSync(process.execPath, [hook], { input, encoding: 'utf8', env: { ...env, ...envOverrides } })
+}
 
 test('the hook as registered prints PostToolUse additionalContext on a flagged payload', () => {
   const r = run(JSON.stringify(hooks))
@@ -135,4 +129,60 @@ test('hooks.json registers the hook on PostToolUse WebFetch in exec form', () =>
   assert.equal(entries.length, 1)
   assert.equal(entries[0].hooks[0].command, 'node')
   assert.deepEqual(entries[0].hooks[0].args, ['${CLAUDE_PLUGIN_ROOT}/hooks/webfetch-truncation.mjs'])
+})
+
+test('webfetch_truncation_enabled honors user over repository layer and plugin default', () => {
+  const work = mkdtempSync(join(tmpdir(), 'webfetch-trunc-'))
+  const home = join(work, 'home')
+  const project = join(work, 'project')
+  const conf = join(project, 'docs', 'conventions', 'discovery.yaml')
+  mkdirSync(home, { recursive: true })
+  mkdirSync(join(project, 'docs', 'conventions'), { recursive: true })
+  const payload = JSON.stringify(hooks)
+  try {
+    writeFileSync(conf, 'webfetch_truncation_enabled: true\n', 'utf8')
+    const userOff = run(payload, {
+      HOME: home,
+      CLAUDE_PROJECT_DIR: project,
+      CLAUDE_PLUGIN_OPTION_WEBFETCH_TRUNCATION_ENABLED: 'false',
+    })
+    assert.equal(userOff.status, 0)
+    assert.equal(userOff.stdout, '')
+
+    writeFileSync(conf, 'webfetch_truncation_enabled: false\n', 'utf8')
+    const repoOff = run(payload, { HOME: home, CLAUDE_PROJECT_DIR: project })
+    assert.equal(repoOff.status, 0)
+    assert.equal(repoOff.stdout, '')
+
+    const userOnOverRepoOff = run(payload, {
+      HOME: home,
+      CLAUDE_PROJECT_DIR: project,
+      CLAUDE_PLUGIN_OPTION_WEBFETCH_TRUNCATION_ENABLED: 'true',
+    })
+    assert.equal(userOnOverRepoOff.status, 0)
+    assert.match(JSON.parse(userOnOverRepoOff.stdout).hookSpecificOutput.additionalContext, /\/discovery:read-docs/)
+
+    writeFileSync(conf, 'webfetch_truncation_enabled: true\n', 'utf8')
+    const repoOn = run(payload, { HOME: home, CLAUDE_PROJECT_DIR: project })
+    assert.equal(repoOn.status, 0)
+    assert.match(JSON.parse(repoOn.stdout).hookSpecificOutput.additionalContext, /\/discovery:read-docs/)
+
+    rmSync(conf)
+    const defaultOn = run(payload, { HOME: home, CLAUDE_PROJECT_DIR: project })
+    assert.equal(defaultOn.status, 0)
+    assert.match(JSON.parse(defaultOn.stdout).hookSpecificOutput.additionalContext, /\/discovery:read-docs/)
+
+    mkdirSync(join(project, 'team'), { recursive: true })
+    writeFileSync(join(project, 'team', 'discovery.yaml'), 'webfetch_truncation_enabled: false\n', 'utf8')
+    writeFileSync(
+      join(project, 'AGENTS.md'),
+      '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `team`.\n<!-- END GENERATED: convention-home -->\n',
+      'utf8',
+    )
+    const boundHomeOff = run(payload, { HOME: home, CLAUDE_PROJECT_DIR: project })
+    assert.equal(boundHomeOff.status, 0)
+    assert.equal(boundHomeOff.stdout, '')
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
 })

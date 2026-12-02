@@ -3,7 +3,7 @@
 
     replica-collapse.py [--prefix <git show-prefix>] [--registry <file>]... [< report.json]
 
-Reads a `code-metrics/v2` document on stdin and prints it back with every set
+Reads a `code-metrics/v3` document on stdin and prints it back with every set
 of per-file or per-function rows that a registry line sanctions collapsed
 into one row. A repository that vendors one file into several plugins
 measures that file's functions once per copy, and every copy over a reference
@@ -18,7 +18,7 @@ made root-relative through `--prefix` (the `git rev-parse --show-prefix` of
 the directory the audit ran from) and written with forward slashes, is that
 line or ends with `/` plus that line. Rows collapse together when they share
 the registry line, the function name, the start and end line, the collector,
-the lane, and every measured value, and sit under distinct carrying prefixes;
+the language, and every measured value, and sit under distinct carrying prefixes;
 two rows whose numbers differ are two different files whatever the registry
 says, and both stay. Clone-group rows (`instances[]`) are never touched; they
 belong to `registry-filter.py`.
@@ -52,10 +52,6 @@ def read_registry(path: str) -> list[tuple[int, str]]:
             line = raw.strip()
             if not line or line.startswith("#"):
                 continue
-            # A cluster line (`<canonical> -> <member>...`) names a root
-            # canonical outside any plugin and the globs that carry it; it is
-            # the clone-group reader's (registry-filter.py) and never a
-            # path-within-plugin, so this pass leaves it alone.
             if " -> " in line:
                 continue
             entries.append((number, line.replace("\\", "/").lstrip("/")))
@@ -84,11 +80,21 @@ def root_relative(path: str, prefix: str) -> str:
 
 
 def carrier(rootrel: str, entry: str) -> str | None:
-    """The prefix in front of a registry line, or None when it is not this line."""
     if rootrel == entry:
         return ""
     if rootrel.endswith("/" + entry):
         return rootrel[: -(len(entry) + 1)]
+    return None
+
+
+def registry_match(
+    rootrel: str, registries: list[tuple[str, list[tuple[int, str]]]]
+) -> tuple[str, int, str, str] | None:
+    for registry_path, entries in registries:
+        for number, entry in entries:
+            where = carrier(rootrel, entry)
+            if where is not None:
+                return registry_path, number, entry, where
     return None
 
 
@@ -98,21 +104,12 @@ def collapse(
     prefix: str,
 ) -> dict[str, Any]:
     groups: dict[tuple[Any, ...], list[tuple[str, dict[str, Any]]]] = {}
-    order: list[tuple[Any, ...]] = []
     passthrough: list[tuple[int, dict[str, Any]]] = []
     first_index: dict[tuple[Any, ...], int] = {}
     for index, row in enumerate(document.get("measures") or []):
         match = None
         if not row.get("instances") and row.get("file"):
-            rootrel = root_relative(str(row["file"]), prefix)
-            for registry_path, entries in registries:
-                for number, entry in entries:
-                    where = carrier(rootrel, entry)
-                    if where is not None:
-                        match = (registry_path, number, entry, where)
-                        break
-                if match:
-                    break
+            match = registry_match(root_relative(str(row["file"]), prefix), registries)
         if not match:
             passthrough.append((index, row))
             continue
@@ -125,18 +122,14 @@ def collapse(
             row.get("start_line"),
             row.get("end_line"),
             row.get("collector"),
-            row.get("lane"),
+            row.get("language"),
             json.dumps(row.get("values") or {}, sort_keys=True),
         )
-        if key not in groups:
-            groups[key] = []
-            order.append(key)
-            first_index[key] = index
-        groups[key].append((where, row))
+        first_index.setdefault(key, index)
+        groups.setdefault(key, []).append((where, row))
 
     merged: list[tuple[int, dict[str, Any]]] = []
-    for key in order:
-        members = groups[key]
+    for key, members in groups.items():
         prefixes = {where for where, _ in members}
         if len(members) < 2 or len(prefixes) != len(members):
             merged.extend((first_index[key], row) for _, row in members)

@@ -39,15 +39,13 @@ import subprocess
 import sys
 
 READ_SYSCALL = {"x86_64": 0, "amd64": 0, "aarch64": 63, "arm64": 63}
-# nanosleep, clock_nanosleep, wait4, waitid: sleeping or waiting on a child.
+_X86_NO_INPUT, _ARM_NO_INPUT = (35, 230, 61, 247), (101, 115, 260, 95)
 NO_INPUT_SYSCALLS = {
-    "x86_64": (35, 230, 61, 247),
-    "amd64": (35, 230, 61, 247),
-    "aarch64": (101, 115, 260, 95),
-    "arm64": (101, 115, 260, 95),
+    "x86_64": _X86_NO_INPUT,
+    "amd64": _X86_NO_INPUT,
+    "aarch64": _ARM_NO_INPUT,
+    "arm64": _ARM_NO_INPUT,
 }
-# wchan cannot see the fd, so only a tty read is a prompt; a pipe read or a
-# generic wake wait (a pipeline consumer, a socket) stays "unknown".
 TTY_READ_WCHAN = "n_tty_read"
 
 
@@ -83,7 +81,8 @@ def _linux_verdict(pid: int) -> str:
         return "unknown"
     if state in ("Z", "X"):
         return "no"
-    want = READ_SYSCALL.get(platform.machine().lower())
+    machine = platform.machine().lower()
+    want = READ_SYSCALL.get(machine)
     try:
         with open(f"/proc/{pid}/syscall", "r") as fh:
             parts = fh.read().split()
@@ -99,9 +98,7 @@ def _linux_verdict(pid: int) -> str:
             return "unknown"
         if nr == want and fd == 0:
             return "yes"
-        # Only a known non-input wait is "no": a poll, epoll or futex wait may
-        # be a prompt read on another thread or through an event loop.
-        return "no" if nr in NO_INPUT_SYSCALLS.get(platform.machine().lower(), ()) else "unknown"
+        return "no" if nr in NO_INPUT_SYSCALLS.get(machine, ()) else "unknown"
     try:
         with open(f"/proc/{pid}/wchan", "r") as fh:
             wchan = fh.read().strip()
@@ -121,7 +118,9 @@ def _linux_stdin(pid: int) -> str | None:
 def _ps_table() -> tuple[dict[int, tuple[int, str]], dict[int, str]]:
     out = subprocess.run(
         ["ps", "-axo", "pid=,ppid=,stat=,command="],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     table, states = {}, {}
     for line in out.splitlines():
@@ -141,13 +140,18 @@ def _windows_table() -> dict[int, tuple[int, str]]:
     )
     out = subprocess.run(
         ["powershell", "-NoProfile", "-Command", script],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     rows = json.loads(out)
     if isinstance(rows, dict):
         rows = [rows]
     return {
-        int(r["ProcessId"]): (int(r["ParentProcessId"]), r.get("CommandLine") or r.get("Name") or "")
+        int(r["ProcessId"]): (
+            int(r["ParentProcessId"]),
+            r.get("CommandLine") or r.get("Name") or "",
+        )
         for r in rows
     }
 
@@ -199,15 +203,28 @@ def main(argv: list[str]) -> int:
             verdict = "no" if states.get(pid, "")[:1] in ("R", "Z") else "unknown"
         else:
             verdict = "unknown"
-        procs.append({
-            "pid": pid, "ppid": table[pid][0], "depth": depth,
-            "command": table[pid][1], "waiting_on_input": verdict,
-            "stdin": _linux_stdin(pid) if system == "Linux" else None,
-        })
+        procs.append(
+            {
+                "pid": pid,
+                "ppid": table[pid][0],
+                "depth": depth,
+                "command": table[pid][1],
+                "waiting_on_input": verdict,
+                "stdin": _linux_stdin(pid) if system == "Linux" else None,
+            }
+        )
     waiting = [p["pid"] for p in procs if p["waiting_on_input"] == "yes"]
     unknown = [p["pid"] for p in procs if p["waiting_on_input"] == "unknown"]
-    json.dump({"root": root, "platform": system, "processes": procs,
-               "waiting": waiting, "unknown": unknown}, sys.stdout)
+    json.dump(
+        {
+            "root": root,
+            "platform": system,
+            "processes": procs,
+            "waiting": waiting,
+            "unknown": unknown,
+        },
+        sys.stdout,
+    )
     print()
     return 1 if waiting else 4 if unknown else 0
 

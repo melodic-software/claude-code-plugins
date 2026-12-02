@@ -1,11 +1,3 @@
-"""Tests for question_shape.py: the one definition both servers use for a restating alternative
-and a withheld recommendation.
-
-Expected values come from the interview's written rules: an alternative never restates the
-recommendation (whole-word containment either way, after case, spacing, trailing punctuation and a
-(recommended) marker are folded), and a recommendation that opens `Withheld:` is no recommendation.
-"""
-
 from __future__ import annotations
 
 import sys
@@ -35,7 +27,9 @@ class TestRestates(unittest.TestCase):
 
     def test_the_recommended_marker_is_folded_away(self):
         self.assertTrue(restates("Yes (Recommended)", "Yes. It keeps things simple."))
-        self.assertFalse(restates("Later (recommended)", "Yes. It keeps things simple."))
+        self.assertFalse(
+            restates("Later (recommended)", "Yes. It keeps things simple.")
+        )
 
     def test_distinct_text_does_not_restate(self):
         self.assertFalse(restates("Later", "Yes. It keeps things simple."))
@@ -46,7 +40,11 @@ class TestRestates(unittest.TestCase):
         self.assertFalse(restates("Yes", None))
 
     def test_a_withheld_recommendation_has_nothing_to_restate(self):
-        self.assertFalse(restates("Ship now", "Withheld: whether we ship now depends on the load test."))
+        self.assertFalse(
+            restates(
+                "Ship now", "Withheld: whether we ship now depends on the load test."
+            )
+        )
 
 
 class TestWithheld(unittest.TestCase):

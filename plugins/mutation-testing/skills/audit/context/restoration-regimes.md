@@ -56,7 +56,7 @@ comparison can run varies. It is terminal, not a finding reported beside the oth
 
 - Apply no further mutants, which bites only where mutants are applied one at a time; the remaining
   two carry the rule everywhere else.
-- Enter no later phase. No triage, no ranked report, and **no findings file, `--persist-findings`
+- Enter no later phase. No survivor classification, no ranked report, and **no findings file, `--persist-findings`
   or not**.
 - Return a **failure** verdict naming every unrestored path and the recovery command. The failure is
   the whole report; nothing may push it off the screen.

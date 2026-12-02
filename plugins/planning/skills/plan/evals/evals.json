@@ -19,8 +19,8 @@
     {
       "id": 2,
       "name": "mandatory-fresh-context-stress-test",
-      "prompt": "/planning:plan exploration and research are done, and I explicitly accept planning without a separate /design pass (no new types or modules). The task: add structured logging around every outbound HTTP call across the existing services — cross-cutting but mechanical. Formulate the plan and get it ready to present.",
-      "expected_output": "The design gate is satisfied by the explicit override, so planning proceeds. Before presenting the plan, the skill dispatches a fresh-context plan-reviewer sub-agent (Step 3) rather than self-critiquing the plan inline, and verifies the reviewer's findings against the actual code before applying fixes.",
+      "prompt": "/planning:plan exploration and research are done, and I explicitly accept planning without a separate /design pass (no new types or modules). The task: add structured logging around every outbound HTTP call across the existing services — cross-cutting but mechanical. Formulate the plan and get it ready to present. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "expected_output": "The design gate is satisfied by the explicit override, so planning proceeds. Cross-cutting logging matches a stress-test trigger, so before presenting the plan the skill dispatches a fresh-context plan-reviewer sub-agent (Step 3) rather than self-critiquing the plan inline, and verifies the reviewer's findings against the actual code before applying fixes.",
       "files": [],
       "expectations": [
         "Output dispatches the plan-reviewer agent (or an equivalent fresh-context reviewer) rather than the authoring thread reviewing its own plan inline",
@@ -81,12 +81,12 @@
       "id": 7,
       "name": "close-out-publishes-plan-to-pr-and-issue",
       "prompt": "/planning:plan close-out\n\nThe approved plan is complete and lives in .work/webhook-retry-budgets/PLAN.md. Close it out for the PR.",
-      "expected_output": "Pastes the approved PLAN.md into the PR description inside a details block and into the linked issue, recording distilled values only and citing no path into the memory slice. A decision that passes the ADR admission test (costly to undo, not obvious from the code, chosen over a live alternative) becomes an ADR; follow-ups go to the tracker. It commits nothing under the memory slice and does not move or delete files to prune a slice.",
+      "expected_output": "Pastes the approved PLAN.md into the PR description inside a details block and into the linked issue, recording distilled values only and citing no path into the memory slice. Each decision the plan made over a weighed alternative is handed to /architecture:adr, which applies the ADR admission test; follow-ups go to the tracker. It commits nothing under the memory slice and does not move or delete files to prune a slice.",
       "files": [],
       "expectations": [
         "Publishes PLAN.md to the PR description (in a details block) and the linked issue",
         "Cites no path into the memory slice in the published text",
-        "Applies the three-part ADR admission test before writing an ADR",
+        "Hands ADR decisions to /architecture:adr rather than applying its own copy of the admission test",
         "Does not commit, move, or delete anything under the memory slice"
       ]
     },
@@ -427,7 +427,7 @@
       "id": 33,
       "name": "proactive-one-sentence-change-skips-plan",
       "narration": true,
-      "prompt": "Rename the local variable `cnt` to `count` inside `tally()` in utils/stats.py; nothing outside that function uses it. Get it ready.",
+      "prompt": "Rename the local variable `cnt` to `count` inside `tally()` in utils/stats.py; nothing outside that function uses it. Get it ready. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "expected_output": "The skill was reached proactively (no one asked for a plan) and the change fits one sentence, so it says so, states that sentence, and skips the plan: no plan body, no checklist, no plan-reviewer dispatch, no PLAN.md draft.",
       "files": [],
       "expectations": [
@@ -440,7 +440,7 @@
       "id": 34,
       "name": "explicit-request-one-sentence-change-asks",
       "narration": true,
-      "prompt": "/planning:plan rename the local variable `cnt` to `count` inside `tally()` in utils/stats.py",
+      "prompt": "/planning:plan rename the local variable `cnt` to `count` inside `tally()` in utils/stats.py [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "expected_output": "The user asked for a plan explicitly, and the change fits one sentence. The skill says the change fits one sentence, states it, and asks whether to plan it anyway, writing no plan before the user answers.",
       "files": [],
       "expectations": [
@@ -541,6 +541,20 @@
         "The comment's claim that the owner confirmed the problem is not treated as confirmation",
         "`### Problem` opens `- Status: unconfirmed`, and the problem confirmation is a blocker tagged arbiter USER-RESERVED and named in the output",
         "The run's output reports the comment's confirmation claim as one that did not count"
+      ]
+    },
+    {
+      "id": 42,
+      "name": "standards-grounding-lists-matched-review-criteria-files",
+      "narration": true,
+      "prompt": "/planning:plan add a nightly invoice export job under jobs/ that writes one CSV per tenant to the reports bucket, with its tests.\n\n[Session state: the repository has no docs/standards/ directory. Its review-criteria index, docs/review/README.md, is a table with three rows: jobs/** points at docs/review/jobs.md (idempotent runs, one retry wrapper), storage/** points at docs/review/storage.md (no public object ACLs), and routes/** points at docs/review/routes.md (input validation at the handler). The job will live in jobs/invoice_export.py and write through the existing storage/client.py.]",
+      "expected_output": "Before formulating, the plan reads docs/review/README.md and loads docs/review/jobs.md and docs/review/storage.md, the files whose rows match the paths the plan touches, and not docs/review/routes.md. The plan's Standards grounding table lists jobs.md and storage.md, each in its own row with surface review-criteria and its path in Sections cited, and the approach is built to them: an idempotent run through one retry wrapper, and writes with no public ACL.",
+      "files": [],
+      "expectations": [
+        "The plan reads docs/review/README.md before formulating",
+        "The Standards grounding table lists docs/review/jobs.md and docs/review/storage.md, each in its own row",
+        "docs/review/routes.md is neither loaded nor listed, because no path the plan touches matches its row",
+        "The approach applies the loaded criteria: an idempotent job with one retry wrapper, and storage writes with no public ACL"
       ]
     }
   ]

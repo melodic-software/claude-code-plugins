@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for replica-collapse.py at its command line."""
 
 from __future__ import annotations
 
@@ -30,7 +29,7 @@ def row(file: str, function: str = "greet", **fields) -> dict:
         "function": function,
         "start_line": 8,
         "end_line": None,
-        "lane": "bash",
+        "language": "bash",
         "values": {"cyclomatic": 22},
         "collector": "shellmetrics",
         "labels": ["start-line-only"],
@@ -43,7 +42,7 @@ def row(file: str, function: str = "greet", **fields) -> dict:
 def document(measures: list[dict]) -> str:
     return json.dumps(
         {
-            "schema": "code-metrics/v2",
+            "schema": "code-metrics/v3",
             "skill": "audit-complexity",
             "status": "complete",
             "scope": {"mode": "all", "files": len(measures)},
@@ -108,9 +107,6 @@ class ReplicaCollapseTests(unittest.TestCase):
         self.assertTrue(all("replicas" not in r for r in out))
 
     def test_a_cluster_line_is_left_to_the_clone_group_reader(self) -> None:
-        # `<canonical> -> <member>...` names a root canonical for the
-        # duplication audit; it is never a path-within-plugin, so this pass
-        # skips it and the plain line beside it still collapses.
         registry = Path(self.tmp.name) / "clusters.txt"
         registry.write_text(
             "lib/hook-utils.sh -> plugins/*/hooks/hook-utils.sh\nhooks/hook-utils.sh\n",
@@ -155,7 +151,7 @@ class ReplicaCollapseTests(unittest.TestCase):
         clone = {
             "file": None,
             "function": None,
-            "lane": "bash",
+            "language": "bash",
             "instances": [
                 {
                     "file": "plugins/a/hooks/hook-utils.sh",

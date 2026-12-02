@@ -9,15 +9,28 @@ file after validating it against the schema; `/session-flow:setup check` validat
 `userConfig` only; the README's Options reference lists them. So are `cloud_route` (`offer` or
 `off`, default `offer`: under `off`, `/session-flow:workflow continue` never mentions a cloud
 session) and `retro_offer` (`offer` or `off`, default `offer`: under `off`,
-`/session-flow:workflow wrap-up` offers no retrospective).
+`/session-flow:workflow wrap-up` offers no retrospective). The five `away_*` keys below are
+`userConfig` only too.
 
 | Key | Values | Default | Reader | Level rule |
 |---|---|---|---|---|
 | `worker_continuation` | `resume`, `respawn` | `resume` | `/session-flow:orchestrate` (priming addendum only; export modes omit it) | repository file over user option over default |
 | `wip_commit` | an unquoted `true` or `false` | `false` | `/session-flow:handoff` ("WIP commit on an explicit pause") | repository file over user option over default |
 | `retro_lenses` | `1`, `3` (an unquoted `3` is valid) | `1` | `/session-flow:retro` session mode (Phase 2, "Review lenses"; `3` runs three parallel lens subagents merged before scoring) | repository file over user option over default |
+| `implementation_route` | `local`, `factory` | `local` | `/session-flow:workflow` (default mode step 3, after decompose; `factory` hands published items to the repository's factory lanes, except one that needs a local dependency) | repository file over user option over default |
 | `transcript_scope` | `worktree`, `repo`, `all` | `worktree` | `/session-flow:find-handoff` (step 2, the transcript scan); `/session-flow:recall` (Steps 2 and 3) | narrowest wins (`worktree` < `repo` < `all`); an unset user option counts as `worktree` |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `standard` | `/session-flow:orchestrate` (imperative 3), `/session-flow:workflow pre-pr` (step 2) and `/session-flow:retro` session mode (the `retro_lenses: 1` pass), through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)) |
+| `recall_report_kinds` | comma-separated issue types or labels | `Bug` | `/session-flow:recall` (Steps 2 and 5, the Still reported section) | repository file over user option over default |
+| `recall_doc_paths` | comma-separated git pathspecs | `*.md` | `/session-flow:recall` (Steps 2 and 5, the postmortem search) | repository file over user option over default |
+| `native_suggestions` | `on`, `off` | `on` | `/session-flow:audit-sessions`, `/session-flow:clean-stop`, `/session-flow:continue-in-background`, `/session-flow:handoff`, `/session-flow:orient`, `/session-flow:retro`: whether each suggests a Claude Code command only the person can run (`/export`, `/insights`, `/background`, `/fork`, `/subtask`, `/recap`). A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /<name>` instead | repository file over user option over default |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/session-flow:orchestrate` (imperative 3), `/session-flow:workflow pre-pr` (step 2) and `/session-flow:retro` session mode (the `retro_lenses: 1` pass), through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)) |
+| `observer.skill_check`, `observer.improvement_check`, `observer.defer_kinds`, `observer.codify_threshold` | as the `observer_` user option of the same name (`defer_kinds` a YAML list) | the user option | the session observer's live checks, through `lib/observer-team.mjs` at session start ([observer.md](observer.md), "Repository layer"); the `## Observer guidance` section of `session-flow.md` beside this file is added to every check | repository file, read from the default branch, over user option over default; an invalid repository value is dropped |
+| `compact_focus_enabled` | an unquoted `true` or `false` | `true` | `scripts/focus.py`: the compact-focus hook (PreCompact, and UserPromptSubmit on a typed `/goal`) and every `focus.py set` | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
+| `resume_context_enabled` | an unquoted `true` or `false` | `true` | `scripts/resume_hook.py`: the resume-context hook (UserPromptSubmit on a pasted resume directive) | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
+| `away_night_start` | `HH:MM`, machine local time | `21:00` | `/session-flow:step-away` (`bed` launch; the night window runs from here to the next report-by time) | launch words over user option over default |
+| `away_report_by_workday` | `HH:MM`, machine local time | `09:00` | `/session-flow:step-away` (report-by time when the report day is not a day off) | launch words over user option over default |
+| `away_report_by_day_off` | `HH:MM`, machine local time | `10:00` | `/session-flow:step-away` (report-by time when the report day is a day off) | launch words over user option over default |
+| `away_days_off` | comma-separated three-letter weekday names | `Sat,Sun` | `/session-flow:step-away` (picks which report-by time applies) | user option over default |
+| `away_watched_folders` | comma-separated folder paths; empty means the home folder | empty | `/session-flow:step-away` (the files-written scan; dot folders and git work trees are skipped) | user option over default |
 
 `transcript_scope` bounds which project directories `/session-flow:find-handoff` and
 `/session-flow:recall` read transcripts from, through `scripts/transcript_dirs.sh`. `worktree`
@@ -28,6 +41,20 @@ asking. This key does not follow the later-layer rule below: the narrower of the
 and an unset or unrendered user option counts as `worktree`. A repository file can therefore
 narrow a user's scan but never widen it, and a user who wants `all` sets it in their own option.
 
+`recall_report_kinds` names the item kinds `/session-flow:recall` treats as an incident or a user
+report when it lists reopened items, reverted fixes and repeat reports under Still reported. Each entry is read through the work-items label taxonomy: an entry matches an item of that native issue
+type, or one carrying a label of that name or its `type:` label. `recall_doc_paths` names the git
+pathspecs it searches for postmortems; the default `*.md` covers every tracked markdown file. In the
+repository file, quote a value that starts with `*` or `[` or holds a colon followed by a space, for example
+`recall_doc_paths: "*.md"` or `recall_report_kinds: "type: bug"`; `/session-flow:setup apply`
+writes such a value quoted.
+
+`/session-flow:step-away` passes each `away_*` value to `scripts/away.py start` as
+`--setting <key>=${user_config.<key>}`, and the script treats a literal unexpanded placeholder or an
+empty value as unset. The hooks read the same keys from their environment as
+`CLAUDE_PLUGIN_OPTION_<KEY>`. These keys have no repository layer and no schema entry:
+`docs/conventions/session-flow.yaml` does not set them.
+
 `wip_commit` lets `/session-flow:handoff` make one local `chore(wip): <one-line state>` commit of
 tracked changes, and only when the user asks in this session to pause. A handoff another skill
 calls, one a hook suggests, one at a phase boundary and one run under `orchestrator` commit
@@ -35,6 +62,26 @@ authority never commit. The skill refuses the commit, and says why in the save-p
 merge, rebase, cherry-pick or revert, on a detached HEAD, on the default branch, and over a
 partially staged path. It never skips commit hooks and never pushes. `false` keeps the handoff
 from committing anything.
+
+`compact_focus_enabled` turns the compact-focus hook on or off. `scripts/focus.py` owns the
+per-session focus file `<plugin data>/focus/<session>.md`; the hook writes a typed `/goal`
+condition into it and prints it before every compaction, manual or automatic, as instructions
+for the summary. Off, the hook prints and writes nothing and `focus.py set` writes nothing. The
+script resolves the key itself on every fire: the user's own value (`CLAUDE_PLUGIN_OPTION_COMPACT_FOCUS_ENABLED`,
+or `--enabled` from a skill, where a rendered `true` counts as unset), when set, wins; otherwise the repository file decides, under the root
+rule below; otherwise `true`. An invalid value in either layer is named on stderr and dropped.
+
+`resume_context_enabled` turns the resume-context hook on or off. When a pasted resume prompt's
+first line (or a `/goal` paste's last line) is the `Read @<handoff file>` directive and the file
+exists, `scripts/resume_hook.py` adds [`resume.md`](resume.md) to that turn once per session:
+raise due reminders, re-draft a flagged goal, read rate limits, reconcile recorded off-thread work,
+continue, then re-arm recurring work. Its cost is one Python start on a prompt that holds
+`-handoff-`; any other prompt stops in the node launcher. Off, the resumed session relies on the
+directive's own clause to raise reminders and re-establish the Environment. The script resolves
+the key as `compact_focus_enabled` does, from `CLAUDE_PLUGIN_OPTION_RESUME_CONTEXT_ENABLED`, and
+records the resumed handoff in the focus file only while `compact_focus_enabled` is on. That record
+is what keeps the injection to once per session: with `compact_focus_enabled` off, each matching
+resume paste injects `resume.md` again.
 
 `resume` keeps a worker across related units, as imperative 4 of the orchestration brief says.
 `respawn` gives each new unit (a fix round, a follow-up, a retry, the next queue item) a fresh
@@ -55,7 +102,8 @@ The reading skill resolves each key once, lowest layer first:
 3. The key in the repository's `docs/conventions/session-flow.yaml`, read with the plugin's copy
    of the shared reader, `skills/retro/scripts/parse-concern-value.sh`. A missing file or key
    leaves this layer unset. The reader prints nothing both for an absent key and for an empty
-   one (`key:`), so a skill that reads `wip_commit`, `transcript_scope` or `retro_lenses` first
+   one (`key:`), so a skill that reads `wip_commit`, `transcript_scope`, `retro_lenses`,
+   `recall_report_kinds` or `recall_doc_paths` first
    runs `node skills/setup/scripts/setup-apply.mjs --check --root <git root>` from the plugin root.
    When it exits 1, a problem line naming the key marks the repository value invalid, and a
    parse-error line (`line <n>: ...`, no key named) marks every key in the file invalid; any other
@@ -73,6 +121,10 @@ wins, an unset or unrendered user option counting as `worktree`. An invalid user
 unset, so the result is `worktree`. An invalid repository value is named and dropped, and the key
 resolves its default, `worktree`, not the user's value. The report line names the layer whose value
 won, for example `transcript_scope: repo (user option; docs/conventions/session-flow.yaml says all)`.
+
+**`compact_focus_enabled` and `resume_context_enabled` are the other exception.** A user option the user set wins over the
+repository file, so a repository never turns a hook back on for a user who turned it off; the
+repository file decides only while the user option is unset.
 
 **Root rule.** The repository file is read only when the working directory's git root is neither
 `$HOME` nor an ancestor of it. Otherwise the repository layer is skipped and the report line says

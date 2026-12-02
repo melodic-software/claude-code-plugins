@@ -1,11 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Publish-CheckupView.ps1 -- the orchestrator's
-decision page step: build through node, prune only after a built page, and
-note the outcome in the report. node is mocked at Invoke-NativeCommand.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Publish-CheckupView.ps1'
@@ -22,7 +16,6 @@ Describe 'Publish-CheckupView' -Tag 'lib' {
         $script:StateBase = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
         $script:Views = Join-Path $script:StateBase 'views'
         New-Item -ItemType Directory -Path $script:Views -Force | Out-Null
-        # Runs 1..14 complete, run 14 the current one: a prune deletes runs 1 and 2.
         foreach ($n in 1..14) {
             foreach ($suffix in '.html', '.json', '.ids.json') {
                 Set-Content -LiteralPath (Join-Path $script:Views "checkup-$(Get-Stamp $n)$suffix") -Value 'x'

@@ -10,13 +10,13 @@ staged, unstaged and untracked changes alike) and prints one line per finding:
     SKILL.md, the plugin's `evals/` for an agent body. The skill criteria ship
     a cut only with eval evidence of no loss.
   protected-path <path>: a changed path on the floor's person-held globs
-    (`babysit_risk.Floor.high`, with the `merge.diff-check.floor-paths` rows at
+    (`diff_risk.Floor.high`, with the `merge.diff-check.floor-paths` rows at
     `--base`) or the configured `merge.diff-check.denied-paths`
     (`--denied-path`), or with a
-    segment `babysit_risk.normalize_path` calls unsafe, which the guarded
+    segment `diff_risk.normalize_path` calls unsafe, which the guarded
     merge holds for a person, or a plugin or marketplace manifest
-    (`babysit_risk.is_manifest_path`), which it compares base against head.
-    The path rules are imported from babysit_risk, never restated.
+    (`diff_risk.is_manifest_path`), which it compares base against head.
+    The path rules are imported from diff_risk, never restated.
   note: a configured denied-path set the merge cannot read, so it matches only
     the floor; or `floor-paths` rows the merge refuses, so only the built-in
     floor matches.
@@ -33,7 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "babysit-prs" / "scripts"))
 import babysit_merge_policy as policy  # noqa: E402
-import babysit_risk as risk  # noqa: E402
+import diff_risk as risk  # noqa: E402
 
 
 class GitError(Exception):
@@ -53,10 +53,14 @@ def changes(base: str) -> dict[str, tuple[str, int]]:
     """Each changed path -> (status letter, removed lines)."""
     merge_base = git("merge-base", base, "HEAD").strip()
     found: dict[str, tuple[str, int]] = {}
-    names = git("diff", "-z", "--no-renames", "--name-status", merge_base, "--").split("\0")
+    names = git("diff", "-z", "--no-renames", "--name-status", merge_base, "--").split(
+        "\0"
+    )
     for status, path in zip(names[0::2], names[1::2]):
         found[path] = (status[:1], 0)
-    for record in git("diff", "-z", "--no-renames", "--numstat", merge_base, "--").split("\0"):
+    for record in git(
+        "diff", "-z", "--no-renames", "--numstat", merge_base, "--"
+    ).split("\0"):
         parts = record.split("\t", 2)
         if len(parts) == 3 and parts[2] in found:
             removed = int(parts[1]) if parts[1].isdigit() else 0
@@ -113,8 +117,6 @@ def protected_paths(
     paths: list[str], denied: list[str], floor: risk.Floor
 ) -> list[str]:
     problems: list[str] = []
-    # The merge's own reading of the configured set: an unreadable one matches
-    # only the floor.
     configured = risk._readable_globs(denied, problems)
     lines = [f"note: {problem}; only the floor is matched" for problem in problems]
     patterns = tuple(dict.fromkeys((*floor.high, *configured)))

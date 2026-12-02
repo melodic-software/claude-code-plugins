@@ -6,7 +6,7 @@ The `research` action does **on-the-fly external lookups** to fill gaps static s
 
 Trigger `research` when the user's intent involves any of:
 
-- **"Sound like <artist>"**: need that artist's sonic signature translated to Suno descriptors
+- **"Sound like `<artist>`"**: need that artist's sonic signature translated to Suno descriptors
 - **"Mix of X, Y, Z"** with non-obvious genres (one-off subgenres, regional styles)
 - **Reference a specific song** by title: need BPM, key, instrumentation, production characteristics
 - **Current trend** ("2026 hyperpop", "what's TikTok hip-hop sounding like right now")
@@ -16,7 +16,7 @@ Trigger `research` when the user's intent involves any of:
 
 ## How the action runs
 
-Research orchestrator. Run these phases in order; STOP early if Phase 1 returns enough.
+Research orchestrator. Run these phases in order; stop early if Phase 1 returns enough.
 
 ### Phase 1: cheap lookup (Tier 1 sources)
 
@@ -29,7 +29,7 @@ Tools (in priority order):
    - AllMusic for genre lineage + influences
 2. **A web-search capability, when one is available.** Use whichever the session offers, preferring
    one that returns citations and accepts a recency filter. Where the `firecrawl` plugin is
-   installed, `/firecrawl:firecrawl search` is the bundled route. With no search capability
+   enabled, `/firecrawl:firecrawl search` is the bundled route. With no search capability
    available, say so and fall back to the WebFetch sources above plus the clarifying questions in
    "When research finds nothing useful".
 3. **Context7**, only if the user references a specific tool/SDK/library (rarely applicable for Suno prompting)
@@ -79,13 +79,13 @@ Return:
 
 1. **Style prompt block**: full 6-layer formula using research-derived descriptors
 2. **Lyrics shell**: section structure matching the artist's typical song format if researched
-3. **Confidence note**: HIGH if claims confirmed by primary sources, MEDIUM if Perplexity synthesis only, LOW if speculative
+3. **Confidence note**: HIGH if claims confirmed by primary sources, MEDIUM if web-search synthesis only, LOW if speculative
 4. **Source citations**: URLs for the user to verify
 5. **Suno-specific caveats**: any descriptor that's known to be ignored (e.g., naming the artist directly), workarounds applied
 
 ## Worked example: "I want a song to sound like John Mayer"
 
-**Phase 1 lookup** (Wikipedia + AllMusic + Perplexity):
+**Phase 1 lookup** (Wikipedia + AllMusic + web search):
 
 - Genre: blues rock, pop rock, soft rock, with strong blues guitar foundation
 - Lead instrument: Stratocaster, fingerpicked, warm clean tone with light overdrive on solos
@@ -109,7 +109,7 @@ no autotune, no electronic instruments
 
 - Confidence: HIGH on instrumentation + tempo (well-documented), MEDIUM on production "feel" (translates from descriptive language)
 - Caveat: never name the artist in Suno. Already stripped
-- Sources: Wikipedia <artist-page>, AllMusic <bio-url>, Perplexity synthesis 2026
+- Sources: Wikipedia `<artist-page>`, AllMusic `<bio-url>`, `<search capability used>` synthesis 2026
 
 ## Worked example: "Mix of dream pop, modern pop, synthesizer, modern retro throwback"
 
@@ -155,12 +155,12 @@ If Phase 1 + Phase 2 return nothing actionable (rare: the genre's too obscure or
 | Capability | Use for | Route |
 |------|---------|-------|
 | Direct URL fetch | help.suno.com pages, Wikipedia, AllMusic, Genius | WebFetch |
-| Web search with citations | trends, niche genres, artist profiles | whatever search capability the session offers; `/firecrawl:firecrawl search` when the `firecrawl` plugin is installed |
-| Scrape a page WebFetch cannot reach | a 403, a rate limit, or a JS-rendered page | `/firecrawl:firecrawl scrape` when the `firecrawl` plugin is installed; otherwise report the page as unreachable |
-| Library or SDK documentation | rarely applicable to Suno prompting | `/context7:lookup` when the `context7` plugin is installed |
+| Web search with citations | trends, niche genres, artist profiles | whatever search capability the session offers; `/firecrawl:firecrawl search` when the `firecrawl` plugin is enabled |
+| Scrape a page WebFetch cannot reach | a 403, a rate limit, or a JS-rendered page | `/firecrawl:firecrawl scrape` when the `firecrawl` plugin is enabled; otherwise report the page as unreachable |
+| Library or SDK documentation | rarely applicable to Suno prompting | `/context7:lookup` when the `context7` plugin is enabled |
 
 Name the capability you actually used in the Phase 3 confidence note. A capability that is not
-installed is reported as missing, never worked around silently.
+enabled is reported as missing, never worked around silently.
 
 ## Output format
 

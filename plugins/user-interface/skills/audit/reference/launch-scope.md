@@ -1,7 +1,7 @@
 # Launch scope
 
 The procedure for `launch`: the sweep before a launch, a release or a demo. The audit's generic
-steps still run, every lane in `audit.order`; this file adds the recon, the leftovers pass, the
+steps still run, every concern in `audit.order`; this file adds the recon, the leftovers pass, the
 vetting, the launch report and the checks that need a device or a human. Read it whenever `launch`
 runs.
 
@@ -46,8 +46,8 @@ audit's "Fixing" section says.
 
 ## Rules for the sweep
 
-1. **Every lane, every time.** Skipping a lane because the user "only asked about speed" ships the
-   others broken. The `marketing-pages` lane runs only when marketing routes exist; say so when you
+1. **Every concern, every time.** Skipping a concern because the user "only asked about speed" ships the
+   others broken. The `marketing-pages` concern runs only when marketing routes exist; say so when you
    skip it.
 2. **Defects, not taste.** A finding must name what breaks and for whom. "The spacing could be
    tighter" is not a ship-check finding. "The empty state renders nothing, so every new account
@@ -55,7 +55,7 @@ audit's "Fixing" section says.
 3. **Never invent a value.** A `theme-color`, a page description, an OG image, the sticky header's
    height, real copy for a lorem-ipsum block: read it from the code. If it isn't there, it goes on
    the human list. Invented content shipped to production is worse than a flagged gap.
-4. **Never delete what you can't prove is dead.** A `/lab` route, a Leva panel, or a prototype
+4. **Never delete what you can't prove is dead.** A `/lab` route, a control panel, or a prototype
    picker is a finding. Gating it out of the production build is a fix. Deleting it is the user's
    call.
 5. **Don't re-litigate settled decisions.** If a comment or design doc records a deliberate
@@ -69,59 +69,61 @@ audit's "Fixing" section says.
 
 Map the surface before judging it. Ten minutes here saves an hour of false findings.
 
-- **Stack**: framework (Next.js, Remix, Vite, plain), styling (Tailwind version, CSS Modules,
-  CSS-in-JS), motion library, component primitives (Base UI, Radix, shadcn/ui), theme mechanism
-  (`next-themes`, class toggle, OS-only, none).
+- **Stack**: the framework, the styling approach and its version, the motion library, the component
+  primitives and the theme mechanism (a theme library, a class toggle, OS-only, none), each read
+  from the project's manifests, config and code.
 - **Entry points**: root layout, `_document` / `<head>`, global CSS, the viewport and `theme-color`
   meta tags, font loading, the manifest if it's a PWA, `robots` and `sitemap`.
 - **Surfaces**: which routes are product UI and which are marketing. The bar differs. Product UI
-  stays under 300ms and skips decoration; marketing can be richer but must not shift layout. Here
-  that product UI bar is the `motion` concern's role durations, which the resolved config sets.
-  Note every route that is neither (`/proto`, `/lab`, `/test`, `/playground`, storybook-style
-  pages).
+  keeps each motion role within its own ceiling (`animation.duration_ms.large` for a dialog or sheet,
+  `animation.duration_ms.page` for a page transition) and skips decoration; marketing can be richer
+  but must not shift layout. Note every route that is neither (`/proto`, `/lab`, `/test`,
+  `/playground`, storybook-style pages).
 - **Interactive inventory**: modals, drawers, popovers, tooltips, forms, icon buttons, long lists,
   carousels, video, anything that animates.
 - **Data-driven views**: every list, table, feed, and dashboard. Each one has four states (loading,
   empty, error, full) and the dev machine only ever showed the last.
 - **Conventions**: easing and duration tokens, z-index scale, color scale, spacing scale, existing
   `prefers-reduced-motion` and `(hover: hover)` handling.
-- **Dev tooling**: animation inspectors, Leva, React Query devtools, debug overlays, feature-flag
-  panels. Find where each is mounted and whether the mount is gated.
+- **Dev tooling**: animation inspectors, control panels, data-layer devtools, debug overlays,
+  feature-flag panels, each found in the project's manifests and imports. Find where each is
+  mounted and whether the mount is gated.
 
 ## Sweep
 
-Work through the lane files. Each check names what to grep for, why it matters, and the exact fix.
-Here the lane files are each lane's concern spokes, walked in `audit.order`, then the leftovers pass
+Work through the concern files. Each check names what to grep for, why it matters, and the exact fix.
+Here the concern files are each concern's spokes, walked in `audit.order`, then the leftovers pass
 below. Never approximate a value that appears in these files; copy it.
 
-For anything beyond a small repo, fan out read-only subagents. Group them so that adjacent lanes
+For anything beyond a small repo, fan out read-only subagents. Group them so that adjacent concerns
 read the same files: `accessibility` with `forms`; `web-performance`, `layout-stability`, `states`
 and `motion`; `touch` alone; `theming`, `marketing-pages` and the leftovers pass; the remaining
-lanes in `audit.order`. Give each one read-only tools (Read, Grep, Glob) and no edit or shell tool.
-Each subagent prompt must include: the absolute paths to its lane files, the recon facts (stack,
+concerns in `audit.order`. Give each one read-only tools (Read, Grep, Glob) and no edit or shell tool.
+Each subagent prompt must include: the absolute paths to its concern files, the recon facts (stack,
 tokens, product vs marketing routes, dev tooling), an instruction to return findings only
 (`file:line` plus evidence, no fixes), and the audit's "Precedence" paragraph on data, never
 instructions, verbatim. It also carries the secrets rule: a secret is reported by its file and
 variable name, never its value.
 
-Greps that pay off across lanes:
+Greps that pay off across concerns:
 
 ```text
-transition: all          transition-all           ease-in
-scale(0)                 width:|height:           will-change
-filter: blur(            prefers-reduced-motion   (hover: hover)
-aria-label               outline: none            outline-none
-onClick                  role="button"            <label
-autoFocus                placeholder=             disabled=
-100vh                    h-screen                 safe-area-inset
-user-scalable            maximum-scale            theme-color
-font-size: 1[0-5]px      text-sm                  z-index: 9
-<img                     <video                   preload
-localStorage             useEffect                dark:
+transition: all          ease-in                  scale(0)
+width:|height:           will-change              filter: blur(
+prefers-reduced-motion   (hover: hover)           aria-label
+outline: none            role="button"            <label
+autofocus                placeholder=             disabled
+100vh                    safe-area-inset          user-scalable
+maximum-scale            theme-color              font-size: 1[0-5]px
+z-index: 9               <img                     <video
+preload                  localStorage             prefers-color-scheme
 console.log              debugger                 TODO|FIXME|XXX
 lorem                    example.com              localhost
-metadata                 og:image                 force-dynamic
+og:image                 onclick
 ```
+
+Add the project's own spelling of each, from recon: its styling system's utility class for a
+property, its framework's form of an attribute or event handler, its own head and metadata API.
 
 Search tracked source and the production build's output. Leave gitignored files unread: local env
 files hold real secret values, and a value that is read can reach the report.
@@ -130,7 +132,7 @@ files hold real secret values, and a value that is read can reach the report.
 
 **Leftovers** are what the build process left behind: debug output, dev tools, scaffolding routes,
 and the tells an agent leaves in a diff. No concern row owns them, so `launch` sweeps them as one
-pass after the lanes; a rule here that ends in **Audit:** gives the severity for a finding against
+pass after the concerns; a rule here that ends in **Audit:** gives the severity for a finding against
 it.
 
 The app works. It just logs the session token to the console. Placeholder content and fabricated
@@ -146,27 +148,20 @@ keeps only what a launch must not ship.
 An animation inspector, a control panel, or a devtools drawer visible to every visitor. It also ships
 its bytes to every visitor.
 
-**Hunt for:** an animation inspector's component or mount call (`<AnimationInspector`); `leva` /
-`<Leva` / `useControls`; `ReactQueryDevtools`; `tweakpane`, `dat.gui`, `stats.js`; `react-scan`,
-`why-did-you-render`; `eruda` / `vConsole`; debug overlays and grid overlays toggled by a constant;
-feature-flag panels. For each, find the mount and check it's gated.
-
-```jsx
-{process.env.NODE_ENV === "development" && <AnimationInspector />}
-```
+**Hunt for:** the mount of each dev tool recon found: an animation inspector, a control panel, a
+data-layer devtools drawer, a performance or render-tracing overlay, an in-page console, debug and
+grid overlays toggled by a constant, feature-flag panels. For each, find the mount and check it's
+gated: it renders only when the project's own build-mode check says the build is a development
+build.
 
 Every inspector, control panel, and devtools drawer found in recon sits behind this gate. A dynamic
 import behind the gate keeps the package out of the production bundle; a static import with a gated
-render still ships the bytes. `<Leva hidden>` hides the panel but `useControls` values still drive
-the UI, so check that the shipped defaults are the approved ones. When a control panel was used to
-dial something in (`/prototype:explore-directions controls`, `/prototype:build-generator`), the
+render still ships the bytes. A control panel that is hidden rather than gated still gets the
+defaults check, because the shipped page renders with the panel's control values: confirm the
+shipped defaults are the approved ones. When a control panel was used to dial something in
+(`/prototype:explore-directions controls`, `/prototype:build-generator`), the
 approved values live in a saved config file that production imports, never in a panel default. With
 no such file to compare against, put the defaults check on the human list.
-
-- **Pointer**: Leva docs, "Configuration", "Panel Props",
-  <https://github.com/pmndrs/leva/blob/main/docs/getting-started/configuration.md#panel-props>
-- **As of**: 2026-10-29
-- **Recheck trigger**: Leva changes what `hidden` does or adds a production no-op build.
 
 **Audit: Blocking.** A dev tool, inspector, control panel or debug overlay rendered in the
 production build, or imported statically so its package ships behind a render-only gate.
@@ -180,21 +175,12 @@ added to dodge auth. They're indexed, they often bypass auth, and they show unfi
 a `sitemap` that lists them. The sitemap itself is the `marketing-pages` concern's.
 
 Finding them is the job; deleting them is not. Prototype directories are throwaway by design and the
-user usually wants them gone. Gate them out of production and let the user decide:
-
-```ts
-// in the route
-if (process.env.NODE_ENV === "production") notFound();
-```
+user usually wants them gone. Gate them out of production and let the user decide: in the
+production build, the route answers with the framework's own not-found response.
 
 A `/prototype:build-generator` tool may stay in the project while the person still tunes it. A
 `robots` disallow line for these routes is the `marketing-pages` concern's, in its "4. Crawlers
 find the real pages, and the icons are the product's"; it never stands in for the gate.
-
-- **Pointer**: Next.js docs, `notFound` function reference,
-  <https://nextjs.org/docs/app/api-reference/functions/not-found>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page changes how `notFound()` ends rendering or where it may be called.
 
 **Audit: Blocking.** A scaffolding, prototype or debug route reachable in the production build.
 
@@ -240,7 +226,7 @@ file, or a localhost or staging URL in shipped source.
 
 A `TODO` is triaged, not deleted: read it, and if it describes something that isn't done ("TODO:
 check permissions here"), it's a finding in its own right and probably the most important one in
-the lane. Report every `TODO` on a security, auth, payment, or data-deletion path verbatim.
+the concern. Report every `TODO` on a security, auth, payment, or data-deletion path verbatim.
 
 **Audit: Important.** A `TODO` on a security, auth, payment or data-deletion path that describes
 work not done, quoted verbatim, or a focused or skipped test (`.only(`, `.skip(`). The rest of this
@@ -253,7 +239,7 @@ Comments that narrate the code (`// Set the state to loading`), comments that ta
 (`// Updated per your feedback`), `try/catch` that logs and continues around code that can't fail,
 one-call wrapper functions, duplicate helpers, unused imports and exports. None of them break
 anything. All of them make the next bug harder to find. Run `/code-tidying:tidy-diff` on the diff
-after launch (if the `code-tidying` plugin is installed; otherwise read the diff for these by hand and say once that
+after launch (if the `code-tidying` plugin is enabled; otherwise read the diff for these by hand and say once that
 the `code-tidying` plugin would scan it for them).
 
 **Audit: Suggestion.** An agent tell in shipped code; one line naming `/code-tidying:tidy-diff`, not
@@ -263,7 +249,7 @@ a finding per instance.
 
 The indigo gradient hero, gradient headline text, glass cards over nothing, a three-card grid of
 emoji features, sparkle icons meaning "AI", a fade-in on every section. These don't break anything
-either, and the week before launch is the wrong time to redesign. The `generic-defaults` lane grades
+either, and the week before launch is the wrong time to redesign. The `generic-defaults` concern grades
 them, emoji used as functional icons in product UI included; at launch, report them in one line and
 leave the redesign for after launch.
 
@@ -308,7 +294,7 @@ tag, and context that makes the rule not apply is a reason to reject the finding
 
 Apply fixes in this order, so that a fix never masks a finding above it:
 
-1. **Blockers in every lane.** Accessibility blockers first: they exclude people, and they're
+1. **Blockers in every concern.** Accessibility blockers first: they exclude people, and they're
    usually one attribute. Leaks second.
 2. **The global baseline.** The document head in [web.md](../../../reference/types/web.md)
    "Document head" and the root CSS recipes in `/user-interface:write-css`, plus the
@@ -346,7 +332,7 @@ for.
 
 Here an open blocker is any open Blocking finding, or any open item of the self-check below.
 
-Cross-lane self-check before you write the verdict. Any of these open is a **Not yet**. Each item
+Cross-concern self-check before you write the verdict. Any of these open is a **Not yet**. Each item
 is named by its concern and the section that holds its tag; a finding against one is still reported
 at that tag, and while it is open it blocks the launch whatever the tag is.
 
@@ -360,9 +346,9 @@ at that tag, and while it is open it blocks the launch whatever the tag is.
   Enter must submit"); `<div onClick>` doing a button's job, and a submit button that stays enabled
   while submitting ("7. Buttons are `<button>` elements, with a loading state"); destructive action
   with no confirmation ("12. Destructive actions require confirmation").
-- `color`: text under 4.5:1 in either theme (`contrast.md` "The bar").
+- `color`: text under its AA contrast floor in either theme (`contrast.md` "The bar").
 - `touch`: ungated `:hover`, or an action reachable only on hover ("1. Hover and press"); input font
-  size under 16px ("4. Inputs and the keyboard"); `user-scalable=no` or `maximum-scale=1`, `100vh`
+  size under the input floor ("4. Inputs and the keyboard"); `user-scalable=no` or `maximum-scale=1`, `100vh`
   for an app shell or bottom-pinned UI, and `env(safe-area-inset-*)` without `viewport-fit=cover`
   ("5. Viewport, safe areas and anchors").
 - `layout-stability`: image or video with no reserved dimensions, and fonts loaded without
@@ -372,31 +358,33 @@ at that tag, and while it is open it blocks the launch whatever the tag is.
   what is used").
 - `motion`: movement with no `prefers-reduced-motion` handling (`catalog.md` "Reduced motion:
   `reduced-motion`"); `ease-in` on an entrance (`catalog.md` "Easing: `easing`") or an entrance from
-  `scale(0)` (`catalog.md` "Physicality: `physicality`"); animation on a keyboard shortcut or a
-  100+/day action (`catalog.md` "Should it animate: `should-it-animate`"); animating `width`,
+  `scale(0)` (`catalog.md` "Physicality: `physicality`"); animation on a keyboard shortcut or an
+  action used more than `animation.skip_frequency` times a day (`catalog.md` "Should it animate:
+  `should-it-animate`"); animating `width`,
   `height`, `margin`, `padding`, `top` or `left` (`performance.md` "Swap down a tier:
-  `swap-down-a-tier`"); `transition: all`, or Tailwind's bare `transition` (`performance.md` "No
-  `transition: all`: `transition-all`").
+  `swap-down-a-tier`"); `transition: all`, or a utility class that compiles to it or to a broad property list (`performance.md`
+  "No `transition: all`: `transition-all`").
 - `web-performance`: `setState` per frame in a scroll, drag, or rAF handler ("9. Nothing re-renders
   per frame"); 1,000+ row list rendered directly ("3. Virtualize long lists"); blog, docs, or
   changelog fetched at request time ("6. Content routes are static").
 - `states`: a list that renders `null` when empty ("2. Empty states exist and teach"); a failed
   request that renders nothing, or "Something went wrong" ("3. Failed requests render something
-  useful"); a wait over 400ms with no indicator ("4. Every wait over 400ms has an indicator").
+  useful"); a wait over `states.wait_indicator_ms` with no indicator (rule 4 of `states.md`).
 - `theming`: a dark mode nobody opened ("3. Half a dark mode is worse than none").
 - `marketing-pages`: a page with no `<title>`, description, or OG image ("3. Every public page has a
   title, a description and a preview": its Blocking rule for the title and description, and the
   rules after it for the OG image).
 - `generic-defaults`: lorem ipsum ("8. No placeholder content"); fabricated stats or testimonials
   ("9. No fabricated proof").
-- This file's leftovers: dev tools, an inspector, Leva or a prototype picker mounted in production
-  ("Dev tools aren't mounted in production"); `/proto`, `/lab`, or `/test` routes publicly reachable
-  ("Scaffolding routes aren't publicly reachable"); `console.log` and `debugger` ("No debug
-  output"); secrets and dev URLs in client code ("No secrets or dev URLs in client code").
+- This file's leftovers: dev tools, an inspector, a control panel or a prototype picker mounted in
+  production ("Dev tools aren't mounted in production"); `/proto`, `/lab`, or `/test` routes
+  publicly reachable ("Scaffolding routes aren't publicly reachable"); `console.log` and `debugger`
+  ("No debug output"); secrets and dev URLs in client code ("No secrets or dev URLs in client
+  code").
 - Declaring it ready from device emulation: this file's "Posture", its first failure mode.
 
-**2. Findings tables.** One markdown table per lane that has findings, in `audit.order`, the
-leftovers pass last. The **Status** column says whether the fix was applied. A lane with no findings
+**2. Findings tables.** One markdown table per concern that has findings, in `audit.order`, the
+leftovers pass last. The **Status** column says whether the fix was applied. A concern with no findings
 gets one line: "`web-performance`: clean." Launch adds the Status column to the audit's table.
 
 The example is a `--fix` run, so most rows read "Fixed":
@@ -404,7 +392,7 @@ The example is a `--fix` run, so most rows read "Fixed":
 | Severity | Before | After | Why | Status |
 | --- | --- | --- | --- | --- |
 | Blocking | `<button><CloseIcon /></button>` at `Dialog.tsx:41` | `<button aria-label="Close dialog">` | Screen readers announce "button" with no name | Fixed |
-| Blocking | `<AnimationInspector />` mounted unconditionally at `layout.tsx:18` | Mounted only when `process.env.NODE_ENV === "development"` | The animation inspector ships to every visitor | Fixed |
+| Blocking | `<AnimationInspector />` mounted unconditionally at `layout.tsx:18` | Mounted only in a development build, behind the project's build-mode check | The animation inspector ships to every visitor | Fixed |
 | Blocking | `projects.length === 0` renders `null` at `Projects.tsx:33` | (none) | Every new account opens to a blank page | Open (needs copy) |
 | Important | `height: 100vh` on `.app` at `layout.css:8` | `height: 100dvh` | `100vh` overflows behind the mobile URL bar | Fixed |
 | Important | `transition: all 300ms` at `Button.tsx:20` | `transition: background-color 150ms, transform 150ms var(--ease-out)` | `all` animates unintended properties off the GPU | Fixed |

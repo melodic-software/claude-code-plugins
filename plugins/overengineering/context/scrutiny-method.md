@@ -46,8 +46,7 @@ of the artifact's vocabulary.
 
 The **second lane**, product code, supplies its own four in
 [`product-code-lane.md`](product-code-lane.md) and reuses §§1–12 verbatim. That document is a
-specification ahead of its skill; the shipping shape is
-[ADR 0017](../../../docs/adr/0017-ship-the-product-code-lane-as-its-own-skill.md).
+specification ahead of its own skill.
 
 The **third lane**, justification, supplies its own four in
 [`justification-lane.md`](justification-lane.md) and owns the last five layers. It is pointed at one
@@ -80,7 +79,7 @@ false-positive tax it levies on people who then learn to ignore the whole surfac
 
 **Default-skeptical is empirically grounded, not a temperament.** Kohavi et al.'s Microsoft data,
 cited by Fowler and published in full at
-<https://ai.stanford.edu/~ronnyk/ExP_DMCaseStudies.pdf>, found only about one-third of
+<https://exp-platform.com/Documents/ExP_DMCaseStudies.pdf>, found only about one-third of
 carefully-analyzed features improved the metrics they were built to improve, with later data from a
 large search product harsher still. The measurement is of shipped features under controlled
 experiment; the extension to presumptive capability is Fowler's own, and the imprecision runs in the
@@ -131,8 +130,7 @@ reader can tell the two apart.
 **A supporting control gets the same scrutiny as the artifact.** A verdict may lean on a comparison:
 "the sibling mechanism costs almost nothing, so this one's cost is anomalous". Before that
 comparison is admitted, the control's own liveness is checked by §3. A control that never ran
-produces a number that measures the refusal to start, not the thing being compared, and such a
-number has shipped inside a ratified decision before now.
+produces a number that measures the refusal to start, not the thing being compared.
 
 ## 3. Liveness: three independent questions
 
@@ -449,8 +447,7 @@ human place it.
    Make the off state explicit and verify it took effect.
 2. **Observe** for one window, default about **30 days or one release cycle**, whichever is longer,
    and **consumer-configurable**. Record what would have fired and what escaped. State the window's
-   end date on the finding: an observation with no end date is an abandonment wearing an
-   experiment's clothes.
+   end date on the finding: an observation with no end date is an abandoned experiment.
 3. **Delete, with recorded rationale.** The deletion carries the evidence and the observation result
    in its change description, so the next reader of the absence knows it was a decision rather than
    an omission. Where a re-add surface exists, preserve it. Emptying a file while keeping its
@@ -494,7 +491,7 @@ its diffs were acted on.
 - Martin Fowler, "Yagni": the four costs, the carry-cost definition this method argues in, and the
   explicit scope boundary in §10. <https://martinfowler.com/bliki/Yagni.html>
 - Kohavi et al., controlled-experiment case studies: the base rate behind the default-skeptical
-  posture. <https://ai.stanford.edu/~ronnyk/ExP_DMCaseStudies.pdf>
+  posture. <https://exp-platform.com/Documents/ExP_DMCaseStudies.pdf>
 - John Ousterhout, *A Philosophy of Software Design*: incremental accumulation, and why a single
   removal reads as no improvement. <https://milkov.tech/assets/psd.pdf>
 - Rob Ewaschuk, "My Philosophy on Alerting": the removal default, the qualitative bar, the 50% and

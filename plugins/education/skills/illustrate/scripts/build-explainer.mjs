@@ -1,41 +1,53 @@
 #!/usr/bin/env node
-// Build the illustrate explainer from one JSON model: the markdown record, and
-// optionally the interactive page view of it.
-//
-//   build-explainer.mjs --out-dir <dir> [--format page|markdown] --model <model.json>
-//   build-explainer.mjs --record <out.md> [--page <out.html>] [--model <model.json>]
-//   build-explainer.mjs --check <page.html>
-//
-// The model is read from --model when given, else from stdin. With --out-dir the
-// model's "slug" (lowercase letters, digits and hyphens, else exit 2) names the
-// outputs: <dir>/records/<slug>.md and, unless --format markdown, <dir>/views/<slug>.html,
-// so the caller's command never carries a model-chosen string.
-//
-// The page comes only from the checked-in template plus the model as JSON data,
-// through the shared view builder's interactive profile, so no model text is
-// written into markup except the title, which the builder escapes into <title>. Exit 0 ok, 1 the page fails its profile, 2 usage
-// or a model the page cannot draw (an unknown kind, a compare of the wrong width).
-// A label cut to the cap prints one warning line on stderr and still exits 0.
 
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { asText, rows, textList } from "../../../lib/page-kit.mjs";
+import { escapeHtml } from "../../../lib/html-escape.mjs";
+import { asText, readBrandingOption, readTokensCss, rows, textList } from "../../../lib/page-kit.mjs";
 import { buildView, validateView, ViewBuildError } from "../../../lib/view-builder.mjs";
+import { findRoot, resolveBranding } from "../../../lib/view-settings.mjs";
 
 const TEMPLATE = new URL("../templates/explainer.html", import.meta.url);
+const BRAND_CSS = [
+  ".rv-brand { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: auto; }",
+  ".rv-brand svg { height: 1.5rem; width: auto; display: block; }",
+  ".rv-brand-mark { display: inline-block; width: 1.5rem; height: 1.5rem; background-size: contain; background-repeat: no-repeat; background-position: center; }",
+  ".rv-brand-label { font-family: var(--sans); font-weight: 600; font-size: 0.95rem; color: var(--fg); }",
+].join("\n");
 
-// A longer flow goes one step per line: a wrapped row of arrows would start a line with one.
+function applyBranding(template, brandingOption = null) {
+  const tokens = readTokensCss();
+  const branding = resolveBranding({ userConfig: readBrandingOption(brandingOption), projectRoot: findRoot() });
+  for (const notice of branding.notices) {
+    process.stderr.write(`notice: ${notice.text}\n`);
+  }
+  const logo = branding?.logo;
+  const parts = [];
+  if (logo?.kind === "svg" && logo.svg) {
+    parts.push(logo.svg);
+  } else if (logo?.kind === "image") {
+    parts.push(`<span class="rv-brand-mark rv-logo" role="img" aria-label="${escapeHtml(logo.label || "Brand logo")}"></span>`);
+  }
+  if (logo?.label) {
+    parts.push(`<span class="rv-brand-label">${escapeHtml(logo.label)}</span>`);
+  }
+  const slot = parts.length ? `<div class="rv-brand">${parts.join("")}</div>` : "";
+  const extraCss = [slot ? BRAND_CSS : "", branding?.css ?? ""].filter(Boolean).join("\n");
+  let out = template.replace(/<style>\s*/i, (open) => `${open}${tokens}\n`);
+  if (extraCss) out = out.replace(/<\/style>/i, (close) => `\n${extraCss}\n${close}`);
+  if (slot) out = out.replace(/<div class="rv-bar">/i, (bar) => `${bar}${slot}`);
+  return out;
+}
+
 const FLOW_ROW_MAX = 4;
 const LABEL_MAX = 40;
 const KINDS = ["flow", "stack", "hub", "timeline", "compare", "before-after"];
-// A model-chosen slug names output files, so it is held to a path-safe set.
 const SLUG = /^[a-z0-9-]+$/;
 const COMPARE_MIN = 2;
 const COMPARE_MAX = 4;
 
-// A label over the cap, cut at the last space that fits, else hard, ending in an ellipsis.
 function capLabel(label) {
   const chars = [...label];
   if (chars.length <= LABEL_MAX) return label;
@@ -45,17 +57,11 @@ function capLabel(label) {
   return `${kept.join("").trimEnd()}…`;
 }
 
-// Every diagram carries every kind's lists, empty but for its own kind's, so only one renders.
 const EMPTY = { flow: [], flowcol: [], stack: [], center: "", branches: [], points: [], columns: [], before: [], after: [] };
 
-/**
- * @param {Record<string, unknown>} diagram
- * @param {number} d the diagram's position, from 0
- * @param {string[]} warnings
- */
 function shape(diagram, d, warnings) {
   const name = `diagram ${d + 1}`;
-  const kind = diagram.kind === undefined || diagram.kind === null || diagram.kind === "" ? "flow" : diagram.kind;
+  const kind = [undefined, null, ""].includes(diagram.kind) ? "flow" : diagram.kind;
   if (!KINDS.includes(kind)) {
     throw new Error(`${name}: unknown kind ${JSON.stringify(kind)}; use one of ${KINDS.join(", ")}`);
   }
@@ -101,10 +107,6 @@ function shape(diagram, d, warnings) {
   return { ...EMPTY, before: labels(diagram.before, "before"), after: labels(diagram.after, "after") };
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @param {string[]} [warnings] receives one line per label cut to the cap
- */
 function normalize(model, warnings = []) {
   const source = model && typeof model === "object" ? model : {};
   return {
@@ -123,22 +125,23 @@ function normalize(model, warnings = []) {
   };
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string} the validated interactive page
- */
-export function buildExplainerPage(model) {
-  const data = normalize(model);
+function explainerPage(data, { brandingOption = null } = {}) {
   return buildView({
     profile: "interactive",
-    template: readFileSync(TEMPLATE, "utf8"),
+    template: applyBranding(readFileSync(TEMPLATE, "utf8"), brandingOption),
     data,
     title: data.title,
   });
 }
 
-// One line of record text: no line breaks, no raw HTML a markdown viewer would render, and no
-// link or image syntax (escaped brackets cannot open one).
+/**
+ * @param {Record<string, unknown>} model
+ * @returns {string} the validated interactive page
+ */
+export function buildExplainerPage(model, opts = {}) {
+  return explainerPage(normalize(model), opts);
+}
+
 const md = (value) =>
   asText(value)
     .replace(/\s+/g, " ")
@@ -152,7 +155,8 @@ const md = (value) =>
 
 const cell = (value) => md(value).replaceAll("|", "\\|");
 
-/** @param {{heading: string, items: string[]}[]} columns */
+const bullets = (items) => items.map((item) => `- ${md(item)}`);
+
 function table(columns) {
   const depth = Math.max(0, ...columns.map((column) => column.items.length));
   const line = (cells) => `| ${cells.join(" | ")} |`;
@@ -163,11 +167,6 @@ function table(columns) {
   ];
 }
 
-// One mermaid label, always written inside double quotes. Collapsing line breaks means no label
-// text starts a statement line (click, style, classDef), and with backticks gone none can close
-// the fence. Mermaid entity codes stand in for every character that could end the quotes, open a
-// %%{...}%% directive, or render as HTML, and `#` is coded too so a label's own entity reads
-// literally. Mermaid refuses an empty quoted label, so one with nothing left is a single space.
 const MERMAID_ENTITIES = { "#": "#35;", '"': "#quot;", "%": "#37;", "&": "#amp;", "<": "#lt;", ">": "#gt;" };
 const mermaidLabel = (value) =>
   asText(value)
@@ -177,11 +176,6 @@ const mermaidLabel = (value) =>
     .trim()
     .replace(/[#"%&<>]/g, (char) => MERMAID_ENTITIES[char]) || " ";
 
-/**
- * The diagram as mermaid source, built only from builder-made ids and quoted labels, or null when
- * it has nothing to draw. Every kind is a flowchart so one label rule covers them all.
- * @param {ReturnType<typeof normalize>["diagrams"][number]} diagram
- */
 function mermaid(diagram) {
   let count = 0;
   const lines = [];
@@ -228,27 +222,22 @@ function mermaid(diagram) {
   return lines.length ? ["```mermaid", `flowchart ${direction}`, ...lines, "```"] : null;
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string} the markdown record
- */
-export function buildExplainerRecord(model) {
-  const view = normalize(model);
+function explainerRecord(view) {
   const out = [`# ${md(view.title)}`, ""];
   for (const line of view.summary) out.push(md(line), "");
   for (const diagram of view.diagrams) {
     out.push(`## ${md(diagram.heading) || "Diagram"}`, "");
     const flow = [...diagram.flow, ...diagram.flowcol];
     if (flow.length) out.push(flow.map(md).join(" → "), "");
-    if (diagram.stack.length) out.push(...diagram.stack.map((step) => `- ${md(step)}`), "");
+    if (diagram.stack.length) out.push(...bullets(diagram.stack), "");
     if (diagram.center) out.push(md(diagram.center), "");
-    if (diagram.branches.length) out.push(...diagram.branches.map((branch) => `- ${md(branch)}`), "");
+    if (diagram.branches.length) out.push(...bullets(diagram.branches), "");
     if (diagram.points.length) {
       out.push(...diagram.points.map((point) => `- ${[point.when, point.label].filter(Boolean).map(md).join(": ")}`), "");
     }
     if (diagram.columns.length) out.push(...table(diagram.columns), "");
-    if (diagram.before.length) out.push("Before:", "", ...diagram.before.map((item) => `- ${md(item)}`), "");
-    if (diagram.after.length) out.push("After:", "", ...diagram.after.map((item) => `- ${md(item)}`), "");
+    if (diagram.before.length) out.push("Before:", "", ...bullets(diagram.before), "");
+    if (diagram.after.length) out.push("After:", "", ...bullets(diagram.after), "");
     const drawing = mermaid(diagram);
     if (drawing) out.push(...drawing, "");
     if (diagram.caption) out.push(`**${md(diagram.caption)}**`, "");
@@ -258,9 +247,17 @@ export function buildExplainerRecord(model) {
     out.push("## Words used here", "", ...view.terms.map((row) => `- **${md(row.term)}**: ${md(row.plain)}`), "");
   }
   if (view.sources.length) {
-    out.push("## Where this came from", "", ...view.sources.map((item) => `- ${md(item)}`), "");
+    out.push("## Where this came from", "", ...bullets(view.sources), "");
   }
   return `${out.join("\n").trimEnd()}\n`;
+}
+
+/**
+ * @param {Record<string, unknown>} model
+ * @returns {string} the markdown record
+ */
+export function buildExplainerRecord(model) {
+  return explainerRecord(normalize(model));
 }
 
 function invokedDirectly() {
@@ -271,7 +268,6 @@ function invokedDirectly() {
   }
 }
 
-// The path with its nearest existing ancestor resolved through symlinks.
 function realTarget(path) {
   const parts = [];
   let dir = resolve(path);
@@ -294,11 +290,13 @@ function write(path, text) {
 
 function main(args) {
   const usage =
-    "usage: build-explainer.mjs --out-dir <dir> [--format page|markdown] --model <model.json> | --record <out.md> [--page <out.html>] [--model <model.json> | < model.json] | --check <page.html>";
+    "usage: build-explainer.mjs --out-dir <dir> [--format page|markdown] [--branding-option <value>] --model <model.json> | --record <out.md> [--page <out.html>] [--branding-option <value>] [--model <model.json> | < model.json] | --check <page.html>";
   const opts = {};
   for (let i = 0; i < args.length; i += 2) {
-    if (!["--record", "--page", "--check", "--model", "--out-dir", "--format"].includes(args[i]) || !args[i + 1]) return [2, "", usage];
-    opts[args[i].slice(2)] = args[i + 1];
+    const flag = args[i];
+    const value = args[i + 1];
+    if (!["--record", "--page", "--check", "--model", "--out-dir", "--format", "--branding-option"].includes(flag) || value === undefined || (value === "" && flag !== "--branding-option")) return [2, "", usage];
+    opts[flag.slice(2)] = value;
   }
   if (opts.check) {
     if (args.length > 2) return [2, "", usage];
@@ -335,9 +333,10 @@ function main(args) {
     return [2, "", "--page and --record must not share a directory; keep HTML views away from the markdown record"];
   }
   try {
-    // Build the page before writing anything, so a refused page leaves no half-written pair.
-    const page = opts.page ? buildExplainerPage(model) : null;
-    let out = write(opts.record, buildExplainerRecord(model));
+    const warnings = [];
+    const view = normalize(model, warnings);
+    const page = opts.page ? explainerPage(view, { brandingOption: opts["branding-option"] ?? null }) : null;
+    let out = write(opts.record, explainerRecord(view));
     if (page !== null) {
       try {
         out += write(opts.page, page);
@@ -346,8 +345,6 @@ function main(args) {
         throw error;
       }
     }
-    const warnings = [];
-    normalize(model, warnings);
     return [0, out, warnings.join("\n")];
   } catch (error) {
     return [error instanceof ViewBuildError ? 1 : 2, "", error.message];

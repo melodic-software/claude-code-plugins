@@ -1,29 +1,15 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Get-CisaKevCache.ps1.
-
-.DESCRIPTION
-The previous 32-byte size gate failed to detect the checked-in 238-byte seed
-stub, so the cache never refreshed on first run. These tests pin the new
-content-based detection (empty vulnerabilities array triggers refresh) and the
-atomic-rename fetch path, while keeping fetch side-effects isolated via temp
-directories and Pester mocks.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-CisaKevCache.ps1' -MockHelpers
 
-    # The one-vulnerability KEV document the fetch mock and every cache seed share.
     function ConvertTo-KevCacheJson {
         param([Parameter(Mandatory)] [string] $CveId)
         @{ vulnerabilities = @(@{ cveID = $CveId }) } | ConvertTo-Json
     }
 
     function Set-KevFetchMock {
-        # Mocks Invoke-WebRequest to write the payload to the .download temp file; it rides in
-        # a script-scope variable because GetNewClosure would hide the injected $OutFile.
         param([Parameter(Mandatory)] [string] $CveId)
         $script:KevFetchPayload = ConvertTo-KevCacheJson -CveId $CveId
         Mock Invoke-WebRequest {
@@ -244,8 +230,6 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
 
             Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath | Out-Null
 
-            # A self-prepended timestamp ("<ts> <ts> egress GET ...") is unparsable by
-            # Read-EgressLog and drops the fetch from urls_called.
             $get = @(Read-EgressLog -LogPath $script:logPath | Where-Object { $_.kind -eq 'GET' })
             $get.Count | Should -BeGreaterOrEqual 1
             $get[0].uri | Should -Match 'cisa\.gov'

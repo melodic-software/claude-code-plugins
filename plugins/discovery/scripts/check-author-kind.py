@@ -51,7 +51,6 @@ Output (stdout, one line):
 TIERS = ("Direct", "Supported", "Inferred", "Speculative", "Unknown")
 OWNER_QUOTE = "owner-quote"
 KINDS = (OWNER_QUOTE, "agent-relay")
-# The parser opens a source item on url:; an intent source opens on ref:.
 SOURCE_REF = re.compile(r"^(\s*- )ref(\s*:)")
 
 
@@ -103,7 +102,6 @@ def grade(csa, slice_dir: Path) -> tuple[int, str]:
         raise csa.Ungradeable(f"slice directory not found: {slice_dir}")
     if not (slice_dir / "INTENT.md").is_file():
         raise csa.Ungradeable(f"no index: {slice_dir / 'INTENT.md'}")
-    # fnmatchcase, not glob: pathlib's glob is case-insensitive on Windows.
     sidecars = sorted(
         p
         for p in slice_dir.iterdir()

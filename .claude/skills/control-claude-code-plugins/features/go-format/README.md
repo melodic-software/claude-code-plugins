@@ -4,7 +4,6 @@ The skills of `plugins/go-format`. Each one is driven with `<plugin-dir>` set to
 
 ## Parts
 
-- `check`: Report whether goimports and node are installed. Never installs.
 - `setup`: Verify go-format's prerequisites and configuration here, and register its git pre-commit entry. No plain-words entry.
 
 ## Sub-features
@@ -15,7 +14,7 @@ none
 
 - `/go-format:<skill> <args>` as the `logs` prompt, in print mode | driven
 - `/go-format:<skill> <args>`, typed at the prompt of the terminal session | driven
-- A request in plain words that names the skill's job, typed at the prompt | driven
+- A request in plain words that names the skill's job, typed at the prompt | not driven: the only skill, setup, has no plain-words entry
 - The same skill in Claude Desktop | not driven: terms
 
 ## Reset

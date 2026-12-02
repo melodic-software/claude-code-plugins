@@ -1,9 +1,3 @@
-// The fixed tool set of ADR 0086 section 2 and its write-tier amendment: every
-// registration exposes these five tools and no others, and the list never
-// changes while the server runs. The write tool is listed on every registration and refused on one that
-// did not opt in. Each call resolves its database against the registration's
-// allow-list before the executor sees it, so a refused name never opens a
-// connection.
 import { checkStatement, checkWriteStatement } from './statement.mjs';
 
 /**
@@ -23,8 +17,6 @@ import { checkStatement, checkWriteStatement } from './statement.mjs';
  * @property {() => Promise<void>} [close]
  */
 
-// Claude Code shows the permission prompt for a tool carrying this on every
-// call, in every permission mode, and an allow rule does not skip it.
 export const REQUIRES_USER_INTERACTION = 'anthropic/requiresUserInteraction';
 
 function deepFreeze(value) {
@@ -35,17 +27,10 @@ function deepFreeze(value) {
   return value;
 }
 
-const databaseProperty = {
-  type: 'string',
-  minLength: 1,
-  description: "A database from this registration's allow-list. Defaults to the first one.",
-};
+const nonEmptyString = (description) => ({ type: 'string', minLength: 1, description });
 
-const schemaProperty = {
-  type: 'string',
-  minLength: 1,
-  description: 'A schema name, such as dbo.',
-};
+const databaseProperty = nonEmptyString("A database from this registration's allow-list. Defaults to the first one.");
+const schemaProperty = nonEmptyString('A schema name, such as dbo.');
 
 export const TOOLS = deepFreeze([
   {
@@ -53,13 +38,15 @@ export const TOOLS = deepFreeze([
     title: 'Run one read query',
     description:
       'Runs one read statement: a single SELECT, optionally led by WITH. Any other statement, a batch, ' +
-      'SELECT ... INTO, an OPTION clause, OPENROWSET, OPENQUERY, OPENDATASOURCE and lock-holding table hints are refused.',
+      'SELECT ... INTO, an OPTION clause, OPENROWSET, OPENQUERY, OPENDATASOURCE and lock-holding table hints are refused. ' +
+      'Returns columns, rows, rowCount and truncated: rows stop at the registration row cap (1,000 by default) with truncated true, ' +
+      'and a call that runs past the request timeout (30 seconds by default) is cancelled and returns an error.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       required: ['sql'],
       properties: {
-        sql: { type: 'string', minLength: 1, description: 'The SELECT statement to run.' },
+        sql: nonEmptyString('The SELECT statement to run.'),
         database: databaseProperty,
       },
     },
@@ -67,20 +54,26 @@ export const TOOLS = deepFreeze([
   {
     name: 'list_objects',
     title: 'List schemas, tables and views',
-    description: 'Lists the schemas, tables and views in one database.',
+    description:
+      'Lists the schemas, tables and views in one database, or in one schema when schema is given, as far as this ' +
+      "registration's read login can see. Returns schemas (names) and objects (schema, name, type), with truncated true " +
+      'when a list stopped at the registration row cap. It returns no columns; describe_object gives those.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
         database: databaseProperty,
-        schema: { ...schemaProperty, description: 'List only objects in this schema.' },
+        schema: nonEmptyString('List only objects in this schema.'),
       },
     },
   },
   {
     name: 'describe_object',
     title: 'Describe a table or view',
-    description: 'Describes the columns, keys and indexes of one table or view.',
+    description:
+      "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema. " +
+      'Returns columns (name, type, maxLength, precision, scale, nullable, default), keys, indexes and truncated; ' +
+      "a table or view this registration's read login cannot see is an error.",
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -88,7 +81,7 @@ export const TOOLS = deepFreeze([
       properties: {
         database: databaseProperty,
         schema: schemaProperty,
-        name: { type: 'string', minLength: 1, description: 'The table or view name.' },
+        name: nonEmptyString('The table or view name.'),
       },
     },
   },
@@ -106,7 +99,7 @@ export const TOOLS = deepFreeze([
       properties: {
         database: databaseProperty,
         schema: schemaProperty,
-        name: { type: 'string', minLength: 1, description: 'The table the write targets.' },
+        name: nonEmptyString('The table the write targets.'),
       },
     },
   },
@@ -116,17 +109,19 @@ export const TOOLS = deepFreeze([
     description:
       'Runs one INSERT, UPDATE, DELETE or MERGE, optionally led by WITH, in one batch that commits only when the ' +
       'statement affects exactly expectedRows rows and rolls back otherwise. A person approves every call. ' +
-      'Refused unless this registration was started with --write and a write login.',
+      'Refused unless this registration was started with --write and a write login. ' +
+      'Returns committed and rowCount; a rollback on a row-count mismatch is an error naming both counts. ' +
+      'An OUTPUT clause, a batch and SELECT ... INTO are refused. After a timeout, or when a trigger returns more rows than the row cap, ' +
+      'whether it committed is not known: read the table before trying again.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       required: ['sql', 'expectedRows'],
       properties: {
-        sql: { type: 'string', minLength: 1, description: 'The write statement to run.' },
+        sql: nonEmptyString('The write statement to run.'),
         expectedRows: {
           type: 'integer',
           minimum: 0,
-          // @@ROWCOUNT is an int.
           maximum: 2_147_483_647,
           description: 'How many rows of the target table the statement must affect for the batch to commit.',
         },
@@ -139,7 +134,6 @@ export const TOOLS = deepFreeze([
 
 export const TOOL_NAMES = deepFreeze(TOOLS.map((tool) => tool.name));
 
-// A refusal the agent can act on: it reaches the client as a tool error.
 export class ToolInputError extends Error {
   constructor(message) {
     super(message);
@@ -147,9 +141,6 @@ export class ToolInputError extends Error {
   }
 }
 
-// Every property of every tool is a non-empty string or a bounded
-// non-negative integer, so the check stays this small; a property of another
-// type needs its own branch here.
 function checkArguments(tool, args) {
   const given = args ?? {};
   if (typeof given !== 'object' || Array.isArray(given)) throw new ToolInputError('arguments must be an object');
@@ -186,9 +177,6 @@ const withSchema = (request, schema) => (schema === undefined ? request : { ...r
 export const WRITE_NOT_OPTED_IN =
   'this registration did not opt in to writes: start it with --write and an environment whose write block names a separate write login';
 
-// Checks the call, then hands it to the executor. Throws ToolInputError for a
-// refusal; any other error comes from the executor. writeExecutor, which
-// connects as the write principal, exists only on a registration that opted in.
 export async function callTool({ databases, executor, writeExecutor }, name, args) {
   const tool = TOOLS.find((candidate) => candidate.name === name);
   if (!tool) throw new ToolInputError(`unknown tool ${name}`);
@@ -204,7 +192,6 @@ export async function callTool({ databases, executor, writeExecutor }, name, arg
     case 'write': {
       const verdict = checkWriteStatement(checked.sql);
       if (!verdict.ok) throw new ToolInputError(`the write reject list refused the statement: ${verdict.reason}`);
-      // The executor runs more statements after this one, and MERGE must end in a semicolon.
       const sql = verdict.terminated ? checked.sql : `${checked.sql}\n;`;
       return writeExecutor.write({ database, sql, expectedRows: checked.expectedRows });
     }

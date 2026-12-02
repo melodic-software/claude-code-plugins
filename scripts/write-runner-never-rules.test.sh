@@ -1,20 +1,5 @@
 #!/usr/bin/env bash
-# Structure test: pr-run-activity-write.yml keeps every clause of the
-# apply-conflict-patch `never` row in .github/actions/resolve-config/activity-rules.json
-# ("Runs a model or head code, force-pushes, or pushes a model edit outside the
-# conflicted paths"), and hands the report-escalation script the base's tracker
-# config.
-#
-# Reads the workflow as YAML (the runner-policy `yaml` package, which CI
-# installs for check-read-caller-keys.test.sh) and asserts on step order,
-# conditions and step bodies. What it cannot assert from this file:
-#   - The skill's own allowed-tools Bash grant (its SKILL.md) and its token:
-#     with a contents-write token the model could push or run head code
-#     itself. The backstops are the App's missing `workflows` permission and
-#     ADR 0055's accepted residual, not this file.
-#   - That apply-patch.mjs refuses every workflow change a merge pushes;
-#     apply-patch.test.mjs owns that.
-# test-scope: .github/workflows/pr-run-activity-write.yml .github/actions/resolve-config/activity-rules.json .github/actions/collect-base-activity/action.yml .github/scripts/merge-base/run-prepare.sh .github/scripts/apply-patch/apply-patch.mjs .github/actions/resolve-config/patch-rules.json .github/standards/runner-policy/package.json
+# test-scope: .github/workflows/pr-run-activity-write.yml .github/actions/resolve-config/activity-rules.json .github/actions/collect-base-activity/action.yml .github/scripts/merge-base/run-prepare.sh .github/scripts/apply-patch/apply-patch.mjs .github/actions/resolve-config/patch-rules.json scripts/ci-deps/package.json .github/scripts/pr-run-activity-read/write-reuse-summary-data.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,7 +10,7 @@ results=$(
   cd "$ROOT" && node --input-type=module - <<'EOF'
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-const require = createRequire(`${process.cwd()}/.github/standards/runner-policy/package.json`);
+const require = createRequire(`${process.cwd()}/scripts/ci-deps/package.json`);
 const YAML = require("yaml");
 
 const say = (good, text) => console.log(`${good ? "ok" : "fail"}\t${text}`);
@@ -47,14 +32,13 @@ const mint = at((s) => s.id === "lane-token");
 const body = (s) => `${s.run ?? ""}${s.with?.script ?? ""}`;
 const after = steps.slice(checkout + 1);
 
-// Clause 1: no force-push. The promote step moves a skill's lane branch;
-// apply-patch.mjs moves the PR branch for a patch, a merge's included.
+// Clause 1: no force-push. apply-patch.mjs moves the PR branch for a patch, a
+// merge's included; no step of the workflow moves a ref itself.
 const applyPatch = readFileSync(".github/scripts/apply-patch/apply-patch.mjs", "utf8");
-const updates = steps.flatMap((s) => body(s).match(/updateRef\([^)]*\)/g) ?? []);
-say(updates.length >= 1, `the run job updates refs through updateRef (${updates.length} calls)`);
+const updates = steps.flatMap((s) => body(s).match(/(update|create)Ref\(/g) ?? []);
+say(updates.length === 0, `no step of the run job creates or updates a ref itself (${updates.length} calls)`);
 say(/write: \(api, ref, commit\) => api\.updateRef\(`heads\/\$\{ref\}`, commit, false\)/.test(applyPatch)
   && !/updateRef\([^)]*true\)/.test(applyPatch), "apply-patch.mjs moves the PR branch with force: false");
-say(updates.every((u) => /force: false/.test(u)), "every updateRef call passes force: false");
 say(!steps.some((s) => /git\s+push|--force|\+refs\//.test(body(s))), "no step runs git push or a forced refspec"); // portability-ok: embedded node JavaScript regex, not a shell tool pattern
 say(!steps.some((s) => /(update|create)Ref\(/.test(body(s)) && /Ref\([^)]*force:\s*true/.test(body(s))), // portability-ok: embedded node JavaScript regex, not a shell tool pattern
   "no ref update sets force: true");
@@ -95,8 +79,11 @@ for (const id of ["merge-bin", "hold-label", "stage"]) {
   say(i >= 0 && i < checkout, `step ${id} copies from the base before the head checkout`);
 }
 const copy = byId("merge-bin").run ?? "";
-say(/\.base\/\.github\/scripts\/merge-base\//.test(copy) && /\.base\/plugins\/source-control\/scripts\/resolve-version-bump-conflict\.sh/.test(copy)
-  && /sha256sum/.test(copy), "the merge scripts and the version-bump script are copied from .base with their SHA-256");
+const stageBin = readFileSync(".github/scripts/merge-base/stage-bin.sh", "utf8");
+say(/^bash \.base\/\.github\/scripts\/merge-base\/stage-bin\.sh /.test(copy) && /\.base\/\.github\/scripts\/merge-base\/\{prepare,run-prepare,tree-entries\}\.sh/.test(copy)
+  && /\.base\/plugins\/source-control\/scripts\/resolve-version-bump-conflict\.sh/.test(copy)
+  && /cp "\$file" "\$BIN\/\$name\.sh"/.test(stageBin) && /sha256sum <"\$BIN\/\$name\.sh"/.test(stageBin),
+  "the merge scripts and the version-bump script are copied from .base with their SHA-256");
 for (const [id, run, scripts] of [
   ["prepare", byId("prepare").run ?? "", ["run-prepare"]],
   ["run-prepare.sh", runPrepare, ["prepare", "resolve-version-bump-conflict"]],
@@ -117,16 +104,17 @@ const headRun = /(^|[\s;&|(])(\.\/|npm |npx |yarn |pnpm |make\b|pytest|python |n
 const offenders = after.filter((s) => s.run && headRun.test(s.run)).map((s) => s.name);
 say(offenders.length === 0, `no run step after the head checkout runs head code (${offenders.join(", ") || "none"})`);
 const script = byId("act-script").run ?? "";
-say(/"\$RUNNER_TEMP\/base-script\/\$\(basename "\$SCRIPT"\)"/.test(script), "a script activity runs from its base copy");
-const skill = byId("act-skill");
-const args = String(skill.with?.claude_args ?? "");
-// The action admits the lanes App, which the trigger gate passes only on its
-// app field write, and github-actions only on a dispatcher-sent run the gate
-// verified; never '*'. cant-fail-ok: the allowed_bots value is the contract.
-say(skill.with?.allowed_bots === "${{ inputs.dispatcher-run-id != '' && 'melodic-automation-lanes[bot],github-actions' || 'melodic-automation-lanes[bot]' }}",
-  `the skill admits the lanes App, and github-actions only with a dispatcher-run-id (got ${JSON.stringify(skill.with?.allowed_bots)})`);
-say(/--setting-sources user/.test(args) && /--permission-mode dontAsk/.test(args) && !/bypass/i.test(args),
-  "the skill loads user settings only, under dontAsk");
+say(/^ *"\$STAGED_SCRIPT"$/m.test(script) && byId("act-script").env?.STAGED_SCRIPT === "${{ steps.stage.outputs.script-path }}"
+  && byId("stage").uses === "./.base/.github/actions/collect-base-activity",
+  "a script activity runs from its base copy");
+// No model runs beside the lane token: no step runs claude-code-action or
+// takes a Claude credential, and a skill fails red before the mint.
+say(!steps.some((s) => /claude-code-action/.test(s.uses ?? "")) && !/secrets\./.test(JSON.stringify(wf.jobs.run)) && !wf.on.workflow_call.secrets,
+  "the write runner runs no model and takes no secret");
+const refuseSkill = at((s) => s.name === "Assert a skill runs in the read runner");
+say(refuseSkill >= 0 && refuseSkill < mint && String(steps[refuseSkill].if ?? "") === "steps.config.outcome == 'success' && steps.config.outputs.kind == 'skill'"
+  && /exit 1/.test(steps[refuseSkill].run ?? ""),
+  "a skill fails red before the mint");
 const stage = readFileSync(".github/actions/collect-base-activity/action.yml", "utf8");
 // The five exceptions: an activity's `checks`, each a read-only base-copy
 // wrapper the skill may run with no arguments; its `verify-scripts`, each a
@@ -152,13 +140,12 @@ say(/chmod -R a-w "\$VERIFY_DIR"/.test(stage) && /disallowed="\$\{disallowed:\+\
 const refuse = at((s) => s.name === "Assert review-threads runs in the read runner");
 say(refuse >= 0 && refuse < mint && /steps\.config\.outputs\.prepare == 'review-threads'/.test(steps[refuse].if ?? "") && /exit 1/.test(steps[refuse].run ?? ""),
   "a review-threads activity fails red before the mint");
-say(!steps.some((s) => ["feedback-select", "feedback-collect"].includes(s.id)) && !("THREAD_FILE" in (byId("promote").env ?? {})),
+say(!steps.some((s) => ["feedback-select", "feedback-collect"].includes(s.id)),
   "the write runner keeps no review threads and collects no replies");
 say(/proceed != 'false'/.test(byId("head-recheck").if ?? ""), "a select step that does not proceed skips the mint");
 const runSteps = JSON.stringify(steps);
 say(!/resolveReviewThread|\/replies['"`]|record-round/.test(runSteps) && !/feedback-round/.test(JSON.stringify(steps.map((s) => s.id))),
   "no step of the write runner replies on or resolves a review thread");
-const promoteScript = String(byId("promote").with?.script ?? "");
 say(byId("act-script").env?.RUN_SHA256 === "${{ inputs.review-run-sha256 }}",
   "the reply script gets the SHA-256 of the run.json the caller's select job wrote");
 // "Re-run failed jobs" on the reply job alone bumps github.run_attempt but
@@ -174,8 +161,10 @@ say(runDownload?.with?.name === "feedback-context-${{ inputs.review-run-attempt 
   && replyDownload?.with?.name === "feedback-replies-${{ inputs.lane }}-address-feedback-${{ inputs.review-replies-attempt }}",
   "the reply job downloads run.json and the replies by their writers' attempts, so a re-run of it alone still finds them");
 const actors = at((s) => s.id === "reply-actors");
-say(actors >= 0 && actors < checkout && /\.base\/\.github\/standards\/trusted-actors\/trusted-actors\.json/.test(byId("reply-actors").run ?? ""),
-  "the reply script's trusted-actors list is copied from the base before the head checkout");
+const standards = at((s) => s.id === "standards");
+say(actors >= 0 && actors < checkout && standards >= 0 && standards < actors && byId("reply-actors").run === 'cp "$TRUSTED_ACTORS_PATH" "$COPY"'
+  && byId("reply-actors").env?.TRUSTED_ACTORS_PATH === "${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json",
+  "the reply script's trusted-actors list is copied from the standards checkout before the head checkout");
 say(/\?\*:feedback-uncertain \| \?\*:feedback-not-landed \| \?\*:feedback-invalid\)/.test(byId("act-script").run ?? "")
   && /\?\*:feedback-partial \| \?\*:feedback-incomplete \| \?\*:feedback-disputed\)/.test(byId("act-script").run ?? ""),
   "a script escalates only with the reply script's own reasons, and only in review-replies mode");
@@ -187,20 +176,13 @@ say(/:\?\*:dependency-invalid \| :\?\*:dependency-fix-not-landed\)/.test(byId("a
   && /:\?\*:dependency-fix-refused\)/.test(byId("act-script").run ?? ""),
   "a script escalates with the verdict script's reasons only in dependency-verdict mode");
 // dependency-review runs on the read runner, after its caller's select job:
-// this file refuses it before the mint, selects nothing, promotes no fix and
-// collects no verdict; apply-patch pushes the fix under the dependency-review row.
+// this file refuses it before the mint, selects nothing and collects no
+// verdict; apply-patch pushes the fix under the dependency-review row.
 const refuseDependency = at((s) => s.name === "Assert dependency-review runs in the read runner");
 say(refuseDependency >= 0 && refuseDependency < mint && /steps\.config\.outputs\.prepare == 'dependency-review'/.test(steps[refuseDependency].if ?? "") && /exit 1/.test(steps[refuseDependency].run ?? ""),
   "a dependency-review activity fails red before the mint");
-say(!steps.some((s) => ["dependency-select", "dependency-collect"].includes(s.id)) && !/DEPENDENCY_REVIEW|CLASSIFY_SHA256|inFixScope|fixRefusal/.test(promoteScript),
-  "the write runner selects no dependency pull request, promotes no dependency fix and collects no verdict");
-// apply-patch runs from a base copy, so each sibling-directory module it or
-// its predicates import must be copied beside it.
-const siblingImports = ["apply-patch.mjs", "predicates.mjs"].flatMap((file) =>
-  [...readFileSync(`.github/scripts/apply-patch/${file}`, "utf8").matchAll(/from "\.\.\/([a-z-]+)\/([^"/]+)"/g)].map((m) => [m[1], m[2]]));
-say(siblingImports.length > 0 && siblingImports.every(([dir, name]) => (byId("apply-base").run ?? "").includes(`cp .base/.github/scripts/${dir}/${name} "$RUNNER_TEMP/${dir}/"`)
-  && new RegExp(`mkdir -p [^\\n]*"\\$RUNNER_TEMP/${dir}"`).test(byId("apply-base").run ?? "")),
-  "the apply-patch base copy holds every sibling-directory module apply-patch.mjs and its predicates import");
+say(!steps.some((s) => ["dependency-select", "dependency-collect"].includes(s.id)),
+  "the write runner selects no dependency pull request and collects no verdict");
 say(/chmod -R a-w "\$CHECKS_DIR"/.test(stage) && /disallowed="\$\{disallowed:\+\$disallowed,\}Edit\(\/\$CHECKS_DIR\/\*\*\),Write\(\/\$CHECKS_DIR\/\*\*\)"/.test(stage),
   "the check wrappers and their base copy are read-only to the skill");
 say(/chmod -R a-w "\$DOCS_DIR"/.test(stage) && /disallowed="Edit\(\/\$DOCS_DIR\/\*\*\),Write\(\/\$DOCS_DIR\/\*\*\)"/.test(stage),
@@ -214,7 +196,7 @@ say(/sha256/.test(byId("tracker-config").run ?? ""), "the tracker config copy re
 const scriptEnv = byId("act-script").env ?? {};
 say(/base-script/.test(String(scriptEnv.TRACKER_CONFIG ?? "")), "the script step gets TRACKER_CONFIG from the base copy");
 const trackerCheck = script.search(/sum=\$\(sha256sum <"\$TRACKER_CONFIG"\)\n\s*if \[ "\$\{sum%% \*\}" != "\$TRACKER_SHA256" \]; then\n[^\n]*\n\s*exit 1/); // portability-ok: embedded node JavaScript regex, not a shell tool pattern
-say(trackerCheck >= 0 && trackerCheck < script.indexOf('"$RUNNER_TEMP/base-script/$(basename'),
+say(trackerCheck >= 0 && trackerCheck < script.indexOf('"$STAGED_SCRIPT"'),
   "the script step fails on a tracker config whose SHA-256 differs, before running the script");
 
 // Hash checks compare and fail, not merely run.
@@ -246,13 +228,9 @@ say(octokitCallers.length === 0, `no github-script step calls getOctokit (${octo
 say(applyPatch.indexOf("await target.held(api, number,", applyPatch.indexOf("async function pushMerge")) < applyPatch.indexOf("await api.createCommit(message, tree, [headSha, merge.baseSha])"),
   "apply-patch.mjs re-reads the PR's holds before creating a merge commit");
 const holdLabel = byId("hold-label").run ?? "";
-const promoteEnv = byId("promote").env ?? {};
 say(/\.base\/docs\/conventions\/work-items\.yaml/.test(holdLabel) && /labels-absent/.test(holdLabel) && /echo "labels=\$labels"/.test(holdLabel)
-  && /^\$\{\{ steps\.hold-label\.outputs\.labels \}\}$/.test(String(promoteEnv.HOLD_LABELS))
-  && String(promoteEnv.READ_TOKEN) === "${{ github.token }}"
-  && /^\$\{\{ steps\.hold-label\.outputs\.labels \}\}$/.test(String(byId("act-script").env?.HOLD_LABELS))
-  && /^\$\{\{ steps\.gate\.outputs\.pr-number \}\}$/.test(String(promoteEnv.PR_NUMBER)),
-  "the hold labels are resolved from the base before the head checkout and reach the promote step with the read-only token and the apply-patch script");
+  && /^\$\{\{ steps\.hold-label\.outputs\.labels \}\}$/.test(String(byId("act-script").env?.HOLD_LABELS)),
+  "the hold labels are resolved from the base before the head checkout and reach the apply-patch script");
 
 // Issue mode runs its skill in the read runner, which holds no lane token:
 // these checks read that file. Only the skill run collects the outcome, and
@@ -296,15 +274,15 @@ say(byId("act-script").env?.REUSE_BRANCH === "${{ inputs.reuse-branch }}", "the 
 // run job, started only by the earlier-work check's reuse-branch (which skips
 // the model). It holds no id-token, reads the branch as data, and no step can
 // turn it red.
-const sjob = rwf.jobs.summary ?? {};
+const sjob = rwf.jobs["generate-reuse-summary"] ?? {};
 const ssteps = sjob.steps ?? [];
 const sById = (id) => ssteps.find((s) => s.id === id) ?? {};
 const summaryIds = ["summary-data", "summary-models", "summary-prompt", "summary-key", "summary-token", "summary-collect"];
 say(!rsteps.some((s) => summaryIds.includes(s.id) || /claude-code-action/.test(s.uses ?? "")),
   "the run job runs no summary step and no claude-code-action step");
-say(JSON.stringify(sjob.needs) === '["run","issue-fields"]' && /needs\.issue-fields\.outputs\.reuse-branch != ''/.test(String(sjob.if ?? ""))
-  && /needs\.issue-fields\.outputs\.checked == 'true'/.test(String(sjob.if ?? "")) && /!cancelled\(\)/.test(String(sjob.if ?? "")),
-  "the summary job runs after the run and issue-fields jobs, only on the checked reuse branch");
+say(JSON.stringify(sjob.needs) === '["run","check-issue-fields"]' && /needs\.check-issue-fields\.outputs\.reuse-branch != ''/.test(String(sjob.if ?? ""))
+  && /needs\.check-issue-fields\.outputs\.checked == 'true'/.test(String(sjob.if ?? "")) && /!cancelled\(\)/.test(String(sjob.if ?? "")),
+  "the generate-reuse-summary job runs after the run and check-issue-fields jobs, only on the checked reuse branch");
 say(JSON.stringify(sjob.permissions) === JSON.stringify({ contents: "read" }),
   "the summary job holds contents: read and nothing else, no id-token");
 say(rwf.jobs.run.outputs?.["reuse-branch"] === "${{ steps.issue-prior.outputs.reuse-branch }}",
@@ -318,15 +296,17 @@ say(summaryIds.every((id) => sById(id).id === id) && !/lane-token/.test(JSON.str
 const sBase = ssteps.find((s) => /actions\/checkout/.test(s.uses ?? "")) ?? {};
 const sTip = sById("tip");
 say(sBase.with?.ref === "${{ steps.tip.outputs.sha }}" && sBase.if === "steps.tip.outputs.sha != ''"
-  && sTip.env?.TIP_BRANCH === "${{ github.event.repository.default_branch }}" && sTip.uses === undefined
+  && sTip.with?.branch === "${{ github.event.repository.default_branch }}" && /^melodic-software\/ci-workflows\/\.github\/actions\/resolve-branch-tip@main$/.test(sTip.uses ?? "")
   && ssteps.indexOf(sTip) !== -1 && ssteps.indexOf(sTip) < ssteps.indexOf(sBase)
   && sBase.with?.["persist-credentials"] === false
   && ssteps.filter((s) => /actions\/checkout/.test(s.uses ?? "")).length === 1,
   "the summary job takes its code only from the default branch tip, without persisted credentials");
 const summaryData = sById("summary-data");
-say(summaryData.env?.GITHUB_TOKEN === "${{ github.token }}" && /GIT_CONFIG_GLOBAL=\/dev\/null/.test(summaryData.run ?? "")
-  && /--filter=blob:none/.test(summaryData.run ?? "")
-  && /diff --no-ext-diff --no-textconv/.test(summaryData.run ?? "") && !/checkout|worktree|npm |bash "\$SRC|node "\$SRC/.test(summaryData.run ?? ""),
+const SUMMARY_DATA = ".github/scripts/pr-run-activity-read/write-reuse-summary-data.sh";
+const summaryDataRun = summaryData.run === `bash .base/${SUMMARY_DATA}` ? readFileSync(SUMMARY_DATA, "utf8") : "";
+say(summaryData.env?.GITHUB_TOKEN === "${{ github.token }}" && /GIT_CONFIG_GLOBAL=\/dev\/null/.test(summaryDataRun)
+  && /--filter=blob:none/.test(summaryDataRun)
+  && /diff --no-ext-diff --no-textconv/.test(summaryDataRun) && !/checkout|worktree|npm |bash "\$SRC|node "\$SRC/.test(summaryDataRun),
   "the summary data step fetches the branch as objects with the read-only token and diffs it without running anything from it");
 // One launcher step per secret: the first call's pass on the API key, the
 // second call's on the OAuth token, the third call's on the fallback token.
@@ -347,7 +327,7 @@ say(summaryLegs.every(([id]) => {
 }) && summaryData.env?.DATA === "${{ github.workspace }}/.summary",
   "the summary model reads the data directory under the workspace and nothing else, under dontAsk, and returns structured output");
 const summaryCollect = sById("summary-collect");
-say(summaryCollect.env?.REUSE_BRANCH === "${{ needs.issue-fields.outputs.reuse-branch }}"
+say(summaryCollect.env?.REUSE_BRANCH === "${{ needs.check-issue-fields.outputs.reuse-branch }}"
   && summaryCollect.env?.TIP === "${{ steps.summary-data.outputs.tip }}" && /try fromjson catch null/.test(summaryCollect.run ?? ""),
   "the summary file binds the model's output to the runner's branch and tip");
 const summaryDownload = steps.find((s) => s.name === "Download the reused branch's summary");
@@ -357,7 +337,7 @@ say(/inputs\.reuse-branch != ''/.test(String(summaryDownload?.if ?? "")) && /ste
 EOF
 )
 if [[ -z "$results" ]]; then
-  fail "the structure check printed nothing; is .github/standards/runner-policy installed?"
+  fail "the structure check printed nothing; is scripts/ci-deps installed?"
 fi
 while IFS=$'\t' read -r verdict text; do
   [[ -n "$verdict" ]] || continue

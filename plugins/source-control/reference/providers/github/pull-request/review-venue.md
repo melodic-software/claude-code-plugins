@@ -4,6 +4,11 @@ The GitHub facts behind the pull-request skill's
 [review venue](../../../../skills/pull-request/reference/review-venue.md). That file owns the rule
 and what each line means; this one says how `scripts/review-venue.sh` reads GitHub.
 
+`<owner>/<repo>` is the script's `--repo` value. The ready phase passes the repository it
+resolved ([Find the PR for the branch](ready-for-review.md#find-the-pr-for-the-branch)). Without
+`--repo` the script leaves gh's `{owner}/{repo}` placeholders, which expand from `GH_REPO`, else
+from the shell's directory.
+
 ## Read the setting at the base
 
 `scripts/read-review-venue.sh` takes the base's copy of `docs/conventions/source-control.yaml`
@@ -23,21 +28,25 @@ gh api -i -X GET "repos/$BASE_REPO/contents/docs/conventions/source-control.yaml
 
 ## Which workflows are lanes
 
-A lane is a caller workflow whose pull request runs reference one of the org's reusable review
-workflows, fixed in the script:
+A lane is a caller workflow whose pull request runs reference a reusable review workflow the
+`review_lane_workflows` setting names, as `<owner>/<repo>/.github/workflows/<file>@<ref>`. The
+script reads the setting through babysit-prs' `babysit_merge_settings.py`, from the operator's own
+user or managed settings and never from the repository, so a pull request cannot make its own
+workflow a lane. Unset, no workflow is a lane and every lane reads `local absent`.
 
-| Lane | Reusable workflow the caller's runs reference |
+| Entry | The caller's runs count for |
 |---|---|
-| `code-review` | `melodic-software/ci-workflows/.github/workflows/pr-review.yml@<sha>`, or `pr-review-cli.yml@<sha>` from a caller whose path does not contain `security` |
-| `security-review` | `melodic-software/ci-workflows/.github/workflows/pr-review-security.yml@<sha>`, or `pr-review-cli.yml@<sha>` from a caller whose path contains `security` |
+| `code-review=<owner>/<repo>/.github/workflows/<file>` | `code-review` |
+| `security-review=<owner>/<repo>/.github/workflows/<file>` | `security-review` |
+| `either=<owner>/<repo>/.github/workflows/<file>` | `security-review` from a caller whose path contains `security`, `code-review` from any other |
 
-The run listing does not show `pr-review-cli.yml`'s `lane` input, so the caller's path decides its
+The run listing does not show an `either` workflow's lane input, so the caller's path decides its
 lane. Otherwise the caller's file name does not matter (`pr-review-hosted.yml` on a public
 repository, `pr-review.yml` on a private one). The script reads the `referenced_workflows` field of the
 repository's newest pull request runs, up to three pages of 100:
 
 ```bash
-gh api "repos/{owner}/{repo}/actions/runs?event=pull_request&per_page=100&page=1"
+gh api "repos/<owner>/<repo>/actions/runs?event=pull_request&per_page=100&page=1"
 ```
 
 The caller job skips a draft, and a skipped run still lists the reusable workflow, so a repository
@@ -57,14 +66,12 @@ seconds. When it is still not whole, each lane it leaves undecided reads `local 
 partial page is never taken as the end of the listing, so it cannot read `absent` or `stale`. A
 failed `gh` call or unparsable JSON still exits 2. Pointer: both fields are read at
 [REST API: list workflow runs for a repository](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository).
-As of: 2026-10-30. Recheck trigger: that section drops `total_count` or makes either field
-optional.
 
 ## The lane's newest verdict
 
 ```bash
-gh api "repos/{owner}/{repo}/actions/workflows/<workflow_id>"
-gh api "repos/{owner}/{repo}/actions/workflows/<workflow_id>/runs?event=pull_request&per_page=100"
+gh api "repos/<owner>/<repo>/actions/workflows/<workflow_id>"
+gh api "repos/<owner>/<repo>/actions/workflows/<workflow_id>/runs?event=pull_request&per_page=100"
 ```
 
 The first read gives the workflow's `state`. Any value but `active` reads `local absent`: a
@@ -74,8 +81,6 @@ Pointer: `state` and its values are read at
 [REST API: get a workflow](https://docs.github.com/en/rest/actions/workflows#get-a-workflow), the
 `event` filter at
 [REST API: list workflow runs for a workflow](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow).
-As of: 2026-10-17. Recheck trigger: either section renames `state` or `event`, or changes what
-`active` means.
 
 Runs come newest first. The script takes the first with `status` `completed` and a `conclusion`
 other than `skipped` (a draft, or an actor the lane does not admit) and `cancelled` (a newer push
@@ -85,18 +90,18 @@ job non-zero, so its run concludes `failure`.
 A run that did not succeed gets two more reads before it counts:
 
 ```bash
-gh api "repos/{owner}/{repo}/actions/runs/<run_id>/jobs?per_page=100"
-gh api "repos/{owner}/{repo}/check-runs/<job_id>/annotations?per_page=100"
+gh api "repos/<owner>/<repo>/actions/runs/<run_id>/jobs?per_page=100"
+gh api "repos/<owner>/<repo>/check-runs/<job_id>/annotations?per_page=100"
 ```
 
 A job's `id` is its check run's id. When every failed or timed-out job carries a `failure`
 annotation whose message starts `failure-class=skipped-validation`, the pull request edited the
 caller workflow, claude-code-action skipped itself, and the run is passed over like a skipped one.
 Any other class, `rate-limit` included, or a failed run with no failed job, keeps its verdict.
-After 10 such runs in a row the lane reads `local stale`. Pointer: the annotation is the reusable
-workflow's last step, `echo "::error title=$LANE failed::failure-class=..."`, in
-[ci-workflows `pr-review.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review.yml)
-and `pr-review-security.yml` (`pr-review-cli.yml`'s publish step writes it after the lane id, `<lane>: failure-class=...`); the reads are at
+After 10 such runs in a row the lane reads `local stale`. Pointer: the annotation is written by
+[ci-workflows `pr-review-cli.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-cli.yml)'s
+publish step (`.github/actions/publish-review/publish.cjs`, `<lane>: failure-class=...`; retired
+`pr-review.yml` and `pr-review-security.yml` wrote `echo "::error title=$LANE failed::failure-class=..."`); the reads are at
 [REST API: list jobs for a workflow run](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run)
 and [REST API: list check run annotations](https://docs.github.com/en/rest/checks/runs#list-check-run-annotations).
 As of: 2026-10-21, read from runs 39610040287 and 39610040502. Recheck trigger: the reusable
@@ -109,7 +114,7 @@ With `--head <sha>` the script reads every check run on that commit, up to five 
 fifth full page means the listing may be cut short, and the line reads `local absent`:
 
 ```bash
-gh api "repos/{owner}/{repo}/commits/<sha>/check-runs?filter=all&per_page=100&page=1"
+gh api "repos/<owner>/<repo>/commits/<sha>/check-runs?filter=all&per_page=100&page=1"
 ```
 
 It keeps the runs whose `app.slug` is `github-actions` and whose `name` is `test` or starts with
