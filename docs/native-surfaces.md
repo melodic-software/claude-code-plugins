@@ -23,7 +23,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 5 | route 5, wrap 1 | complementary 6 |
 | Built-in subagents | 4 | 3 | route 4 | complementary 4 |
-| Built-in tools | 9 | 9 | route 9 | complementary 9 |
+| Built-in tools | 10 | 10 | route 10 | complementary 10 |
 | Session-provided skills (observation-only) | 1 | 0 | route 1 | defer 1 |
 | First-party marketplace plugins | 11 | 7 | route 11 | complementary 11 |
 
