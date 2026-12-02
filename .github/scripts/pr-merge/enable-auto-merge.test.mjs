@@ -2421,7 +2421,7 @@ test("report-only writes no ejection comment", async () => {
 });
 
 // Removal from the queue (https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/merging-a-pull-request-with-a-merge-queue#understanding-why-your-pull-request-was-removed-from-the-merge-queue)
-// drops the arm (observed), so an armed head over the cap is one a person armed again.
+// drops the arm, so an armed head over the cap is one a person armed again.
 test("an armed pull request over the ejection cap is not disarmed", async () => {
   const { writes, notes } = await run([pull(1, { autoMergeRequest: { enabledAt: "2026-10-23T10:00:00Z" }, verdict: EJECTED })]);
   assert.deepEqual(writes, []);
