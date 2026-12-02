@@ -4059,23 +4059,23 @@ test("an admit or pick-slot kill-switch skip is a breaker trip at broker-check, 
   assert.deepEqual(writes(admitted.calls), []);
 });
 
-const admitBudgetStopped = (step = budgetStep(), tail = []) => [
-  {
-    name: "Check Admission",
-    conclusion: tail.some((item) => item.conclusion === "failure") ? "failure" : "success",
-    steps: [
-      { name: "Check the kill switch", conclusion: "success" },
-      step,
-      { name: "Install resolve-config's packages", conclusion: "skipped" },
-      { name: "Check the trigger", conclusion: "skipped" },
-      { name: "Wait for open blockers", conclusion: "skipped" },
-      { name: "Log the API budget at the end", conclusion: "success" },
-      ...tail,
-    ],
-  },
-  { name: "Pick Slot", conclusion: "skipped", steps: [] },
-  ...SKIPPED_REST,
-];
+const CAPTURED_BUDGET_STOP = JSON.parse(readFileSync(join(HERE, "fixtures/broker-budget-stop-jobs.json"), "utf8")).jobs;
+const capturedStop = CAPTURED_BUDGET_STOP.find((job) => job.name.endsWith("/ Check Broker")).steps.find((s) => s.name.startsWith("Stop on a low GITHUB_TOKEN budget until "));
+const capturedAdmission = CAPTURED_BUDGET_STOP.find((job) => job.name === "Check Admission");
+const RUNS_AFTER_STOP = /^(Log the API budget at the end|Post .*|Complete job)$/;
+const admitBudgetStopped = (step = capturedStop, tail = []) => {
+  const gate = capturedAdmission.steps.findIndex((s) => s.name === "Check the kill switch") + 1;
+  const after = capturedAdmission.steps.slice(gate).map((s) => (RUNS_AFTER_STOP.test(s.name) ? s : { ...s, conclusion: "skipped" }));
+  return [
+    {
+      ...capturedAdmission,
+      conclusion: tail.some((item) => item.conclusion === "failure") ? "failure" : capturedAdmission.conclusion,
+      steps: [...capturedAdmission.steps.slice(0, gate), { ...capturedStop, ...step }, ...after, ...tail],
+    },
+    { name: "Pick Slot", conclusion: "skipped", steps: [] },
+    ...SKIPPED_REST,
+  ];
+};
 
 test("a run admission stopped on the GITHUB_TOKEN budget is a budget stop, re-fired once its window has reset, from the job listing alone", async () => {
   const ended = "2026-10-16T11:58:00Z";
