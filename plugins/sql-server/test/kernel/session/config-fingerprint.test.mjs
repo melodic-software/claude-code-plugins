@@ -79,6 +79,12 @@ describe('environmentFingerprint', () => {
     assert.equal(alphaPrint(reordered), alphaPrint(base()));
   });
 
+  it('leaves out a property whose value is undefined', () => {
+    const withUndefined = base();
+    withUndefined.environments.alpha.port = undefined;
+    assert.equal(environmentFingerprint(withUndefined, 'alpha'), alphaPrint(base()));
+  });
+
   it('stays equal when only another environment changes', () => {
     assert.equal(alphaPrint(edited((c) => (c.environments.beta.server = 'db2.example.test'))), alphaPrint(base()));
   });

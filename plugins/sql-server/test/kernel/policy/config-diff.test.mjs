@@ -55,6 +55,12 @@ const CASES = [
     alphaWith({ defaultDatabase: 'app', databases: ['reporting', 'app'] }),
     { narrowing: [N(`${A}/databases`, 'changed', 'database-removed')] },
   ],
+  [
+    'first pattern removed from a list with no name default is narrowing',
+    alphaWith({ databases: ['shop_*', 'sales_*'] }),
+    alphaWith({ databases: ['sales_*'] }),
+    { narrowing: [N(`${A}/databases`, 'changed', 'database-removed')] },
+  ],
   ['defaultDatabase change is widening', alphaWith({ defaultDatabase: 'app' }), alphaWith({ defaultDatabase: 'reporting' }), { widening: [W(`${A}/defaultDatabase`, 'changed', 'widening-default')] }],
 
   // Write
@@ -139,6 +145,12 @@ const CASES = [
     localAlpha(),
     localAlpha({ connection: { trustServerCertificate: true } }),
     { widening: [W(`${A}/connection/trustServerCertificate`, 'added', 'tls-loosened')] },
+  ],
+  [
+    'trustServerCertificate false to absent is no change',
+    localAlpha({ connection: { trustServerCertificate: false } }),
+    localAlpha(),
+    {},
   ],
   ['local false to true is widening', localAlpha({ local: false }), localAlpha(), { widening: [W(`${A}/local`, 'changed', 'local-changed')] }],
   ['local true to false is widening', localAlpha(), localAlpha({ local: false }), { widening: [W(`${A}/local`, 'changed', 'local-changed')] }],
