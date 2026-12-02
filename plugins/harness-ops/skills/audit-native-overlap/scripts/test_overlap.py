@@ -1731,7 +1731,7 @@ class PresenceMentionTests(unittest.TestCase):
 
 
 class NativeSuggestionsSettingTests(unittest.TestCase):
-    """A plugin carrying a suggest sentence declares `native_suggestions` (advisory)."""
+    """A plugin carrying a suggest sentence declares `native_suggestions` (a self-check failure)."""
 
     SENTENCE = (
         "\nNative suggestions resolve from ${user_config.native_suggestions}.\n"
@@ -1751,12 +1751,12 @@ class NativeSuggestionsSettingTests(unittest.TestCase):
             json.dumps({"name": plugin, "userConfig": user_config}), encoding="utf-8"
         )
 
-    def test_a_suggesting_plugin_without_the_option_is_an_advisory(self):
+    def test_a_suggesting_plugin_without_the_option_is_a_problem(self):
         self.repo.write_skill("flow", "handoff", extra=self.SENTENCE)
         self.write_manifest("flow", {})
-        advisories = overlap.check_native_suggestions_setting(self.repo.root)
-        self.assertEqual(len(advisories), 1)
-        self.assertIn("flow carries a suggest sentence", advisories[0])
+        problems = overlap.check_native_suggestions_setting(self.repo.root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("flow carries a suggest sentence", problems[0])
 
     def test_a_suggesting_plugin_declaring_the_option_passes(self):
         self.repo.write_skill("flow", "handoff", extra=self.SENTENCE)
@@ -1765,17 +1765,17 @@ class NativeSuggestionsSettingTests(unittest.TestCase):
         )
         self.assertEqual(overlap.check_native_suggestions_setting(self.repo.root), [])
 
-    def test_a_suggesting_skill_without_the_token_is_an_advisory(self):
+    def test_a_suggesting_skill_without_the_token_is_a_problem(self):
         self.repo.write_skill(
             "flow",
             "handoff",
             extra="\nIf /export is available in your session (basis), run it.\n",
         )
         self.write_manifest("flow", {"native_suggestions": {}})
-        advisories = overlap.check_native_suggestions_setting(self.repo.root)
-        self.assertEqual(len(advisories), 1)
+        problems = overlap.check_native_suggestions_setting(self.repo.root)
+        self.assertEqual(len(problems), 1)
         self.assertIn(
-            "flow:handoff carries a suggest sentence but never names", advisories[0]
+            "flow:handoff carries a suggest sentence but never names", problems[0]
         )
 
     def test_a_plugin_without_a_suggest_sentence_needs_no_option(self):
@@ -1830,6 +1830,20 @@ class SuggestAndNativeStepParityTests(unittest.TestCase):
             encoding="utf-8",
         )
         self.assertEqual(self.repo.self_check(), 0)
+
+    def test_suggest_sentence_without_the_option_fails_the_self_check(self):
+        self.repo.write_store(make_store([self._export_suggest_row()]))
+        self.repo.generate()
+        self.repo.write_skill(
+            "demo",
+            "demo-audit",
+            extra=(
+                "\n## Boundary, the built-in `export` command\n\nDetail.\n\n"
+                "If /export is available in your session (gate basis: recorded here), "
+                "run it for a durable copy. ${user_config.native_suggestions}\n"
+            ),
+        )
+        self.assertEqual(self.repo.self_check(), 1)
 
     def test_suggest_shape_without_a_row_is_an_orphan(self):
         self.repo.generate()
