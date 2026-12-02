@@ -149,6 +149,24 @@ add_rule "$REPO"
 git -C "$REPO" add .claude/rules/csharp.md
 expect "a repository with no index block is never failed" "0||" "$(check "$REPO")"
 
+new_repo noblock
+printf '@AGENTS.md\n\n%s\n\nNo path-scoped rules or nested instruction files are present in this repository.\n\n%s\n' \
+  "$BEGIN" "$END" >"$REPO/CLAUDE.md"
+git -C "$REPO" add CLAUDE.md
+git -C "$REPO" commit -q -m claude --no-verify
+add_rule "$REPO"
+git -C "$REPO" add .claude/rules/csharp.md
+got="$(check "$REPO")"
+expect "with the block in CLAUDE.md and not AGENTS.md, a staged rule fails" 1 "$(rc_of "$got")"
+expect "and the failure names CLAUDE.md, where the block lives" yes \
+  "$(grep -qF 'CLAUDE.md:1: the rules index no longer matches .claude/rules/.' < <(err_of "$got") && echo yes)"
+expect "--worktree also follows the block to CLAUDE.md" yes \
+  "$(grep -qF 'CLAUDE.md:1:' < <(err_of "$(check "$REPO" --worktree)") && echo yes)"
+bash "$RENDER" write --file "$REPO/CLAUDE.md" --root "$REPO" >/dev/null
+git -C "$REPO" add CLAUDE.md
+expect "after CLAUDE.md is regenerated and staged the check passes and AGENTS.md gains no block" "0||no" \
+  "$(check "$REPO")$(grep -qF "$BEGIN" "$REPO/AGENTS.md" && echo yes || echo no)"
+
 n=$((n + 1))
 REPO="$WORK/r$n"
 git init -q -b main "$REPO"
