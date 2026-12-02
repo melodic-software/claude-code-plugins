@@ -11,6 +11,7 @@ workflows:
         - 'actions/upload-artifact@v7'
     '.github/workflows/pr-test-platforms.yml':
         - 'actions/checkout@v7'
+        - 'actions/setup-node@v7'
         - 'actions/setup-python@v7'
     '.github/workflows/release-generate-dependabot-changelog-fragments.yml':
         - 'actions/checkout@v7'
