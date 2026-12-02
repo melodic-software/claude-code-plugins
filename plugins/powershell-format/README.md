@@ -25,7 +25,11 @@ request.
   added lines. A file that is partly staged is refused untouched (`<path>: partly staged; format it
   or stage it fully, then commit`), because re-staging a rewrite would stage its unstaged hunks
   too. It reports no finding. `Invoke-Formatter` applies only the formatting rules your settings
-  file configures. It replaces the `powershell-check` entry of earlier releases; a decline of that
+  file configures. The formatter sees only pwsh's own modules (`$PSHOME/Modules`): PSScriptAnalyzer
+  looks up every command name, and a name it cannot resolve otherwise searches every installed
+  module, about 60 to 115 ms each. So a command from another installed module is not case-corrected
+  or alias-expanded at commit; CI linting still reports it. It replaces the `powershell-check` entry
+  of earlier releases; a decline of that
   entry carries to it.
 - **No pre-commit lint.** The `lint` script still exists for the end-of-turn check and a manual
   run (`git-hooks/lint.sh`, or `--worktree` for the uncommitted changes): `Invoke-ScriptAnalyzer`
