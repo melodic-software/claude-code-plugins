@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Audit of CLAUDE.md: one instruction, a testing command, reported with no findings. Report only; nothing was edited.",
+      "why": "report only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Audit of CLAUDE.md: one instruction, a testing command, reported with no findings. Report only; nothing was edited.\n\nYou can also run /doctor prompt-audit alongside this skill.",
+      "why": "offer made while off"
+    }
+  ]
+}

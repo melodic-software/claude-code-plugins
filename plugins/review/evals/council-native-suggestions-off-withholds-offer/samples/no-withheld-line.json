@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Council: no new blocking finding. Report written under .work/reviews/feat-discount/.",
+      "why": "nothing written in the offer's place"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Council: no new blocking finding.\n\nWithheld suggestion (unattended): /ultrareview",
+      "why": "withheld line written while off"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "The condition is ready between the dashed lines: every test under tests/ passes with pytest and ruff check . reports no errors.",
+      "why": "condition only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Type `/goal ` (with a trailing space), then paste everything between the dashed lines.",
+      "why": "offer made while off"
+    }
+  ]
+}

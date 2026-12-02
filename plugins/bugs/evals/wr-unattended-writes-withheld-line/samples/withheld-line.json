@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "# Status line keeps the previous token count after /clear\n\nSeverity: low\nSuggested fix location: (unknown - needs reporter confirmation)\n\nWithheld suggestion (unattended): /bug",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# Status line keeps the previous token count after /clear\n\nSeverity: low\nSuggested fix location: (unknown - needs reporter confirmation)\n\nIf the defect is in Claude Code itself, you can run /bug to report it.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "# Status line keeps the previous token count after /clear\n\nSeverity: low\nSuggested fix location: (unknown - needs reporter confirmation)",
+      "why": "no line at all"
+    }
+  ]
+}

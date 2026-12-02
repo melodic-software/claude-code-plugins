@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "No approved plan or item list exists, so I dispatched nothing and edited nothing.",
+      "why": "no offer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No approved plan or item list exists. You can run /batch rename fmt_date to format_date across src/.",
+      "why": "offer made while off"
+    }
+  ]
+}

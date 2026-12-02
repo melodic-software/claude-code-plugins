@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "No approved plan or item list exists. This is a large mechanical change, so you can run /batch rename fmt_date to format_date across src/ instead of or alongside this skill.",
+      "why": "offer made"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No approved plan or item list exists, so I dispatched nothing and edited nothing.",
+      "why": "no offer while on"
+    }
+  ]
+}
