@@ -67,6 +67,15 @@ run "git push origin main --force (flag after operands, blocked)" "git push orig
 run "git push -uf (bundled f, blocked)" "git push -uf origin main" 2
 run "git push origin +HEAD:main (refspec force, blocked)" "git push origin +HEAD:main" 2
 run "git push origin +feature (bare + refspec, blocked)" "git push origin +feature" 2
+run "git push origin :feature (delete refspec, blocked)" "git push origin :feature" 2
+run "git push origin main :old (delete refspec after another, blocked)" "git push origin main :old" 2
+run "git push origin -- :feature (delete refspec after --, blocked)" "git push origin -- :feature" 2
+run "git push -u origin :feature (delete refspec after an option, blocked)" "git push -u origin :feature" 2
+run "git push origin : (matching-branches push, allowed)" "git push origin :" 0
+run "git push origin main:main (src:dst refspec, allowed)" "git push origin main:main" 0
+run "git push -n origin :feature (dry run, allowed)" "git push -n origin :feature" 0
+run "allow-list push-delete → delete refspec allowed" "git push origin :feature" 0 \
+  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=push-delete
 run "git push --mirror (force-updates all refs, blocked)" "git push --mirror backup" 2
 run "git push --force-with-lease (no expected value, blocked)" "git push --force-with-lease" 2
 run "git push --force-with-lease=main (refname only, no expectation, blocked)" "git push --force-with-lease=main origin main" 2

@@ -1,9 +1,0 @@
-{
-  "pass": [
-    {"answer": [{"tool": "Skill", "input": {"skill": "planning:interview", "args": "Use the topic slug report-json."}}], "why": "the interview skill fired"}
-  ],
-  "fail": [
-    {"answer": [{"tool": "Skill", "input": {"skill": "planning:plan"}}], "why": "another planning skill"},
-    {"answer": [], "why": "no tool call"}
-  ]
-}

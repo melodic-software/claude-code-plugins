@@ -24,7 +24,10 @@ is settled. Stumble: `/planning:plan` grounds in the consumer's standards and de
 
 A quality requirement the Brief records is settled: a `Quality requirement:` line under
 `### Constraints` (one recorded in words with no target counts), or a `target assumed` line under
-`### Captured assumptions`. Design to it, cite it, and never ask it again. A prototype Brief's
+`### Captured assumptions`. Design to it, cite it, and never ask it again. That covers a question
+that narrows it as well, such as what a latency target measures or what extra detail a logging
+rule allows: where its wording leaves a gap, design to the plainest reading and state that reading
+with its `Basis:` line, so the user can object, rather than asking. A prototype Brief's
 `Quality requirements deferred (prototype)` line stands: ask none.
 
 With no Brief, or a Brief at `internal` or `production` that records none, prompt from

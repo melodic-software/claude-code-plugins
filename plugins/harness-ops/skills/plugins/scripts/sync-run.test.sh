@@ -71,6 +71,10 @@ write_claude_stub() {
   local case_dir="$1"
   cat >"$case_dir/stubs/claude" <<'STUB'
 #!/usr/bin/env bash
+if [[ "${1:-}" == --version ]]; then
+  echo "${CLAUDE_STUB_VERSION:-unknown}"
+  exit 0
+fi
 printf '%s\n' "$*" >>"$CLAUDE_STUB_LOG"
 if IFS= read -r -t 1 _stdin_line; then printf 'stdin was open\n' >>"$CLAUDE_STUB_LOG.stdin"; fi
 verb="${1:-} ${2:-}"
@@ -119,7 +123,24 @@ case "$verb" in
 "plugin update")
   id="${3:-}"
   scope="${5:-user}"
-  if [[ -n "${CLAUDE_STUB_UPDATE_FAIL_ID:-}" && "$id" == "$CLAUDE_STUB_UPDATE_FAIL_ID" ]]; then
+  # CLAUDE_STUB_PEAK: hold each update until that many are in flight at once (at
+  # most 5 s), then log how many it saw.
+  if [[ -n "${CLAUDE_STUB_PEAK:-}" ]]; then
+    flight="$CLAUDE_STUB_LOG.flight"
+    mkdir -p "$flight/$$"
+    for ((held = 0; held < 100; held++)); do
+      in_flight=("$flight"/*)
+      ((${#in_flight[@]} < CLAUDE_STUB_PEAK)) || : >"$CLAUDE_STUB_LOG.peak"
+      [[ ! -f "$CLAUDE_STUB_LOG.peak" ]] || break
+      sleep 0.05
+    done
+    sleep 0.3
+    in_flight=("$flight"/*)
+    echo "${#in_flight[@]}" >>"$CLAUDE_STUB_LOG.flights"
+    rmdir "$flight/$$"
+  fi
+  if [[ -n "${CLAUDE_STUB_UPDATE_FAIL_ID:-}" && "$id" == "$CLAUDE_STUB_UPDATE_FAIL_ID" &&
+    "${CLAUDE_STUB_UPDATE_FAIL_SCOPE:-$scope}" == "$scope" ]]; then
     echo "Checking for updates for plugin \"$id\" at ${scope} scope…"
     echo "✘ Failed to update plugin \"$id\": Plugin not found"
     [[ "$json" == "false" ]] || result update failed "$id" "Plugin \"${id%@*}\" not found" '{"failureCode":"not_found"}'
@@ -151,6 +172,16 @@ case "$verb" in
   *) ;;
   esac
   new="${CLAUDE_STUB_NEW_VERSION:-9.9.9}"
+  # CLAUDE_STUB_LOSE_ID: the first update of this id reports success and writes
+  # nothing, as a concurrent registry write that was overwritten does.
+  if [[ "$id" == "${CLAUDE_STUB_LOSE_ID:-}" ]] && mkdir "$CLAUDE_STUB_LOG.lost" 2>/dev/null; then
+    result update ok "$id" "Plugin \"${id%@*}\" updated from 0.1.0 to $new for scope $scope. Restart to apply changes." \
+      "$(jq -c -n --arg n "$new" '{updateOutcome: "updated", oldVersion: "0.1.0", newVersion: $n}')"
+    exit 0
+  fi
+  # The registry rewrite below is not safe under the concurrent sweep.
+  until mkdir "$CLAUDE_STUB_LOG.lock" 2>/dev/null; do sleep 0.05; done
+  trap 'rmdir "$CLAUDE_STUB_LOG.lock"' EXIT
   # CLAUDE_STUB_MOVE_CATALOG: the catalog moves during the run: this manifest changes,
   # to CLAUDE_STUB_MOVE_CATALOG_VERSION when set.
   [[ -z "${CLAUDE_STUB_MOVE_CATALOG:-}" ]] ||
@@ -466,6 +497,103 @@ assert_contains "failed update: the bullet carries the failure reason" "$bullet"
 assert_eq "failed update: the progress line is not the reported reason" "0" \
   "$(printf '%s\n' "$bullet" | grep -c 'Checking for updates' || true)"
 
+CAPTURED_CLI_VERSION=$(tr -d '\r' <"$SCRIPT_DIR/fixtures/claude-version.txt")
+sweep_case() {
+  CASE_NUM=$((CASE_NUM + 1))
+  case_dir=$(new_case_dir)
+  local n installed="" catalog="" enabled=""
+  for n in alpha beta delta epsilon gamma zeta; do
+    [[ "$n" == delta ]] || catalog_plugin "$case_dir" market1 "$n" 0.3.0
+    installed+=",\"$n@market1\": [{\"scope\": \"user\", \"installPath\": \"y\", \"version\": \"0.1.0\"}]"
+    catalog+=",{\"name\": \"$n\", \"source\": \"$n\"}"
+    enabled+=",\"$n@market1\": true"
+  done
+  write "$case_dir/installed_plugins.json" "{\"version\": 1, \"plugins\": {${installed#,}}}"
+  write "$case_dir/known_marketplaces.json" "{\"market1\": {\"source\": {\"source\": \"github\", \"repo\": \"e/m\"}, \"installLocation\": \"$case_dir/mkt\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+  write "$case_dir/catalog/market1.json" "{\"plugins\": [${catalog#,}]}"
+  write "$case_dir/user_settings.json" "{\"enabledPlugins\": {${enabled#,}}}"
+  setup_case "$case_dir"
+  EXTRA_ENV=(CLAUDE_STUB_VERSION="${CAPTURED_CLI_VERSION/2.1.334/$1}" CLAUDE_STUB_NEW_VERSION=0.3.0 CLAUDE_STUB_LOSE_ID=gamma@market1
+    CLAUDE_STUB_UPDATE_FAIL_ID=beta@market1 CLAUDE_STUB_PEAK="${2:-}")
+  [[ -z "${3:-}" ]] || EXTRA_ENV+=(SYNC_RUN_FLEET_STATE="$3")
+  [[ -z "${4:-}" ]] || { : >"$case_dir/fail-reads" && mkdir "$case_dir/sweep-read"; }
+  out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal")
+  journal="$(jq -r '.run_dir' <<<"$out")/journal.log"
+  journal_calls=$(grep -o '^\$ claude plugin update [a-z]*' "$journal" | sed 's/.* //' | tr '\n' ' ')
+}
+sweep_case 2.1.330 4
+assert_eq "parallel sweep: four updates run at once, never more" "4" \
+  "$(sort -n "$case_dir/claude.log.flights" | tail -n 1)"
+assert_contains "parallel sweep: the journal records the choice" "$(cat "$journal")" "# user sweep: parallel, 4 at a time"
+assert_eq "parallel sweep: an id with an unreadable catalog version is updated by one call" "1" \
+  "$(grep -c '^plugin update delta@market1' "$case_dir/claude.log")"
+assert_eq "parallel sweep: no update is reported as moved by something else" "0" \
+  "$(jq -r '.marketplaces[0].moved_during_run | length' <<<"$out")"
+assert_eq "parallel sweep: cli.calls counts every journaled call" "$(grep -c '^\$ claude ' "$journal")" \
+  "$(jq -r '.marketplaces[0].cli.calls' <<<"$out")"
+assert_eq "parallel sweep: cli.seconds counts overlapping calls once" "true" \
+  "$(sed -n 's/^# elapsed \([0-9.]*\)s, .*/\1/p' "$journal" | jq -s --argjson wall "$(jq '.marketplaces[0].cli.seconds' <<<"$out")" 'add > $wall' | tr -d '\r')"
+assert_eq "parallel sweep: the good and the lost updates all land" \
+  "alpha@market1 delta@market1 epsilon@market1 gamma@market1 zeta@market1" \
+  "$(jq -r '.marketplaces[0].user_sweep.updated | map(.id) | sort | join(" ")' <<<"$out")"
+assert_eq "parallel sweep: a failed call is recorded with its own exit" "beta@market1 1" \
+  "$(jq -r '.marketplaces[0].user_sweep.failed | map("\(.id) \(.rc)") | join(" ")' <<<"$out")"
+assert_eq "parallel sweep: the journal lists every call in id order" \
+  "alpha beta delta epsilon gamma gamma zeta " "$journal_calls"
+assert_eq "parallel sweep: a lost registry write is rerun alone" "2" \
+  "$(grep -c '^plugin update gamma@market1' "$case_dir/claude.log")"
+assert_eq "parallel sweep: the registry holds the rerun's version" "0.3.0" \
+  "$(jq -r '.plugins["gamma@market1"][0].version' "$case_dir/installed_plugins.json" | tr -d '\r')"
+assert_eq "parallel sweep: a failed call is not rerun" "1" \
+  "$(grep -c '^plugin update beta@market1' "$case_dir/claude.log")"
+cat >"$TEST_TMPDIR/sweep-read-fails.sh" <<STUB
+#!/usr/bin/env bash
+case_dir="\${CLAUDE_STUB_LOG%/*}"
+if [[ " \$* " == *" --marketplace "* && " \$* " != *" --ids "* && " \$* " != *" --fingerprint "* ]] &&
+  grep -rq '^# user sweep: parallel' "\$case_dir/journal" &&
+  { [[ -f "\$case_dir/fail-reads" ]] || mkdir "\$case_dir/sweep-read" 2>/dev/null; }; then
+  echo "ERROR: stub read failure" >&2
+  exit 3
+fi
+exec bash "$SCRIPT_DIR/fleet-state.sh" "\$@"
+STUB
+chmod +x "$TEST_TMPDIR/sweep-read-fails.sh"
+sweep_case 2.1.330 "" "$TEST_TMPDIR/sweep-read-fails.sh"
+assert_contains "failed sweep re-read: reported as not checked" \
+  "$(jq -r '.marketplaces[0].errors | join(" | ")' <<<"$out")" "lost updates not checked"
+assert_eq "failed sweep re-read: a lost update is not reported as updated" \
+  "alpha@market1 delta@market1 epsilon@market1 zeta@market1" \
+  "$(jq -r '.marketplaces[0].user_sweep.updated | map(.id) | sort | join(" ")' <<<"$out")"
+assert_contains "failed sweep re-read: the lost update is a failed row" \
+  "$(jq -r '.marketplaces[0].user_sweep.failed[] | select(.id == "gamma@market1") | .reason' <<<"$out")" \
+  "the user record is still at 0.1.0"
+jq '.plugins["gamma@market1"][0].version = "0.3.0"' "$case_dir/installed_plugins.json" >"$case_dir/moved.json"
+mv "$case_dir/moved.json" "$case_dir/installed_plugins.json"
+out=$(run_sync "$case_dir" --only-install '' --run-dir "$(jq -r '.run_dir' <<<"$out")")
+assert_eq "failed sweep re-read, re-entry: the failed row is kept after the record moved" "gamma@market1" \
+  "$(jq -r '.marketplaces[0].user_sweep.failed[] | select(.id == "gamma@market1") | .id' <<<"$out")"
+assert_eq "failed sweep re-read, re-entry: the id is not also updated" "0" \
+  "$(jq -r '[.marketplaces[0].user_sweep.updated[] | select(.id == "gamma@market1")] | length' <<<"$out")"
+sweep_case 2.1.330 "" "$TEST_TMPDIR/sweep-read-fails.sh" all
+rm -f "$case_dir/fail-reads"
+out=$(run_sync "$case_dir" --only-install '' --run-dir "$(jq -r '.run_dir' <<<"$out")")
+assert_contains "failed sweep and post reads: the re-entry reports the lost update as failed" \
+  "$(jq -r '.marketplaces[0].user_sweep.failed[] | select(.id == "gamma@market1") | .reason' <<<"$out")" \
+  "the user record is still at 0.1.0"
+assert_eq "failed sweep and post reads: the re-entry does not report it as updated" "0" \
+  "$(jq -r '[.marketplaces[0].user_sweep.updated[] | select(.id == "gamma@market1")] | length' <<<"$out")"
+sweep_case 2.1.329
+assert_contains "older CLI: a lost update is a failed row" \
+  "$(jq -r '.marketplaces[0].user_sweep.failed[] | select(.id == "gamma@market1") | .reason' <<<"$out")" \
+  "the user record is still at 0.1.0"
+assert_eq "older CLI: each update runs once" "6" \
+  "$(grep -c '^plugin update' "$case_dir/claude.log")"
+assert_contains "older CLI: the sweep is serial" "$(cat "$journal")" '# user sweep: serial, CLI version "2.1.329 (Claude Code)"'
+sweep_case unknown
+assert_eq "unreadable CLI version: each update runs once" "6" \
+  "$(grep -c '^plugin update' "$case_dir/claude.log")"
+assert_contains "unreadable CLI version: the sweep is serial" "$(cat "$journal")" "# user sweep: serial, "
+
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 catalog_plugin "$case_dir" market1 alpha 0.3.0
@@ -547,6 +675,34 @@ assert_eq "--only-install: it still renders as downgraded" "1" \
   "$(jq -r '.marketplaces[0].downgraded | length' <<<"$out2")"
 assert_eq "--only-install: and the run's flag is carried into the second digest" "true" \
   "$(jq -r '.allow_downgrade' <<<"$out2")"
+write "$case_dir2/installed_plugins.json" '{
+  "version": 1,
+  "plugins": {"alpha@market1": [{"scope": "user", "installPath": "y", "version": "0.5.0"}]}
+}'
+EXTRA_ENV=(CLAUDE_STUB_NOOP_ID=alpha@market1)
+out=$(run_sync "$case_dir2" --marketplace market1 --allow-downgrade --journal-root "$case_dir2/journal")
+assert_contains "--allow-downgrade: a rollback that did not take is a failed row" \
+  "$(jq -r '.marketplaces[0].user_sweep.failed[0].reason' <<<"$out")" "the user record is still at 0.5.0"
+assert_eq "--allow-downgrade: and not a downgraded one" "0" \
+  "$(jq -r '.marketplaces[0].downgraded | length' <<<"$out")"
+
+CASE_NUM=$((CASE_NUM + 1))
+case_dir=$(new_case_dir)
+catalog_plugin "$case_dir" market1 alpha 0.2.0
+write "$case_dir/installed_plugins.json" "{\"version\": 1, \"plugins\": {\"alpha@market1\": [
+  {\"scope\": \"user\", \"installPath\": \"y\", \"version\": \"0.1.0\"},
+  {\"scope\": \"project\", \"projectPath\": \"$(norm_path "$case_dir")\", \"installPath\": \"a\", \"version\": \"0.5.0\"}]}}"
+write "$case_dir/known_marketplaces.json" "{\"market1\": {\"source\": {\"source\": \"github\", \"repo\": \"e/m\"}, \"installLocation\": \"$case_dir/mkt\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "alpha"}]}'
+write "$case_dir/user_settings.json" '{"enabledPlugins": {"alpha@market1": true}}'
+setup_case "$case_dir"
+EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.2.0
+  CLAUDE_STUB_UPDATE_FAIL_ID=alpha@market1 CLAUDE_STUB_UPDATE_FAIL_SCOPE=project)
+out=$(run_sync "$case_dir" --marketplace market1 --allow-downgrade --install-new none --journal-root "$case_dir/journal")
+assert_eq "failed project rollback: it is the failed row" "1" \
+  "$(jq -r '.marketplaces[0].user_sweep.failed[] | select(.id == "alpha@market1") | .rc' <<<"$out")"
+assert_eq "failed project rollback: the id's user update is still updated" "alpha@market1" \
+  "$(jq -r '.marketplaces[0].user_sweep.updated | map(.id) | join(" ")' <<<"$out")"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)

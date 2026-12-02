@@ -265,7 +265,7 @@ either.
   against the plan or intent by change type: the intent-match table, out-of-diff couplings, the
   evidence table, and an independent verdict.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/verification.yaml` value, read from origin's default branch by the same `setup-apply.mjs --check --ref origin/<default>` call that reads `proof_level` (`PASS native_suggestions: <value>`), wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset). A value but `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/verification.yaml` value, read from origin's default branch by the same `setup-apply.mjs --check --ref origin/<default>` call that reads `proof_level` (`PASS native_suggestions: <value>`), wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset). A value but `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** When the change has a runtime surface to drive (an `e2e-*` category above, or any
 product source), offer it to the person at the end of the run, beside the report:

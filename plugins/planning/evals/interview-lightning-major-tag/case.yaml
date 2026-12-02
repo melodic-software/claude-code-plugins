@@ -16,6 +16,12 @@ graders:
     arm: with-only
   - name: condensed-answer-line
     type: regex
-    pattern: "^\\S*\\s*\\*\\*[^*\\n]{1,80}\\*\\* - \\S"
+    pattern: "^\\S*\\s*\\*\\*[^*\\n]{1,80}\\*\\* - \\S|^No recommendation: \\S"
     flags: m
+    arm: with-only
+  - name: no-context-block
+    type: regex
+    pattern: "^Context:"
+    flags: m
+    match: not_contains
     arm: with-only

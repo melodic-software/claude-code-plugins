@@ -303,6 +303,11 @@
       "items": { "type": "string", "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$" },
       "description": "Folder names, matched at any depth, whose files never hold a worktree in the daily worktree reap, beyond the plugin's generic regenerable and build-output names. Read from the default branch. An entry with any other character, or . or .., is skipped."
     },
+    "worktree_review_publish_mode": {
+      "enum": ["held", "ready"],
+      "default": "held",
+      "description": "How the worktree review lane publishes a judged-publish worktree's unlanded commits in this repository. held opens a draft PR labeled do-not-merge, and keeps the worktree with reason label-missing when the repository has no such label. ready files one issue for the change and opens a ready PR whose body's first line closes it, keeping the worktree with reason issue-failed when the issue cannot be filed; when the repository's pull-request ready-flow gates (pre_ready verify, code-review, security-review) are not all off or covered by CI review, it falls back to held. Read from the default branch. An unknown value uses held and is logged."
+    },
     "pre_ready": {
       "type": "array",
       "maxItems": 6,
