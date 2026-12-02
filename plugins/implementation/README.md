@@ -89,6 +89,12 @@ whatever the cap allows. A `--wave-cap` argument from a chaining caller, such as
 threading its own `work_dispatch_concurrency_cap`, takes precedence for that invocation. The
 Options reference lists the key.
 
+`native_suggestions` (`on` or `off`, default `on`) sets whether
+`/implementation:implement-dispatch` offers `/batch`, a Claude Code command only you can run. A
+repository's `native_suggestions` in `docs/conventions/implementation.yaml` beats the option. A run
+called with `--unattended` never offers it and writes `Withheld suggestion (unattended): /batch`
+instead.
+
 Testing cadence is project policy. TDD remains the fallback when the consuming project's
 `CLAUDE.md` or rules do not declare another cadence. To opt out, add an explicit project
 instruction, for example:
@@ -180,6 +186,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `refactor_compat` | string | `"same-wave"` | What an /implementation:implement refactor does with the old shape. same-wave (default): update all call sites and remove it in that same change, unless code outside the repository relies on it. deprecate: keep an adapter with a removal condition. A repository's implementation.yaml overrides it. |
 | `competing_attempts` | string | `"suggest"` | What /implementation:implement-dispatch does with a plan phase marked multi-shape. suggest (default): offer several attempts with a cost line. auto: run them without asking. off: one attempt, as for any phase. A repository's docs/conventions/implementation.yaml key overrides it. |
 | `competing_attempt_count` | number, *min 2, max 5* | `3` | How many attempts /implementation:implement-dispatch runs for a multi-shape phase when competing attempts run: a whole number from 2 to 5, default 3. A repository's docs/conventions/implementation.yaml key overrides it. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /batch. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in implementation.yaml beats this option. |
 
 ### How to set these
 

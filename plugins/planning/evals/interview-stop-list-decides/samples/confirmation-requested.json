@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": "Confirm this, or name the Q numbers or topics to change.", "why": "the skill's active close"},
+    {"answer": "Please confirm, or tell me which topics to change.", "why": "topics named"}
+  ],
+  "fail": [
+    {"answer": "Sound good?", "why": "a yes/no check"},
+    {"answer": "Is there something else that would change these decisions?", "why": "the probe alone, no confirmation"}
+  ]
+}

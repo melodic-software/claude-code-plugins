@@ -100,13 +100,14 @@ carrying `CLAUDE_PLUGIN_ROOT`.
   settings scope and the env var that overrides them, disables it durably through both levers,
   and purges the store behind a manifest and a confirmation gate.
 
+**Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and dropped); with none set they are on. When off, skip the offer below and write nothing in its place.
+
 **Routing.** When the person wants a quick interactive toggle or a look at the saved entries,
 offer it to the person: If /memory is available in your session (gate basis: the records in
-[reference/native-memory.md](reference/native-memory.md)), you can run it instead of or alongside
+[reference/native-memory.md](reference/native-memory.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside
 this skill. Prefer this skill
 when precedence across scopes matters, when the env var is set, or for a durable disable or a
-purge. When the caller passes `--unattended`, the run records the offer in its
-output instead of asking; without that flag it asks.
+purge. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /memory` in the output, and do not ask; without that flag it asks.
 
 **Mutation gate.** `/memory` writes whatever the person changes in its dialog; this skill never
 runs it on the person's behalf. A `/memory` toggle can be overridden by `CLAUDE_CODE_DISABLE_AUTO_MEMORY`,

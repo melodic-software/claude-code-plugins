@@ -30,6 +30,7 @@ NEUTRAL_PROJECTS = "/work/projects"
 
 FIXTURE_MANIFEST = (
     ".markdownlint-cli2.jsonc",
+    "claude-auth-status.json",
     "projects/-work-repo/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jsonl",
     "projects/-work-repo/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jsonl",
     "projects/-work-repo/cccccccc-cccc-4ccc-8ccc-cccccccccccc.jsonl",
@@ -81,8 +82,13 @@ def test_fixture_manifest_is_complete():
     assert on_disk == sorted(FIXTURE_MANIFEST)
 
 
+AUTH_STATUS_FIXTURE = FIXTURES / "claude-auth-status.json"
+
+
 def _base_env() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_")}
+    env["SESSION_FLOW_AUTH_STATUS"] = str(AUTH_STATUS_FIXTURE)
+    return env
 
 
 @functools.lru_cache(maxsize=1)
@@ -1008,6 +1014,54 @@ def test_new_settings_file_rides_the_resume_line(tmp_path, shape):
     assert line in out(run("emit", str(target)))
 
 
+ORG_ID = "11111111-1111-4111-8111-111111111111"
+
+
+@pytest.mark.parametrize(
+    ("status", "line"),
+    [
+        (
+            AUTH_STATUS_FIXTURE.read_text(encoding="utf-8"),
+            f"- Claude account at handoff: orgId {ORG_ID}",
+        ),
+        (
+            json.dumps({"loggedIn": False, "authMethod": "none"}),
+            "- Claude account at handoff: orgId unknown (not logged in)",
+        ),
+        (
+            None,
+            "- Claude account at handoff: orgId unknown (--auth-status unreadable: FileNotFoundError)",
+        ),
+    ],
+)
+def test_new_records_the_account_org_id_under_environment(tmp_path, status, line):
+    repo = make_repo(tmp_path)
+    status_file = tmp_path / "auth-status.json"
+    if status is not None:
+        status_file.write_text(status, encoding="utf-8")
+    result = run(
+        *new_args(
+            repo,
+            tmp_path,
+            "--no-previous",
+            "--auth-status",
+            str(status_file),
+            shape="3",
+        )
+    )
+    assert result.returncode == 0, err(result)
+    target = repo / ".work" / "handoffs" / HOP1
+    environment = _section_body(target, "Environment to re-establish")
+    assert environment.splitlines()[0] == line
+    assert "person@example.com" not in target.read_text(encoding="utf-8")
+    target.write_text(
+        shape3_fill(target.read_text(encoding="utf-8")), encoding="utf-8", newline="\n"
+    )
+    assert line in _section_body(target, "Environment to re-establish")
+    validated = run("validate", str(target))
+    assert validated.returncode == 0, out(validated) + err(validated)
+
+
 def test_new_without_settings_file_prints_a_bare_resume_line(tmp_path):
     repo = make_repo(tmp_path)
     run(*new_args(repo, tmp_path, "--no-previous")).check_returncode()
@@ -1524,6 +1578,7 @@ def _install_in_cache(version_dir):
     scripts.mkdir(parents=True)
     for name in (
         "save_point.py",
+        "claude_cli.py",
         "dialect.py",
         "io_streams.py",
         "handoff_chain.py",

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # worktree-reap.sh reads DECISION
 decide() {
-  local p="$1" final="$2" risk up
+  local p="$1" final="$2" risk up aged rel
   DECISION=""
   need() {
     [[ -n "${FACT["$p|$1"]+x}" ]] && return 0
@@ -53,10 +53,13 @@ decide() {
     *) ;;
   esac
   risk="${FACT["$p|risk"]:-}"
+  rel="${FACT["$p|release"]:-no}"
   case "$risk" in
     STRANDED)
-      DECISION="review stranded"
-      return
+      [[ "$rel" == yes && "${FACT["$p|inprogress"]:-}" == none && "${FACT["$p|changes"]:-}" == 0000 ]] || {
+        DECISION="review stranded"
+        return
+      }
       ;;
     UNKNOWN)
       DECISION="review unknown-work"
@@ -84,16 +87,29 @@ decide() {
     DECISION="keep dirty"
     return
   fi
+  aged="${FACT["$p|aged"]:-no}"
   need carried_rc || return
   case "${FACT["$p|carried_rc"]}" in
     0) ;;
     1)
       case "${FACT["$p|carried_status"]:-}" in
-        MODIFIED | NEW) DECISION="review carried-edited" ;;
-        NO-MANIFEST) DECISION="review no-manifest" ;;
-        *) DECISION="keep carried-unreadable" ;;
+        MODIFIED | NEW)
+          [[ "$rel" == yes ]] || {
+            DECISION="review carried-edited"
+            return
+          }
+          ;;
+        NO-MANIFEST)
+          [[ "$aged" == yes ]] || {
+            DECISION="review no-manifest"
+            return
+          }
+          ;;
+        *)
+          DECISION="keep carried-unreadable"
+          return
+          ;;
       esac
-      return
       ;;
     *)
       DECISION="keep carried-unreadable"
@@ -104,8 +120,10 @@ decide() {
   case "${FACT["$p|held_files_rc"]}" in
     0) ;;
     1)
-      DECISION="review held-files"
-      return
+      [[ "$aged" == yes || "$rel" == yes ]] || {
+        DECISION="review held-files"
+        return
+      }
       ;;
     *)
       DECISION="review held-files-unreadable"
@@ -125,10 +143,13 @@ decide() {
       return
     }
   fi
-  if [[ "${FACT["$p|carried_rc"]}" == 0 && "${FACT["$p|held_files_rc"]}" == 0 && "${FACT["$p|branch_ok"]}" == yes && "${FACT["$p|inprogress"]}" == none &&
-    "${FACT["$p|changes"]}" == 0000 && ("$risk" == landed || ("$risk" == ok && "$up" == gone)) &&
+  if [[ ("${FACT["$p|carried_rc"]}" == 0 || "$aged" == yes || "$rel" == yes) && ("${FACT["$p|held_files_rc"]}" == 0 || "$aged" == yes || "$rel" == yes) &&
+    "${FACT["$p|branch_ok"]}" == yes && "${FACT["$p|inprogress"]}" == none && "${FACT["$p|changes"]}" == 0000 &&
+    ("$risk" == landed || ("$risk" == ok && "$up" == gone) || ("$risk" == STRANDED && "$rel" == yes)) &&
     ("${FACT["$p|locked"]}" == no || "${FACT["$p|stale_rc"]:-}" == 0) ]]; then
     DECISION="remove landed"
+    [[ "$aged" == yes ]] && DECISION="remove aged"
+    [[ "$rel" == yes ]] && DECISION="remove released"
   else
     DECISION="keep unknown"
   fi

@@ -447,32 +447,12 @@ type Fire = { event: string; startMs: number; toolUseId?: unknown; agentId?: unk
 const PLAIN_ID = /^[A-Za-z0-9._-]+$/
 const RANK_WORD = ['light', 'moderate', 'heavy'] as const
 
-// CLAUDE_CONFIG_DIR, default ~/.claude, holds the plugins (https://code.claude.com/docs/en/env-vars).
-async function sessionTelemetrySink($: EngineInterface) {
-  const home = await homeDir($)
-  const config = (await $.env.get('CLAUDE_CONFIG_DIR')) || (home && `${home}/.claude`)
-  if (!config) return undefined
-  const base = `${config.replace(/[\\/]+$/, '')}/plugins/data`
-  const entries = await $.fs.list(base).catch(() => [])
-  const names = entries.filter(e => e.kind === 'dir' && e.name.startsWith('session-telemetry-')).map(e => e.name)
-  let best: { path: string; mtimeMs: number } | undefined
-  for (const name of names.sort()) {
-    const path = `${base}/${name}/hook-telemetry-sink.sh`
-    const stat = await $.fs.stat(path).catch(() => undefined)
-    if (stat?.kind === 'file' && (best === undefined || stat.mtimeMs > best.mtimeMs)) best = { path, mtimeMs: stat.mtimeMs }
-  }
-  return best?.path
-}
-
 async function emitTelemetry($: EngineInterface, hook: string, status: string, data: Record<string, unknown>, fire: Fire) {
   const sink = await $.env.get('HOOK_TELEMETRY_SINK')
   if (!sink) return
   let path = sink
-  if (sink.startsWith('@')) {
-    const launcher = sink === '@session-telemetry' || sink === '@harness-ops' ? await sessionTelemetrySink($) : undefined
-    if (!launcher) return
-    path = launcher
-  } else if (!/^(\/|[A-Za-z]:[\\/])/.test(sink)) {
+  if (sink.startsWith('@')) return
+  if (!/^(\/|[A-Za-z]:[\\/])/.test(sink)) {
     const root = (await $.session.root().catch(() => undefined)) || (await $.env.get('CLAUDE_PROJECT_DIR'))
     if (!root) return
     path = `${root.replace(/[\\/]+$/, '')}/${sink}`

@@ -294,121 +294,23 @@ else
 fi
 rm -f "$ABS10" "$OUT10"
 
-put_launcher() {
-  mkdir -p "$1"
-  printf '#!/usr/bin/env bash\ncat >%q\n' "$2" >"$1/hook-telemetry-sink.sh"
-  chmod +x "$1/hook-telemetry-sink.sh"
-}
-emit_reserved() {
-  local out="$1"
-  shift
-  (
-    unset CLAUDE_PLUGIN_DATA CLAUDE_CONFIG_DIR
-    for kv in "$@"; do export "${kv?}"; done
-    HOOK_TELEMETRY_SINK="${RESERVED:-@session-telemetry}" hook::emit_telemetry "sample-hook" "PostToolUse" "ok" \
-      "$EPOCHREALTIME" '{"tool":"Write","file":"x.py"}' "$WORK/repo10b" 2>/dev/null
-  )
-  wait_for_sink "$out" "${EMIT_POLLS:-$SINK_POLLS}"
-}
 mkdir -p "$WORK/repo10b"
-
-CFG10b="$WORK/cfg10b"
-OUT10b1="$WORK/out10b1"
-put_launcher "$CFG10b/plugins/data/session-telemetry-mkt" "$OUT10b1"
-if emit_reserved "$OUT10b1" "CLAUDE_CONFIG_DIR=$CFG10b"; then
-  ok "@session-telemetry: a repository hook finds the launcher under CLAUDE_CONFIG_DIR"
-else
-  fail "@session-telemetry: no envelope through the CLAUDE_CONFIG_DIR launcher"
-fi
-
-HOME10b="$WORK/home10b"
-OUT10b2="$WORK/out10b2"
-put_launcher "$HOME10b/.claude/plugins/data/session-telemetry-mkt" "$OUT10b2"
-if emit_reserved "$OUT10b2" "HOME=$HOME10b"; then
-  ok "@session-telemetry: with no CLAUDE_CONFIG_DIR the launcher is found under \$HOME/.claude"
-else
-  fail "@session-telemetry: no envelope through the \$HOME/.claude launcher"
-fi
-
-DATA10b="$WORK/data10b/plugins/data"
-OUT10b3="$WORK/out10b3"
-mkdir -p "$DATA10b/session-telemetry-a" "$DATA10b/guardrails-mkt"
-put_launcher "$DATA10b/session-telemetry-b" "$OUT10b3"
-if emit_reserved "$OUT10b3" "CLAUDE_PLUGIN_DATA=$DATA10b/guardrails-mkt/" "CLAUDE_CONFIG_DIR=$WORK/elsewhere"; then
-  ok "@session-telemetry: a plugin hook finds the launcher beside its own data dir, past a sibling with none"
-else
-  fail "@session-telemetry: no envelope through the sibling launcher"
-fi
-
-OUT10b4="$WORK/out10b4"
-OUT10b4_stale="$WORK/out10b4-stale"
-put_launcher "$DATA10b/session-telemetry-a" "$OUT10b4"
-put_launcher "$DATA10b/session-telemetry-z" "$OUT10b4_stale"
-touch -t 203001010000 "$DATA10b/session-telemetry-a/hook-telemetry-sink.sh"
-touch -t 202001010000 "$DATA10b/session-telemetry-z/hook-telemetry-sink.sh"
-if emit_reserved "$OUT10b4" "CLAUDE_PLUGIN_DATA=$DATA10b/session-telemetry-z"; then
-  ok "@session-telemetry: the newest launcher wins, even over the caller's own"
-else
-  fail "@session-telemetry: the newest launcher was not chosen"
-fi
-if [[ -e "$OUT10b4_stale" ]]; then
-  fail "@session-telemetry: the older launcher ran"
-else
-  ok "@session-telemetry: the older launcher was not run"
-fi
-
-DATAW10b="$WORK/dataw10b/plugins/data"
-OUT10b7="$WORK/out10b7"
-mkdir -p "$DATAW10b/guardrails-mkt"
-put_launcher "$DATAW10b/session-telemetry-mkt" "$OUT10b7"
-if emit_reserved "$OUT10b7" "CLAUDE_PLUGIN_DATA=${DATAW10b}\\guardrails-mkt\\" "CLAUDE_CONFIG_DIR=$WORK/elsewhere"; then
-  ok "@session-telemetry: a backslash CLAUDE_PLUGIN_DATA (Windows native) still finds the sibling launcher"
-else
-  fail "@session-telemetry: a backslash CLAUDE_PLUGIN_DATA found no launcher"
-fi
-
-CFGF10b="$WORK/cfgf10b"
-OUT10b8="$WORK/out10b8"
-mkdir -p "$WORK/lonely10b/plugins/data/guardrails-mkt"
-put_launcher "$CFGF10b/plugins/data/session-telemetry-mkt" "$OUT10b8"
-if emit_reserved "$OUT10b8" "CLAUDE_PLUGIN_DATA=$WORK/lonely10b/plugins/data/guardrails-mkt" "CLAUDE_CONFIG_DIR=$CFGF10b"; then
-  ok "@session-telemetry: with no sibling launcher a plugin hook falls through to the config dir"
-else
-  fail "@session-telemetry: no fall-through to the config dir"
-fi
-
-OUT10b5="$WORK/out10b5"
-printf '#!/usr/bin/env bash\ncat >%q\n' "$OUT10b5" >"$WORK/repo10b/@session-telemetry"
-chmod +x "$WORK/repo10b/@session-telemetry"
-if EMIT_POLLS=25 emit_reserved "$OUT10b5" "CLAUDE_CONFIG_DIR=$WORK/empty-cfg"; then
-  fail "@session-telemetry: with no launcher the value was joined onto the repo root and run"
-else
-  ok "@session-telemetry: with no launcher nothing is sent (fail-open)"
-fi
-
-CFGH10b="$WORK/cfgh10b"
-OUT10b9="$WORK/out10b9"
-OUT10b9_old="$WORK/out10b9-old"
-put_launcher "$CFGH10b/plugins/data/session-telemetry-mkt" "$OUT10b9"
-put_launcher "$CFGH10b/plugins/data/harness-ops-mkt" "$OUT10b9_old"
-touch -t 203001010000 "$CFGH10b/plugins/data/harness-ops-mkt/hook-telemetry-sink.sh"
-if RESERVED=@harness-ops emit_reserved "$OUT10b9" "CLAUDE_CONFIG_DIR=$CFGH10b"; then
-  ok "@harness-ops: resolves to the session-telemetry launcher"
-else
-  fail "@harness-ops: no envelope through the session-telemetry launcher"
-fi
-if [[ -e "$OUT10b9_old" ]]; then
-  fail "@harness-ops: a harness-ops data-dir launcher ran"
-else
-  ok "@harness-ops: a harness-ops data-dir launcher is not run, even when newer"
-fi
-OUT10b10="$WORK/out10b10"
-put_launcher "$WORK/cfgh10b-old/plugins/data/harness-ops-mkt" "$OUT10b10"
-if RESERVED=@session-telemetry EMIT_POLLS=25 emit_reserved "$OUT10b10" "CLAUDE_CONFIG_DIR=$WORK/cfgh10b-old"; then
-  fail "@session-telemetry: a harness-ops launcher alone was run"
-else
-  ok "@session-telemetry: with only a harness-ops launcher nothing is sent (fail-open)"
-fi
+for reserved in @session-telemetry @harness-ops; do
+  OUT10b="$WORK/out10b-${reserved#@}"
+  CFG10b="$WORK/cfg10b-${reserved#@}"
+  mkdir -p "$CFG10b/plugins/data/session-telemetry-mkt"
+  printf '#!/usr/bin/env bash\ncat >%q\n' "$OUT10b" >"$CFG10b/plugins/data/session-telemetry-mkt/hook-telemetry-sink.sh"
+  chmod +x "$CFG10b/plugins/data/session-telemetry-mkt/hook-telemetry-sink.sh"
+  printf '#!/usr/bin/env bash\ncat >%q\n' "$OUT10b" >"$WORK/repo10b/$reserved"
+  chmod +x "$WORK/repo10b/$reserved"
+  (CLAUDE_CONFIG_DIR="$CFG10b" HOOK_TELEMETRY_SINK="$reserved" hook::emit_telemetry "sample-hook" "PostToolUse" "ok" \
+    "$EPOCHREALTIME" '{}' "$WORK/repo10b" 2>/dev/null)
+  if wait_for_sink "$OUT10b" 25; then
+    fail "$reserved: a leftover session-telemetry launcher or a repo file of that name was run"
+  else
+    ok "$reserved: sends nothing, as any unknown @ value does"
+  fi
+done
 
 OUT10b6="$WORK/out10b6"
 printf '#!/usr/bin/env bash\ncat >%q\n' "$OUT10b6" >"$WORK/repo10b/@other"
@@ -788,14 +690,14 @@ fi
 
 TW_DIR="$(cd "$HOOK_DIR/.." && pwd -P)/.work/hu-tempwin-$$"
 case "$TW_DIR" in
-/tmp/* | /var/tmp/*)
-  ok "temp_root_candidates: cygpath drive spellings SKIPPED (the checkout sits under temp at $TW_DIR; no coverage here, not a pass)"
-  ;;
-*)
-  mkdir -p "$TW_DIR/bin" "$TW_DIR/posix" "$TW_DIR/long" "$TW_DIR/short~1" "$TW_DIR/mixed"
-  {
-    printf '#!%s\n' "$BASH"
-    cat <<'TWEOF'
+  /tmp/* | /var/tmp/*)
+    ok "temp_root_candidates: cygpath drive spellings SKIPPED (the checkout sits under temp at $TW_DIR; no coverage here, not a pass)"
+    ;;
+  *)
+    mkdir -p "$TW_DIR/bin" "$TW_DIR/posix" "$TW_DIR/long" "$TW_DIR/short~1" "$TW_DIR/mixed"
+    {
+      printf '#!%s\n' "$BASH"
+      cat <<'TWEOF'
 printf '%s\n' "$*" >>"$TW_LOG"
 [[ -z "${TW_FAIL:-}" ]] || exit 1
 long=0
@@ -814,18 +716,18 @@ for a in "$@"; do
   esac
 done
 TWEOF
-  } >"$TW_DIR/bin/cygpath"
-  chmod +x "$TW_DIR/bin/cygpath"
-  TW_POSIX="$TW_DIR/posix|/tmp"
-  [[ -d /var/tmp ]] && TW_POSIX="$TW_POSIX|/var/tmp"
-  tw_run() {
-    local ostype="$1"
-    shift
-    : >"$TW_DIR/log"
-    # shellcheck disable=SC2016 # $1..$3 are the child's own positional parameters
-    env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" \
-      TW_SHORT="$TW_DIR/short~1" TW_LONG="$TW_DIR/long" "$@" \
-      PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
+    } >"$TW_DIR/bin/cygpath"
+    chmod +x "$TW_DIR/bin/cygpath"
+    TW_POSIX="$TW_DIR/posix|/tmp"
+    [[ -d /var/tmp ]] && TW_POSIX="$TW_POSIX|/var/tmp"
+    tw_run() {
+      local ostype="$1"
+      shift
+      : >"$TW_DIR/log"
+      # shellcheck disable=SC2016 # $1..$3 are the child's own positional parameters
+      env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" \
+        TW_SHORT="$TW_DIR/short~1" TW_LONG="$TW_DIR/long" "$@" \
+        PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
         OSTYPE="$1"
         source "$2"
         hook::_temp_root_candidates
@@ -835,52 +737,52 @@ TWEOF
         _HOOK_UTR_TARGET_PHYSICAL=0
         if hook::under_temp_root "$3"; then echo in; else echo out; fi
       ' _ "$ostype" "$HOOK_DIR/hook-utils.sh" "$TW_DIR/long/f"
-    local calls=0 line
-    while IFS= read -r line; do calls=$((calls + 1)); done <"$TW_DIR/log"
-    printf '%s\n' "$calls"
-  }
-  tw_case() {
-    local label="$1" want="$2" got
-    shift 2
-    got=$(tw_run "$@")
-    got=${got//$'\n'/ }
-    if [[ "$got" == "$want" ]]; then
-      ok "temp_root_candidates: $label"
-    else
-      fail "temp_root_candidates: $label: want '$want', got '$got'"
-    fi
-  }
-  TW_83="$TW_POSIX|$TW_DIR/long|$TW_DIR/short~1"
-  tw_case "8.3 mixed answer adds long then short, 2 calls then 0" \
-    "$TW_83 $TW_83 in 2" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/short~1"
-  tw_case "cygwin OSTYPE takes the same arm" \
-    "$TW_83 $TW_83 in 2" cygwin TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/short~1"
-  tw_case "mixed answer without ~ adds it with 1 call" \
-    "$TW_POSIX|$TW_DIR/mixed $TW_POSIX|$TW_DIR/mixed out 1" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/mixed"
-  tw_case "a spelling equal to a POSIX candidate is deduped" \
-    "$TW_POSIX $TW_POSIX out 1" msys TW_FROM="$TW_DIR/posix" TW_TO=/tmp
-  tw_case "a spelling that is not a directory is dropped" \
-    "$TW_POSIX $TW_POSIX out 1" msys TW_FROM="$TW_DIR/posix" TW_TO="C:/no/such/dir"
-  tw_case "a failing cygpath adds nothing" \
-    "$TW_POSIX $TW_POSIX out 3" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long" TW_FAIL=1
-  tw_case "a Linux OSTYPE never calls cygpath" \
-    "$TW_POSIX $TW_POSIX out 0" linux-gnu TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long"
-  : >"$TW_DIR/log"
-  # shellcheck disable=SC2016 # $1 is the child's own positional parameter
-  tw_nodrive=$(env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long" \
-    PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
+      local calls=0
+      while IFS= read -r _; do calls=$((calls + 1)); done <"$TW_DIR/log"
+      printf '%s\n' "$calls"
+    }
+    tw_case() {
+      local label="$1" want="$2" got
+      shift 2
+      got=$(tw_run "$@")
+      got=${got//$'\n'/ }
+      if [[ "$got" == "$want" ]]; then
+        ok "temp_root_candidates: $label"
+      else
+        fail "temp_root_candidates: $label: want '$want', got '$got'"
+      fi
+    }
+    TW_83="$TW_POSIX|$TW_DIR/long|$TW_DIR/short~1"
+    tw_case "8.3 mixed answer adds long then short, 2 calls then 0" \
+      "$TW_83 $TW_83 in 2" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/short~1"
+    tw_case "cygwin OSTYPE takes the same arm" \
+      "$TW_83 $TW_83 in 2" cygwin TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/short~1"
+    tw_case "mixed answer without ~ adds it with 1 call" \
+      "$TW_POSIX|$TW_DIR/mixed $TW_POSIX|$TW_DIR/mixed out 1" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/mixed"
+    tw_case "a spelling equal to a POSIX candidate is deduped" \
+      "$TW_POSIX $TW_POSIX out 1" msys TW_FROM="$TW_DIR/posix" TW_TO=/tmp
+    tw_case "a spelling that is not a directory is dropped" \
+      "$TW_POSIX $TW_POSIX out 1" msys TW_FROM="$TW_DIR/posix" TW_TO="C:/no/such/dir"
+    tw_case "a failing cygpath adds nothing" \
+      "$TW_POSIX $TW_POSIX out 3" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long" TW_FAIL=1
+    tw_case "a Linux OSTYPE never calls cygpath" \
+      "$TW_POSIX $TW_POSIX out 0" linux-gnu TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long"
+    : >"$TW_DIR/log"
+    # shellcheck disable=SC2016 # $1 is the child's own positional parameter
+    tw_nodrive=$(env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long" \
+      PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
       OSTYPE=msys
       source "$1"
       hook::_temp_root_candidates --no-drive
       (IFS="|"; printf "%s" "${_HOOK_TEMP_CANDS[*]}")
     ' _ "$HOOK_DIR/hook-utils.sh")
-  if [[ "$tw_nodrive" == "$TW_POSIX" && ! -s "$TW_DIR/log" ]]; then
-    ok "temp_root_candidates: --no-drive adds no spelling and calls no cygpath"
-  else
-    fail "temp_root_candidates: --no-drive: want '$TW_POSIX' and no call, got '$tw_nodrive' and '$(<"$TW_DIR/log")'"
-  fi
-  rm -rf "$TW_DIR"
-  ;;
+    if [[ "$tw_nodrive" == "$TW_POSIX" && ! -s "$TW_DIR/log" ]]; then
+      ok "temp_root_candidates: --no-drive adds no spelling and calls no cygpath"
+    else
+      fail "temp_root_candidates: --no-drive: want '$TW_POSIX' and no call, got '$tw_nodrive' and '$(<"$TW_DIR/log")'"
+    fi
+    rm -rf "$TW_DIR"
+    ;;
 esac
 
 unset HOOK_TELEMETRY_SINK 2>/dev/null || true
@@ -1064,10 +966,10 @@ fast_is_jq() {
   hook::_fast_file_path_to got "$2" || rc=$?
   want=$(printf '%s' "$2" | jq -r '(.tool_input.file_path // empty) | gsub("\r";"")' 2>/dev/null)
   case "$rc" in
-  0) if [[ "$got" == "$want" ]]; then ok "fast file_path: $1 (proven: $(printf '%q' "$got"))"; else fail "fast file_path ($1): got [$got] jq [$want]"; fi ;;
-  1) if [[ -z "$want" ]]; then ok "fast file_path: $1 (proven absent)"; else fail "fast file_path ($1): said absent, jq says [$want]"; fi ;;
-  2) ok "fast file_path: $1 (falls back to jq)" ;;
-  *) fail "fast file_path ($1): rc=$rc" ;;
+    0) if [[ "$got" == "$want" ]]; then ok "fast file_path: $1 (proven: $(printf '%q' "$got"))"; else fail "fast file_path ($1): got [$got] jq [$want]"; fi ;;
+    1) if [[ -z "$want" ]]; then ok "fast file_path: $1 (proven absent)"; else fail "fast file_path ($1): said absent, jq says [$want]"; fi ;;
+    2) ok "fast file_path: $1 (falls back to jq)" ;;
+    *) fail "fast file_path ($1): rc=$rc" ;;
   esac
 }
 fast_is_jq "Write payload" '{"session_id":"s","tool_name":"Write","tool_input":{"file_path":"src/app.py","content":"x = {\"a\": [1,2]}\n"},"tool_response":{"filePath":"src/app.py","success":true}}'
@@ -2626,15 +2528,15 @@ for bs_attempt in 1 2 3; do
   break
 done
 case "$bs_engagement" in
-exercised)
-  ok "buffer_stdin: the empty-slice completeness check fires on the FIRST idle slice for a chunk-boundary payload ($bs_probe_last, attempt $bs_attempt)"
-  ;;
-fragmented)
-  ok "buffer_stdin: chunk-boundary payload arrived fragmented on all 3 attempts (last: $bs_probe_last), so the empty-slice check was not exercised this run — correctness holds, engagement unasserted"
-  ;;
-*)
-  fail "buffer_stdin chunk-boundary engagement: attempt $bs_attempt gave rc=$bs_rc len=$bs_len payload=${#bs_payload} probe='$(tr '\n' ';' <"$bs_probe_file")' (expected rc 0, 65536 bytes, and a completeness verdict at idle=0 chunklen=0)"
-  ;;
+  exercised)
+    ok "buffer_stdin: the empty-slice completeness check fires on the FIRST idle slice for a chunk-boundary payload ($bs_probe_last, attempt $bs_attempt)"
+    ;;
+  fragmented)
+    ok "buffer_stdin: chunk-boundary payload arrived fragmented on all 3 attempts (last: $bs_probe_last), so the empty-slice check was not exercised this run — correctness holds, engagement unasserted"
+    ;;
+  *)
+    fail "buffer_stdin chunk-boundary engagement: attempt $bs_attempt gave rc=$bs_rc len=$bs_len payload=${#bs_payload} probe='$(tr '\n' ';' <"$bs_probe_file")' (expected rc 0, 65536 bytes, and a completeness verdict at idle=0 chunklen=0)"
+    ;;
 esac
 rm -f "$bs_probe_file" "$bs_payload_file" "$bs_rc_file" "$bs_out_file"
 
@@ -3193,12 +3095,12 @@ rrp_case() {
   # shellcheck disable=SC2031  # this shell's own OSTYPE; only the child below overrides it
   local bin="$mode" ostype="$OSTYPE"
   case "$mode" in
-  cyg) ostype=msys ;;
-  cygposix)
-    bin=cyg
-    ostype=linux-gnu
-    ;;
-  *) ;;
+    cyg) ostype=msys ;;
+    cygposix)
+      bin=cyg
+      ostype=linux-gnu
+      ;;
+    *) ;;
   esac
   probe=$(
     # The quoted argument is a bash script: $1, $2 and $3 are the child's own positional parameters.
@@ -3407,7 +3309,6 @@ if ((bps_rc == 2)) && [[ "$bps_out" == 'BLOCKED: the guard reads a command throu
 else
   fail "bash_parse_segments refusal: a callback's parse inside a second reading: exit $bps_rc, [$bps_out]"
 fi
-
 
 bps_bash_hit 'array assignment ) leaves a # after it literal' \
   'a=(x)#y; git reset --hard'
@@ -4292,9 +4193,9 @@ while IFS='|' read -r bg_label bg_path bg_want_dir bg_want_base bg_row_host; do
   [[ -n "$bg_label" ]] || continue
   bg_env=(CLAUDE_PROJECT_DIR="$BG_REPO" BG_STUB_FILE="$bg_path")
   case "$bg_row_host" in
-  win) bg_env+=(BG_OSTYPE=msys) ;;
-  posix) bg_env+=(BG_OSTYPE=linux-gnu) ;;
-  *) ;;
+    win) bg_env+=(BG_OSTYPE=msys) ;;
+    posix) bg_env+=(BG_OSTYPE=linux-gnu) ;;
+    *) ;;
   esac
   bg_row=$(bg_run "$(bg_payload "$BG_REPO/sub/a.sh")" sample PostToolUse)
   bg_row_rc=$?

@@ -57,8 +57,8 @@ skill unreachable from another skill.
 - Every directory with a Claude-audience nested `AGENTS.md` has a sibling `CLAUDE.md` that is
   exactly `@AGENTS.md`.
 - `AGENTS.md` carries the content. `CLAUDE.md` carries nothing but the import.
-- `.cursor/`, `.codex/` and `.github/` belong to those tools. Their instruction files are never
-  given a Claude shim and never merged into `AGENTS.md`.
+- `.cursor/`, `.codex/`, `.gemini/` and `.github/` (chezmoi source `dot_cursor/`, `dot_codex/`,
+  `dot_gemini/`) belong to those tools. Their instruction files are never given a Claude shim and never merged into `AGENTS.md`.
 
 ## Where each kind of text goes
 
@@ -435,7 +435,7 @@ its per-write operator gate.
 - **Never delete a `CLAUDE.md` shim outside `remove-shims`.** Reducing one to its import line is
   what `apply` does; deleting one happens only behind that script's gates, never by hand and never
   because a repository looks ready.
-- **Never create or move instruction files into `.cursor/`, `.codex/` or `.github/`.** Another
+- **Never create or move instruction files into `.cursor/`, `.codex/`, `.gemini/` or `.github/`.** Another
   tool's instruction file is not an unshimmed Claude surface, and no Claude shim or moved
   instruction text belongs in those trees. That is the whole rule: a CI or tooling file that merely
   *enumerates* instruction-file paths (a `DOCUMENTATION_ROOTS` list, a lint glob, a docs gate) is in

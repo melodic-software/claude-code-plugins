@@ -3,6 +3,33 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.1] - 2026-12-02
+
+### Fixed
+
+- `network-listeners` now runs in the elevated pass. A standard token cannot open system processes (`wininit`, `services`) or a service's child processes (such as `tailscaled`'s), so their listeners stayed unresolved and the check read `UNKNOWN` even after an elevated pass. The admin token resolves their image paths, and the imported result replaces the standard one.
+
+- `startup-items` reads a StartupApproved value whose first byte is `0x04` as enabled instead of `unknown`. On one host, Explorer launched both such entries (Windows Security's tray icon and the Realtek audio service) at logon, which it does only for an enabled entry. Other undecoded bytes, such as `0x01`, stay `unknown` with their raw value.
+
+## [0.30.0] - 2026-12-01
+
+### Changed
+
+- `browser-extensions` no longer takes an Edge extension's manifest at its word. For an Edge extension recorded as not from the store whose manifest names the Edge Add-ons or Chrome Web Store update endpoint, the check asks that store's update service, in one batched request per store, whether it lists the id. Listed counts as from the store; unlisted, or a lookup that fails, stays flagged with the reason. The two store hosts join the egress allowlist, and any check that declares `-LogPath` now receives the run log.
+
+## [0.29.7] - 2026-12-01
+
+### Fixed
+
+- The audit and setup skills' PowerShell commands now pass the guardrails hook. Each command calls its script through a variable (`$run = Join-Path …; & $run`, `$lib = Join-Path …; . $lib`) instead of a computed call target (`& (Join-Path …)`), which guardrails refuses because it cannot rule out git. Before this, every audit run was blocked at its first command on hosts with guardrails enabled.
+
+## [0.29.6] - 2026-12-01
+
+### Fixed
+
+- `reliability` counts only `Application Error` and `Application Hang` records toward its repeat-crash WARN. Before this, a bulk install or update (MsiInstaller, WindowsUpdateClient records) read as an application crashing 5 or more times.
+- `browser-extensions` no longer flags Edge extensions from the Edge Add-ons store, or from the Chrome Web Store through Edge's "allow extensions from other stores", as "not from the web store". Edge records `from_webstore` false for both; the manifest update URL now decides.
+
 ## [0.29.5] - 2026-12-01
 
 ### Fixed

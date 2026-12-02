@@ -711,11 +711,102 @@ class TestNameLocality(unittest.TestCase):
         )
         self.assertNotIn("unresolved_dynamic_names", notes)
 
-    def test_a_helper_called_twice_or_exported_stays_unresolved(self) -> None:
-        for extra in ("h(g);", "export{h};"):
-            skills, notes = self._skills(self.HEAD + self._HELPER + extra)
-            self.assertEqual(skills, {}, extra)
-            self.assertEqual(notes["unresolved_dynamic_names"], ["t.name"], extra)
+    def test_a_helper_called_twice_registers_once_per_call(self) -> None:
+        skills, notes = self._skills(self.HEAD + self._HELPER + "h(g);")
+        self.assertEqual(sorted(skills), ["design", "slides"])
+        self.assertEqual(skills["design"]["description"], "Make a design")
+        self.assertNotIn("unresolved_dynamic_names", notes)
+
+    def test_a_helper_called_with_an_object_literal_resolves(self) -> None:
+        skills, _ = self._skills(
+            self.HEAD
+            + self._HELPER
+            + 'var wb="whiteboard";h({name:wb,description:"W"});'
+        )
+        self.assertEqual(sorted(skills), ["slides", "whiteboard"])
+        self.assertEqual(skills["whiteboard"]["description"], "W")
+
+    def test_an_exported_helper_stays_unresolved(self) -> None:
+        skills, notes = self._skills(self.HEAD + self._HELPER + "export{h};")
+        self.assertEqual(skills, {})
+        self.assertEqual(notes["unresolved_dynamic_names"], ["t.name"])
+
+    def test_a_helper_with_one_unreadable_call_stays_unresolved(self) -> None:
+        skills, notes = self._skills(self.HEAD + self._HELPER + "h(q());")
+        self.assertEqual(skills, {})
+        self.assertEqual(notes["unresolved_dynamic_names"], ["t.name"])
+
+    def test_a_destructured_name_parameter_resolves_through_an_alias(self) -> None:
+        src = (
+            self.HEAD
+            + 'var l4="ship-local",sE="steward";var Ln=l4,x=sE;'
+            + 'var id={name:Ln,description:"Ship it"},rd={name:x,description:"Watch"};'
+            + "function pGd(){let e={};yr(id,e),yr(rd,e)}"
+            + "function yr({name:e,reviews:n,...h},l){eo({name:e,...h,userInvocable:!0})}"
+        )
+        skills, notes = self._skills(src)
+        self.assertEqual(sorted(skills), ["ship-local", "steward"])
+        self.assertEqual(skills["steward"]["description"], "Watch")
+        self.assertNotIn("unresolved_dynamic_names", notes)
+
+    def test_a_registration_built_by_a_factory_resolves(self) -> None:
+        src = (
+            self.HEAD
+            + "function gGd(n){eo(QMd(n))}"
+            + "function QMd({disabled:n=!1}={}){let e=new Map;return f(),"
+            + '{name:"claude-api",description:"Build with the API",'
+            + "userInvocable:!0,isEnabled:()=>!n}}"
+        )
+        skills, notes = self._skills(src)
+        self.assertEqual(list(skills), ["claude-api"])
+        self.assertEqual(skills["claude-api"]["description"], "Build with the API")
+        self.assertEqual(notes["registrations_seen"], 1)
+
+    def test_a_spread_descriptor_carries_its_flags_under_the_wrappers(self) -> None:
+        src = (
+            self.HEAD
+            + 'var id={name:"private",aliases:["p"],disableModelInvocation:!0,'
+            + 'userInvocable:!1},rd={name:"shown",userInvocable:!1};'
+            + "function pGd(){yr(id),yr(rd)}"
+            + "function yr({name:e,...h}){eo({name:e,...h,userInvocable:!0})}"
+        )
+        skills, _ = self._skills(src)
+        self.assertTrue(skills["private"]["disable_model_invocation"])
+        self.assertFalse(skills["private"]["model_invocable"])
+        self.assertTrue(skills["private"]["user_invocable"])
+        self.assertEqual(skills["private"]["aliases"], ["p"])
+        self.assertTrue(skills["shown"]["model_invocable"])
+
+    def test_a_wrapper_that_does_not_spread_keeps_only_its_own_flags(self) -> None:
+        src = (
+            self.HEAD
+            + 'var id={name:"plain",disableModelInvocation:!0};'
+            + "function pGd(){yr(id)}"
+            + "function yr({name:e,...h}){eo({name:e,userInvocable:!0})}"
+        )
+        skills, _ = self._skills(src)
+        self.assertTrue(skills["plain"]["model_invocable"])
+
+    def test_a_factory_object_that_is_not_returned_stays_unresolved(self) -> None:
+        for body in (
+            'var ignored={name:"not-a-skill"};return actual',
+            'return f({name:"not-a-skill"})',
+            'let t={name:"not-a-skill"};return t.x',
+        ):
+            src = self.HEAD + "function gGd(){eo(QMd())}function QMd(){" + body + "}"
+            skills, notes = self._skills(src)
+            self.assertEqual(skills, {}, body)
+            self.assertEqual(notes["unresolved_dynamic_names"], ["QMd(...)"], body)
+
+    def test_a_factory_with_two_named_objects_stays_unresolved(self) -> None:
+        src = (
+            self.HEAD
+            + "function gGd(n){eo(QMd(n))}"
+            + 'function QMd(){return c?{name:"a",x:1}:{name:"b",x:2}}'
+        )
+        skills, notes = self._skills(src)
+        self.assertEqual(skills, {})
+        self.assertEqual(notes["unresolved_dynamic_names"], ["QMd(...)"])
 
     def test_a_helper_reassigning_its_parameter_stays_unresolved(self) -> None:
         src = self._HELPER.replace("function h(t,r){", "function h(t,r){t=g;")
@@ -1186,6 +1277,24 @@ class TestBundledWorkflows(unittest.TestCase):
         )[0]["deep-research"]
         self.assertIs(rec["model_invocable"], True)
 
+    def test_a_spread_options_argument_is_read(self) -> None:
+        """2.1.333: `push({source,...meta,script,...opts})` spreads the options
+        object instead of reading `opts?.disableModelInvocation`."""
+        src = WORKFLOW_SRC.replace(
+            "disableModelInvocation:r?.disableModelInvocation})}", "...r})}"
+        ).replace(
+            "{disableModelInvocation:l})}",
+            "{disableModelInvocation:l,offeredToTenants:!0})}",
+        )
+        rec = self._extract(src)[0]["deep-research"]
+        self.assertEqual(rec["description"], "Deep research harness")
+        self.assertIsNone(rec["model_invocable"])
+        self.assertEqual(rec["flag_driven"], ["disable_model_invocation"])
+        rec = self._extract(src.replace("Invocation:l,", "Invocation:!0,"))[0][
+            "deep-research"
+        ]
+        self.assertIs(rec["model_invocable"], False)
+
     def test_no_push_site_is_an_error(self) -> None:
         flows, notes = self._extract('var i="deep-research";')
         self.assertEqual(flows, {})
@@ -1443,6 +1552,21 @@ class TestBuiltinTools(unittest.TestCase):
         )
         self.assertEqual(notes["factory_definitions"], 1)
         self.assertEqual(notes["templates_skipped"], 1)
+        self.assertNotIn("unresolved_names", notes)
+
+    def test_a_registry_tool_without_a_result_cap_is_found(self) -> None:
+        src = (
+            'var W3e="SearchPlugins",oUo="enable__mcp__claude-in-chrome";'
+            'Ee({name:W3e,registryToolId:"85006550",noun:"plugin",'
+            'description:"Search the catalog"});'
+            'y({name:oUo,registryToolId:"1234",whenToUse:"once"});'
+            'f({name:"Note",registryToolId:x});'
+        )
+        tools, notes = self._extract(src)
+        self.assertEqual(
+            sorted(tools), ["SearchPlugins", "enable__mcp__claude-in-chrome"]
+        )
+        self.assertEqual(tools["SearchPlugins"]["description"], "Search the catalog")
         self.assertNotIn("unresolved_names", notes)
 
     def test_pascal_case_binding_wins_over_a_nearer_snake_case_one(self) -> None:
@@ -2995,6 +3119,28 @@ class TestBuiltinPlugins(unittest.TestCase):
         )
         self.assertEqual(rec["partial"], [])
 
+    def test_a_pass_through_that_spreads_the_parameter_is_skipped(self) -> None:
+        tips = _plugin_modules()[5].replace(
+            "p.command.register(u)", 'p.command.register({...u,name:"diff"})'
+        )
+        rec = _plugins(tips=tips)[0]["cc-plugin-tips"]
+        self.assertEqual([c["name"] for c in rec["commands"]], ["diff"])
+        self.assertEqual(rec["partial"], [])
+
+    def test_a_description_read_from_a_module_object_resolves(self) -> None:
+        tips = _plugin_modules()[5].replace(
+            "async function Vn(p){await p.registerCommand(Xo)}",
+            'var R={description:"Listen to the radio",url:"u"};'
+            "async function Vn(p){await p.registerCommand(Xo);"
+            'await p.command.register({name:"radio",description:R.description})}',
+        )
+        rec = _plugins(tips=tips)[0]["cc-plugin-tips"]
+        self.assertEqual(
+            [(c["name"], c["description"]) for c in rec["commands"]],
+            [("diff", "Toggle the diff panel"), ("radio", "Listen to the radio")],
+        )
+        self.assertEqual(rec["partial"], [])
+
     def test_an_unresolved_command_argument_leaves_commands_partial(self) -> None:
         tips = _plugin_modules()[5].replace(
             "p.registerCommand(Xo)", "p.registerCommand(zz())"
@@ -3335,6 +3481,26 @@ class TestBuiltinPlugins(unittest.TestCase):
         )
         self.assertIsNone(
             _plugins(registrar=registrar)[0]["cc-plugin-agents-md"]["default_enabled"]
+        )
+
+    def test_the_default_rule_is_read_in_a_helper_the_walker_calls(self) -> None:
+        """2.1.333 moves `defaultEnabled??!0` into a helper the registry walk
+        calls with each entry."""
+        helper = "function Tq(e,t={}){let n=y(e);return n!==void 0?n===!0:t.defaultEnabled??!0}"
+        registrar = _plugin_modules()[0].replace(
+            "a=n.defaultEnabled??!0}}", "a=Tq(s,n)}}" + helper
+        )
+        plugins, notes = _plugins(registrar=registrar)
+        self.assertTrue(notes["default_enabled_rule_found"])
+        rec = plugins["cc-plugin-agents-md"]
+        self.assertIs(rec["default_enabled"], True)
+        self.assertEqual(rec["default_enabled_source"], "absent-default")
+        conflicting = registrar.replace(
+            "a=Tq(s,n)}}",
+            "a=Tq(s,n),b=Uq(n)}}function Uq(o){return o.defaultEnabled??!1}",
+        )
+        self.assertFalse(
+            _plugins(registrar=conflicting)[1]["default_enabled_rule_found"]
         )
 
     def test_a_method_gate_is_gated_and_partial(self) -> None:

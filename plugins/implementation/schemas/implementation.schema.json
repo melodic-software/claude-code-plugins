@@ -49,6 +49,11 @@
       "maximum": 5,
       "default": 3
     },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option. Unattended runs never suggest them."
+    },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",

@@ -5,6 +5,7 @@ readonly DEFAULT_CC_OTEL_RETENTION_DAYS=7
 readonly DEFAULT_CC_OTEL_BODY_RETENTION_DAYS=2
 readonly DEFAULT_CC_OTEL_HOT_MAX_MB=1024
 readonly DEFAULT_CC_OTEL_HOT_TOTAL_MAX_MB=1024
+readonly DEFAULT_CC_OTEL_COLD_RETENTION_DAYS=30
 readonly BYTES_PER_MB=1048576
 readonly SECONDS_PER_DAY=86400
 readonly STORE_FILES=("cc-logs.json" "cc-metrics.json" "cc-traces.json")
@@ -30,10 +31,13 @@ out at CC_OTEL_RETENTION_DAYS (default 7); api_*_body records at CC_OTEL_BODY_RE
 stripped of their body records (jq), sibling structure records survive. Whole lines past the
 structure window are first compacted to the cold Parquet tier (<store>/cold/, structure-only
 for logs) — a compaction or surgery failure aborts BEFORE the trim. Verify-before-replace: a
-store file is only ever replaced by a temp that parses.
+store file is only ever replaced by a temp that parses. Cold files are deleted
+CC_OTEL_COLD_RETENTION_DAYS after their compaction (the UTC stamp in the file name; mtime
+for a name without one), under the prune lock.
 
 Options:
-  --dry-run     Report cutoffs, the size caps + per-file per-class counts; never stop the Collector or mutate.
+  --dry-run     Report cutoffs, the size caps, per-file per-class counts and the cold files that
+                would expire; never stop the Collector or mutate.
   --scrub-cold  Rewrite cold files that still hold content the cold switches scrub (prompt,
                 prompt_text, user_prompt; with CC_OTEL_COLD_KEEP_CONTENT=0 also the content-class
                 columns, metrics included) with the compaction scrub; row counts are verified
@@ -48,6 +52,8 @@ Env:
                                over the cap drops its oldest lines, via cold, until it fits
   CC_OTEL_HOT_TOTAL_MAX_MB     size cap across all hot files in MiB (default: 1024; 0 disables):
                                over it, the oldest lines across the files drop, via cold, until they fit
+  CC_OTEL_COLD_RETENTION_DAYS  delete cold files compacted more than N days ago (default: 30;
+                               0 disables)
   CC_OTEL_STORE                absolute store dir (default: <repo-root>/.claude/observability/otel)
   CC_OTEL_COLD_KEEP_USER_PROMPTS
                                =1 keeps user_prompt bodies + prompt/prompt_text attributes in cold (default: off)
@@ -175,6 +181,50 @@ take_lock_or_report() {
   return "$rc"
 }
 
+expired_cold_files() {
+  local cold_dir="$1" days="$2" cutoff_stamp file name
+  TZ=UTC0 printf -v cutoff_stamp '%(%Y%m%dT%H%M%SZ)T' "$((EPOCHSECONDS - days * SECONDS_PER_DAY))"
+  for file in "$cold_dir"/*.parquet; do
+    [[ -f "$file" ]] || continue
+    name="${file##*/}"
+    if [[ "$name" =~ -([0-9]{8}T[0-9]{6}Z)(-[0-9]+)?\.parquet$ ]]; then
+      if [[ "${BASH_REMATCH[1]}" < "$cutoff_stamp" ]]; then printf '%s\n' "$name"; fi
+    elif [[ -n "$(find "$file" -maxdepth 0 -mmin "+$((days * 1440))" 2>/dev/null)" ]]; then
+      printf '%s\n' "$name"
+    fi
+  done
+}
+
+expire_cold() {
+  local store_dir="$1" days="$2" dry_run="$3" cold_dir="$1/cold" name rc=0 expired_n=0 failed_n=0
+  local -a expired=()
+  if ((days == 0)) || [[ ! -d "$cold_dir" ]]; then return 0; fi
+  mapfile -t expired < <(expired_cold_files "$cold_dir" "$days")
+  ((${#expired[@]} > 0)) || return 0
+  if [[ "$dry_run" == true ]]; then
+    for name in "${expired[@]}"; do printf 'cold/%s: would_expire\n' "$name"; done
+    printf 'cold: would_expire_files=%s\n' "${#expired[@]}"
+    return 0
+  fi
+  # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+  acquire_sentinel || rc=$?
+  if ((rc != 0)); then
+    printf 'cold: expiry deferred, another prune holds the lock\n'
+    return 0
+  fi
+  for name in "${expired[@]}"; do
+    if rm -f "$cold_dir/$name"; then
+      printf 'cold/%s: expired\n' "$name"
+      expired_n=$((expired_n + 1))
+    else
+      err "could not delete cold/$name — retried next run"
+      failed_n=$((failed_n + 1))
+    fi
+  done
+  release_sentinel
+  printf 'cold: expired_files=%s failed_files=%s\n' "$expired_n" "$failed_n"
+}
+
 stamp_last_prune() { date -u +%Y-%m-%dT%H:%M:%SZ >"$1/.last-prune"; }
 
 main() {
@@ -225,6 +275,12 @@ main() {
     err "CC_OTEL_SENTINEL_MAX_AGE_MINUTES must be a positive integer (got: $SENTINEL_MAX_AGE_MINUTES)"
     return 2
   fi
+  local cold_retention_days="${CC_OTEL_COLD_RETENTION_DAYS:-$DEFAULT_CC_OTEL_COLD_RETENTION_DAYS}"
+  if [[ ! "$cold_retention_days" =~ ^[0-9]+$ ]]; then
+    err "CC_OTEL_COLD_RETENTION_DAYS must be a non-negative integer (got: $cold_retention_days)"
+    return 2
+  fi
+  cold_retention_days=$((10#$cold_retention_days))
   hot_max_mb=$((10#$hot_max_mb))
   hot_total_max_mb=$((10#$hot_total_max_mb))
   if ((body_retention_days > retention_days)); then
@@ -280,6 +336,7 @@ main() {
   printf 'body_retention_days=%s\n' "$body_retention_days"
   printf 'hot_max_mb=%s\n' "$hot_max_mb"
   printf 'hot_total_max_mb=%s\n' "$hot_total_max_mb"
+  printf 'cold_retention_days=%s\n' "$cold_retention_days"
   printf 'cutoff_epoch_seconds=%s\n' "$cutoff_seconds"
   printf 'body_cutoff_epoch_seconds=%s\n' "$body_cutoff_seconds"
 
@@ -326,10 +383,12 @@ main() {
   cold_prompt_notice "$store_dir"
 
   if [[ "$dry_run" == true ]]; then
+    expire_cold "$store_dir" "$cold_retention_days" true
     printf 'action=dry-run total_dropped=%s total_surgery=%s size_pruned_files=%s\n' "$total_dropped" "$total_surgery" "$size_pruned"
     return 0
   fi
   mark_cold_clean_briefly "$store_dir"
+  expire_cold "$store_dir" "$cold_retention_days" false
 
   if ((${#present_files[@]} == 0)); then
     printf 'action=noop-store-absent\n'

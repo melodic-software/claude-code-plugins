@@ -3,6 +3,12 @@
 All notable changes to the `fleet` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.3] - 2026-12-01
+
+### Changed
+
+- `/fleet:reach`, its relay reference and the README no longer say every cross-platform agent turn prompts by design: such a turn may prompt, and the consumer's permission configuration and hooks decide. The skill tells agents to give a relay only `-p` and its prompt, with no permission, settings, MCP-config or extra-directory flag.
+
 ## [0.7.2] - 2026-11-30
 
 ### Fixed

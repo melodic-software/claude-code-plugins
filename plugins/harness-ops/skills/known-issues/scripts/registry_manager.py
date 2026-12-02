@@ -24,6 +24,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import re
@@ -515,10 +516,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_get.add_argument("query", help="Issue number (int) or search text")
     p_get.add_argument("--repo", help="owner/repo (disambiguates a bare number)")
 
-    p_add = sub.add_parser("add", help="Add new issue to registry")
+    p_add = sub.add_parser("add", help="Add new issue to registry", allow_abbrev=False)
     p_add.add_argument("number", type=int, help="GitHub issue number")
     p_add.add_argument("--repo", required=True, help="owner/repo")
-    p_add.add_argument("--title", required=True, help="Issue title")
+    p_add.add_argument(
+        "--title-from",
+        dest="title_from",
+        type=Path,
+        required=True,
+        metavar="RESULTS_TSV",
+        help="Take the title from this issue's current_title in check-all-results.tsv",
+    )
     p_add.add_argument("--url", required=True, help="Issue URL")
     p_add.add_argument(
         "--category",
@@ -546,6 +554,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_up = sub.add_parser("update", help="Update existing issue")
     p_up.add_argument("number", type=int, help="Issue number to update")
     p_up.add_argument("--repo", help="owner/repo (disambiguates a bare number)")
+    p_up.add_argument(
+        "--title-from",
+        dest="title_from",
+        type=Path,
+        metavar="RESULTS_TSV",
+        help="Set the title to this issue's current_title in check-all-results.tsv",
+    )
     p_up.add_argument("--category", choices=sorted(VALID_CATEGORIES))
     p_up.add_argument("--status", choices=sorted(VALID_STATUSES))
     p_up.add_argument("--stateReason", help="Reason for closure")
@@ -601,6 +616,34 @@ def _parse_csv_ints(raw: str | None) -> list[int] | None:
             except ValueError:
                 print(f"Warning: ignoring non-integer '{s}'", file=sys.stderr)
     return result or None
+
+
+def _results_title(results: Path, number: int, repo: str | None) -> str:
+    """The current_title check-all.sh recorded for repo#number.
+
+    Read from the results file so an issue title, which anyone who can edit
+    the issue controls, never passes through a shell command line.
+    """
+    title = ""
+    if repo:
+        try:
+            with results.open(encoding="utf-8", newline="") as fh:
+                rows = csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE)
+                for row in rows:
+                    if row.get("number") == str(number) and row.get("repo") == repo:
+                        title = (row.get("current_title") or "").strip()
+                        break
+        except OSError as exc:
+            print(f"--title-from: cannot read {results}: {exc}", file=sys.stderr)
+            sys.exit(2)
+    if not title:
+        print(
+            f"--title-from: no current_title for {repo}#{number} in {results}"
+            " (--title-from needs --repo)",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    return title
 
 
 def output_result(
@@ -680,7 +723,7 @@ def main() -> None:
                 data,
                 number=args.number,
                 repo=args.repo,
-                title=args.title,
+                title=_results_title(args.title_from, args.number, args.repo),
                 url=args.url,
                 category=args.category,
                 feature=args.feature,
@@ -695,6 +738,10 @@ def main() -> None:
             updates: dict[str, Any] = {
                 "last_checked": args.last_checked or date.today().isoformat(),
             }
+            if args.title_from:
+                updates["title"] = _results_title(
+                    args.title_from, args.number, args.repo
+                )
             for key in (
                 "category",
                 "status",

@@ -188,10 +188,12 @@ severity cannot be calibrated from context, ask one question rather than invent 
 - **This skill**: a five-field report for a defect in the person's code, grounded in their
   repository, filed nowhere unless they ask.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/bugs.local.md` value (in its fenced YAML block) wins over the team `docs/conventions/bugs.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+
 When the defect is in Claude Code itself (the CLI, a built-in command, a bundled skill), offer it to
 the person: If /bug is available in your session (gate basis: the records in
-[context/native-bug.md](context/native-bug.md#the-built-in-bug-command-verification-record)), you
-can run it instead of or alongside this skill. When the caller passes `--unattended`, the run records the offer in its output instead of asking; without that flag it
+[context/native-bug.md](context/native-bug.md#the-built-in-bug-command-verification-record)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you
+can run it instead of or alongside this skill. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /bug` in the output, and do not ask; without that flag it
 asks. Never run `/bug` on the person's behalf: it sends material from this session to someone
 outside this repository (what it includes and where it goes: the `/bug` row above), and only the
 person decides what goes and where.

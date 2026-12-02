@@ -14,9 +14,11 @@ metadata:
 
 ## Run-start suggestion
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
+
 Relay the sentence below to the user and do not run `/skill-doctor` yourself: it is the user's command to type (what it reports: [find unused skills](https://code.claude.com/docs/en/skills#find-unused-skills)).
 
-If /skill-doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill and `/skill-doctor`** below), run it for the one-shot unused-versus-context-cost report when that is the whole ask.
+If /skill-doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill and `/skill-doctor`** below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for the one-shot unused-versus-context-cost report when that is the whole ask.
 
 **Arguments.** `[--unattended] [--installed [dir]] [--plugins-root <dir>] [--render markdown|json]`. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: the skill takes it out before reading the rest, never passes it to the engine script (whose parser does not accept it) and never reads it as a root path; under it both suggestions are omitted. The bare word `unattended` is neither this flag nor a path: stop and name `--unattended`. Full form: `[--unattended] [--installed [dir]] [--plugins-root <dir>] [--context-window <tokens>] [--bytes-per-token 3|4] [--budget-fraction <f>] [--max-desc-chars <n>] [--listing-capture <transcript.jsonl>] [--render markdown|json] [--now <RFC3339>] [--fixture <path>]`. Collects live; --installed reads the plugin manifest, else fleet defaults to ./plugins; unpinned, the budget is a band over both windows and both byte estimates
 
@@ -64,7 +66,7 @@ all.**
 
 ## The refusal that defines this skill
 
-A usage store younger than the window being asked about **cannot** distinguish
+A usage history younger than the window being asked about **cannot** distinguish
 "never invoked" from "never observed". Reporting the second as the first libels
 most of a fleet on any fresh install. A days-old install measured against
 30-day and 90-day tiers puts nearly the whole fleet in a "never used" bucket.
@@ -289,40 +291,34 @@ the same engine. It is not needed to get a report.
 Python 3.11+ is the only requirement. No third-party packages, matching
 `inventory.py` and `install_state.py`.
 
-### The skill-usage store session-telemetry writes
+### Skill usage: OTEL, else transcripts
 
-session-telemetry's hooks write `skill-usage.jsonl` where its `skill_usage_scope` and
-`skill_usage_dir` options say, read through the session-telemetry data contract
-(`docs/contracts/session-telemetry-data/README.md` in the marketplace repository):
-
-!`node "${CLAUDE_PLUGIN_ROOT}/scripts/session-telemetry-state.mjs" 2>/dev/null || echo "session-telemetry state unknown: node did not run"`
-
-When those lines say session-telemetry is not enabled, say so in the report, print the install and
-enable lines they give as they are, and carry on: the visibility verdicts need no store, and a store
-earlier sessions left is still read below; a missing store reports as missing, as it always does.
-
-Neither script here guesses the store's location: `audit_skill_visibility.py` takes it as
-`--skill-usage`, and `scripts/skill-pair-cooccurrence.sh` resolves it through this plugin's copy of
-the resolver the hooks call. Hand it the `option skill_usage_scope` and `option skill_usage_dir`
-values and the `data_dir` line above (empty when no line names one), resolve once, pass the one path
-to both:
+`scripts/skill-events.sh` prints one JSON line per skill invocation, and both scripts here read
+that one output. It reads Claude Code's `skill_activated` OTEL event from the OTEL store, hot and cold tiers, which
+carries `invocation_trigger`; where the store is missing or holds no such event, as on a lane that
+exports no OTEL, it reads Skill tool calls and typed slash commands from the session transcripts
+under the config directory instead. The OTEL path needs `duckdb`; the transcript path needs no
+setup, since every session writes a transcript.
 
 ```bash
-STORE="$(bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-skill-visibility/scripts/skill-pair-cooccurrence.sh" \
-  --scope "<skill_usage_scope>" --dir "<skill_usage_dir>" \
-  --data-root "<data_dir>" --print-store)"
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-skill-visibility/scripts/audit_skill_visibility.py" \
-  --skill-usage "$STORE"
-bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-skill-visibility/scripts/skill-pair-cooccurrence.sh" \
-  --store "$STORE" --pair <caller>,<callee>
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-skill-visibility/scripts/skill-events.sh" \
+  | python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-skill-visibility/scripts/audit_skill_visibility.py" \
+      --skill-events -
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-skill-visibility/scripts/skill-events.sh" \
+  | bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-skill-visibility/scripts/skill-pair-cooccurrence.sh" \
+      --events - --pair <caller>,<callee>
 ```
 
-An empty option value reads as its default, as it does in the hooks. `--data-root` is the
-`data-dir` scope's answer and the other two scopes ignore it, so the one call above serves all
-three. It is written out here rather than read from the environment because the script takes no
-`CLAUDE_PLUGIN_DATA` fallback, and this plugin's own data directory is not session-telemetry's. Which processes receive the variable is read live from
-[plugins manifest reference: where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves).
-Flags, that reason, and missing-store behavior:
+The script names the source it read on stderr: report it, since OTEL rows reach the `T-full` tier
+and transcript rows the `T-local` tier. `--source`, `--config-dir` and `--days` (default 90) are in
+its `--help`. We read OTEL skill names as real names only where `OTEL_LOG_TOOL_DETAILS=1` is set;
+without it a plugin skill arrives as a placeholder the engine withholds rather than attributes.
+
+- **Pointer**: for the event, its attributes and the placeholder, fetch
+  [monitoring: skill activated event](https://code.claude.com/docs/en/monitoring-usage#skill-activated-event)
+  live.
+
+Flags and the missing-events behavior of the pair reading:
 [reference/pair-cooccurrence.md](reference/pair-cooccurrence.md).
 
 ## Reading the output
@@ -357,16 +353,18 @@ this catalogue is assembled from scattered documentation plus strings in the
 shipped binary, and every row says so in its `provenance`. Do not present it to
 a user as documented.
 
-`starvation.verdict` values: `likely-starved` · `likely-retained` ·
-`listing-fits` · `fit-unconfirmed` · `withheld` · `not-assessable`. A listing that overflows with no
-usage recorded for any competing skill reports `withheld` with
-`reason: "unscored"` on every competing row and no band, because at all-zero
-scores the product's ordering is the catalog-order tie its stable sort leaves,
-and naming rows would sell catalog position as preference. How many descriptions
-cannot fit is arithmetic and is still reported, as `starved_count` and as a
-count in the Markdown; the run carries one run-level `withheld` entry for the
-per-skill claim, never one per skill. An `overflow-unconfirmed` listing
-withholds the same way with `reason: "capture-mismatch"`.
+`starvation.verdict` values: `likely-starved` · `likely-retained` · `listing-fits` ·
+`fit-unconfirmed` · `withheld` · `not-assessable` · `band-dependent`. Under `budget_basis: band`,
+a verdict the band's rows disagree on is `band-dependent`, for a skill and for the listing; a
+competing skill carries each row's verdict under `by_band`. Pinning `--context-window` and
+`--bytes-per-token` collapses the band to one row and one verdict. A listing that overflows with
+no usage recorded for any competing skill reports `withheld` with `reason: "unscored"` on every
+competing row and no band, because at all-zero scores the product's ordering is the catalog-order
+tie its stable sort leaves, and naming rows would sell catalog position as preference. How many
+descriptions cannot fit is arithmetic and is still reported, as `starved_count` and as a count in
+the Markdown; the run carries one run-level `withheld` entry for the per-skill claim, never one
+per skill. An `overflow-unconfirmed` listing withholds the same way with
+`reason: "capture-mismatch"`.
 
 `not-assessable` marks the rows that never enter the contest, with
 `starvation.eligibility` naming why: `exempt-bundled` (a bundled skill keeps
@@ -402,7 +400,7 @@ the settings file that did), and says so when there is nothing to fix.
 
 ## Counting rules that are not obvious
 
-- **Never sum sources.** Native counters and the JSONL store both record the
+- **Never sum sources.** Native counters and the skill events both record the
   same invocation, so adding them double-counts. At a given instant the count is
   the MAX across sources, while two events from one source at the same instant
   still count twice, because those are genuinely two invocations.
@@ -448,13 +446,13 @@ conflated whenever a fleet looks unused:
 - **`/skill-doctor` (built-in command).** Claude Code's own unused-skills report; what it shows
   and where is read live from
   [skills: find unused skills](https://code.claude.com/docs/en/skills#find-unused-skills).
-- **This skill (marketplace plugin).** Reconciles the native counters with a JSONL store and OTEL,
+- **This skill (marketplace plugin).** Reconciles the native counters with OTEL or transcript skill events,
   computes an observed horizon, and separates starved-and-wanted from unwanted from unobservable,
   withholding every verdict the span cannot support. Read-only.
 
 **Routing.** The run-start suggestion offers `/skill-doctor` for "which skills are unused versus
 their cost, right now", and the run-end suggestion offers `/doctor`. Prefer this skill when the
-answer has to survive a young usage store, when starved and unwanted must be told apart, or when
+answer has to survive a young usage history, when starved and unwanted must be told apart, or when
 the question is whether skill B fires where skill A ran.
 
 **Mutation gate.** `doctor` disables. This skill never disables, deletes, or edits a skill, so never chain
@@ -466,11 +464,13 @@ records, live in [reference/bundled-doctor.md](reference/bundled-doctor.md).
 
 ## Run-end suggestion
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
+
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 
-If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill and `/skill-doctor`** above), run it for the bundled checkup's unused-components pass when you want fixes offered in place.
+If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill and `/skill-doctor`** above) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for the bundled checkup's unused-components pass when you want fixes offered in place.
 
-**`--unattended`:** omit both suggestions and run neither `/skill-doctor` nor `/doctor`.
+**`--unattended`:** omit both suggestions, write `Withheld suggestion (unattended): /skill-doctor` and `Withheld suggestion (unattended): /doctor` in the output, and run neither.
 
 ## Related
 
@@ -488,7 +488,7 @@ If /doctor is available in your session (gate basis: **Boundary, the bundled `do
   report is wrong, not the fleet.
 - **Do not "fix" a fixture that asserts everything is `not-observable`.** That is the honesty floor being
   tested, and it is the defect this skill exists to prevent.
-- **Never sum two sources.** Native counters and the JSONL store record the same invocation; summing them
+- **Never sum two sources.** Native counters and the skill events record the same invocation; summing them
   doubles every count. The reconciliation is MAX across sources at an instant, and it is deliberately not
   MAX across an entire skill: two same-instant events from one source are two invocations.
 - **OTEL and native counts legitimately disagree.** Divergence is expected and

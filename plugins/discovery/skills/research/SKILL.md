@@ -247,7 +247,7 @@ The one obligation the acceptance gate does not grade (the memory root's `.gitig
 
 ## Topic caveats
 
-A leading `breadth=low` or `breadth=medium` token is not part of the topic: strip it before writing `Topic:` and apply it under "Effort, source breadth". `--unattended`, anywhere in the arguments, is not part of the topic either: it is the caller declaring that nobody is present, which governs the `/deep-research` offer under "Boundary, the bundled `deep-research` workflow". Strip it first, so the other tokens count as leading without it.
+A leading `breadth=low` or `breadth=medium` token is not part of the topic: strip it before writing `Topic:` and apply it under "Effort, source breadth". `--unattended`, anywhere in the arguments, is not part of the topic either: it is the caller declaring that nobody is present, which governs the `/deep-research` route under "Boundary, the bundled `deep-research` workflow". Strip it first, so the other tokens count as leading without it.
 
 **A dispatched run does not read the `Research the following topic:` line**, so **do not rely on seeing an unfilled slot**. Whatever the `## Topic` line renders as, a dispatched run takes its topic from the dispatch prompt, and an absent one is a parent-envelope failure the agent reports rather than repairs. A leading `deep` token in that topic is not part of the subject: `topic_as_received` quotes the topic as sent, token included, and the research works on the topic without it. What argument substitution fills is [skills: available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)'s to say; what we found documented about that path: [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md), "Scope and topic do not arrive by argument substitution". Running **inline** with no topic supplied under `## Topic`, infer it from the conversation. Identify the claim, decision, or implementation being worked on and research that.
 
@@ -294,7 +294,7 @@ Present research findings as, and if invoked standalone present them directly, w
 
 **Cite by link wherever you present findings.** This binds the parent after the verifier write-back, in the Summary, the Evidence table and any shorter recap in conversation. Each accepted claim carries its primary source and its counted corroborators as inline Markdown links, `[label](url)`, with the URL taken from the claim's `sources[].url` in the findings sidecar. A Tier 0 local probe has no URL, so it cites the artifact sidecar file that holds its command. A source name without its URL is not a citation.
 
-When dispatched work returns after you presented open questions and before the user answers, the next message that presents anything ends with every open item in full: `docs/contracts/async-round-presentation/README.md` in the marketplace.
+When dispatched work returns after you presented open questions and before the user answers, never re-send them: a return that changes one re-sends that question alone, in full, marked changed, and after the user's reply each question it left unanswered is restated in full: `docs/contracts/async-round-presentation/README.md` in the marketplace.
 
 ## Final step: persist artifact for handoff
 
@@ -332,28 +332,34 @@ A native workflow also answers "research this deeply" with a cited report, so a 
 research can mean either surface.
 
 - **`deep-research` (bundled workflow)**: `/deep-research <question>`, a native workflow that
-  answers one question with a cited report. It is reserved for the person to run: the model does
-  not start it and the deep tier does not dispatch it. What it does and who starts it is
+  answers one question with a cited report and writes no graded artifact. What it does and what it
+  requires is
   [workflows: bundled workflows](https://code.claude.com/docs/en/workflows#bundled-workflows)'s to
-  say.
+  say; who may start it is in [reference/native-deep-research.md](reference/native-deep-research.md).
 - **This skill (marketplace plugin).** Splits a multi-topic ask across per-topic
   `discovery:researcher` workers under this discipline (source tiers, recency gate, coverage
   ledger), and grades every run off disk with a fresh verifier before surfacing it.
 
-**Routing.** When the deep tier is selected, offer it to the person at the start of the run,
-before dispatching. For a single-topic ask that wants one deep cited report:
-If /deep-research is available in your session (gate basis: the bundled-workflows pointer above;
-records in
-[reference/native-deep-research.md](reference/native-deep-research.md)), you can run
-`/deep-research <question>` instead of or alongside this skill. For a multi-topic ask, offer it
-only as an addition for one topic that needs adversarial claim-checking. If the person takes it instead, stop.
-When the caller passes `--unattended`, the run records the offer in its output
-instead of asking, and dispatches; without that flag it asks.
+**Routing.** When the deep tier selects one topic, launch the bundled workflow instead of this
+skill's own path when all of these hold:
 
-**Mutation gate.** This skill writes only its own research slice. It never starts the workflow on
-the person's behalf, and a report from the person's own run is not a graded `RESEARCH.md`.
+- the person asked for a cited report, not a graded `RESEARCH.md`, and no later stage (a plan, a
+  design, a PR reply) reads this run's artifact;
+- the `deep-research` workflow is observed in this session's Workflow tool, the same
+  availability gate as [context/deep-tier.md](context/deep-tier.md) step 1;
+- the Workflow tool's own opt-in rules count this invocation as the person's request, and the
+  caller did not pass `--unattended`.
 
-**Availability is never assumed.** This section states what to offer, never that the workflow is
+Launch `Workflow({ name: "deep-research", args: "<the question>" })`, refining an underspecified
+question with the person first, and stop: write no slice and run no verifier. Otherwise name
+`/deep-research <question>` as the person's own line to run, at the start before dispatching and
+again in the report, then run this skill's deep tier without waiting for an answer. A multi-topic
+ask always takes this skill's split.
+
+**Mutation gate.** This skill writes only its own research slice. A workflow report is not a
+graded `RESEARCH.md`, and this skill never writes one from it.
+
+**Availability is never assumed.** This section states when to route, never that the workflow is
 present. What it requires is
 [workflows: bundled workflows](https://code.claude.com/docs/en/workflows#bundled-workflows)'s to
 say. The

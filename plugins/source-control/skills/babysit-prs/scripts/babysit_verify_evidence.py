@@ -1921,6 +1921,11 @@ class Reader:
     _head_passes: dict[int, list[tuple[int, str, Any]]] = field(default_factory=dict)
     index_reads: int = 0
 
+    def configure(self, config: merge_policy.PipelineConfig) -> None:
+        """Judge under `config` from here on (`reader_settings`)."""
+        for name, value in reader_settings(config).items():
+            setattr(self, name, value)
+
     def _listing(self) -> list[dict[str, Any]]:
         """`_current_listing`, noting when it began to be read
         (`run_cache.note`)."""
@@ -5276,20 +5281,13 @@ class Reader:
         head now. An unreadable pull request is a hold, but an unreadable
         verdict on a lanes App entry is `QUEUE_READS`: the merge queue's
         ci-status reads that entry's verdict itself and refuses it
-        fail-closed, while it reads none for any other author. A dependency
-        manager's entry is the lane's Dependabot class, which pr-verify never
-        judges, so it is not held here."""
+        fail-closed, while it reads none for any other author. An entry that
+        needs no verdict (`verdict_exemption`) is not held here."""
         try:
             pr = merge_policy.pull_request(self.repo, number)
         except merge_policy.PolicyReadError:
             return UNREADABLE
-        if (
-            dependency_bot(pr.get("user"))
-            or _native_baseline(self.repo, pr, self.agent_identity, self.baseline_file)
-            or merge_policy.synced_copy(
-                pr, self.synced_copy_apps, self.synced_copy_branch
-            )
-        ):
+        if verdict_exemption(self.repo, pr, self) is not None:
             return None
         head = str(json_object(pr.get("head")).get("sha"))
         refusal = self.evidence(number, head, pr).refusal
@@ -6174,15 +6172,9 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
         if base.error:
             raise merge_policy.PolicyReadError(base.error)
         config = merge_policy.with_default_branch(args.repo, base)
-        reader = Reader(
-            args.repo,
-            args.branch,
-            now=now,
-            max_fails=config.max_verify_fails,
-            earlier_fail_supersede=config.earlier_fail_supersede,
-            agent_identity=config.agent_identity,
+        reader = configured_reader(
+            args.repo, args.branch, config, now=now, listing_max_age=None
         )
-        reader.listing_max_age = None
         holds = tuple(h for h in args.hold_label if h)
         owner, _, name = args.repo.partition("/")
         issue_holds = merge_policy.issue_hold_labels(
@@ -7099,6 +7091,70 @@ def _after_the_read_floor(judge: Callable[[], dict[str, Any]]) -> dict[str, Any]
     return report
 
 
+def reader_settings(config: merge_policy.PipelineConfig) -> dict[str, Any]:
+    """The `Reader` fields `config` sets: the FAIL cap,
+    `merge.earlier-fail-supersede`, the agent identity, and the keys
+    `verdict_exemption` reads."""
+    return {
+        "max_fails": config.max_verify_fails,
+        "earlier_fail_supersede": config.earlier_fail_supersede,
+        "agent_identity": config.agent_identity,
+        "baseline_file": config.baseline_file,
+        "synced_copy_apps": config.synced_copy_apps,
+        "synced_copy_branch": config.synced_copy_branch,
+    }
+
+
+def configured_reader(
+    repo: str, branch: str, config: merge_policy.PipelineConfig, **fields: Any
+) -> Reader:
+    """A `Reader` that judges under `config` (`reader_settings`); `fields`
+    sets any other field, and overrides a setting the caller resolved
+    itself."""
+    return Reader(repo, branch, **(reader_settings(config) | fields))
+
+
+DEPENDENCY_MANAGER = "dependency-manager"
+NATIVE_BASELINE = "native-baseline"
+SYNCED_COPY = "synced-copy"
+DEPENDENCY_MANAGER_DETAIL = (
+    "a dependency manager's pull request, which pr-verify never judges: "
+    "no verdict is read"
+)
+
+
+@dataclass(frozen=True)
+class Exemption:
+    """Why a pull request needs no verifier verdict: its `kind` and the
+    `detail` a report shows."""
+
+    kind: str
+    detail: str
+
+
+def verdict_exemption(
+    repo: str,
+    pr: Mapping[str, Any],
+    settings: Reader | merge_policy.PipelineConfig,
+) -> Exemption | None:
+    """Why the REST pull request `pr` needs no verifier verdict under
+    `settings`, or None when it needs one: a dependency manager's
+    (`dependency_bot`), which pr-verify never judges; a `merge.synced-copy`
+    App's sync; or the agent identity's change to `merge.baseline-file` alone
+    (`_native_baseline`). Every path that asks for a verdict asks here."""
+    if dependency_bot(pr.get("user")):
+        return Exemption(DEPENDENCY_MANAGER, DEPENDENCY_MANAGER_DETAIL)
+    if merge_policy.synced_copy(
+        pr, settings.synced_copy_apps, settings.synced_copy_branch
+    ):
+        return Exemption(
+            SYNCED_COPY, synced_copy_detail(str(settings.synced_copy_branch))
+        )
+    if _native_baseline(repo, pr, settings.agent_identity, settings.baseline_file):
+        return Exemption(NATIVE_BASELINE, baseline_detail(str(settings.baseline_file)))
+    return None
+
+
 def baseline_detail(baseline_file: str) -> str:
     return f"changes only {baseline_file} (merge.baseline-file): no issue link or verdict is read"
 
@@ -7118,7 +7174,7 @@ def _link_shape(refusal: str | None) -> bool:
 
 
 def _native_baseline(
-    repo: str, pr: dict[str, Any], identity: str | None, baseline_file: str | None
+    repo: str, pr: Mapping[str, Any], identity: str | None, baseline_file: str | None
 ) -> bool:
     if pr.get("changed_files") != 1 or not merge_policy.baseline_only(
         pr, identity, baseline_file, [str(baseline_file)]
@@ -7149,9 +7205,7 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
     except merge_policy.PolicyReadError as exc:
         refusal = Evidence(UNREADABLE, args.head, (), 0, f"config: {exc}")
         return refusal.report() | link
-    reader.max_fails = config.max_verify_fails
-    reader.earlier_fail_supersede = config.earlier_fail_supersede
-    reader.agent_identity = config.agent_identity
+    reader.configure(config)
     if args.lane_reviews:
         try:
             pr = merge_policy.pull_request(args.repo, args.number)
@@ -7162,26 +7216,10 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
         pr = merge_policy.cached_pull_request(
             os.environ.get(PULL_ENV), args.repo, args.number, args.head
         )
-    native_baseline = (
-        args.lane_link
-        and args.lane_reviews
-        and _native_baseline(
-            args.repo, json_object(pr), config.agent_identity, config.baseline_file
-        )
-    )
-    synced = merge_policy.synced_copy(
-        json_object(pr), config.synced_copy_apps, config.synced_copy_branch
-    )
-    if native_baseline:
+    exempt = verdict_exemption(args.repo, json_object(pr), config)
+    if exempt is not None:
         link["ineligible"] = None
-        evidence = Evidence(
-            None, args.head, (), 0, baseline_detail(str(config.baseline_file))
-        )
-    elif synced:
-        link["ineligible"] = None
-        evidence = Evidence(
-            None, args.head, (), 0, synced_copy_detail(str(config.synced_copy_branch))
-        )
+        evidence = Evidence(None, args.head, (), 0, exempt.detail)
     elif link.get("ineligible") is not None:
         refusal = Evidence(INELIGIBLE, args.head, (), 0, link["ineligible"])
         return refusal.report() | link
@@ -7191,8 +7229,7 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
         evidence.refusal is None
         and reader.saved
         and not args.shared_listing
-        and not native_baseline
-        and not synced
+        and exempt is None
     ):
         reader.refresh()
         evidence = reader.evidence(args.number, args.head, pr)
@@ -7202,7 +7239,7 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
         link["wholeReviewWanted"] = False
         if head != args.head:
             link["reviews"] = f"unreadable: the head is {head}, not {args.head}"
-        elif synced:
+        elif exempt is not None and exempt.kind == SYNCED_COPY:
             link["reviews"] = None
         else:
             rung = merge_policy.effective_rung(

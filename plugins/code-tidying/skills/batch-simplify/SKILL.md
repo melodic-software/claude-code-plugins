@@ -1,5 +1,5 @@
 ---
-description: "When bundled simplify resolves in this session, prefer it for single-file cleanup; this skill for batch sweeps. Runs simplification over a time window, branch, directory, or repository, grouped by ecosystem in dependency order. Use when: 'batch simplify', 'simplify recent changes', or catch up after a multi-session sprint."
+description: "When bundled simplify resolves in this session, prefer it when asked to clean up one file or path; this skill for batch sweeps. Runs simplification over a time window, branch, directory, or repository, grouped by ecosystem in dependency order. Use when: 'batch simplify', 'simplify recent changes', or catch up after a multi-session sprint."
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[time-window|branch|repo] [--unattended] [path...] [in-place[=commit]] [--repo <repo> ...]"
@@ -115,6 +115,12 @@ Resolve each path against the **invocation directory**, then express it **repo-r
 A token counts as a path only if it **resolves** to an existing file or directory. A token that resolves to nothing is neither a path nor a scope, so it falls through to the ask-the-user rule, which is what keeps a mistyped scope or path an explicit question instead of a silent sweep of nothing.
 
 `repo <area>` is deliberately **not** accepted; use a path. Rationale in [context/reference.md](context/reference.md) "Why narrowing is a path, not a focus area".
+
+A path alone still runs the default `48h` scope over it; this skill never hands a path to the
+bundled `simplify` skill on its own. We keep that because what `simplify` reviews under a path
+target is not pinned down (the pointer records in
+[context/bundled-simplify.md](context/bundled-simplify.md#decision-records)), so a hand-off could
+widen a recent-changes sweep into a rewrite of every file under the path.
 
 ### Over several repositories
 
@@ -327,8 +333,8 @@ conflated whenever the request is "run simplify":
   and a docs mode for factual staleness.
 
 **Routing.** When the bundled `simplify` skill resolves in this session, prefer it for a single
-file or one diff. Prefer this skill when the scope is a window of sessions, a whole branch, or a
-repository, or when the passes need grouping and tracking.
+file, a single path or one diff, when that is what the person asks for. Prefer this skill when the scope is a window of sessions,
+a whole branch, or a repository, or when the passes need grouping and tracking.
 
 **Mutation gate.** Both edit the working tree. Each group gets one mutating pass, `simplify`
 through the Native step or this skill's simplifier agent, never both; two passes over one file in

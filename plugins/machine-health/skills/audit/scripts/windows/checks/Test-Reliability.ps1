@@ -79,6 +79,7 @@ $CheckBody = {
             }).Count
 
         $repeatCrashCount = @($records |
+                Where-Object { $_.SourceName -in 'Application Error', 'Application Hang' } |
                 Group-Object -Property ProductName |
                 Where-Object { $_.Count -ge 5 }).Count
 

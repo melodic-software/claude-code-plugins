@@ -75,7 +75,7 @@ The SessionStart hook is off by default (`peer_list_enabled: false`) because it 
 ## Posture
 
 Starting an agent on another host or platform is a state change nobody is watching, so it is outside the
-auto-mode classifier and prompts by design. The reach skill requests no tool grants and never
+auto-mode classifier and may prompt; the consumer's permission configuration and hooks decide. The reach skill requests no tool grants and never
 proposes an ssh allow rule to quiet the prompt. The peer-list hook runs without a prompt because it
 only reads: each lane's `claude agents --json`, with names and paths from `fleet.json` that pass a
 safe-character check.

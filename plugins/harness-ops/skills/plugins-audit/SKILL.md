@@ -57,7 +57,9 @@ gone when the call returns, so answer follow-up questions from the printed diges
 ## Report
 
 Before presenting it, read the Report section of `${CLAUDE_PLUGIN_ROOT}/skills/plugins/SKILL.md`
-and paste the rendered report by its rules.
+and paste the rendered report by its rules. When the user asks which catalog plugins are not
+installed, list them from the printed digest's `install_gap` for the marketplace the `ids:` line
+names.
 
 **The prediction is a lower bound.** An audit issues no `marketplace update`, so its Step 3
 prediction is computed against an unrefreshed catalog and carries that catalog's `lastUpdated`. An

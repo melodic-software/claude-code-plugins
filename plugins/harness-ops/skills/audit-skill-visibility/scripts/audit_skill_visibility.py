@@ -28,7 +28,7 @@ been seen" demand opposite actions.
 
 Run it live (the default) and it collects from the installation: the fleet and
 its frontmatter by walking a plugins root, the native counters from
-`~/.claude.json`, and the plugin's own store when its path is supplied. Each
+`~/.claude.json`, and the skill events `skill-events.sh` printed when supplied. Each
 source is optional -- a missing one narrows the reported tier rather than
 failing the run. `--fixture` replays a prepared bundle instead, for tests and
 reproductions.
@@ -99,7 +99,7 @@ REDACTED_SKILL_NAME = "custom_skill"
 def resolve_tier(sources: set[str]) -> str:
     if "otel" in sources:
         return "T-full"
-    if "jsonl" in sources:
+    if "transcript" in sources:
         return "T-local"
     if "native" in sources:
         return "T-baseline"
@@ -190,27 +190,48 @@ def parse_native(
     return events, first_start
 
 
-def parse_jsonl(rows: list[str]) -> tuple[list[dict], datetime | None]:
-    events: list[dict] = []
+def parse_skill_events(
+    rows: list[str],
+) -> dict[str, tuple[list[dict], datetime | None]]:
+    """`skill-events.sh` lines -> events per source, each with its own horizon.
+
+    OTEL rows go through `parse_otel`, which keeps `invocation_trigger` and the
+    `custom_skill` redaction guard; transcript rows resolve to `T-local`.
+    """
+    otel: list[dict] = []
+    transcript: list[dict] = []
     for raw in rows:
         try:
             record = json.loads(raw)
         except (ValueError, TypeError):
             continue
-        if not record.get("skill") or not record.get("ts"):
+        if (
+            not isinstance(record, dict)
+            or not record.get("skill")
+            or not record.get("ts")
+        ):
             continue
-        events.append(
+        if record.get("source") == "otel":
+            otel.append(
+                {
+                    "skill.name": record["skill"],
+                    "ts": record["ts"],
+                    "invocation_trigger": record.get("invocation_trigger"),
+                }
+            )
+            continue
+        transcript.append(
             {
                 "skill": record["skill"],
                 "ts": _parse_ts(record["ts"]),
-                "source": "jsonl",
+                "source": "transcript",
                 "count": 1,
-                "emitter": record.get("source"),
-                "project_id": record.get("project_id"),
             }
         )
-    horizon = min((e["ts"] for e in events), default=None)
-    return events, horizon
+    return {
+        "otel": parse_otel(otel),
+        "transcript": (transcript, min((e["ts"] for e in transcript), default=None)),
+    }
 
 
 def parse_otel(records: list[dict]) -> tuple[list[dict], datetime | None]:
@@ -885,11 +906,18 @@ def collect_native(claude_json_path: str) -> tuple[list[dict], datetime | None]:
     return parse_native(blob.get("skillUsage") or {}, _parse_ts(first_start))
 
 
+_ENTRY_SUFFIX = re.compile(
+    r"(?P<alias> \([^()\n]+\))?(?P<description>: .*)?", re.DOTALL
+)
+
+
 def parse_listing_capture(lines: list[str]) -> dict:
     """The last full skill listing in a transcript, split into entries.
 
     Only an initial listing (`isInitial` not false) is read: a later delta
-    names the skills added since, not the whole listing.
+    names the skills added since, not the whole listing. An entry renders as
+    `- name`, optionally followed by ` (alias)` and then `: description`;
+    `alias_chars` is the length of the ` (alias)` part.
     """
     listing = None
     model = None
@@ -930,10 +958,16 @@ def parse_listing_capture(lines: list[str]) -> dict:
         if end == -1:
             return {"status": "not-read", "reason": f"entry {index + 2} not found"}
         text = content[position:end]
-        if text != head and not text.startswith(head + ": "):
+        shape = _ENTRY_SUFFIX.fullmatch(text, len(head))
+        if shape is None:
             return {"status": "not-read", "reason": f"entry {head!r} is malformed"}
         entries.append(
-            {"name": name, "rendered_chars": len(text), "name_only": text == head}
+            {
+                "name": name,
+                "rendered_chars": len(text),
+                "name_only": shape["description"] is None,
+                "alias_chars": len(shape["alias"] or ""),
+            }
         )
         position = end + 1
     return {
@@ -956,15 +990,14 @@ def read_listing_capture(path: str) -> dict:
     return capture
 
 
-def collect_jsonl(store_path: str) -> tuple[list[dict], datetime | None]:
-    rows: list[str] = []
-    for path in (store_path + ".1", store_path):
-        try:
-            with open(path, encoding="utf-8") as handle:
-                rows.extend(handle.read().splitlines())
-        except OSError:
-            continue
-    return parse_jsonl(rows)
+def collect_skill_events(path: str) -> dict[str, tuple[list[dict], datetime | None]]:
+    if path == "-":
+        return parse_skill_events(sys.stdin.read().splitlines())
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return parse_skill_events(handle.read().splitlines())
+    except OSError:
+        return parse_skill_events([])
 
 
 COMPONENT = "audit-skill-visibility"
@@ -1738,6 +1771,7 @@ def compute_listing(
     unenumerated: list[dict] | None = None,
     capture_covers: bool = True,
     capture_stale: bool = False,
+    aliases: dict[str, int] | None = None,
 ) -> dict:
     """Budget arithmetic, split by confidence.
 
@@ -1756,7 +1790,8 @@ def compute_listing(
     total is a lower bound whenever one is present. `capture_stale` says the
     capture also named entries this fleet no longer has, so it came from a
     different fleet: an overflow that only its charges produce is then
-    `overflow-unconfirmed`, never `overflowing`.
+    `overflow-unconfirmed`, never `overflowing`. `aliases` maps a counted
+    skill to the ` (alias)` length its captured entry rendered after the name.
 
     INFERENTIAL: which particular skills lose their descriptions. That ordering
     comes from a scorer recovered from one build of the product (see
@@ -1770,6 +1805,7 @@ def compute_listing(
     """
     budget = listing_budget_chars(cfg)
     scores = scores or {}
+    aliases = aliases or {}
 
     rows: list[dict] = []
     demand = 0
@@ -1783,7 +1819,8 @@ def compute_listing(
         demand += chars
         if eligibility not in ("exempt-user-only", "exempt-hidden"):
             listed += 1
-            name_only = len(entry["qualified_name"]) + 2
+            name = entry["qualified_name"]
+            name_only = len(name) + 2 + aliases.get(name, 0)
             rendered = name_only + 2 + desc_chars
             floor += rendered if eligibility == "exempt-bundled" else name_only
             full += name_only if eligibility == "exempt-name-only" else rendered
@@ -1909,6 +1946,7 @@ def compute_listing_band(
     unenumerated: list[dict] | None = None,
     capture_covers: bool = True,
     capture_stale: bool = False,
+    aliases: dict[str, int] | None = None,
 ) -> dict:
     """The listing budget over every window x bytes-per-token combination.
 
@@ -1929,7 +1967,13 @@ def compute_listing_band(
     """
     if cfg.env_char_budget is not None:
         return compute_listing(
-            denominator, cfg, scores, unenumerated, capture_covers, capture_stale
+            denominator,
+            cfg,
+            scores,
+            unenumerated,
+            capture_covers,
+            capture_stale,
+            aliases,
         )
     rows = [
         compute_listing(
@@ -1939,6 +1983,7 @@ def compute_listing_band(
             unenumerated,
             capture_covers,
             capture_stale,
+            aliases,
         )
         for window in axes.windows
         for bpt in axes.bytes_per_tokens
@@ -2199,7 +2244,7 @@ def reachability(entry: dict) -> dict:
 def _reconcile(events: list[dict]) -> int:
     """Count invocations without summing sources that recorded the same one.
 
-    Native counters and the JSONL store both record the same invocation -- this
+    Native counters and the skill events both record the same invocation -- this
     was demonstrated live, with matching sub-second timestamps -- so adding them
     double-counts. But two genuine invocations inside one second are also
     indistinguishable by timestamp, and collapsing those would undercount.
@@ -2267,7 +2312,7 @@ def _capture_gap(
         if seen is None:
             missing.append(name)
             continue
-        counted = (
+        counted = seen["alias_chars"] + (
             len(name) + 2
             if eligibility == "exempt-name-only"
             else len(name) + 4 + _demand_chars(entry, cfg)
@@ -2376,9 +2421,20 @@ def classify(
     )
     covers = not any(gap.values())
     stale = bool(gap.get("not_in_fleet"))
+    aliases = {
+        e["name"]: e["alias_chars"]
+        for e in (listing_capture["entries"] if captured else [])
+        if e["alias_chars"]
+    }
     if listing_axes is None:
         listing = compute_listing(
-            denominator, listing_cfg, native_scores, unenumerated, covers, stale
+            denominator,
+            listing_cfg,
+            native_scores,
+            unenumerated,
+            covers,
+            stale,
+            aliases,
         )
     else:
         listing = compute_listing_band(
@@ -2389,6 +2445,7 @@ def classify(
             unenumerated,
             covers,
             stale,
+            aliases,
         )
         listing["inputs"] = listing_axes.inputs
     if listing_capture is not None:
@@ -2927,8 +2984,8 @@ def _render_next_actions(model: dict) -> list[str]:
         )
         if listing.get("score_basis") == "unscored":
             steps.append(
-                "collect usage through the skill-usage hooks before trusting "
-                "any per-skill starvation ranking"
+                "pass skill usage with --skill-events (scripts/skill-events.sh) "
+                "before trusting any per-skill starvation ranking"
             )
     lines = ["## Next actions", ""]
     if not steps:
@@ -3212,9 +3269,9 @@ def main(argv: list[str] | None = None) -> int:
         help="path to ~/.claude.json for the native counters",
     )
     parser.add_argument(
-        "--skill-usage",
-        help="path to a skill-usage.jsonl store (resolve it with the hooks' "
-        "scope policy; it is not guessed here)",
+        "--skill-events",
+        help="skill invocations, one JSON line each, as scripts/skill-events.sh "
+        "prints them (OTEL skill_activated, else transcripts); '-' reads stdin",
     )
     parser.add_argument(
         "--context-window",
@@ -3372,11 +3429,13 @@ def main(argv: list[str] | None = None) -> int:
         if native_horizon:
             events += native_events
             horizons["native"] = native_horizon
-        if args.skill_usage:
-            jsonl_events, jsonl_horizon = collect_jsonl(args.skill_usage)
-            if jsonl_horizon:
-                events += jsonl_events
-                horizons["jsonl"] = jsonl_horizon
+        if args.skill_events:
+            for name, (found, horizon) in collect_skill_events(
+                args.skill_events
+            ).items():
+                if horizon:
+                    events += found
+                    horizons[name] = horizon
 
         cfg = Config()
         listing_cfg, listing_axes = build_listing_inputs(
