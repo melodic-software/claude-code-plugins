@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/session-flow/scripts/parse_transcript.py
-# test-scope: plugins/session-flow/scripts/transcript_reader.py
+# test-scope: plugins/session-flow/scripts/transcript_reader.py plugins/session-flow/scripts/handoff_chain.py
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1

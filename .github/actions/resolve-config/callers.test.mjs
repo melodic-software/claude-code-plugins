@@ -44,6 +44,13 @@ process.env.TMPDIR = tempDir("callers-tmp-");
 const read = (relative) => readFileSync(new URL(relative, import.meta.url), "utf8");
 const workflow = (name) => parse(read(`../../workflows/${name}`));
 const RESOLVE = "./.base/.github/actions/resolve-config";
+const UNBLOCK_SPLIT = ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"].map((activity) => `pr-unblock-${activity}.yml`);
+const withUnblockSplit = (entries) =>
+  entries.flatMap((entry) => {
+    const [, sep, id, rest] = /^pr-unblock\.yml([ :])([\w-]+)(.*)$/.exec(entry) ?? [];
+    if (id === undefined) return [entry];
+    return [entry, ...UNBLOCK_SPLIT.filter((file) => Object.hasOwn(workflow(file).jobs, id)).map((file) => `${file}${sep}${id}${rest}`)];
+  });
 
 const ISSUE_STATUS = parse(read("../../../docs/conventions/pr-pipeline.yaml")).models["issue-status"];
 const AGENT_READY_OPTION = Number(Object.keys(ISSUE_STATUS.options).find((id) => ISSUE_STATUS.options[id] === "agent-ready"));
@@ -2101,7 +2108,7 @@ test("every read-runner caller job passes exactly one Claude secret, named for i
       assert.equal(job.with["output-mode"], undefined, `${file} ${id}: patch mode comes from the activity's applied-by`);
     }
   }
-  assert.deepEqual(callers.sort(), [
+  assert.deepEqual(callers.sort(), withUnblockSplit([
     "intake-triage.yml intake-triage",
     "intake-triage.yml intake-triage-fallback",
     "intake-triage.yml intake-triage-subscription",
@@ -2126,7 +2133,7 @@ test("every read-runner caller job passes exactly one Claude secret, named for i
     "work-resolve-issue.yml resolve-issue",
     "work-resolve-issue.yml resolve-issue-fallback",
     "work-resolve-issue.yml resolve-issue-subscription",
-  ]);
+  ]).sort());
 });
 
 const fundingCatalog = () => JSON.parse(read("../../lane-funding.json"));
@@ -5580,7 +5587,7 @@ test("pr-run-activity-read.yml: the scan-carrier key is passed by name by each r
       }
     }
   }
-  assert.equal(callers, 24, "resolve-conflicts, address-feedback, review-dependency, fix-ci, fix-docs, resolve-issue, intake-triage and their subscription and fallback calls, and fix-ci's rung-up trio");
+  assert.equal(callers, 24 + 15, "resolve-conflicts, address-feedback, review-dependency, fix-ci, fix-docs, resolve-issue, intake-triage and their subscription and fallback calls, and fix-ci's rung-up trio, with pr-unblock.yml's 15 repeated across its activity files");
   for (const [id, job] of Object.entries(read.jobs)) {
     const steps = (job.steps ?? []).filter((step) => /scan-carrier-private-key|SCAN_CARRIER_PRIVATE_KEY/i.test(JSON.stringify(step)));
     assert.deepEqual(steps.map((step) => step.id), id === "scan" ? ["open"] : [], id);
@@ -7950,7 +7957,7 @@ test("no subscription leg's if: reads a read runner run-job output", () => {
       assert.deepEqual(read, [], leg);
     }
   }
-  assert.deepEqual(legs.sort(), [
+  assert.deepEqual(legs.sort(), withUnblockSplit([
     "intake-triage.yml intake-triage-fallback",
     "intake-triage.yml intake-triage-subscription",
     "pr-refine.yml fix-docs-fallback",
@@ -7967,7 +7974,7 @@ test("no subscription leg's if: reads a read runner run-job output", () => {
     "pr-unblock.yml review-dependency-subscription",
     "work-resolve-issue.yml resolve-issue-fallback",
     "work-resolve-issue.yml resolve-issue-subscription",
-  ]);
+  ]).sort());
 });
 
 test("pr-unblock.yml: address-feedback's, review-dependency's and resolve-conflicts's fallback calls start on a handoff job's jobs-API read, never on a model call's output", (t) => {
@@ -8239,7 +8246,7 @@ test("pr-run-activity-read.yml: only work-resolve-issue.yml's subscription call 
       }
     }
   }
-  assert.deepEqual(Object.keys(callers).sort(), ["intake-triage.yml", "pr-refine.yml", "pr-unblock.yml", "work-resolve-issue.yml"]);
+  assert.deepEqual(Object.keys(callers).sort(), ["intake-triage.yml", "pr-refine.yml", "pr-unblock-address-feedback.yml", "pr-unblock-fix-ci.yml", "pr-unblock-resolve-conflicts.yml", "pr-unblock-review-dependency.yml", "pr-unblock.yml", "work-resolve-issue.yml"]);
 });
 
 test("work-resolve-issue.yml: the key call reads only the API key and the subscription call only the OAuth token", () => {
@@ -8613,7 +8620,7 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
       }
     }
   }
-  assert.deepEqual(callers.sort(), [
+  assert.deepEqual(callers.sort(), withUnblockSplit([
     "intake-triage.yml:apply-refinement",
     "intake-triage.yml:apply-verdict",
     "intake-triage.yml:intake-triage -> pr-run-activity-read.yml",
@@ -8674,7 +8681,7 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
     "maintenance-scan-architecture.yml:file-findings",
     "work-prototype-issue.yml:push-prototype",
     "work-prototype-issue.yml:post-comment",
-  ].sort());
+  ]).sort());
 });
 
 function evaluateWith(expression, lookup, needsOk = true) {
@@ -8835,6 +8842,9 @@ test(`${READ}: a broker kill-switch stop runs no model, lease, comment or label,
 
 const GATED_ON_SELECT = {
   "pr-unblock.yml": ["publish-feedback", "resolve-feedback-threads", "apply-dependency-verdict", "fix-ci-unreported"],
+  "pr-unblock-address-feedback.yml": ["publish-feedback", "resolve-feedback-threads"],
+  "pr-unblock-review-dependency.yml": ["apply-dependency-verdict"],
+  "pr-unblock-fix-ci.yml": ["fix-ci-unreported"],
 };
 test(`every caller of ${READ} runs no model, write token, push, comment or label off a read call's kill-switch stop`, () => {
   const { state } = readRun(STOP, "7");
@@ -8881,7 +8891,7 @@ test(`every caller of ${READ} runs no model, write token, push, comment or label
       }
     }
   }
-  assert.deepEqual(callers.sort(), ["intake-triage.yml", "pr-refine.yml", "pr-unblock.yml", "work-resolve-issue.yml"]);
+  assert.deepEqual(callers.sort(), ["intake-triage.yml", "pr-refine.yml", "pr-unblock-address-feedback.yml", "pr-unblock-fix-ci.yml", "pr-unblock-resolve-conflicts.yml", "pr-unblock-review-dependency.yml", "pr-unblock.yml", "work-resolve-issue.yml"]);
 });
 
 test("pr-run-activity-write.yml takes kill-switch-ok on every run but report-escalation", () => {
@@ -9000,7 +9010,8 @@ test("pr-unblock.yml: apply-dependency-pin pushes only the select job's uploaded
   const { jobs } = workflow("pr-unblock.yml");
   const selectAction = action("select-pr-unblock-activity");
   const upload = selectAction.runs.steps.find((step) => step.id === "upload-pin");
-  assert.equal(upload.with.name, "patch-pr-unblock-review-dependency-${{ github.run_attempt }}", "the name the write runner downloads for patch-activity review-dependency");
+  const [, laneSegment] = /^patch-pr-unblock-review-dependency-(\$\{\{.*?\}\})\$\{\{ github\.run_attempt \}\}$/.exec(upload.with.name) ?? [];
+  assert.equal(evaluate(laneSegment, { "inputs.lane": "pr-unblock" }), "", "under lane pr-unblock, the name the write runner downloads for patch-activity review-dependency");
   assert.equal(evaluate(upload.if, { "inputs.activity": "review-dependency", "steps.select-dependency.outputs.pin-state": "written", "steps.scan-pin.outputs.clean": "true" }), true);
   assert.equal(evaluate(upload.if, { "inputs.activity": "review-dependency", "steps.select-dependency.outputs.pin-state": "written", "steps.scan-pin.outputs.clean": "false" }), false, "an unscanned patch is not uploaded");
   const state = (outcome) => evaluate(selectAction.outputs["pin-state"].value, { "steps.upload-pin.outcome": outcome });

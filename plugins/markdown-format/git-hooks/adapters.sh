@@ -23,6 +23,35 @@ mf__std() {
   return 0
 }
 
+mf_trust_notices() {
+  local held configs verdict dir msg
+  for held in ${MF_HELD[@]+"${MF_HELD[@]}"}; do
+    IFS=$'\t' read -r configs verdict dir <<<"$held"
+    msg="markdown-format trust gate: markdownlint-cli2 skipped for files under $configs;"
+    case "$verdict" in
+    gate)
+      msg="$msg it can run repository code and is not approved. Approval is the user's."
+      if ! checks_is_agent; then
+        msg="$msg Review that config and every module it references, then run: mkdir -p '$dir' (any change to them revokes the approval)."
+      fi
+      ;;
+    unverifiable) msg="$msg it cannot be verified free of repository code, so lint stays off." ;;
+    unpinnable) msg="$msg it names code through an expression no approval can pin, so lint stays off." ;;
+    *) msg="$msg it can run repository code and there is no approval store, so lint stays off." ;;
+    esac
+    printf '%s\n' "$msg" >&2
+  done
+}
+
+mf_findings() {
+  local status
+  sed -n -E -e ':a' -e 's#^([^:]*)\\#\1/#' -e 'ta' -e 's#^\./##' \
+    -e 's/^([^:]+):([0-9]+)(:[0-9]+)? ((error|warning) )?(MD[0-9]+\/.*)$/\1:\2: \6/p'
+  status=$?
+  ((status == 0)) || checks_tool_failed sed "$status" 'reading the markdownlint findings'
+  return "$status"
+}
+
 rt_wants() {
   case "$1" in
   .githooks/*) return 1 ;;

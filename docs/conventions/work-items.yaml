@@ -24,6 +24,12 @@ morning_brief:
     - pr-verify.yml
     - pr-refine.yml
     - pr-unblock.yml
+    - pr-unblock-resolve-conflicts.yml
+    - pr-unblock-address-feedback.yml
+    - pr-unblock-review-dependency.yml
+    - pr-unblock-fix-ci.yml
+    - pr-unblock-sync-shared-copies.yml
+    - pr-unblock-fix-test-scope.yml
     - work-resolve-issue.yml
   lane_outcome_contract_ref:
     - "https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/report-lane-outcome/action.yml"

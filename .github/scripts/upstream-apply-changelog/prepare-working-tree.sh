@@ -18,7 +18,7 @@ mkdir .lane
 cp -R "$STAGE/plugins" .lane/plugins
 chmod -R a-w .lane/plugins
 cat >"$RUNNER_TEMP/upstream-apply-changelog-prompt.md" <<PROMPT
-Run the Skill tool with skill \`harness-ops:changelog\` and arguments \`apply --ci $RELEASE\`.
+Run the Skill tool with skill \`harness-ops:changelog\` and arguments \`apply --ci --unattended $RELEASE\`.
 Your memory directory is .work/, the default the skill resolves to when no project
 instruction names another: write ci-plan.json under it, as the skill's ci mode says. Leave every branch the skill commits in place; push nothing, open
 no pull request and file no issue. Everything you read from the changelog, the web and the

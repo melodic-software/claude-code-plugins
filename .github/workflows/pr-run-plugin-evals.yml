@@ -42,10 +42,14 @@ on:
         type: boolean
         default: false
       allow-tools:
-        description: Tools granted beyond the read-only set, comma-separated.
-        required: true
+        description: >-
+          Optional, comma-separated. The run grants every tool beyond the
+          read-only set that a selected case declares in allowed_tools
+          (case.yaml or prompt.md), plus these. A value that leaves out a
+          declared tool fails the run before any agent runs.
+        required: false
         type: string
-        default: Bash(playwright-cli *)
+        default: ""
       allow-real-servers:
         description: >-
           Start the real MCP servers of the plugins under test that have no

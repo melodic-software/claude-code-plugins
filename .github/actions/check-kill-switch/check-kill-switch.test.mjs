@@ -602,6 +602,7 @@ const GATES = {
   "pr-review-security-hosted.yml": { "check-kill-switch": "defer" },
   "pr-run-activity-read.yml": { "check-broker": "first-call", run: "switch" },
   "pr-run-activity-write.yml": { run: "switch" },
+  "pr-unblock-address-feedback.yml": { "adjudicate-feedback": "switch" },
   "pr-unblock-dispatch.yml": { dispatch: "switch", refine: "switch" },
   "pr-unblock-select.yml": { select: "switch" },
   "pr-unblock.yml": {
