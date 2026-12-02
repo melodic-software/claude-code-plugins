@@ -192,8 +192,8 @@ given, and one disposal venue does not exist.
   existing unattended-assumption mechanism — rather than a blocking stop. The absolutism that a
   single seam is best stays REJECTED (Lane A's folklore-figure posture).
 - **C10 ALREADY-PRESENT (prose)** — the tautological-test anti-pattern is carried at
-  [`plugins/tdd/skills/principles/reference/anti-patterns-khorikov.md` L43-L49](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/tdd/skills/principles/reference/anti-patterns-khorikov.md#L43-L49), [L98](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/tdd/skills/principles/reference/anti-patterns-khorikov.md#L98) and, in checklist
-  form, at [`plugins/testing/skills/write/context/write.md` L78](https://github.com/melodic-software/claude-code-plugins/blob/0589e13f408526905e45e3869789959962ea1171/plugins/testing/skills/write/context/write.md#L78) ("expected values are independently
+  [`plugins/tdd/skills/principles/reference/anti-patterns-khorikov.md` L43-L49](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/tdd/skills/principles/reference/anti-patterns-khorikov.md?plain=1#L43-L49), [L98](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/tdd/skills/principles/reference/anti-patterns-khorikov.md?plain=1#L98) and, in checklist
+  form, at [`plugins/testing/skills/write/context/write.md` L78](https://github.com/melodic-software/claude-code-plugins/blob/0589e13f408526905e45e3869789959962ea1171/plugins/testing/skills/write/context/write.md?plain=1#L78) ("expected values are independently
   sourced … never recomputed the same way the code under test computes them"). No change.
   **Correction to an overstatement made while drafting this lane: the coverage is prose-only, not
   executable.** `testing/audit`'s SKILL.md concedes that `recomputed-expectation` "v1 is the
@@ -221,12 +221,12 @@ given, and one disposal venue does not exist.
   phase boundary* (a loop) while confirm → quality-gate → pull-request fires *once at completion*,
   and that verifier is dispatched by `implementation:implement-dispatch`, not `implement` —
   writing it down canonically would have recorded the wrong chain as the single source of truth. Also: READMEs are
-  human-facing and graded on a different bar by docs hygiene; [`plugin-philosophy.md` L929-L933](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/docs/plugin-philosophy.md#L929-L933)
+  human-facing and graded on a different bar by docs hygiene; [`plugin-philosophy.md` L929-L933](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/docs/plugin-philosophy.md?plain=1#L929-L933)
   routes a cross-plugin concern to a `docs/conventions/` owner doc rather than a plugin README;
   converting the inline mentions to citations would **strip the presence gates from the invocation
   sites** (a seam-phrasing violation — the gate belongs where the invocation is instructed); and
   only 2 of 7 mentions actually overlap. The acceptance criterion is served as it stands by
-  [`implement/SKILL.md` L194](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/implementation/skills/implement/SKILL.md#L194) + [L209](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/implementation/skills/implement/SKILL.md#L209) with gates intact. The genuine find — `session-flow`'s
+  [`implement/SKILL.md` L194](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/implementation/skills/implement/SKILL.md?plain=1#L194) + [L209](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/implementation/skills/implement/SKILL.md?plain=1#L209) with gates intact. The genuine find — `session-flow`'s
   `pre-pr.md` owning an ordered pre-PR sequence in a **different** order, declared unreorderable —
   **is settled, not deferred.** `pre-pr.md`'s order is doctrine: outcome verification renders on
   the code that ships, and steps 4–6 (simplify, review the simplify diff, re-test) mutate the diff
@@ -234,7 +234,7 @@ given, and one disposal venue does not exist.
   exists at PR time. The competing reading ("confirm it works before spending review effort") is
   already served earlier — by `pre-pr.md` step 1 and by `implement`'s own build check and full test
   pass. Decisive evidence that this was a one-surface correction rather than a coin flip:
-  `verification`'s **own** chaining table ([`skills/confirm/SKILL.md` L249](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/verification/skills/confirm/SKILL.md#L249), [L252](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/verification/skills/confirm/SKILL.md#L252)) already fires on
+  `verification`'s **own** chaining table ([`skills/confirm/SKILL.md` L249](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/verification/skills/confirm/SKILL.md?plain=1#L249), [L252](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/verification/skills/confirm/SKILL.md?plain=1#L252)) already fires on
   "review gate passes" → suggest `confirm`, then PR after CONFIRMED. The skill that renders the
   verdict, the skill that lists the sequence, and the plugin that opens the PR all agreed;
   `implement`'s handoff step alone put review, verification and the PR in a different order. Landed: a new owner doc
@@ -243,7 +243,7 @@ given, and one disposal venue does not exist.
   it" — had already fired); `pre-pr.md` cites the owner for the order and keeps ownership of what
   each step does; its override-boundary paragraph corrected from "fixed plugin identity" to fleet
   identity, since the seam it denied was being exercised by a sibling plugin at the handoff point;
-  and [`implement/SKILL.md` L194](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/implementation/skills/implement/SKILL.md#L194) + [L209](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/implementation/skills/implement/SKILL.md#L209) rewritten to review → verify → PR with every presence gate
+  and [`implement/SKILL.md` L194](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/implementation/skills/implement/SKILL.md?plain=1#L194) + [L209](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/implementation/skills/implement/SKILL.md?plain=1#L209) rewritten to review → verify → PR with every presence gate
   intact.
 - **Issue premise recorded UNVERIFIED, not STALE.** The issue's "`/tdd:principles` exists but
   rarely gets invoked during implementation (known behavioral gap)" was initially judged STALE on
@@ -251,14 +251,14 @@ given, and one disposal venue does not exist.
   property of text, invocation is runtime behavior, and seven wired sites *plus* rare invocation
   are jointly evidence that wiring is not the lever. Wiring confirmed at 7 sites; the behavioral
   claim stays unmeasured. Measurement routes to the instrument that exists — `harness-ops`'s
-  `SkillUse` telemetry hook — and **not** to an evals item: [`plugins/evals/README.md` L24-L26](https://github.com/melodic-software/claude-code-plugins/blob/7cc5bc45f4e8364a4a12ffcd8b885585e66490f9/plugins/evals/README.md#L24-L26) states
+  `SkillUse` telemetry hook — and **not** to an evals item: [`plugins/evals/README.md` L24-L26](https://github.com/melodic-software/claude-code-plugins/blob/7cc5bc45f4e8364a4a12ffcd8b885585e66490f9/plugins/evals/README.md?plain=1#L24-L26) states
   "No command in this plugin executes model-graded evals," so an evals filing would produce JSON
   no runner executes. Stated limit: that hook records no caller attribution, so an implement→tdd
   co-occurrence reading is a proxy, not proof. **Measured, and the premise stays UNVERIFIED — now
   with an instrument rather than a hand-wave.** `plugins/harness-ops/skills/audit-skill-visibility/
   scripts/skill-pair-cooccurrence.sh` (`harness-ops` 0.35.0) is the repeatable reading; placement
   went to `audit-skill-visibility`, not `observability`, because `observability`'s own
-  [`context/read-routing.md` L41](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/harness-ops/skills/observability/context/read-routing.md#L41) already assigns interpretation of skill-usage data to
+  [`context/read-routing.md` L41](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/harness-ops/skills/observability/context/read-routing.md?plain=1#L41) already assigns interpretation of skill-usage data to
   `audit-skill-visibility` and keeps only the store, the pipeline, and retention. Run against the
   only store reachable from this environment (`.claude/observability/skill-usage.jsonl`,
   17 events, 2026-08-17 → 2026-08-20, a 3-day span): **`implementation:implement` fired zero
@@ -378,8 +378,8 @@ condition) belongs to the invocation-reach tracked strand in
 
 - **C21 ADOPTED**: the one-skill-per-call authoring line — a step needing two skills is two
   Skill-tool calls, not one call naming two — landed at
-  [`plugins/playbooks/skills/skill-authoring/SKILL.md` L250-L252](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/playbooks/skills/skill-authoring/SKILL.md#L250-L252) and
-  [`plugins/skill-quality/skills/check/SKILL.md` L264-L267](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/skill-quality/skills/check/SKILL.md#L264-L267).
+  [`plugins/playbooks/skills/skill-authoring/SKILL.md` L250-L252](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/playbooks/skills/skill-authoring/SKILL.md?plain=1#L250-L252) and
+  [`plugins/skill-quality/skills/check/SKILL.md` L264-L267](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/skill-quality/skills/check/SKILL.md?plain=1#L264-L267).
 - **C22 ADOPTED**: the fleet audit of the invocation-reach invariant enumerated 57 skills
   carrying `disable-model-invocation: true` and found **zero** explicit "via the Skill tool"
   violations. A follow-up pass reworded operative slash-command instructions aimed at
@@ -396,7 +396,7 @@ condition) belongs to the invocation-reach tracked strand in
   it now fires when the talk turns to codebase terms, or when a `GLOSSARY.md` or an ADR is being written or changed. C23 holds
   for the glossary half. The ADR clause is a deliberate REJECT: `ubiquitous-language` owns no ADRs and
   leaves them to `/architecture:adr`
-  ([`plugins/domain-driven-design/skills/ubiquitous-language/SKILL.md` L88-L89](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/domain-driven-design/skills/ubiquitous-language/SKILL.md#L88-L89)).
+  ([`plugins/domain-driven-design/skills/ubiquitous-language/SKILL.md` L88-L89](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/domain-driven-design/skills/ubiquitous-language/SKILL.md?plain=1#L88-L89)).
 
 ## Lane E (#2949)
 
