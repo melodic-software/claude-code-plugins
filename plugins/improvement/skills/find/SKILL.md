@@ -49,10 +49,10 @@ Parse `$ARGUMENTS` and the invoking prompt for six independent narrowings; each 
 - **Dimension.** `--dimension <name>` (or prose naming one dimension, such as code/architecture,
   performance, product, config/automation, operational-setup, docs/hygiene, testing, or delivery)
   restricts Stage 1 and Stage 2 delegation to that dimension's owning probes and skills, bypassing
-  the cross-dimension top-K Stage 2 cap for that dimension.
-- **Depth.** `--deep` lifts the Stage 2 top-K fan-out cap (`find_stage2_lane_cap`, default `3`) and
-  dispatches every enabled Stage 2 skill eligible for the current mode and target scope. Default:
-  bounded Stage 2 top-K fan-out.
+  the cross-dimension Stage 2 dispatch cap for that dimension.
+- **Depth.** `--deep` lifts the Stage 2 skill-dispatch cap (`find_stage2_lane_cap`, default `3`,
+  range `1` to `10`, both interactive and unattended) and dispatches every enabled Stage 2 skill
+  eligible for the current mode and target scope. Default: at most `K` total Stage 2 subagents.
 - **Repositories.** One repository by default (an explicit repo path, else the current repo).
   Multi-repo target forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or words)
   resolve, fan out, and merge per
@@ -151,10 +151,9 @@ Two hard rules follow:
 
 ## Configuration
 
-The churn keys, the unattended controls and the Tier 2 sources resolve through the layers in
-`${CLAUDE_PLUGIN_ROOT}/reference/config.md` (one Read of that file): plugin default, `userConfig`,
-the team `<home>/improvement.yaml`, then the personal `<home>/improvement.local.yaml`, with that
-file's merge semantics and root rule.
+The churn keys, the Stage 2 dispatch cap, the unattended controls and the Tier 2 sources resolve
+through the layers in `${CLAUDE_PLUGIN_ROOT}/reference/config.md` (one Read of that file): plugin
+default, `userConfig`, team `<home>/improvement.yaml`, then personal `<home>/improvement.local.yaml`.
 
 The `userConfig` layer, read from this text, where Claude Code substitutes it
 ([reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value));
@@ -172,6 +171,7 @@ empty, or a literal `${user_config.…}` placeholder, means unset:
 | `find_size_band` | `${user_config.find_size_band}` |
 | `find_scope` | `${user_config.find_scope}` |
 | `find_suppress_dismissed` | `${user_config.find_suppress_dismissed}` |
+| `find_stage2_lane_cap` | `${user_config.find_stage2_lane_cap}` |
 | `evidence_sources_file` | `${user_config.evidence_sources_file}` |
 
 **GitHub access-path probe ladder.** For CI and repo-platform data, probe in order: GitHub MCP
@@ -194,14 +194,15 @@ docs delegation boundary, and external-research rules in
   `candidate-handoff/v1` envelopes directly or via lossless fallback, and record `gap:` lines for
   absent or non-unattended plugins. Done when every eligible Stage 1 probe has returned candidates
   or a `gap:` line.
-- **Stage 2 (bounded fresh-context fan-out).** From Stage 1 signals, select at most `K`
-  worst-offending dimensions or hotspots, where `K` = `find_stage2_lane_cap` from the config
-  cascade (default `3`; narrowed by `--dimension <name>` or lifted across all eligible enabled
-  skills by `--deep`). Dispatch each selected owning LLM-judgment skill in an isolated
-  fresh-context subagent returning compact candidates with lane attribution and rung 4 labels for
-  model judgment. In unattended mode, dispatch only skills with a declared unattended contract
-  (such as `/architecture:improve deepening --unattended` (if enabled), reading its candidate file
-  per `${CLAUDE_PLUGIN_ROOT}/skills/find/context/unattended.md` "Architecture candidates") and skip
+- **Stage 2 (bounded fresh-context fan-out).** From Stage 1 signals, rank dimensions and hotspots
+  by evidence severity and allocate at most `K` total owning-skill subagent dispatches, where `K` =
+  `find_stage2_lane_cap` from the config cascade (default `3`, range `1` to `10`, both interactive
+  and unattended; narrowed by `--dimension <name>` or lifted across all eligible enabled skills by
+  `--deep`). Dispatch each selected owning LLM-judgment skill in an isolated fresh-context subagent
+  returning compact candidates with lane attribution and rung 4 labels for model judgment. In
+  unattended mode, dispatch only skills with a declared unattended contract (such as
+  `/architecture:improve deepening --unattended` (if enabled), reading its candidate file per
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/unattended.md` "Architecture candidates") and skip
   interactive-only skills with a `gap:` line; never simulate a user. Done when every selected
   Stage 2 subagent has returned candidates or a `gap:` line.
 - **Unified WSJF ranking.** Compete all Stage 1 and Stage 2 candidates on one scale using

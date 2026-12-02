@@ -1,44 +1,51 @@
 # delegation-funnel: two-stage candidate-handoff/v1 scan and bounded Stage 2 dispatch
 
 `/improvement:find` acts as a thin, zero-duplication facade over specialized read-only audit skills.
-It runs fast deterministic Stage 1 probes first, fans out Stage 2 LLM-judgment work only to the top
-`K` worst-offending dimensions or hotspots in isolated fresh-context subagents, and competes all
-candidates on one WSJF scale (`<plugin-root>/skills/find/context/ranking.md`). It never
-re-implements a sibling plugin's detector logic.
+It runs fast deterministic Stage 1 probes first, allocates at most `K` total Stage 2 owning-skill
+dispatches in isolated fresh-context subagents across the highest-severity Stage 1 signals, and
+competes all candidates on one WSJF scale (`<plugin-root>/skills/find/context/ranking.md`). It
+never re-implements a sibling plugin's detector logic.
 
 ## Stage 1: deterministic triage (zero LLM judgment)
 
 Run Stage 1 before dispatching any LLM-judgment subagent. Every probe is anchored to
 `<target-root>` via `--repo <target-root>` (never the session's working directory when targeting
-another repository) and adds `--unattended` in unattended mode.
+another repository). Pass `--unattended` **only** to probes that declare support for it (for
+example `ci-health.mjs`, `disconnected.mjs`, `dependency-staleness.mjs`, `delivery-metrics.sh`,
+and `pr-cycle-time.mjs`); never pass `--unattended` to `hotspots.mjs`, which is always read-only
+and accepts `--repo` and `--json` without `--unattended` (passing `--unattended` exits 2).
 
 ### Native Stage 1 probes (always available)
 
 - **Churn x complexity hotspots:** run `<plugin-root>/skills/find/scripts/hotspots.mjs` with
-  `--repo "<target-root>" --json` per `<plugin-root>/skills/find/context/hotspots.md` (including its
-  shallow-history gate and exclusion rules).
-- **CI health, disconnected capabilities, and dependency staleness:** when `<plugin-root>/skills/find/scripts/ci-health.mjs`,
-  `disconnected.mjs`, or `dependency-staleness.mjs` exist in this plugin, invoke each with
-  `--repo "<target-root>" --json` (and `--unattended` in unattended mode). When a script is not
+  `--repo "<target-root>" --json` (never `--unattended`) per
+  `<plugin-root>/skills/find/context/hotspots.md` (including its shallow-history gate and exclusion
+  rules).
+- **CI health, disconnected capabilities, and dependency staleness:** when
+  `<plugin-root>/skills/find/scripts/ci-health.mjs`, `disconnected.mjs`, or
+  `dependency-staleness.mjs` exist in this plugin, invoke each with `--repo "<target-root>" --json`
+  (adding `--unattended` in unattended mode when the script declares it). When a script is not
   present yet, fall back to `<plugin-root>/skills/find/context/ci-health.md`,
   `<plugin-root>/skills/find/context/disconnected.md`, and manifest-based staleness inspection.
 
 ### Presence-gated Stage 1 probes from owning plugins
 
-Consult each probe below only when its skill is enabled in the session. Never duplicate a missing
-plugin's detector inline; when an optional plugin is absent, disabled, or lacks an unattended
-contract during an unattended run, emit an explicit `gap:` line naming the plugin and reason.
+Consult each probe below only when its skill is enabled in the session, and keep Stage 1 strictly
+deterministic and read-only (zero LLM judgment, zero subagents, zero writes). Never duplicate a
+missing plugin's detector inline; when an optional plugin is absent, disabled, or lacks an
+unattended contract during an unattended run, emit an explicit `gap:` line naming the plugin and
+reason.
 
-| Dimension / signal | Owning skill (presence-gated) | Invocation notes and fallback |
+| Dimension / signal | Owning skill or deterministic probe (presence-gated) | Invocation notes and fallback |
 |---|---|---|
 | Code size, complexity, type debt | `/code-metrics:audit` (if enabled) | Deterministic `--json --all`; absent -> `gap:` line, hotspots stand alone |
 | Duplication and clone growth | `/code-metrics:audit-duplication` (if enabled) | Run with `--json --keep --all`; growing clone classes write the hand-off per `<plugin-root>/skills/find/context/unattended.md` "Growing clone classes"; absent or no detector -> `gap:` line |
 | Coverage and suppressions | `/code-metrics:audit-coverage` (if enabled), `/code-metrics:audit-suppressions` (if enabled) | Deterministic `--json --all`; absent -> `gap:` line |
 | Dead code and comment residue | `/code-tidying:audit-dead-code` (if enabled), `/code-tidying:audit-comment-residue` (if enabled) | `audit-dead-code` feeds shape 1 of `<plugin-root>/skills/find/context/disconnected.md`; absent -> `disconnected.md` greps and records `gap:` |
-| Coupling hotspots | `/coupling:reduce` (if enabled) | Run `dry-run` read-only analysis; absent -> `gap:` line |
+| Coupling signals (read-only deterministic only) | Deterministic coupling probes only if exposed read-only (e.g. `collision-hotspots.sh --dry-run` / `value-sites.py` with no ledger write and no subagents) | Never run `/coupling:reduce` (if enabled) in Stage 1 (even `dry-run` spawns Explore subagents and writes a ledger); route `/coupling:reduce` (if enabled) strictly to Stage 2, or record a `gap:` line when absent |
 | Structural layout | `/architecture:improve-layout` (if enabled) | Deterministic layout probe; absent -> `gap:` line |
 | Test-suite health | `/testing:audit` (if enabled) | Deterministic audit (omit LLM judge in Stage 1); absent -> `gap:` line |
-| Delivery and queue flow | `/work-items:measure-delivery` (if enabled), `/work-items:morning-brief` (if enabled) | Cycle-time and queue signals; absent -> `gap:` line |
+| Delivery and queue flow | `/work-items:measure-delivery` (if enabled), `/work-items:morning-brief` (if enabled) | Cycle-time and queue signals (pass `--unattended` only to probes declaring it, e.g. `delivery-metrics.sh`, `pr-cycle-time.mjs`); absent -> `gap:` line |
 | Startup context payload | `/context-budget:audit` (if enabled) | Pass `--measure-only` (writes nothing, installs nothing; exit 4 means SDK absent -> `gap:`); absent -> `gap:` line |
 | Docs noise, progressive disclosure, slop, attribution | `/docs-hygiene:audit-noise` (if enabled), `/docs-hygiene:audit-progressive-disclosure` (if enabled), `/ai-slop:audit` (if enabled), `/attribution:audit` (if enabled) | Owning plugins only; absent -> `gap:` / pointer line, never inline docs scanning |
 
@@ -55,21 +62,25 @@ contract during an unattended run, emit an explicit `gap:` line naming the plugi
   candidate structure (preserving locations, measured evidence, rung 1-3 for deterministic probes,
   and confidence capped at that rung) without adding model judgment or inventing missing metrics.
 
-## Stage 2: bounded fresh-context fan-out (top-K LLM judgment)
+## Stage 2: bounded fresh-context fan-out (top-K skill dispatches)
 
 Stage 2 dispatches deeper LLM-judgment audits only where Stage 1 signals justify the context cost.
 
-### Top-K selection and overrides
+### Skill-dispatch budget (`find_stage2_lane_cap`) and overrides
 
-1. Group Stage 1 signals by dimension and hotspot concentration (strongest evidence rung first:
-   rung 1 telemetry, rung 2 churn/CI/staleness, rung 3 structural presence, or user-named target
-   surfaces).
-2. Select at most `K` worst-offending dimensions or hotspot clusters, where `K` resolves from
-   `find_stage2_lane_cap` in the config cascade (`<plugin-root>/reference/config.md`) with bundled
-   default **`3`**.
+1. Group Stage 1 signals by dimension and hotspot concentration, ranking dimensions in descending
+   evidence/severity order (strongest evidence rung first: rung 1 telemetry, rung 2 churn/CI/staleness,
+   rung 3 structural presence, or user-named target surfaces).
+2. Allocate a total budget of **at most `K` owning-skill subagent dispatches** across those
+   top-scoring dimensions (not `K` dimensions, since a single dimension can own 3 to 6 skills).
+   `K` resolves from `find_stage2_lane_cap` in the config cascade (`<plugin-root>/reference/config.md`:
+   integer `1` to `10`, bundled default **`3`**, applies to both interactive and unattended runs).
+   Pick the highest-signal owning skill(s) in descending dimension/hotspot priority until the `K`
+   total `Agent` dispatch budget is spent, and record any remaining eligible skills as deferred
+   under the dispatch cap (or `gap:` when absent).
 3. **Overrides:**
    - `--dimension <name>` restricts Stage 1 and Stage 2 to the owning skills for `<name>` and is
-     not truncated by the cross-dimension top-K cap.
+     not truncated by the cross-dimension `K`-dispatch cap.
    - `--deep` lifts `find_stage2_lane_cap` and dispatches every enabled Stage 2 skill eligible for
      the current mode and target scope.
 
@@ -88,7 +99,7 @@ carries the full Stage 1 transcript). Seed each subagent with only:
 
 | Dimension | Owning Stage 2 skills (presence-gated) | Unattended contract |
 |---|---|---|
-| Code / architecture | `/architecture:improve` (if enabled), `/overengineering:audit` (if enabled), `/bugs:scan` (if enabled) | Declare `--unattended`: run `/architecture:improve deepening --unattended` (if enabled) and read its candidate file per `<plugin-root>/skills/find/context/unattended.md` "Architecture candidates"; pass `--unattended` and `--repo <target-root>` to `/overengineering:audit` (if enabled) and `/bugs:scan` (if enabled) |
+| Code / architecture | `/architecture:improve` (if enabled), `/overengineering:audit` (if enabled), `/bugs:scan` (if enabled), `/coupling:reduce` (if enabled) | `/architecture:improve` (if enabled) (`deepening --unattended`, reading its candidate file per `<plugin-root>/skills/find/context/unattended.md` "Architecture candidates"), `/overengineering:audit` (if enabled), and `/bugs:scan` (if enabled) declare `--unattended`; `/coupling:reduce` (if enabled) writes a memory-tier ledger even in `dry-run` mode and declares no `--unattended` contract, so unattended runs skip it with a `gap:` line |
 | Performance | `/performance:go-faster` (if enabled) | Declares `--unattended` |
 | Docs, attribution, drift (delegated only) | `/docs-hygiene:audit-noise` (if enabled), `/docs-hygiene:audit-progressive-disclosure` (if enabled), `/docs-hygiene:audit-encapsulation` (if enabled), `/docs-hygiene:audit-derivability` (if enabled), `/attribution:audit` (if enabled), `/codebase-health:audit` (if enabled) | Consult only those declaring unattended mode in `--unattended` runs; skip interactive-only ones with a `gap:` line |
 | Operational setup and developer tooling | `/harness-config:audit-instructions` (if enabled), `/harness-config:unhobble` (if enabled), `/harness-config:audit-automation-gaps` (if enabled), `/developer-experience:audit-tools` (if enabled) | `/harness-config:audit-instructions` (if enabled) declares `--unattended`; interactive-only skills (`unhobble`, `audit-automation-gaps`, `audit-tools`) are skipped in unattended runs with a `gap:` line |

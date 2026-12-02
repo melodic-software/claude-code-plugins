@@ -50,6 +50,7 @@ empty, or a literal `${user_config.…}` placeholder, means unset:
 | `find_size_band` | `${user_config.find_size_band}` |
 | `find_scope` | `${user_config.find_scope}` |
 | `find_suppress_dismissed` | `${user_config.find_suppress_dismissed}` |
+| `find_stage2_lane_cap` | `${user_config.find_stage2_lane_cap}` |
 | `evidence_sources_file` | `${user_config.evidence_sources_file}` |
 
 This skill writes only the team file (`<home>/improvement.yaml`). It never writes
@@ -81,7 +82,7 @@ per FAIL. Modify nothing, and do not run a scan. That is `/improvement:find`.
    never silent. Bash unavailable → report the step UNKNOWN with remediation, never green.
 3. **Effective configuration.** Report the merged result and which layer supplied each value:
    the effective `churn_window`, whether exclusions resolved from the repository are on (`churn_exclude_defaults`), declared
-   `churn_exclude` additions, the effective `find_open_item_cap` and unattended run controls (`find_run_item_cap`, its floor and ceiling, `find_size_band`, `find_scope`, `find_suppress_dismissed`), and every `evidence_sources` entry (name, `mcp_server`, `kind`,
+   `churn_exclude` additions, the effective `find_stage2_lane_cap`, `find_open_item_cap`, and unattended run controls (`find_run_item_cap`, its floor and ceiling, `find_size_band`, `find_scope`, `find_suppress_dismissed`), and every `evidence_sources` entry (name, `mcp_server`, `kind`,
    scope), including entries a later layer opted out, reported as removed, not broken. A
    malformed layer degrades soft: name it, resolve as if absent, report the parse error.
 4. **Key validity.** Each `evidence_sources` entry names an `mcp_server`; an entry missing it is

@@ -76,6 +76,13 @@
       "title": "Suppress dismissed candidates",
       "description": "Whether an unattended run leaves out candidates an operator dismissed before. Unset: true."
     },
+    "find_stage2_lane_cap": {
+      "type": "number",
+      "title": "Stage 2 skill dispatch cap",
+      "description": "Maximum number of Stage 2 owning-skill subagents /improvement:find dispatches per run, in both interactive and unattended modes, unless --deep or --dimension overrides. Unset: 3.",
+      "min": 1,
+      "max": 10
+    },
     "evidence_sources_file": {
       "type": "file",
       "title": "Evidence sources file",
