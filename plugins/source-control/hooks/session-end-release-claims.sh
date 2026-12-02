@@ -91,16 +91,76 @@ common_dir_of() {
 if [[ -n "$HOOK_CWD" ]] && common_dir_of "$HOOK_CWD"; then
   add_common "$common"
 fi
-worktree_root_collect_all 2>/dev/null
-ROOTS=(${WORKTREE_ROOT_ALL[@]+"${WORKTREE_ROOT_ALL[@]}"})
+data_root="${CLAUDE_PLUGIN_DATA:-}"
+# shellcheck disable=SC2016
+[[ "$data_root" == *'${CLAUDE_PLUGIN_DATA'* ]] && data_root=""
+
+ROOTS_CACHE=""
+[[ -n "$data_root" && -d "$data_root" ]] && ROOTS_CACHE="$data_root/session-end-roots.cache"
+ROOTS_CACHE_KEY="v1"$'\t'"${HOME:-}"$'\t'"${GIT_CONFIG_GLOBAL-}"$'\t'"${XDG_CONFIG_HOME-}"$'\t'"$PWD"
+ROOTS_CACHE_TTL=3600
+
+roots_cache_load() {
+  local line now written="" key="" ended=0 path state
+  local -a roots=() lines=()
+  [[ -n "$ROOTS_CACHE" && -f "$ROOTS_CACHE" ]] || return 1
+  printf -v now '%(%s)T' -1
+  mapfile -t lines <"$ROOTS_CACHE"
+  for line in ${lines[@]+"${lines[@]}"}; do
+    case "$line" in
+      K$'\t'*) key="${line#K$'\t'}" ;;
+      T$'\t'*) written="${line#T$'\t'}" ;;
+      F$'\t'*)
+        line="${line#F$'\t'}"
+        state="${line%%$'\t'*}"
+        path="${line#*$'\t'}"
+        if [[ -e "$path" ]]; then
+          [[ "$state" == 1 && ! "$path" -nt "$ROOTS_CACHE" ]] || return 1
+        else
+          [[ "$state" == 0 ]] || return 1
+        fi
+        ;;
+      R$'\t'*) roots+=("${line#R$'\t'}") ;;
+      E) ended=1 ;;
+      *) return 1 ;;
+    esac
+  done
+  ((ended)) && [[ "$key" == "$ROOTS_CACHE_KEY" && "$written" =~ ^[0-9]+$ ]] || return 1
+  ((now >= written && now - written < ROOTS_CACHE_TTL)) || return 1
+  ROOTS=(${roots[@]+"${roots[@]}"})
+}
+
+roots_cache_store() {
+  [[ -n "$ROOTS_CACHE" ]] || return 0
+  local now f
+  local -A listed=()
+  local -a files=("${GIT_CONFIG_GLOBAL:-${HOME:-}/.gitconfig}" "${XDG_CONFIG_HOME:-${HOME:-}/.config}/git/config"
+    ${WORKTREE_ROOT_ORIGINS[@]+"${WORKTREE_ROOT_ORIGINS[@]}"} ${WORKTREE_ROOT_INC_RESOLVED[@]+"${WORKTREE_ROOT_INC_RESOLVED[@]}"})
+  printf -v now '%(%s)T' -1
+  {
+    printf 'K\t%s\nT\t%s\n' "$ROOTS_CACHE_KEY" "$now"
+    for f in "${files[@]}"; do
+      [[ -n "$f" && -z "${listed[$f]+x}" && "$f" != *$'\n'* ]] || continue
+      listed["$f"]=1
+      if [[ -e "$f" ]]; then printf 'F\t1\t%s\n' "$f"; else printf 'F\t0\t%s\n' "$f"; fi
+    done
+    for f in ${ROOTS[@]+"${ROOTS[@]}"}; do
+      [[ "$f" != *$'\n'* ]] && printf 'R\t%s\n' "$f"
+    done
+    printf 'E\n'
+  } >"$ROOTS_CACHE" 2>/dev/null || :
+}
+
+if ! roots_cache_load; then
+  worktree_root_collect_all 2>/dev/null
+  ROOTS=(${WORKTREE_ROOT_ALL[@]+"${WORKTREE_ROOT_ALL[@]}"})
+  roots_cache_store
+fi
 option_root="${CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT:-}"
 # shellcheck disable=SC2016  # the unexpanded placeholder is matched literally
 [[ "$option_root" == *'${user_config'* ]] && option_root=""
 worktree_root_expand_tilde_to option_root "$option_root"
 [[ -n "$option_root" ]] && ROOTS+=("$option_root")
-data_root="${CLAUDE_PLUGIN_DATA:-}"
-# shellcheck disable=SC2016
-[[ "$data_root" == *'${CLAUDE_PLUGIN_DATA'* ]] && data_root=""
 [[ -n "$data_root" ]] && ROOTS+=("$data_root/worktrees")
 
 for root in ${ROOTS[@]+"${ROOTS[@]}"}; do
