@@ -276,9 +276,9 @@ and that a goal the page says is removed must be re-set.
   transcript-demonstrable condition sourced from the live docs and passed through the length
   counter. It sets nothing.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the paste-ready line below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the `If /goal is available in your session` sentence below and write nothing in its place; the Step 4 condition is still emitted.
 
-**Routing.** At the end of the run, always offer the paste-ready line:
+**Routing.** At the end of the run, always offer the `/goal` sentence:
 If /goal is available in your session (gate basis: not gated behind a setting, though a host may
 lack it; records in [reference/native-goal.md](reference/native-goal.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/goal <condition>` with the
 drafted text, instead of or alongside continuing by hand. Also
@@ -286,7 +286,7 @@ propose it with `ProposeGoal`, leaving `ask_user` true, only when all of these h
 resolves in this session, the session is the main thread of an interactive local session (not a
 subagent), plan mode is not active, and the condition passes the counter at the tool's own cap.
 When the lever check routes away from `/goal`, make no offer. When the caller passes
-`--unattended`, the run omits the paste-ready line, writes `Withheld suggestion (unattended): /goal` in its output, and does not ask; without that flag it asks.
+`--unattended`, the run omits that sentence, writes `Withheld suggestion (unattended): /goal` in its output, still emits the Step 4 condition, and does not ask; without that flag it asks.
 
 **Mutation gate.** Only the person's approval arms a goal: their `/goal` run or their keypress on
 a `ProposeGoal` dialog. This skill never sets `ask_user` false, and never sets, replaces, or
