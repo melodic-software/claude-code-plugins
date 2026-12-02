@@ -6,6 +6,12 @@ context file naming the checks that failed on that head. Fix what you can and le
 uncommitted in the working tree: the runner then turns the tree into a patch, and a job with no
 model applies and pushes it. Your reply is the escalation report for what you could not fix.
 
+## Action contract
+
+| Action | Entry point | Use case |
+|--------|-------------|----------|
+| `ci --ci` | CI | The pr-unblock lane's unattended fix of a PR's failing checks: reads the runner's context file as data, reproduces each check with the repository's own command, fixes the cause, reruns it, and leaves the fix uncommitted for the runner's patch; never weakens a check, and escalates what it cannot fix with a named reason. See [ci-ci.md](ci-ci.md) |
+
 ## The context file
 
 The system prompt names its path. It is JSON:

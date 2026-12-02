@@ -156,104 +156,9 @@ degrade **visibly** to the best terminal form with a one-line notice. Never assu
 the Artifact surface exists. A medium that does not publish keeps the page on the
 machine; a publishing one prefers publishing but degrades the same way.
 
-**Canvas server.** A canvas server is an MCP server whose tools draw a diagram in an interactive
-view, such as an Excalidraw or tldraw server; detect one by the session's MCP tool names. In the
-Claude Code terminal, never draw there: use the forms above, a Mermaid or ASCII fence inline or a
-local page. On a surface that renders MCP Apps, with a canvas server connected, you may draw there
-instead of a page, except for a diagram that will be committed (Step 2). A canvas stands in only
-for a page, so a resolved medium with no page (`page` false) draws none, and one that keeps delivery
-on the machine (`publishes` false) uses a local server only, as under `deny` below. The surface facts behind
-this rule, and the optional servers a person can install, are in
-[the catalog's canvas section](context/decision-matrix.md#mcp-app-canvas-connected-canvas-server). Collaborative canvas mode, revising one live canvas with the person: [`context/collaborative-canvas.md`](context/collaborative-canvas.md).
+When a canvas server is connected, read [context/collaborative-canvas.md](context/collaborative-canvas.md) "Canvas server"; its `hosted_canvas` option value is `${user_config.hosted_canvas}`.
 
-Before drawing on a canvas, resolve `hosted_canvas` (`allow` or `deny`) from three layers: the
-option `${user_config.hosted_canvas}` (empty, or still an unsubstituted placeholder, is unset);
-the `hosted_canvas` key of the repository's `docs/conventions/visualization.yaml`; and the same key
-of the personal override `docs/conventions/visualization.local.yaml`. Read the two files only when
-the repository root (`CLAUDE_PROJECT_DIR`, else `git rev-parse --show-toplevel`) is inside a git
-working tree and is neither `$HOME` nor an ancestor of it; a missing file or key leaves that layer
-unset. Read the team file twice, from the working tree and from the default branch's committed copy,
-so a branch cannot drop the team's `deny`. For the second read, take the branch name from
-`git -C <root> ls-remote --symref origin HEAD`, fetch it with
-`git -C <root> fetch --quiet origin +refs/heads/<branch>:refs/remotes/origin/<branch>` (a failed
-fetch falls back to the last fetched copy), resolve
-`git -C <root> rev-parse --verify --quiet refs/remotes/origin/<branch>^{commit}`, then
-`git -C <root> show <sha>:docs/conventions/visualization.yaml`. A file absent at that commit leaves
-the layer unset. When the read cannot run (no origin answers, it names no default branch, or the
-ref never resolves), say so in one line naming the step that failed and count the team layer as
-`deny` for this run. A value other than `allow` or `deny` is named with its option or file, the key and
-the value, and that layer is dropped. `deny` from any layer wins, so a tracked file can never undo
-one person's `deny`; otherwise the value is `allow`, the default. Print one line with the value and the layer
-that set it, for example `hosted_canvas: deny (docs/conventions/visualization.yaml)`,
-`hosted_canvas: deny (default-branch read failed: origin names no default branch)` or
-`hosted_canvas: allow (plugin default)`.
-
-With `deny`, send no diagram content to a hosted canvas server, one reached over the network; a
-local server, one that draws on this machine without sending the content on, stays allowed. Neither
-tool names nor an MCP configuration prove that (a process started locally can forward to a remote
-service), so count a server as local only when the person says in this session that it is;
-otherwise treat it as hosted and render locally.
-
-**Diagram target.** When the form is a diagram, resolve `diagram_target` (`auto`, `terminal`,
-`local-page`, `excalidraw`, `tldraw` or `excalidraw-file`) from the option
-`${user_config.diagram_target}` (empty, or an unsubstituted placeholder, is unset), then the
-`diagram_target` key of `docs/conventions/visualization.yaml`, then the same key of
-`visualization.local.yaml`, each later layer winning, else `auto`. Read the two files from the
-working tree only, under the same root rule as `hosted_canvas`; a value outside the six is named
-with its option or file, key and value, and that layer is dropped. Print one line with the value
-and its layer, such as `diagram_target: excalidraw (docs/conventions/visualization.local.yaml)`.
-`auto` is the behavior above. Run layer 2 first: a medium it resolves (the person's own setting)
-wins over every target but `excalidraw-file`; any other target decides where the diagram goes only
-when layer 2 resolves none, in place of layer 3. A layer 2 that cannot run resolves none. When a
-resolved medium overrides it, say so in one line, such as
-`diagram_target: local-page overridden by medium terminal`. An explicit medium argument still
-wins, and the committed-diagram rule (Step 2), the pull-request diff exception below and the
-mermaid gate still apply. `terminal` draws an inline fence, `local-page` a local HTML file, and
-`excalidraw` or `tldraw` that canvas server, only where the canvas rule above would draw on it;
-`excalidraw-file` writes a file, below. When the chosen target is unavailable (no such server
-connected, a surface that does not render it, `hosted_canvas` forbids it, or a file target's step
-below fails), use `auto` and print this exact one-line form, never only a prose explanation:
-`diagram_target: excalidraw unavailable (no excalidraw server connected); using auto`.
-
-**The `excalidraw-file` target** writes the diagram as an Excalidraw file the person opens and
-edits in an editor. It is a file, not a canvas: the canvas rule and `hosted_canvas` do not gate it,
-it works in the Claude Code terminal, and nothing leaves the machine. A resolved medium does not
-override it. Three things do, and then the layers above decide: a medium named as the argument; a
-form the person names (a Mermaid diagram, a table, ASCII); and a calling skill that asks for the
-fenced form because the diagram goes into its own document. It draws flows, flowcharts, state
-diagrams and swim lanes; any other diagram keeps the layers above. A swim lane is one `frame`
-element per lane, named with the lane's label, holding its steps by their `frameId`. Give every
-element an id, a position, and a size (two or more points for an arrow or line, and a `fontSize` for
-text); bind each label to
-its shape and each arrow to the shapes it joins. The element fields come from the format pointer in
-[the catalog's file-backed targets section](context/decision-matrix.md#file-backed-targets). Write
-it in this order:
-
-1. Take the repository root from `git -C <dir> rev-parse --show-toplevel`, `<dir>` being
-   `CLAUDE_PROJECT_DIR`, else the working directory. When git answers nothing, or the root is
-   `$HOME` or an ancestor of it, the target is unavailable:
-   `diagram_target: excalidraw-file unavailable (no repository); using auto`.
-2. Start from the bundled shape palette, `${CLAUDE_PLUGIN_ROOT}/templates/shape-palette.excalidraw`:
-   read it and copy the elements the diagram needs. Give each copy a new id, rename every reference
-   to it (`frameId`, `containerId`, an arrow's bindings, `boundElements`) to match, then set its
-   position and label. Draw a shape the palette lacks by the rules above.
-3. Make a private run directory as under local-file placement below, and write the draft there with
-   the Write tool as `<echoed dir>/<name>.excalidraw`, `<name>` a short kebab-case name for the
-   diagram (`password-reset-flow`). When the shell cannot make that directory, skip it and write the
-   draft with the Write tool to `<temp>/visualize-<name>/<name>.excalidraw`, `<temp>` being `$TMPDIR`,
-   else `/tmp`; that path is then `<draft>` below. A failed shell command is no reason to fall back:
-   the target is unavailable only when this write fails too.
-4. Run `node "${CLAUDE_PLUGIN_ROOT}/lib/diagram-file-check.mjs" "<draft>"`, `<draft>` being the
-   draft's path. It prints one JSON line; exit 1 lists the `problems`: fix the draft and run it again.
-   When it still fails, or `node` is missing, write nothing into the repository and use auto, naming
-   the reason in the one-line form.
-5. When `<root>/docs/diagrams/<name>.excalidraw` already exists, ask before replacing it, with a new
-   name as the alternative. Under `--unattended`, replace nothing: the target is unavailable
-   (`<path> exists`).
-6. Write the checked content, unchanged, with the Write tool to
-   `<root>/docs/diagrams/<name>.excalidraw`. Never stage
-   or commit it; the person decides. Report its absolute path and that it opens in an Excalidraw
-   editor (the catalog names one).
+When the form is a diagram, read [context/diagram-target.md](context/diagram-target.md) to resolve `diagram_target`; its option value is `${user_config.diagram_target}`, and its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 **Code-shape sketches take these same layers** (under auto they build no page, per
 layer 3; an argument or resolved medium is honored for them as for any form), with
@@ -262,44 +167,7 @@ are never rendered to HTML until this skill is wired through the rendered-views 
 never written to a diagram file. That exception overrides layer 1, the preference and
 `diagram_target`; when a page or file was asked for, say in one line why it was not produced.
 
-**Page chrome and branding.** When authoring a rich page, take palette and type stacks from
-`${CLAUDE_PLUGIN_ROOT}/reference/html-tokens.css` and toggle, comment box, radii and accessibility
-floor (link/focus contrast tokens, color-scheme, reduced motion) from
-`${CLAUDE_PLUGIN_ROOT}/reference/html-chrome.html` instead of inventing a look per page. Run
-`node "${CLAUDE_PLUGIN_ROOT}/lib/html-branding.mjs" --in "<page>" --out "<page>" [--option '<branding JSON>']`
-(omit `--option` if empty/unsubstituted; single-quote JSON, escaping `'` as `'\''`) to inline the token layer and resolved `branding` overrides into the one `<style>` and place any
-logo in `.rv-bar` while keeping toggle, comment box and floor unchanged (print any notices; unset
-leaves the page unchanged). Name layout habits to leave out: italic accent words in headings,
-numbered "01 / 02 / 03" section labels, pill buttons/badges, hero banners, and any style the user
-names; add disliked choices for the rest of the session and re-render.
-
-**Local-file placement.** Write the local HTML file via the platform's temp
-primitive, never into the consumer's repository tree (only the `excalidraw-file` target writes
-there). On Unix/Linux/Git Bash,
-create a private run directory and echo it in the same call,
-`d=$(mktemp -d "${TMPDIR:-/tmp}/visualize-XXXXXX"); echo "$d"`, then write the
-page to `<echoed dir>/visualize.html`. Echo it in that call: the directory name
-is random, so an unechoed path is unrecoverable in the call that writes the file
-(what carries between Bash calls:
-[Tools reference, "What persists between commands"](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands)).
-Carry the temp root in the positional template, the one form GNU and BSD `mktemp` accept identically, since `-p`/`--tmpdir`/`-t` differ between the dialects and a bare relative template silently creates the file in the **current directory**, the consumer's repository. Keep the `XXXXXX` placeholders **trailing**. BSD `mktemp` (macOS) substitutes only trailing Xs, so an extension after them is not portable.
-That is why the page takes a fixed name inside the generated directory rather
-than a `visualize-XXXXXX.html` template, which macOS cannot create at all. On Windows,
-a user-scoped temp under
-`%LOCALAPPDATA%\Temp`. One file per run. The path is handed back to the user, so
-do not delete it. It must still be readable when they open it. Open it for the
-user (`start <path>` on Windows, `open <path>` on macOS, `xdg-open <path>` on
-Linux) and report the absolute path.
-
-A **mermaid diagram** is the sharp case. A local HTML file renders it only if the
-page **embeds** a mermaid renderer inline. What a published Artifact page may load
-is in [Artifacts: Page constraints](https://code.claude.com/docs/en/artifacts#page-constraints).
-Keep the file self-contained; never load a renderer from the network, which breaks offline use and, for output kept local or otherwise sensitive,
-would expose the page to a third party. A plain file with a bare `mermaid` block
-does not render. So if no mermaid-capable surface is reachable and no trusted
-renderer can be embedded, deliver the mermaid **source** fence in the terminal and
-say it is unrendered. Never open a page that shows source instead of the promised
-picture.
+When the medium is a rich page or a local file, read [context/rich-page.md](context/rich-page.md) before authoring; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 Parse every mermaid block before it is emitted, whatever the medium. Write each diagram to a
 `.mmd` file (or use the markdown file holding the ` ```mermaid ` fence) and run:
@@ -479,12 +347,11 @@ an approval or refuses a write, report it and never retry around it. The approva
 cases are probed behavior recorded in
 [context/claude-design-tool.md](context/claude-design-tool.md#the-built-in-claudedesign-tool-verification-record).
 
-The **charts mod**, built-in `cc-plugin-easel`, overlaps this skill on one form: a chart in the
-transcript. Where it loads and how it is turned off live on the upstream pages that
-[context/easel-mod.md](context/easel-mod.md) points to, beside the records behind this routing.
-**Routing:** when a transcript chart of quantities is asked for and the mod's chart tool resolves
-in this session, use that tool; this skill keeps every other form and medium, and draws its own
-chart wherever the mod is absent. It never switches the mod on or off.
+The **charts mod**, built-in `cc-plugin-easel`, overlaps this skill on one form: a chart in the transcript. Where it loads and how it is turned off live on the upstream pages that [context/easel-mod.md](context/easel-mod.md) points to, beside the records behind this routing.
+**Routing:** when a transcript chart of quantities is asked for and the mod's chart tool resolves in this session, use that tool; this skill keeps every other form and medium, and draws its own chart wherever the mod is absent. It never switches the mod on or off.
+
+- **`figma-generate-diagram` (marketplace plugin)**: draws a diagram in a FigJam file; the model or the person invokes it ([records](context/figma-generate-diagram.md)). **Routing:** when the person asks for FigJam as the medium, resolve `hosted_canvas` and print its line as [context/collaborative-canvas.md](context/collaborative-canvas.md) "Canvas server" says, then route to `/figma:figma-generate-diagram` (if enabled); this skill keeps every other medium. **Mutation gate:** we treat FigJam as a hosted canvas, so route only on the person's own FigJam request, and never when `hosted_canvas` is `deny` or the resolved medium keeps delivery on the machine (`publishes` false); then, or when the skill is not enabled, say why in one line and render here.
+- **`SendUserFile` (built-in tool)**: sends a session file to the person; the model calls it ([records](context/send-user-file.md)). **Routing:** when `SendUserFile` resolves in this session, send a page this skill wrote as a local HTML file (Step 3) with it, rendered, as well as reporting its path. **Mutation gate:** when the resolved medium keeps delivery on the machine (`publishes` false), do not send it.
 
 ## What this skill does NOT do
 

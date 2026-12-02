@@ -3441,12 +3441,7 @@ def score_unattended(
     )
     files = merge_policy.with_contents(repo, pr, files)
     lane_switches = (
-        {
-            "high_floor": config.high_path_floor,
-            "path_holds": config.path_holds,
-            "max_changed_files": config.max_changed_files,
-            "lines_optional": True,
-        }
+        {"max_changed_files": config.max_changed_files, "lines_optional": True}
         if inputs.get("authority") == merge_policy.PR_MERGE
         else {}
     )
@@ -3464,6 +3459,8 @@ def score_unattended(
         pulumi_dirs=merge_policy.pulumi_dirs_at(repo, pr),
         base_sha=json_object(pr.get("base")).get("sha"),
         floor_rows=config.floor_paths,
+        high_floor=config.high_path_floor,
+        path_holds=config.path_holds,
         **lane_switches,
     )
     risk = diff_risk.score(risk_input)

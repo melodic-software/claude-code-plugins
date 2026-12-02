@@ -1,4 +1,5 @@
 import { clean } from "./budget-policy.mjs";
+import { laneFamily } from "./lane-family.mjs";
 
 export const DEFAULT_EVERY_DAYS = 1;
 export const RUNS_PAGE = 100;
@@ -20,8 +21,10 @@ export function laneSettings(doc, lane) {
   }
   const openKind = section["open-kind"] ?? "issues";
   if (!OPEN_KINDS.includes(openKind)) throw new Error(`lanes.${lane}.open-kind must be one of ${OPEN_KINDS.join(", ")}`);
+  const offBlock = [...new Set([lane, laneFamily(lane)])].find((id) => !(doc.lanes[id]?.enabled ?? true)) ?? null;
   return {
-    enabled: section.enabled ?? true,
+    enabled: offBlock === null,
+    offBlock,
     everyDays: section["every-days"] ?? DEFAULT_EVERY_DAYS,
     maxOpen,
     openLabel: maxOpen === null ? null : section["open-label"],
@@ -70,7 +73,7 @@ export async function lastRun(call, repository, { workflow, doneJob, perPage = R
 
 export function stopNotice(cause, lane, settings, { open, lastRun }) {
   const why = {
-    "lane-off": settings ? `lanes.${lane}.enabled is false` : `lanes.${lane} could not be read`,
+    "lane-off": settings ? `lanes.${settings.offBlock ?? lane}.enabled is false` : `lanes.${lane} could not be read`,
     "at-cap": `${open ?? "an uncounted number of"} open \`${settings?.openLabel}\` ${KIND_NOUNS[settings?.openKind] ?? KIND_NOUNS.issues} reach lanes.${lane}.max-open ${settings?.maxOpen}`,
     "not-due": lastRun ? `fewer than lanes.${lane}.every-days ${settings?.everyDays} day(s) passed since run ${lastRun.run}` : "the last run could not be read",
   }[cause];
