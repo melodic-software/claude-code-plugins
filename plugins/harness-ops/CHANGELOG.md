@@ -3,6 +3,16 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [12.2.0] - 2026-12-02
+
+### Changed
+
+- `/harness-ops:audit-native-overlap`'s self-check now fails (exit 1), instead of reporting an advisory, on a skill that carries a suggest sentence without `${user_config.native_suggestions}` and on a plugin carrying one whose `plugin.json` declares no `native_suggestions` option. Every marketplace plugin with a suggest sentence now declares it (native-references contract 4.0.0).
+
+### Fixed
+
+- `known-issues` no longer puts an issue title on a shell command line when it registers or files an issue. `registry_manager.py add` takes the title only from `--title-from <check-all-results.tsv>`, which `check-all.sh` fills, and `--title` is gone. `scan --add`, `search`, `create` and the `check-all` duplicate branch register through that one procedure, and `create` files through `gh api --input` with a request file the Write tool writes. Before, a title holding `"$(...)` or a backtick ran as a command.
+
 ## [12.1.3] - 2026-12-02
 
 ### Fixed
