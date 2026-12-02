@@ -97,7 +97,7 @@ plugin's own criteria and takes no target. What differs here:
 
 - **Each repository's pass runs from that clone's root**, since the bundled scripts and the
   state-key helper resolve the project from the working directory. The pre-computed header above
-  describes the invoking session's directory, so each pass runs `audit-spine.sh` itself. The pass
+  describes the invoking session's directory, so each pass runs `audit-spine.sh --root <clone>` itself. The pass
   reads the clone's working tree, not `origin/HEAD`: `CLAUDE.local.md` is untracked, auto memory is
   keyed to the clone's path, and a session in that clone loads what is on disk.
 - **User-scope files are audited in every repository's pass**, since path-scoped rules and the

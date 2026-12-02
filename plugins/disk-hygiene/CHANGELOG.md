@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.7] - 2026-12-02
+
+### Fixed
+
+- `scan` and `handoff-verify` check each ancestor directory's protections once per pass instead of once per descendant, and `scan` validates policy hints once instead of once per entry. On a 44,946-entry checkout on Windows the scan went from 106 s to 34 s with identical protections and hints on every entry.
+
 ## [2.0.6] - 2026-12-02
 
 ### Fixed
