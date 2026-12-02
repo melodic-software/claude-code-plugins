@@ -346,10 +346,14 @@ reads the transcripts through the plugin's shared transcript reader. Read
 ## Boundary, the built-in `/insights` command
 
 This skill keeps a durable store, flags sessions over the shipped thresholds and routes each
-finding; `/insights` is a separate report the person runs. We treat them as complementary:
+finding; `/insights` is a separate report the person runs.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the sentence below and write nothing in its place.
+
+We treat them as complementary:
 If /insights is available in your session (gate basis: this skill never assumes it resolves; the
-**Pointer** record below), suggest that the person run it alongside this skill. This skill never
-runs it. When the caller passes `--unattended`, make no `/insights` suggestion;
+**Pointer** record below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it alongside this skill. This skill never
+runs it. When the caller passes `--unattended`, make no `/insights` suggestion and write `Withheld suggestion (unattended): /insights` in the output;
 without that flag, make the suggestion to the person. For `trends`, make the suggestion at the end of the run.
 
 - **Pointer**: for what `/insights` reports, fetch

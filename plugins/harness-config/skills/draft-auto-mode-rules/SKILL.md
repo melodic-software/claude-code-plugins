@@ -52,9 +52,12 @@ can mean either.
   `allow`, `soft_deny`, `hard_deny`), each with stated exclusions and a transcript-visible
   condition, and prints the block without writing anything.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the offer below and write nothing in its place.
+
 **Routing.** At the start of the run, offer it to the person:
 If /auto-mode-setup is available in your session (gate basis: its row of the commands reference;
-records in [reference/native-auto-mode-setup.md](reference/native-auto-mode-setup.md)), you can
+records in [reference/native-auto-mode-setup.md](reference/native-auto-mode-setup.md)) and native
+suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can
 run it instead of or alongside this skill to have the `environment` section drafted from your sessions
 and saved for you; this interview then covers the allow and deny sections. It can also offer `allow`
 rules drawn from your recent auto mode denials (version in the records). Those rules are input to
@@ -62,8 +65,8 @@ the `allow` section here: paste the ones you accepted, or the `allow` list `clau
 prints, and the interview asks for each one's exclusions and transcript-visible condition instead of
 drafting it from recall. If they take it, run Phase 1 again after it saves so the draft builds on
 what it wrote. When the caller passes
-`--unattended`, the run records the offer in its output instead of asking;
-without that flag it asks.
+`--unattended`, omit the offer, write `Withheld suggestion (unattended): /auto-mode-setup` in the
+output, and do not ask; without that flag it asks.
 
 **Mutation gate.** We treat `/auto-mode-setup` as writing user settings once the person accepts its
 draft. This skill writes nothing and never chains into `/auto-mode-setup` on the person's behalf.

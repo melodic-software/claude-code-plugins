@@ -57,7 +57,8 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    retention-swept besides (pointer:
    [All settings § cleanupPeriodDays](https://code.claude.com/docs/en/settings-reference#cleanupperioddays)).
    When the session is worth keeping:
-   If /export is available in your session (gate basis: **Verification record: `/export`** below), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion.
+   **Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the sentence below and write nothing in its place.
+   If /export is available in your session (gate basis: **Verification record: `/export`** below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion and write `Withheld suggestion (unattended): /export` in the output.
    That destination is machine-local, so when the machine may go away, also
    surface copying the export off the machine as a "preserve off the machine" item.
 3. **Linkage + breadcrumbs (redact before any remote write).** Before a PR
@@ -96,8 +97,11 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    what `git worktree remove` refuses or deletes, read
    [git-status `--ignored`](https://git-scm.com/docs/git-status#Documentation/git-status.txt---ignoredmode)
    and [git-worktree `remove`](https://git-scm.com/docs/git-worktree#Documentation/git-worktree.txt-remove)
-   live. Anything still holding unmerged commits, dirty state,
-   irreplaceable ignored files, or a running job is not pruned. It becomes a
+   live. A worktree `git worktree list --porcelain` reports `locked` is
+   another session's claim unless the lock reason names this session; leave
+   it alone. Anything still holding unmerged commits, dirty state,
+   irreplaceable ignored files, a running job, or another session's lock is
+   not pruned. It becomes a
    named item in the verdict.
 5. **Free-and-clear verdict.** Lead the report with one of two honest
    outcomes: "clean to shut down, everything durable and linked", or a named

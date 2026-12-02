@@ -50,14 +50,17 @@ can mean any of the three.
 - **This skill (marketplace plugin).** Computes the effective merged set across every scope, off a
   live session, with source, precedence, auto mode drops, and dead config. It writes nothing.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the `/permissions` offer below and write nothing in its place.
+
 **Routing.** When the bundled `fewer-permission-prompts` skill resolves in this session, prefer it
 for reducing prompts by writing an allowlist; prefer this skill to see what is in effect. When the
 report ends with a rule the person wants added, removed, or moved, offer it to the person:
 If /permissions is available in your session (gate basis: it varies by version and host; records
-in [reference/native-surfaces.md](reference/native-surfaces.md)), you can run it to view and edit
-these rules interactively. When the caller passes
-`--unattended`, the run records that offer in its output instead of asking;
-without that flag it asks.
+in [reference/native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on
+(`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it to view and
+edit these rules interactively. When the caller passes
+`--unattended`, omit the offer, write `Withheld suggestion (unattended): /permissions` in the
+output, and do not ask; without that flag it asks.
 
 **Mutation gate.** `fewer-permission-prompts` writes project settings, and `/permissions` writes
 whichever scope the person edits. This skill never chains into either on its own behalf.
