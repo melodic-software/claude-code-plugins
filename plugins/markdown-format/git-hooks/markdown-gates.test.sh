@@ -95,6 +95,15 @@ rule.cjs
 README.md" "$(modules ./.markdownlint-cli2.jsonc)"
 
 new_dir
+# shellcheck disable=SC2016 # the README's template literal stays literal
+printf '# Usage\n\n```js\nimport lint from "markdownlint";\nconsole.log(`${lint}`);\n```\n' >"$DIR/README.md"
+printf '// see README.md\nmodule.exports = {};\n' >"$DIR/rule.cjs"
+printf '{ "customRules": ["./rule.cjs"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
+expect "a Markdown file with an import sample a JavaScript module mentions is pinned, not refused" "rc=0 block=
+rule.cjs
+README.md" "$(modules ./.markdownlint-cli2.jsonc)"
+
+new_dir
 printf 'module.exports = require(["./ev", "il.cjs"].join(""));\n' >"$DIR/rule.md"
 printf '{ "customRules": ["./rule.md"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
 out="$(modules ./.markdownlint-cli2.jsonc)"

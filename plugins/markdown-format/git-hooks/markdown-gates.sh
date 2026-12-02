@@ -102,7 +102,7 @@ md_needs_js_check() {
     *.json | *.node) return 1 ;;
     *) ;;
   esac
-  grep -Eq '(^|[^A-Za-z0-9_$])(require|import|eval|Function)[[:space:]]*\(|module[[:space:]]*\.[[:space:]]*exports|(^|[^A-Za-z0-9_$.])exports[[:space:]]*\.|^[[:space:]]*(import|export)[[:space:]]' "$1" 2>/dev/null
+  grep -Eq '(^|[^A-Za-z0-9_$])(require|import|eval|Function)[[:space:]]*\(|module[[:space:]]*\.[[:space:]]*exports|(^|[^A-Za-z0-9_$.])exports[[:space:]]*\.' "$1" 2>/dev/null
 }
 
 md_unpinnable_js() {
