@@ -102,10 +102,11 @@ figures below are spawn-equivalents (hook wall divided by the same-run S), which
 survives a change of host, with the reference-host conversion at S = 80 ms beside it. Every hook
 stays `type: command` in its plugin's `hooks/hooks.json`; the program removed no check, added no
 `async` row, and narrowed no matcher. The guardrails per-Bash-call guards and the per-Write
-verifier guards run through one dispatcher process per event. The six formatter plugins carried
-one `if: Edit(*.ext)` row per extension when these figures were taken; each now carries one
-`PostToolBatch` row behind `--skip-unless-batch-writes`, so a batch that writes no file of the
-row's type starts only the `node` launcher.
+verifier guards run through one dispatcher process per event. The formatter plugins carried one
+`if: Edit(*.ext)` row per extension when these figures were taken. Now bash-format, go-format,
+markdown-format, javascript-format, python-format and eol-normalizer each carry one `PostToolBatch`
+row behind `--skip-unless-batch-writes`, so a batch that writes no file of the row's type starts
+only the `node` launcher; powershell-format runs only from its `Stop` row.
 
 | Surface (benign payload) | Before (`main` 2026-09-02 morning, S = 33 ms) | After (`main` at `5e3d749cb`, 2026-09-03, S = 18 ms, quiet host) | After at S = 80 ms |
 | --- | --- | --- | --- |
@@ -184,7 +185,7 @@ Each flag sits before the script. Every gate flag must pass; a failed one exits 
 or starting bash.
 
 | Flag | Effect |
-|---|---|
+| --- | --- |
 | `--require-true NAME` | Run only when `CLAUDE_PLUGIN_OPTION_NAME` is exactly `true` (a default-off option). |
 | `--run-if-unset-or-true NAME` | Run unless that variable is set to something other than `true` (a default-on option). |
 | `--skip-unless-stdin-contains TEXT` | Buffer stdin; skip when the payload lacks TEXT, else pass the same bytes to the script. Advisory rows only: a stdin stall exits 0 without running the script. |

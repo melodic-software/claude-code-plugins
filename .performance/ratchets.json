@@ -82,7 +82,7 @@
       "command": "bash scripts/hook-census.sh javascript-format PostToolBatch javascript-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/a.ts\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"1\\texport const a=1\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes none of the ten Biome extensions, here one that only reads a .ts file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code (the row measured 3, node and bash, before the gate, on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19); the first CI run corrects it with propose-tighten. Correlation: unproven: not measured"
+      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes none of the ten Biome extensions, here one that only reads a .ts file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code, not yet measured with this row; it measured 3 (node and bash) before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19. Correlation: unproven: not measured"
     },
     {
       "name": "javascript-format-stop-end-of-turn-option-off-spawns",
@@ -131,7 +131,7 @@
       "command": "bash scripts/hook-census.sh eol-normalizer PostToolBatch eol-normalizer.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/README.md\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"# readme\"}]}' --setup 'printf \"x\\r\\n\" >README.md && printf \"* text=auto eol=lf\\n\" >.gitattributes' --check 'test ! -s \"$HOOK_STDOUT\" && test \"$(wc -c <README.md)\" -eq 3'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "A batch of only a Read names a file_path but writes nothing, so --skip-unless-batch-writes closes before bash starts and the cost is the node launcher. The setup gives the read file CRLF endings under an eol=lf .gitattributes, and the check asserts the Read left them alone. Counted from the code (the row measured 3, node and bash, before the gate, on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19); the first CI run corrects it with propose-tighten. Correlation: unproven: not measured"
+      "goal": "A batch of only a Read names a file_path but writes nothing, so --skip-unless-batch-writes closes before bash starts and the cost is the node launcher. The setup gives the read file CRLF endings under an eol=lf .gitattributes, and the check asserts the Read left them alone. Counted from the code, not yet measured with this row; it measured 3 (node and bash) before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19. Correlation: unproven: not measured"
     },
     {
       "name": "actionlint-stop-end-of-turn-option-off-spawns",
