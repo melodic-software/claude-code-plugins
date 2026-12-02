@@ -115,13 +115,14 @@ audit_noise_line_has_citation() {
 
 audit_noise_line_has_enum_list() {
   local stripped="$1" unwrapped="$2"
+  local slash_command_re='(^|[[:space:]|(])/[a-z][a-z0-9_-]*(:[a-z][a-z0-9_-]*)?([[:space:]|),.]|$)'
   [[ "$stripped" =~ [Ff]ollowing[[:space:]]+([0-9]+|two|three|four|five|six|seven|eight|nine|ten)[[:space:]]+(skills|consumers|agents|modules|plugins) ]] && return 0
   [[ "$unwrapped" =~ ^[[:space:]]*[-*+][[:space:]]+/[a-z][a-z0-9_-]*[[:space:]]+(—|–|--|-) ]] && return 0
   [[ "$unwrapped" =~ ^[[:space:]]*[-*+][[:space:]]+\*\*[^*]+[[:space:]]*— ]] && return 0
   [[ "$unwrapped" =~ ^[[:space:]]*[-*+][[:space:]]+\*\*[^*]+\*\*[[:space:]]+(—|–|--) ]] && return 0
   if [[ "$unwrapped" =~ ^[[:space:]]*\| ]] &&
     [[ ! "$unwrapped" =~ ^[[:space:]]*\|[[:space:]]*:?-{2,} ]] &&
-    [[ "$unwrapped" =~ /[a-z][a-z0-9_-]+ ]]; then
+    [[ "$unwrapped" =~ $slash_command_re ]]; then
     return 0
   fi
   return 1

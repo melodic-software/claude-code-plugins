@@ -21,12 +21,12 @@
 - [Obligations, by skill](#obligations-by-skill)
 - [External authority](#external-authority)
 
-One markdown file is the whole interface between this plugin's four skills. **Two of them produce
+One markdown file is the whole interface between this plugin's skills. **Two of them produce
 it**: `overengineering:audit` writes a `mode: walk` run over the ten enforcement layers, and
 `overengineering:justify` writes a `mode: targeted` run over the five justification layers. Both are
 read-only on everything else. `overengineering:realign` is its **only mutating** consumer and its
 only writer of operator judgment. `overengineering:delta` reads it across runs and writes nothing
-here at all. All four skills read this document; **none restates a rule of it as a second
+here at all. Every one of them reads this document; **none restates a rule of it as a second
 authority**. Where a skill states one in its own voice, as `realign` does for the moved-verdict
 trigger it acts on, this document governs and settles every disagreement. No other plugin is
 assumed to read it.

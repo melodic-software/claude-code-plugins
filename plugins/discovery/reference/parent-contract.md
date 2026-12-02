@@ -332,7 +332,7 @@ of the [manifest reference, archived 2026-10-30](https://web.archive.org/web/202
 ## Read each file once, stated once
 
 A re-read spends a turn of the agent's limit on content already in its context, and issue #4258
-measured 8 redundant full reads in one explorer run. The rule for all three agents and for
+measured 8 redundant full reads in one explorer run. The rule for the explorer, intent-tracer and researcher agents and for
 `discovery:research-verifier`:
 
 > **Read each file once.** A file you have already read in this run is still in your context; read

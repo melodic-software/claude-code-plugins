@@ -8,11 +8,9 @@ metadata:
   summary: Find external citations reaching into a skill's private surfaces
 ---
 
-## Why this skill exists
+## Scope
 
 Skills have a public API and a private body; the contract is `context/public-surface-contract.md` (bundled with this skill). External consumers (rules, agents, other skills, prose docs) must cite the public surface only, so editing the private body never breaks them.
-
-Without enforcement, private bodies leak: a rule cites a path inside `<skill>/<some-subdir>/`, the author refactors that subdir, and the cite breaks silently. Nothing fails the build.
 
 Distinct from `/docs-hygiene:extract-ssot` (content duplication via Rule of Three). Encapsulation violations are **single-violation matters**. Rule of Three does not gate them.
 

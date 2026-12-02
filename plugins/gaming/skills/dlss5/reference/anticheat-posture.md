@@ -126,7 +126,7 @@ in full when a Battle.net title is acknowledged; never quote 1.C.ii without its 
 
 | Token | What it is | Source |
 |---|---|---|
-| `EasyAntiCheat` | Easy Anti-Cheat (Epic), kernel mode; its folder sits beside the game root | Steam store page for Halloween: The Game (`store.steampowered.com/app/3219630/`), "Uses Kernel Level Anti-Cheat, Easy Anti-Cheat"; local install `EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe`. Research: `.work/dlss5/research/multiplayer-anticheat/RESEARCH-verdicts.md` (Halloween section), `RESEARCH-anticheat-posture.md` (Easy Anti-Cheat section) |
+| `EasyAntiCheat` | Easy Anti-Cheat (Epic), kernel mode; its folder sits beside the game root | Steam store page for Halloween: The Game (`store.steampowered.com/app/3219630/`), "Uses Kernel Level Anti-Cheat, Easy Anti-Cheat"; local install `EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe`. |
 | `EasyAntiCheat_EOS` | The Epic Online Services variant of EAC; the Windows service and install folder name | Local `Win32_Service` `EasyAntiCheat_EOS` on a Halloween: The Game install. Research: `RESEARCH-anticheat-posture.md` (Easy Anti-Cheat section), `RESEARCH-verdicts.md` (Halloween section), `RESEARCH-evidence.md` evidence table |
 | `BattlEye` | BattlEye, kernel mode; its install folder | `battleye.com/support/faq/` items 5, 6 and 11; OptiScaler wiki, GTA V Enhanced: "requires disabling Battleye". Research: `RESEARCH-anticheat-posture.md` (BattlEye section), `RESEARCH-mod-mechanics.md` (compatibility list) |
 | `BEService` | BattlEye's service executable | Named as a probe target in the Ready or Not absence scan. Research: `RESEARCH-verdicts.md` (Ready or Not section), `RESEARCH-evidence.md` evidence table |

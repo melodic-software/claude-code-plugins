@@ -32,7 +32,7 @@ trigger, and names the fix: the trigger for a stored value, no date for a pointe
 
 A record never cures a restatement: restated text with an as-of stamp or `Claim/Basis` block
 beside it is still the defect, fixed by deleting the restated value and keeping the pointer. Older
-`Claim/Basis` records in nearby files are not precedent (#5684 converts them). The record is also
+`Claim/Basis` records in nearby files are not precedent. The record is also
 defective when a docs-page pointer lacks the section anchor (an upstream issue or probe needs
 none), a blog post is the pointer where a docs section covers the topic (it goes beside the
 pointer as a "correlate with" note), a probe observation names no probe, or a stored value lacks

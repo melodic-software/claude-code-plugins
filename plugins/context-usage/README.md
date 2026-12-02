@@ -400,7 +400,7 @@ Settings outside `userConfig`:
 | `actions`, `thresholds` | `zones.json` | none | An extra sentence at a zone, and extra boundaries. |
 | Snapshot file a status line can read | `~/.claude/context-usage/context/<session_id>.json` | on | Written whenever the plugin is enabled; no option stops it. It carries the zone and the bands in force; see [Published zone](#published-zone-for-status-lines). |
 
-The zones were renamed from smart, acceptable and dumb; for one release `zones.json` still reads the old key names (`smart_max_*`, `acceptable_max_*`) and `actions.smart`, `.acceptable`, `.dumb` as the new ones, and `/context-usage:setup apply` renames them.
+`zones.json` also accepts the earlier key names (`smart_max_*`, `acceptable_max_*`) and `actions.smart`, `.acceptable`, `.dumb`, reading them as `light`, `moderate` and `heavy`; a new name wins where both are set, and `/context-usage:setup apply` renames them.
 
 When `zones.json` is malformed (the file does not parse, or a band shape fails validation), each
 malformed shape falls back to the shipped defaults. `/context-usage:setup check` reports it in

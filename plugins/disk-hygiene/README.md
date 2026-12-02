@@ -523,10 +523,9 @@ installed. The measurements below carry the conditions they were taken under.
   second matching hook that runs alongside the gate
   ([Hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields)); the pair measured concurrently
   (`&` + `wait`, 60 pairs) walls at **≈ 320–410 ms**, ≈ 1.3–1.5× the same-batch single-hook wall
-  rather than double it. **Superseded in 0.21.0 for the launcher portion:** the `sed` read of the
-  engine (≈ 24 ms, ≈ 13% of the hook's cost, and ≈ 38 ms in the two-full-pass form before 0.20.13)
-  no longer exists, and neither does the separate Python process that was spawned only to evaluate
-  the version predicate. The floor is now recovered inside the candidate interpreter on the cold
+  rather than double it. **Launcher:** the hook makes no `sed` read of the engine (that read cost
+  ≈ 24 ms, ≈ 13% of the hook) and starts no separate Python process to evaluate the version
+  predicate. The floor is recovered inside the candidate interpreter on the cold
   path, and the resolved interpreter is cached, so a **warm invocation spends one process spawn
   (the guard itself) where it previously spent four**: `dirname`, `sed`, and two `python3`.
   That spawn census, not a duration, is the durable figure: it is deterministic, whereas the
@@ -536,8 +535,7 @@ installed. The measurements below carry the conditions they were taken under.
   pairs, measured p50 5446 → 1418 ms and p95 16991 → 7874 ms; those absolute values are specific to
   that contention and are not comparable to the ≈ 190–300 ms figures above, which were taken on a
   quiet host. Re-measure per the convention's method on a quiet host before citing a new share.
-  **Superseded in 0.23.1 for every shell call that does not name the engine and does not
-  invoke it through a variable.** The gate is registered once per tool. Bash carries
+  **Per-tool `if` filters.** The gate is registered once per tool. Bash carries
   `Bash(*hygiene.py*)`. PowerShell carries `PowerShell(*hygiene.py*)` plus
   `PowerShell(*python*$*)` and `PowerShell(*& $*)`, because the PowerShell matcher evaluates
   collected command nodes and a literal path in `$script = '.../hygiene.py'` is not part of the
@@ -561,14 +559,13 @@ installed. The measurements below carry the conditions they were taken under.
   name in a command node and without an interpreter or call-operator variable, any spelling
   such as a symlink or hard link under another name or a Win32 8.3 short name; the gate's
   relevance check could catch that case by file identity, and the residual is accepted on
-  both lanes, as it has been on the Bash lane since 0.21.4, because the engine's own preview
+  both lanes, because the engine's own preview
   and approval-token containment still answers for it.
-  **0.23.0 delta (local decision record):** the guard now appends one line to
+  **Local decision record:** the guard appends one line to
   `<CLAUDE_PLUGIN_DATA>/guard-decisions/decisions.jsonl` on every branch that reaches a verdict.
   The added trust surface is that one append, to a path under the plugin's own data root and
   nowhere else, no read of anything new and no process. The always-on defer branch, which is what a
-  Bash command that does not name the engine takes, writes nothing and is byte-for-byte the path it
-  was. Measured with `strace -f -e trace=clone,clone3,fork,vfork,execve,openat,write` on a Linux
+  Bash command that does not name the engine takes, writes nothing. Measured with `strace -f -e trace=clone,clone3,fork,vfork,execve,openat,write` on a Linux
   container against `origin/main` at `6db96637d`, five invocations per arm: the **process and exec
   census is unchanged on both paths**, one `execve` (the guard) and one `clone3` (the watchdog
   thread, `CLONE_THREAD`, not a process), before and after. The record itself costs one `openat`
@@ -581,14 +578,14 @@ installed. The measurements below carry the conditions they were taken under.
   On a machine where no Python 3 interpreter resolves at all, the gate denies every command naming
   the engine and lets the rest through with a once-per-session notice, and the `Stop` detector
   repeats that as a `systemMessage` (#1110, #1504, #3861; the table under the Windows `python3`
-  gotcha states each surface). **0.9.0 delta:** the gate no longer carries a `${user_config.*}`
-  argument (which, unset, dropped the whole hook and left the gate inert on a default install); it now
-  registers unconditionally and resolves the kill switch by **reading** the user `settings.json` and the
+  gotcha states each surface). **Kill-switch read:** the gate carries no `${user_config.*}`
+  argument, because an unset one drops the whole hook and leaves the gate inert on a default install;
+  it registers unconditionally and resolves the kill switch by **reading** the user `settings.json` and the
   platform managed-settings.json. The added trust surface is that settings-file *read*, bounded to a
   single `pluginConfigs` value, from the user file (located from `${CLAUDE_PLUGIN_ROOT}`) and the
   managed file at its fixed system path, no write. Both are the plugin's own documented CC
   config, sanctioned by the acceptance review's operator-home carve-out (criterion 4). This entry is the
-  plugin-acceptance review delta for the change. **Launch form:** every registration, the wired
+  plugin-acceptance review record for that read. **Launch form:** every registration, the wired
   hooks and the skill-scoped belt alike, is exec form: `"command": "node"` and an `args` list naming
   `hooks/exec-bash.mjs`, then `hooks/run-python-hook.sh`, then the Python script and its arguments.
   No shell parses a registration. Claude Code spawns `node` with `args` as the argument vector

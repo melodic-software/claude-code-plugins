@@ -11,7 +11,7 @@ document also owns, under "The baseline-capture obligation". Operator decisions 
 the tracked finding-suppression surface, whose keys are the marketplace's and whose constituents are
 this document's, under "Finding ids and their constituents".
 
-All three skills that touch the artifact read this document; none restates it.
+Every skill that touches the artifact reads this document; none restates it.
 
 ## Deliberately not `type: review-findings`
 

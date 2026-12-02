@@ -235,7 +235,7 @@ The tests retired with the statusline tee, and what holds their property now:
 | The tee suite: atomic write, windowless preservation, locks | `lib/write-snapshot.test.mjs` |
 | The tee suite: the zero-fork render trace | the `budget:` test, at the budget above |
 | The bench lanes and their recorded process counts | the `budget:` test, at the budget above |
-| The tee suite: transparency, spool and drain, async writes, the disabled marker | none: the plugin no longer wraps a status line or spools |
+| The tee suite: transparency, spool and drain, async writes, the disabled marker | none: the plugin wraps no status line and keeps no spool |
 | The shim and compose-script suites | none: no shim ships; the setup skill's evals cover removing an old one |
 
 ## Install

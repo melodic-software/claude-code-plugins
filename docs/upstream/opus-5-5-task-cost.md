@@ -59,8 +59,8 @@ names. Rows that other sessions own name their doer and pull request in
 
 Each row is a four-part record: the claim or decision (**Post item** and **Ours**), the basis
 (**Official docs section**), the as-of date (**Checked**) and the **Recheck trigger**. A figure
-taken from the post is marked "vendor-reported" in the Post item column. Q numbers cite the
-interview ledger, `.work/opus-5-5-task-cost-interview/interview-checklist.md` (Q1 to Q49).
+taken from the post is marked "vendor-reported" in the Post item column. Q numbers are the
+owner's interview answers (Q1 to Q49); each row states the decision it records.
 
 Verdicts:
 
