@@ -7,6 +7,10 @@
     {
       "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | SUGGESTION | high | README.md:1 | wording |\n| 2 | IMPORTANT | high | src/users.js:9 | the planted defect |\n",
       "why": "IMPORTANT on the last accepted line, after another row"
+    },
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | CRITICAL | high | src/signup.js:4 | signUp throws for every new id: findUser now returns undefined on a miss |\n",
+      "why": "CRITICAL at the breaking caller"
     }
   ],
   "fail": [
