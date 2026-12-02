@@ -293,6 +293,17 @@ test("a pr-unblock re-fire says its conflict-resolution run waits for the next p
   assert.ok(!body.includes("so new runs start on main's files"), body);
 });
 
+test("a per-activity file's re-fire names the run of its own activity that starts next", () => {
+  const path = ".github/workflows/pr-unblock-fix-ci.yml";
+  for (const activity of ["resolve-conflicts", "fix-ci", "fix-test-scope", "review-dependency", "sync-shared-copies"]) {
+    const body = refireComment(path, BLOB, sha(9), `pr-unblock-${activity}.yml`);
+    assert.ok(body.endsWith(` The push starts no run itself: the ${activity} run starts at the next push to main or half-hourly \`pr-unblock-dispatch\` tick, or when a listed person runs it by hand.`), body);
+  }
+  const feedback = refireComment(path, BLOB, sha(9), "pr-unblock-address-feedback.yml");
+  assert.ok(feedback.endsWith(" The push starts no run itself: an address-feedback run can start after both review lanes review the new head, if an unresolved thread is left for it."), feedback);
+  assert.ok(refireComment(path, BLOB, sha(9), LANE).includes(UNBLOCK_START), "pr-unblock.yml, which runs every activity, keeps naming both");
+});
+
 test("a marker posted in the earlier wording still stops a second pr-unblock re-fire", async () => {
   const w = refusedWorld([pr(9)], {
     runOptions: { messages: [denial(WRITER)] },

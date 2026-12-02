@@ -2091,8 +2091,10 @@ JSON integer, is the `dispatcher-run-id` input, sent only when set. The broker r
 the OIDC actor is `github-actions[bot]`: such a run mints only when the `pr-unblock-dispatch.yml`
 run it names passes the checks the trusted-trigger gate applies. That run must be on `main`,
 started by a push, a schedule or a listed human, with a re-run attempt started by a listed human. Its head
-must be an ancestor of the tip and no tag may be named `main`. This run must be a `pr-unblock.yml` or `pr-unblock-<activity>.yml`
-`workflow_dispatch` created between the dispatcher run's `run_started_at` and the earlier of its
+must be an ancestor of the tip and no tag may be named `main`. This run must be a dispatched pr-unblock
+workflow's `workflow_dispatch` (which files count is the broker's list, in azure-iac's
+[`lanes-token-broker`](https://github.com/melodic-software/azure-iac/tree/main/src/lanes-token-broker))
+created between the dispatcher run's `run_started_at` and the earlier of its
 `updated_at` and `run_started_at` plus 10 minutes. The dispatcher run must also hold an unexpired
 `pr-unblock-dispatched-<ids>` artifact whose ids include this run's; the broker reads it once,
 with no wait, since the trusted-trigger gate in step 3 has already waited for it. A

@@ -481,14 +481,14 @@ this document or [`pr-run-activity.md`](pr-run-activity.md) names a check run
 open pull request's head carries a `pr-unblock / <leaf>` check run without a newer
 `pr-unblock-<activity> / <leaf>` run for the same activity.
 
-**Switches.** `lanes.pr-unblock.enabled: false` stops the four model lanes
-(`pr-unblock-resolve-conflicts`, `pr-unblock-address-feedback`, `pr-unblock-review-dependency` and
-`pr-unblock-fix-ci`) and `pr-unblock.yml`'s model activities: the lane gate reads the `pr-unblock`
-block for every `pr-unblock-<activity>` lane beside the lane's own. A lane's own block,
-`lanes.pr-unblock-<activity>.enabled: false`, stops that lane's model activities alone.
-`pr-unblock-sync-shared-copies` and `pr-unblock-fix-test-scope` run no model and pass no lane
-gate, so neither block stops them; only the kill switches `CLAUDE_LANES_DISABLED` and
-`CLAUDE_LANES_REPO_DISABLED` do.
+**Switches.** `CLAUDE_LANES_DISABLED` and `CLAUDE_LANES_REPO_DISABLED` stop every lane. A lane's
+own block, `lanes.pr-unblock-<activity>.enabled: false`, stops that lane: its model jobs at the
+lane gate, and its writes at resolve-config, which turns every slot of the lane off.
+`lanes.pr-unblock.enabled: false` stops `pr-unblock.yml` and the model jobs of every
+`pr-unblock-<activity>` lane, since the lane gate reads the `pr-unblock` block beside the lane's
+own. Resolve-config reads only the lane's own block, so `pr-unblock-sync-shared-copies` and
+`pr-unblock-fix-test-scope`, which run no model and pass no lane gate, keep writing until their own
+blocks are off too.
 
 ### The work-unblock sweep
 

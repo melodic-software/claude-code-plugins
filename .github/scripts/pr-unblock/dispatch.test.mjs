@@ -960,7 +960,7 @@ test("main lists each workflow's runs once, and a rate-limited listing ends the 
   assert.deepEqual(
     api.calls.runs,
     ["pr-unblock-resolve-conflicts.yml", "pr-unblock.yml", "pr-unblock-fix-ci.yml"],
-    "resolve-conflicts and fix-ci share one pr-unblock.yml listing, and no pr-refine.yml listing is read",
+    "resolve-conflicts and fix-ci each list their own file, pr-unblock.yml is listed once for both, and no pr-refine.yml listing is read",
   );
   assert.ok(lines.includes("dispatched 0 run(s), 0 failure(s)"));
 });
