@@ -81,7 +81,7 @@ For runs spanning 3+ phases, copy `${CLAUDE_PLUGIN_ROOT}/skills/pull-request/tem
 | `comments --ci` | Phase 3.5 (CI) | The pr-unblock lane's unattended review-thread replies: read [reference/comments-ci.md](reference/comments-ci.md) "Action contract" |
 | `conflicts --ci` | Phase 2.5.2 (CI) | The pr-unblock lane's unattended conflict resolution: read [reference/conflicts-ci.md](reference/conflicts-ci.md) "Action contract" |
 | `dependency --ci` | Phase 3.5 (CI) | The pr-unblock lane's unattended Dependabot review: read [reference/dependency-ci.md](reference/dependency-ci.md) "Action contract" |
-| `ci --ci` | CI | The pr-unblock lane's unattended failing-check fix: read [reference/ci-ci.md](reference/ci-ci.md) "Action contract" |
+| `ci --ci` | CI | The pr-unblock lane's unattended failing-check fix; never weakens a check, and escalates what it cannot fix with a named reason: read [reference/ci-ci.md](reference/ci-ci.md) "Action contract" |
 | `merge` | Phase 4 | Merge, then worktree transition: read [reference/merge.md](reference/merge.md) "Action contract" |
 | `evidence <pr> --evidence <file> [--before <file>] [--attach <path>]... [--summary <file>] [--verified-by <name>] [--issues <file>] [--artifact-url <url> [--retention-days <n>]]` | Evidence | Post or update the evidence comment: read [reference/evidence.md](reference/evidence.md) "Action contract" |
 | `media <pr> --manifest <file> [--artifact-url <url> [--retention-days <n>]]` | Reviewer media | Place reviewer media in the PR body: read [reference/media.md](reference/media.md) "Action contract" |
