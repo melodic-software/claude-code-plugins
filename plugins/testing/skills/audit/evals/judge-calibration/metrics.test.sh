@@ -403,7 +403,7 @@ assert_contains "codex rates every row" "$(cut -f1,2 "$RW/raters/codex.tsv" 2>/d
 rargs="$(for f in "$STUB_DIR"/rater-*.args; do tr '\0' '\n' <"$f"; done)"
 assert_contains "opus runs as opus" "$rargs" $'-p\n--model\nopus'
 assert_contains "opus has read-only tools" "$rargs" $'--tools\nRead,Grep,Glob'
-check "opus reads only inside its case repository" "grep -qE '^Read\\(/.+/\\*\\*\\)\$' <<<\"\$rargs\""
+check "opus reads only inside its case repository, as one absolute allow list" "grep -qE '^Read\\(//[^,]+/\\*\\*\\),Grep\\(//[^,]+/\\*\\*\\),Glob\\(//[^,]+/\\*\\*\\)\$' <<<\"\$rargs\""
 assert_contains "no hooks" "$rargs" '{"disableAllHooks":true}'
 assert_contains "no settings sources" "$rargs" $'--setting-sources\n\n'
 assert_contains "no MCP servers" "$rargs" "--strict-mcp-config"

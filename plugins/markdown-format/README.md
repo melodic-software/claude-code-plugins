@@ -1,8 +1,7 @@
 # markdown-format
 
 A Claude Code plugin that formats and lints Markdown with
-[`markdownlint-cli2`](https://github.com/DavidAnson/markdownlint-cli2), as two separate
-concerns. In a session it formats the `.md` and `.mdc` files a batch of tool calls wrote with
+[`markdownlint-cli2`](https://github.com/DavidAnson/markdownlint-cli2). In a session it formats the `.md` and `.mdc` files a batch of tool calls wrote with
 `markdownlint-cli2 --fix`, once per batch, and says nothing. At `git commit` one `format` entry
 rewrites the staged Markdown, re-stages it, and blocks the commit only on a finding `--fix` left
 on a line the commit adds. The entry covers every author, people and other agents included, so
@@ -93,7 +92,12 @@ covers the batch row, the pre-commit entry, the end-of-turn row, an agent's comm
 The marker is content-addressed over the repository, every governing code-capable config,
 and every repository file those configs reference by a string literal or path-shaped
 token (transitively, bounded at 64 files), so a change to any of them, including a branch
-switch that swaps module bytes under an unchanged config, revokes the approval. Detection
+switch that swaps module bytes under an unchanged config, revokes the approval. A Markdown
+file named in a JSON or YAML file that names no `customRules`, `markdownItPlugins` or
+`outputFormatters` key is pinned, but the scan does not read it for further references and it
+does not count toward the bound; a file such a key could name is read, and checked as JavaScript
+when it is JavaScript or, whatever its extension, contains a `require(`, `import`, `eval(` or
+`exports` form. Detection
 is a text scan, so some states get no approval route and stay skipped: a config with a
 backslash inside a quoted string or, in YAML, an escaped line join or a `!!` tag (it can
 spell a key the scan cannot see); a JavaScript config or module that builds a path (the

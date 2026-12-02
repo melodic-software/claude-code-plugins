@@ -4059,6 +4059,54 @@ test("an admit or pick-slot kill-switch skip is a breaker trip at broker-check, 
   assert.deepEqual(writes(admitted.calls), []);
 });
 
+const CAPTURED_BUDGET_STOP = JSON.parse(readFileSync(join(HERE, "fixtures/broker-budget-stop-jobs.json"), "utf8")).jobs;
+const capturedStop = CAPTURED_BUDGET_STOP.find((job) => job.name.endsWith("/ Check Broker")).steps.find((s) => s.name.startsWith("Stop on a low GITHUB_TOKEN budget until "));
+const capturedAdmission = CAPTURED_BUDGET_STOP.find((job) => job.name === "Check Admission");
+const RUNS_AFTER_STOP = /^(Log the API budget at the end|Post .*|Complete job)$/;
+const admitBudgetStopped = (step = capturedStop, tail = []) => {
+  const gate = capturedAdmission.steps.findIndex((s) => s.name === "Check the kill switch") + 1;
+  const after = capturedAdmission.steps.slice(gate).map((s) => (RUNS_AFTER_STOP.test(s.name) ? s : { ...s, conclusion: "skipped" }));
+  return [
+    {
+      ...capturedAdmission,
+      conclusion: tail.some((item) => item.conclusion === "failure") ? "failure" : capturedAdmission.conclusion,
+      steps: [...capturedAdmission.steps.slice(0, gate), { ...capturedStop, ...step }, ...after, ...tail],
+    },
+    { name: "Pick Slot", conclusion: "skipped", steps: [] },
+    ...SKIPPED_REST,
+  ];
+};
+
+test("a run admission stopped on the GITHUB_TOKEN budget is a budget stop, re-fired once its window has reset, from the job listing alone", async () => {
+  const ended = "2026-10-16T11:58:00Z";
+  const jobs = admitBudgetStopped(budgetStep(`Stop on a low GITHUB_TOKEN budget until ${epoch("2026-10-16T12:30:00Z")}`));
+  const before = stalledRun({ jobs, conclusion: "success", ended });
+  assert.equal(await sweep({ github: before.github, actions: before.actions }), 0);
+  assert.deepEqual(writes(before.calls), [], "no record and no re-fire before the reset");
+  const after = stalledRun({ jobs, conclusion: "success", ended });
+  assert.equal(await sweep({ github: after.github, actions: after.actions, now: Date.parse("2026-10-16T12:30:00Z") }), 0);
+  budgeted(after.calls);
+  assert.deepEqual(logReads(after.calls), []);
+  const unnamed = admitBudgetStopped(budgetStep("Stop on a low GITHUB_TOKEN budget until ${{ steps.kill.outputs.reset }}"));
+  const early = stalledRun({ jobs: unnamed, conclusion: "success", ended });
+  assert.equal(await sweep({ github: early.github, actions: early.actions, now: Date.parse("2026-10-16T12:57:59Z") }), 0);
+  assert.deepEqual(writes(early.calls), [], "an unread reset waits an hour from the run's end");
+  const due = stalledRun({ jobs: unnamed, conclusion: "success", ended });
+  assert.equal(await sweep({ github: due.github, actions: due.actions, now: Date.parse("2026-10-16T12:58:00Z") }), 0);
+  budgeted(due.calls);
+  const skippedStop = stalledRun({ jobs: admitBudgetStopped({ ...budgetStep(), conclusion: "skipped" }), conclusion: "success" });
+  assert.equal(await sweep({ github: skippedStop.github, actions: skippedStop.actions }), 0);
+  switched(skippedStop.calls);
+});
+
+test("an admission budget stop still wins when a later step of the same job fails", async () => {
+  const jobs = admitBudgetStopped(budgetStep(), [{ name: "Post Set up Node", conclusion: "failure" }]);
+  const { github, actions, calls } = stalledRun({ jobs, conclusion: "failure" });
+  assert.equal(await sweep({ github, actions }), 0);
+  budgeted(calls);
+  assert.deepEqual(logReads(calls), [], "the budget stop is read from the job listing, never the failed job's log");
+});
+
 test("an admit whose install failed, or a pick-slot that failed, with its gated step skipped is a failed run, not a breaker trip", async () => {
   const failedJob = (jobs, name, edit) => jobs.map((item) => (item.name === name ? { ...item, conclusion: "failure", steps: item.steps.map(edit) } : item));
   for (const [name, jobs] of [
@@ -4140,6 +4188,13 @@ test("the job ids and step names the sweep matches exist in the lane workflows",
   assert.match(caller["resolve-issue"], /^ {6}start-gate: true$/m);
   assert.ok(!steps(read.run).some((name) => name.startsWith("Stop on a low GITHUB_TOKEN budget")));
   assert.doesNotMatch(read.run, /^ {10}budget:/m);
+  const admitNamed = steps(caller["check-admission"]);
+  assert.equal(admitNamed.indexOf(budgetName), admitNamed.indexOf("Check the kill switch") + 1, "admission names its budget stop as the sweep reads it, right after the gate");
+  assert.match(caller["check-admission"], /^ {6}- name: Stop on a low GITHUB_TOKEN budget until \$\{\{ steps\.kill\.outputs\.reset \}\}\n {8}if: steps\.kill\.outputs\.cause == 'budget'\n/m);
+  assert.match(caller["check-admission"], /^ {10}budget: "true"\n {10}project: "true"$/m);
+  for (const step of ["Install resolve-config's packages", "Check the trigger"]) {
+    assert.ok(admitNamed.indexOf(step) > admitNamed.indexOf(budgetName), `${step} runs after the admission budget stop`);
+  }
   assert.equal(shown(read["check-broker"]), "Check Broker");
   assert.equal(shown(read.run), "Run");
   assert.ok(Object.values(jobs(workflow("pr-run-activity-write.yml"))).some((block) => steps(block).includes("Request the lane token")));

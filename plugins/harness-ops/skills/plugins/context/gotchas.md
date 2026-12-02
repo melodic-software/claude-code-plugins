@@ -7,7 +7,7 @@
 - [Native-Windows `projectPath` vs Git Bash `$PWD`](#native-windows-projectpath-vs-git-bash-pwd)
 - [A subdirectory install is invisible to this skill: `currentProject` cannot see it](#a-subdirectory-install-is-invisible-to-this-skill-currentproject-cannot-see-it)
 - [Concurrency / TOCTOU](#concurrency--toctou)
-- [Never run plugin CLI writes concurrently: the sweep stays serial](#never-run-plugin-cli-writes-concurrently-the-sweep-stays-serial)
+- [Concurrent plugin CLI writes: only the user sweep, and it repairs lost writes](#concurrent-plugin-cli-writes-only-the-user-sweep-and-it-repairs-lost-writes)
 - [Dual-scope divergence is normal, not a defect](#dual-scope-divergence-is-normal-not-a-defect)
 - [A `projectPath` can outlive its directory](#a-projectpath-can-outlive-its-directory)
 - [A large absent-path count is not evidence of careless installs](#a-large-absent-path-count-is-not-evidence-of-careless-installs)
@@ -121,13 +121,14 @@ chasing it as an enumeration bug wastes the session. Compare only within one `fl
 snapshot, and when two reads must be compared, treat a difference as a re-read signal rather than
 evidence about either read.
 
-## Never run plugin CLI writes concurrently: the sweep stays serial
+## Concurrent plugin CLI writes: only the user sweep, and it repairs lost writes
 
-The user sweep runs one `claude plugin update` at a time, and so does every other mutating plugin
-CLI call this skill makes. The basis is the probe below: on 2.1.310 concurrent calls lost each
-other's registry writes while every call exited 0 and printed success, so neither the exit code nor
-the output showed the loss; on 2.1.330 they lost none. The sweep stays serial because a machine can
-run an older CLI; running it in parallel is a separate decision (issue #6309).
+The user sweep runs `claude plugin update` four at a time on Claude Code 2.1.330 or later, and one at
+a time on an older or unreadable version. Every other mutating plugin CLI call this skill makes is
+serial. A concurrent call can lose its registry write while it exits 0 and prints success, so neither
+the exit code nor the output shows the loss: the probe below lost many on 2.1.310 and one on Windows
+2.1.334. So after a parallel sweep `sync-run.sh` re-reads the registry and runs alone, again, each
+update the CLI reported `updated` whose registry version has not changed.
 
 Probe: a scratch `CLAUDE_CONFIG_DIR` and a local git marketplace of 12 plugins, all installed at
 1.0.0 at user scope; the marketplace moved to 2.0.0, then N distinct
@@ -140,6 +141,8 @@ exited 0.
 - Claude Code 2.1.330 (Linux, 2026-11-21): no loss. `update -s user` lost 0 of 80 at N=8 and 0 of
   120 at N=12; concurrent `install -s user` and `uninstall -s user` at N=8 lost 0 of 80 each.
   `uninstall -s project` was not re-probed. Issue #17827.
+- Claude Code 2.1.334 (Windows, 2026-12-02): `update -s user` lost 0 of 440 at N=4, 1 of 320 at N=8
+  and 0 of 60 at N=12; every call exited 0. Not probed on macOS.
 
 **Recheck trigger:** Claude Code changelog item 2.1.330-027, a later release note that touches
 plugin registry writes, or a `plugin update` that takes several plugins in one call. Re-run the

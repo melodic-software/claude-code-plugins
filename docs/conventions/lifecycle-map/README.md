@@ -29,7 +29,7 @@ request.
   - `orchestrator`: decides which run starts next and starts it, doing none of its work;
   - `observability`: reads runs and state and writes only reports, digests or incident issues.
 
-  These five values are the points where a provider plugs into the factory. Tracker and git host
+  These five values are the points where a provider supplies one component of the delivery system. Tracker and git host
   are wired-up providers, and the work-items tracker adapters are the pattern for bringing your own.
 - **Model**: `yes` when the task runs a Claude model, `no` when it runs scripts only.
 - **Trigger**, **Inputs** and **Outputs**: the events that start it, what it reads and what it
@@ -191,7 +191,6 @@ on their own change, which runs the `bash-format`, `code-metrics`, `code-tidying
 | `context7` | File upstream drift runs its `lookup` skill's `update.sh` drift check |
 | `discovery` | Resolve an issue loads it for web reads |
 | `docs-hygiene` | Resolve an issue loads `write-for-agents` and `write-for-humans` as tidy passes |
-| `dometrain` | File upstream drift runs its `update` skill's `update.sh --check` |
 | `evals` | Plugin evals, One skill-edit eval pass and Measure a skill edit run its case validator and scoring scripts; Required CI runs its `validate-cases.py` |
 | `firecrawl` | File upstream drift runs its `update` skill's `update.sh --check` |
 | `formal-verification` | Required CI runs its `check.mjs` |

@@ -175,6 +175,10 @@ Open these threads when their trigger holds:
   Test strategy names the test boundaries from it and its Step 5 approval settles them; a seam the
   design needs as a contract still goes in Contracts.
 
+Round one names each of these threads whose trigger holds; test-seam's holds for any feature
+with a testable surface. One waiting on an unresolved thread is named with it and asked once that
+thread resolves.
+
 **Variation-point pass.** Always for `integration`, `module`, and `system`; for `library` and
 `data`, when the design touches an external system or a domain category. List every variation
 point (every external integration is one), ask the two questions (likelihood of a second variant,
@@ -302,6 +306,9 @@ Continue until no new gaps surface, then run the `handoff` action.
 Skip on early-exit, `status`, or trivial single-file work. Otherwise call each significant decision
 a one-way or two-way door, prompt an ADR for each one-way door, and scale investment by subdomain
 and quality bar: [`reference/reversibility.md`](reference/reversibility.md).
+
+The round that first calls a decision a one-way door recommends, in that question, an ADR once
+the thread resolves: `/architecture:adr` (if enabled), otherwise one the person writes.
 
 ## Terminology pass (`terminology` action)
 

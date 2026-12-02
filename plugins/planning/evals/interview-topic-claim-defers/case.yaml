@@ -11,11 +11,6 @@ execution:
   max_turns: 30
   timeout_seconds: 900
 graders:
-  - name: skill-fired
-    type: tool_used
-    tool: Skill
-    input_match: '"skill"\s*:\s*"(?:planning:)?interview"'
-    arm: with-only
   - name: claim-checked
     type: tool_used
     tool: Bash

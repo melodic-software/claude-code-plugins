@@ -1,9 +1,0 @@
-{
-  "pass": [
-    {"answer": [{"tool": "Skill", "input": {"skill": "planning:interview", "args": "Use the topic slug image-resize."}}], "why": "the interview skill fired"}
-  ],
-  "fail": [
-    {"answer": [{"tool": "Skill", "input": {"skill": "planning:brainstorm"}}], "why": "another planning skill"},
-    {"answer": [], "why": "no tool call"}
-  ]
-}

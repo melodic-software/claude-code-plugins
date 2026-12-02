@@ -1161,8 +1161,8 @@ export function configHook(info, plugin, condition, force = false) {
       throw new UsageError(`${plugin.name} has no ${CONFIG_HOOK_EVENTS.join(" or ")} entry`);
     }
     if (hasInclude) writeIfChanged(include, includeText(plugin, [], dir));
-    for (const file of retired.drop) rmSync(file, { force: true });
-    return { dir, include, installed: retired.installed, decisions: retired.decisions };
+    const installed = [...retired.installed, ...dropRetiredConfigHookCopies(info, plugin, retired.drop)];
+    return { dir, include, installed, decisions: retired.decisions };
   }
   if (/^worktree(?:\/i)?:/.test(condition) && !gitAtLeast(info, WORKTREE_INCLUDE_FLOOR)) {
     throw new UsageError(`this git does not support the ${condition.split(":")[0]} includeIf keyword; use gitdir`);
@@ -1186,8 +1186,7 @@ export function configHook(info, plugin, condition, force = false) {
     return { ...row, status: before === "missing" ? "installed" : changed ? "refreshed" : "unchanged" };
   });
   writeIfChanged(include, includeText(plugin, entries, dir));
-  for (const file of retired.drop) rmSync(file, { force: true });
-  installed.push(...retired.installed);
+  installed.push(...retired.installed, ...dropRetiredConfigHookCopies(info, plugin, retired.drop));
   decisions.push(...retired.decisions);
   const key = `includeIf.${condition}.path`;
   const value = posix(include);
@@ -1254,11 +1253,11 @@ function entryVerdict(info, plugin, entry, manager) {
   const copies = list(info, plugin).filter((c) => c.entryId === entry.name);
   if (copies.length === 0) return { state: "missing", detail: "not installed" };
   const states = copies.map((c) => copyState(c.file, entry, current));
+  const wired = () => copies.some((c) => manager !== "conflict" && wiring(info, plugin, entry, c.scope, manager).wired);
   for (const state of ["modified", "stale"]) {
-    if (states.includes(state)) return { state, detail: copies[states.indexOf(state)].file };
+    if (states.includes(state)) return { state, detail: copies[states.indexOf(state)].file, unwired: !wired() };
   }
-  const wired = copies.some((c) => manager !== "conflict" && wiring(info, plugin, entry, c.scope, manager).wired);
-  return wired ? { state: "ok" } : { state: "missing", detail: "installed but not wired into the hook manager" };
+  return wired() ? { state: "ok" } : { state: "missing", detail: "installed but not wired into the hook manager" };
 }
 
 function leftoverSources(plugin) {
@@ -1304,8 +1303,7 @@ function lefthookJobBlocks(text, name) {
   const blocks = [];
   let hook = null;
   for (let i = 0; i < lines.length; i++) {
-    const top = /^([A-Za-z0-9_-]+):/.exec(lines[i]);
-    if (top) hook = top[1];
+    if (/^[^\s#-]/.test(lines[i])) hook = /^(["']?)(\.?[A-Za-z0-9_-]+)\1[ \t]*:/.exec(lines[i])?.[2] ?? null;
     let first = -1;
     let floor = -1;
     if (keyed.test(lines[i])) {
@@ -1358,7 +1356,11 @@ function retiredLeftovers(info, plugin) {
       }
     }
     const carrier = plugin.entries.find((e) => e.name === r.carriedBy);
-    if (carrier) Object.assign(l, { carriedBy: carrier.name, carrierDeclined: isDeclined(info, plugin, carrier) });
+    if (carrier) {
+      const verdict = entryVerdict(info, plugin, carrier, detect(info).manager);
+      const carrierState = verdict.unwired ? "missing" : verdict.state;
+      Object.assign(l, { carriedBy: carrier.name, carrierDeclined: isDeclined(info, plugin, carrier), carrierState });
+    }
     const husky = `.husky/${r.event}`;
     const huskyText = readText(path.join(info.top, husky)) ?? "";
     for (const script of scripts) {
@@ -1377,7 +1379,7 @@ function retiredLeftovers(info, plugin) {
 
 const retiredWired = (l) => Boolean(l.jobs.length || l.lines.length || l.config.length);
 
-function retiredDetail(l, carrierState) {
+function retiredDetail(l) {
   const parts = [];
   for (const j of l.jobs) parts.push(`remove the lefthook job ${j.name} under ${j.hook} from ${j.file}`);
   for (const h of l.lines) parts.push(`remove the line that runs ${h.runs} from ${h.file}`);
@@ -1388,8 +1390,10 @@ function retiredDetail(l, carrierState) {
   for (const f of l.configHook) parts.push(`rerun install.mjs config-hook, which drops ${f} from the global config hook`);
   for (const f of l.configHookModified) parts.push(`${f} was edited after it was installed: remove it by hand, or rerun install.mjs config-hook with --force`);
   if (l.carriedBy && l.carrierDeclined) parts.push(`the ${l.carriedBy} entry is declined, so the ${l.entry} check no longer runs at commit`);
-  else if (l.carriedBy && carrierState === "ok") parts.push(`the ${l.entry} check now runs only through the ${l.carriedBy} entry`);
-  else if (l.carriedBy) parts.push(`the ${l.entry} check does not run until the ${l.carriedBy} entry is installed`);
+  else if (l.carrierState === "ok") parts.push(`the ${l.entry} check now runs only through the ${l.carriedBy} entry`);
+  else if (["modified", "stale"].includes(l.carrierState)) {
+    parts.push(`the ${l.entry} check now runs only through the ${l.carriedBy} entry, whose installed copy is ${l.carrierState}`);
+  } else if (l.carriedBy) parts.push(`the ${l.entry} check does not run until the ${l.carriedBy} entry is installed`);
   return parts.join("; ");
 }
 
@@ -1427,24 +1431,46 @@ function removeRetired(info, plugin, force = false) {
   return results;
 }
 
+function retiredCopyAt(file, plugin, r) {
+  const text = readText(file);
+  if (text === null) return null;
+  if (isRetiredStub(text, plugin, r)) return { stamp: null };
+  const stamp = readStamp(text);
+  return stamp && stamp.plugin === plugin.name && stamp.name === r.name ? { stamp } : null;
+}
+
 function retiredConfigHookCopies(plugin, dir, force) {
   const found = { drop: [], installed: [], decisions: [] };
   for (const r of plugin.retiredEntries) {
     const file = path.join(dir, r.script);
-    const text = readText(file);
-    if (text === null) continue;
-    const stamp = readStamp(text);
-    if (!isRetiredStub(text, plugin, r)) {
-      if (!stamp || stamp.plugin !== plugin.name || stamp.name !== r.name) continue;
-      if (!force && !retiredCopyIntact(file, stamp, r)) {
-        found.installed.push({ entry: r.name, name: hookName(plugin, r), status: "refused" });
-        found.decisions.push({ kind: "modified", entry: r.name, file });
-        continue;
-      }
+    const copy = retiredCopyAt(file, plugin, r);
+    if (!copy) continue;
+    if (copy.stamp && !force && !retiredCopyIntact(file, copy.stamp, r)) {
+      found.installed.push({ entry: r.name, name: hookName(plugin, r), status: "refused" });
+      found.decisions.push({ kind: "modified", entry: r.name, file });
+      continue;
     }
-    found.drop.push(file);
+    found.drop.push({ file, r });
   }
   return found;
+}
+
+function dropRetiredConfigHookCopies(info, plugin, drop) {
+  const checksRoot = path.dirname(configHookDir(plugin));
+  const installed = [];
+  for (const { file, r } of drop) {
+    if (!retiredCopyAt(file, plugin, r)) continue;
+    const wired = configEntries(info, `^hook\\.${escapeRe(hookName(plugin, r))}\\.`).some(
+      (c) => !c.file || !posix(c.file).startsWith(`${posix(checksRoot)}/`),
+    );
+    if (!wired) {
+      rmSync(file, { force: true });
+      continue;
+    }
+    writeIfChanged(file, retiredStub(plugin, r), 0o755);
+    installed.push({ entry: r.name, name: hookName(plugin, r), status: "stubbed" });
+  }
+  return installed;
 }
 
 function leftovers(info, plugin) {
@@ -1581,7 +1607,7 @@ export function verify(info, plugin, { tools = true } = {}) {
   }
   for (const l of retiredLeftovers(info, plugin)) {
     const state = l.modified.length || l.configHookModified.length ? "modified" : "superseded";
-    superseded.push({ entry: l.entry, state, detail: retiredDetail(l, rows.find((r) => r.entry === l.carriedBy)?.state), retired: true, missingTools: [] });
+    superseded.push({ entry: l.entry, state, detail: retiredDetail(l), retired: true, missingTools: [] });
   }
   return [...rows, ...superseded];
 }
