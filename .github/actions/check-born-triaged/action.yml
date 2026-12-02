@@ -31,7 +31,7 @@ inputs:
   lanes-app-id:
     description: >
       The lanes App bot's numeric user id. Empty trusts listed humans only.
-      Normally `${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}`.
+      Normally `vars.AUTOMATION_LANES_APP_SENDER_ID`.
     required: false
     default: ""
   github-token:
