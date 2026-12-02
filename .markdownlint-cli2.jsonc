@@ -48,13 +48,6 @@
       "combine": "merge"
     },
     {
-      // reader: the evidence comment is found by the marker on its first line:
-      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/pull-request/reference/evidence.md#L213
-      "filter": ["plugins/source-control/skills/pull-request/templates/evidence-comment.md"],
-      "config": { "MD041": false },
-      "combine": "merge"
-    },
-    {
       // reader: the test parses this copy of a section of the upstream hooks page, which opens with prose:
       // https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/gen-hook-event-registry.test.sh
       "filter": ["scripts/fixtures/hooks-lifecycle-table.md"],

@@ -9,7 +9,7 @@ metadata:
   summary: Record, audit and prune architecture decisions in the repository's existing ADR convention
 ---
 
-# Adr
+# ADR
 
 ## Repository context. Gather first
 

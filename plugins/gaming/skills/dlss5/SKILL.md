@@ -5,7 +5,7 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
-# Dlss5
+# DLSS 5
 
 ## Purpose
 

@@ -3,7 +3,7 @@ description: "Control skill for /app-control:drive: run Claude Code TUI with a p
 disable-model-invocation: true
 ---
 
-# Control claude code
+# Control Claude Code
 
 App: Claude Code, the `claude` on PATH, with the plugin at `<plugin-dir>` loaded for the session.
 Driving tool: `driver/driver.mjs`, a terminal driver for Claude Code's TUI.

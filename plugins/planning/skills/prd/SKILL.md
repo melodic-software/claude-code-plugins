@@ -8,7 +8,7 @@ metadata:
   summary: Lock product intent. Problem, users, success metrics. Before planning
 ---
 
-# Prd
+# PRD
 
 **Arguments.** `[tier] [task description|#<map>]`. e.g., /planning:prd, /planning:prd one-pager add gig calendar, /planning:prd review
 
