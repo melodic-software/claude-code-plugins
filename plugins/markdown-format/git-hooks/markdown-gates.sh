@@ -85,6 +85,26 @@ md_abs() {
   printf '%s/%s' "${d%/}" "${1##*/}"
 }
 
+md_abs_here() {
+  local d="${1%/*}" here="$PWD"
+  [[ "$d" == "$1" ]] && d=.
+  [[ -n "$d" ]] || d=/
+  CDPATH='' cd -P -- "$d" 2>/dev/null || return 1
+  MD_ABS="${PWD%/}/${1##*/}"
+  CDPATH='' cd -- "$here" 2>/dev/null && return 0
+  printf 'markdown-format: cannot return to %s\n' "$here" >&2
+  exit 1
+}
+
+md_needs_js_check() {
+  case "$1" in
+    *.cjs | *.mjs | *.js) return 0 ;;
+    *.json | *.node) return 1 ;;
+    *) ;;
+  esac
+  grep -Eq '(^|[^A-Za-z0-9_$])(require|import|eval|Function)[[:space:]]*\(|module[[:space:]]*\.[[:space:]]*exports|(^|[^A-Za-z0-9_$.])exports[[:space:]]*\.' "$1" 2>/dev/null
+}
+
 md_unpinnable_js() {
   grep -Eq \
     -e "(require[[:space:]]*\([[:space:]]*|from[[:space:]]*)[\"'](node:)?path[\"']" \
@@ -103,7 +123,7 @@ md_unpinnable_js() {
 }
 
 md_collect_modules() {
-  local root="$1" item dir str tag base cand res scanned=0
+  local root="$1" item dir str tag base cand res scanned=0 kind child seen_str bases
   local seen_scan=$'\n' seen_mod=$'\n' queue=()
   shift
   for item in "$@"; do
@@ -112,28 +132,34 @@ md_collect_modules() {
       return 1
     fi
     res="$(md_abs "$item")" || return 1
-    queue+=("$res")
+    case "$res" in
+      *.cjs | *.mjs | *.js) queue+=("c$res") ;;
+      *) queue+=("d$res") ;;
+    esac
   done
   while ((${#queue[@]} > 0)); do
     item="${queue[0]}"
     if ((${#queue[@]} > 1)); then queue=("${queue[@]:1}"); else queue=(); fi
     case "$seen_scan" in *$'\n'"$item"$'\n'*) continue ;; *) ;; esac
     seen_scan+="$item"$'\n'
+    kind="${item:0:1}"
+    item="${item:1}"
     scanned=$((scanned + 1))
     if ((scanned > 64)); then
       MD_TRUST_BLOCK=unpinnable
       return 1
     fi
-    case "$item" in
-      *.cjs | *.mjs | *.js)
-        if md_unpinnable_js "$item"; then
-          MD_TRUST_BLOCK=unpinnable
-          return 1
-        fi
-        ;;
-      *) ;;
-    esac
+    if [[ "$kind" == c ]]; then
+      if [[ -z "${MD_LINK_ONLY:-}" ]] && md_needs_js_check "$item" && md_unpinnable_js "$item"; then
+        MD_TRUST_BLOCK=unpinnable
+        return 1
+      fi
+    elif [[ "$item" == */package.json ]] ||
+      grep -Eq 'customRules|markdownItPlugins|outputFormatters' "$item" 2>/dev/null; then
+      kind=c
+    fi
     dir="${item%/*}"
+    seen_str=$'\n'
     while IFS= read -r str; do
       tag="${str:0:1}"
       str="${str:1}"
@@ -144,15 +170,32 @@ md_collect_modules() {
         case "$str" in */* | *.*) ;; *) continue ;; esac
       fi
       [[ -n "$str" ]] || continue
-      for base in "$dir/$str" "$root/$str"; do
+      case "$seen_str" in *$'\n'"$str"$'\n'*) continue ;; *) ;; esac
+      seen_str+="$str"$'\n'
+      bases=("$dir/$str")
+      [[ "$dir" == "$root" ]] || bases+=("$root/$str")
+      for base in "${bases[@]}"; do
+        [[ -d "${base%/*}" ]] || continue
         for cand in "$base" "$base.cjs" "$base.mjs" "$base.js" "$base.json" "$base.node" \
           "$base/package.json" "$base/index.js" "$base/index.cjs" "$base/index.mjs"; do
+          child=c
+          if [[ "$kind" == d ]]; then
+            case "$cand" in
+              *.md | *.mdc | *.markdown) child=p ;;
+              *.json | *.jsonc | *.yaml | *.yml | *.toml) child=d ;;
+              *) ;;
+            esac
+          fi
           [[ -f "$cand" ]] || continue
           if [[ -L "$cand" ]]; then
             MD_TRUST_BLOCK=unpinnable
             return 1
           fi
-          res="$(md_abs "$cand")" || continue
+          if ! md_abs_here "$cand"; then
+            MD_TRUST_BLOCK=unpinnable
+            return 1
+          fi
+          res="$MD_ABS"
           case "$res" in
             "$root"/*) ;;
             *)
@@ -165,9 +208,9 @@ md_collect_modules() {
             *)
               seen_mod+="$res"$'\n'
               MD_MODULES+=("$res")
-              queue+=("$res")
               ;;
           esac
+          [[ "$child" == p ]] || queue+=("$child$res")
         done
       done
     done < <(

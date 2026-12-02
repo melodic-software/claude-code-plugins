@@ -146,7 +146,7 @@ for ((k = 0; k < ${#mf_bases[@]}; k++)); do
   done
   if ((${#configs[@]})); then
     MD_MODULES=() MD_TRUST_BLOCK=""
-    md_collect_modules "$proot" "${configs[@]}" || :
+    MD_LINK_ONLY=1 md_collect_modules "$proot" "${configs[@]}" || :
     for m in ${MD_MODULES[@]+"${MD_MODULES[@]}"}; do
       mf_link "${m#"$proot"/}"
     done
