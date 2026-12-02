@@ -83,15 +83,43 @@ class TestWriteGate(unittest.TestCase):
             self.assertIn("Error writing", err)
 
 
+RESULTS_HEADER = (
+    "number\trepo\ttracked_status\tcurrent_state\tstate_reason\tclosed_at"
+    "\tcurrent_title\ttransition\n"
+)
+
+
 class TestUpdate(unittest.TestCase):
-    def test_update_changes_a_drifted_title(self) -> None:
+    def write_results(self, tmp: str, rows: str) -> str:
+        path = Path(tmp) / "check-all-results.tsv"
+        path.write_text(RESULTS_HEADER + rows, encoding="utf-8")
+        return str(path)
+
+    def test_title_from_reads_the_row_title_from_the_results_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             run(["--data-dir", tmp, *ADD])
-            rc, out, _ = run(["--data-dir", tmp, "update", "7", "--title", "t2"])
+            results = self.write_results(
+                tmp,
+                "7\tother/r\topen\tOPEN\t\t\twrong row\tUNCHANGED\n"
+                "7\to/r\topen\tOPEN\t\t\tt2 $(touch x) `y`\tUNCHANGED\n",
+            )
+            argv = ["--data-dir", tmp, "update", "7", "--repo", "o/r"]
+            rc, out, _ = run([*argv, "--title-from", results])
             self.assertEqual(rc, 0)
             self.assertIn("title", json.loads(out)["data"]["changed"])
             saved = json.loads((Path(tmp) / "registry.json").read_text())
-            self.assertEqual(saved["issues"][0]["title"], "t2")
+            self.assertEqual(saved["issues"][0]["title"], "t2 $(touch x) `y`")
+
+    def test_title_from_without_a_title_for_the_row_is_an_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run(["--data-dir", tmp, *ADD])
+            results = self.write_results(tmp, "7\to/r\topen\t\t\t\t\tFETCH_FAILED\n")
+            argv = ["--data-dir", tmp, "update", "7", "--repo", "o/r"]
+            rc, _, err = run([*argv, "--title-from", results])
+            self.assertEqual(rc, 2)
+            self.assertIn("no current_title", err)
+            saved = json.loads((Path(tmp) / "registry.json").read_text())
+            self.assertEqual(saved["issues"][0]["title"], "t")
 
 
 class TestMalformedRegistry(unittest.TestCase):

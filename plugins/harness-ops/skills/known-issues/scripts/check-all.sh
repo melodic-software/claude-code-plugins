@@ -120,7 +120,7 @@ if [[ ! -f "$SNAPSHOT" ]]; then
 fi
 
 : >"$LOG"
-echo "number	repo	tracked_status	current_state	state_reason	closed_at	transition" >"$OUT"
+echo "number	repo	tracked_status	current_state	state_reason	closed_at	current_title	transition" >"$OUT"
 
 GH_ERR=$(mktemp "$OUT_DIR/gh-stderr.XXXXXX") || {
   echo "ERROR: could not create a temporary file in the output directory: $OUT_DIR" >&2
@@ -136,25 +136,25 @@ while IFS=$'\t' read -r number repo tracked || [[ -n "$number" ]]; do
   printf '[%d/%d] %s#%s ' "$n" "$total" "$repo" "$number" >>"$LOG"
   if [[ $limited_at -gt 0 ]]; then
     echo "RATE_LIMITED (not sent)" >>"$LOG"
-    printf '%s\t%s\t%s\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
+    printf '%s\t%s\t%s\t\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
     continue
   fi
-  result=$(gh issue view "$number" --repo "$repo" --json state,stateReason,closedAt 2>"$GH_ERR")
+  result=$(gh issue view "$number" --repo "$repo" --json state,stateReason,closedAt,title 2>"$GH_ERR")
   rc=$?
   cat "$GH_ERR" >>"$LOG"
   if [[ $rc -eq 75 ]] || { [[ -z "$result" ]] && grep -qi 'rate limit' "$GH_ERR"; }; then
     limited_at=$n
     echo "RATE_LIMITED (stopping: no later row is sent to GitHub)" >>"$LOG"
-    printf '%s\t%s\t%s\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
+    printf '%s\t%s\t%s\t\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
     continue
   fi
   if [[ -z "$result" ]]; then
     echo "FETCH_FAILED" >>"$LOG"
-    printf '%s\t%s\t%s\t\t\t\tFETCH_FAILED\n' "$number" "$repo" "$tracked" >>"$OUT"
+    printf '%s\t%s\t%s\t\t\t\t\tFETCH_FAILED\n' "$number" "$repo" "$tracked" >>"$OUT"
     continue
   fi
-  IFS=$'\x1f' read -r state reason closed < <(
-    jq -r '[.state, .stateReason, .closedAt] | map(. // "") | join("\u001f")' <<<"$result" | tr -d '\r'
+  IFS=$'\x1f' read -r state reason closed title < <(
+    jq -r '[.state, .stateReason, .closedAt, .title] | map(. // "" | gsub("[\t\r\n\u001f]"; " ")) | join("\u001f")' <<<"$result" | tr -d '\r'
   )
   if [[ "$tracked" == "open" && "$state" == "CLOSED" ]]; then
     transition="OPEN->CLOSED"
@@ -163,7 +163,7 @@ while IFS=$'\t' read -r number repo tracked || [[ -n "$number" ]]; do
   else
     transition="UNCHANGED"
   fi
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$number" "$repo" "$tracked" "$state" "$reason" "$closed" "$transition" >>"$OUT"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$number" "$repo" "$tracked" "$state" "$reason" "$closed" "$title" "$transition" >>"$OUT"
   echo "$state $reason $transition" >>"$LOG"
 done <"$SNAPSHOT"
 

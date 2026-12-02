@@ -60,6 +60,15 @@ STUB
 echo '{"state":"CLOSED","stateReason":"completed","closedAt":"2026-01-01T00:00:00Z"}'
 STUB
       ;;
+    titled)
+      cat >"$case_dir/path-stub/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  *--json*title*) echo '{"state":"OPEN","stateReason":"","closedAt":"","title":"Bug $(touch pwned)\tin\r\nhooks"}' ;;
+  *) echo '{"state":"OPEN","stateReason":"","closedAt":""}' ;;
+esac
+STUB
+      ;;
     open)
       cat >"$case_dir/path-stub/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -94,7 +103,7 @@ assert_exit "stops-on-limit: rate limit → exit 3" 3 "$RC"
 assert_eq "stops-on-limit: gh is called once for three rows" 1 "$(grep -c '' "$CASE_RL/gh-calls")"
 RL_FILE="$CASE_RL/check-all-output/check-all-results.tsv"
 assert_eq "stops-on-limit: every row is RATE_LIMITED" 3 "$(grep -c $'\tRATE_LIMITED$' "$RL_FILE")"
-assert_eq "rate limit → rows keep seven columns" "7" "$(tail -n +2 "$RL_FILE" | awk -F'\t' '{print NF}' | sort -u)"
+assert_eq "rate limit → rows keep eight columns" "8" "$(tail -n +2 "$RL_FILE" | awk -F'\t' '{print NF}' | sort -u)"
 assert_not_contains "rate limit → no FETCH_FAILED row" "$(cat "$RL_FILE")" "FETCH_FAILED"
 assert_contains "rate limit → log notes the stop" "$(cat "$CASE_RL/check-all-output/check-all.log")" "STOPPED: rate limited at row 1 of 3"
 
@@ -153,6 +162,15 @@ assert_exit "unchanged → exit 0" 0 "$RC"
 RESULTS=$(cat "$CASE_D/check-all-output/check-all-results.tsv")
 assert_contains "UNCHANGED transition" "$RESULTS" "UNCHANGED"
 
+CASE_T="$TEST_TMPDIR/case-title"
+make_case "$CASE_T" $'5\texample-org/example-repo\topen\n' titled
+run_case "$CASE_T"
+T_FILE="$CASE_T/check-all-output/check-all-results.tsv"
+assert_eq "header names current_title before transition" "current_title" "$(head -n 1 "$T_FILE" | cut -f7)"
+# shellcheck disable=SC2016 # the expected title is literal text
+assert_eq "title → current_title holds it on one line, tabs as spaces" 'Bug $(touch pwned) in  hooks' "$(sed -n 2p "$T_FILE" | cut -f7)"
+assert_eq "title → the row keeps eight columns" "8" "$(tail -n +2 "$T_FILE" | awk -F'\t' '{print NF}' | sort -u)"
+assert_eq "title → the results file has one data row" 1 "$(($(wc -l <"$T_FILE") - 1))"
 CASE_E="$TEST_TMPDIR/case-e"
 mkdir -p "$CASE_E/check-all-output"
 printf '' >"$CASE_E/check-all-output/registry-snapshot.tsv"
