@@ -2857,18 +2857,28 @@ def with_owner(text, owner):
     return "".join(lines)
 
 
+def create_whole(path, text):
+    """Create `path` holding `text`, or return False when it exists. The text is written to a
+    sibling temp file and hard-linked into place, so no reader ever sees the file partly written."""
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    tmp.write_text(text, encoding="utf-8", newline="")
+    try:
+        os.link(tmp, path)
+        return True
+    except FileExistsError:
+        return False
+    finally:
+        tmp.unlink()
+
+
 def cmd_init(d, a):
     path = Path(a.ledger)
     host = platform.node() or "unknown-host"
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     owner = f"- {host} | {a.session} | {started}"
-    try:
-        with open(path, "x", encoding="utf-8", newline="") as f:
-            f.write(ledger_skeleton(owner))
+    if create_whole(path, ledger_skeleton(owner)):
         print(f"created {path}; owner {host} | {a.session}")
         return
-    except FileExistsError:
-        pass
     text = read_input(path, "ledger", newline="")
     m = owner_of(text)
     if m and m.group(2) == a.session:

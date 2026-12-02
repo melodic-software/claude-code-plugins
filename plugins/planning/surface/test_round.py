@@ -7098,6 +7098,16 @@ class TestInit(LedgerCase):
         )
         self.assertEqual(rc, 0, out + err)
 
+    def test_creation_and_refusal_leave_no_temp_file(self):
+        self.init("s-one")
+        self.init("s-two")
+        self.assertEqual(
+            sorted(
+                p.name for p in self.ledger.parent.iterdir() if p.name.endswith(".tmp")
+            ),
+            [],
+        )
+
     def test_the_same_session_resumes_without_writing(self):
         self.init("s-one")
         before = self.ledger.read_bytes()
