@@ -85,9 +85,7 @@ MIN_PYTHON = (3, 11)
 
 
 MEASURED = "measured"
-DOCUMENTED_DEFAULT = (
-    "documented-default"
-)
+DOCUMENTED_DEFAULT = "documented-default"
 INFERRED = "inferred"
 NO_UPSTREAM_ROW = "no-upstream-row"
 DOCUMENTED = "documented"
@@ -104,7 +102,7 @@ EVIDENCE_VOCABULARY = frozenset(
     }
 )
 
-SCHEMA = "claude-install-state/4"
+SCHEMA = "claude-install-state/5"
 
 UNREFERENCED_VERSIONS_CAP = 25
 
@@ -123,9 +121,7 @@ def may_read_content(relpath: str) -> bool:
     )
 
 
-def read_text_guarded(
-    root: Path, relpath: str, limit: int = DEFAULT_READ_LIMIT
-) -> str:
+def read_text_guarded(root: Path, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str:
     """Read a file's text strictly as UTF-8, preserving all four safety guards.
 
     Delegates to ``AllowlistGuardedReader`` (NEVER_READ_GLOBS, explicit
@@ -138,6 +134,7 @@ def read_text_guarded(
         limit=limit,
     )
     return reader.read_text(relpath, limit=limit)
+
 
 SWEEP_UNIT: dict[str, str] = {
     "projects": (
@@ -648,7 +645,9 @@ def read_retention(root: Path) -> dict:
                 }
             )
         elif last_managed_raw is not _missing:
-            apply_setting({"cleanupPeriodDays": last_managed_raw}, "managed_setting_days")
+            apply_setting(
+                {"cleanupPeriodDays": last_managed_raw}, "managed_setting_days"
+            )
         break
 
     if settings_unparsable and isinstance(result["managed_setting_days"], int):
@@ -1405,6 +1404,67 @@ def unreferenced_versions(
     return found, None
 
 
+_TEMP_GIT_EPOCH = re.compile(re.escape(TEMP_GIT_PREFIX) + r"(\d{13})_")
+
+
+def temp_git_clones(root: Path, rows: list[FileRow]) -> dict:
+    """Depth-1 `plugins/cache/temp_git_*` staging clones, measured stat-only and never judged."""
+    names: set[str] = set()
+    try:
+        with os.scandir(root / "plugins" / "cache") as found:
+            names = {
+                e.name
+                for e in found
+                if e.name.startswith(TEMP_GIT_PREFIX)
+                and e.is_dir(follow_symlinks=False)
+            }
+    except OSError:
+        pass
+    members: dict[str, list[FileRow]] = {name: [] for name in names}
+    for row in rows:
+        kind = classify_cache_relpath(row.relpath)
+        if kind.kind == "temp-git" and kind.temp_dir is not None:
+            members.setdefault(kind.temp_dir, []).append(row)
+
+    clones: list[dict] = []
+    for name, files in members.items():
+        rel = f"plugins/cache/{name}"
+        epoch = _TEMP_GIT_EPOCH.match(name)
+        clones.append(
+            {
+                "path": rel,
+                "bytes": sum(f.bytes for f in files),
+                "files": len(files),
+                "newest": max((f.mtime for f in files), default=None),
+                "name_epoch_utc": iso(int(epoch.group(1)) / 1000) if epoch else None,
+                "orphaned_at_marker": any(
+                    f.relpath == f"{rel}/.orphaned_at" for f in files
+                ),
+            }
+        )
+    clones.sort(key=lambda c: (-c["bytes"], c["path"]))
+    return {
+        "total": len(clones),
+        "bytes": sum(c["bytes"] for c in clones),
+        "clones": clones[:UNREFERENCED_VERSIONS_CAP],
+        "truncated": len(clones) > UNREFERENCED_VERSIONS_CAP,
+        "evidence": MEASURED,
+        "surface": UNCLASSIFIED,
+        "reading": {
+            "verdict": "unclassified-report-only",
+            "evidence": NO_UPSTREAM_ROW,
+            "why": (
+                "Staging clones Claude Code writes while it fetches a git-source plugin. No "
+                "upstream docs row covers them, so no retention claim is made either way; "
+                "`name_epoch_utc` is the creation time embedded in the name (observed-"
+                "undocumented), steadier than a directory mtime. Report the count and bytes. "
+                "This is not a deletion authorization: removing any stays with "
+                "/disk-hygiene:clean (if enabled), which checks age and running processes first."
+            ),
+        },
+    }
+
+
 def projects_audit(root: Path) -> dict:
     """Stat-only summary of ``projects/`` slugs using ``NullTranscriptCwdAdapter``."""
     projects_dir = root / "projects"
@@ -1570,6 +1630,7 @@ def scan(
         "unreferenced_versions_total": versions_total,
         "unreferenced_versions_truncated": versions_truncated,
         "unreferenced_versions_note": versions_note,
+        "temp_git_clones": temp_git_clones(root, rows),
         "projects_audit": projects_audit(root),
         "_versions": versions,
         "sentinels": sentinels_block(root),
