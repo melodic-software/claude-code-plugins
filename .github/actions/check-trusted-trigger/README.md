@@ -134,10 +134,12 @@ condition 1 and the actor and author parts of condition 2).
     `run-dispatcher-upstreams`, `event` `pull_request`, `repository` and `head_repository` this
     repository, an `actor` and `triggering_actor` that are each the lanes App (`lanes-app-id`) or
     a listed human, and `head_sha` equal to the record's commit, which must be the PR's current
-    head. With `reconciler-workflow` set, an upstream `triggering_actor` of `github-actions[bot]`
-    at attempt 2 or 3 is accepted instead through the reconciler's record of that attempt, exactly
-    as for a feedback dispatcher's upstream above. A `github-actions[bot]` re-run of this
-    (dispatched) run stays refused, as on every other dispatcher path.
+    head. An upstream `triggering_actor` of `github-actions[bot]` is accepted instead through a
+    record of that exact run, attempt and head from `reconciler-workflow` (attempt 2 or 3) or
+    `ci-status-rerun-workflow` (attempt 2 or later), checked by the same recorders as a
+    `workflow_run` lane's upstream re-run (the reconciler section below). A
+    `github-actions[bot]` re-run of this (dispatched) run stays refused, as on every other
+    dispatcher path.
 
   A listed `workflow_run` dispatcher's `Dispatch` job must depend on (`needs:`) the dispatcher's
   own trust-check job, so it dispatches only for an upstream that check passed. A
@@ -147,10 +149,11 @@ condition 1 and the actor and author parts of condition 2).
     (`return_run_details: true`, then `workflow_run_id`, as `dispatchWorkflow` in
     `.github/scripts/pr-unblock/feedback-dispatch.mjs` does), never an id found by listing recent
     runs;
-  - the dispatched workflow sets `run-dispatcher-upstreams` as a literal in its own file, never
-    from a dispatch input;
+  - the dispatched workflow sets `run-dispatcher-upstreams`, `reconciler-workflow` and
+    `ci-status-rerun-workflow` as literals in its own file, never from a dispatch input;
   - the record's name is built from run ids and the SHA the dispatcher read from the API, never
-    from model output.
+    from model output;
+  - no job in a listed dispatcher checks out or runs PR code.
 
   A caller cannot opt out of a listed pair through its inputs: a listed pair takes these rules
   whatever `dispatcher-workflow` or `run-dispatcher-workflow` says.

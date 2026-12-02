@@ -4485,6 +4485,49 @@ for (const [label, routes, options = {}] of [
   });
 }
 
+const chainCiRecord = (at, runId = UPSTREAM_RUN_ID, sha = HEAD_SHA) => `rerun-ci-status-${runId}-${at}-${sha}`;
+
+function chainCiRoutes({ at = 3, upstream = {}, recordListing, dispatch = {}, ...rest } = {}) {
+  const rerun = { run_attempt: at, triggering_actor: ACTIONS_BOT, ...upstream };
+  return {
+    ...chainRoutes({ upstream: rerun, ...rest }),
+    [upstreamAttemptRouteAt(at)]: { ...CHAIN_UPSTREAM, ...rerun, run_started_at: "2026-10-19T19:00:45Z" },
+    [upstreamRecordRouteAt(at)]: listing(),
+    [artifactsByName(chainCiRecord(at))]: recordListing ?? listing(ciStatusArtifact(at, { name: chainCiRecord(at) })),
+    [dispatchRoute]: dispatchRun(dispatch),
+    [reconcilerCompare]: { status: "ahead" },
+  };
+}
+
+const chainCiDispatched = (options) =>
+  chainDispatched({ reconcilerWorkflow: RECONCILER_WORKFLOW, ciStatusRerunWorkflow: CI_STATUS_RERUN_WORKFLOW, ...options });
+
+for (const at of [2, 3, 4]) {
+  test(`chain dispatcher: an upstream attempt ${at} the ci-status re-run recorded proceeds, as in pr-verify's gate`, async () => {
+    const github = fakeGitHub(chainCiRoutes({ at }));
+    assert.deepEqual(await chainCiDispatched({ github }), PROCEED);
+    assert.ok(github.calls.includes(artifactsByName(chainCiRecord(at))), "the ci-status re-run record is read");
+    assert.ok(github.calls.includes(dispatchRoute), "the recording run is read");
+  });
+}
+
+for (const [label, routes, options = {}] of [
+  ["it is unrecorded", { recordListing: listing() }],
+  ["its record names another run", { recordListing: listing(ciStatusArtifact(3, { name: chainCiRecord(3, "38779135733") })) }],
+  ["its record names another attempt", { recordListing: listing(ciStatusArtifact(3, { name: chainCiRecord(2) })) }],
+  ["its record names another head", { recordListing: listing(ciStatusArtifact(3, { name: chainCiRecord(3, UPSTREAM_RUN_ID, OTHER_SHA) })) }],
+  ["an unlisted workflow recorded it", { dispatch: { path: ".github/workflows/copy.yml" } }],
+  ["the recording run is not a workflow_run run", { dispatch: { event: "push" } }],
+  ["the recording run ran off main", { dispatch: { head_branch: "feat/forged" } }],
+  ["the gate names no ci-status re-run workflow", {}, { ciStatusRerunWorkflow: "" }],
+  ["the upstream re-run reviewed a head other than the PR's", { upstream: { head_sha: OTHER_SHA }, artifacts: chainRunRecord(OTHER_SHA) }],
+]) {
+  test(`chain dispatcher: a github-actions[bot] upstream attempt 3 is refused with untrusted-actor when ${label}`, async () => {
+    const github = fakeGitHub(chainCiRoutes(routes));
+    assert.deepEqual(await chainCiDispatched({ github, ...options }), STOPPED("untrusted-actor"));
+  });
+}
+
 test("chain dispatcher: a github-actions[bot] re-run of the dispatched run stays refused with a reconciler workflow named, as on the old path", async () => {
   const github = fakeGitHub(chainRoutes({ self: { run_attempt: 2, triggering_actor: ACTIONS_BOT } }));
   assert.deepEqual(await chainRerunDispatched({ github }), STOPPED("untrusted-rerunner"));

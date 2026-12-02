@@ -330,6 +330,7 @@ async function verifyDispatcher({
   lanesAppId,
   dispatchedWorkflow,
   reconcilerWorkflow = "",
+  ciStatusRerunWorkflow = "",
   runId,
   chains,
   sleep,
@@ -370,6 +371,7 @@ async function verifyDispatcher({
       list,
       deniedIds,
       reconcilerWorkflow,
+      ciStatusRerunWorkflow,
       sleep,
     });
     return own;
@@ -503,6 +505,7 @@ async function verifyChain({
   list,
   deniedIds,
   reconcilerWorkflow,
+  ciStatusRerunWorkflow,
   sleep,
 }) {
   const attempt = dispatcher.run_attempt;
@@ -557,11 +560,11 @@ async function verifyChain({
   }
   const upstream = await readOrRefuse(github, `/repos/${repository}/actions/runs/${found.upstream}`);
   const vouches = (user) => Number.isInteger(user?.id) && (user.id === lanesAppId || isListedHuman(user));
+  const upstreamRecorders = [reconciler, ciStatusRerunRecorder(ciStatusRerunWorkflow)].filter((recorder) => recorder.workflow !== "");
   const recordedRerun =
-    reconcilerWorkflow !== "" &&
     upstream.triggering_actor?.id === ACTIONS_BOT_ID &&
     Number.isInteger(upstream.run_attempt) &&
-    reconciler.attempts(upstream.run_attempt);
+    upstreamRecorders.some((recorder) => recorder.attempts(upstream.run_attempt));
   const reviewed =
     String(upstream.id) === found.upstream &&
     runDispatcherUpstreams.includes(upstream.path) &&
@@ -582,7 +585,7 @@ async function verifyChain({
       event,
       list,
       deniedIds,
-      recorders: [reconciler],
+      recorders: upstreamRecorders,
       runId: found.upstream,
       runAttempt: String(upstream.run_attempt),
       sleep,
@@ -922,6 +925,7 @@ export async function evaluateTrigger({
       lanesAppId,
       dispatchedWorkflow,
       reconcilerWorkflow,
+      ciStatusRerunWorkflow,
       runId,
       chains,
       sleep,
