@@ -57,6 +57,7 @@ deny() {
     assert_contains "$label ($via): names the branch" "$GUARD_ERR" "on its default branch main"
     assert_contains "$label ($via): points at the convention" "$GUARD_ERR" "AGENTS.md"
     assert_contains "$label ($via): gives the headless route" "$GUARD_ERR" "worktree add"
+    assert_contains "$label ($via): the headless route sets no upstream" "$GUARD_ERR" "worktree add --no-track "
   done
 }
 allow() {

@@ -140,7 +140,7 @@ task_xml() {
 }
 LAUNCHER="-NoProfile -Command &quot;\$plugin = 'harness-ops@example-marketplace'; &amp; { \
 \$index = Join-Path \$root 'plugins/installed_plugins.json'; \
-\$prune = Join-Path \$entry.installPath 'skills/observability/otel/prune-otel-store.sh' } *&gt;&gt; \$log&quot;"
+\$prune = Join-Path \$entry.installPath 'skills/observability/scripts/prune-otel-store.sh' } *&gt;&gt; \$log&quot;"
 prune_task_line() { bash "$SCRIPT" --otel-store 2>/dev/null | sed -n 6p; }
 HAND="$TMP/hand/harness-ops/0.62.4/skills/observability/otel/prune-otel-store.sh"
 mkdir -p "${HAND%/*}"
@@ -154,8 +154,9 @@ assert_eq "prune-task: no task" "prune-task:missing" "$(prune_task_line)"
 export STUB_SCHTASKS_XML
 STUB_SCHTASKS_XML="$(task_xml "$PWSH" "$LAUNCHER")"
 assert_eq "prune-task: the provisioned launcher" "prune-task:provisioned" "$(prune_task_line)"
-STUB_SCHTASKS_XML="$(task_xml "$PWSH" "${LAUNCHER/observability\/otel\//observability/scripts/}")"
-assert_eq "prune-task: the provisioned launcher on the public entry" "prune-task:provisioned" "$(prune_task_line)"
+STUB_SCHTASKS_XML="$(task_xml "$PWSH" "${LAUNCHER/observability\/scripts\//observability/otel/}")"
+assert_eq "prune-task: a launcher on the retired otel/ path is not provisioned" "prune-task:stale path" \
+  "$(prune_task_line)"
 STUB_SCHTASKS_XML="$(task_xml "$PWSH" "${LAUNCHER/harness-ops@/other-plugin@}")"
 assert_eq "prune-task: a launcher naming another plugin key is not provisioned" "prune-task:stale path" "$(prune_task_line)"
 STUB_SCHTASKS_XML="$(task_xml "$PWSH" "$LAUNCHER" '<Enabled>false</Enabled>')"
