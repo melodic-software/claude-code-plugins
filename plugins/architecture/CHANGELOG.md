@@ -3,6 +3,13 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.10] - 2026-12-02
+
+### Changed
+
+- The map skills cite `reference/config.md` for `architecture_dir` resolution instead of restating it.
+- The shared rendered-view copy gains a `## Contents` block.
+
 ## [7.2.9] - 2026-12-02
 
 ### Fixed
