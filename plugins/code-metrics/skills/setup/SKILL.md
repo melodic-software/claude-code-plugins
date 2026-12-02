@@ -7,6 +7,8 @@ allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/setup-check.sh:*)", "Bash(${CL
 shell: bash
 ---
 
+# Setup
+
 ## Purpose
 
 Every reference the plugin prints, every language's collector order, the scope exclusions, and the

@@ -9,6 +9,8 @@ metadata:
   summary: Prove the change achieved its intended outcome with evidence
 ---
 
+# Confirm
+
 **Arguments.** `[outcome|fix|refactor] [--unattended] [ecosystem|all]`. e.g., /verification:confirm, /verification:confirm outcome, /verification:confirm fix, /verification:confirm refactor, /verification:confirm dotnet <!-- portability-ok: R2/R6 vetted lockfile install allowlist and toolchain ecosystem filter -->
 
 ## Repository context. Gather first

@@ -1,3 +1,5 @@
+# Verify a pull request against its spec
+
 You are the final verifier for one pull request whose diff was too large for one verifier. Other
 verifiers each judged one chunk of the diff against the same spec. You have no diff: decide whether
 their results, taken together, show the whole spec delivered. No one can answer a question, and you

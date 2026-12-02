@@ -9,6 +9,8 @@ metadata:
   summary: Chart deployables, the stores they bind, and contained modules
 ---
 
+# Map containers
+
 ## Repository context
 
 The current repository is both the consumer, whose convention home declares where artifacts land,

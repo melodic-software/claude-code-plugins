@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
+# Metaphor
+
 **Arguments.** `[collide|recipe|keys|types|simile|diagnose] [args]`. e.g., /songwriting:metaphor collide rain, /songwriting:metaphor keys tide, /songwriting:metaphor simile Full actions in body
 
 ## Mandatory pre-flight. Response Filter

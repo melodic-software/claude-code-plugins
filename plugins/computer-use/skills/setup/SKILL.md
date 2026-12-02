@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Computer use has no consumer-project configuration and no `userConfig`. Everything it depends on

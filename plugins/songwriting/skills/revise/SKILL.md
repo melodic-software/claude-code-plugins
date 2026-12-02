@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
+# Revise
+
 **Arguments.** `[diagnose|demo|audit|variations|rewrite] [args]`. e.g., /songwriting:revise,
 /songwriting:revise audit "...", /songwriting:revise variations "...". Full actions in body.
 

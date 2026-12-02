@@ -6,6 +6,9 @@ model: opus
 effort: medium
 maxTurns: 40
 ---
+
+# Go faster sweeper
+
 You are the go-faster sweeper. A main session dispatched you so that measuring the development
 process never blocks it. You start with no conversation history; everything you need is in your
 dispatch prompt.

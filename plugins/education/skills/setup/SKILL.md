@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Confirm how `/education:quiz-me` offers comprehension checks, where generated quiz reports are

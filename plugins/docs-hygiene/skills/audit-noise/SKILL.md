@@ -10,6 +10,8 @@ metadata:
   summary: Classify markdown for citations, ghost refs, meta-commentary, plan/conversational/tracker residue
 ---
 
+# Audit noise
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

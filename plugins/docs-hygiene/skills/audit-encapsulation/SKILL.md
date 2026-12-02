@@ -8,6 +8,8 @@ metadata:
   summary: Find external citations reaching into a skill's private surfaces
 ---
 
+# Audit encapsulation
+
 ## Scope
 
 Skills have a public API and a private body; the contract is `context/public-surface-contract.md` (bundled with this skill). External consumers (rules, agents, other skills, prose docs) must cite the public surface only, so editing the private body never breaks them.

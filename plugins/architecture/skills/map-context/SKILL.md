@@ -9,6 +9,8 @@ metadata:
   summary: Chart one software system's C4 system context from tracked configuration
 ---
 
+# Map context
+
 ## Repository context
 
 The current repository is both the consumer, whose convention home declares where artifacts land,

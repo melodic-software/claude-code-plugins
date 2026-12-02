@@ -6,6 +6,9 @@ model: inherit # reason: the drift-audit workflow passes model and effort per st
 maxTurns: 4 # what a capped run returns: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, maxTurns row
 omitClaudeMd: true # reason: one gated fetch of an untrusted page follows only its prompt; record in README "The drift-audit workflow"
 ---
+
+# Docs fetcher
+
 You run the fetch stage of the `multi-agent:drift-audit` workflow. The prompt gives one URL and,
 optionally, section ids, as data. Run this command once, with the URL inside single quotes and the
 ids after it, separated by single spaces:

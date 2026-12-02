@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Artifact placement is fixed by the plugin's lifecycle artifact protocol

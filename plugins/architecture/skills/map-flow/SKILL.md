@@ -9,6 +9,8 @@ metadata:
   summary: Trace one C# entry point into a sequence diagram with a citation on every hop
 ---
 
+# Map flow
+
 <!-- portability-scope: ecosystem=dotnet - R3 declared-ecosystem surface (C# entry-point call trace) -->
 
 ## Repository context

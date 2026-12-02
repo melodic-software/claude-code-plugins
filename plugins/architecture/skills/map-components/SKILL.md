@@ -9,6 +9,8 @@ metadata:
   summary: Chart the modules inside one deployable as a C4 component view
 ---
 
+# Map components
+
 ## Repository context
 
 The current repository is the subject. Collect its root with an individual Bash

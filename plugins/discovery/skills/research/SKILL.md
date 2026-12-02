@@ -9,6 +9,8 @@ metadata:
   summary: Multi-source external research with source tiers and a coverage ledger
 ---
 
+# Research
+
 **Arguments.** `[breadth=low|medium] [deep] [--unattended] [topic]`. e.g., /discovery:research breadth=low `<lib>` changelog, /discovery:research deep `<topic>`
 
 ## Routing. Dispatch by default

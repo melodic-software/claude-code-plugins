@@ -7,6 +7,8 @@ metadata:
   summary: Gate a finished design and package it for planning
 ---
 
+# Design handoff
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

@@ -10,6 +10,8 @@ metadata:
   summary: Single-lens review checkpoint routed to the matching reviewer
 ---
 
+# Quality gate
+
 **Arguments.** `[self|code|code-design|architecture|security|spec|close-out|downstream|pr…] [--unattended]`; the full set ends `pr|criteria|slice|restatement]`. `spec` takes `[--spec <path|id>]`, `close-out` takes `[--container <id>] [--dry-run]`, and `slice` takes `<name>`. Every mode also takes the phase-boundary inputs `[--worktree <path>] [--base <sha>] [--quality-bar <prototype|internal|production>] [--report-only]` ("Shared inputs"). `--unattended` says no person drives the run, so no Native step runs.
 
 ## Repository context. Gather first

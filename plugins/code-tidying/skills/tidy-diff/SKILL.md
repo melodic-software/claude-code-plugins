@@ -9,6 +9,8 @@ metadata:
   summary: Tidy one change's own lines before its commit, scoped by a file-and-line list
 ---
 
+# Tidy diff
+
 ## Variables
 
 Arguments: `$ARGUMENTS`
