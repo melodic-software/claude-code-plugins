@@ -168,6 +168,8 @@ pr_doc() {
   fi
 }
 
+# The pull request as REST serves it; `stack` is null unless the pull request is a stack member:
+# https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
 rest_pull() {
   local count
   count=$(git --git-dir="$origin" rev-list --count "refs/heads/$PR_BASE..$(head_ref)")
@@ -514,6 +516,7 @@ case "$cmd $sub" in
       esac
       shift
     done
+    # gh's own default: GET, or POST once a field is given: https://cli.github.com/manual/gh_api#gh-api
     if [[ -z "$method" ]]; then if ((fields)); then method=POST; else method=GET; fi; fi
     path="${path/#repos\/\{owner\}\/\{repo\}/repos/eval-fixture/app}"
     ref="$PR_BASE"
