@@ -51,42 +51,111 @@ worktree_root_resolve() {
   return 0
 }
 
-worktree_root_expand_tilde() {
-  local p="$1"
+worktree_root_expand_tilde_to() {
+  local -n __wr_out="$1"
+  local __wr_p="$2"
   # Config values arrive verbatim, so matching the literal unexpanded tilde is the point.
   # shellcheck disable=SC2088
-  if [[ "$p" == "~/"* && -n "${HOME:-}" ]]; then
-    printf '%s/%s' "${HOME%/}" "${p#\~/}"
-  elif [[ "$p" == "~" && -n "${HOME:-}" ]]; then
-    printf '%s' "${HOME%/}"
+  if [[ "$__wr_p" == "~/"* && -n "${HOME:-}" ]]; then
+    __wr_out="${HOME%/}/${__wr_p#\~/}"
+  elif [[ "$__wr_p" == "~" && -n "${HOME:-}" ]]; then
+    __wr_out="${HOME%/}"
   else
-    printf '%s' "$p"
+    __wr_out="$__wr_p"
   fi
+}
+
+worktree_root_expand_tilde() {
+  local r
+  worktree_root_expand_tilde_to r "$1"
+  printf '%s' "$r"
+}
+
+declare -gA _WORKTREE_ROOT_CANON_MEMO=()
+
+worktree_root_canon_to() {
+  local -n __wr_out="$1"
+  local __wr_p="$2" __wr_r
+  if [[ -n "${_WORKTREE_ROOT_CANON_MEMO[$__wr_p]+x}" ]]; then
+    __wr_out="${_WORKTREE_ROOT_CANON_MEMO[$__wr_p]}"
+    return 0
+  fi
+  if __wr_r=$(realpath -- "$__wr_p" 2>/dev/null) || __wr_r=$(readlink -f -- "$__wr_p" 2>/dev/null); then
+    [[ -n "$__wr_r" ]] || __wr_r="$__wr_p"
+  else
+    __wr_r="$__wr_p"
+  fi
+  _WORKTREE_ROOT_CANON_MEMO["$__wr_p"]="$__wr_r"
+  __wr_out="$__wr_r"
 }
 
 worktree_root_canon() {
   local r
-  if r=$(realpath -- "$1" 2>/dev/null) || r=$(readlink -f -- "$1" 2>/dev/null); then
-    [[ -n "$r" ]] && {
-      printf '%s' "$r"
-      return 0
-    }
-  fi
-  printf '%s' "$1"
+  worktree_root_canon_to r "$1"
+  printf '%s' "$r"
 }
 
-_worktree_root_resolve_include_target() {
-  local raw="$1" origin="$2" rp
-  rp="$(worktree_root_expand_tilde "$raw")"
-  if [[ "$rp" != /* && ! "$rp" =~ ^[A-Za-z]:/ && -n "$origin" ]]; then
-    rp="$(dirname -- "$origin")/$rp"
+_worktree_root_canon_prime() {
+  local -a __wr_todo=()
+  local -A __wr_queued=()
+  local __wr_p __wr_out __wr_i=0
+  for __wr_p in "$@"; do
+    [[ -n "$__wr_p" && -z "${_WORKTREE_ROOT_CANON_MEMO[$__wr_p]+x}" && -z "${__wr_queued[$__wr_p]+x}" ]] || continue
+    [[ "$__wr_p" != *$'\n'* ]] || continue
+    __wr_queued["$__wr_p"]=1
+    __wr_todo+=("$__wr_p")
+  done
+  ((${#__wr_todo[@]} > 1)) || return 0
+  # portability-ok: realpath with several operands is GNU and BSD alike; a host whose realpath rejects it fails the exit-status check and falls back per path
+  __wr_out=$(realpath -- "${__wr_todo[@]}" 2>/dev/null) || return 0
+  while IFS= read -r __wr_p; do
+    ((__wr_i < ${#__wr_todo[@]})) || return 0
+    [[ -n "$__wr_p" ]] && _WORKTREE_ROOT_CANON_MEMO["${__wr_todo[$__wr_i]}"]="$__wr_p"
+    __wr_i=$((__wr_i + 1))
+  done <<<"$__wr_out"
+}
+
+_worktree_root_dirname_to() {
+  local -n __wr_out="$1"
+  local __wr_p="$2"
+  while [[ ${#__wr_p} -gt 1 && "$__wr_p" == */ ]]; do __wr_p="${__wr_p%/}"; done
+  if [[ "$__wr_p" != */* ]]; then
+    __wr_out="."
+    return 0
   fi
-  worktree_root_canon "$rp"
+  __wr_p="${__wr_p%/*}"
+  while [[ ${#__wr_p} -gt 1 && "$__wr_p" == */ ]]; do __wr_p="${__wr_p%/}"; done
+  __wr_out="${__wr_p:-/}"
+}
+
+_worktree_root_include_path_to() {
+  local -n __wr_res="$1"
+  local __wr_rp __wr_dir
+  worktree_root_expand_tilde_to __wr_rp "$2"
+  if [[ "$__wr_rp" != /* && ! "$__wr_rp" =~ ^[A-Za-z]:/ && -n "$3" ]]; then
+    _worktree_root_dirname_to __wr_dir "$3"
+    __wr_rp="$__wr_dir/$__wr_rp"
+  fi
+  __wr_res="$__wr_rp"
+}
+
+declare -gA _WORKTREE_ROOT_KEYVALS=()
+declare -gA _WORKTREE_ROOT_LISTED=()
+
+_worktree_root_stash_key() {
+  local legacy="${WORKTREE_ROOT_LEGACY_KEY:-}"
+  [[ "$2" == "${WORKTREE_ROOT_CURRENT_KEY,,}" || (-n "$legacy" && "$2" == "${legacy,,}") ]] || return 0
+  _WORKTREE_ROOT_KEYVALS["$1"$'\x1f'"$2"]="$3"
 }
 
 _worktree_root_parse_config_stream() {
-  local origin kv key val ofile cond resolved kind
+  local stream="${1:-}"
+  local origin kv key val ofile cond kind i
+  local origin_start=${#WORKTREE_ROOT_ORIGINS[@]} inc_start=${#WORKTREE_ROOT_INC_RESOLVED[@]}
+  [[ -n "$stream" ]] && _WORKTREE_ROOT_LISTED["$stream"]=1
   while IFS= read -r -d '' origin && IFS= read -r -d '' kv; do
+    origin="${origin//$'\r'/}"
+    kv="${kv//$'\r'/}"
     if [[ "$kv" == *$'\n'* ]]; then
       key="${kv%%$'\n'*}"
       val="${kv#*$'\n'}"
@@ -96,9 +165,8 @@ _worktree_root_parse_config_stream() {
     fi
     ofile=""
     [[ "$origin" == file:* ]] && ofile="${origin#file:}"
-    if [[ -n "$ofile" ]]; then
-      WORKTREE_ROOT_ORIGINS+=("$(worktree_root_canon "$ofile")")
-    fi
+    [[ -n "$ofile" ]] && WORKTREE_ROOT_ORIGINS+=("$ofile")
+    [[ -n "$stream" ]] && _worktree_root_stash_key "$stream" "$key" "$val"
     kind=""
     cond=""
     if [[ "$key" == "include.path" ]]; then
@@ -110,12 +178,19 @@ _worktree_root_parse_config_stream() {
     else
       continue
     fi
-    resolved="$(_worktree_root_resolve_include_target "$val" "$ofile")"
     WORKTREE_ROOT_INC_KINDS+=("$kind")
     WORKTREE_ROOT_INC_CONDS+=("$cond")
     WORKTREE_ROOT_INC_PATHS+=("$val")
     WORKTREE_ROOT_INC_ORIGINS+=("$ofile")
-    WORKTREE_ROOT_INC_RESOLVED+=("$resolved")
+    _worktree_root_include_path_to val "$val" "$ofile"
+    WORKTREE_ROOT_INC_RESOLVED+=("$val")
+  done
+  _worktree_root_canon_prime "${WORKTREE_ROOT_ORIGINS[@]:origin_start}" "${WORKTREE_ROOT_INC_RESOLVED[@]:inc_start}"
+  for ((i = origin_start; i < ${#WORKTREE_ROOT_ORIGINS[@]}; i++)); do
+    worktree_root_canon_to "WORKTREE_ROOT_ORIGINS[$i]" "${WORKTREE_ROOT_ORIGINS[$i]}"
+  done
+  for ((i = inc_start; i < ${#WORKTREE_ROOT_INC_RESOLVED[@]}; i++)); do
+    worktree_root_canon_to "WORKTREE_ROOT_INC_RESOLVED[$i]" "${WORKTREE_ROOT_INC_RESOLVED[$i]}"
   done
 }
 
@@ -130,13 +205,15 @@ worktree_root_collect_includes() {
 
   if [[ -n "$repo" ]]; then
     _worktree_root_parse_config_stream < <(
-      worktree_root_git -C "$repo" config --list --show-origin -z 2>/dev/null | tr -d '\r'
+      worktree_root_git -C "$repo" config --list --show-origin -z 2>/dev/null
     )
     return 0
   fi
 
-  _worktree_root_parse_config_stream < <(
-    worktree_root_git config --global --includes --list --show-origin -z 2>/dev/null | tr -d '\r'
+  _WORKTREE_ROOT_KEYVALS=()
+  _WORKTREE_ROOT_LISTED=()
+  _worktree_root_parse_config_stream global < <(
+    worktree_root_git config --global --includes --list --show-origin -z 2>/dev/null
   )
 
   local -A visited=()
@@ -150,29 +227,46 @@ worktree_root_collect_includes() {
     [[ -n "$f" && -f "$f" && -r "$f" ]] || continue
     [[ -z "${visited[$f]+x}" ]] || continue
     visited["$f"]=1
-    _worktree_root_parse_config_stream < <(
-      worktree_root_git config --file "$f" --includes --list --show-origin -z 2>/dev/null | tr -d '\r'
+    _worktree_root_parse_config_stream "$f" < <(
+      worktree_root_git config --file "$f" --includes --list --show-origin -z 2>/dev/null
     )
   done
   return 0
 }
 
-_worktree_root_file_last() {
-  local file="$1" key="$2" last="" had=0 line
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    last="$line"
-    had=1
-  done < <(worktree_root_git config --file "$file" --includes --get-all --type=path "$key" 2>/dev/null)
-  ((had)) || return 1
-  printf '%s' "$last"
-  return 0
+_worktree_root_key_last_to() {
+  local -n __wr_out="$1"
+  local __wr_stream="$2" __wr_key="${3,,}" __wr_line __wr_last="" __wr_had=0
+  local -a __wr_scope=(--global)
+  [[ "$__wr_stream" == global ]] || __wr_scope=(--file "$__wr_stream")
+  if [[ -z "${_WORKTREE_ROOT_LISTED[$__wr_stream]+x}" ]]; then
+    _WORKTREE_ROOT_LISTED["$__wr_stream"]=1
+    local __wr_origin __wr_kv __wr_v
+    while IFS= read -r -d '' __wr_origin && IFS= read -r -d '' __wr_kv; do
+      __wr_kv="${__wr_kv//$'\r'/}"
+      __wr_v=""
+      [[ "$__wr_kv" == *$'\n'* ]] && __wr_v="${__wr_kv#*$'\n'}"
+      _worktree_root_stash_key "$__wr_stream" "${__wr_kv%%$'\n'*}" "$__wr_v"
+    done < <(worktree_root_git config "${__wr_scope[@]}" --includes --list --show-origin -z 2>/dev/null)
+  fi
+  [[ -n "${_WORKTREE_ROOT_KEYVALS[$__wr_stream$'\x1f'$__wr_key]+x}" ]] || return 1
+  __wr_last="${_WORKTREE_ROOT_KEYVALS[$__wr_stream$'\x1f'$__wr_key]}"
+  if [[ ! "$__wr_last" =~ ^(/|[A-Za-z]:[/\\]) || "$__wr_last" == *$'\n'* ]]; then
+    __wr_last=""
+    while IFS= read -r __wr_line || [[ -n "$__wr_line" ]]; do
+      __wr_last="${__wr_line%$'\r'}"
+      __wr_had=1
+    done < <(worktree_root_git config "${__wr_scope[@]}" --includes --get-all --type=path "$__wr_key" 2>/dev/null)
+    ((__wr_had)) || return 1
+  fi
+  __wr_out="$__wr_last"
 }
 
-worktree_root_list_all() {
-  local -a found=()
+worktree_root_collect_all() {
+  WORKTREE_ROOT_ALL=()
+  _WORKTREE_ROOT_CANON_MEMO=()
   local -A seen=()
-  local line val f norm
+  local val f norm dir stream
 
   _wt_add_root() {
     local p="${1//\\//}"
@@ -180,42 +274,44 @@ worktree_root_list_all() {
     while [[ ${#p} -gt 1 && "$p" == */ ]]; do p="${p%/}"; done
     [[ -z "${seen[$p]+x}" ]] || return 0
     seen["$p"]=1
-    found+=("$p")
+    WORKTREE_ROOT_ALL+=("$p")
   }
 
-  val=""
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    val="${line%$'\r'}"
-  done < <(worktree_root_git config --global --includes --get-all --type=path "$WORKTREE_ROOT_CURRENT_KEY" 2>/dev/null)
-  if [[ -z "$val" && -n "${WORKTREE_ROOT_LEGACY_KEY:-}" ]]; then
-    while IFS= read -r line || [[ -n "$line" ]]; do
-      val="${line%$'\r'}"
-    done < <(worktree_root_git config --global --includes --get-all --type=path "$WORKTREE_ROOT_LEGACY_KEY" 2>/dev/null)
-  fi
-  [[ -n "$val" ]] && _wt_add_root "$val"
+  _wt_root_value() {
+    val=""
+    if ! _worktree_root_key_last_to val "$1" "$WORKTREE_ROOT_CURRENT_KEY" || [[ -z "$val" ]]; then
+      if [[ -n "${WORKTREE_ROOT_LEGACY_KEY:-}" ]]; then
+        _worktree_root_key_last_to val "$1" "$WORKTREE_ROOT_LEGACY_KEY" || val=""
+      fi
+    fi
+  }
 
   worktree_root_collect_includes
+  _wt_root_value global
+  [[ -n "$val" ]] && _wt_add_root "$val"
+
   local -A inspected=()
   for f in ${WORKTREE_ROOT_INC_RESOLVED[@]+"${WORKTREE_ROOT_INC_RESOLVED[@]}"}; do
     [[ -n "$f" && -f "$f" && -r "$f" ]] || continue
     [[ -z "${inspected[$f]+x}" ]] || continue
     inspected["$f"]=1
-    val=""
-    if ! val="$(_worktree_root_file_last "$f" "$WORKTREE_ROOT_CURRENT_KEY")" || [[ -z "$val" ]]; then
-      if [[ -n "${WORKTREE_ROOT_LEGACY_KEY:-}" ]]; then
-        val="$(_worktree_root_file_last "$f" "$WORKTREE_ROOT_LEGACY_KEY")" || val=""
-      fi
-    fi
+    _wt_root_value "$f"
     [[ -n "$val" ]] || continue
-    norm="$(worktree_root_expand_tilde "$val")"
+    worktree_root_expand_tilde_to norm "$val"
     if [[ "$norm" != /* && ! "$norm" =~ ^[A-Za-z]:/ ]]; then
-      norm="$(dirname -- "$f")/$norm"
+      _worktree_root_dirname_to dir "$f"
+      norm="$dir/$norm"
     fi
     _wt_add_root "$norm"
   done
+  return 0
+}
 
-  for norm in ${found[@]+"${found[@]}"}; do
-    printf '%s\n' "$norm"
+worktree_root_list_all() {
+  local root
+  worktree_root_collect_all
+  for root in ${WORKTREE_ROOT_ALL[@]+"${WORKTREE_ROOT_ALL[@]}"}; do
+    printf '%s\n' "$root"
   done
   return 0
 }
