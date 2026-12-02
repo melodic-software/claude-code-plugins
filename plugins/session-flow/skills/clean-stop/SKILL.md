@@ -96,8 +96,11 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    what `git worktree remove` refuses or deletes, read
    [git-status `--ignored`](https://git-scm.com/docs/git-status#Documentation/git-status.txt---ignoredmode)
    and [git-worktree `remove`](https://git-scm.com/docs/git-worktree#Documentation/git-worktree.txt-remove)
-   live. Anything still holding unmerged commits, dirty state,
-   irreplaceable ignored files, or a running job is not pruned. It becomes a
+   live. A worktree `git worktree list --porcelain` reports `locked` is
+   another session's claim unless the lock reason names this session; leave
+   it alone. Anything still holding unmerged commits, dirty state,
+   irreplaceable ignored files, a running job, or another session's lock is
+   not pruned. It becomes a
    named item in the verdict.
 5. **Free-and-clear verdict.** Lead the report with one of two honest
    outcomes: "clean to shut down, everything durable and linked", or a named
