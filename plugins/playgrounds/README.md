@@ -4,8 +4,8 @@ One-step access to Anthropic's first-party playground capability. A playground i
 interactive single-file HTML explorer: controls on one side, a live preview on the
 other, and a generated prompt with a copy button, so what you adjust visually flows
 back into the session as text. The `playground` plugin on `claude-plugins-official`
-owns that capability; this plugin gets you to it and makes it work well in more
-places. It generates nothing itself.
+owns that capability; this plugin gets you to it and adds delivery guidance for
+sessions without a local browser. It generates nothing itself.
 
 | Skill | What it does |
 |---|---|
