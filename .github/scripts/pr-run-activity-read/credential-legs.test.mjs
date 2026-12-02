@@ -1,3 +1,4 @@
+// test-scope: .github/workflows/pr-unblock-resolve-conflicts.yml .github/workflows/pr-unblock-address-feedback.yml .github/workflows/pr-unblock-review-dependency.yml .github/workflows/pr-unblock-fix-ci.yml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
