@@ -408,9 +408,10 @@ from the two together (see
   against the settings file's `enabledPlugins` keys, reports a plugin with no key as NEW (report
   only), and checks no key order.
 - Entries are sorted alphabetically, one per line, so a single plugin can be flipped without
-  disturbing the rest. The one opt-out recorded today is `playgrounds`: its skill is a wrapper
-  over the first-party `playground` plugin on `claude-plugins-official`, which the cloud bootstrap
-  does not install, so enabled here it could only ever print install commands. An off-by-default
+  disturbing the rest. `playgrounds` is on for local sessions even though its dependency, the
+  first-party `playground` plugin on `claude-plugins-official`, is one the cloud bootstrap does not
+  install: in a cloud session it fails to load, and local sessions are where this repo is worked
+  on. An off-by-default
   plugin with no key here stays off; an operator who wants one turns it on with `/plugin enable`.
   One off-by-default plugin bundles an MCP server that needs a `userConfig` credential this
   environment has no reason to hold: `miro` (`miro_api_token`, no key here), set with
