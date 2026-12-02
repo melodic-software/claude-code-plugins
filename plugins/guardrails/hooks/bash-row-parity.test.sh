@@ -66,9 +66,9 @@ spellings() {
 T_SPELLINGS="$(spellings "$TEST_TMPDIR")"
 R_SPELLINGS="$(spellings "$ROOT")"
 normalize() {
-  printf '%s' "${1//$'\r'/}" | awk -v t="$T_SPELLINGS" -v r="$R_SPELLINGS" '
-    BEGIN { n = split(t, ts, "\n"); for (i = 1; i <= n; i++) { p[i] = tolower(ts[i]); w[i] = "@T@" }
-            m = split(r, rs, "\n"); for (i = 1; i <= m; i++) { p[n + i] = tolower(rs[i]); w[n + i] = "@ROOT@" }
+  printf '%s' "${1//$'\r'/}" | PARITY_T="$T_SPELLINGS" PARITY_R="$R_SPELLINGS" awk '
+    BEGIN { n = split(ENVIRON["PARITY_T"], ts, "\n"); for (i = 1; i <= n; i++) { p[i] = tolower(ts[i]); w[i] = "@T@" }
+            m = split(ENVIRON["PARITY_R"], rs, "\n"); for (i = 1; i <= m; i++) { p[n + i] = tolower(rs[i]); w[n + i] = "@ROOT@" }
             k = n + m }
     { line = $0; out = ""
       while (1) { low = tolower(line); best = 0; len = 0
