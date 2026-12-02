@@ -781,6 +781,28 @@ test("intake-triage.yml: post-triage checks the scan job's verdict before any wr
   assert.match(CI_MODE, /`docs\/conventions\/work-items\.md` has a `## Triage rules` section/);
 });
 
+test("intake-triage.yml: post-triage skips only a run with no verdict whose failed leg already ends it red; a run with no verdict and no failure still fails at the pick", () => {
+  const post = workflow("intake-triage.yml").jobs["post-triage"];
+  const legs = ["intake-triage", "intake-triage-subscription", "intake-triage-fallback"];
+  const sha = "a".repeat(64);
+  const runs = (verdictLeg, failed) =>
+    evaluate(post.if.replaceAll("failure()", String(failed)), {
+      "needs.intake-triage.result": failed ? "failure" : "success",
+      ...Object.fromEntries(legs.flatMap((leg) => [[`needs.${leg}.outputs.skip-reason`, ""], [`needs.${leg}.outputs.triage-verdict-sha256`, leg === verdictLeg ? sha : ""]])),
+    });
+  assert.equal(runs(null, true), false, "every leg failed: the failed leg ends the run red, so no second red job");
+  assert.equal(runs(null, false), true, "every leg succeeded with no verdict: the pick runs and ends the run red");
+  for (const leg of legs) {
+    assert.equal(runs(leg, false), true, `${leg}'s verdict is posted`);
+    assert.equal(runs(leg, true), true, `${leg}'s verdict is posted beside another leg's failure`);
+  }
+  const pick = post.steps.find((step) => step.id === "pick");
+  const dir = tempDir("post-triage-pick-");
+  const exit = (env) => spawnSync("bash", ["-c", pick.run], { env: { ...process.env, FB_ATTEMPT: "", FB_SHA256: "", SUB_ATTEMPT: "", SUB_SHA256: "", KEY_ATTEMPT: "", KEY_SHA256: "", GITHUB_OUTPUT: join(dir, "out"), ...env } }).status;
+  assert.equal(exit({}), 1, "no leg's verdict fails the pick");
+  assert.equal(exit({ SUB_ATTEMPT: "1", SUB_SHA256: sha }), 0, "a leg's verdict passes the pick");
+});
+
 test("intake-triage.yml: post-triage may apply duplicate, which admission refuses, and the skill is told to name the candidate", () => {
   assert.ok(postStep("post").env.ALLOWED_LABELS.trim().split("\n").includes("duplicate"));
   const rules = JSON.parse(read("./admission-rules.json"));
