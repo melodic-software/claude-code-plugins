@@ -18,14 +18,14 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
-| Built-in CLI commands | 26 | 25 | route 4, suggest 22 | complementary 25, defer 1 |
-| Bundled skills | 31 | 27 | route 18, suggest 10, wrap 3 | complementary 28, defer 3 |
+| Built-in CLI commands | 28 | 27 | route 4, suggest 24 | complementary 27, defer 1 |
+| Bundled skills | 32 | 28 | route 18, suggest 11, wrap 3 | complementary 29, defer 3 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 5 | route 5, wrap 1 | complementary 6 |
 | Built-in subagents | 4 | 3 | route 4 | complementary 4 |
-| Built-in tools | 8 | 8 | route 8 | complementary 8 |
+| Built-in tools | 9 | 9 | route 9 | complementary 9 |
 | Session-provided skills (observation-only) | 1 | 0 | route 1 | defer 1 |
-| First-party marketplace plugins | 4 | 4 | route 4 | complementary 4 |
+| First-party marketplace plugins | 6 | 6 | route 6 | complementary 6 |
 
 ## Built-in CLI commands
 
@@ -264,6 +264,21 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
+### `heapdump` → `harness-ops:audit-performance`
+
+- **Verdict:** `complementary`: The built-in command writes a heap snapshot and a memory breakdown of the running Claude Code process; ours captures host and install state around slowness and never reads process memory. audit-performance offers /heapdump for a high-memory case and asks only for the -diagnostics.json file: the .heapsnapshot holds the conversation and credentials, so it is never requested or handed to /debugging:analyze-profile without the person's informed choice. Ruled 2026-12-02 by owner direction ('go with recommendations') on native-surface review row C24.
+- **Integration:** `suggest`
+- **Native surface:** `heapdump` (built-in command; markers: model-invocation-disabled)
+- **Our component:** `harness-ops:audit-performance` (skill)
+- **Evidence:**
+  - `heapdump` present in the 2.1.333 extraction's builtin_commands lane: type local (invocation mode: a local command, not a prompt), user_invocable true, model_invocable false, gated false, hidden true
+  - native description: Dump the JS heap to the Desktop; on Linux with no Desktop folder, the home directory
+  - docs cross-check (commands reference, 2026-12-01): documented; the troubleshooting page's high CPU or memory usage section says the .heapsnapshot contains every string in the process, including the conversation and credentials, and to share only the -diagnostics.json file (read 2026-12-02)
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build used by the native-surface review), with its docs cross-check (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes `/heapdump`, makes it model-invocable, or changes which file it writes is safe to share (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
 ### `insights` → `session-flow:audit-sessions`
 
 - **Verdict:** `complementary`: The built-in command generates an HTML report across recent sessions; ours keeps a durable store of every session on the machine, flags sessions over measured thresholds and routes each finding to a skill. User-only, so ours suggests it. Ruled 2026-10-02 by the user at plan approval.
@@ -447,6 +462,21 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - docs cross-check (commands reference, 2026-09-29): documented
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
 - **Recheck trigger:** a Claude Code release renames or removes `/recap`, widens it beyond the current session, or makes it model-invocable (verified 2026-09-29)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `release-notes` → `harness-ops:changelog`
+
+- **Verdict:** `complementary`: The built-in command shows Claude Code release notes in the session and is user-invocable only; ours reads the changelog into a file and adds what the command lacks: a range, a repository impact report (diff, status) and integration (apply). changelog's fetch ends by offering /release-notes to a person who only wants to read the notes. Ruled 2026-12-02 by owner direction ('go with recommendations') on native-surface review row C6.
+- **Integration:** `suggest`
+- **Native surface:** `release-notes` (built-in command; markers: model-invocation-disabled)
+- **Our component:** `harness-ops:changelog` (skill)
+- **Evidence:**
+  - `release-notes` present in the 2.1.333 extraction's builtin_commands lane: type local-jsx, user_invocable true, model_invocable false, gated false, hidden false
+  - native description: View release notes
+  - docs cross-check (commands reference, 2026-12-01): documented
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build used by the native-surface review), with its docs cross-check (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes `/release-notes`, makes it model-invocable, or gives it a release range or a repository impact report (verified 2026-12-01)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -686,6 +716,22 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - docs cross-check (commands reference, 2026-09-29): documented
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
 - **Recheck trigger:** a Claude Code release renames or removes the bundled `debug` skill, widens it beyond Claude Code's own session log, or makes it model-invocable (verified 2026-09-29)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `debug` → `harness-ops:known-issues`
+
+- **Verdict:** `complementary`: The bundled skill turns on debug logging for the session and diagnoses Claude Code from it, and is user-invocable only; ours searches and tracks public Claude product issues. known-issues offers /debug to the person when Claude Code misbehaves in this session, mirroring the debugging:debug row. Ruled 2026-12-02 by owner direction ('go with recommendations') on native-surface review row C40.
+- **Integration:** `suggest`
+- **Native surface:** `debug` (bundled skill; markers: model-invocation-disabled)
+- **Our component:** `harness-ops:known-issues` (skill)
+- **Evidence:**
+  - invocation mode (2.1.333 extraction): `debug` is a bundled-skill with model invocation disabled (disable_model_invocation true), user_invocable true
+  - native description: Enable debug logging for this session and help diagnose issues
+  - docs cross-check (commands reference, 2026-12-01): documented
+  - the debugging:debug row carries the same suggest line for the same surface
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build used by the native-surface review), with its docs cross-check (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the bundled `debug` skill, widens it beyond Claude Code's own session log, or makes it model-invocable (verified 2026-12-01)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -1311,6 +1357,21 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
+### `SendFeedback` → `harness-ops:known-issues`
+
+- **Verdict:** `complementary`: The built-in tool drafts a feedback report about Claude Code and queues it locally; nothing is sent until the person reviews and sends it. known-issues files a public GitHub issue through create. When the tool resolves in this session, known-issues offers it first as the report route for a newly found Claude Code defect, since it files no public issue, and keeps create and the registry entry for every GitHub issue. Ruled 2026-12-02 by owner direction ('go with recommendations') on native-surface review row D32.
+- **Integration:** `route`
+- **Native surface:** `SendFeedback` (built-in tool; markers: gated)
+- **Our component:** `harness-ops:known-issues` (skill)
+- **Evidence:**
+  - `SendFeedback` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true
+  - native description: Queue a draft feedback report about Claude Code (the product OR the model's own behavior in this session) for the user to review and send later. No feedback is sent by this tool
+  - docs cross-check (tools reference, 2026-12-01): documented, with a SendFeedback tool behavior section (drafts under ~/.claude/feedback/drafts/, left out under Zero Data Retention and HIPAA configurations); the changelog names the feedbackDrafts setting that turns it off
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build used by the native-surface review), with its docs cross-check (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the `SendFeedback` tool, makes it send without the person's review, or changes what turns it off (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
 ### `SendUserFile` → `visualization:visualize`
 
 - **Verdict:** `complementary`: The built-in tool sends session files to the person's device (rendered or as a download) when a Remote Control client is connected or in a cloud session; visualization:visualize writes a local HTML page and opens it on this machine. When the tool resolves in this session, send the local page with it, rendered, as well as reporting the path; a resolved medium whose publishes is false keeps the page on the machine. Owner-approved row D34 of the 2.1.333 native surface review ('go with recommendations', interview Q10); its education:teach and playbooks:repo-sweep pairs ship in their own plugins' changes.
@@ -1397,6 +1458,34 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
 
 ## First-party marketplace plugins
+
+### `atlassian:spec-to-backlog` → `work-items:decompose`
+
+- **Verdict:** `complementary`: Both turn a spec into a backlog. Our jira adapter is consume-only and creates no items, so decompose cannot publish to Jira. With a jira binding, decompose keeps slicing, classification and approval; when the source is a Confluence page, the one input that skill's workflow starts from, it routes the publish step to /atlassian:spec-to-backlog (if enabled) with the approved slices as the breakdown to keep, and any other source is reported for manual entry. Every other tracker publishes through the seam.
+- **Integration:** `route`
+- **Native surface:** `atlassian:spec-to-backlog` (first-party marketplace plugin; markers: none)
+- **Our component:** `work-items:decompose` (skill)
+- **Evidence:**
+  - plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
+  - the Atlassian plugin's spec-to-backlog skill description: 'convert Confluence specification documents into structured Jira backlogs with Epics and implementation tickets' (skills/spec-to-backlog/SKILL.md, installed copy read 2026-12-02)
+  - REPORT.md row C46 of the native-surface review: route decompose's Jira publish step to /atlassian:spec-to-backlog (if enabled)
+- **Observation:** upstream-source: atlassian/atlassian-mcp-server at commit b74220d41142fae52b4f680c805b2ab81050991a (the sha anthropics/claude-plugins-official's marketplace.json pins for the atlassian plugin, installed copy read 2026-12-02); skills/spec-to-backlog/SKILL.md (2026-12-02)
+- **Recheck trigger:** the official marketplace moves the atlassian plugin past the pinned commit with changes to skills/spec-to-backlog, renames or removes that skill, or the work-items jira adapter gains create-item (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+
+### `atlassian:triage-issue` → `work-items:triage`
+
+- **Verdict:** `complementary`: Both triage bug reports. work-items:triage moves existing raw intake through its triage states; our jira adapter is consume-only and creates no items. With a jira binding, a request to create a ticket routes to /atlassian:triage-issue (if enabled), which searches Jira for duplicates and files or comments; triaging existing items stays in work-items:triage.
+- **Integration:** `route`
+- **Native surface:** `atlassian:triage-issue` (first-party marketplace plugin; markers: none)
+- **Our component:** `work-items:triage` (skill)
+- **Evidence:**
+  - plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
+  - the Atlassian plugin's triage-issue skill description: 'triage bug reports and error messages by searching for duplicates in Jira and offering to create new issues or add comments to existing ones' (skills/triage-issue/SKILL.md, installed copy read 2026-12-02)
+  - REPORT.md row C47 of the native-surface review: in work-items:triage, route Jira ticket creation to /atlassian:triage-issue (if enabled)
+- **Observation:** upstream-source: atlassian/atlassian-mcp-server at commit b74220d41142fae52b4f680c805b2ab81050991a (the sha anthropics/claude-plugins-official's marketplace.json pins for the atlassian plugin, installed copy read 2026-12-02); skills/triage-issue/SKILL.md (2026-12-02)
+- **Recheck trigger:** the official marketplace moves the atlassian plugin past the pinned commit with changes to skills/triage-issue, renames or removes that skill, or the work-items jira adapter gains create-item (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 
 ### `claude-security` → `bugs:scan`
 
