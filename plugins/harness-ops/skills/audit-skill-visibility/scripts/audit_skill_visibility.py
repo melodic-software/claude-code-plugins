@@ -906,7 +906,9 @@ def collect_native(claude_json_path: str) -> tuple[list[dict], datetime | None]:
     return parse_native(blob.get("skillUsage") or {}, _parse_ts(first_start))
 
 
-_ENTRY_SUFFIX = re.compile(r"(?: \([^()\n]+\))?(?P<description>: .*)?", re.DOTALL)
+_ENTRY_SUFFIX = re.compile(
+    r"(?P<alias> \([^()\n]+\))?(?P<description>: .*)?", re.DOTALL
+)
 
 
 def parse_listing_capture(lines: list[str]) -> dict:
@@ -914,7 +916,8 @@ def parse_listing_capture(lines: list[str]) -> dict:
 
     Only an initial listing (`isInitial` not false) is read: a later delta
     names the skills added since, not the whole listing. An entry renders as
-    `- name`, optionally followed by ` (alias)` and then `: description`.
+    `- name`, optionally followed by ` (alias)` and then `: description`;
+    `alias_chars` is the length of the ` (alias)` part.
     """
     listing = None
     model = None
@@ -963,6 +966,7 @@ def parse_listing_capture(lines: list[str]) -> dict:
                 "name": name,
                 "rendered_chars": len(text),
                 "name_only": shape["description"] is None,
+                "alias_chars": len(shape["alias"] or ""),
             }
         )
         position = end + 1
@@ -1767,6 +1771,7 @@ def compute_listing(
     unenumerated: list[dict] | None = None,
     capture_covers: bool = True,
     capture_stale: bool = False,
+    aliases: dict[str, int] | None = None,
 ) -> dict:
     """Budget arithmetic, split by confidence.
 
@@ -1785,7 +1790,8 @@ def compute_listing(
     total is a lower bound whenever one is present. `capture_stale` says the
     capture also named entries this fleet no longer has, so it came from a
     different fleet: an overflow that only its charges produce is then
-    `overflow-unconfirmed`, never `overflowing`.
+    `overflow-unconfirmed`, never `overflowing`. `aliases` maps a counted
+    skill to the ` (alias)` length its captured entry rendered after the name.
 
     INFERENTIAL: which particular skills lose their descriptions. That ordering
     comes from a scorer recovered from one build of the product (see
@@ -1799,6 +1805,7 @@ def compute_listing(
     """
     budget = listing_budget_chars(cfg)
     scores = scores or {}
+    aliases = aliases or {}
 
     rows: list[dict] = []
     demand = 0
@@ -1812,7 +1819,8 @@ def compute_listing(
         demand += chars
         if eligibility not in ("exempt-user-only", "exempt-hidden"):
             listed += 1
-            name_only = len(entry["qualified_name"]) + 2
+            name = entry["qualified_name"]
+            name_only = len(name) + 2 + aliases.get(name, 0)
             rendered = name_only + 2 + desc_chars
             floor += rendered if eligibility == "exempt-bundled" else name_only
             full += name_only if eligibility == "exempt-name-only" else rendered
@@ -1938,6 +1946,7 @@ def compute_listing_band(
     unenumerated: list[dict] | None = None,
     capture_covers: bool = True,
     capture_stale: bool = False,
+    aliases: dict[str, int] | None = None,
 ) -> dict:
     """The listing budget over every window x bytes-per-token combination.
 
@@ -1958,7 +1967,13 @@ def compute_listing_band(
     """
     if cfg.env_char_budget is not None:
         return compute_listing(
-            denominator, cfg, scores, unenumerated, capture_covers, capture_stale
+            denominator,
+            cfg,
+            scores,
+            unenumerated,
+            capture_covers,
+            capture_stale,
+            aliases,
         )
     rows = [
         compute_listing(
@@ -1968,6 +1983,7 @@ def compute_listing_band(
             unenumerated,
             capture_covers,
             capture_stale,
+            aliases,
         )
         for window in axes.windows
         for bpt in axes.bytes_per_tokens
@@ -2296,7 +2312,7 @@ def _capture_gap(
         if seen is None:
             missing.append(name)
             continue
-        counted = (
+        counted = seen["alias_chars"] + (
             len(name) + 2
             if eligibility == "exempt-name-only"
             else len(name) + 4 + _demand_chars(entry, cfg)
@@ -2405,9 +2421,20 @@ def classify(
     )
     covers = not any(gap.values())
     stale = bool(gap.get("not_in_fleet"))
+    aliases = {
+        e["name"]: e["alias_chars"]
+        for e in (listing_capture["entries"] if captured else [])
+        if e["alias_chars"]
+    }
     if listing_axes is None:
         listing = compute_listing(
-            denominator, listing_cfg, native_scores, unenumerated, covers, stale
+            denominator,
+            listing_cfg,
+            native_scores,
+            unenumerated,
+            covers,
+            stale,
+            aliases,
         )
     else:
         listing = compute_listing_band(
@@ -2418,6 +2445,7 @@ def classify(
             unenumerated,
             covers,
             stale,
+            aliases,
         )
         listing["inputs"] = listing_axes.inputs
     if listing_capture is not None:
