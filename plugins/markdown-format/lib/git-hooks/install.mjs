@@ -1227,11 +1227,11 @@ function entryVerdict(info, plugin, entry, manager) {
   const copies = list(info, plugin).filter((c) => c.entryId === entry.name);
   if (copies.length === 0) return { state: "missing", detail: "not installed" };
   const states = copies.map((c) => copyState(c.file, entry, current));
+  const wired = () => copies.some((c) => manager !== "conflict" && wiring(info, plugin, entry, c.scope, manager).wired);
   for (const state of ["modified", "stale"]) {
-    if (states.includes(state)) return { state, detail: copies[states.indexOf(state)].file };
+    if (states.includes(state)) return { state, detail: copies[states.indexOf(state)].file, unwired: !wired() };
   }
-  const wired = copies.some((c) => manager !== "conflict" && wiring(info, plugin, entry, c.scope, manager).wired);
-  return wired ? { state: "ok" } : { state: "missing", detail: "installed but not wired into the hook manager" };
+  return wired() ? { state: "ok" } : { state: "missing", detail: "installed but not wired into the hook manager" };
 }
 
 function leftoverSources(plugin) {
@@ -1331,7 +1331,8 @@ function retiredLeftovers(info, plugin) {
     }
     const carrier = plugin.entries.find((e) => e.name === r.carriedBy);
     if (carrier) {
-      const carrierState = entryVerdict(info, plugin, carrier, detect(info).manager).state;
+      const verdict = entryVerdict(info, plugin, carrier, detect(info).manager);
+      const carrierState = verdict.unwired ? "missing" : verdict.state;
       Object.assign(l, { carriedBy: carrier.name, carrierDeclined: isDeclined(info, plugin, carrier), carrierState });
     }
     const husky = `.husky/${r.event}`;
