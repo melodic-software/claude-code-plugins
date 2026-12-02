@@ -25,7 +25,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Built-in subagents | 3 | 2 | route 3 | complementary 3 |
 | Built-in tools | 7 | 7 | route 7 | complementary 7 |
 | Session-provided skills (observation-only) | 1 | 0 | route 1 | defer 1 |
-| First-party marketplace plugins | 3 | 3 | route 3 | complementary 3 |
+| First-party marketplace plugins | 4 | 4 | route 4 | complementary 4 |
 
 ## Built-in CLI commands
 
@@ -1347,6 +1347,20 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
 
 ## First-party marketplace plugins
+
+### `claude-code-setup` → `harness-config:audit-automation-gaps`
+
+- **Verdict:** `complementary`: Both recommend Claude Code automations for a repository. The official claude-code-setup plugin's claude-automation-recommender skill reads the codebase and suggests the top one or two automations per type, read-only, which suits a repository with no Claude Code setup yet. audit-automation-gaps proves each gap against the enforcement hierarchy with REJECT-default gated verdicts and implements approved items with --implement. Its Boundary section routes a first pass on an unconfigured repository to /claude-code-setup:claude-automation-recommender (if enabled) and keeps the gated verdicts and --implement. It never starts the plugin itself.
+- **Integration:** `route`
+- **Native surface:** `claude-code-setup` (first-party marketplace plugin; markers: none)
+- **Our component:** `harness-config:audit-automation-gaps` (skill)
+- **Evidence:**
+  - upstream SKILL.md description: 'Analyze a codebase and recommend Claude Code automations (hooks, subagents, skills, plugins, MCP servers). Use when ... asks how to first set up Claude Code for a project'; body: 'This skill is read-only' and 'Recommend 1-2 of each type'
+  - our description: Audit a repo's Claude Code automation vs enforcement hierarchy with PASS/REJECT/CONDITIONAL verdicts (REJECT default); --implement applies
+  - REPORT.md row C48 of the native-surface review: route a first pass on a repository with no Claude Code setup to the recommender (if enabled); ours keeps the REJECT-default verdicts and --implement
+- **Observation:** upstream-source: anthropics/claude-plugins-official plugins/claude-code-setup at commit 9555ab2ea7f859f614e6302923fc9a4b559c3f99 (HEAD of main, 2026-12-02; last change under the plugin fc49e6815f5562bbfd692e65ab6a9b4d7edb0a5f), skills/claude-automation-recommender/SKILL.md blob 07712a231e19c498391dd819417136c89e142b81, matching the installed 1.0.0 copy (2026-12-02)
+- **Recheck trigger:** the upstream repository's default branch moves past the pinned commit with changes under plugins/claude-code-setup, or the plugin is renamed, removed or absorbed into the CLI as a bundled surface (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 
 ### `claude-security` → `bugs:scan`
 

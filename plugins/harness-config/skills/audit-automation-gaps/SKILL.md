@@ -15,11 +15,7 @@ metadata:
 
 Automation inventory: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-automation-gaps/scripts/inventory.sh" 2>/dev/null || echo "inventory unavailable"`
 
-That block counts files present separately from handlers registered, and marks a scope it could
-not read as `unreadable`, not zero. Treat it as a starting point, never a finding. Re-derive any
-count a verdict leans on; where your count disagrees with the block, report both and say which the
-verdict used. A partial inventory that reads as complete is this skill's recorded failure: see
-[context/gotchas.md](context/gotchas.md).
+That block counts files present separately from handlers registered, and marks a scope it could not read as `unreadable`, not zero. Treat it as a starting point, never a finding. Re-derive any count a verdict leans on; where your count disagrees with the block, report both and say which the verdict used. A partial inventory that reads as complete is this skill's recorded failure: see [context/gotchas.md](context/gotchas.md).
 
 ## Purpose
 
@@ -41,12 +37,7 @@ earns a PASS verdict.
 
 ## Boundary: no machine-readable hook enumerator
 
-This skill ships no hook-enumeration mode, by decision. The native `/hooks` menu already reports the
-harness's resolved set, with each hook's source; a script here would restate that set from the
-settings files instead of the harness's own resolution, the weaker source. Revisiting the decision
-first requires recording a native-surface verdict for `/hooks` in whatever registry the repository
-keeps for native-overlap decisions, because whether such a reference should exist is a human's
-call. This paragraph is a boundary, not a routing verdict.
+This skill ships no hook-enumeration mode, by decision. The native `/hooks` menu already reports the harness's resolved set, with each hook's source; a script here would restate that set from the settings files instead of the harness's own resolution, the weaker source. Revisiting the decision first requires recording a native-surface verdict for `/hooks` in whatever registry the repository keeps for native-overlap decisions, because whether such a reference should exist is a human's call. This paragraph is a boundary, not a routing verdict.
 
 - **Pointer**: when you need what `/hooks` lists, or what it shows for a selected hook, fetch
   [the /hooks menu](https://code.claude.com/docs/en/hooks#the-/hooks-menu) live.
@@ -55,6 +46,11 @@ call. This paragraph is a boundary, not a routing verdict.
 
 [`audit`'s Boundary](../audit/SKILL.md#boundary-the-bundled-update-config-skill) owns the surfaces and mutation gate.
 Phase 4 makes each approved settings-file edit through `update-config` when it resolves; other files it writes directly.
+
+## Boundary, the `claude-code-setup` marketplace plugin
+
+- **`claude-code-setup` (official marketplace plugin, opt-in)**: its `claude-automation-recommender` skill reads the codebase and suggests a few automations per type, read-only. **This skill (marketplace plugin)** proves each gap against the enforcement hierarchy, REJECT by default, and implements approved items with `--implement`.
+- **Routing:** for a repository with no Claude Code setup yet, route a first pass to `/claude-code-setup:claude-automation-recommender` (if enabled); this skill keeps the gated verdicts and `--implement`. **Mutation gate:** this skill never starts the plugin; the person does. Pointers: [reference/native-surfaces.md](reference/native-surfaces.md).
 
 ## Adapting to your environment (graceful degrade)
 
