@@ -16,25 +16,22 @@ const DEPENDABOT_ID = 49699333;
 const RETRY_MS = 60 * 60_000;
 const STEP = "Request the lane token";
 const WRITE_RUNNER = ".github/workflows/pr-run-activity-write.yml";
-const LANES = Object.freeze({
-  "pr-unblock.yml": {
-    events: ["workflow_dispatch"],
-    after: "pr-merge pushes an empty commit so the next pr-unblock run uses main's files.",
-    starts:
-      " The push starts no run itself: the conflict-resolution run starts at the next push to main or half-hourly `pr-unblock-dispatch` tick, or when a listed person runs it by hand, and an address-feedback run can start after both review lanes review the new head, if an unresolved thread is left for it.",
-    files: [
-      ".github/workflows/pr-unblock.yml",
-      WRITE_RUNNER,
-      ".github/workflows/pr-unblock-dispatch.yml",
-      ".github/workflows/pr-dispatch-feedback.yml",
-    ],
-    writeCallers: callers("pr-unblock.yml", `./${WRITE_RUNNER}`).map((id) => listedJob("pr-unblock.yml", id, "run")),
-    transientActivities: ["address-feedback"],
-    dispatcherRefires: ["address-feedback"],
-    transientStarts:
-      " The push starts no run itself: both review lanes review the new head, and an address-feedback run starts after them if an unresolved thread is left for it.",
-  },
+const unblockLane = (file) => ({
+  events: ["workflow_dispatch"],
+  after: "pr-merge pushes an empty commit so the next pr-unblock run uses main's files.",
+  starts:
+    " The push starts no run itself: the conflict-resolution run starts at the next push to main or half-hourly `pr-unblock-dispatch` tick, or when a listed person runs it by hand, and an address-feedback run can start after both review lanes review the new head, if an unresolved thread is left for it.",
+  files: [`.github/workflows/${file}`, WRITE_RUNNER, ".github/workflows/pr-unblock-dispatch.yml", ".github/workflows/pr-dispatch-feedback.yml"],
+  writeCallers: callers(file, `./${WRITE_RUNNER}`).map((id) => listedJob(file, id, "run")),
+  transientActivities: ["address-feedback"],
+  dispatcherRefires: ["address-feedback"],
+  transientStarts:
+    " The push starts no run itself: both review lanes review the new head, and an address-feedback run starts after them if an unresolved thread is left for it.",
 });
+const UNBLOCK_ACTIVITIES = ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"];
+export const LANES = Object.freeze(
+  Object.fromEntries(["pr-unblock.yml", ...UNBLOCK_ACTIVITIES.map((activity) => `pr-unblock-${activity}.yml`)].map((file) => [file, unblockLane(file)])),
+);
 const REFUSED =
   /^lane-token-denied: the broker answered 403 with reason workflow-modified: (\.github\/workflows\/[A-Za-z0-9._-]+\.yml) differs from refs\/heads\/main$/;
 const TRANSIENT =

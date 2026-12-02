@@ -256,10 +256,13 @@ the broker request, and no other permission; it never holds `checks: write` or `
    file denies nothing, so a `workflow_run` read lane still runs after a bot push; the bot's own
    `pull_request` events are skipped by the job `if:` in both files. Both files pass their
    `dispatcher-run-id` input with `dispatcher-workflow: .github/workflows/pr-unblock-dispatch.yml`
-   and `dispatched-workflow: .github/workflows/pr-unblock.yml`, so a `workflow_dispatch` sent by
+   and `dispatched-workflow` set to the caller's own file, `.github/workflows/<lane>.yml`, when its
+   lane is `pr-refine`, `pr-unblock` or a `pr-unblock-<activity>` lane
+   ([the pr-unblock activity workflows](README.md#the-pr-unblock-activity-workflows)), else
+   `.github/workflows/pr-unblock.yml`, so a `workflow_dispatch` sent by
    `github-actions[bot]` proceeds only when it names a run of that dispatcher on the default branch
    whose window holds this run's creation and whose `pr-unblock-dispatched-<id>[-<id>...]`
-   artifact lists this run's id, and this run is `pr-unblock.yml`; every other bot-sent dispatch
+   artifact lists this run's id, and this run is that file; every other bot-sent dispatch
    stops with `untrusted-actor`. The write file, and the read file for a call that passes
    `feedback-context-sha256` (which it fails red unless the skill is `prepare: review-threads`),
    also pass `run-dispatcher-workflow: .github/workflows/pr-dispatch-feedback.yml` with the two
@@ -688,9 +691,9 @@ Read file: a skill runs on ci-workflows'
 [`run-claude-cli`](https://github.com/melodic-software/ci-workflows/blob/c77590135e3a9b059f01f5fa744088bd6af7fcfe/README.md)
 (at the commit `pr-run-activity-read.yml` pins), which takes exactly one credential and falls back to the subscription only as a second
 job. The caller calls the read file twice, each call with one secret, named for its `role`:
-`pr-unblock.yml`'s `fix-ci` passes only `claude-api-key` (`PR_UNBLOCK_CLAUDE_API_KEY`), and
+`pr-unblock-fix-ci.yml`'s `fix-ci` passes only `claude-api-key` (`PR_UNBLOCK_CLAUDE_API_KEY`), and
 `fix-ci-subscription` passes only `claude-code-oauth-token`
-(`PR_UNBLOCK_CLAUDE_CODE_OAUTH_TOKEN`); its `address-feedback` and `review-dependency` calls,
+(`PR_UNBLOCK_CLAUDE_CODE_OAUTH_TOKEN`); the `address-feedback` and `review-dependency` files' calls,
 `pr-refine.yml`'s `fix-docs`, and their `-subscription` calls do the same. Both queue in
 `pr-pipeline-write-<pr>`. `work-resolve-issue.yml`'s `resolve-issue` and
 `resolve-issue-subscription` do the same on the `issue-lane` role's secrets, in one
@@ -938,7 +941,7 @@ App's missing `workflows` permission: sandbox probe run 38148710292 pushed it by
 
 ### prepare: review-threads
 
-A round of review-thread answers is five jobs of `pr-unblock.yml`, so no model ever holds a write
+A round of review-thread answers is five jobs of `pr-unblock-address-feedback.yml`, so no model ever holds a write
 token, and the broker mints one token per job (one with both `contents: write` and
 `pull-requests: write` could enqueue a PR). `address-feedback-select` runs only base code with a
 read-only token, and fails with no head output when the head is in another repository. The model job is a `read` skill leaf whose config sets `prepare: review-threads`
@@ -993,11 +996,12 @@ the base's `.github/scripts/pr-unblock/address-feedback.mjs`, `apply-patch.mjs` 
    second escalation. The dispatcher (`feedback-dispatch.mjs`) dispatches an ungated head for any
    unresolved thread, so such a head reaches this step once: its lane-stopped check then ends the
    head, which a reply job's skip does not release. A failed reply job with no escalation reason
-   (its lane token, a script error) stops as `feedback-publish-failed`, which `pr-unblock.yml`
+   (its lane token, a script error) stops as `feedback-publish-failed`, which `pr-unblock-address-feedback.yml`
    derives from the job's result. A PR diff touching
    `.github/workflows/**` escalates `feedback-protected-path`. Rounds count as the larger of the
    round markers the lanes App posted and the PR commits carrying a `github-actions`
-   `pr-unblock / address-feedback` check run that ended `success` or `failure` (a round whose
+   `pr-unblock / address-feedback` check run, under
+   [either name](README.md#the-pr-unblock-activity-workflows), that ended `success` or `failure` (a round whose
    reply job was refused still counts). At `loop.review-rounds` earlier rounds, a kept thread with
    a write-access human's fix request created after the newest counted round (its latest marker,
    or the completion of a model check run that ended `success`, `failure`, `cancelled` or
@@ -1210,7 +1214,7 @@ model turn.
 
 #### The adjudicator
 
-pr-unblock.yml's `adjudicate-feedback` job runs after the model job, before the push and reply jobs, when
+`pr-unblock-address-feedback.yml`'s `adjudicate-feedback` job runs after the model job, before the push and reply jobs, when
 the leg the reply job reads uploaded replies holding a reply that leaves its thread open
 (`INCORRECT`, `UNCERTAIN` or `VALID-defer`) or a line that is not JSON (the read runner's scan job
 sets `feedback-disputed` from the bytes it uploaded); otherwise it is skipped, and such a reply
@@ -1499,7 +1503,7 @@ its fallback call on the role's OAuth token after the key call hands off
 ([Two calls on one credential each](#two-calls-on-one-credential-each)), and an
 [`apply-patch`](#prepare-apply-patch) script job.
 
-1. `pr-unblock.yml`'s `fix-ci-context` job runs the default branch tip's
+1. `pr-unblock-fix-ci.yml`'s `fix-ci-context` job runs the default branch tip's
    `.github/scripts/pr-unblock/fix-ci-context.mjs` with a token that reads pull requests, checks,
    commit statuses and Actions, and checks out no PR head. After the kill switch it hands the pull
    request to a person (`ci-fix-round-cap`) once the lanes App has pushed `loop.fix-ci-rounds`
@@ -1969,7 +1973,7 @@ such a run names `AUTOMATION_LANES_APP_PRIVATE_KEY` or `app-private-key` in a ke
 a `run:` block, whose `secrets` reference is not `secrets.<name>` with `<name>` (case-insensitive,
 `-` read as `_`) in the shared set `fallback_claude_code_oauth_token`, `claude_code_oauth_token`,
 `claude_api_key`, `github_token` or, in a workflow whose run reaches the read file, in that
-workflow's own entry of the caller map: `pr-refine.yml` and `pr-unblock.yml` may also name
+workflow's own entry of the caller map: `pr-refine.yml`, `pr-unblock.yml` and the `pr-unblock-<activity>.yml` file of each of its four model activities may also name
 `pr_unblock_claude_code_oauth_token` and `pr_unblock_claude_api_key`, `work-resolve-issue.yml`
 `issue_lane_claude_code_oauth_token` and `issue_lane_claude_api_key`; `toJSON(secrets)`,
 `secrets[...]` and bare `secrets` fail. A workflow whose run reaches the read file and has no entry
@@ -2087,7 +2091,7 @@ JSON integer, is the `dispatcher-run-id` input, sent only when set. The broker r
 the OIDC actor is `github-actions[bot]`: such a run mints only when the `pr-unblock-dispatch.yml`
 run it names passes the checks the trusted-trigger gate applies. That run must be on `main`,
 started by a push, a schedule or a listed human, with a re-run attempt started by a listed human. Its head
-must be an ancestor of the tip and no tag may be named `main`. This run must be a `pr-unblock.yml`
+must be an ancestor of the tip and no tag may be named `main`. This run must be a `pr-unblock.yml` or `pr-unblock-<activity>.yml`
 `workflow_dispatch` created between the dispatcher run's `run_started_at` and the earlier of its
 `updated_at` and `run_started_at` plus 10 minutes. The dispatcher run must also hold an unexpired
 `pr-unblock-dispatched-<ids>` artifact whose ids include this run's; the broker reads it once,
@@ -2645,11 +2649,11 @@ here:
 - Any event other than `pull_request` whose run job gated no head SHA, including a read run whose
   `check-broker` job failed: the fallback there would be `github.sha`, the dispatch ref, not the
   PR's commit. The report job notes it in its step summary.
-- A dispatched `pr-unblock.yml` or `pr-refine.yml` run whose dispatcher's file at the commit that
+- A dispatched `pr-unblock-<activity>.yml`, `pr-unblock.yml` or `pr-refine.yml` run whose dispatcher's file at the commit that
   run ran differs from the tip's, which the broker would refuse as `workflow-modified`. That commit
   is the run's head, or for a `pull_request_target` run the one its
   `pr-unblock-target-dispatched-<commit>-<run id>` record names, never its head, which is the PR's.
-  A step of the caller's first job (`dispatcher-current.sh`: in `pr-unblock.yml`, each activity's
+  A step of the caller's first job (`dispatcher-current.sh`: in each pr-unblock workflow, the activity's
   select job or `fix-ci-context`; in `pr-refine.yml`, `select-passes`) compares the two before the
   job reads the PR. `review-dependency-select` holds no `actions: read`, which the compare's run
   read needs, so for that activity the `check-dispatcher-current` job compares first and the

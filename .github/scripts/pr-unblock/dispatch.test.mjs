@@ -65,6 +65,8 @@ function pr(number, overrides = {}) {
   };
 }
 
+const listedIn = (runs, workflow) => (Array.isArray(runs) ? (workflow === "pr-unblock.yml" ? [] : runs) : (runs[workflow] ?? []));
+
 function fakeApi({
   baseTip = { oid: "b".repeat(40), committedAt: 0 },
   stops = new Map(),
@@ -172,7 +174,7 @@ function fakeApi({
       if (workflowRuns instanceof Error) {
         throw workflowRuns;
       }
-      return workflowRuns;
+      return listedIn(workflowRuns, workflow);
     },
     async dispatchWorkflow({ workflow, ref, inputs }) {
       calls.dispatch.push({ workflow, ref, inputs });
@@ -557,16 +559,18 @@ test("a bot's inline review-thread reply leaves another lane's escalation workab
   assert.deepEqual(dispatchedNumbers(api), ["81"]);
 });
 
-test("skips a PR while a resolve-conflicts run for it is queued or going", async () => {
-  for (const status of ["queued", "in_progress", "waiting", "pending"]) {
-    const { api, lines, run } = harness({
-      pages: [[pr(26), pr(27)]],
-      workflowRuns: [{ id: 1, status, display_title: pr_unblockTitle("resolve-conflicts", 26) }],
-    });
-    await run();
-    assert.deepEqual(api.calls.runs, ["pr-unblock.yml"], status);
-    assert.deepEqual(dispatchedNumbers(api), ["27"], status);
-    assert.ok(lines.some((line) => line.includes("#26") && line.includes("run 1")), status);
+test("skips a PR while a resolve-conflicts run for it is queued or going, in its own workflow file or in pr-unblock.yml", async () => {
+  for (const workflow of ["pr-unblock-resolve-conflicts.yml", "pr-unblock.yml"]) {
+    for (const status of ["queued", "in_progress", "waiting", "pending"]) {
+      const { api, lines, run } = harness({
+        pages: [[pr(26), pr(27)]],
+        workflowRuns: { [workflow]: [{ id: 1, status, display_title: pr_unblockTitle("resolve-conflicts", 26) }] },
+      });
+      await run();
+      assert.deepEqual(api.calls.runs, ["pr-unblock-resolve-conflicts.yml", "pr-unblock.yml"], `${workflow} ${status}`);
+      assert.deepEqual(dispatchedNumbers(api), ["27"], `${workflow} ${status}`);
+      assert.ok(lines.some((line) => line.includes("#26") && line.includes("run 1")), `${workflow} ${status}`);
+    }
   }
   const { api, run } = harness({
     pages: [[pr(26), pr(27)]],
@@ -642,12 +646,12 @@ test("a skipped PR does not use one of the maxDispatch slots", async () => {
   assert.deepEqual(dispatchedNumbers(api), ["42", "43", "44"]);
 });
 
-test("dispatches pr-unblock.yml on main with pr-number and dispatcher-run-id, logging workflow_run_id", async () => {
+test("dispatches pr-unblock-resolve-conflicts.yml on main with pr-number and dispatcher-run-id and no activity input, logging workflow_run_id", async () => {
   const { api, lines, run } = harness({ pages: [[pr(51)]] });
   const result = await run();
   assert.deepEqual(api.calls.dispatch, [
     {
-      workflow: "pr-unblock.yml",
+      workflow: "pr-unblock-resolve-conflicts.yml",
       ref: "refs/heads/main",
       inputs: { "pr-number": "51", "dispatcher-run-id": "4242" },
     },
@@ -953,7 +957,11 @@ test("main lists each workflow's runs once, and a rate-limited listing ends the 
   const { api, code, lines } = await mainWithFailedListing(rateLimitedListing());
   assert.equal(code, 0);
   assert.deepEqual(api.calls.dispatch, []);
-  assert.deepEqual(api.calls.runs, ["pr-unblock.yml"], "resolve-conflicts and fix-ci share one pr-unblock.yml listing, and no pr-refine.yml listing is read");
+  assert.deepEqual(
+    api.calls.runs,
+    ["pr-unblock-resolve-conflicts.yml", "pr-unblock.yml", "pr-unblock-fix-ci.yml"],
+    "resolve-conflicts and fix-ci share one pr-unblock.yml listing, and no pr-refine.yml listing is read",
+  );
   assert.ok(lines.includes("dispatched 0 run(s), 0 failure(s)"));
 });
 
@@ -962,7 +970,7 @@ test("main also ends green with nothing dispatched on a run listing that fails f
   assert.equal(code, 0);
   assert.deepEqual(api.calls.dispatch, []);
   assert.ok(lines.includes("dispatched 0 run(s), 0 failure(s)"));
-  assert.ok(lines.some((line) => line.startsWith("::warning::pr-unblock.yml run listing could not be read (GET runs returned 404)")), lines.join("\n"));
+  assert.ok(lines.some((line) => line.startsWith("::warning::pr-unblock-resolve-conflicts.yml run listing could not be read (GET runs returned 404)")), lines.join("\n"));
 });
 
 test("main ends green, dispatching and recording nothing, on an open pull request listing it cannot read", async () => {
@@ -1728,7 +1736,7 @@ const copyRefusal = (head, reason = "shared-copy-sources-changed:lib/x.sh change
   { event: "labeled", actor: COPY_APP, label: { name: "needs-human" }, created_at: "2026-10-18T10:00:00Z" },
 ];
 function copyApi({ timelines = new Map(), checks = new Map(), runs = [], named = new Map() } = {}) {
-  const calls = { dispatched: [], checkReads: [] };
+  const calls = { dispatched: [], checkReads: [], runs: [] };
   return {
     calls,
     listTimeline: async (number) => timelines.get(number) ?? [],
@@ -1738,7 +1746,10 @@ function copyApi({ timelines = new Map(), checks = new Map(), runs = [], named =
       calls.checkReads.push({ sha, checkName });
       return named.get(`${sha} ${checkName}`) ?? (checkName.startsWith("pr-unblock / ") ? checks.get(sha) : undefined) ?? [];
     },
-    listWorkflowRuns: async () => runs,
+    async listWorkflowRuns(workflow) {
+      calls.runs.push(workflow);
+      return listedIn(runs, workflow);
+    },
     async dispatchWorkflow(request) {
       calls.dispatched.push(request);
       return { workflowRunId: 7000 + calls.dispatched.length };
@@ -1754,7 +1765,7 @@ test("sync-shared-copies: dispatches a lanes App PR whose newest pr-merge refusa
   const result = await copyDispatch(api, [node]);
   assert.deepEqual(result, { dispatched: [{ number: 41, workflowRunId: "7001" }], failed: 0 });
   assert.deepEqual(api.calls.dispatched, [
-    { workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "41", activity: "sync-shared-copies", "dispatcher-run-id": "55" } },
+    { workflow: "pr-unblock-sync-shared-copies.yml", ref: "refs/heads/main", inputs: { "pr-number": "41", "dispatcher-run-id": "55" } },
   ]);
   assert.deepEqual(api.calls.checkReads, [
     { sha: node.headRefOid, checkName: "pr-unblock-sync-shared-copies / sync-shared-copies" },
@@ -1788,8 +1799,11 @@ test("sync-shared-copies: a head with its check run is skipped, and recorded onc
   const next = copyApi({ timelines });
   assert.deepEqual(await copyDispatch(next, [node], { record }), { dispatched: [], failed: 0 });
   assert.deepEqual(next.calls.checkReads, []);
-  const flying = copyApi({ timelines, runs: [{ id: 9, status: "in_progress", display_title: pr_unblockTitle("sync-shared-copies", 43) }] });
-  assert.deepEqual(await copyDispatch(flying, [node]), { dispatched: [], failed: 0 });
+  for (const workflow of ["pr-unblock-sync-shared-copies.yml", "pr-unblock.yml"]) {
+    const flying = copyApi({ timelines, runs: { [workflow]: [{ id: 9, status: "in_progress", display_title: pr_unblockTitle("sync-shared-copies", 43) }] } });
+    assert.deepEqual(await copyDispatch(flying, [node]), { dispatched: [], failed: 0 }, `a run going in ${workflow} holds it`);
+    assert.deepEqual(flying.calls.runs, ["pr-unblock-sync-shared-copies.yml", "pr-unblock.yml"]);
+  }
 });
 
 test("sync-shared-copies: a failed select job's failure is retried until limit-stops-per-head failures stand on the head, then recorded", async () => {

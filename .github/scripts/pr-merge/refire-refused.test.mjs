@@ -201,6 +201,27 @@ test("a pr-unblock run refused as workflow-modified on the current head gets one
   assert.ok(w.calls.indexOf(posts(w.calls)[0]) < w.calls.indexOf(pushes(w.calls)[0]));
 });
 
+test("a run of each per-activity pr-unblock file refused as workflow-modified for that file re-fires its PR, and address-feedback is left to its dispatcher", async () => {
+  const jobs = {
+    "resolve-conflicts": "Apply Conflict Patch / Run",
+    "fix-ci": "Apply Patch / Run",
+    "fix-test-scope": "Apply Test Scope / Run",
+    "review-dependency": "Apply Dependency Patch / Run",
+    "sync-shared-copies": "Apply Shared Copies / Run",
+    "address-feedback": "Apply Feedback Patch / Run",
+  };
+  for (const [activity, jobName] of Object.entries(jobs)) {
+    const file = `pr-unblock-${activity}.yml`;
+    const path = `.github/workflows/${file}`;
+    const refused = run(90, { number: 9, title: `PR Unblock ${activity} #9`, jobName, messages: [denial(path)] });
+    const w = world({ pulls: [pr(9)], runs: { [file]: [refused] }, checks: { [sha(9)]: [linkedCheck(90)] }, blobs: { ...MAIN_BLOBS, [path]: BLOB } });
+    assert.equal(await main({ env, github: w.github, actions: w.actions, now: NOW }), 0, activity);
+    assert.ok(w.calls.some((call) => call.startsWith(`GET /repos/${REPO}/actions/workflows/${file}/runs?`)), `${file} is listed`);
+    const expected = activity === "address-feedback" ? [] : [`POST /repos/${REPO}/issues/9/comments ${JSON.stringify({ body: refireComment(path, BLOB, sha(9), file) })}`];
+    assert.deepEqual(posts(w.calls), expected, activity);
+  }
+});
+
 test("main's tip the job resolved with git ls-remote (MAIN_TIP_SHA) is used, not read again; any other value reads it", async () => {
   const tipReads = (calls) => calls.filter((call) => call === `GET /repos/${REPO}/git/ref/heads/main`).length;
   const given = refusedWorld([pr(9)]);

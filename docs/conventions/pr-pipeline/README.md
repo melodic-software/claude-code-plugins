@@ -192,7 +192,8 @@ not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-
 | `pr-review-hosted`, `pr-review-security-hosted` | the PR's own `pull_request` run on a ready head, including the head Refine's push makes |
 | `pr-verify` | `workflow_run` on the completion of a successful, or hold-only, `pr-require-checks` run of a same-repository, non-draft PR ([Verifier verdict](#verifier-verdict)) |
 | `pr-require-checks` | each verify result |
-| `pr-unblock` | a dispatch for each conflicting PR but a Dependabot head (Dependabot rebases its own), each unreviewed review-tier Dependabot PR, and each failing lanes App PR after a push to the default branch or at the dispatcher's half-hourly tick, a dispatch after a review lane finishes on a lanes App PR with an open reviewer-bot thread, a dispatch at the half-hourly tick for a fix request on such a thread or a trusted person's top-level comment addressed to the lane, or a trusted human's dispatch |
+| `pr-unblock-resolve-conflicts`, `pr-unblock-address-feedback`, `pr-unblock-review-dependency`, `pr-unblock-fix-ci`, `pr-unblock-sync-shared-copies`, `pr-unblock-fix-test-scope` | one activity each ([the pr-unblock activity workflows](#the-pr-unblock-activity-workflows)): a dispatch for each conflicting PR but a Dependabot head (Dependabot rebases its own), each unreviewed review-tier Dependabot PR, and each failing lanes App PR after a push to the default branch or at the dispatcher's half-hourly tick, a dispatch after a review lane finishes on a lanes App PR with an open reviewer-bot thread, a dispatch at the half-hourly tick for a fix request on such a thread or a trusted person's top-level comment addressed to the lane, or a trusted human's dispatch |
+| `pr-unblock` (retiring) | a trusted human's dispatch only; no dispatcher sends it a run ([the pr-unblock activity workflows](#the-pr-unblock-activity-workflows)) |
 | `pr-merge` | final check green, or a hold removed |
 | `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; sets Work status `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; that write starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
 | `maintenance-scan-architecture` | its daily schedule, or a dispatch by an account with write access, past its no-model gate job |
@@ -210,7 +211,9 @@ false` or the section cannot be read, `at-cap` when the open issues carrying `op
 `done-job` and fewer than `every-days` (default 1) calendar days passed since the newest completed
 main run whose `done-job` job succeeded (read back through the newest 400 runs). `enabled: false`
 also turns every slot of the lane off. The read runner's `check-broker` gate passes its caller's
-lane (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), and the
+lane (`pr-refine`, `pr-unblock`, its four model lanes `pr-unblock-resolve-conflicts`,
+`pr-unblock-address-feedback`, `pr-unblock-review-dependency` and `pr-unblock-fix-ci`,
+`intake-triage`, `work-resolve-issue`), and the
 `pr-review-hosted` and `pr-review-security-hosted` gates pass theirs beside their variables, as do
 the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk`,
 `maintenance-measure-skill-edit`, `pr-merge`, `work-unblock`, `upstream-apply-changelog`,
@@ -218,7 +221,8 @@ the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk`,
 `pr-run-plugin-evals` reads its section beside `CLAUDE_EVALS_DISABLED` at its trigger and compare
 gates and, through the eval leg's `lane-block` input, before each eval leg's model.
 `pr-require-checks` runs no model and keeps no gate; `lane-gate.test.mjs` records why.
-`pr-unblock` and `post-merge-test-mutation`, the model lanes a merge starts that pass no WIP cap,
+`pr-unblock`, its four model lanes and `post-merge-test-mutation`, the model lanes a merge starts
+that pass no WIP cap,
 cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`; their `open-kind:
 all` counts pull requests as well as issues, since pr-unblock puts `needs-human` on the pull
 request it escalates (`open-kind` defaults to `issues`).
@@ -274,7 +278,7 @@ after the reset), and on a trusted human's `workflow_dispatch`:
   `limits.limit-stops-per-head` of those last three stand on the head. A limit stop is a run whose
   lane-outcome record's `class` is `rate-limit` or `auth` (a refused credential); until it resets the
   dispatcher logs a notice naming the class and the reset time.
-- It dispatches `pr-unblock.yml` on `refs/heads/main` for at most 3 PRs per run, lowest number
+- It dispatches `pr-unblock-resolve-conflicts.yml` on `refs/heads/main` for at most 3 PRs per run, lowest number
   first, passing `pr-number` and `dispatcher-run-id`.
 - A read that fails holds, whatever GitHub answered. A listing it cannot read dispatches nothing,
   and a PR whose holds or check runs it cannot read is skipped, each with a warning, and the next
@@ -289,7 +293,7 @@ after the reset), and on a trusted human's `workflow_dispatch`:
   re-run of a scheduled run fails; the next tick replaces it.
 - With the kill switch on, the run ends green with a notice and dispatches nothing.
 
-In `pr-unblock.yml` no model holds a write token or runs git: `resolve-conflicts-select` (base
+In `pr-unblock-resolve-conflicts.yml` no model holds a write token or runs git: `resolve-conflicts-select` (base
 code only, read-only token) merges the default branch tip into the head and decides clean,
 conflicted or escalate, and posts the `resolve-conflicts` check neutral when no model is needed;
 `resolve-conflicts` (a `read` skill in [patch output mode](pr-run-activity.md#patch-output-mode),
@@ -307,7 +311,7 @@ layer) skips `not-applicable`, clean or conflicting, since every job merges the 
 
 GitHub starts no `pull_request` workflow on a PR with a merge conflict, so a conflicted head gets
 no CI. When `resolve-conflicts` stops on a reason routed to a failing status (below),
-`pr-unblock.yml`'s `report-stop-status` job (a script job with no model, the lane's only
+`pr-unblock-resolve-conflicts.yml`'s `report-stop-status` job (a script job with no model, the lane's only
 `statuses: write`, on its own `GITHUB_TOKEN`) posts a `failure` commit status with context
 `pr-unblock/conflict` on that head; for `unresolved-conflict` it says CI does not run until the
 conflicts are resolved. A push that resolves them is a new head, which the status does not reach.
@@ -324,8 +328,8 @@ rule for both). On any other pull request a person dispatches it.
 
 `pr-unblock`'s `address-feedback` dispatches come from `pr-dispatch-feedback.yml`, also scripted,
 on `workflow_run` `completed` of `pr-review-hosted` and `pr-review-security-hosted`. It takes only
-the upstream run id from the event and reads the rest back. It dispatches `pr-unblock.yml` with
-`activity: address-feedback` when the upstream is a `pull_request` run of one of those two paths in
+the upstream run id from the event and reads the rest back. It dispatches
+`pr-unblock-address-feedback.yml` when the upstream is a `pull_request` run of one of those two paths in
 this repository whose actor and triggering actor satisfy the broker's review-upstream rule (attempt 1 by the lanes App, or any attempt triggered by a listed human; when a review event's latest attempt was a bot re-run, the dispatcher falls back to the sibling broker-accepted review run at that head, or skips naming the attempt and triggering actor if none exists), exactly one open non-draft PR into `main` has its head, the lanes App or an
 [adopted owner](#owner-pull-requests) opened that PR, it carries no `do-not-merge`, both lanes' newest reviewed-head markers
 name the head, an unresolved thread exists that `address-feedback` would keep (left only by the
@@ -348,7 +352,7 @@ reset hold and counts toward `limit-stops-per-head`; since such a head may see n
 each scheduled `pr-unblock-dispatch.yml` run's completion also starts a sweep that decides each
 such head as for its newest completed review run, under three such skips at that head, and
 sends up to five rounds a tick (`SWEEP_TICK_CAP`) once every decision is made, each PR at most
-once), and no `pr-unblock.yml` run titled
+once), and no `pr-unblock-address-feedback.yml` run titled
 `PR Unblock address-feedback #<n>` is still queued or going (both lanes finishing at once). Then it
 runs the base's resolve-config for that PR and head with `address-feedback` selected, so only that
 slot's `applies-when` is decided, and dispatches only when the `pr-unblock` lane and its
@@ -404,7 +408,7 @@ dispatches nothing. On a lanes App PR it posts and resolves nothing: it reads th
 unresolved fail-note thread is open (`address-feedback.mjs` `staleVerifyNotes`,
 by the first comment's original commit) it names the head in `pass-head-sha`. The dispatch job then
 sends a pass-only round (input `verify-pass-head`), needing no workable thread, review marker or
-check-run room, and not held by a round for the PR in progress: `pr-unblock.yml`'s per-PR
+check-run room, and not held by a round for the PR in progress: `pr-unblock-address-feedback.yml`'s per-PR
 concurrency group queues it behind that round. A round waiting to start still holds it, since the
 group keeps one waiting run and sending would cancel that round. When the merge gate's reader, in the dispatch job's FAIL-cap read, reports the FAIL
 at that head superseded (`babysit_verify_evidence.py` `supersededAtHead`, the gate's own
@@ -430,7 +434,7 @@ named note ends as any fix round; no push with every note already addressed stop
 `feedback-already-addressed` with no label: pr-verify judges the head on its own. The next sweep
 run on that head clears the failing status, and the `verify:earlier-fail` refusal keeps holding
 the merge until pr-verify passes the head.
-In `pr-unblock.yml`, `address-feedback-select` (a base job with no model and a read-only token)
+In `pr-unblock-address-feedback.yml`, `address-feedback-select` (a base job with no model and a read-only token)
 keeps the threads, `address-feedback` (the model job, `read`, on the read runner with a
 subscription fallback) answers them and hands on a patch and its replies,
 `apply-feedback-patch` (a script job with no model, `mutate-branch`) pushes the patch, and
@@ -450,6 +454,41 @@ any text holds a line a gate reads or the body's gate-read lines would change. I
 those sections and its `## Follow-ups` entries. `fix-ci` rewrites no body section; an attended
 session does ([`monitor.md`](../../../plugins/source-control/skills/pull-request/reference/monitor.md)
 §3.3.2 step 5).
+
+### The pr-unblock activity workflows
+
+The `pr-unblock` lane runs each activity in its own workflow, `pr-unblock-<activity>.yml`, whose
+file stem is its lane id: `pr-unblock-resolve-conflicts`, `pr-unblock-sync-shared-copies`,
+`pr-unblock-fix-test-scope`, `pr-unblock-address-feedback`, `pr-unblock-review-dependency` and
+`pr-unblock-fix-ci`. The dispatchers send each activity to its own file with `pr-number` and
+`dispatcher-run-id` and no `activity` input. `pr-unblock.yml`, which ran every activity under the
+one lane id `pr-unblock`, is retiring. Elsewhere in this document `pr-unblock` names all of them.
+Each file keeps the `pr-unblock` role and its `PR_UNBLOCK_*` secrets, the `pr-unblock/<activity>`
+commit statuses, the `Lane-Activity: pr-unblock/<activity>` trailers and the
+`<!-- pr-unblock:... -->` markers. Its workflow concurrency group, `pr-unblock-<activity>-<n>`, is
+the string `pr-unblock.yml` renders, so an old run and a new run of one activity on one PR never
+overlap.
+
+**Check-run names.** A run of `pr-unblock-<activity>.yml` posts its checks as
+`pr-unblock-<activity> / <leaf>`, such as `pr-unblock-fix-ci / apply-patch`; `pr-unblock.yml`
+posts `pr-unblock / <leaf>`. Until `pr-unblock.yml` is removed, every reader of these check runs
+accepts both names: the dispatchers' per-head skips, caps and handled records, fix-ci's rung and
+address-feedback's round count, so a head's retries and caps carry over between the files. Where
+this document or [`pr-run-activity.md`](pr-run-activity.md) names a check run
+`pr-unblock / <leaf>`, read either name.
+
+**Removal.** `pr-unblock.yml`, its `pr-unblock` lane id and the old-name reads are removed once no
+open pull request's head carries a `pr-unblock / <leaf>` check run without a newer
+`pr-unblock-<activity> / <leaf>` run for the same activity.
+
+**Switches.** `lanes.pr-unblock.enabled: false` stops the four model lanes
+(`pr-unblock-resolve-conflicts`, `pr-unblock-address-feedback`, `pr-unblock-review-dependency` and
+`pr-unblock-fix-ci`) and `pr-unblock.yml`'s model activities: the lane gate reads the `pr-unblock`
+block for every `pr-unblock-<activity>` lane beside the lane's own. A lane's own block,
+`lanes.pr-unblock-<activity>.enabled: false`, stops that lane's model activities alone.
+`pr-unblock-sync-shared-copies` and `pr-unblock-fix-test-scope` run no model and pass no lane
+gate, so neither block stops them; only the kill switches `CLAUDE_LANES_DISABLED` and
+`CLAUDE_LANES_REPO_DISABLED` do.
 
 ### The work-unblock sweep
 
@@ -662,7 +701,7 @@ A round that answers only comments still counts toward the round cap. To start a
 trusted-actor list dispatches the lane directly:
 
 ```bash
-gh workflow run pr-unblock.yml -R melodic-software/claude-code-plugins -f pr-number=<n> -f activity=address-feedback
+gh workflow run pr-unblock-address-feedback.yml -R melodic-software/claude-code-plugins -f pr-number=<n>
 ```
 
 That run names no dispatcher run, so the gate checks that account as the actor, and the select
@@ -700,13 +739,13 @@ stays held; with one, the write runner lifts only the human-gated hold for that 
 `pr-unblock`'s `review-dependency` dispatches come from the same `pr-unblock-dispatch.yml` run,
 so the gate and the broker check them as they check a conflict dispatch. After the conflict
 dispatches it lists open, non-draft, same-repository Dependabot PRs into `main`, sorts each with
-`dependency-classify.mjs`, and dispatches `pr-unblock.yml` with `activity: review-dependency` for
+`dependency-classify.mjs`, and dispatches `pr-unblock-review-dependency.yml` for
 at most 2 `review`-tier PRs per run whose head has no `pr-unblock / review-dependency` check run
 from the GitHub Actions app (the untrusted-trigger skip aside; one that started before the head's
 newest `pr-unblock / apply-dependency-verdict` check run stops counting when that run skipped
 `no-model-turn`, unless it is a limit stop, and the round cap still bounds the retries). Their run
 ids join the same dispatched-runs record. A push to `main`, the half-hourly tick or a hand run
-wakes it. In `pr-unblock.yml`, no
+wakes it. In `pr-unblock-review-dependency.yml`, no
 model holds a write token: `review-dependency-select` (base code only, read-only token) selects
 the pull request or posts its check neutral; `review-dependency` (a `read` skill in
 [patch output mode](pr-run-activity.md#patch-output-mode), on run-claude-cli with the
@@ -751,7 +790,7 @@ failing status and the `needs-session` label.
 group's directories pin different versions; the check also fails when no pip group reads or a
 group directory's `requirements.in` cannot be read.
 
-`pr-unblock`'s `fix-ci` runs in separate jobs of `pr-unblock.yml`, so no model holds a write token:
+`pr-unblock`'s `fix-ci` runs in separate jobs of `pr-unblock-fix-ci.yml`, so no model holds a write token:
 `fix-ci-context` (base code only, read-only token) writes the failing checks' context or hands
 the pull request to a person once `loop.fix-ci-rounds` fixes were pushed; `fix-ci` (a `read`
 skill in [patch output mode](pr-run-activity.md#patch-output-mode), on run-claude-cli with the
@@ -1677,13 +1716,14 @@ the rules that only tighten in
     review itself and set the counts the gate reads, and each workflow that holds a credential
     beyond its job's `GITHUB_TOKEN`: a secret other than `GITHUB_TOKEN`, a lane token
     (`request-lane-token`), or an OIDC token (`id-token: write`), `pr-merge.yml` and
-    `pr-unblock.yml` among them (owner decision Q11 (A), 2026-10-28: a job token dies with its job
+    `pr-unblock.yml` and each `pr-unblock-<activity>.yml` among them (owner decision Q11 (A), 2026-10-28: a job token dies with its job
     and cannot push to main past branch protection, while an App key or PAT outlives the run). So
     is ci-status, `pr-require-checks.yml`, which posts the required status and runs the hold step,
     named by file, and each workflow whose job token has `actions: write` (or `write-all`), which
     can dispatch those credentialed workflows, `intake-reenter.yml` and
     `pr-dispatch-feedback.yml` among them: a logic edit inside scopes it already holds trips no
-    patch hold, so a model verdict alone never clears it. 23 workflows are gated.
+    patch hold, so a model verdict alone never clears it. The gated workflows are listed in the
+    `hold-floor GATE_WORKFLOWS` block of `docs/conventions/pr-pipeline.yaml`.
     `scripts/sync-hold-floor.py` derives these rows from the workflow files with
     `diff_risk.gated_workflow`, so a workflow that gains a secret or `actions: write` joins the
     gate, and `--check` fails on a stale table. A workflow whose job token writes other scopes

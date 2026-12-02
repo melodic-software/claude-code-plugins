@@ -64,6 +64,8 @@ function pr(number, { checks = [lanes("FAILURE")], ...overrides } = {}) {
   };
 }
 
+const listedIn = (runs, workflow) => (Array.isArray(runs) ? (workflow === "pr-unblock.yml" ? [] : runs) : (runs[workflow] ?? []));
+
 function fakeApi({
   pages = [[]],
   cost = 1,
@@ -157,12 +159,12 @@ function fakeApi({
         baseCommittedAt,
       };
     },
-    async listWorkflowRuns() {
+    async listWorkflowRuns(workflow) {
       calls.runs += 1;
       if (workflowRuns instanceof Error) {
         throw workflowRuns;
       }
-      return workflowRuns;
+      return listedIn(workflowRuns, workflow);
     },
     async dispatchWorkflow({ workflow, ref, inputs }) {
       calls.dispatch.push({ workflow, ref, inputs });
@@ -195,9 +197,9 @@ test("a lanes App PR whose ci-status failed is dispatched fix-ci with the dispat
   assert.deepEqual(result, { dispatched: [{ number: 5, workflowRunId: "7005" }], failed: 0 });
   assert.deepEqual(api.calls.dispatch, [
     {
-      workflow: "pr-unblock.yml",
+      workflow: "pr-unblock-fix-ci.yml",
       ref: "refs/heads/main",
-      inputs: { "pr-number": "5", activity: "fix-ci", "dispatcher-run-id": "4242" },
+      inputs: { "pr-number": "5", "dispatcher-run-id": "4242" },
     },
   ]);
 });
@@ -754,7 +756,15 @@ test("a fix-ci run for the PR that is not done yet holds the dispatch", async ()
     result.dispatched.map((d) => d.number),
     [6],
   );
-  assert.equal(api.calls.runs, 1);
+  assert.equal(api.calls.runs, 2, "one listing of pr-unblock-fix-ci.yml and one of pr-unblock.yml");
+});
+
+test("a fix-ci run going in pr-unblock-fix-ci.yml or in pr-unblock.yml holds the dispatch for its PR", async () => {
+  for (const workflow of ["pr-unblock-fix-ci.yml", "pr-unblock.yml"]) {
+    const { result, lines } = await run({ pages: [[pr(5), pr(6)]], workflowRuns: { [workflow]: [{ id: 1, status: "queued", display_title: "PR Unblock fix-ci #5" }] } });
+    assert.deepEqual(result.dispatched.map((d) => d.number), [6], workflow);
+    assert.ok(lines.some((line) => line.includes("#5") && line.includes("run 1 is not done yet")), workflow);
+  }
 });
 
 test("a run listing that cannot be read, rate-limited or not, defers with a warning and fails nothing", async () => {
@@ -1429,7 +1439,7 @@ const sinceStop = (run, extra = {}) => ({ ...run, display_title: run.display_tit
 test("a head whose fix-ci stop fails with every check passed is dispatched fix-ci once", async () => {
   const { api, result } = await run({ pages: [[settled(green)]] });
   assert.deepEqual(result, { dispatched: [{ number: 9, workflowRunId: "7009" }], failed: 0 });
-  assert.deepEqual(api.calls.dispatch.map((call) => call.inputs), [{ "pr-number": "9", activity: "fix-ci", "dispatcher-run-id": "4242" }]);
+  assert.deepEqual(api.calls.dispatch.map((call) => call.inputs), [{ "pr-number": "9", "dispatcher-run-id": "4242" }]);
   const error = await run({ pages: [[settled([lanes("SUCCESS"), fixCiStop("ERROR")])]] });
   assert.equal(error.api.calls.dispatch.length, 1);
 });
@@ -1469,6 +1479,14 @@ test("a fix-ci stop is left on a head with a check failing or going, a run since
   assert.equal(older.api.calls.dispatch.length, 1);
 });
 
+test("runs since a fix-ci stop count toward the sweep's cap whether pr-unblock-fix-ci.yml or pr-unblock.yml ran them", async () => {
+  const [first, second, third] = FIX_CI_RUNS.map((run) => sinceStop(run));
+  const split = await run({ pages: [[settled(green)]], workflowRuns: { "pr-unblock-fix-ci.yml": [first, second], "pr-unblock.yml": [third] } });
+  assert.deepEqual(split.api.calls.dispatch, [], "three runs across both files reach the cap");
+  const two = await run({ pages: [[settled(green)]], workflowRuns: { "pr-unblock-fix-ci.yml": [first], "pr-unblock.yml": [third] } });
+  assert.equal(two.api.calls.dispatch.length, 1, "two runs across both files leave it under the cap");
+});
+
 test("a run since the fix-ci stop that finished without clearing it, such as a dispatcher-stale one, does not keep the head from being sent again", async () => {
   assert.ok(FIX_CI_RUNS.every((run) => isPrUnblockTitle(run.display_title, "fix-ci", Number(run.display_title.split("#")[1]))));
   const { api, lines } = await run({ pages: [[settled(green)]], workflowRuns: [sinceStop(FIX_CI_RUNS[0])] });
@@ -1498,7 +1516,7 @@ function scopeApi({ required = new Map(), checks = new Map(), runs = [] } = {}) 
       return required.get(sha) ?? TRACE_RUN;
     },
     listCheckRuns: async ({ sha, checkName }) => (checks.get(sha) ?? []).filter((run) => run.name === checkName),
-    listWorkflowRuns: async () => runs,
+    listWorkflowRuns: async (workflow) => listedIn(runs, workflow),
     async dispatchWorkflow(request) {
       calls.dispatch.push(request);
       return { workflowRunId: 7000 + calls.dispatch.length };
@@ -1510,9 +1528,17 @@ test("fix-test-scope: an active owner PR whose trace alone failed is dispatched 
   const api = scopeApi();
   const node = scopePr(51);
   const result = await dispatchTestScope({ api, runId: 55, log: () => {}, listed: [node] });
-  assert.deepEqual(api.calls.dispatch, [{ workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "51", activity: "fix-test-scope", "dispatcher-run-id": "55" } }]);
+  assert.deepEqual(api.calls.dispatch, [{ workflow: "pr-unblock-fix-test-scope.yml", ref: "refs/heads/main", inputs: { "pr-number": "51", "dispatcher-run-id": "55" } }]);
   assert.deepEqual(result, { dispatched: [{ number: 51, workflowRunId: "7001" }], failed: 0 });
   assert.notEqual(skipReason(node, { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: DEFAULTS.checkName, holdLabels: DEFAULTS.holdLabels, restarts: 1, now: NOW }), "", "fix-ci would not take this owner PR");
+});
+
+test("fix-test-scope: a run going in pr-unblock-fix-test-scope.yml or in pr-unblock.yml holds its PR", async () => {
+  for (const workflow of ["pr-unblock-fix-test-scope.yml", "pr-unblock.yml"]) {
+    const api = scopeApi({ runs: { [workflow]: [{ id: 3, status: "in_progress", display_title: "PR Unblock fix-test-scope #51" }] } });
+    const result = await dispatchTestScope({ api, runId: 55, log: () => {}, listed: [scopePr(51)] });
+    assert.deepEqual(result, { dispatched: [], failed: 0 }, workflow);
+  }
 });
 
 test("fix-test-scope: no dispatch for a fork, a draft, Dependabot, a do-not-merge or needs-session label, or lanes that passed", () => {
