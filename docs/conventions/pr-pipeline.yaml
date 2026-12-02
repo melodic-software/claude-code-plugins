@@ -311,7 +311,7 @@ activities:
     inputs: [issue]
   apply-changelog:
     skill: harness-ops:changelog
-    args: apply --ci
+    args: apply --ci --unattended
     effect: read
     gating: advisory
     reads-untrusted: true
