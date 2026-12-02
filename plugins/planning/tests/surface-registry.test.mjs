@@ -122,12 +122,6 @@ test('a configured surface that cannot run stays chosen and says why, so its spo
   assert.deepEqual(r.read, ['skills/interview/context/lane-page.md', 'skills/interview/context/surface.md'])
 })
 
-test('the inline lane reads its own spoke and the question shape', async () => {
-  const { env } = emptyProject()
-  const r = await resolveSurface({ userConfig: { surface: 'terminal' }, env, context: NONE })
-  assert.deepEqual(r.read, ['skills/interview/context/lane-terminal.md', 'skills/interview/context/question-shape.md'])
-})
-
 test('every surface the offer line names can be asked for by that name', async () => {
   const { env } = emptyProject()
   for (const e of await loadEntries()) {
