@@ -56,6 +56,13 @@
       "description": "Where a diagram is drawn. auto (default) picks by surface; terminal: inline Mermaid or ASCII; local-page: a local HTML file; excalidraw or tldraw: that connected canvas server; excalidraw-file: a docs/diagrams/ file, never committed. An unavailable target, or one hosted_canvas forbids, uses auto.",
       "default": "auto",
       "options": ["auto", "terminal", "local-page", "excalidraw", "tldraw", "excalidraw-file"]
+    },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /slides. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in visualization.yaml beats this option.",
+      "default": "on",
+      "options": ["on", "off"]
     }
   }
 }
