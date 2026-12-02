@@ -2,6 +2,7 @@
 # test-scope: plugins/planning/shared/tests/fixtures/*.json
 # test-scope: plugins/planning/shared/session.py plugins/planning/skills/interview/context/lane-shared.md
 # test-scope: plugins/planning/surface/schema/*.schema.json
+# test-scope: plugins/planning/surface/question_shape.py
 
 from __future__ import annotations
 
