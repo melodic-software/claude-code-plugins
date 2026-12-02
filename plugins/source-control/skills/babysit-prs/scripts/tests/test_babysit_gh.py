@@ -668,8 +668,6 @@ class ViewPrRestFallbackTests(unittest.TestCase):
                 },
             ]
         if "/status" in endpoint:
-            # The recorded `--paginate --slurp` answer; without `--paginate`
-            # gh returns the first page alone.
             return self.STATUS_PAGES if "--paginate" in args else self.STATUS_PAGES[0]
         if endpoint.endswith("/reviews?per_page=100"):
             return [
