@@ -105,7 +105,7 @@ async function brokenBody(response) {
  * idempotent request (a GET, or a GraphQL query) has each attempt aborted
  * after attemptTimeoutMs and is sent again, at most 3 attempts in all, after a
  * full-jitter wait (a random share of 2 s, then of 4 s), when GitHub answers
- * it 5xx, answers a GET 200 with an empty body or unparsable JSON, or it fails
+ * it 5xx, answers it 200 with an empty body or unparsable JSON, or it fails
  * on the network. Failed attempts' time plus the waits, summed over every call
  * through one wrapper, is capped at SERVER_RETRY_BUDGET_MS. The last answer is
  * returned, or the last error thrown. Any other request is sent once and never
@@ -142,7 +142,7 @@ export function retryServerErrors(
       let broken = false;
       try {
         response = await fetchImpl(url, { ...init, signal, [RESEND]: resend });
-        broken = method === "GET" && (await brokenBody(response));
+        broken = idempotent && (await brokenBody(response));
       } catch (thrown) {
         error = thrown;
       }
