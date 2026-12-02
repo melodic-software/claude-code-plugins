@@ -175,6 +175,15 @@ on the first `to` entry, with a copy under the plugin's own name listed as a fil
 its directory. A decline of `from` counts for every `to` entry, and plan carries it to each entry's
 own key. Each rule is a migration line, like an earlier name.
 
+A plugin that dropped an entry with no successor adds an optional top-level `retiredEntries` array
+(`"retiredEntries": [{"name": "lint", "event": "pre-commit", "script": "lint.sh"}]`), never naming a
+current entry or an `earlierEntries` `from`. The installer reports what an install of it left, under
+the plugin's own name, as superseded drift on its own row: a copy carrying its stamp, its
+`<event>.d` marker, a lefthook job `<plugin>-<name>`, a husky line running its copy, a git config
+hook. `copy` removes the stamped copy and the marker; the hook-manager lines are listed for the
+setup skill to remove. Its decline key carries to nothing. Each item is a migration line, like an
+earlier name.
+
 A plugin whose entries pick their adapter per repository
 ([Hooks run the shipped adapter](#hooks-run-the-shipped-adapter)) adds a top-level `ecosystems`
 array of the `docs/conventions/ecosystems/<id>.yaml` ids whose records its setup reports, and

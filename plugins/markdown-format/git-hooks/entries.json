@@ -6,6 +6,7 @@
     "aggregate": "lefthook-remote.yml"
   },
   "earlierEntries": [{ "from": "markdown-check", "to": ["format"] }],
+  "retiredEntries": [{ "name": "lint", "event": "pre-commit", "script": "lint.sh" }],
   "ecosystems": ["markdown"],
   "entries": [
     {

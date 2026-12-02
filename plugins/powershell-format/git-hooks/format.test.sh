@@ -44,6 +44,25 @@ expect "only the line the commit adds is formatted" "0|a.ps1|" "$(check "$REPO")
 expect "the untouched miscased line keeps its bytes in the index" "$(printf 'get-childitem .\nGet-Date')" "$(git -C "$REPO" show :a.ps1)"
 
 new_repo
+printf 'get-childitem .\nget-date' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+git -C "$REPO" commit -q -m no-final-newline --no-verify
+printf 'get-item .\nget-childitem .\nget-date' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+check "$REPO" >/dev/null
+expect "an untouched last line with no final newline keeps its bytes" "$(printf 'Get-Item .\nget-childitem .\nget-datex')" "$(
+  git -C "$REPO" show :a.ps1
+  printf x
+)"
+printf 'get-item .\nget-childitem .\nget-date\nget-host' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+check "$REPO" >/dev/null
+expect "an added last line gets a final newline, and the line it follows counts as changed" "$(printf 'Get-Item .\nget-childitem .\nGet-Date\nGet-Host\nx')" "$(
+  git -C "$REPO" show :a.ps1
+  printf x
+)"
+
+new_repo
 printf 'function A {\n    get-childitem .\n}\n\nfunction B {\n    get-childitem .\n    get-date\n}\n' >"$REPO/a.ps1"
 git -C "$REPO" add a.ps1
 git -C "$REPO" commit -q -m unformatted --no-verify

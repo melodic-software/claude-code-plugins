@@ -21,6 +21,11 @@ printf 'get-childitem .\n' >"$REPO/a.ps1"
 git -C "$REPO" add a.ps1
 lr_commit format
 lr_expect_pass "format: a staged unformatted file commits"
+job_state() {
+  printf '%s\n' "$LR_ERR" >"$WORK/job-state.out"
+  grep -qv 'skip' < <(grep 'powershell-format-remote-format' "$WORK/job-state.out") && echo ran || echo skipped
+}
+expect "a commit with a PowerShell file runs the format job" ran "$(job_state)"
 expect "format: the committed file is the formatted one" $'Get-ChildItem .' "$(git -C "$REPO" show HEAD:a.ps1)"
 lr_skip_keeps powershell-format-remote-format b.ps1 $'get-childitem .\n'
 
@@ -28,9 +33,7 @@ printf 'notes\n' >"$REPO/notes.txt"
 git -C "$REPO" add notes.txt
 lr_commit no-powershell
 lr_expect_pass "a commit with no PowerShell file passes"
-printf '%s\n' "$LR_ERR" >"$WORK/no-powershell.out"
-expect "a commit with no PowerShell file skips the format job" "skipped" \
-  "$(grep -qv 'skip' < <(grep 'powershell-format-remote-format' "$WORK/no-powershell.out") && echo ran || echo skipped)"
+expect "a commit with no PowerShell file skips the format job" skipped "$(job_state)"
 
 # shellcheck disable=SC2016 # a PowerShell variable, not a substitution
 printf 'Get-ChildItem .\n$global:foo = 1\n' >"$REPO/c.ps1"

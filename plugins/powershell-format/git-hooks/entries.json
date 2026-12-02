@@ -6,6 +6,7 @@
     "aggregate": "lefthook-remote.yml"
   },
   "earlierEntries": [{ "from": "powershell-check", "to": ["format"] }],
+  "retiredEntries": [{ "name": "lint", "event": "pre-commit", "script": "lint.sh" }],
   "ecosystems": ["powershell"],
   "entries": [
     {

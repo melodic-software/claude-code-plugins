@@ -165,8 +165,10 @@ for ((i = 0; i < RT_GN; i++)); do
   done
 done
 
+lint_off=0
+[[ "$(git config --type=bool --get checks.markdown-format.lint.declined 2>/dev/null)" == true ]] && lint_off=1
 lint_child() {
-  "${CHECKS_CHILD_BASH:-$BASH}" "$here/lint.sh" || tool_failed=1
+  ((lint_off)) || "${CHECKS_CHILD_BASH:-$BASH}" "$here/lint.sh" || tool_failed=1
   exit "$tool_failed"
 }
 if ((${#written[@]} == 0)); then
@@ -472,6 +474,7 @@ fi
 
 checks_restage "${written[@]}" || tool_failed=1
 ((gone)) && lint_child
+((lint_off)) && exit "$tool_failed"
 checks_changed_lines "$CHECKS_TMP/ranges-written" || exit 1
 checks_filter_findings "$CHECKS_TMP/ranges-written" <"$CHECKS_TMP/mapped" >"$CHECKS_TMP/blocking"
 if [[ -s "$CHECKS_TMP/blocking" ]]; then

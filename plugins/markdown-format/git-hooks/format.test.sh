@@ -123,6 +123,17 @@ expect "an unfixable finding on a line the commit leaves alone does not block" "
 expect "the added line is fixed and the untouched finding line keeps its bytes" "$(printf '# T\n\n<b>x</b>\n\nmore')" "$(git -C "$REPO" show :a.md)"
 
 new_repo
+git -C "$REPO" config checks.markdown-format.lint.declined true
+printf '# T\n\n<b>x</b>\n\n\n\nend' >"$REPO/a.md"
+git -C "$REPO" add a.md
+expect "a declined lint entry: the file is still formatted and its finding does not block" "0|a.md|" "$(check "$REPO")"
+printf '# T\n\n<b>y</b>\n' >"$REPO/gone.md"
+git -C "$REPO" add gone.md
+rm "$REPO/gone.md"
+git -C "$REPO" reset -q a.md
+expect "a declined lint entry: a staged file deleted from the work tree is not linted either" "0||" "$(check "$REPO")"
+
+new_repo
 printf '# T\n\n<b>x</b>\n\n\n\nend' >"$REPO/a.md"
 git -C "$REPO" add a.md
 expect "a fix that removes lines still reports the unfixable finding at its line in the written file" "1|a.md|a.md:3: MD033/no-inline-html Inline HTML [Element: b]

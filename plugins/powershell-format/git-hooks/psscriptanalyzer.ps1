@@ -312,16 +312,22 @@ function formatRanges([string]$text, $ranges) {
 function formatFile([string]$file) {
     $src = readSource $file
     if ($null -eq $src) { return }
+    $addEol = $true
     if ($null -eq $rangesByFile) {
         $formatted = Invoke-Formatter -ScriptDefinition $src.Text -Settings $settings
     } else {
         $rel = [System.IO.Path]::GetRelativePath($env:PSSA_REPO_ROOT, $file).Replace("\", "/")
         if (-not $rangesByFile.ContainsKey($rel)) { return }
-        $formatted = formatRanges $src.Text $rangesByFile[$rel]
+        $ranges = $rangesByFile[$rel]
+        $formatted = formatRanges $src.Text $ranges
+        if (-not $src.Text.EndsWith("`n")) {
+            $last = ([regex]::Matches($src.Text, "`n")).Count + 1
+            $addEol = @($ranges | Where-Object { $_[0] -le $last -and $_[1] -ge $last }).Count -gt 0
+        }
     }
     $changedEvenInCaseOnly = $formatted -cne $src.Text
     if ($changedEvenInCaseOnly) {
-        if (-not $formatted.EndsWith("`n")) {
+        if ($addEol -and -not $formatted.EndsWith("`n")) {
             $formatted += "`n"
         }
         [System.IO.File]::WriteAllText($file, $formatted, $src.Encoding)
