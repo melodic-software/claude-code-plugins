@@ -8,10 +8,10 @@ import { createGitHub, GitHubError, isFault, paginate } from "../lib/github-clie
 import { loadTrustedList } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { checkWip, listedStatusOf, searchRateLimit } from "../../actions/check-wip-cap/check-wip-cap.mjs";
 import { readLimits, readWip } from "../work-resolve-issue/limits.mjs";
-import { ADMISSION_STATUS_READS, admit, authorTrust, CLEAR_ADMITTED, CLEAR_READY, CONFIRMED, earlierFlags, EARLIER, INTAKE_LANE, isAppId as isApp, judgedLine, loadRules, noteUnrunnable, ownVerdict, specOf, strongestReason, UNRECORDED, UNTRUSTED, VERDICT_CLEARED, VERDICT_FLAGS as FLAGS, VERDICT_HEADING, VERDICT_MARKER } from "./admit.mjs";
+import { ADMISSION_STATUS_READS, admit, authorTrust, holdOff, ownActorHolds, CLEAR_ADMITTED, CLEAR_READY, CONFIRMED, earlierFlags, EARLIER, INTAKE_LANE, isAppId as isApp, judgedLine, loadRules, noteUnrunnable, ownVerdict, specOf, strongestReason, UNRECORDED, UNTRUSTED, VERDICT_CLEARED, VERDICT_FLAGS as FLAGS, VERDICT_HEADING, VERDICT_MARKER } from "./admit.mjs";
 import { isDecisionComment, selectTrustedIssueComments } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { ACTIONS_BOT_ID, LANES_APP_LOGIN, NEEDS_DECISION, NEEDS_HUMAN, NEEDS_PROTOTYPE, READY } from "../lib/lane-vocabulary.mjs";
-import { personReasonLines } from "../lib/stop-reason.mjs";
+import { personReasonLines, workflowOnlyHold } from "../lib/stop-reason.mjs";
 import { MAX_TEXT_BLOCKERS, parseBlockedBy, textBlockers, writeEdges } from "./edges.mjs";
 import { OUTSIDE_ACTOR_LABEL, UNTRUSTED_LABELS } from "../pr-merge/merge-holds.mjs";
 import { FIELD_API, postOptionNames, statusWriter } from "../../actions/resolve-config/write-status.mjs";
@@ -228,7 +228,7 @@ export function parseVerdict(body, dimensionsConfig, typedText = "") {
 
 export function planWrites(
   verdict,
-  { labels, rawLabels = labels, fields, dimensionsConfig, appId, humans = new Set(), holdSetters = {}, earlierFlags = [], triageLabels = [] },
+  { labels, rawLabels = labels, fields, dimensionsConfig, appId, humans = new Set(), holdSetters = {}, earlierFlags = [], triageLabels = [], workflowHolds = [] },
 ) {
   const had = (name) => labels.includes(name) || rawLabels.includes(name);
   const reasons = [...verdict.problems];
@@ -287,7 +287,7 @@ export function planWrites(
     const appHolds =
       earlierFlags === null || earlierFlags.length > 0
         ? []
-        : holds.filter((label) => !PERSON_HOLDS.has(label) && isApp(holdSetters[label], appId));
+        : holds.filter((label) => (!PERSON_HOLDS.has(label) && isApp(holdSetters[label], appId)) || workflowHolds.includes(label));
     const kept = holds.filter((label) => !appHolds.includes(label));
     const found = kept.map((label) => `held by ${label}`);
     const holdCodes = kept.map((label) => (label === OUTSIDE_ACTOR_LABEL ? "security" : "intent"));
@@ -376,7 +376,7 @@ async function labelSetters(labels, since, events, appId) {
   const held = new Set(labels.filter((label) => HOLDS.has(label)));
   const setters = {};
   if (held.size === 0) {
-    return { setters, triage: [] };
+    return { setters, triage: [], history: [] };
   }
   const before = new Set();
   const bot = new Set();
@@ -410,7 +410,7 @@ async function labelSetters(labels, since, events, appId) {
       other.add(name);
     }
   }
-  return { setters, triage: [...bot].filter((name) => !before.has(name) && !other.has(name)) };
+  return { setters, triage: [...bot].filter((name) => !before.has(name) && !other.has(name)), history };
 }
 
 async function readFields(github, repository, number, fieldSetters) {
@@ -440,7 +440,7 @@ export async function verdictStatus(labels, config) {
 const STATUS_ADDS = new Set([READY, NEEDS_DECISION, NEEDS_PROTOTYPE]);
 const QUEUE_LABELS = new Set([READY, NEEDS_TRIAGE, CONFIRMED, NEEDS_PROTOTYPE]);
 
-export async function run({ env, github, dimensionsConfig, fieldSetters, admitIssue, noteSplit, setStatus = async () => {}, statusConfig = null, statusOf, log = console.log }) {
+export async function run({ env, github, dimensionsConfig, fieldSetters, admitIssue, noteSplit, setStatus = async () => {}, statusConfig = null, statusOf, holds = ownActorHolds(undefined), log = console.log }) {
   if (env.KILL_SWITCH !== "proceed") {
     log("apply-verdict: the kill switch did not answer proceed; nothing read or written");
     return { outcome: "stopped" };
@@ -492,8 +492,15 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
   const labels = statusOf ? await statusOf(number, issueLabels) : issueLabels;
   const fields = await readFields(github, repository, number, fieldSetters);
   const events = statusOf ? () => statusOf.events(number) : () => paginate(github, `${base}/events`);
-  const { setters, triage } = await labelSetters(labels, startedAt, events, appId);
+  const { setters, triage, history } = await labelSetters(labels, startedAt, events, appId);
   let flagsBefore = earlierFlags(comments, appId);
+  if (!holds["earlier-intent-carry"] && flagsBefore?.includes("intent")) {
+    flagsBefore = flagsBefore.filter((flag) => flag !== "intent");
+    log(`apply-verdict: #${number}: ${holdOff("earlier-intent-carry", "an earlier verdict's intent flag is not carried; this verdict judges intent")}`);
+  }
+  const ours = (actor) => actor?.id === ACTIONS_BOT_ID || isApp(actor?.id, appId);
+  const workflowHolds =
+    !holds["needs-human-workflow"] && labels.includes(NEEDS_HUMAN) && workflowOnlyHold({ label: NEEDS_HUMAN, events: history, comments, isOurs: ours }) ? [NEEDS_HUMAN] : [];
   const own = ownVerdict(comments, appId);
   if (own && labels.some((label) => HOLDS.has(label)) && flagsBefore?.includes("intent")) {
     try {
@@ -514,8 +521,12 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
       holdSetters: setters,
       earlierFlags: flagsBefore,
       triageLabels: triage,
+      workflowHolds,
     });
   let plan = planFor(labels);
+  if (workflowHolds.length > 0 && plan.remove.includes(NEEDS_HUMAN)) {
+    log(`apply-verdict: #${number}: ${holdOff("needs-human-workflow", `${NEEDS_HUMAN} stands only for workflow reasons, so this verdict releases it`)}`);
+  }
 
   if (plan.fieldWrites.length > 0) {
     const post = (issue_field_values) => github("POST", `${base}/issue-field-values`, { issue_field_values }, FIELD_API, { resendOnce: true });
@@ -899,6 +910,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       const result = await run({
         env,
         github,
+        holds: ownActorHolds(rules()),
         dimensionsConfig: issueDimensionsFromBase(env),
         fieldSetters,
         admitIssue,

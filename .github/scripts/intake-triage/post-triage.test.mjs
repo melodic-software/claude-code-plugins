@@ -7,7 +7,8 @@ import { after, describe, test } from "node:test";
 
 import { verdictLines } from "../../../plugins/work-items/skills/triage/scripts/check-ci-verdict.mjs";
 import { MARKER as APPLY_MARKER, parseVerdict } from "./apply-verdict.mjs";
-import { CREDENTIAL, DEFERRED, ESCALATED_NOTE, laneBody, main, MARKER, MAX_BULLETS, plan, readDenials, renderSummary, SUMMARY_HEADING } from "./post-triage.mjs";
+import { parseHoldReason } from "../lib/stop-reason.mjs";
+import { CREDENTIAL, DEFERRED, ESCALATED_NOTE, escalatedNote, laneBody, main, MARKER, MAX_BULLETS, plan, readDenials, renderSummary, SUMMARY_HEADING } from "./post-triage.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "post-triage-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -110,7 +111,8 @@ describe("post-triage", () => {
     const { code, calls, output } = await run({ v: verdict({ needs_human: true }) });
     assert.equal(code, 0);
     const posted = calls.find((c) => c.method === "POST" && c.path === `${REPO}/issues/7/comments`);
-    assert.equal(posted.body.body, laneBody(ESCALATED_NOTE));
+    assert.equal(posted.body.body, laneBody(escalatedNote(false)));
+    assert.deepEqual(parseHoldReason(posted.body.body), { lane: "intake-triage", reason: "intent" }, "the model's ask is marked an intent hold");
     assert.deepEqual(calls.find((c) => c.method === "POST" && c.path === `${REPO}/issues/7/labels`).body, { labels: ["needs-human"] });
     assert.ok(calls.some((c) => c.path === "/graphql" && c.body.query.includes("updateIssue")));
     assert.equal(output, "");
@@ -128,7 +130,11 @@ describe("post-triage", () => {
     const token = `gh${"p"}_${"a".repeat(30)}`;
     assert.ok(CREDENTIAL.test(token));
     const leaky = verdict();
-    assert.equal(plan({ verdict: { ...leaky, comment: `${leaky.comment}\n${token}` }, allowed, escalationLabel: "needs-human" }).escalated, true);
+    const leaked = plan({ verdict: { ...leaky, comment: `${leaky.comment}\n${token}` }, allowed, escalationLabel: "needs-human" });
+    assert.equal(leaked.escalated, true);
+    assert.equal(leaked.comment, escalatedNote(true));
+    assert.equal(parseHoldReason(leaked.comment)?.reason, "security", "a credential is marked a security hold");
+    assert.ok(leaked.comment.startsWith(ESCALATED_NOTE));
     assert.match(plan({ verdict: { ...leaky, comment: `${leaky.comment}\ncc @someone` }, allowed, escalationLabel: "needs-human" }).comment, /@​someone/u);
   });
 
@@ -140,6 +146,7 @@ describe("post-triage", () => {
     assert.ok(denied.lines.some((line) => line.includes(DEFERRED)));
     const unknown = await run({ turns: null });
     assert.deepEqual(unknown.calls.find((c) => c.method === "POST" && c.path === `${REPO}/issues/7/labels`).body, { labels: ["needs-human"] });
+    assert.equal(unknown.calls.find((c) => c.method === "POST" && c.path === `${REPO}/issues/7/comments`).body.body, laneBody(escalatedNote(true)), "an unread denial count is marked a security hold");
     assert.equal(unknown.output, "");
     assert.ok(Number.isNaN(readDenials(join(dir, "missing"))));
   });

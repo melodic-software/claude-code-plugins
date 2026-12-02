@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { OUTSIDE_ACTOR_LABEL } from "../pr-merge/merge-holds.mjs";
 import { STATUS_CONFIG, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
 import { statusLabels, statusReader } from "../../actions/resolve-config/read-status.mjs";
-import { admissionSettled, judgedLine, triageBriefed } from "./admit.mjs";
+import { admissionSettled, holdOff, judgedLine, OWN_ACTOR_HOLDS, triageBriefed } from "./admit.mjs";
+import { holdReasonMarker } from "../lib/stop-reason.mjs";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -272,7 +273,7 @@ describe("parseVerdict", () => {
 });
 
 describe("planWrites", () => {
-  const plan = (body, { labels = [], fields = {}, holdSetters = {}, earlierFlags = [], triageLabels = [] } = {}) =>
+  const plan = (body, { labels = [], fields = {}, holdSetters = {}, earlierFlags = [], triageLabels = [], workflowHolds = [] } = {}) =>
     planWrites(parseVerdict(body, DIMS), {
       labels,
       fields,
@@ -282,6 +283,7 @@ describe("planWrites", () => {
       holdSetters,
       earlierFlags,
       triageLabels,
+      workflowHolds,
     });
 
   test("a clean verdict adds status: ready, never its proposed class, and writes the three fields", () => {
@@ -392,6 +394,15 @@ describe("planWrites", () => {
     assert.deepEqual(result.remove, []);
     assert.ok(!result.add.includes(READY));
     assert.ok(result.reasons.includes("held by needs-human"), result.reasons.join("; "));
+  });
+
+  test("needs-human that stands only for workflow reasons is released like an App hold, unless an earlier flag carries", () => {
+    const released = plan(laneBody(), { labels: ["needs-human"], holdSetters: { "needs-human": LANES_APP }, workflowHolds: ["needs-human"] });
+    assert.equal(released.ready, true);
+    assert.deepEqual(released.remove, ["needs-human"]);
+    const carried = plan(laneBody(), { labels: ["needs-human"], holdSetters: { "needs-human": LANES_APP }, workflowHolds: ["needs-human"], earlierFlags: ["security"] });
+    assert.equal(carried.ready, false);
+    assert.ok(!carried.remove.includes("needs-human"));
   });
 
   test("needs-human this run's triage applied with no flag is refused and the verdict reaches ready", () => {
@@ -1043,7 +1054,8 @@ const ENV = {
   TRUSTED_ACTORS_PATH: TRUSTED,
 };
 const noSetters = async () => ({});
-const go = (fake, env = ENV) =>
+const STRICT = Object.fromEntries(Object.keys(OWN_ACTOR_HOLDS).map((key) => [key, true]));
+const go = (fake, env = ENV, { holds, log = () => {} } = {}) =>
   run({
     env,
     github: fake.github,
@@ -1051,7 +1063,8 @@ const go = (fake, env = ENV) =>
     fieldSetters: noSetters,
     setStatus: fake.setStatus,
     statusConfig: STATUS_CONFIG,
-    log: () => {},
+    ...(holds && { holds }),
+    log,
   });
 const writes = (calls) => calls.filter((call) => call.method !== "GET");
 const unflagged = (text = "The latest triage verdict holds nothing: admission did not finish, so the issue's status is not settled.") => ({
@@ -2626,6 +2639,36 @@ describe("held verdict reason codes", () => {
   });
 });
 
+describe("needs-human reason markers", () => {
+  const ADDED = "2026-10-22T10:00:00Z";
+  const marked = (reason, user = { id: LANES_APP, type: "Bot" }) => ({ id: 71, body: `Held.\n${holdReasonMarker("work-loop", reason)}`, user, created_at: ADDED, updated_at: ADDED });
+  const heldBy = (comments, actor = LANES_APP) =>
+    fakeGitHub({ issue: { labels: [{ name: "needs-human" }] }, comments: [laneComment(), unflagged(), ...comments], events: [{ event: "labeled", label: { name: "needs-human" }, actor: { id: actor }, created_at: ADDED }] });
+  const RELEASED = `apply-verdict: #7: ${holdOff("needs-human-workflow", "needs-human stands only for workflow reasons, so this verdict releases it")}`;
+
+  test("with needs-human-workflow off, our needs-human marked workflow is released on a clean verdict, and the release is logged", async () => {
+    for (const user of [{ id: LANES_APP, type: "Bot" }, { id: ACTIONS_BOT, type: "Bot" }]) {
+      const lines = [];
+      const fake = heldBy([marked("workflow", user)]);
+      assert.equal((await go(fake, ENV, { log: (line) => lines.push(line) })).outcome, "ready", String(user.id));
+      assert.ok(lines.includes(RELEASED), lines.join("\n"));
+    }
+  });
+
+  test("a security, cost, intent or design marker, no marker, or a person's add keeps needs-human", async () => {
+    for (const reason of ["security", "cost", "intent", "design"]) {
+      assert.notEqual((await go(heldBy([marked("workflow"), marked(reason)]))).outcome, "ready", reason);
+    }
+    assert.notEqual((await go(heldBy([]))).outcome, "ready", "unmarked");
+    assert.notEqual((await go(heldBy([marked("workflow")], HUMAN))).outcome, "ready", "a person's add");
+    assert.notEqual((await go(heldBy([marked("workflow", { id: OUTSIDER, type: "User" })]))).outcome, "ready", "a marker an outsider wrote");
+  });
+
+  test("with needs-human-workflow on, a workflow-marked needs-human holds as before", async () => {
+    assert.notEqual((await go(heldBy([marked("workflow")]), ENV, { holds: STRICT })).outcome, "ready");
+  });
+});
+
 describe("re-entry after a recorded decision", () => {
   const VERDICT_AT = "2026-10-22T10:00:00Z";
   const appVerdict = (lines) => ({
@@ -2666,7 +2709,7 @@ describe("re-entry after a recorded decision", () => {
     assert.equal(raisedAt(reraised.body), "2026-10-22T12:00:00Z");
     assert.deepEqual(flagsAfterDecision(["intent"], reraised, kept(decision()), humans), ["intent"], "the 11:00 decision predates the 12:00 raise");
     assert.deepEqual(flagsAfterDecision(["intent"], reraised, kept(decision("2026-10-22T13:00:00Z")), humans), [], "a decision after the raise answers it");
-    assert.equal((await go(held([reraised, decision()]))).outcome, "needs-decision");
+    assert.equal((await go(held([reraised, decision()]), ENV, { holds: STRICT })).outcome, "needs-decision");
   });
 
   test("raisedLine records this run's time when its verdict flags intent, else carries the earlier line", () => {
@@ -2695,13 +2738,26 @@ describe("re-entry after a recorded decision", () => {
       }
       return fake.github(method, path, ...rest);
     };
-    const result = await run({ env: ENV, github, dimensionsConfig: DIMS, fieldSetters: noSetters, log: () => {} });
+    const result = await run({ env: ENV, github, dimensionsConfig: DIMS, fieldSetters: noSetters, holds: STRICT, log: () => {} });
     assert.equal(result.outcome, "needs-decision");
   });
 
   test("with no newer decision the carried intent flag still holds", async () => {
     const fake = held([appVerdict("- flagged: intent"), decision("2026-10-22T09:00:00Z")]);
-    assert.equal((await go(fake)).outcome, "needs-decision");
+    assert.equal((await go(fake, ENV, { holds: STRICT })).outcome, "needs-decision");
+  });
+
+  test("with earlier-intent-carry off, a clean verdict is not held by an earlier intent flag, and the skip is logged; security and cost still carry", async () => {
+    const lines = [];
+    const fake = held([appVerdict("- flagged: intent"), decision("2026-10-22T09:00:00Z")]);
+    assert.equal((await go(fake, ENV, { log: (line) => lines.push(line) })).outcome, "ready");
+    assert.ok(lines.includes(`apply-verdict: #7: ${holdOff("earlier-intent-carry", "an earlier verdict's intent flag is not carried; this verdict judges intent")}`), lines.join("\n"));
+    for (const flag of ["security", "cost"]) {
+      const result = await go(held([appVerdict(`- flagged: ${flag}\n- flagged: intent (an earlier verdict)`)]));
+      assert.equal(result.outcome, "needs-decision", flag);
+      assert.equal(result.plan.reason, flag);
+    }
+    assert.equal((await go(held([appVerdict(`- ${UNRECORDED}`)]))).outcome, "needs-decision", "an unrecorded flag may have been security");
   });
 
   test("owner Q4: a carried security flag still holds after a decision, as security", async () => {
