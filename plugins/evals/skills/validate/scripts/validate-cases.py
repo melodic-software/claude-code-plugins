@@ -647,7 +647,7 @@ def _parse_value(text):
     comment = text.find(" #")
     if comment != -1:
         text = text[:comment].rstrip()
-    if ": " in text or text.endswith(":"):
+    if re.search(r":(\s|$)", text):
         raise ParseError(
             "unquoted value holding `: `, which YAML reads as a mapping; quote it"
         )

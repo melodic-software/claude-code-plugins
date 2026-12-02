@@ -451,6 +451,22 @@ class UnparsedFixture(ValidatorTestCase):
         result = self.validate()
         self.assert_fail(result, "not parsed (unquoted value holding `: `")
 
+    def test_unquoted_value_holding_colon_tab_fails_closed(self):
+        self.case(
+            "unparsed-colon-tab",
+            case_yaml="""\
+            schema_version: "1.1"
+            name: unparsed-colon-tab
+            expected_outcome: Answer:\tyes
+            graders:
+              - name: criteria
+                type: regex
+                pattern: "thing"
+            """,
+        )
+        result = self.validate()
+        self.assert_fail(result, "not parsed (unquoted value holding `: `")
+
     def test_unsupported_double_quoted_escape_fails_closed(self):
         self.case(
             "unparsed-escape",
