@@ -129,8 +129,8 @@ Output: `http=200 bytes=6470`; `1`; `1`;
 
 ### Criterion 3 state change, 2026-12-01
 
-Issue #92533 is no longer open, so the blocker it named is resolved upstream. Criterion 3's `gh`
-query:
+Issue #92533 is closed. A close is the `gh` half of criterion 3's pass rule only; the criterion
+still needs E2. Criterion 3's `gh` query:
 
 ```sh
 gh issue view 92533 -R anthropics/claude-code --json state,stateReason,closedAt,comments
@@ -142,12 +142,12 @@ can reopen."
 
 | # | Criterion | State on 2026-12-01 | Outcome |
 |---|---|---|---|
-| 3 | Issue [#92533](https://github.com/anthropics/claude-code/issues/92533) is closed | Closed as completed, fixed in 2.1.288 per the maintainer. E8 found no failure on Linux at 2.1.288. E2, the Windows reproduction, has not been re-run since the close. | **Holds on Linux**; Windows unverified until E2 runs |
+| 3 | Issue [#92533](https://github.com/anthropics/claude-code/issues/92533) is closed | Closed as completed, fixed in 2.1.288 per the maintainer. E8 found no failure on Linux at 2.1.288. The file-search half was never tested, a 2026-10-02 comment reports `$.session.cwd()` returning the parent directory in a worktree subagent, and E2, the Windows reproduction, has not been re-run since the close. | **Fails as written**: the `gh` half holds; E2 has not run |
 
 Only the run's criterion 3 changed. Per the [quick check](#quick-check-for-a-claude-code-pin-bump),
 a state change calls for the full run, E2 on Windows included, and a re-derivation of ADR 0052; that
-run has not been done. The change removes a failing criterion, so it cannot narrow what ADR 0052
-adopted.
+run has not been done. The change satisfies half of a criterion that still fails as written, so it
+cannot narrow what ADR 0052 adopted.
 
 ## Before you start
 
