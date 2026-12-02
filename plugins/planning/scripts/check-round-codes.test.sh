@@ -106,6 +106,17 @@ run "a bare shorthand term fails" 1 bare.md '^bare=2:lane$'
 run "a code beside another code is bare" 1 bare.md '^bare=3:C1$'
 run "the last code in a list is bare" 1 bare.md '^bare=3:C3$'
 run "the summary counts each bare code" 1 bare.md 'bare=4 status=fail'
+run "a bare code prints one fix hint for its kind" 1 bare.md '^fix=bare: give each listed code its name'
+if [[ "$(bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/bare.md" | grep -c '^fix=bare:')" -eq 1 ]]; then
+  pass "four bare codes print the bare fix hint once"
+else
+  fail "four bare codes print the bare fix hint once"
+fi
+if bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/named.md" | grep -q '^fix='; then
+  fail "a passing round prints no fix hint"
+else
+  pass "a passing round prints no fix hint"
+fi
 
 round blocks.md \
   'Q15: Retry budget, C3 (scoped change), applies here?' \
@@ -308,6 +319,7 @@ round no-scope.md \
   '❓ Q15: **Should a failed retry page the on-call?**' \
   '➡️ **My recommendation:** no; a retry stays silent (verified, src/retry.ts:12).'
 run "a header with no Scope check: line fails" 1 no-scope.md '^missing=1:scope-check$'
+run "a missing Scope check: line prints its own fix hint" 1 no-scope.md '^fix=missing:scope-check: add the header'
 run "a bold recommendation label after a marker counts" 1 no-scope.md 'structure=1$'
 round two-recs.md \
   'Scope check: 2 of 27 questions registered' \

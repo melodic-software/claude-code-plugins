@@ -1,84 +1,27 @@
 # Routing by size and fog
 
-Reference detail for the `## Routing by size and fog` section of `SKILL.md`: the entry gate's
-thresholds, the round-1 wayfind question, the problems list, the round header's scope-check line,
-the bigger-than-you-thought check, what the handoff to `/planning:wayfind` carries, and the "this
-is small, ship it" exit.
+Read on a wayfind handoff, a ship-it request, a worsened context zone, or a task that applies one
+settled shape across a corpus. The entry gate is SKILL.md Step 1; the round-1 wayfind question,
+the problems list and the scope-check line are [`question-shape.md`](question-shape.md) "Round 1"
+and "Ids and the scope check". Which stage or skill the work goes to next, and why, is
+`/session-flow:workflow`'s; this file keeps only the interview's own triggers.
 
-## Entry: diff size and retry cost, not behavior change
+## Bulk application work is not a decision set
 
-A change whose diff is quick to review and cheap to retry skips the interview (SKILL.md "What
-this skill does NOT do"). Work that fails either test is interview-first,
-and an effort too big and too foggy for one session is reached from here, never first
-(`/planning:wayfind` sends a cold start back to this skill). When the interview is invoked on one,
-first read the two printed indexes as SKILL.md "Step 1. Survey before you ask" opens, then say so in
-one line and recommend just doing it: build it, then review the diff and align on it there. Any
-choice that recommendation makes (what retries, which default) cites the matching index rows. The user can still ask for the
-interview, and then it runs as usual.
-
-Which stage or skill the work goes to next, and why, is route choice, and its one home is
-`/session-flow:workflow`: its quick-change and foggy-effort on-ramps, and its pre-implementation
-order. This file keeps only the interview's own triggers and
-thresholds.
-
-An effort plainly over its budget: run the scope cut in [`composition.md`](composition.md) "Scope
-cut before wayfind" first, in round 1 when the request already shows it.
-
-## Round 1: the request already names unknowns in several areas
-
-When the opening request itself states unknowns across several separate areas (three or more, each
-with something the user says is not yet known or decided, such as "not sure how billing, sign-in,
-or the data migration should work"), round 1 carries one question recommending
-`/planning:wayfind chart`, which charts those unknowns as a map of decision items. The interview
-stays the entry either way:
-
-- Ask it as a registered round-1 question in the whole question layout, worded so yes accepts ("Should this
-  effort move to `/planning:wayfind chart` now?"), its Context naming each unknown area in the
-  user's words. Round 1's other questions go out in the same message; never hold them for this
-  answer, and never switch on your own. In an intake round it goes out instead as the one-line
-  routing suggestion [`lookups.md`](lookups.md) "The intake round" shapes, still registered at
-  ask-time, since an intake round shows a `My recommendation:` block only for the quality bar.
-- Accepted: write the ledger as "The handoff to wayfind" below says, and name
-  `/planning:wayfind chart` with the ledger path for the user to run.
-- Declined: record the decline as the row's resolution and carry on with the rounds. Raise wayfind
-  again only on the confirmation trigger below.
-- When the scope cut above also applies, it goes first and this question moves to round 2, after
-  the cut's answer, counting only the areas the cut keeps.
-
-Unknowns in two areas or fewer, or unknowns the request does not state, are not this trigger.
-
-## Problems
-
-The problems the work serves are agreed in round 1: from the intake answers, or from the request
-when it states them. Write each to the ledger's `## Problems` section as
-`- P<n> | <one-line problem> | proposed`, numbered from P1 in the order they were given, and mark
-each `agreed` once the user confirms it. Problems the request states are restated for confirmation
-in round 1 itself, on the first line after its title:
-`Problem, as I read it: <problem>. Goal: <goal>. Correct either, or answer below.` That line takes
-no id and replaces any question that would only confirm them. Problems from the intake answers are
-restated the same way at the top of the next round. Each question
-registered after that carries `problem:: P<n>` for the problem it serves (loop.md "Register tags"),
-and every line the user reads pairs the code with its words (`problem P2 (late invoices)`).
-
-A problem set that will not fit one session goes to `/planning:wayfind chart` only through the
-wayfind triggers: the problem count is evidence for them, never a trigger of its own.
-
-## The scope-check line
-
-Every round header, the intake round's included, carries one `Scope check:` line. Once round
-`<N>`'s questions are drafted and before its file is written, take its ids and this line in one
-call:
-`bash "<plugin-root>/surface/round.sh" next-id --ledger <memory_dir>/<topic-slug>/interview-checklist.md --count <n> --round <N>`.
-`<n>` is the round's new rows (SKILL.md, the `Q<N>` numbering paragraph). The first `<n>` output
-lines are the new ids; the next line is `Scope check: <n> questions asked so far`, every register
-row with this round's new rows counted in. Paste it into the round header as printed. On the page
-lane the call adds `--dir '<data_dir>'`. For a round that adds no row, `round.sh scope-check` with
-the same `--round` prints the same line. With no Bash, count the register's rows and write the
-line yourself.
+**Bulk application work is not a decision set. The interview settles it once, it never executes
+it.** When the task applies a settled shape across a corpus (every document in a set, every file
+matching a pattern, every page of a spec), the output is the few genuinely contested decisions,
+decided the normal way, plus one **execution contract** line in the session's output (the Brief's
+`### Acceptance criteria`, or the shared-understanding summary) naming the per-unit close-out loop
+(one unit at a time: apply, verify, close) and what *closed* means for a unit. NEVER enumerate the
+per-unit applications as decision rows: the corpus's size would become the session's length.
+**Tripwire:** when the candidate question count scales with the number of source units rather than
+with genuine forks, collapse the per-unit rows into the loop, keep only the forks, and say what you
+collapsed. This is not a wayfind signal: it hands off to execution.
 
 ## Bigger than you thought?
 
-Wayfind has two triggers, the round-1 question above and the confirmation check below; a worsened
+Wayfind has two triggers, the round-1 question ([`question-shape.md`](question-shape.md) "Wayfind in round 1") and the confirmation check below; a worsened
 context zone recommends `/session-flow:workflow` instead:
 
 - **Size alone: the context zone has worsened → `/session-flow:workflow`.** The session's
