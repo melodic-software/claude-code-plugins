@@ -174,7 +174,9 @@ test("a withheld fail holds for a person with a security reason, even after the 
     assert.equal(comment.op, "comment");
     assert.equal(comment.body.split("\n")[0], CREDENTIAL_HOLD);
     assert.match(comment.body, /^<!-- stop-reason lane=pr-verify reason=security -->\n<!-- needs-human lane=pr-verify reason=security -->\nReason: `security`\n/, "the credential hold stays the first line clear-escalations reads, and the needs-human reason is security");
+    assert.match(comment.body, /\n\n### pr-verify \/ credential hold\n\nStopped: pr-verify withheld its fail at head `[0-9a-f]+`, so a person checks it for a credential\.\n- /, "the lane output format: heading, verdict line, bullets");
     assert.match(comment.body, /rotate any that is real/);
+    assert.match(comment.body, /- A person removing the human-gated label lifts this hold/);
     assert.ok(comment.body.includes(`head \`${HEAD}\``));
   }
 });

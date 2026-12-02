@@ -135,7 +135,18 @@ async function holdForCredential({ api, pull, verdict: { pr, head }, humanGatedL
       if (!posted) {
         await api.createIssueComment(
           pr,
-          [reason[0], hold, reason[1], "", `${said}: its text was shaped like a credential, or its step stopped on the credential scan. Check this pull request's commits for a credential and rotate any that is real; removing it from the head does not. A person removing the human-gated label lifts this hold.`].join("\n"),
+          [
+            reason[0],
+            hold,
+            reason[1],
+            "",
+            "### pr-verify / credential hold",
+            "",
+            `Stopped: ${said}, so a person checks it for a credential.`,
+            "- Its text was shaped like a credential, or its step stopped on the credential scan.",
+            "- Check this pull request's commits for a credential and rotate any that is real; removing it from the head does not.",
+            "- A person removing the human-gated label lifts this hold.",
+          ].join("\n"),
         );
       }
     },
