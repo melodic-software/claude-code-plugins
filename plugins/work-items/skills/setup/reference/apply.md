@@ -86,7 +86,7 @@ unambiguous; ask only where an item genuinely needs the user.
    `due` / `work` pass, and gets duplicated or reported as orphaned. Verify presence via the adapter's
    label listing (for the GitHub adapter, `gh label list`). **When the repository declares a
    label-as-code owner (`label_as_code_repo`, as
-   [`../../reference/label-taxonomy.md`](../../../reference/label-taxonomy.md) defines it), that system is the sole writer, never `gh label create` labels ad
+   [`<plugin-root>/reference/label-taxonomy.md`](../../../reference/label-taxonomy.md) defines it), that system is the sole writer, never `gh label create` labels ad
    hoc.** When the resolved label is missing and the schedule carries rows, tell the user plainly that
    the schedule cannot be reconciled until the label is added through the repository's declared
    provisioning process; do not silently treat it as optional. This step files no items; for a row now
@@ -111,7 +111,7 @@ unambiguous; ask only where an item genuinely needs the user.
 11. **Reconcile an existing row's open item when its `id` is renamed or the row is dropped.** Both
    operations strand the row's live recurring item (if still open), whose body's
    `<!-- recurring-schedule id=<old id> -->` line
-   ([`../../reference/issue-conventions.md`](../../../reference/issue-conventions.md) "Recurring marker")
+   ([`<plugin-root>/reference/issue-conventions.md`](../../../reference/issue-conventions.md) "Recurring marker")
    names an `id` the written schedule no longer carries, so `due` / `work`, which derive recurring
    candidates only from the schedule, and whose frontier tiers exclude items carrying the resolved
    recurring-maintenance label, will never surface it again, leaving it stale outside the normal flow
@@ -146,7 +146,7 @@ schedule work. Triage marks an untrusted item with `provenance: untrusted`, the 
    `provenance:`). Look for `provenance: untrusted`.
 4. **Present**. Report "provenance label provisioned" and continue.
 5. **Missing, label-as-code owner declared** (`label_as_code_repo`, as
-   [`../../reference/label-taxonomy.md`](../../../reference/label-taxonomy.md) defines it), stop. Name the
+   [`<plugin-root>/reference/label-taxonomy.md`](../../../reference/label-taxonomy.md) defines it), stop. Name the
    label and route remediation to that repository; never `gh label create` ad hoc.
 6. **Missing, no label-as-code owner, interactive user present**, offer to create it via the
    adapter's label-creation mechanics (GitHub: `gh label create "<name>" -R <owner>/<repo> --description

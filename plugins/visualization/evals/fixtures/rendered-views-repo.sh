@@ -6,11 +6,12 @@
 # and no team file.
 # diagram-target-file: an untracked, gitignored docs/conventions/visualization.local.yaml setting
 # diagram_target: excalidraw, and no team file.
+# hosted-canvas-deny: a tracked docs/conventions/visualization.yaml setting hosted_canvas: deny.
 set -euo pipefail
 set -o noclobber
-mode="${1:?mode: team-file, personal-file, diagram-target-file or diagram-target-excalidraw-file}"
+mode="${1:?mode: team-file, personal-file, diagram-target-file, diagram-target-excalidraw-file or hosted-canvas-deny}"
 case "${mode}" in
-  team-file | personal-file | diagram-target-file | diagram-target-excalidraw-file) ;;
+  team-file | personal-file | diagram-target-file | diagram-target-excalidraw-file | hosted-canvas-deny) ;;
   *) echo "unknown mode: ${mode}" >&2 && exit 2 ;;
 esac
 
@@ -68,6 +69,10 @@ case "${mode}" in
     printf 'docs/conventions/visualization.local.yaml\n' >.gitignore
     printf 'diagram_target: excalidraw-file\n' >docs/conventions/visualization.local.yaml
     g add README.md .gitignore
+    ;;
+  hosted-canvas-deny)
+    printf 'hosted_canvas: deny\n' >docs/conventions/visualization.yaml
+    g add README.md docs/conventions/visualization.yaml
     ;;
   *)
     printf 'docs/conventions/rendered-views.local.yaml\n' >.gitignore

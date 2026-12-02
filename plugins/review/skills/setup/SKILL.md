@@ -86,6 +86,8 @@ a regular file). `apply` is the fix.
    default, unless the team wants the gate to see only CRITICAL findings or SUGGESTION ones too;
    `smell_baseline`: `default`, unless the team wants no smell check (`off`) or its own list, which
    [Design-smell list](#design-smell-list) writes and points the key at;
+   `native_suggestions`: `on`, the default, unless the team wants no line suggesting a Claude Code
+   command only the person can run;
    `loosened_check_decision_record`: unset, the default, unless the team keeps a record of the
    decisions that allow a loosened check, in which case its https URL prefix ending in `/`). Never
    invent a key the schema
@@ -177,7 +179,7 @@ and runs only when that plugin is enabled; without it nothing blocks the publish
   criteria through the index this setup bootstraps.
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`. The per-user
   `downstream_probe`, `fanout_diversity`, `fanout_act_on_cap`, `reproduce_findings`,
-  `reproduce_findings_floor` and `smell_baseline` options are set through
+  `reproduce_findings_floor`, `smell_baseline` and `native_suggestions` options are set through
   `/plugin configure`, not here.
 - Write any settings file other than `docs/conventions/review.yaml` and, when the operator asks to
   change a digest setting, `docs/conventions/review-digest.yaml`. It deletes no file. The

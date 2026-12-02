@@ -300,7 +300,11 @@ body's `## Loosened checks` section allows needs no citation; unset, the default
 needed. All three
 read the repository value from the default branch. The `council_*` keys configure
 `/review:council`: its member catalog, fallback panel, selection rules, round count, score table and
-the repository-only lane switch, read from the base branch when a change edits the file. Keys,
+the repository-only lane switch, read from the base branch when a change edits the file.
+`native_suggestions` (`on` or `off`, default `on`) turns off the line `/review:council` and
+`/review:quality-gate pr` end an attended run with, suggesting `/code-review ultra`, a command only
+you can run; a run called with `--unattended` writes
+`Withheld suggestion (unattended): /ultrareview` instead. Keys,
 values and resolution:
 [`reference/config.md`](reference/config.md).
 
@@ -326,6 +330,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `council_members` | string | *(none)* | Your /review:council member catalog as JSON, the shape of council_members in docs/conventions/review.yaml, e.g. {"codex-adv":{"provider":"codex","brief":"adversarial"}}. Empty (default): the repository's value or three Opus members. The repository's value wins; invalid JSON is reported and ignored. |
 | `council_panel` | string | *(none)* | Your /review:council fallback panel as a JSON list of member ids. Empty (default): the repository's value or every catalog member. A repository's value wins; invalid JSON is reported and ignored. |
 | `council_rules` | string | *(none)* | Your /review:council selection rules as a JSON list, the same shape as council_rules in docs/conventions/review.yaml. Empty (default): the repository's rules or none. A repository's value wins; invalid JSON is reported and ignored. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /code-review ultra. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in docs/conventions/review.yaml beats this option. |
 | `digest_policy` | string | *(none)* | When /review:explain-change offers a change digest: off, offer (the shipped default: when a trigger fires) or always (build at the ready flip). Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
 | `digest_max_files` | number, *min 0* | *(none)* | The digest files trigger fires when a pull request changes more files than this; shipped default 5. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
 | `digest_max_changed_lines` | number, *min 0* | *(none)* | The digest changed-lines trigger fires when additions plus deletions exceed this; shipped default 200. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
