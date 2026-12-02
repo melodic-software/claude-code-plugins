@@ -74,6 +74,23 @@ export const SCRIPT_RULES = Object.freeze({
   'use-database': Object.freeze({ reason: 'USE is not allowed; a script runs in the database it targets', basis: PARITY }),
   'dynamic-sql': Object.freeze({ reason: 'EXECUTE of a string (dynamic SQL) is not allowed', basis: PARITY }),
   'while-goto': Object.freeze({ reason: 'WHILE and GOTO are not allowed', basis: PARITY }),
+  'transaction-control': Object.freeze({
+    reason: 'transaction control outside a module body is not allowed; the server runs the whole script in one transaction',
+    basis:
+      'a script COMMIT or ROLLBACK ends the server transaction, so later statements would run in autocommit: https://learn.microsoft.com/sql/t-sql/language-elements/begin-transaction-transact-sql#remarks',
+  }),
+  impersonation: Object.freeze({
+    reason: 'switching the security context (EXECUTE AS LOGIN or USER, SETUSER) outside a module body is not allowed',
+    basis: 'a script runs as the configured write principal and does not change who it runs as',
+  }),
+  'server-operation': Object.freeze({
+    reason: 'a statement that acts on the server or reads outside data is not allowed',
+    basis: 'SHUTDOWN, KILL, BULK INSERT and external data sources, tables and file formats reach past the target database',
+  }),
+  dbcc: Object.freeze({
+    reason: 'only allow-listed read and check DBCC commands are allowed',
+    basis: 'allow-list: CHECKIDENT, CHECKCONSTRAINTS, SHOW_STATISTICS, CHECKDB, CHECKTABLE, CHECKALLOC, CHECKCATALOG, USEROPTIONS, OPENTRAN, INPUTBUFFER, SQLPERF',
+  }),
 });
 
 /**
@@ -108,9 +125,9 @@ function refuseScript(rule, { batch, line, keyword } = {}) {
 export function splitScript(text, { maxBytes } = {}) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new TypeError('splitScript needs maxBytes as a positive integer');
   if (typeof text !== 'string') throw new TypeError('splitScript needs the script text as a string');
-  if (text.startsWith('﻿')) return refuseScript('script-bom');
-  if (!text.isWellFormed()) return refuseScript('script-not-utf8');
-  if (new TextEncoder().encode(text).length > maxBytes) return refuseScript('script-too-large');
+  if (text.startsWith('﻿')) return refuseScript('script-bom', { batch: 0 });
+  if (!text.isWellFormed()) return refuseScript('script-not-utf8', { batch: 0 });
+  if (new TextEncoder().encode(text).length > maxBytes) return refuseScript('script-too-large', { batch: 0 });
 
   /** @type {Batch[]} */
   const batches = [];
@@ -193,7 +210,7 @@ export function splitScript(text, { maxBytes } = {}) {
 
   if (mode !== 'code') return refuseScript('script-unterminated', { batch: batches.length + 1, line: openedAt });
   if (batchHasContent) batches.push({ text: text.slice(batchStart), line: batchLine });
-  if (batches.length === 0) return refuseScript('script-empty');
+  if (batches.length === 0) return refuseScript('script-empty', { batch: 0 });
   return { ok: true, batches };
 }
 
@@ -240,6 +257,43 @@ function isSystemProcedure(parts) {
 
 const REMOTE_WORDS = REMOTE_REFUSALS.map(([word]) => word);
 const NOT_IN_TRANSACTION = ['BACKUP', 'RESTORE', 'RECONFIGURE'];
+const MODULE_KINDS = ['PROC', 'PROCEDURE', 'FUNCTION', 'TRIGGER'];
+const DBCC_ALLOWED = [
+  'CHECKIDENT',
+  'CHECKCONSTRAINTS',
+  'SHOW_STATISTICS',
+  'CHECKDB',
+  'CHECKTABLE',
+  'CHECKALLOC',
+  'CHECKCATALOG',
+  'USEROPTIONS',
+  'OPENTRAN',
+  'INPUTBUFFER',
+  'SQLPERF',
+];
+
+/** @param {Token[]} tokens */
+const firstStatement = (tokens) => {
+  let i = 0;
+  while (isPunct(tokens[i], ';')) i += 1;
+  return i;
+};
+
+/**
+ * Index where a module body starts: a batch that creates or alters a procedure, function or
+ * trigger holds that one statement, and everything after its first AS is the body. A batch that
+ * creates no module has no body.
+ * @param {Token[]} tokens
+ */
+function bodyStart(tokens) {
+  let i = firstStatement(tokens);
+  if (isWord(tokens[i], 'CREATE') && isWord(tokens[i + 1], 'OR') && isWord(tokens[i + 2], 'ALTER')) i += 3;
+  else if (isWord(tokens[i], 'CREATE', 'ALTER')) i += 1;
+  else return tokens.length;
+  if (!isWord(tokens[i], ...MODULE_KINDS)) return tokens.length;
+  const as = tokens.findIndex((t, j) => j > i && isWord(t, 'AS'));
+  return as === -1 ? tokens.length : as + 1;
+}
 
 /**
  * Per-batch rules in table order; each returns the matched keyword, true, or undefined.
@@ -255,8 +309,12 @@ const BATCH_RULES = [
   [
     'system-procedure',
     (tokens) => {
-      if (isSystemProcedure(readName(tokens, 0))) return true;
+      if (isSystemProcedure(readName(tokens, firstStatement(tokens)))) return true;
       for (let i = 0; i < tokens.length; i += 1) {
+        if (isWord(tokens[i], 'CREATE') && isWord(tokens[i + 1], 'SYNONYM')) {
+          const target = tokens.findIndex((t, j) => j > i + 1 && isWord(t, 'FOR'));
+          if (target === -1 || isSystemProcedure(readName(tokens, target + 1))) return true;
+        }
         if (!isWord(tokens[i], 'EXEC', 'EXECUTE')) continue;
         let j = i + 1;
         if (isVariable(tokens[j])) {
@@ -282,6 +340,48 @@ const BATCH_RULES = [
   ['use-database', (tokens) => (tokens.some((t) => isWord(t, 'USE')) ? true : undefined)],
   ['dynamic-sql', (tokens) => (tokens.some((t, i) => isWord(t, 'EXEC', 'EXECUTE') && isPunct(tokens[i + 1], '(')) ? true : undefined)],
   ['while-goto', (tokens) => tokens.find((t) => isWord(t, 'WHILE', 'GOTO'))?.value],
+  [
+    'transaction-control',
+    (tokens) => {
+      const end = bodyStart(tokens);
+      for (let i = 0; i < end; i += 1) {
+        const [t, next] = [tokens[i], tokens[i + 1]];
+        if (isWord(t, 'COMMIT', 'ROLLBACK')) return t.value;
+        if (isWord(t, 'BEGIN') && isWord(next, 'TRAN', 'TRANSACTION', 'DISTRIBUTED')) return `BEGIN ${next.value}`;
+        if (isWord(t, 'SAVE') && isWord(next, 'TRAN', 'TRANSACTION')) return `SAVE ${next.value}`;
+        if (isWord(t, 'SET') && isWord(next, 'IMPLICIT_TRANSACTIONS')) return 'SET IMPLICIT_TRANSACTIONS';
+      }
+      return undefined;
+    },
+  ],
+  [
+    'impersonation',
+    (tokens) => {
+      if (tokens.some((t) => isWord(t, 'SETUSER'))) return 'SETUSER';
+      const end = bodyStart(tokens);
+      for (let i = 0; i < end; i += 1) {
+        if (isWord(tokens[i], 'EXEC', 'EXECUTE') && isWord(tokens[i + 1], 'AS') && isWord(tokens[i + 2], 'LOGIN', 'USER')) {
+          return `EXECUTE AS ${tokens[i + 2].value}`;
+        }
+      }
+      return undefined;
+    },
+  ],
+  [
+    'server-operation',
+    (tokens) => {
+      for (let i = 0; i < tokens.length; i += 1) {
+        const [t, next] = [tokens[i], tokens[i + 1]];
+        if (isWord(t, 'SHUTDOWN', 'KILL')) return t.value;
+        if (isWord(t, 'BULK') && isWord(next, 'INSERT')) return 'BULK INSERT';
+        if (isWord(t, 'CREATE', 'ALTER') && isWord(next, 'EXTERNAL') && isWord(tokens[i + 2], 'DATA', 'TABLE', 'FILE')) {
+          return `${t.value} EXTERNAL ${tokens[i + 2].value}`;
+        }
+      }
+      return undefined;
+    },
+  ],
+  ['dbcc', (tokens) => (tokens.some((t, i) => isWord(t, 'DBCC') && !isWord(tokens[i + 1], ...DBCC_ALLOWED)) ? true : undefined)],
 ];
 
 /**

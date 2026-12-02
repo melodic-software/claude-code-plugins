@@ -18,12 +18,55 @@ const binding = () => ({
   configFingerprint: 'fingerprint-1',
 });
 
-const setup = () => {
+const drySignature = () => ({
+  batches: [{ completed: true, records: { 5: 51 }, bytes: { 5: 6120 }, resultSets: [{ columns: ['id'], rowCount: 1 }] }],
+});
+
+const issued = () => {
   const clock = fakeClock();
   const store = createTokenStore({ monotonicNow: clock.now, lifetimeMs: LIFETIME_MS });
   const { token, expiresAt } = store.issue(binding());
   return { clock, store, token, expiresAt };
 };
+
+const setup = () => {
+  const ready = issued();
+  assert.deepEqual(ready.store.complete(ready.token, drySignature()), { ok: true });
+  return ready;
+};
+
+describe('complete and the stored dry-run signature', () => {
+  it('refuses a redeem before the dry run completed, and that presentation consumes the token', () => {
+    const { store, token } = issued();
+    assert.deepEqual(store.redeem(token, binding()), { ok: false, kind: 'incomplete' });
+    assert.deepEqual(store.complete(token, drySignature()), { ok: false, kind: 'reused' });
+  });
+  it('returns the stored dry-run signature on a matching redeem', () => {
+    const { store, token } = setup();
+    assert.deepEqual(store.redeem(token, binding()), { ok: true, signature: drySignature() });
+  });
+  it('keeps the signature it stored when the caller changes its own copy afterwards', () => {
+    const { store, token } = issued();
+    const signature = drySignature();
+    store.complete(token, signature);
+    signature.batches[0].records[5] = 52;
+    assert.equal(store.redeem(token, binding()).signature.batches[0].records[5], 51);
+  });
+  it('refuses a second complete for the same token', () => {
+    const { store, token } = setup();
+    assert.deepEqual(store.complete(token, drySignature()), { ok: false, kind: 'already-completed' });
+  });
+  it('refuses to complete a token it never issued or one that expired', () => {
+    const { clock, store, token, expiresAt } = issued();
+    assert.deepEqual(store.complete('AAAAAAAAAAAAAAAAAAAAAA', drySignature()), { ok: false, kind: 'unknown' });
+    clock.set(expiresAt);
+    assert.deepEqual(store.complete(token, drySignature()), { ok: false, kind: 'expired' });
+  });
+  it('throws a TypeError when the signature is not an object', () => {
+    const { store, token } = issued();
+    assert.throws(() => store.complete(token, undefined), TypeError);
+  });
+});
 
 describe('scriptDigest', () => {
   it('matches the published SHA-256 example for the one-block message', () =>
@@ -34,6 +77,8 @@ describe('scriptDigest', () => {
   it('hashes UTF-8 bytes, so a byte order mark changes the digest', () =>
     assert.notEqual(scriptDigest('﻿SELECT 1'), scriptDigest('SELECT 1')));
   it('throws a TypeError for a value that is not a string', () => assert.throws(() => scriptDigest(undefined), TypeError));
+  it('throws a TypeError for text with a lone surrogate, which has no UTF-8 form', () =>
+    assert.throws(() => scriptDigest('SELECT \ud800'), TypeError));
 });
 
 describe('createTokenStore arguments', () => {
@@ -80,17 +125,17 @@ describe('issue', () => {
 describe('redeem accepts', () => {
   it('the exact binding it was issued for', () => {
     const { store, token } = setup();
-    assert.deepEqual(store.redeem(token, binding()), { ok: true });
+    assert.deepEqual(store.redeem(token, binding()), { ok: true, signature: drySignature() });
   });
   it('an equal binding built as a new object, as after a reload that changed only another environment', () => {
     const { store, token } = setup();
     const rebuilt = JSON.parse(JSON.stringify(binding()));
-    assert.deepEqual(store.redeem(token, rebuilt), { ok: true });
+    assert.deepEqual(store.redeem(token, rebuilt), { ok: true, signature: drySignature() });
   });
   it('a token presented one millisecond before it expires', () => {
     const { clock, store, token, expiresAt } = setup();
     clock.set(expiresAt - 1);
-    assert.deepEqual(store.redeem(token, binding()), { ok: true });
+    assert.deepEqual(store.redeem(token, binding()), { ok: true, signature: drySignature() });
   });
 });
 

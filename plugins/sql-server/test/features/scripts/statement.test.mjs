@@ -97,6 +97,20 @@ describe('splitScript refuses', () => {
   });
 });
 
+describe('whole-script refusals', () => {
+  it('carry batch 0', () => {
+    for (const [text, maxBytes] of [
+      ['﻿SELECT 1', MAX],
+      ["SELECT N'\ud800'", MAX],
+      ['SELECT 1', 2],
+      ['-- note\n', MAX],
+    ]) {
+      assert.equal(splitScript(text, { maxBytes }).batch, 0, JSON.stringify(text));
+      assert.equal(checkScript(text, { maxBytes }).batch, 0, JSON.stringify(text));
+    }
+  });
+});
+
 describe('splitScript accepts', () => {
   it('a colon or $( inside a literal or comment', () =>
     assert.deepEqual(texts("SELECT ':setvar', '$(zeta)'\n-- :r x $(y)\n"), ["SELECT ':setvar', '$(zeta)'\n-- :r x $(y)\n"]));
@@ -159,6 +173,30 @@ const refuseRows = [
   ['while-goto', 'GOTO (parity)', 'GOTO zeta_label'],
   ['script-unreadable', 'a delimited name spanning lines, which the strict lexer refuses', 'SELECT 1 AS [zeta\nname]'],
   ['script-unreadable', 'a non-ASCII character outside a literal, which the strict lexer refuses', 'SELECT zeta_é'],
+  ['system-procedure', 'a synonym for an extended procedure', 'CREATE SYNONYM dbo.zeta FOR master.sys.xp_zeta'],
+  ['system-procedure', 'a synonym for a sys-schema procedure', 'CREATE SYNONYM zeta FOR sys.zeta_proc'],
+  ['system-procedure', 'an sp_ procedure as the first statement after leading semicolons', ";; sp_zeta 'zeta_arg'"],
+  ['transaction-control', 'ROLLBACK followed by a write, which would run outside the transaction', 'ROLLBACK; DELETE FROM dbo.zeta_t'],
+  ['transaction-control', 'COMMIT at batch level', 'UPDATE dbo.zeta_t SET a = 1; COMMIT'],
+  ['transaction-control', 'BEGIN TRAN', 'BEGIN TRAN; UPDATE dbo.zeta_t SET a = 1'],
+  ['transaction-control', 'BEGIN TRANSACTION with a name', 'BEGIN TRANSACTION zeta_tx'],
+  ['transaction-control', 'BEGIN DISTRIBUTED TRANSACTION', 'BEGIN DISTRIBUTED TRANSACTION'],
+  ['transaction-control', 'SAVE TRAN', 'SAVE TRAN zeta_point'],
+  ['transaction-control', 'SET IMPLICIT_TRANSACTIONS', 'SET IMPLICIT_TRANSACTIONS ON'],
+  ['transaction-control', 'COMMIT in a batch that creates no module', 'CREATE TABLE dbo.zeta_t (a int) COMMIT TRANSACTION'],
+  ['impersonation', 'EXECUTE AS LOGIN', "EXECUTE AS LOGIN = 'zeta_login'"],
+  ['impersonation', 'EXEC AS USER', "EXEC AS USER = 'zeta_user'; SELECT 1"],
+  ['impersonation', 'SETUSER', "SETUSER 'zeta_user'"],
+  ['server-operation', 'SHUTDOWN', 'SHUTDOWN WITH NOWAIT'],
+  ['server-operation', 'KILL', 'KILL 53'],
+  ['server-operation', 'BULK INSERT', "BULK INSERT dbo.zeta_t FROM 'zeta.csv'"],
+  ['server-operation', 'CREATE EXTERNAL DATA SOURCE', "CREATE EXTERNAL DATA SOURCE zeta_src WITH (LOCATION = 'zeta')"],
+  ['server-operation', 'CREATE EXTERNAL TABLE', "CREATE EXTERNAL TABLE dbo.zeta_t (a int) WITH (LOCATION = 'zeta', DATA_SOURCE = zeta_src)"],
+  ['server-operation', 'ALTER EXTERNAL DATA SOURCE', "ALTER EXTERNAL DATA SOURCE zeta_src SET LOCATION = 'zeta'"],
+  ['server-operation', 'CREATE EXTERNAL FILE FORMAT', 'CREATE EXTERNAL FILE FORMAT zeta_fmt WITH (FORMAT_TYPE = DELIMITEDTEXT)'],
+  ['dbcc', 'a DBCC command outside the allow-list', 'DBCC FREEPROCCACHE'],
+  ['dbcc', 'a DBCC command with arguments outside the allow-list', "DBCC SHRINKFILE ('zeta_log', 1)"],
+  ['dbcc', 'DBCC with no command name', "DBCC ('zeta')"],
 ];
 
 describe('checkScript refuses each static rule', () => {
@@ -205,6 +243,26 @@ describe('checkScript accepts', () => {
     ],
     ['a non-ASCII character inside a string literal', "SELECT N'café'"],
     ['several batches', 'SELECT 1\r\nGO\r\nSELECT 2\r\n'],
+    [
+      'a procedure whose CATCH block rolls back its own transaction',
+      'CREATE PROCEDURE dbo.usp_fix AS BEGIN SET NOCOUNT ON; BEGIN TRY BEGIN TRAN; UPDATE dbo.orders SET status = 2; ' +
+        'COMMIT TRAN; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK TRAN; THROW; END CATCH END',
+    ],
+    ['a trigger that rolls back', 'CREATE OR ALTER TRIGGER dbo.tr_guard ON dbo.orders AFTER DELETE AS BEGIN ROLLBACK TRANSACTION; END'],
+    ['a function created after a comment', '/* header */ CREATE FUNCTION dbo.fn_x (@a AS int) RETURNS int AS BEGIN RETURN @a END'],
+    ['ALTER PROC with SAVE TRAN in its body', 'ALTER PROC dbo.usp_y AS SAVE TRANSACTION before_y; SELECT 1'],
+    ['a procedure body that impersonates a user', "CREATE PROCEDURE dbo.usp_z AS EXECUTE AS USER = 'app_user'; SELECT 1; REVERT"],
+    ['BEGIN TRY and BEGIN CATCH blocks at batch level', 'BEGIN TRY SELECT 1 END TRY BEGIN CATCH SELECT 2 END CATCH'],
+    ['SET IMPLICIT_TRANSACTIONS named only inside a literal', "SELECT 'SET IMPLICIT_TRANSACTIONS ON'"],
+    ['a synonym for a user table', 'CREATE SYNONYM dbo.orders_alias FOR shop_db.dbo.orders'],
+    ['a module that runs as its owner', 'CREATE PROCEDURE dbo.usp_owner WITH EXECUTE AS OWNER AS SELECT 1'],
+    ['a module that runs as itself, its caller or a named user', "CREATE PROCEDURE dbo.usp_n WITH EXECUTE AS 'app_user' AS SELECT 1"],
+    ['a function that runs as its caller', 'CREATE FUNCTION dbo.fn_c () RETURNS int WITH EXECUTE AS CALLER AS BEGIN RETURN 1 END'],
+    ['a procedure that runs as self', 'ALTER PROCEDURE dbo.usp_s WITH EXECUTE AS SELF AS SELECT 1'],
+    ['allow-listed DBCC commands', "DBCC CHECKIDENT ('dbo.orders', RESEED, 0); DBCC CHECKCONSTRAINTS; DBCC USEROPTIONS; DBCC OPENTRAN"],
+    ['DBCC SHOW_STATISTICS, CHECKDB and SQLPERF', "DBCC SHOW_STATISTICS ('dbo.orders', ix_orders); DBCC CHECKDB; DBCC SQLPERF (LOGSPACE)"],
+    ['DBCC CHECKTABLE, CHECKALLOC, CHECKCATALOG and INPUTBUFFER', "DBCC CHECKTABLE ('dbo.orders'); DBCC CHECKALLOC; DBCC CHECKCATALOG; DBCC INPUTBUFFER (53)"],
+    ['an INSERT that only names a bulk column', 'INSERT INTO dbo.orders (bulk_flag) VALUES (1)'],
   ];
   for (const [label, text] of acceptRows) {
     it(label, () => assert.equal(check(text).ok, true, `${text} gave ${JSON.stringify(check(text))}`));

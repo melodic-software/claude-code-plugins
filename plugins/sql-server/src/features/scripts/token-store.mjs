@@ -9,7 +9,9 @@ export const BINDING_FIELDS = Object.freeze([
   'configFingerprint',
 ]);
 
-export const REDEEM_KINDS = Object.freeze(['unknown', 'reused', 'expired', 'mismatch']);
+export const REDEEM_KINDS = Object.freeze(['unknown', 'reused', 'expired', 'incomplete', 'mismatch']);
+
+export const COMPLETE_KINDS = Object.freeze(['unknown', 'reused', 'expired', 'already-completed']);
 
 /**
  * SHA-256 of the exact UTF-8 bytes of the script, lowercase hex. Line ends, a byte order mark
@@ -19,6 +21,7 @@ export const REDEEM_KINDS = Object.freeze(['unknown', 'reused', 'expired', 'mism
  */
 export function scriptDigest(text) {
   if (typeof text !== 'string') throw new TypeError('scriptDigest needs the script text as a string');
+  if (!text.isWellFormed()) throw new TypeError('scriptDigest needs text that has a UTF-8 form');
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
@@ -48,11 +51,26 @@ export function createTokenStore(options) {
   if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs <= 0) {
     throw new TypeError('createTokenStore needs lifetimeMs as a positive integer');
   }
-  /** @type {Map<string, { binding: ScriptBinding, expiresAt: number, consumed: boolean }>} */
+  /**
+   * @type {Map<string, { binding: ScriptBinding, expiresAt: number, consumed: boolean,
+   *   dryRunCompleted: boolean, signature: unknown }>}
+   */
   const entries = new Map();
 
   const prune = (now) => {
     for (const [token, entry] of entries) if (now >= entry.expiresAt) entries.delete(token);
+  };
+
+  /** @param {unknown} token */
+  const live = (token) => {
+    const entry = typeof token === 'string' ? entries.get(token) : undefined;
+    if (entry === undefined) return { refusal: { ok: false, kind: 'unknown' } };
+    if (monotonicNow() >= entry.expiresAt) {
+      entries.delete(/** @type {string} */ (token));
+      return { refusal: { ok: false, kind: 'expired' } };
+    }
+    if (entry.consumed) return { refusal: { ok: false, kind: 'reused' } };
+    return { entry };
   };
 
   return {
@@ -67,28 +85,43 @@ export function createTokenStore(options) {
         binding: { digest, environment, database, serverIdentity, principalKey, configFingerprint },
         expiresAt,
         consumed: false,
+        dryRunCompleted: false,
+        signature: undefined,
       });
       return { token, expiresAt };
     },
 
     /**
+     * Records the finished dry run's effect signature; a token redeems only after this step.
+     * @param {unknown} token
+     * @param {object} signature
+     * @returns {{ ok: true } | { ok: false, kind: string }}
+     */
+    complete(token, signature) {
+      if (signature === null || typeof signature !== 'object') throw new TypeError('complete needs the dry-run signature as an object');
+      const { entry, refusal } = live(token);
+      if (refusal) return refusal;
+      if (entry.dryRunCompleted) return { ok: false, kind: 'already-completed' };
+      entry.signature = structuredClone(signature);
+      entry.dryRunCompleted = true;
+      return { ok: true };
+    },
+
+    /**
+     * Returns the stored dry-run signature on success, so a commit compares against what the
+     * dry run recorded and never against a signature its caller supplies.
      * @param {unknown} token
      * @param {ScriptBinding} binding
-     * @returns {{ ok: true } | { ok: false, kind: string, field?: string }}
+     * @returns {{ ok: true, signature: object } | { ok: false, kind: string, field?: string }}
      */
     redeem(token, binding) {
       checkBinding(binding);
-      const entry = typeof token === 'string' ? entries.get(token) : undefined;
-      if (entry === undefined) return { ok: false, kind: 'unknown' };
-      const now = monotonicNow();
-      if (now >= entry.expiresAt) {
-        entries.delete(/** @type {string} */ (token));
-        return { ok: false, kind: 'expired' };
-      }
-      if (entry.consumed) return { ok: false, kind: 'reused' };
+      const { entry, refusal } = live(token);
+      if (refusal) return refusal;
       entry.consumed = true;
+      if (!entry.dryRunCompleted) return { ok: false, kind: 'incomplete' };
       const field = BINDING_FIELDS.find((name) => entry.binding[name] !== binding[name]);
-      return field === undefined ? { ok: true } : { ok: false, kind: 'mismatch', field };
+      return field === undefined ? { ok: true, signature: structuredClone(entry.signature) } : { ok: false, kind: 'mismatch', field };
     },
   };
 }
