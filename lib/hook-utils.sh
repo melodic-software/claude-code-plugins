@@ -2217,8 +2217,6 @@ hook::git_resolve_index() {
             HOOK_GIT_RESOLVED_GI=-1
           fi
         fi
-        # An unresolved expansion is git unless a later word resolves; the segment stream has no
-        # scope, so a binding that names no git cannot clear it.
         ((fb >= 0)) || fb=$i
         ((i++))
         ;;
