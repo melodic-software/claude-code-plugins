@@ -1985,7 +1985,6 @@ if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 2)));
   declare -gA HOOK_SHELL_VARS=()
 fi
 
-# Records the literal value a segment binds to a variable; '$' marks one no literal holds.
 hook::shell_vars_note() {
   local a name val
   if [[ -n "${HOOK_SHELL_VARS_STALE:-}" ]]; then
@@ -2050,8 +2049,6 @@ hook::git_resolve_index() {
 
   while ((i < n)); do
     tok="${w[i]}"
-    # Every word holding '=' is skipped; one that also holds an expansion is no assignment, so it
-    # may expand to git and is the fallback git unless a later word resolves.
     if [[ "$tok" == *=* ]]; then
       [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?= || "$tok" != *[\$\`]* ]] ||
         ((fb >= 0)) || fb=$i
@@ -2201,23 +2198,23 @@ hook::git_resolve_index() {
             *) ;;
           esac
           if [[ -n "$var" && -n "${HOOK_SHELL_VARS[$var]+x}" && "${HOOK_SHELL_VARS[$var]}" != '$' ]]; then
-            local -a split=() saved=("${w[@]}") saved_dirs=(${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]+"${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]}"})
+            local -a split=() _gri_saved=("${w[@]}") _gri_saved_dirs=(${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]+"${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]}"})
             local opaque_sub=-1
             spliced=1
             read -r -d '' -a split <<<"${HOOK_SHELL_VARS[$var]}"
-            HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${saved[@]}" &&
+            HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${_gri_saved[@]}" &&
               hook::git_resolve_subcommand "$HOOK_GIT_RESOLVED_GI" "${HOOK_GIT_RESOLVED_WORDS[@]}" &&
               ((HOOK_GIT_SUB_IDX > i)) && opaque_sub=$((HOOK_GIT_SUB_IDX - 1 + ${#split[@]}))
             # The splice may add wrappers and global options, never move the subcommand.
-            if HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${saved[@]:0:i}" ${split[@]+"${split[@]}"} "${saved[@]:i+1}" &&
+            if HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${_gri_saved[@]:0:i}" ${split[@]+"${split[@]}"} "${_gri_saved[@]:i+1}" &&
               { ((opaque_sub < 0)) ||
                 { hook::git_resolve_subcommand "$HOOK_GIT_RESOLVED_GI" "${HOOK_GIT_RESOLVED_WORDS[@]}" &&
                   ((HOOK_GIT_SUB_IDX == opaque_sub)); }; }; then
               return 0
             fi
-            w=("${saved[@]}")
+            w=("${_gri_saved[@]}")
             n=${#w[@]}
-            HOOK_GIT_RESOLVED_WRAPPER_DIRS=(${saved_dirs[@]+"${saved_dirs[@]}"})
+            HOOK_GIT_RESOLVED_WRAPPER_DIRS=(${_gri_saved_dirs[@]+"${_gri_saved_dirs[@]}"})
             HOOK_GIT_RESOLVED_GI=-1
           fi
         fi
