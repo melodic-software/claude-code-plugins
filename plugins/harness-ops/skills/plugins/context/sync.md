@@ -118,9 +118,10 @@ the block is timed. The digest's top-level
 excludes the digest's own assembly, the render and the print), and `timings.outside_marketplaces`
 is the part of it no block's window covers (run setup and each block's assembly into the digest).
 Each block's `cli` is `{calls, seconds}`: how many journaled `claude` calls this invocation made for
-the marketplace and their summed wall time, so `timings.total` minus `cli.seconds` is the script's
-own time. `journal.log` records each call's time on the line after its output, as
-`# elapsed <seconds>s, exit <rc>`.
+the marketplace and the wall time they took, a parallel user sweep counting once for its whole run,
+so `timings.total` minus `cli.seconds` is the script's own time. `journal.log` records each call's
+own time on the line after its output, as `# elapsed <seconds>s, exit <rc>`, so those can sum to more
+than `cli.seconds`.
 A sync first pass writes its run record, `run.json`, to the run directory; `scripts/run-record.json`
 declares its fields. The run-level fields are the flags the pass ran with (`--allow-downgrade`,
 `--install-new`, `--source-pull`, `--quiet-auto-update`, `--update-other-paths`, the invalid values
@@ -148,9 +149,9 @@ the run directory, which the digest names.
 
 ## Concurrency
 
-This skill keeps its own mutating `claude plugin` calls serial, on the concurrency probe recorded in
-[gotchas.md](gotchas.md), "Never run plugin CLI writes concurrently: the sweep stays serial". There
-is no separate lock this skill manages.
+This skill keeps its own mutating `claude plugin` calls serial except the Step 3 user sweep, on the
+concurrency probe recorded in [gotchas.md](gotchas.md), "Concurrent plugin CLI writes: only the user sweep, and it repairs lost writes".
+There is no separate lock this skill manages.
 
 **The re-read boundary is the step, not the individual mutation.** Re-run `fleet-state.sh`
 immediately before each mutating step rather than mutating off a snapshot taken several steps ago; a
@@ -771,6 +772,11 @@ One call per plugin: we treat `claude plugin update` as taking a single `<plugin
 bulk flag ([plugins CLI reference: plugin update](https://code.claude.com/docs/en/plugins/cli-reference#plugin-update)).
 Loop it; a single plugin's update failure is reported inline (under
 "Action needed") and does not abort the sweep for the rest.
+
+When the CLI meets the script's version gate (`PARALLEL_CLI_MIN`) the calls run `SWEEP_JOBS` at a time,
+the journal still listing one entry per id in id order. The script then re-reads the registry
+(`sweep.<mp>.json`) and reruns alone each update that exited 0 and is still behind
+([gotchas.md](gotchas.md), "Concurrent plugin CLI writes: only the user sweep, and it repairs lost writes").
 
 Take the ids from `fleet-state.sh --ids`, never from a hand-written `jq` over its JSON, and use the
 **`update-candidates-user`** selector rather than `installed-user`. This step makes its own live

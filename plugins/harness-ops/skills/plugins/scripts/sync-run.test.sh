@@ -71,6 +71,10 @@ write_claude_stub() {
   local case_dir="$1"
   cat >"$case_dir/stubs/claude" <<'STUB'
 #!/usr/bin/env bash
+if [[ "${1:-}" == --version ]]; then
+  echo "${CLAUDE_STUB_VERSION:-unknown} (Claude Code)"
+  exit 0
+fi
 printf '%s\n' "$*" >>"$CLAUDE_STUB_LOG"
 if IFS= read -r -t 1 _stdin_line; then printf 'stdin was open\n' >>"$CLAUDE_STUB_LOG.stdin"; fi
 verb="${1:-} ${2:-}"
@@ -151,6 +155,16 @@ case "$verb" in
   *) ;;
   esac
   new="${CLAUDE_STUB_NEW_VERSION:-9.9.9}"
+  # CLAUDE_STUB_LOSE_ID: the first update of this id reports success and writes
+  # nothing, as a concurrent registry write that was overwritten does.
+  if [[ "$id" == "${CLAUDE_STUB_LOSE_ID:-}" ]] && mkdir "$CLAUDE_STUB_LOG.lost" 2>/dev/null; then
+    result update ok "$id" "Plugin \"${id%@*}\" updated from 0.1.0 to $new for scope $scope. Restart to apply changes." \
+      "$(jq -c -n --arg n "$new" '{updateOutcome: "updated", oldVersion: "0.1.0", newVersion: $n}')"
+    exit 0
+  fi
+  # The registry rewrite below is not safe under the concurrent sweep.
+  until mkdir "$CLAUDE_STUB_LOG.lock" 2>/dev/null; do sleep 0.05; done
+  trap 'rmdir "$CLAUDE_STUB_LOG.lock"' EXIT
   # CLAUDE_STUB_MOVE_CATALOG: the catalog moves during the run: this manifest changes,
   # to CLAUDE_STUB_MOVE_CATALOG_VERSION when set.
   [[ -z "${CLAUDE_STUB_MOVE_CATALOG:-}" ]] ||
@@ -465,6 +479,42 @@ assert_contains "failed update: the bullet carries the failure reason" "$bullet"
   "update failed (exit 1): alpha@market1 -s user: ✘ Failed to update plugin"
 assert_eq "failed update: the progress line is not the reported reason" "0" \
   "$(printf '%s\n' "$bullet" | grep -c 'Checking for updates' || true)"
+
+sweep_case() {
+  CASE_NUM=$((CASE_NUM + 1))
+  case_dir=$(new_case_dir)
+  local n installed="" catalog="" enabled=""
+  for n in alpha beta gamma; do
+    catalog_plugin "$case_dir" market1 "$n" 0.3.0
+    installed+=",\"$n@market1\": [{\"scope\": \"user\", \"installPath\": \"y\", \"version\": \"0.1.0\"}]"
+    catalog+=",{\"name\": \"$n\", \"source\": \"$n\"}"
+    enabled+=",\"$n@market1\": true"
+  done
+  write "$case_dir/installed_plugins.json" "{\"version\": 1, \"plugins\": {${installed#,}}}"
+  write "$case_dir/known_marketplaces.json" "{\"market1\": {\"source\": {\"source\": \"github\", \"repo\": \"e/m\"}, \"installLocation\": \"$case_dir/mkt\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+  write "$case_dir/catalog/market1.json" "{\"plugins\": [${catalog#,}]}"
+  write "$case_dir/user_settings.json" "{\"enabledPlugins\": {${enabled#,}}}"
+  setup_case "$case_dir"
+  EXTRA_ENV=(CLAUDE_STUB_VERSION="$1" CLAUDE_STUB_NEW_VERSION=0.3.0 CLAUDE_STUB_LOSE_ID=gamma@market1
+    CLAUDE_STUB_UPDATE_FAIL_ID=beta@market1)
+  out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal")
+  journal_calls=$(grep -o '^\$ claude plugin update [a-z]*' "$(jq -r '.run_dir' <<<"$out")/journal.log" | sed 's/.* //' | tr '\n' ' ')
+}
+sweep_case 2.1.330
+assert_eq "parallel sweep: the good and the lost update both land" "alpha@market1 gamma@market1" \
+  "$(jq -r '.marketplaces[0].user_sweep.updated | map(.id) | sort | join(" ")' <<<"$out")"
+assert_eq "parallel sweep: a failed call is recorded with its own exit" "beta@market1 1" \
+  "$(jq -r '.marketplaces[0].user_sweep.failed | map("\(.id) \(.rc)") | join(" ")' <<<"$out")"
+assert_eq "parallel sweep: the journal lists one entry per id in id order" "alpha beta gamma " "$journal_calls"
+assert_eq "parallel sweep: a lost registry write is rerun alone" "2" \
+  "$(grep -c '^plugin update gamma@market1' "$case_dir/claude.log")"
+assert_eq "parallel sweep: the registry holds the rerun's version" "0.3.0" \
+  "$(jq -r '.plugins["gamma@market1"][0].version' "$case_dir/installed_plugins.json" | tr -d '\r')"
+assert_eq "parallel sweep: a failed call is not rerun" "1" \
+  "$(grep -c '^plugin update beta@market1' "$case_dir/claude.log")"
+sweep_case 2.1.329
+assert_eq "older CLI: each update runs once, serially" "3" \
+  "$(grep -c '^plugin update' "$case_dir/claude.log")"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)

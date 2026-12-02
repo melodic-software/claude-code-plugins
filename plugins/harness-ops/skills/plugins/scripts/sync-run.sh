@@ -387,30 +387,92 @@ stamp_us() {
   __su_f="${__su_f}000000"
   printf -v "$1" '%s' "$((10#${__su_s%%.*} * 1000000 + 10#${__su_f:0:6}))"
 }
+# An older CLI loses concurrent registry writes while exiting 0.
+# https://github.com/melodic-software/claude-code-plugins/issues/6309
+PARALLEL_CLI_MIN="2.1.330"
+SWEEP_JOBS=4
+version_rank_to() {
+  [[ "$2" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]] || return 1
+  printf -v "$1" '%s' "$(((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]}) * 1000000 + 10#${BASH_REMATCH[3]}))"
+}
+parallel_cli_ok() {
+  local out have need
+  out=$("$CLAUDE_BIN" --version 2>/dev/null </dev/null) || return 1
+  version_rank_to have "$out" && version_rank_to need "$PARALLEL_CLI_MIN" && ((have >= need))
+}
+prefetch_updates() {
+  local i=0 running=0 id t_s t_e
+  clock_into t_s
+  for id in "$@"; do
+    if ((running >= SWEEP_JOBS)); then
+      wait -n
+      running=$((running - 1))
+    fi
+    {
+      clock_into t_s
+      "$CLAUDE_BIN" plugin update "$id" -s user --json >"$RUN_DIR/.sweep.$i.out" 2>&1 </dev/null
+      CLI_RC=$?
+      clock_into t_e
+      printf '%s %s %s\n' "$CLI_RC" "$t_s" "$t_e" >"$RUN_DIR/.sweep.$i.meta"
+    } &
+    running=$((running + 1))
+    i=$((i + 1))
+  done
+  wait
+  clock_into t_e
+  stamp_us t_s "$t_s"
+  stamp_us t_e "$t_e"
+  ((t_e <= t_s)) || CLI_MS=$((CLI_MS + (t_e - t_s) / 1000))
+}
+lost_updates_to() {
+  local -n __lu_out="$1"
+  local __lu_id
+  fleet_read "$2" "$RUN_DIR/sweep.$2.json" sweep || return 0
+  if ! project_ids update-candidates-user "$RUN_DIR/sweep.$2.json" "$RUN_DIR/ids.sweep.$2.txt"; then
+    mp_error "sweep projection failed, lost updates not checked: $(proj_err)"
+    return 0
+  fi
+  while IFS=$'\t' read -r __lu_id _; do
+    [[ -z "$__lu_id" ]] || __lu_out["$__lu_id"]=1
+  done <"$RUN_DIR/ids.sweep.$2.txt"
+}
+CLI_REPLAY=""
 run_cli() {
   local label="$1"
   shift
   local sink="$RUN_DIR/.last-cli-out"
   local t_s
   local t_e
+  local replay="$CLI_REPLAY"
+  CLI_REPLAY=""
   CLI_LABEL="$label"
-  clock_into t_s
-  {
-    echo "\$ $label"
-    if [[ -n "$CLI_CWD" ]]; then
-      (cd "$CLI_CWD" && exec "$CLAUDE_BIN" "$@") 2>&1 </dev/null
-    else
-      "$CLAUDE_BIN" "$@" 2>&1 </dev/null
-    fi
-  } | tee -a "$JOURNAL_LOG" >"$sink"
-  CLI_RC=${PIPESTATUS[0]}
-  clock_into t_e
+  if [[ -n "$replay" ]]; then
+    CLI_RC=1 t_s=0 t_e=0
+    [[ ! -f "$replay.meta" ]] || read -r CLI_RC t_s t_e <"$replay.meta"
+    {
+      echo "\$ $label"
+      [[ ! -f "$replay.out" ]] || cat "$replay.out"
+    } | tee -a "$JOURNAL_LOG" >"$sink"
+    rm -f "$replay.out" "$replay.meta"
+  else
+    clock_into t_s
+    {
+      echo "\$ $label"
+      if [[ -n "$CLI_CWD" ]]; then
+        (cd "$CLI_CWD" && exec "$CLAUDE_BIN" "$@") 2>&1 </dev/null
+      else
+        "$CLAUDE_BIN" "$@" 2>&1 </dev/null
+      fi
+    } | tee -a "$JOURNAL_LOG" >"$sink"
+    CLI_RC=${PIPESTATUS[0]}
+    clock_into t_e
+  fi
   stamp_us t_s "$t_s"
   stamp_us t_e "$t_e"
   t_e=$(((t_e - t_s) / 1000))
   ((t_e >= 0)) || t_e=0
   CLI_CALLS=$((CLI_CALLS + 1))
-  CLI_MS=$((CLI_MS + t_e))
+  [[ -n "$replay" ]] || CLI_MS=$((CLI_MS + t_e))
   printf '# elapsed %d.%03ds, exit %d\n' $((t_e / 1000)) $((t_e % 1000)) "$CLI_RC" >>"$JOURNAL_LOG"
   CLI_OUT=""
   IFS= read -r -d '' CLI_OUT <"$sink"
@@ -1521,8 +1583,29 @@ step_user_sweep() {
   if ((rc != 0)); then
     mp_error "user-scope projection failed (exit $rc), sweep not run: $(proj_err)"
   else
+    local -a ids=()
+    local -A behind=()
+    local n=0 prefetched=0
+    while IFS=$'\t' read -r id old; do
+      [[ -z "$id" ]] || ids+=("$id")
+    done <"$RUN_DIR/ids.mid.$mp.txt"
+    if [[ "$MODE" == "sync" ]] && ((${#ids[@]} > 1)) && parallel_cli_ok; then
+      prefetch_updates "${ids[@]}"
+      prefetched=1
+      lost_updates_to behind "$mp"
+    fi
     while IFS=$'\t' read -r id old; do
       [[ -n "$id" ]] || continue
+      if ((prefetched == 1)); then
+        CLI_REPLAY="$RUN_DIR/.sweep.$n"
+        n=$((n + 1))
+        if [[ -n "${behind[$id]+set}" ]] && read -r rc _ <"$CLI_REPLAY.meta" && ((rc == 0)); then
+          echo "# concurrent update of $id did not reach the registry, rerun alone" >>"$JOURNAL_LOG"
+          CLI_CALLS=$((CLI_CALLS + 1))
+          rm -f "$CLI_REPLAY.out" "$CLI_REPLAY.meta"
+          CLI_REPLAY=""
+        fi
+      fi
       cli_call "claude plugin update $id -s user --json" plugin update "$id" -s user --json
       if [[ "$CLI_PREDICTED" == "true" ]]; then
         US_WOULD+=("$(jq -c -n --argjson call "$CLI_ROW" --arg id "$id" --arg old "$old" \
