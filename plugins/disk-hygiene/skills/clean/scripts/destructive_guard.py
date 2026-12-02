@@ -1489,9 +1489,16 @@ def _engine_mismatch_reason(command: str, authority: str | None) -> str:
     if not python_ok:
         return _wrong_python_reason(tokens[0])
     if not _resolves_to_engine(tokens[1]):
+        stale = (
+            " That engine is another installed version of this plugin, so this "
+            "guard was loaded before an update: run /reload-plugins, then /clear, "
+            "and load /disk-hygiene:clean again."
+            if _within_plugin_cache_family(tokens[1])
+            else ""
+        )
         return (
             f"{engine_grammar.clip_token(tokens[1])} is not the bundled engine "
-            f'"{_display_path(_engine_script_path())}".'
+            f'"{_display_path(_engine_script_path())}".{stale}'
         )
     subcommand = tokens[2]
     if subcommand not in _ALLOWED_ENGINE_SUBCOMMANDS:
