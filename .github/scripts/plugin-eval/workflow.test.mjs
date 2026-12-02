@@ -38,7 +38,7 @@ test("a pull request run proves the policy denies the reads before any case runs
   const probe = step("Probe that the policy denies those reads");
   assert.match(probe, /if: steps\.credential\.outputs\.present == 'true' && \(inputs\.mode == 'pass' \|\| steps\.stage\.outputs\.go == 'true' && inputs\.event-name == 'workflow_run'\)\n/);
   assert.match(probe, /RUNNER_ROOT: \$\{\{ steps\.deny\.outputs\.runner-root \}\}/);
-  assert.match(probe, /--allowedTools Read Grep Glob /);
+  assert.match(probe, /--allowedTools Read,Grep,Glob /);
   const judge = 'reason=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN PROBE="$out" node .base/.github/scripts/plugin-eval/policy-probe.mjs) || judged=$?';
   assert.ok(probe.includes(judge), "the judge runs from the base checkout without the credential");
   assert.match(probe, /\n {10}case \$judged in\n {12}0\) echo "\$reason" ;;\n {12}3\) echo "::error::[^\n]*"; exit 1 ;;\n {12}\*\) echo "::error::[^\n]*"; exit 1 ;;\n {10}esac\n/);
