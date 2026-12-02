@@ -25,7 +25,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Built-in subagents | 4 | 3 | route 4 | complementary 4 |
 | Built-in tools | 8 | 8 | route 8 | complementary 8 |
 | Session-provided skills (observation-only) | 1 | 0 | route 1 | defer 1 |
-| First-party marketplace plugins | 3 | 3 | route 3 | complementary 3 |
+| First-party marketplace plugins | 5 | 5 | route 5 | complementary 5 |
 
 ## Built-in CLI commands
 
@@ -1444,6 +1444,34 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
 
 ## First-party marketplace plugins
+
+### `atlassian:spec-to-backlog` → `work-items:decompose`
+
+- **Verdict:** `complementary`: Both turn a spec into a backlog. Our jira adapter is consume-only and creates no items, so decompose cannot publish to Jira. With a jira binding, decompose keeps slicing, classification and approval; when the source is a Confluence page, the one input that skill's workflow starts from, it routes the publish step to /atlassian:spec-to-backlog (if enabled) with the approved slices as the breakdown to keep, and any other source is reported for manual entry. Every other tracker publishes through the seam.
+- **Integration:** `route`
+- **Native surface:** `atlassian:spec-to-backlog` (first-party marketplace plugin; markers: none)
+- **Our component:** `work-items:decompose` (skill)
+- **Evidence:**
+  - plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
+  - the Atlassian plugin's spec-to-backlog skill description: 'convert Confluence specification documents into structured Jira backlogs with Epics and implementation tickets' (skills/spec-to-backlog/SKILL.md, installed copy read 2026-12-02)
+  - REPORT.md row C46 of the native-surface review: route decompose's Jira publish step to /atlassian:spec-to-backlog (if enabled)
+- **Observation:** upstream-source: atlassian/atlassian-mcp-server at commit b74220d41142fae52b4f680c805b2ab81050991a (the sha anthropics/claude-plugins-official's marketplace.json pins for the atlassian plugin, installed copy read 2026-12-02); skills/spec-to-backlog/SKILL.md (2026-12-02)
+- **Recheck trigger:** the official marketplace moves the atlassian plugin past the pinned commit with changes to skills/spec-to-backlog, renames or removes that skill, or the work-items jira adapter gains create-item (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+
+### `atlassian:triage-issue` → `work-items:triage`
+
+- **Verdict:** `complementary`: Both triage bug reports. work-items:triage moves existing raw intake through its triage states; our jira adapter is consume-only and creates no items. With a jira binding, a request to create a ticket routes to /atlassian:triage-issue (if enabled), which searches Jira for duplicates and files or comments; triaging existing items stays in work-items:triage.
+- **Integration:** `route`
+- **Native surface:** `atlassian:triage-issue` (first-party marketplace plugin; markers: none)
+- **Our component:** `work-items:triage` (skill)
+- **Evidence:**
+  - plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
+  - the Atlassian plugin's triage-issue skill description: 'triage bug reports and error messages by searching for duplicates in Jira and offering to create new issues or add comments to existing ones' (skills/triage-issue/SKILL.md, installed copy read 2026-12-02)
+  - REPORT.md row C47 of the native-surface review: in work-items:triage, route Jira ticket creation to /atlassian:triage-issue (if enabled)
+- **Observation:** upstream-source: atlassian/atlassian-mcp-server at commit b74220d41142fae52b4f680c805b2ab81050991a (the sha anthropics/claude-plugins-official's marketplace.json pins for the atlassian plugin, installed copy read 2026-12-02); skills/triage-issue/SKILL.md (2026-12-02)
+- **Recheck trigger:** the official marketplace moves the atlassian plugin past the pinned commit with changes to skills/triage-issue, renames or removes that skill, or the work-items jira adapter gains create-item (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 
 ### `claude-security` → `bugs:scan`
 
