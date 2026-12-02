@@ -1,5 +1,6 @@
+// test-scope: .github/scripts/maintenance-audit-lane-runs/fixtures/rate-limit-annotations.json
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -975,6 +976,53 @@ test("a run whose outcome cannot be read counts: a failing annotations read, or 
   assert.deepEqual((await sweep(unread)).handed, [1]);
   const noUrl = transientRuns(reachedWith(job("Apply Verdict", "failure")), { 220: NOTES[500] });
   assert.deepEqual((await sweep(noUrl)).handed, [1]);
+});
+
+const LIMITED = JSON.parse(readFileSync(new URL("./fixtures/rate-limit-annotations.json", import.meta.url), "utf8"));
+const RUN_LIMITED = 143294265866;
+const HANDOFF_LIMITED = 143296450693;
+const POST_NO_VERDICT = 143297492579;
+const SCAN_LIMITED = 143297767957;
+const skippedApply = (...failed) => [job("Kill Switch", "success"), job("Intake Triage / Run", "success"), ...failed, job("Apply Verdict", "skipped")];
+const transientMark = async (jobs22, annotations) => {
+  const gh = transientRuns(jobs22, annotations);
+  const result = await sweep(gh);
+  return { result, state: gh.writes.at(-1)?.body.body ?? "" };
+};
+
+test("a run whose legs failed on GitHub's rate limit before any verdict does not count, Post Triage's no-verdict failure with them", async () => {
+  for (const [shape, jobs22] of [
+    ["a handoff that could not read the leg's jobs", skippedApply(withUrl("Intake Triage Handoff", "failure", HANDOFF_LIMITED), withUrl("Post Triage", "failure", POST_NO_VERDICT))],
+    [
+      "a trigger check and a scan both refused",
+      skippedApply(withUrl("Intake Triage / Run", "failure", RUN_LIMITED), withUrl("Intake Triage Subscription / Scan", "failure", SCAN_LIMITED), withUrl("Post Triage", "failure", POST_NO_VERDICT)),
+    ],
+  ]) {
+    const { result, state } = await transientMark(jobs22, LIMITED);
+    assert.deepEqual([result.dispatched, result.handed], [[1], []], shape);
+    assert.ok(state.startsWith("<!-- claude-lane triage-sweep runs=11+,22~,901 filed= -->"), shape);
+  }
+});
+
+test("a skipped apply still counts when a failed leg names no rate limit, alone or beside a rate-limited one", async () => {
+  const real = [note("failure", "Process completed with exit code 1."), note("failure", "admission failed: the rules file does not parse")];
+  const mixed = skippedApply(withUrl("Intake Triage Handoff", "failure", HANDOFF_LIMITED), withUrl("Intake Triage / Scan", "failure", 230), withUrl("Post Triage", "failure", POST_NO_VERDICT));
+  assert.deepEqual((await transientMark(mixed, { ...LIMITED, 230: real })).result.handed, [1]);
+  const alone = skippedApply(withUrl("Intake Triage / Scan", "failure", 230), withUrl("Post Triage", "failure", POST_NO_VERDICT));
+  assert.deepEqual((await transientMark(alone, { ...LIMITED, 230: real })).result.handed, [1]);
+  const postOnly = skippedApply(withUrl("Post Triage", "failure", POST_NO_VERDICT));
+  assert.deepEqual((await transientMark(postOnly, LIMITED)).result.handed, [1]);
+  const unreadLeg = skippedApply(job("Intake Triage Handoff", "failure"), withUrl("Post Triage", "failure", POST_NO_VERDICT));
+  assert.deepEqual((await transientMark(unreadLeg, LIMITED)).result.handed, [1]);
+});
+
+test("an apply that failed on GitHub's rate limit does not count, and one that also failed for another reason does", async () => {
+  const limited = LIMITED[RUN_LIMITED];
+  const { result, state } = await transientMark(FAILED_500, { 220: limited });
+  assert.deepEqual([result.dispatched, result.handed], [[1], []]);
+  assert.ok(state.startsWith("<!-- claude-lane triage-sweep runs=11+,22~,901 filed= -->"));
+  const mixed = [...limited, note("failure", "admission failed: the rules file does not parse")];
+  assert.deepEqual((await transientMark(FAILED_500, { 220: mixed })).result.handed, [1]);
 });
 
 test("the first 24 transient runs do not count and the 25th does", async () => {

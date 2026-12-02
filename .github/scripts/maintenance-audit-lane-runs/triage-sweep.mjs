@@ -4,6 +4,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { BORN_TRIAGED_MARKER, humanIds, readRouting, ROUTING_DEFAULTS, routingLabel } from "../../actions/check-born-triaged/check-born-triaged.mjs";
+import { SIGNALS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHub } from "../lib/github-client.mjs";
 import { budgetedCall, createBudget } from "./collect.mjs";
 import { UNTRUSTED_LABELS } from "../pr-merge/merge-holds.mjs";
@@ -98,7 +99,7 @@ export const renderState = ({ runs, filed, runUrl, repoUrl, details = [], reache
         "",
         ...details.map(
           (r) =>
-            `- ${repoUrl}/actions/runs/${r.id} (${r.reached === "~" ? "a transient stop: a GitHub 5xx, a network error, a deferred triage or a kill switch" : `${r.conclusion ?? "unknown"}${r.reached === "-" ? ", intake did not run" : ""}`})`,
+            `- ${repoUrl}/actions/runs/${r.id} (${r.reached === "~" ? "a transient stop: a GitHub 5xx or rate limit, a network error, a deferred triage or a kill switch" : `${r.conclusion ?? "unknown"}${r.reached === "-" ? ", intake did not run" : ""}`})`,
         ),
       ].join("\n")
     : filed === FILING
@@ -120,10 +121,25 @@ const applyJob = (jobs) => {
 
 const TRANSIENT = /failed with status 5\d\d\b|GitHub answered 5\d\d\b|\bfetch failed\b|aborted due to timeout/;
 const STATUS = /(?:failed with status|GitHub answered) (\d{3})\b/g;
+const RATE_LIMITED = SIGNALS.message;
 const transientNote = (message) => {
   const statuses = [...message.matchAll(STATUS)].map((m) => m[1]);
-  return statuses.length > 0 ? statuses.every((code) => code.startsWith("5")) : TRANSIENT.test(message);
+  return statuses.length > 0 ? statuses.every((code) => code.startsWith("5")) : TRANSIENT.test(message) || RATE_LIMITED.test(message);
 };
+const failureNotes = (notes) => notes.filter((a) => a?.annotation_level === "failure" && !EXIT_LINE.test(String(a.message ?? "")));
+async function everyFailedLegRateLimited(jobs, annotations) {
+  const failed = jobs.filter((j) => j.conclusion === "failure");
+  const legs = failed.filter((j) => !INTAKE_APPLY_JOB.test(String(j.name ?? "")));
+  const read = legs.length > 0 ? legs : failed;
+  if (read.length === 0) return false;
+  for (const job of read) {
+    const path = checkRunPath(job);
+    if (!path) return false;
+    const notes = failureNotes((await annotations(path)) ?? []);
+    if (!notes.some((a) => RATE_LIMITED.test(String(a.message ?? "")))) return false;
+  }
+  return true;
+}
 const DEFERRED = "permission denial(s) on an otherwise clean triage";
 const HELD = /^held: /;
 const EXIT_LINE = /^Process completed with exit code \d+\.$/;
@@ -140,7 +156,7 @@ export async function classifyRun(jobs, annotations) {
   if (apply?.conclusion === "skipped") {
     const reusable = jobs.find((j) => INTAKE_APPLY_JOB.test(String(j.name ?? "")) && j.conclusion === "success");
     const path = checkRunPath(reusable);
-    if (!path) return "+";
+    if (!path) return (await everyFailedLegRateLimited(jobs, annotations)) ? "~" : "+";
     const notes = (await annotations(path)) ?? [];
     return notes.some((a) => a?.annotation_level === "warning" && String(a.message ?? "").includes(DEFERRED)) ? "~" : "+";
   }
