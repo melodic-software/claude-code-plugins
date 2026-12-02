@@ -20,8 +20,8 @@ While open items wait for the user's reply, they are never re-sent.
 ## Why
 
 An audit of 178 recorded interview sessions found 27% of all question text was re-sent before
-the user replied, mostly after a return that changed nothing. Each re-send buries the round the
-user is answering under a copy of itself. Re-sending only what changed keeps the user's answer
+the user replied, mostly after a return that changed nothing. Each re-send adds a copy of the round the
+user is answering, which makes the original harder to find. Re-sending only what changed keeps the user's answer
 tied to one visible set, and the restate after the reply keeps an unanswered item from dropping
 out of view.
 

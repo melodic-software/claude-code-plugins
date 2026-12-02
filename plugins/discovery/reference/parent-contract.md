@@ -48,7 +48,7 @@ Adding a second copy is the defect this file removes.
 
 Six shared fields. The agent refuses to guess any of them (a missing `Memory root:` or
 `Turn budget:` line degrades as described below), which is what makes the envelope safe to
-mandate: an unresolved field surfaces as a failed dispatch instead of a confident answer to a
+mandate, because an unresolved field surfaces as a failed dispatch instead of a confident answer to a
 question nobody asked.
 
 Write them as **labeled lines in the dispatch prompt**, not as prose the agent has to parse a

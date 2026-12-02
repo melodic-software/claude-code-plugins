@@ -865,7 +865,7 @@ subaction and carries no `install-` prefix: guardrails `identity-domains` and `r
 **Refusal template.** A setup whose hook only calls a tool on the consumer's files, and which has no
 install path recorded in the consumer's repo, declines to install. It uses this shape, not a
 plugin-specific rationale: print the consumer-run command; do not invent `apply install-<tool>` to
-paper over the gap; name every reason that applies; at least one always does.
+work around the gap; name every reason that applies; at least one always does.
 
 1. The hook resolves the tool on `PATH`, so the install it can use is machine-level (a global bin
    directory such as `$GOPATH/bin`, cargo, Homebrew, a pre-built binary); a dependency recorded

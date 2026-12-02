@@ -323,8 +323,8 @@ the `web-performance` concern.
   toast; a drawer or sheet needs a higher threshold (`gestures.md`, "Drag details"). For
   drag-to-dismiss, compare velocity (`swipeAmount / timeTaken`) with
   `animation.gesture.velocity_threshold`, not only distance.
-- Otherwise it springs back fast with the release velocity; a slow return reads as the interface
-  disagreeing with the user.
+- Otherwise it springs back fast with the release velocity; a slow return feels out of sync
+  with the user's gesture.
 - Pointer capture, multi-touch protection, resistance past the edge: `gestures.md`.
 
 ## Crossfade mask: `crossfade-mask`

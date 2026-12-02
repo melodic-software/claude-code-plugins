@@ -34,7 +34,7 @@ This artifact declares `type: instruction-placement-findings` and must never dec
 The reasoning is structural. A findings file of that type is located by frontmatter alone, with
 nothing authenticating the writer, and is therefore **auto-applicable by construction**. Every move
 this plugin proposes is consent-gated per item, and every one of them edits a file that steers the
-agent's own behavior. Routing these through an auto-apply relay would launder exactly the human gate
+agent's own behavior. Routing these through an auto-apply relay would bypass exactly the human gate
 that makes the plugin safe to point at a repository nobody has reviewed.
 
 Consequences, so the boundary is not re-litigated field by field: this artifact owes no
@@ -174,8 +174,8 @@ changed.** An acceptance is scoped to the text the operator read and to the line
 shown. When that text moves on before the move is applied, carrying the acceptance forward hands
 `realign` an authorization for content nobody approved, and `realign` excises by range, so the
 damage is silent and in a file that steers the agent. The finding returns to `pending` and is
-re-presented, noting that it was re-derived. Re-asking costs one question; not asking costs an
-unreviewed edit.
+re-presented, noting that it was re-derived. Re-asking costs one question; skipping it lets an
+unreviewed edit through.
 
 The other three do not move, for reasons that are not symmetric with that one:
 

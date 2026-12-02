@@ -26,7 +26,7 @@ when you describe a defect). The five fields are:
 - **Never fabricates.** Any field it cannot back from the source, a test, or the
   reporter is marked `(unknown — needs reporter confirmation)` and surfaced under
   Notes, a flagged gap, not an invented step.
-- **Knows when there is no bug.** If a quick survey shows the behavior is correct,
+- **Reports when there is no bug.** If a quick survey shows the behavior is correct,
   it emits a short "No bug confirmed" summary instead of a report.
 - **Routes non-defects away.** Feature requests, investigations, and generic chores
   are recognized and pointed elsewhere rather than forced into the bug shape.

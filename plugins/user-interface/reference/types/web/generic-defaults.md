@@ -24,7 +24,7 @@ look for on a web screen and what to do about it.
 
 Nobody can point at the one element that makes a screen look AI-generated. They recognize the
 accumulation: indigo gradient, glass cards, emoji icons, centered hero, three feature boxes, each
-choice defensible alone, and together they mark the page as generated. The cause is mechanical: a model reproduces the
+choice defensible alone, and together they mark the page as generated. The cause is mechanical. A model reproduces the
 statistically most common pattern in its training data, and it does so for every decision on the
 page at once. Fifty median choices don't average out to a median design. They compound into a
 recognizable one.
@@ -152,7 +152,7 @@ text). The contrast it fails is counted once, by the `color` concern.
 ### The default stack records no decision
 
 Inter at `font-black tracking-tight`, centered, is what a model writes when nobody chose anything.
-Inter is a fine typeface: as a decision, paired and sized deliberately, not as an absence of one.
+Inter is a fine typeface when it is a decision, paired and sized deliberately, and not an absence of one.
 Make one distinctive typographic choice per project (the `typography` concern covers selection and
 pairing); it does more to de-slop a page than any other single change.
 
@@ -186,7 +186,7 @@ announcement.
 ### Three cards, an icon, a heading, two lines
 
 The icon-title-description grid is the model's answer to "features section" regardless of what the
-features are. The tell isn't the grid: it's that the layout was chosen before the content. Let the
+features are. The tell isn't the grid. It's that the layout was chosen before the content. Let the
 features dictate the form: one feature that matters gets a full-width treatment with a real
 screenshot; six small ones get a compact list; unequal features get unequal space. Symmetry that the
 content didn't ask for is the giveaway.
@@ -223,7 +223,7 @@ applying the effect without its reason, which is exactly how a model uses it.
 
 ### Nothing floats behind the hero
 
-Blurred gradient orbs and animated blobs exist to fill space the design didn't know what to do with.
+Blurred gradient orbs and animated blobs exist to fill space nobody decided how to use.
 Delete them. If the background feels empty afterward, the foreground content is too weak: fix that
 instead.
 
@@ -232,7 +232,7 @@ whose only job is filling space.
 
 ### One depth cue per surface
 
-Border, shadow, ring, *and* gradient on the same card is a model hedging. Pick the depth system
+Border, shadow, ring, *and* gradient on the same card is a model failing to commit to one depth system. Pick the depth system
 (shadows or borders, per the `shape-and-depth` concern) and apply it consistently. And stop
 `rounded-2xl` from being the answer to every radius: radii come from a scale, and nested radii are
 derived, not repeated.

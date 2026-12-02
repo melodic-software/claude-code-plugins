@@ -199,7 +199,7 @@ mode; collapse it to the white ring.
 shadow.
 
 **Audit: Suggestion.** A card, bordered button or container that signals depth with a solid border,
-so it looks stamped onto the page rather than raised; swap in the layered shadow token.
+so it looks flat against the page rather than raised; swap in the layered shadow token.
 
 **Audit: Suggestion.** A shadow hover that transitions `all` and feels laggy or heavy; scope the
 transition to `box-shadow` only.

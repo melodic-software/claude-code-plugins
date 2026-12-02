@@ -179,7 +179,7 @@ decide from evidence: a
 release or changelog entry touching a named surface, an upstream issue changing state, a capability
 shipping or leaving an experimental key, a second consumer appearing, a recurring occasion such as
 each fleet audit. "Periodically", "when things change", or an unstated intention to revisit do not
-qualify: a trigger whose firing cannot be checked is only a date.
+qualify, because a trigger whose firing cannot be checked is only a date.
 
 ## When a trigger fires
 
@@ -643,8 +643,8 @@ upstream-owned specific, as against an in-repo fact, a description of the surfac
 or ordinary prose, is a judgment about meaning, which is **reasoning-only** under the tiers doc. A
 grep for harness vocabulary (`PostToolUse`, `${CLAUDE_*}`, `settings.json`, and so on) fires on
 every correct citation and every in-repo mention alike, and a gate whose false-positive rate forces
-routine suppression trains authors to bypass it. That is worse than no gate, because it converts a
-real signal into noise with an approved silencer.
+routine suppression trains authors to bypass it. That is worse than no gate, because the
+suppression list that quiets the false positives also hides the true ones.
 
 - **Pointer**: for the reasoning-only tier and the worth-mechanizing routing rule, see
   `melodic-software/standards` `standards/engineering/enforceability-tiers.md`; the worked

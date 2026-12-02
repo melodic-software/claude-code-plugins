@@ -297,7 +297,7 @@ bar once, under section 7.
 
 Flipping themes with transitions enabled makes every color on the page tween independently. Each
 component has its own transition duration, so a theme toggle animates every surface at a different
-speed and the page ripples. Disable transitions for the swap, re-enable after paint:
+speed and the page's colors change out of step. Disable transitions for the swap, re-enable after paint:
 
 ```js
 function setTheme(theme) {

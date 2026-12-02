@@ -30,7 +30,7 @@ detect cannot run, it is the `animation:` block of `reference/defaults.yaml`.
 Animation in a product interface is feedback, not decoration. The best UI animations go unnoticed:
 they make the interface feel fast, then stay out of the way. Default to
 less: a fast, well-eased 200ms transition beats an elaborate 500ms sequence every time. When in
-doubt, don't animate. When you do animate, be exact: easing and duration are decisions, not
+doubt, don't animate. When you do animate, be exact. Easing and duration are decisions, not
 defaults you inherit from a snippet.
 
 The rules name what the eye and hand experience, not an API. For how the project's stack expresses
@@ -283,7 +283,7 @@ allows, not a target.
 - **Bigger elements and longer travel get more time**; a full-screen sheet or a very steep curve
   can justify more than a tooltip. A 500ms fade on a dropdown can't. Duration and easing move
   together.
-- Hover transitions: `animation.duration_ms.hover` feels native; 400ms feels like the UI is thinking.
+- Hover transitions: `animation.duration_ms.hover` feels native; 400ms feels laggy.
 - Small, frequent interface motion sits near the short end of its role; a shorter dropdown feels
   more responsive than a longer one.
 - Explanatory and marketing motion may run longer than any role.

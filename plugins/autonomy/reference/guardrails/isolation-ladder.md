@@ -34,7 +34,7 @@ document names substrate classes as marked examples only, never an instance list
   permissions, admission control, or any engine that composes its rules from parts, meets `L2`
   only where a component's rules can subtract reachability and never add it. A surface where an
   installed component can add an allow rule the base policy denies is not `L2` however strict that
-  base policy reads, because the run manufactures its own exception at install time: a component
+  base policy reads, because the install itself adds the exception: a component
   installed while the environment is being created can carry egress past a global default-deny.
   Until governance is configured so component rules can only narrow, the surface is not
   `L2`-capable.

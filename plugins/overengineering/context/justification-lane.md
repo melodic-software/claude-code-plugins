@@ -317,7 +317,7 @@ remedy.
 
 **Non-sibling routes are presence-gated.** Where the named skill is not enabled, say so inline,
 state what it would have owned, and record the fallback in `Routed-to`. A route to a surface that
-does not exist is a dropped finding wearing a handoff.
+does not exist is a dropped finding that only looks like a handoff.
 
 **The §10 boundary, restated.** The remedy is refactor or remove, decided by the operator after the
 report. This lane never proposes an addition, and a finding whose recommendation is "build something

@@ -160,6 +160,6 @@ repository's own secrets and machine-data check, and pushes only when that check
 | Logic module worth keeping | `/implementation:implement` (when enabled) | Lift the pure module into production; delete the TUI shell |
 
 Ordering note: **mock before you wire**. When a change has both a "does the interaction work"
-question and real integration work, run the throwaway mock (this plugin) before any wiring. A
-mock that fails kills the wiring work for free; wiring first turns every design misfire into
+question and real integration work, run the throwaway mock (this plugin) before any wiring. When
+a mock fails, no wiring work has been spent; wiring first turns every design misfire into
 rework of live code.

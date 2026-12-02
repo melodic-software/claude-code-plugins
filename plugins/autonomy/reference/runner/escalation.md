@@ -146,7 +146,7 @@ cannot hold a failed gate unseen, and intake's own rules decide whether it stops
 
 ### Fan-out transport grounding
 
-Neither org-bindable leg waits on a primitive that has to be invented. Each binds to a distinct
+Neither org-bindable leg waits on a mechanism that has to be invented. Each binds to a distinct
 transport surface class, and both classes have shipped first-party mechanisms today, adapters to
 compose at build:
 
