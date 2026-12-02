@@ -2,6 +2,14 @@
 
 Pre-PR quality phase: review, verify, and simplify changes before creating the PR.
 
+## Operating rules
+
+- **Prep skips the review/simplify work when no `code` class is detected**, and the pre-PR check reduces to lint. `ready` still reviews a diff that touches an instruction surface ([definition](ready-for-review.md#docs-only-and-instruction-surfaces)). Extra project-specific prep-evidence requirements come from the consuming project's own hooks
+
+## Gotchas
+
+- **Verify every agent review finding before presenting it.** Automated reviewers produce incorrect findings often enough that an unverified finding is not evidence; check each against current docs and actual code (step 1.3) before it reaches the user
+
 ## 1.1 Detect changed files and classify them
 
 ```bash

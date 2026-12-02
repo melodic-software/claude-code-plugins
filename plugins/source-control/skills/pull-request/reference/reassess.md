@@ -17,9 +17,11 @@ for.
 
 `--unattended` with `--act` is refused: a person drives every action this phase takes.
 
-## At a glance
+## Action contract
 
-From SKILL.md "Arguments", the `reassess` row: Judge whether one open PR should still land, even when green and mergeable, and return `continue`, `rework` or `close` with its evidence: report-only unless `--act` carries out the verdict. Runs on one PR and is no merge prerequisite. `--state-dir` defaults to the path that row states.
+| Action | Entry point | Use case |
+|--------|-------------|----------|
+| `reassess [<pr>] [--act] [--state-dir <dir>]` | Reassess | Judge whether one open PR should still land, even when green and mergeable, and return `continue`, `rework` or `close` with its evidence: report-only unless `--act` carries out the verdict. See [reassess.md](reassess.md) |
 
 ## 1. Read the limits
 
