@@ -2221,6 +2221,15 @@ same_verdict() {
   same_verdict "-C from the bound value names the repository (64-hex is an object id there)" 0 \
     "git -C $REPO_SHA256 push --force-with-lease=main:$SHA256_OID origin main" \
     "G=\"git -C $REPO_SHA256\"; \$G push --force-with-lease=main:$SHA256_OID origin main"
+  for rebind in 'read -r G' 'unset G' 'for G in x; do :; done' 'mapfile G </dev/null' 'printf -v G %s x' \
+    'eval :' 'source /dev/null'; do
+    same_verdict "a binding dropped by [$rebind] is not spliced" 2 \
+      "git push --force-with-lease=main:$SHA256_OID origin main" \
+      "G=\"git -C $REPO_SHA256\"; $rebind; \$G push --force-with-lease=main:$SHA256_OID origin main"
+  done
+  same_verdict "a name bound to two git -C values is not spliced" 2 \
+    "git push --force-with-lease=main:$SHA256_OID origin main" \
+    "G=\"git -C $REPO_SHA1\"; true || G=\"git -C $REPO_SHA256\"; \$G push --force-with-lease=main:$SHA256_OID origin main"
   same_verdict "an unbound variable before a routine push" 0 "git push origin feature/x" '$GIT push origin feature/x'
   same_verdict "a command substitution before status" 0 "git status" '"$(which git)" status'
 
