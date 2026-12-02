@@ -373,6 +373,17 @@ test("with merge.pin-hold false, a trusted pull request armed at X and pushed to
   assert.ok(!held.lines.some((line) => line.includes("so this does not disarm it")), "a pull request another hold disarms logs no skipped pin");
 });
 
+test("with merge.pin-hold false, a trusted pull request armed at X and pushed to a lane-source Y is disarmed for the lane source, and stays armed only with merge.lane-source-hold false too", async () => {
+  const armed = { enabledAt: "2026-11-27T14:00:00Z" };
+  const pushed = () => clean({ autoMergeRequest: armed, comments: [lanesComment(pinBody(OLD_HEAD))], files: LANE_SOURCE_FILES });
+  const held = await run([pushed()], { env: switchesOff("pin-hold") });
+  assert.equal(disarms(held).length, 1, held.lines.join("\n"));
+  assert.match(leftLine(held, 500), /disarmed: .*\.github\/workflows\/pr-merge\.yml.*lane source/);
+  const off = await run([pushed()], { env: switchesOff("pin-hold", "lane-source-hold") });
+  assert.equal(disarms(off).length, 0, off.lines.join("\n"));
+  assert.ok(off.lines.some((line) => line.includes("#500 trusted author: lane-source holds are off (merge.lane-source-hold), so nothing holds it for this")), off.lines.join("\n"));
+});
+
 test("with merge.lane-source-hold absent from the config, #19128's lane-source shape stays unarmed", async () => {
   const config = JSON.parse(readFileSync(ENV.RESOLVED_CONFIG, "utf8"));
   delete config.merge["lane-source-hold"];

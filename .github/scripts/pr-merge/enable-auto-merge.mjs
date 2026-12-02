@@ -427,7 +427,7 @@ export function approvalLift(pull, detail, { bot, label, holdPaths, pathHolds = 
 }
 
 const REFUSAL_LINES = (line) => line === ATTEND_QUEUE_MARKER || line === REFUSAL_MARKER || /^<!-- pr-merge-partial head=[0-9a-f]{40} -->$/.test(line);
-export function liftBlocker({ timeline, reviewComments = [], reviews = [], label, login, humans, head, freezeOnComment = true }) {
+export function liftBlocker({ timeline, reviewComments = [], reviews = [], label, login, humans, head, number, freezeOnComment = true }) {
   const { labeled, since } = labelHistory(timeline, label);
   const lifted = Math.max(
     -Infinity,
@@ -480,7 +480,7 @@ export function liftBlocker({ timeline, reviewComments = [], reviews = [], label
   if (freezeOnComment) {
     return spoke;
   }
-  console.log(`enable-auto-merge: ${escapeCommand(spoke)}, but merge.escalation-freeze-on-comment is off, so that keeps nothing`);
+  console.log(`enable-auto-merge: #${number} ${escapeCommand(spoke)}, but merge.escalation-freeze-on-comment is off, so that keeps nothing`);
   return null;
 }
 
@@ -796,6 +796,13 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
     if (held !== null) {
       return { action: "disarm", reason: held };
     }
+    const laneSourced = moved !== null ? laneSourceHeld(facts) : null;
+    if (laneSourced?.action) {
+      return laneSourced;
+    }
+    if (laneSourced !== null && laneSourceHold) {
+      return { action: "disarm", reason: laneSourced.reason };
+    }
     if (!("verify" in facts)) {
       return { action: "verify", reason: "its verifier verdict is not read yet" };
     }
@@ -829,10 +836,33 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
   return stale === null ? judged : { action: "unpin", reason: `${judged.reason}; ${stale}` };
 }
 
+/**
+ * The lane-source hold on an armed trusted pull request whose head moved off its pin: a read still to make
+ * ({ action, reason }), a reason to disarm ({ reason }), or null when no lane source changes.
+ */
+function laneSourceHeld(facts) {
+  if (!("files" in facts)) {
+    return { action: "files", reason: "its changed files are not read yet" };
+  }
+  if (facts.files?.capped === true) {
+    return { reason: FILES_CAPPED_REASON };
+  }
+  if (!Array.isArray(facts.files?.paths)) {
+    return { reason: "its changed files could not be read, so its lane sources are not checked" };
+  }
+  if (!("laneSources" in facts)) {
+    return { action: "lane-source", reason: "its lane-source paths are not checked yet" };
+  }
+  if (!Array.isArray(facts.laneSources)) {
+    return { reason: "its lane-source paths could not be checked" };
+  }
+  return facts.laneSources.length > 0 ? { reason: laneSourceReason(facts.laneSources) } : null;
+}
+
 /** What a trusted author's hold switch turned off would have held, for the log, or null. */
 export function trustedHoldsOff(pull, facts, bot, { pinHold = true, laneSourceHold = true } = {}, action = "none") {
   const off = [];
-  if (!laneSourceHold && pull.autoMergeRequest == null && Array.isArray(facts.laneSources) && facts.laneSources.length > 0) {
+  if (!laneSourceHold && Array.isArray(facts.laneSources) && facts.laneSources.length > 0) {
     off.push(`lane-source holds are off (merge.lane-source-hold), so nothing holds it for this: ${laneSourceReason(facts.laneSources)}`);
   }
   const moved = !pinHold && action !== "disarm" && pull.autoMergeRequest != null && Array.isArray(facts.comments) ? pinMoved(facts.comments, bot, pull.headRefOid, true) : null;
@@ -1846,7 +1876,7 @@ export async function main({ env = process.env, github, actions, laneReads, veri
               try {
                 const reads = laneReads ?? laneReader({ ARTIFACT_READ_TOKEN: env.BABYSIT_VERIFY_GH_TOKEN, GITHUB_REPOSITORY: repo[0], GITHUB_API_URL: env.GITHUB_API_URL });
                 const check = laneChecker({ pr: pull.number, ...reads });
-                kept = await liftBlocked(github, repo[0], pull.number, { label: humanGated, login: env.LANES_BOT_LOGIN, humans, head: pull.headRefOid, freezeOnComment }, check);
+                kept = await liftBlocked(github, repo[0], pull.number, { label: humanGated, login: env.LANES_BOT_LOGIN, humans, head: pull.headRefOid, number: pull.number, freezeOnComment }, check);
                 if (kept === null && write) {
                   const fresh = await github("GET", `/repos/${repo[0]}/pulls/${pull.number}`);
                   kept = fresh?.head?.sha === pull.headRefOid ? null : `its head moved to ${fresh?.head?.sha ?? "an unread head"}`;

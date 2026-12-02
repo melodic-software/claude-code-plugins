@@ -3520,7 +3520,7 @@ test("with merge.escalation-freeze-on-comment false, a person's comment or label
   for (const overrides of [{ timeline: [note, label, restSaid(KYLE, "Wait for the design call.", after), approval] }, { restReviews: [{ user: KYLE, state: "COMMENTED", submitted_at: after }] }]) {
     const result = await run([held(overrides)], off);
     assert.deepEqual(result.notes[0], { method: "DELETE", path: `${ISSUES}/2/labels/needs-human` }, result.lines.join("\n"));
-    assert.ok(result.lines.includes("enable-auto-merge: kyle-sexton spoke or labeled after needs-human went on, but merge.escalation-freeze-on-comment is off, so that keeps nothing"), result.lines.join("\n"));
+    assert.ok(result.lines.includes("enable-auto-merge: #2 kyle-sexton spoke or labeled after needs-human went on, but merge.escalation-freeze-on-comment is off, so that keeps nothing"), result.lines.join("\n"));
   }
 });
 
