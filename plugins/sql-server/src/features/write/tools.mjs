@@ -36,7 +36,7 @@ export const WRITE_TOOLS = [
       _meta: { [REQUIRES_USER_INTERACTION]: true },
     },
     statementClass: 'write',
-    handler: async ({ writeExecutor, binding, database, args }) => {
+    handler: async ({ writeExecutor, binding, database, args, signal, startedAt }) => {
       const verdict = checkWriteStatement(args.sql);
       if (!verdict.ok) {
         throw new ToolInputError(`the write reject list refused the statement: ${verdict.reason}`, {
@@ -45,7 +45,7 @@ export const WRITE_TOOLS = [
         });
       }
       const sql = verdict.terminated ? args.sql : `${args.sql}\n;`;
-      return writeExecutor.write({ database, sql, expectedRows: args.expectedRows });
+      return writeExecutor.write({ database, sql, expectedRows: args.expectedRows }, { signal, startedAt });
     },
   },
 ];
@@ -68,20 +68,22 @@ export function writeBatch(statement, expectedRows) {
 
 /** @param {import('../../kernel/session/session.mjs').Session} session */
 export const writeOperations = (session) => ({
-  async write({ database, sql, expectedRows }) {
+  async write({ database, sql, expectedRows }, { signal, startedAt } = {}) {
     const unknown = 'whether it committed is not known; read the table before trying again';
+    const afterSend = (message) => Object.assign(new Error(message), { outcomePending: true });
     let result;
     try {
-      [result] = await session.run(database, [{ sql: writeBatch(sql, expectedRows) }]);
+      [result] = await session.run(database, [{ sql: writeBatch(sql, expectedRows) }], { signal, startedAt, holdAfterSend: true });
     } catch (error) {
-      if (error.timedOut) throw new Error(`${error.message}, so ${unknown}`);
-      throw error;
+      if (!error.sent) throw error;
+      if (error.timedOut) throw afterSend(`${error.message}, so ${unknown}`);
+      throw afterSend(error.message);
     }
     const verdict = result.truncated ? undefined : result.rows.at(-1);
-    if (verdict === undefined || verdict.length !== 2) throw new Error(`the write batch returned no verdict, so ${unknown}`);
+    if (verdict === undefined || verdict.length !== 2) throw afterSend(`the write batch returned no verdict, so ${unknown}`);
     const [committed, affected] = verdict;
     if (!committed) {
-      throw new Error(`rolled back: the statement affected ${affected} rows, not the expected ${expectedRows}`);
+      throw afterSend(`rolled back: the statement affected ${affected} rows, not the expected ${expectedRows}`);
     }
     return { committed: true, rowCount: affected };
   },

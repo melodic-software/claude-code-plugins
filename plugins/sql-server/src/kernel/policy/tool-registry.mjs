@@ -4,9 +4,11 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
 /**
  * The executor runs every call against the database. A tool handler never
  * builds SQL for it beyond passing the agent's checked statement through.
+ * Each method takes the request and, second, the call context: { signal, startedAt },
+ * plus maxChars on query.
  *
  * @typedef {object} Executor
- * @property {(request: { database: string, sql: string }) => Promise<object>} query
+ * @property {(request: { database: string, sql: string }, context?: object) => Promise<object>} query
  * @property {(request: { database: string, schema?: string }) => Promise<object>} listObjects
  *   Schemas, tables and views.
  * @property {(request: { database: string, schema?: string, name: string }) => Promise<object>} describeObject
@@ -41,6 +43,8 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
  * @property {import('../config/registration.mjs').BoundEnvironment} binding The environment the call runs in.
  * @property {string} database The allow-listed database the call runs in.
  * @property {Record<string, unknown>} args The arguments, checked against the tool's input schema.
+ * @property {AbortSignal} [signal] Aborted when the client cancels the call.
+ * @property {number} [startedAt] When the call arrived, on the server clock's monotonic scale: its budget starts here.
  */
 
 /**
@@ -120,8 +124,11 @@ export function createToolRegistry(entries) {
   return Object.freeze({
     tools,
     has: (name) => byName.has(name),
-    /** @param {ServerState} state */
-    async call(state, name, args) {
+    /**
+     * @param {ServerState} state
+     * @param {{ signal?: AbortSignal, startedAt?: number }} [context]
+     */
+    async call(state, name, args, { signal, startedAt } = {}) {
       const entry = byName.get(name);
       if (!entry) throw new ToolInputError(`unknown tool ${name}`);
       if (state.failure !== undefined) throw new ToolInputError(state.failure, { code: 'config-invalid' });
@@ -132,7 +139,12 @@ export function createToolRegistry(entries) {
       const checked = checkArguments(entry.definition, args);
       const { environment, database } = policyDecision(state, entry.statementClass, checked);
       const { binding, executor, writeExecutor } = state.environments.get(environment);
-      return entry.handler({ executor, writeExecutor, binding, database, args: checked });
+      try {
+        return await entry.handler({ executor, writeExecutor, binding, database, args: checked, signal, startedAt });
+      } catch (error) {
+        if (typeof error === 'object' && error !== null && error.environment === undefined && !Object.isFrozen(error)) error.environment = environment;
+        throw error;
+      }
     },
   });
 }

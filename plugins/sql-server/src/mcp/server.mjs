@@ -1,5 +1,7 @@
 import { createInterface } from 'node:readline';
+import { CATALOG, OutcomeError } from '../kernel/policy/outcomes.mjs';
 import { ToolInputError } from '../kernel/policy/refusals.mjs';
+import { describeError } from '../kernel/session/session.mjs';
 
 export const PROTOCOL_VERSION = '2026-07-28';
 export const LEGACY_PROTOCOL_VERSION = '2025-11-25';
@@ -53,10 +55,26 @@ const toolError = (message, refusal) => ({
  * @param {import('../kernel/policy/tool-registry.mjs').ServerState} options.state The allow-list the server serves, or why it serves none.
  * @param {{ name: string, version: string }} [options.serverInfo]
  * @param {(line: string) => void} [options.log] Where an unexpected error is reported; never stdout.
+ * @param {{ monotonic: () => number }} [options.clock] Stamps each tools/call when it arrives: its budget starts there.
  */
-export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {} }) {
+export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {}, clock }) {
 
-  async function dispatch(method, params) {
+  /** The isError result for a failed call: a catalog code, the environment and a next step, except a write's post-send error. */
+  function failure(name, error) {
+    if (error instanceof ToolInputError) {
+      if (error.cause !== undefined) log(`sql-server: event=policy-check-failed tool=${name} error=${describeError(error.cause)}`);
+      return toolError(error.message, { ...error.refusal, message: error.message });
+    }
+    const message = `the ${name} call failed: ${error instanceof Error ? error.message : String(error)}`;
+    if (error instanceof OutcomeError) return toolError(message, { ...error.refusal, message });
+    if (error?.outcomePending === true) return toolError(message);
+    const code = Object.hasOwn(CATALOG, error?.outcome) ? error.outcome : 'internal';
+    if (code === 'internal') log(`sql-server: event=internal-error tool=${name} error=${describeError(error)}`);
+    const environment = typeof error?.environment === 'string' ? { environment: error.environment } : {};
+    return toolError(message, { code, ...environment, next: CATALOG[code], message });
+  }
+
+  async function dispatch(method, params, { signal } = {}) {
     if (method === 'initialize') {
       const requested = params.protocolVersion;
       return {
@@ -94,14 +112,12 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
         if (!registry.has(name)) {
           throw new RpcError(ERROR_CODES.invalidParams, `Unknown tool: ${String(name)}`);
         }
+        const startedAt = clock?.monotonic();
         try {
-          return complete(toolResult(await registry.call(state, name, params.arguments)));
+          return complete(toolResult(await registry.call(state, name, params.arguments, { signal, startedAt })));
         } catch (error) {
-          if (error instanceof ToolInputError) {
-            if (error.cause !== undefined) log(`sql-server: the ${name} policy check failed: ${error.cause instanceof Error ? error.cause.stack : String(error.cause)}`);
-            return complete(toolError(error.message, { ...error.refusal, message: error.message }));
-          }
-          return complete(toolError(`the ${name} call failed: ${error instanceof Error ? error.message : String(error)}`));
+          if (error?.cancelled === true) throw error;
+          return complete(failure(name, error));
         }
       }
       default:
@@ -109,7 +125,13 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
     }
   }
 
-  async function handle(message) {
+  /**
+   * The response to one message, or null for a notification or a cancelled call.
+   *
+   * @param {unknown} message
+   * @param {{ signal?: AbortSignal }} [context] Aborted when the client cancels the request.
+   */
+  async function handle(message, context = {}) {
     if (!isObject(message) || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
       return errorResponse(isObject(message) && isId(message.id) ? message.id : null, ERROR_CODES.invalidRequest, 'Invalid Request');
     }
@@ -118,10 +140,11 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
     const params = message.params ?? {};
     if (!isObject(params)) return errorResponse(message.id, ERROR_CODES.invalidParams, 'params must be an object');
     try {
-      return { jsonrpc: '2.0', id: message.id, result: await dispatch(message.method, params) };
+      return { jsonrpc: '2.0', id: message.id, result: await dispatch(message.method, params, context) };
     } catch (error) {
+      if (error?.cancelled === true) return null;
       if (error instanceof RpcError) return errorResponse(message.id, error.code, error.message, error.data);
-      log(`sql-server: ${message.method} failed: ${error instanceof Error ? error.stack : String(error)}`);
+      log(`sql-server: event=internal-error method=${JSON.stringify(message.method)} error=${describeError(error)}`);
       return errorResponse(message.id, ERROR_CODES.internal, 'Internal error');
     }
   }
@@ -129,11 +152,22 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
   return { handle };
 }
 
+/** How long calls in flight at stdin's end may finish and answer before they are cancelled. */
+const EOF_GRACE_MS = 1_000;
+
+const isCancel = (message) => isObject(message) && message.method === 'notifications/cancelled' && !Object.hasOwn(message, 'id');
+
+/**
+ * Serves newline-delimited JSON-RPC. A tools/call in flight is cancelled by
+ * notifications/cancelled naming its raw id (no _meta needed), and its response is never
+ * written. At stdin's end the calls in flight get EOF_GRACE_MS to answer, then are cancelled.
+ */
 export function serveStdio(server, { input = process.stdin, output = process.stdout } = {}) {
   const write = (message) => output.write(`${JSON.stringify(message)}\n`);
   const lines = createInterface({ input, crlfDelay: Infinity });
   output.on('error', () => lines.close());
   const inFlight = new Set();
+  const calls = new Map();
   lines.on('line', (line) => {
     if (line.trim() === '') return;
     let message;
@@ -143,17 +177,40 @@ export function serveStdio(server, { input = process.stdin, output = process.std
       write(errorResponse(null, ERROR_CODES.parse, 'Parse error'));
       return;
     }
+    if (isCancel(message)) {
+      const requestId = isObject(message.params) ? message.params.requestId : undefined;
+      const call = isId(requestId) ? calls.get(requestId) : undefined;
+      if (call !== undefined) {
+        call.cancelled = true;
+        call.controller.abort();
+      }
+      return;
+    }
+    let call;
+    if (isObject(message) && message.method === 'tools/call' && isId(message.id) && !calls.has(message.id)) {
+      call = { controller: new AbortController(), cancelled: false };
+      calls.set(message.id, call);
+    }
     const task = server
-      .handle(message)
+      .handle(message, { signal: call?.controller.signal })
       .then((response) => {
-        if (response && !output.destroyed) write(response);
+        if (response && !call?.cancelled && !output.destroyed) write(response);
       })
-      .finally(() => inFlight.delete(task));
+      .finally(() => {
+        inFlight.delete(task);
+        if (call !== undefined) calls.delete(message.id);
+      });
     inFlight.add(task);
   });
   return new Promise((resolve) => {
     lines.once('close', () => {
-      Promise.allSettled([...inFlight]).then(() => resolve());
+      const grace = setTimeout(() => {
+        for (const call of calls.values()) call.controller.abort();
+      }, EOF_GRACE_MS);
+      Promise.allSettled([...inFlight]).then(() => {
+        clearTimeout(grace);
+        resolve();
+      });
     });
   });
 }

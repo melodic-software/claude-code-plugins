@@ -45,17 +45,28 @@ export function fixtureBatches(target, { reader, readerPassword, writer, writerP
   ];
 }
 
-/** A third database, readable by the reader, that a registration serves as a second environment. */
+/** A third database that a registration serves as a second environment, through a second login. */
 export const SECOND_ENVIRONMENT_DATABASE = 'beta';
 
-export function secondEnvironmentBatches({ reader }) {
+export function secondEnvironmentBatches({ secondReader, secondReaderPassword }) {
   return [
+    `CREATE LOGIN [${secondReader}] WITH PASSWORD = N'${secondReaderPassword}';`,
     `CREATE DATABASE [${SECOND_ENVIRONMENT_DATABASE}];`,
     `USE [${SECOND_ENVIRONMENT_DATABASE}];`,
     'CREATE TABLE dbo.notes (id int NOT NULL PRIMARY KEY, body nvarchar(50) NOT NULL);',
     "INSERT INTO dbo.notes (id, body) VALUES (1, N'beta');",
-    `CREATE USER [${reader}] FOR LOGIN [${reader}];`,
-    `ALTER ROLE db_datareader ADD MEMBER [${reader}];`,
+    `CREATE USER [${secondReader}] FOR LOGIN [${secondReader}];`,
+    `ALTER ROLE db_datareader ADD MEMBER [${secondReader}];`,
+    'USE [master];',
+  ];
+}
+
+/** A database user with no login, in app's db_datareader alone, for reads run under EXECUTE AS USER. */
+export function impersonatedReaderBatches({ labReader }) {
+  return [
+    'USE [app];',
+    `CREATE USER [${labReader}] WITHOUT LOGIN;`,
+    `ALTER ROLE db_datareader ADD MEMBER [${labReader}];`,
     'USE [master];',
   ];
 }

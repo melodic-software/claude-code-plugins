@@ -13,7 +13,7 @@
       "const": 1
     },
     "defaults": {
-      "description": "Values every environment takes unless it sets its own: limits (at this level or under limits), readMode and read. An environment's own value wins.",
+      "description": "Values every environment takes unless it sets its own: limits (at this level or under limits), readMode, read, connection, retry and breaker. An environment's own value wins.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -21,9 +21,34 @@
         "wallClockMs": { "$ref": "#/$defs/limits/properties/wallClockMs" },
         "lockTimeoutMs": { "$ref": "#/$defs/limits/properties/lockTimeoutMs" },
         "rowCap": { "$ref": "#/$defs/limits/properties/rowCap" },
+        "deadlockPriority": { "$ref": "#/$defs/limits/properties/deadlockPriority" },
+        "maxDop": { "$ref": "#/$defs/limits/properties/maxDop" },
+        "maxGrantPercent": { "$ref": "#/$defs/limits/properties/maxGrantPercent" },
+        "maxQueue": { "$ref": "#/$defs/limits/properties/maxQueue" },
+        "maxResultChars": { "$ref": "#/$defs/limits/properties/maxResultChars" },
         "limits": { "$ref": "#/$defs/limits" },
         "readMode": { "$ref": "#/$defs/readMode" },
-        "read": { "$ref": "#/$defs/read" }
+        "read": { "$ref": "#/$defs/read" },
+        "connection": { "$ref": "#/$defs/connection" },
+        "retry": { "$ref": "#/$defs/retry" },
+        "breaker": { "$ref": "#/$defs/breaker" }
+      }
+    },
+    "limits": {
+      "description": "Process-wide caps, each off when left out.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxPools": {
+          "description": "The most (environment, principal) pools that hold connections at once.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxInFlightPerHost": {
+          "description": "The most calls in flight at once to one server and port, across environments.",
+          "type": "integer",
+          "minimum": 1
+        }
       }
     },
     "environments": {
@@ -36,23 +61,104 @@
   },
   "$defs": {
     "limits": {
-      "description": "Per-call limits. Values left out take the server's measured defaults (reference/read-safety-measurement.md).",
+      "description": "Per-call limits. Values left out take the server's defaults (reference/read-safety-measurement.md).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "requestTimeoutMs": { "type": "integer", "minimum": 1 },
         "wallClockMs": {
-          "description": "The whole call's time budget. When set it must be at least requestTimeoutMs.",
+          "description": "The whole call's time budget: queue wait, credentials, connect and the request. When set it must be at least requestTimeoutMs; left out, it is requestTimeoutMs plus connection.connectTimeoutMs.",
           "type": "integer",
           "minimum": 1
         },
         "lockTimeoutMs": { "description": "Must be below requestTimeoutMs.", "type": "integer", "minimum": 0 },
-        "rowCap": { "type": "integer", "minimum": 1 }
+        "rowCap": { "type": "integer", "minimum": 1 },
+        "deadlockPriority": {
+          "description": "SET DEADLOCK_PRIORITY for each call: LOW, NORMAL, HIGH or -10 to 10.",
+          "oneOf": [
+            { "enum": ["LOW", "NORMAL", "HIGH"] },
+            { "type": "integer", "minimum": -10, "maximum": 10 }
+          ]
+        },
+        "maxDop": {
+          "description": "Appended to each query as OPTION (MAXDOP n). Left out, no hint is added.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxGrantPercent": {
+          "description": "Appended to each query as OPTION (MAX_GRANT_PERCENT = p), above 0 and at most 100. Left out, no hint is added.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "maxQueue": {
+          "description": "The most calls that may wait for one pool's connection; a call beyond it is refused at once with busy. Left out, waits are bounded only by the time budget.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxResultChars": {
+          "description": "The most characters of JSON text one query result may hold; a longer result stops at the row that crosses it, with truncatedBy chars.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "connection": {
+      "description": "How each connection is opened. Values left out take the server's defaults.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "encrypt": {
+          "description": "strict uses TDS 8.0 (SQL Server 2022 and later, Azure SQL); mandatory (the default) encrypts after the prelogin; optional sends the login without TLS and is allowed only with local true.",
+          "enum": ["strict", "mandatory", "optional"]
+        },
+        "trustServerCertificate": {
+          "description": "true accepts the server's certificate without checking it. Allowed only on an environment with local true, and not with encrypt strict.",
+          "type": "boolean"
+        },
+        "hostNameInCertificate": {
+          "description": "The name the server certificate must carry, when it differs from server. It changes the TLS name check, not where the connection goes.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "pattern": "^[A-Za-z0-9.*_-]+$"
+        },
+        "caFile": {
+          "description": "An absolute path to a PEM file whose certificates replace the default trusted CAs for this environment.",
+          "type": "string",
+          "minLength": 2,
+          "pattern": "^(/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
+        },
+        "connectTimeoutMs": { "description": "Each connect attempt's limit.", "type": "integer", "minimum": 1 },
+        "appName": { "description": "The application name sessions report to the server.", "type": "string", "minLength": 1, "maxLength": 128 },
+        "poolMax": { "description": "The most connections this environment holds per principal.", "type": "integer", "minimum": 1 },
+        "idleTimeoutMs": { "description": "An idle connection closes after this long.", "type": "integer", "minimum": 1 },
+        "maxLifetimeMs": { "description": "A connection older than this closes when it is next checked out or returned.", "type": "integer", "minimum": 1 }
+      }
+    },
+    "retry": {
+      "description": "A read whose connect fails with a transient error retries on a new connection, inside its time budget. Writes never retry.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxRetries": { "description": "0 turns the retry off; at most one retry per call.", "type": "integer", "minimum": 0, "maximum": 1 },
+        "baseDelayMs": { "type": "integer", "minimum": 0 },
+        "maxDelayMs": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "breaker": {
+      "description": "After failureThreshold connect failures in a row, calls to the environment fail at once for breakMs, then one call tries again; each failed try doubles the break up to maxBreakMs.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "failureThreshold": { "type": "integer", "minimum": 1 },
+        "breakMs": { "type": "integer", "minimum": 1 },
+        "maxBreakMs": { "type": "integer", "minimum": 1 }
       }
     },
     "readMode": {
-      "description": "read-only-principal (the default): auth names a login with read grants only. filtered-admin: auth names a login with more than read grants, and the read reject list is the read control, so the environment is not read-only.",
-      "enum": ["read-only-principal", "filtered-admin"]
+      "description": "read-only-principal (the default): auth names a login with read grants only. filtered-admin: auth names a login with more than read grants, and the read reject list is the read control, so the environment is not read-only. impersonated-reader: auth names a login with more than read grants, and each read runs as read.reader, a database user the server holds to its grants.",
+      "enum": ["read-only-principal", "filtered-admin", "impersonated-reader"]
     },
     "read": {
       "type": "object",
@@ -61,6 +167,13 @@
         "validate": {
           "description": "false sends reads without the read reject list. Allowed only on an environment with local true.",
           "type": "boolean"
+        },
+        "reader": {
+          "description": "Under impersonated-reader, the database user each read runs as (EXECUTE AS USER); required there and never dbo.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.@-]+$"
         }
       }
     },
@@ -77,9 +190,9 @@
       "required": ["server", "databases", "auth"],
       "properties": {
         "server": {
-          "description": "Host name or address only; a connection string is refused.",
+          "description": "Host name or address only, an IPv6 literal included; a connection string is refused.",
           "type": "string",
-          "pattern": "^[A-Za-z0-9._\\\\-]+$"
+          "pattern": "^([A-Za-z0-9._\\\\-]+|[0-9A-Fa-f]*(:[0-9A-Fa-f]*){2,})$"
         },
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "databases": {
@@ -95,12 +208,12 @@
         },
         "readMode": { "$ref": "#/$defs/readMode" },
         "local": {
-          "description": "true declares the database is on this machine. Allowed only on a loopback host with expect set. It is what allows read.validate false and connection.trustServerCertificate.",
+          "description": "true declares the database is on this machine. Allowed only on a loopback host with expect set. It is what allows read.validate false, connection.trustServerCertificate and connection.encrypt optional.",
           "type": "boolean"
         },
         "read": { "$ref": "#/$defs/read" },
         "expect": {
-          "description": "The identity the server must report.",
+          "description": "The identity the server must report, checked in each call's first batch.",
           "type": "object",
           "additionalProperties": false,
           "required": ["serverName"],
@@ -109,18 +222,11 @@
             "engineEdition": { "description": "What SERVERPROPERTY('EngineEdition') returns.", "type": "integer", "minimum": 1 }
           }
         },
-        "connection": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "trustServerCertificate": {
-              "description": "true accepts the server's certificate without checking it. Allowed only on an environment with local true.",
-              "type": "boolean"
-            }
-          }
-        },
+        "connection": { "$ref": "#/$defs/connection" },
         "auth": { "$ref": "#/$defs/auth" },
         "limits": { "$ref": "#/$defs/limits" },
+        "retry": { "$ref": "#/$defs/retry" },
+        "breaker": { "$ref": "#/$defs/breaker" },
         "write": {
           "description": "The write principal, a login separate from auth's read principal under read-only-principal. The write tool connects as it only on a registration started with --write.",
           "type": "object",

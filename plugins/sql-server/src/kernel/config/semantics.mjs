@@ -5,9 +5,13 @@ import { DEFAULT_READ_MODE, mergeDefaults, samePrincipal } from './merge.mjs';
 /** The largest expectedRows the write tool accepts, so the largest write.maxRows that means anything. */
 export const WRITE_MAX_ROWS_CEILING = 2_147_483_647;
 
-const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3})$/iu;
+const OCTET = '(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
+const LOOPBACK_HOST = new RegExp(`^(localhost|127(\\.${OCTET}){3}|::1)$`, 'iu');
 
-/** True when the server names this machine's loopback interface; an instance name after a backslash does not count. */
+/**
+ * True when the server names this machine's loopback interface, read as written with no DNS
+ * lookup: localhost, 127.0.0.0/8 or ::1. An instance name after a backslash does not count.
+ */
 export const isLoopback = (server) => LOOPBACK_HOST.test(server.split('\\')[0]);
 
 /**
@@ -22,7 +26,7 @@ export function validateSemantics(config) {
   const errors = [];
   for (const [name, entry] of Object.entries(config.environments)) {
     const at = `/environments/${name}`;
-    const { limits, readMode, read } = mergeDefaults(config.defaults, entry);
+    const { limits, readMode, read, connection, retry } = mergeDefaults(config.defaults, entry);
     const effective = withDefaultLimits(limits);
     const local = entry.local === true;
 
@@ -36,8 +40,24 @@ export function validateSemantics(config) {
       else if (!compileAllowList(entry.databases)(entry.defaultDatabase)) errors.push(`${at}/defaultDatabase: matches no item of databases`);
     }
 
-    if (entry.connection?.trustServerCertificate === true && !local) {
+    if (connection.trustServerCertificate === true && !local) {
       errors.push(`${at}/connection/trustServerCertificate: true is allowed only with local true`);
+    }
+    if (connection.trustServerCertificate === true && connection.encrypt === 'strict') {
+      errors.push(`${at}/connection/trustServerCertificate: true is ignored under encrypt strict, so it is refused there`);
+    }
+    if (connection.encrypt === 'optional' && !local) {
+      errors.push(`${at}/connection/encrypt: optional sends the login without TLS, so it is allowed only with local true`);
+    }
+    if (readMode === 'impersonated-reader') {
+      if (read.reader === undefined) errors.push(`${at}/read/reader: impersonated-reader requires the reader user`);
+      else if (read.reader.toLowerCase() === 'dbo') errors.push(`${at}/read/reader: must name a user other than dbo`);
+    }
+    if (limits.maxGrantPercent !== undefined && limits.maxGrantPercent <= 0) {
+      errors.push(`${at}/limits/maxGrantPercent: must be above 0`);
+    }
+    if (retry?.baseDelayMs !== undefined && retry.maxDelayMs !== undefined && retry.maxDelayMs < retry.baseDelayMs) {
+      errors.push(`${at}/retry/maxDelayMs: must be at least baseDelayMs`);
     }
     if (read.validate === false && !local) errors.push(`${at}/read/validate: false is allowed only with local true`);
     if (local && !isLoopback(entry.server)) errors.push(`${at}/local: true is allowed only on a loopback host`);

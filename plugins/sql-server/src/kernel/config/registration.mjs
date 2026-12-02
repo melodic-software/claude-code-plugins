@@ -13,12 +13,24 @@ import { ConfigError } from './model.mjs';
  * @property {object} auth The read principal.
  * @property {object} limits The config's limits after the defaults merge; the server's own defaults fill the rest.
  * @property {string} readMode
- * @property {{ validate: boolean }} read
+ * @property {{ validate: boolean, reader?: string }} read reader is present only when the config sets it.
  * @property {boolean} local
  * @property {object} [expect]
- * @property {{ trustServerCertificate?: boolean }} connection
+ * @property {{ encrypt?: string, trustServerCertificate?: boolean, hostNameInCertificate?: string, caFile?: string,
+ *   connectTimeoutMs?: number, appName?: string, poolMax?: number, idleTimeoutMs?: number, maxLifetimeMs?: number }} connection
+ *   What the config sets; the server's defaults fill the rest at use.
+ * @property {{ maxRetries?: number, baseDelayMs?: number, maxDelayMs?: number }} [retry]
+ * @property {{ failureThreshold?: number, breakMs?: number, maxBreakMs?: number }} [breaker]
  * @property {{ auth: object, mode?: string, maxRows?: number }} [write] Present only when bound with --write.
  */
+
+/**
+ * The server-wide caps of the config's top-level limits block; each is off when unset.
+ *
+ * @param {object} config A parsed config.
+ * @returns {{ maxPools?: number, maxInFlightPerHost?: number }}
+ */
+export const processLimits = (config) => Object.freeze({ ...config.limits });
 
 /** @returns {BoundEnvironment} */
 export function bindRegistration(config, environment, { write = false } = {}) {
@@ -28,7 +40,7 @@ export function bindRegistration(config, environment, { write = false } = {}) {
     );
   }
   const entry = config.environments[environment];
-  const { limits, readMode, read } = mergeDefaults(config.defaults, entry);
+  const { limits, readMode, read, connection, retry, breaker } = mergeDefaults(config.defaults, entry);
   if (write && entry.write === undefined) {
     throw new ConfigError(`--write needs a write principal: environments.${environment}.write.auth is not in the config`);
   }
@@ -49,7 +61,9 @@ export function bindRegistration(config, environment, { write = false } = {}) {
     read: Object.freeze(read),
     local: entry.local === true,
     ...(entry.expect === undefined ? {} : { expect: Object.freeze({ ...entry.expect }) }),
-    connection: Object.freeze({ ...entry.connection }),
+    connection: Object.freeze(connection),
+    ...(retry === undefined ? {} : { retry: Object.freeze(retry) }),
+    ...(breaker === undefined ? {} : { breaker: Object.freeze(breaker) }),
     ...(write ? { write: Object.freeze({ auth: entry.write.auth, mode: entry.write.mode, maxRows: entry.write.maxRows }) } : {}),
   });
 }

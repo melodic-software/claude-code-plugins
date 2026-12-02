@@ -1,4 +1,4 @@
-import { withDefaultLimits } from '../../kernel/config/defaults.mjs';
+import { effectiveSettings } from '../../kernel/config/defaults.mjs';
 import { databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
 import {
   DESCRIBE_COLUMNS,
@@ -20,15 +20,42 @@ const describeEnvironment = (binding) => ({
   readMode: binding.readMode,
   local: binding.local,
   expect: binding.expect === undefined ? null : { serverName: binding.expect.serverName, engineEdition: binding.expect.engineEdition ?? null },
-  read: { validate: binding.read.validate },
+  read: { validate: binding.read.validate, ...(binding.read.reader === undefined ? {} : { reader: binding.read.reader }) },
   write: {
     enabled: binding.write !== undefined && binding.write.mode !== 'off',
     mode: binding.write?.mode ?? null,
     maxRows: binding.write?.maxRows ?? null,
   },
   scripts: { mode: 'off' },
-  limits: withDefaultLimits(binding.limits),
+  ...describeSettings(effectiveSettings(binding)),
 });
+
+/** The limits and connection settings in force; caFile is reported as set or not, never as a path. */
+function describeSettings({ limits, connection }) {
+  return {
+    limits: {
+      requestTimeoutMs: limits.requestTimeoutMs,
+      wallClockMs: limits.wallClockMs,
+      lockTimeoutMs: limits.lockTimeoutMs,
+      rowCap: limits.rowCap,
+      maxResultChars: limits.maxResultChars,
+      deadlockPriority: limits.deadlockPriority,
+      maxDop: limits.maxDop ?? null,
+      maxGrantPercent: limits.maxGrantPercent ?? null,
+      maxQueue: limits.maxQueue ?? null,
+    },
+    connection: {
+      encrypt: connection.encrypt,
+      trustServerCertificate: connection.trustServerCertificate,
+      hostNameInCertificate: connection.hostNameInCertificate ?? null,
+      caFile: connection.caFile !== undefined,
+      connectTimeoutMs: connection.connectTimeoutMs,
+      poolMax: connection.poolMax,
+      idleTimeoutMs: connection.idleTimeoutMs,
+      maxLifetimeMs: connection.maxLifetimeMs,
+    },
+  };
+}
 
 /** @type {import('../../kernel/policy/tool-registry.mjs').ToolEntry} */
 export const DESCRIBE_ENVIRONMENTS = {
@@ -69,7 +96,7 @@ export const DISCOVERY_TOOLS = [
       },
     },
     statementClass: 'read',
-    handler: async ({ executor, database, args }) => executor.listObjects(withSchema({ database }, args.schema)),
+    handler: async ({ executor, database, args, signal, startedAt }) => executor.listObjects(withSchema({ database }, args.schema), { signal, startedAt }),
   },
   {
     definition: {
@@ -92,7 +119,8 @@ export const DISCOVERY_TOOLS = [
       },
     },
     statementClass: 'read',
-    handler: async ({ executor, database, args }) => executor.describeObject(withSchema({ database, name: args.name }, args.schema)),
+    handler: async ({ executor, database, args, signal, startedAt }) =>
+      executor.describeObject(withSchema({ database, name: args.name }, args.schema), { signal, startedAt }),
   },
   {
     definition: {
@@ -115,7 +143,8 @@ export const DISCOVERY_TOOLS = [
       },
     },
     statementClass: 'read',
-    handler: async ({ executor, database, args }) => executor.previewWrite(withSchema({ database, name: args.name }, args.schema)),
+    handler: async ({ executor, database, args, signal, startedAt }) =>
+      executor.previewWrite(withSchema({ database, name: args.name }, args.schema), { signal, startedAt }),
   },
 ];
 
@@ -124,16 +153,18 @@ const toObjects = ({ columns, rows }) => rows.map((row) => Object.fromEntries(co
 const NO_ROWS = Object.freeze({ columns: [], rows: [], truncated: false });
 const padSets = (sets, count) => Array.from({ length: count }, (_, i) => sets[i] ?? NO_ROWS);
 const anyTruncated = (sets) => sets.some((set) => set.truncated);
+/** The server answered, and its answer holds no such object. */
+const notVisible = (message) => Object.assign(new Error(message), { outcome: 'server-error' });
 const displayName = (schema, name) => (schema === undefined ? name : `${schema}.${name}`);
 
 /** @param {import('../../kernel/session/session.mjs').Session} session */
 export const discoveryOperations = (session) => ({
-  async listObjects({ database, schema }) {
+  async listObjects({ database, schema }, { signal, startedAt } = {}) {
     const params = { schema };
     const sets = await session.run(database, [
       { sql: LIST_SCHEMAS, params },
       { sql: LIST_OBJECTS, params },
-    ]);
+    ], { signal, startedAt });
     const [schemas, objects] = padSets(sets, 2);
     return {
       schemas: toObjects(schemas).map((row) => row.schema),
@@ -142,16 +173,16 @@ export const discoveryOperations = (session) => ({
     };
   },
 
-  async describeObject({ database, schema, name }) {
+  async describeObject({ database, schema, name }, { signal, startedAt } = {}) {
     const params = { schema, name };
     const sets = await session.run(database, [
       { sql: DESCRIBE_COLUMNS, params },
       { sql: DESCRIBE_KEYS, params },
       { sql: DESCRIBE_INDEXES, params },
-    ]);
+    ], { signal, startedAt });
     const [columns, keys, indexes] = padSets(sets, 3);
     if (columns.rows.length === 0) {
-      throw new Error(`${database} has no table or view named ${displayName(schema, name)} that this login can see`);
+      throw notVisible(`${database} has no table or view named ${displayName(schema, name)} that this login can see`);
     }
     return {
       columns: toObjects(columns),
@@ -161,17 +192,17 @@ export const discoveryOperations = (session) => ({
     };
   },
 
-  async previewWrite({ database, schema, name }) {
+  async previewWrite({ database, schema, name }, { signal, startedAt } = {}) {
     const params = { schema, name };
     const sets = await session.run(database, [
       { sql: PREVIEW_CASCADES, params },
       { sql: PREVIEW_TRIGGERS, params },
-    ]);
+    ], { signal, startedAt });
     const [reached, triggers] = padSets(sets, 2);
     const tables = toObjects(reached);
     const target = tables.find((row) => row.depth === 0);
     if (target === undefined) {
-      throw new Error(`${database} has no table named ${displayName(schema, name)} that this login can see`);
+      throw notVisible(`${database} has no table named ${displayName(schema, name)} that this login can see`);
     }
     return {
       table: target.table,

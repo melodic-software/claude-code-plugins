@@ -285,13 +285,13 @@ describe('auth', () => {
     assert.equal(state.connections[0].config.options.port, 1433);
   });
 
-  it('passes a named instance as instanceName, without the port', async () => {
+  it('passes a named instance with a configured port as that port, with no instance lookup', async () => {
     const { executor, state } = setup({ reg: registration({ server: 'db-host\\READER' }) });
     await executor.query({ database: 'app', sql: 'SELECT 1 AS one' });
     const { config } = state.connections[0];
     assert.equal(config.server, 'db-host');
-    assert.equal(config.options.instanceName, 'READER');
-    assert.equal(Object.hasOwn(config.options, 'port'), false);
+    assert.equal(config.options.port, 1433);
+    assert.equal(Object.hasOwn(config.options, 'instanceName'), false);
   });
 
   it('sql-login names a missing variable, never a value, and opens no connection', async () => {

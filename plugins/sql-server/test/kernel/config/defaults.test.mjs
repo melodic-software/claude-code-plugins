@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+import * as defaults from '../../../src/kernel/config/defaults.mjs';
 import { DEFAULT_LIMITS, IDLE_TIMEOUT_MS, POOL_MAX } from '../../../src/kernel/config/defaults.mjs';
 import { guardBatch } from '../../../src/kernel/session/session.mjs';
 
@@ -12,7 +13,32 @@ const chosen = Object.fromEntries(
 
 describe('defaults match the chosen row of reference/read-safety-measurement.md', () => {
   it('has a chosen row for every default', () => {
-    assert.deepEqual(Object.keys(chosen).sort(), ['IDLE_TIMEOUT_MS', 'POOL_MAX', 'isolation', 'lockTimeoutMs', 'requestTimeoutMs', 'rowCap']);
+    assert.deepEqual(Object.keys(chosen).sort(), [
+      'BREAKER_BREAK_MS',
+      'BREAKER_FAILURE_THRESHOLD',
+      'BREAKER_MAX_BREAK_MS',
+      'CONNECT_TIMEOUT_MS',
+      'DEADLOCK_PRIORITY',
+      'ENCRYPT',
+      'IDLE_TIMEOUT_MS',
+      'MAX_LIFETIME_MS',
+      'MAX_RESULT_CHARS',
+      'POOL_MAX',
+      'RETRY_BASE_DELAY_MS',
+      'RETRY_MAX_DELAY_MS',
+      'RETRY_MAX_RETRIES',
+      'isolation',
+      'lockTimeoutMs',
+      'requestTimeoutMs',
+      'rowCap',
+    ]);
+  });
+
+  it('every named default equals its chosen row', () => {
+    for (const [name, value] of Object.entries(defaults)) {
+      if (!/^[A-Z_]+$/.test(name) || name === 'DEFAULT_LIMITS' || name === 'ISOLATION_LEVEL') continue;
+      assert.equal(String(value), chosen[name], name);
+    }
   });
 
   it('requestTimeoutMs', () => assert.equal(DEFAULT_LIMITS.requestTimeoutMs, Number(chosen.requestTimeoutMs)));

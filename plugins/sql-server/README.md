@@ -68,11 +68,58 @@ every tool refuses a call that leaves it out, naming the allowed set, so what a 
 names where it runs. `database` is optional for reads, which run in the environment's default
 database; `write` must name it when the environment allows more than one database (a pattern
 counts as more than one). An environment or database outside the allow-list is refused before
-any connection opens, and a call cannot name a server. A refusal comes back as a tool error
-(`isError: true`) with the reason as text and `structuredContent` holding a stable `code`
-(`environment-required`, `environment-not-allowed`, `database-required`, `database-not-allowed`,
-`write-not-opted-in`, `statement-refused`, `invalid-arguments`, `config-invalid`,
-`policy-error`), the `environment` when one was resolved, and a `next` step.
+any connection opens, and a call cannot name a server. A refusal or a failed call comes back as a
+tool error (`isError: true`) with the reason as text and `structuredContent` holding a stable
+`code` from the table below, the `environment` when one was resolved, the `phase` for `busy`,
+`timeout` and `unreachable`, and a `next` step. An error a `write` hits after its batch was sent
+keeps its text and carries no code yet.
+
+### Outcome and refusal codes
+
+| Code | Next step |
+|---|---|
+| `auth-failed` | check that the login the config names exists, is enabled and has its current password in the named variable |
+| `busy` | every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs |
+| `committed` | nothing to do: the write committed |
+| `config-invalid` | fix the config file the message names, then restart the server |
+| `database-not-allowed` | use a database the environment allows; describe_environments lists its names and patterns |
+| `database-required` | name the database in the database argument; describe_environments lists what the environment allows |
+| `environment-not-allowed` | use an environment from the allow-list; reaching another takes a registration a person makes |
+| `environment-required` | name one of the allowed environments in the environment argument; describe_environments lists them |
+| `expected-rows-above-max` | split the write so each call expects no more rows than the environment's write.maxRows |
+| `failed-before-send` | nothing reached the database; fix the cause the message names and retry |
+| `internal` | the server hit an unexpected error; retry once, then report the message and the server log |
+| `invalid-arguments` | match the tool's input schema |
+| `lock-timeout` | another session held a lock past limits.lockTimeoutMs; retry later or read less |
+| `policy-error` | the policy check failed, so the call was refused; report the message |
+| `refused` | the call was refused before it reached the database; read the message for the rule |
+| `refused-identity` | the server is not the one the environment's expect block names; check the config's server and expect |
+| `rolled-back` | the write rolled back and changed nothing; read the message, then retry |
+| `rolled-back-count-mismatch` | the write affected a different row count than expected and rolled back; check the WHERE clause |
+| `rolled-back-signature-mismatch` | the script changed something its approval did not cover and rolled back; preview it again |
+| `server-error` | the server answered with an error; read the message, fix the statement or the name it gives, and retry |
+| `statement-refused` | rewrite the statement so the reject list accepts it |
+| `timeout` | the call ran past its time budget in the phase it names; retry, or raise the limit for that phase |
+| `tls` | the TLS handshake failed; check connection.encrypt, connection.caFile, connection.hostNameInCertificate and the server certificate |
+| `unknown` | whether the write committed is not known; read the table before trying again |
+| `unreachable` | the server could not be reached; check that it is up and the server and port in the config, or wait for the breaker to retry |
+| `write-not-opted-in` | run the write from a registration started with --write on an environment whose write block names a write login |
+
+`phase` names where a call stopped: `queue` (waiting for a connection), `secret` (resolving the
+credentials), `connect`, `execute`, or `breaker` (the environment's breaker held the call off).
+`committed`, `failed-before-send`, `refused`, `rolled-back`, `rolled-back-count-mismatch`,
+`rolled-back-signature-mismatch` and `unknown` are reserved for the audited write and script
+outcomes; no call returns them yet.
+
+### Cancellation
+
+A client cancels a `tools/call` with `notifications/cancelled` naming the request's `id`; no `_meta`
+is needed, and a cancel for an unknown or finished request is ignored. A cancelled call's response
+is never written. A queued call leaves the queue; a running read or catalog read has its request
+cancelled at once and its connection closed. A `write` whose batch was already sent is not
+interrupted: it runs to its own end, and one stderr line records the cancel. When stdin closes, the
+calls still in flight get a short grace to answer and are then cancelled, so the process exits
+promptly. The server never sends `notifications/cancelled` itself.
 
 A config that is missing, cannot be parsed or breaks a rule when the server starts does not stop
 it: the server starts with no environment, keeps the same `tools/list`, and refuses every call
@@ -128,43 +175,78 @@ sends; a **heuristic** holds only until the agent's SQL undoes or evades it.
 |---|---|---|
 | Read-only principal (a login or Entra identity with read grants only) | guarantee | You create it |
 | Request timeout | guarantee | `src/kernel/session/session.mjs` |
-| Streaming row cap with prompt cancel | guarantee | `src/kernel/session/session.mjs` |
+| Per-call time budget over queue, credentials, connect and the request | guarantee | `src/kernel/session/pool-registry.mjs`, `src/kernel/session/session.mjs` |
+| Streaming row cap and result-size bound with prompt cancel | guarantee | `src/kernel/session/session.mjs` |
+| Server identity check (`expect`) in the first batch | guarantee | `src/kernel/session/session.mjs` |
 | Transaction check after each call (`@@TRANCOUNT` above 0 discards the connection) | guarantee | `src/kernel/session/session.mjs` |
 | Rollback guard before each call (`IF @@TRANCOUNT > 0 ROLLBACK`) | guarantee | `src/kernel/session/session.mjs` |
 | Discard the connection after a timeout, cancel or error | guarantee | `src/kernel/session/session.mjs` |
 | `SET XACT_ABORT ON` per call | heuristic | `src/kernel/session/session.mjs` |
 | Pinned isolation (`READ COMMITTED`) per call | heuristic | `src/kernel/session/session.mjs` |
-| `SET LOCK_TIMEOUT` per call | heuristic | `src/kernel/session/session.mjs` |
+| `SET LOCK_TIMEOUT` and `SET DEADLOCK_PRIORITY` per call | heuristic | `src/kernel/session/session.mjs` |
+| `OPTION (MAXDOP, MAX_GRANT_PERCENT)` appended to each query when configured | heuristic | `src/features/read/tools.mjs` |
 | Single-statement reject list | heuristic | `src/features/read/statement.mjs` |
 
 ### The executor
 
-Each call takes a connection from the plugin's own pool and runs, in order:
+Each call takes a connection from the process's pools and runs, in order:
 
 1. One batch: `IF @@TRANCOUNT > 0 ROLLBACK`, `SET IMPLICIT_TRANSACTIONS OFF`, `SET XACT_ABORT ON`,
-   `SET TRANSACTION ISOLATION LEVEL READ COMMITTED` and `SET LOCK_TIMEOUT <lockTimeoutMs>`. It runs
-   as a plain batch, because SQL Server restores a `SET` made inside `sp_executesql` when that
-   batch returns.
-2. The statement, in autocommit: no transaction is opened around it.
+   `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`, `SET LOCK_TIMEOUT <lockTimeoutMs>` and
+   `SET DEADLOCK_PRIORITY <deadlockPriority>`, a check that the session is signed in as its own
+   login, and, when the environment sets `expect`, a check of `@@SERVERNAME` and
+   `SERVERPROPERTY('EngineEdition')` that refuses a different server with `refused-identity`
+   before the statement is sent. It runs as a plain batch, because SQL Server restores a `SET`
+   made inside `sp_executesql` when that batch returns.
+2. The statement, in autocommit: no transaction is opened around it. On `query`, when the
+   environment sets `limits.maxDop` or `limits.maxGrantPercent`, the server appends
+   `OPTION (MAXDOP n, MAX_GRANT_PERCENT = p)` on a line of its own, after any trailing semicolon
+   or comment, once the reject list has accepted the statement.
 3. `SELECT @@TRANCOUNT`. Above 0, the connection is closed, never reused.
 
-A timer of `requestTimeoutMs` starts once the call has a connection, covers the batch, the
-statement and the check, and cancels the running request when it fires.
+Each call has one time budget, `limits.wallClockMs` (left out, `requestTimeoutMs` plus
+`connection.connectTimeoutMs`), that starts when the call arrives and covers the wait for a
+connection, resolving its credentials, the connect and the request. The request's own timer is the
+smaller of `requestTimeoutMs` and the budget left, and cancels the running request when it fires.
+A call that outruns its budget fails with `busy` (still waiting for a connection) or `timeout`,
+naming the phase.
 The row cap counts rows as they stream: the first row past `rowCap` cancels the request, and the
-call returns the rows it kept with `truncated: true`. After a timeout, a cancel, an error or a
-truncated result, the connection is closed. The defaults for `requestTimeoutMs`, `lockTimeoutMs`
-and `rowCap` come from a measurement against a local container with a concurrent writer:
-[reference/read-safety-measurement.md](reference/read-safety-measurement.md) holds the results,
-the chosen row and how to rerun `scripts/measure-read-safety.mjs`, and `describe_environments`
-returns the values in force.
+call returns the rows it kept with `truncated: true` and `truncatedBy: "rows"`. A `query` result
+is also bounded in size: the row that would take its JSON text past `limits.maxResultChars`
+cancels the request, and the call returns the rows before it with `truncatedBy: "chars"`. The
+default bound is `MAX_RESULT_CHARS`, the size above which Claude Code saves a tool result to a
+file; raise it for a consumer that wants wider results whole. After a timeout, a cancel, an
+error or a truncated result, the connection is closed. The defaults for `requestTimeoutMs`,
+`lockTimeoutMs` and `rowCap` come from a measurement against a local container with a concurrent
+writer: [reference/read-safety-measurement.md](reference/read-safety-measurement.md) holds the
+results, the chosen row of every default and how to rerun `scripts/measure-read-safety.mjs`, and
+`describe_environments` returns the values in force.
 
-Each environment, and each principal in it, has its own pool. A pool holds at most the chosen
-row's `POOL_MAX` connections, each opened to one database of the allow-list, and closes a
-connection idle for the chosen row's `IDLE_TIMEOUT_MS`. Every session carries the application name
-`sql-server-plugin (agent session)`, so a server's session list shows which sessions an agent
-opened. `sql-login` reads the user and password from the environment variables the config names
-when a connection opens. `entra-default` passes one `DefaultAzureCredential` (with `clientId` as
-its managed identity client id, when given) to `tedious`'s `token-credential` authentication.
+One process holds one pool for each environment and principal it serves, created on first use.
+A pool holds at most `connection.poolMax` connections (default `POOL_MAX`), each opened to one
+database of the allow-list; when every connection is in use, calls wait in arrival order, each
+until its own budget ends, and `limits.maxQueue` caps how many may wait. A connection closes
+after `connection.idleTimeoutMs` idle (default `IDLE_TIMEOUT_MS`), and one older than
+`connection.maxLifetimeMs` (default `MAX_LIFETIME_MS`) closes when it is next checked out or
+returned; no timer ever opens one. A connection returns to its pool only after a clean call. The
+config's top-level `limits` adds two optional caps across environments, off when unset:
+`limits.maxPools`, the most pools holding connections at once, and `limits.maxInFlightPerHost`,
+the most calls in flight to one server and port. A read whose connect fails with a transient
+error retries once on a new connection after `retry.baseDelayMs` (with up to 20% added), inside
+its budget; a write never retries. After `breaker.failureThreshold` connect failures in a row an
+environment's breaker fails its calls at once with `unreachable` for `breaker.breakMs`, then lets
+one call try, doubling the break up to `breaker.maxBreakMs` while that call fails. Every session
+carries the application name `sql-server-plugin (agent session)`, or `connection.appName`, so a
+server's session list shows which sessions an agent opened. `sql-login` reads the user and
+password from the environment variables the config names when a connection opens. `entra-default`
+passes one `DefaultAzureCredential` (with `clientId` as its managed identity client id, when given)
+to `tedious`'s `token-credential` authentication.
+
+stderr gets one line per event: a connection discarded and why, a retry, a breaker opening, a
+cancel, a timeout and an unexpected error. A line about a statement names it by a 16-hex-digit
+hash, never by its text; no line holds row values, a credential or a message from the driver or
+the server. A fault no handler expects is logged once by class and stack frames, and the process
+exits non-zero.
 
 The executor loads `tedious` and `@azure/identity`, the dependencies in `package.json`, on the
 first call, so the server starts without them and a call made before they are installed fails
@@ -217,10 +299,14 @@ What the list lets through, because it is a heuristic:
 - **Lock hold before the row cap fires.** The server process reads the rows itself and cancels the
   request at the row past `rowCap`; the client receives one finished result and cannot pause the
   stream. The request timeout ends a read that runs longer.
-- **Load per registration.** Each registration runs one process per client session, and each
-  environment and principal it uses holds up to `POOL_MAX` connections, so a session's
-  connection count is the sum over the environments it reaches. The measurement's topology
-  tables record, per process count, which sessions waited on which.
+- **Load per registration.** Each registration runs one process per client session. Each
+  environment and principal it uses holds up to its `connection.poolMax` connections (default
+  `POOL_MAX`), so a session's connection count is at most the sum over the environments it
+  reaches, and an environment it never calls opens none. Idle connections close after
+  `connection.idleTimeoutMs` and old ones after `connection.maxLifetimeMs`. The optional
+  top-level `limits.maxPools` and `limits.maxInFlightPerHost` cap the total across environments.
+  The measurement's topology tables record, per process count and per environment count in one
+  process, which sessions waited on which.
 - **Locking reads on SQL Server.** `READ_COMMITTED_SNAPSHOT` is off by default on SQL Server, so a
   `READ COMMITTED` read takes shared locks, releasing each row lock before it reads the next row.
   The guarantee is bounded blocking, not none: the lock timeout ends the read's own lock waits,
@@ -268,9 +354,13 @@ environment variable:
 ```
 
 `auth.type` is `sql-login` or `entra-default` (an optional `clientId`). Each environment's
-`limits` takes `requestTimeoutMs`, `lockTimeoutMs` (below `requestTimeoutMs`), `rowCap` and
-`wallClockMs` (at least `requestTimeoutMs`). `defaults` takes the same limits, at its top level or
-under `limits`, plus `readMode` and `read`; an environment's own value wins. An environment may
+`limits` takes `requestTimeoutMs`, `lockTimeoutMs` (below `requestTimeoutMs`), `rowCap`,
+`wallClockMs` (at least `requestTimeoutMs`), `deadlockPriority`, `maxDop`, `maxGrantPercent`,
+`maxQueue` and `maxResultChars`. `defaults` takes the same limits, at its top level or under
+`limits`, plus `readMode`, `read`, `connection`, `retry` and `breaker`; an environment's own value
+wins. Values neither sets take the chosen row of
+[reference/read-safety-measurement.md](reference/read-safety-measurement.md#chosen-defaults). An
+environment may
 add `"write": { "auth": { ... } }`, the write principal a `--write` registration's `write` tool
 connects as, in the same two shapes; the server refuses one that names the read principal's
 variables or Entra identity unless the environment is `filtered-admin`.
@@ -281,17 +371,32 @@ The rest of an environment's keys are optional:
 |---|---|
 | `databases` | Names or patterns: `*` matches any run of characters and `?` one, over the whole name, case-sensitive and byte for byte. A pattern holds only ASCII and at least one literal character. Control and format characters (zero-width and bidi characters included), line and paragraph separators, and brackets, quotes and semicolons, fullwidth forms included, are refused, in the config and in a call. |
 | `defaultDatabase` | Where a read that names no database runs; it must match an item of `databases`. Without it, the first item is the default when it is a name. |
-| `readMode` | `read-only-principal` (the default): `auth` has read grants only. `filtered-admin`: `auth` has more, so the reject list is the read control and the environment **is not read-only**. |
-| `local` | `true` declares the database is on this machine. It needs a loopback `server` and `expect`, and it is what allows the two keys below. |
+| `readMode` | `read-only-principal` (the default): `auth` has read grants only. `filtered-admin`: `auth` has more, so the reject list is the read control and the environment **is not read-only**. `impersonated-reader`: `auth` has more, and each read runs as the database user `read.reader` (`EXECUTE AS USER`, reverted with a cookie only the server process holds, then the session reset), so the server holds the read to that user's grants. |
+| `read.reader` | Under `impersonated-reader`, the database user reads run as; required there, never `dbo`. |
+| `local` | `true` declares the database is on this machine: `localhost`, an address in `127.0.0.0/8` or `::1`, read as written with no lookup. It needs `expect`, and it is what allows `read.validate: false`, `connection.trustServerCertificate` and `connection.encrypt: optional`. |
 | `read.validate` | `false` sends reads without the reject list; only with `local: true`. |
-| `connection.trustServerCertificate` | `true` accepts the server's certificate unchecked; only with `local: true`. |
-| `expect` | `{ "serverName": ..., "engineEdition": ... }`, the identity the server must report. |
+| `connection.encrypt` | `mandatory` (the default) encrypts after the prelogin; `strict` uses TDS 8.0 (SQL Server 2022 and later, Azure SQL), and an older server fails the connect with `tls`; `optional` sends the login without TLS, only with `local: true`. |
+| `connection.trustServerCertificate` | `true` accepts the server's certificate unchecked; only with `local: true`, and not with `encrypt: strict`. |
+| `connection.caFile` | An absolute path to a PEM file whose certificates replace the default trusted CAs for this environment, read at each connect; the route for a private CA on a remote host. An unreadable file fails the call naming the key, not the path. |
+| `connection.hostNameInCertificate` | The name the server certificate must carry when it differs from `server`; it changes the TLS name check, not where the connection goes. |
+| `connection.connectTimeoutMs` | Each connect attempt's limit (default `CONNECT_TIMEOUT_MS`). |
+| `connection.appName` | The application name sessions report to the server. |
+| `connection.poolMax`, `connection.idleTimeoutMs`, `connection.maxLifetimeMs` | The pool's size, idle close and lifetime (see [The executor](#the-executor)). |
+| `limits.deadlockPriority` | `LOW` (the default), `NORMAL`, `HIGH` or -10 to 10, set on each call. |
+| `limits.maxDop`, `limits.maxGrantPercent` | Appended to each `query` as `OPTION (MAXDOP n, MAX_GRANT_PERCENT = p)`; unset by default. `maxDop` is 1 or more, `maxGrantPercent` above 0 and at most 100. A shared or production server should set both. |
+| `limits.maxQueue` | The most calls that may wait for one pool's connection; unset, waits are bounded only by the budget. |
+| `limits.maxResultChars` | The size bound of a `query` result's JSON text (default `MAX_RESULT_CHARS`). |
+| `retry` | `{ "maxRetries": 0 or 1, "baseDelayMs", "maxDelayMs" }`: the read connect retry. |
+| `breaker` | `{ "failureThreshold", "breakMs", "maxBreakMs" }`: the environment's breaker. |
+| `expect` | `{ "serverName": ..., "engineEdition": ... }`, the identity the server must report, checked in each call's first batch. |
 | `write.mode` | `off` refuses every write to the environment, even on a `--write` registration. `approve` requires `expect`. Either value, under `read-only-principal`, requires a write principal separate from `auth`. A `write` block without `mode` keeps the behavior it had before `mode` existed. |
 | `write.maxRows` | The most rows one write may expect to affect: a `write` whose `expectedRows` is larger is refused before connecting. At most `expectedRows`'s own ceiling. |
 
-`describe_environments` reports each environment's `expect`, `write.mode`, `write.maxRows` and
-`wallClockMs`. `expect` is not asserted yet: the server does not yet compare the identity a server
-reports with it. `wallClockMs` is not enforced yet either. A credential variable that is unset, empty
+The config's top level may hold `limits` with `maxPools` and `maxInFlightPerHost`, the caps across
+environments described under [The executor](#the-executor).
+
+`describe_environments` reports each environment's `expect`, `write.mode`, `write.maxRows`, every
+limit in force and its connection settings (`caFile` only as set or not). A credential variable that is unset, empty
 or still holds its own `${NAME}` reference is refused before any login, naming the variable. A
 config saved with a byte order mark or CRLF line ends loads the same as one without.
 
@@ -343,6 +448,11 @@ allow-list check B1/S140, and prints one line per check:
 | S6 | No password appears in the plugin's files, in the config and registration files the run wrote, or in the output of either server. |
 | S7 | `tools/list` returns the same list after every tool call of the run, with and without `--write`, serving one environment or two. The `tools` capability declares `listChanged` false. |
 | B1/S140 | Serving two environments, the server refuses an environment outside its allow-list, a database outside the named environment's list and a call that names no environment, each with its refusal code, and the server's own session list and login counter, read as `sa`, show no new connection. Two consecutive reads, one in each environment, then succeed from the same process, and `describe_environments` lists both. Local container only. |
+| S82 | A server process started without `NODE_EXTRA_CA_CERTS` reads through an environment whose `connection.caFile` names the run's generated certificate, and its call to an environment with neither `caFile` nor `trustServerCertificate` fails with `tls`. Local container only. |
+| S91 | Concurrent calls alternating two environments on two logins and two databases each see the called environment's login and database. Local container only. |
+| S92 | During concurrent calls the server's session list holds at most `poolMax` plugin sessions per environment, and none once `idleTimeoutMs` has passed. Local container only. |
+| S96 | A long read cancelled with `notifications/cancelled` leaves the server, no plugin session holds a transaction, and no response is written for it. Local container only. |
+| D29 | On a local `impersonated-reader` environment whose login is sysadmin, each write-class input sent without the reject list (a numeric-literal `EXEC`, `INSERT`, `DISABLE TRIGGER`, `NEXT VALUE FOR`, `OPENROWSET(BULK ...)` and a linked-server read) meets a permission refusal and nothing persists. Local container only. |
 
 It exits 0 when every check passes and 1 when a check or the setup fails. Without a reachable
 Docker daemon it prints `SKIP: docker not available` and exits 0. It removes the container and

@@ -59,14 +59,14 @@ describe('a session wired to fake adapters', () => {
     assert.deepEqual(result, { columns: ['id', 'name'], rows: [[1, 'one'], [2, 'two']], truncated: false });
     assert.deepEqual(identity.calls, [registration.auth]);
     assert.deepEqual(
-      driver.log.map(({ batch, sql }) => [batch, sql.split('\n')[0]]),
+      driver.log.filter(({ event }) => event === 'request').map(({ batch, sql }) => [batch, sql.split('\n')[0]]),
       [
         [true, 'IF @@TRANCOUNT > 0 ROLLBACK;'],
         [false, 'SELECT id, name FROM t'],
         [true, 'SELECT @@TRANCOUNT AS trancount;'],
       ],
     );
-    assert.equal(clock.pending(), 0, 'the request timer is cleared once the call ends');
+    assert.equal(clock.pending(), 1, 'once the call ends only the idle timer of the returned connection remains');
     await session.close();
   });
 
@@ -76,7 +76,7 @@ describe('a session wired to fake adapters', () => {
     const session = createSession(registration, { driver, identity: createFakeIdentity(), clock });
 
     const call = session.run('app', [{ sql: 'SELECT 1' }]);
-    for (let i = 0; i < 50 && !driver.log.some((entry) => !entry.batch); i += 1) await tick();
+    for (let i = 0; i < 50 && !driver.log.some((entry) => entry.event === 'request' && !entry.batch); i += 1) await tick();
     clock.advance(49);
     assert.equal(clock.pending(), 1, 'the timer has not fired 1 ms before the timeout');
     clock.advance(1);

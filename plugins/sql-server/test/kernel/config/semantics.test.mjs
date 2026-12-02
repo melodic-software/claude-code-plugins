@@ -42,6 +42,19 @@ const REFUSED = [
     '/environments/alpha/databases/0: a pattern holds only printable ASCII'],
   ['a database name holding a lone surrogate', config({ databases: ['app\uD800'] }),
     '/environments/alpha/databases/0: it holds a lone surrogate'],
+  ['CFG6 encrypt strict with trustServerCertificate, even on local', config({ server: 'localhost', local: true, expect: EXPECT, connection: { encrypt: 'strict', trustServerCertificate: true } }),
+    '/environments/alpha/connection/trustServerCertificate: true is ignored under encrypt strict, so it is refused there'],
+  ['CFG6 encrypt optional without local true', config({ connection: { encrypt: 'optional' } }),
+    '/environments/alpha/connection/encrypt: optional sends the login without TLS, so it is allowed only with local true'],
+  ['CFG6 trustServerCertificate from defaults without local true', config({}, { connection: { trustServerCertificate: true } }),
+    '/environments/alpha/connection/trustServerCertificate: true is allowed only with local true'],
+  ['CFG6 maxGrantPercent 0', config({ limits: { maxGrantPercent: 0 } }), '/environments/alpha/limits/maxGrantPercent: must be above 0'],
+  ['CFG6 impersonated-reader without a reader', config({ readMode: 'impersonated-reader' }),
+    '/environments/alpha/read/reader: impersonated-reader requires the reader user'],
+  ['CFG6 impersonated-reader as dbo', config({ readMode: 'impersonated-reader', read: { reader: 'DBO' } }),
+    '/environments/alpha/read/reader: must name a user other than dbo'],
+  ['CFG6 retry.maxDelayMs below baseDelayMs', config({ retry: { baseDelayMs: 5000, maxDelayMs: 4000 } }),
+    '/environments/alpha/retry/maxDelayMs: must be at least baseDelayMs'],
 ];
 
 const ACCEPTED = [
@@ -56,7 +69,35 @@ const ACCEPTED = [
   ['identical principals under filtered-admin', config({ readMode: 'filtered-admin', expect: EXPECT, write: { auth: { ...READER }, mode: 'approve' } })],
   ['wallClockMs equal to requestTimeoutMs', config({ limits: { requestTimeoutMs: 5000, lockTimeoutMs: 100, wallClockMs: 5000 } })],
   ['a default database matching a pattern', config({ databases: ['shop_*', 'app'], defaultDatabase: 'shop_east' })],
+  ['CFG6 encrypt optional on local', config({ server: '127.0.0.1', local: true, expect: EXPECT, connection: { encrypt: 'optional' } })],
+  ['CFG6 encrypt strict with a CA file and a certificate host name', config({ connection: { encrypt: 'strict', caFile: '/etc/ssl/ca.pem', hostNameInCertificate: 'db.internal.example' } })],
+  ['CFG6 impersonated-reader with a reader', config({ readMode: 'impersonated-reader', read: { reader: 'app_reader' } })],
+  ['CFG6 maxGrantPercent 100 and maxDop 1', config({ limits: { maxGrantPercent: 100, maxDop: 1 } })],
 ];
+
+describe('S82 certificate trust only on a loopback host with local true', () => {
+  const trust = (server, extra = {}) => config({ server, connection: { trustServerCertificate: true }, ...extra });
+  const local = { local: true, expect: EXPECT };
+  const cases = [
+    ['localhost', local, []],
+    ['127.0.0.1', local, []],
+    ['127.255.255.254', local, []],
+    ['::1', local, []],
+    ['db.example.test', {}, ['/environments/alpha/connection/trustServerCertificate: true is allowed only with local true']],
+    ['db.example.test', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
+    ['10.0.0.5', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
+    ['::2', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
+    ['127.256.0.1', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
+    ['localhost.example', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
+    ['127.0.0.1.example', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
+    ['127.0.0.1', {}, ['/environments/alpha/connection/trustServerCertificate: true is allowed only with local true']],
+  ];
+  for (const [server, extra, expected] of cases) {
+    it(`S82 ${server}${extra.local ? ' with local true' : ''}: ${expected.length === 0 ? 'accepted' : expected[0].split(':')[0]}`, () => {
+      assert.deepEqual(validateSemantics(trust(server, extra)), expected);
+    });
+  }
+});
 
 describe('validateSemantics refuses, naming the key', () => {
   for (const [name, input, message] of REFUSED) {
@@ -79,6 +120,11 @@ describe('isLoopback', () => {
     ['localhost.example.test', false],
     ['10.0.0.1', false],
     ['db.example.test', false],
+    ['::1', true],
+    ['127.255.255.254', true],
+    ['127.256.0.1', false],
+    ['127.999.1.1', false],
+    ['::2', false],
   ];
   for (const [server, expected] of cases) it(`${server} is ${expected ? '' : 'not '}loopback`, () => assert.equal(isLoopback(server), expected));
 });

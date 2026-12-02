@@ -1,18 +1,77 @@
-import { IDLE_TIMEOUT_MS, ISOLATION_LEVEL, POOL_MAX, withDefaultLimits } from '../config/defaults.mjs';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { DEADLOCK_PRIORITY, ISOLATION_LEVEL, effectiveSettings } from '../config/defaults.mjs';
+import { OutcomeError } from '../policy/outcomes.mjs';
+import { CallCancelled, createPoolRegistry } from './pool-registry.mjs';
+
 export const APP_NAME = 'sql-server-plugin (agent session)';
 
 export const TRANCOUNT_CHECK = 'SELECT @@TRANCOUNT AS trancount;';
 
-export function guardBatch(lockTimeoutMs) {
+/** The server error numbers the guard batch raises when a connection is not the one expected. */
+const IDENTITY_DRIFT = 51000;
+const EXPECT_MISMATCH = 51001;
+const LOCK_TIMEOUT = 1222;
+
+const DEADLOCK_PRIORITIES = /^(LOW|NORMAL|HIGH|-?(10|[0-9]))$/;
+
+const nString = (value) => `N'${String(value).replaceAll("'", "''")}'`;
+const bracketed = (name) => `[${String(name).replaceAll(']', ']]')}]`;
+
+/** First 16 hex digits of the statement's SHA-256: names a statement in a log line without its text. */
+export const queryHash = (sql) => createHash('sha256').update(sql).digest('hex').slice(0, 16);
+
+/**
+ * The batch every call opens with: rolls back a transaction left open, sets the session state
+ * a read relies on, and, when expect is set, refuses a server that is not the expected one.
+ * It also reports the engine edition, so the TargetProfile costs no extra round trip.
+ *
+ * @param {number} lockTimeoutMs
+ * @param {{ deadlockPriority?: string, expect?: { serverName: string, engineEdition?: number } }} [options]
+ */
+export function guardBatch(lockTimeoutMs, { deadlockPriority = DEADLOCK_PRIORITY, expect } = {}) {
   if (!Number.isInteger(lockTimeoutMs) || lockTimeoutMs < -1) throw new Error(`lockTimeoutMs must be an integer, not ${lockTimeoutMs}`);
-  return [
+  if (!DEADLOCK_PRIORITIES.test(String(deadlockPriority))) throw new Error('deadlockPriority must be LOW, NORMAL, HIGH or -10 to 10');
+  const lines = [
     'IF @@TRANCOUNT > 0 ROLLBACK;',
     'SET IMPLICIT_TRANSACTIONS OFF;',
     'SET XACT_ABORT ON;',
     `SET TRANSACTION ISOLATION LEVEL ${ISOLATION_LEVEL};`,
     `SET LOCK_TIMEOUT ${lockTimeoutMs};`,
-  ].join('\n');
+    `SET DEADLOCK_PRIORITY ${deadlockPriority};`,
+    `IF ORIGINAL_LOGIN() <> SUSER_SNAME() THROW ${IDENTITY_DRIFT}, N'the connection is not signed in as its own login', 1;`,
+  ];
+  if (expect !== undefined) {
+    const edition = expect.engineEdition === undefined ? '' : ` OR CAST(SERVERPROPERTY('EngineEdition') AS int) <> ${Number(expect.engineEdition)}`;
+    lines.push(`IF @@SERVERNAME <> ${nString(expect.serverName)}${edition} THROW ${EXPECT_MISMATCH}, N'the server is not the one expect names', 1;`);
+  }
+  lines.push("SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS engineEdition;");
+  return lines.join('\n');
 }
+
+/** Request 1 of an impersonated read: switches to the reader user and hands the plugin the cookie. */
+export const impersonateBatch = (reader) =>
+  `DECLARE @c varbinary(100);\nEXECUTE AS USER = ${nString(reader)} WITH COOKIE INTO @c;\nSELECT @c AS cookie;`;
+
+/** Request 3 of an impersonated read: back to the connection's login, from the database the read ran in. */
+export const revertBatch = (database, cookie) =>
+  `USE ${bracketed(database)};\nREVERT WITH COOKIE = ${cookie};\nSELECT CASE WHEN SUSER_SNAME() = ORIGINAL_LOGIN() THEN 1 ELSE 0 END AS reverted;`;
+
+/**
+ * @typedef {{ columns: string[], rows: unknown[][], truncated: boolean, truncatedBy?: 'rows' | 'chars' }} ResultSet
+ * @typedef {{ sql: string, params?: Record<string, string | undefined> }} Statement
+ * @typedef {object} RunOptions
+ * @property {AbortSignal} [signal] Aborting cancels the call, unless holdAfterSend and the statement was sent.
+ * @property {number} [startedAt] When the call's budget started, on the clock's monotonic scale; now when left out.
+ * @property {boolean} [holdAfterSend] Once a statement is sent, a cancel no longer interrupts it.
+ * @property {{ max: number, envelope: (columns: string[]) => number }} [charBound]
+ *   Stops the first statement before the JSON text of its rows, plus envelope(columns), passes max.
+ * @typedef {object} Session
+ * @property {(database: string, statements: Statement[], options?: RunOptions) => Promise<ResultSet[]>} run
+ *   Runs the statements on one connection inside the per-call guards; stops after a result a bound truncated.
+ * @property {(database: string, options?: RunOptions) => Promise<object>} lease
+ * @property {() => Promise<void>} close
+ */
 
 const toJson = (value) => {
   if (Buffer.isBuffer(value)) return `0x${value.toString('hex')}`;
@@ -20,205 +79,356 @@ const toJson = (value) => {
   return value;
 };
 
-/**
- * @typedef {{ columns: string[], rows: unknown[][], truncated: boolean }} ResultSet
- * @typedef {{ sql: string, params?: Record<string, string | undefined> }} Statement
- * @typedef {object} Session
- * @property {(database: string, statements: Statement[]) => Promise<ResultSet[]>} run
- *   Runs the statements on one connection inside the per-call guards; stops after a result the row cap truncated.
- * @property {() => Promise<void>} close
- */
+const formatValue = (value) => {
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return typeof value === 'string' && /^[\w.:/-]+$/.test(value) ? value : JSON.stringify(String(value));
+};
+
+const SOURCE_ROOT = fileURLToPath(new URL('../../', import.meta.url)).replaceAll('\\', '/');
+
+const stackFrames = (error) =>
+  String(error?.stack ?? '')
+    .split('\n')
+    .filter((line) => /^\s+at /.test(line))
+    .map((line) => line.trim());
+
+/** A path or file URL as a decoded path with forward slashes, compared case-blind on a Windows drive. */
+function normalizedPath(location) {
+  let path = location;
+  if (path.startsWith('file:')) {
+    try {
+      path = decodeURIComponent(new URL(path).pathname).replace(/^\/([A-Za-z]:)/, '$1');
+    } catch {
+      return '';
+    }
+  }
+  path = path.replaceAll('\\', '/');
+  return /^[A-Za-z]:/.test(path) ? path.toLowerCase() : path;
+}
+
+/** Whether one stack frame lies in the plugin's source directory, wherever it is installed. */
+export function isPluginFrame(frame, root = SOURCE_ROOT) {
+  const match = /^\s*at (?:.*? \()?(.+?)(?::\d+){1,2}\)?$/.exec(frame ?? '');
+  if (match === null) return false;
+  const base = normalizedPath(root).replace(/\/?$/, '/');
+  return normalizedPath(match[1]).startsWith(base);
+}
+
+const thrownByPlugin = (frames) => isPluginFrame(frames[0]);
+
+/** An error's class and frames, plus its message when its first frame is plugin source. */
+export function describeError(error) {
+  if (!(error instanceof Error)) return JSON.stringify(typeof error);
+  const frames = stackFrames(error);
+  const message = thrownByPlugin(frames) && error.name !== 'DriverError' ? `: ${error.message}` : '';
+  return JSON.stringify(`${error.name || 'Error'}${message} | ${frames.join(' | ')}`);
+}
 
 /**
- * @param {ReturnType<typeof import('../config/registration.mjs').bindRegistration>} registration
+ * One stderr line per event: names, numbers and plugin constants only. An error is logged as
+ * its class and stack frames; its message only when plugin code threw it.
+ */
+export function formatEvent({ error, ...fields }) {
+  const parts = Object.entries(fields)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => `${key}=${formatValue(value)}`);
+  if (error !== undefined) parts.push(`error=${describeError(error)}`);
+  return `sql-server: ${parts.join(' ')}`;
+}
+
+/**
+ * The per-call guard and outcome layer over a PoolRegistry: budget from call entry,
+ * execution timer min(requestTimeoutMs, budget left), discard rule, row and character bounds,
+ * cancellation and typed outcomes.
+ *
+ * @param {import('../config/registration.mjs').BoundEnvironment} binding
  * @param {object} ports
- * @param {import('../ports/ports.mjs').Driver} ports.driver
- * @param {import('../ports/ports.mjs').IdentityProvider} ports.identity Signs in as registration.auth.
+ * @param {ReturnType<typeof createPoolRegistry>} [ports.registry] Shared by every environment of one process.
+ * @param {import('../ports/ports.mjs').Driver} [ports.driver] Builds a private registry when no registry is given.
+ * @param {import('../ports/ports.mjs').IdentityProvider} ports.identity
  * @param {import('../ports/ports.mjs').Clock} ports.clock
- * @param {number} [ports.maxConnections]
- * @param {number} [ports.idleTimeoutMs]
+ * @param {'read' | 'write'} [ports.role]
+ * @param {(line: string) => void} [ports.log]
+ * @param {number} [ports.maxConnections] Overrides connection.poolMax.
+ * @param {number} [ports.idleTimeoutMs] Overrides connection.idleTimeoutMs.
  * @returns {Session}
  */
-export function createSession(registration, { driver, identity, clock, maxConnections = POOL_MAX, idleTimeoutMs = IDLE_TIMEOUT_MS }) {
-  const limits = withDefaultLimits(registration.limits);
-  let driverReady;
-  const idle = [];
-  const waiters = [];
-  const broken = new WeakSet();
-  let open = 0;
-  let closed = false;
+export function createSession(binding, { registry, driver, identity, clock, role = 'read', log = () => {}, maxConnections, idleTimeoutMs }) {
+  const base = effectiveSettings(binding);
+  const settings = Object.freeze({
+    ...base,
+    connection: Object.freeze({
+      ...base.connection,
+      ...(maxConnections === undefined ? {} : { poolMax: maxConnections }),
+      ...(idleTimeoutMs === undefined ? {} : { idleTimeoutMs }),
+    }),
+  });
+  const emit = (fields) => log(formatEvent(fields));
+  const pools = registry ?? createPoolRegistry({ driver, clock, log: emit });
+  const environment = binding.environment;
+  const auth = binding.auth;
+  const impersonate = role === 'read' && binding.readMode === 'impersonated-reader' ? binding.read.reader : undefined;
+  const appName = settings.connection.appName ?? APP_NAME;
 
-  const getDriver = () => {
-    driverReady ??= driver.load().catch((error) => {
-      driverReady = undefined;
-      throw error;
-    });
-    return driverReady;
+  const checkout = (database, { signal, startedAt } = {}) => {
+    const start = startedAt ?? clock.monotonic();
+    const deadline = start + settings.limits.wallClockMs;
+    return {
+      deadline,
+      lease: pools.checkout({ binding, role, settings, identity, auth, database, appName, deadline, signal }),
+    };
   };
 
-  const [host, instanceName] = registration.server.split('\\');
-  const endpoint =
-    instanceName === undefined ? (registration.port === undefined ? {} : { port: registration.port }) : { instanceName };
+  function classify(error, { timedOut, timerMs, sent, hash }) {
+    if (error instanceof OutcomeError || error instanceof CallCancelled) return error;
+    if (timedOut) {
+      const what = timerMs === settings.limits.requestTimeoutMs ? `${timerMs} ms request timeout` : `${timerMs} ms left of its time budget`;
+      return new OutcomeError(`the call ran past the ${what} and was cancelled`, { code: 'timeout', phase: 'execute', environment, sent, timedOut: sent });
+    }
+    if (error?.kind === 'server' && (error.number === EXPECT_MISMATCH || error.number === IDENTITY_DRIFT)) {
+      return new OutcomeError(`${environment}: the server is not the one the environment's expect block names, so nothing was sent`, {
+        code: 'refused-identity',
+        environment,
+      });
+    }
+    if (error?.kind === 'server' && error.number === LOCK_TIMEOUT) {
+      return new OutcomeError(`${environment}: ${error.message}`, { code: 'lock-timeout', environment, sent });
+    }
+    if (error?.kind === 'closed') {
+      emit({ event: 'connection-lost', environment, role, hash });
+      return new OutcomeError(`${environment}: the connection ended during the call: ${error.message}`, { code: 'unreachable', phase: 'execute', environment, sent });
+    }
+    if (error instanceof Error && error.name === 'DriverError') {
+      error.outcome = 'server-error';
+      error.environment = environment;
+      error.sent = sent;
+      return error;
+    }
+    emit({ event: 'internal-error', environment, role, hash, error });
+    return new OutcomeError(`${environment}: the call failed inside the server`, { code: 'internal', environment, sent, cause: error });
+  }
 
-  async function connect(database) {
-    const { Connection } = await getDriver();
-    const config = {
-      server: host,
-      authentication: await identity.authentication(registration.auth),
-      options: {
-        database,
-        appName: APP_NAME,
-        encrypt: true,
-        requestTimeout: 0,
-        enableImplicitTransactions: false,
-        abortTransactionOnError: true,
-        rowCollectionOnRequestCompletion: false,
-        useColumnNames: false,
-        ...(registration.connection?.trustServerCertificate === true ? { trustServerCertificate: true } : {}),
-        ...endpoint,
-      },
-    };
-    const connection = new Connection(config);
-    connection.on('error', () => broken.add(connection));
-    connection.on('end', () => broken.add(connection));
-    await new Promise((resolve, reject) => {
-      connection.connect((error) => (error ? reject(error) : resolve()));
+  /** Runs one request; an exception thrown before the driver returns its promise becomes a rejection. */
+  const send = (connection, sql, options) => Promise.resolve().then(() => connection.runBatch(sql, options));
+
+  async function run(database, statements, { signal, startedAt, holdAfterSend = false, charBound } = {}) {
+    const hash = queryHash(statements.map((statement) => statement.sql).join('\n'));
+    const { deadline, lease: pending } = checkout(database, { signal, startedAt });
+    const lease = await pending.catch((error) => {
+      if (error instanceof CallCancelled) emit({ event: 'cancelled', environment, role, phase: 'before-send', hash });
+      else if (error instanceof OutcomeError) emit({ event: error.code, environment, role, phase: error.phase, hash });
+      throw error;
     });
-    return connection;
-  }
-
-  const wake = () => waiters.shift()?.();
-
-  function discard(entry) {
-    clock.clearTimeout(entry.timer);
-    open -= 1;
-    try {
-      entry.connection.close();
-    } finally {
-      wake();
-    }
-  }
-
-  function discardIdle(entry) {
-    idle.splice(idle.indexOf(entry), 1);
-    discard(entry);
-  }
-
-  function release(entry) {
-    if (closed || broken.has(entry.connection)) {
-      discard(entry);
-      return;
-    }
-    entry.timer = clock.setTimeout(() => discardIdle(entry), idleTimeoutMs);
-    entry.timer.unref?.();
-    idle.push(entry);
-    wake();
-  }
-
-  async function acquire(database) {
-    for (;;) {
-      if (closed) throw new Error('the executor is closed');
-      idle.filter((entry) => broken.has(entry.connection)).forEach(discardIdle);
-      const reusable = idle.findIndex((entry) => entry.database === database);
-      if (reusable >= 0) {
-        const [entry] = idle.splice(reusable, 1);
-        clock.clearTimeout(entry.timer);
-        return entry;
+    const { connection } = lease;
+    const state = { timedOut: false, cancelled: false, sent: false, capped: false };
+    const timerMs = Math.max(0, Math.min(settings.limits.requestTimeoutMs, deadline - clock.monotonic()));
+    const cancel = () => {
+      try {
+        connection.cancel();
+      } catch (error) {
+        emit({ event: 'cancel-failed', environment, role, hash, error });
       }
-      if (open >= maxConnections && idle.length > 0) discard(idle.shift());
-      if (open < maxConnections) {
-        open += 1;
-        try {
-          return { database, connection: await connect(database) };
-        } catch (error) {
-          open -= 1;
-          wake();
-          throw error;
+    };
+    const timer = clock.setTimeout(() => {
+      if (state.capped) return;
+      state.timedOut = true;
+      cancel();
+    }, timerMs);
+    const onAbort = () => {
+      if (holdAfterSend && state.sent) {
+        emit({ event: 'cancelled', environment, role, held: 'sent', hash });
+        return;
+      }
+      state.cancelled = true;
+      cancel();
+    };
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener('abort', onAbort, { once: true });
+    let reusable = false;
+    let reason = 'unclean';
+    try {
+      if (state.cancelled) throw new CallCancelled();
+      await send(connection, guardBatch(settings.limits.lockTimeoutMs, { deadlockPriority: settings.limits.deadlockPriority, expect: binding.expect }), {
+        onRow: (values) => {
+          lease.entry.engineEdition ??= values[0];
+        },
+      });
+      let cookie;
+      if (impersonate !== undefined) {
+        await send(connection, impersonateBatch(impersonate), {
+          onRow: (values) => {
+            cookie = values[0];
+          },
+        });
+        if (typeof cookie !== 'string' || !/^0x[0-9a-f]+$/i.test(cookie)) {
+          throw new OutcomeError(`${environment}: the server returned no impersonation cookie`, { code: 'internal', environment });
         }
       }
-      await new Promise((resolve) => waiters.push(resolve));
-    }
-  }
-
-  function execute(connection, { Request, TYPES }, sql, { batch = false, params = {}, onColumns, onRow } = {}) {
-    return new Promise((resolve, reject) => {
-      const request = new Request(sql, (error) => (error ? reject(error) : resolve()));
-      for (const [name, value] of Object.entries(params)) request.addParameter(name, TYPES.NVarChar, value ?? null);
-      if (onColumns) request.on('columnMetadata', onColumns);
-      if (onRow) request.on('row', onRow);
-      if (batch) connection.execSqlBatch(request);
-      else connection.execSql(request);
-    });
-  }
-
-  async function run(database, statements) {
-    const tedious = await getDriver();
-    const entry = await acquire(database);
-    const { connection } = entry;
-    let timedOut = false;
-    let capped = false;
-    let reusable = false;
-    const timer = clock.setTimeout(() => {
-      if (capped) return;
-      timedOut = true;
-      connection.cancel();
-    }, limits.requestTimeoutMs);
-    try {
-      await execute(connection, tedious, guardBatch(limits.lockTimeoutMs), { batch: true });
       const results = [];
-      for (const { sql, params } of statements) {
+      for (const [index, { sql, params }] of statements.entries()) {
         const result = { columns: [], rows: [], truncated: false };
         results.push(result);
+        let used = 0;
+        let limit = Number.POSITIVE_INFINITY;
+        state.sent = true;
         try {
-          await execute(connection, tedious, sql, {
+          await send(connection, sql, {
+            statement: true,
             params,
             onColumns: (columns) => {
-              result.columns = columns.map((column) => column.colName);
+              result.columns = columns;
+              if (index === 0 && charBound !== undefined) limit = charBound.max - charBound.envelope(columns);
             },
-            onRow: (row) => {
-              if (result.truncated) return;
-              if (result.rows.length >= limits.rowCap) {
-                result.truncated = true;
-                capped = true;
-                connection.cancel();
+            onRow: (values) => {
+              if (result.truncated || state.rowError) return;
+              if (result.rows.length >= settings.limits.rowCap) {
+                Object.assign(result, { truncated: true, truncatedBy: 'rows' });
+                state.capped = true;
+                cancel();
                 return;
               }
-              result.rows.push(row.map((column) => toJson(column.value)));
+              try {
+                const row = values.map(toJson);
+                const chars = JSON.stringify(row).length + (result.rows.length > 0 ? 1 : 0);
+                if (used + chars > limit) {
+                  Object.assign(result, { truncated: true, truncatedBy: 'chars' });
+                  state.capped = true;
+                  cancel();
+                  return;
+                }
+                used += chars;
+                result.rows.push(row);
+              } catch (error) {
+                state.rowError = error;
+                state.capped = true;
+                cancel();
+              }
             },
           });
         } catch (error) {
-          if (!(result.truncated && !timedOut && error?.code === 'ECANCEL')) throw error;
+          if (state.rowError) throw state.rowError;
+          if (!(result.truncated && !state.timedOut && !state.cancelled && error?.kind === 'cancel')) throw error;
         }
-        if (result.truncated) return results;
+        if (state.rowError) throw state.rowError;
+        if (result.truncated) {
+          reason = 'truncated';
+          return results;
+        }
+      }
+      if (cookie !== undefined) {
+        let reverted;
+        await send(connection, revertBatch(database, cookie), {
+          onRow: (values) => {
+            reverted = values[0];
+          },
+        });
+        if (reverted !== 1) {
+          reason = 'revert-failed';
+          emit({ event: 'impersonation-not-reverted', environment, role, hash });
+          return results;
+        }
       }
       let trancount;
-      await execute(connection, tedious, TRANCOUNT_CHECK, {
-        batch: true,
-        onRow: (row) => {
-          trancount = row[0]?.value;
+      await send(connection, TRANCOUNT_CHECK, {
+        onRow: (values) => {
+          trancount = values[0];
         },
       });
-      reusable = trancount === 0 && !timedOut;
+      reusable = trancount === 0 && !state.timedOut && !state.cancelled;
+      if (!reusable) reason = trancount === 0 ? 'interrupted' : 'open-transaction';
+      if (reusable && cookie !== undefined) {
+        try {
+          await connection.reset();
+        } catch {
+          reusable = false;
+          reason = 'reset-failed';
+        }
+      }
       return results;
     } catch (error) {
-      if (timedOut) {
-        throw Object.assign(new Error(`the call ran past the ${limits.requestTimeoutMs} ms request timeout and was cancelled`), { timedOut: true });
+      if (state.cancelled) {
+        reason = 'cancelled';
+        emit({ event: 'cancelled', environment, role, hash });
+        throw new CallCancelled();
       }
-      throw error;
+      const outcome = classify(error, { timedOut: state.timedOut, timerMs, sent: state.sent, hash });
+      reason = state.timedOut ? 'timeout' : outcome.outcome ?? 'error';
+      if (state.timedOut) emit({ event: 'timeout', environment, role, phase: 'execute', hash });
+      else if (outcome.outcome === 'server-error') emit({ event: 'statement-failed', environment, role, hash, number: error.number });
+      throw outcome;
     } finally {
       clock.clearTimeout(timer);
-      if (reusable) release(entry);
-      else discard(entry);
+      signal?.removeEventListener('abort', onAbort);
+      lease.release({ reusable, reason }).catch((error) => emit({ event: 'release-failed', environment, role, error }));
     }
   }
 
-  return {
-    run,
+  /**
+   * One connection across several batches, for a caller that runs its own transaction:
+   * a @@TRANCOUNT probe after each batch, COMMIT as its own round trip, and the connection
+   * discarded at the end whatever happened.
+   */
+  async function lease(database, { signal, startedAt } = {}) {
+    const { lease: pending } = checkout(database, { signal, startedAt });
+    const held = await pending;
+    const { connection } = held;
+    let sent = false;
+    let ended = false;
+    const end = () => {
+      if (ended) return Promise.resolve();
+      ended = true;
+      signal?.removeEventListener('abort', onAbort);
+      return held.release({ reusable: false, reason: 'lease-ended' });
+    };
+    const onAbort = () => {
+      if (ended) return;
+      connection.cancel();
+      end();
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      await send(connection, guardBatch(settings.limits.lockTimeoutMs, { deadlockPriority: settings.limits.deadlockPriority, expect: binding.expect }));
+    } catch (error) {
+      await end();
+      throw classify(error, { timedOut: false, sent: false });
+    }
+    const probe = async () => {
+      let trancount;
+      await send(connection, TRANCOUNT_CHECK, {
+        onRow: (values) => {
+          trancount = values[0];
+        },
+      });
+      return trancount;
+    };
+    return {
+      sent: () => sent,
+      /** One batch, then the @@TRANCOUNT probe; onDone hears each batch's end. */
+      async runBatch(sql, { onDone } = {}) {
+        if (ended) throw new Error('the lease has ended');
+        const resultSets = [];
+        sent = true;
+        await send(connection, sql, {
+          onColumns: (columns) => resultSets.push({ columns, rows: [] }),
+          onRow: (values) => resultSets.at(-1)?.rows.push(values.map(toJson)),
+        });
+        const trancount = await probe();
+        onDone?.({ trancount });
+        return { resultSets, trancount };
+      },
+      async commit() {
+        if (ended) throw new Error('the lease has ended');
+        sent = true;
+        await send(connection, 'COMMIT TRANSACTION;');
+        return { trancount: await probe() };
+      },
+      abort() {
+        connection.cancel();
+        return end();
+      },
+      release: end,
+    };
+  }
 
-    async close() {
-      closed = true;
-      for (const entry of idle.splice(0)) discard(entry);
-      for (const waiter of waiters.splice(0)) waiter();
-    },
-  };
+  return { run, lease, settings, close: async () => (registry === undefined ? pools.close() : undefined) };
 }
