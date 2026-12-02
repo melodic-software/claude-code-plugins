@@ -262,6 +262,9 @@ US = "\x1f"
 # unstable identity in an append-only artifact. `s:` is content-free and exact:
 # no suffix, so a whole-surface finding cannot be retired by editing one line.
 ANCHOR_RE = re.compile(r"^(?:s:|e:[0-9a-f]{12}:[0-9a-f]{8})$")
+# The claim-id grammar a claim holding whitespace must open with, as the audit
+# engine's ids do: missing-pattern, deprecated-key, url-malformed.
+CLAIM_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*$")
 raw = os.environ["FI_RECORD"]
 
 
@@ -306,8 +309,23 @@ if not isinstance(check, str) or not check.strip():
 if not isinstance(claim, str) or not claim.strip():
     reject("identity.claim is required")
 # A claim is the check's canonical claim id plus bound parameters, never free
-# prose. Prose is a rendering of the claim, never the claim itself.
-if " " in claim.strip() or len(claim) > 200:
+# prose. Prose is a rendering of the claim, never the claim itself. A claim with
+# no whitespace keeps the length bound alone. One holding whitespace must be a
+# lowercase claim id, a ":", and a bound parameter starting right after it, as in
+# a permission pattern like "missing-pattern:Bash(git push --force *)". Prose
+# with a one-word lead ("Note: some prose", "note: some prose") fails that: its
+# id is capitalized or its text after the ":" starts with a space.
+claim_id, sep, param = claim.strip().partition(":")
+prose = not claim_id or len(claim) > 200
+if any(c.isspace() for c in claim.strip()):
+    prose = (
+        prose
+        or not sep
+        or not CLAIM_ID_RE.match(claim_id)
+        or not param
+        or param[0].isspace()
+    )
+if prose:
     reject("identity.claim looks like free prose rather than a claim id: %r" % claim)
 
 sites = identity.get("sites")

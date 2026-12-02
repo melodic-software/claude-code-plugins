@@ -101,6 +101,7 @@ which can include secrets pasted into prompts. Barriers:
   `CC_OTEL_BODY_RETENTION_DAYS`, default 2), bounding the full-capture exposure window. The
   cold Parquet tier keeps structure only, with no `api_*_body` rows and prompts scrubbed unless
   `CC_OTEL_COLD_KEEP_USER_PROMPTS=1`, so content exposure stays bounded by the hot windows.
+  Cold files are deleted `CC_OTEL_COLD_RETENTION_DAYS` (default 30) after their compaction.
   See [operator-setup-retention.md](operator-setup-retention.md) "Pruning the store (retention): two tiers".
 
 ## Reverting to structure-only

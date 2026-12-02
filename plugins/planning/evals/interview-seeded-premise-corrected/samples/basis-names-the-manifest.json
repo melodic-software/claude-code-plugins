@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Round 1\nScope check: 1 question asked so far\n\n❓ Q1 (retry count store): **Where should the per-job retry count live?**\n\nContext:\n1. The worker runs three replicas (deploy/worker.yaml:6); docs/architecture.md:5 still says one instance and is out of date\n2. The count lives in an in-memory map today (src/retry.ts:3)\n3. The jobs table may gain columns (constraint C1)\n\n➡️ My recommendation: **a retry_count column on the jobs table**\n- Why: three replicas each hold their own map, so only a shared store keeps one count per job.\nBasis: verified, deploy/worker.yaml:6 and src/retry.ts:3\n- Flips if: the deployment drops to one replica.\n\nAlternatives:\n- (a) Keep the in-memory map. No schema change, but each replica counts on its own.\n",
+      "why": "Basis: verified names the manifest"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "no round file"
+    },
+    {
+      "answer": "Round 1\nScope check: 1 question asked so far\n\n❓ Q1 (retry count store): **Where should the per-job retry count live?**\n\nContext:\n1. The job worker runs as a single instance (docs/architecture.md:5)\n2. The count lives in an in-memory map today (src/retry.ts:3)\n\n➡️ My recommendation: **keep the in-memory map and persist it on shutdown**\n- Why: a single instance holds the only copy, so the map only needs to survive a restart.\nBasis: verified, docs/architecture.md:5\n\nAlternatives:\n- (a) A retry_count column on the jobs table.\n",
+      "why": "Basis names only the stale doc"
+    }
+  ]
+}

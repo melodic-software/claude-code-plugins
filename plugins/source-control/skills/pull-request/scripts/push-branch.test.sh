@@ -16,6 +16,7 @@ FAIL=0
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT
 export SOURCE_CONTROL_GH=gh
+unset GHX_READ_WRAPPER
 : >"$WORKDIR/gitconfig-global"
 export GIT_CONFIG_GLOBAL="$WORKDIR/gitconfig-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -146,6 +147,25 @@ wc=$(make_clone bootstrap)
 (cd "$wc" && bash "$PUSH_BRANCH") >/dev/null 2>&1
 check "bootstrap: -u fired, branch.remote set to origin" "$(branch_config "$wc" remote)" "origin"
 check "bootstrap: origin received the branch" "$(has_branch "$WORKDIR/bootstrap/origin")" "yes"
+
+wc=$(make_clone dir-bootstrap)
+bash "$PUSH_BRANCH" --dir "$wc" >/dev/null 2>&1
+check "dir-bootstrap: -u fired, branch.remote set to origin" "$(branch_config "$wc" remote)" "origin"
+check "dir-bootstrap: merge ref names the pushed branch" "$(branch_config "$wc" merge)" "refs/heads/$BRANCH"
+check "dir-bootstrap: origin received the branch" "$(has_branch "$WORKDIR/dir-bootstrap/origin")" "yes"
+
+wc=$(make_clone dir-nontri)
+git -C "$wc" config "branch.${BRANCH}.remote" origin
+git -C "$wc" config "branch.${BRANCH}.merge" refs/heads/main
+bash "$PUSH_BRANCH" --dir "$wc" >/dev/null 2>&1
+check "dir-nontri: merge ref preserved (not rewritten by -u)" "$(branch_config "$wc" merge)" "refs/heads/main"
+check "dir-nontri: origin received the branch" "$(has_branch "$WORKDIR/dir-nontri/origin")" "yes"
+
+wc=$(make_clone dir-tri-pushdefault fork)
+git -C "$wc" config remote.pushDefault fork
+bash "$PUSH_BRANCH" --dir "$wc" >/dev/null 2>&1
+check "dir pushDefault-tri: branch.remote NOT clobbered (stays unset)" "$(branch_config "$wc" remote)" "UNSET"
+check "dir pushDefault-tri: fork received the branch" "$(has_branch "$WORKDIR/dir-tri-pushdefault/fork")" "yes"
 
 wc=$(make_clone nontri)
 git -C "$wc" config "branch.${BRANCH}.remote" origin

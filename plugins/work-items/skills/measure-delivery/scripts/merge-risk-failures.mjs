@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { RateLimited, runGh } from "../../../lib/gh-run.mjs";
+
 export const MIN_FAILURES = 5;
 const CALL_BUDGET = 200;
 const SLICE_DAYS = 7;
@@ -150,21 +152,14 @@ export function renderMarkdown(result) {
   return `${out.join("\n")}\n`;
 }
 
-export class RateLimited extends Error {}
+export { RateLimited };
 let calls = 0;
 
 function gh(args, { raw = false, cwd } = {}) {
   if (calls >= CALL_BUDGET) throw new Error(`the call budget of ${CALL_BUDGET} is spent`);
   calls += 1;
-  try {
-    const text = execFileSync("gh", args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
-    return raw ? text : JSON.parse(text);
-  } catch (error) {
-    const output = `${error.stderr ?? ""}${error.stdout ?? ""}`;
-    const why = output.trim().split("\n")[0] || error.message;
-    if (/rate limit|HTTP 429|secondary rate/i.test(output)) throw new RateLimited(`gh ${args[1] ?? ""}: ${why}`);
-    throw new Error(`gh ${args.slice(0, 2).join(" ")}: ${why}`);
-  }
+  const text = runGh(args, { cwd, maxBuffer: 1 << 28, tag: "merge-risk-failures" });
+  return raw ? text : JSON.parse(text);
 }
 
 const SEARCH = `query($q: String!, $after: String) {

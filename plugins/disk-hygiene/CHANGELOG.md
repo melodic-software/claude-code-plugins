@@ -3,6 +3,24 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.7] - 2026-12-02
+
+### Fixed
+
+- `scan` and `handoff-verify` check each ancestor directory's protections once per pass instead of once per descendant, and `scan` validates policy hints once instead of once per entry. On a 44,946-entry checkout on Windows the scan went from 106 s to 34 s with identical protections and hints on every entry.
+
+## [2.0.6] - 2026-12-02
+
+### Fixed
+
+- When a guard loaded before a plugin update denies the newly installed engine, the denial now says the engine is a newer installed version of this plugin and how to load the current guard: run `/reload-plugins`, then `/clear`, and load `/disk-hygiene:clean` again.
+
+## [2.0.5] - 2026-12-01
+
+### Fixed
+
+- A shell-folder name (`Desktop`, `Documents`, `Downloads`, `Music`, `Pictures`, `Videos`) is protected only directly under the home directory or the scan target, so a repository folder such as `skills/music` no longer blocks recycling the clone that holds it.
+
 ## [2.0.4] - 2026-11-30
 
 ### Fixed

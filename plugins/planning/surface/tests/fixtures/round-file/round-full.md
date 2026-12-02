@@ -15,10 +15,9 @@ Source: [Audit log guide, Writes](https://example.com/audit#writes)
 > Batches flush every five seconds.
 
 ➡️ My recommendation: **yes, one entry per failed retry**. The log already takes one write per job, so a retry entry fits it (verified, `src/retry.ts:12`).
-Origin: drafted by the recommender from the audit guide
+Origin: drafted from the audit guide
 Basis: verified, `src/retry.ts:12` and the audit guide's Writes section
 Checked against: the no-new-store constraint
-Second view: write only the final failure, to keep the log short.
 Departs from: Q4 (one write per job) because a retry adds a second write to a failed job.
 Flips if: the audit log starts dropping batched writes in production.
 Commits you to:

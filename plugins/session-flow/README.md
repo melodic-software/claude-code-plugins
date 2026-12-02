@@ -554,9 +554,9 @@ keys (store retention, excerpt length, the short-turn word limit, and the two dr
 `cloud_route` and `retro_offer` set whether the workflow's continuation advice offers a cloud
 session and whether its wrap-up offers a retro, and `implementation_route` where it sends work
 after decompose; the six `away_*` keys set `/session-flow:step-away`'s
-night start, report-by times, days off, watched folders and orchestrator posture; nine more keys tune single skills, and
-"Option details" explains `worker_continuation`, `wip_commit`, `retro_lenses` and
-`transcript_scope`. Every key is in the options reference below. The observer keys:
+night start, report-by times, days off, watched folders and orchestrator posture; ten more keys tune single skills, and
+"Option details" explains `worker_continuation`, `wip_commit`, `retro_lenses`,
+`native_suggestions` and `transcript_scope`. Every key is in the options reference below. The observer keys:
 
 | Key | Default | Effect |
 |---|---|---|
@@ -645,6 +645,14 @@ local machine reaches) stays local and is named as such. It resolves like `worke
 from the same `docs/conventions/session-flow.yaml`. `/session-flow:setup apply
 implementation_route=factory` writes it.
 
+**`native_suggestions`.** `on` (default) or `off`. Whether `/session-flow:audit-sessions`,
+`/session-flow:clean-stop`, `/session-flow:continue-in-background`, `/session-flow:handoff`,
+`/session-flow:orient` and `/session-flow:retro` suggest a Claude Code command only you can run
+(`/export`, `/insights`, `/background`, `/fork`, `/subtask`, `/recap`). It resolves like
+`worker_continuation`, from the same `docs/conventions/session-flow.yaml`, and no personal override
+sets it. A run called with `--unattended` never suggests one and writes `Withheld suggestion
+(unattended): /<name>` instead.
+
 **`transcript_scope`.** Read by `/session-flow:find-handoff` and `/session-flow:recall` for their transcript scans. `worktree`
 (default) scans this worktree's sessions, then the repository's other worktrees, and asks before
 reading any other project's transcripts; `repo` starts with every worktree; `all` reaches every
@@ -686,7 +694,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `observer_codify_threshold` | number, *min 0* | `3` | With observer_harness_check on, once findings citing the same rule reach this count across two or more sessions, report one finding that suggests a dedicated /corrections:codify session for it; 0 turns it off. A repository's observer.codify_threshold wins over this. Default 3. |
 | `observer_harness_check` | boolean | `false` | Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, context-zone crossings, rate-limit approach) beside the live checks. They call no model. Off by default. |
 | `observer_collision_check` | boolean | `false` | Report once per peer and item when another live session on this machine with this option on writes the same file, branch, pull request or issue, and offer to message it; nothing is sent on its own. Calls no model; runs one git remote get-url at session start. Needs observer_enabled; off by default. |
-| `observer_hook_log_dir` | string | `".observability/claude"` | Folder holding session-telemetry's per-session hook log (`sessions/<session id>.jsonl`), absolute or relative to the project; the hook latency check reads each hook's duration_ms from it. Default .observability/claude. |
 | `observer_hook_p95_ms` | number, *min 1* | `1000` | Report a hook whose p95 latency this session exceeds this many milliseconds; default 1000. |
 | `observer_hook_min_runs` | number, *min 1* | `5` | Runs a hook needs this session before its p95 is judged; default 5. |
 | `observer_cache_miss_tokens` | number, *min 1* | `50000` | Report a turn that rewrites at least this many tokens of cached prompt beyond the context it added, unless a break past the cache lifetime or a compaction explains it; default 50000. |
@@ -726,6 +733,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `cloud_route` | string | `"offer"` | Whether /session-flow:workflow's end-of-phase continuation advice offers a cloud session when the next chunk of work fits one. offer (default) names it with the reason; off never mentions it. Advice only: nothing launches a cloud session unless you ask. |
 | `retro_offer` | string | `"offer"` | Whether /session-flow:workflow's end-of-session wrap-up offers a retrospective. offer (default) suggests /session-flow:retro for substantive sessions; off never offers one. Offer only: nothing runs a retro unless you ask. |
 | `implementation_route` | string | `"local"` | Where /session-flow:workflow sends work after decompose. local (default) continues into implement here; factory hands published items to the repository's unattended factory lanes, keeping local only items that need a local dependency. docs/conventions/session-flow.yaml wins. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /export. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in session-flow.yaml beats this option. |
 | `recommend_skills_exclude` | string | `"none"` | Which skill states /session-flow:recommend-skills leaves out of its menu: none (default) names every skill, annotating disabled and not-installed ones; the others drop disabled skills, skills not installed, or both. The menu says which states it dropped. |
 | `orient_catch_up_word_cap` | number, *min 150* | `250` | Most words /session-flow:orient catch-up may use for what happened, visuals excluded; default 250, minimum 150. Every action item is listed in full whatever the cap. The reply opens with what needs you, then what happened, then each decision. |
 | `away_night_start` | string | `"21:00"` | Local time of day, HH:MM, when /session-flow:step-away bed treats the night as starting; default 21:00. The night window runs from this time to the next report-by time. A time named in the launch words wins. |

@@ -732,7 +732,7 @@ class TestEvidenceVocabulary(unittest.TestCase):
     """Every new claim shape names its evidence with a vocabulary word, never a bare string."""
 
     def test_the_schema_is_bumped_for_the_new_sections(self) -> None:
-        self.assertEqual(engine.SCHEMA, "claude-install-state/4")
+        self.assertEqual(engine.SCHEMA, "claude-install-state/5")
 
     def test_the_extended_vocabulary_is_named(self) -> None:
         self.assertEqual(engine.DOCUMENTED, "documented")
@@ -1445,6 +1445,62 @@ class TestSharedInstallTreeDeepening(unittest.TestCase):
             found, note = engine.unreferenced_versions(root, rows, now=1_800_000_000.0)
             self.assertIsNone(note)
             self.assertEqual(found, [])
+
+    def test_temp_git_clones_are_reported_apart_and_report_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / "plugins" / "cache"
+            (cache / "mkt" / "plug" / "1.0.0").mkdir(parents=True)
+            (cache / "mkt" / "plug" / "1.0.0" / "payload").write_bytes(b"x" * 10)
+            big = cache / "temp_git_1775652472167_8bp378"
+            (big / ".git" / "objects").mkdir(parents=True)
+            (big / ".git" / "objects" / "pack-1.idx").write_bytes(b"y" * 500)
+            (big / ".orphaned_at").write_text("1775652472167", encoding="utf-8")
+            (cache / "temp_git_unnamed").mkdir()
+
+            block = _scan(root)["temp_git_clones"]
+
+            self.assertEqual(block["total"], 2)
+            self.assertEqual(block["bytes"], 513)
+            self.assertFalse(block["truncated"])
+            self.assertEqual(block["surface"], engine.UNCLASSIFIED)
+            self.assertEqual(block["reading"]["verdict"], "unclassified-report-only")
+            self.assertEqual(block["reading"]["evidence"], engine.NO_UPSTREAM_ROW)
+            self.assertIn("not a deletion authorization", block["reading"]["why"])
+            first, second = block["clones"]
+            self.assertEqual(
+                first["path"], "plugins/cache/temp_git_1775652472167_8bp378"
+            )
+            self.assertEqual((first["bytes"], first["files"]), (513, 2))
+            self.assertTrue(first["orphaned_at_marker"])
+            self.assertEqual(first["name_epoch_utc"], "2026-04-08T12:47:52+00:00")
+            self.assertEqual(second["path"], "plugins/cache/temp_git_unnamed")
+            self.assertEqual((second["bytes"], second["files"]), (0, 0))
+            self.assertFalse(second["orphaned_at_marker"])
+            self.assertIsNone(second["name_epoch_utc"])
+            self.assertIsNone(second["newest"])
+
+    def test_temp_git_clones_list_is_capped_with_the_full_total(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / "plugins" / "cache"
+            count = engine.UNREFERENCED_VERSIONS_CAP + 3
+            for i in range(count):
+                (cache / f"temp_git_{i:03d}").mkdir(parents=True)
+            block = _scan(root)["temp_git_clones"]
+            self.assertEqual(block["total"], count)
+            self.assertEqual(len(block["clones"]), engine.UNREFERENCED_VERSIONS_CAP)
+            self.assertTrue(block["truncated"])
+
+    def test_temp_git_named_paths_outside_plugins_cache_are_not_clones(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "temp_git_backup").mkdir()
+            (root / "temp_git_backup" / "payload").write_bytes(b"z" * 40)
+            (root / "plugins" / "cache").mkdir(parents=True)
+            block = _scan(root)["temp_git_clones"]
+            self.assertEqual((block["total"], block["bytes"]), (0, 0))
+            self.assertEqual(block["clones"], [])
 
     def test_projects_orphan_summary_is_stat_only_and_never_opens_transcripts(
         self,

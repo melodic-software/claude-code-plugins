@@ -85,13 +85,15 @@ built-in command performs it.
 - **This skill (marketplace plugin).** Read-only design guidance across the GitHub settings plane,
   grounded in live `gh` state and the fetched GitHub docs; changes only through `--apply`.
 
+**Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and ignored); with none set they are on. When off, skip the offer below and write nothing in its place.
+
 **Routing.** When the ask is installing the Claude GitHub App or its Actions workflow on a
 repository, offer it to the person: If /install-github-app is available in your session (gate basis: the
 "is a built-in setup command" row of
-[reference/native-install-github-app.md](reference/native-install-github-app.md)), you can run it
+[reference/native-install-github-app.md](reference/native-install-github-app.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it
 instead of or alongside this skill. Keep this skill for the surrounding policy: Actions permissions, secrets scope, rulesets,
-and app access. When the caller passes `--unattended`, the run records the
-offer in its output instead of asking; without that flag it asks.
+and app access. When the caller passes `--unattended`, omit the offer, write
+`Withheld suggestion (unattended): /install-github-app` in the output, and do not ask; without that flag it asks.
 
 **Mutation gate.** `/install-github-app` changes the repository outside this skill's gate. This
 skill never runs it on the person's behalf, and `--apply` never stands in for it.

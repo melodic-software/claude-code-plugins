@@ -136,6 +136,24 @@ out=$(GHX_ETAG=0 probe api repos/acme/app/pulls/7 2>&1)
 assert_eq "GHX_ETAG=0: no conditional header" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
 
 fresh
+first=$(probe api -i repos/acme/app/pulls/7 2>/dev/null)
+assert_eq "etag-with-include: an -i read goes out once, unchanged" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+assert_eq "etag-with-include: the first answer is stored" store "$(log_field 1 6)"
+: >"$STUB/calls"
+out=$(probe api -i repos/acme/app/pulls/7 2>&1)
+assert_exit "etag-with-include: a 304 is a success for an -i caller" 0 "$?"
+assert_eq "etag-with-include: the repeat carries the stored ETag" "api -H If-None-Match: $ETAG -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+assert_eq "etag-with-include: the caller gets the stored status line" "HTTP/2.0 200 OK" "$(head -1 <<<"$out")"
+assert_contains "etag-with-include: rate-limit headers come from the 304" "$out" "X-Ratelimit-Remaining: 3272"
+assert_eq "etag-with-include: no stale rate-limit header survives" 0 "$(grep -c 'X-Ratelimit-Remaining: 3278' <<<"$out")"
+assert_eq "etag-with-include: the stored body follows the headers" "$BODY" "$(tail -1 <<<"$out")"
+assert_eq "etag-with-include: the answer differs from the first only in rate-limit headers" \
+  "$(grep -v -i '^x-ratelimit' <<<"$first")" "$(grep -v -i '^x-ratelimit' <<<"$out")"
+assert_eq "etag-with-include: the repeat is logged as a hit" hit "$(log_field 2 6)"
+probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "etag-with-include: a read without -i keeps its own entry" "api -i repos/acme/app/pulls/7" "$(tail -1 "$STUB/calls")"
+
+fresh
 PARENT="$TEST_TMPDIR/parent.sh"
 cat >"$PARENT" <<'EOF'
 source "$1"

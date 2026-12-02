@@ -48,6 +48,11 @@
       "default": false,
       "description": "When true, /harness-config:audit-automation-gaps may state the size of an implementation plan in minutes, hours, days or weeks; when false it gives a relative size (Small, Medium, Large). A quoted \"true\" or \"false\" is a string, not a boolean, and is invalid."
     },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them."
+    },
     "rule_inventory": {
       "type": "object",
       "description": "Inputs to the rule-to-enforcer inventory that /harness-config:audit-automation-gaps prints.",

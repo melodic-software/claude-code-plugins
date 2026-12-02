@@ -111,7 +111,10 @@ one observer turn when it ends, except one the person disputed, dismissed or sen
 to stop sending, turn auto-send off.
 
 **Gate.** With `observer_gate_check` on, a Bash command matching `observer_gate_pattern` waits for a
-check that sees the command. A finding refuses the command, and the agent reads the observer's note
+check that sees the command. The check reads the transcript as the main thread last sent it, which
+ends before the message that made the command, so it is also given the calls that message made
+before the command, each marked `ok`, `pending` or `failed` (refused or errored), and told to count
+only an `ok` one as a step the command needs. A finding refuses the command, and the agent reads the observer's note
 as the error; the same command is refused at most `observer_gate_refusals` times (default 1), after
 which it runs and its row carries `repeat: true`, so the usage file shows refused commands retried
 unchanged. No finding, a fork error or `observer_gate_timeout_seconds` (default 30) lets the command
@@ -121,9 +124,12 @@ run: an observer fault never blocks work.
 `hooks/observer-harness.ts` (event in, findings out) runs seven scripted checks on the main thread
 that call no model, so they cost no tokens:
 
-- *Hook latency*: at each turn's end, reads `<observer_hook_log_dir>/sessions/<session>.jsonl`,
-  session-telemetry's per-session hook log, and reports a hook with at least
-  `observer_hook_min_runs` runs whose p95 `duration_ms` passes `observer_hook_p95_ms`.
+- *Hook latency*: at each turn's end, reads the hook timing records the session's transcript
+  gained since the last turn, in the same read as the account check below, and reports a hook
+  with at least `observer_hook_min_runs` runs whose p95 duration passes `observer_hook_p95_ms`.
+  A hook is named by its event and the label the transcript records (its `statusMessage`, else
+  a numbered placeholder). Stop hooks are timed on every firing; the transcript holds timing for
+  only some firings of other events, so their p95 is over a sample.
 - *Cache miss*: cache tokens a turn wrote beyond the context growth the next `session.measure`
   reports count as rewritten; past `observer_cache_miss_tokens`, the cause is compaction, idle
   past the cache lifetime (5 minutes, or 60 once a 1-hour cache write is seen; the larger of the
@@ -371,7 +377,6 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_codify_threshold` | `3` | Rule findings across sessions before a codify finding; `0` is off; the repository's `observer.codify_threshold` wins. |
 | `observer_harness_check` | `false` | Run the scripted harness checks (see "Harness checks"); they call no model. |
 | `observer_collision_check` | `false` | Report a file, branch, pull request or issue another live session also touched (see "Collision check"); calls no model and runs one `git remote get-url` at session start. |
-| `observer_hook_log_dir` | `.observability/claude` | Folder of session-telemetry's per-session hook log, absolute or relative to the project. |
 | `observer_hook_p95_ms` | `1000` | Hook p95 latency budget in milliseconds. |
 | `observer_hook_min_runs` | `5` | Runs a hook needs before its p95 is judged. |
 | `observer_cache_miss_tokens` | `50000` | Rewritten cache tokens in one turn that count as a miss. |

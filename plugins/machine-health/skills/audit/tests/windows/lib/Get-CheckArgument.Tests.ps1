@@ -22,6 +22,12 @@ Describe 'Get-CheckArgument' -Tag 'lib' {
         $splat['ReportPath'] | Should -Be 'C:\logs\battery.html'
     }
 
+    It 'gives the browser-extensions check a -LogPath so the store lookup is logged' {
+        $splat = Get-CheckArgument -CheckId 'browser-extensions' -ScriptPath (Join-Path $script:ChecksRoot 'Test-BrowserExtensions.ps1') `
+            -RunLog 'C:\logs\run.log'
+        $splat['LogPath'] | Should -Be 'C:\logs\run.log'
+    }
+
     It 'gives the winget check a -LogPath so the KEV fetch is logged' {
         $splat = Get-CheckArgument -CheckId 'winget-upgrades' -ScriptPath (Join-Path $script:ChecksRoot 'Test-WingetUpgrades.ps1') `
             -RunLog 'C:\logs\run.log' -BatteryReportPath 'C:\logs\battery.html'

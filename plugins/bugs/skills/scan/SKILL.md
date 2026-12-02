@@ -395,18 +395,37 @@ tracker item and an unattended run never strands work in a transcript:
 |---|---|---|
 | interactive | **local**: its fix stays inside one plugin or module, changes no documented contract, and has an existing test file to extend | fix it now, in this session and branch, through `/implementation:implement` (if enabled) (or the project's own fix lane) |
 | interactive | non-local, or needs a design decision | file it with `--track`, or ask the operator |
-| any | security-relevant | file it, and route to the `/review:security-review` (if enabled) lane, which owns that surface |
+| any | security-relevant | file it; for the resting code it sits in, recommend `/claude-security:claude-security` (if enabled) to scan that path in depth ("Boundary" below); a finding inside an open pull request's changes goes to that pull request's `/review:security-review` (if enabled) lane |
 | unattended (`--unattended`, or the environment says so: "Unattended runs") | any | file it; nobody is present to fix it, and the tracker is the only durable output |
 
 Recommend the route;
 do not auto-invoke it. A finding worth root-causing first goes to `/debugging:debug` (if enabled). With nothing
 verified, say so and name the focus area and rung, so the next run rotates on.
 
+## Boundary, the `claude-security` marketplace plugin
+
+This skill and the official Claude Security plugin both hunt resting code for defects; a
+security-relevant finding is where they meet.
+
+- **`claude-security` (official marketplace plugin, opt-in)**: an in-depth security scan; what it
+  scans and what it writes are in the pointer records. We reach it only through
+  `/claude-security:claude-security`, never its `scan` workflow directly.
+- **This skill (marketplace plugin)**: a read-only hunt for general defects, filed as intake.
+
+**Routing:** this skill keeps general defects. A verified security-relevant finding is filed, and
+the run recommends `/claude-security:claude-security` (if enabled) for the path it sits in;
+`/review:security-review` (if enabled) is a pull request lane and takes only a finding inside an
+open pull request's changes.
+
+**Mutation gate:** this skill never starts the plugin, in any run; a person does, and only that
+person asks it for patch files. The pointers behind these decisions are in
+[reference/native-surfaces.md](reference/native-surfaces.md).
+
 ## Next
 
 - Verified local finding, interactive run: `/implementation:implement`.
 - Verified non-local finding: `/work-items:track add`.
-- Verified security-relevant finding: `/review:security-review`.
+- Verified security-relevant finding inside an open pull request's changes: `/review:security-review`.
 - A finding that needs root-causing before a fix: `/debugging:debug`.
 
 ## Gotchas
@@ -440,5 +459,6 @@ verified, say so and name the focus area and rung, so the next run rotates on.
 | [`context/lenses.md`](context/lenses.md) | Step 2, writing each hunter's dispatch prompt; also holds the hotspot ranking and the bundled default focus areas. |
 | [`context/verification-gate.md`](context/verification-gate.md) | Step 4, before dispatching the refute gate on a candidate. |
 | [`context/findings-report.md`](context/findings-report.md) | Step 5, emitting the report, and rung 2 reading a prior cursor back. |
+| [`reference/native-surfaces.md`](reference/native-surfaces.md) | Step 7, recommending the route for a verified security-relevant finding. |
 | [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) | A `docs/conventions/bugs.yaml` key decides the run (focus area, rotation, filing posture) and its layer is unclear. |
 | [`${CLAUDE_PLUGIN_ROOT}/skills/write/SKILL.md`](../write/SKILL.md) | Emitting a finding in the five-field shape, running the duplicate scan, or resolving where reports persist. |

@@ -92,5 +92,12 @@ function Get-ElevationMatrix {
             Fields        = @('restore_points', 'system_image')
             Reason        = 'The SystemRestore CIM class and wbadmin get versions refuse a non-elevated caller.'
         }
+        [pscustomobject]@{
+            Feature       = 'Listener owner image paths'
+            CheckId       = 'network-listeners'
+            AdminRequired = $true
+            Fields        = @('unresolved_count')
+            Reason        = 'OpenProcess refuses a standard token for system processes and service child processes.'
+        }
     )
 }

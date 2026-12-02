@@ -2523,6 +2523,66 @@ class HygieneTests(unittest.TestCase):
             self.assertNotIn("Documents/draft.tmp", entries)
             self.assertEqual(["Documents"], snapshot["truncated_paths"])
 
+    def test_nested_shell_folder_name_is_ordinary_content(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "target"
+            nested = root / "clone" / "skills" / "music"
+            nested.mkdir(parents=True)
+            (nested / "notes.md").write_text("plugin source", encoding="utf-8")
+            (root / "clone" / "Desktop").mkdir()
+
+            snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
+            entries = hygiene.entry_map(snapshot)
+
+            self.assertEqual([], entries["clone/skills/music"]["protected_reasons"])
+            self.assertEqual([], entries["clone/Desktop"]["protected_reasons"])
+            self.assertIn("clone/skills/music/notes.md", entries)
+            self.assertEqual([], snapshot["truncated_paths"])
+
+    def test_shell_folder_under_home_stays_protected_below_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            home = base / "home"
+            (home / "Music" / "album").mkdir(parents=True)
+            path = home / "Music" / "album" / "track.tmp"
+            with mock.patch.object(hygiene, "user_home", return_value=home):
+                reasons = hygiene.hard_protection(
+                    path, base, hygiene.baseline_protected_names()
+                )
+            self.assertIn("baseline-protected-name", reasons)
+
+    def test_relocated_shell_folder_stays_protected_by_its_recorded_path(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            moved = base / "elsewhere" / "Docs"
+            moved.mkdir(parents=True)
+            recorded = frozenset({moved})
+            with mock.patch.object(
+                hygiene, "known_shell_folder_paths", return_value=recorded
+            ):
+                reasons = hygiene.hard_protection(
+                    moved / "draft.md", base, hygiene.baseline_protected_names()
+                )
+            self.assertIn("baseline-protected-name", reasons)
+
+    def test_home_shell_folder_matches_through_a_symlinked_home(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            real_home = base / "real-home"
+            (real_home / "Music").mkdir(parents=True)
+            linked_home = base / "linked-home"
+            try:
+                linked_home.symlink_to(real_home, target_is_directory=True)
+            except OSError:
+                self.skipTest("symlinks unavailable")
+            with mock.patch.object(hygiene, "user_home", return_value=linked_home):
+                reasons = hygiene.hard_protection(
+                    real_home / "Music" / "track.tmp",
+                    base,
+                    hygiene.baseline_protected_names(),
+                )
+            self.assertIn("baseline-protected-name", reasons)
+
     def test_linked_worktree_marker_is_discovered_as_repository_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
@@ -4057,6 +4117,34 @@ class HygieneTests(unittest.TestCase):
             )
             self.assertIn("own target", payload["note"])
             self.assertFalse((data_root / "snapshot.json").exists())
+
+    def test_scan_checks_each_ancestor_once_and_keeps_the_same_protections(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(os.path.realpath(temporary)) / "target"
+            deep = root / "a" / ".git" / "c"
+            deep.mkdir(parents=True)
+            for index in range(5):
+                (deep / f"f{index}.txt").write_text("x", encoding="utf-8")
+            names = ["Documents"]
+            uncached = {
+                path: hygiene.hard_protection(path, root, names)
+                for path in [root, *root.rglob("*")]
+            }
+            cache: dict = {}
+            real = hygiene._node_protection
+            with mock.patch.object(
+                hygiene, "_node_protection", side_effect=real
+            ) as counted:
+                cached = {
+                    path: hygiene.hard_protection(path, root, names, node_cache=cache)
+                    for path in uncached
+                }
+            self.assertEqual(uncached, cached)
+            self.assertIn("vcs-metadata", cached[deep / "f0.txt"])
+            nodes = {path.parent for path in uncached} | set(uncached)
+            self.assertLessEqual(counted.call_count, len(nodes) + 1)
 
     def test_quiet_mount_point_listing_goes_to_the_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -11239,6 +11327,47 @@ class GuardTests(unittest.TestCase):
                 self.assertFalse(
                     current._engine_gate_relevant(command, "Bash"), command
                 )
+
+    def test_denial_of_another_cached_version_says_how_to_load_the_current_guard(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(os.path.realpath(tmp))
+            engines = self._install_cached_versions(base, ("0.9.0", "0.10.2"))
+            older = load_module(
+                "guard_cache_install_stale_belt",
+                engines["0.9.0"] / "destructive_guard.py",
+            )
+            python = Path(sys.executable).resolve().as_posix()
+            newer = (engines["0.10.2"] / "hygiene.py").as_posix()
+            reason = older._engine_mismatch_reason(
+                f'"{python}" "{newer}" scan --target /x --output /y', None
+            )
+            self.assertIn("is not the bundled engine", reason)
+            self.assertIn("run /reload-plugins, then /clear", reason)
+
+            outside = base / "consumer"
+            outside.mkdir()
+            (outside / "hygiene.py").write_text("", encoding="utf-8")
+            reason = older._engine_mismatch_reason(
+                f'"{python}" "{(outside / "hygiene.py").as_posix()}" scan', None
+            )
+            self.assertIn("is not the bundled engine", reason)
+            self.assertNotIn("/reload-plugins", reason)
+
+            current = load_module(
+                "guard_cache_install_current_belt",
+                engines["0.10.2"] / "destructive_guard.py",
+            )
+            for path in (
+                engines["0.9.0"] / "hygiene.py",
+                engines["0.10.2"] / "destructive_guard.py",
+            ):
+                reason = current._engine_mismatch_reason(
+                    f'"{python}" "{path.as_posix()}" scan', None
+                )
+                self.assertIn("is not the bundled engine", reason, path)
+                self.assertNotIn("/reload-plugins", reason, path)
 
     def test_cache_family_narrowing_is_inert_for_a_checkout_install(self) -> None:
         """A --plugin-dir checkout has no cached siblings, so nothing narrows.

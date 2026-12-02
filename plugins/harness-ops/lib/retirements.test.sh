@@ -72,6 +72,27 @@ run
 assert_eq "detection is clean afterwards" 0 "$RC"
 assert_eq "no row is left, report-only ones included" "" "$OUT"
 
+mkdir -p "$ROOT/.observability/claude/sessions" "$ROOT/.claude/observability/otel"
+printf '{}\n' >"$ROOT/.observability/claude/sessions/s.jsonl"
+printf '{}\n' >"$ROOT/.claude/observability/skill-usage.jsonl"
+printf '{}\n' >"$ROOT/.claude/observability/skill-usage.jsonl.1"
+printf '{}\n' >"$ROOT/.claude/observability/hook-events.jsonl"
+printf '{}\n' >"$ROOT/.claude/observability/otel/cc-logs.json"
+run
+assert_eq "session-telemetry leftovers: r001 report-only, r006-r009 active deletes" \
+  "harness-ops-r001 file report-only|harness-ops-r006 file active|harness-ops-r007 dir active|harness-ops-r008 file active|harness-ops-r009 file active" \
+  "$(awk -F'\t' '{ printf "%s%s %s %s", (NR > 1 ? "|" : ""), $1, $2, $5 }' <<<"$OUT")"
+for id in harness-ops-r006 harness-ops-r007 harness-ops-r008 harness-ops-r009; do
+  run --clean "$id"
+  assert_eq "$id clean exits 0" 0 "$RC"
+done
+if [[ -e "$ROOT/.observability/claude" || -e "$ROOT/.claude/observability/skill-usage.jsonl" ]]; then
+  fail "the leftovers are gone" "still present"
+else
+  pass "the leftovers are gone"
+fi
+assert_eq "the OTEL store is not a leftover" "{}" "$(cat "$ROOT/.claude/observability/otel/cc-logs.json")"
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$COUNT"
   exit 0
