@@ -187,10 +187,8 @@ Before sending, delete:
 
 Both set a standing response style, so "cut the preamble" can land on either.
 
-- **`/output-style` (built-in command)**: the person's own command. It switches the output style
-  and saves the choice, so a terse style lasts across sessions. This skill never runs it.
-  - **Pointer**: for the built-in styles and where the choice is saved, read
-    [Change your output style](https://code.claude.com/docs/en/output-styles#change-your-output-style).
+- **`/output-style` (built-in command)**: switches the output style; the person types it, this
+  skill never runs it. Details: [reference/native-output-style.md](reference/native-output-style.md).
 - **This skill (marketplace plugin).** The ADHD rules above for one session: action first,
   numbered steps, restated state, capped lists, concrete sizing.
 
@@ -198,14 +196,14 @@ Both set a standing response style, so "cut the preamble" can land on either.
 
 **Routing.** Once, in the response that starts the posture, offer it to the person:
 
-If /output-style is available in your session (gate basis: the records in [reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing terse baseline across sessions, such as `/output-style concise`.
+If /output-style is available in your session (gate basis: the records in [reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing terse baseline across sessions.
 
 Keep this skill for the ADHD rules no built-in style carries; the two can run together. When the
 caller passes `--unattended`, make no offer and write
 `Withheld suggestion (unattended): /output-style` in the output.
 
-**Mutation gate.** `/output-style` writes the person's settings; this skill never runs it on the
-person's behalf.
+**Mutation gate.** `/output-style` writes the person's settings (where: the record above); this
+skill never runs it on the person's behalf.
 
 ## Gotchas
 

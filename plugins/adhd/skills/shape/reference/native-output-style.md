@@ -9,14 +9,12 @@ the installed 2.1.333 binary, 2026-11-30.
 |---|---|---|---|
 | `output-style` is a built-in command described as "List output styles or switch to one". User-invocable only (not model-invocable); the extraction marks it hidden and gated without naming the gate's condition | The extraction | 2026-11-30 | A release renames or removes it, or changes its invocability |
 
-The documented basis is a pointer, not a row: the offer names `/output-style concise` for a
-standing terse baseline only while the output-styles page lists a Concise style and says the choice
-is saved in settings.
+The documented basis is pointers, not rows.
 
-- **Pointer**: when deciding whether to offer `/output-style`, and which style to name, fetch
-  [Change your output style](https://code.claude.com/docs/en/output-styles#change-your-output-style)
-  and [Built-in output styles](https://code.claude.com/docs/en/output-styles#built-in-output-styles)
-  live.
+| Decision | Pointer |
+|---|---|
+| When offering it, name the terse built-in style the page lists (Concise as of 2026-12-02), as an argument to `/output-style` | [Built-in output styles](https://code.claude.com/docs/en/output-styles#built-in-output-styles) |
+| Call the baseline "across sessions" only while the page says the command saves the choice in a settings file | [Change your output style](https://code.claude.com/docs/en/output-styles#change-your-output-style) |
 
 ## Why the verdict is complementary
 
