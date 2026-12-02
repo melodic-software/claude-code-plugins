@@ -8,6 +8,23 @@ The facts each route rests on (who can start it, what it needs, what it cannot s
 A dispatched subagent makes no choice here: it reports the PR number and full head sha and stops,
 and the dispatching session watches ([monitor.md](monitor.md)).
 
+## Choose who watches the PR
+
+**Choose who watches the PR.** At the end of `ready`, and at `monitor` entry when no choice was
+made, pick between this skill's monitor, a background agent, `/background`, `/autofix-pr` and the
+babysit loop by whether the person is staying and whether the machine stays on, after reading the
+plan's rate-limit windows: at 95% or above, report the window and the options, and the person decides. For a route only
+the person can start, print it ready to run. If /autofix-pr is available in your session (gate
+basis: it registers gated and needs forge CLI and cloud-session access; records in
+[native-surfaces.md](native-surfaces.md)) and native suggestions are on
+(`native_suggestions`, [Configuration](../../../README.md#configuration)), the person can run it instead of or
+alongside this skill's monitor, with a filled-in prompt carrying this skill's review discipline. The
+matrix and the prompt:
+[watch-handoff.md](watch-handoff.md). When the caller passes `--unattended`,
+with any action, the run omits the `/autofix-pr` suggestion and its prompt, writes
+`Withheld suggestion (unattended): /autofix-pr` in its output, and does not ask the person; without
+that flag it asks.
+
 ## Check usage first
 
 Before recommending or starting any route, a cloud one included, read the snapshot file under the
@@ -132,4 +149,4 @@ The model never runs it; it prints it filled in. Give the person:
    merges it.
 
 When the person also keeps `monitor` running here, both push to one branch; the Mutation gate in
-[SKILL.md](../SKILL.md) covers that.
+[monitor.md](monitor.md) "Operating rules" covers that.

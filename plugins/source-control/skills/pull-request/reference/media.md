@@ -9,7 +9,7 @@ refusal below posts nothing and names its reason in the report.
 
 ## Contents
 
-- [At a glance](#at-a-glance)
+- [Action contract](#action-contract)
 - The section
 - Inputs
 - Steps
@@ -17,9 +17,11 @@ refusal below posts nothing and names its reason in the report.
 - Failure
 - Report
 
-## At a glance
+## Action contract
 
-From SKILL.md "Arguments", the `media` row: Place a produced walkthrough (video, contact sheet, chapter list, screenshots) in the marked `## Reviewer media` section near the top of the PR body, rewriting only the text between its two marker lines: claim the head first, attach only the files the producer's `manifest.json` lists with `gh pr edit --attach`, else link the Actions artifact with its expiry, and swap the request label for the posted one. A leak-scan hit, a screenshot with no frame-text sidecar, a claim another run holds, a body that changed under the edit, or no way to host the media posts nothing. `media stale <pr>` marks a section that shows an older commit; `media shows --facts <file>` prints the commit it shows; `media fail <pr>` records a failed build once per commit.
+| Action | Entry point | Use case |
+|--------|-------------|----------|
+| `media <pr> --manifest <file> [--artifact-url <url> [--retention-days <n>]]` | Reviewer media | Place a produced walkthrough (video, contact sheet, chapter list, screenshots) in the marked `## Reviewer media` section near the top of the PR body, rewriting only the text between its two marker lines: claim the head first, attach only the files the producer's `manifest.json` lists with `gh pr edit --attach`, else link the Actions artifact with its expiry, and swap the request label for the posted one. A leak-scan hit, a screenshot with no frame-text sidecar, a claim another run holds, a body that changed under the edit, or no way to host the media posts nothing. `media stale <pr>` marks a section that shows an older commit; `media shows --facts <file>` prints the commit it shows; `media fail <pr>` records a failed build once per commit. See [media.md](media.md) |
 
 ## The section
 

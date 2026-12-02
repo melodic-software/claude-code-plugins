@@ -136,6 +136,8 @@ repo_slug="$base-$hash"
   `${CLAUDE_PLUGIN_DATA}` default, however the userConfig is set.
 - **Filename:** `<date>-<change-slug>-<short-hash>.html` (or `.md`): `<date>` is `YYYY-MM-DD`,
   `<change-slug>` a kebab slug of the PR/ticket title, `<short-hash>` the short HEAD commit hash.
+- **Delivery:** give the report's path. When `SendUserFile` resolves in this session, also send the
+  report with it (`display: "render"`), as the Boundary section below says.
 
 ## Non-gating posture
 
@@ -171,6 +173,20 @@ so and use the git/tracker fallback rather than implying the library is complete
 This is an optional post-work step; it never edits another plugin's gate sequence. A staged
 workflow (session-flow's workflow skill, if enabled) routes to `/education:quiz-me` by pointer
 from its own on-ramps, never by mutating a shared stage list.
+
+## Boundary, the built-in `SendUserFile` tool
+
+Both surfaces put the written report in front of the reader, so they get conflated at delivery:
+
+- **`SendUserFile` (built-in tool)**: sends a file from the session to the person's device. The
+  model invokes it. Record: [reference/native-senduserfile.md](reference/native-senduserfile.md).
+- **This skill (marketplace plugin)**: writes the report to the retained library and gives its path.
+
+**Routing:** when `SendUserFile` resolves in this session, send the report with it as well as
+giving the path; otherwise give the path only. The library copy stays the one `recall` reads.
+
+**Mutation gate:** sending changes no file on this host; it delivers a copy to the person's device,
+so send only the report just written, never another library file.
 
 ## What this skill does not do
 
