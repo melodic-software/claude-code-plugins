@@ -72,7 +72,7 @@ write_claude_stub() {
   cat >"$case_dir/stubs/claude" <<'STUB'
 #!/usr/bin/env bash
 if [[ "${1:-}" == --version ]]; then
-  echo "${CLAUDE_STUB_VERSION:-unknown} (Claude Code)"
+  echo "${CLAUDE_STUB_VERSION:-unknown}"
   exit 0
 fi
 printf '%s\n' "$*" >>"$CLAUDE_STUB_LOG"
@@ -496,6 +496,7 @@ assert_contains "failed update: the bullet carries the failure reason" "$bullet"
 assert_eq "failed update: the progress line is not the reported reason" "0" \
   "$(printf '%s\n' "$bullet" | grep -c 'Checking for updates' || true)"
 
+CAPTURED_CLI_VERSION=$(tr -d '\r' <"$SCRIPT_DIR/fixtures/claude-version.txt")
 sweep_case() {
   CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
@@ -511,7 +512,7 @@ sweep_case() {
   write "$case_dir/catalog/market1.json" "{\"plugins\": [${catalog#,}]}"
   write "$case_dir/user_settings.json" "{\"enabledPlugins\": {${enabled#,}}}"
   setup_case "$case_dir"
-  EXTRA_ENV=(CLAUDE_STUB_VERSION="$1" CLAUDE_STUB_NEW_VERSION=0.3.0 CLAUDE_STUB_LOSE_ID=gamma@market1
+  EXTRA_ENV=(CLAUDE_STUB_VERSION="${CAPTURED_CLI_VERSION/2.1.334/$1}" CLAUDE_STUB_NEW_VERSION=0.3.0 CLAUDE_STUB_LOSE_ID=gamma@market1
     CLAUDE_STUB_UPDATE_FAIL_ID=beta@market1 CLAUDE_STUB_PEAK="${2:-}")
   out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal")
   journal="$(jq -r '.run_dir' <<<"$out")/journal.log"
