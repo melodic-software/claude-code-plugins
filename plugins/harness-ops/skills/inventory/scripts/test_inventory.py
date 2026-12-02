@@ -1277,6 +1277,24 @@ class TestBundledWorkflows(unittest.TestCase):
         )[0]["deep-research"]
         self.assertIs(rec["model_invocable"], True)
 
+    def test_a_spread_options_argument_is_read(self) -> None:
+        """2.1.333: `push({source,...meta,script,...opts})` spreads the options
+        object instead of reading `opts?.disableModelInvocation`."""
+        src = WORKFLOW_SRC.replace(
+            "disableModelInvocation:r?.disableModelInvocation})}", "...r})}"
+        ).replace(
+            "{disableModelInvocation:l})}",
+            "{disableModelInvocation:l,offeredToTenants:!0})}",
+        )
+        rec = self._extract(src)[0]["deep-research"]
+        self.assertEqual(rec["description"], "Deep research harness")
+        self.assertIsNone(rec["model_invocable"])
+        self.assertEqual(rec["flag_driven"], ["disable_model_invocation"])
+        rec = self._extract(src.replace("Invocation:l,", "Invocation:!0,"))[0][
+            "deep-research"
+        ]
+        self.assertIs(rec["model_invocable"], False)
+
     def test_no_push_site_is_an_error(self) -> None:
         flows, notes = self._extract('var i="deep-research";')
         self.assertEqual(flows, {})
@@ -3101,6 +3119,28 @@ class TestBuiltinPlugins(unittest.TestCase):
         )
         self.assertEqual(rec["partial"], [])
 
+    def test_a_pass_through_that_spreads_the_parameter_is_skipped(self) -> None:
+        tips = _plugin_modules()[5].replace(
+            "p.command.register(u)", 'p.command.register({...u,name:"diff"})'
+        )
+        rec = _plugins(tips=tips)[0]["cc-plugin-tips"]
+        self.assertEqual([c["name"] for c in rec["commands"]], ["diff"])
+        self.assertEqual(rec["partial"], [])
+
+    def test_a_description_read_from_a_module_object_resolves(self) -> None:
+        tips = _plugin_modules()[5].replace(
+            "async function Vn(p){await p.registerCommand(Xo)}",
+            'var R={description:"Listen to the radio",url:"u"};'
+            "async function Vn(p){await p.registerCommand(Xo);"
+            'await p.command.register({name:"radio",description:R.description})}',
+        )
+        rec = _plugins(tips=tips)[0]["cc-plugin-tips"]
+        self.assertEqual(
+            [(c["name"], c["description"]) for c in rec["commands"]],
+            [("diff", "Toggle the diff panel"), ("radio", "Listen to the radio")],
+        )
+        self.assertEqual(rec["partial"], [])
+
     def test_an_unresolved_command_argument_leaves_commands_partial(self) -> None:
         tips = _plugin_modules()[5].replace(
             "p.registerCommand(Xo)", "p.registerCommand(zz())"
@@ -3441,6 +3481,26 @@ class TestBuiltinPlugins(unittest.TestCase):
         )
         self.assertIsNone(
             _plugins(registrar=registrar)[0]["cc-plugin-agents-md"]["default_enabled"]
+        )
+
+    def test_the_default_rule_is_read_in_a_helper_the_walker_calls(self) -> None:
+        """2.1.333 moves `defaultEnabled??!0` into a helper the registry walk
+        calls with each entry."""
+        helper = "function Tq(e,t={}){let n=y(e);return n!==void 0?n===!0:t.defaultEnabled??!0}"
+        registrar = _plugin_modules()[0].replace(
+            "a=n.defaultEnabled??!0}}", "a=Tq(s,n)}}" + helper
+        )
+        plugins, notes = _plugins(registrar=registrar)
+        self.assertTrue(notes["default_enabled_rule_found"])
+        rec = plugins["cc-plugin-agents-md"]
+        self.assertIs(rec["default_enabled"], True)
+        self.assertEqual(rec["default_enabled_source"], "absent-default")
+        conflicting = registrar.replace(
+            "a=Tq(s,n)}}",
+            "a=Tq(s,n),b=Uq(n)}}function Uq(o){return o.defaultEnabled??!1}",
+        )
+        self.assertFalse(
+            _plugins(registrar=conflicting)[1]["default_enabled_rule_found"]
         )
 
     def test_a_method_gate_is_gated_and_partial(self) -> None:

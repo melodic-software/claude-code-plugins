@@ -143,6 +143,16 @@
       "title": "Rendered-view branding (JSON)",
       "description": "Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored.",
       "default": ""
+    },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /goal or /plan. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in planning.yaml beats this option.",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
     }
   },
   "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",

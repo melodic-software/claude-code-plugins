@@ -256,18 +256,22 @@ is the native route, never `/commit-push-pr`. Prefer
 this skill whenever the repository declares a PR convention or the work continues into ready,
 monitor, or merge.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/source-control.local.yaml` value wins over the team `docs/conventions/source-control.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, leave `/autofix-pr` and its prompt out of the recommendation and write nothing in their place.
+
 **Choose who watches the PR.** At the end of `ready`, and at `monitor` entry when no choice was
 made, pick between this skill's monitor, a background agent, `/background`, `/autofix-pr` and the
 babysit loop by whether the person is staying and whether the machine stays on, after reading the
 plan's rate-limit windows: at 95% or above, report the window and the options, and the person decides. For a route only
 the person can start, print it ready to run. If /autofix-pr is available in your session (gate
 basis: it registers gated and needs forge CLI and cloud-session access; records in
-[reference/native-surfaces.md](reference/native-surfaces.md)), the person can run it instead of or
+[reference/native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on
+(`native_suggestions`, [Configuration](../../README.md#configuration)), the person can run it instead of or
 alongside this skill's monitor, with a filled-in prompt carrying this skill's review discipline. The
 matrix and the prompt:
 [reference/watch-handoff.md](reference/watch-handoff.md). When the caller passes `--unattended`,
-with any action, the run records that recommendation and the `/autofix-pr` prompt in its output
-and does not ask the person; without that flag it asks.
+with any action, the run omits the `/autofix-pr` suggestion and its prompt, writes
+`Withheld suggestion (unattended): /autofix-pr` in its output, and does not ask the person; without
+that flag it asks.
 
 **Mutation gate.** `pr` and `/commit-push-pr` commit, push, and open a PR; `/autofix-pr` pushes
 fixes to the PR branch from a cloud session. This skill never chains into any of them on its own

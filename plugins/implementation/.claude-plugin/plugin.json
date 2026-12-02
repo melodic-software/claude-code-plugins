@@ -103,6 +103,16 @@
       "default": 3,
       "min": 2,
       "max": 5
+    },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /batch. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in implementation.yaml beats this option.",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
     }
   }
 }

@@ -110,10 +110,13 @@ A request for a deck can mean either surface.
 **Routing.** Name `/slides` only when step 4's gate has returned `publishes` true for a K0 or K1
 deck; the gate is what checks visibility, credential-shaped text and the medium. Do not wait for an
 answer: create the deck as step 4 says, and add this line to the report beside its link, without
-the parenthetical:
-If /slides is available in your session (gate basis: the verification record below), you can run
+the parenthetical.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/visualization.local.yaml` value wins over the team `docs/conventions/visualization.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the line below and write nothing in its place.
+
+If /slides is available in your session (gate basis: the verification record below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run
 `/slides` with the outline as its brief next time; it runs none of this skill's publish checks.
-When the caller passes `--unattended`, record the line in the run's output instead.
+When the caller passes `--unattended`, omit the line and write `Withheld suggestion (unattended): /slides` in the run's output instead.
 
 **Mutation gate.** This skill never runs `/slides`, and never offers it for K2 text or for a deck
 the gate keeps local.

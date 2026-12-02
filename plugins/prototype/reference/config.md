@@ -14,7 +14,7 @@ lowest first; a later layer wins key by key:
 | Order | Layer | Where |
 |---|---|---|
 | 0 | default | the Default column below |
-| 1 | userConfig | the plugin's `userConfig` option of the same name (`level` only) |
+| 1 | userConfig | the plugin's `userConfig` option of the same name (`level` and `native_suggestions`) |
 | 2 | team | `<home>/prototype.yaml`, tracked |
 | 3 | personal | `<home>/prototype.local.yaml`, gitignored |
 
@@ -40,6 +40,12 @@ leaves the team value standing. An invalid value never stops the run.
 |---|---|---|---|
 | `level` | the name of a level in the resolved `levels` map | `standard` | `/prototype:explore-directions` step 1, by the skill's `reference/levels.md` |
 | `levels` | a map of level name to its definition, below | the shipped levels in [`levels.default.yaml`](levels.default.yaml) | same |
+| `native_suggestions` | `on`, `off` | `on` | `/prototype:explore-directions`' Boundary section, which suggests `/design`, a Claude Code command only the person can run. Beats the `native_suggestions` option; the personal override beats it. A run called with `--unattended` never suggests it and writes `Withheld suggestion (unattended): /design` instead. |
+
+`native_suggestions` is a scalar, nearest-wins over the option, the team file and the personal
+override; the skill reads it from the layers by the rule in its own body, not through
+`prototype-settings.mjs`. A value other than `on` or `off` is named with its file, key and value, and
+that layer is dropped.
 
 `level` is checked against the names `levels` resolves to, not a fixed list, so a team file can add
 a level. `/prototype:pressure-test` does not read either key.

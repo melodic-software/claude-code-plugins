@@ -429,19 +429,19 @@ hand-tweakable layouts, so a request for a mockup or a one-pager can mean either
 - **This skill (marketplace plugin)**: picks the form and medium and renders a throwaway or
   plain-static page.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/visualization.local.yaml` value wins over the team `docs/conventions/visualization.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the `/design` sentence below and write nothing in its place.
+
 **Routing:** when the form is a hand-tweakable layout and Step 3's medium permits publishing,
 render this skill's page and tell the person: If /design is available in your session (gate
-basis: the verification record below), you can run it instead of or alongside this skill for a
+basis: the verification record below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside this skill for a
 hand-editable design canvas. Treat a `design` entry in your skill listing as a local skill
 shadowing the bundled command (how same-name skills resolve:
 [Skills, "Resolve skills that share a name"](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)):
-do not make the offer, and tell the person a local
-`design` skill shadows the bundled canvas command. A local `design` skill that disables model
+do not make the offer, and tell the person a local `design` skill shadows the bundled canvas command. A local `design` skill that disables model
 invocation shadows it too and is hidden from you, so every offer adds that `/design`'s description
 should read "Make a new Design artifact from a brief"; anything else is a local skill, not the
-canvas, and not to be run for it. When the caller passes `--unattended`,
-record the `/design` suggestion in the run's output and do not ask the person; without that
-flag, tell the person as above.
+canvas, and not to be run for it. When the caller passes `--unattended`, omit the suggestion, write
+`Withheld suggestion (unattended): /design` in the run's output and do not ask the person.
 
 **Mutation gate:** the canvas publishes a persistent Artifact under the person's account, so it is
 never a silent default and nothing tracked in a repository references it. This skill never runs it.
