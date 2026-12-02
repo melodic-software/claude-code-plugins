@@ -8,7 +8,12 @@ paths" defines; row shapes and statuses are [`loop.md`](loop.md) "The open-quest
 resolution per row) to a file with the Write tool and run
 `bash "<plugin-root>/surface/round.sh" answer --ledger <memory_dir>/<topic-slug>/interview-checklist.md --file <file>`.
 `register`, `answer`, `supersede`, `resolve` and `reopen` are the only writers of register rows;
-never edit a row by hand. Then, after EVERY reply and before anything else, check it against the
+never edit a row by hand. Before writing that file, read [`loop.md`](loop.md) "Rounds" items 6 to 8
+and run them for the rows the reply resolves, on the last round too, before the confirmation: the
+Decision record step (item 8) hands each resolved system decision that weighed an alternative to
+`/architecture:adr` (if enabled) via the Skill tool, per `domain_docs`, even when the reply also says
+"write the Brief"; otherwise, or under `domain_docs: off`, its ADR candidate note goes in the
+resolution this file writes. Then, after EVERY reply and before anything else, check it against the
 `open` and `discussing` rows and restate, in one line, any it did not address, even when the reply
 changed the subject. Drift is never consent, and the register, not the transcript a compaction can
 empty, is the authority. The acceptance-criteria coverage prompt gets no row
