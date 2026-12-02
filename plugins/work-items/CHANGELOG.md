@@ -3,6 +3,14 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.11.2] - 2026-12-02
+
+### Changed
+
+- `/work-items:work-loop`: `reference/paused-wait.md` is now a shared copy of one lane-neutral procedure, so it and `/source-control:babysit-loop` no longer drift; it now links the scheduled-tasks interval section for the wakeup's maximum delay.
+- Long reference files gain a `## Contents` block linking each section.
+- `/work-items:decompose` cites the Brief `/planning:interview` (if enabled) writes instead of a URL into its private files.
+
 ## [16.11.1] - 2026-12-02
 
 ### Fixed

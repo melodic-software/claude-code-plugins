@@ -1,5 +1,13 @@
 # Changelog: session-flow plugin
 
+## [10.21.3] - 2026-12-02
+
+### Changed
+
+- `/session-flow:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- Long reference files gain a `## Contents` block linking each section.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
 ## [10.21.2] - 2026-12-02
 
 ### Fixed

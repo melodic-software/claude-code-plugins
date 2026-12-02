@@ -3,6 +3,15 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.2.4] - 2026-12-02
+
+### Changed
+
+- `/planning:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- The problem-framing context carries the untrusted-content framing spine and its provenance for an item's title, body and comments.
+- Long reference files gain a `## Contents` block linking each section.
+- The shared rendered-view and standards-contract copies gain a `## Contents` block.
+
 ## [8.2.3] - 2026-12-02
 
 ### Fixed
