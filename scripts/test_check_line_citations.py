@@ -125,13 +125,13 @@ class StaysQuiet(unittest.TestCase):
         self.assert_quiet(
             "Cut `src/ten.py:13-30`.\n",
             "docs/adr/0001-cut.md",
-            {**held, "docs/upstream/x.md": "`:1`\n"},
+            {**held, "docs/upstream/x.md": "`src/ten.py:1`\n"},
         )
         self.assert_quiet("- Fixed `src/ten.py:99`.\n", "plugins/x/CHANGELOG.md")
         self.assert_quiet(
             "Cut `src/ten.py:99`.\n",
             "docs/upstream/x.md",
-            {**held, "docs/adr/0001-cut.md": "`:1`\n"},
+            {**held, "docs/adr/0001-cut.md": "`src/ten.py:1`\n"},
         )
         self.assert_quiet("- Fixed `src/ten.py:99`.\n", ".changes/testing/x.md")
 
@@ -160,8 +160,50 @@ class Ratchet(unittest.TestCase):
         "The hint `:42` names a line.\n"
     )
 
+    CITED = {
+        rel: "x\n" * 300
+        for rel in (
+            "plugins/x/SKILL.md",
+            "plugins/x/ref.md",
+            "plugins/y/ref.md",
+            "plugins/implementation/skills/implement/SKILL.md",
+            "plugins/a/dup/SKILL.md",
+            "plugins/b/dup/SKILL.md",
+            "lib/foo.sh",
+        )
+    }
+
     def gate(self, doc: str, extra=None, path: str = "docs/a.md"):
-        return run_gate(doc, path, extra)
+        return run_gate(doc, path, {**self.CITED, **(extra or {})})
+
+    def test_made_up_example_paths_are_not_counted(self):
+        code, out = self.gate(
+            "Format: `/cite src/retry.ts:12`, `docs/b.md:12`, `.github/workflows/ci.yml:42`.\n"
+        )
+        self.assertEqual(code, 0, out)
+
+    def test_hint_counts_only_when_its_path_resolves(self):
+        code, out = self.gate(
+            "The course's `emil-ask-lapse/AGENTS.md` says so at `:126`.\n"
+        )
+        self.assertEqual(code, 0, out)
+        code, out = self.gate("Our `lib/foo.sh` says so at `:126`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("docs/a.md:1: bare line citation ``:126``", out)
+
+    def test_unique_suffix_counts_and_ambiguous_suffix_does_not(self):
+        code, out = self.gate("See `implement/SKILL.md:12`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("docs/a.md: 1 line(s) carry a bare line citation", out)
+        code, out = self.gate("See `dup/SKILL.md:3`.\n")
+        self.assertEqual(code, 0, out)
+
+    def test_short_path_resolves_beside_a_file_the_doc_cited(self):
+        code, out = self.gate("See `ref.md:3`.\n")
+        self.assertEqual(code, 0, out)
+        code, out = self.gate("See plugins/x/SKILL.md:1.\nThen `ref.md:3`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("docs/a.md:2: bare line citation `ref.md:3`", out)
 
     def test_file_with_no_row_fails_per_line(self):
         code, out = self.gate(self.THREE)

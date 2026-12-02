@@ -1,6 +1,6 @@
 # Docs files that already carried bare line citations (`path.ext:N`, or a
-# backticked `:N` hint) when the ratchet of scripts/check-line-citations.py
-# landed.
+# backticked `:N` hint continuing such a path) into a tracked file of this
+# repository when the ratchet of scripts/check-line-citations.py landed.
 #
 # The rule: docs/contracts/upstream-drift/README.md. A docs/upstream/ record
 # cites this repository by a permalink pinned to a commit; other docs cite a
@@ -17,23 +17,20 @@
 # Format: `<repo-relative path> <line count>`, optionally followed by `# note`.
 # Blank lines and `#` lines are ignored.
 
-docs/cited-source-preview-mod.md 4
 docs/contracts/config-cascade/README.md 1
 docs/contracts/ecosystem-commands/README.md 3
-docs/contracts/hook-observability/README.md 2
+docs/contracts/hook-observability/README.md 1
 docs/contracts/loop-lane/lane-output-format.md 7
-docs/contracts/recommendation-basis/README.md 1
-docs/conventions/architecture/README.md 1
 docs/native-surfaces.md 2
 docs/review/tests.md 4
 docs/upstream/addyosmani-agent-skills.md 101
-docs/upstream/aiforui-course.md 2
+docs/upstream/aiforui-course.md 1
 docs/upstream/aihero-home-repo-pattern.md 1
-docs/upstream/aihero-shipping-course.md 17
+docs/upstream/aihero-shipping-course.md 12
 docs/upstream/claude-dev-blog-which-claude-model-should-you-build-with.md 1
 docs/upstream/claudedevs-cost-performance.md 1
-docs/upstream/cursor-pstack.md 58
-docs/upstream/mattpocock-sandcastle.md 15
+docs/upstream/cursor-pstack.md 57
+docs/upstream/mattpocock-sandcastle.md 14
 docs/upstream/mattpocock-skills.md 34
 docs/upstream/opus-5-5-task-cost.md 4
 docs/upstream/platform-claude-com-prompting-claude-fable-5-2.md 35
