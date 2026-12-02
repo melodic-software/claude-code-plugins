@@ -6,6 +6,8 @@ disable-model-invocation: false
 shell: bash
 ---
 
+# Course Digest
+
 **Arguments.** `[extract|analyze|status|resume|continue] [url|slug]`. e.g., /knowledge:course-digest `<url>`, /knowledge:course-digest extract `<url>`, /knowledge:course-digest resume `<slug>`, /knowledge:course-digest status
 
 ## Pre-computed context
@@ -16,8 +18,6 @@ printf 'Playwright Chromium: '; node -e "const fs=require('fs'),path=require('pa
 printf 'ffmpeg: '; command -v ffmpeg >/dev/null 2>&1 && ffmpeg -version 2>/dev/null | head -1 || command -v ffmpeg >/dev/null 2>&1 || echo "MISSING — install ffmpeg (see Prerequisites)"
 printf 'ImageMagick: '; command -v magick >/dev/null 2>&1 && magick -version 2>/dev/null | head -1 || command -v magick >/dev/null 2>&1 || echo "MISSING — install ImageMagick 7 (see Prerequisites)"
 ```
-
-# Course Digest
 
 Transform online video courses into structured knowledge and actionable repo recommendations, without watching a single video.
 

@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Verify and manage the consuming repo's tracked evidence-source config at

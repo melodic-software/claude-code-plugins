@@ -16,6 +16,15 @@ greedy across slashes but require an explicit pattern for each invocation shape.
 differs from the standards repository's permission floor, and why, is in "Relation to the standards
 permission floor" below.
 
+## Contents
+
+- [sensitive-file-deny (Read deny)](#sensitive-file-deny-read-deny)
+- [destructive-bash-deny (Bash deny)](#destructive-bash-deny-bash-deny)
+- [ask-rules (Bash ask)](#ask-rules-bash-ask)
+- [Relation to the standards permission floor](#relation-to-the-standards-permission-floor)
+- [Narrowing the baseline](#narrowing-the-baseline)
+- [Interaction with hook-based gates](#interaction-with-hook-based-gates)
+
 ## sensitive-file-deny (Read deny)
 
 Read deny patterns for secret-bearing files. `.env` / `.env.*` are the de-facto secrets convention;

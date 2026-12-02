@@ -3,6 +3,37 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.4.2] - 2026-12-02
+
+### Changed
+
+- `/review:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- The architecture-guardian, code-reviewer and security-reviewer agents read `REVIEW.md`, its citations and the subscribed standards layers through the shared `context/review-criteria-reading.md`; every agent now reads subscribed layers the same way.
+- Five review agents state the `opus` pin's reason once, citing ADR 0045's fan-out guard.
+- The shared rendered-view and standards-contract copies gain a `## Contents` block.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
+## [13.4.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [13.4.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `review.yaml` key, turns off the line `/review:council` and `/review:quality-gate pr` end an attended run with, suggesting `/code-review ultra` for a deeper bug review and saying it draws on the plan's limited ultra runs. A run called with `--unattended` writes `Withheld suggestion (unattended): /ultrareview` instead.
+- `/review:quality-gate` also emits its verified findings through the `ReportFindings` tool in an attended run when the tool resolves; its own report stays the record.
+- `/review:security-review` and `/review:quality-gate security` name the Claude Security plugin's attack surface analysis, and `/review:security-review` its SARIF triage, each `(if enabled)`.
+- The `security-reviewer` agent names `.claude-security/threat-model.md` among the threat-model docs it reads.
+
+## [13.3.3] - 2026-12-02
+
+### Fixed
+
+- Reverted the code-review closing-issue-purpose and scope rules from #20172 after its post-merge eval scored at or below the no-plugin arm.
+
 ## [13.3.2] - 2026-12-02
 
 ### Fixed

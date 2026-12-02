@@ -9,6 +9,9 @@ scope:
     - "plugins/themes/hooks/bedroom/lights.ts"
     - "scripts/shared-copies.txt"
     - "scripts/skill-links.json"
+    - "lib/fixtures/bps-corpus.jsonl"
+    # Verbatim copy of pr-unblock.yml's address-feedback jobs; leaves this list when pr-unblock.yml is removed: https://github.com/melodic-software/claude-code-plugins/issues/19822
+    - ".github/workflows/pr-unblock-address-feedback.yml"
   registries: [scripts/cross-plugin-source-registry.txt]
 size:
   check: crossing

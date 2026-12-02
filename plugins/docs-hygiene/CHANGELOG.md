@@ -1,5 +1,43 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.20] - 2026-12-02
+
+### Changed
+
+- `/docs-hygiene:audit-encapsulation`, `/docs-hygiene:extract-ssot`, `/docs-hygiene:write-for-agents` and `/docs-hygiene:write-for-humans`: the "Why this skill exists" section is now "Scope", with its motivation narration cut.
+- `/docs-hygiene:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- `/docs-hygiene:audit-noise`: the persist-findings adapter cites the detector-findings contract for the destination instead of restating it.
+- The bundled detector-findings contract names `/harness-config:audit-instructions` checks I31-I33 instead of linking that skill's private criteria file.
+- `/docs-hygiene:audit-encapsulation`: the detector flags a heading-anchor cite into any file of another skill, not only `SKILL.md#`, and a `file:line` cited as evidence in an ADR or upstream record counts as KIND-1 meta-prose.
+
+### Fixed
+
+- `/docs-hygiene:audit-noise`: the table branch of the `enum-list` shape needs a slash-command token at a word start, so a table row that names a repository path (`plugins/x/y.md`) no longer reports `enum-list`.
+- `/docs-hygiene:audit-noise`: the repo-wide audit's default corpus leaves out every `fixtures/` directory, `testdata/` and `__fixtures__/`, not only `evals/fixtures/`.
+- `/docs-hygiene:compress` audit: flavor-token density counts only prose outside fenced code, blockquotes, inline code and one-line quoted spans, so a file whose flavor words sit in quotations is no longer classified COMPRESS.
+- `/docs-hygiene:compress`: target-validation gate 5 skips any path with an `evals/` segment (eval prompts, graders and fixtures) in an enumerated target set, and the repo-wide sweep's default top 10 takes only COMPRESS rows that pass that gate.
+
+## [5.0.19] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [5.0.18] - 2026-12-02
+
+### Changed
+
+- `write-for-agents` routes a repository with no CLAUDE.md or AGENTS.md, or a CLAUDE.md from scratch, to the built-in `/init` command when it resolves in the session, then trims what `/init` wrote; its description and a new `## Boundary` section carry the route, with records in `reference/native-init.md`.
+
+## [5.0.17] - 2026-12-02
+
+### Fixed
+
+- `compress` batch fan-out passes the semantic-diff labeler the original as a snapshot file path instead of `git show` output, since the read-only labeler has no shell.
+
+- `audit-progressive-disclosure`: `detect.sh` expands `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_SKILL_DIR}` and `${CLAUDE_PROJECT_DIR}` in pointers, reporting one whose root it cannot find as unresolved, and tries a backtick path against the skill, plugin and repository roots before reporting it unresolved or its spoke orphaned; markdown links still resolve from their own folder. `${CLAUDE_PLUGIN_DATA}` paths and `CHANGELOG.md` files are no longer counted.
+
 ## [5.0.16] - 2026-12-01
 
 ### Fixed

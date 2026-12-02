@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Settle where the consumer's **standards** live, the adopted conventions and criteria this
@@ -86,6 +88,8 @@ a regular file). `apply` is the fix.
    default, unless the team wants the gate to see only CRITICAL findings or SUGGESTION ones too;
    `smell_baseline`: `default`, unless the team wants no smell check (`off`) or its own list, which
    [Design-smell list](#design-smell-list) writes and points the key at;
+   `native_suggestions`: `on`, the default, unless the team wants no line suggesting a Claude Code
+   command only the person can run;
    `loosened_check_decision_record`: unset, the default, unless the team keeps a record of the
    decisions that allow a loosened check, in which case its https URL prefix ending in `/`). Never
    invent a key the schema
@@ -97,11 +101,7 @@ a regular file). `apply` is the fix.
    node "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" downstream_probe=report
    ```
 
-   Pass a key the operator accepts at the plugin default as `--default <key>` instead of
-   `<key>=<value>`, so a later change to that default reaches it; `<key>=<value>` records the
-   team's choice, which the script never changes. The script also records `written_against` and
-   `provenance:`, so a file with no record, or one written against another plugin version, shows a
-   diff even when no value changes.
+   Pass `--default <key>` as `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` "Defaults" says.
 
    The script checks each value against the schema, refuses a key given twice, validates the
    existing file, and validates the whole resulting document before it writes. In the existing
@@ -116,29 +116,9 @@ a regular file). `apply` is the fix.
    one line, exits 1 and leaves the file as it
    was; a failed write removes only its own temp file. A missing file is created; a value already
    in place prints `already configured`.
-3. **An existing file that would change** exits 3 and prints a unified diff without writing. Show
-   the operator that diff and ask whether to write it. Only on an explicit yes, re-run the same call
-   with `--yes`; on anything else, stop with the file unchanged.
-   When the convention-home offer prints below the diff, ask about it too (the next step) before
-   any re-run, since `--yes` writes both.
-4. **The convention-home offer.** When the repository's `AGENTS.md` or `CLAUDE.md` binds no
-   convention home, the script prints an offer: with the operator's confirmation it adds a
-   convention-home pointer region to that instruction file (creating `AGENTS.md` when neither
-   exists or `CLAUDE.md` only imports it) and the personal override ignore line
-   `docs/conventions/**/*.local.*` to `.gitignore`, the only files `apply` writes outside
-   `docs/conventions/`. It prints the offer at the end of an exit 0 run and below the diff of an
-   exit 3 run, so show the operator stdout on exit 0 too. Ask whether to add the region and the
-   ignore line. Only on an explicit yes, re-run the same call with `--yes`, which also writes any
-   diff shown with it. On a no, run `node "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --decline`
-   alone: it records the decline in the instruction file, and the next run does not offer again.
-   To write a shown diff without the region, run `--decline` first, then the same call with
-   `--yes`. When the instruction file or `.gitignore` is a symlink or hard link the script will
-   not write through, it prints a one-line refusal in place of the offer, with the same exit
-   code: show it, and do not re-run with `--yes`, which that refusal stops with exit 1. A refused
-   instruction file refuses `--decline` too, so the operator fixes the link or adds the region by
-   hand.
-5. **Verify.** Re-run the `check` row and report the value it prints, not the value written. Then
-   the tracked-file pair from the `apply` task below on `docs/conventions/review.yaml`.
+3. **Diff, convention-home offer and verify.** Follow `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` from "A file that would
+   change" through "Verify", with `<file>` = `docs/conventions/review.yaml` and `<apply-script>` =
+   `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs"`.
 
 ## Design-smell list
 
@@ -201,7 +181,7 @@ and runs only when that plugin is enabled; without it nothing blocks the publish
   criteria through the index this setup bootstraps.
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`. The per-user
   `downstream_probe`, `fanout_diversity`, `fanout_act_on_cap`, `reproduce_findings`,
-  `reproduce_findings_floor` and `smell_baseline` options are set through
+  `reproduce_findings_floor`, `smell_baseline` and `native_suggestions` options are set through
   `/plugin configure`, not here.
 - Write any settings file other than `docs/conventions/review.yaml` and, when the operator asks to
   change a digest setting, `docs/conventions/review-digest.yaml`. It deletes no file. The

@@ -49,7 +49,9 @@ State the repo order rule once: alphabetical from `.github`, the chezmoi dotfile
    headless run still shows the full plan.
 2. Run `S/render.sh --page C W/recs.tsv` and write its stdout to `W/plan-page.html` with the Write
    tool, not a shell redirect. Give the absolute path and open it
-   (`wslview`, `xdg-open`, or `open`, whichever exists; otherwise the user opens it). The page
+   (`wslview`, `xdg-open`, or `open`, whichever exists; otherwise the user opens it). When the
+   `SendUserFile` tool resolves in this session, also send the page with it, as SKILL.md's
+   Boundary section says. The page
    lets the user tick, untick, and drag entries, add an optional comment, and copy the
    `repo-sweep-selection:` line (followed by an optional `comment:` line).
 3. Fallback when the page cannot be opened: print the output of `S/render.sh --checklist C

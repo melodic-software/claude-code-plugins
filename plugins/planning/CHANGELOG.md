@@ -3,6 +3,30 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.2.4] - 2026-12-02
+
+### Changed
+
+- `/planning:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- The problem-framing context carries the untrusted-content framing spine and its provenance for an item's title, body and comments.
+- Long reference files gain a `## Contents` block linking each section.
+- The shared rendered-view and standards-contract copies gain a `## Contents` block.
+
+## [8.2.3] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+- `/planning:design` names its typed-artifacts spoke by its full skill-folder path, so it is read from the skill's own `reference/` folder instead of a `reference/` folder under the plugin root, which does not exist.
+
+## [8.2.2] - 2026-12-02
+
+### Fixed
+
+- `interview`: when `round.sh register` refuses ids that start above an empty or shorter register (rounds asked before the ledger existed), its message names the `- gap | Q<a>-Q<b> | <why>` line that declares them, so the interview declares the gap instead of renumbering or working around the script.
+
 ## [8.2.1] - 2026-12-02
 
 ### Fixed

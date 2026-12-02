@@ -8,6 +8,8 @@ metadata:
   summary: Mine sessions for permission and autonomy friction and end in one decision brief
 ---
 
+# Audit friction
+
 **Arguments.** `[remeasure] [--days <n>] [--project <text>] [--source <dir>] [--verify consequential|full|probes]`. Full form adds `[--since <date>] [--until <date>] [--session <id>...]`; `--source` repeats. e.g., /audit-friction, /audit-friction --days 14 --verify probes, /audit-friction remeasure
 
 ## Purpose

@@ -7,6 +7,8 @@ allowed-tools:
 argument-hint: "[check|apply] [--config <path>] [--root <dir>]... [--repo <dir>]... [--skip <name>]..."
 ---
 
+# Setup
+
 **Arguments.** `[check|apply] [--config <path>] [--root <dir>]... [--repo <dir>]... [--skip <name>]...`. Full form: `[check|apply] [--config <path>] [--root <dir>]... [--repo <dir>]... [--canonical <github.com/owner/repo=path>]... [--ack-unavailable <github.com/owner/repo>]... [--skip <name>]... [--extend-skip <name>]... [--max-depth <1..12>]`
 
 ## Purpose

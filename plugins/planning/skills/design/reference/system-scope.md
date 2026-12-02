@@ -69,3 +69,11 @@ so `/planning:design-handoff` lists its rows and `/planning:plan` seeds its risk
 
 Stumble: risks found during design were lost at the handoff, and the plan listed its own from
 scratch.
+
+## System-scope steps
+
+`system` scope only, and suggested, not required: three more threads in `design-threads.md`,
+named `Quality scenarios`, `Capacity estimates` and `Risks`. Scenarios come from the Brief's
+quality requirements, never re-asked, and a prototype Brief defers them in one line; an unknown
+capacity input becomes a `target assumed ... revisit if ...` line; risk rows take
+`/planning:plan`'s risk-table columns, as the sections above say.

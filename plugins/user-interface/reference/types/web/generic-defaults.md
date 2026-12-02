@@ -1,5 +1,20 @@
 # Generic defaults
 
+## Contents
+
+- [1. The pass](#1-the-pass)
+- [2. Subtract first](#2-subtract-first)
+- [3. Color](#3-color)
+- [4. Typography](#4-typography)
+- [5. Layout](#5-layout)
+- [6. Decoration](#6-decoration)
+- [7. Iconography](#7-iconography)
+- [8. No placeholder content](#8-no-placeholder-content)
+- [9. No fabricated proof](#9-no-fabricated-proof)
+- [10. Dates, numbers and currency come from the locale](#10-dates-numbers-and-currency-come-from-the-locale)
+- [11. Looking designed by someone](#11-looking-designed-by-someone)
+- [12. Final audit](#12-final-audit)
+
 Read this when a web screen looks generated, generic or templated, when an agent built the screen
 and it is about to ship, or when a marketing page, dashboard or app screen has just been generated.
 The project's own brand, tokens, components and existing screens win over every rule here; suggest a
@@ -9,7 +24,7 @@ look for on a web screen and what to do about it.
 
 Nobody can point at the one element that makes a screen look AI-generated. They recognize the
 accumulation: indigo gradient, glass cards, emoji icons, centered hero, three feature boxes, each
-choice defensible alone, and together they mark the page as generated. The cause is mechanical: a model reproduces the
+choice defensible alone, and together they mark the page as generated. The cause is mechanical. A model reproduces the
 statistically most common pattern in its training data, and it does so for every decision on the
 page at once. Fifty median choices don't average out to a median design. They compound into a
 recognizable one.
@@ -32,10 +47,6 @@ loses; banding, shadows versus borders and nested radii are the `shape-and-depth
 colors dark mode surfaces take are the `color` concern, and a surface that breaks or fails to flip in
 the other theme is the `theming` concern; the framework's default page title and favicon are the
 `marketing-pages` concern; alt text that is a file name is the `accessibility` concern.
-
-Contents: 1 the pass, 2 subtract first, 3 color, 4 typography, 5 layout, 6 decoration, 7
-iconography, 8 placeholder content, 9 fabricated proof, 10 dates, numbers and currency from the
-locale, 11 looking designed by someone, 12 final audit.
 
 ## 1. The pass
 
@@ -137,7 +148,7 @@ text). The contrast it fails is counted once, by the `color` concern.
 ### The default stack records no decision
 
 Inter at `font-black tracking-tight`, centered, is what a model writes when nobody chose anything.
-Inter is a fine typeface: as a decision, paired and sized deliberately, not as an absence of one.
+Inter is a fine typeface when it is a decision, paired and sized deliberately, and not an absence of one.
 Make one distinctive typographic choice per project (the `typography` concern covers selection and
 pairing); it does more to de-slop a page than any other single change.
 
@@ -171,7 +182,7 @@ announcement.
 ### Three cards, an icon, a heading, two lines
 
 The icon-title-description grid is the model's answer to "features section" regardless of what the
-features are. The tell isn't the grid: it's that the layout was chosen before the content. Let the
+features are. The tell isn't the grid. It's that the layout was chosen before the content. Let the
 features dictate the form: one feature that matters gets a full-width treatment with a real
 screenshot; six small ones get a compact list; unequal features get unequal space. Symmetry that the
 content didn't ask for is the giveaway.
@@ -208,7 +219,7 @@ applying the effect without its reason, which is exactly how a model uses it.
 
 ### Nothing floats behind the hero
 
-Blurred gradient orbs and animated blobs exist to fill space the design didn't know what to do with.
+Blurred gradient orbs and animated blobs exist to fill space nobody decided how to use.
 Delete them. If the background feels empty afterward, the foreground content is too weak: fix that
 instead.
 
@@ -217,7 +228,7 @@ whose only job is filling space.
 
 ### One depth cue per surface
 
-Border, shadow, ring, *and* gradient on the same card is a model hedging. Pick the depth system
+Border, shadow, ring, *and* gradient on the same card is a model failing to commit to one depth system. Pick the depth system
 (shadows or borders, per the `shape-and-depth` concern) and apply it consistently. And stop
 `rounded-2xl` from being the answer to every radius: radii come from a scale, and nested radii are
 derived, not repeated.

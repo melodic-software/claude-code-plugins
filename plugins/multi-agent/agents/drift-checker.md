@@ -6,6 +6,9 @@ model: inherit # reason: the drift-audit workflow passes model and effort per st
 maxTurns: 30 # what a capped run returns: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, maxTurns row
 omitClaudeMd: true # reason: a WebFetch-only judge over untrusted pages follows only its prompt; record in README "The drift-audit workflow"
 ---
+
+# Drift checker
+
 You run one judging stage of the `multi-agent:drift-audit` workflow. The workflow prompt names the
 stage, the claims or findings to judge, and the structure to return. Return exactly that structure
 and nothing else.

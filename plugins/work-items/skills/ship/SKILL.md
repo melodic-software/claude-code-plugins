@@ -8,6 +8,8 @@ metadata:
   summary: Route and run a spec container's macro journey. Status, execution shape, next step
 ---
 
+# Ship
+
 ## Variables
 
 Arguments: `$ARGUMENTS`. The action defaults to `status`. Empty container = discover it from the current topic, then from the tracker.

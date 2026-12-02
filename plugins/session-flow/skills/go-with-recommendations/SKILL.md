@@ -8,6 +8,8 @@ metadata:
   summary: Accept the latest recommendations after a full evidence check
 ---
 
+# Go with recommendations
+
 **Arguments.** `[exception ...]`, each in plain words. e.g., /go-with-recommendations,
 /go-with-recommendations except Q3: use the queue, /go-with-recommendations skip the rename
 

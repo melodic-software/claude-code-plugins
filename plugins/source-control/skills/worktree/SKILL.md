@@ -8,6 +8,8 @@ metadata:
   summary: Create, inspect, and clean git worktrees for parallel sessions
 ---
 
+# Worktree
+
 **Arguments.** `[create|status|cleanup|audit|review] [args]`. e.g., /worktree create feat/my-feature, /worktree status, /worktree cleanup [`<path>`...] [--dry-run], /worktree audit, /worktree review
 
 ## Repository context. Gather first
@@ -254,7 +256,7 @@ This skill complements other workflow components. It does not duplicate their lo
 
 | Component | Relationship |
 |-----------|-------------|
-| `/source-control:pull-request merge` (Phase 4) | Handles post-merge cleanup as part of PR lifecycle. `/source-control:worktree cleanup` is the standalone version for ad-hoc or batch cleanup |
+| `/source-control:pull-request merge` (Phase 4) | Transitions the worktree after merge (reuse it, or release this session's lock) and never removes it; `/source-control:worktree cleanup` removes merged worktrees |
 | `/source-control:pull-request create` (Phase 2.1) | Detects default-branch checkout and suggests `/source-control:worktree create` |
 | Project session-start hooks (if any) | May warn on main or auto-configure fresh worktrees; this skill verifies setup ran per context/create.md's post-create checks |
 | Recurring maintenance tracker items | Can invoke `/source-control:worktree audit` periodically |

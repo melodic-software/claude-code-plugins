@@ -8,9 +8,9 @@ metadata:
   summary: Run the session alone while the person is away and report on return
 ---
 
-**Arguments.** `[until <time>|<trip>|fresh session] [scope ...]`. e.g., /step-away, /step-away until 7am, /step-away driving all day, /step-away fresh session finish the parser plan
-
 # Step away
+
+**Arguments.** `[until <time>|<trip>|fresh session] [scope ...]`. e.g., /step-away, /step-away until 7am, /step-away driving all day, /step-away fresh session finish the parser plan
 
 The person is leaving and wants to come back to finished safe work and a short report that shows
 first what needs them. When the two conflict, never choosing at a fork without the person beats

@@ -6,9 +6,9 @@ disable-model-invocation: false
 allowed-tools: ["Workflow(knowledge:docpage-digest-batch)"]
 ---
 
-**Arguments.** `<topic> <seed-url> [more-seed-urls...] [--epic <slug>] [--max-resources N]`. Full form: `<topic> <seed-url> [more-seed-urls...] [--epic <slug>] [--max-resources N] [--granularity deep|section] [--include <glob>...] [--exclude <glob>...]`
-
 # Map Corpus
+
+**Arguments.** `<topic> <seed-url> [more-seed-urls...] [--epic <slug>] [--max-resources N]`. Full form: `<topic> <seed-url> [more-seed-urls...] [--epic <slug>] [--max-resources N] [--granularity deep|section] [--include <glob>...] [--exclude <glob>...]`
 
 Turn a topic plus seed URLs into a corpus slice that proves what was read: every discovered URL
 classified, every in-corpus resource decomposed by a deterministic script into a node manifest,

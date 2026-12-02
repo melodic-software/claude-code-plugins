@@ -6,6 +6,13 @@ All three tiers cover the same nine required sections. Tier governs verbosity, n
 
 ---
 
+## Contents
+
+- [Tier 1. Thin one-pager](#tier-1-thin-one-pager)
+- [Tier 2. Consumer feature](#tier-2-consumer-feature)
+- [Tier 3. B2B / internal](#tier-3-b2b--internal)
+- [Tier selection cheat sheet](#tier-selection-cheat-sheet)
+
 ## Tier 1. Thin one-pager
 
 Use when: small feature, single team owns it, low ambiguity, fast lock. ~½ page.

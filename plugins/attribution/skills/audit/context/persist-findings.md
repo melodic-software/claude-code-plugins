@@ -38,10 +38,8 @@ below).
 
 ## Where the file goes
 
-Resolve per the contract's "Where the file goes": the current branch's findings directory in the
-memory slice (`<memory_dir>/reviews/<branch-slug>/`, `.work/` unless the project's instructions
-declare another root); honor the self-ignore guard; and prove the destination is outside tracked
-space before writing. A destination that cannot be
+Resolve the destination and the self-ignore guard per the contract's "Where the file goes" section,
+then prove the destination is outside tracked space before writing: a destination that cannot be
 proven is reported and not written to.
 
 **This resolution is model work and stays model work.** It reads prose, a `CLAUDE.md`

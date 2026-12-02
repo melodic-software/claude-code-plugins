@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 `/testing:audit` and the opt-in `test-weaken` hook find tests by the shipped adapters' filename globs

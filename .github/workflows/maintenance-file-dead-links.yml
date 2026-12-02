@@ -117,7 +117,7 @@ jobs:
           MORE: ${{ needs.download-dead-links.outputs.more }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           MARKER: <!-- link-check-dead-pointer rollup -->
-          DEMOTION_PATH: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/attribution/skills/audit/reference/dispositions.md#the-demotion-path-when-a-pointer-later-dies
+          DEMOTION_PATH: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/link-dispositions/README.md#the-demotion-path-when-a-pointer-later-dies
         run: |
           set -euo pipefail
           [[ "$MORE" =~ ^[0-9]+$ ]] || MORE=0

@@ -10,6 +10,8 @@ metadata:
   summary: Coverage and CRAP read from build artifacts, no verdict
 ---
 
+# Audit coverage
+
 ## Pre-computed context
 
 Current branch: !`git branch --show-current 2>/dev/null || echo "unknown"`
@@ -152,12 +154,12 @@ does not land on one of the well-known names.
 Everything tunable resolves through the code-metrics layers (layers and keys in
 `${CLAUDE_PLUGIN_ROOT}/reference/config.md`):
 
-| Key | Default | Effect |
-|---|---|---|
-| `coverage.artifacts` | `[]` | Explicit artifact paths; empty means auto-discover. A listed path that does not exist is a usage error, so a stale entry is loud |
-| `coverage.path_prefix_strip` | `[]` | Prefixes removed from artifact paths before the join, for compiled-output layouts (`dist/`, `build/`) |
-| `coverage.reference` | `null` | No bar. A number counts rows below it as `over_reference` and nothing else |
-| `coverage.crap.reference` | `null` | No bar; no standard sets one for CRAP |
+| Key | Effect |
+|---|---|
+| `coverage.artifacts` | Explicit artifact paths; empty means auto-discover. A listed path that does not exist is a usage error, so a stale entry is loud |
+| `coverage.path_prefix_strip` | Prefixes removed from artifact paths before the join, for compiled-output layouts (`dist/`, `build/`) |
+| `coverage.reference` | A number counts rows below it as `over_reference` and nothing else; unset, there is no bar |
+| `coverage.crap.reference` | As `coverage.reference`, for CRAP; no standard sets one |
 
 `/code-metrics:setup` writes the team file and probes the collectors.
 

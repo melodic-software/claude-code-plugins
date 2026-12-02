@@ -8,6 +8,8 @@ metadata:
   summary: Rank evidence-cited improvement candidates across dimensions; execution goes to the pipeline
 ---
 
+# Find
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
@@ -321,9 +323,9 @@ the target's tracked files.
 
 Every `context/` recipe this skill uses is named above by its full path,
 `${CLAUDE_PLUGIN_ROOT}/skills/find/context/<file>.md`: open it with one Read of that path, and
-never Glob or Grep the plugin directory to find it. The path is already known, and in our eval
-runs a sandbox denied those searches and invalidated the runs
-([#13768](https://github.com/melodic-software/claude-code-plugins/issues/13768)). The `context/` files write the plugin's root directory as `<plugin-root>`, which is
+never Glob or Grep the plugin directory to find it. The path is already known, a sandbox can deny
+a Glob or Grep on the plugin directory and invalidate the run, and a recursive search of the plugin
+cache that a subagent abandons can leave an orphaned `grep` process pinning a CPU on Windows. The `context/` files write the plugin's root directory as `<plugin-root>`, which is
 `${CLAUDE_PLUGIN_ROOT}`. Put that path in place of the placeholder before running a command or
 writing it into a brief; never hand a `${…}` token from those files to the Bash tool.
 

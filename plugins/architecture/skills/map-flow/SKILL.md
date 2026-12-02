@@ -9,6 +9,8 @@ metadata:
   summary: Trace one C# entry point into a sequence diagram with a citation on every hop
 ---
 
+# Map flow
+
 <!-- portability-scope: ecosystem=dotnet - R3 declared-ecosystem surface (C# entry-point call trace) -->
 
 ## Repository context
@@ -33,13 +35,9 @@ and do not bind a call to a class that merely has a method of the same name.
 Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. This skill writes into `architecture_dir`
 and reads no dialect key: the picture is always a mermaid `sequenceDiagram`.
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"` and
-follow the exit code; never parse the root instruction file yourself. Exit 0: read
-`<home>/architecture/README.md` for `architecture_dir`. Exit 1, 2, or 3: no declared home.
-
-In order: `--out <dir>` wins for this run alone, then a declared topic-doc value, then one
-question. `architecture_dir` has no default. An undeclared and unconfirmed home, including every
-non-interactive run, stops and points at `/architecture:setup`.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
+"Resolution order, per key"; never parse the root instruction file yourself.
 
 This skill never writes the consumer's root instruction file or its topic doc;
 `/architecture:setup apply` owns both.

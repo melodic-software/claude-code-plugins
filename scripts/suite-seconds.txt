@@ -767,7 +767,6 @@ scripts/check-cant-fail-scan.test.sh 1
 scripts/check-changed-skills.test.sh 3
 scripts/check-changelog-parity.test.sh 10
 scripts/check-code-metrics-config-reference.test.sh 2
-scripts/check-code-metrics-skill-prose.test.sh 1
 scripts/check-conformance-registry.test.sh 1
 scripts/check-contract-clause-coverage.test.sh 2
 scripts/check-cross-plugin-source-drift.test.sh 1
@@ -844,7 +843,6 @@ scripts/sync-shared-copies.test.sh 1
 scripts/test-git-helpers.test.sh 1
 scripts/test-plugin-mods.test.sh 1
 scripts/test_check_code_metrics_config_reference.py 2
-scripts/test_check_code_metrics_skill_prose.py 1
 scripts/test_check_contract_clause_coverage.py 2
 scripts/test_check_line_citations.py 1
 scripts/test_check_manifest_duplicate_keys.py 1

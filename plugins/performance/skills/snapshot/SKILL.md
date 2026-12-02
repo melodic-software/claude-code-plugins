@@ -8,6 +8,8 @@ metadata:
   summary: Capture a snapshot only from a host proven measurable
 ---
 
+# Snapshot
+
 **Arguments.** `[baseline|post] [<target>]`. e.g. /performance:snapshot baseline, /performance:snapshot post
 
 ## Purpose

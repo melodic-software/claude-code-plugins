@@ -8,6 +8,12 @@ job with no model pushes the working tree's changes as one commit, and another v
 replies and posts them exactly as written, or posts none, naming that commit, then records the
 round.
 
+## Action contract
+
+| Action | Entry point | Use case |
+|--------|-------------|----------|
+| `comments --ci` | Phase 3.5 (CI) | The pr-unblock lane's unattended mode: the runner's kept reviewer-bot threads and the trusted people's top-level comments addressed to the lane, or an earlier pr-verify FAIL's notes, only, through its review-thread tool, running no head code. See [comments-ci.md](comments-ci.md) |
+
 ## The review-thread tool
 
 The preamble names the tool's path. It is the only shell command this mode runs, besides

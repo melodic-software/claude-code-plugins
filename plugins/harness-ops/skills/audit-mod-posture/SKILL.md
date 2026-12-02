@@ -8,6 +8,8 @@ metadata:
   summary: Inventory installed and built-in mods with their hooks and calls, and the guard state
 ---
 
+# Audit mod posture
+
 **Arguments.** `[--builtin-json <inventory-report>] [--project <dir>] [--surface desktop]`.
 `--builtin-json` is the JSON report `/harness-ops:inventory` writes; without it the built-in tier
 is not listed. `--project` names the project whose installs count (default: the current directory).

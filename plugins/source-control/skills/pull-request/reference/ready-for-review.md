@@ -11,6 +11,23 @@ the pre-pr-ordering contract, bundled at
 [`<plugin-root>/reference/pre-pr-ordering.md`](../../../reference/pre-pr-ordering.md).
 Read it there; this phase cites it and never states a different one.
 
+## Contents
+
+- [Action contract](#action-contract)
+- [2.5.1 Refuse without a pull request](#251-refuse-without-a-pull-request)
+- [2.5.2 Update the branch from the base](#252-update-the-branch-from-the-base)
+- [2.5.3 Review and verify the updated head](#253-review-and-verify-the-updated-head)
+- [2.5.4 Flip to ready](#254-flip-to-ready)
+- [2.5.5 Post the evidence comment](#255-post-the-evidence-comment)
+- [2.5.6 Hand the pull request to the change digest](#256-hand-the-pull-request-to-the-change-digest)
+- [2.5.7 Report](#257-report)
+
+## Action contract
+
+| Action | Entry point | Use case |
+|--------|-------------|----------|
+| `ready` | Phase 2.5 | Update the branch from its base by the method the shared branch-update decision chooses (`ready --unattended` never rewrites a pushed head), run the code and security reviews over the PR diff in fresh-context subagents (each skipped when its CI review lane is present and healthy, [review-venue.md](review-venue.md)) and the verify gate on the updated head (a failure with the same exit status and the same failing test names on the base commit records `base-fail`, reported and not holding the flip; its test suites skipped when CI's test lanes already passed on that head, reported as `skipped (CI covers it)`; `ready --verify-local` runs them anyway), flip the draft to ready (the base branch's `pre_ready` list can turn off any of its six configurable steps; each step's outcome is reported), post the `evidence` comment when an evidence file exists for the confirmed head (`--evidence <file>` names one; attended runs only, and a refusal is reported, never undoes the flip), then hand the PR to `/review:explain-change` (if enabled), whose `digest_policy` decides whether a digest is offered or built, then to `/review:reviewer-media` (if enabled), whose policy decides whether a narrated walkthrough is built (neither gates anything). Never arms auto-merge: ready starts the AI reviews. Refuses on a branch with no PR, and leaves in draft a held or superseded draft, or one whose body closes an issue the diff does not finish. `ready --unattended` (every lane, loop or dispatched caller) also leaves a draft a person asked for (its `Draft:` body line) in draft. `ready [<pr>] --skip <step>[,<step>...] --reason "<text>"` lets a person present skip configurable steps for this run only, reported and recorded in one PR comment, never in the body; refused unattended. See [ready-for-review.md](ready-for-review.md) |
+
 ## 2.5.1 Refuse without a pull request
 
 Resolve the repository once with `scripts/target-repo.sh` and report the `target repository:` line

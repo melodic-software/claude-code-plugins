@@ -4,6 +4,12 @@ Notable changes to the detector-findings contract (SemVer). Changing a producer-
 the coexistence obligations, or an enforceability verdict is a major bump; additive guidance or a new
 adopter row is a minor bump; docs-only clarification is a patch.
 
+## [3.12.1] - 2026-12-02
+
+**Patch, docs-only.** The three `harness-config/audit-instructions` rows that linked the skill's
+private `criteria.md` now name `/harness-config:audit-instructions` checks I31, I32 and I33. No
+row, producer-owned field's rule or enforceability verdict moves.
+
 ## [3.12.0] - 2026-11-25
 
 **Minor, additive.** New adopter row `code-tidying/remove-comments/rule-glossary-candidate`: a domain

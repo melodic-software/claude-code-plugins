@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/planning/schemas/planning.schema.json
 # test-scope: plugins/planning/reference/config.md
-# test-scope: plugins/planning/skills/plan/SKILL.md
+# test-scope: plugins/planning/skills/plan/SKILL.md plugins/planning/skills/plan/context/create.md
 # test-scope: plugins/planning/skills/devils-advocate/SKILL.md
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/lib/resolve-convention-home.sh plugins/planning/skills/setup/scripts/parse-concern-value.sh plugins/planning/skills/setup/scripts/yaml-subset.awk
 # test-scope: plugins/planning/evals/fixtures/stress-arm/*
@@ -68,7 +68,7 @@ if grep -qE '^\| .plan_stress_test. \|.*\| .auto. for each \|' <<<"$home_keys"; 
 else
   fail 'config.md lists plan_stress_test as a convention-home key defaulting to auto'
 fi
-step3="$(section "$PLUGIN_DIR/skills/plan/SKILL.md" '### Step 3: Plan Stress-Test' '### ')"
+step3="$(section "$PLUGIN_DIR/skills/plan/context/create.md" '## Step 3: Plan Stress-Test' '## ')"
 for needle in 'plan_stress_test' 'reference/config.md' '"Convention-home keys"'; do
   if grep -qF "$needle" <<<"$step3"; then
     ok "plan Step 3 resolves the key through: $needle"

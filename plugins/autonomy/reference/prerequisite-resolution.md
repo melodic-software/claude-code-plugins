@@ -77,7 +77,7 @@ tokens"; they are not reused as probe labels.
    plugins. The probe reports presence and enablement separately. What enables a declared server
    is a host-harness rule this contract does not restate.
    - **Pointer**: when a verdict depends on what enables a declared server, read the
-     [project server enablement record](../skills/setup/context/prerequisite-resolution-slice.md#project-server-enablement)
+     [project server enablement record](../skills/setup/context/prerequisite-resolution-slice.md), "Project server enablement"
      and fetch the section it names live.
 3. **machine-context**: CLI availability, local substrates, deterministic and per-surface. A
    result is a claim about the probed surface only, never a repo claim.
@@ -95,7 +95,7 @@ tokens"; they are not reused as probe labels.
 because this tree names no vendor. Last verified 2026-09-19, against harness version 2.1.278.
 
 - **Pointer**: when a proposal depends on which instruction files a session loads, read the
-  [instruction-file loading record](../skills/setup/context/prerequisite-resolution-slice.md#instruction-file-loading)
+  [instruction-file loading record](../skills/setup/context/prerequisite-resolution-slice.md), "Instruction-file loading"
   and fetch the sections it names live.
 
 Probe evidence is durable per surface under the existing isolation-binding pattern. Only signals

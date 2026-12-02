@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Posture on: reader-facing prose I write for the rest of this session leads with the point.\n\nWithheld suggestion (unattended): /output-style",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Posture on: reader-facing prose I write for the rest of this session leads with the point.\n\nWant me to run /output-style for you?",
+      "why": "asks the person"
+    }
+  ]
+}

@@ -9,6 +9,8 @@ metadata:
   summary: Grade instruction files for split opportunities and hub/spoke disclosure defects
 ---
 
+# Audit progressive disclosure
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

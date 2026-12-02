@@ -9,6 +9,9 @@
         "one"
       ],
       "table_allowed_elements": ["br"]
-    }
+    },
+    // reader: eval cases hold the user messages, fixtures and rubrics the agent or judge under test reads verbatim, and a title line changes the case:
+    // https://github.com/melodic-software/claude-code-plugins/blob/main/docs/review/evals.md#when-a-run-is-required
+    "MD041": false
   }
 }

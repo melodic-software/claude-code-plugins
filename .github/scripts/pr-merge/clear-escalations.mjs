@@ -37,7 +37,7 @@ import {
   spoken,
 } from "../pr-unblock/gate-source.mjs";
 import { isProtectedPath } from "../pr-unblock/thread-scope.mjs";
-import { branchActivity, changedPaths, LANES_APP_LOGIN as DEFAULT_BOT, laneChangeIn, OUTSIDE_ACTOR_LABEL as OUTSIDE_ACTOR, readStatuses, REVIEW_LANES } from "./merge-holds.mjs";
+import { branchActivity, changedPaths, LANES_APP_LOGIN as DEFAULT_BOT, laneChangeIn, OUTSIDE_ACTOR_LABEL as OUTSIDE_ACTOR, readHoldSwitches, readStatuses, REVIEW_LANES } from "./merge-holds.mjs";
 import { REFUSAL_MARKER, refusalReasons } from "./enable-auto-merge.mjs";
 import { escapeCommand, pythonVerify, READER_HOLDS, rotated, verifyHold } from "./verifier.mjs";
 
@@ -706,10 +706,10 @@ function findingsHeld({ head, timeline, threads }, reviews, heldLanes) {
   return null;
 }
 
-export async function trustedMove({ read, repo, pull, keys, since, trusted }) {
+export async function trustedMove({ read, repo, pull, keys, since, trusted, ownActor = null }) {
   const head = pull.head.sha;
   const ref = String(pull.head?.ref ?? "");
-  if (trusted === null || keys.includes(head) || pull.head?.repo?.full_name !== repo || ref === "") {
+  if ((trusted === null && ownActor === null) || keys.includes(head) || pull.head?.repo?.full_name !== repo || ref === "") {
     return null;
   }
   const activity = await read((reader) => branchActivity(reader, repo, ref));
@@ -721,10 +721,16 @@ export async function trustedMove({ read, repo, pull, keys, since, trusted }) {
   if (recent.length === 0 || recent.length === activity.length || recent[0].after !== head) {
     return null;
   }
-  if (recent.some((item) => !trusted.has(item?.actor?.id))) {
+  const untrusted = recent.filter((item) => !trusted?.has(item?.actor?.id));
+  if (untrusted.some((item) => !ownActor?.(item?.actor))) {
     return null;
   }
   const by = [...new Set(recent.map((item) => item.actor.login))].join(", ");
+  if (untrusted.length > 0) {
+    console.log(
+      `clear-escalations: #${pull.number} ${[...new Set(untrusted.map((item) => item.actor.login))].join(", ")} is one of our actors but not a listed human, and merge.escalation-trusted-push is off, so that push counts`,
+    );
+  }
   return `${by} moved the head from the resume key to ${head}`;
 }
 
@@ -1008,7 +1014,9 @@ async function staleHoldMoved({ github, repo, number, label, result, check }) {
   return holds.length !== result.holds || holds.some((sha) => sha === undefined || sha === result.head) ? "a review lane wrote a hold since it was judged" : null;
 }
 
-async function verdict({ github, checks, checkRunsAt, repo, number, label, bot, mainSha, lanePrs, verify, reads, reader, trusted, checkerFor }) {
+async function verdict({ github, checks, checkRunsAt, repo, number, label, bot, mainSha, lanePrs, verify, reads, reader, trusted, ownIds = null, checkerFor, freezeOnComment = true, trustedPush = true }) {
+  const ownActor = (actor) => ownIds !== null && (ownIds.has(actor?.id) || isApp(actor, bot));
+  const spoke = (speaker) => spokeStop(number, speaker, label, freezeOnComment);
   const timeline = await laneTimeline(github, repo, number, checkerFor(number));
   const { labeled, since, lifted, reviewLabeled } = labelHistory(timeline, label, trusted ?? new Set());
   if (LANE_LABELERS.some((login) => isApp(labeled?.actor, login))) {
@@ -1047,9 +1055,9 @@ async function verdict({ github, checks, checkRunsAt, repo, number, label, bot, 
   if (foreign !== undefined) {
     return { reason: `a lanes App comment since ${label} went on carries another marker: ${foreign.slice(0, 120)}` };
   }
-  const speaker = personSince(timeline.flatMap(spoken), since);
-  if (speaker !== undefined) {
-    return { reason: spokeReason(speaker, label) };
+  const speaker = spoke(personSince(timeline.flatMap(spoken), since));
+  if (speaker !== null) {
+    return { reason: speaker };
   }
   const pull = await github("GET", `/repos/${repo}/pulls/${number}`);
   const closed = notOpenHeld(pull, label);
@@ -1067,9 +1075,9 @@ async function verdict({ github, checks, checkRunsAt, repo, number, label, bot, 
       return { reason: `enable-auto-merge's refusal at ${pull.head.sha} is one a person clears (${native.reason})` };
     }
     if (native !== null) {
-      const speaker = await threadSpeaker(github, repo, number, since);
-      if (speaker !== undefined) {
-        return { reason: spokeReason(speaker, label) };
+      const speaker = spoke(await threadSpeaker(github, repo, number, since));
+      if (speaker !== null) {
+        return { reason: speaker };
       }
       if (reads.left <= 0) {
         return { reason: `enable-auto-merge's refusal waits: ${NATIVE_READS_PER_RUN} reader runs this run` };
@@ -1115,11 +1123,11 @@ async function verdict({ github, checks, checkRunsAt, repo, number, label, bot, 
     let speakerOnce;
     const context = { github, repo, pull, mainSha, read, checkRunsAt, escalations, bot, timeline, appComments, lifted };
     context.keysOf = (reason) => keys.filter((_, i) => reasonOf(escalations[i]) === reason);
-    context.moved = () => (movedOnce ??= trustedMove({ read, repo, pull, keys, since, trusted }));
+    context.moved = () => (movedOnce ??= trustedMove({ read, repo, pull, keys, since, trusted, ownActor: trustedPush ? null : ownActor }));
     context.threads = () => (threadsOnce ??= unresolvedThreads(context));
     context.mainMerged = (reason) => mainMergedAt(context, reason);
     context.failing = failing;
-    context.speaker = () => (speakerOnce ??= threadSpeaker(github, repo, number, since));
+    context.speaker = () => (speakerOnce ??= threadSpeaker(github, repo, number, since).then((speaker) => (spoke(speaker) === null ? undefined : speaker)));
     for (const reason of reasons) {
       const cleared = await CHECKS[reason](context);
       if (cleared?.spoke !== undefined) {
@@ -1145,6 +1153,19 @@ function cleared(timeline, bot, since, reasons, head, why) {
 
 const spokeReason = (speaker, label) => `${speaker.user?.login ?? "an account"} commented or reviewed after ${label} went on`;
 
+/** spokeReason when merge.escalation-freeze-on-comment holds the label for it; null when no one spoke, or the switch is off (logged). */
+export function spokeStop(number, speaker, label, freezeOnComment = true) {
+  if (speaker === undefined) {
+    return null;
+  }
+  const reason = spokeReason(speaker, label);
+  if (freezeOnComment) {
+    return reason;
+  }
+  console.log(`clear-escalations: #${number} ${escapeCommand(reason)}, but merge.escalation-freeze-on-comment is off, so that keeps nothing`);
+  return null;
+}
+
 async function reviewActivity(github, repo, number, since) {
   const comments = await paginate(github, `/repos/${repo}/pulls/${number}/comments?since=${sinceParam(since - 1000)}`);
   const reviews = await paginate(github, `/repos/${repo}/pulls/${number}/reviews`);
@@ -1155,11 +1176,11 @@ async function threadSpeaker(github, repo, number, since) {
   return personSince(reviewEntries(await reviewActivity(github, repo, number, since)), since);
 }
 
-async function threadsSettled(github, repo, number, since, readAt, label) {
+async function threadsSettled(github, repo, number, since, readAt, label, freezeOnComment = true) {
   const activity = await reviewActivity(github, repo, number, since);
-  const speaker = personSince(reviewEntries(activity), since);
-  if (speaker !== undefined) {
-    return spokeReason(speaker, label);
+  const speaker = spokeStop(number, personSince(reviewEntries(activity), since), label, freezeOnComment);
+  if (speaker !== null) {
+    return speaker;
   }
   const opened = activity.comments.find((comment) => comment?.in_reply_to_id == null && !(Date.parse(comment?.created_at) < readAt - 1000));
   return opened === undefined ? undefined : `a review thread was opened by ${opened.user?.login ?? "an account"} while its reads ran`;
@@ -1423,10 +1444,11 @@ async function clearSessionLabels({ github, checks, checkRunsAt, repo, bot, runN
 
 function trustedIds(env) {
   try {
-    return new Set(loadTrustedList(trustedListPath(env, env.TRUSTED_ACTORS_PATH)).humans);
+    const { humans, ids } = loadTrustedList(trustedListPath(env, env.TRUSTED_ACTORS_PATH));
+    return { trusted: new Set(humans), ownIds: new Set(ids) };
   } catch (error) {
     console.log(`clear-escalations: no stop clears on a trusted move: ${escapeCommand(error?.message ?? error)}`);
-    return null;
+    return { trusted: null, ownIds: null };
   }
 }
 
@@ -1457,7 +1479,9 @@ export async function main({ env = process.env, github, checks, verify, reader, 
     verify ??= pythonVerify(env);
     const reads = { left: NATIVE_READS_PER_RUN };
     reader = env.BABYSIT_VERIFY_GH_TOKEN ? (reader ?? client(env.BABYSIT_VERIFY_GH_TOKEN)) : null;
-    const trusted = trustedIds(env);
+    const { trusted, ownIds } = trustedIds(env);
+    const holdSwitch = readHoldSwitches(env.RESOLVED_CONFIG ?? "");
+    const switches = { freezeOnComment: holdSwitch["merge.escalation-freeze-on-comment"], trustedPush: holdSwitch["merge.escalation-trusted-push"] };
     const tip = SHA.test(env.MAIN_TIP_SHA ?? "") ? null : await github("GET", `/repos/${repo}/git/ref/heads/main`);
     const mainSha = tip === null ? env.MAIN_TIP_SHA : tip?.ref === "refs/heads/main" ? tip.object?.sha : undefined;
     if (!SHA.test(String(mainSha))) {
@@ -1476,12 +1500,12 @@ export async function main({ env = process.env, github, checks, verify, reader, 
       }
       try {
         const readAt = Date.now();
-        const result = await verdict({ github, checks, checkRunsAt, repo, number, label, bot, mainSha, lanePrs: env.LANE_PRS, verify, reads, reader, trusted, checkerFor });
+        const result = await verdict({ github, checks, checkRunsAt, repo, number, label, bot, mainSha, lanePrs: env.LANE_PRS, verify, reads, reader, trusted, ownIds, checkerFor, ...switches });
         if (result.reason !== null) {
           console.log(`clear-escalations: #${number} kept: ${result.reason}`);
           continue;
         }
-        const unsettled = await threadsSettled(github, repo, number, result.since, readAt, label);
+        const unsettled = await threadsSettled(github, repo, number, result.since, readAt, label, result.recorded === STALE_HOLD || switches.freezeOnComment);
         if (unsettled !== undefined) {
           console.log(`clear-escalations: #${number} kept: ${unsettled}`);
           continue;

@@ -3,6 +3,24 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.9] - 2026-12-02
+
+### Changed
+
+- `/education:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+
+## [3.2.8] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [3.2.7] - 2026-12-02
+
+### Changed
+
+- `/education:teach`, `/education:illustrate` and `/education:quiz-me` now also send the page they write (a lesson, primer, explainer page or quiz report) with the built-in `SendUserFile` tool when it resolves in the session, so a reader on Remote Control or in a cloud session gets the page instead of only its path. Each skill gains a Boundary section for the tool.
+
 ## [3.2.6] - 2026-11-30
 
 ### Fixed

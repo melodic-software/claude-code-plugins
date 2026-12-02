@@ -364,7 +364,7 @@ runs:
       if: (inputs.activity == 'sync-shared-copies' && steps.sync.outputs.state == 'written') && steps.scan-sync.outputs.clean == 'true'
       uses: actions/upload-artifact@v7
       with:
-        name: patch-pr-unblock-sync-shared-copies-${{ github.run_attempt }}
+        name: patch-pr-unblock-sync-shared-copies-${{ inputs.lane != 'pr-unblock' && 'sync-shared-copies-' || '' }}${{ github.run_attempt }}
         path: ${{ runner.temp }}/sync-shared-copies-patch/patch.diff
         if-no-files-found: error
         retention-days: 1
@@ -429,7 +429,7 @@ runs:
       if: (inputs.activity == 'fix-test-scope' && steps.build.outputs.state == 'written') && steps.scan-test-scope.outputs.clean == 'true'
       uses: actions/upload-artifact@v7
       with:
-        name: patch-pr-unblock-fix-test-scope-${{ github.run_attempt }}
+        name: patch-pr-unblock-fix-test-scope-${{ inputs.lane != 'pr-unblock' && 'fix-test-scope-' || '' }}${{ github.run_attempt }}
         path: ${{ runner.temp }}/declare-test-scope-patch/patch.diff
         if-no-files-found: error
         retention-days: 30
@@ -542,7 +542,7 @@ runs:
       if: (inputs.activity == 'review-dependency' && steps.select-dependency.outputs.pin-state == 'written') && steps.scan-pin.outputs.clean == 'true'
       uses: actions/upload-artifact@v7
       with:
-        name: patch-pr-unblock-review-dependency-${{ github.run_attempt }}
+        name: patch-pr-unblock-review-dependency-${{ inputs.lane != 'pr-unblock' && 'review-dependency-' || '' }}${{ github.run_attempt }}
         path: ${{ runner.temp }}/dependency-pin/patch.diff
         retention-days: 1
         if-no-files-found: error

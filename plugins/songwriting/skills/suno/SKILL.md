@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
+# Suno
+
 ## Purpose
 
 Generate, refine, and debug both Suno fields, **style/genre** and **lyrics**, with v5.5-era

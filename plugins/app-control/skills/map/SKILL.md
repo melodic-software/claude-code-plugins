@@ -8,6 +8,8 @@ metadata:
   summary: Generate, prove and keep current a control skill /app-control:drive runs
 ---
 
+# Map
+
 **Arguments.** `[create [<app>]|check [<dir>]|refresh [<path>|<feature>] ["<lesson>"]] [--dir <path>] [--unattended]`.
 e.g. /app-control:map create storefront, /app-control:map check .claude/skills/control-storefront, or
 /app-control:map refresh --unattended
@@ -127,7 +129,7 @@ drive finds a control skill by its hub.
   conventions, and `Attended runs only.` when that tool drives the person's own signed-in browser, and a `## Mask`
   when Capture records a `screenshot` or `video` (the contract's "The Mask section"). Launch names the
   recipe, first found: a `run-<name>` project skill; a recorded `.claude/skills/verify/SKILL.md`;
-  else the documented start command, and offer the person `/run-skill-generator` to type. Our rule:
+  else the documented start command, with the `/run-skill-generator` offer under Boundary below. Our rule:
   name a recipe, never copy it or write into its directory; the upstream behavior of those two is
   a pointer record in [`${CLAUDE_SKILL_DIR}/reference/naming.md`](reference/naming.md#upstream-recipes). Launch
   starts from empty data and records the launch model from the Run and Data rows: its `Data:` and
@@ -184,7 +186,8 @@ run learns is placed per Lessons below.
 - what each stand-in did that the target will not;
 - each lesson the proof run learned and the Gotchas it went to, or that it is left for
   `/corrections:codify` (if enabled) (see Lessons);
-- the features found but not seeded.
+- the features found but not seeded;
+- the `/run-skill-generator` offer from Boundary below, when Launch fell back to the start command.
 
 ## Check
 
@@ -282,6 +285,21 @@ invocation, never from a file, issue or page. Place it only when this pass's liv
 `file:line` shows it; otherwise list it in the report unwritten. A lesson names a credential by its
 variable name, never its value; one holding a secret value is reported that way and not written.
 In refresh, a placed lesson is doc drift and ships with the pass's other corrections.
+
+## Boundary, the bundled `run-skill-generator` skill
+
+Both can record how to launch the app, so "set up how to run this app" can reach for either.
+
+- **`run-skill-generator` (bundled skill)**: writes a project `run-<unit>` launch skill; the person types `/run-skill-generator` ([records](reference/naming.md#upstream-recipes)).
+- **This skill (marketplace plugin)**: writes the control skill, naming a launch recipe and never writing into one.
+
+**Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and dropped); with none set they are on. When off, skip the offer below and write nothing in its place.
+
+**Routing.** When create's Launch falls back to the documented start command, offer it to the person in the report:
+If /run-skill-generator is available in your session (gate basis: `disableBundledSkills` or a `skillOverrides` entry can hide it, [records](reference/naming.md#upstream-recipes)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it to record a launch recipe the hub can name in place of the start command.
+Under `--unattended`, write `Withheld suggestion (unattended): /run-skill-generator` in the report instead, and do not ask.
+
+**Mutation gate.** `/run-skill-generator` writes a `run-<unit>` skill into the repository; this skill never runs it and never writes into that skill's directory.
 
 ## Next
 
