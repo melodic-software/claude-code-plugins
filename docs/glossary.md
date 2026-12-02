@@ -225,7 +225,7 @@ Shown to users as: configurable per binding (default `needs-human`)
 **triage**
 
 The intake verdict on a work item: whether its claims hold, whether it is specified enough to build,
-and who may build it ([`/work-items:triage`](../plugins/work-items/skills/triage/SKILL.md)). The
+and who may build it (`/work-items:triage`). The
 `intake-triage` lane, the `triage-sweep` job and the `needs-triage` status carry this sense.
 
 Avoid: mutant triage, survivor triage (use **classify survivors**)
@@ -248,7 +248,7 @@ capacity with no model.
 The check, with no model, that lets a triage-approved issue into the build queue or defers,
 refuses or parks it: the second piece of **approve**
 ([`admit.mjs`](../.github/scripts/intake-triage/admit.mjs)). The ADR admission test
-([`adr`](../plugins/architecture/skills/adr/actions/record.md#admission-test-advisory)) is a
+(`/architecture:adr`, the "Admission test (advisory)" step) is a
 separate sense.
 
 Distinct from the **queue**: the `agent-ready` issues admission let in, waiting for a build run.
@@ -271,7 +271,7 @@ Avoid: refine (for intake)
 A work-item status with two meanings today, kept apart by context until the park states are
 decided on [#19771](https://github.com/melodic-software/claude-code-plugins/issues/19771):
 **verified** in **triage** (the claim held up,
-[`triage`](../plugins/work-items/skills/triage/SKILL.md)), and parked by **admission** for a
+`/work-items:triage`), and parked by **admission** for a
 refusal that is not a hold ([`admit.mjs`](../.github/scripts/intake-triage/admit.mjs)).
 
 **work class**
@@ -417,7 +417,7 @@ A compare run's own record that it ran no arm, the `<cause>` of its succeeded
 
 A checked-in ceiling on a count that fails CI when the count rises and is lowered as the count
 falls, so the count only moves down. Any counter can be ratcheted: lint violations, suppressions,
-performance or check counts ([`/toolchain:ratchet`](../plugins/toolchain/skills/ratchet/SKILL.md)).
+performance or check counts (`/toolchain:ratchet`).
 
 **ceiling**
 
@@ -429,7 +429,7 @@ A word with two senses; say which one is meant.
 
 - check: the checked-in list of offenders a check lets through while they are paid down, one entry
   per file, rule hit or exemption; a ceiling holds a count, a baseline its members
-  ([`zero-entries.md`](../plugins/toolchain/skills/ratchet/reference/zero-entries.md)). For a lint
+  (`/toolchain:ratchet`, its zero-entries rule). For a lint
   rule it is the linter's own baseline file, or a per-file counter where the linter has none.
 - measurement: the value measured before a change, which the after value is compared against
   (`/performance:snapshot`, `/verification:measure`).
@@ -578,7 +578,7 @@ Avoid: contract
 
 The `/visualization:visualize` mode where a person and the agent draw and revise one live canvas
 (tldraw or Excalidraw) over several turns; the final text diagram, not the canvas, is the record
-([`visualize`](../plugins/visualization/skills/visualize/SKILL.md)).
+(`/visualization:visualize`).
 
 ### Upstream records
 
@@ -681,7 +681,7 @@ answer (`page_cap` in the `github-access` settings).
 
 A worktree line in a reap run file whose verdict is `review`: the reap could not prove it safe to
 remove and keeps it until a rule or a **lane verdict** settles it
-([review action](../plugins/source-control/skills/worktree/context/review.md)).
+(`/source-control:worktree review`).
 
 **review lane**
 
@@ -694,7 +694,7 @@ anything (`plugins/source-control/scripts/worktree-review-lane.sh`).
 The **review lane**'s answer for one worktree, `release`, `keep` with a reason, or `publish` (its
 unlanded commits pushed to a held draft pull request), stored with the worktree's state key; only a
 `release` whose key still matches lets the reap remove the worktree
-([Lane verdicts](../plugins/source-control/skills/worktree/context/review.md#lane-verdicts)).
+(`/source-control:worktree review`, "Lane verdicts").
 
 Avoid: review verdict (the reap's own `verdict` field)
 

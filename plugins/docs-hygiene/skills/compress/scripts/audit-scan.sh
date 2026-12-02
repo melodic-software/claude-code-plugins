@@ -73,6 +73,20 @@ word_count() {
   echo "$n"
 }
 
+prose_view() {
+  awk '
+    /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
+    fence { next }
+    /^[[:space:]]*>/ { next }
+    {
+      gsub(/`[^`]*`/, "")
+      gsub(/"[^"]*"/, "")
+      gsub(/“[^”]*”/, "")
+      print
+    }
+  ' "$1" 2>/dev/null
+}
+
 classify_file() {
   local file="$1"
   local words tick_pairs path_hits flavor_hits
@@ -96,12 +110,16 @@ classify_file() {
   tick_pairs=$(grep -o '`' "$file" 2>/dev/null | wc -l | tr -d ' ')
   tick_pairs=$((tick_pairs / 2))
   path_hits=$(grep -Eo '(@[a-z][a-z0-9._/-]+\.(md|cs|sh|json|yaml)|@[A-Za-z0-9._/-]+|[a-z][a-z0-9._/-]+\.(md|cs|sh|json|yaml))' "$file" 2>/dev/null | wc -l | tr -d ' ')
-  flavor_hits=$(grep -oiwE "$FLAVOR_RE" "$file" 2>/dev/null | wc -l | tr -d ' ')
+  local prose prose_words
+  prose="$(prose_view "$file")"
+  flavor_hits=$(printf '%s\n' "$prose" | grep -oiwE "$FLAVOR_RE" | wc -l | tr -d ' ')
+  prose_words=$(printf '%s\n' "$prose" | wc -w | tr -d ' ')
+  ((prose_words < 50)) && prose_words=50
 
   local tick_dens path_dens flavor_dens
   tick_dens=$((tick_pairs * 1000 / words))
   path_dens=$((path_hits * 1000 / words))
-  flavor_dens=$((flavor_hits * 1000 / words))
+  flavor_dens=$((flavor_hits * 1000 / prose_words))
 
   if [[ "$flavor_dens" -lt 5 ]]; then
     emit_row "$file" '≤3%' 'SKIP' "flavor-token density $flavor_dens/kw < 5; disciplined-by-authorship; empirical baseline 9/9 reverted at 0.02-0.4%"

@@ -309,7 +309,7 @@ Reasoning as recorded:
 - The repo's own precedent for this class of question concluded *"no new plugin.
   Five work-item containers, three new skills inside existing plugins, everything
   else extends existing skills"*
-  (`.work/plugin-concept-enhancements/shared-understanding.md`, 2026-09-06).
+  (shared-understanding notes, 2026-09-06, not committed).
 - If anything is built, **extend `harness-ops:changelog` with a feature-scoped
   subject** rather than a release range: it already owns
   `context/repo-surfaces.md` (the "which repo surface must move" map) and a

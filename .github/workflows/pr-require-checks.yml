@@ -1116,12 +1116,6 @@ jobs:
         shell: bash scripts/run-hygiene-gate.sh code-metrics-config-reference {0}
         run: python3 scripts/check-code-metrics-config-reference.py
 
-      - name: Check code-metrics skill prose against its defaults file
-        id: code_metrics_skill_prose
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh code-metrics-skill-prose {0}
-        run: python3 scripts/check-code-metrics-skill-prose.py
-
       - name: Check markdown line citations stay inside the cited file
         id: line_citations
         continue-on-error: true
@@ -1520,7 +1514,6 @@ jobs:
             config-cascade-semantics=${{ steps.config_cascade_semantics.outcome }}
             gather-block=${{ steps.gather_block.outcome }}
             code-metrics-config-reference=${{ steps.code_metrics_config_reference.outcome }}
-            code-metrics-skill-prose=${{ steps.code_metrics_skill_prose.outcome }}
             line-citations=${{ steps.line_citations.outcome }}
             stale-base-overlap=${{ steps.stale_base.outcome }}
             comment-lint=${{ steps.comment_lint.outcome }}

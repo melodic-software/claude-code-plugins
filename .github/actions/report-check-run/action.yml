@@ -106,7 +106,7 @@ inputs:
     required: false
     default: ""
   base-path:
-    description: Base-SHA checkout holding the pr-pipeline schema.
+    description: Base-SHA checkout holding the pr-pipeline schema, from which the skip-reason enum is read.
     required: false
     default: .base
   head-sha-fallback:

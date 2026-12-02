@@ -5,6 +5,23 @@ seam, one label taxonomy, one canonical-role remap, and one memory-tier write ru
 live here so each skill states them once by reference rather than restating them. Read this document
 (and the references it links) at the start of any work-items skill invocation.
 
+## Contents
+
+- [Scope](#scope)
+- [Provider-neutral over the seam](#provider-neutral-over-the-seam)
+- [Project root](#project-root)
+- [Operation routing](#operation-routing)
+- [Default = fix, not file](#default--fix-not-file)
+- [Label taxonomy](#label-taxonomy)
+- [Role-label resolution is an action-entry invariant](#role-label-resolution-is-an-action-entry-invariant)
+- [Reading an item's status](#reading-an-items-status)
+- [Setting an item's priority](#setting-an-items-priority)
+- [Recurring schedule](#recurring-schedule)
+- [Memory-tier writes](#memory-tier-writes)
+- [Integration points](#integration-points)
+- [Gotchas](#gotchas)
+- [What these skills do not do](#what-these-skills-do-not-do)
+
 ## Scope
 
 These skills manage **development work items** through a centralized, concurrent-safe work-item
