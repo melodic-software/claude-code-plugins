@@ -285,6 +285,21 @@ describe('prepareWrite only inserts text', () => {
     });
   }
 
+  for (const [name, sql, options, insertion] of [
+    ['expectedRows 0', 'DELETE FROM t WHERE id = 1', { expectedRows: 0 }, ' TOP (1)'],
+    ['expectedRows 2147483647', 'UPDATE t SET a = 1', { expectedRows: 2147483647 }, ' TOP (2147483648)'],
+    ['an INSERT given a beforeImage', 'INSERT INTO t (a) VALUES (1)', { expectedRows: 1, beforeImage: { columns: COLUMNS } }, ' TOP (2)'],
+    ['an UPDATE without a beforeImage', 'UPDATE t SET a = 1', { expectedRows: 1 }, ' TOP (2)'],
+    ['a DELETE without a beforeImage', 'DELETE FROM t', { expectedRows: 1 }, ' TOP (2)'],
+    ['a MERGE without a beforeImage', 'MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE;', { expectedRows: 1 }, ' TOP (2)'],
+  ]) {
+    it(`TOP-INVARIANT ${name}`, () => {
+      const result = prepareWrite(sql, options);
+      assert.equal(result.ok, true, result.reason);
+      assertInsertedOnly(sql, result.statement, [insertion]);
+    });
+  }
+
   for (const [name, sql, expected] of BEFORE_IMAGE_CASES) {
     it(`TOP-INVARIANT with a before-image plan: ${name}`, () => {
       const result = prepareWrite(sql, { expectedRows: 1, beforeImage: { columns: COLUMNS } });
