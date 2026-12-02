@@ -118,8 +118,8 @@ Script uses Playwright's bundled Chromium with a fresh temp context, never the i
 - SIGINT handler saves progress on Ctrl+C. No work lost on interruption
 
 **Long-running extractions (50+ lessons):** a large course can outlast a single Bash call, so run the
-extraction as a background task through the Bash tool's background mode (`run_in_background`),
-which the harness tracks: `/tasks` lists and stops it. It resumes by rerunning the same command. The
+extraction as one `run_in_background` Bash call so the harness tracks the task. It resumes by
+rerunning the same command. The
 log goes to `<work-root>/.work/<slug>/`, which is never committed, so the shell creates no file in
 the course directory before `run.mjs` has checked its visibility. Start this command as one
 background call:
@@ -128,9 +128,8 @@ background call:
 node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" extract-course.js --course-dir <course-dir> > <work-root>/.work/<slug>/extraction.log 2>&1
 ```
 
-In an unattended session (a `-p` run, an Agent SDK application, a CI job, a cloud session) a
-background command stops at a time limit; pass a `timeout` with `run_in_background` to raise it,
-up to its maximum. Then run each of these as its own foreground call while the task runs:
+In an unattended session, pass a `timeout` sized for the course (limits and which sessions they
+apply to: the time-limit pointer below). Then run each of these as its own foreground call while the task runs:
 
 ```bash
 # Monitor progress periodically
