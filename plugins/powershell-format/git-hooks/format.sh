@@ -56,33 +56,55 @@ for ((i = 0; i < RT_GN; i++)); do
   esac
 done
 
-refused=0
-for ((i = 0; i < RT_GN; i++)); do
-  ((runs[i])) || continue
-  rt_use "$i"
-  for f in "${RT_FILES[@]}"; do
-    if [[ -f "$f" && ! -L "$f" ]] && checks_partly_staged "$f"; then
-      printf '%s: partly staged; format it or stage it fully, then commit\n' "$f" >&2
-      refused=1
-    fi
+prepare() {
+  local i f refused=0
+  for ((i = 0; i < RT_GN; i++)); do
+    ((runs[i])) || continue
+    rt_use "$i"
+    for f in "${RT_FILES[@]}"; do
+      if [[ -f "$f" && ! -L "$f" ]] && checks_partly_staged "$f"; then
+        printf '%s: partly staged; format it or stage it fully, then commit\n' "$f" >&2
+        refused=1
+      fi
+    done
   done
-done
-((refused)) && exit 1
+  ((refused)) && return 1
+  checks_changed_lines
+}
 
-psf_init "$PWD"
-checks_changed_lines || exit 1
-out="$CHECKS_TMP/pwsh-out"
-written=()
-for ((i = 0; i < RT_GN; i++)); do
-  ((runs[i])) || continue
-  rt_use "$i"
+present_files() {
+  rt_use "$1"
   present=()
   for f in "${RT_FILES[@]}"; do
     [[ -f "$f" && ! -L "$f" ]] && present+=("$f")
   done
+}
+
+psf_init "$PWD"
+out="$CHECKS_TMP/pwsh-out"
+go="$CHECKS_TMP/go"
+written=()
+first=-1
+for ((i = 0; i < RT_GN; i++)); do
+  ((runs[i])) || continue
+  present_files "$i"
+  ((${#present[@]})) && first=$i && break
+done
+((first < 0)) && { prepare || exit 1; }
+for ((i = 0; i < RT_GN; i++)); do
+  ((runs[i])) || continue
+  present_files "$i"
   ((${#present[@]})) || continue
-  PSF_RANGES="$CHECKS_TMP/ranges" psf_run "$RT_DIR" "${present[@]}" >"$out" 2>&1
-  rc=$?
+  {
+    ((i == first)) || exit 0
+    prepare >&2 || exit 1
+    : >"$go"
+    trap '' PIPE
+    printf 'go\n' 2>/dev/null || :
+  } | PSF_RANGES="$CHECKS_TMP/ranges" PSF_GO="$go" psf_run "$RT_DIR" "${present[@]}" >"$out" 2>&1
+  st=("${PIPESTATUS[@]}")
+  ((st[0])) && exit 1
+  rc=${st[1]}
   case $rc in
   0) written+=("${present[@]}") ;;
   3)
