@@ -1262,8 +1262,9 @@ token, never from comment text: the PR head is in this repository, the newest pu
 since the label went on landed the current head, and the head is none of the recorded resume keys.
 With `merge.escalation-trusted-push` true, every such push must also be by a `human` of the base
 `trusted-actors.json` (matched by id; never the lanes App, so its own push never lifts its own
-stop); false, any push counts and each pusher off the list is logged (`stale-review-hold` keeps the
-listed-human rule). A
+stop); false, a push by any of our own actors counts (an id anywhere on that list, or the lanes App),
+each such pusher who is not a listed human is logged, and a push by any other account still keeps the
+label (`stale-review-hold` keeps the listed-human rule). A
 read that fails keeps the label. Every other reason waits for a person: the security, intent and
 decision stops (`feedback-uncertain`, `feedback-disputed`, `feedback-unadjudicated`,
 `feedback-question-*`, `feedback-round-cap`, `feedback-not-converging`, `dependency-security-close`,
@@ -2207,7 +2208,9 @@ except six:
   enable-auto-merge disarms one it armed), `verify-approval-lift` (true lets a trusted approval of
   the head lift a pr-verify hold or FAIL), `escalation-freeze-on-comment` (true keeps a lanes App needs-human label anyone commented,
   reviewed or labeled after) and `escalation-trusted-push` (true counts a moved head toward
-  clearing a CI-fix or feedback-not-landed escalation only when trusted people made every push);
+  clearing a `workflow-staged`, CI-fix or `feedback-not-landed` escalation only when trusted people
+  made every push; false also counts a push by our own bots, never one by an account off the
+  trusted-actor list);
   ci-status, enable-auto-merge and clear-escalations log each hold or lift a switch turned off.
   `lane-source-hold` is on when absent (true leaves a trusted person's pull request that changes a
   lane source pr-review-main reviews for a person to merge; this repository sets it true, because
@@ -2523,7 +2526,8 @@ trusted person's approval of the live head lifts it, as for a lanes App pull req
 request (or a lanes App one) out of the merge queue whose newest lanes App pin record names another
 head or was edited (`pinMoved`); false, it logs the moved pin and judges the armed pull request again
 as it would a fresh head (hold labels, changed files, cost paths, lane sources while
-`merge.lane-source-hold` is true, and the verdict), disarming it on any hold. A run that cannot
+`merge.lane-source-hold` is true, and the verdict), disarming it on any hold and posting the lanes
+App pin for the new head when it holds nothing, so the next run sees an unmoved pin. A run that cannot
 finish that judgment (no verdict reads on an unlabel event, a rate-limit stop, no time left)
 disarms it instead; a run that reads no verdict still reads its comments, one call, to see the move. Right after the
 disarm posts the lanes App's `<!-- babysit-merge-unpin sha=<head> -->` record. It disarms and

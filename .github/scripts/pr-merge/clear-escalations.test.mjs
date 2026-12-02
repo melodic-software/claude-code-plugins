@@ -1358,16 +1358,25 @@ test("workflow-staged stays when any push since the label is by an account off t
   }
 });
 
-test("with merge.escalation-trusted-push false, a push by an account off the trusted list, the lanes App's included, moves the head, and the run logs each pusher", async () => {
+test("with merge.escalation-trusted-push false, a push by one of our own actors off the human list (the lanes App, a listed bot) moves the head, and the run logs each pusher", async () => {
   for (const [pushes, logins] of [
-    [[pushedBy(STRANGER)], STRANGER.login],
+    [[pushedBy(APP_ACTOR)], BOT.login],
     [[pushedBy({ login: BOT.login, id: 1, type: "Bot" })], BOT.login],
+    [[pushedBy({ login: "claude[bot]", id: 209825114, type: "Bot" })], "claude[bot]"],
   ]) {
     const w = world({ timeline: stagedTimeline(), mainFiles: WORKFLOW_MAIN, reader: readerFor({ pushes }) });
     const { logs } = await run(w, { ...TRUST_ENV, ...switchesOff() });
     assert.equal(w.writes().length, 2, JSON.stringify(pushes));
     assert.equal(w.writes()[1].method, "DELETE");
-    assert.ok(logs.includes(`clear-escalations: #7 ${logins} is not a listed human, but merge.escalation-trusted-push is off, so that push counts`), logs.join("\n"));
+    assert.ok(logs.includes(`clear-escalations: #7 ${logins} is one of our actors but not a listed human, and merge.escalation-trusted-push is off, so that push counts`), logs.join("\n"));
+  }
+});
+
+test("with merge.escalation-trusted-push false, a push by an account that is not one of our actors still keeps the label", async () => {
+  for (const pushes of [[pushedBy(STRANGER)], [pushedBy(STRANGER, "e".repeat(40), "2026-10-18T10:30:00Z"), pushedBy(APP_ACTOR)]]) {
+    const w = world({ timeline: stagedTimeline(), mainFiles: WORKFLOW_MAIN, reader: readerFor({ pushes }) });
+    await run(w, { ...TRUST_ENV, ...switchesOff() });
+    assert.deepEqual(w.writes(), [], JSON.stringify(pushes));
   }
 });
 

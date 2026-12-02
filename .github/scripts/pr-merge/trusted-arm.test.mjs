@@ -403,6 +403,18 @@ test("with merge.pin-hold false, an armed trusted pull request whose head moved 
   assert.equal(disarms(unmoved).length, 0, "a non-reader run leaves an armed pull request whose pin names its head armed");
 });
 
+test("with merge.pin-hold false, a moved armed trusted pull request judged clean is pinned at its new head, and the next run sees an unmoved pin", async () => {
+  const armed = { enabledAt: "2026-11-27T14:00:00Z" };
+  const pinPosts = (result) => result.calls.filter(({ method, path, body }) => method === "POST" && path.endsWith("/issues/500/comments") && String(body).startsWith("<!-- babysit-merge-pin "));
+  const first = await run([clean({ autoMergeRequest: armed, comments: [lanesComment(pinBody(OLD_HEAD))] })], { env: switchesOff("pin-hold") });
+  assert.equal(disarms(first).length, 0, first.lines.join("\n"));
+  assert.deepEqual(pinPosts(first).map(({ body }) => body), [pinBody(CLEAN_HEAD)]);
+  const next = await run([clean({ autoMergeRequest: armed, comments: [lanesComment(pinBody(OLD_HEAD)), lanesComment(pinBody(CLEAN_HEAD))] })], { env: switchesOff("pin-hold") });
+  assert.equal(disarms(next).length, 0);
+  assert.equal(pinPosts(next).length, 0);
+  assert.ok(!next.lines.some((line) => line.includes("so this does not disarm it")), next.lines.join("\n"));
+});
+
 test("with merge.lane-source-hold absent from the config, #19128's lane-source shape stays unarmed", async () => {
   const config = JSON.parse(readFileSync(ENV.RESOLVED_CONFIG, "utf8"));
   delete config.merge["lane-source-hold"];

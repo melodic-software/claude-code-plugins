@@ -706,10 +706,10 @@ function findingsHeld({ head, timeline, threads }, reviews, heldLanes) {
   return null;
 }
 
-export async function trustedMove({ read, repo, pull, keys, since, trusted, anyPusher = false }) {
+export async function trustedMove({ read, repo, pull, keys, since, trusted, ownActor = null }) {
   const head = pull.head.sha;
   const ref = String(pull.head?.ref ?? "");
-  if ((trusted === null && !anyPusher) || keys.includes(head) || pull.head?.repo?.full_name !== repo || ref === "") {
+  if ((trusted === null && ownActor === null) || keys.includes(head) || pull.head?.repo?.full_name !== repo || ref === "") {
     return null;
   }
   const activity = await read((reader) => branchActivity(reader, repo, ref));
@@ -722,13 +722,13 @@ export async function trustedMove({ read, repo, pull, keys, since, trusted, anyP
     return null;
   }
   const untrusted = recent.filter((item) => !trusted?.has(item?.actor?.id));
-  if (untrusted.length > 0 && !anyPusher) {
+  if (untrusted.some((item) => !ownActor?.(item?.actor))) {
     return null;
   }
-  const by = [...new Set(recent.map((item) => item.actor?.login ?? "an account"))].join(", ");
+  const by = [...new Set(recent.map((item) => item.actor.login))].join(", ");
   if (untrusted.length > 0) {
     console.log(
-      `clear-escalations: #${pull.number} ${[...new Set(untrusted.map((item) => item.actor?.login ?? "an account"))].join(", ")} is not a listed human, but merge.escalation-trusted-push is off, so that push counts`,
+      `clear-escalations: #${pull.number} ${[...new Set(untrusted.map((item) => item.actor.login))].join(", ")} is one of our actors but not a listed human, and merge.escalation-trusted-push is off, so that push counts`,
     );
   }
   return `${by} moved the head from the resume key to ${head}`;
@@ -1014,7 +1014,8 @@ async function staleHoldMoved({ github, repo, number, label, result, check }) {
   return holds.length !== result.holds || holds.some((sha) => sha === undefined || sha === result.head) ? "a review lane wrote a hold since it was judged" : null;
 }
 
-async function verdict({ github, checks, checkRunsAt, repo, number, label, bot, mainSha, lanePrs, verify, reads, reader, trusted, checkerFor, freezeOnComment = true, trustedPush = true }) {
+async function verdict({ github, checks, checkRunsAt, repo, number, label, bot, mainSha, lanePrs, verify, reads, reader, trusted, ownIds = null, checkerFor, freezeOnComment = true, trustedPush = true }) {
+  const ownActor = (actor) => ownIds?.has(actor?.id) === true || isApp(actor, bot);
   const spoke = (speaker) => spokeStop(number, speaker, label, freezeOnComment);
   const timeline = await laneTimeline(github, repo, number, checkerFor(number));
   const { labeled, since, lifted, reviewLabeled } = labelHistory(timeline, label, trusted ?? new Set());
@@ -1122,7 +1123,7 @@ async function verdict({ github, checks, checkRunsAt, repo, number, label, bot, 
     let speakerOnce;
     const context = { github, repo, pull, mainSha, read, checkRunsAt, escalations, bot, timeline, appComments, lifted };
     context.keysOf = (reason) => keys.filter((_, i) => reasonOf(escalations[i]) === reason);
-    context.moved = () => (movedOnce ??= trustedMove({ read, repo, pull, keys, since, trusted, anyPusher: !trustedPush }));
+    context.moved = () => (movedOnce ??= trustedMove({ read, repo, pull, keys, since, trusted, ownActor: trustedPush ? null : ownActor }));
     context.threads = () => (threadsOnce ??= unresolvedThreads(context));
     context.mainMerged = (reason) => mainMergedAt(context, reason);
     context.failing = failing;
@@ -1443,10 +1444,11 @@ async function clearSessionLabels({ github, checks, checkRunsAt, repo, bot, runN
 
 function trustedIds(env) {
   try {
-    return new Set(loadTrustedList(trustedListPath(env, env.TRUSTED_ACTORS_PATH)).humans);
+    const { humans, ids } = loadTrustedList(trustedListPath(env, env.TRUSTED_ACTORS_PATH));
+    return { trusted: new Set(humans), ownIds: new Set(ids) };
   } catch (error) {
     console.log(`clear-escalations: no stop clears on a trusted move: ${escapeCommand(error?.message ?? error)}`);
-    return null;
+    return { trusted: null, ownIds: null };
   }
 }
 
@@ -1477,7 +1479,7 @@ export async function main({ env = process.env, github, checks, verify, reader, 
     verify ??= pythonVerify(env);
     const reads = { left: NATIVE_READS_PER_RUN };
     reader = env.BABYSIT_VERIFY_GH_TOKEN ? (reader ?? client(env.BABYSIT_VERIFY_GH_TOKEN)) : null;
-    const trusted = trustedIds(env);
+    const { trusted, ownIds } = trustedIds(env);
     const holdSwitch = readHoldSwitches(env.RESOLVED_CONFIG ?? "");
     const switches = { freezeOnComment: holdSwitch["merge.escalation-freeze-on-comment"], trustedPush: holdSwitch["merge.escalation-trusted-push"] };
     const tip = SHA.test(env.MAIN_TIP_SHA ?? "") ? null : await github("GET", `/repos/${repo}/git/ref/heads/main`);
@@ -1498,7 +1500,7 @@ export async function main({ env = process.env, github, checks, verify, reader, 
       }
       try {
         const readAt = Date.now();
-        const result = await verdict({ github, checks, checkRunsAt, repo, number, label, bot, mainSha, lanePrs: env.LANE_PRS, verify, reads, reader, trusted, checkerFor, ...switches });
+        const result = await verdict({ github, checks, checkRunsAt, repo, number, label, bot, mainSha, lanePrs: env.LANE_PRS, verify, reads, reader, trusted, ownIds, checkerFor, ...switches });
         if (result.reason !== null) {
           console.log(`clear-escalations: #${number} kept: ${result.reason}`);
           continue;

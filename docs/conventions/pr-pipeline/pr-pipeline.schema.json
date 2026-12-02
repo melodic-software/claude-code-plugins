@@ -1588,7 +1588,7 @@
         "escalation-trusted-push": {
           "type": "boolean",
           "default": false,
-          "description": "true lets clear-escalations.mjs lift a CI-fix or feedback-not-landed escalation on a moved head only when every push since the escalation came from a person on the trusted-actor list (trustedMove). Absent or false: any push moves it, and the script logs each pusher not on the list; the checks at the new head still decide."
+          "description": "true lets clear-escalations.mjs lift a workflow-staged, CI-fix or feedback-not-landed escalation on a moved head only when every push since the escalation came from a person on the trusted-actor list (trustedMove). Absent or false: a push by any of our own actors (any id on the trusted-actor list, or the lanes App) moves it too, and the script logs each such pusher who is not a listed human; a push by any other account still keeps the escalation, and the checks at the new head still decide."
         },
         "vouch-provenance-hold": {
           "type": "boolean",

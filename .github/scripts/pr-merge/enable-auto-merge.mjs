@@ -772,6 +772,8 @@ export function trustedVerdictHold(evidence, head) {
 export const laneSourceReason = (paths) =>
   `it changes ${paths.slice(0, 3).join(", ")}${paths.length > 3 ? ` and ${paths.length - 3} more` : ""}, a lane source pr-review-main reviews, and no reader decides whether pr-review-main's findings at a head are settled, so a person merges it`;
 
+export const REPIN_REASON = "already armed; its new head was judged again and holds nothing";
+
 export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, holds = HOLD_LABELS, { pinHold = true, laneSourceHold = true } = {}) {
   const none = (reason) => ({ action: "none", reason });
   const queue = pull.isInMergeQueue === true ? "it is in the merge queue" : "its merge queue state did not read";
@@ -798,7 +800,7 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
     }
     if (moved !== null) {
       const judged = judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold);
-      return judged.action === "arm" ? none("already armed") : judged.action === "none" ? { action: "disarm", reason: judged.reason } : { ...judged, rejudge: true };
+      return judged.action === "arm" ? { action: "repin", reason: REPIN_REASON } : judged.action === "none" ? { action: "disarm", reason: judged.reason } : { ...judged, rejudge: true };
     }
     if (!("verify" in facts)) {
       return { action: "verify", reason: "its verifier verdict is not read yet" };
@@ -1696,6 +1698,17 @@ export async function main({ env = process.env, github, actions, laneReads, veri
         } catch (error) {
           failed += 1;
           console.log(`::error title=enable-auto-merge::#${pull.number} trusted author: unpin, so its stale pin stands until the next sweep: ${describe(error)}`);
+        }
+        return;
+      }
+      if (action === "repin") {
+        leave(pull, `armed: ${reason}`);
+        try {
+          await github("POST", `/repos/${repo[0]}/issues/${pull.number}/comments`, { body: pinBody(pull.headRefOid) });
+          console.log(`enable-auto-merge: #${pull.number} trusted author: ${escapeCommand(reason)}; pinned at ${pull.headRefOid}`);
+        } catch (error) {
+          failed += 1;
+          console.log(`::error title=enable-auto-merge::#${pull.number} trusted author: re-pin, so the next run judges its head again: ${describe(error)}`);
         }
         return;
       }
