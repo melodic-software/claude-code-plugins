@@ -9,7 +9,7 @@ metadata:
   cadence: continuous
 ---
 
-**Arguments.** `[--unattended] [--root <path>] [--session-id <id>] [--note <fact>]`. `--root` defaults to the first local transcript source's configuration directory (the `transcript_sources_file` option), else `$CLAUDE_CONFIG_DIR`, else `~/.claude`; pass the current session id via `--session-id` when known, and each operator fact via a repeated `--note`. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present. The skill takes it out before reading the rest: never pass it to the engine, whose parser does not accept it, and never read it as a root or a `--note` value; under it, make no `/doctor` suggestion and do not run it. The bare word `unattended` is not this flag: stop and name `--unattended`.
+**Arguments.** `[--unattended] [--root <path>] [--session-id <id>] [--note <fact>]`. `--root` defaults to the first local transcript source's configuration directory (the `transcript_sources_file` option), else `$CLAUDE_CONFIG_DIR`, else `~/.claude`; pass the current session id via `--session-id` when known, and each operator fact via a repeated `--note`. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present. The skill takes it out before reading the rest: never pass it to the engine, whose parser does not accept it, and never read it as a root or a `--note` value; under it, make no `/doctor` or `/heapdump` suggestion and run neither. The bare word `unattended` is not this flag: stop and name `--unattended`.
 
 ## Purpose
 
@@ -61,6 +61,22 @@ finding and let the user invoke the fix.
 **Availability is never assumed.** Settings and the environment can hide `doctor`; this section
 states what to do when it resolves, never that it is present. What hides it, and the four-part
 records, live in [reference/bundled-doctor.md](reference/bundled-doctor.md).
+
+## Boundary, the built-in `/heapdump` command
+
+- **`/heapdump` (built-in command)**: writes memory diagnostics files for the running Claude Code
+  process. It is reserved for the person to run; the model does not invoke it.
+- **This skill (marketplace plugin).** Captures the host and install state around the slowness;
+  it never reads process memory.
+
+**Routing.** The run-end suggestion offers `/heapdump` only when the report or the person points at
+high memory use by Claude Code itself.
+
+**Mutation gate.** We treat the `.heapsnapshot` file as holding secrets: never read it, ask for
+it, or hand it to another skill (`/debugging:analyze-profile` (if enabled) included). Ask only for
+the `-diagnostics.json` file. A person who wants the snapshot analyzed is told it can hold
+credentials and hands it over themselves. What each file holds and where it lands:
+[reference/native-heapdump.md](reference/native-heapdump.md).
 
 ## Never read
 
@@ -311,7 +327,11 @@ Relay the sentence below to the user and do not run `/doctor` yourself: it is re
 
 If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for the quick health-and-fix pass this timed capture does not perform.
 
-**`--unattended`:** omit the suggestion, write `Withheld suggestion (unattended): /doctor` in the output, and do not run `/doctor`.
+When the report or the person points at high memory use by Claude Code itself, also relay this sentence (gate basis: **Boundary, the built-in `/heapdump` command** above, whose mutation gate applies):
+
+If /heapdump is available in your session (gate basis: not gated in our extraction of Claude Code 2.1.333, hidden from the command menu, so type it in full) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it and share only the `-diagnostics.json` file it writes; keep the `.heapsnapshot` to yourself, since it can hold credentials.
+
+**`--unattended`:** omit the suggestions, write `Withheld suggestion (unattended): /doctor` (and `Withheld suggestion (unattended): /heapdump` when the memory case applies) in the output, and run neither.
 
 ## Related
 
