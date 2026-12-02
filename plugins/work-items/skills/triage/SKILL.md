@@ -454,6 +454,14 @@ Only after verification (or for enhancements, where the open question is scope, 
 
 Read [context/apply-outcome.md](context/apply-outcome.md) once the category and state are settled, before writing anything to the tracker: it owns the per-outcome mutation, the raw-intake marker rules that keep an item reachable, the comment bodies including the needs-info comment, and what each outcome does to the item's labels and issue dimensions, including the human-gated route for an item too large for one run or not ready to run. Every outcome is a transition off raw intake, never a layer on top of it. Read it too when the run just reports an outcome and writes nothing (a dry run, or a session cut off from the tracker): its rules decide what the outcome is, down to its labels, dimensions and comments, so an outcome stated without it is a guess.
 
+**Objection window.** When `triage_objection_window_hours` resolved above 0, every outcome that
+applies the autonomous-eligible role label also posts an "Objection window until `<UTC>`" comment
+with the brief, before that label edit; a failed post means no label edit ("Objection window
+comment" in the same file). It opens with the marker line the gate reads,
+`<!-- work-items:objection-window until=<UTC> -->`, then `Objection window until <UTC>.`; a report
+of the run quotes both lines. Those quotes carry the computed end time in place of `<UTC>`. Triage posts it and moves on, never waiting for the window in a lane
+or interactively; the `/work-items:work-loop` admission gate enforces it.
+
 ## Boundary, the `atlassian:triage-issue` marketplace skill
 
 Both triage bug reports; they meet when the bound tracker is `jira` and a new ticket is wanted.
@@ -469,14 +477,6 @@ Both triage bug reports; they meet when the bound tracker is `jira` and a new ti
 
 **Mutation gate:** that skill writes Jira issues, so it runs only when the person asks for a
 ticket, never from an autonomous lane.
-
-**Objection window.** When `triage_objection_window_hours` resolved above 0, every outcome that
-applies the autonomous-eligible role label also posts an "Objection window until `<UTC>`" comment
-with the brief, before that label edit; a failed post means no label edit ("Objection window
-comment" in the same file). It opens with the marker line the gate reads,
-`<!-- work-items:objection-window until=<UTC> -->`, then `Objection window until <UTC>.`; a report
-of the run quotes both lines. Those quotes carry the computed end time in place of `<UTC>`. Triage posts it and moves on, never waiting for the window in a lane
-or interactively; the `/work-items:work-loop` admission gate enforces it.
 
 ## Next
 
