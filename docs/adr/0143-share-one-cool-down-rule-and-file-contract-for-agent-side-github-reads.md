@@ -46,13 +46,23 @@ error.
    (concern `github-access`, set per machine) replaces the per-pool files with one file in the
    two-field format, so a host whose other tools write the same file (the hub's `owner-token-stop`)
    shares one cool-down: there every pool cools down together, which (c) declines as the default.
-5. **ghx's entry.** `gh-reads.sh --gate -- <gh argv>` exits 0 or 75 without calling gh, for any
-   command, writes included. `gh-reads.sh --record RC ERRFILE [HEADERSFILE] [BODYFILE] -- <gh argv>`
-   applies the rule to an answer ghx already has: the argv gives the host and the pool, BODYFILE a
-   GraphQL refusal sent with HTTP 200.
+5. **A caller's own entry.** `gh-reads.sh --gate -- <gh argv>` exits 0 or 75 without calling gh,
+   for any command, writes included. `gh-reads.sh --record RC ERRFILE [HEADERSFILE] [BODYFILE] --
+   <gh argv>` applies the rule to an answer the caller already has: the argv gives the host and the
+   pool, BODYFILE a GraphQL refusal sent with HTTP 200.
+6. **Writes go through the same guard.** A write sent through the module waits out a cool-down
+   (exit 75), is logged, and starts a cool-down when refused. It is never sent conditionally or
+   cached. It stays a literal `gh` command at its call site.
+7. **A server error has its own doubling chain.** A server-error cool-down lasts at least
+   `cooldown_server_floor_s` (60 s) or the Retry-After, whichever is later. A new one within 3600 s
+   of the last one's start doubles that one's length, up to `cooldown_server_cap_s` (900 s).
+   One arriving while the last still runs only extends it to a later Retry-After.
+   `<state_dir>/server-error-last` stores `<start epoch> <seconds> <until epoch>`.
+   `GHX_SE_PASS=1` lets one call through a server-error cool-down, never a rate-limit one.
 
 The owner set items 2 and 3 on 2026-11-29 (10:10 AM and 10:47 AM EST, relayed by the GitHub
-Support session).
+Support session). Items 6 and 7 bring the hub CLI's remaining rules into the module, so the module
+is the one engine (owner, 2026-12-02); the server-error values are the hub's.
 
 ## Alternatives considered
 
