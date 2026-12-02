@@ -3208,6 +3208,159 @@
         "suggest_sentence": true
       },
       "budget_caveat": false
+    },
+    {
+      "native": {
+        "name": "release-notes",
+        "class": "builtin-command",
+        "markers": [
+          "model-invocation-disabled"
+        ]
+      },
+      "component": {
+        "plugin": "harness-ops",
+        "skill": "changelog",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "The built-in command shows Claude Code release notes in the session and is user-invocable only; ours reads the changelog into a file and adds what the command lacks: a range, a repository impact report (diff, status) and integration (apply). changelog's fetch ends by offering /release-notes to a person who only wants to read the notes. Ruled 2026-12-02 by owner direction ('go with recommendations') on native-surface review row C6.",
+      "evidence": [
+        "`release-notes` present in the 2.1.333 extraction's builtin_commands lane: type local-jsx, user_invocable true, model_invocable false, gated false, hidden false",
+        "native description: View release notes",
+        "docs cross-check (commands reference, 2026-12-01): documented"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build used by the native-surface review), with its docs cross-check",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes `/release-notes`, makes it model-invocable, or gives it a release range or a repository impact report",
+        "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": true
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "heapdump",
+        "class": "builtin-command",
+        "markers": [
+          "model-invocation-disabled"
+        ]
+      },
+      "component": {
+        "plugin": "harness-ops",
+        "skill": "audit-performance",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "The built-in command writes a heap snapshot and a memory breakdown of the running Claude Code process; ours captures host and install state around slowness and never reads process memory. audit-performance offers /heapdump for a high-memory case and asks only for the -diagnostics.json file: the .heapsnapshot holds the conversation and credentials, so it is never requested or handed to /debugging:analyze-profile without the person's informed choice. Ruled 2026-12-02 by owner direction ('go with recommendations') on native-surface review row C24.",
+      "evidence": [
+        "`heapdump` present in the 2.1.333 extraction's builtin_commands lane: type local (invocation mode: a local command, not a prompt), user_invocable true, model_invocable false, gated false, hidden true",
+        "native description: Dump the JS heap to the Desktop; on Linux with no Desktop folder, the home directory",
+        "docs cross-check (commands reference, 2026-12-01): documented; the troubleshooting page's high CPU or memory usage section says the .heapsnapshot contains every string in the process, including the conversation and credentials, and to share only the -diagnostics.json file (read 2026-12-02)"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build used by the native-surface review), with its docs cross-check",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes `/heapdump`, makes it model-invocable, or changes which file it writes is safe to share",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": true
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "debug",
+        "class": "bundled-skill",
+        "markers": [
+          "model-invocation-disabled"
+        ]
+      },
+      "component": {
+        "plugin": "harness-ops",
+        "skill": "known-issues",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "The bundled skill turns on debug logging for the session and diagnoses Claude Code from it, and is user-invocable only; ours searches and tracks public Claude product issues. known-issues offers /debug to the person when Claude Code misbehaves in this session, mirroring the debugging:debug row. Ruled 2026-12-02 by owner direction ('go with recommendations') on native-surface review row C40.",
+      "evidence": [
+        "invocation mode (2.1.333 extraction): `debug` is a bundled-skill with model invocation disabled (disable_model_invocation true), user_invocable true",
+        "native description: Enable debug logging for this session and help diagnose issues",
+        "docs cross-check (commands reference, 2026-12-01): documented",
+        "the debugging:debug row carries the same suggest line for the same surface"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build used by the native-surface review), with its docs cross-check",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the bundled `debug` skill, widens it beyond Claude Code's own session log, or makes it model-invocable",
+        "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": true
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "SendFeedback",
+        "class": "builtin-tool",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "harness-ops",
+        "skill": "known-issues",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in tool drafts a feedback report about Claude Code and queues it locally; nothing is sent until the person reviews and sends it. known-issues files a public GitHub issue through create. When the tool resolves in this session, known-issues offers it first as the report route for a newly found Claude Code defect, since it files no public issue, and keeps create and the registry entry for every GitHub issue. Ruled 2026-12-02 by owner direction ('go with recommendations') on native-surface review row D32.",
+      "evidence": [
+        "`SendFeedback` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true",
+        "native description: Queue a draft feedback report about Claude Code (the product OR the model's own behavior in this session) for the user to review and send later. No feedback is sent by this tool",
+        "docs cross-check (tools reference, 2026-12-01): documented, with a SendFeedback tool behavior section (drafts under ~/.claude/feedback/drafts/, left out under Zero Data Retention and HIPAA configurations); the changelog names the feedbackDrafts setting that turns it off"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build used by the native-surface review), with its docs cross-check",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the `SendFeedback` tool, makes it send without the person's review, or changes what turns it off",
+        "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": true
     }
   ],
   "dismissals": [
