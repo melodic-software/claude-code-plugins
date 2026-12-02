@@ -49,7 +49,7 @@ Phase 4 makes each approved settings-file edit through `update-config` when it r
 
 ## Boundary, the `claude-code-setup` marketplace plugin
 
-- **`claude-code-setup` (official marketplace plugin, opt-in)**: its `claude-automation-recommender` skill reads the codebase and suggests a few automations per type, read-only. **This skill (marketplace plugin)** proves each gap against the enforcement hierarchy, REJECT by default, and implements approved items with `--implement`.
+- **`claude-code-setup` (official marketplace plugin, opt-in)**: recommends automations for a repository, invoked as `/claude-code-setup:claude-automation-recommender`; read what it covers and writes through [reference/native-surfaces.md](reference/native-surfaces.md) before relying on it. **This skill (marketplace plugin)** proves each gap against the enforcement hierarchy, REJECT by default, and implements approved items with `--implement`.
 - **Routing:** for a repository with no Claude Code setup yet, route a first pass to `/claude-code-setup:claude-automation-recommender` (if enabled); this skill keeps the gated verdicts and `--implement`. **Mutation gate:** this skill never starts the plugin; the person does. Pointers: [reference/native-surfaces.md](reference/native-surfaces.md).
 
 ## Adapting to your environment (graceful degrade)
