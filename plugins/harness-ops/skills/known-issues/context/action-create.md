@@ -4,6 +4,8 @@
 
 Draft and file GitHub issue on `anthropics/claude-code` (or specified repo) using official template format. Supports bug reports and feature requests.
 
+For a newly found Claude Code defect, first offer the `SendFeedback` route in SKILL.md's Boundary section when that tool resolves in this session; run the gates below only when the person still wants a public issue.
+
 ## Types
 
 | Type | Label | Title prefix |

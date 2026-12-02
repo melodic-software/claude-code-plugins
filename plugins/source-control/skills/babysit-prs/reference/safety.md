@@ -1141,17 +1141,22 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    or one applied the tracker's admission label (`agent-ready` unless the tracker binding
    maps the `autonomous-eligible` role, read at the base branch through
    `scripts/babysit_tracker_binding.py`) in person with no body edit or
-   title change after (`title-edited-after-label`). Either suffices, so a human's issue a
-   non-human edited or renamed is vouched for again once a person re-applies the label after the
-   edit. An issue the lanes App both filed and
-   admitted refuses as `issue-not-vouched:labeler-not-human` until a person re-adds the label;
-   this fails closed, and the pr-merge lane is unaffected. A LOW score merges, and so does a MED one whose
+   title change after (`title-edited-after-label`). Either suffices. Who applied that label,
+   and who retitled or edited a write-access human's issue, count only with
+   `merge.vouch-provenance-hold: true` (default off, which logs each act it skips): then a
+   human's issue a non-human edited or renamed is vouched for again once a person re-applies the
+   label after the edit, and an issue the lanes App both filed and admitted refuses as
+   `issue-not-vouched:labeler-not-human` until a person re-adds the label. The same switch
+   decides whether a bot or App applying the opt-in label refuses as
+   `opt-in-label:labeler-not-human` or `opt-in-label:labeler-via-app`. A LOW score merges, and so does a MED one whose
    every reason is a size or reported review-finding reason (`diff_risk.holds`): an open claude-review finding and an IMPORTANT
    or SUGGESTION security finding are reported and do not hold; an unbound or missing review
    lane, an unread file listing and every HIGH reason hold. The security lane holds only on a
    CRITICAL finding, and a change adding or widening a trusted-actors entry scores HIGH as
    `trust-gate:trusted-actors`. The HIGH path floor holds only the takeover set
-   `diff_risk.py`'s docstring names. A plugin or marketplace manifest change scores HIGH as
+   `diff_risk.py`'s docstring names, and only while `merge.diff-check.path-holds` is true; the
+   manifest review below holds only while `merge.diff-check.high-path-floor` is true, and both
+   are off when absent, with each skipped hold listed in `risk.pathHoldsSkipped`. A plugin or marketplace manifest change scores HIGH as
    `manifest-review-required` only when it installs or runs something new: an executable
    `plugin.json` key, or a marketplace plugin added, removed, renamed or re-sourced. A change that could start
    a real new charge scores HIGH as `cost-review-required` in both lanes, floor or not, until the body

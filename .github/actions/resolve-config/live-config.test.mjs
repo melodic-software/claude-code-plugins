@@ -412,6 +412,36 @@ test("live config: review-dependency holds no write token; its push job may only
   assert.deepEqual(verdict.needs, ["review-dependency", "apply-dependency-patch"]);
 });
 
+const UNBLOCK_LANES = {
+  "pr-unblock-resolve-conflicts": ["resolve-conflicts", "apply-conflict-patch", "report-escalation"],
+  "pr-unblock-address-feedback": ["address-feedback", "apply-feedback-patch", "publish-feedback", "resolve-feedback-threads", "report-escalation"],
+  "pr-unblock-review-dependency": ["review-dependency", "apply-dependency-patch", "apply-dependency-verdict", "report-escalation"],
+  "pr-unblock-fix-ci": ["fix-ci", "apply-patch", "report-escalation"],
+  "pr-unblock-sync-shared-copies": ["sync-shared-copies", "apply-shared-copies", "report-escalation"],
+  "pr-unblock-fix-test-scope": ["fix-test-scope", "apply-test-scope", "report-escalation"],
+};
+
+test("live config: each pr-unblock-<activity> lane resolves only its own activities, each as pr-unblock resolves it and with its grant", () => {
+  const grant = (lane, activity) => resolveGrant(FILES, { lane, activity, configPath: CONFIG_PATH });
+  for (const [lane, activities] of Object.entries(UNBLOCK_LANES)) {
+    const resolved = resolve(FILES, { lane, activity: activities[0], configPath: CONFIG_PATH, basePath: ".base", facts: FACTS }).lane;
+    assert.equal(resolved.stage, "fix", lane);
+    assert.deepEqual(resolved.slots.map((slot) => slot.activity ?? slot.name), activities, lane);
+    for (const activity of activities) {
+      for (const facts of [{}, { mergeable: "clean", labels: ["needs-human"] }]) {
+        const { needs: _own, ...slot } = selected(lane, activity, facts);
+        const { needs: _family, ...familySlot } = selected("pr-unblock", activity, facts);
+        assert.deepEqual(slot, familySlot, `${lane}/${activity} ${JSON.stringify(facts)}`);
+      }
+      assert.deepEqual(grant(lane, activity), grant("pr-unblock", activity), `${lane}/${activity}`);
+    }
+    const other = Object.values(UNBLOCK_LANES).flat().find((activity) => !activities.includes(activity));
+    assert.throws(() => grant(lane, other), { code: "undefined-activity" }, `${lane} grants no ${other}`);
+  }
+  assert.deepEqual(selected("pr-unblock-fix-ci", "report-escalation").needs, ["fix-ci", "apply-patch"]);
+  assert.deepEqual(selected("pr-unblock-address-feedback", "resolve-feedback-threads").needs, ["publish-feedback"]);
+});
+
 const ISSUE = {
   event: "field_added",
   labels: ["agent-ready"],

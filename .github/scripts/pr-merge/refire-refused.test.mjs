@@ -201,6 +201,27 @@ test("a pr-unblock run refused as workflow-modified on the current head gets one
   assert.ok(w.calls.indexOf(posts(w.calls)[0]) < w.calls.indexOf(pushes(w.calls)[0]));
 });
 
+test("a run of each per-activity pr-unblock file refused as workflow-modified for that file re-fires its PR, and address-feedback is left to its dispatcher", async () => {
+  const jobs = {
+    "resolve-conflicts": "Apply Conflict Patch / Run",
+    "fix-ci": "Apply Patch / Run",
+    "fix-test-scope": "Apply Test Scope / Run",
+    "review-dependency": "Apply Dependency Patch / Run",
+    "sync-shared-copies": "Apply Shared Copies / Run",
+    "address-feedback": "Apply Feedback Patch / Run",
+  };
+  for (const [activity, jobName] of Object.entries(jobs)) {
+    const file = `pr-unblock-${activity}.yml`;
+    const path = `.github/workflows/${file}`;
+    const refused = run(90, { number: 9, title: `PR Unblock ${activity} #9`, jobName, messages: [denial(path)] });
+    const w = world({ pulls: [pr(9)], runs: { [file]: [refused] }, checks: { [sha(9)]: [linkedCheck(90)] }, blobs: { ...MAIN_BLOBS, [path]: BLOB } });
+    assert.equal(await main({ env, github: w.github, actions: w.actions, now: NOW }), 0, activity);
+    assert.ok(w.calls.some((call) => call.startsWith(`GET /repos/${REPO}/actions/workflows/${file}/runs?`)), `${file} is listed`);
+    const expected = activity === "address-feedback" ? [] : [`POST /repos/${REPO}/issues/9/comments ${JSON.stringify({ body: refireComment(path, BLOB, sha(9), file) })}`];
+    assert.deepEqual(posts(w.calls), expected, activity);
+  }
+});
+
 test("main's tip the job resolved with git ls-remote (MAIN_TIP_SHA) is used, not read again; any other value reads it", async () => {
   const tipReads = (calls) => calls.filter((call) => call === `GET /repos/${REPO}/git/ref/heads/main`).length;
   const given = refusedWorld([pr(9)]);
@@ -270,6 +291,17 @@ test("a pr-unblock re-fire says its conflict-resolution run waits for the next p
   assert.equal(body.split("\n")[0], `<!-- pr-lane-refire ${WRITER}@${BLOB} head ${sha(9)} -->`);
   assert.ok(body.includes(UNBLOCK_START), body);
   assert.ok(!body.includes("so new runs start on main's files"), body);
+});
+
+test("a per-activity file's re-fire names the run of its own activity that starts next", () => {
+  const path = ".github/workflows/pr-unblock-fix-ci.yml";
+  for (const activity of ["resolve-conflicts", "fix-ci", "fix-test-scope", "review-dependency", "sync-shared-copies"]) {
+    const body = refireComment(path, BLOB, sha(9), `pr-unblock-${activity}.yml`);
+    assert.ok(body.endsWith(` The push starts no run itself: the ${activity} run starts at the next push to main or half-hourly \`pr-unblock-dispatch\` tick, or when a listed person runs it by hand.`), body);
+  }
+  const feedback = refireComment(path, BLOB, sha(9), "pr-unblock-address-feedback.yml");
+  assert.ok(feedback.endsWith(" The push starts no run itself: an address-feedback run can start after both review lanes review the new head, if an unresolved thread is left for it."), feedback);
+  assert.ok(refireComment(path, BLOB, sha(9), LANE).includes(UNBLOCK_START), "pr-unblock.yml, which runs every activity, keeps naming both");
 });
 
 test("a marker posted in the earlier wording still stops a second pr-unblock re-fire", async () => {
