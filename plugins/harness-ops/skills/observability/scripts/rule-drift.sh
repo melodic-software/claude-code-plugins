@@ -73,12 +73,13 @@ citations() {
           sub(/`$/, "", q)
           q = "repo:" q
         }
-        key = rule "\t" path
-        if (!(key in seen)) { seen[key] = 1; print key "\t" q }
+        key = rule "\t" path "\t" q
+        if (!(key in seen)) { seen[key] = 1; print key }
       }
       para = ""
     }
     FNR == 1 { if (rule != "") flush(); rule = FILENAME; sub(/.*\//, "", rule) }
+    { sub(/\r$/, "") }
     /^[ \t]*$/ { flush(); next }
     { para = (para == "") ? $0 : para " " $0 }
     END { flush() }

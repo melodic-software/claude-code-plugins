@@ -47,6 +47,13 @@ assert_not_contains "a path in another repository is not drift" "$out" "componen
 assert_contains "'in' naming a path of this repo still checks the citation" "$out" "DRIFT: foreign.md cites docs/absent.md"
 assert_contains "checked count covers every citation" "$out" "checked: 6 citation(s)"
 
+printf '%s\r\n' "Read a plugin's \`hooks/hooks.json\` first." "" "This repo ships \`hooks/hooks.json\` too." \
+  >"$REPO/.claude/rules/crlf.md"
+out="$(bash "$SUT" --root "$REPO")"
+assert_contains "CRLF blank line still ends the paragraph a plugin qualifier covers" "$out" \
+  "DRIFT: crlf.md cites hooks/hooks.json"
+rm "$REPO/.claude/rules/crlf.md"
+
 rm "$REPO/.claude/rules/tracked.md" "$REPO/.claude/rules/foreign.md"
 out="$(bash "$SUT" --root "$REPO")"
 rc=$?

@@ -26,8 +26,10 @@ SessionStart hooks to spawn either component.
 
 Check the required Collector listener on the endpoint Claude Code exports to
 (`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`, else `OTEL_EXPORTER_OTLP_ENDPOINT`, else the protocol's
-default on `127.0.0.1`); a collector reached through another port, such as one forwarded from the
-Windows host into WSL, is probed there:
+default on `127.0.0.1`). Claude Code does not pass a settings file's `OTEL_*` `env` keys to the
+shells it spawns, so the probe reads them from the managed, local, project and user settings
+files first, then the shell environment. A collector reached through another port, such as one
+forwarded from the Windows host into WSL, is probed there:
 
 ```bash
 source "<skill-dir>/otel/net-probe.sh"

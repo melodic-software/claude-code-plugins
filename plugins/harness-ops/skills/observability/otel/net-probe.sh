@@ -20,9 +20,37 @@ port_status() {
   return 0
 }
 
+settings_files() {
+  local project="${CLAUDE_PROJECT_DIR:-$PWD}" managed="${NET_PROBE_MANAGED_DIR:-}"
+  if [[ -z "$managed" ]]; then
+    if [[ "$(uname -s)" == Darwin ]]; then managed="/Library/Application Support/ClaudeCode"; else managed=/etc/claude-code; fi
+  fi
+  printf '%s\n' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" \
+    "$project/.claude/settings.json" "$project/.claude/settings.local.json" \
+    "$managed/managed-settings.json"
+  if [[ -d "$managed/managed-settings.d" ]]; then
+    find "$managed/managed-settings.d" -maxdepth 1 -name '*.json' -print | LC_ALL=C sort
+  fi
+}
+
+otel_setting() {
+  local key="$1" file value found=""
+  if command -v jq >/dev/null 2>&1; then
+    while IFS= read -r file; do
+      [[ -f "$file" ]] || continue
+      value="$(jq -r --arg k "$key" '.env[$k] // empty | strings' "$file" 2>/dev/null)" || continue
+      [[ -n "$value" ]] && found="$value"
+    done < <(settings_files)
+  fi
+  printf '%s' "${found:-${!key:-}}"
+}
+
 otlp_endpoint() {
-  local url="${OTEL_EXPORTER_OTLP_LOGS_ENDPOINT:-${OTEL_EXPORTER_OTLP_ENDPOINT:-}}"
-  local proto="${OTEL_EXPORTER_OTLP_LOGS_PROTOCOL:-${OTEL_EXPORTER_OTLP_PROTOCOL:-}}"
+  local url proto
+  url="$(otel_setting OTEL_EXPORTER_OTLP_LOGS_ENDPOINT)"
+  [[ -n "$url" ]] || url="$(otel_setting OTEL_EXPORTER_OTLP_ENDPOINT)"
+  proto="$(otel_setting OTEL_EXPORTER_OTLP_LOGS_PROTOCOL)"
+  [[ -n "$proto" ]] || proto="$(otel_setting OTEL_EXPORTER_OTLP_PROTOCOL)"
   if [[ -z "$url" ]]; then
     if [[ "$proto" == grpc ]]; then printf '127.0.0.1 4317\n'; else printf '127.0.0.1 4318\n'; fi
     return 0
