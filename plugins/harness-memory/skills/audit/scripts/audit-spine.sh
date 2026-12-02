@@ -7,20 +7,51 @@ source "$SCRIPT_DIR/lib/rule-scope.sh"
 # shellcheck source=lib/agents-md.sh
 source "$SCRIPT_DIR/lib/agents-md.sh"
 
-if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+usage() {
   cat <<'EOF'
 audit-spine.sh — run every deterministic audit check and print one block.
 
-Usage: audit-spine.sh [--summary|--help]
+Usage: audit-spine.sh [--root <dir>] [--summary|--help]
 
-  (no arg)    the `Label: value` header, then a Findings block
-  --summary   the header only
-  --help      this message
+  (no arg)      the `Label: value` header, then a Findings block
+  --root <dir>  audit <dir> instead of the current directory
+  --summary     the header only
+  --help        this message
 EOF
-  exit 0
-fi
+}
+
 summary=0
-[[ "${1:-}" == "--summary" ]] && summary=1
+root=""
+while (($#)); do
+  case "$1" in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --summary) summary=1 ;;
+    --root)
+      [[ -n "${2:-}" ]] || {
+        echo "audit-spine.sh: --root needs a directory" >&2
+        exit 2
+      }
+      root="$2"
+      shift
+      ;;
+    *)
+      echo "audit-spine.sh: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+if [[ -n "$root" ]]; then
+  cd "$root" 2>/dev/null || {
+    echo "audit-spine.sh: --root is not a readable directory: $root" >&2
+    exit 2
+  }
+fi
 
 stat() { bash "$SCRIPT_DIR/$1" "${@:2}" 2>/dev/null || echo "?"; }
 
