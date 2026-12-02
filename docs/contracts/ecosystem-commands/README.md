@@ -253,7 +253,7 @@ Execution consumers of the verb keys (`build-cmd`, `test-cmd`, `test-changed-cmd
 taken from the project's `CLAUDE.md` and rules rather than the verb keys, and before each command
 reads that command's `requires` (and a gate's own `requires`) from `docs/conventions/ecosystems/`, applying
 the `opt-in`, `probe`, `run-from`, `name` and `hint` rules of "Command prerequisites"
-(`plugins/verification/skills/confirm/SKILL.md:142`, `:146`). This table records plugins that read
+(`/verification:confirm`, Stage 1). This table records plugins that read
 ecosystem records without running a verb:
 
 | Plugin | Keys | Use |
@@ -264,9 +264,9 @@ ecosystem records without running a verb:
 **Claim:** `code-metrics` consumes `globs` and `enabled` from `docs/conventions/ecosystems/<language>.yaml` and
 no other ecosystem-commands key. It fails soft, as the tolerant-reader paragraph above asks: an
 ecosystem file outside the supported YAML subset is warned about and read as absent
-(`plugins/code-metrics/scripts/resolve-config.py:127-135`, `:469-474`), and
+([`plugins/code-metrics/scripts/resolve-config.py` L118-L126](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/code-metrics/scripts/resolve-config.py#L118-L126), [L400-L402](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/code-metrics/scripts/resolve-config.py#L400-L402)), and
 `/code-metrics:setup check` reports it as FAIL
-(`plugins/code-metrics/skills/setup/scripts/setup-check.sh:223-224`). Parseable but
+([`plugins/code-metrics/skills/setup/scripts/setup-check.sh` L199-L200](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/code-metrics/skills/setup/scripts/setup-check.sh#L199-L200)). Parseable but
 schema-invalid content is not validated. **Basis:** `plugins/code-metrics/reference/config.md` "Layers and
 merge form", the paragraph on consumer ecosystems files. **Recheck:** when that paragraph names another key, or an audit skill starts running a verb from the ecosystem file.
 
