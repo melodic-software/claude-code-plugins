@@ -647,7 +647,12 @@ def aims_elsewhere(pattern, root):
     if pattern is None or not root or not os.path.isdir(os.path.join(root, "skills")):
         return False
     plugin = os.path.basename(os.path.normpath(root))
-    prefixes = set(re.findall(r"([a-z0-9][a-z0-9-]*):", pattern)) - {"skill", "args"}
+    skill_parts = re.findall(r'"skill".*?(?="args"|$)', pattern, re.DOTALL)
+    prefixes = {
+        prefix
+        for part in skill_parts
+        for prefix in re.findall(r"([a-z0-9][a-z0-9-]*):", part)
+    } - {"skill"}
     return (
         bool(prefixes - {plugin})
         and plugin not in prefixes
