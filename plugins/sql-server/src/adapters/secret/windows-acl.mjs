@@ -8,12 +8,23 @@ const TARGET_VARIABLE = 'SQL_SERVER_ACL_TARGET';
 
 // .NET GetAccessControl loads no cmdlet module, and its SDDL prints SIDs, never localized account names:
 // https://learn.microsoft.com/en-us/dotnet/api/system.io.file.getaccesscontrol?view=netframework-4.8.1
+/**
+ * Turns each owner and trustee alias the SDDL prints (this machine's RID-500 Administrator reads as LA)
+ * back into its number, on the machine whose SIDs it names; an alias that does not resolve throws, so
+ * the read fails closed.
+ * @see https://learn.microsoft.com/en-us/windows/win32/secauthz/sid-strings
+ */
+export const NUMERIC_SIDS =
+  "$sddl = [regex]::Replace($sddl, '(?<=^O:|;)[A-Z]{2}(?=D:|\\))', [System.Text.RegularExpressions.MatchEvaluator] { param($m) [System.Security.Principal.SecurityIdentifier]::new($m.Value).Value })";
+
 const INSPECT_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   `$target = $env:${TARGET_VARIABLE}`,
   'if ([System.IO.Directory]::Exists($target)) { $security = [System.IO.Directory]::GetAccessControl($target) } else { $security = [System.IO.File]::GetAccessControl($target) }',
   '$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
-  "[Console]::Out.Write('user=' + $user + [char]10 + 'sddl=' + $security.GetSecurityDescriptorSddlForm('Access, Owner') + [char]10)",
+  "$sddl = $security.GetSecurityDescriptorSddlForm('Access, Owner')",
+  NUMERIC_SIDS,
+  "[Console]::Out.Write('user=' + $user + [char]10 + 'sddl=' + $sddl + [char]10)",
 ].join('; ');
 
 /** @param {string} sid */

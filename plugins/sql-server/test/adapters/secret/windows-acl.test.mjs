@@ -6,11 +6,12 @@ import { basename, join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { promisify } from 'node:util';
 import { createSecretCache } from '../../../src/adapters/secret/cache.mjs';
-import { checkSddl, createWindowsAcl, parseVerifyOutput } from '../../../src/adapters/secret/windows-acl.mjs';
+import { NUMERIC_SIDS, checkSddl, createWindowsAcl, parseVerifyOutput } from '../../../src/adapters/secret/windows-acl.mjs';
 
 const ENTRA_USER = 'S-1-12-1-1111111111-2222222222-3333333333-4444444444';
 const DOMAIN_USER = 'S-1-5-21-1000000001-1000000002-1000000003-1001';
 const OTHER_USER = 'S-1-5-21-1000000001-1000000002-1000000003-1002';
+const LOCAL_ADMIN = 'S-1-5-21-1000000001-1000000002-1000000003-500';
 
 describe('checkSddl', () => {
   const accepted = [
@@ -36,7 +37,7 @@ describe('checkSddl', () => {
     ['owner another user', base(OTHER_USER, 'P', '')],
     ['an ACE for another user', base(ENTRA_USER, 'P', `(A;;FR;;;${OTHER_USER})`)],
     ['an empty SDDL', ''],
-    ['an unparseable SDDL', 'not an sddl'],
+    ['an unparsable SDDL', 'not an sddl'],
     ['a DACL with no access control flag', `O:${ENTRA_USER}D:NO_ACCESS_CONTROL`],
     ['an ACE with too few fields', `O:${ENTRA_USER}D:P(A;;FA;;)`],
   ];
@@ -46,6 +47,18 @@ describe('checkSddl', () => {
 
   it('ACL-SDDL refuses when the user SID is malformed', () => {
     assert.equal(checkSddl(`O:SYD:P(A;;FA;;;SY)`, 'SY'), false);
+  });
+
+  it('ACL-SDDL refuses an LA alias even for a RID-500 user: aliases resolve on Windows, never by guess', () => {
+    assert.equal(checkSddl('O:LAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;LA)', LOCAL_ADMIN), false);
+  });
+
+  it('ACL-SDDL accepts a RID-500 user once its SID is numeric', () => {
+    assert.equal(checkSddl(`O:${LOCAL_ADMIN}D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;${LOCAL_ADMIN})`, LOCAL_ADMIN), true);
+  });
+
+  it('ACL-SDDL refuses a numeric RID-500 owner that is not the user', () => {
+    assert.equal(checkSddl(`O:${LOCAL_ADMIN}D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;${DOMAIN_USER})`, DOMAIN_USER), false);
   });
 });
 
@@ -85,6 +98,7 @@ describe('owner handling under an elevated token', () => {
    */
   function elevatedWindows({ owners = {}, setOwnerWorks = true } = {}) {
     const icaclsCalls = [];
+    const scripts = [];
     const ownerOf = new Map(Object.entries(owners));
     const execFile = (file, args, options, callback) => {
       const name = file.split('\\').pop().toLowerCase();
@@ -94,12 +108,20 @@ describe('owner handling under an elevated token', () => {
         if (args.includes('/setowner') && setOwnerWorks) ownerOf.set(args[0], ENTRA_USER);
         return setImmediate(() => callback(null, '', ''));
       }
+      scripts.push(args.at(-1));
       const target = options.env.SQL_SERVER_ACL_TARGET;
       const sddl = `O:${ownerOf.get(target) ?? 'BA'}D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;${ENTRA_USER})`;
       return setImmediate(() => callback(null, `user=${ENTRA_USER}\nsddl=${sddl}\n`, ''));
     };
-    return { acl: createWindowsAcl({ execFile, env: { SystemRoot: 'C:\\Windows' }, timeoutMs: 1000 }), icaclsCalls };
+    return { acl: createWindowsAcl({ execFile, env: { SystemRoot: 'C:\\Windows' }, timeoutMs: 1000 }), icaclsCalls, scripts };
   }
+
+  it('ACL-OWNER every descriptor read turns SID aliases into numbers before the check', async () => {
+    const { acl, scripts } = elevatedWindows({ owners: { 'C:\\cache\\f.tmp': ENTRA_USER } });
+    assert.equal(await acl.verify('C:\\cache\\f.tmp'), true);
+    assert.equal(scripts.length, 1);
+    assert.ok(scripts[0].includes(NUMERIC_SIDS), 'the inspect script carries the alias rewrite');
+  });
 
   it('ACL-OWNER protectFile sets the user as owner of an Administrators-owned file even when the directory was already the user\'s', async () => {
     const { acl, icaclsCalls } = elevatedWindows({ owners: { 'C:\\cache': ENTRA_USER } });
@@ -151,14 +173,16 @@ const run = promisify(execFile);
 const SYSTEM32 = WIN ? join(process.env.SystemRoot, 'System32') : '';
 const icacls = (...args) => run(join(SYSTEM32, 'icacls.exe'), args, { windowsHide: true });
 
-/** An independent read of a descriptor: the test's own PowerShell call, not the module's. */
+/** An independent read of a descriptor with SID aliases resolved: the test's own PowerShell call, not the module's. */
 async function descriptorOf(target) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PSMODULEPATH'));
   env.ACL_TEST_TARGET = target;
   const script =
     '$t = $env:ACL_TEST_TARGET; ' +
     'if ([System.IO.Directory]::Exists($t)) { $s = [System.IO.Directory]::GetAccessControl($t) } else { $s = [System.IO.File]::GetAccessControl($t) }; ' +
-    "[Console]::Out.Write([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value + '|' + $s.GetSecurityDescriptorSddlForm('Access, Owner'))";
+    "$d = $s.GetSecurityDescriptorSddlForm('Access, Owner'); " +
+    "$d =[regex]::Replace($d, '(?<=^O:|;)[A-Z]{2}(?=D:|\\))', [System.Text.RegularExpressions.MatchEvaluator] { param($m) ([System.Security.Principal.SecurityIdentifier]$m.Value).Value }); " +
+    "[Console]::Out.Write([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value + '|' + $d)";
   const shell = join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const { stdout } = await run(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], { env, windowsHide: true });
   const [user, sddl] = stdout.trim().split('|');
@@ -194,7 +218,8 @@ describe('the Windows ACL helper on this machine', { skip: !WIN && 'Windows only
     const dir = join(tempDir(), 'cache');
     mkdirSync(dir);
     const before = await descriptorOf(dir);
-    const ownerClass = before.owner === before.user ? 'user SID' : before.owner === 'BA' ? 'Administrators (O:BA)' : 'another principal';
+    const ownerClass = before.owner === before.user ? 'user SID' : before.owner === 'S-1-5-32-544' ? 'Administrators' : 'another principal';
+    t.diagnostic(`owner class of a fresh directory: ${ownerClass}; user is RID 500: ${/-500$/.test(before.user) ? 'yes' : 'no'}`);
     await acl.protectDirectory(dir);
     assert.equal(await acl.verify(dir), true);
     const descriptor = await descriptorOf(dir);
@@ -202,7 +227,22 @@ describe('the Windows ACL helper on this machine', { skip: !WIN && 'Windows only
     assert.ok(trustees(descriptor.aces).includes(descriptor.user), 'the directory grants the user');
     assert.equal(descriptor.owner, descriptor.user, 'the directory owner is the user');
     const setOwner = icaclsCalls.some((args) => args.includes('/setowner'));
-    t.diagnostic(`owner class of a fresh directory: ${ownerClass}; /setowner ran: ${setOwner ? 'yes' : 'no'}`);
+    t.diagnostic(`/setowner ran: ${setOwner ? 'yes' : 'no'}`);
+  });
+
+  it('ACL-WIN the inspect rewrite reads this machine\'s RID-500 Administrator as its number, not LA', async () => {
+    const shell = join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const script = [
+      "$ErrorActionPreference = 'Stop'",
+      "$sddl = (New-Object System.Security.AccessControl.RawSecurityDescriptor('O:LAD:P(A;;FA;;;LA)(A;;FA;;;SY)')).GetSddlForm('Access, Owner')",
+      NUMERIC_SIDS,
+      "[Console]::Out.Write([System.Security.Principal.SecurityIdentifier]::new('LA').Value + '|' + $sddl)",
+    ].join('; ');
+    const { stdout } = await run(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true });
+    const [admin, sddl] = stdout.split('|');
+    assert.match(admin, /^S-1-5-21-\d+-\d+-\d+-500$/);
+    assert.equal(sddl, `O:${admin}D:P(A;;FA;;;${admin})(A;;FA;;;S-1-5-18)`);
+    assert.equal(checkSddl(sddl, admin), true);
   });
 
   it('ACL-WIN a cache write leaves a file that verifies after the rename and carries no inherited ACE', async () => {
