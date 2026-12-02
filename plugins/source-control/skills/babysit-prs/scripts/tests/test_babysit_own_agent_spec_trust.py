@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import pathlib
-import shutil
 import subprocess
 import sys
 import unittest
@@ -60,6 +59,7 @@ from own_agent_fake import (
     resolve_config_fold,
     stop_comment,
 )
+from tests.node_gate import needs_node
 
 
 class AFilingAdmissionAdmits(unittest.TestCase):
@@ -435,7 +435,7 @@ console.log(JSON.stringify({
 """
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheGateAndAdmissionAgree(unittest.TestCase):
     answer: dict[str, Any]
 
@@ -875,7 +875,7 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
         self.assertIs(brief(briefed=[bad, record_comment()]), False)
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheGateAndPrVerifyAgreeOnABrief(unittest.TestCase):
     def test_briefed_issue_matches_admit_briefed_issue(self) -> None:
         held = f"{BRIEF_BODY}  hold: later\n"

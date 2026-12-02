@@ -52,7 +52,8 @@ copies, which `apply install-git-hooks` writes.
 Read-only. Report each item with a verdict, and never repair anything.
 
 **1. Index target, the one that matters.** Resolve it the way `check` does (explicit argument,
-then root `AGENTS.md`, then root `CLAUDE.md`), then verify reachability:
+then the root `AGENTS.md` or `CLAUDE.md` that holds the index marker, then root `AGENTS.md`, then
+root `CLAUDE.md`), then verify reachability:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/render-index.sh" reachable --file <resolved target>
@@ -89,7 +90,7 @@ traceable:
 
 | Setting | Default | Source to report |
 |---|---|---|
-| index target | root `AGENTS.md`, else root `CLAUDE.md` | resolved-from |
+| index target | the root file holding the index marker, else root `AGENTS.md`, else root `CLAUDE.md` | resolved-from |
 | `breadth_max` | 75 | `user_config` or default |
 | `index_max_rows` | 40 | `user_config` or default |
 
