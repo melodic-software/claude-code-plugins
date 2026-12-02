@@ -3,6 +3,14 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.11.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+- `/work-items:work` and `/work-items:triage` name their bug-path and CI-mode spokes by their full skill-folder path, so they are read from each skill's own `context/` folder instead of a `context/` folder under the plugin root, which does not exist.
+
 ## [16.11.0] - 2026-12-02
 
 ### Added
