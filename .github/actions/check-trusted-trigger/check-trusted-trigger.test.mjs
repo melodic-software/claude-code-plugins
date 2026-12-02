@@ -4306,6 +4306,7 @@ for (const [label, overrides, options = {}] of [
     artifacts: chainRecord(`pr-feedback-dispatched-${UPSTREAM_RUN_ID}-${SELF_RUN_ID}`),
   }],
   ["the gate names an expected upstream head", {}, { expectedUpstreamHead: HEAD_SHA }],
+  ["the gate names a pushed commit", {}, { pushedCommit: OTHER_SHA }],
   ["the upstream's path is not in run-dispatcher-upstreams", { upstream: { path: ".github/workflows/ci.yml" } }],
   ["the gate names no upstream workflows", {}, { runDispatcherUpstreams: "" }],
   ["the upstream is not a pull_request run", { upstream: { event: "push" } }],
@@ -4330,6 +4331,31 @@ for (const [label, overrides, options = {}] of [
     assert.deepEqual(await chainDispatched({ github, ...options }), STOPPED("untrusted-actor"));
   });
 }
+
+test("chain dispatcher: a listed dispatcher starting an unlisted workflow through run-dispatcher-workflow keeps the old path", async () => {
+  const oldPath = { dispatcher: { path: CHAIN_DISPATCHER_WORKFLOW } };
+  const github = fakeGitHub(runDispatcherRoutes(oldPath));
+  assert.deepEqual(await runDispatched({ github, runDispatcherWorkflow: CHAIN_DISPATCHER_WORKFLOW }), PROCEED);
+  const chainForm = fakeGitHub(runDispatcherRoutes({ ...oldPath, artifacts: chainRunRecord() }));
+  assert.deepEqual(
+    await runDispatched({ github: chainForm, runDispatcherWorkflow: CHAIN_DISPATCHER_WORKFLOW }),
+    STOPPED("untrusted-actor"),
+    "the old path reads only its own record form",
+  );
+});
+
+test("chain dispatcher: a listed pair cannot opt out of the chain rules through run-dispatcher-workflow", async () => {
+  const github = fakeGitHub(
+    runDispatcherRoutes({
+      dispatcher: { path: CHAIN_DISPATCHER_WORKFLOW },
+      self: { path: CHAIN_DISPATCHED_WORKFLOW },
+    }),
+  );
+  assert.deepEqual(
+    await runDispatched({ github, runDispatcherWorkflow: CHAIN_DISPATCHER_WORKFLOW, dispatchedWorkflow: CHAIN_DISPATCHED_WORKFLOW }),
+    STOPPED("untrusted-actor"),
+  );
+});
 
 test("chain dispatcher: a re-run of the dispatched run by github-actions[bot] stops", async () => {
   const github = fakeGitHub(chainRoutes({ self: { run_attempt: 2, triggering_actor: ACTIONS_BOT } }));

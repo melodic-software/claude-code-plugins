@@ -133,7 +133,18 @@ condition 1 and the actor and author parts of condition 2).
   A listed `workflow_run` dispatcher's `Dispatch` job must depend on (`needs:`) the dispatcher's
   own trust-check job, so it dispatches only for an upstream that check passed. A
   `workflow_dispatch` dispatcher's inputs can be set by any token with `actions: write`, so a
-  listed dispatcher must treat its own inputs as untrusted.
+  listed dispatcher must treat its own inputs as untrusted. Wiring a listed pair also requires:
+  - the `Dispatch` job records the run id the dispatch call returns
+    (`return_run_details: true`, then `workflow_run_id`, as `dispatchWorkflow` in
+    `.github/scripts/pr-unblock/feedback-dispatch.mjs` does), never an id found by listing recent
+    runs;
+  - the dispatched workflow sets `run-dispatcher-upstreams` as a literal in its own file, never
+    from a dispatch input;
+  - the record's name is built from run ids and the SHA the dispatcher read from the API, never
+    from model output.
+
+  A caller cannot opt out of a listed pair through its inputs: a listed pair takes these rules
+  whatever `dispatcher-workflow` or `run-dispatcher-workflow` says.
 
   Each record name is read only for its own dispatcher event.
 
