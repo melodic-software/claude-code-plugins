@@ -358,7 +358,7 @@ A `SessionEnd` hook. It unlocks every worktree whose lock reason names the endin
 ownership test `worktree-claim.sh release` applies), so a claim ends with its session and never
 blocks cleanup of a merged worktree. Claude Code gives all `SessionEnd` hooks one shared budget
 ([SessionEnd](https://code.claude.com/docs/en/hooks#sessionend)), so the hook starts a fixed handful
-of processes and releases the session's own repository first. It reads the lock files of the session's working repository and of every
+of processes and releases the session's own repository first. It caches the resolved worktree roots in the plugin data directory until a git config file it read changes, the environment or working directory differs, or an hour passes. It reads the lock files of the session's working repository and of every
 repository with a worktree under a worktree root (the `worktreeroot.path` git config, the
 `worktree_root` option, or the plugin-data default `<data-dir>/worktrees`), and leaves other sessions' claims
 and reasonless locks alone. A crashed or killed session fires no `SessionEnd`; its claim waits
