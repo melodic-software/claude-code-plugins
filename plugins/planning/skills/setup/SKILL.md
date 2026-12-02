@@ -186,10 +186,12 @@ before and after, the diff when one was shown, the written path, and whether the
 - Run a planning stage. That is the pipeline skills (`/planning:brainstorm`, `/planning:prd`,
   `/planning:interview`, `/planning:design`, `/planning:design-handoff`,
   `/planning:devils-advocate`, `/planning:plan`). `check` only inspects config.
-- Edit the consumer's root `.gitignore` or any ignore file it did not itself create. (The memory
-  root's own self-ignoring `.gitignore` is created by the first memory-tier write, announced. Not by
-  setup. The single setup-owned ignore file is the standards root's bootstrap-shipped
-  `<standards_dir>/.gitignore`.)
+- Edit any ignore file it did not itself create, the consumer's root `.gitignore` included. The
+  one exception is the personal-override line `docs/conventions/**/*.local.*` that the
+  convention-home offer adds to the root `.gitignore` on an explicit yes. (The
+  memory root's own self-ignoring `.gitignore` is created by the first memory-tier write,
+  announced. Not by setup. The single setup-owned ignore file is the standards root's
+  bootstrap-shipped `<standards_dir>/.gitignore`.)
 - Write anything into the plugin directory or the plugin data directory
   (`${CLAUDE_PLUGIN_DATA}` is for caches and generated state only).
 - Commit `docs/conventions/planning.yaml`. `apply` leaves it uncommitted, and the tracked-file pair

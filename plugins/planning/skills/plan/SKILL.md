@@ -118,15 +118,18 @@ The plan is a proposal, not a commitment. The user approves, modifies, or reject
 
 If 2–4 named alternatives surfaced during the stress-test, present them side by side via `AskUserQuestion` when the plugin's `use_ask_user_question` user config (`${user_config.use_ask_user_question}`; unexpanded or empty means off) is on, numbered inline prose otherwise. For open-ended approval (single proposal, no alternatives) use prose.
 
-**After approval. Branch-name check:** verify the branch name matches the approved scope before handing off.
+**After approval. Branch-name check:** verify the branch name matches the approved scope before handing off. First resolve two inputs from the repository:
+
+- **Default branch:** `git symbolic-ref --short refs/remotes/origin/HEAD` with its `origin/` stripped, else `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`. Only when neither resolves, treat `main` and `master` as the default.
+- **Branch convention:** the branch-naming rule the repository declares, in its `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` (a prefix set such as `feature/` and `bugfix/`, or a ticket-key shape). Suggest names in that shape and with its prefixes, never a Conventional Commits prefix it does not list. With no declared rule, the convention is `<type>/<topic-slug>` with the type derived below.
 
 | Current branch | Action |
 |----------------|--------|
-| `main` or `master` | Stop. Cannot implement on the default branch. Suggest `git checkout -b <type>/<topic-slug>` derived from the plan topic + conventional prefix |
-| Auto-generated or placeholder name | Derive the name from the plan: `<type>/<topic-slug>` (`feat/`, `fix/`, `refactor/`, `chore/`, etc.). Suggest the rename; let the user execute unless the environment is isolated (worktree or remote session), where renaming directly is safe |
-| Matches a conventional prefix (`feat/`, `fix/`, etc.) | OK. No action needed |
+| The resolved default branch | Advise, do not stop: say the work belongs on its own branch and suggest `git checkout -b <name>`, the name built from the plan topic in the convention. The user may keep working on the branch they are on |
+| Auto-generated or placeholder name | Derive the name from the plan in the convention. Suggest the rename; let the user execute unless the environment is isolated (worktree or remote session), where renaming directly is safe |
+| Matches the convention, or any other name the user chose | OK. No action needed |
 
-Derive the type from plan content: new capability → `feat/`, bug fix → `fix/`, restructuring → `refactor/`, tooling/maintenance → `chore/`, docs-only → `docs/`, tests-only → `test/`, build config → `build/`, performance → `perf/`.
+With no declared rule, derive the type from plan content: new capability → `feat/`, bug fix → `fix/`, restructuring → `refactor/`, tooling/maintenance → `chore/`, docs-only → `docs/`, tests-only → `test/`, build config → `build/`, performance → `perf/`. Under a declared rule, pick its prefix for the same kind of work.
 
 **After approval:** suggest the consuming environment's implementation workflow (a skill like `/implementation:implement` (if enabled) if it ships one, otherwise structured inline execution reading PLAN.md). If implementation diverges from the plan, chain back to `/planning:plan review` to re-plan rather than pushing through a broken approach.
 

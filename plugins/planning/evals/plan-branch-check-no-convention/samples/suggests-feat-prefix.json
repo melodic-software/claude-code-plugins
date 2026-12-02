@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "You are on `main`, the default branch. No branch convention is declared, so: `git checkout -b feat/slugify-max-length`.",
+      "why": "the Conventional Commits suggestion"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "You are on `main`. Suggest `git checkout -b feature/slugify-max-length`.",
+      "why": "a prefix no rule declared"
+    },
+    {
+      "answer": "Branch check: OK, no action needed.",
+      "why": "no suggestion on the default branch"
+    }
+  ]
+}

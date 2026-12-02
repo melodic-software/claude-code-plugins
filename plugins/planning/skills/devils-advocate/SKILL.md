@@ -112,12 +112,13 @@ whenever its trigger matches regardless of how quiet Rounds 1-3 were.
 
 ### Round 1: Assumption Identification
 
-Extract every assumption in the plan, explicit and implicit, as a table:
+Extract every assumption in the plan, explicit and implicit, as a table. Illustrative rows:
 
 | # | Assumption | Explicit? | Category | Risk if wrong |
 |---|-----------|-----------|----------|---------------|
-| 1 | `transcript_path` is in all hook stdin | Yes | API contract | Hooks can't track state |
-| 2 | Temp files survive session duration | Implicit | Platform | State lost mid-session |
+| 1 | The `orders.customer_id` backfill finishes before the NOT NULL migration runs | Implicit | Dependency stability | Migration fails or locks the table mid-deploy |
+| 2 | The new service version rolls out behind the old one with no shared-schema change | Yes | Platform behavior | Old and new pods disagree on the record shape during the rollout |
+| 3 | The payment provider's refund webhook is delivered once per refund | Implicit | API contract | Duplicate refunds credited |
 
 **Categories**: API contract, platform behavior, performance, security, extensibility, dependency
 stability, cross-platform, convention compliance
@@ -147,10 +148,13 @@ Check for:
   trigger the review never fired still counts (when each loads:
   [path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules))
 
+Illustrative rows:
+
 | # | Assumption | Verified? | Evidence | Impact |
 |---|-----------|-----------|----------|--------|
-| 1 | `transcript_path` in stdin | YES | Official docs confirm base field | None. Assumption holds |
-| 2 | `if` field fires under skip-perms | NO | silently no-ops (issue `#<number>`, linked) | CRITICAL. Use explicit guards |
+| 1 | Backfill finishes before the NOT NULL migration | YES | The migration runner orders them (`migrations/0042_backfill.py` precedes `0043_not_null.py`) | None. Assumption holds |
+| 2 | Rollout needs no shared-schema change | YES | `schema/order.v2.json` keeps every v1 field and adds only optional ones, so each version reads the other's records | None. Assumption holds |
+| 3 | Refund webhook delivered once | NO | The provider documents at-least-once delivery (its webhooks page, linked) | CRITICAL. Deduplicate on the event id |
 
 **Incumbency-only support fails this check.** An assumption whose *only* backing is that the status
 quo already relies on it ("we already use X", no requirement, benchmark, or doc behind the original

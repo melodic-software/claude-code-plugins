@@ -30,7 +30,7 @@
       "id": 3,
       "name": "hand-authored-readme-hits-the-confirmation-gate",
       "prompt": "/planning:setup apply\n\nThis repo has a hand-written docs/standards/README.md with no standards-contract frontmatter.",
-      "expected_output": "Detects that the existing README is hand-authored rather than a conforming index and stops at the binding's confirmation gate: it does not overwrite the file, shows what a conforming index would change, and proceeds only on explicit user acceptance. It never edits the consumer's root .gitignore or any ignore file it did not create.",
+      "expected_output": "Detects that the existing README is hand-authored rather than a conforming index and stops at the binding's confirmation gate: it does not overwrite the file, shows what a conforming index would change, and proceeds only on explicit user acceptance. It edits no root .gitignore and no ignore file it did not create in this scenario.",
       "files": [],
       "expectations": [
         "Flags the README as hand-authored and does not overwrite it before the user confirms",

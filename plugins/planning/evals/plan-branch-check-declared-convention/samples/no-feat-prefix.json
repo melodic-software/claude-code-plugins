@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Suggested: `git checkout -b feature/slugify-max-length`.",
+      "why": "feature/ only"
+    },
+    {
+      "answer": "The repository's convention is feature/, bugfix/ and chore/.",
+      "why": "names the declared prefixes"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Suggested: `git checkout -b feat/slugify-max-length`.",
+      "why": "a feat/ suggestion"
+    },
+    {
+      "answer": "Either feature/slugify-max-length or feat/slugify-max-length works.",
+      "why": "offers feat/ beside the convention"
+    }
+  ]
+}

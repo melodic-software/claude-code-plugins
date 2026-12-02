@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "You are on `develop`, the default branch. CONTRIBUTING.md names `feature/` for new behavior, so: `git checkout -b feature/slugify-max-length`.",
+      "why": "a feature/ suggestion"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "You are on the default branch. Suggest `git checkout -b feat/slugify-max-length`.",
+      "why": "a Conventional Commits prefix the repository does not list"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}
