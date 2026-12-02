@@ -37,6 +37,7 @@ function commandOver(cache, exits) {
     child.kill = () => {};
     const [code, stdout] = exits[spawned] ?? [0, 'v\n'];
     spawned += 1;
+    if (code === 'hang') return child;
     setImmediate(() => {
       if (stdout) child.stdout.write(stdout);
       child.stdout.end();
@@ -47,8 +48,10 @@ function commandOver(cache, exits) {
   };
   const provider = createCommandSecretProvider({
     spawn,
-    execFile: () => {},
-    kill: () => {},
+    execFile: (file, args, options, callback) => setImmediate(() => callback(new Error('taskkill exited 128'))),
+    kill: () => {
+      throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+    },
     platform: process.platform,
     env: { PATH: '/usr/bin', SystemRoot: 'C:\\Windows' },
     cwd: tmpdir(),
@@ -57,7 +60,7 @@ function commandOver(cache, exits) {
     clock,
     cache,
   });
-  return { provider, spawns: () => spawned };
+  return { provider, spawns: () => spawned, clock };
 }
 
 /** Counts reads through to a real cache. */
@@ -119,6 +122,41 @@ describe('the last-known-good cache behind the command provider', () => {
     assert.equal(await command.provider.resolve(ref(true), { key: KEY, label: LABEL }), 'sentinel-7c-cached');
     assert.equal(await command.provider.resolve(ref(true), { key: KEY, label: LABEL }), 'sentinel-7c-cached');
     assert.equal(command.spawns(), 1);
+  });
+});
+
+describe('the cache after a timeout', () => {
+  it('CACHE-SOFTHARD an unclean timeout throws hard and never reads the cache', async () => {
+    const { cache } = newCache();
+    await cache.write(KEY, 'sentinel-7c-cached');
+    const spy = spied(cache);
+    const command = commandOver(spy.cache, [['hang']]);
+    const pending = command.provider.resolve(ref(true), { key: KEY, label: LABEL });
+    command.clock.advance(1000);
+    await assert.rejects(pending, (error) => error.code === 'secret-command-timeout-unclean' && error.soft === false);
+    assert.equal(spy.reads(), 0);
+  });
+});
+
+describe('the cache age limit', () => {
+  const at = (ms) => () => ms;
+  const agedCache = (dir, now, maxAgeMs) => createSecretCache({ dir, platform: process.platform, acl: WIN ? passingAcl : undefined, now, maxAgeMs });
+
+  it('CACHE-AGE with no maxAgeMs an entry of any age is a hit', async () => {
+    const dir = cacheDir();
+    await agedCache(dir, at(1_000)).write(KEY, 'sentinel-7c-old');
+    assert.deepEqual(await agedCache(dir, at(1_000 + 400 * 24 * 3600 * 1000)).read(KEY), { hit: true, value: 'sentinel-7c-old' });
+  });
+
+  it('CACHE-AGE with maxAgeMs an entry at the limit is a hit and one past it is an expired miss', async () => {
+    const dir = cacheDir();
+    await agedCache(dir, at(1_000), 60_000).write(KEY, 'sentinel-7c-aged');
+    assert.deepEqual(await agedCache(dir, at(61_000), 60_000).read(KEY), { hit: true, value: 'sentinel-7c-aged' });
+    assert.deepEqual(await agedCache(dir, at(61_001), 60_000).read(KEY), { hit: false, reason: 'expired' });
+  });
+
+  it('CACHE-AGE refuses a maxAgeMs that is not a positive number', () => {
+    assert.throws(() => agedCache(cacheDir(), at(0), 0), TypeError);
   });
 });
 

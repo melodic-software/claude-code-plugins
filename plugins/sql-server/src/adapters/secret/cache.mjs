@@ -20,18 +20,20 @@ const isRecord = (record) =>
 
 /**
  * @typedef {{ protectDirectory: (dir: string) => Promise<void>, protectFile: (file: string) => Promise<void>, verify: (target: string) => Promise<boolean> }} OwnerOnlyAcl
- * @typedef {{ hit: true, value: string } | { hit: false, reason: 'absent' | 'unreadable' | 'torn' | 'acl-refused' | 'mode-refused' | 'owner-refused' }} CacheRead
+ * @typedef {{ hit: true, value: string } | { hit: false, reason: 'absent' | 'unreadable' | 'torn' | 'expired' | 'acl-refused' | 'mode-refused' | 'owner-refused' }} CacheRead
  */
 
 /**
  * The last-known-good secret cache: one versioned JSON file per key, named by the key's SHA-256,
  * in a directory only the current user (and, on Windows, SYSTEM) can reach. Every read re-checks
- * that protection, and anything short of a well-formed, owner-only file is a miss.
+ * that protection, and anything short of a well-formed, owner-only file is a miss. With
+ * `maxAgeMs` set, an entry written longer ago than that is a miss too; unset, any age serves.
  *
- * @param {{ dir: string, platform?: string, acl?: OwnerOnlyAcl, fs?: typeof nodeFs }} options
+ * @param {{ dir: string, platform?: string, acl?: OwnerOnlyAcl, fs?: typeof nodeFs, maxAgeMs?: number, now?: () => number }} options
  */
-export function createSecretCache({ dir, platform = process.platform, acl, fs = nodeFs } = /** @type {any} */ ({})) {
+export function createSecretCache({ dir, platform = process.platform, acl, fs = nodeFs, maxAgeMs, now = Date.now } = /** @type {any} */ ({})) {
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw new TypeError('createSecretCache needs dir, an absolute directory');
+  if (maxAgeMs !== undefined && !(typeof maxAgeMs === 'number' && maxAgeMs > 0)) throw new TypeError('createSecretCache needs maxAgeMs, when set, to be a positive number');
   const windows = platform === 'win32';
   if (windows && (typeof acl?.protectDirectory !== 'function' || typeof acl.protectFile !== 'function' || typeof acl.verify !== 'function')) {
     throw new TypeError('createSecretCache needs acl on Windows');
@@ -97,7 +99,9 @@ export function createSecretCache({ dir, platform = process.platform, acl, fs = 
       } catch {
         return { hit: false, reason: 'torn' };
       }
-      return isRecord(record) ? { hit: true, value: record.value } : { hit: false, reason: 'torn' };
+      if (!isRecord(record)) return { hit: false, reason: 'torn' };
+      if (maxAgeMs !== undefined && now() - record.writtenAt > maxAgeMs) return { hit: false, reason: 'expired' };
+      return { hit: true, value: record.value };
     },
 
     /**
@@ -114,7 +118,7 @@ export function createSecretCache({ dir, platform = process.platform, acl, fs = 
       const temp = path.join(dir, `${name}.${randomBytes(8).toString('hex')}.tmp`);
       let renaming = false;
       try {
-        await fs.writeFile(temp, JSON.stringify({ v: RECORD_VERSION, value, writtenAt: Date.now() }), { flag: 'wx', mode: 0o600 });
+        await fs.writeFile(temp, JSON.stringify({ v: RECORD_VERSION, value, writtenAt: now() }), { flag: 'wx', mode: 0o600 });
         if (windows) await /** @type {OwnerOnlyAcl} */ (acl).protectFile(temp);
         renaming = true;
         await fs.rename(temp, target);
