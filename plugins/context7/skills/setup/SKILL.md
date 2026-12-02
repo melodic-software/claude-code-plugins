@@ -9,6 +9,8 @@ allowed-tools:
 shell: bash
 ---
 
+# Setup
+
 ## Pre-computed context
 
 Installed CLI version: !`ctx7 --version 2>/dev/null || echo "not installed"`

@@ -8,6 +8,8 @@ metadata:
   summary: Report plugin and marketplace staleness, overlaps and alternatives; recommend only
 ---
 
+# Audit plugin landscape
+
 **Arguments.** `[--plugins-dir <path>]`. `--plugins-dir` is the directory holding `installed_plugins.json` and `known_marketplaces.json`; it defaults to `~/.claude/plugins`.
 
 ## Purpose

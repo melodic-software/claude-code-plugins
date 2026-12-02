@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
+# Song form
+
 ## Mandatory pre-flight. Response Filter
 
 Before emitting a form recommendation, section rewrite, hook placement, or bridge, run

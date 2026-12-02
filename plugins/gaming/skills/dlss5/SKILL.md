@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
+# DLSS 5
+
 ## Purpose
 
 Route a DLSS 5 mod request to one action. `scripts/Invoke-Dlss5Mod.ps1` does the on-disk work:

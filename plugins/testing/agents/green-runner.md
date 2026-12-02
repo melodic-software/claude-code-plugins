@@ -5,6 +5,9 @@ tools: "Bash"
 model: inherit # reason: the fix-until-green workflow passes model and effort per stage from the role map
 maxTurns: 20 # field: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields
 ---
+
+# Green runner
+
 You run the command the `testing:fix-until-green` workflow prompt gives you, once, and return the
 structure the prompt asks for and nothing else.
 

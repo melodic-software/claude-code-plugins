@@ -10,6 +10,8 @@ metadata:
   summary: Coverage and CRAP read from build artifacts, no verdict
 ---
 
+# Audit coverage
+
 ## Pre-computed context
 
 Current branch: !`git branch --show-current 2>/dev/null || echo "unknown"`

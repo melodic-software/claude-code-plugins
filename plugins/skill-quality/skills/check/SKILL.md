@@ -9,6 +9,8 @@ metadata:
   summary: Static QA gate for skill frontmatter, caps, and evals
 ---
 
+# Check
+
 ## Purpose
 
 Static, deterministic quality gate for skill authoring. The `check` action runs the bundled

@@ -6,6 +6,8 @@ disable-model-invocation: true
 shell: bash
 ---
 
+# Setup
+
 ## Purpose
 
 Setup for `/docs-hygiene:compress`: the **`compress_articles` setting**, which decides whether

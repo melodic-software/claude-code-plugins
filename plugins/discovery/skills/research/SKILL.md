@@ -9,6 +9,8 @@ metadata:
   summary: Multi-source external research with source tiers and a coverage ledger
 ---
 
+# Research
+
 **Arguments.** `[breadth=low|medium] [deep] [--unattended] [topic]`. e.g., /discovery:research breadth=low `<lib>` changelog, /discovery:research deep `<topic>`
 
 ## Routing. Dispatch by default
@@ -247,7 +249,7 @@ The one obligation the acceptance gate does not grade (the memory root's `.gitig
 
 A leading `breadth=low` or `breadth=medium` token is not part of the topic: strip it before writing `Topic:` and apply it under "Effort, source breadth". `--unattended`, anywhere in the arguments, is not part of the topic either: it is the caller declaring that nobody is present, which governs the `/deep-research` route under "Boundary, the bundled `deep-research` workflow". Strip it first, so the other tokens count as leading without it.
 
-Running **inline** with no topic supplied under `## Topic`, infer it from the conversation. Identify the claim, decision, or implementation being worked on and research that. Caveats for a dispatched run's topic: [context/dispatch.md](context/dispatch.md) "Topic caveats for a dispatched run".
+Running **inline** with no topic supplied under `## Topic`, infer it from the conversation. Identify the claim, decision, or implementation being worked on and research that. A dispatched run reads [context/dispatch.md](context/dispatch.md) "Topic caveats for a dispatched run" before taking its topic.
 
 ## Repository context. Gather first
 

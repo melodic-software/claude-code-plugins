@@ -7,6 +7,8 @@ allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/setup-check.sh:*)", "Bash(${CL
 shell: bash
 ---
 
+# Setup
+
 ## Purpose
 
 Every value the file-name skills act on comes from one consumer surface,

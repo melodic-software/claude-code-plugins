@@ -9,6 +9,8 @@ metadata:
   cadence: weekly
 ---
 
+# Inventory
+
 **Arguments.** `[--builtin|--plugins|--bundled|--agents|--tools|--hooks|--docs] [--marketplace <m>] [--diff <f>]`. Full form: `[--builtin|--plugins|--bundled|--agents|--tools|--hooks|--docs] [--marketplace <name>] [--diff <file>]`, or just ask in words
 
 ## Purpose
@@ -298,7 +300,7 @@ blocks (`disk.config_dir`, `project.root`) carry absolute paths and differ by de
 
 ## Skills index
 
-With `--skills-index`, read [reference/skills-index.md](reference/skills-index.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+With `--skills-index`, read [`${CLAUDE_SKILL_DIR}/reference/skills-index.md`](reference/skills-index.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## MCP servers
 
@@ -332,7 +334,7 @@ The script opens the binary read-only. It never writes to it and never executes 
 
 ## Verifying an upstream claim
 
-Before stating what Claude Code itself ships, read [reference/verify-upstream-claim.md](reference/verify-upstream-claim.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+Before stating what Claude Code itself ships, read [`${CLAUDE_SKILL_DIR}/reference/verify-upstream-claim.md`](reference/verify-upstream-claim.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## Staying current as Claude Code ships
 

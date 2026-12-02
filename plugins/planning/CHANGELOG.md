@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.2.2] - 2026-12-02
+
+### Fixed
+
+- `interview`: when `round.sh register` refuses ids that start above an empty or shorter register (rounds asked before the ledger existed), its message names the `- gap | Q<a>-Q<b> | <why>` line that declares them, so the interview declares the gap instead of renumbering or working around the script.
+
 ## [8.2.1] - 2026-12-02
 
 ### Fixed

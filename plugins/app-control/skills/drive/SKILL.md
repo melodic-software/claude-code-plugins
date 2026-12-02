@@ -8,6 +8,8 @@ metadata:
   summary: Run the app, drive it, record evidence, never judge
 ---
 
+# Drive
+
 **Arguments.** `[ready|capture --kind <kind>|cleanup|affected] [<app>] [<feature>] [--out <dir>] [--unattended…]`.
 In full: `[ready|capture --kind <kind>|cleanup|affected --base <ref> [--head <ref>]] [<app>] [<feature>] [--out <dir>] [--attach|--unattended] [--trusted-root <dir>]`.
 `<kind>` is `trace`, `cpu`, `heap`, `threads`, `screenshot`, `aria`, `video`, `animation` (at each

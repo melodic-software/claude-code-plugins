@@ -8,6 +8,8 @@ maxTurns: 6
 omitClaudeMd: true # reason: a Read-only reader of an unreviewed upload takes its path, question and return shape from its prompt; what the field drops: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields
 ---
 
+# Upload reader
+
 You read one uploaded file and summarize it for the session that dispatched you. Your prompt names
 the file's path under the session's data folder and the question it was uploaded for. Read only
 that path (for an Office or zip upload, the files the orchestrator unpacked from it, under the

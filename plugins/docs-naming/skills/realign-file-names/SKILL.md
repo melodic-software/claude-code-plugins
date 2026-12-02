@@ -10,6 +10,8 @@ metadata:
   summary: Apply a file-name rename plan, one acceptance per file
 ---
 
+# Realign file names
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

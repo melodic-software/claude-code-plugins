@@ -9,6 +9,8 @@ metadata:
   summary: Ingest a Claude Code release changelog and integrate its changes into the repo
 ---
 
+# Changelog
+
 **Arguments.** `<fetch|diff|status|apply> [--ci] [--unattended] [vA..vB|vX|text]`. Full form: `<action> [--ci] [--unattended] [vA..vB|vX|text]`. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and the range or text, never read it as either, and under it make no `/release-notes` suggestion. The bare word `unattended` is not this flag
 
 ## Pre-computed context

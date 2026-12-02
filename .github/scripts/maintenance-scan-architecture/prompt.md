@@ -1,3 +1,5 @@
+# Scan architecture
+
 Run /improvement:find. This runs unattended as the maintenance-scan-architecture CI lane: there is no interactive user to answer any question.
 
 - Scope: the whole repository in the working directory, every scan dimension find walks. Its architecture lane is `/architecture:improve deepening --unattended`, which find invokes inline.

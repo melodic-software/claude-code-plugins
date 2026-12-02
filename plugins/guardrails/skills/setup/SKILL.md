@@ -17,6 +17,8 @@ allowed-tools:
 shell: bash
 ---
 
+# Setup
+
 ## Pre-computed context
 
 `check`'s `jq` and `node` probes ran at load time. Read these rows instead of re-issuing them;

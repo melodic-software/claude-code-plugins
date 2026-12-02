@@ -9,6 +9,8 @@ metadata:
   summary: Audit CLAUDE.md, a root AGENTS.md, rules, and auto-memory against the official-docs checklist
 ---
 
+# Memory Health
+
 **Arguments.** `[audit|fix|update|report] [--repo <repo> ...]`. Default: audit, on this project
 
 ## Pre-computed context
@@ -18,8 +20,6 @@ The deterministic spine, one invocation, header then findings. The root-file lin
 whole always-loaded set and is an estimate, not a measurement.
 
 !`bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/audit-spine.sh" 2>/dev/null || echo "Deterministic spine: unavailable (audit-spine.sh failed to run; run the per-check scripts by hand)"`
-
-# Memory Health
 
 Deterministic health check for the Claude Code instruction/memory layer. Audits files you write that
 shape Claude's behavior, not the entire context window (MCP tools, agents, and skills are covered by

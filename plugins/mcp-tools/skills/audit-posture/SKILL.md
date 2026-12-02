@@ -8,6 +8,8 @@ metadata:
   summary: Inventory configured MCP servers and flag floating versions and other supply-chain risks
 ---
 
+# Audit posture
+
 **Arguments.** `[--config <file> ...]`. Extra MCP config files to include (e.g. a plugin's .mcp.json); omit for the resolved Claude Code scopes only.
 
 ## Purpose

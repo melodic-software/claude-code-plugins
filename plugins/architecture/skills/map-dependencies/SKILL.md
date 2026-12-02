@@ -9,6 +9,8 @@ metadata:
   summary: Cite project and package edges from build manifests
 ---
 
+# Map dependencies
+
 ## Repository context
 
 The current repository is the default subject. Collect its root with one Bash call,
