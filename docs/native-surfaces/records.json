@@ -3143,12 +3143,12 @@
       },
       "verdict": "complementary",
       "integration": "suggest",
-      "reason": "The council is a local multi-model panel over the change with optional fix rounds; ultrareview is a deeper multi-agent bug review in a cloud session that only the person starts and that can bill past the plan's free runs. Neither replaces the other, so an attended council run ends by suggesting `/code-review ultra` for a deep cloud bug review of the branch, and an unattended run withholds it. Ruled 2026-12-02 by owner direction (native-surface review U15, row C9).",
+      "reason": "The council is a local multi-model panel over the change with optional fix rounds; ultrareview is a deeper multi-agent bug review in a cloud session that only the person starts and that draws on the plan's limited ultra runs. Neither replaces the other, so an attended council run ends by suggesting `/code-review ultra` for a deep cloud bug review of the branch, and an unattended run withholds it. Ruled 2026-12-02 by owner direction (native-surface review U15, row C9).",
       "evidence": [
         "`ultrareview` present in the extraction as builtin-command (gated, not hidden)",
         "invocation mode (2026-12-01, Claude Code 2.1.333): user-invocable only, model invocation disabled (command type `local-jsx`)",
         "docs: the command is `/code-review ultra` and `/ultrareview` is an alias; Claude does not start an ultrareview on its own (ultrareview#run-ultrareview-from-the-cli, read 2026-12-02)",
-        "docs: it bills usage credits outside the plan's free runs (ultrareview#pricing-and-free-runs, read 2026-12-02)",
+        "docs: the plan includes a limited allotment of ultra runs (ultrareview#pricing-and-free-runs, read 2026-12-02); owner, 2026-12-02: extra usage is off on the account, so a run past the allotment fails rather than bills",
         "the bundled code-review skill's description reserves the ultra level for an explicit request; owner rule: ultra is run by hand only, within free runs, never routine or unattended (REPORT.md row C9 of the native-surface review)"
       ],
       "observation": {
@@ -3157,7 +3157,7 @@
         "date": "2026-12-01"
       },
       "recheck": {
-        "trigger": "a Claude Code release renames or removes `/ultrareview` or the `ultra` level of `/code-review`, makes it model-invocable, or the pricing section stops billing past the free runs",
+        "trigger": "a Claude Code release renames or removes `/ultrareview` or the `ultra` level of `/code-review`, makes it model-invocable, or the pricing section changes the plan's ultra-run allotment",
         "verified": "2026-12-01"
       },
       "baked": {
@@ -3184,12 +3184,12 @@
       },
       "verdict": "complementary",
       "integration": "suggest",
-      "reason": "quality-gate's `pr` mode is a single standards-grounded lens over the pull request; ultrareview is a deeper multi-agent bug review in a cloud session that only the person starts and that can bill past the plan's free runs. An attended `pr` run ends by suggesting `/code-review ultra`; an unattended run withholds it, and the gate never starts it. Ruled 2026-12-02 by owner direction (native-surface review U15, row C9).",
+      "reason": "quality-gate's `pr` mode is a single standards-grounded lens over the pull request; ultrareview is a deeper multi-agent bug review in a cloud session that only the person starts and that draws on the plan's limited ultra runs. An attended `pr` run ends by suggesting `/code-review ultra`; an unattended run withholds it, and the gate never starts it. Ruled 2026-12-02 by owner direction (native-surface review U15, row C9).",
       "evidence": [
         "`ultrareview` present in the extraction as builtin-command (gated, not hidden)",
         "invocation mode (2026-12-01, Claude Code 2.1.333): user-invocable only, model invocation disabled (command type `local-jsx`)",
         "docs: the command is `/code-review ultra` and `/ultrareview` is an alias; Claude does not start an ultrareview on its own (ultrareview#run-ultrareview-from-the-cli, read 2026-12-02)",
-        "docs: it bills usage credits outside the plan's free runs (ultrareview#pricing-and-free-runs, read 2026-12-02)",
+        "docs: the plan includes a limited allotment of ultra runs (ultrareview#pricing-and-free-runs, read 2026-12-02); owner, 2026-12-02: extra usage is off on the account, so a run past the allotment fails rather than bills",
         "the bundled code-review skill's description reserves the ultra level for an explicit request; owner rule: ultra is run by hand only, within free runs, never routine or unattended (REPORT.md row C9 of the native-surface review)"
       ],
       "observation": {
@@ -3198,7 +3198,7 @@
         "date": "2026-12-01"
       },
       "recheck": {
-        "trigger": "a Claude Code release renames or removes `/ultrareview` or the `ultra` level of `/code-review`, makes it model-invocable, or the pricing section stops billing past the free runs",
+        "trigger": "a Claude Code release renames or removes `/ultrareview` or the `ultra` level of `/code-review`, makes it model-invocable, or the pricing section changes the plan's ultra-run allotment",
         "verified": "2026-12-01"
       },
       "baked": {
