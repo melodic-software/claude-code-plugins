@@ -3,10 +3,10 @@
 A Claude Code plugin that formats and lints Markdown with
 [`markdownlint-cli2`](https://github.com/DavidAnson/markdownlint-cli2), as two separate
 concerns. In a session it formats the `.md` and `.mdc` files a batch of tool calls wrote with
-`markdownlint-cli2 --fix`, once per batch, and says nothing. At `git commit` a `format` entry
-rewrites the staged Markdown and re-stages it, and a `lint` entry blocks the commit only on a
-finding the commit adds; it rewrites nothing. The entries cover every author, people and other
-agents included, so findings reach whoever commits and no finding reaches Claude per edit.
+`markdownlint-cli2 --fix`, once per batch, and says nothing. At `git commit` one `format` entry
+rewrites the staged Markdown, re-stages it, and blocks the commit only on a finding `--fix` left
+on a line the commit adds. The entry covers every author, people and other agents included, so
+findings reach whoever commits and no finding reaches Claude per edit.
 
 It uses **your repository's own markdownlint configuration**. It ships none and imposes
 no rules of its own. A repository with no discoverable markdownlint config has chosen no
@@ -37,7 +37,7 @@ says when one exists.
   repository root. A config the tool reads only when a flag points it there does not open
   the gate. Which file names it discovers, and how a nested config scopes, is
   [markdownlint-cli2: Configuration](https://github.com/DavidAnson/markdownlint-cli2#configuration)'s
-  to say. The batch row and both pre-commit entries read the same gates
+  to say. The batch row and the pre-commit entry read the same gates
   (`git-hooks/markdown-gates.sh`) through the adapter.
 - **A config that can run code waits for your approval.** The plugin treats a `.cjs` or
   `.mjs` config, and a config naming `customRules`, `markdownItPlugins` or
@@ -48,8 +48,8 @@ says when one exists.
   [markdownlint-cli2: .markdownlint-cli2.jsonc](https://github.com/DavidAnson/markdownlint-cli2#markdownlint-cli2jsonc)'s
   to say (as of 2026-11-03; recheck when either section changes which config formats or keys
   load modules). Until you approve that config state,
-  the files it governs are neither rewritten nor checked: the `lint` entry prints a
-  trust-gate line at commit, and the batch row and the `format` entry stay silent. See [Trust model](#trust-model).
+  the files it governs are neither rewritten nor checked: the `format` entry prints a
+  trust-gate line at commit, and the batch row stays silent. See [Trust model](#trust-model).
 - **Gitignored paths are out of scope for the batch row.** A file git excludes, a scratch
   tier such as `.work/**`, build output, or a vendored tree, is not rewritten. The verdict
   comes from `git check-ignore`; which ignore sources it reads is
@@ -59,7 +59,7 @@ says when one exists.
   own `ignores` and `gitignore` keys do then is
   [markdownlint-cli2: .markdownlint-cli2.jsonc](https://github.com/DavidAnson/markdownlint-cli2#markdownlint-cli2jsonc)'s
   to say. The pre-commit
-  entries only see files git stages, so they need no such rule.
+  entry only sees files git stages, so it needs no such rule.
 - **Write paths the batch row does not see.** It reads only `Write`, `Edit` and `MultiEdit`
   calls. A file written through `Bash`, `PowerShell` or an MCP tool is not rewritten in
   the session; the `format` entry formats it at commit.
@@ -72,7 +72,7 @@ says when one exists.
   cases apart, check the file or run `/markdown-format:setup check`.
 - **No per-edit findings.** Claude learns of a rewrite at its next edit of the file, which
   reports that the file changed on disk. Findings `--fix` cannot resolve are reported at
-  commit by the `lint` entry, as `<path>:<line>: <message>` on stderr with exit 1, only for
+  commit by the `format` entry, as `<path>:<line>: <message>` on stderr with exit 1, only for
   lines the commit adds.
 - **File names are literal paths.** Each file reaches `markdownlint-cli2` with the `:` prefix
   its `--help` gives for a literal path, as an argument and never as shell text, so a name
@@ -88,7 +88,7 @@ command that grants it. To approve, review the config and every module it refere
 with the trust you give your build and CI configuration, then create the marker directory
 with the exact `mkdir -p` command your notice carries. The marker lives under the
 repository's git common directory, in `markdown-format/trust-approvals`, so one approval
-covers the batch row, both entries, the end-of-turn row, an agent's commit and your own.
+covers the batch row, the pre-commit entry, the end-of-turn row, an agent's commit and your own.
 
 The marker is content-addressed over the repository, every governing code-capable config,
 and every repository file those configs reference by a string literal or path-shaped
@@ -103,33 +103,36 @@ with an argument the scan cannot read; a `.cjs` or `.mjs` cli2 config that names
 resolves outside the repository. Use a declarative JSONC or YAML config, with custom rules
 named there, to stay covered.
 
-## Git pre-commit entries
+## Git pre-commit entry
 
-Two entries, each resolved per file to the adapter where a markdownlint config governs it:
+One entry, resolved per file to the adapter where a markdownlint config governs it.
+**`format`** (`git-hooks/format.sh`) refuses a partly staged Markdown file untouched, with
+`<path>: partly staged; format it or stage it fully, then commit`, then runs
+`markdownlint-cli2 --fix` once over a copy of the staged `.md` and `.mdc` files, applies only the
+diff hunks whose lines overlap the staged changes, and re-stages the files it rewrote. Untouched
+lines stay byte-identical; when `--fix` would have rewritten untouched lines, it notes the skipped
+drift on stderr. The findings that same run leaves unfixed are moved to their lines in the file as
+committed, and one on a line the commit adds blocks the commit. A run that exits non-zero with no
+`<path>:<line>` finding fails the commit with the tool's output. A staged file since deleted from
+the work tree is checked from the index by the `lint` script (`git-hooks/markdown-lint.sh`),
+which also serves the end-of-turn row and a manual run: it runs `markdownlint-cli2` without `--fix` beside links to the
+repository's markdownlint configs, so a config whose `fix` property is true cannot make it rewrite
+your files. One `markdownlint-cli2` run per commit keeps the entry inside a git hook's 3 s budget;
+a separate `lint` entry cost a second run. Most repositories using this plugin have no markdownlint
+CI lane, so the check stays at commit.
 
-- **`format`** (`git-hooks/format.sh`) refuses a partly staged Markdown file untouched, with
-  `<path>: partly staged; format it or stage it fully, then commit`, then runs
-  `markdownlint-cli2 --fix` over a copy of the staged `.md` and `.mdc` files, applies only the
-  diff hunks whose lines overlap the staged changes, and re-stages the files it rewrote. Untouched
-  lines stay byte-identical; when `--fix` would have rewritten untouched lines, it notes the
-  skipped drift on stderr and exits 0. It reports no lint finding.
-- **`lint`** (`git-hooks/lint.sh`) runs `markdownlint-cli2` without `--fix` over a copy of the
-  staged content, beside links to the repository's markdownlint configs, so a config whose
-  `fix` property is true cannot make it rewrite your files, and a partly staged file is checked
-  as the commit holds it. It blocks the commit on a finding that sits on a line the commit adds.
-  A run that exits non-zero with no `<path>:<line>` finding fails the commit with the tool's
-  output.
+The entry refuses a commit whose markdownlint config above a staged file differs between the
+index and the work tree. `/markdown-format:setup apply install-git-hooks [scope=local|shared]`
+registers it with lefthook, husky or plain git hooks, and `/markdown-format:setup check` reports
+drift. An install of the earlier single `markdown-check` entry is reported as superseded and
+retired by `apply install-git-hooks`; a decline of it carries to the `format` entry. An install of
+the separate `lint` entry of earlier releases is reported and retired the same way. `git config
+checks.markdown-format.lint.declined true` keeps the lint check off: the entry still formats and
+reports no finding. A missing `markdownlint-cli2` follows the check-placement contract: an agent
+commit fails with the install command, a person gets a notice, and `git -c
+checks.skipmissing=markdownlint-cli2 commit` skips it once.
 
-Both refuse a commit whose markdownlint config above a staged file differs between the index
-and the work tree. `/markdown-format:setup apply install-git-hooks [scope=local|shared]`
-registers them with lefthook, husky or plain git hooks, and `/markdown-format:setup check`
-reports drift. An install of the earlier single `markdown-check` entry is reported as
-superseded and retired by `apply install-git-hooks`; a decline of it carries to both entries. A
-missing `markdownlint-cli2` follows the check-placement contract: an agent commit fails with
-the install command, a person gets a notice, and `git -c checks.skipmissing=markdownlint-cli2
-commit` skips it once.
-
-A `Stop` row runs the `lint` entry with `--worktree`: when a turn ends it checks the
+A `Stop` row runs the `lint` script with `--worktree`: when a turn ends it checks the
 uncommitted changes and rewrites nothing. The `markdown_format_end_of_turn` option picks what
 happens to the findings:
 
@@ -231,7 +234,7 @@ Three `userConfig` options tune the hooks:
 |--------|------|---------|--------|
 | `markdown_format_enabled` | boolean | `true` | Kill switch for the hooks. Set `false` for a clean no-op. |
 | `markdown_format_lint_gitignored` | boolean | `false` | Bypass the batch row's git-ignore check. Off by default: an excluded path is not rewritten. It does not override markdownlint-cli2's own `ignores` / `gitignore` config. |
-| `markdown_format_end_of_turn` | boolean | unset | Run the `lint` entry over the uncommitted changes when a turn ends. Nothing is rewritten. Unset, a warning shows you the findings and the turn ends; `true` hands them back to Claude once per turn; `false` runs no check. |
+| `markdown_format_end_of_turn` | boolean | unset | Run the `lint` script over the uncommitted changes when a turn ends. Nothing is rewritten. Unset, a warning shows you the findings and the turn ends; `true` hands them back to Claude once per turn; `false` runs no check. |
 
 Set them interactively with `/plugin configure markdown-format@<marketplace>`, or headless on
 the install command:
@@ -251,7 +254,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `markdown_format_enabled` | boolean | `true` | After each batch of tool calls, run markdownlint-cli2 --fix over the Markdown files it wrote (runs only where a markdownlint config governs the file) |
 | `markdown_format_lint_gitignored` | boolean | `false` | By default the hook leaves gitignored files alone: a scratch tier the repo excludes is not rewritten. Set true to bypass this hook's git check; markdownlint-cli2's own ignores and gitignore config still apply, so a path your markdownlint config excludes stays untouched. |
-| `markdown_format_end_of_turn` | boolean | *(none)* | When a turn ends, run the pre-commit lint entry over the uncommitted changes; nothing is rewritten. Unset (the default) shows markdownlint findings to you in a warning and the turn ends. true hands them back to Claude, at most once per turn. false runs no check. |
+| `markdown_format_end_of_turn` | boolean | *(none)* | When a turn ends, run the lint script over the uncommitted changes; nothing is rewritten. Unset (the default) shows markdownlint findings to you in a warning and the turn ends. true hands them back to Claude, at most once per turn. false runs no check. |
 
 ### How to set these
 

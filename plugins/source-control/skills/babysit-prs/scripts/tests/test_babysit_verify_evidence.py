@@ -7112,22 +7112,26 @@ class LocalBabysitReadsNoVerdict(unattended.Unattended):
         self.assertEqual(code, 0, out["blockers"])
         read.assert_not_called()
 
-    def test_the_lane_switches_do_not_reach_the_local_path(self) -> None:
-        self.config = dataclasses.replace(
-            self.config, high_path_floor=False, max_changed_files=None,
-        )  # fmt: skip
+    def test_the_floor_switch_reaches_the_local_path(self) -> None:
         self.files = ((changed(MANIFEST),), True)
-        code, out = self.run_main()
-        self.assert_no_merge(code)
-        self.assertEqual(out["unattended"]["reason"], "risk:HIGH")
-
-    def test_the_local_floor_holds_whatever_the_switch_says(self) -> None:
-        self.files = ((changed(MANIFEST),), True)
-        for on in (False, True):
+        for on, score, skipped in (
+            (True, "HIGH", []),
+            (False, "LOW", ["manifest-review-required"]),
+        ):
             with self.subTest(high_path_floor=on):
                 self.config = dataclasses.replace(self.config, high_path_floor=on)
                 _, out = self.run_main()
-                self.assertEqual(out["unattended"]["risk"]["score"], "HIGH")
+                risk = out["unattended"]["risk"]
+                self.assertEqual(risk["score"], score, risk)
+                self.assertEqual([r["code"] for r in risk["pathHoldsSkipped"]], skipped)
+
+    def test_the_lane_file_cap_does_not_reach_the_local_path(self) -> None:
+        self.config = dataclasses.replace(self.config, max_changed_files=None)
+        many = tuple(changed(f"docs/n{i}.md") for i in range(9))
+        self.files = (many, True)
+        _, out = self.run_main()
+        codes = [r["code"] for r in out["unattended"]["risk"]["reasons"]]
+        self.assertIn("files-over", codes)
 
 
 class TheConfigKey(unittest.TestCase):

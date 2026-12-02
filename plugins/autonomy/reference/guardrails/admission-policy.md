@@ -124,5 +124,7 @@ two reads, refuses without a hold: no person answers it, and intake dispatched a
   owns the semantics it serializes.
 - An absent or invalid admission binding fail-closes at the seam: everything enqueues
   `human-gated` (the trigger-dispatch contract's absent-binding clause).
-- No repo-local (agent-writable) surface may supply any admission input: rules, caps,
-  or the work class used for admission.
+- No repo-local (agent-writable) surface may loosen any admission input: rules, caps, or
+  the work class used for admission. It may only tighten admission, for example by turning
+  back on a hold that guards against the consumer's own actors, and never lifts a hold on
+  untrusted provenance or an outside actor's content.

@@ -2,10 +2,16 @@ import { LIMIT_DEFAULTS, clampReset } from "../work-resolve-issue/limits.mjs";
 import { readRecord } from "../lib/lane-outcome.mjs";
 import { isPrUnblockTitle } from "../lib/run-title.mjs";
 import { laneStop } from "./escalation-routes.mjs";
+import { unblockLane } from "./gate-source.mjs";
 
 export { ACTIONS_APP_ID, LANE_STOP, laneStop, retryRung } from "./escalation-routes.mjs";
 
 export const SWEEP_HEAD_CAP = 3;
+
+export const EARLIER_WORKFLOW = "pr-unblock.yml";
+export const unblockWorkflow = (activity) => `${unblockLane(activity)}.yml`;
+export const unblockRuns = async (api, method, workflow, ...args) =>
+  (await Promise.all([...new Set([workflow, EARLIER_WORKFLOW])].map((name) => api[method](name, ...args)))).flat();
 
 export function staleStopHold(runs, { activity, number, stoppedAt }) {
   const since = runs.filter((run) => isPrUnblockTitle(run.display_title, activity, number) && !(Date.parse(run.created_at ?? "") < stoppedAt));

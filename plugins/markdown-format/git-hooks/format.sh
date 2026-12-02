@@ -45,6 +45,7 @@ done < <(checks_files)
 # shellcheck disable=SC2086 # the config names split on spaces
 checks_refuse_config_drift $RT_DRIFT_CONFIGS -- "${candidates[@]}" || exit 1
 rt_group format "$PWD" "${candidates[@]}"
+mf_trust_notices
 ((RT_GN)) || exit 0
 
 runs=()
@@ -129,12 +130,16 @@ gcopies=()
 pairs="$CHECKS_TMP/pairs"
 : >"$pairs"
 written=()
+gone=0
 for ((i = 0; i < RT_GN; i++)); do
   gcopies[i]=""
   ((runs[i])) || continue
   rt_use "$i"
   for f in "${RT_FILES[@]}"; do
-    [[ -f "$f" && ! -L "$f" ]] || continue
+    if [[ ! -f "$f" || -L "$f" ]]; then
+      [[ -L "$f" ]] || ! checks_staged_gone "$f" || gone=1
+      continue
+    fi
     mf_base "$f"
     for ((k = 0; k < ${#mf_bases[@]}; k++)); do
       [[ "${mf_bases[k]}" == "$MF_BASE" ]] && break
@@ -160,7 +165,16 @@ for ((i = 0; i < RT_GN; i++)); do
   done
 done
 
-((${#written[@]})) || exit "$tool_failed"
+lint_off=0
+[[ "$(git config --type=bool --get checks.markdown-format.lint.declined 2>/dev/null)" == true ]] && lint_off=1
+lint_child() {
+  ((lint_off)) || "${CHECKS_CHILD_BASH:-$BASH}" "$here/markdown-lint.sh" || tool_failed=1
+  exit "$tool_failed"
+}
+if ((${#written[@]} == 0)); then
+  ((gone)) && lint_child
+  exit "$tool_failed"
+fi
 
 mf_link() {
   local r="${1#./}"
@@ -225,6 +239,13 @@ if ((rc > 1)); then
   cat "$out" >&2
   exit 1
 fi
+findings="$CHECKS_TMP/findings"
+mf_findings <"$out" >"$findings" || exit 1
+if ((rc != 0)) && [[ ! -s "$findings" ]]; then
+  printf 'markdown-format: markdownlint-cli2 exited %s and reported no <path>:<line> finding, so the change was not checked:\n' "$rc" >&2
+  cat "$out" >&2
+  exit 1
+fi
 
 checks_changed_lines || exit 1
 node -e '
@@ -234,7 +255,26 @@ const cp = require("child_process");
 
 const rangesPath = process.argv[1];
 const pairsPath = process.argv[2];
-const mirrors = process.argv.slice(3);
+const findingsPath = process.argv[3];
+const mappedPath = process.argv[4];
+const mirrors = process.argv.slice(5);
+
+// What --fix left unfixed is reported against the fixed mirror copy; each finding is moved to its
+// line in the file as written back, and dropped when that line kept its unfixed original text.
+const findingsByFile = new Map();
+for (const line of fs.readFileSync(findingsPath, "utf8").split(/\r?\n/)) {
+  const m = /^(.*?):([0-9]+): (.*)$/.exec(line);
+  if (!m) continue;
+  if (!findingsByFile.has(m[1])) findingsByFile.set(m[1], []);
+  findingsByFile.get(m[1]).push([Number(m[2]), m[3]]);
+}
+const mapped = [];
+function report(rel, lineMap) {
+  for (const [ln, msg] of findingsByFile.get(rel) || []) {
+    const to = lineMap ? lineMap[ln] : ln;
+    if (to) mapped.push(rel + ":" + to + ": " + msg);
+  }
+}
 
 const rangesByFile = new Map();
 const rangesText = fs.readFileSync(rangesPath, "utf8");
@@ -292,7 +332,10 @@ for (let idx = 0; idx + 1 < tokens.length; idx += 2) {
   const fmtPath = path.join(mirrors[k], rel);
   const origBuf = fs.readFileSync(origPath);
   const fmtBuf = fs.readFileSync(fmtPath);
-  if (origBuf.equals(fmtBuf)) continue;
+  if (origBuf.equals(fmtBuf)) {
+    report(rel, null);
+    continue;
+  }
 
   const r = cp.spawnSync(
     "git",
@@ -346,10 +389,15 @@ for (let idx = 0; idx + 1 < tokens.length; idx += 2) {
   let cursor = 0;
   let applied = 0;
   let skipped = 0;
+  const lineMap = [];
+  let o = 1;
+  let n = 1;
+  let f = 1;
 
   for (const h of hunks) {
     const cut = h.oldCount === 0 ? h.oldStart : h.oldStart - 1;
     const ncut = h.newCount === 0 ? h.newStart : h.newStart - 1;
+    for (; o <= cut; o++) lineMap[n++] = f++;
     if (h.oldCount > 0 && h.oldCount === h.newCount) {
       let inPlace = true;
       for (let j = 0; j < h.oldCount; j++) {
@@ -368,11 +416,16 @@ for (let idx = 0; idx + 1 < tokens.length; idx += 2) {
           if (lineInRanges(ranges, h.oldStart + j)) {
             outChunks.push(fmtLine);
             if (!origLine.equals(fmtLine)) hunkApplied = true;
+            lineMap[n + j] = f + j;
           } else {
             outChunks.push(origLine);
             if (!origLine.equals(fmtLine)) hunkSkipped = true;
+            else lineMap[n + j] = f + j;
           }
         }
+        o += h.oldCount;
+        n += h.newCount;
+        f += h.oldCount;
         cursor = cut + h.oldCount;
         if (hunkApplied) applied++;
         if (hunkSkipped) skipped++;
@@ -385,15 +438,21 @@ for (let idx = 0; idx + 1 < tokens.length; idx += 2) {
         ? countNonBlank(fmtLines, ncut, h.newCount) === 0 &&
           (lineInRanges(ranges, h.oldStart === 0 ? 1 : h.oldStart) || lineInRanges(ranges, h.oldStart + 1))
         : preservesContent && allInRanges(ranges, h.oldStart, h.oldCount);
+    o += h.oldCount;
     if (!allow) {
       skipped++;
+      n += h.newCount;
+      f += h.oldCount;
       continue;
     }
     applied++;
+    for (let j = 0; j < h.newCount; j++) lineMap[n++] = f++;
     for (let j = cursor; j < cut; j++) outChunks.push(origLines[j]);
     for (let j = ncut; j < ncut + h.newCount; j++) outChunks.push(fmtLines[j]);
     cursor = cut + h.oldCount;
   }
+  for (; n <= fmtLines.length; n++) lineMap[n] = f++;
+  report(rel, lineMap);
 
   if (skipped > 0) {
     const noun = skipped === 1 ? "hunk" : "hunks";
@@ -405,12 +464,22 @@ for (let idx = 0; idx + 1 < tokens.length; idx += 2) {
     if (!mergedBuf.equals(origBuf)) fs.writeFileSync(origPath, mergedBuf);
   }
 }
-' "$CHECKS_TMP/ranges" "$pairs" "${mirrors[@]}"
+fs.writeFileSync(mappedPath, mapped.map((l) => l + "\n").join(""));
+' "$CHECKS_TMP/ranges" "$pairs" "$findings" "$CHECKS_TMP/mapped" "${mirrors[@]}"
 apply_rc=$?
 if ((apply_rc != 0)); then
   checks_tool_failed node "$apply_rc" 'applying formatted hunks'
   exit 1
 fi
 
-checks_restage "${written[@]}"
+checks_restage "${written[@]}" || tool_failed=1
+((gone)) && lint_child
+((lint_off)) && exit "$tool_failed"
+checks_changed_lines "$CHECKS_TMP/ranges-written" || exit 1
+checks_filter_findings "$CHECKS_TMP/ranges-written" <"$CHECKS_TMP/mapped" >"$CHECKS_TMP/blocking"
+if [[ -s "$CHECKS_TMP/blocking" ]]; then
+  cat "$CHECKS_TMP/blocking" >&2
+  printf 'markdown-format: fix the findings markdownlint-cli2 reported above, or adjust the repository markdownlint config.\n' >&2
+  exit 1
+fi
 exit "$tool_failed"
