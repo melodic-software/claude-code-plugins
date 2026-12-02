@@ -6,6 +6,10 @@ const BASH_BARE = /^[A-Za-z0-9_@%+=:,./-]+$/;
 // https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing
 const POWERSHELL_BARE = /^[A-Za-z0-9_%+=:./-][A-Za-z0-9_@%+=:./-]*$/;
 const WINDOWS_PATH = /^[A-Za-z]:\\/;
+const NOT_PRINTABLE_ASCII = /[^\x20-\x7E]/;
+// PowerShell also reads U+2018 through U+201B as single quotes, so each is doubled like ' is:
+// https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_quoting_rules
+const POWERSHELL_APOSTROPHES = /['‘’‚‛]/g;
 
 /**
  * The `claude` argv (without `claude`) that registers one sql-server stdio server at user scope.
@@ -24,6 +28,11 @@ const WINDOWS_PATH = /^[A-Za-z]:\\/;
  */
 export function registrationArgv({ name = 'sql-server', envNames = [], nodePath, launchPath, configPath, environments = [], write = false }) {
   const refuse = (reason) => ({ ok: false, reason });
+  const inputs = [['registration name', name], ['nodePath', nodePath], ['launchPath', launchPath], ['configPath', configPath]];
+  for (const value of environments) inputs.push(['environment name', value]);
+  for (const value of envNames) inputs.push(['env name', value]);
+  const unprintable = inputs.find(([, value]) => typeof value === 'string' && NOT_PRINTABLE_ASCII.test(value));
+  if (unprintable !== undefined) return refuse(`the ${unprintable[0]} ${JSON.stringify(unprintable[1])} holds a non-ASCII or control character`);
   if (typeof name !== 'string' || name === '' || name.startsWith('-')) return refuse(`the registration name ${JSON.stringify(name)} is empty or starts with -`);
   const badName = envNames.find((envName) => !ENV_NAME.test(envName));
   if (badName !== undefined) return refuse(`the env name ${JSON.stringify(badName)} is not a variable name ([A-Za-z_][A-Za-z0-9_]*)`);
@@ -58,9 +67,9 @@ export function registrationArgv({ name = 'sql-server', envNames = [], nodePath,
   };
 }
 
-const quote = (bare, escapeQuote) => (text) => (bare.test(text) && !text.includes('${') ? text : `'${text.replaceAll("'", escapeQuote)}'`);
-const bashQuote = quote(BASH_BARE, "'\\''");
-const powershellQuote = quote(POWERSHELL_BARE, "''");
+const quote = (bare, escape) => (text) => (bare.test(text) && !text.includes('${') ? text : `'${escape(text)}'`);
+const bashQuote = quote(BASH_BARE, (text) => text.replaceAll("'", "'\\''"));
+const powershellQuote = quote(POWERSHELL_BARE, (text) => text.replace(POWERSHELL_APOSTROPHES, '$&$&'));
 
 /**
  * The argv as a command a person can paste, once per shell. On win32 a drive path prints with

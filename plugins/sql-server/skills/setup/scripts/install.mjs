@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { findOnPath } from './register.mjs';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const NPM_CI = ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'];
@@ -79,24 +80,28 @@ const envValue = (env, name) => {
 };
 
 /**
- * `npm ci` for production dependencies, without install scripts, spawned with no shell. On win32
- * npm is a .cmd launcher, so it runs through an absolute cmd.exe with constant arguments
- * (https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows).
+ * `npm ci` for production dependencies, without install scripts, spawned with no shell. npm is
+ * resolved in this process from the absolute PATH directories only, never from a working
+ * directory. On win32 npm is a .cmd launcher, so it runs as `cmd.exe /d /c <absolute npm.cmd>`
+ * through an absolute cmd.exe (https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows).
  *
- * @param {{ env?: Record<string, string | undefined>, platform?: string, spawn?: typeof spawnSync }} [options]
+ * @param {{ env?: Record<string, string | undefined>, platform?: string, spawn?: typeof spawnSync, isFile?: (path: string) => boolean }} [options]
  * @returns {Installer}
  */
-export function npmInstaller({ env = process.env, platform = process.platform, spawn = spawnSync } = {}) {
+export function npmInstaller({ env = process.env, platform = process.platform, spawn = spawnSync, isFile } = {}) {
   return (stagingDir) => {
-    let file = 'npm';
+    const npm = findOnPath({ env, platform, names: [platform === 'win32' ? 'npm.cmd' : 'npm'], ...(isFile ? { isFile } : {}) });
+    if (npm === undefined) return { ok: false, reason: `npm is not on PATH (absolute directories only); npm ci was not run in ${stagingDir}` };
+    let file = npm.path;
     let args = NPM_CI;
     let childEnv = env;
     if (platform === 'win32') {
+      if (/["%]/.test(npm.path)) return { ok: false, reason: `npm ci was not run in ${stagingDir}: cmd.exe would expand the " or % in ${npm.path}` };
       const systemRoot = envValue(env, 'SystemRoot');
       if (!systemRoot) return { ok: false, reason: `npm ci was not run in ${stagingDir}: SystemRoot is not set` };
       const comSpec = envValue(env, 'ComSpec');
       file = comSpec && isAbsolute(comSpec) ? comSpec : join(systemRoot, 'System32', 'cmd.exe');
-      args = ['/d', '/s', '/c', 'npm', ...NPM_CI];
+      args = ['/d', '/c', npm.path, ...NPM_CI];
       childEnv = { ...env, SystemRoot: systemRoot };
     }
     const result = spawn(file, args, { cwd: stagingDir, env: childEnv, shell: false, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -136,13 +141,53 @@ function renameAll(pairs) {
 }
 
 /**
+ * Puts a complete copy back at server when a swap was killed between two renames. It acts only
+ * when server is missing, and picks the copy that was live last:
+ * 1. server.next exists with server.previous (an install killed after moving server aside):
+ *    server.previous back to server, then server.swap back to server.previous;
+ * 2. else server.swap exists (a rollback killed after moving server aside): server.swap to server;
+ * 3. else server.previous exists: server.previous to server.
+ * server.next is left for install to clear, or for a person to inspect.
+ *
+ * @returns {{ recovered?: string, failure?: string }}
+ */
+function recoverServerCopy({ live, previous, next, swap }) {
+  if (existsSync(live)) return {};
+  let why;
+  let pairs;
+  if (existsSync(next) && existsSync(previous)) {
+    why = 'an interrupted install';
+    pairs = [[previous, live], ...(existsSync(swap) ? [[swap, previous]] : [])];
+  } else if (existsSync(swap)) {
+    why = 'an interrupted rollback';
+    pairs = [[swap, live]];
+  } else if (existsSync(previous)) {
+    why = 'a missing server copy';
+    pairs = [[previous, live]];
+  } else {
+    return {};
+  }
+  const failed = renameAll(pairs);
+  if (failed !== undefined) return { failure: `recovering ${live} after ${why} failed: ${failed.failure}` };
+  return { recovered: `restored ${pairs.map(([from, to]) => `${from} to ${to}`).join(', then ')} after ${why}` };
+}
+
+/**
  * Installs the source tree's server under dataDir/server, keeping the replaced copy as
- * server.previous. A failed copy, install, verification or swap leaves server and server.previous as they were.
+ * server.previous. A failed copy, install, verification or swap leaves server and server.previous
+ * as they were. A swap killed earlier is recovered first and reported in `recovered`.
  *
  * @param {{ dataDir: string, sourceRoot?: string, installer?: Installer }} input
- * @returns {{ ok: true, outcome: 'unchanged' | 'installed', version: string } | { ok: false, reason: string }}
+ * @returns {({ ok: true, outcome: 'unchanged' | 'installed', version: string } | { ok: false, reason: string }) & { recovered?: string }}
  */
-export function install({ dataDir, sourceRoot = PLUGIN_ROOT, installer = npmInstaller() }) {
+export function install(input) {
+  const { recovered, failure } = recoverServerCopy(layout(input.dataDir));
+  if (failure !== undefined) return { ok: false, reason: failure };
+  const result = installSteps(input);
+  return recovered === undefined ? result : { ...result, recovered };
+}
+
+function installSteps({ dataDir, sourceRoot = PLUGIN_ROOT, installer = npmInstaller() }) {
   const { live, previous, next, swap } = layout(dataDir);
   const version = installedVersion(sourceRoot);
   if (version === undefined || version === 'unreadable') return { ok: false, reason: `${sourceRoot} has no readable .claude-plugin/plugin.json` };
@@ -234,12 +279,20 @@ export async function probeCopy(copyDir, { configPath, environments, spawn = nod
 /**
  * Swaps server and server.previous, so the copy rolled away from becomes the new previous.
  * Refuses, changing nothing, with no previous copy, with a staging or swap directory left over,
- * or when the probe says the previous copy cannot load the current config.
+ * or when the probe says the previous copy cannot load the current config. A swap killed earlier
+ * is recovered first and reported in `recovered`.
  *
  * @param {{ dataDir: string, configPath: string, environments: string[], probe?: Probe }} input
- * @returns {Promise<{ ok: true, restoredVersion: string | undefined, previousVersion: string | undefined } | { ok: false, reason: string }>}
+ * @returns {Promise<({ ok: true, restoredVersion: string | undefined, previousVersion: string | undefined } | { ok: false, reason: string }) & { recovered?: string }>}
  */
-export async function rollback({ dataDir, configPath, environments, probe = probeCopy }) {
+export async function rollback(input) {
+  const { recovered, failure } = recoverServerCopy(layout(input.dataDir));
+  if (failure !== undefined) return { ok: false, reason: failure };
+  const result = await rollbackSteps(input);
+  return recovered === undefined ? result : { ...result, recovered };
+}
+
+async function rollbackSteps({ dataDir, configPath, environments, probe = probeCopy }) {
   const { live, previous, next, swap } = layout(dataDir);
   if (!existsSync(previous)) return { ok: false, reason: `no previous copy at ${previous}; nothing changed` };
   const leftover = [next, swap].find((path) => existsSync(path));
@@ -257,17 +310,27 @@ export async function rollback({ dataDir, configPath, environments, probe = prob
 
 /**
  * The live copy against the plugin version: none, current, rolled-back (the previous copy is the
- * plugin version) or other-version.
+ * plugin version) or other-version. A swap killed earlier is recovered first and reported in
+ * `recovered`, or in `recoveryFailure` when it could not be.
  *
  * @param {{ dataDir: string, pluginVersion: string }} input
  */
 export function serverCopyState({ dataDir, pluginVersion }) {
-  const { live, previous } = layout(dataDir);
+  const paths = layout(dataDir);
+  const { recovered, failure } = recoverServerCopy(paths);
+  const { live, previous } = paths;
   const liveVersion = installedVersion(live);
   const previousVersion = installedVersion(previous);
   let state = 'other-version';
   if (liveVersion === undefined) state = 'none';
   else if (liveVersion === pluginVersion) state = 'current';
   else if (previousVersion === pluginVersion) state = 'rolled-back';
-  return { state, liveVersion, previousVersion, missingDependencies: liveVersion === undefined ? [] : missingDependencies(live) };
+  return {
+    state,
+    liveVersion,
+    previousVersion,
+    missingDependencies: liveVersion === undefined ? [] : missingDependencies(live),
+    ...(recovered === undefined ? {} : { recovered }),
+    ...(failure === undefined ? {} : { recoveryFailure: failure }),
+  };
 }

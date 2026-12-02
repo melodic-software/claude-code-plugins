@@ -57,7 +57,7 @@ describe('resolveClaude searches only the PATH directories', () => {
 
   it('finds claude on a POSIX PATH', () => {
     const wanted = join('/opt/tools/bin', 'claude');
-    const result = resolveClaude({ env: { PATH: '/usr/bin:/opt/tools/bin' }, platform: 'linux', exists: (path) => path === wanted });
+    const result = resolveClaude({ env: { PATH: '/usr/bin:/opt/tools/bin' }, platform: 'linux', isFile: (path) => path === wanted });
     assert.deepEqual(result, { path: wanted });
   });
 });
@@ -75,16 +75,17 @@ function scripted(...answers) {
   };
   return { run, calls };
 }
+/** Answers each scope lookup from the queue: true is a user-scope entry, false is none. */
 const presence = (...values) => {
   const asked = [];
-  return { exists: (name) => (asked.push(name), values.shift()), asked };
+  return { scopeOf: (name) => (asked.push(name), values.shift() ? 'user' : 'absent'), asked };
 };
 
 describe('registerServer adds, or removes then adds, at user scope', () => {
   it('adds once and reads the entry back when none is present', () => {
     const { run, calls } = scripted(ADDED);
-    const { exists, asked } = presence(false, true);
-    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists });
+    const { scopeOf, asked } = presence(false, true);
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, scopeOf });
     assert.equal(result.ok, true, result.reason);
     assert.deepEqual(calls, [{ file: CLAUDE, args: ARGV }]);
     assert.deepEqual(asked, ['sql-server', 'sql-server']);
@@ -93,8 +94,8 @@ describe('registerServer adds, or removes then adds, at user scope', () => {
 
   it('removes the present entry at user scope before adding', () => {
     const { run, calls } = scripted({ status: 0, stdout: '', stderr: '' }, ADDED);
-    const { exists } = presence(true, true);
-    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists });
+    const { scopeOf } = presence(true, true);
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, scopeOf });
     assert.equal(result.ok, true, result.reason);
     assert.deepEqual(calls.map((call) => call.args), [['mcp', 'remove', '--scope', 'user', 'sql-server'], ARGV]);
     for (const call of calls) {
@@ -105,28 +106,28 @@ describe('registerServer adds, or removes then adds, at user scope', () => {
 
   it('fails at add on a non-zero exit, naming the status', () => {
     const { run } = scripted({ status: 1, stdout: '', stderr: 'boom' });
-    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists: presence(false, false).exists });
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, scopeOf: presence(false, false).scopeOf });
     assert.equal(result.ok, false);
     assert.match(result.reason, /add .*status 1/);
   });
 
   it('fails at add when stdout holds no Added line', () => {
     const { run } = scripted({ status: 0, stdout: 'nothing happened\n', stderr: '' });
-    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists: presence(false, true).exists });
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, scopeOf: presence(false, true).scopeOf });
     assert.equal(result.ok, false);
     assert.match(result.reason, /add .*Added/);
   });
 
   it('fails at the read-back when the entry is not there after add', () => {
     const { run } = scripted(ADDED);
-    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists: presence(false, false).exists });
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, scopeOf: presence(false, false).scopeOf });
     assert.equal(result.ok, false);
     assert.match(result.reason, /read-back/);
   });
 
   it('stops at a failed remove without adding', () => {
     const { run, calls } = scripted({ status: 1, stdout: '', stderr: '' });
-    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists: presence(true).exists });
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, scopeOf: presence(true).scopeOf });
     assert.equal(result.ok, false);
     assert.match(result.reason, /remove .*status 1/);
     assert.equal(calls.length, 1);
@@ -134,7 +135,7 @@ describe('registerServer adds, or removes then adds, at user scope', () => {
 
   it('says removed, not re-added, and prints the add, when add fails after a remove', () => {
     const { run } = scripted({ status: 0, stdout: '', stderr: '' }, { status: 1, stdout: '', stderr: '' });
-    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists: presence(true, false).exists });
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, scopeOf: presence(true, false).scopeOf });
     assert.equal(result.ok, false);
     assert.match(result.reason, /removed, not re-added/);
     assert.match(result.reason, /sql-server/);
@@ -142,8 +143,9 @@ describe('registerServer adds, or removes then adds, at user scope', () => {
     for (const { text } of result.printedCommands) assert.ok(text.startsWith('claude mcp add '), text);
   });
 
-  it('decides presence with claude mcp get through the injected run when no exists is given', () => {
-    const { run, calls } = scripted({ status: 1, stdout: '', stderr: '' }, ADDED, { status: 0, stdout: '', stderr: '' });
+  it('decides presence with claude mcp get through the injected run when no scopeOf is given', () => {
+    const userEntry = { status: 0, stdout: 'sql-server:\n  Scope: User config (available in all your projects)\n', stderr: '' };
+    const { run, calls } = scripted({ status: 1, stdout: '', stderr: '' }, ADDED, userEntry);
     const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run });
     assert.equal(result.ok, true, result.reason);
     assert.deepEqual(calls.map((call) => call.args), [['mcp', 'get', 'sql-server'], ARGV, ['mcp', 'get', 'sql-server']]);
