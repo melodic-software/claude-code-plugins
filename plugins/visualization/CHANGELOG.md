@@ -3,6 +3,12 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.2.1] - 2026-12-02
+
+### Fixed
+
+- `/visualization:present` leaves the internal gate-basis aside out of the `/slides` report line, and its `slides` verification record now cites a string search of the Claude Code 2.1.333 binary, which still registers `slides` as model-invocation-disabled.
+
 ## [2.2.0] - 2026-12-02
 
 ### Added

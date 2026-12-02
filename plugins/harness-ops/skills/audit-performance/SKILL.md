@@ -304,11 +304,13 @@ subsystem).
 
 ## Run-end suggestion
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/harness-ops.local.yaml` value wins over the team `docs/conventions/harness-ops.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the sentence below and write nothing in its place.
+
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 
-If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above), run it for the quick health-and-fix pass this timed capture does not perform.
+If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for the quick health-and-fix pass this timed capture does not perform.
 
-**`--unattended`:** omit the suggestion and do not run `/doctor`.
+**`--unattended`:** omit the suggestion, write `Withheld suggestion (unattended): /doctor` in the output, and do not run `/doctor`.
 
 ## Related
 

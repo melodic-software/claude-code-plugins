@@ -57,7 +57,7 @@ from docs_crosscheck import build_crosscheck  # noqa: E402  (sibling module)
 
 MIN_PYTHON = (3, 11)
 
-VALIDATED_AGAINST = "2.1.318"
+VALIDATED_AGAINST = "2.1.333"
 
 CANARY_COMMANDS = ("help", "clear", "config", "resume", "status")
 
@@ -3540,13 +3540,17 @@ def _split_args(src: str, braces: BraceMap, i: int) -> list[int]:
     raise ValueError("unterminated call")
 
 
-def _workflow_registrars(src: str) -> dict[str, tuple[int | None, int | None]]:
+def _workflow_registrars(
+    src: str, braces: BraceMap
+) -> dict[str, tuple[int | None, int | None]]:
     """Each function that pushes onto `bundledWorkflows`, with its argument layout.
 
     The registrar has no readable export name, so it is found by what it
     does: `function f(script,meta,opts){...bundledWorkflows.push({...meta,
-    script, disableModelInvocation: opts?.disableModelInvocation})}`. Returns
-    the index of the spread (meta) argument and of the options argument.
+    script, disableModelInvocation: opts?.disableModelInvocation})}`, or
+    (2.1.333) `push({...meta,script,...opts})`. Returns the index of the first
+    spread (meta) argument and of the options argument: the one read through
+    `?.disableModelInvocation`, else the next spread parameter.
     """
     out: dict[str, tuple[int | None, int | None]] = {}
     for m in re.finditer(re.escape(_WORKFLOW_PUSH), src):
@@ -3555,15 +3559,19 @@ def _workflow_registrars(src: str) -> dict[str, tuple[int | None, int | None]]:
             continue
         head = heads[-1]
         params = [p.strip() for p in head.group(2).split(",")]
-        tail = src[m.end() : m.end() + 400]
-        spread = re.search(r"\.\.\.(" + _IDENT + r")", tail)
+        close = braces.pairs.get(m.end())
+        tail = src[m.end() : close if close is not None else m.end() + 400]
+        spreads = [
+            params.index(s)
+            for s in re.findall(r"\.\.\.(" + _IDENT + r")", tail)
+            if s in params
+        ]
         opts = re.search(r"(" + _IDENT + r")\?\.disableModelInvocation", tail)
-        out[head.group(1)] = (
-            params.index(spread.group(1))
-            if spread and spread.group(1) in params
-            else None,
-            params.index(opts.group(1)) if opts and opts.group(1) in params else None,
-        )
+        if opts and opts.group(1) in params:
+            opts_i: int | None = params.index(opts.group(1))
+        else:
+            opts_i = spreads[1] if len(spreads) > 1 else None
+        out[head.group(1)] = (spreads[0] if spreads else None, opts_i)
     return out
 
 
@@ -3600,7 +3608,7 @@ def extract_bundled_workflows(
     real bindings under the nearest-preceding rule.
     """
     notes: dict[str, Any] = {"registrar": None, "registrar_route": None}
-    registrars = _workflow_registrars(src)
+    registrars = _workflow_registrars(src, braces)
     if not registrars:
         notes["error"] = (
             "no function pushes onto bundledWorkflows - build layout changed"
@@ -4462,6 +4470,24 @@ def _merged_string(
         m = _CONST_VALUE_RE.match(src, v) if v is not None else None
         if m:
             return {"value": _unescape(m.group(1)), "source": "constant"}
+    member = re.match(
+        "(" + _IDENT + r")\.(" + _IDENT + r")(?=\s*[,}])",
+        src[entry[2] : entry[2] + 128],
+    )
+    if entry[1] == "value" and member:
+        obj = _object_value(src, braces, member.group(1), entry[2], deferred=True)
+        inner = (
+            _object_fields(src, braces, obj).get(member.group(2))
+            if obj is not None
+            else None
+        )
+        m = (
+            _CONST_VALUE_RE.match(src, inner[1])
+            if inner and inner[0] == "value"
+            else None
+        )
+        if m:
+            return {"value": _unescape(m.group(1)), "source": "constant"}
     return resolved
 
 
@@ -4814,9 +4840,9 @@ def _plugin_commands(
 ) -> tuple[list[dict[str, Any]], bool]:
     """Commands a plugin's module registers through the hooks API
     (`x.command.register(obj)` or a `registerCommand(obj)` wrapper). An
-    argument that is the enclosing arrow's own parameter passes another
-    call's object through and is skipped; any other unresolved one leaves
-    the list partial."""
+    argument that is the enclosing arrow's own parameter, or an object that
+    spreads it, passes another call's object through and is skipped; any
+    other unresolved one leaves the list partial."""
     out: list[dict[str, Any]] = []
     complete = True
     for m in re.finditer(r"\.(?:command\.register|registerCommand)\(", src[lo:hi]):
@@ -4827,16 +4853,23 @@ def _plugin_commands(
             complete = False
             continue
         a, b = _strip_span(src, paren + 1, close)
+        start = lo + m.start()
+        while start > lo and src[start - 1] in _ID_CHARS | {"."}:
+            start -= 1
+        head = src[max(lo, start - 64) : start]
+
+        def arrow_param(ident: str) -> bool:
+            return bool(
+                re.search(r"\(?\s*" + re.escape(ident) + r"\s*\)?\s*=>\s*$", head)
+            )
+
         if src.startswith("{", a) and braces.pairs.get(a) == b - 1:
+            spread = re.match(r"\{\s*\.\.\.(" + _IDENT + r")\s*[,}]", src[a:b])
+            if spread and arrow_param(spread.group(1)):
+                continue
             obj = a
         elif re.fullmatch(_IDENT, src[a:b]):
-            start = lo + m.start()
-            while start > lo and src[start - 1] in _ID_CHARS | {"."}:
-                start -= 1
-            arg = re.escape(src[a:b])
-            if re.search(
-                r"\(?\s*" + arg + r"\s*\)?\s*=>\s*$", src[max(lo, start - 64) : start]
-            ):
+            if arrow_param(src[a:b]):
                 continue
             obj = _object_value(src, braces, src[a:b], a, deferred=True)
         else:
@@ -4899,6 +4932,21 @@ def _plugin_registrations(
     return registrars, calls
 
 
+def _called_functions(
+    src: str, braces: BraceMap, block: tuple[int, int], lo: int, hi: int
+) -> set[tuple[int, int]]:
+    """Bodies of the functions declared in `src[lo:hi]` that `block` calls."""
+    called = set(
+        re.findall(r"(?<![\w$.])(" + _IDENT + r")\(", src[block[0] : block[1]])
+    )
+    out: set[tuple[int, int]] = set()
+    for head in _FUNC_HEAD_RE.finditer(src, lo, hi):
+        close = braces.pairs.get(head.end() - 1)
+        if head.group(1) in called and close is not None:
+            out.add((head.end() - 1, close))
+    return out
+
+
 def extract_builtin_plugins(
     src: str, braces: BraceMap
 ) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
@@ -4924,12 +4972,14 @@ def extract_builtin_plugins(
         return {}, notes
 
     walkers: set[tuple[int, int]] = set()
+    helpers: set[tuple[int, int]] = set()
     for _, home in registrars:
-        end = _chunk_span(src, home)[1]
+        chunk_lo, end = _chunk_span(src, home)
         for m in re.finditer(re.escape(".builtinPlugins"), src[home:end]):
             block = _function_block(src, braces, home + m.start())
             if block:
                 walkers.add(block)
+                helpers.update(_called_functions(src, braces, block, chunk_lo, end))
     found: set[str | None] = set()
     defaults: set[str] = set()
     for lo_, hi_ in walkers:
@@ -4937,6 +4987,7 @@ def extract_builtin_plugins(
             r"`\$\{" + _IDENT + r"\}@\$\{(" + _IDENT + r")\}`", src[lo_:hi_]
         ):
             found.add(_string_of(src, braces, m.group(1), lo_ + m.start()))
+    for lo_, hi_ in walkers | helpers:
         defaults.update(re.findall(r"\.defaultEnabled\?\?(!0|!1|[\w$]+)", src[lo_:hi_]))
     marketplace = found.pop() if len(found) == 1 else None
     notes["marketplace"] = marketplace
@@ -5449,6 +5500,25 @@ def scan_disk(root: Path) -> dict[str, Any]:
     return out
 
 
+_CLI_TEMP_DIR_RE = re.compile(
+    r"temp_(?:local|npm|github|git|subdir|archive|command|unknown)"
+    r"_\d{10,}_[a-z0-9]{1,6}(?:_x|\.clone)?"
+)
+
+
+def _cache_marketplaces(cache: Path) -> list[Path]:
+    """Marketplace directories under the plugin cache, without the CLI's own
+    temp directories (`temp_<source>_<ms>_<rand>[_x|.clone]`), which a failed
+    marketplace clone leaves behind."""
+    if not cache.is_dir():
+        return []
+    return sorted(
+        p
+        for p in cache.iterdir()
+        if p.is_dir() and not _CLI_TEMP_DIR_RE.fullmatch(p.name)
+    )
+
+
 def scan_installed(root: Path) -> dict[str, Any]:
     """Plugins actually installed under the config dir's plugin cache.
 
@@ -5456,11 +5526,8 @@ def scan_installed(root: Path) -> dict[str, Any]:
     present locally. The two can disagree - a plugin can be installed from a
     marketplace that is no longer cached - so neither substitutes for the other.
     """
-    cache = root / "plugins" / "cache"
     out: dict[str, Any] = {}
-    if not cache.is_dir():
-        return out
-    for marketplace in sorted(p for p in cache.iterdir() if p.is_dir()):
+    for marketplace in _cache_marketplaces(root / "plugins" / "cache"):
         plugins: dict[str, Any] = {}
         for entry in sorted(p for p in marketplace.iterdir() if p.is_dir()):
             candidate = entry
@@ -6033,15 +6100,14 @@ def skills_index(root: Path, project_root: Path) -> list[dict[str, Any]]:
                     }
                 )
 
-    if cache.is_dir():
-        for market_dir in sorted(p for p in cache.iterdir() if p.is_dir()):
-            for plugin_dir in sorted(p for p in market_dir.iterdir() if p.is_dir()):
-                if (market_dir.name, plugin_dir.name) in catalogued:
-                    continue
-                cached = _cached_plugin_root(plugin_dir)
-                if cached is not None:
-                    pid = f"{plugin_dir.name}@{market_dir.name}"
-                    records += _plugin_records(pid, cached, "cache", enabled, {})
+    for market_dir in _cache_marketplaces(cache):
+        for plugin_dir in sorted(p for p in market_dir.iterdir() if p.is_dir()):
+            if (market_dir.name, plugin_dir.name) in catalogued:
+                continue
+            cached = _cached_plugin_root(plugin_dir)
+            if cached is not None:
+                pid = f"{plugin_dir.name}@{market_dir.name}"
+                records += _plugin_records(pid, cached, "cache", enabled, {})
 
     overrides = _skill_overrides(scopes)
     for plugin, base in (

@@ -6,6 +6,14 @@ major change; additive guidance is minor; clarification is a patch. The doc ship
 unnumbered, which this file reads as **1.0**; the entry below is the first recorded change and lands
 the changelog the README said would arrive with it.
 
+## [3.7.0] - 2026-12-01
+
+Additive. A plugin carrying a suggest sentence declares a `native_suggestions` setting (`on` or
+`off`, resolved through the config cascade); the sentence gains `and native suggestions are on
+(<config pointer>)`; an unattended run writes `Withheld suggestion (unattended): /<name>` instead of
+dropping the sentence silently. The self-check reports a plugin that has not declared the setting,
+as an advisory until every adopter has.
+
 ## [3.6.2] - 2026-11-11
 
 Clarification. The gating-axis and listing-limit pointers no longer carry an as-of date or recheck
