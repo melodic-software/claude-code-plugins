@@ -1,18 +1,8 @@
 # Phase 4: Merge (squash + worktree transition)
 
-## Action contract
+## At a glance
 
-| Action | Entry point | Use case |
-|--------|-------------|----------|
-| `merge` | Phase 4 | Squash merge, or merge or enqueue without asking once the PR is `CLEAN` and the AI review checks have passed on the reviewed head, with the plain merge command (a refusal is reported, never handed to the user or retried in another shape), then confirm a merge-queue PR entered the queue (enqueue a `CLEAN` one left out, report the refusal text verbatim; §4.2.2) and wait for `MERGED` (no strategy flag behind a merge queue, `--auto` only pinned to the reviewed head; [merge.md](merge.md) §4.2.1) + worktree transition (reuse it, or release this session's lock) + verify. |
-
-## Operating rules
-
-- **Merge mode:** `merge` squash-merges (one squashed commit per PR onto the default branch), see [merge.md](merge.md) §4.2. Follow the consuming project's convention when it differs. A stacked PR lands every layer below it: see [stacked-prs.md](../../../reference/stacked-prs.md).
-
-## Gotchas
-
-- **Squash merge needs `git branch -D`, not `-d`.** After a squash merge the local branch commit is not in the default branch's history (different SHA), so `-d` says "not fully merged." `-D` is safe because you already confirmed the merge
+From SKILL.md "Arguments", the `merge` row: Squash merge, or merge or enqueue without asking once the PR is `CLEAN` and the AI review checks have passed on the reviewed head, with the plain merge command (a refusal is reported, never handed to the user or retried in another shape), then confirm a merge-queue PR entered the queue (enqueue a `CLEAN` one left out, report the refusal text verbatim; §4.2.2) and wait for `MERGED` (no strategy flag behind a merge queue, `--auto` only pinned to the reviewed head; [reference/merge.md](merge.md) §4.2.1) + worktree transition (reuse it, or release this session's lock) + verify. Never removes a worktree: that is `/source-control:worktree cleanup`
 
 ## 4.1 Pre-merge checks (readiness re-verification)
 

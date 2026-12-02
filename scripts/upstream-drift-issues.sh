@@ -114,7 +114,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
       *) UNTRACKED[repo_index]=1 ;;
     esac
   elif ((repo_index >= 0)) && [[ "$line" =~ $re_row ]]; then
-    [[ "${BASH_REMATCH[2]}" != unchanged ]] && changed=$((changed + 1))
+    [[ "${BASH_REMATCH[2]}" != unchanged && "${BASH_REMATCH[2]}" != moved ]] && changed=$((changed + 1))
   elif ((repo_index >= 0)) && [[ "$line" =~ $re_unit ]]; then
     if [[ "${BASH_REMATCH[1]}" == new ]]; then new=$((new + 1)); else removed=$((removed + 1)); fi
   else
