@@ -410,7 +410,7 @@ can mean any of them.
   payload, so the continuation carries no conversation history, survives on disk, and ends on a
   checked condition.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offers below and write nothing in their place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offers below and write nothing in their place, not even a note that it was skipped or why.
 
 **Routing.** At the start of the run, offer them to the person, each instead of or alongside this
 skill. If /background is available in your session (gate basis: gated, per **Availability is

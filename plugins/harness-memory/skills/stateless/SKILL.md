@@ -102,7 +102,7 @@ carrying `CLAUDE_PLUGIN_ROOT`.
   settings scope and the env var that overrides them, disables it durably through both levers,
   and purges the store behind a manifest and a confirmation gate.
 
-**Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and dropped); with none set they are on. When off, skip the offers below and write nothing in their place.
+**Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and dropped); with none set they are on. When off, skip the offers below and write nothing in their place, not even a note that it was skipped or why.
 
 **Routing.** When the person wants a quick interactive toggle or a look at the saved entries,
 offer it to the person: If /memory is available in your session (gate basis: the records in
