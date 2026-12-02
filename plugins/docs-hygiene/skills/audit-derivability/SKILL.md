@@ -16,7 +16,7 @@ Uncommitted .md files (first 20; empty = none matched or the probe returned noth
 
 Every command in this line matches an `allowed-tools` grant, so a dontAsk lane can run this skill.
 
-- **Pointer**: when changing this line or its grants, fetch <https://code.claude.com/docs/en/skills#permission-checks-on-injected-commands> live; the probe that found a zero-turn run under dontAsk is in <https://github.com/melodic-software/claude-code-plugins/pull/6732>.
+- **Pointer**: when changing this line or its grants, fetch <https://code.claude.com/docs/en/skills#permission-checks-on-injected-commands> live.
 
 ## Purpose
 
@@ -129,7 +129,7 @@ Batch / sweep aggregate at the end:
 Audited <N> document(s): <d> delete, <p> convert-to-pointer, <c> keep-as-cache, <k> keep-owns-facts, <f> out-of-scope functional artifacts; <r> of the verdicts also carry a route-to-sibling annotation; keep-sample: <s> sampled, <o> overturned.
 ```
 
-Route-to-sibling is an annotation on a verdict, never a fifth verdict class: the verdict stands (usually a keep) but its rationale routes material to a sibling (doc-to-doc duplication to `/docs-hygiene:extract-ssot`, line-level noise to `/docs-hygiene:audit-noise`). Record the route in the rationale; `<r>` counts the documents carrying one, so routed work shows in the aggregate instead of vanishing into the keep bucket. `<s>` counts sampled keep verdicts and `<o>` those a converged sample overturned into a provisional `delete`/`convert-to-pointer`, so a false-keep rate is readable from the aggregate. In-tree follow-up status for the 2026-08-15 repo-wide routed set: [`../../context/derivability-route-followups.md`](../../context/derivability-route-followups.md).
+Route-to-sibling is an annotation on a verdict, never a fifth verdict class: the verdict stands (usually a keep) but its rationale routes material to a sibling (doc-to-doc duplication to `/docs-hygiene:extract-ssot`, line-level noise to `/docs-hygiene:audit-noise`). Record the route in the rationale; `<r>` counts the documents carrying one, so routed work shows in the aggregate instead of vanishing into the keep bucket. `<s>` counts sampled keep verdicts and `<o>` those a converged sample overturned into a provisional `delete`/`convert-to-pointer`, so a false-keep rate is readable from the aggregate.
 
 Corpus-scale sweeps (more documents than one reply can carry): the per-document blocks live in the batch ledger files; the reply carries the aggregate line, the confirmed-actionable (`delete` / `convert-to-pointer`) subset, the provisional (cap-deferred) verdicts listed separately, never in the actionable subset, and the ledger file locations.
 
