@@ -1,5 +1,5 @@
 import { ToolInputError } from '../../kernel/policy/refusals.mjs';
-import { databaseProperty, environmentProperty, nonEmptyString } from '../../kernel/policy/tool-registry.mjs';
+import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString } from '../../kernel/policy/tool-registry.mjs';
 import { checkStatement } from './statement.mjs';
 
 /** @type {import('../../kernel/policy/tool-registry.mjs').ToolEntry[]} */
@@ -26,6 +26,8 @@ export const READ_TOOLS = [
           database: databaseProperty,
         },
       },
+      annotations: { readOnlyHint: true },
+      _meta: { [MAX_RESULT_SIZE_CHARS]: RESULT_SIZE_CHARS_LIMIT },
     },
     statementClass: 'read',
     handler: async ({ executor, binding, database, args }) => {

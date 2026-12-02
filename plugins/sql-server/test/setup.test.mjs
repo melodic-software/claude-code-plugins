@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { loadSkillCatalog } from '../src/features/skills/catalog.mjs';
 
 const pluginFile = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const SCRIPT = pluginFile('skills/setup/scripts/check-setup.mjs');
@@ -131,6 +132,27 @@ describe('install-server.mjs', () => {
       assert.match(run.stderr, /is unchanged/);
       assert.equal(JSON.parse(readFileSync(join(live, '.claude-plugin', 'plugin.json'), 'utf8')).version, '0.0.1');
       assert.equal(existsSync(join(live, 'src')), false);
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
+  it('stages the skills tree, so the installed copy serves the same skills as the plugin', { skip: process.platform === 'win32' }, () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'sql-server-setup-data-'));
+    const bin = mkdtempSync(join(tmpdir(), 'sql-server-setup-bin-'));
+    try {
+      writeFileSync(join(bin, 'npm'), '#!/bin/sh\nexit 1\n');
+      chmodSync(join(bin, 'npm'), 0o755);
+      const run = spawnSync(process.execPath, [pluginFile('skills/setup/scripts/install-server.mjs'), '--data-dir', dataDir], {
+        encoding: 'utf8',
+        env: { PATH: `${bin}:${process.env.PATH}` },
+      });
+      assert.equal(run.status, 1);
+      const staged = join(dataDir, 'server.next');
+      assert.equal(existsSync(join(staged, 'skills', 'setup', 'SKILL.md')), true);
+      const uris = (root) => loadSkillCatalog(root).resources.map((resource) => resource.uri);
+      assert.deepEqual(uris(join(staged, 'skills')), uris(pluginFile('skills')));
     } finally {
       rmSync(dataDir, { recursive: true, force: true });
       rmSync(bin, { recursive: true, force: true });

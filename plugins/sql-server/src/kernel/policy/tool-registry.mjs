@@ -53,7 +53,28 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
 
 export const REQUIRES_USER_INTERACTION = 'anthropic/requiresUserInteraction';
 
+/** Raises the result size Claude Code keeps inline: https://code.claude.com/docs/en/mcp#raise-the-limit-for-a-specific-tool */
+export const MAX_RESULT_SIZE_CHARS = 'anthropic/maxResultSizeChars';
+export const RESULT_SIZE_CHARS_LIMIT = 50_000;
+
 const STATEMENT_CLASSES = Object.freeze(['read', 'write', 'registration']);
+
+/**
+ * Annotations are hints a client may ignore, so the approval flag stays the write control. A tool
+ * that reaches no write says so, and a write tool never claims to be read-only or safe to repeat.
+ */
+function checkAnnotations(name, statementClass, annotations) {
+  if (typeof annotations !== 'object' || annotations === null || Array.isArray(annotations)) {
+    throw new TypeError(`the tool ${name} declares no annotations object`);
+  }
+  if (statementClass === 'write') {
+    if (annotations.readOnlyHint === true || annotations.idempotentHint === true) {
+      throw new TypeError(`the tool ${name} writes, so its annotations must not declare readOnlyHint or idempotentHint true`);
+    }
+  } else if (annotations.readOnlyHint !== true) {
+    throw new TypeError(`the tool ${name} reaches no write, so its annotations must declare readOnlyHint true`);
+  }
+}
 
 function deepFreeze(value) {
   if (typeof value === 'object' && value !== null) {
@@ -113,6 +134,7 @@ export function createToolRegistry(entries) {
     if (byName.has(name)) throw new TypeError(`the tool ${name} has two entries`);
     if (!STATEMENT_CLASSES.includes(statementClass)) throw new TypeError(`the tool ${name} has no statement class`);
     if (typeof handler !== 'function') throw new TypeError(`the tool ${name} has no handler`);
+    checkAnnotations(name, statementClass, definition.annotations);
     byName.set(name, Object.freeze({ definition: deepFreeze(definition), statementClass, handler }));
   }
   const tools = Object.freeze([...byName.values()].map((entry) => entry.definition));

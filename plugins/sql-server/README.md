@@ -69,10 +69,11 @@ names where it runs. `database` is optional for reads, which run in the environm
 database; `write` must name it when the environment allows more than one database (a pattern
 counts as more than one). An environment or database outside the allow-list is refused before
 any connection opens, and a call cannot name a server. A refusal comes back as a tool error
-(`isError: true`) with the reason as text and `structuredContent` holding a stable `code`
+(`isError: true`) whose text is the reason, then one JSON line holding a stable `code`
 (`environment-required`, `environment-not-allowed`, `database-required`, `database-not-allowed`,
-`write-not-opted-in`, `statement-refused`, `invalid-arguments`, `config-invalid`,
-`policy-error`), the `environment` when one was resolved, and a `next` step.
+`write-not-opted-in`, `expected-rows-above-max`, `statement-refused`, `invalid-arguments`,
+`config-invalid`, `policy-error`), the `environment` when one was resolved, and a `next` step.
+`structuredContent` holds the same fields and the reason as `message`.
 
 A config that is missing, cannot be parsed or breaks a rule when the server starts does not stop
 it: the server starts with no environment, keeps the same `tools/list`, and refuses every call
@@ -80,7 +81,19 @@ with `config-invalid`, naming the file and the first problem. A bad launch line 
 `--config` or `--environment`, an unknown argument) exits 2.
 
 The server answers the stateless 2026-07-28 MCP protocol (`server/discover` and per-request
-`_meta`) and the `initialize`-based 2025-11-25 protocol.
+`_meta`) and the `initialize`-based 2025-11-25 protocol, with the same `tools/list` in both. A
+successful call returns its result as JSON text only, with no `structuredContent`. Annotations mark
+the five tools that reach no write `readOnlyHint` and `write` `destructiveHint`; they are hints a
+client may ignore, and the approval flag on `write` stays the control. `query`, `list_objects` and
+`describe_object` declare `anthropic/maxResultSizeChars` so Claude Code keeps their results inline.
+
+The server also serves the plugin's instruction-only skills as `skill://<name>/<path>` resources
+through `resources/list` and `resources/read` in both revisions, and through `skills/list` and
+`skills/get` under the MCP Skills Extension, which it declares in 2026-07-28 discovery. A skill
+directory is served when it holds only Markdown files and its `SKILL.md` frontmatter stays in the
+served subset; the setup skill holds scripts, so it is never served. A directory that breaks a rule
+is skipped with one stderr line naming it and the rule. Discovery, list and read results carry fixed
+`ttlMs` and `cacheScope` cache hints, the same on every registration.
 
 ## Writes
 

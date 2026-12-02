@@ -1,5 +1,5 @@
 import { withDefaultLimits } from '../../kernel/config/defaults.mjs';
-import { databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
+import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
 import {
   DESCRIBE_COLUMNS,
   DESCRIBE_INDEXES,
@@ -67,6 +67,8 @@ export const DISCOVERY_TOOLS = [
           schema: nonEmptyString('List only objects in this schema.'),
         },
       },
+      annotations: { readOnlyHint: true },
+      _meta: { [MAX_RESULT_SIZE_CHARS]: RESULT_SIZE_CHARS_LIMIT },
     },
     statementClass: 'read',
     handler: async ({ executor, database, args }) => executor.listObjects(withSchema({ database }, args.schema)),
@@ -90,6 +92,8 @@ export const DISCOVERY_TOOLS = [
           name: nonEmptyString('The table or view name.'),
         },
       },
+      annotations: { readOnlyHint: true },
+      _meta: { [MAX_RESULT_SIZE_CHARS]: RESULT_SIZE_CHARS_LIMIT },
     },
     statementClass: 'read',
     handler: async ({ executor, database, args }) => executor.describeObject(withSchema({ database, name: args.name }, args.schema)),
@@ -113,6 +117,7 @@ export const DISCOVERY_TOOLS = [
           name: nonEmptyString('The table the write targets.'),
         },
       },
+      annotations: { readOnlyHint: true },
     },
     statementClass: 'read',
     handler: async ({ executor, database, args }) => executor.previewWrite(withSchema({ database, name: args.name }, args.schema)),

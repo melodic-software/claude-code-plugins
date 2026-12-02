@@ -466,7 +466,7 @@ async function main() {
       const listed = await client.request('tools/list');
       if (JSON.stringify(listed.result) !== baseline) failures.S7.push(`tools/list changed after ${name} ${JSON.stringify(args)}`);
       if (response.error) throw new Error(`tools/call ${name} returned a JSON-RPC error: ${response.error.message}`);
-      return { isError: response.result.isError === true, text: response.result.content?.[0]?.text ?? '', data: response.result.structuredContent };
+      return { isError: response.result.isError === true, text: response.result.content?.[0]?.text ?? '', data: response.result.isError === true ? response.result.structuredContent : JSON.parse(response.result.content[0].text) };
     }
 
     async function checkNoOpenTransaction(problems, after) {
@@ -565,7 +565,7 @@ async function main() {
     if (!firstList.result.tools.some((tool) => tool.name === 'write')) failures.S4.push('tools/list does not list write');
     const updateOne = { sql: "UPDATE dbo.items SET name = N'uno' WHERE id = 1", expectedRows: 1 };
     const refused = await call('write', updateOne);
-    if (!refused.isError || refused.text !== WRITE_NOT_OPTED_IN) failures.S4.push(`write without --write was not refused for the opt-in: ${refused.text}`);
+    if (!refused.isError || refused.text.split('\n')[0] !== WRITE_NOT_OPTED_IN) failures.S4.push(`write without --write was not refused for the opt-in: ${refused.text}`);
     for (const change of changed(afterScope, await fingerprint(admin, tedious, target))) failures.S4.push(`the write refused without --write changed the database: ${change}`);
     await stopClient();
 

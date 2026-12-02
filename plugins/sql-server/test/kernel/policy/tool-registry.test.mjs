@@ -10,7 +10,7 @@ import { createToolRegistry } from '../../../src/kernel/policy/tool-registry.mjs
 
 const REGISTRY_MODULE = new URL('../../../src/kernel/policy/tool-registry.mjs', import.meta.url).href;
 const schema = { type: 'object', additionalProperties: false, properties: { database: { type: 'string' } } };
-const entry = (name, handler) => ({ definition: { name, inputSchema: schema }, statementClass: 'read', handler });
+const entry = (name, handler) => ({ definition: { name, inputSchema: schema, annotations: { readOnlyHint: true } }, statementClass: 'read', handler });
 
 const auth = { type: 'entra-default' };
 const oneEnvironment = (databases) => ({
@@ -60,6 +60,60 @@ describe('the tool registry', () => {
     assert.throws(
       () => createToolRegistry([{ definition: { name: 'unclassed', inputSchema: schema }, handler: async () => {} }]),
       /the tool unclassed has no statement class/,
+    );
+  });
+});
+
+describe('the annotation rule', () => {
+  const tool = (statementClass, annotations, name = 'probe') => ({
+    definition: { name, inputSchema: schema, ...(annotations === undefined ? {} : { annotations }) },
+    statementClass,
+    handler: async () => {},
+  });
+
+  it('refuses an entry whose annotations are missing or not an object', () => {
+    for (const annotations of [undefined, null, [], 'readOnlyHint']) {
+      assert.throws(() => createToolRegistry([tool('read', annotations)]), { name: 'TypeError', message: 'the tool probe declares no annotations object' }, JSON.stringify(annotations));
+    }
+  });
+
+  it('refuses a read or registration annotation set without readOnlyHint true', () => {
+    for (const statementClass of ['read', 'registration']) {
+      for (const annotations of [{}, { readOnlyHint: false }, { readOnlyHint: 'true' }, { destructiveHint: false }]) {
+        assert.throws(
+          () => createToolRegistry([tool(statementClass, annotations)]),
+          { name: 'TypeError', message: 'the tool probe reaches no write, so its annotations must declare readOnlyHint true' },
+          `${statementClass} ${JSON.stringify(annotations)}`,
+        );
+      }
+    }
+  });
+
+  it('refuses a write annotation set with readOnlyHint or idempotentHint true', () => {
+    for (const annotations of [{ readOnlyHint: true }, { idempotentHint: true }, { destructiveHint: true, idempotentHint: true }]) {
+      assert.throws(
+        () => createToolRegistry([tool('write', annotations)]),
+        { name: 'TypeError', message: 'the tool probe writes, so its annotations must not declare readOnlyHint or idempotentHint true' },
+        JSON.stringify(annotations),
+      );
+    }
+  });
+
+  it('accepts annotations that follow the rule for each statement class', () => {
+    const registry = createToolRegistry([
+      tool('read', { readOnlyHint: true }, 'reads'),
+      tool('registration', { readOnlyHint: true }, 'describes'),
+      tool('write', { destructiveHint: true }, 'writes'),
+      tool('write', {}, 'writes-quietly'),
+    ]);
+    assert.deepEqual(
+      registry.tools.map((definition) => [definition.name, definition.annotations]),
+      [
+        ['reads', { readOnlyHint: true }],
+        ['describes', { readOnlyHint: true }],
+        ['writes', { destructiveHint: true }],
+        ['writes-quietly', {}],
+      ],
     );
   });
 });

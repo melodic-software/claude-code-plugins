@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { systemClock } from './adapters/clock/system.mjs';
 import { loadConfig } from './adapters/config/file.mjs';
 import { tediousDriver } from './adapters/driver/tedious.mjs';
@@ -7,6 +8,7 @@ import { createSqlLoginIdentity } from './adapters/identity/sql-login.mjs';
 import { createEnvSecretProvider } from './adapters/secret/env.mjs';
 import { DESCRIBE_ENVIRONMENTS, DISCOVERY_TOOLS, discoveryOperations } from './features/discovery/tools.mjs';
 import { READ_TOOLS, readOperations } from './features/read/tools.mjs';
+import { loadSkillCatalog } from './features/skills/catalog.mjs';
 import { WRITE_TOOLS, writeOperations } from './features/write/tools.mjs';
 import { ConfigError } from './kernel/config/model.mjs';
 import { bindAllowList } from './kernel/config/registration.mjs';
@@ -77,7 +79,9 @@ export async function main({
   }
   const state = serve(launch, { createExecutor, projectDir });
   if (state.failure !== undefined) stderr.write(`sql-server: ${state.failure}\n`);
-  const server = createServer({ state, serverInfo: { name: 'sql-server', version }, log: (line) => stderr.write(`${line}\n`) });
+  const log = (line) => stderr.write(`${line}\n`);
+  const skills = loadSkillCatalog(fileURLToPath(new URL('../skills/', import.meta.url)), { log });
+  const server = createServer({ state, serverInfo: { name: 'sql-server', version }, log, skills });
   try {
     await serveStdio(server, { input, output });
   } finally {

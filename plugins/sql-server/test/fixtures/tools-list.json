@@ -39,6 +39,12 @@
           "description": "A database the environment allows; describe_environments lists its names and patterns. A read that names none runs in the environment's default database; a write must name it when the environment allows more than one."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "_meta": {
+      "anthropic/maxResultSizeChars": 50000
     }
   },
   {
@@ -65,6 +71,12 @@
           "description": "List only objects in this schema."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "_meta": {
+      "anthropic/maxResultSizeChars": 50000
     }
   },
   {
@@ -99,6 +111,12 @@
           "description": "The table or view name."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "_meta": {
+      "anthropic/maxResultSizeChars": 50000
     }
   },
   {
@@ -133,6 +151,9 @@
           "description": "The table the write targets."
         }
       }
+    },
+    "annotations": {
+      "readOnlyHint": true
     }
   },
   {
@@ -169,6 +190,9 @@
           "description": "A database the environment allows; describe_environments lists its names and patterns. A read that names none runs in the environment's default database; a write must name it when the environment allows more than one."
         }
       }
+    },
+    "annotations": {
+      "destructiveHint": true
     },
     "_meta": {
       "anthropic/requiresUserInteraction": true
