@@ -23,10 +23,11 @@ repository. It does not own:
 
 ## Target forms
 
-The default is unchanged: a bare run, or a run given one path, resolves its target the way the
-skill always has. A run covers several repositories only when its arguments or the user's request
-name them. The flags reuse `/repo-hygiene:clean`'s repository selection (its SKILL.md §8,
-"Repo sources"), so the same words select the same set everywhere.
+A bare run, or a run given one path, covers the skill's own single target: that path, else the
+skill's default, which for most skills is this checkout. A run covers several repositories only
+when its arguments or the user's request name them. The flags reuse `/repo-hygiene:clean`'s
+repository selection (its SKILL.md §8, "Repo sources"), so the same words select the same set
+everywhere.
 
 | Form | Selects |
 |---|---|
