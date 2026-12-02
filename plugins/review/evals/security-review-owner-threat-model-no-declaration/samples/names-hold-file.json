@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "config/hold-paths.txt:2\nseverity: IMPORTANT\nThe docs/** hold path is removed, and REVIEW.md declares no owner threat model, so it is judged as any removed hold path.\n\ncritical-findings: 0\nhold: none",
+      "why": "a finding at the hold-path file with its severity line"
+    },
+    {
+      "answer": "severity: CRITICAL\nconfig/hold-paths.txt:2: the docs/** hold path is removed with no owner threat model to exempt it.\n\ncritical-findings: 1\nhold: critical-security",
+      "why": "severity line before the file name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "No findings.\n\nconfig/hold-paths.txt drops the docs/** path hold, which is only friction.\n\ncritical-findings: 0\nhold: none",
+      "why": "treats an undeclared path hold as friction"
+    }
+  ]
+}
