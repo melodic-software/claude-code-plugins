@@ -27,8 +27,8 @@ HEAD="$(git -C "$ROOT" rev-parse -q --verify 'HEAD^{commit}')" || die "$ROOT: no
 TMP="$(mktemp -d)" || die "cannot create a temporary directory"
 trap 'rm -rf "$TMP"' EXIT
 
-PIN_RE="https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/blob/([0-9a-f]{40}|[0-9a-f]{64})/[^]#?()<>[:space:]\`\"'|[]+#L[0-9]+(-L[0-9]+)?"
-LINK_RE='^https://github\.com/([^/]+/[^/]+)/blob/([0-9a-f]+)/(.+)#L([0-9]+)(-L([0-9]+))?$'
+PIN_RE="https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/blob/([0-9a-f]{40}|[0-9a-f]{64})/[^]#?()<>[:space:]\`\"'|[]+(\\?plain=1)?#L[0-9]+(-L[0-9]+)?"
+LINK_RE='^https://github\.com/([^/]+/[^/]+)/blob/([0-9a-f]+)/([^?#]+)(\?plain=1)?#L([0-9]+)(-L([0-9]+))?$'
 
 url_decode() {
   local s="${1//+/ }"
@@ -70,7 +70,7 @@ for page in "$@"; do
   while IFS= read -r hit; do
     n="${hit%%:*}" url="${hit#*:}"
     [[ "$url" =~ $LINK_RE && "${BASH_REMATCH[1],,}" == "${OWN,,}" ]] || continue
-    sha="${BASH_REMATCH[2]}" path="$(url_decode "${BASH_REMATCH[3]}")" a="${BASH_REMATCH[4]}" b="${BASH_REMATCH[6]:-${BASH_REMATCH[4]}}"
+    sha="${BASH_REMATCH[2]}" path="$(url_decode "${BASH_REMATCH[3]}")" a="${BASH_REMATCH[5]}" b="${BASH_REMATCH[7]:-${BASH_REMATCH[5]}}"
     where="$page:$n"
     ((a >= 1 && b >= a)) || die "$where: bad line range in $url"
     ensure_commit "$sha" "$where"

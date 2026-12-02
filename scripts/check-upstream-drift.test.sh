@@ -742,7 +742,7 @@ ogit() { git -c user.name=t -c user.email=t@example.invalid -C "$f" "$@"; }
 own_page() {
   {
     printf '# Self\n\n'
-    printf -- '- [beta](https://github.com/acme/self/blob/%s/lib/code.sh#L2-L3)\n' "$1"
+    printf -- '- [beta](https://github.com/acme/self/blob/%s/lib/code.sh%s#L2-L3)\n' "$1" "${2:-}"
     printf -- '- [other](https://github.com/elsewhere/thing/blob/%s/gone.sh#L1)\n' "$PIN"
   } >"$f/$OWN_PAGE"
 }
@@ -785,6 +785,19 @@ want_rc "own pin lines changed" 1
 want_out_line "own pin lines changed" "$(own_page_line drift)"
 want_out_line "own pin lines changed" "row line=3 status=M path=lib/code.sh#L2-L3"
 want_err "own pin lines changed" "$OWN_PAGE:3: acme/self M lib/code.sh#L2-L3"
+
+own_setup 'alpha\nBETA\ngamma\ndelta\n'
+own_page "$OPIN" '?plain=1'
+run_own --report
+want_rc "own pin with ?plain=1, lines changed" 1
+want_out_line "own pin with ?plain=1, lines changed" "row line=3 status=M path=lib/code.sh#L2-L3"
+want_err "own pin with ?plain=1, lines changed" "$OWN_PAGE:3: acme/self M lib/code.sh#L2-L3"
+
+own_setup
+own_page "$OPIN" '?plain=1'
+run_own --report
+want_rc "own pin with ?plain=1, intact" 0
+want_out_line "own pin with ?plain=1, intact" "row line=3 status=unchanged path=lib/code.sh#L2-L3"
 
 own_setup 'new\nalpha\n  beta\ngamma \ndelta\n'
 run_own --report

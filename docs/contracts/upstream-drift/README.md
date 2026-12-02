@@ -481,7 +481,8 @@ whose per-address limit a hosted runner's shared address may already have spent.
 `--report` then exits 2. The script writes no file outside the temporary directory a git read
 uses, removed on exit. A change that converts or re-pins a page runs `--links` on it.
 
-A page's permalinks into this repository (`blob/<sha>/<path>#L<a>` or `#L<a>-L<b>`) are checked too,
+A page's permalinks into this repository (`blob/<sha>/<path>#L<a>` or `#L<a>-L<b>`, with or without `?plain=1` before
+the anchor) are checked too,
 in every mode but `--links`, by `scripts/upstream-drift-own-pins.sh`; a page needs no marker for
 them. The repository is `GITHUB_REPOSITORY`, else the `origin` remote. The report gains a `page` line
 per page and pinned commit, `head=` being the checkout's `HEAD`, and a `row` per link: `unchanged`, `moved`
