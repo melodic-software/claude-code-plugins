@@ -355,7 +355,7 @@ From the stage definitions: A conditional stage runs only when its trigger holds
 | [`/work-items:track`](../plugins/work-items/skills/track/SKILL.md) | `work-items` | Backlog CRUD through the bound tracker. Add, list, close, stats | `stats`, `list`, `add`, `start`, `done`, `due`, `recheck`, `search`, `audit`, `publish-plan`, `link`, `view`, `edit`, `changes` | `[stats\|list\|add\|start\|done\|due\|recheck\|search\|audit\|publish-plan\|link\|view\|edit\|changes…] [args]` |  | `/work-items:work`, `/work-items:triage` |
 | [`/work-items:triage`](../plugins/work-items/skills/triage/SKILL.md) | `work-items` | Evaluate raw intake through the verified-to-eligible state machine |  | `[sweep] [--config-ref <ref>] [<number>]` | [Pocock `triage`](upstream/mattpocock-skills.md#attribution-table) | `/work-items:work`, `/planning:interview`, `/debugging:debug`, `/work-items:decompose` |
 | [`/work-items:work`](../plugins/work-items/skills/work/SKILL.md) | `work-items` | Auto-select one work item and execute it end-to-end |  | `[<item-id>\|--issue <n> --ci]` | [pstack `in-your-own-words`](upstream/cursor-pstack.md#attribution-table) | `/source-control:babysit-prs`, `/work-items:work` |
-| [`/writing:be-concise`](../plugins/writing/skills/be-concise/SKILL.md) | `writing` | Reshape prose for a scanning reader. Bottom line first, about half the words |  | `[target]` |  |  |
+| [`/writing:be-concise`](../plugins/writing/skills/be-concise/SKILL.md) | `writing` | Reshape prose for a scanning reader. Bottom line first, about half the words |  | `[--unattended] [target]` |  |  |
 
 ## Session lifecycle
 

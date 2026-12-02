@@ -73,6 +73,20 @@ expect "untouched lines in the same and another function keep their bytes" \
   "$(printf 'function A {\n    get-childitem .\n}\n\nfunction B {\n    get-childitem .\n    Get-Item .\n}')" "$(git -C "$REPO" show :a.ps1)"
 
 new_repo
+mkdir -p "$WORK/mods$n/BenchMod"
+printf 'function Get-BenchThing { }\nExport-ModuleMember -Function Get-BenchThing\n' >"$WORK/mods$n/BenchMod/BenchMod.psm1"
+printf 'get-childitem .\nget-benchthing\n' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+sep="$(pwsh -NoProfile -NonInteractive -Command '[IO.Path]::PathSeparator' | tr -d '\r')"
+moddir="$WORK/mods$n"
+command -v cygpath >/dev/null 2>&1 && moddir="$(cygpath -m "$moddir")"
+expect "the test module is discoverable on PSModulePath" "Get-BenchThing" \
+  "$(PSModulePath="$moddir$sep${PSModulePath:-}" pwsh -NoProfile -NonInteractive -Command '(Get-Command get-benchthing).Name' | tr -d '\r')"
+PSModulePath="$moddir$sep${PSModulePath:-}" check "$REPO" >/dev/null
+expect "the formatter resolves commands from pwsh's own modules only, not other modules on PSModulePath" \
+  "$(printf 'Get-ChildItem .\nget-benchthing')" "$(git -C "$REPO" show :a.ps1)"
+
+new_repo
 printf 'get-childitem .\n$global:foo = 1\n' >"$REPO/a.ps1"
 git -C "$REPO" add a.ps1
 expect "formatting only: a lint finding on an added line never blocks the format entry" "0|a.ps1|" "$(check "$REPO")"

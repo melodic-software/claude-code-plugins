@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.12] - 2026-12-02
+
+### Fixed
+
+- The skill-authoring vendor folder's markdownlint config turns MD033 off by name, so a full-repository lint no longer flags the verbatim upstream copy.
+
 ## [0.37.11] - 2026-12-02
 
 ### Fixed

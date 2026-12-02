@@ -206,6 +206,9 @@ Per accepted finding, in ranked order, following the recipe for its destination:
    "${CLAUDE_PLUGIN_ROOT}/scripts/render-index.sh" write --file <index-file>
    ```
 
+   `<index-file>` is the file `/instruction-placement:check` resolves (its precedence table), so
+   the write updates the existing block instead of adding a second one.
+
 4. Verify statically: the destination file's frontmatter parses, its glob resolves, the index is in
    sync and its target is reachable, and the source no longer carries the moved content.
 5. Verify empirically when the operator wants proof, or when the destination is one you are unsure
