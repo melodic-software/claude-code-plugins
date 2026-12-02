@@ -64,21 +64,19 @@ records, live in [reference/bundled-doctor.md](reference/bundled-doctor.md).
 
 ## Boundary, the built-in `/heapdump` command
 
-- **`/heapdump` (built-in command)**: writes a heap snapshot and a memory breakdown of the running
-  Claude Code process for a high-memory case. It is reserved for the person to run; the model does
-  not invoke it. Read where the files land and what each holds from
-  [troubleshooting: high CPU or memory usage](https://code.claude.com/docs/en/troubleshooting#high-cpu-or-memory-usage)
-  live.
+- **`/heapdump` (built-in command)**: writes memory diagnostics files for the running Claude Code
+  process. It is reserved for the person to run; the model does not invoke it.
 - **This skill (marketplace plugin).** Captures the host and install state around the slowness;
   it never reads process memory.
 
 **Routing.** The run-end suggestion offers `/heapdump` only when the report or the person points at
 high memory use by Claude Code itself.
 
-**Mutation gate.** `/heapdump` writes two files outside the repository. The `.heapsnapshot` holds
-every string in the process, conversation and credentials included: never ask for it, read it, or
-hand it to another skill (`/debugging:analyze-profile` (if enabled) included) unless the person, told
-that it can hold credentials, chooses to. Ask only for the `-diagnostics.json` file.
+**Mutation gate.** We treat the `.heapsnapshot` file as holding secrets: never read it, ask for
+it, or hand it to another skill (`/debugging:analyze-profile` (if enabled) included). Ask only for
+the `-diagnostics.json` file. A person who wants the snapshot analyzed is told it can hold
+credentials and hands it over themselves. What each file holds and where it lands:
+[reference/native-heapdump.md](reference/native-heapdump.md).
 
 ## Never read
 
@@ -331,7 +329,7 @@ If /doctor is available in your session (gate basis: **Boundary, the bundled `do
 
 When the report or the person points at high memory use by Claude Code itself, also relay this sentence (gate basis: **Boundary, the built-in `/heapdump` command** above, whose mutation gate applies):
 
-If /heapdump is available in your session (gate basis: not gated in our extraction of Claude Code 2.1.333, hidden from the command menu, so type it in full) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it and share only the `-diagnostics.json` file it writes; keep the `.heapsnapshot` to yourself, since it can hold your conversation and credentials.
+If /heapdump is available in your session (gate basis: not gated in our extraction of Claude Code 2.1.333, hidden from the command menu, so type it in full) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it and share only the `-diagnostics.json` file it writes; keep the `.heapsnapshot` to yourself, since it can hold credentials.
 
 **`--unattended`:** omit the suggestions, write `Withheld suggestion (unattended): /doctor` (and `Withheld suggestion (unattended): /heapdump` when the memory case applies) in the output, and run neither.
 

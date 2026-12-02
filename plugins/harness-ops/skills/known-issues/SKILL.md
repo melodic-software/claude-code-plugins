@@ -1,6 +1,6 @@
 ---
 description: "Lookup and track known Claude product issues: GitHub bug search, service health, model quality checks, persistent registry. Actions: status (default), search FEATURE, check-all, scan, list, quality, create. Use when 'is this broken', 'troubleshoot Claude Code', 'scan repo for issues', workarounds, feature behaves unexpectedly, or file a bug."
-argument-hint: "<status|search|check-all|scan|list|quality|create> [args]"
+argument-hint: "<status|search|check-all|scan|list|quality|create> [--unattended] [args]"
 user-invocable: true
 disable-model-invocation: false
 shell: bash
@@ -9,7 +9,7 @@ metadata:
   summary: Look up and track known Claude product issues, health, and workarounds
 ---
 
-**Arguments.** `<status|search|check-all|scan|list|quality|create> [args]`. Full form: `<action> [args]`. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'
+**Arguments.** `<status|search|check-all|scan|list|quality|create> [--unattended] [args]`. Full form: `<action> [--unattended] [args]`. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and its subject, and never read it as either. Under it, the Boundary section's `/debug` and `SendFeedback` offers are recorded in the output and never asked. The bare word `unattended` is not this flag
 
 ## Pre-computed context
 
@@ -131,16 +131,15 @@ before Gate 1.
 
 Two native surfaces sit beside this skill when Claude Code itself misbehaves.
 
-- **`debug` (bundled skill)**: turns on debug logging for this session and diagnoses Claude Code
-  from it (the `/debug` row of
-  [commands: all commands](https://code.claude.com/docs/en/commands#all-commands)). It is reserved
+- **`debug` (bundled skill)**: diagnoses Claude Code from this session's debug log. It is reserved
   for the person to run; the model does not invoke it.
-- **`SendFeedback` (built-in tool)**: the model drafts a feedback report about Claude Code and
-  queues it on the person's machine; nothing is sent until the person reviews and sends it. What
-  turns it off and where drafts go:
-  [tools reference: SendFeedback tool behavior](https://code.claude.com/docs/en/tools-reference#sendfeedback-tool-behavior).
+- **`SendFeedback` (built-in tool)**: the model drafts a feedback report about Claude Code for the
+  person to review and send.
 - **This skill (marketplace plugin).** Searches and tracks public Claude product issues in a
   registry, and files one with `create` on explicit confirmation.
+
+What each native surface does, what turns it off and where its output goes are read live from the
+pointers in [reference/native-surfaces.md](reference/native-surfaces.md).
 
 **Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
 
@@ -151,12 +150,14 @@ When the caller passes `--unattended`, omit the offer, write
 
 **Routing, `SendFeedback`.** When the `SendFeedback` tool resolves in this session and the session
 has found a Claude Code defect no tracked issue covers, offer it as the report route before
-`create`: it drafts locally, files no public issue, and leaves sending to the person. Draft only on
-the person's yes. `create` still runs when the person asks for a public issue, and the registry
-keeps its own entry for every GitHub issue, filed or found, as before.
+`create`, since it files no public issue. Draft only on the person's yes. `create` still runs when
+the person asks for a public issue, and the registry keeps its own entry for every GitHub issue,
+filed or found, as before. When the caller passes `--unattended`, draft nothing: write
+`Withheld offer (unattended): SendFeedback` in the output, and do not ask.
 
-**Mutation gate.** `debug` changes the session's logging; this skill never runs it. `SendFeedback`
-writes a local draft only; sending stays the person's act.
+**Mutation gate.** `debug` changes the session's logging; this skill never runs it. This skill
+calls `SendFeedback` only after the person says yes, and never sends a draft: sending stays the
+person's act.
 
 ---
 
