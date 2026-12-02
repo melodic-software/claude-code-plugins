@@ -1,0 +1,88 @@
+/**
+ * The records an AuditSink writes, shared by row writes and scripts. A record holds only the
+ * allow-listed fields below; the sink stamps `time`, `pid` and the pending `id`, and digests
+ * `statementText` unless `keepText` is true.
+ */
+
+const isString = (value) => typeof value === 'string';
+const isNonEmptyString = (value) => isString(value) && value !== '';
+const isCount = (value) => Number.isInteger(value) && value >= 0;
+const isBoolean = (value) => typeof value === 'boolean';
+const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+const hasOnly = (value, keys) => Object.keys(value).every((key) => keys.includes(key));
+
+const LOWER_NAME = /^[a-z][a-z0-9_]*$/u;
+const UPPER_WORD = /^[A-Z][A-Z_]*$/u;
+const KEBAB = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
+
+const isServerIdentity = (value) =>
+  isPlainObject(value) &&
+  hasOnly(value, ['serverName', 'engineEdition']) &&
+  isString(value.serverName) &&
+  (value.engineEdition === undefined || Number.isInteger(value.engineEdition));
+
+const isSqlError = (value) =>
+  isPlainObject(value) &&
+  hasOnly(value, ['number', 'state', 'class']) &&
+  ['number', 'state', 'class'].every((key) => Number.isInteger(value[key]));
+
+const PENDING_FIELDS = {
+  callId: { test: isNonEmptyString, required: true },
+  environment: { test: isString, required: true },
+  database: { test: isString, required: true },
+  tool: { test: (value) => isString(value) && LOWER_NAME.test(value), required: true },
+  statementKind: { test: (value) => isString(value) && UPPER_WORD.test(value), required: true },
+  statementText: { test: isString, required: true },
+  keepText: { test: isBoolean, fallback: false },
+  expectedRows: { test: isCount },
+  serverIdentity: { test: isServerIdentity },
+  dryRunId: { test: isNonEmptyString },
+};
+
+const OUTCOME_FIELDS = {
+  pendingId: { test: isNonEmptyString, required: true },
+  outcome: { test: (value) => isString(value) && KEBAB.test(value), required: true },
+  actualRows: { test: isCount },
+  sqlError: { test: isSqlError },
+  cancelled: { test: isBoolean, fallback: false },
+};
+
+function build(kind, schema, fields) {
+  if (!isPlainObject(fields)) throw new TypeError(`an audit ${kind} record must be an object`);
+  for (const key of Object.keys(fields)) {
+    if (!Object.hasOwn(schema, key)) throw new TypeError(`an audit ${kind} record has no field "${key}"`);
+  }
+  const record = {};
+  for (const [key, { test, required, fallback }] of Object.entries(schema)) {
+    const value = fields[key];
+    if (value === undefined) {
+      if (required) throw new TypeError(`an audit ${kind} record needs the field "${key}"`);
+      if (fallback !== undefined) record[key] = fallback;
+      continue;
+    }
+    if (!test(value)) throw new TypeError(`the audit ${kind} record field "${key}" has the wrong type or form`);
+    record[key] = isPlainObject(value) ? Object.freeze({ ...value }) : value;
+  }
+  return Object.freeze(record);
+}
+
+/** The record written and synced before a statement is sent. */
+export const pendingRecord = (fields) => build('pending', PENDING_FIELDS, fields);
+
+/** The record that closes a pending record; `outcome` is a kebab-case outcome code. */
+export const outcomeRecord = (fields) => build('outcome', OUTCOME_FIELDS, fields);
+
+/** The audit sink cannot record; the message names the cause class and the directory, never a record value. */
+export class AuditUnavailableError extends Error {
+  /**
+   * @param {'missing directory' | 'inside a refused root' | 'write failed' | 'fsync failed' | 'read failed'} causeClass
+   * @param {string} dir
+   * @param {{ cause?: unknown }} [options]
+   */
+  constructor(causeClass, dir, options) {
+    super(`the audit directory ${dir} cannot record: ${causeClass}`, options);
+    this.name = 'AuditUnavailableError';
+    this.code = 'audit-unavailable';
+    this.causeClass = causeClass;
+  }
+}
