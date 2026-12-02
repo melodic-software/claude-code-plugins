@@ -143,8 +143,8 @@ case "${OSTYPE:-}" in
 esac
 run "GIT commit --no-verify (uppercase exec, OS-gated)" \
   'GIT commit --no-verify -m test' "$exp_win"
-run "git.exe commit --no-verify (.exe strip, OS-gated)" \
-  'git.exe commit --no-verify -m test' "$exp_win"
+run "git.exe commit --no-verify (.exe strip, every OS: WSL runs git.exe)" \
+  'git.exe commit --no-verify -m test' 2
 
 run "git commit \$'--no-verify' (ANSI-C plain, blocked)" \
   "git commit \$'--no-verify' -m test" 2
