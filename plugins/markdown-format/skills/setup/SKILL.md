@@ -216,7 +216,7 @@ with your own edit tools.
    `--manager` when you passed one). It prints `installed`, `refreshed`, `unchanged`, `refused` or
    `blocked` per entry; `refused` means a locally edited copy, which the `modified` decision
    covers, and `blocked` means another tool owns the local hooks directory, which the
-   `hooks-path-owned` decision covers. It adds one row per retired entry it found installed: `retired` (its marker removed, and its copy removed, or replaced with a stub that exits 0 while a hook-manager job, line or config hook still runs it), `refused` (a copy edited after install, kept until `--force`) or `unsafe-path` (a symlink on the way, so nothing was removed); the retired `superseded` decision covers what remains.
+   `hooks-path-owned` decision covers. It adds one row per retired entry it found installed: `retired` (its marker and copy removed), `stubbed` (its copy replaced with a stub that exits 0 while a hook-manager job, line or config hook still runs it), `refused` (a copy edited after install, kept until `--force`) or `unsafe-path` (a symlink on the way, so nothing was removed); the retired `superseded` decision covers what remains.
 5. **Decisions.** Read [reference/git-hook-decisions.md](reference/git-hook-decisions.md) for
    what each kind asks of you, apply each one, then rerun `plan` until only the decisions you
    chose to leave remain.
