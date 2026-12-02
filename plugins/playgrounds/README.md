@@ -58,8 +58,8 @@ commands itself. No hooks, no persistent state, and no network calls of its own.
 ## Configuration
 
 One option, `medium` ("Preferred delivery medium"). Claude Code asks for it when you enable the
-plugin and lists it in `/config`. It takes the same values as the visualization plugin's
-`medium` option:
+plugin and lists it in `/config`, where picking its value from a list needs Claude Code v2.1.271
+or later. It takes the same values as the visualization plugin's `medium` option:
 
 | Value | Delivery |
 |---|---|
