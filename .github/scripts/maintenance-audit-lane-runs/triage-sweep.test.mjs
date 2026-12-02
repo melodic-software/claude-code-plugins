@@ -930,6 +930,39 @@ for (const [shape, jobs22, annotations] of [
   });
 }
 
+const brokerWith = (leg, holdConclusion) => ({
+  ...job(`${leg} / Check Broker`, "success"),
+  steps: [
+    { name: "Check the kill switch", conclusion: "success" },
+    { name: "Stop on a low GITHUB_TOKEN budget until 1796198219", conclusion: holdConclusion },
+  ],
+});
+const heldAt = (leg, holdConclusion = "success") => [
+  job("Check Kill Switch", "success"),
+  ...(leg === "Intake Triage" ? [] : [job("Intake Triage / Run", "success")]),
+  brokerWith(leg, holdConclusion),
+  job(`${leg} / Run`, "skipped"),
+  job("Post Triage", "skipped"),
+  job("Apply Verdict", "skipped"),
+];
+
+for (const leg of ["Intake Triage", "Intake Triage Subscription", "Intake Triage Fallback"]) {
+  test(`a run whose ${leg} leg held on a low GITHUB_TOKEN budget is no attempt: the sweep dispatches it again and marks it transient`, async () => {
+    const gh = twoRuns({ 11: RAN, 22: heldAt(leg) });
+    const result = await sweep(gh);
+    assert.deepEqual([result.dispatched, result.handed], [[1], []]);
+    assert.ok(gh.writes.at(-1).body.body.startsWith("<!-- claude-lane triage-sweep runs=11+,22~,901 filed= -->"));
+  });
+}
+
+test("a budget step that did not run, or one outside an intake leg's broker, leaves the run an attempt", async () => {
+  const notHeld = await sweep(twoRuns({ 11: RAN, 22: heldAt("Intake Triage Subscription", "skipped") }));
+  assert.deepEqual([notHeld.dispatched, notHeld.handed], [[], [1]]);
+  const refine = heldAt("Intake Triage Subscription").map((j) => (j.name === "Intake Triage Subscription / Check Broker" ? { ...j, name: "Refine Issue / Check Broker" } : j));
+  const other = await sweep(twoRuns({ 11: RAN, 22: refine }));
+  assert.deepEqual([other.dispatched, other.handed], [[], [1]]);
+});
+
 test("a run from before the job rename, its jobs named by id, is classified the same way", async () => {
   const old = (jobs) => jobs.map((j) => ({ ...j, name: j.name.replace("Kill Switch", "kill-switch").replace("Intake Triage", "intake-triage").replace("Apply Verdict", "apply-verdict") }));
   for (const [jobs22, annotations] of [

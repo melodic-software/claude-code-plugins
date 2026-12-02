@@ -25,7 +25,7 @@ can be compared.
 [`budget-policy.mjs`](budget-policy.mjs) makes every budget verdict and its notice line: this
 gate's start and defer decisions and the pacer's. The gate and the pacer keep only the reads.
 
-With `project: "true"` as well (the issue lane's first call only), the same reading also stops the
+With `project: "true"` as well (the issue lane's first call and intake triage's legs), the same reading also stops the
 lane, with cause `budget` and the window's reset, while the pacer's projection
 ([`projection.mjs`](projection.mjs), the arithmetic
 [`pace.mjs`](../log-api-budget/pace.mjs) uses) of the window's burn rate to github-token's
@@ -110,7 +110,9 @@ and a read lane's broker check, while one exists.
 [`action.yml`](action.yml) declares each input with its default and description.
 
 Set `budget: "true"` only on a gate that starts new work: the read runner's `check-broker` on the
-first call of a caller that passes `start-gate: true` (the issue lane only), and a workflow's
+first call of a caller that passes `start-gate: true` (the issue lane only) and on every call of a
+caller that passes `leg-gate: true` (intake triage's three legs, each a new model turn whose budget
+stop the triage sweep re-dispatches after the reset and does not count as an attempt), and a workflow's
 first gate on a schedule or event that begins a run's work (intake triage and its refine select,
 the audit, cleanup, recurring-issue, skill-edit, signals, reconcile, tidy, mutation and changelog
 ticks, and the work-unblock sweep). A gate that finishes or judges existing work keeps the
