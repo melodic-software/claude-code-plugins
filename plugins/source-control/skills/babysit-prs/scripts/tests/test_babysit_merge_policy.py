@@ -3315,6 +3315,10 @@ class IssueVouch(VouchHoldOn):
             self.assertEqual(
                 eligibility().reason, "issue-not-vouched:title-edited-by-non-human"
             )
+            self.edited_issue(None)
+            self.assertEqual(
+                eligibility().reason, "issue-not-vouched:body-edited-by-non-human"
+            )
 
     def test_a_human_relabel_after_a_lane_rewrite_vouches(self) -> None:
         gh = self.edited_issue(bot("agent-lanes"))

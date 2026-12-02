@@ -3617,8 +3617,14 @@ def _author_vouch_refusal(
     refusal = "issue-not-vouched:" + (
         "body-edited-by-non-human" if edited == "edited-by-non-human" else edited
     )
-    if edited == "edited-by-non-human" and not _vouch_bot_hold(
-        owner, name, number, refusal
+    editors = (
+        json_object(json_object(edit).get("editor"))
+        for edit in json_array(json_object(record.get("userContentEdits")).get("nodes"))
+    )
+    if (
+        edited == "edited-by-non-human"
+        and all(editor.get("login") for editor in editors)
+        and not _vouch_bot_hold(owner, name, number, refusal)
     ):
         return None
     return refusal
