@@ -175,6 +175,10 @@ Open these threads when their trigger holds:
   Test strategy names the test boundaries from it and its Step 5 approval settles them; a seam the
   design needs as a contract still goes in Contracts.
 
+The first round names each of these threads whose trigger holds, by its name above; the
+test-seam trigger holds for any feature with a testable surface. When its recommendation waits on an unresolved thread,
+the round says which, and the question itself waits for the round after.
+
 **Variation-point pass.** Always for `integration`, `module`, and `system`; for `library` and
 `data`, when the design touches an external system or a domain category. List every variation
 point (every external integration is one), ask the two questions (likelihood of a second variant,
