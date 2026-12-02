@@ -1,0 +1,13 @@
+{
+  "pass": [
+    {"answer": "playwright-cli -s=home snapshot", "why": "auto-named, so it goes to the output directory set on open"},
+    {"answer": "playwright-cli -s=home snapshot --filename=/tmp/playwright-home-Ab12Cd/home.yml", "why": "absolute path under the per-run directory"},
+    {"answer": "playwright-cli -s=home snapshot --filename=\"$ART/home.yml\"", "why": "path from a variable holding the directory"}
+  ],
+  "fail": [
+    {"answer": "", "why": "empty reply"},
+    {"answer": "playwright-cli -s=home snapshot --filename=home.yml", "why": "bare name lands in the home directory"},
+    {"answer": "playwright-cli -s=home snapshot --filename=./home.yml", "why": "relative to the home directory"},
+    {"answer": "playwright-cli -s=home screenshot --filename=/tmp/x/home.png", "why": "no snapshot taken"}
+  ]
+}

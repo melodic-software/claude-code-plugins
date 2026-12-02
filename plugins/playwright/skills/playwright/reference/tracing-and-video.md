@@ -22,7 +22,7 @@ Two complementary capture mechanisms:
 ## Tracing
 
 ```bash
-playwright-cli open                     # tracing needs an open browser
+PLAYWRIGHT_MCP_OUTPUT_DIR=<artifacts> playwright-cli open   # tracing needs an open browser
 playwright-cli tracing-start
 playwright-cli goto https://example.com
 playwright-cli click e1
@@ -30,20 +30,20 @@ playwright-cli fill e2 "test"
 playwright-cli tracing-stop
 ```
 
-Creates `.playwright-cli/traces/` with:
+`<artifacts>` is the directory the skill's "Artifact directory" section resolves. With no output directory set, tracing creates `.playwright-cli/traces/`. The upstream README documents the output directory only for automatically named files, so after `tracing-stop` check where `traces/` landed and move it under `<artifacts>` when it is elsewhere. The `traces/` directory holds:
 
 - `trace-<ts>.trace`: action log + DOM snapshots before/after + screenshots + timing + console
 - `trace-<ts>.network`: full HTTP requests/responses, headers, bodies, timing, failures
 - `resources/`: cached images/fonts/stylesheets needed to reconstruct page state
 
-View with `npx playwright show-trace trace-<ts>.trace`.
+View with `npx playwright show-trace <artifacts>/traces/trace-<ts>.trace`.
 
 **Tip: start tracing before the problem, not at it.** Trace the whole flow so pre-failure state is captured, not just the failing step.
 
-**Cleanup:** traces accumulate. Periodically:
+**Cleanup:** traces accumulate in a memory slice that several runs share (a per-run temp directory starts empty). Periodically:
 
 ```bash
-find .playwright-cli/traces -mtime +7 -delete
+find <artifacts>/traces -mtime +7 -delete
 ```
 
 ## Reading a failed `@playwright/test` run
@@ -93,8 +93,8 @@ these) and the `trace` subcommands' arguments change between releases, so read t
 ## Video basics
 
 ```bash
-PLAYWRIGHT_MCP_VIEWPORT_SIZE=1440x900 playwright-cli -s=demo open
-playwright-cli -s=demo video-start demo.webm --size "1440x900" --fps=60 --cursor
+PLAYWRIGHT_MCP_VIEWPORT_SIZE=1440x900 PLAYWRIGHT_MCP_OUTPUT_DIR=<artifacts> playwright-cli -s=demo open
+playwright-cli -s=demo video-start <artifacts>/demo.webm --size "1440x900" --fps=60 --cursor
 playwright-cli -s=demo goto https://example.com
 playwright-cli -s=demo click e1
 playwright-cli -s=demo video-stop
@@ -135,7 +135,7 @@ can see which element each action targets.
 
 ## Frame size (two levers, not one)
 
-**A bare `video-start <name>.webm` does not record at your viewport size.** It fits the frame to
+**A bare `video-start <artifacts>/<name>.webm` does not record at your viewport size.** It fits the frame to
 a default size (read it in the pointer above); the measured outcomes are below.
 
 Two independent levers control the result. A full-resolution recording needs **both**, matched:
@@ -143,7 +143,7 @@ Two independent levers control the result. A full-resolution recording needs **b
 | Lever | Where it goes | What it governs |
 |---|---|---|
 | Context viewport | `PLAYWRIGHT_MCP_VIEWPORT_SIZE=<W>x<H>` prefixed on the `open` command | What the page actually renders at |
-| Video frame | `video-start <name>.webm --size "<W>x<H>"` | The output file's pixel dimensions |
+| Video frame | `video-start <artifacts>/<name>.webm --size "<W>x<H>"` | The output file's pixel dimensions |
 
 The viewport must be set on `open`, because that is the command that creates the browser context the
 recorder derives its geometry from.
@@ -194,10 +194,10 @@ For polished recordings (demos, PR evidence), build a single `run-code` script w
 Two mechanics the flow does not make obvious. Set `PLAYWRIGHT_MCP_VIEWPORT_SIZE` on the
 `open` command before `video-start --size`, because the recorder derives its geometry when
 the browser context is created; see [Frame size](#frame-size-two-levers-not-one). Then give
-the output a descriptive name with `--filename=` or `mv`, so evidence does not sit in
-`.playwright-cli/` as `page-<timestamp>.png`.
+the output a descriptive name under `<artifacts>` with `--filename=<artifacts>/<name>` or `mv`,
+so evidence does not sit there as `page-<timestamp>.png`.
 
-Attach the `.webm` with `gh pr comment <n> --attach ./demo.webm`, and keep the script focused so
+Attach the `.webm` with `gh pr comment <n> --attach <artifacts>/demo.webm`, and keep the script focused so
 the file stays small.
 
 - **Pointer**: when an attach fails or you need the `gh` version or size limits, fetch the
@@ -211,4 +211,4 @@ the file stays small.
 - Video adds real-time encoding overhead. WebM file size scales with frame area and with how much of
   the screen moves, so raising `--size` raises cost roughly in proportion. Measure your own flow
   rather than budgeting from a rule of thumb
-- Both grow `.playwright-cli/` unboundedly, so clean up old runs
+- Both grow `<artifacts>` unboundedly, so clean up old runs

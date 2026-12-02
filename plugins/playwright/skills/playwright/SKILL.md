@@ -26,14 +26,27 @@ Latest release, checked at most once a day: !`node "${CLAUDE_PLUGIN_ROOT}/lib/pr
 
 When that line names a newer release or a missing CLI, tell the user once. Add the update hint after this colon when one is set, and nothing when it is empty or still a placeholder: ${user_config.cli_update_hint}
 
+## Artifact directory
+
+Resolve one artifact directory, `<artifacts>`, before the first `open`, and send every capture there, never into the working directory:
+
+- **Inside a repository**: the memory slice `<memory_dir>/<topic-slug>/playwright/` under the repository root. `<memory_dir>` is `.work/` unless the project's instructions declare another memory root; `<topic-slug>` is the slug of the task in hand, else the session name. Say so once when `<memory_dir>` is not gitignored.
+- **Outside a repository** (a home directory, a drive root, a shared folder): one new directory for this run from the OS temp API, `mktemp -d "${TMPDIR:-/tmp}/playwright-<flow>-XXXXXX"`. Name it in the reply.
+- **A directory the calling skill names** (such as `/playwright:demo-video`'s `<work>/explore/`): use it in place of the two above.
+- **Invalid root**: an empty value, `.`, or a directory that resolves to the repository root or the working directory stops the run with a message naming the value. Never replace it silently.
+
+Write `<artifacts>` as an absolute path in each command, since shell variables do not persist between Bash calls. Prefix `open` with `PLAYWRIGHT_MCP_OUTPUT_DIR=<artifacts>`: it places automatically named files (a bare `snapshot`, an unnamed `screenshot`) and is read only at `open` or `attach`. An explicit name resolves against the working directory instead, so every `--filename` and `video-start` path carries the `<artifacts>/` prefix. A capture of a sign-in, two-factor or recovery-code page can hold a secret in plain text: delete it before `close`, and never quote it.
+
+- **Pointer**: the `outputDir` config key and the `PLAYWRIGHT_MCP_OUTPUT_DIR` variable, upstream's [README](https://github.com/microsoft/playwright-cli). **As of**: 2026-12-02, the README on upstream's default branch. **Recheck trigger**: the frontmatter `upstream-version` moves.
+
 ## Quick start (90% of use)
 
 ```bash
-playwright-cli -s=<flow> open <url>                  # named session, headless by default
-playwright-cli -s=<flow> snapshot                    # writes YAML with element refs (e1, e2, ...)
+PLAYWRIGHT_MCP_OUTPUT_DIR=<artifacts> playwright-cli -s=<flow> open <url>   # named session, headless by default
+playwright-cli -s=<flow> snapshot                    # writes YAML with element refs (e1, e2, ...) to <artifacts>
 playwright-cli -s=<flow> click e42                   # interact by ref
 playwright-cli -s=<flow> fill e37 "input" --submit   # fill + press Enter
-playwright-cli -s=<flow> screenshot --filename=meaningful-name.png
+playwright-cli -s=<flow> screenshot --filename=<artifacts>/meaningful-name.png
 playwright-cli -s=<flow> console                     # summarize console messages
 playwright-cli -s=<flow> close                       # tear down
 ```
@@ -50,7 +63,7 @@ The owner keeps one saved login per site, a file named `<site>.json` (for exampl
 When a flow targets such a site, load its file right after `open`. This is the default, not an opt-in:
 
 ```bash
-playwright-cli -s=<flow> open about:blank
+PLAYWRIGHT_MCP_OUTPUT_DIR=<artifacts> playwright-cli -s=<flow> open about:blank
 playwright-cli -s=<flow> state-load "${XDG_STATE_HOME:-$HOME/.local/state}/playwright-cli/github.json"
 playwright-cli -s=<flow> goto https://github.com/<owner>/<repo>
 ```
@@ -76,7 +89,7 @@ It reads the named variable, refuses an unset or empty one, discards `playwright
 - **Always use named sessions** (`-s=<flow>`) for multi-step work, with a name unique to this run. Default (unnamed) sessions are hard to isolate when things go sideways, and a shared name collides with another agent driving the same machine
 - **`close` each session the run opened at the end**, by name. Don't leave zombie browsers, and don't close sessions the run did not open. `close-all` and `kill-all` reach past this run's own sessions, other agents' included (each one's scope: upstream's [Sessions](https://github.com/microsoft/playwright-cli#sessions)), so keep them for recovering from a stuck daemon or socket error ([reference/sessions.md](reference/sessions.md))
 - **`--headed` only when the user explicitly wants to observe.** On Windows, headed browsers spawn in the background and don't auto-focus. See [reference/windows-quirks.md](reference/windows-quirks.md)
-- **Artifacts land in `.playwright-cli/` relative to CWD at command time.** Add `.playwright-cli/` to the project's `.gitignore` if it isn't already. For meaningful artifacts (evidence for PRs, regression baselines), pass `--filename=<descriptive>.png`; let timestamp-named snapshots pile up as throwaway intermediate state
+- **Artifacts go to `<artifacts>`** ([Artifact directory](#artifact-directory)). A session opened without `PLAYWRIGHT_MCP_OUTPUT_DIR` writes to `.playwright-cli/` relative to the working directory, so keep `.playwright-cli/` in the project's `.gitignore`. For meaningful artifacts (evidence for PRs, regression baselines), pass `--filename=<artifacts>/<descriptive>.png`; let timestamp-named snapshots pile up in `<artifacts>` as throwaway intermediate state
 - **Use element refs from snapshots** (`e15`, `e37`), not CSS selectors. Snapshots use accessibility roles, which survive cosmetic UI changes
 - **Check state on the DOM, pixels only for a visual change.** Whether an element is present, enabled or checked, how many there are and what text it holds come from the snapshot, never from a screenshot. A screenshot is the check only when the change itself is visual
 - **Judge visual questions from the screenshot itself.** The snapshot YAML carries roles and text, not layout or color. For "does the modal cover the button" or "does the chart match the table", Read the screenshot file and answer that one specific question from the image; share the file path as evidence rather than retyping what it shows
@@ -115,7 +128,7 @@ Load the right reference file for the scenario. Each is distilled from Microsoft
 
 ## Defaults (accept, don't override)
 
-Microsoft's defaults are right for autonomous E2E work: accept them. Don't add `PLAYWRIGHT_MCP_*` env vars to project settings unless a real, recurring need surfaces; they add maintenance surface without benefit. Override per command instead: `--headed` when the user wants to watch, and a saved login state ([Logged-in sites](#logged-in-sites)) when a flow needs a logged-in site.
+Microsoft's defaults are right for autonomous E2E work: accept them. Don't add `PLAYWRIGHT_MCP_*` env vars to project settings unless a real, recurring need surfaces; they add maintenance surface without benefit. Override per command instead: `--headed` when the user wants to watch, the output directory on `open` ([Artifact directory](#artifact-directory)), and a saved login state ([Logged-in sites](#logged-in-sites)) when a flow needs a logged-in site.
 
 - **Pointer**: for the current default values (headed or headless, browser profile, timeouts, viewport, console level) and the full env-var and config-file schema, read `$(npm root -g)/@playwright/cli/README.md` or run `playwright-cli open --help`.
 

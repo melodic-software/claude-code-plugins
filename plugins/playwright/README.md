@@ -58,10 +58,15 @@ layers.
 
 - **Self-contained.** All reference material ships inside the plugin and is
   referenced via `${CLAUDE_PLUGIN_ROOT}`.
-- **Reads your conventions, assumes none.** Artifacts land in
-  `.playwright-cli/` relative to the working directory. Add that to your
-  `.gitignore`. Endpoints, orchestrators, and test placement come from your
-  own project context.
+- **Reads your conventions, assumes none.** Snapshots, screenshots, traces
+  and video go to one artifact directory the skill resolves before the first
+  `open`: inside a repository, the memory slice
+  `<memory_dir>/<topic-slug>/playwright/` (`<memory_dir>` is `.work/` unless
+  your project's instructions declare another root); outside one, a per-run
+  directory under the OS temp directory, named in the reply. A session opened
+  without that setting writes to `.playwright-cli/` relative to the working
+  directory, so keep `.playwright-cli/` in your `.gitignore`. Endpoints, orchestrators, and
+  test placement come from your own project context.
 - **Graceful degrade.** If your project has a broader test-orchestration
   skill or a committed `@playwright/test` suite, this skill slots in as the
   ad-hoc live driver; otherwise it stands alone.

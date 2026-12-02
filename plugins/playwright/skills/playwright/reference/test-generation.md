@@ -81,8 +81,8 @@ Taking `playwright-cli snapshot` before interacting documents page structure the
 For mechanical capture into a file, redirect the normal output. [`--raw`](commands.md#raw-mode-pipe-into-jq-diff-and-similar) is the wrong mode here, because this capture needs the generated code:
 
 ```bash
-playwright-cli open https://example.com | tee -a capture.log
-playwright-cli click e3 | tee -a capture.log
+PLAYWRIGHT_MCP_OUTPUT_DIR=<artifacts> playwright-cli open https://example.com | tee -a <artifacts>/capture.log
+playwright-cli click e3 | tee -a <artifacts>/capture.log
 # ... then pull the code lines out of the "### Ran Playwright code" blocks
 ```
 

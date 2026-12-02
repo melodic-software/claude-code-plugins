@@ -126,10 +126,10 @@ playwright-cli -s=site3 close
 **A/B comparison**: two sessions, identical flow, diff screenshots:
 
 ```bash
-playwright-cli -s=variant-a open "https://app.com?variant=a"
-playwright-cli -s=variant-b open "https://app.com?variant=b"
-playwright-cli -s=variant-a screenshot --filename=variant-a.png
-playwright-cli -s=variant-b screenshot --filename=variant-b.png
+PLAYWRIGHT_MCP_OUTPUT_DIR=<artifacts> playwright-cli -s=variant-a open "https://app.com?variant=a"
+PLAYWRIGHT_MCP_OUTPUT_DIR=<artifacts> playwright-cli -s=variant-b open "https://app.com?variant=b"
+playwright-cli -s=variant-a screenshot --filename=<artifacts>/variant-a.png
+playwright-cli -s=variant-b screenshot --filename=<artifacts>/variant-b.png
 ```
 
 ## Naming discipline

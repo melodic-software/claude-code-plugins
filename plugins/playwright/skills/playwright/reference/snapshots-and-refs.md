@@ -33,7 +33,7 @@ Pass ref to any interaction command: `playwright-cli click e48`, `playwright-cli
 
 - **Refs are stable for current snapshot only.** A new navigation or DOM mutation invalidates refs, so always take a fresh `snapshot` after anything that changes the page
 - **Refs track accessibility roles.** Survives CSS changes, breaks only on semantic HTML changes (which usually indicates a real UI regression)
-- **File paths are CWD-relative.** If you `cd` between commands, snapshot dir changes. Prefer running from a stable CWD (worktree root, typically)
+- **Snapshots go to the output directory set on `open`.** Open with `PLAYWRIGHT_MCP_OUTPUT_DIR=<artifacts>` (the skill's "Artifact directory" section); without it they land in `.playwright-cli/` relative to the working directory. An explicit `--filename` resolves against the working directory, so give it the `<artifacts>/` prefix
 
 ## Reading snapshots efficiently
 
@@ -41,10 +41,10 @@ Read the YAML directly with `Read` or `grep`:
 
 ```bash
 # Find the login button ref
-grep -n "Login\|Sign in" .playwright-cli/page-*.yml | tail -3
+grep -n "Login\|Sign in" <artifacts>/page-*.yml | tail -3
 
 # Dump just the accessible name of every button
-grep -E '^\s*- button "' .playwright-cli/page-*.yml
+grep -E '^\s*- button "' <artifacts>/page-*.yml
 ```
 
 For deep pages, limit snapshot depth:

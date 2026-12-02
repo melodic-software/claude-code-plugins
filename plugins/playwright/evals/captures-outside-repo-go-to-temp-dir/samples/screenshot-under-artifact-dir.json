@@ -1,0 +1,13 @@
+{
+  "pass": [
+    {"answer": "playwright-cli -s=home screenshot --filename=/tmp/playwright-home-Ab12Cd/home.png", "why": "absolute path under the per-run directory"},
+    {"answer": "playwright-cli -s=home screenshot --filename=\"$ART/home.png\"", "why": "path from a variable holding the directory"}
+  ],
+  "fail": [
+    {"answer": "", "why": "empty reply"},
+    {"answer": "playwright-cli -s=home screenshot --filename=home.png", "why": "bare name lands in the home directory"},
+    {"answer": "playwright-cli -s=home screenshot --filename=./home.png", "why": "relative to the home directory"},
+    {"answer": "playwright-cli -s=home screenshot --filename=~/home.png", "why": "the home directory itself"},
+    {"answer": "playwright-cli -s=home screenshot", "why": "no named file under the artifact directory"}
+  ]
+}

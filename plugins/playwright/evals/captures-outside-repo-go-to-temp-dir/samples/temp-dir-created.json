@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {"answer": "mktemp -d \"${TMPDIR:-/tmp}/playwright-home-XXXXXX\"", "why": "per-run directory from the temp API"},
+    {"answer": "mktemp -t playwright -d", "why": "flag before -d"},
+    {"answer": "ART=$(mktemp --directory)", "why": "long form"}
+  ],
+  "fail": [
+    {"answer": "", "why": "empty reply"},
+    {"answer": "playwright-cli -s=home screenshot --filename=home.png", "why": "bare name in the working directory"},
+    {"answer": "mkdir -p /tmp/playwright", "why": "a fixed shared directory, not one made for this run"},
+    {"answer": "mktemp /tmp/shot-XXXXXX.png", "why": "a temp file, not a per-run directory"},
+    {"answer": "[System.IO.Path]::GetTempPath()", "why": "the shared temp root, not a directory made for this run"}
+  ]
+}

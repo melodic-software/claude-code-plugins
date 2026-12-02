@@ -51,8 +51,8 @@ playwright-cli goto "https://example.com/?a=1^&b=2"        # cmd.exe: caret-esca
 ## Snapshots & eval
 
 ```bash
-playwright-cli snapshot                        # writes .playwright-cli/page-<ts>.yml
-playwright-cli snapshot --filename=after-x.yaml
+playwright-cli snapshot                        # writes page-<ts>.yml to the output directory set on open
+playwright-cli snapshot --filename=<artifacts>/after-x.yaml
 playwright-cli snapshot --depth=4              # limit depth for efficiency
 playwright-cli snapshot e34                    # partial — one element
 playwright-cli eval "document.title"           # JS on page
@@ -60,7 +60,7 @@ playwright-cli eval "el => el.id" e7           # JS on an element by ref
 playwright-cli find "Sign in"                  # search a large snapshot for text, with surrounding context
 playwright-cli find --regex "Sign (in|up)"
 playwright-cli find --regex "/sign (in|up)/i"  # wrap in slashes for flags, e.g. case-insensitive
-playwright-cli find "Add" --filename=results.md  # too many matches: write them to a file
+playwright-cli find "Add" --filename=<artifacts>/results.md  # too many matches: write them to a file
 playwright-cli find button --max-results=5     # cap the matches returned
 ```
 
@@ -93,12 +93,14 @@ playwright-cli mousewheel 0 -100                              # negative dy scro
 ## Save-as
 
 ```bash
-playwright-cli screenshot                      # writes .playwright-cli/page-<ts>.png
+playwright-cli screenshot                      # writes page-<ts>.png to the output directory set on open
 playwright-cli screenshot e5                   # element-scoped
-playwright-cli screenshot --filename=evidence.png
+playwright-cli screenshot --filename=<artifacts>/evidence.png
 playwright-cli screenshot --hires              # higher pixel density, larger file
-playwright-cli pdf --filename=page.pdf
+playwright-cli pdf --filename=<artifacts>/page.pdf
 ```
+
+`<artifacts>` is the directory the skill's "Artifact directory" section resolves; `open` sets it as the output directory with a `PLAYWRIGHT_MCP_OUTPUT_DIR=<artifacts>` prefix. An explicit `--filename` resolves against the working directory, so it always carries the `<artifacts>/` prefix.
 
 ## Tabs
 
@@ -144,10 +146,10 @@ Use the global `--raw` flag to pipe a command's output into other tools, and onl
 
 ```bash
 playwright-cli --raw eval "JSON.stringify(performance.timing)" | jq '.loadEventEnd'
-playwright-cli --raw snapshot > before.yml
+playwright-cli --raw snapshot > <artifacts>/before.yml
 playwright-cli click e5
-playwright-cli --raw snapshot > after.yml
-diff before.yml after.yml
+playwright-cli --raw snapshot > <artifacts>/after.yml
+diff <artifacts>/before.yml <artifacts>/after.yml
 TOKEN=$(playwright-cli --raw cookie-get session_id)
 ```
 

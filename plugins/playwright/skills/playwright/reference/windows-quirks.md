@@ -53,13 +53,14 @@ cd /tmp
 playwright-cli -s=test snapshot                        # writes to /tmp/.playwright-cli/  ← surprise
 ```
 
-Stick to one CWD per session, or pass absolute paths:
+Set the output directory on `open` and pass absolute paths under it, the directory the skill's "Artifact directory" section resolves:
 
 ```bash
-playwright-cli -s=test screenshot --filename=/absolute/path/out.png
+PLAYWRIGHT_MCP_OUTPUT_DIR=/absolute/artifacts playwright-cli -s=test open https://example.com
+playwright-cli -s=test screenshot --filename=/absolute/artifacts/out.png
 ```
 
-Add `.playwright-cli/` to the project's `.gitignore` so artifacts never land in version control.
+PowerShell has no inline env prefix: set `$env:PLAYWRIGHT_MCP_OUTPUT_DIR` on its own line before the `open`. Keep `.playwright-cli/` in the project's `.gitignore` for a session opened without it.
 
 ## Google and other anti-bot sites may captcha
 

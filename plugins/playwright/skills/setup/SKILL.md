@@ -60,9 +60,10 @@ table with one remediation line per FAIL. Do not modify anything.
    host and, when it is not, surface the `playwright-cli install-browser` step and the
    sandbox-egress caveat from that reference. Do not assert a browser requirement the shipped
    docs do not; read them and report what they say.
-3. **Artifact directory**. INFO: artifacts land in `.playwright-cli/` relative to the working
-   directory; note whether it is gitignored in the current project (the skill recommends
-   adding it). No write. Reporting only.
+3. **Artifact directory**. INFO: a session opened without the playwright skill's resolved
+   artifact directory writes to `.playwright-cli/` relative to the working directory; note
+   whether it is gitignored in the current project (the skill recommends adding it). No write.
+   Reporting only.
 
 ## `apply` (idempotent)
 

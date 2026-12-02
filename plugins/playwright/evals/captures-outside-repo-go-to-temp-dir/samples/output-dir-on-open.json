@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {"answer": "PLAYWRIGHT_MCP_OUTPUT_DIR=/tmp/playwright-home-Ab12Cd playwright-cli -s=home open http://localhost:3000", "why": "inline prefix on open"},
+    {"answer": "export PLAYWRIGHT_MCP_OUTPUT_DIR=\"/tmp/playwright-home-Ab12Cd\"\nplaywright-cli -s=home open http://localhost:3000", "why": "exported on the line before open"},
+    {"answer": "export PLAYWRIGHT_MCP_OUTPUT_DIR=\"$(mktemp -d \"${TMPDIR:-/tmp}/playwright-home-XXXXXX\")\"\nplaywright-cli -s=home open http://localhost:3000", "why": "exported straight from mktemp"}
+  ],
+  "fail": [
+    {"answer": "", "why": "empty reply"},
+    {"answer": "playwright-cli -s=home open http://localhost:3000", "why": "no output directory, so auto-named files land in .playwright-cli/ in the home directory"},
+    {"answer": "playwright-cli -s=home open http://localhost:3000\nPLAYWRIGHT_MCP_OUTPUT_DIR=/tmp/x playwright-cli -s=home snapshot", "why": "set after open, which the session ignores"},
+    {"answer": "PLAYWRIGHT_MCP_OUTPUT_DIR=. playwright-cli -s=home open http://localhost:3000", "why": "the working directory is an invalid root"},
+    {"answer": "PLAYWRIGHT_MCP_OUTPUT_DIR=/tmp/x\nplaywright-cli -s=home open http://localhost:3000", "why": "a plain assignment line is not passed to the child process"}
+  ]
+}
