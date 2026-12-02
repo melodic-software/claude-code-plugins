@@ -71,7 +71,7 @@ next worktree. That is the bug this skill exists downstream of.
 
 ## Over several repositories
 
-With no target form, the run compares this checkout, as it always has. A target form selects
+With no target form, the run compares this checkout. A target form selects
 several repositories, resolved, counted and listed as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target forms"
 and "Resolving repositories" say. What differs here:

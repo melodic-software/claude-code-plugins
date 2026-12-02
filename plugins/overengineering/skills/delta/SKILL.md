@@ -93,7 +93,7 @@ Parse `$ARGUMENTS` with `overengineering:audit`'s vocabulary and **pass it throu
 
 ## Over several repositories
 
-With no target form, the cycle covers this checkout, as it always has. A target form selects
+With no target form, the cycle covers this checkout. A target form selects
 several repositories, which resolve, count, fan out and merge as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target
 forms", "Resolving repositories", "Fan-out" and "Merging findings" say. Each repository runs the

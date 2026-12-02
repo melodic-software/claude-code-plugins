@@ -81,7 +81,7 @@ run each through the single-folder steps below. The plan edits and runs no test.
 
 ## Over several repositories
 
-With no target form, cleanup runs on the folder or repository root given, as it always has. A
+With no target form, cleanup runs on the folder or repository root given. A
 target form selects several repositories, which resolve and count as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target
 forms" and "Resolving repositories" say; their writes follow its "Writes stay per repository".
