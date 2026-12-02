@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
+# Object writing
+
 **Arguments.** `[object-writing|generate|cliche|pov|worksheet] [args]`. e.g.,
 /songwriting:object-writing, /songwriting:object-writing generate rain. Full actions in body.
 

@@ -10,6 +10,8 @@ allowed-tools:
 shell: bash
 ---
 
+# Setup
+
 ## Pre-computed context
 
 `check`'s `node` and `jq` probes and OS-family detection ran at load time. Read these rows instead

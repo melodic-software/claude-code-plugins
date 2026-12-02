@@ -3,6 +3,19 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- Removed an autonomy setup test fixture no test read.
+
+## [6.0.1] - 2026-12-02
+
+### Changed
+
+- The admission policy states that a repo-local surface may only tighten admission, such as turning back on a hold that guards against the consumer's own actors, and never lifts a hold on untrusted provenance or an outside actor's content.
+
 ## [6.0.0] - 2026-12-01
 
 ### Removed

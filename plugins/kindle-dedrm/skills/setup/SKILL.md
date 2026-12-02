@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Verify and provision the first-time DeDRM setup. No argument or `check` runs the read-only check of

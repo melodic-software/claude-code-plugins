@@ -114,7 +114,7 @@ on:
         type: boolean
         default: false
       allow-tools:
-        description: Extra tools granted in suite dispatch mode, comma-separated.
+        description: Tools added in suite dispatch mode to those the selected cases declare in allowed_tools, comma-separated; must cover the declared ones.
         required: false
         type: string
         default: ""
@@ -421,6 +421,21 @@ jobs:
           RUN_STAGE_HOOKS: ${{ inputs.event-name != 'workflow_run' }}
         run: bash .base/.github/scripts/plugin-eval/stage-suites.sh
 
+      - name: Derive the tool grant from the selected cases
+        id: grant
+        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
+        env:
+          SUITES: ${{ steps.stage.outputs.suites }}
+          CASE: ${{ inputs.case }}
+          TAGS: ${{ inputs.tags }}
+          ALLOW_TOOLS: ${{ inputs.allow-tools }}
+          ENV_SCRUB: ${{ inputs.env-scrub }}
+          DISPATCHER: ${{ github.actor }}
+        run: |
+          tools=$(node .base/.github/scripts/plugin-eval/suite-grant.mjs --case "$CASE" --tags "$TAGS" --grant "$ALLOW_TOOLS" --env-scrub "$ENV_SCRUB" --dispatcher "$DISPATCHER" <<<"$SUITES")
+          echo "granted: ${tools:-the read-only set only}"
+          echo "tools=$tools" >>"$GITHUB_OUTPUT"
+
       - name: Create the tool directories
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
         run: sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/tools /opt/pw
@@ -600,12 +615,6 @@ jobs:
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
         run: bash .base/.github/scripts/plugin-eval/check-bwrap.sh
 
-      - name: Record that env scrub is off
-        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && !inputs.env-scrub
-        env:
-          DISPATCHER: ${{ github.actor }}
-        run: echo "::warning::CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is off for this run; Bash subprocesses can see the Claude credentials. Dispatched by ${DISPATCHER}."
-
       - name: Run the pass
         id: eval-pass
         if: inputs.mode == 'pass' && steps.probe.outcome == 'success' && steps.probe.outputs.handoff != 'true'
@@ -665,7 +674,7 @@ jobs:
           TAGS: ${{ inputs.tags }}
           RUNS: ${{ inputs.runs }}
           MAX_COST: ${{ inputs.max-cost-usd || 5 }}
-          ALLOW_TOOLS: ${{ inputs.allow-tools }}
+          ALLOW_TOOLS: ${{ steps.grant.outputs.tools }}
           REAL_SERVERS: ${{ inputs.allow-real-servers }}
           MODEL: ${{ inputs.model }}
           EFFORT: ${{ inputs.effort }}

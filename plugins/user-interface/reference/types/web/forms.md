@@ -25,10 +25,23 @@ Three form rules belong to other concerns, one home each: the input floor on inp
 concern, and so is an error that is not signaled by color alone. A field's focus ring takes its
 color from the `--focus-ring` token, whose rule is the `color` concern's.
 
-Contents: 1 a worked example, 2 labels, 3 input type and `autocomplete`, 4 input decorations, 5
-autofocus, 6 the `<form>` and Enter, 7 buttons and their loading state, 8 failed submits, 9
-validation timing and error messages, 10 input states, 11 checkbox and control dead zones, 12
-destructive actions, 13 prefill, 14 unsaved work, 15 accessible primitives.
+## Contents
+
+- [1. A worked example](#1-a-worked-example)
+- [2. Every input gets an associated label](#2-every-input-gets-an-associated-label)
+- [3. Use the right input type and `autocomplete`](#3-use-the-right-input-type-and-autocomplete)
+- [4. Input decorations overlay the input, they don't sit beside it](#4-input-decorations-overlay-the-input-they-dont-sit-beside-it)
+- [5. Autofocus: yes in modals, never on touch](#5-autofocus-yes-in-modals-never-on-touch)
+- [6. Always wrap inputs in a `<form>`: Enter must submit](#6-always-wrap-inputs-in-a-form-enter-must-submit)
+- [7. Buttons are `<button>` elements, with a loading state](#7-buttons-are-button-elements-with-a-loading-state)
+- [8. A failed submit says so, and keeps what was typed](#8-a-failed-submit-says-so-and-keeps-what-was-typed)
+- [9. Validate late, not on every keystroke](#9-validate-late-not-on-every-keystroke)
+- [10. Inputs show every state](#10-inputs-show-every-state)
+- [11. No dead zones on checkboxes and controls](#11-no-dead-zones-on-checkboxes-and-controls)
+- [12. Destructive actions require confirmation](#12-destructive-actions-require-confirmation)
+- [13. Prefill everything you can](#13-prefill-everything-you-can)
+- [14. Unsaved work survives an accident](#14-unsaved-work-survives-an-accident)
+- [15. Build on accessible primitives](#15-build-on-accessible-primitives)
 
 ## 1. A worked example
 

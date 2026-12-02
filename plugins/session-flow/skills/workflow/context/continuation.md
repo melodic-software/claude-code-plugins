@@ -4,6 +4,17 @@ The stage map answers *what comes next*; this router answers *which continuation
 carries the session there*. Run it at a phase boundary, when a stage just produced its artifact, or
 whenever "continue, clear, handoff, background, stop, or compact?" is the live question.
 
+## Contents
+
+- [Outcome set (derived, not inherited)](#outcome-set-derived-not-inherited)
+- [Zone input (presence-gated, conservative)](#zone-input-presence-gated-conservative)
+- [Informant inputs (presence-gated pointers, never duplicated reads)](#informant-inputs-presence-gated-pointers-never-duplicated-reads)
+- [The router: ask in order, first yes wins](#the-router-ask-in-order-first-yes-wins)
+- [Output shape: suggest by default](#output-shape-suggest-by-default)
+- [Autonomy: two tiers, each explicitly licensed](#autonomy-two-tiers-each-explicitly-licensed)
+- [Handoff-relay convention (workers): the autonomous tier](#handoff-relay-convention-workers-the-autonomous-tier)
+- [Where the mechanism menu lives](#where-the-mechanism-menu-lives)
+
 ## Outcome set (derived, not inherited)
 
 The terminals are exactly the continuation mechanisms this plugin installs plus the built-ins:

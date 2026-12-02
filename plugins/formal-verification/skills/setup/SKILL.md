@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 **Arguments.** `[check|apply] [install-model-checker|install-renderer] [--unattended]`.
 e.g. /formal-verification:setup, /formal-verification:setup apply install-model-checker
 

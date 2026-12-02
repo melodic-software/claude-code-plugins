@@ -253,7 +253,7 @@ Execution consumers of the verb keys (`build-cmd`, `test-cmd`, `test-changed-cmd
 taken from the project's `CLAUDE.md` and rules rather than the verb keys, and before each command
 reads that command's `requires` (and a gate's own `requires`) from `docs/conventions/ecosystems/`, applying
 the `opt-in`, `probe`, `run-from`, `name` and `hint` rules of "Command prerequisites"
-(`plugins/verification/skills/confirm/SKILL.md:140`, `:144`). This table records plugins that read
+(`plugins/verification/skills/confirm/SKILL.md:142`, `:146`). This table records plugins that read
 ecosystem records without running a verb:
 
 | Plugin | Keys | Use |

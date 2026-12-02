@@ -69,7 +69,7 @@ Failure patterns from real sessions. Loaded on demand from the handoff SKILL.md.
   message can resume are upstream behavior: read them live.
   - **Pointer**: [Create custom subagents § Resume subagents](https://code.claude.com/docs/en/sub-agents#resume-subagents)
   - **Evidence**: the `TaskStop` rule and its empirical probe are our own record,
-    [orchestrate sources § SendMessage worker continuation](../../orchestrate/context/sources.md#sendmessage-worker-continuation)
+    [orchestrate sources](../../orchestrate/context/sources.md), "SendMessage worker continuation"
 - **Writing the save-point while work it describes is still running.** A subagent whose result
   the handoff depends on returns seconds after the file is written; its result lands in the old
   session, and the brief, criteria, Environment and `Next:` now describe settled work as in

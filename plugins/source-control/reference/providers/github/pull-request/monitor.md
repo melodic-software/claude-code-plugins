@@ -8,7 +8,7 @@ them.
 ## Resolve PR identity
 
 `<checkout>` is the checkout of the PR's repository the session works on, as
-[ready-for-review 2.5.3](../../../../skills/pull-request/reference/ready-for-review.md#253-review-and-verify-the-updated-head)
+[ready-for-review 2.5.3](../../../../skills/pull-request/reference/ready-for-review.md), "2.5.3 Review and verify the updated head"
 defines it (absolute, or `.` when the shell sits in it), so neither the repository nor the branch
 depends on the shell's directory:
 

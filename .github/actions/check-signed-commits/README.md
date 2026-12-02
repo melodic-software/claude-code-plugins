@@ -8,13 +8,7 @@ or force-pushes.
 
 ## Inputs
 
-| Input | Default | Meaning |
-|---|---|---|
-| `pr-number` | required | The PR |
-| `since-sha` | required | The PR head recorded before the model step ran |
-| `repository` | `${{ github.repository }}` | owner/name of the PR's repository |
-| `github-token` | required | Reads the PR and its commits; adds the label and comment, which needs `issues: write` |
-| `escalation-label` | `needs-human` | Label added on an unverified commit |
+[`action.yml`](action.yml) declares each input with its default and description.
 
 ## Rules
 
@@ -48,11 +42,7 @@ or force-pushes.
 
 ## Outputs
 
-| Output | Values |
-|---|---|
-| `all-verified` | `true` or `false` |
-| `unverified` | Space-separated SHAs |
-| `since-is-ancestor` | `true` or `false` |
+[`action.yml`](action.yml) declares each output and its description.
 
 The step writes its outputs before the escalation. It exits 0 once the check ran, whatever it
 found, and any escalation was posted. It exits 1 with no outputs when the check could not run, and

@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
+# Generate
+
 ## Variables
 
 Arguments: `$ARGUMENTS`

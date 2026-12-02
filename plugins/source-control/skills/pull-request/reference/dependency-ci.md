@@ -8,6 +8,12 @@ skipped every other pull request and checked the round cap. You post and commit 
 verdict as your structured output, and jobs with no model then push a fix verdict's change and act
 on the verdict.
 
+## Action contract
+
+| Action | Entry point | Use case |
+|--------|-------------|----------|
+| `dependency --ci` | Phase 3.5 (CI) | The pr-unblock lane's unattended review of one risky Dependabot update: reads the context file, the checkout and the upstream release notes as data, leaves a scoped fix outside `.github/` uncommitted for a later job to push, and returns a merge, fix, close or escalate verdict as structured output, running no head code. See [dependency-ci.md](dependency-ci.md) |
+
 ## What you read
 
 - The context file the preamble names: the pull request's number, head SHA, title, labels, the

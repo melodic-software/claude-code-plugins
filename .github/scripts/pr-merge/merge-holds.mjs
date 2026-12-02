@@ -439,8 +439,14 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/pr-run-activity-write.yml", "gate"],
   [".github/workflows/pr-run-plugin-evals-leg.yml", "gate"],
   [".github/workflows/pr-run-plugin-evals.yml", "gate"],
+  [".github/workflows/pr-unblock-address-feedback.yml", "gate"],
   [".github/workflows/pr-unblock-dispatch.yml", "gate"],
+  [".github/workflows/pr-unblock-fix-ci.yml", "gate"],
+  [".github/workflows/pr-unblock-fix-test-scope.yml", "gate"],
   [".github/workflows/pr-unblock-handoff.yml", "gate"],
+  [".github/workflows/pr-unblock-resolve-conflicts.yml", "gate"],
+  [".github/workflows/pr-unblock-review-dependency.yml", "gate"],
+  [".github/workflows/pr-unblock-sync-shared-copies.yml", "gate"],
   [".github/workflows/pr-unblock.yml", "gate"],
   [".github/workflows/pr-verify.yml", "gate"],
   [".github/workflows/release-generate-dependabot-changelog-fragments.yml", "gate"],
@@ -468,6 +474,10 @@ export const HOLD_SWITCHES = Object.freeze({
   "merge.verify-approval-lift": false,
   "merge.diff-check.path-holds": false,
   "merge.diff-check.high-path-floor": false,
+  "merge.lane-source-hold": true,
+  "merge.escalation-freeze-on-comment": false,
+  "merge.escalation-trusted-push": false,
+  "merge.vouch-provenance-hold": false,
 });
 
 const YAML_TRUE = new Set(["true", "True", "TRUE"]);

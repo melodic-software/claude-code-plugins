@@ -16,7 +16,7 @@ import { shareWorkflowRuns } from "./feedback-dispatch.mjs";
 import { adoptableOwnerIds, DEFAULTS as CI_FIX_DEFAULTS, dispatchCiFixes, dispatchTestScope, humanGatedLabel } from "./fix-ci-dispatch.mjs";
 import { TRACKER_BINDING_PATH, trackerBindingText } from "../pr-merge/merge-holds.mjs";
 import { DEFAULTS as DOCS_FIX_DEFAULTS, HISTORY_QUERY as DOCS_FIX_HISTORY_QUERY } from "./fix-docs-dispatch.mjs";
-import { anyHandles, cappedAt, headLagStop, laneStop, limitStop, pendingStop, permanentlyHandles, releasedBy, stopRelease } from "./limit-stop.mjs";
+import { anyHandles, cappedAt, headLagStop, laneStop, limitStop, pendingStop, permanentlyHandles, releasedBy, stopRelease, unblockRuns, unblockWorkflow } from "./limit-stop.mjs";
 import { budgetedFetch } from "./request-budget.mjs";
 import { readConflictRecord } from "../lib/conflict-record.mjs";
 import { verifyCapReader } from "./verify-cap.mjs";
@@ -27,7 +27,7 @@ const [STOP_CHECK, EARLIER_STOP_CHECK] = unblockCheckNames("resolve-conflicts", 
 
 export const DEFAULTS = Object.freeze({
   base: "main",
-  workflow: "pr-unblock.yml",
+  workflow: unblockWorkflow("resolve-conflicts"),
   activity: "resolve-conflicts",
   checkName: CHECK,
   earlierCheckName: EARLIER_CHECK,
@@ -45,6 +45,7 @@ export const COUNTED_PAGES = 20;
 
 const listNamed = async (api, { sha, names, appId }) => (await Promise.all(names.map((checkName) => api.listCheckRuns({ sha, checkName, appId })))).flat();
 const handledUnder = (record, names, head) => names.some((name) => isHandled(record, name, head));
+const activeRuns = async (api, workflow) => (await unblockRuns(api, "listWorkflowRuns", workflow)).filter((run) => run.status !== "completed");
 
 const handleOptions = (limits) => ({ limits, failuresRetry: true, heldSkipsRelease: true, lagStopsRelease: true });
 
@@ -200,7 +201,7 @@ export async function dispatchConflicting({
   let active = [];
   if (candidates.length > 0) {
     try {
-      active = (await api.listWorkflowRuns(workflow)).filter((run) => run.status !== "completed");
+      active = await activeRuns(api, workflow);
     } catch (error) {
       log(`::warning::${workflow} run listing ${error.rateLimited ? "is rate limited" : "could not be read"} (${error.message}); no ${activity} dispatched, a later run retries`);
       return { dispatched, failed };
@@ -293,6 +294,7 @@ export async function dispatchConflicting({
 const [SHARED_COPY_CHECK, EARLIER_SHARED_COPY_CHECK] = unblockCheckNames("sync-shared-copies", "sync-shared-copies");
 
 export const SHARED_COPY_DEFAULTS = Object.freeze({
+  workflow: unblockWorkflow("sync-shared-copies"),
   activity: "sync-shared-copies",
   checkName: SHARED_COPY_CHECK,
   earlierCheckName: EARLIER_SHARED_COPY_CHECK,
@@ -308,7 +310,7 @@ export async function dispatchSharedCopies({
   gateLabel,
   appSenderId,
   base = DEFAULTS.base,
-  workflow = DEFAULTS.workflow,
+  workflow = SHARED_COPY_DEFAULTS.workflow,
   appId = DEFAULTS.appId,
   maxDispatch = SHARED_COPY_DEFAULTS.maxDispatch,
   limits,
@@ -358,7 +360,7 @@ export async function dispatchSharedCopies({
         log(`skip #${node.number}: head ${node.headRefOid} already has a ${checkName} check run`);
         continue;
       }
-      active ??= (await api.listWorkflowRuns(workflow)).filter((run) => run.status !== "completed");
+      active ??= await activeRuns(api, workflow);
       if (inFlightRun(log, active, { workflow, activity, node })) {
         continue;
       }
@@ -368,7 +370,7 @@ export async function dispatchSharedCopies({
       continue;
     }
     sent += 1;
-    const id = await sendDispatch(api, log, { workflow, base, node, label: `${activity} `, errorLabel: `${activity} `, inputs: { "pr-number": String(node.number), activity, "dispatcher-run-id": String(runId) } });
+    const id = await sendDispatch(api, log, { workflow, base, node, label: `${activity} `, errorLabel: `${activity} `, inputs: { "pr-number": String(node.number), "dispatcher-run-id": String(runId) } });
     if (id === null) {
       failed += 1;
     } else {

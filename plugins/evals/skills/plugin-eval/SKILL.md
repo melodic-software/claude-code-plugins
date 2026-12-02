@@ -354,7 +354,7 @@ Read the noise report's lines this way:
   changes only this line, the count of cases at or above the threshold. Every score interval, the
   delta line included, uses the normal method paired over cases whatever the setting, because a
   case score is not a proportion of trials. So a normal delta interval under `wilson` is the
-  setting working as designed, and nothing needs checking ([local-decisions.md, Interval method](../methodology/reference/local-decisions.md#interval-method)).
+  setting working as designed, and nothing needs checking ([local-decisions.md](../methodology/reference/local-decisions.md), "Interval method").
 
 Spot-read outputs against verdicts before trusting any delta. For each case whose delta you
 report, open a few runs from each arm (the grader explanations in `results.json`, and the kept
@@ -393,36 +393,11 @@ every other cut keeps the detection control.
 
 ## Calibrating a judge
 
-Trust an `llm` grader's scores only after its judge, the model the suite uses, agrees with labeled
-answers on at least 90% of runs; a pass says nothing about another model. Before the first full run,
-calibrate every LLM-judge grader the harness can reproduce (one with labeled samples, judging text);
-the default judge is uncalibrated until it passes. Report any other judge grader as uncalibrated,
-never trusted silently. Labels are the must-pass and must-fail answers in the case's
-`samples/<grader>.json`, set by three agents independently with the user settling every disagreement:
-
-```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/plugin-eval/scripts/calibrate-judge.py" build --suite <eval-dir> --out <empty dir outside the repo>
-claude plugin eval <out> --trust-plugin --ablation none --threshold 0 --runs 3 --judge-model <the suite's judge model> --keep-temp --no-publish --json <out>/results.json
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/plugin-eval/scripts/calibrate-judge.py" score --manifest <out>/manifest.json <out>/results.json
-```
-
-`--threshold 0` keeps the CLI's exit code about errors, since must-fail cases are meant to score 0. On Linux and WSL2 the calibration run gets its own run directory and `env TMPDIR` prefix as in Run step 3, and closes as in Run step 5.
-
-`score` prints a `FAIL grader` line for each grader under 90% and exits 1; fix that rubric, or move
-the whole suite to a stronger judge, and calibrate again before reading its scores. Its false
-positives and negatives name the samples to read first. A sample with no reproduced run is listed
-`untested`, counts toward no agreement, and shows in the verdict line; raise `--runs` or tighten
-the prompt before reading the grader's score. What `build` writes and skips, and which runs
-`score` leaves out: [case-authoring.md, Calibration samples](reference/case-authoring.md#calibration-samples).
+Trust an `llm` grader's scores only after its judge, the model the suite uses, agrees with labeled answers on at least 90% of runs, and report any judge grader that is not calibrated as uncalibrated, never trusted silently. Before the first full run of a suite with a judge grader (`llm` or `baseline`), read [`${CLAUDE_SKILL_DIR}/reference/calibrating-a-judge.md`](reference/calibrating-a-judge.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## CI
 
-A CI job runs the command under Run with `--model` and `--judge-model` added, under three rules:
-pin both, each to a full model ID and never an alias such as `sonnet`, so a model rollout is not
-read as a plugin regression; pass `--trust-plugin` because a non-TTY job is otherwise refused; and
-read the JSON in addition to the exit code. Exit 1 still fails the job on a below-threshold case,
-but exit 1 has several causes and exit 2 more than one (the table in [Run evals in CI](https://code.claude.com/docs/en/plugin-evals#run-evals-in-ci) lists them), so the JSON is what tells a
-reader which one happened and whether the arms were comparable at all (pointer: the CI pins row under [Sources](#sources)).
+For a CI job, read [reference/ci.md](reference/ci.md): pin both models to full IDs and pass `--trust-plugin`.
 
 ## Boundary, the built-in `plugin eval` command
 

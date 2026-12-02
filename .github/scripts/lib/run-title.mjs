@@ -3,6 +3,9 @@ export const PREFIXES = Object.freeze({
   "pr-rate-merge-risk.yml": Object.freeze(["PR Rate Merge Risk"]),
   "pr-refine.yml": Object.freeze(["PR Refine"]),
   "pr-unblock.yml": Object.freeze(["PR Unblock"]),
+  ...Object.fromEntries(
+    ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"].map((activity) => [`pr-unblock-${activity}.yml`, Object.freeze(["PR Unblock"])]),
+  ),
 });
 
 const each = (workflow, rest) => PREFIXES[workflow].map((prefix) => `${prefix}${rest}`);

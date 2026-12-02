@@ -6,7 +6,9 @@ labels sit at the top where a reader who copies only the start still gets them.
 
 ## Header block
 
-Open the record with these lines, before any content:
+Open the record with these lines, before any content. Put the stage line and every Context or Route
+note (the team file not read and its skipped reason, the route taken, the access that would help)
+after the record.
 
 ```markdown
 # <Deliverable kind>: <subject>

@@ -3,6 +3,18 @@
 All notable changes to the `app-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.33.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` plugin option (`on` or `off`, default `on`) turns off the line in `/app-control:map` that offers `/run-skill-generator` when create's Launch falls back to the documented start command. The offer now sits in a `## Boundary` section for the bundled `run-skill-generator` skill, and a run called with `--unattended` writes `Withheld suggestion (unattended): /run-skill-generator` instead. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
 ## [0.32.8] - 2026-11-30
 
 ### Fixed

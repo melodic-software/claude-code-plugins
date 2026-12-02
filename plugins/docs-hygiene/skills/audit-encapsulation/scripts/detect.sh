@@ -315,6 +315,21 @@ while IFS= read -r line; do
   printf '%s:%s:%s\n' "$file" "$line_no" "$text" >>"$HITS_FILE"
 done < <(scan_scope "$DOTDOT_PATTERN")
 
+ANCHOR_PATTERN='((\.\./)+|plugins/[A-Za-z0-9_.-]+/|\.claude/)?([A-Za-z0-9_.-]+/)*skills/[A-Za-z0-9_.-]+/([A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.md#[A-Za-z0-9_-]+'
+while IFS= read -r line; do
+  [[ -z "$line" ]] && continue
+  split_hit "$line"
+  awk -v p="${file}:${line_no}:" 'index($0, p) == 1 { found = 1; exit } END { exit !found }' "$HITS_FILE" && continue
+  target="${text%%#*}"
+  if [[ "$target" != plugins/* && "$target" != .claude/* ]]; then
+    # shellcheck disable=SC2310  # lex_resolve miss → unplaceable, skip
+    target="$(lex_resolve "$(dirname "$file")/$target")" || continue
+  fi
+  [[ "$target" =~ ^((\.claude/skills/|plugins/[^/]+/skills/)[A-Za-z0-9_.-]+/) ]] || continue
+  [[ "$file" == "${BASH_REMATCH[1]}"* ]] && continue
+  printf '%s:%s:%s\n' "$file" "$line_no" "$text" >>"$HITS_FILE"
+done < <(scan_scope "$ANCHOR_PATTERN")
+
 raw=0
 candidates=0
 while IFS= read -r line; do

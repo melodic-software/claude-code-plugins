@@ -12,6 +12,16 @@ Read this at the judgment step. **Each judge dispatch names the one rubric it ap
 copy rubric. The other rubric's section is context; its criteria are never graded. Judges apply
 the rubric blind; unanimity renders the verdict and any split routes to the human.
 
+## Contents
+
+- [What these rubrics are for, and what they are not](#what-these-rubrics-are-for-and-what-they-are-not)
+- [Copy rubric: order of evaluation](#copy-rubric-order-of-evaluation)
+- [Copy rubric: carve-outs](#copy-rubric-carve-outs)
+- [Copy rubric: the four criteria](#copy-rubric-the-four-criteria)
+- [Tier mapping](#tier-mapping)
+- [Restated-fact rubric](#restated-fact-rubric)
+- [Org rules this rubric applies, as stamped records](#org-rules-this-rubric-applies-as-stamped-records)
+
 ## What these rubrics are for, and what they are not
 
 Both decide one question: **does this passage carry drift risk that a pointer would remove?** A

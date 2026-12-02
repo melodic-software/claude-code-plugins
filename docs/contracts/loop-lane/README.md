@@ -1018,7 +1018,7 @@ item, one each, and no instance ever edits another's.
 (`/work-items:morning-brief` reads the same surface); an installed plugin cannot invoke a sibling plugin's
 script, so each lane **inlines** the small `gh api` upsert and the coupling to `harness-ops` stays
 one-directional. An inlined upsert is bound by the `@path`-as-body rule in `/harness-ops:lanes`,
-section "Never pass a body as an `@path` string", and encodes that rule mechanically in its own
+section "Never pass a body as an `@path` string" of its `context/per-cycle-scripts.md`, and encodes that rule mechanically in its own
 block (#943) as three checks. A **pre-write gate** refuses a body that is empty, a literal `@path`,
 not sentinel-prefixed, or under a 16-byte payload floor measured below the sentinel line, before any
 API call. The **write's own exit status** is then checked, because a failed write leaves the previous
@@ -1194,7 +1194,7 @@ conditions hold for that lane's session:
 The deny rule itself is an `Edit` deny on the file, which the sandbox merges into its own write
 boundary; a sandbox `denyWrite` entry names the same path explicitly. The other escape surfaces,
 such as `failIfUnavailable` and `filesystem.disabled`, are in the
-[harness-config audit's escape-surface table](../../../plugins/harness-config/skills/audit/reference/required-permissions.md),
+`/harness-config:audit`'s escape-surface table,
 which owns the full sandbox-boundary check. No tracked settings file or launch surface in this
 repository sets these for a local lane. The `lanes` launcher starts each lane with
 `--permission-mode auto` plus any per-lane `--settings` the operator adds. So treat each of these
@@ -1346,7 +1346,7 @@ hook `ask` in a lane. This subsection holds which mode each lane runs in.
   [ADR 0049](../../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md),
   which also covers the untrusted-text risk for them.
 - **`--permission-prompts none`.** A host run on 2026-10-28 (Claude Code 2.1.312,
-  [probe record](../../../plugins/session-flow/skills/continue-in-background/reference/denial-probe.md))
+  the denial probe record of `/session-flow:continue-in-background`)
   launched `claude --bg --permission-mode auto` without that flag: one classifier denial came back
   to the session as a tool error and it went on to its next step. What a `--bg` lane does with the
   flag is UNVERIFIED.
@@ -1386,7 +1386,7 @@ has shown stays out of the table. The lanes launcher also passes `--permission-p
 
 ## 6. Rate-limits binding
 
-All three lanes consume the shared subscription rate-limit windows (§3). An installed plugin cannot
+Every adopting lane consumes the shared subscription rate-limit windows (§3). An installed plugin cannot
 read a sibling plugin's files or this repo's `docs/` at runtime, so each consuming lane body
 **inlines the operable floor**, the fixed snapshot-file path, the pause threshold, the staleness rule,
 and drain-then-pause, and cites the guard's reader contract for provenance only. This section names
@@ -1654,12 +1654,12 @@ a checklist of its own:
 
 | Rule | Mechanism that meets it |
 |---|---|
-| Bookmark per source | `/work-items:morning-brief`'s per-repo bookmark ("What each section reports"); for ai-briefing, the mechanism tracked in #7678; for state a cloud routine keeps between runs, a tracker comment read back on the next run (the §4 "Telemetry comment" carrier), confirmed by a live run on Claude Code 2.1.314 (#8991) and rerunnable with `/harness-ops:behavior-probes`'s `cloud-routine/state-read-back-next-run` case. A routine's comments post as the account owner's GitHub login, so the reader finds them by sentinel marker, never by author |
-| Failed read reported as unreadable | `/work-items:morning-brief` "Degraded sections"; for ai-briefing and a headless lane's MCP load check, the mechanism tracked in #7678 |
+| Bookmark per source | `/work-items:morning-brief`'s per-repo bookmark ("What each section reports"); for ai-briefing, `/ai-briefing:generate`'s per-source bookmarks ("Source bookmarks"); for state a cloud routine keeps between runs, a tracker comment read back on the next run (the §4 "Telemetry comment" carrier), confirmed by a live run on Claude Code 2.1.314 (#8991) and rerunnable with `/harness-ops:behavior-probes`'s `cloud-routine/state-read-back-next-run` case. A routine's comments post as the account owner's GitHub login, so the reader finds them by sentinel marker, never by author |
+| Failed read reported as unreadable | `/work-items:morning-brief` "Degraded sections"; for ai-briefing, `/ai-briefing:generate`'s `unreadable` source state |
 | Live re-check before posting | [`pr-run-activity.md`](../../conventions/pr-pipeline/pr-run-activity.md) "prepare: review-threads" |
 | Post confirmed before it is recorded | §2 "Escalation record write" (record first, marker second); §4 "Telemetry comment" (post-write read-back); for overlapping runs, [`posting-lanes.md`](posting-lanes.md) |
-| Config re-read each run from a store the lane cannot edit | §4 "Headless-config floor"; base-SHA config in `.github/workflows/pr-run-activity-read.yml`; [ADR 0049](../../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md) decision 4, with the review and intake lanes tracked in #7234. Not met for local lanes: each reads config it can edit, and §4 "Lane-editable config and the four sandbox conditions" names what makes a deny rule hold |
-| Read-only access, and a cap on each run | Not met for read-only access: CI lanes hold the write token their job needs and every tool, the gap [ADR 0049](../../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md) accepts and bounds with short-lived, scoped tokens (decision 3); for run limits per task class, the mechanism tracked in #7677 |
+| Config re-read each run from a store the lane cannot edit | §4 "Headless-config floor"; base-SHA config in `.github/workflows/pr-run-activity-read.yml`; [ADR 0049](../../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md) decision 4; the review, security-review and intake callers run the `check-kill-switch` job before their lane jobs. Not met for local lanes: each reads config it can edit, and §4 "Lane-editable config and the four sandbox conditions" names what makes a deny rule hold |
+| Read-only access, and a cap on each run | Not met for read-only access: CI lanes hold the write token their job needs and every tool, the gap [ADR 0049](../../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md) accepts and bounds with short-lived, scoped tokens (decision 3). Run limits per task class are met: each `models.profiles` entry in `docs/conventions/pr-pipeline.yaml` sets `max-turns`, `turn-cap-restarts` bounds restarts, and `maintenance-monitor-signals.yml` alerts on a lane stop |
 
 Two related items sit outside the six rules: an external heartbeat for scheduled lanes (#7673) and
 the time zone a scheduled prompt names for dates (#7679).

@@ -212,6 +212,11 @@ for (const s of skills) {
   mapped.push({ ...s, stage, summary, cadence });
 }
 
+function basisLines(skill, file = "SKILL.md") {
+  const path = join(root, "plugins", skill.plugin, "skills", skill.skill, file);
+  return existsSync(path) ? readFileSync(path, "utf8").split(/\r?\n/) : [];
+}
+
 const mappedKeys = new Set(mapped.map((s) => `${s.plugin}/${s.skill}`));
 const mapRows = [];
 for (const row of REVIEW_PR_MAP) {
@@ -226,7 +231,7 @@ for (const row of REVIEW_PR_MAP) {
   if (!REVIEW_PR_POSTS.includes(row.posts)) {
     errors.push(`review map: ${row.skill} has unknown posts value "${row.posts}"`);
   }
-  if (!readFileSync(skill.path, "utf8").includes(row.basis)) {
+  if (!basisLines(skill, row.file).join("\n").includes(row.basis)) {
     errors.push(`review map: ${row.skill} no longer contains its basis quote "${row.basis}"; re-check "posts"`);
   }
   mapRows.push({ ...row, plugin: skill.plugin, name: skill.skill });
@@ -245,11 +250,10 @@ for (const entry of STAGE_COMMANDS) {
   } else if (skill.stage !== entry.stage) {
     errors.push(`${id} names "${entry.skill}", whose workflow-stage is "${skill.stage}"`);
   } else {
-    const lines = readFileSync(skill.path, "utf8").split(/\r?\n/);
-    const rel = `plugins/${skill.plugin}/skills/${skill.skill}/SKILL.md`;
     const command = `\`/${skill.plugin}:${skill.skill}\``;
-    const runs = (entry.runs ?? []).map(({ claim, basis }) => {
-      const at = lines.findIndex((l) => l.includes(basis));
+    const runs = (entry.runs ?? []).map(({ claim, basis, file = "SKILL.md" }) => {
+      const rel = `plugins/${skill.plugin}/skills/${skill.skill}/${file}`;
+      const at = basisLines(skill, file).findIndex((l) => l.includes(basis));
       if (at === -1) errors.push(`${id} (${entry.skill}) no longer contains its basis quote "${basis}"`);
       return `${command}: ${claim} ([\`${rel}:${at + 1}\`](../${rel}))`;
     });

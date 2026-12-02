@@ -8,11 +8,11 @@ metadata:
   summary: Check a TLA+ spec with TLC, chart its states, path each broken rule
 ---
 
+# Chart: TLA+ with TLC
+
 **Arguments.** `<SPEC.tla> [--view FILE] [--out DIR] [--chart-states N] [--rerun-states N] [--image…]`.
 In full: `<SPEC.tla> [--config FILE] [--view FILE] [--out DIR] [--chart-states N] [--rerun-states N] [--image] [--unattended]`.
 e.g. /formal-verification:chart model/Claims.tla --view model/view.mjs --rerun-states 20000
-
-# Chart: TLA+ with TLC
 
 The chart shows how a system moves between states, in the words of the person who reads it. That
 person, the reader, decides whether the behavior is right. This skill checks TLA+ specs with the TLC

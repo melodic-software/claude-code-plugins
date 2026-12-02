@@ -4,11 +4,14 @@ import { pathToFileURL } from "node:url";
 
 import { checkVerdict } from "../../../plugins/work-items/skills/triage/scripts/check-ci-verdict.mjs";
 import { createGitHub, paginate } from "../lib/github-client.mjs";
+import { holdReasonMarker, parseHoldReason } from "../lib/stop-reason.mjs";
 
 export const MARKER = "<!-- claude-lane intake-triage -->";
 export const FOOTER = "<sub>Automated triage. A maintainer reviews it.</sub>";
 export const ESCALATED_NOTE = "Thanks for the report. Automated triage handed this issue to a maintainer.";
 export const DEFERRED = "permission denial(s) on an otherwise clean triage";
+/** The escalated note, with the needs-human reason: security for a credential, a forged reason marker or unread denials, else intent. */
+export const escalatedNote = (security) => `${ESCALATED_NOTE}\n\n${holdReasonMarker("intake-triage", security ? "security" : "intent")}`;
 export const CREDENTIAL = /(sk-ant-[A-Za-z0-9_-]{8,}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/u;
 const LANE_BOT = "github-actions[bot]";
 const COMMENT_CAP = 3000;
@@ -49,14 +52,18 @@ export function plan({ verdict, allowed, escalationLabel }) {
     else rejected.push(String(label).slice(0, 100));
   }
   let comment = verdict.comment.trim().slice(0, COMMENT_CAP);
-  if (CREDENTIAL.test(comment)) escalate.push("the comment looked like it carried a credential");
+  const credential = CREDENTIAL.test(comment);
+  if (credential) escalate.push("the comment looked like it carried a credential");
+  const forged = parseHoldReason(comment) !== null;
+  if (forged) escalate.push("the comment carried a needs-human reason marker");
   comment = breakMentions(comment);
+  const security = credential || forged;
   if (escalate.length > 0) {
     labels.clear();
     labels.add(escalationLabel);
-    comment = ESCALATED_NOTE;
+    comment = escalatedNote(security);
   }
-  return { labels, rejected, comment, escalate, escalated: escalate.length > 0 };
+  return { labels, rejected, comment, escalate, escalated: escalate.length > 0, security };
 }
 
 export const laneBody = (comment) => [MARKER, comment, FOOTER].join("\n\n");
@@ -141,14 +148,14 @@ export async function main({ env = process.env, github, log = console.log } = {}
     log(`::warning::Issue Types unreadable, so the lane sets none: ${error.message}`);
   }
 
-  const { labels, rejected, escalate, escalated, comment: planned } = plan({ verdict, allowed, escalationLabel });
+  const { labels, rejected, escalate, escalated, security, comment: planned } = plan({ verdict, allowed, escalationLabel });
   if (Number.isNaN(denials)) {
     escalate.push("an unreadable number of permission denials");
     labels.clear();
     labels.add(escalationLabel);
   }
   const isEscalated = escalated || Number.isNaN(denials);
-  const comment = isEscalated ? ESCALATED_NOTE : planned;
+  const comment = isEscalated ? escalatedNote(security || Number.isNaN(denials)) : planned;
   const wanted = typeof verdict.type === "string" ? verdict.type : "";
   const usable = Object.hasOwn(types, wanted);
 

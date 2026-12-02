@@ -9,6 +9,8 @@ metadata:
   summary: Look up and track known Claude product issues, health, and workarounds
 ---
 
+# Known issues
+
 **Arguments.** `<status|search|check-all|scan|list|quality|create> [--unattended] [args]`. Full form: `<action> [--unattended] [args]`. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and its subject, and never read it as either. Under it, the Boundary section's `/debug` and `SendFeedback` offers are recorded in the output and never asked. The bare word `unattended` is not this flag
 
 ## Pre-computed context

@@ -8,6 +8,8 @@ metadata:
   summary: Re-derive the result in fresh context and report it honestly
 ---
 
+# Verify
+
 **Arguments.** `[<claim or target>]`. e.g. /performance:verify the 4-to-1 spawn reduction
 
 ## Purpose
@@ -91,7 +93,7 @@ proceeds, so a target-agnostic run is not blocked.
   [Check which stage a plugin reached](https://code.claude.com/docs/en/plugins/loading#check-which-stage-a-plugin-reached)
   and [Find plugins on disk](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk)
   live. The project-path match rests on a probe, not that page: the source-control plugin's
-  [project-scope reap probe](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/worktree/fixtures/README.md#project-scope-reap-probesh-what-plugin-uninstall--s-project-acts-on)
+  `project-scope-reap-probe.sh` probe (shipped with `/source-control:worktree` (if enabled))
   observed one project-scope record per plugin per directory, keyed by that directory's path.
 
 ## 4. Check the harness before believing the result

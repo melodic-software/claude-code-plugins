@@ -9,6 +9,8 @@ metadata:
   summary: Hold a count in CI with a checked-in ceiling a human merges
 ---
 
+# Ratchet
+
 **Arguments.** `[<counter, rule or claim>]`. e.g. /toolchain:ratchet the no-floating-promises rule
 
 ## Purpose

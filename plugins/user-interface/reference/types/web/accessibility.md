@@ -1,5 +1,24 @@
 # Accessibility
 
+## Contents
+
+- [1. Every action works from the keyboard](#1-every-action-works-from-the-keyboard)
+- [2. Focus is visible](#2-focus-is-visible)
+- [3. Controls and images have a name](#3-controls-and-images-have-a-name)
+- [4. Modals manage focus](#4-modals-manage-focus)
+- [5. Hidden things are out of the tab order](#5-hidden-things-are-out-of-the-tab-order)
+- [6. Errors aren't color-only](#6-errors-arent-color-only)
+- [7. Keyboard focus is never lost or off-screen](#7-keyboard-focus-is-never-lost-or-off-screen)
+- [8. DOM order matches visual order](#8-dom-order-matches-visual-order)
+- [9. Page structure is real](#9-page-structure-is-real)
+- [10. Async changes are announced](#10-async-changes-are-announced)
+- [11. Tooltips hold no interactive content, and feedback stays on the page](#11-tooltips-hold-no-interactive-content-and-feedback-stays-on-the-page)
+- [12. Time-limited actions pause when the tab is hidden](#12-time-limited-actions-pause-when-the-tab-is-hidden)
+- [13. Shortcuts show the right modifier](#13-shortcuts-show-the-right-modifier)
+- [14. Submenus keep a safe path](#14-submenus-keep-a-safe-path)
+- [15. Disabled controls are disabled](#15-disabled-controls-are-disabled)
+- [16. Checking the focus path](#16-checking-the-focus-path)
+
 Read this when a web screen has anything a person reaches by keyboard, hears through a screen
 reader or has to notice in time: a button, an icon-only control, a link, an image, a dialog, a
 drawer or collapsed panel, a menu, a list whose rows can be removed, an error, a toast, a
@@ -34,12 +53,6 @@ recipe carves out.
 **Audit: Important.** A card wrapped whole in one link while it also holds another link or a
 button, or a card whose several links all go to the same place: keyboard and screen-reader users
 meet nested or repeated targets.
-
-Contents: 1 keyboard reach, 2 focus is visible, 3 names for controls and images, 4 modals manage
-focus, 5 hidden things are out of the tab order, 6 errors aren't color-only, 7 focus is never lost
-or off-screen, 8 DOM order matches visual order, 9 page structure and skip links, 10 async changes
-are announced, 11 tooltips and feedback, 12 time-limited actions pause, 13 shortcuts, 14 submenus
-keep a safe path, 15 disabled controls, 16 checking the focus path.
 
 ## 1. Every action works from the keyboard
 

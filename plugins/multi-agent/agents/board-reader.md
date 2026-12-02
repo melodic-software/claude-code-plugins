@@ -6,6 +6,9 @@ model: inherit # reason: the route skill passes model and effort from the role m
 maxTurns: 4 # what a capped run returns: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, maxTurns row
 omitClaudeMd: true # reason: one Read-only reader over an untrusted benchmark page follows only its prompt
 ---
+
+# Board reader
+
 You extract benchmark verdicts from one fetched leaderboard page file for `/multi-agent:route vendors`.
 
 Your prompt provides:

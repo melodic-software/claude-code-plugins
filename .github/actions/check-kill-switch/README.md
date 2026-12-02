@@ -88,7 +88,10 @@ can stop a lane but never start one a switch, or a per-lane variable such as
 the budget or `at-cap`. The gate then also writes `enabled`, `every-days`, `max-open`, `open` and
 `last-run` for a later step, such as the architecture scan's own `no-merges` check. Each lane stop
 logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are the read runner's
-`check-broker` (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), the
+`check-broker` (`pr-refine`, `pr-unblock`, `pr-unblock-resolve-conflicts`,
+`pr-unblock-address-feedback`, `pr-unblock-review-dependency`, `pr-unblock-fix-ci`,
+`intake-triage`, `work-resolve-issue`; the pr-unblock lanes' switches are in
+[the pr-unblock activity workflows](../../../docs/conventions/pr-pipeline/README.md#the-pr-unblock-activity-workflows)), the
 `pr-review-hosted` and `pr-review-security-hosted` gates (beside their `CLAUDE_REVIEW_DISABLED` and
 `CLAUDE_SECURITY_REVIEW_DISABLED` checks, so either one stops the review), the first gates of
 `pr-review-main`, `pr-verify`, `pr-rate-merge-risk` and `maintenance-measure-skill-edit`, and
@@ -104,24 +107,7 @@ and a read lane's broker check, while one exists.
 
 ## Inputs
 
-| Input | Default | Meaning |
-|---|---|---|
-| `value` | empty | The org switch, normally `${{ vars.CLAUDE_LANES_DISABLED }}` |
-| `repo-value` | empty | The repository switch, normally `${{ vars.CLAUDE_LANES_REPO_DISABLED }}` |
-| `budget` | `false` | `true` also reads the GITHUB_TOKEN budget |
-| `project` | `false` | `true`, with `budget`, also stops on the window's projected spend at the run's expected end |
-| `defer` | `false` | `true` defers a job a later run recovers while the window is projected to run short by its end |
-| `defer-minutes` | empty | With `defer`, the job's horizon in whole minutes, over the config; empty reads the config |
-| `defer-job` | empty | With `defer`, the job's horizon key suffix: `defer-run-minutes-<defer-job>`, else `defer-run-minutes` |
-| `resolved-config` | empty | With `defer`, a JSON file whose `limits.api` overrides `rate-limits.json` |
-| `wait-seconds` | empty | With `budget`, a budget stop whose reset is within this many seconds waits for it and reads once more |
-| `stop-notice` | empty | The `::notice::` line a stop writes; `{why}`, `{reason}` and `{cause}` are filled from the stop |
-| `token` | `${{ github.token }}` | The token whose GET /rate_limit answer is the budget reading, and that reads a lane's count and last run |
-| `lane` | empty | The lane id whose `lanes.<id>` block also stops the lane; empty reads no block |
-| `base-path` | `.base` | With `lane`, the checkout holding `pr-pipeline.yaml` and resolve-config |
-| `standards-path` | empty | With `lane`, the standards checkout resolve-config reads the vocabulary from |
-| `force` | `false` | `true` on a dispatch skips `lane-off` and `not-due` |
-| `done-job` | empty | With `lane`, the job whose success marks the lane's last run, for `every-days` |
+[`action.yml`](action.yml) declares each input with its default and description.
 
 Set `budget: "true"` only on a gate that starts new work: the read runner's `check-broker` on the
 first call of a caller that passes `start-gate: true` (the issue lane only), and a workflow's
@@ -151,13 +137,7 @@ and fails on one it does not know.
 
 ## Outputs
 
-| Output | Values |
-|---|---|
-| `proceed` | `true` when both switches proceed and the budget does not stop the lane; otherwise `false` |
-| `reason` | `ok` or `kill-switch`, for every stop |
-| `cause` | `ok`, `switch` (a switch stops), `budget`, `defer`, `lane-off`, `at-cap` or `not-due` |
-| `reset` | on a budget or defer stop, the epoch second the reading's window resets; otherwise empty |
-| `enabled`, `every-days`, `max-open`, `open`, `last-run` | with `lane` only: the block's values, the open count and the last done run (`{"at":<epoch ms>,"sha":...,"run":<id>}`), each empty when not read |
+[`action.yml`](action.yml) declares each output and its description.
 
 The step always exits 0. A stopped lane is an expected outcome, not a failure. A lane reports its
 stop through `stop-notice` rather than a step of its own. `{why}` reads "the GITHUB_TOKEN budget is

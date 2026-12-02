@@ -4,7 +4,7 @@ Detail behind the boundary section in
 [SKILL.md](../SKILL.md#boundary-the-bundled-simplify-skill). Each row states the decision this skill takes about the bundled
 surface, and the upstream section to read for the current behavior. The sibling `tidy` skill keeps its own record against
 the same surface in
-[../../tidy/reference/bundled-simplify.md](../../tidy/reference/bundled-simplify.md#decision-records).
+[../../tidy/reference/bundled-simplify.md](../../tidy/reference/bundled-simplify.md), "Decision records".
 
 ## Decision records
 

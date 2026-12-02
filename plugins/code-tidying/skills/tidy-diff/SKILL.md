@@ -9,6 +9,8 @@ metadata:
   summary: Tidy one change's own lines before its commit, scoped by a file-and-line list
 ---
 
+# Tidy diff
+
 ## Variables
 
 Arguments: `$ARGUMENTS`
@@ -59,7 +61,7 @@ markdown runs only the markdown passes.
    signature is a proposal, never an edit. This pass does not call the bundled `simplify` skill;
    it works on the line list itself. Pointer for the targets `simplify` takes: the `/simplify` row
    in [All commands](https://code.claude.com/docs/en/commands#all-commands). Recheck trigger: that row lets `simplify` take a line list. The record for that surface is
-   [bundled-simplify.md](../tidy/reference/bundled-simplify.md#decision-records).
+   [bundled-simplify.md](../tidy/reference/bundled-simplify.md), "Decision records".
 2. **Delete zero-information comments in the code lines.** Classify each comment that sits in a
    listed line per [triage.md](../remove-comments/reference/triage.md), skipping the exempt
    surfaces in [safety.md](../remove-comments/reference/safety.md). Apply class A only, the

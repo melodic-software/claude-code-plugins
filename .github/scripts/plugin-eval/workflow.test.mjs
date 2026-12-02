@@ -362,6 +362,22 @@ test("cases input reaches stage-suites and run-eval through env, and rejects cas
   }
 });
 
+test("a dispatched suite run takes its tool grant from the selected cases before any agent runs, without a credential", () => {
+  assert.match(text, /\n {6}allow-tools:\n {8}description: >-\n(?: {10}.*\n)+ {8}required: false\n {8}type: string\n {8}default: ""\n/);
+  const grant = step("Derive the tool grant from the selected cases");
+  assert.match(grant, /if: inputs\.mode == 'suite' && steps\.stage\.outputs\.go == 'true' && inputs\.event-name == 'workflow_dispatch'\n/);
+  assert.match(grant, /SUITES: \$\{\{ steps\.stage\.outputs\.suites \}\}\n/);
+  assert.match(grant, /ALLOW_TOOLS: \$\{\{ inputs\.allow-tools \}\}\n/);
+  assert.match(grant, /ENV_SCRUB: \$\{\{ inputs\.env-scrub \}\}\n/);
+  assert.match(grant, /DISPATCHER: \$\{\{ github\.actor \}\}\n/);
+  assert.match(grant, /--env-scrub "\$ENV_SCRUB" --dispatcher "\$DISPATCHER"/);
+  assert.doesNotMatch(grant, /secrets\.|credential/);
+  assert.match(step("Run the plugin eval"), /ALLOW_TOOLS: \$\{\{ steps\.grant\.outputs\.tools \}\}\n/);
+  for (const later of ["Create the tool directories", "Probe that the policy denies those reads", "Run the plugin eval"]) {
+    assert.ok(legText.indexOf("- name: Derive the tool grant") < legText.indexOf(`- name: ${later}`), later);
+  }
+});
+
 test("the default branch is checked out with its history, and its stage hooks run before the runner is isolated", () => {
   assert.match(step("Check out the default branch"), /path: \.base\n {10}fetch-depth: 0\n {10}filter: blob:none\n {10}persist-credentials: false\n/);
   assert.match(step("Validate and stage the suites"), /RUN_STAGE_HOOKS: \$\{\{ inputs\.event-name != 'workflow_run' \}\}\n/);

@@ -9,6 +9,8 @@ metadata:
   summary: Multi-source external research with source tiers and a coverage ledger
 ---
 
+# Research
+
 **Arguments.** `[breadth=low|medium] [deep] [--unattended] [topic]`. e.g., /discovery:research breadth=low `<lib>` changelog, /discovery:research deep `<topic>`
 
 ## Routing. Dispatch by default
@@ -247,9 +249,7 @@ The one obligation the acceptance gate does not grade (the memory root's `.gitig
 
 A leading `breadth=low` or `breadth=medium` token is not part of the topic: strip it before writing `Topic:` and apply it under "Effort, source breadth". `--unattended`, anywhere in the arguments, is not part of the topic either: it is the caller declaring that nobody is present, which governs the `/deep-research` route under "Boundary, the bundled `deep-research` workflow". Strip it first, so the other tokens count as leading without it.
 
-**A dispatched run does not read the `Research the following topic:` line**, so **do not rely on seeing an unfilled slot**. Whatever the `## Topic` line renders as, a dispatched run takes its topic from the dispatch prompt, and an absent one is a parent-envelope failure the agent reports rather than repairs. A leading `deep` token in that topic is not part of the subject: `topic_as_received` quotes the topic as sent, token included, and the research works on the topic without it. What argument substitution fills is [skills: available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)'s to say; what we found documented about that path: [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md), "Scope and topic do not arrive by argument substitution". Running **inline** with no topic supplied under `## Topic`, infer it from the conversation. Identify the claim, decision, or implementation being worked on and research that.
-
-**Caveat, a `${CLAUDE_…}`-shaped token in a topic may not arrive as you typed it**, which is a different question from the paragraph above and not evidence for or against it. What was observed, what is documented, what is not, and the practical rule: [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md) ("A different question"). The `topic_as_received` echo-back in the acceptance gate is what catches it whichever way the substitution actually runs.
+Running **inline** with no topic supplied under `## Topic`, infer it from the conversation. Identify the claim, decision, or implementation being worked on and research that. A dispatched run reads [context/dispatch.md](context/dispatch.md) "Topic caveats for a dispatched run" before taking its topic.
 
 ## Repository context. Gather first
 
@@ -378,3 +378,4 @@ four-part records live in [reference/native-deep-research.md](reference/native-d
 
 - `${CLAUDE_PLUGIN_ROOT}/skills/research/context/discipline.md`. Source tiers, recency gates, broad-topic recipe, effort ceiling over that doubling, falsification recipe, tool-ecosystem fallback, confidence calibration, source-quality red flags, observed failure patterns
 - `${CLAUDE_PLUGIN_ROOT}/skills/research/reference/practitioner-test.md`. The proof-of-shipped-work test for a practitioner source, and how to treat a profile or repository that asks to be rated an authority
+- `${CLAUDE_PLUGIN_ROOT}/skills/research/context/source-categories.md`. The source-category table Phase 1 maps this session's tools onto before launching its queries
