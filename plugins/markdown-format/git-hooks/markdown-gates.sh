@@ -103,7 +103,7 @@ md_unpinnable_js() {
 }
 
 md_collect_modules() {
-  local root="$1" item dir str tag base cand res scanned=0
+  local root="$1" item dir str tag base cand res scanned=0 data seen_str
   local seen_scan=$'\n' seen_mod=$'\n' queue=()
   shift
   for item in "$@"; do
@@ -124,6 +124,7 @@ md_collect_modules() {
       MD_TRUST_BLOCK=unpinnable
       return 1
     fi
+    data=0
     case "$item" in
       *.cjs | *.mjs | *.js)
         if md_unpinnable_js "$item"; then
@@ -131,9 +132,12 @@ md_collect_modules() {
           return 1
         fi
         ;;
+      */package.json) ;;
+      *.json | *.jsonc | *.yaml | *.yml) data=1 ;;
       *) ;;
     esac
     dir="${item%/*}"
+    seen_str=$'\n'
     while IFS= read -r str; do
       tag="${str:0:1}"
       str="${str:1}"
@@ -144,9 +148,15 @@ md_collect_modules() {
         case "$str" in */* | *.*) ;; *) continue ;; esac
       fi
       [[ -n "$str" ]] || continue
+      case "$seen_str" in *$'\n'"$str"$'\n'*) continue ;; *) ;; esac
+      seen_str+="$str"$'\n'
       for base in "$dir/$str" "$root/$str"; do
+        [[ -d "${base%/*}" ]] || continue
         for cand in "$base" "$base.cjs" "$base.mjs" "$base.js" "$base.json" "$base.node" \
           "$base/package.json" "$base/index.js" "$base/index.cjs" "$base/index.mjs"; do
+          if ((data)); then
+            case "$cand" in *.md | *.mdc | *.markdown) continue ;; *) ;; esac
+          fi
           [[ -f "$cand" ]] || continue
           if [[ -L "$cand" ]]; then
             MD_TRUST_BLOCK=unpinnable

@@ -93,7 +93,9 @@ covers the batch row, the pre-commit entry, the end-of-turn row, an agent's comm
 The marker is content-addressed over the repository, every governing code-capable config,
 and every repository file those configs reference by a string literal or path-shaped
 token (transitively, bounded at 64 files), so a change to any of them, including a branch
-switch that swaps module bytes under an unchanged config, revokes the approval. Detection
+switch that swaps module bytes under an unchanged config, revokes the approval. A Markdown
+file named in a JSON or YAML markdownlint config is not among them: `markdownlint-cli2`
+never loads one as a module. Detection
 is a text scan, so some states get no approval route and stay skipped: a config with a
 backslash inside a quoted string or, in YAML, an escaped line join or a `!!` tag (it can
 spell a key the scan cannot see); a JavaScript config or module that builds a path (the
