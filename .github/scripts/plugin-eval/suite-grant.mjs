@@ -5,7 +5,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { findCases, runValidator } from "./deterministic-suite.mjs";
 
-const USAGE = "usage: suite-grant.mjs [--case <glob>] [--tags <tags>] [--grant <tools>] < suites (<plugin-dir>\\t<eval-dir> lines)";
+const USAGE = "usage: suite-grant.mjs [--case <glob>] [--tags <tags>] [--grant <tools>] [--env-scrub true|false] < suites (<plugin-dir>\\t<eval-dir> lines)";
 const DECLARED = `
 import importlib.util, json, os, sys
 spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
@@ -112,7 +112,7 @@ export function parseGrant(raw) {
 }
 
 export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0, "utf8"), log = console.log, error = console.error) {
-  const options = { "--case": "", "--tags": "", "--grant": "" };
+  const options = { "--case": "", "--tags": "", "--grant": "", "--env-scrub": "true" };
   for (let i = 0; i < argv.length; i += 2) {
     if (!Object.hasOwn(options, argv[i]) || i + 1 >= argv.length) {
       error(USAGE);
@@ -138,7 +138,12 @@ export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0,
     caseGlob: options["--case"].trim(),
     tags: options["--tags"].trim().split(/\s+/).filter(Boolean),
   });
-  const { grant, missing } = suiteGrant(selected, declared.readOnly, parseGrant(options["--grant"]));
+  const given = parseGrant(options["--grant"]);
+  const { grant, missing } = suiteGrant(selected, declared.readOnly, given);
+  if (options["--env-scrub"] !== "true" && given.length === 0 && grant.some((tool) => bareName(tool) === "Bash")) {
+    error("::error::env-scrub is off, so Bash subprocesses can read the Claude credentials; name the tools in allow-tools instead of granting the cases' declared Bash");
+    return 1;
+  }
   for (const item of missing) {
     error(`::error::allow-tools leaves out tools case ${item.case} declares in allowed_tools: ${item.tools.join(", ")}; leave allow-tools empty to grant every selected case's tools, or add these`);
   }

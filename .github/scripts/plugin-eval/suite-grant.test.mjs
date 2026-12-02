@@ -92,6 +92,21 @@ test("allow-tools adds tools to the derived grant, such as a real MCP server's",
   });
 });
 
+test("with env-scrub off a derived Bash grant fails, and an explicit allow-tools runs", () => {
+  withPlugin(SUITE, (dir) => {
+    const result = run(dir, ["--case", "codify-hand-off-*", "--env-scrub", "false"]);
+    assert.equal(result.status, 1);
+    assert.match(result.err, /env-scrub is off/);
+    assert.equal(run(dir, ["--case", "scoped", "--env-scrub", "false"]).status, 1);
+    assert.equal(run(dir, ["--case", "overridden", "--env-scrub", "false"]).out, "WebFetch");
+    assert.deepEqual(run(dir, ["--case", "codify-hand-off-a", "--env-scrub", "false", "--grant", "Bash,Edit"]), {
+      status: 0,
+      out: "Bash,Edit",
+      err: "",
+    });
+  });
+});
+
 test("a bare tool covers its scoped form, and a mocked MCP tool is granted but never required", () => {
   withPlugin(SUITE, (dir) => {
     assert.equal(run(dir, ["--case", "scoped"]).out, "Bash(git:*),mcp__plugin_p_s__tool");

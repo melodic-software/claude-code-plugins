@@ -30,8 +30,10 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   a case that declares none adds nothing. The `allow-tools` input only adds tools, such as a real
   MCP server's; one that leaves out a declared tool other than an `mcp__` one fails the run before
   any agent runs, naming the case and the tool
-  ([`suite-grant.mjs`](../../.github/scripts/plugin-eval/suite-grant.mjs)). A label run and a
-  compare run grant only the read-only set.
+  ([`suite-grant.mjs`](../../.github/scripts/plugin-eval/suite-grant.mjs)). With `env-scrub` off,
+  a derived grant holding Bash fails too: Bash subprocesses could read the Claude credentials, so
+  such a run names its tools in `allow-tools`. A label run and a compare run grant only the
+  read-only set.
 
 ## When a run is required
 

@@ -429,8 +429,9 @@ jobs:
           CASE: ${{ inputs.case }}
           TAGS: ${{ inputs.tags }}
           ALLOW_TOOLS: ${{ inputs.allow-tools }}
+          ENV_SCRUB: ${{ inputs.env-scrub }}
         run: |
-          tools=$(node .base/.github/scripts/plugin-eval/suite-grant.mjs --case "$CASE" --tags "$TAGS" --grant "$ALLOW_TOOLS" <<<"$SUITES")
+          tools=$(node .base/.github/scripts/plugin-eval/suite-grant.mjs --case "$CASE" --tags "$TAGS" --grant "$ALLOW_TOOLS" --env-scrub "$ENV_SCRUB" <<<"$SUITES")
           echo "granted: ${tools:-the read-only set only}"
           echo "tools=$tools" >>"$GITHUB_OUTPUT"
 
