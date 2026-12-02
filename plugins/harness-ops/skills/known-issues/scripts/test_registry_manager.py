@@ -16,13 +16,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import registry_manager as rm  # noqa: E402
 
-ADD = [
-    "add",
-    "7",
-    "--repo",
-    "o/r",
-    "--title",
-    "t",
+RESULTS_HEADER = (
+    "number\trepo\ttracked_status\tcurrent_state\tstate_reason\tclosed_at"
+    "\tcurrent_title\ttransition\n"
+)
+ADD_FLAGS = [
     "--url",
     "https://example.test/7",
     "--category",
@@ -32,6 +30,15 @@ ADD = [
     "--impact",
     "i",
 ]
+
+
+def add_argv(tmp: str, title: str = "t") -> list[str]:
+    results = Path(tmp) / "add-results.tsv"
+    results.write_text(
+        RESULTS_HEADER + f"7\to/r\tuntracked\tOPEN\t\t\t{title}\tUNCHANGED\n",
+        encoding="utf-8",
+    )
+    return ["add", "7", "--repo", "o/r", "--title-from", str(results), *ADD_FLAGS]
 
 
 def run(argv: list[str]) -> tuple[int, str, str]:
@@ -53,7 +60,7 @@ def run(argv: list[str]) -> tuple[int, str, str]:
 class TestWriteGate(unittest.TestCase):
     def test_add_writes_the_registry(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            rc, out, _ = run(["--data-dir", tmp, *ADD])
+            rc, out, _ = run(["--data-dir", tmp, *add_argv(tmp)])
             self.assertEqual(rc, 0)
             self.assertNotIn("dry_run", json.loads(out))
             saved = json.loads((Path(tmp) / "registry.json").read_text())
@@ -61,7 +68,7 @@ class TestWriteGate(unittest.TestCase):
 
     def test_dry_run_reports_without_writing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            rc, out, _ = run(["--data-dir", tmp, "--dry-run", *ADD])
+            rc, out, _ = run(["--data-dir", tmp, "--dry-run", *add_argv(tmp)])
             self.assertEqual(rc, 0)
             self.assertTrue(json.loads(out)["dry_run"])
             self.assertFalse((Path(tmp) / "registry.json").exists())
@@ -78,15 +85,27 @@ class TestWriteGate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             blocker = Path(tmp) / "file"
             blocker.write_text("x", encoding="utf-8")
-            rc, _, err = run(["--data-dir", str(blocker / "sub"), *ADD])
+            rc, _, err = run(["--data-dir", str(blocker / "sub"), *add_argv(tmp)])
             self.assertEqual(rc, 2)
             self.assertIn("Error writing", err)
 
 
-RESULTS_HEADER = (
-    "number\trepo\ttracked_status\tcurrent_state\tstate_reason\tclosed_at"
-    "\tcurrent_title\ttransition\n"
-)
+class TestAdd(unittest.TestCase):
+    def test_title_from_stores_a_shell_active_title_verbatim(self) -> None:
+        title = 'Bug "$(touch pwned)" in `hooks`'
+        with tempfile.TemporaryDirectory() as tmp:
+            rc, _, _ = run(["--data-dir", tmp, *add_argv(tmp, title)])
+            self.assertEqual(rc, 0)
+            saved = json.loads((Path(tmp) / "registry.json").read_text())
+            self.assertEqual(saved["issues"][0]["title"], title)
+
+    def test_a_title_on_the_command_line_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            argv = ["add", "7", "--repo", "o/r", "--title", "t", *ADD_FLAGS]
+            rc, _, err = run(["--data-dir", tmp, *argv])
+            self.assertEqual(rc, 2)
+            self.assertIn("--title-from", err)
+            self.assertFalse((Path(tmp) / "registry.json").exists())
 
 
 class TestUpdate(unittest.TestCase):
@@ -97,7 +116,7 @@ class TestUpdate(unittest.TestCase):
 
     def test_title_from_reads_the_row_title_from_the_results_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            run(["--data-dir", tmp, *ADD])
+            run(["--data-dir", tmp, *add_argv(tmp)])
             results = self.write_results(
                 tmp,
                 "7\tother/r\topen\tOPEN\t\t\twrong row\tUNCHANGED\n"
@@ -112,7 +131,7 @@ class TestUpdate(unittest.TestCase):
 
     def test_title_from_without_a_title_for_the_row_is_an_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            run(["--data-dir", tmp, *ADD])
+            run(["--data-dir", tmp, *add_argv(tmp)])
             results = self.write_results(tmp, "7\to/r\topen\t\t\t\t\tFETCH_FAILED\n")
             argv = ["--data-dir", tmp, "update", "7", "--repo", "o/r"]
             rc, _, err = run([*argv, "--title-from", results])

@@ -516,10 +516,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_get.add_argument("query", help="Issue number (int) or search text")
     p_get.add_argument("--repo", help="owner/repo (disambiguates a bare number)")
 
-    p_add = sub.add_parser("add", help="Add new issue to registry")
+    p_add = sub.add_parser("add", help="Add new issue to registry", allow_abbrev=False)
     p_add.add_argument("number", type=int, help="GitHub issue number")
     p_add.add_argument("--repo", required=True, help="owner/repo")
-    p_add.add_argument("--title", required=True, help="Issue title")
+    p_add.add_argument(
+        "--title-from",
+        dest="title_from",
+        type=Path,
+        required=True,
+        metavar="RESULTS_TSV",
+        help="Take the title from this issue's current_title in check-all-results.tsv",
+    )
     p_add.add_argument("--url", required=True, help="Issue URL")
     p_add.add_argument(
         "--category",
@@ -716,7 +723,7 @@ def main() -> None:
                 data,
                 number=args.number,
                 repo=args.repo,
-                title=args.title,
+                title=_results_title(args.title_from, args.number, args.repo),
                 url=args.url,
                 category=args.category,
                 feature=args.feature,
