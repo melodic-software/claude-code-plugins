@@ -10,10 +10,12 @@ import { readLayers, resolve } from "../lib/config-cascade.mjs";
 const SCHEMA_PATH = fileURLToPath(new URL("../schemas/improvement.schema.json", import.meta.url));
 const MANIFEST_PATH = fileURLToPath(new URL("../.claude-plugin/plugin.json", import.meta.url));
 const SETUP_SKILL_PATH = fileURLToPath(new URL("../skills/setup/SKILL.md", import.meta.url));
+const FIND_SKILL_PATH = fileURLToPath(new URL("../skills/find/SKILL.md", import.meta.url));
 
 const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
 const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf8"));
 const setupSkill = readFileSync(SETUP_SKILL_PATH, "utf8");
+const findSkill = readFileSync(FIND_SKILL_PATH, "utf8");
 
 const DEFAULTS = Object.fromEntries(
   Object.entries(schema.properties)
@@ -33,19 +35,9 @@ function makeProject() {
   };
 }
 
-test("schema defines optional find_stage2_lane_cap and find_dismissal_breaker_percent with bounds and defaults", () => {
+test("schema defines optional find_dismissal_breaker_percent with bounds and default", () => {
   assert.equal(schema.additionalProperties, false);
   assert.equal(schema.required, undefined);
-
-  assert.deepEqual(
-    {
-      type: schema.properties.find_stage2_lane_cap.type,
-      minimum: schema.properties.find_stage2_lane_cap.minimum,
-      maximum: schema.properties.find_stage2_lane_cap.maximum,
-      default: schema.properties.find_stage2_lane_cap.default,
-    },
-    { type: "integer", minimum: 1, maximum: 10, default: 3 },
-  );
 
   assert.deepEqual(
     {
@@ -58,7 +50,7 @@ test("schema defines optional find_stage2_lane_cap and find_dismissal_breaker_pe
   );
 });
 
-test("zero-config and configs without the two new keys validate cleanly and preserve defaults", () => {
+test("zero-config and configs without find_dismissal_breaker_percent validate cleanly and preserve defaults", () => {
   const project = makeProject();
   try {
     const empty = resolve({
@@ -68,9 +60,7 @@ test("zero-config and configs without the two new keys validate cleanly and pres
       defaults: DEFAULTS,
     });
     assert.deepEqual(empty.layers.flatMap((layer) => layer.errors), []);
-    assert.equal(empty.values.find_stage2_lane_cap, 3);
     assert.equal(empty.values.find_dismissal_breaker_percent, 15);
-    assert.equal(empty.provenance.find_stage2_lane_cap, "defaults");
     assert.equal(empty.provenance.find_dismissal_breaker_percent, "defaults");
 
     project.writeTeam(
@@ -89,8 +79,6 @@ test("zero-config and configs without the two new keys validate cleanly and pres
     assert.deepEqual(legacy.layers.flatMap((layer) => layer.errors), []);
     assert.equal(legacy.values.churn_window, "60 days ago");
     assert.equal(legacy.provenance.churn_window, "team");
-    assert.equal(legacy.values.find_stage2_lane_cap, 3);
-    assert.equal(legacy.provenance.find_stage2_lane_cap, "defaults");
     assert.equal(legacy.values.find_dismissal_breaker_percent, 15);
     assert.equal(legacy.provenance.find_dismissal_breaker_percent, "defaults");
   } finally {
@@ -98,7 +86,7 @@ test("zero-config and configs without the two new keys validate cleanly and pres
   }
 });
 
-test("valid values for find_stage2_lane_cap and find_dismissal_breaker_percent resolve with layer provenance across all four layers", () => {
+test("valid values for find_dismissal_breaker_percent resolve with layer provenance across all four layers", () => {
   const project = makeProject();
   try {
     const fromUser = resolve({
@@ -107,47 +95,38 @@ test("valid values for find_stage2_lane_cap and find_dismissal_breaker_percent r
       schema,
       defaults: DEFAULTS,
       userConfig: {
-        find_stage2_lane_cap: "1",
         find_dismissal_breaker_percent: "5",
       },
     });
     assert.deepEqual(fromUser.layers.flatMap((layer) => layer.errors), []);
-    assert.equal(fromUser.values.find_stage2_lane_cap, 1);
-    assert.equal(fromUser.provenance.find_stage2_lane_cap, "userConfig");
     assert.equal(fromUser.values.find_dismissal_breaker_percent, 5);
     assert.equal(fromUser.provenance.find_dismissal_breaker_percent, "userConfig");
 
-    project.writeTeam("find_stage2_lane_cap: 10\nfind_dismissal_breaker_percent: 100\n");
+    project.writeTeam("find_dismissal_breaker_percent: 100\n");
     const fromTeam = resolve({
       plugin: "improvement",
       projectRoot: project.dir,
       schema,
       defaults: DEFAULTS,
       userConfig: {
-        find_stage2_lane_cap: "2",
         find_dismissal_breaker_percent: "20",
       },
     });
     assert.deepEqual(fromTeam.layers.flatMap((layer) => layer.errors), []);
-    assert.equal(fromTeam.values.find_stage2_lane_cap, 10);
-    assert.equal(fromTeam.provenance.find_stage2_lane_cap, "team");
     assert.equal(fromTeam.values.find_dismissal_breaker_percent, 100);
     assert.equal(fromTeam.provenance.find_dismissal_breaker_percent, "team");
 
-    project.writeLocal("find_stage2_lane_cap: 6\nfind_dismissal_breaker_percent: 25\n");
+    project.writeLocal("find_dismissal_breaker_percent: 25\n");
     const fromLocal = resolve({
       plugin: "improvement",
       projectRoot: project.dir,
       schema,
       defaults: DEFAULTS,
       userConfig: {
-        find_stage2_lane_cap: "2",
         find_dismissal_breaker_percent: "20",
       },
     });
     assert.deepEqual(fromLocal.layers.flatMap((layer) => layer.errors), []);
-    assert.equal(fromLocal.values.find_stage2_lane_cap, 6);
-    assert.equal(fromLocal.provenance.find_stage2_lane_cap, "local");
     assert.equal(fromLocal.values.find_dismissal_breaker_percent, 25);
     assert.equal(fromLocal.provenance.find_dismissal_breaker_percent, "local");
   } finally {
@@ -159,15 +138,12 @@ test("out-of-range, non-integer, and unknown keys are rejected by the schema", (
   const project = makeProject();
   try {
     const invalidCases = [
-      ["find_stage2_lane_cap below min", "find_stage2_lane_cap: 0\n", "find_stage2_lane_cap", /at least 1/],
-      ["find_stage2_lane_cap negative", "find_stage2_lane_cap: -2\n", "find_stage2_lane_cap", /at least 1/],
-      ["find_stage2_lane_cap above max", "find_stage2_lane_cap: 11\n", "find_stage2_lane_cap", /at most 10/],
-      ["find_stage2_lane_cap float", "find_stage2_lane_cap: 3.5\n", "find_stage2_lane_cap", /expected integer/],
-      ["find_stage2_lane_cap string", 'find_stage2_lane_cap: "3"\n', "find_stage2_lane_cap", /expected integer/],
       ["find_dismissal_breaker_percent below min", "find_dismissal_breaker_percent: 4\n", "find_dismissal_breaker_percent", /at least 5/],
       ["find_dismissal_breaker_percent zero", "find_dismissal_breaker_percent: 0\n", "find_dismissal_breaker_percent", /at least 5/],
+      ["find_dismissal_breaker_percent negative", "find_dismissal_breaker_percent: -5\n", "find_dismissal_breaker_percent", /at least 5/],
       ["find_dismissal_breaker_percent above max", "find_dismissal_breaker_percent: 101\n", "find_dismissal_breaker_percent", /at most 100/],
       ["find_dismissal_breaker_percent float", "find_dismissal_breaker_percent: 15.5\n", "find_dismissal_breaker_percent", /expected integer/],
+      ["find_dismissal_breaker_percent string", 'find_dismissal_breaker_percent: "15"\n', "find_dismissal_breaker_percent", /expected integer/],
       ["find_dismissal_breaker_percent boolean", "find_dismissal_breaker_percent: false\n", "find_dismissal_breaker_percent", /expected integer/],
       ["unknown key rejected", "find_nonexistent_knob: 1\n", "find_nonexistent_knob", /unknown key/],
     ];
@@ -190,7 +166,6 @@ test("out-of-range, non-integer, and unknown keys are rejected by the schema", (
         schema,
         defaults: DEFAULTS,
       });
-      assert.equal(resolved.values.find_stage2_lane_cap, 3, `${label}: falls back to default find_stage2_lane_cap`);
       assert.equal(resolved.values.find_dismissal_breaker_percent, 15, `${label}: falls back to default find_dismissal_breaker_percent`);
     }
 
@@ -199,31 +174,33 @@ test("out-of-range, non-integer, and unknown keys are rejected by the schema", (
       projectRoot: project.dir,
       schema,
       userConfig: {
-        find_stage2_lane_cap: "99",
         find_dismissal_breaker_percent: "2",
       },
     });
     const userLayer = badUser.layers.find((layer) => layer.name === "userConfig");
-    assert.deepEqual(userLayer.error_keys, ["find_stage2_lane_cap", "find_dismissal_breaker_percent"]);
+    assert.deepEqual(userLayer.error_keys, ["find_dismissal_breaker_percent"]);
   } finally {
     project.cleanup();
   }
 });
 
-test("plugin.json userConfig keys stay aligned with improvement.schema.json bounds and setup/SKILL.md", () => {
+test("plugin.json userConfig keys stay aligned with improvement.schema.json bounds, setup/SKILL.md, and find/SKILL.md", () => {
   const userConfig = manifest.userConfig ?? {};
-  for (const key of ["find_stage2_lane_cap", "find_dismissal_breaker_percent"]) {
-    assert.ok(Object.hasOwn(userConfig, key), `plugin.json userConfig must declare ${key}`);
-    assert.equal(userConfig[key].type, "number", `${key} userConfig type`);
-    assert.equal(userConfig[key].min, schema.properties[key].minimum, `${key} min matches schema`);
-    assert.equal(userConfig[key].max, schema.properties[key].maximum, `${key} max matches schema`);
-    assert.equal("default" in userConfig[key], false, `${key} omits manifest default so unset falls through`);
-  }
+  const key = "find_dismissal_breaker_percent";
+  assert.ok(Object.hasOwn(userConfig, key), `plugin.json userConfig must declare ${key}`);
+  assert.equal(userConfig[key].type, "number", `${key} userConfig type`);
+  assert.equal(userConfig[key].min, schema.properties[key].minimum, `${key} min matches schema`);
+  assert.equal(userConfig[key].max, schema.properties[key].maximum, `${key} max matches schema`);
+  assert.equal("default" in userConfig[key], false, `${key} omits manifest default so unset falls through`);
 
-  for (const key of Object.keys(userConfig)) {
+  for (const optionKey of Object.keys(userConfig)) {
     assert.ok(
-      setupSkill.includes(`\${user_config.${key}}`),
-      `skills/setup/SKILL.md must reference \${user_config.${key}}`,
+      setupSkill.includes(`\${user_config.${optionKey}}`),
+      `skills/setup/SKILL.md must reference \${user_config.${optionKey}}`,
+    );
+    assert.ok(
+      findSkill.includes(`\${user_config.${optionKey}}`),
+      `skills/find/SKILL.md must reference \${user_config.${optionKey}}`,
     );
   }
 });

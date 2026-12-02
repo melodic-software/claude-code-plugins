@@ -76,13 +76,6 @@
       "title": "Suppress dismissed candidates",
       "description": "Whether an unattended run leaves out candidates an operator dismissed before. Unset: true."
     },
-    "find_stage2_lane_cap": {
-      "type": "number",
-      "title": "Stage 2 lane cap",
-      "description": "Maximum number of Stage 2 delegated lanes /improvement:find fans out to in one run (1 to 10). Unset: 3.",
-      "min": 1,
-      "max": 10
-    },
     "find_dismissal_breaker_percent": {
       "type": "number",
       "title": "Dismissal breaker threshold (percent)",

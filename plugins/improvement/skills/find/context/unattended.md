@@ -8,6 +8,16 @@ code-metrics' own per-project report directory (the next run's trend baseline), 
 clone class produces the findings hand-off file under `<memory_dir>/improvement/<branch-slug>/`,
 plus the memory root's `.gitignore` when absent ("Growing clone classes" below).
 
+## Contents
+
+- [Caller-declaration contract](#caller-declaration-contract)
+- [Data home](#data-home-claude_plugin_data-keyed-per-project)
+- [Persisted report shape](#persisted-report-shape)
+- [Growing clone classes](#growing-clone-classes)
+- [Architecture candidates](#architecture-candidates)
+- [Filing flow](#filing-flow-presence-gated-deduped-capped)
+- [Dismissed-candidate memory and circuit breaker](#dismissed-candidate-memory-and-circuit-breaker)
+
 ## Caller-declaration contract
 
 Unattended mode is entered only when the **invocation prompt declares it**: a routine wrapper,
@@ -29,7 +39,6 @@ Each soft default resolves in the order invocation prompt, then config, then bun
 | Size band | `find_size_band` | all sizes |
 | Scan scope | `find_scope` | whole repository |
 | Dismissed-candidate suppression | `find_suppress_dismissed` | on |
-| Stage 2 lane fan-out cap | `find_stage2_lane_cap` | 3 (range 1 to 10) |
 | Dismissal-rate circuit breaker | `find_dismissal_breaker_percent` | 15% (range 5 to 100, min 10 decisions) |
 
 The routine prompt wrapping this skill is the tuning surface for one run; the operator iterates on
@@ -237,10 +246,17 @@ Steps 2 and 3 run once per source label the ranked candidates need ("Source labe
    exits non-zero files nothing under that label, with a `gap:` line. When `node` is not on PATH,
    that `gap:` line says `node` is missing. A command that prints no JSON plan files nothing
    under that label either, with a `gap:` line.
-6. **Each filed item carries its evidence and exactly one source label.** File with
-   `/work-items:track add --label "<source label>" ...`. The citation, rung, size,
-   and value-to-effort rationale travel into the item body, so triage ranks over evidence, not
-   anecdote.
+6. **Each filed item carries its evidence, signal provenance marker, and exactly one source label.**
+   File with `/work-items:track add --label "<source label>" ...`. The citation, rung, size, and
+   value-to-effort rationale travel into the item body, so triage ranks over evidence, not anecdote.
+   Include an explicit structured provenance marker line in every filed item body:
+
+   ```html
+   <!-- improvement-signal: producer=<producer> dimension=<dimension> -->
+   ```
+
+   Use the candidate's canonical `producer` and `dimension` so subsequent runs can recover the
+   signal when the item closes.
 7. **Nothing else.** No prioritizing the queue, no assigning, no starting work, no closing or
    demoting existing items. The run never self-disposes.
 
@@ -281,28 +297,45 @@ ceiling, adapted by observed outcomes, never a hard limit:
 `dismissed.jsonl`, keyed alongside the reports (path above). One JSON object per line:
 
 ```json
-{"candidate":"<one-line candidate statement>","producer":"<producer>","dimension":"<dimension>","dismissed_at":"<UTC>","source":"<operator|triage>","note":"<optional reason>"}
+{"candidate":"<one-line candidate statement>","producer":"<producer>","dimension":"<dimension>","issue_ref":"<optional tracker item ref>","dismissed_at":"<UTC>","source":"<operator|triage>","note":"<optional reason>"}
 ```
 
-Append when an operator dismisses a candidate interactively, or when a filed item is closed as
-won't-fix/not-planned. Record both `producer` (the signal or delegated lane that produced the
+Append when an operator dismisses a candidate interactively, or when a previously filed item closes
+as won't-fix/not-planned. Record both `producer` (the signal or delegated lane that produced the
 candidate, such as `hotspots`, `ci-health`, `audit-duplication`, `disconnected`,
-`dependency-staleness`, or `architecture:improve`) and `dimension` on every new entry. Existing
-entries that omit `producer` or `dimension` stay valid for backward compatibility: they continue
-to suppress matching candidates and are never rejected or rewritten, and breaker counts ignore
-entries missing either field rather than attributing them to another signal.
+`dependency-staleness`, or `architecture:improve`) and `dimension` on every new entry. When a
+previously filed item closes as won't-fix/not-planned, recover `producer` and `dimension` from the
+item body's `<!-- improvement-signal: producer=<producer> dimension=<dimension> -->` marker and
+record `issue_ref`, `producer`, and `dimension` in `dismissed.jsonl`. Interactive dismissals omit
+`issue_ref`. Existing `dismissed.jsonl` entries that omit `producer`, `dimension`, or `issue_ref`
+stay valid for backward compatibility: they continue to suppress matching candidates and are never
+rejected or rewritten, and breaker counts ignore entries missing `producer` or `dimension` (and
+closed filed items lacking the `improvement-signal` marker) rather than attributing them to another
+signal.
 
 Consulted at candidate assembly (ranking.md); suppression is a soft default
 (`find_suppress_dismissed`) the invocation prompt can override. Match on the candidate statement's
 substance (same surface + same improvement), not string equality. Re-worded duplicates of a
 dismissed candidate are still dismissed.
 
-**Per-signal dismissal-rate circuit breaker.** Group resolved outcomes by `(producer, dimension)`:
-dismissals recorded in `dismissed.jsonl` against total resolved decisions for that signal (filed
-items closed as accepted/completed plus dismissed/won't-fix/not-planned outcomes and interactive
-dismissals). Apply the breaker only once a signal has at least **10 decisions** (minimum sample
-size `10`). When the signal's dismissal rate strictly exceeds `find_dismissal_breaker_percent`
-(default `15`, configurable `5` to `100` in `<plugin-root>/reference/config.md`), demote that
-signal from unattended filing to report-only and emit an explicit `breaker:` notice in the report
-naming the signal, dismissal rate, sample size, and threshold. The signal stays report-only until
-an operator resets stale entries, improves the producer, or tunes `find_dismissal_breaker_percent`.
+**Per-signal dismissal-rate circuit breaker.** Group resolved outcomes by `(producer, dimension)`
+from closed filed items carrying the `improvement-signal` marker (queried via the bound tracker
+under the plugin's source labels) and `dismissed.jsonl`:
+
+- **Denominator (total resolved decisions):** all closed filed items carrying the matching
+  `<!-- improvement-signal: producer=<producer> dimension=<dimension> -->` marker (both
+  accepted/completed and won't-fix/not-planned) plus interactive `dismissed.jsonl` entries for that
+  `(producer, dimension)` that do not carry an `issue_ref` already counted in those closed filed
+  items.
+- **Numerator (deduplicated dismissals):** closed filed items carrying the matching marker that
+  closed as won't-fix/not-planned plus interactive `dismissed.jsonl` entries for that
+  `(producer, dimension)` that do not carry an `issue_ref` already counted in those closed filed
+  items.
+
+Apply the breaker only once a signal's denominator reaches at least **10 resolved decisions**
+(minimum sample size `10`). When the signal's dismissal rate (`numerator / denominator * 100`)
+strictly exceeds `find_dismissal_breaker_percent` (default `15`, configurable `5` to `100` in
+`<plugin-root>/reference/config.md`), demote that signal from unattended filing to report-only and
+emit an explicit `breaker:` notice in the report naming the signal, dismissal rate, sample size
+(`numerator/denominator`), and threshold. The signal stays report-only until an operator resets stale
+entries, improves the producer, or tunes `find_dismissal_breaker_percent`.
