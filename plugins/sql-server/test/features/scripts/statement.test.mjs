@@ -176,14 +176,31 @@ const refuseRows = [
   ['system-procedure', 'a synonym for an extended procedure', 'CREATE SYNONYM dbo.zeta FOR master.sys.xp_zeta'],
   ['system-procedure', 'a synonym for a sys-schema procedure', 'CREATE SYNONYM zeta FOR sys.zeta_proc'],
   ['system-procedure', 'an sp_ procedure as the first statement after leading semicolons', ";; sp_zeta 'zeta_arg'"],
-  ['transaction-control', 'ROLLBACK followed by a write, which would run outside the transaction', 'ROLLBACK; DELETE FROM dbo.zeta_t'],
-  ['transaction-control', 'COMMIT at batch level', 'UPDATE dbo.zeta_t SET a = 1; COMMIT'],
-  ['transaction-control', 'BEGIN TRAN', 'BEGIN TRAN; UPDATE dbo.zeta_t SET a = 1'],
-  ['transaction-control', 'BEGIN TRANSACTION with a name', 'BEGIN TRANSACTION zeta_tx'],
-  ['transaction-control', 'BEGIN DISTRIBUTED TRANSACTION', 'BEGIN DISTRIBUTED TRANSACTION'],
-  ['transaction-control', 'SAVE TRAN', 'SAVE TRAN zeta_point'],
-  ['transaction-control', 'SET IMPLICIT_TRANSACTIONS', 'SET IMPLICIT_TRANSACTIONS ON'],
-  ['transaction-control', 'COMMIT in a batch that creates no module', 'CREATE TABLE dbo.zeta_t (a int) COMMIT TRANSACTION'],
+  ['write-after-transaction-end', 'ROLLBACK followed by a write, which would run outside the transaction', 'ROLLBACK; DELETE FROM dbo.zeta_t'],
+  ['write-after-transaction-end', 'an INSERT after a matched COMMIT', 'BEGIN TRAN; COMMIT; INSERT INTO dbo.zeta_t VALUES (1)'],
+  ['write-after-transaction-end', 'a SET after ROLLBACK', 'ROLLBACK TRAN; SET XACT_ABORT OFF'],
+  ['write-after-transaction-end', 'a read from a table after COMMIT', 'BEGIN TRAN; COMMIT TRAN; SELECT a FROM dbo.zeta_t'],
+  ['write-after-transaction-end', 'DBCC after ROLLBACK', 'ROLLBACK; DBCC CHECKIDENT (zeta_t)'],
+  ['commit-without-begin', 'COMMIT with no BEGIN TRAN', 'UPDATE dbo.zeta_t SET a = 1; COMMIT'],
+  ['commit-without-begin', 'a second COMMIT for one BEGIN TRAN', 'BEGIN TRAN; UPDATE dbo.zeta_t SET a = 1; COMMIT; COMMIT'],
+  ['commit-without-begin', 'COMMIT TRANSACTION with no BEGIN TRAN', 'CREATE TABLE dbo.zeta_t (a int) COMMIT TRANSACTION'],
+  ['distributed-transaction', 'BEGIN DISTRIBUTED TRANSACTION', 'BEGIN DISTRIBUTED TRANSACTION'],
+  ['implicit-transactions', 'SET IMPLICIT_TRANSACTIONS ON', 'SET IMPLICIT_TRANSACTIONS ON'],
+  ['implicit-transactions', 'SET ANSI_DEFAULTS ON', 'SET ANSI_DEFAULTS ON; UPDATE dbo.zeta_t SET a = 1'],
+  ['implicit-transactions', 'IMPLICIT_TRANSACTIONS in a list of SET options', 'SET NOCOUNT, IMPLICIT_TRANSACTIONS ON'],
+  [
+    'module-transaction-control',
+    'a procedure body with COMMIT',
+    'CREATE PROCEDURE dbo.zeta_proc AS BEGIN BEGIN TRAN; UPDATE dbo.zeta_t SET a = 1; COMMIT TRAN; END',
+  ],
+  [
+    'module-transaction-control',
+    'a procedure whose CATCH block rolls back',
+    'CREATE PROCEDURE dbo.zeta_fix AS BEGIN BEGIN TRY UPDATE dbo.zeta_t SET a = 2; END TRY ' +
+      'BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK TRAN; THROW; END CATCH END',
+  ],
+  ['module-transaction-control', 'a trigger that rolls back', 'CREATE OR ALTER TRIGGER dbo.zeta_tr ON dbo.zeta_t AFTER DELETE AS BEGIN ROLLBACK TRANSACTION; END'],
+  ['module-transaction-control', 'ALTER PROC with SAVE TRAN in its body', 'ALTER PROC dbo.zeta_y AS SAVE TRANSACTION zeta_point; SELECT 1'],
   ['impersonation', 'EXECUTE AS LOGIN', "EXECUTE AS LOGIN = 'zeta_login'"],
   ['impersonation', 'EXEC AS USER', "EXEC AS USER = 'zeta_user'; SELECT 1"],
   ['impersonation', 'SETUSER', "SETUSER 'zeta_user'"],
@@ -218,6 +235,13 @@ describe('checkScript refuses each static rule', () => {
     assert.equal(result.batch, 3);
     assert.equal(result.line, 5);
   });
+  it('counts BEGIN TRAN and COMMIT across batches', () => {
+    const result = check('BEGIN TRAN\nGO\nCOMMIT\nGO\nCOMMIT\n');
+    assert.equal(result.rule, 'commit-without-begin');
+    assert.equal(result.batch, 3);
+  });
+  it('names the word and the COMMIT or ROLLBACK it follows', () =>
+    assert.equal(check('ROLLBACK; DELETE FROM dbo.zeta_t').reason, `${SCRIPT_RULES['write-after-transaction-end'].reason} (DELETE after ROLLBACK)`));
   it('passes a splitter refusal through with its batch number', () => {
     const result = check('SELECT 1\nGO\nSELECT 2\nGO 2\n');
     assert.equal(result.rule, 'go-count');
@@ -243,14 +267,22 @@ describe('checkScript accepts', () => {
     ],
     ['a non-ASCII character inside a string literal', "SELECT N'café'"],
     ['several batches', 'SELECT 1\r\nGO\r\nSELECT 2\r\n'],
+    ['a script that wraps itself in BEGIN TRAN and COMMIT', 'BEGIN TRAN; UPDATE dbo.orders SET status = 2 WHERE id = 1; COMMIT TRAN'],
     [
-      'a procedure whose CATCH block rolls back its own transaction',
-      'CREATE PROCEDURE dbo.usp_fix AS BEGIN SET NOCOUNT ON; BEGIN TRY BEGIN TRAN; UPDATE dbo.orders SET status = 2; ' +
-        'COMMIT TRAN; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK TRAN; THROW; END CATCH END',
+      'a TRY block that commits and a CATCH block that rolls back and rethrows',
+      'BEGIN TRY BEGIN TRAN; UPDATE dbo.orders SET status = 2; COMMIT; END TRY ' +
+        'BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; THROW; END CATCH',
     ],
-    ['a trigger that rolls back', 'CREATE OR ALTER TRIGGER dbo.tr_guard ON dbo.orders AFTER DELETE AS BEGIN ROLLBACK TRANSACTION; END'],
+    [
+      'a CATCH block that rolls back and raises an error',
+      "BEGIN TRY BEGIN TRANSACTION; DELETE FROM dbo.orders WHERE id = 1; COMMIT TRANSACTION; END TRY BEGIN CATCH ROLLBACK TRANSACTION; RAISERROR ('failed', 16, 1); END CATCH",
+    ],
+    ['PRINT and a second ROLLBACK after ROLLBACK', "ROLLBACK; PRINT 'rolled back'; ROLLBACK TRAN"],
+    ['BEGIN TRAN in one batch and its COMMIT in a later one', 'BEGIN TRAN\nGO\nUPDATE dbo.orders SET status = 2\nGO\nCOMMIT\n'],
+    ['BEGIN TRANSACTION with a name and SAVE TRAN at batch level', 'BEGIN TRANSACTION deploy_1; SAVE TRAN before_x; UPDATE dbo.orders SET status = 2'],
+    ['SET IMPLICIT_TRANSACTIONS OFF and SET ANSI_DEFAULTS OFF', 'SET IMPLICIT_TRANSACTIONS OFF; SET ANSI_DEFAULTS OFF'],
+    ['a procedure body with TRY and CATCH and no transaction control', 'CREATE PROCEDURE dbo.usp_t AS BEGIN TRY SELECT 1 END TRY BEGIN CATCH THROW; END CATCH'],
     ['a function created after a comment', '/* header */ CREATE FUNCTION dbo.fn_x (@a AS int) RETURNS int AS BEGIN RETURN @a END'],
-    ['ALTER PROC with SAVE TRAN in its body', 'ALTER PROC dbo.usp_y AS SAVE TRANSACTION before_y; SELECT 1'],
     ['a procedure body that impersonates a user', "CREATE PROCEDURE dbo.usp_z AS EXECUTE AS USER = 'app_user'; SELECT 1; REVERT"],
     ['BEGIN TRY and BEGIN CATCH blocks at batch level', 'BEGIN TRY SELECT 1 END TRY BEGIN CATCH SELECT 2 END CATCH'],
     ['SET IMPLICIT_TRANSACTIONS named only inside a literal', "SELECT 'SET IMPLICIT_TRANSACTIONS ON'"],

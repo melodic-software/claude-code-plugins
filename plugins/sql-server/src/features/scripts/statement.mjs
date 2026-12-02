@@ -74,10 +74,22 @@ export const SCRIPT_RULES = Object.freeze({
   'use-database': Object.freeze({ reason: 'USE is not allowed; a script runs in the database it targets', basis: PARITY }),
   'dynamic-sql': Object.freeze({ reason: 'EXECUTE of a string (dynamic SQL) is not allowed', basis: PARITY }),
   'while-goto': Object.freeze({ reason: 'WHILE and GOTO are not allowed', basis: PARITY }),
-  'transaction-control': Object.freeze({
-    reason: 'transaction control outside a module body is not allowed; the server runs the whole script in one transaction',
-    basis:
-      'a script COMMIT or ROLLBACK ends the server transaction, so later statements would run in autocommit: https://learn.microsoft.com/sql/t-sql/language-elements/begin-transaction-transact-sql#remarks',
+  'commit-without-begin': Object.freeze({
+    reason: 'COMMIT without BEGIN TRAN',
+    basis: `${PARITY}: counted over the whole script, a COMMIT beyond the BEGIN TRAN count would commit the server's own transaction`,
+  }),
+  'distributed-transaction': Object.freeze({ reason: 'BEGIN DISTRIBUTED TRANSACTION is not allowed', basis: PARITY }),
+  'write-after-transaction-end': Object.freeze({
+    reason: 'a statement that can change data or the session follows COMMIT or ROLLBACK in the same batch',
+    basis: `${PARITY}: after the script's own COMMIT or ROLLBACK, later statements could run outside the server transaction (https://learn.microsoft.com/sql/t-sql/language-elements/begin-transaction-transact-sql#remarks)`,
+  }),
+  'module-transaction-control': Object.freeze({
+    reason: 'transaction control in a module body',
+    basis: `${PARITY}: a module the script creates could later run its own COMMIT or ROLLBACK inside the server transaction`,
+  }),
+  'implicit-transactions': Object.freeze({
+    reason: 'SET IMPLICIT_TRANSACTIONS ON and SET ANSI_DEFAULTS ON are not allowed; both turn implicit transactions on',
+    basis: 'https://learn.microsoft.com/sql/t-sql/statements/set-implicit-transactions-transact-sql#remarks',
   }),
   impersonation: Object.freeze({
     reason: 'switching the security context (EXECUTE AS LOGIN or USER, SETUSER) outside a module body is not allowed',
@@ -271,6 +283,49 @@ const DBCC_ALLOWED = [
   'INPUTBUFFER',
   'SQLPERF',
 ];
+const TRANSACTION_END = ['COMMIT', 'ROLLBACK'];
+const TRAN = ['TRAN', 'TRANSACTION'];
+const IMPLICIT_ON = ['IMPLICIT_TRANSACTIONS', 'ANSI_DEFAULTS'];
+/** Words that can change data or the session; none may follow COMMIT or ROLLBACK in a batch. */
+const WRITE_WORDS = [
+  'ADD',
+  'ALTER',
+  'BACKUP',
+  'BULK',
+  'CHECKPOINT',
+  'CLOSE',
+  'CREATE',
+  'DBCC',
+  'DEALLOCATE',
+  'DECLARE',
+  'DELETE',
+  'DENY',
+  'DISABLE',
+  'DROP',
+  'ENABLE',
+  'EXEC',
+  'EXECUTE',
+  'FROM',
+  'GRANT',
+  'INSERT',
+  'INTO',
+  'KILL',
+  'MERGE',
+  'OPEN',
+  'RECONFIGURE',
+  'RESTORE',
+  'REVERT',
+  'REVOKE',
+  'SAVE',
+  'SET',
+  'SETUSER',
+  'SHUTDOWN',
+  'TRUNCATE',
+  'UPDATE',
+  'UPDATETEXT',
+  'USE',
+  'WRITETEXT',
+];
 
 /** @param {Token[]} tokens */
 const firstStatement = (tokens) => {
@@ -297,7 +352,7 @@ function bodyStart(tokens) {
 
 /**
  * Per-batch rules in table order; each returns the matched keyword, true, or undefined.
- * @type {[string, (tokens: Token[]) => string | true | undefined][]}
+ * @type {[string, (tokens: Token[], count: { begins: number, commits: number }) => string | true | undefined][]}
  */
 const BATCH_RULES = [
   ['four-part-name', (tokens) => (tokens.some((t, i) => !isPunct(tokens[i - 1], '.') && readName(tokens, i).length >= 4) ? true : undefined)],
@@ -341,15 +396,62 @@ const BATCH_RULES = [
   ['dynamic-sql', (tokens) => (tokens.some((t, i) => isWord(t, 'EXEC', 'EXECUTE') && isPunct(tokens[i + 1], '(')) ? true : undefined)],
   ['while-goto', (tokens) => tokens.find((t) => isWord(t, 'WHILE', 'GOTO'))?.value],
   [
-    'transaction-control',
+    'distributed-transaction',
+    (tokens) => (tokens.some((t, i) => isWord(t, 'BEGIN') && isWord(tokens[i + 1], 'DISTRIBUTED')) ? true : undefined),
+  ],
+  [
+    'commit-without-begin',
+    (tokens, count) => {
+      const end = bodyStart(tokens);
+      for (let i = 0; i < end; i += 1) {
+        if (isWord(tokens[i], 'BEGIN') && isWord(tokens[i + 1], ...TRAN)) count.begins += 1;
+        if (isWord(tokens[i], 'COMMIT')) {
+          count.commits += 1;
+          if (count.commits > count.begins) return true;
+        }
+      }
+      return undefined;
+    },
+  ],
+  [
+    'write-after-transaction-end',
+    (tokens) => {
+      const end = bodyStart(tokens);
+      let ended;
+      for (let i = 0; i < end; i += 1) {
+        if (isWord(tokens[i], ...TRANSACTION_END)) ended ??= tokens[i].value;
+        else if (ended !== undefined && isWord(tokens[i], ...WRITE_WORDS)) return `${tokens[i].value} after ${ended}`;
+      }
+      return undefined;
+    },
+  ],
+  [
+    'module-transaction-control',
+    (tokens) => {
+      for (let i = bodyStart(tokens); i < tokens.length; i += 1) {
+        if (isWord(tokens[i], ...TRANSACTION_END)) return true;
+        if (isWord(tokens[i], 'BEGIN') && isWord(tokens[i + 1], ...TRAN, 'DISTRIBUTED')) return true;
+        if (isWord(tokens[i], 'SAVE') && isWord(tokens[i + 1], ...TRAN)) return true;
+      }
+      return undefined;
+    },
+  ],
+  [
+    'implicit-transactions',
     (tokens) => {
       const end = bodyStart(tokens);
       for (let i = 0; i < end; i += 1) {
-        const [t, next] = [tokens[i], tokens[i + 1]];
-        if (isWord(t, 'COMMIT', 'ROLLBACK')) return t.value;
-        if (isWord(t, 'BEGIN') && isWord(next, 'TRAN', 'TRANSACTION', 'DISTRIBUTED')) return `BEGIN ${next.value}`;
-        if (isWord(t, 'SAVE') && isWord(next, 'TRAN', 'TRANSACTION')) return `SAVE ${next.value}`;
-        if (isWord(t, 'SET') && isWord(next, 'IMPLICIT_TRANSACTIONS')) return 'SET IMPLICIT_TRANSACTIONS';
+        if (!isWord(tokens[i], 'SET')) continue;
+        const options = [];
+        let j = i + 1;
+        while (tokens[j]?.kind === 'word') {
+          options.push(tokens[j].value);
+          j += 1;
+          if (!isPunct(tokens[j], ',')) break;
+          j += 1;
+        }
+        const option = options.find((name) => IMPLICIT_ON.includes(name));
+        if (option !== undefined && isWord(tokens[j], 'ON')) return `SET ${option} ON`;
       }
       return undefined;
     },
@@ -394,12 +496,13 @@ const BATCH_RULES = [
 export function checkScript(text, options) {
   const split = splitScript(text, options);
   if (!split.ok) return split;
+  const count = { begins: 0, commits: 0 };
   for (const [index, { text: batchText, line }] of split.batches.entries()) {
     const where = { batch: index + 1, line };
     const { tokens, refusal } = tokenizeOrRefuse(batchText, { strict: true });
     if (refusal) return { ...refuseScript('script-unreadable', where), reason: `${SCRIPT_RULES['script-unreadable'].reason}: ${refusal.reason}` };
     for (const [rule, match] of BATCH_RULES) {
-      const found = match(tokens);
+      const found = match(tokens, count);
       if (found !== undefined) return refuseScript(rule, { ...where, ...(found === true ? {} : { keyword: found }) });
     }
   }
