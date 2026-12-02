@@ -169,7 +169,7 @@ binaries() {
        (map(.[$s]) | max_by($rank[.])),
        (map(.[$c] // "") | if any(contains(":setup")) then "reproduced" else "observed" end),
        (map(.[$p]) | unique | join(",")),
-       .[0][$k]] | @tsv' <<<"$1" |
+       .[0][$k]] | @tsv' <<<"$1" | tr -d '\r' |
     while IFS=$'\t' read -r tool status mode plugins kind; do
       case "$kind" in
         node-pkg) source="plugin data directory" ;;
@@ -189,7 +189,7 @@ binaries() {
 }
 
 discover() {
-  local cores by table line origin pat inc tree m d doc
+  local cores by root table line origin pat inc tree m d doc
   local -a machine=() pairs=()
   machine+=("$(rec os "$(uname -s)" set --arg observed_by "uname -s" --arg mode observed --arg supplied_by host)")
   if cores="$(nproc 2>/dev/null)" && [[ -n "$cores" ]]; then
@@ -204,7 +204,13 @@ discover() {
   else
     machine+=("$(unexamined cores "neither nproc nor getconf reported a count")")
   fi
-  machine+=("$(unexamined worktree_root "no discovery source is defined for it")")
+  if root="$(cd / && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG \
+    git config --global --includes --type=path --get worktreeroot.path 2>/dev/null)" && [[ -n "$root" ]]; then
+    machine+=("$(rec worktree_root "$root" set --arg observed_by "git config --global --get worktreeroot.path" \
+      --arg mode observed --arg supplied_by "git config worktreeroot.path")")
+  else
+    machine+=("$(unexamined worktree_root "git config worktreeroot.path is unset; the source-control worktree_root plugin option is not read")")
+  fi
   machine+=("$(unexamined report_root "no discovery source is defined for it")")
   if [[ -z "$PREREQ" ]]; then
     machine+=("$(unexamined binaries "no prerequisites table supplied; run /harness-ops:prerequisites and pass its output with --prerequisites")")
@@ -235,7 +241,7 @@ discover() {
       --argjson f2 "$(file_fact "git_include_file:$inc" "$inc")" \
       '{tree: $tree, git_include: $gi, gh: $gh, facts: [$f1, $f2]}')")
   done < <(cd / && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git config --list --show-origin 2>/dev/null |
-    jq -Rr 'capture("^(?<origin>[^\t]*)\t(?<key>includeif\\.gitdir(?:/i)?:(?<pat>.*)\\.path)=(?<inc>.*)$")? | [.origin, .pat, .inc] | @tsv')
+    jq -Rr 'capture("^(?<origin>[^\t]*)\t(?<key>includeif\\.gitdir(?:/i)?:(?<pat>.*)\\.path)=(?<inc>.*)$")? | [.origin, .pat, .inc] | @tsv' | tr -d '\r')
 
   m="$(printf '%s\n' "${machine[@]}" | jq -sc 'sort_by(.key)')"
   d="$(printf '%s\n' ${pairs[@]+"${pairs[@]}"} | jq -sc '.')"
@@ -342,9 +348,9 @@ apply() {
       continue
     fi
     while IFS= read -r hit; do
-      scope="$(jq -r .scope <<<"$hit")"
-      verdict="$(jq -r .r.verdict <<<"$hit")"
-      value="$(jq -r '.r.value // ""' <<<"$hit")"
+      scope="$(jq -r .scope <<<"$hit")" scope="${scope%$'\r'}"
+      verdict="$(jq -r .r.verdict <<<"$hit")" verdict="${verdict%$'\r'}"
+      value="$(jq -r '.r.value // ""' <<<"$hit")" value="${value%$'\r'}"
       if [[ "$scope" != machine ]]; then
         echo "conflict $key: recorded under domain $scope; pluginConfigs has one slot, so a per-domain identity is never applied there. Stopped for this option."
       elif [[ "$verdict" != set ]]; then
