@@ -215,4 +215,18 @@ mv "$CACHE_FILE.cut" "$CACHE_FILE"
 run "$CWD_REPO" sess-cache CLAUDE_PLUGIN_DATA="$CACHE_DATA"
 assert_not_contains "a cache without its end marker is ignored and the roots are resolved again" "$(stanza "$NEW_REPO" mine-new)" "locked"
 
+LINK_A="$TEST_TMPDIR/link-a" LINK_B="$TEST_TMPDIR/link-b"
+mkdir -p "$LINK_A" "$LINK_B"
+git config --file "$FAKE_HOME/a-target.inc" worktreeroot.path "$LINK_A"
+git config --file "$FAKE_HOME/b-target.inc" worktreeroot.path "$LINK_B"
+ln -s a-target.inc "$FAKE_HOME/active.inc"
+git config --file "$GLOBAL_CFG" --add include.path active.inc
+run "$CWD_REPO" sess-none CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+LINK_REPO="$(mkrepo)"
+git -C "$LINK_REPO" worktree add -q "$LINK_B/mine-link" -b feat/mine-link
+git -C "$LINK_REPO" worktree lock --reason "$(reason sess-link)" "$LINK_B/mine-link"
+ln -sfn b-target.inc "$FAKE_HOME/active.inc"
+run "$CWD_REPO" sess-link CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+assert_not_contains "retargeting a symlinked include invalidates the cache, so the new root's claim is released" "$(stanza "$LINK_REPO" mine-link)" "locked"
+
 [[ $FAILED -eq 0 ]] || exit 1

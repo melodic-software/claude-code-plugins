@@ -120,6 +120,16 @@ roots_cache_load() {
           [[ "$state" == 0 ]] || return 1
         fi
         ;;
+      L$'\t'*)
+        line="${line#L$'\t'}"
+        path="${line%%$'\t'*}"
+        state="${line#*$'\t'}"
+        if [[ -e "$path" ]]; then
+          [[ -e "$state" && "$path" -ef "$state" ]] || return 1
+        else
+          [[ ! -e "$state" ]] || return 1
+        fi
+        ;;
       R$'\t'*) roots+=("${line#R$'\t'}") ;;
       E) ended=1 ;;
       *) return 1 ;;
@@ -132,10 +142,15 @@ roots_cache_load() {
 
 roots_cache_store() {
   [[ -n "$ROOTS_CACHE" ]] || return 0
-  local now f
-  local -A listed=()
+  local now f i raw
+  local -A listed=() linked=()
   local -a files=("${GIT_CONFIG_GLOBAL:-${HOME:-}/.gitconfig}" "${XDG_CONFIG_HOME:-${HOME:-}/.config}/git/config"
     ${WORKTREE_ROOT_ORIGINS[@]+"${WORKTREE_ROOT_ORIGINS[@]}"} ${WORKTREE_ROOT_INC_RESOLVED[@]+"${WORKTREE_ROOT_INC_RESOLVED[@]}"})
+  local -a raws=("${files[0]}" "${files[1]}")
+  for ((i = 0; i < ${#WORKTREE_ROOT_INC_PATHS[@]}; i++)); do
+    _worktree_root_include_path_to raw "${WORKTREE_ROOT_INC_PATHS[$i]}" "${WORKTREE_ROOT_INC_ORIGINS[$i]}"
+    raws+=("$raw")
+  done
   printf -v now '%(%s)T' -1
   {
     printf 'K\t%s\nT\t%s\n' "$ROOTS_CACHE_KEY" "$now"
@@ -143,6 +158,12 @@ roots_cache_store() {
       [[ -n "$f" && -z "${listed[$f]+x}" && "$f" != *$'\n'* ]] || continue
       listed["$f"]=1
       if [[ -e "$f" ]]; then printf 'F\t1\t%s\n' "$f"; else printf 'F\t0\t%s\n' "$f"; fi
+    done
+    for raw in "${raws[@]}"; do
+      [[ -n "$raw" && -z "${linked[$raw]+x}" && "$raw" != *[$'\n\t']* ]] || continue
+      linked["$raw"]=1
+      f="${_WORKTREE_ROOT_CANON_MEMO[$raw]:-$raw}"
+      [[ "$f" != *[$'\n\t']* ]] && printf 'L\t%s\t%s\n' "$raw" "$f"
     done
     for f in ${ROOTS[@]+"${ROOTS[@]}"}; do
       [[ "$f" != *$'\n'* ]] && printf 'R\t%s\n' "$f"
