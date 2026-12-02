@@ -624,7 +624,7 @@ const GATES = {
     "push-branches": "switch",
     publish: "switch",
   },
-  "work-resolve-issue.yml": { "check-admission": "switch", "pick-slot": "switch" },
+  "work-resolve-issue.yml": { "check-admission": "admission", "pick-slot": "switch" },
   "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch" },
 };
 
@@ -704,6 +704,10 @@ test("every gate in the workflows is classified, and only start gates read the b
       if (kind === "start") {
         assert.match(step, /^ {10}budget: "true"$/m, `${file} ${job} starts new work`);
         assert.doesNotMatch(step, /project:/, `${file} ${job}: the projection gate is the issue lane's alone`);
+      } else if (kind === "admission") {
+        assert.match(step, /^ {10}budget: "true"$/m, `${file} ${job} stops a budget-short run before its first API call`);
+        assert.match(step, /^ {10}project: "true"$/m, `${file} ${job} projects the window before its first API call`);
+        assert.doesNotMatch(step, /^ {10}(?:defer|wait-seconds|lane):/m, `${file} ${job} reads the budget once and never waits`);
       } else if (kind === "first-call") {
         assert.match(step, FIRST_CALL, `${file} ${job} starts new work on a starting caller's first call only`);
         assert.match(step, FIRST_CALL_PROJECT, `${file} ${job} projects the window on a starting caller's first call only`);
@@ -771,7 +775,7 @@ const budgetJobs = () =>
       const gates = (steps ?? []).flatMap((step, at) => (KILL_STEP.test(step) ? [at] : []));
       return kindsOf(kind)
         .map((each, index) => ({ file, job, cause: each === "defer" ? "defer" : "budget", steps, at: gates[index] ?? gates[0], each }))
-        .filter(({ each }) => each === "start" || each === "first-call" || each === "defer");
+        .filter(({ each }) => each === "start" || each === "admission" || each === "first-call" || each === "defer");
     }),
   );
 
