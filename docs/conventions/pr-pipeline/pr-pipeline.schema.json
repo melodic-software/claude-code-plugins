@@ -1575,6 +1575,11 @@
           "default": false,
           "description": "true lets an approving review of the head by a person on the trusted-actor list lift ci-status's pr-verify holds on a lanes App pull request (no pass, a changed link, a reader FAIL) and the local merge guard's FAIL hold. Absent or false: a FAIL at the head holds until a new head, or a later pass on the same change, and ci-status and the guard log each approval that would have lifted one."
         },
+        "vouch-provenance-hold": {
+          "type": "boolean",
+          "default": false,
+          "description": "true makes the babysit gate refuse a person's vouch that a bot or App touched: the merge opt-in label or the linked issue's admission label applied by a bot or through an App (labeler-not-human, labeler-via-app), and a write-access person's issue retitled or edited by one (babysit_merge_policy._label_provenance, _author_vouch_refusal). Absent, false or an unreadable config: those acts refuse nothing, and the gate logs each one that would have. A body or title edit after the label, and an unreadable edit history, refuse either way. Read at the default branch head."
+        },
         "agent-identity": {
           "type": "string",
           "pattern": "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\\[bot\\]$",
@@ -1640,12 +1645,12 @@
             "high-path-floor": {
               "type": "boolean",
               "default": false,
-              "description": "true scores a plugin or marketplace manifest change that installs or runs something new HIGH. Absent or false: no manifest review. The risk scorer's HIGH path floor (its built-in rows joined to floor-paths) and denied-paths count either way while path-holds is true. The local babysit lane always applies the manifest review."
+              "description": "true scores a plugin or marketplace manifest change that installs or runs something new HIGH. Absent or false: no manifest review. The risk scorer's HIGH path floor (its built-in rows joined to floor-paths) and denied-paths count either way while path-holds is true. The local babysit lane reads it too, and the gate report lists each manifest review it skipped."
             },
             "path-holds": {
               "type": "boolean",
               "default": false,
-              "description": "Controls the pr-merge lane's path holds and ci-status's exempt-author and App holds on trust-gate paths. True holds a pull request for a changed path alone, on the risk scorer's path floor and denied-paths (`high-path:` and `review-path:`), enable-auto-merge's and ci-status's hold paths. Absent or false: no path holds it, except that ci-status still holds a Dependabot pull request that changes a trust-gate path; the gate report lists each skipped hold. Unsafe or aliasing paths, the manifest review, cost holds and the trusted-actor widening count either way. The local babysit lane always holds paths."
+              "description": "Controls the pr-merge and local babysit lanes' path holds and ci-status's exempt-author and App holds on trust-gate paths. True holds a pull request for a changed path alone, on the risk scorer's path floor and denied-paths (`high-path:` and `review-path:`), enable-auto-merge's and ci-status's hold paths. Absent or false: no path holds it, except that ci-status still holds a Dependabot pull request that changes a trust-gate path; the gate report lists each skipped hold. Unsafe or aliasing paths, the manifest review, cost holds and the trusted-actor widening count either way."
             },
             "c2-contradictions": {
               "type": "boolean",

@@ -1862,6 +1862,23 @@ class LocalBabysitKeepsItsReads(Unattended):
         self.assertEqual(self.log, ["dequeue:all"])
         self.in_flight.assert_not_called()
 
+    def test_the_path_hold_switches_reach_the_local_score(self) -> None:
+        gate = ".github/scripts/pr-merge/clear-escalations.mjs"
+        self.files = ((dataclasses.replace(LOW_FILE, path=gate),), True)
+        self.config = dataclasses.replace(
+            self.config, floor_paths=evidence_tests.FLOOR_ROWS
+        )
+        for on, score, skipped in (
+            (False, "LOW", [{"code": f"high-path:{gate}", "detail": gate}]),
+            (True, "HIGH", []),
+        ):
+            self.config = dataclasses.replace(self.config, path_holds=on)
+            with self.subTest(path_holds=on):
+                _, out = self.run_main(merge_flag=False)
+                risk = out["unattended"]["risk"]
+                self.assertEqual(risk["score"], score, risk)
+                self.assertEqual(risk["pathHoldsSkipped"], skipped)
+
 
 class AllInputsGood(Unattended):
     def test_scores_low_and_enqueues_at_the_pinned_head_after_the_pin(self) -> None:
@@ -3512,7 +3529,9 @@ class ReasonsComment(Unattended):
         self.assertIn(HEAD, body)
 
     def test_a_floor_hold_says_a_human_merges_it(self) -> None:
-        self.config = dataclasses.replace(self.config, denied_paths=HELD)
+        self.config = dataclasses.replace(
+            self.config, denied_paths=HELD, path_holds=True
+        )
         self.files = ((dataclasses.replace(LOW_FILE, path=".gitmodules"),), True)
         self.run_main()
         body = next(
@@ -4034,7 +4053,9 @@ class ReasonsComment(Unattended):
         ):
             with self.subTest(name):
                 self.setUp()
-                self.config = dataclasses.replace(self.config, denied_paths=HELD)
+                self.config = dataclasses.replace(
+                    self.config, denied_paths=HELD, path_holds=True
+                )
                 self.files = files
                 self.lanes = lanes
                 self.run_main()
@@ -4044,7 +4065,9 @@ class ReasonsComment(Unattended):
                     if "babysit-merge-risk" in " ".join(c.args[0])
                 )
                 self.setUp()
-                self.config = dataclasses.replace(self.config, denied_paths=HELD)
+                self.config = dataclasses.replace(
+                    self.config, denied_paths=HELD, path_holds=True
+                )
                 self.files = files
                 self.lanes = lanes
                 self.earlier_sweep(body)
