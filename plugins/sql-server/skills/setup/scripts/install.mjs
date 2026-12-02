@@ -80,7 +80,8 @@ const envValue = (env, name) => {
 
 /**
  * `npm ci` for production dependencies, without install scripts, spawned with no shell. On win32
- * npm is a .cmd launcher, so it runs through an absolute cmd.exe with constant arguments.
+ * npm is a .cmd launcher, so it runs through an absolute cmd.exe with constant arguments
+ * (https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows).
  *
  * @param {{ env?: Record<string, string | undefined>, platform?: string, spawn?: typeof spawnSync }} [options]
  * @returns {Installer}

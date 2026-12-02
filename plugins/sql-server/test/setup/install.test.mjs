@@ -68,6 +68,14 @@ const treeDigest = (dir) =>
 
 const loadable = async () => ({ ok: true });
 
+/** A copy of this plugin's source tree that reports another version. */
+const sourceAtVersion = (sourceVersion) => {
+  const dir = freshDir('source');
+  for (const path of copySet(PLUGIN_ROOT)) cpSync(join(PLUGIN_ROOT, path), join(dir, path), { recursive: true });
+  writeFileSync(join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ version: sourceVersion }));
+  return dir;
+};
+
 /** A stdio client for one server process; stop() ends it and waits for the exit. */
 function startServer(launchPath, args, cwd) {
   const child = spawn(process.execPath, [launchPath, ...args], { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -198,11 +206,8 @@ describe('install stages, swaps and keeps one previous copy', () => {
   });
 
   it('swaps while the installed copy has a running process, which keeps answering', async () => {
-    const otherSource = freshDir('source');
-    for (const path of copySet(PLUGIN_ROOT)) cpSync(join(PLUGIN_ROOT, path), join(otherSource, path), { recursive: true });
-    writeFileSync(join(otherSource, '.claude-plugin', 'plugin.json'), JSON.stringify({ version: '9.9.9' }));
     const dataDir = freshDir('running');
-    assert.equal((await install({ dataDir, sourceRoot: otherSource, installer: stubInstaller })).ok, true);
+    assert.equal((await install({ dataDir, sourceRoot: sourceAtVersion('9.9.9'), installer: stubInstaller })).ok, true);
 
     const running = startServer(serverLaunchPath(dataDir), ['--config', VALID_CONFIG, '--environment', 'alpha'], freshDir('cwd'));
     try {
@@ -319,6 +324,25 @@ describe('the default probe starts the copy against the current config', () => {
     const result = await probeWith(VALID_CONFIG, ['missing']);
     assert.equal(result.ok, false);
     assert.match(result.reason, /config-invalid/);
+  });
+});
+
+describe('rollback probes the real previous copy before swapping', () => {
+  it('refuses a config the previous copy cannot load, then swaps for one it can', async () => {
+    const dataDir = freshDir('real-rollback');
+    assert.equal((await install({ dataDir, sourceRoot: sourceAtVersion('9.9.9'), installer: stubInstaller })).ok, true);
+    assert.equal((await install({ dataDir, installer: stubInstaller })).ok, true);
+    const before = treeDigest(dataDir);
+
+    const refused = await rollback({ dataDir, configPath: INVALID_CONFIG, environments: ['alpha'] });
+    assert.equal(refused.ok, false);
+    assert.match(refused.reason, /config-invalid/);
+    assert.deepEqual(treeDigest(dataDir), before);
+
+    const back = await rollback({ dataDir, configPath: VALID_CONFIG, environments: ['alpha'] });
+    assert.equal(back.ok, true, back.reason);
+    assert.equal(back.restoredVersion, '9.9.9');
+    assert.equal(back.previousVersion, version);
   });
 });
 

@@ -26,7 +26,8 @@ const pathValue = (env, platform) => {
 /**
  * Finds the claude binary in the PATH directories only. A relative or empty PATH entry is skipped,
  * since it would resolve against the working directory. On win32 a claude.cmd or claude.ps1
- * launcher is refused: Node cannot spawn either without a shell.
+ * launcher is refused: Node cannot spawn either without a shell
+ * (https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows).
  *
  * @param {{ env?: Record<string, string | undefined>, platform?: string, exists?: (path: string) => boolean }} [options]
  * @returns {{ path: string } | { refused: string }}

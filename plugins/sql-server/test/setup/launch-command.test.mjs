@@ -126,10 +126,10 @@ describe('printedCommands prints the argv for bash and for PowerShell', () => {
   });
 
   it("escapes a ' the way each shell reads it", () => {
-    const argv = [...small.slice(0, 12), '--config', "/home/o'neil/sql.json"];
+    const argv = [...small.slice(0, 12), '--config', "/srv/alpha's config/sql.json"];
     const [bash, powershell] = printedCommands(argv, { platform: 'linux' });
-    assert.ok(bash.text.endsWith("--config '/home/o'\\''neil/sql.json'"), bash.text);
-    assert.ok(powershell.text.endsWith("--config '/home/o''neil/sql.json'"), powershell.text);
+    assert.ok(bash.text.endsWith("--config '/srv/alpha'\\''s config/sql.json'"), bash.text);
+    assert.ok(powershell.text.endsWith("--config '/srv/alpha''s config/sql.json'"), powershell.text);
   });
 
   it('quotes a comma and a leading @ for PowerShell only', () => {

@@ -2,13 +2,15 @@ import { isAbsolute } from 'node:path';
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const BASH_BARE = /^[A-Za-z0-9_@%+=:,./-]+$/;
-// PowerShell reads a bare comma as the array operator and a leading @ as splatting, so both are quoted there.
+// PowerShell reads a bare comma as the array operator and a leading @ as splatting, so both are quoted there:
+// https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing
 const POWERSHELL_BARE = /^[A-Za-z0-9_%+=:./-][A-Za-z0-9_@%+=:./-]*$/;
 const WINDOWS_PATH = /^[A-Za-z]:\\/;
 
 /**
  * The `claude` argv (without `claude`) that registers one sql-server stdio server at user scope.
- * `${NAME}` stays literal so Claude Code, not a shell, resolves each variable when it starts the server.
+ * `${NAME}` stays literal so Claude Code, not a shell, resolves each variable when it starts the server:
+ * https://code.claude.com/docs/en/mcp
  *
  * @param {object} input
  * @param {string} [input.name] The registration name.
@@ -62,7 +64,7 @@ const powershellQuote = quote(POWERSHELL_BARE, "''");
 
 /**
  * The argv as a command a person can paste, once per shell. On win32 a drive path prints with
- * forward slashes, which Git Bash leaves unconverted.
+ * forward slashes, which Git Bash leaves unconverted: https://www.msys2.org/docs/filesystem-paths/
  *
  * @param {string[]} argv
  * @param {{ platform?: string }} [options]
