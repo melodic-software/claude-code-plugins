@@ -94,6 +94,14 @@ user:
    file to the user to open locally.
 4. None of the above: report the file's absolute path and say how to open it.
 
+The plugin's `medium` option, which reads `${user_config.medium}` here, changes the ladder:
+
+- `terminal` or `file`: skip only tier 2 and never offer to publish; tiers 1, 3 and 4
+  run as listed.
+- `artifact` or `hosted`: make the tier 2 offer first when the session can publish;
+  if the user declines, follow tiers 1, 3 and 4 without offering again.
+- `auto`, empty, unsubstituted, or any other value: use the ladder as listed.
+
 Degrade visibly at every tier; never name a delivery surface as guaranteed.
 
 - **Pointer**: when deciding whether the upstream flow can open the file in this
