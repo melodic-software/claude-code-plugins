@@ -205,7 +205,7 @@ amendment. The decision stands: no policy narrowing of what a mod may do.
   starts Claude first writes root-owned `/etc/claude-code/managed-settings.json`, so the guard
   loads there. Lanes on ci-workflows' `run-claude-cli` run `apply-claude-managed-settings` before
   the launcher (the `Apply the Claude managed settings` step ahead of the `run-claude-cli` step in
-  `pr-verify.yml` job `check-intent`, `intake-triage.yml` job `refine-issue`,
+  `pr-verify.yml` job `check-intent`, `intake-triage.yml` job `elaborate-issue`,
   `pr-run-activity-read.yml` job `run` and `pr-unblock.yml` job `adjudicate-feedback`, and in the
   review and intake reusables), and the launcher refuses to start without it (the note above that
   step in `pr-verify.yml` job `check-intent`). The plugin-eval lanes, which call `claude` directly,

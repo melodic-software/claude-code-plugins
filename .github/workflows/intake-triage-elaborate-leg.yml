@@ -1,4 +1,4 @@
-name: Intake Triage Refine Leg
+name: Intake Triage Elaborate Leg
 
 on:
   workflow_call:
@@ -15,11 +15,11 @@ on:
         required: true
         type: string
       mode:
-        description: refine-select's mode (refine or size-split)
+        description: elaborate-select's mode (elaborate or size-split)
         required: true
         type: string
       context-sha256:
-        description: The SHA-256 refine-select recorded for context.json
+        description: The SHA-256 elaborate-select recorded for context.json
         required: true
         type: string
       standards-sha:
@@ -48,8 +48,8 @@ on:
         value: ${{ jobs.leg.outputs.next-leg }}
       next-reason:
         value: ${{ jobs.leg.outputs.next-reason }}
-      refined:
-        value: ${{ jobs.leg.outputs.refined }}
+      elaborated:
+        value: ${{ jobs.leg.outputs.elaborated }}
 
 permissions: {}
 
@@ -59,7 +59,7 @@ defaults:
 
 jobs:
   leg:
-    name: Refine Leg
+    name: Elaborate Leg
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     cache-mode: read
@@ -68,7 +68,7 @@ jobs:
     outputs:
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
-      refined: ${{ steps.upload.outcome == 'success' }}
+      elaborated: ${{ steps.upload.outcome == 'success' }}
     env:
       API_BUDGET_TOKEN: github-token
     steps:
@@ -106,8 +106,8 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         uses: actions/download-artifact@v8
         with:
-          name: refine-context-${{ github.run_attempt }}
-          path: ${{ github.workspace }}/refine-data
+          name: elaborate-context-${{ github.run_attempt }}
+          path: ${{ github.workspace }}/elaborate-data
 
       - name: Check the context
         id: context
@@ -115,9 +115,9 @@ jobs:
         env:
           EXPECTED: ${{ inputs.context-sha256 }}
         run: |
-          actual=$(sha256sum "$GITHUB_WORKSPACE/refine-data/context.json" | cut -d' ' -f1)
+          actual=$(sha256sum "$GITHUB_WORKSPACE/elaborate-data/context.json" | cut -d' ' -f1)
           if ! [[ $EXPECTED =~ ^[0-9a-f]{64}$ ]] || [ "$actual" != "$EXPECTED" ]; then
-            echo "::error::the context file is not the one refine-select wrote"
+            echo "::error::the context file is not the one elaborate-select wrote"
             exit 1
           fi
 
@@ -128,7 +128,7 @@ jobs:
         with:
           model-route: triage-issue
           base-path: .base
-          output-path: ${{ runner.temp }}/refine-models.json
+          output-path: ${{ runner.temp }}/elaborate-models.json
           standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Check the API key
@@ -178,24 +178,24 @@ jobs:
         id: prompt
         if: steps.credential.outputs.present == 'true'
         env:
-          DATA: ${{ github.workspace }}/refine-data
+          DATA: ${{ github.workspace }}/elaborate-data
           REPO_DIR: ${{ github.workspace }}/.base
           MODE: ${{ inputs.mode }}
           MODEL: ${{ steps.models.outputs.model }}
-          PROMPT_FILE: ${{ runner.temp }}/refine-prompt.md
-          SCHEMA_FILE: ${{ runner.temp }}/refine-schema.json
+          PROMPT_FILE: ${{ runner.temp }}/elaborate-prompt.md
+          SCHEMA_FILE: ${{ runner.temp }}/elaborate-schema.json
         run: |
           if [ -z "$MODEL" ]; then
             echo "::error::the triage-issue profile's model is default, which run-claude-cli cannot pass; name an alias"
             exit 1
           fi
           domains="code.claude.com platform.claude.com docs.anthropic.com docs.github.com nodejs.org docs.python.org"
-          prompt=$(<"$REPO_DIR/.github/scripts/intake-triage/refine-prompt.md")
+          prompt=$(<"$REPO_DIR/.github/scripts/intake-triage/elaborate-prompt.md")
           prompt=${prompt//DOMAINS/${domains// /, }}
-          schema=$(<"$REPO_DIR/.github/scripts/intake-triage/refine-schema.json")
+          schema=$(<"$REPO_DIR/.github/scripts/intake-triage/elaborate-schema.json")
           # A Size Large issue admission parked (owner Q93): the output is
           # item numbers, or target names copied from the items, which
-          # refine.mjs checks as a partition or a target-subset split.
+          # elaborate.mjs checks as a partition or a target-subset split.
           if [ "$MODE" = size-split ]; then
             prompt=$(<"$REPO_DIR/.github/scripts/intake-triage/size-split-prompt.md")
             schema='{"type":"object","properties":{"parts":{"type":"array","items":{"type":"array","minItems":1,"items":{"type":"integer"}}},"groups":{"type":"array","items":{"type":"array","minItems":1,"items":{"type":"string","minLength":2,"maxLength":100}}},"order":{"type":"array","items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer"}}}},"required":["parts","groups","order"],"additionalProperties":false}'
@@ -215,7 +215,7 @@ jobs:
         with:
           install-subprocess-isolation: "true"
 
-      - name: Refine the issue
+      - name: Elaborate the issue
         id: run
         if: steps.prompt.outcome == 'success'
         continue-on-error: true
@@ -224,9 +224,9 @@ jobs:
         env:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
-          lane: refine-issue
+          lane: elaborate-issue
           role: intake
-          prompt-file: ${{ runner.temp }}/refine-prompt.md
+          prompt-file: ${{ runner.temp }}/elaborate-prompt.md
           preamble: You are running unattended in GitHub Actions. No person can answer a question during this run, and you change nothing.
           api-key: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           subscription-token: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
@@ -242,7 +242,7 @@ jobs:
             Glob
             WebFetch
           allowed-tools: |
-            Read(./refine-data/**)
+            Read(./elaborate-data/**)
             WebFetch(domain:code.claude.com)
             WebFetch(domain:platform.claude.com)
             WebFetch(domain:docs.anthropic.com)
@@ -258,7 +258,7 @@ jobs:
             Agent
             Skill
             mcp__*
-          json-schema-file: ${{ runner.temp }}/refine-schema.json
+          json-schema-file: ${{ runner.temp }}/elaborate-schema.json
           leg-timeout-minutes: "20"
 
       - name: Upload the sealed transcript
@@ -285,14 +285,14 @@ jobs:
               auth) echo "::warning::the API refused the intake role's API key (INTAKE_CLAUDE_API_KEY), class auth; the owner must replace the secret" ;;
               *) echo "::warning::the intake role's API key (INTAKE_CLAUDE_API_KEY) hit a credit stop; rotate a spare key in" ;;
             esac
-            echo "::notice::refine-issue-subscription refines on the subscription token"
+            echo "::notice::elaborate-issue-subscription elaborates on the subscription token"
           else
             case "$HANDOFF_REASON" in
               limit-stop) echo "::notice::the intake role's subscription (INTAKE_CLAUDE_CODE_OAUTH_TOKEN) is at its usage limit" ;;
               credit-stop) echo "::notice::the intake role's subscription (INTAKE_CLAUDE_CODE_OAUTH_TOKEN) is out of credit" ;;
               *) echo "::warning::the API refused the intake role's subscription token (INTAKE_CLAUDE_CODE_OAUTH_TOKEN), class auth; the owner must replace the secret" ;;
             esac
-            echo "::notice::refine-issue-fallback refines on FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"
+            echo "::notice::elaborate-issue-fallback elaborates on FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"
           fi
 
       - name: Write the key's credit-stop marker
@@ -335,15 +335,15 @@ jobs:
           outcome: ${{ steps.run.outcome }}
           execution-file: ${{ steps.run.outputs.execution-file }}
           log-file: ${{ steps.run.outputs.log-file }}
-          lane: Refine issue
-          lane-id: refine-issue
+          lane: Elaborate issue
+          lane-id: elaborate-issue
           credential: ${{ steps.run.outputs.credential }}
           handoff: ${{ steps.run.outputs.handoff }}
           known-failure-class: ${{ steps.run.outputs.lane-class }}
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ${{ inputs.leg != 'key' && steps.credential.outputs.fallback-reason || '' }}
 
-      - name: Collect the refinement
+      - name: Collect the elaboration
         id: collect
         if: steps.run.outcome == 'success' && steps.run.outputs.structured-output-file != ''
         env:
@@ -353,10 +353,10 @@ jobs:
           ISSUE_NUMBER: ${{ inputs.issue-number }}
         run: |
           bash .base/.github/scripts/read-patch/check-permission-mode.sh
-          mkdir -p "$RUNNER_TEMP/refinement"
+          mkdir -p "$RUNNER_TEMP/elaboration"
           jq -n --arg issue "$ISSUE_NUMBER" --rawfile output "$OUTPUT_FILE" \
             '{version: 1, issue: $issue, output: ($output | try fromjson catch null)}' \
-            > "$RUNNER_TEMP/refinement/refinement.json"
+            > "$RUNNER_TEMP/elaboration/elaboration.json"
 
       - name: Scan the upload for credentials
         id: scan-upload
@@ -365,25 +365,25 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/refinement/refinement.json
+          path: ${{ runner.temp }}/elaboration/elaboration.json
 
-      - name: Upload the refinement
+      - name: Upload the elaboration
         id: upload
         if: >-
           (steps.collect.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: refinement-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/refinement/refinement.json
+          name: elaboration-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/elaboration/elaboration.json
           retention-days: 1
           if-no-files-found: error
 
-      - name: Fail without a refinement
+      - name: Fail without an elaboration
         if: >-
           always() && steps.context.outcome == 'success' && steps.upload.outcome != 'success'
           && (inputs.leg == 'fallback' || steps.run.outputs.handoff != 'true' && steps.credential.outputs.present != 'false')
         run: |
-          echo "::error::the refinement left no output for this issue"
+          echo "::error::the elaboration left no output for this issue"
           exit 1
 
       - name: Pick the next leg
