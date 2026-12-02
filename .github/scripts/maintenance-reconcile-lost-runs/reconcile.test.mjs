@@ -2646,10 +2646,17 @@ test("a stopped review run from before the job rename is read by its old job nam
   assert.deepEqual(reviewed.reruns, []);
 });
 
-test("both stopped lanes of a head go in one pass; a head whose two records do not fit the uploads left waits", async (t) => {
+const SWITCHES_OFF = { CLAUDE_REVIEW_DISABLED: "false", CLAUDE_SECURITY_REVIEW_DISABLED: "false" };
+const bothLanesStopped = (n) => [redChecks(100 + n, sha(n)), stoppedRun(200 + n, sha(n)), stoppedRun(300 + n, sha(n), { path: SECURITY_REVIEW })];
+const windowsLost = (n) => run(400 + n, sha(n), { path: WINDOWS });
+const bothLanesHeld = (n) => [rateHeldChecks(100 + n, sha(n)), rateHeldRun(200 + n, sha(n)), rateHeldRun(300 + n, sha(n), { path: SECURITY_REVIEW })];
+const heldWindowsLost = (n) => run(400 + n, sha(n), { path: WINDOWS, created: HELD_AT });
+const heldPass = () => RESET_MS + 61_000;
+
+test("both rate-held lanes of a head go in one pass; a head whose two records do not fit the uploads left waits", async (t) => {
   const log = t.mock.method(console, "log", () => {});
-  const runs = [1, 2, 3].flatMap((n) => [redChecks(100 + n, sha(n)), stoppedRun(200 + n, sha(n)), stoppedRun(300 + n, sha(n), { path: SECURITY_REVIEW })]);
-  const { code, outputs, reruns } = await reconcile({ pulls: [pr(1), pr(2), pr(3)], runs });
+  const runs = [1, 2, 3].flatMap((n) => bothLanesHeld(n));
+  const { code, outputs, reruns } = await reconcile({ pulls: [pr(1), pr(2), pr(3)], runs, now: heldPass() });
   assert.equal(code, 0);
   assert.deepEqual(reruns, [201, 301]);
   assert.deepEqual(records(outputs), [`reconcile-rerun-201-2-${sha(1)}`, `reconcile-rerun-301-2-${sha(1)}`, ""]);
@@ -2657,34 +2664,39 @@ test("both stopped lanes of a head go in one pass; a head whose two records do n
   for (const n of [2, 3]) {
     assert.ok(said.includes(`reconcile: #${n}: deferred, no record upload left this pass`), `#${n} waits`);
   }
+  log.mock.resetCalls();
+  const stopped = await reconcile({ pulls: [pr(1), pr(2), pr(3)], runs: [1, 2, 3].flatMap((n) => bothLanesStopped(n)) });
+  assert.deepEqual(stopped.reruns, [201, 301, 202, 302, 203, 303], "kill-switch stops take the defer band, whose record uploads are its own");
+  assert.equal(stopped.outputs["record-6"], `reconcile-rerun-303-2-${sha(3)}`);
+  assert.ok(!log.mock.calls.some((c) => String(c.arguments[0]).includes("no record upload left")));
 });
 
-const SWITCHES_OFF = { CLAUDE_REVIEW_DISABLED: "false", CLAUDE_SECURITY_REVIEW_DISABLED: "false" };
-const bothLanesStopped = (n) => [redChecks(100 + n, sha(n)), stoppedRun(200 + n, sha(n)), stoppedRun(300 + n, sha(n), { path: SECURITY_REVIEW })];
-const windowsLost = (n) => run(400 + n, sha(n), { path: WINDOWS });
-
-test("both lanes a kill switch stopped on one head are re-run whole in one pass, each with its own attempt-2 record and its own place", async (t) => {
+test("both lanes a kill switch stopped on one head are re-run whole in one pass, each with its own attempt-2 record, in the defer band beside the re-run places", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const runs = [...bothLanesStopped(1), windowsLost(2), windowsLost(3)];
   const { code, reruns, failedJobReruns, outputs } = await reconcile({ pulls: [pr(1), pr(2), pr(3)], runs, env: SWITCHES_OFF });
   assert.equal(code, 0);
-  assert.deepEqual(reruns, [201, 301, 402], "each lane's whole run, so its attempt 1 stays the stopped one the merge gate reads");
+  assert.deepEqual(reruns, [201, 301, 402, 403], "each lane's whole run, so its attempt 1 stays the stopped one the merge gate reads");
   assert.deepEqual(failedJobReruns, []);
   assert.deepEqual(records(outputs), [`reconcile-rerun-201-2-${sha(1)}`, `reconcile-rerun-301-2-${sha(1)}`, ""]);
-  assert.ok(log.mock.calls.some((c) => c.arguments[0] === "reconcile: #3: deferred, all 3 re-run places taken"), "the two lanes took two of the three places");
-  assert.equal(outputs.clean, "");
+  assert.ok(!log.mock.calls.some((c) => String(c.arguments[0]).includes("#3: deferred")), "the two lanes took no re-run place");
+  log.mock.resetCalls();
+  const held = await reconcile({ pulls: [pr(1), pr(2), pr(3)], runs: [...bothLanesHeld(1), heldWindowsLost(2), heldWindowsLost(3)], env: SWITCHES_OFF, now: heldPass() });
+  assert.deepEqual(held.reruns, [201, 301, 402], "a rate-held review still takes its own re-run place");
+  assert.ok(log.mock.calls.some((c) => c.arguments[0] === "reconcile: #3: deferred, all 3 re-run places taken"), "the two rate-held lanes took two of the three places");
+  assert.equal(held.outputs.clean, "");
 });
 
-test("a stopped lane with no place left is deferred, not skipped, and the pass writes no clean", async (t) => {
+test("a rate-held lane with no place left is deferred, not skipped, and the pass writes no clean", async (t) => {
   const log = t.mock.method(console, "log", () => {});
-  const runs = [windowsLost(1), windowsLost(2), windowsLost(3), ...bothLanesStopped(4)];
-  const full = await reconcile({ pulls: [1, 2, 3, 4].map((n) => pr(n)), runs, env: SWITCHES_OFF });
+  const runs = [heldWindowsLost(1), heldWindowsLost(2), heldWindowsLost(3), ...bothLanesHeld(4)];
+  const full = await reconcile({ pulls: [1, 2, 3, 4].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: heldPass() });
   assert.deepEqual(full.reruns, [401, 402, 403]);
   assert.deepEqual(records(full.outputs), ["", "", ""]);
   assert.equal(full.outputs.clean, "");
   assert.ok(log.mock.calls.some((c) => c.arguments[0] === "reconcile: #4: deferred, all 3 re-run places taken"));
   log.mock.resetCalls();
-  const one = await reconcile({ pulls: [1, 2, 4].map((n) => pr(n)), runs: [windowsLost(1), windowsLost(2), ...bothLanesStopped(4)], env: SWITCHES_OFF });
+  const one = await reconcile({ pulls: [1, 2, 4].map((n) => pr(n)), runs: [heldWindowsLost(1), heldWindowsLost(2), ...bothLanesHeld(4)], env: SWITCHES_OFF, now: heldPass() });
   assert.deepEqual(one.reruns, [401, 402], "a head's two lanes wait together, so their completions cost ci-status one attempt");
   assert.equal(one.outputs.clean, "");
   assert.ok(log.mock.calls.some((c) => c.arguments[0] === "reconcile: #4: deferred, only 1 of 3 re-run places left"));
@@ -2747,6 +2759,16 @@ test("deferred reviews take their own band, so they go beside a full set of re-r
   assert.deepEqual(reruns, [401, 402, 403, 204, 304, 205, 305]);
   assert.equal(outputs["record-4"], `reconcile-rerun-305-2-${sha(5)}`, "past the three places' uploads");
   assert.ok(!log.mock.calls.some((c) => String(c.arguments[0]).includes("#4: deferred")));
+});
+
+test("kill-switch-stopped reviews take the defer band too, so they go beside a full set of re-run places", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const bothStopped = (n) => [redChecks(100 + n, sha(n)), stoppedRun(200 + n, sha(n)), stoppedRun(300 + n, sha(n), { path: SECURITY_REVIEW })];
+  const runs = [windowsLost(1), windowsLost(2), windowsLost(3), ...bothStopped(4), ...bothStopped(5)];
+  const { code, reruns } = await reconcile({ pulls: [1, 2, 3, 4, 5].map((n) => pr(n)), runs, env: SWITCHES_OFF });
+  assert.equal(code, 0);
+  assert.deepEqual(reruns, [401, 402, 403, 204, 304, 205, 305]);
+  assert.ok(!log.mock.calls.some((c) => String(c.arguments[0]).includes(`re-run places taken`)));
 });
 
 test("the defer band starts at most DEFER_MAX re-runs a pass, a head's two lanes together, and the rest wait with no clean", async (t) => {
@@ -2859,7 +2881,7 @@ test("a queued review already re-run (attempt 2) is skipped, so a later tick nev
   assert.deepEqual((await followUpTick(queued(1), { pulls: [pr(1)], runs: one })).reruns, [301], "the lane still at attempt 1 goes");
 });
 
-test("a follow-up tick leaves a queued review alone while its checks run is still going, before its reset's grace, or when a kill switch stop needs a place", async (t) => {
+test("a follow-up tick leaves a queued review alone while its checks run is still going, before its reset's grace, or when a rate-limit hold needs a place; a queued kill switch stop takes the recovery band", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const said = () => log.mock.calls.map((c) => String(c.arguments[0]));
   const going = await followUpTick(queued(1), { pulls: [pr(1)], runs: deferredWaiting(1) });
@@ -2870,12 +2892,16 @@ test("a follow-up tick leaves a queued review alone while its checks run is stil
   assert.deepEqual(early.reruns, []);
   assert.ok(said().some((line) => line.startsWith(`reconcile: #1: review run 201 (${REVIEW}) was deferred on the GITHUB_TOKEN budget; waiting for the rate-limit reset at`)));
   log.mock.resetCalls();
+  const held = await followUpTick(queued(1), { pulls: [pr(1)], runs: bothLanesHeld(1), now: heldPass() });
+  assert.deepEqual(held.reruns, []);
+  assert.ok(said().includes("reconcile: #1: its stopped reviews are not all queued deferrals or kill switch stops, and a full pass counts the re-run places; the next full pass decides its reviews"));
+  log.mock.resetCalls();
   const stopped = await followUpTick(queued(1), { pulls: [pr(1)], runs: bothLanesStopped(1) });
-  assert.deepEqual(stopped.reruns, []);
-  assert.ok(said().includes("reconcile: #1: its stopped reviews are not all queued deferrals, and a full pass counts the re-run places; the next full pass decides its reviews"));
+  assert.deepEqual(stopped.reruns, [201, 301], "a kill switch stop is a recovery, as a deferral is");
+  assert.ok(!said().some((line) => line.includes("the next full pass decides its reviews")));
 });
 
-test("a follow-up tick leaves the head to the full pass when its queued checks run is superseded, its PR left main, a CI run needs recovery first, or a stopped sibling is not a queued deferral", async (t) => {
+test("a follow-up tick leaves the head to the full pass when its queued checks run is superseded, its PR left main, a CI run needs recovery first, or a stopped sibling is neither a queued deferral nor a queued kill switch stop", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const posts = (result) => result.calls.filter((c) => c.startsWith("POST "));
   const newer = redChecks(150, sha(1), { created: "2026-10-19T19:10:00Z" });
@@ -2892,9 +2918,13 @@ test("a follow-up tick leaves the head to the full pass when its queued checks r
   assert.deepEqual(posts(recovery), [], "a cancelled CI run on the head is the full pass's to re-run first");
   const flaky = await followUpTick(queued(1), { pulls: [pr(1)], runs: [...bothDeferred(1), failed(401, sha(1), { path: WINDOWS, jobs: MIXED_JOBS })] });
   assert.deepEqual(posts(flaky), [], "a failed first attempt of another CI run is the full pass's flake re-run first");
+  log.mock.resetCalls();
+  const heldSibling = [redChecks(101, sha(1), { created: HELD_AT, updated: HELD_AT }), deferredRun(201, sha(1), { created: HELD_AT }), rateHeldRun(301, sha(1), { path: SECURITY_REVIEW })];
+  assert.deepEqual(posts(await followUpTick(queued(1), { pulls: [pr(1)], runs: heldSibling, now: heldPass() })), [], "one deferred and one rate-held sibling go together in a full pass");
+  assert.ok(log.mock.calls.some((c) => c.arguments[0] === "reconcile: #1: its stopped reviews are not all queued deferrals or kill switch stops, and a full pass counts the re-run places; the next full pass decides its reviews"));
   const ownJobs = stoppedJobs().map((job) => ({ ...job, id: job.id + 1000 }));
   const mixed = [redChecks(101, sha(1)), deferredRun(201, sha(1)), stoppedRun(301, sha(1), { path: SECURITY_REVIEW }, ownJobs)];
-  assert.deepEqual(posts(await followUpTick(queued(1), { pulls: [pr(1)], runs: mixed })), [], "one deferred and one kill-switch sibling go together in a full pass");
+  assert.deepEqual((await followUpTick(queued(1), { pulls: [pr(1)], runs: mixed })).reruns, [201, 301], "one deferred and one kill-switch sibling both take the recovery band");
   const unqueued = await followUpTick(queued(1).slice(0, 1), { pulls: [pr(1)], runs: bothDeferred(1) });
   assert.deepEqual(posts(unqueued), [], "a stopped sibling the queue does not name");
   assert.deepEqual((await followUpTick(queued(1), { pulls: [pr(1)], runs: bothDeferred(1) })).reruns, [201, 301], "the same head with none of these goes");
@@ -3188,10 +3218,10 @@ test("the workflow has one scanned upload step for each record the plan can name
   }
 });
 
-test("a stopped review with no defer notice takes a re-run place now, as a switch stop does", async () => {
+test("a stopped review with no defer notice takes the defer band now, as a deferral does", async () => {
   const runs = [windowsLost(1), windowsLost(2), windowsLost(3), ...bothLanesStopped(4)];
   const { reruns } = await reconcile({ pulls: [1, 2, 3, 4].map((n) => pr(n)), runs, env: SWITCHES_OFF });
-  assert.deepEqual(reruns, [401, 402, 403]);
+  assert.deepEqual(reruns, [401, 402, 403, 204, 304]);
 });
 
 test("the hosted callers print the gate's cause and reset in the stop notice the reconciler reads", () => {
@@ -3849,7 +3879,7 @@ test("a review a kill switch stopped on a floor-failed head is re-run in the sam
   const first = await reconcile({ pulls: [pr(1)], runs: [failed(101, sha(1), { jobs: floorStatus() }), stoppedRun(201, sha(1))] });
   assert.deepEqual(first.failedJobReruns, [101]);
   assert.deepEqual(first.reruns, [201], "the floored CI Status could not name the stop, so the review's own jobs do");
-  assert.deepEqual(records(first.outputs), [`reconcile-rerun-101-2-${sha(1)}`, `reconcile-rerun-201-2-${sha(1)}`, ""]);
+  assert.deepEqual(records(first.outputs), [`reconcile-rerun-201-2-${sha(1)}`, `reconcile-rerun-101-2-${sha(1)}`, ""], "the review's band record comes before the floor's place");
   const again = await reconcile({ pulls: [pr(1)], runs: [failed(101, sha(1), { jobs: floorStatus() }), stoppedRun(201, sha(1), { attempt: 2 })] });
   assert.deepEqual(again.failedJobReruns, [101]);
   assert.deepEqual(again.reruns, []);
@@ -4054,54 +4084,103 @@ test("a floor-failed checks run and both reviews a kill switch stopped on its he
   assert.deepEqual(failedJobReruns, [44403903762]);
   assert.deepEqual(reruns, [44403904742, 44403904926]);
   assert.deepEqual(records(outputs), [
-    `reconcile-rerun-44403903762-2-${SWITCHED_HEAD}`,
     `reconcile-rerun-44403904742-2-${SWITCHED_HEAD}`,
     `reconcile-rerun-44403904926-2-${SWITCHED_HEAD}`,
-  ]);
+    `reconcile-rerun-44403903762-2-${SWITCHED_HEAD}`,
+  ], "the reviews' band records come before the floor's place");
 });
 
-test("with a re-run in flight, that floor and its two reviews need three places, so the set waits whole rather than send the floor alone", async (t) => {
+const FLOOR_AT = { created: "2026-11-18T21:36:00Z", updated: "2026-11-18T21:40:00Z" };
+const heldFloorHead = (n) => [failed(100 + n, sha(n), { jobs: floorStatus(), ...FLOOR_AT }), rateHeldRun(200 + n, sha(n)), rateHeldRun(300 + n, sha(n), { path: SECURITY_REVIEW })];
+
+test("with a re-run in flight, a floor and its two rate-held reviews need three places, so the set waits whole rather than send the floor alone; kill-switch-stopped reviews take the band and go with their floor", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const inFlight = run(110, sha(10), { status: "in_progress", attempt: 2 });
-  const { code, calls, outputs } = await reconcile({ pulls: [pr(10), switchedPull], runs: [inFlight, floorChecks, ...switchedReviews()], now: PASS_2150 });
+  const held = await reconcile({ pulls: [pr(10), pr(1)], runs: [inFlight, ...heldFloorHead(1)], now: PASS_2150 });
+  assert.equal(held.code, 0);
+  assert.deepEqual(held.calls.filter((c) => c.startsWith("POST ")), []);
+  assert.equal(held.outputs.clean, "");
+  assert.ok(log.mock.calls.some((c) => String(c.arguments[0]) === "reconcile: #1: deferred, only 2 of 3 re-run places left"));
+  log.mock.resetCalls();
+  const { code, reruns, failedJobReruns } = await reconcile({ pulls: [pr(10), switchedPull], runs: [inFlight, floorChecks, ...switchedReviews()], now: PASS_2150 });
   assert.equal(code, 0);
-  assert.deepEqual(calls.filter((c) => c.startsWith("POST ")), []);
-  assert.equal(outputs.clean, "");
-  assert.ok(log.mock.calls.some((c) => String(c.arguments[0]) === "reconcile: #17282: deferred, only 2 of 3 re-run places left"));
+  assert.deepEqual(failedJobReruns, [44403903762], "the floor takes one of the two places left");
+  assert.deepEqual(reruns, [44403904742, 44403904926]);
+  assert.ok(!log.mock.calls.some((c) => String(c.arguments[0]).includes("#17282: deferred")));
 });
 
-test("at the 21:50 pass, a set short of places and uploads after an earlier set in the pass waits whole, and the merge-risk run still gets a place", async (t) => {
+test("at the 21:50 pass, a rate-held set short of places and uploads after an earlier set in the pass waits whole, and the merge-risk run still gets a place; the recorded kill-switch set takes the band and goes whole", async (t) => {
   const log = t.mock.method(console, "log", () => {});
-  const otherFloor = failed(44403126378, sha(17280), { jobs: floorStatus(), created: "2026-11-18T21:36:00Z", updated: "2026-11-18T21:40:00Z" });
+  const otherFloor = failed(44403126378, sha(17280), { jobs: floorStatus(), ...FLOOR_AT });
+  const held = await reconcile({ pulls: [pr(17280), ratedPull, pr(17281)], runs: [otherFloor, ...heldFloorHead(17281), ratedChecks, raterRun()], now: PASS_2150 });
+  assert.equal(held.code, 0);
+  assert.deepEqual(held.failedJobReruns, [44403126378], "the floor does not go without its reviews");
+  assert.deepEqual(held.reruns, [44402781806]);
+  assert.deepEqual(records(held.outputs), [`reconcile-rerun-44403126378-2-${sha(17280)}`, `reconcile-rerun-44402781806-2-${RATER_TIP}`, ""]);
+  assert.equal(held.outputs.clean, "", "the deferred set keeps the next tick");
+  const said = log.mock.calls.map((c) => String(c.arguments[0]));
+  assert.ok(said.includes("reconcile: #17281: deferred, no record upload left this pass"));
+  assert.ok(!said.some((line) => line.includes("its stopped reviews deferred")));
+  log.mock.resetCalls();
   const { code, reruns, failedJobReruns, outputs } = await reconcile({
     pulls: [pr(17280), ratedPull, switchedPull],
     runs: [otherFloor, floorChecks, ...switchedReviews(), ratedChecks, raterRun()],
     now: PASS_2150,
   });
   assert.equal(code, 0);
-  assert.deepEqual(failedJobReruns, [44403126378], "the floor does not go without its reviews");
-  assert.deepEqual(reruns, [44402781806]);
-  assert.deepEqual(records(outputs), [`reconcile-rerun-44403126378-2-${sha(17280)}`, `reconcile-rerun-44402781806-2-${RATER_TIP}`, ""]);
-  assert.equal(outputs.clean, "", "the deferred set keeps the next tick");
-  const said = log.mock.calls.map((c) => String(c.arguments[0]));
-  assert.ok(said.includes("reconcile: #17282: deferred, no record upload left this pass"));
-  assert.ok(!said.some((line) => line.includes("its stopped reviews deferred")));
+  assert.deepEqual(failedJobReruns, [44403126378, 44403903762]);
+  assert.deepEqual(reruns, [44403904742, 44403904926, 44402781806]);
+  assert.deepEqual(
+    [1, 2, 3, 4, 5].map((n) => outputs[`record-${n}`]),
+    [
+      `reconcile-rerun-44403126378-2-${sha(17280)}`,
+      `reconcile-rerun-44403904742-2-${SWITCHED_HEAD}`,
+      `reconcile-rerun-44403904926-2-${SWITCHED_HEAD}`,
+      `reconcile-rerun-44403903762-2-${SWITCHED_HEAD}`,
+      `reconcile-rerun-44402781806-2-${RATER_TIP}`,
+    ],
+  );
+  assert.ok(!log.mock.calls.some((c) => String(c.arguments[0]).includes("#17282: deferred")));
 });
 
-test("a floor and its review that fit the places left but not the record uploads re-run the floor alone", async (t) => {
+test("a floor and its rate-held review that fit the places left but not the record uploads re-run the floor alone; a kill-switch-stopped review takes the band and goes with its floor", async (t) => {
   const log = t.mock.method(console, "log", () => {});
-  const when = { created: "2026-11-18T21:36:00Z", updated: "2026-11-18T21:40:00Z" };
-  const { code, reruns, failedJobReruns, outputs } = await reconcile({
-    pulls: [pr(1), switchedPull],
-    runs: [gated(201, sha(1), when), gated(301, sha(1), { path: SECURITY_REVIEW, ...when }), floorChecks, switchedReviews()[0]],
+  const gatedPair = [gated(201, sha(1), FLOOR_AT), gated(301, sha(1), { path: SECURITY_REVIEW, ...FLOOR_AT })];
+  const held = await reconcile({ pulls: [pr(1), pr(2)], runs: [...gatedPair, ...heldFloorHead(2).slice(0, 2)], now: PASS_2150 });
+  assert.equal(held.code, 0);
+  assert.deepEqual(held.failedJobReruns, [201, 301, 102]);
+  assert.deepEqual(held.reruns, []);
+  assert.deepEqual(records(held.outputs), [`reconcile-rerun-201-2-${sha(1)}`, `reconcile-rerun-301-2-${sha(1)}`, `reconcile-rerun-102-2-${sha(2)}`]);
+  assert.equal(held.outputs.clean, "");
+  assert.ok(log.mock.calls.some((c) => String(c.arguments[0]) === "reconcile: #2: its stopped reviews deferred, no record upload left this pass"));
+  log.mock.resetCalls();
+  const { code, reruns, failedJobReruns, outputs } = await reconcile({ pulls: [pr(1), switchedPull], runs: [...gatedPair, floorChecks, switchedReviews()[0]], now: PASS_2150 });
+  assert.equal(code, 0);
+  assert.deepEqual(failedJobReruns, [201, 301, 44403903762]);
+  assert.deepEqual(reruns, [44403904742]);
+  assert.deepEqual(
+    [1, 2, 3, 4].map((n) => outputs[`record-${n}`]),
+    [`reconcile-rerun-201-2-${sha(1)}`, `reconcile-rerun-301-2-${sha(1)}`, `reconcile-rerun-44403904742-2-${SWITCHED_HEAD}`, `reconcile-rerun-44403903762-2-${SWITCHED_HEAD}`],
+  );
+  assert.ok(!log.mock.calls.some((c) => String(c.arguments[0]).includes("its stopped reviews deferred")));
+});
+
+test("a floor whose kill-switch-stopped review overflows a full defer band is still re-run, and the review is queued for a follow-up tick, as a deferred review's floor is", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const heads = Array.from({ length: DEFER_MAX / 2 }, (_, i) => i + 1);
+  const { code, reruns, failedJobReruns, settled } = await reconcile({
+    pulls: [...heads.map((n) => pr(n)), switchedPull],
+    runs: [...heads.flatMap((n) => bothLanesStopped(n)).map((r) => ({ ...r, created_at: "2026-11-18T21:36:00Z" })), floorChecks, switchedReviews()[0]],
+    carry: null,
+    env: SWITCHES_OFF,
     now: PASS_2150,
   });
   assert.equal(code, 0);
-  assert.deepEqual(failedJobReruns, [201, 301, 44403903762]);
-  assert.deepEqual(reruns, []);
-  assert.deepEqual(records(outputs), [`reconcile-rerun-201-2-${sha(1)}`, `reconcile-rerun-301-2-${sha(1)}`, `reconcile-rerun-44403903762-2-${SWITCHED_HEAD}`]);
-  assert.equal(outputs.clean, "");
-  assert.ok(log.mock.calls.some((c) => String(c.arguments[0]) === "reconcile: #17282: its stopped reviews deferred, no record upload left this pass"));
+  assert.equal(reruns.length, DEFER_MAX);
+  assert.ok(!reruns.includes(44403904742));
+  assert.deepEqual(failedJobReruns, [44403903762], "the floor takes a re-run place while its review waits");
+  assert.ok(log.mock.calls.some((c) => c.arguments[0] === `reconcile: #17282: its deferred reviews wait, only 0 of ${DEFER_MAX} recovery places left this pass`));
+  assert.deepEqual(settled.waiting_reviews, [{ checksRunId: 44403903762, reviewRunId: 44403904742, pr: 17282, head: SWITCHED_HEAD, path: REVIEW, deferred: true }]);
 });
 
 test("that head waits inside the floor, and its reviews at attempt 2 are not re-run again", async (t) => {

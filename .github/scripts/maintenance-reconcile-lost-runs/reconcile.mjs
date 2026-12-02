@@ -538,6 +538,8 @@ export const rateHeld = async (jobs, notesOf) => {
 export const RATE_RESET_GRACE_MS = 60_000;
 export const DEFER_STEP = "Note the deferral";
 export const DEFERRED = "success (deferred)";
+export const KILL_SWITCH_STOP = "success (kill switch stop)";
+export const RECOVERED = new Set([DEFERRED, KILL_SWITCH_STOP]);
 export const deferReset = async (jobs, notesOf) => {
   const gate = jobs.find((job) => GATE_JOBS.has(job?.name) && Number.isSafeInteger(job.id) && job.steps?.some((step) => step?.name === REVIEW_STOP_STEP && step.conclusion === "success"));
   const resets = gate ? deferResets(await notesOf(gate)) : [];
@@ -588,7 +590,7 @@ export async function stoppedReviews({ call, repo, own, pull, env, now, readJobs
       say(`#${pull.number}: review run ${r.id} (${r.path}) ${defer !== undefined ? "was deferred on the GITHUB_TOKEN budget" : stopped ? "was stopped by a kill switch" : "held on a GitHub API rate limit"}; waiting, ${hold}`);
       continue;
     }
-    const conclusion = defer !== undefined ? DEFERRED : stopped ? "success (kill switch stop)" : "success (rate-limit hold)";
+    const conclusion = defer !== undefined ? DEFERRED : stopped ? KILL_SWITCH_STOP : "success (rate-limit hold)";
     items.push({ kind: "review", pr: pull.number, id: r.id, path: r.path, conclusion, attempt: 1, head: pull.head.sha, record: rerunRecordName(r.id, 2, pull.head.sha) });
   }
   return items;
@@ -1253,7 +1255,7 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
           } else if (hold) {
             say(`lane run ${r.id} (${r.path}) held on a GitHub fault; waiting, ${hold}`);
           } else {
-            const conclusion = deferred ? DEFERRED : r.path === RATER ? "success (kill switch stop)" : r.conclusion;
+            const conclusion = deferred ? DEFERRED : r.path === RATER ? KILL_SWITCH_STOP : r.conclusion;
             lanes.push({ kind: "fault-held", id: r.id, path: r.path, conclusion, head: r.head_sha, created_at: r.created_at, record: rerunRecordName(r.id, 2, r.head_sha) });
           }
         } else if (final) {
@@ -1333,7 +1335,7 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
   const banded = (item) => isReview(item) || (item.kind === "fault-held" && item.conclusion === DEFERRED);
   const takeDeferred = (what, set) => {
     const band = set.filter(banded);
-    if (band.length === 0 || !band.every((item) => item.conclusion === DEFERRED)) {
+    if (band.length === 0 || !band.every((item) => RECOVERED.has(item.conclusion))) {
       return set;
     }
     if (band.length > deferRoom) {

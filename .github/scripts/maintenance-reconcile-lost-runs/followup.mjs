@@ -9,6 +9,7 @@ import {
   ciRecoveryFirst,
   DEFER_MAX,
   DEFERRED,
+  RECOVERED,
   isRedChecks,
   newestByWorkflow,
   onlyAggregateFailed,
@@ -100,8 +101,8 @@ export async function followUp({ repo, call, say, now, env, readStatus }) {
       if (found.length === 0) {
         continue;
       }
-      if (!found.every((item) => queued.has(item.id) && item.conclusion === DEFERRED)) {
-        toFullPass(pull, "its stopped reviews are not all queued deferrals, and a full pass counts the re-run places");
+      if (!found.every((item) => queued.has(item.id) && RECOVERED.has(item.conclusion))) {
+        toFullPass(pull, "its stopped reviews are not all queued deferrals or kill switch stops, and a full pass counts the re-run places");
       } else if (found.length > room) {
         say(`#${pull.number}: its deferred reviews wait, only ${room} of ${DEFER_MAX} recovery places left this pass`);
       } else {
