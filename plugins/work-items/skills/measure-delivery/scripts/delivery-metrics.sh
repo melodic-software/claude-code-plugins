@@ -465,24 +465,37 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
        } else empty end)
     ]) as $gaps
     | ($trend | map(select(.deployments > 0))) as $active
-    | (if ($active | length) >= 2 and $totals.deployments >= 4 then
-         (($active | length) / 2 | floor) as $half
-         | $active[0:$half] as $early
-         | $active[($active | length) - $half:] as $recent
-         | ($early | map(.deployments) | add) as $e_dep
-         | ($recent | map(.deployments) | add) as $r_dep
-         | ($early | map(.failed_deployments) | add) as $e_fail
-         | ($recent | map(.failed_deployments) | add) as $r_fail
-         | ($early | map(.rework_deployments) | add) as $e_rew
-         | ($recent | map(.rework_deployments) | add) as $r_rew
-         | ratio($e_fail; $e_dep) as $e_cfr
-         | ratio($r_fail; $r_dep) as $r_cfr
-         | ratio($e_rew; $e_dep) as $e_rr
-         | ratio($r_rew; $r_dep) as $r_rr
-         | ($early | map(select(.change_lead_time_hours_median != null) | .change_lead_time_hours_median) | median) as $e_lead
-         | ($recent | map(select(.change_lead_time_hours_median != null) | .change_lead_time_hours_median) | median) as $r_lead
-         | (($e_dep / $half * 100 | round) / 100) as $e_freq
-         | (($r_dep / $half * 100 | round) / 100) as $r_freq
+    | (if ($trend | length) >= 2 and $totals.deployments >= 4 then
+         (($trend | length) / 2 | floor) as $cal_half
+         | $trend[0:$cal_half] as $cal_early
+         | $trend[($trend | length) - $cal_half:] as $cal_recent
+         | ($cal_early | map(.deployments) | add // 0) as $ce_dep
+         | ($cal_recent | map(.deployments) | add // 0) as $cr_dep
+         | (($ce_dep / $cal_half * 100 | round) / 100) as $e_freq
+         | (($cr_dep / $cal_half * 100 | round) / 100) as $r_freq
+         | (if ($active | length) >= 2 then
+              (($active | length) / 2 | floor) as $half
+              | $active[0:$half] as $early
+              | $active[($active | length) - $half:] as $recent
+              | ($early | map(.deployments) | add) as $e_dep
+              | ($recent | map(.deployments) | add) as $r_dep
+              | {
+                  e_cfr: ratio($early | map(.failed_deployments) | add; $e_dep),
+                  r_cfr: ratio($recent | map(.failed_deployments) | add; $r_dep),
+                  e_rr: ratio($early | map(.rework_deployments) | add; $e_dep),
+                  r_rr: ratio($recent | map(.rework_deployments) | add; $r_dep),
+                  e_lead: ($early | map(select(.change_lead_time_hours_median != null) | .change_lead_time_hours_median) | median),
+                  r_lead: ($recent | map(select(.change_lead_time_hours_median != null) | .change_lead_time_hours_median) | median)
+                }
+            else
+              {e_cfr: null, r_cfr: null, e_rr: null, r_rr: null, e_lead: null, r_lead: null}
+            end) as $obs
+         | $obs.e_cfr as $e_cfr
+         | $obs.r_cfr as $r_cfr
+         | $obs.e_rr as $e_rr
+         | $obs.r_rr as $r_rr
+         | $obs.e_lead as $e_lead
+         | $obs.r_lead as $r_lead
          | (if $shallow == "true" then "medium-low" else "medium-high" end) as $base_conf
          | [
              (if ($totals.squash_same_timestamp_share // 0) < 0.5

@@ -225,6 +225,28 @@ expect "handoff non-git: gap status and exit 0" \
   '[.schema_version, .status, (.candidates | length), .gaps[0].code]' \
   '["candidate-handoff/v1","gap",0,"not-a-repository"]'
 
+R_DEC="$TMP/repo-decline"
+mkdir -p "$R_DEC"
+git init -q -b main "$R_DEC"
+gd() { git -C "$R_DEC" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+T_DEC=1775433600
+for i in 0 1 2 3; do
+  printf 'w1-%s\n' "$i" >"$R_DEC/w1-$i.txt"
+  gd add -- "w1-$i.txt"
+  GIT_AUTHOR_DATE="$((T_DEC + i * H)) +0000" GIT_COMMITTER_DATE="$((T_DEC + (i + 2) * H)) +0000" gd commit -q -m "feat: w1-$i"
+done
+for i in 0 1 2 3; do
+  printf 'w2-%s\n' "$i" >"$R_DEC/w2-$i.txt"
+  gd add -- "w2-$i.txt"
+  GIT_AUTHOR_DATE="$((T_DEC + (168 + i) * H)) +0000" GIT_COMMITTER_DATE="$((T_DEC + (168 + i + 2) * H)) +0000" gd commit -q -m "feat: w2-$i"
+done
+OUT="$(bash "$S" --repo "$R_DEC" --branch main --since 2026-04-06 --until 2026-05-03)" || fail "decline window exited non-zero"
+expect "decline window: 4-week counts are [4,4,0,0]" '[.trend[].deployments]' '[4,4,0,0]'
+OUT="$(bash "$S" --repo "$R_DEC" --branch main --since 2026-04-06 --until 2026-05-03 --json --unattended)" || fail "decline handoff exited non-zero"
+expect "decline handoff: emits deployment-frequency candidate for [4,4,0,0]" \
+  '[.candidates[] | select(.id == "delivery-throughput:deployment-frequency") | [.rung, .human_gated, .metrics.early_deployments_per_period, .metrics.recent_deployments_per_period]]' \
+  '[[2,true,4,0]]'
+
 SCHEMA="$(dirname "$S")/../../../schemas/work-items.schema.json"
 SCHEMA_DEFAULT="$(jq -r '.properties.delivery_deploy_signal.default // empty' "$SCHEMA" 2>/dev/null)"
 if [[ "$SCHEMA_DEFAULT" == merge-to-default-branch ]]; then

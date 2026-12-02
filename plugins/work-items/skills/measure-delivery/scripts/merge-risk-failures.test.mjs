@@ -20,6 +20,9 @@ import {
   squashRating,
 } from "./merge-risk-failures.mjs";
 
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 const VECTORS = JSON.parse(
   readFileSync(new URL("../../../../../.github/scripts/post-merge-demotion-alert/demotion-record.vectors.json", import.meta.url), "utf8"),
 );
@@ -218,7 +221,15 @@ test("pipelineConfigPath resolves a custom convention home from AGENTS.md and de
     const git = (...args) =>
       execFileSync("git", ["-C", root, "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
         stdio: "ignore",
-        env: { ...process.env, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "t@example.com" },
+        env: {
+          ...process.env,
+          GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL ?? "/dev/null",
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_AUTHOR_NAME: "Test",
+          GIT_AUTHOR_EMAIL: "t@example.com",
+          GIT_COMMITTER_NAME: "Test",
+          GIT_COMMITTER_EMAIL: "t@example.com",
+        },
       });
     git("init", "-q", "-b", "main");
     mkdirSync(join(root, "team/conventions"), { recursive: true });

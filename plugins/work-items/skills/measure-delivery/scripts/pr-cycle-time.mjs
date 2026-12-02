@@ -48,8 +48,8 @@ export function percentile(values, p) {
 export function resolveReadyAt(pr) {
   if (pr.readyAt !== undefined) return pr.readyAt;
   if (!pr.timelineItems) return null;
+  if (pr.timelineItems.pageInfo?.hasPreviousPage === true) return null;
   const nodes = pr.timelineItems.nodes ?? [];
-  if (typeof pr.timelineItems.totalCount === "number" && pr.timelineItems.totalCount > nodes.length) return null;
   const mergedMs = Date.parse(pr.mergedAt);
   const events = nodes
     .filter((e) => e?.createdAt && Date.parse(e.createdAt) <= mergedMs)
@@ -278,7 +278,7 @@ const SEARCH_WITH_TIMELINE = `query($q: String!, $after: String) {
     nodes { ... on PullRequest {
       number title createdAt mergedAt
       timelineItems(itemTypes: [READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT], last: 10) {
-        totalCount
+        pageInfo { hasPreviousPage }
         nodes { __typename ... on ReadyForReviewEvent { createdAt } ... on ConvertToDraftEvent { createdAt } }
       }
     } }

@@ -23,10 +23,12 @@ const makeWriter = () => {
   return { write: (s) => { buf += s; }, text: () => buf };
 };
 
-test("pr-cycle-time.mjs routes every gh call through lib/gh-run.mjs", () => {
+test("pr-cycle-time.mjs routes every gh call through lib/gh-run.mjs and checks timeline pageInfo.hasPreviousPage", () => {
   const src = readFileSync(new URL("./pr-cycle-time.mjs", import.meta.url), "utf8");
   assert.match(src, /from "\.\.\/\.\.\/\.\.\/lib\/gh-run\.mjs"/);
   assert.equal(/execFileSync\(\s*["']gh["']/.test(src), false);
+  assert.match(src, /pageInfo \{ hasPreviousPage \}/);
+  assert.equal(/timelineItems\.totalCount/.test(src), false);
 });
 
 test("percentile and periodOf compute linear-interpolated percentiles and ISO weeks/months", () => {
@@ -40,12 +42,12 @@ test("percentile and periodOf compute linear-interpolated percentiles and ISO we
   assert.equal(periodOf(wed, "month"), "2026-01");
 });
 
-test("resolveReadyAt handles non-draft PRs, draft-to-ready transitions, truncated timelines, and skipped timelines", () => {
+test("resolveReadyAt handles non-draft PRs, draft-to-ready transitions, high unfiltered totalCount, truncated timelines, and skipped timelines", () => {
   assert.equal(
     resolveReadyAt({
       createdAt: "2026-01-05T00:00:00Z",
       mergedAt: "2026-01-05T10:00:00Z",
-      timelineItems: { totalCount: 0, nodes: [] },
+      timelineItems: { pageInfo: { hasPreviousPage: false }, nodes: [] },
     }),
     "2026-01-05T00:00:00Z",
   );
@@ -54,7 +56,7 @@ test("resolveReadyAt handles non-draft PRs, draft-to-ready transitions, truncate
       createdAt: "2026-01-05T00:00:00Z",
       mergedAt: "2026-01-05T10:00:00Z",
       timelineItems: {
-        totalCount: 3,
+        pageInfo: { hasPreviousPage: false },
         nodes: [
           { __typename: "ReadyForReviewEvent", createdAt: "2026-01-05T02:00:00Z" },
           { __typename: "ConvertToDraftEvent", createdAt: "2026-01-05T04:00:00Z" },
@@ -68,7 +70,40 @@ test("resolveReadyAt handles non-draft PRs, draft-to-ready transitions, truncate
     resolveReadyAt({
       createdAt: "2026-01-05T00:00:00Z",
       mergedAt: "2026-01-05T10:00:00Z",
-      timelineItems: { totalCount: 15, nodes: [{ __typename: "ReadyForReviewEvent", createdAt: "2026-01-05T02:00:00Z" }] },
+      timelineItems: {
+        totalCount: 50,
+        pageInfo: { hasPreviousPage: false },
+        nodes: [{ __typename: "ReadyForReviewEvent", createdAt: "2026-01-05T06:00:00Z" }],
+      },
+    }),
+    "2026-01-05T06:00:00Z",
+  );
+  const computed = compute({
+    since: Date.parse("2026-01-05T00:00:00Z") / 1000,
+    until: Date.parse("2026-01-12T00:00:00Z") / 1000,
+    bucket: "week",
+    prs: [
+      {
+        number: 42,
+        title: "feat: busy timeline",
+        createdAt: "2026-01-05T00:00:00Z",
+        mergedAt: "2026-01-05T10:00:00Z",
+        timelineItems: {
+          totalCount: 50,
+          pageInfo: { hasPreviousPage: false },
+          nodes: [{ __typename: "ReadyForReviewEvent", createdAt: "2026-01-05T06:00:00Z" }],
+        },
+      },
+    ],
+  });
+  assert.equal(computed.totals.ready_to_merge_prs, 1);
+  assert.equal(computed.totals.ready_to_merge_hours_median, 4);
+  assert.equal(computed.totals.ready_to_merge_hours_p90, 4);
+  assert.equal(
+    resolveReadyAt({
+      createdAt: "2026-01-05T00:00:00Z",
+      mergedAt: "2026-01-05T10:00:00Z",
+      timelineItems: { pageInfo: { hasPreviousPage: true }, nodes: [{ __typename: "ReadyForReviewEvent", createdAt: "2026-01-05T02:00:00Z" }] },
     }),
     null,
   );
@@ -187,7 +222,7 @@ test("fetchSnapshot adaptively splits overflowing slices, respects CALL_BUDGET, 
       title: i % 50 === 0 ? `revert: undo #${i}` : `feat: pr ${i + 1}`,
       createdAt: new Date((mergedSec - 3600) * 1000).toISOString(),
       mergedAt: new Date(mergedSec * 1000).toISOString(),
-      timelineItems: { totalCount: 0, nodes: [] },
+      timelineItems: { pageInfo: { hasPreviousPage: false }, nodes: [] },
     };
   });
   const queriesSeen = [];
