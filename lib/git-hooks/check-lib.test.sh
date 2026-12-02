@@ -316,6 +316,22 @@ expect "pre-push: with 40 text files, every text file keeps its line and the bin
   "$(printf '%s\n' "$MANY_PUSH" | in_repo "$MANY" pre-push 'checks_changed_lines; printf "%s|" "$(grep -c . "$CHECKS_TMP/ranges")"; grep -q "^bin.dat" "$CHECKS_TMP/ranges" && echo yes || echo no' origin url)"
 
 new_repo
+ONE="$REPO"
+printf 'text\n' >"$ONE/t.txt"
+git -C "$ONE" add t.txt
+launch_count() {
+  local log="$WORK/launch.log" ran n
+  : >"$log"
+  ran="$(PATH="$LOGSHIMS:$PATH" LAUNCH_LOG="$log" in_repo "$ONE" pre-commit ': >"$LAUNCH_LOG"; '"$1"' && echo ran' 2>/dev/null)"
+  n="$(grep -c . "$log")"
+  if [[ "$ran" == ran ]] && ((n >= 1 && n <= $2)); then echo yes; else echo "no ($ran|$n)"; fi
+}
+expect "pre-commit: one staged text file lists its changed lines in 1 to 7 launches of awk, cat, git and tr" yes \
+  "$(launch_count 'checks_changed_lines && [[ -s "$CHECKS_TMP/ranges" ]]' 7)"
+expect "pre-commit: checks_regular_file judges a staged regular file in at most 1 launch" yes \
+  "$(launch_count 'checks_regular_file t.txt' 1)"
+
+new_repo
 LONG="$REPO"
 printf 'seed\n' >"$LONG/seed.txt"
 git -C "$LONG" add seed.txt
