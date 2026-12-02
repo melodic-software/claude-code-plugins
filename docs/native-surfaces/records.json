@@ -514,6 +514,42 @@
     },
     {
       "native": {
+        "name": "frontend-design",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "user-interface",
+        "skill": "design",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The official plugin's skill imposes a distinctive aesthetic direction on new or reshaped UI; user-interface:design lets the project's own system decide look and conventions and offers a style-imposing tool such as frontend-design only as its 'Project first' principle allows, both in Step 2 and in the route filter of Step 4. No description phrase or Boundary section names it. Ruled 2026-12-02 by a session acting on owner direction (\"go with recommendations\", native-surface review).",
+      "evidence": [
+        "upstream SKILL.md (plugins/frontend-design/skills/frontend-design/SKILL.md, installed copy 1.1.1 read 2026-12-02): 'Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.'",
+        "plugins/user-interface/skills/design/SKILL.md Step 2: 'A style-imposing tool (frontend-design, design-taste-frontend, ui-ux-pro-max) is offered only as ... \"Project first\" allows'; Step 4 excludes those ids from routes unless 'Project first' allows one",
+        "REPORT.md row D54 of the native-surface review: already handled in the skill body; record the row"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "anthropics/claude-plugins-official plugins/frontend-design at commit f8c5e7a1dcb71b10cb74586224b5401f3de5db28 (version 1.1.1, the installed copy read 2026-12-02)",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the plugin moves past the pinned commit with changes to skills/frontend-design, is renamed, removed or absorbed into the CLI as a bundled surface, or user-interface:design's 'Project first' rule changes",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": false,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
         "name": "design",
         "class": "bundled-skill",
         "markers": [
@@ -595,45 +631,6 @@
         "boundary_section": true,
         "native_step": false,
         "suggest_sentence": true
-      },
-      "budget_caveat": false
-    },
-    {
-      "native": {
-        "name": "design-sync",
-        "class": "bundled-skill",
-        "markers": [
-          "gated",
-          "model-invocation-disabled"
-        ]
-      },
-      "component": {
-        "plugin": "visualization",
-        "skill": "visualize",
-        "kind": "skill"
-      },
-      "verdict": "defer",
-      "integration": "route",
-      "reason": "Deferred: the commands page now documents /design-sync as a bundled skill that publishes a repository's React design system to claude.ai, and no operator of this marketplace uses claude.ai/design; visualize keeps its own rendering. Re-rule when an operator adopts claude.ai/design design-system projects.",
-      "evidence": [
-        "binary extraction v2.1.251 (2026-08-31): design-sync registered with disableModelInvocation true; design-consent/design-revoke registered as hidden commands ('Grant/Revoke Claude agent access to your Design projects'); design-login flow strings present",
-        "commands page, read 2026-11-30 against Claude Code 2.1.333: lists /design-sync as a bundled skill that publishes a repository's React design system to claude.ai, and /design-login (https://code.claude.com/docs/en/commands#all-commands); supersedes the 2026-08-31 reading that the docs named none of the four",
-        "no claude.ai/design usage among this marketplace's operators (user-confirmed 2026-09-01)"
-      ],
-      "observation": {
-        "class": "extraction",
-        "detail": "extracted from binary v2.1.251 at node_modules/@anthropic-ai/claude-code/bin/claude.exe (design-family registrations read from the bundle strings)",
-        "date": "2026-08-31"
-      },
-      "recheck": {
-        "trigger": "an operator of this marketplace adopts claude.ai/design design-system projects, or a Claude Code release removes or renames design-sync",
-        "verified": "2026-11-30"
-      },
-      "baked": {
-        "description_phrase": false,
-        "boundary_section": false,
-        "native_step": false,
-        "suggest_sentence": false
       },
       "budget_caveat": false
     },
@@ -924,6 +921,78 @@
         "suggest_sentence": false
       },
       "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "skill-creator",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "evals",
+        "skill": "design",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "skill-creator writes and runs a skill's legacy evals/evals.json cases with its own viewer; evals:design writes `claude plugin eval` suite cases. evals:design's description routes skill-creator JSON work away, its Phase 2 leaves an existing skill-creator file alone unless asked to convert it, and it points at the upstream page for choosing between the two. Ruled 2026-12-02 by a session acting on owner direction (\"go with recommendations\", native-surface review).",
+      "evidence": [
+        "upstream SKILL.md (plugins/skill-creator/skills/skill-creator/SKILL.md, read 2026-12-02): 'Create new skills, modify and improve existing skills, and measure skill performance ... run evals to test a skill, benchmark skill performance with variance analysis'; it saves test cases to `evals/evals.json`",
+        "plugins/evals/skills/design/SKILL.md description: 'Not for theory: /evals:methodology; checks: /evals:validate or skill-creator JSON'; Phase 2: 'Leave an existing skill-creator eval file for the skill as it is unless the consumer asks to convert it' and a pointer for choosing between `claude plugin eval` and skill-creator",
+        "REPORT.md row D63 of the native-surface review: already routed; record the row"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "anthropics/claude-plugins-official plugins/skill-creator at commit 9555ab2ea7f859f614e6302923fc9a4b559c3f99 (the installed copy read 2026-12-02)",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the plugin moves past the pinned commit with changes to its evals.json format or eval runner, is renamed, removed or absorbed into the CLI, or `claude plugin eval` takes over the evals.json format, or evals:design drops its skill-creator route",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": false,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
+        "name": "skill-creator",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "skill-quality",
+        "skill": "check",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "skill-creator writes and runs a skill's legacy evals/evals.json; skill-quality:check validate-evals only checks that file against a bundled schema and sends new suite cases to /evals:design and /evals:validate. It never writes or runs skill-creator cases. Ruled 2026-12-02 by a session acting on owner direction (\"go with recommendations\", native-surface review).",
+      "evidence": [
+        "upstream SKILL.md (plugins/skill-creator/skills/skill-creator/SKILL.md, read 2026-12-02): 'Create new skills, modify and improve existing skills, and measure skill performance ... run evals to test a skill, benchmark skill performance with variance analysis'; it saves test cases to `evals/evals.json`",
+        "plugins/skill-quality/skills/check/SKILL.md, Action: validate-evals: 'This action reads only the skill-creator JSON file a skill may still carry'; a skill without one is reported as shipping no skill-creator file, not a failure",
+        "REPORT.md row D63 of the native-surface review: already routed; record the row"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "anthropics/claude-plugins-official plugins/skill-creator at commit 9555ab2ea7f859f614e6302923fc9a4b559c3f99 (the installed copy read 2026-12-02)",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the plugin moves past the pinned commit with changes to its evals.json format or eval runner, is renamed, removed or absorbed into the CLI, or `claude plugin eval` takes over the evals.json format, or skill-quality:check drops validate-evals",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": false,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
     },
     {
       "native": {
@@ -4518,6 +4587,24 @@
     },
     {
       "native": {
+        "name": "cc-plugin-keep-awake",
+        "class": "plugin-backed-builtin"
+      },
+      "component": {
+        "plugin": "session-flow",
+        "skill": "keep-going",
+        "kind": "skill"
+      },
+      "reason": "The built-in mod keeps the computer awake while Claude works; ours resumes work after an interruption, rate limit or crash. Shared words only. Ruled 2026-12-02 by a session acting on owner direction (\"go with recommendations\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-02",
+      "fingerprint": {
+        "native": "c36e3c7b5eaf939ed44681a38260e583",
+        "component": "8e37b4ed892f683f61cfb28a387396a1"
+      }
+    },
+    {
+      "native": {
         "name": "cc-plugin-mermaid",
         "class": "plugin-backed-builtin"
       },
@@ -5018,6 +5105,24 @@
       "fingerprint": {
         "native": "707c44e38322e6acf473ee6d5847f231",
         "component": "32338c2bec163b0d3071689aec19f45a"
+      }
+    },
+    {
+      "native": {
+        "name": "design-sync",
+        "class": "bundled-skill"
+      },
+      "component": {
+        "plugin": "visualization",
+        "skill": "visualize",
+        "kind": "skill"
+      },
+      "reason": "Publishes a repository's React design system to claude.ai as a Design System artifact; ours picks and renders a visual form for conversation content and publishes no design system. No overlap. Ruled 2026-12-02 by a session acting on owner direction (\"go with recommendations\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-02",
+      "fingerprint": {
+        "native": "707c44e38322e6acf473ee6d5847f231",
+        "component": "897277dcc24b57737df684451415e234"
       }
     },
     {

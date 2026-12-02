@@ -19,13 +19,13 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
 | Built-in CLI commands | 28 | 28 | route 3, suggest 25 | complementary 28 |
-| Bundled skills | 32 | 28 | route 18, suggest 11, wrap 3 | complementary 29, defer 3 |
+| Bundled skills | 31 | 28 | route 17, suggest 11, wrap 3 | complementary 29, defer 2 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 5 | route 5, wrap 1 | complementary 6 |
 | Built-in subagents | 4 | 3 | route 4 | complementary 4 |
 | Built-in tools | 8 | 8 | route 8 | complementary 8 |
 | Session-provided skills (observation-only) | 1 | 0 | route 1 | defer 1 |
-| First-party marketplace plugins | 5 | 5 | route 5 | complementary 5 |
+| First-party marketplace plugins | 8 | 5 | route 8 | complementary 8 |
 
 ## Built-in CLI commands
 
@@ -771,20 +771,6 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Recheck trigger:** a Claude Code release makes the `design` registration model-invocable, changes its description (the identity string both Boundary offers quote), changes its gating or enablement, splits or merges its registrations, or the commands-page row stops describing the canvas (verified 2026-09-30)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 
-### `design-sync` → `visualization:visualize`
-
-- **Verdict:** `defer`: Deferred: the commands page now documents /design-sync as a bundled skill that publishes a repository's React design system to claude.ai, and no operator of this marketplace uses claude.ai/design; visualize keeps its own rendering. Re-rule when an operator adopts claude.ai/design design-system projects.
-- **Integration:** `route`
-- **Native surface:** `design-sync` (bundled skill; markers: gated, model-invocation-disabled)
-- **Our component:** `visualization:visualize` (skill)
-- **Evidence:**
-  - binary extraction v2.1.251 (2026-08-31): design-sync registered with disableModelInvocation true; design-consent/design-revoke registered as hidden commands ('Grant/Revoke Claude agent access to your Design projects'); design-login flow strings present
-  - commands page, read 2026-11-30 against Claude Code 2.1.333: lists /design-sync as a bundled skill that publishes a repository's React design system to claude.ai, and /design-login (https://code.claude.com/docs/en/commands#all-commands); supersedes the 2026-08-31 reading that the docs named none of the four
-  - no claude.ai/design usage among this marketplace's operators (user-confirmed 2026-09-01)
-- **Observation:** extraction: extracted from binary v2.1.251 at node_modules/@anthropic-ai/claude-code/bin/claude.exe (design-family registrations read from the bundle strings) (2026-08-31)
-- **Recheck trigger:** an operator of this marketplace adopts claude.ai/design design-system projects, or a Claude Code release removes or renames design-sync (verified 2026-11-30)
-- **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
-
 ### `doctor` → `harness-config:audit-instructions`
 
 - **Verdict:** `complementary`: `/doctor prompt-audit` (added 2.1.283) audits CLAUDE.md files, skills, agents and commands for prompting patterns; ours audits standing instructions for over-prescription, misstated Claude Code behavior, and cross-surface drift, report-only. Model invocation is disabled on the native side, so ours suggests it. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.
@@ -1488,6 +1474,20 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Recheck trigger:** the plugin moves past the pinned commit with changes to skills/claude-security, is renamed, removed or absorbed into the CLI as a bundled surface, or review:security-review gains a resting-code mode (verified 2026-12-01)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 
+### `frontend-design` → `user-interface:design`
+
+- **Verdict:** `complementary`: The official plugin's skill imposes a distinctive aesthetic direction on new or reshaped UI; user-interface:design lets the project's own system decide look and conventions and offers a style-imposing tool such as frontend-design only as its 'Project first' principle allows, both in Step 2 and in the route filter of Step 4. No description phrase or Boundary section names it. Ruled 2026-12-02 by a session acting on owner direction ("go with recommendations", native-surface review).
+- **Integration:** `route`
+- **Native surface:** `frontend-design` (first-party marketplace plugin; markers: none)
+- **Our component:** `user-interface:design` (skill)
+- **Evidence:**
+  - upstream SKILL.md (plugins/frontend-design/skills/frontend-design/SKILL.md, installed copy 1.1.1 read 2026-12-02): 'Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.'
+  - plugins/user-interface/skills/design/SKILL.md Step 2: 'A style-imposing tool (frontend-design, design-taste-frontend, ui-ux-pro-max) is offered only as ... "Project first" allows'; Step 4 excludes those ids from routes unless 'Project first' allows one
+  - REPORT.md row D54 of the native-surface review: already handled in the skill body; record the row
+- **Observation:** upstream-source: anthropics/claude-plugins-official plugins/frontend-design at commit f8c5e7a1dcb71b10cb74586224b5401f3de5db28 (version 1.1.1, the installed copy read 2026-12-02) (2026-12-02)
+- **Recheck trigger:** the plugin moves past the pinned commit with changes to skills/frontend-design, is renamed, removed or absorbed into the CLI as a bundled surface, or user-interface:design's 'Project first' rule changes (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
+
 ### `playground` → `prototype:explore-directions`
 
 - **Verdict:** `complementary`: Both produce a browser page with switchable controls, which is why the pair needs a recorded boundary: explore-directions varies YOUR PROJECT'S own UI (a local mockup in the app's own look by default, or the real header, data and routes on request) so you can pick a direction and throw the rest away, while a playground explores an arbitrary parameter space and hands back a prompt. Its description now routes the explorer shape to the playground skill via the playgrounds wrapper. Its opt-in review mode stays distinct too: per-screen product decisions from several reviewers on the planning interview's shared page, not a prompt returned to one user.
@@ -1518,6 +1518,34 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Observation:** upstream-source: anthropics/claude-plugins-official at commit ed404106fcd80ba98ecb7c851e531dcb626d13b7 (HEAD of main, re-verified by fetch 2026-09-01) (2026-09-01)
 - **Recheck trigger:** the upstream repository's default branch moves past the pinned commit with changes under plugins/playground, or the playground plugin is renamed, removed, or absorbed into the CLI as a bundled skill (verified 2026-09-01)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+
+### `skill-creator` → `evals:design`
+
+- **Verdict:** `complementary`: skill-creator writes and runs a skill's legacy evals/evals.json cases with its own viewer; evals:design writes `claude plugin eval` suite cases. evals:design's description routes skill-creator JSON work away, its Phase 2 leaves an existing skill-creator file alone unless asked to convert it, and it points at the upstream page for choosing between the two. Ruled 2026-12-02 by a session acting on owner direction ("go with recommendations", native-surface review).
+- **Integration:** `route`
+- **Native surface:** `skill-creator` (first-party marketplace plugin; markers: none)
+- **Our component:** `evals:design` (skill)
+- **Evidence:**
+  - upstream SKILL.md (plugins/skill-creator/skills/skill-creator/SKILL.md, read 2026-12-02): 'Create new skills, modify and improve existing skills, and measure skill performance ... run evals to test a skill, benchmark skill performance with variance analysis'; it saves test cases to `evals/evals.json`
+  - plugins/evals/skills/design/SKILL.md description: 'Not for theory: /evals:methodology; checks: /evals:validate or skill-creator JSON'; Phase 2: 'Leave an existing skill-creator eval file for the skill as it is unless the consumer asks to convert it' and a pointer for choosing between `claude plugin eval` and skill-creator
+  - REPORT.md row D63 of the native-surface review: already routed; record the row
+- **Observation:** upstream-source: anthropics/claude-plugins-official plugins/skill-creator at commit 9555ab2ea7f859f614e6302923fc9a4b559c3f99 (the installed copy read 2026-12-02) (2026-12-02)
+- **Recheck trigger:** the plugin moves past the pinned commit with changes to its evals.json format or eval runner, is renamed, removed or absorbed into the CLI, or `claude plugin eval` takes over the evals.json format, or evals:design drops its skill-creator route (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
+
+### `skill-creator` → `skill-quality:check`
+
+- **Verdict:** `complementary`: skill-creator writes and runs a skill's legacy evals/evals.json; skill-quality:check validate-evals only checks that file against a bundled schema and sends new suite cases to /evals:design and /evals:validate. It never writes or runs skill-creator cases. Ruled 2026-12-02 by a session acting on owner direction ("go with recommendations", native-surface review).
+- **Integration:** `route`
+- **Native surface:** `skill-creator` (first-party marketplace plugin; markers: none)
+- **Our component:** `skill-quality:check` (skill)
+- **Evidence:**
+  - upstream SKILL.md (plugins/skill-creator/skills/skill-creator/SKILL.md, read 2026-12-02): 'Create new skills, modify and improve existing skills, and measure skill performance ... run evals to test a skill, benchmark skill performance with variance analysis'; it saves test cases to `evals/evals.json`
+  - plugins/skill-quality/skills/check/SKILL.md, Action: validate-evals: 'This action reads only the skill-creator JSON file a skill may still carry'; a skill without one is reported as shipping no skill-creator file, not a failure
+  - REPORT.md row D63 of the native-surface review: already routed; record the row
+- **Observation:** upstream-source: anthropics/claude-plugins-official plugins/skill-creator at commit 9555ab2ea7f859f614e6302923fc9a4b559c3f99 (the installed copy read 2026-12-02) (2026-12-02)
+- **Recheck trigger:** the plugin moves past the pinned commit with changes to its evals.json format or eval runner, is renamed, removed or absorbed into the CLI, or `claude plugin eval` takes over the evals.json format, or skill-quality:check drops validate-evals (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
 
 ## Dismissed
 
@@ -1585,6 +1613,7 @@ Pairs ruled not an overlap by a person or a session acting on the owner's record
 | `bug` | builtin-command | `bugs:setup` | /bug reports a Claude Code bug to Anthropic; ours configures the bugs plugin for a repository. The reporting overlap is recorded against bugs:write. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `cc-plugin-agents-md` | plugin-backed-builtin | `docs-hygiene:write-for-agents` | The built-in agents-md plugin loads AGENTS.md as project instructions; ours writes agent-consumed markdown. Loader versus writer, shared words only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `cc-plugin-diff` | plugin-backed-builtin | `code-tidying:tidy-diff` | The built-in diff mod shows changed files and hunks in a pane beside the transcript; ours tidies a change's lines before commit. Viewer versus editor, shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
+| `cc-plugin-keep-awake` | plugin-backed-builtin | `session-flow:keep-going` | The built-in mod keeps the computer awake while Claude works; ours resumes work after an interruption, rate limit or crash. Shared words only. Ruled 2026-12-02 by a session acting on owner direction ("go with recommendations"). | 2.1.333 | 2026-12-02 |
 | `cc-plugin-mermaid` | plugin-backed-builtin | `visualization:visualize` | The built-in mermaid mod draws mermaid fences already in a reply as box-drawing text; ours decides whether a mermaid fence is the right form. It renders what ours emits and changes no routing. Gated, default off. Ruled 2026-12-01 on owner direction. | 2.1.333 | 2026-12-01 |
 | `cc-plugin-plugin-authoring` | plugin-backed-builtin | `playbooks:skill-authoring` | The built-in plugin-authoring plugin teaches writing a mod, a plugin of function hooks; ours is the skill-authoring playbook. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `cc-plugin-responsive-mode` | plugin-backed-builtin | `writing:be-concise` | The built-in responsive-mode mod has Claude reply with one sentence before thinking or tools; ours reshapes prose bottom line first. Different jobs, no routing choice. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
@@ -1613,6 +1642,7 @@ Pairs ruled not an overlap by a person or a session acting on the owner's record
 | `design-sync` | bundled-skill | `planning:design` | Uploads a React design system to Claude Design versus resolving types, contracts and module boundaries. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `design-sync` | bundled-skill | `repo-fleet-hygiene:sync` | Uploads a React design system to Claude Design versus fast-forwarding a fleet of repository checkouts. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `design-sync` | bundled-skill | `user-interface:design` | Uploads a React design system's component code to Claude Design; ours designs and builds UI in code and never uploads. Shared words only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
+| `design-sync` | bundled-skill | `visualization:visualize` | Publishes a repository's React design system to claude.ai as a Design System artifact; ours picks and renders a visual form for conversation content and publishes no design system. No overlap. Ruled 2026-12-02 by a session acting on owner direction ("go with recommendations"). | 2.1.333 | 2026-12-02 |
 | `desktop` | builtin-command | `desktop-notification:setup` | /desktop moves the session to the Desktop app; ours checks the desktop-notification hook's prerequisites. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `diff` | builtin-command | `code-tidying:tidy-diff` | /diff views uncommitted changes and per-turn diffs; ours tidies a change's lines before commit. Viewer versus editor, shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `explain-usage` | bundled-skill | `education:explain` | Explains where this session's tokens went versus a plain-language explainer of any concept. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
