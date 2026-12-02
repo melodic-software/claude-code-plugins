@@ -366,6 +366,10 @@ async function verifyDispatcher({
       runDispatcherUpstreams,
       expectedUpstreamHead,
       pushedCommit,
+      event,
+      list,
+      deniedIds,
+      reconcilerWorkflow,
       sleep,
     });
     return own;
@@ -495,6 +499,10 @@ async function verifyChain({
   runDispatcherUpstreams,
   expectedUpstreamHead,
   pushedCommit,
+  event,
+  list,
+  deniedIds,
+  reconcilerWorkflow,
   sleep,
 }) {
   const attempt = dispatcher.run_attempt;
@@ -529,18 +537,38 @@ async function verifyChain({
   }
   const upstream = await readOrRefuse(github, `/repos/${repository}/actions/runs/${found.upstream}`);
   const vouches = (user) => Number.isInteger(user?.id) && (user.id === lanesAppId || isListedHuman(user));
+  const reconciler = reconcilerRecorder(reconcilerWorkflow);
+  const recordedRerun =
+    reconcilerWorkflow !== "" &&
+    upstream.triggering_actor?.id === ACTIONS_BOT_ID &&
+    Number.isInteger(upstream.run_attempt) &&
+    reconciler.attempts(upstream.run_attempt);
   const reviewed =
     String(upstream.id) === found.upstream &&
     runDispatcherUpstreams.includes(upstream.path) &&
     upstream.event === "pull_request" &&
     vouches(upstream.actor) &&
-    vouches(upstream.triggering_actor) &&
+    (recordedRerun || vouches(upstream.triggering_actor)) &&
     upstream.repository?.full_name === repository &&
     upstream.head_repository?.full_name === repository &&
     upstream.head_sha === found.sha &&
     found.sha === pull.head.sha;
   if (!reviewed) {
     throw new Stop("untrusted-actor");
+  }
+  if (recordedRerun) {
+    await verifyRecordedRerun({
+      github,
+      repository,
+      event,
+      list,
+      deniedIds,
+      recorders: [reconciler],
+      runId: found.upstream,
+      runAttempt: String(upstream.run_attempt),
+      sleep,
+      refuse: "untrusted-actor",
+    });
   }
 }
 

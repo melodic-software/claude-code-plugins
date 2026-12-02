@@ -127,8 +127,11 @@ condition 1 and the actor and author parts of condition 2).
     `GET /actions/runs/{upstream run id}`, has that `id`, a `path` listed in
     `run-dispatcher-upstreams`, `event` `pull_request`, `repository` and `head_repository` this
     repository, an `actor` and `triggering_actor` that are each the lanes App (`lanes-app-id`) or
-    a listed human (no reconciler re-run), and `head_sha` equal to the record's commit, which must
-    be the PR's current head.
+    a listed human, and `head_sha` equal to the record's commit, which must be the PR's current
+    head. With `reconciler-workflow` set, an upstream `triggering_actor` of `github-actions[bot]`
+    at attempt 2 or 3 is accepted instead through the reconciler's record of that attempt, exactly
+    as for a feedback dispatcher's upstream above. A `github-actions[bot]` re-run of the dispatcher
+    or of this run stays refused, as on every other dispatcher path.
 
   A listed `workflow_run` dispatcher's `Dispatch` job must depend on (`needs:`) the dispatcher's
   own trust-check job, so it dispatches only for an upstream that check passed. A
