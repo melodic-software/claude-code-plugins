@@ -99,6 +99,7 @@ printf '%s\n' \
   "page repo=acme/widgets pin=$PIN head=$HEAD status=drift path=docs/upstream/widgets.md" \
   "row line=7 status=M path=skills/alpha/SKILL.md" \
   "row line=8 status=unchanged path=skills/gamma/SKILL.md" \
+  "row line=9 status=moved path=lib/code.sh#L2-L3" \
   "new-unit path=skills/delta/SKILL.md" \
   "removed-unit path=skills/beta" >"$DRIFT"
 CLEAN="$TMP/clean.txt"
@@ -116,7 +117,7 @@ expect_has "create: creates the titled issue from a body file" "$c" 'issue creat
 expect_has "create: the issue gets its Issue Type" "$c" 'api -X PATCH repos/{owner}/{repo}/issues/77 -f type=Task'
 expect_lacks "create: a near-match title is not edited" "$c" 'issue edit'
 body="$(body_of create)"
-expect_has "create: body counts the changed row, the new unit and the removed unit, not the unchanged row" "$body" 'Changed rows: 1, new units: 1, removed units: 1.'
+expect_has "create: body counts the changed row, the new unit and the removed unit, not the unchanged or moved row" "$body" 'Changed rows: 1, new units: 1, removed units: 1.'
 for upstream_path in skills/alpha skills/delta skills/beta skills/gamma; do
   expect_lacks "create: body names no upstream path ($upstream_path)" "$body" "$upstream_path"
 done
