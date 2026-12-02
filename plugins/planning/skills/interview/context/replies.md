@@ -32,7 +32,7 @@ all") invalidates pending questions: recompute the ready questions before asking
 tied to no one question resolves nothing: restate the open rows.
 
 **A restated open question keeps the whole contract.** A waiting round is never re-sent: only a
-changed question is shown again, alone and marked changed. Any open question shown again for an
+changed question is shown again, alone, `(changed)` after its title. Any open question shown again for an
 answer (unanswered, changed, resumed) is printed from its saved full block at the resolved detail
 level: Context, recommendation with its reason and evidence, alternatives. Never a condensed form,
 such as a table of recommendations without basis, unless the user asks for one or it covers answered
@@ -68,6 +68,15 @@ leaves `discussing` only on an answer to the re-asked question, and the register
 changes after the user asks for context is re-asked the same way, its Context carrying what they
 asked for. V1 lens: prefer the most reversible start; defer the irreversible or expensive as an
 explicit out-of-scope decision.
+
+**A rejected technical recommendation gets one crux question.** When the user rejects a
+recommendation whose basis is a fact about the system (load, cost, what is deployed) and names
+another answer, its row stays `open`; never re-recommend the rejected answer or argue it again.
+Ask, first in your next message, one question in the withheld or discovery shape, on the crux:
+what would have to be true for their answer, or the rejected one, to be right, or the one check
+that would settle it, with the facts behind the rejected recommendation in its Context; if they
+hold to their answer, it stands. A rejection that rests on preference alone (a name, a style the user likes) is
+accepted as given, with no crux question. Eval evidence: `interview-crux-on-rejection`.
 
 **Do not nod along.** When an answer conflicts with the code, a constraint row or an earlier answer,
 name the conflict and its source once, before recording it, and ask whether the user holds or changes

@@ -73,7 +73,9 @@ resolved level. "more `Q<N>`" prints that question's full block; "full round" pr
 With no Bash, print the `standard` block yourself.
 
 **A correction re-sends one question.** A correction that changes a question already shown re-sends that question alone, in full,
-marked changed, with the note above it; the rest of the round is not re-sent, and any other note
+with `(changed)` after its title and the note above it; the rest of the round is not re-sent. The
+other questions get at most one plain line ("Q4, Q5 and Q7 stand as asked."), never a title,
+recommendation or bold label; any other note, such as the correction's effect on another question,
 waits for the top of the next round.
 
 **Emoji anchors.** `use_emoji_question_markers` (default on) prefixes the title with `❓` and the

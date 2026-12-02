@@ -114,11 +114,13 @@ accepted questions held open by unticked commitments lets the restate go out; an
 halts it, and the register gate still holds those rows until ticked. It checks only what a file can
 show; not checked, and not implied by a green exit or the recap: whether the Step 1 survey grounded the questions, whether the domain was classified, whether register rows were written at ask-time rather than answer-time, and whether the ready questions were recomputed between rounds.
 `/planning:audit-answers` adversarially re-validates the answers; the recap shows outcomes and the
-check shows the procedure ran, and neither composes nor duplicates it. A run with no register skips both.
+check shows the procedure ran, and neither composes nor duplicates it. A run with no register skips both
+and names neither: write parts 2 to 5 yourself from the answers the conversation states, in the
+line shapes above, never a table.
 
 **Close the restatement with an active request.** In this conversation it ends: "Confirm this, or
 name the Q numbers or topics to change." (with no register: confirm or say what to change), never a
-yes/no check ("Sound good?"). With no Bash for the recap or procedure check, the restatement still
+yes/no check ("Sound good?"). With a register but no Bash for the recap or procedure check, the restatement still
 goes out with that gap named in one line and no hand-written recap, never replaced by setup
 questions. A check that ran and exited non-zero still halts.
 
