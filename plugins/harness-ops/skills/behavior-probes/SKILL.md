@@ -8,6 +8,8 @@ metadata:
   summary: Run data-driven live probes of Claude Code permission and platform behavior and record the outcomes
 ---
 
+# Behavior probes
+
 ## Purpose
 
 Our conventions rest on platform behavior no doc settles: whether a hook `allow` skips the auto-mode

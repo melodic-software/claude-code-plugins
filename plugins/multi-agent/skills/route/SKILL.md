@@ -10,6 +10,8 @@ allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/route.sh:*)", "Bash(${CLAUDE_S
 shell: bash
 ---
 
+# Route
+
 Keys, layers and the fan-out guard are defined in
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md);
 read it when a note or a user question concerns a key, a layer or the guard.

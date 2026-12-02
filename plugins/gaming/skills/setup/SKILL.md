@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Verify and provision the prerequisites for `/gaming:dlss5`, per the uniform setup contract

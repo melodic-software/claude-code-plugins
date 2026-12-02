@@ -11,6 +11,8 @@ metadata:
   summary: Audit MCP tool definitions against design quality criteria
 ---
 
+# Audit
+
 **Arguments.** `[path]`. A directory to scope the audit to (e.g. a single server dir), or omit for the whole project.
 
 ## Purpose

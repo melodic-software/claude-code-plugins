@@ -8,6 +8,8 @@ metadata:
   summary: Hold a verified counter win with a CI ceiling a human merges
 ---
 
+# Protect
+
 **Arguments.** `[<counter or claim>]`. e.g. /performance:protect the 4-to-1 spawn reduction
 
 ## Purpose

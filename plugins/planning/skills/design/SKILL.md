@@ -8,8 +8,9 @@ metadata:
   summary: Resolve types, contracts, and module boundaries before planning
 ---
 
-**Arguments.** `[library|module|data|integration|system] [status|thread <name>|discuss|terminology|handoff]`.
-e.g., /planning:design library, /planning:design module, /planning:design status, /planning:design discuss,
+# Design
+
+**Arguments.** `[library|module|data|integration|system] [status|thread <name>|discuss|terminology|handoff]`. e.g., /planning:design library, /planning:design module, /planning:design status, /planning:design discuss,
 /planning:design handoff
 
 ## Variables
@@ -18,8 +19,7 @@ Arguments: `$ARGUMENTS`
 
 ## Purpose
 
-Design answers what before `/planning:plan` answers how: types, boundaries and package topology the
-user has validated through discussion. Exploration maps existing code, research gathers external
+Design answers what before `/planning:plan` answers how: types, boundaries and package topology the user has validated through discussion. Exploration maps existing code, research gathers external
 facts, this skill turns both into a design. When the problem is still rough and no approach is
 chosen, diverge first via `/planning:brainstorm` (cheapest→most-ambitious candidates, user
 reacts), then design the direction that resonated.
@@ -186,16 +186,16 @@ autonomy rule, and sources:
 [`${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md`](${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md).
 A variation-intent answer from `/planning:interview` is settled, never re-asked.
 
+**Collaborative canvas mode.** When a thread's question is structural (module boundaries,
+topology, a data shape, a flow) and the person is present, offer once to work it out on a live
+canvas through `/visualization:visualize` (if enabled) in collaborative canvas mode. Offer it on no
+other question. When the canvas closes, ask for the fenced form: the written design artifact stays the record.
+
 Produce: `design-threads.md`
 
 ### System-scope steps
 
-`system` scope only, and suggested, not required: three more threads in `design-threads.md`,
-named `Quality scenarios`, `Capacity estimates` and `Risks`. Scenarios come from the Brief's
-quality requirements, never re-asked, and a prototype Brief defers them in one line; an unknown
-capacity input becomes a `target assumed ... revisit if ...` line; risk rows take
-`/planning:plan`'s risk-table columns. How:
-[`reference/system-scope.md`](reference/system-scope.md).
+`system` scope only: read [reference/system-scope.md](reference/system-scope.md) "System-scope steps".
 
 ### Phase 3: Type Modeling
 
@@ -364,49 +364,7 @@ signatures so `/planning:plan` can place the stub phase. With `false`, write no 
 
 ### Typed artifacts: dialect and scope label
 
-Typing adds a declared dialect and a scope label to artifacts this skill already emits; no new
-file. Everything the **Typed artifact** column does not name (`schema-decisions.md`,
-`communication-patterns.md`, every `library` and `module` artifact) stays prose with no dialect and
-no scope label. `component-map.md` is likewise untyped prose with no scope label whenever
-`diagram_dialect.system` is unset, so a downstream lookup finds nothing rather than an unlabeled
-diagram.
-
-**The scope label.** Every typed artifact opens with frontmatter naming the producing scope and the
-dialect of its fenced block:
-
-```markdown
----
-scope: data
-dialect: mermaid
----
-```
-
-`scope` is one of `data`, `integration`, `system`. `dialect` is one of `mermaid`, `dbml`,
-`openapi-3.1`, `likec4`, `c4-plantuml`. `/work-items:decompose` (if enabled) reads the label to inline the artifact under a provenance note naming scope and dialect;
-without that plugin the label is inert. The body is one fenced block in the declared dialect,
-followed by the artifact's prose. Tag the fence with the renderer name: `mermaid`, `dbml`, `yaml`
-for the OpenAPI 3.1 sketch, `likec4`, `plantuml`. An `integration` session labels two artifacts,
-one per typed file.
-
-**Resolving the dialect.** `diagram_dialect` is a team-shared convention key split by artifact kind
-(`diagram_dialect.data`, `diagram_dialect.system`). Resolve it per session, before writing a typed
-artifact, through
-[`${CLAUDE_PLUGIN_ROOT}/context/authoring-formats.md`](../../context/authoring-formats.md)
-"Resolution ladder", where `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and `<project-root>` is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty means unset). This skill takes no dialect argument, so the argument layer is always empty.
-`diagram_dialect.data` defaults to `mermaid`, and every degrade writes the data artifact in
-`mermaid`. `diagram_dialect.system` has no default: unset or degraded, emit no C4 container view
-and behave exactly as with no convention doc at all, reporting its provenance as
-`unset (no C4 view emitted)`.
-
-**Diagram craft.** For mermaid layout, readability, and syntax idiom, invoke
-`/visualization:visualize` (if enabled) via the Skill tool, asking
-for the fenced form, since the diagram goes into the typed artifact. Without
-it, emit the plainest correct form of the dialect. The typed artifact is produced either way.
-
-**Collaborative canvas mode.** When a thread's question is structural (module boundaries,
-topology, a data shape, a flow) and the person is present, offer once to work it out on a live
-canvas through `/visualization:visualize` (if enabled) in collaborative canvas mode. Offer it on no
-other question. When the canvas closes, ask for the fenced form: the typed artifact stays the record.
+For a scope whose row names a typed artifact, read [`${CLAUDE_SKILL_DIR}/reference/typed-artifacts.md`](reference/typed-artifacts.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and its `<project-root>` is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty means unset).
 
 ## Key behaviors
 

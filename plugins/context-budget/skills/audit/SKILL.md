@@ -8,6 +8,8 @@ metadata:
   summary: Measure the startup context payload per item and ledger every lever's real delta
 ---
 
+# Audit
+
 **Arguments.** `[--full-sweep|--tools T1,T2|--ledger|--measure-only|fix] [--unattended]`. Full form: [--full-sweep] every live tool, engine flag --tools from-baseline | [--tools T1,T2] | [--ledger] history | [--measure-only] read-only startup figures, see below | [fix] guided trim (explicit override) | [--unattended] nobody is present, see the Boundary sections
 
 ## Measure-only mode (`--measure-only`)

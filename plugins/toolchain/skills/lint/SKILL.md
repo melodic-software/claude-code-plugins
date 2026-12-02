@@ -8,6 +8,8 @@ metadata:
   summary: Polyglot lint and format checks without a full build
 ---
 
+# Lint
+
 **Arguments.** `[ecosystem] [--fix|--code-fix] [--yes] [--dry-run] [--all-files] [--unattended]`. e.g., /toolchain:lint, /toolchain:lint dotnet, /toolchain:lint --fix, /toolchain:lint --code-fix --yes, /toolchain:lint all, /toolchain:lint --unattended <!-- portability-ok: R6 toolchain ecosystem id argument and report format -->
 
 ## Repository context. Gather first

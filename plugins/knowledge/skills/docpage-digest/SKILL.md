@@ -6,9 +6,9 @@ disable-model-invocation: false
 allowed-tools: ["Workflow(knowledge:docpage-digest-batch)"]
 ---
 
-**Arguments.** `[url]`. e.g., /knowledge:docpage-digest https://platform.claude.com/docs/en/build-with-claude/effort
-
 # Docpage Digest
+
+**Arguments.** `[url]`. e.g., /knowledge:docpage-digest https://platform.claude.com/docs/en/build-with-claude/effort
 
 Turn one online documentation page into a verified, durable knowledge slice: the unaltered
 original, a structural inventory, per-section digests, independent verification records, and a

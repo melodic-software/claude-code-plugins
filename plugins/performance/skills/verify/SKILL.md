@@ -8,6 +8,8 @@ metadata:
   summary: Re-derive the result in fresh context and report it honestly
 ---
 
+# Verify
+
 **Arguments.** `[<claim or target>]`. e.g. /performance:verify the 4-to-1 spawn reduction
 
 ## Purpose

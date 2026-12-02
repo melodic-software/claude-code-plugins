@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Guide the user through Claude Code's native configuration flow and verify that the bundled Miro MCP

@@ -9,6 +9,8 @@ metadata:
   summary: Detect tests that cannot fail. Report, gate, or persist
 ---
 
+# Audit
+
 ## Purpose
 
 A test that cannot fail is a false coverage claim: it reports green whatever the code does. This

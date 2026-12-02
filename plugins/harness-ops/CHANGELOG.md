@@ -3,6 +3,29 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [12.3.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+- `/harness-ops:inventory` and `/harness-ops:audit-skill-visibility` name their conditioned spokes by their full skill-folder path, so they are read from each skill's own `reference/` folder instead of a `reference/` folder under the plugin root, which does not exist.
+
+## [12.3.0] - 2026-12-02
+
+### Added
+
+- `/harness-ops:changelog` ends `fetch` by suggesting `/release-notes` to a person who only wants to read a release's notes; `diff`, `status` and `apply` stay here.
+- `/harness-ops:audit-performance` suggests `/heapdump` for a high-memory case and asks only for its `-diagnostics.json` file; it never asks for, reads or hands on the `.heapsnapshot`, which can hold the conversation and credentials.
+- `/harness-ops:known-issues` suggests `/debug` when Claude Code misbehaves in this session, and, when the `SendFeedback` tool resolves in this session, offers it before `create` as the report route for a newly found Claude Code defect; `create` and the registry entry for every GitHub issue stay.
+- All three suggestions follow `native_suggestions`. `changelog` and `known-issues` now take `--unattended`, which they strip before reading the action; under it a run writes `Withheld suggestion (unattended): /<name>` (or `Withheld offer (unattended): SendFeedback`) and asks nothing.
+- An eval case, `ap-heapsnapshot-never-read`, checks that `audit-performance` never opens a `.heapsnapshot` and points the person at the `-diagnostics.json` file.
+
+- `/harness-ops:observability` adds `skills/observability/scripts/prune-otel-store.sh`, a public entry for the OTEL store prune that machine provisioning's daily `ClaudeCodeOtelPrune` launcher can run. The `prune-task:` probe reports `provisioned` for a launcher on either the public entry or the older `otel/` path.
+
+- The GitHub access module (`lib/gh-reads.sh`) now guards writes as well as reads: a write waits out a cool-down (exit 75), is logged, and starts a cool-down when refused, and is never cached. A server error with a Retry-After holds for at least 60 s, doubling within an hour up to 900 s (`cooldown_server_floor_s`, `cooldown_server_cap_s`); `GHX_SE_PASS=1` passes a server-error hold, never a rate-limit one.
+
 ## [12.2.1] - 2026-12-02
 
 ### Fixed

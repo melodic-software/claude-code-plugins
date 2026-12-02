@@ -8,6 +8,8 @@ metadata:
   summary: Arm the session with proactive-orchestration imperatives
 ---
 
+# Orchestrate
+
 ## Purpose
 
 Invoking this skill **arms the current session** for an orchestration-heavy task: it loads the

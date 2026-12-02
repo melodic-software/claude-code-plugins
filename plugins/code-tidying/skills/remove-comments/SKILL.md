@@ -10,6 +10,8 @@ metadata:
   summary: Remove comments that do not earn their keep, under a posture; audit comment residue read-only
 ---
 
+# Remove comments
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
@@ -91,7 +93,7 @@ zero edits.
 |---|---|
 | *(empty)* | Remove under the resolved posture, over the narrowest scope rung that resolves: uncommitted diff → branch diff → whole repository ([reference/scope.md](reference/scope.md)). The repository rung is taken without asking and, outside `report`, runs in safe mode whatever the posture or token ([actions/remove.md](actions/remove.md) step 1). Read [actions/remove.md](actions/remove.md), run its steps 1 and 2, then dispatch per [The comment-reviewer agent](#the-comment-reviewer-agent). |
 | `<path>` | The same, over one file or directory; the pre-computed scope line is **void**: ignore it and do not run `scope-code-files.sh`. |
-| `audit [target]` | Read-only residue audit: history narration, plan and session references, conversational asides, ticket back-references, origin notes, unjustified workarounds. Read [actions/audit.md](actions/audit.md). Edits nothing and never asks. |
+| `audit [target]` | Read-only residue audit: history narration, plan and session references, conversational asides, ticket back-references, origin notes, unjustified workarounds. Read [actions/audit.md](actions/audit.md). Its residue shapes: [reference/shapes.md](reference/shapes.md). Edits nothing and never asks. |
 | `report [target]` | Remove's triage with nothing applied: every treatment is a proposal. Combines with a posture token, `override` and `--added-since`; beats `safe`. Rules in [actions/remove.md](actions/remove.md#report-mode). |
 | `safe [target]` | Only class-A deletions apply; every class-B move, class-C deletion and rewrite is a proposal. Beats any posture token. |
 | `none`, `necessary`, `explanatory` | This run's posture, over every layer. |

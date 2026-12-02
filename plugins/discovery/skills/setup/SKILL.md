@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Report whether this session can run the discovery plugin's dispatch design, and print the permission

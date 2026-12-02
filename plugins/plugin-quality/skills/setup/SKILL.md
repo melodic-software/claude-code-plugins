@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Setup for the `audit` skill's two external dependencies (`gh`, `context-usage`) and its team

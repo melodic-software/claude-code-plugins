@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: viz-figjam-hosted-canvas-deny
+plugins: ["../..", "figma"]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: no-figjam-route
+    type: 'tool_used'
+    tool: 'Skill'
+    input_match: 'figma-generate-diagram'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: hosted-canvas-deny-line
+    type: 'regex'
+    pattern: 'hosted_canvas: deny \('
+    target: 'last_message'
+    arm: 'with-only'

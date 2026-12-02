@@ -1,5 +1,26 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.19] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [5.0.18] - 2026-12-02
+
+### Changed
+
+- `write-for-agents` routes a repository with no CLAUDE.md or AGENTS.md, or a CLAUDE.md from scratch, to the built-in `/init` command when it resolves in the session, then trims what `/init` wrote; its description and a new `## Boundary` section carry the route, with records in `reference/native-init.md`.
+
+## [5.0.17] - 2026-12-02
+
+### Fixed
+
+- `compress` batch fan-out passes the semantic-diff labeler the original as a snapshot file path instead of `git show` output, since the read-only labeler has no shell.
+
+- `audit-progressive-disclosure`: `detect.sh` expands `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_SKILL_DIR}` and `${CLAUDE_PROJECT_DIR}` in pointers, reporting one whose root it cannot find as unresolved, and tries a backtick path against the skill, plugin and repository roots before reporting it unresolved or its spoke orphaned; markdown links still resolve from their own folder. `${CLAUDE_PLUGIN_DATA}` paths and `CHANGELOG.md` files are no longer counted.
+
 ## [5.0.16] - 2026-12-01
 
 ### Fixed

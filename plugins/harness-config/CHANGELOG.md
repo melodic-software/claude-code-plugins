@@ -5,6 +5,21 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.3] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+- `/harness-config:audit-automation-gaps` names its implement spoke by its full skill-folder path, so it is read from the skill's own `context/` folder instead of a `context/` folder under the plugin root, which does not exist.
+
+## [7.3.2] - 2026-12-02
+
+### Changed
+
+- `audit-automation-gaps`: a new Boundary section routes a first pass on a repository with no Claude Code setup yet to `/claude-code-setup:claude-automation-recommender` (if enabled); this skill keeps its REJECT-default verdicts and `--implement`.
+
 ## [7.3.1] - 2026-12-02
 
 ### Fixed
