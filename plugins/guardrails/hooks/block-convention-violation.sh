@@ -359,14 +359,6 @@ check_segment() {
   fi
 
   [[ "$sub" == "commit" ]] || return 0
-  [[ -n "$seg_dir" ]] ||
-    hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
-  ensure_convention_patterns "$seg_dir"
-  if [[ -n "$SUBJECT_DIAG" ]]; then
-    conv_failure_notice "commit-subject" "commit subject" "$SUBJECT_DIAG"
-    return 0
-  fi
-  [[ -n "$SUBJECT_ERE" ]] || return 0
 
   for ((k = sub_idx + 1; k < nseg; k++)); do
     word="${w[k]}"
@@ -387,11 +379,24 @@ check_segment() {
     esac
   done
 
-  ((stdin_form)) || return 0
+  local claims_heredoc=0
+  if ((stdin_form && !SUBJECT_CHECKED)); then
+    claims_heredoc=1
+    SUBJECT_CHECKED=1
+  fi
+
+  [[ -n "$seg_dir" ]] ||
+    hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
+  ensure_convention_patterns "$seg_dir"
+  if [[ -n "$SUBJECT_DIAG" ]]; then
+    conv_failure_notice "commit-subject" "commit subject" "$SUBJECT_DIAG"
+    return 0
+  fi
+  [[ -n "$SUBJECT_ERE" ]] || return 0
+
+  ((claims_heredoc)) || return 0
   ((exempt)) && return 0
   sequencer_in_progress "$seg_dir" && return 0
-  ((SUBJECT_CHECKED)) && return 0
-  SUBJECT_CHECKED=1
 
   local subj=""
   if [[ "$TOOL_NAME" == "PowerShell" ]]; then

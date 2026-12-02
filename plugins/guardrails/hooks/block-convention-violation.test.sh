@@ -120,6 +120,14 @@ run "git -C relative target: resolved from the session directory" "$session_a" \
   "git -C '../${target_b##*/}' ${GOOD_COMMIT#git }" 2
 run "git -C targets in one command: the first subject is judged once, by its own target" "$session_a" \
   "git -C '$session_a' ${GOOD_COMMIT#git }"$'\n'"git -C '$target_b' ${CC_COMMIT#git }" 0
+no_conv="$(newrepo "")"
+WIP_COMMIT=$'git commit -F - <<\'EOF\'\nwip: unconventional subject\nEOF'
+run "git -C targets: a first target with no convention still claims the first subject" "$session_a" \
+  "git -C '$no_conv' ${WIP_COMMIT#git }"$'\n'"git -C '$session_a' ${GOOD_COMMIT#git }" 0
+run "git -C targets: an exempt --amend first commit still claims the first subject" "$session_a" \
+  "git -C '$session_a' commit --amend ${BAD_COMMIT#git commit }"$'\n'"git -C '$session_a' ${GOOD_COMMIT#git }" 0
+run "git -C targets: a later stdin commit alone is still checked by its own target" "$session_a" \
+  "git -C '$no_conv' commit -m 'wip'"$'\n'"git -C '$session_a' ${BAD_COMMIT#git }" 2
 run "no -C: the session's convention still allows its own subject" "$session_a" "$GOOD_COMMIT" 0
 run "no -C: the session's convention still blocks the target's subject" "$session_a" "$CC_COMMIT" 2
 
