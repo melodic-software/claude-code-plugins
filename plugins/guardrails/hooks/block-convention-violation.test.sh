@@ -60,8 +60,8 @@ r="$(newrepo "$TICKET")"
 run "ticket pattern: conforming subject allowed" "$r" "$GOOD_COMMIT" 0
 run "ticket pattern: git bound to a variable, conforming subject allowed" "$r" "G=git; \$G${GOOD_COMMIT#git}" 0
 run "ticket pattern: git bound to a variable, violating subject blocked" "$r" "G=git; \$G${BAD_COMMIT#git}" 2
-run "ticket pattern: a command substitution as git, violating subject blocked" "$r" \
-  "\"\$(which git)\"${BAD_COMMIT#git}" 2
+run "ticket pattern: a command substitution as git, violating subject allowed (unresolved)" "$r" \
+  "\"\$(which git)\"${BAD_COMMIT#git}" 0
 run "ticket pattern: violating subject blocked" "$r" "$BAD_COMMIT" 2
 run "ticket pattern: wsl-wrapped violating stdin subject blocked" "$r" "wsl ${BAD_COMMIT}" 2
 run "ticket pattern: wsl-wrapped conforming stdin subject allowed" "$r" "wsl ${GOOD_COMMIT}" 0

@@ -2045,6 +2045,7 @@ hook::git_resolve_index() {
   [[ -n "${HOOK_SHELL_VARS_FROZEN:-}" ]] || hook::shell_vars_note "$@"
   HOOK_GIT_RESOLVED_WORDS=("$@")
   HOOK_GIT_RESOLVED_GI=-1
+  HOOK_GIT_RESOLVED_OPAQUE=0
   HOOK_GIT_RESOLVED_WRAPPER_DIRS=()
   # shellcheck disable=SC2178  # nameref to the array result global, not a string assignment
   local -n w=HOOK_GIT_RESOLVED_WORDS
@@ -2165,6 +2166,7 @@ hook::git_resolve_index() {
           if [[ "${tok##*/}" == command && "${w[i]}" == -*[vV]* ]]; then
             ((fb >= 0)) || return 1
             HOOK_GIT_RESOLVED_GI=$fb
+            HOOK_GIT_RESOLVED_OPAQUE=1
             return 0
           fi
           [[ "${w[i]}" == "-a" ]] && ((i++))
@@ -2190,6 +2192,7 @@ hook::git_resolve_index() {
         if [[ "$tok" != *[\$\`\(]* || "${tok##*[/\\]}" =~ ^[A-Za-z0-9._+-]+$ ]]; then
           ((fb >= 0)) || return 1
           HOOK_GIT_RESOLVED_GI=$fb
+          HOOK_GIT_RESOLVED_OPAQUE=1
           return 0
         fi
         if ((! spliced)) && [[ -n "$HOOK_SHELL_VARS_ON" && -z "${HOOK_SHELL_VARS_FROZEN:-}${HOOK_SHELL_VARS[IFS]+x}" &&
@@ -2217,6 +2220,7 @@ hook::git_resolve_index() {
             n=${#w[@]}
             HOOK_GIT_RESOLVED_WRAPPER_DIRS=(${_gri_saved_dirs[@]+"${_gri_saved_dirs[@]}"})
             HOOK_GIT_RESOLVED_GI=-1
+            HOOK_GIT_RESOLVED_OPAQUE=0
           fi
         fi
         ((fb >= 0)) || fb=$i
@@ -2226,6 +2230,7 @@ hook::git_resolve_index() {
   done
   ((fb >= 0)) || return 1
   HOOK_GIT_RESOLVED_GI=$fb
+  HOOK_GIT_RESOLVED_OPAQUE=1
 }
 
 # shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
@@ -2309,9 +2314,11 @@ hook::git_invocation() {
   HOOK_GITINV_CONFIG_KINDS=()
   HOOK_GITINV_ALIAS_EXPS=()
   HOOK_GITINV_ALIAS_TERM="none"
+  HOOK_GITINV_OPAQUE=0
 
   hook::git_resolve_index "$@" || return 1
   HOOK_GITINV_GI=$HOOK_GIT_RESOLVED_GI
+  HOOK_GITINV_OPAQUE=$HOOK_GIT_RESOLVED_OPAQUE
   HOOK_GITINV_WORDS=(${HOOK_GIT_RESOLVED_WORDS[@]+"${HOOK_GIT_RESOLVED_WORDS[@]}"})
   HOOK_GITINV_WRAPPER_DIRS=(${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]+"${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]}"})
 
@@ -2330,6 +2337,7 @@ hook::git_invocation() {
     2) HOOK_GITINV_ALIAS_TERM="config-env" ;;
     *) ;;
   esac
+  ((HOOK_GITINV_OPAQUE)) && return 3
   return 0
 }
 

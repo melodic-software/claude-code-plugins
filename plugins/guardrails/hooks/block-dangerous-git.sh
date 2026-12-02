@@ -368,7 +368,7 @@ check_segment() {
     return 0
   fi
 
-  hook::git_invocation "$@" || return 0
+  hook::git_invocation "$@" || (($? == 3)) || return 0
   gi=$HOOK_GITINV_GI
   w=("${HOOK_GITINV_WORDS[@]}")
   nseg=${#w[@]}

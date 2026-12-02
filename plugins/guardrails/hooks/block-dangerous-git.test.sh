@@ -2230,6 +2230,8 @@ same_verdict() {
   same_verdict "a name bound to two git -C values is not spliced" 2 \
     "git push --force-with-lease=main:$SHA256_OID origin main" \
     "G=\"git -C $REPO_SHA1\"; true || G=\"git -C $REPO_SHA256\"; \$G push --force-with-lease=main:$SHA256_OID origin main"
+  same_verdict "an unbound variable before clean -f" 2 "git clean -fd" '$G clean -fd'
+  same_verdict "a command substitution before checkout -f" 2 "git checkout -f" '"$(which git)" checkout -f'
   same_verdict "an unbound variable before a routine push" 0 "git push origin feature/x" '$GIT push origin feature/x'
   same_verdict "a command substitution before status" 0 "git status" '"$(which git)" status'
 
