@@ -33,8 +33,7 @@ The scan covers every tracked markdown file, not only a pull request's changed
 files, because the usual way a citation goes stale is a change to the CITED
 file that never touches the citing one.
 
-THE RATCHET. Docs cite this repository by heading anchor and one exact line by
-a commit-pinned permalink, never by bare line number
+THE RATCHET. Docs never cite by bare line number
 (docs/contracts/upstream-drift/README.md). Each tracked `docs/**/*.md` file not
 matched by scripts/line-citation-exempt.txt may hold at most its row's count
 in scripts/line-citation-baseline.txt of lines outside fences carrying a bare
@@ -205,8 +204,9 @@ def ratchet(tracked: set) -> list:
             continue
         for lineno, cited in hits:
             findings.append(
-                f"{path}:{lineno}: bare line citation `{cited}`; link the heading anchor, "
-                "or a permalink pinned to a commit for one exact line or a code file"
+                f"{path}:{lineno}: bare line citation `{cited}`; cite it as "
+                "docs/contracts/upstream-drift/README.md says (a commit-pinned permalink, "
+                "a /plugin:skill invocation or a heading-anchor link)"
             )
         findings.append(
             f"{path}: {len(hits)} line(s) carry a bare line citation, over its ceiling "

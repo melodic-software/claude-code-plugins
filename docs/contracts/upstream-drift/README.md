@@ -113,11 +113,12 @@ adds or changes, and `maintenance-check-links-online.yml` checks every external
 link weekly, anchors included except the script-rendered ones `lychee.toml` rewrites. Changed
 content is seen by whoever fetches the link, and git history records when the line changed.
 
-A citation into this repository links the heading anchor
-(`` [`plugins/x/SKILL.md`](../../plugins/x/SKILL.md#heading-anchor) ``); one that needs one exact
-line, or points into a code file or an upstream repository, uses a permalink pinned to a commit
-(`blob/<sha>/<path>#L<n>`). Bare line numbers are not used: `scripts/check-line-citations.py`
-fails a docs file that carries more of them than its row in `scripts/line-citation-baseline.txt`.
+In a `docs/upstream/` record, a citation into this repository is a permalink pinned to a commit
+(`blob/<sha>/<path>#L<n>`): it records the tree as of the audit, and a re-audit moves the pin.
+Other docs cite a skill or agent by its `/plugin:skill` invocation, other Markdown by a relative
+heading-anchor link, and code by a pinned permalink. Bare line numbers are not used:
+`scripts/check-line-citations.py` fails a docs file that carries more of them than its row in
+`scripts/line-citation-baseline.txt`.
 
 A **stored value** keeps a copy, so it adds two parts:
 
