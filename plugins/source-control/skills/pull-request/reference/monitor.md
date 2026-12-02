@@ -2,6 +2,7 @@
 
 ## Contents
 
+- [At a glance](#at-a-glance)
 - [Monitor entry checklist](#monitor-entry-checklist-in-order-before-any-monitoring-work)
 - [Per-iteration monitoring checklist](#per-iteration-monitoring-checklist-on-every-ci-or-comment-event)
 - [3.0 Expected PR actors and merge readiness](#30-expected-pr-actors-and-merge-readiness)
@@ -20,6 +21,10 @@
 Phase 3 is an **async event loop**, not a sequential pipeline. After every push (initial PR creation, CI fix, comment fix), monitor CI status and process comments concurrently as they arrive. Don't wait for all CI checks to complete before reading comments. Bots post at different times.
 
 **The dispatching session owns the watch.** A dispatched subagent's job ends when its pull request is marked ready, with the full head sha in its report; the session that dispatched it runs this phase and the merge.
+
+## At a glance
+
+From SKILL.md "Arguments", the `monitor` row: Watch CI, fix failures, evaluate comments. **Three-tier event delivery: (1) push channel** when your environment ships a forge-events channel (an MCP server delivering webhook events into the session), ~0 idle requests; **(2) Monitor tool** fallback (90s poll); **(3) polling** in cloud/headless sessions, plus the PR-activity subscription where the session offers it. Check the push channel first per [monitor.md](monitor.md) §3.0.05 before falling back
 
 ## Monitor entry checklist (in order, before any monitoring work)
 

@@ -2,6 +2,7 @@
 
 ## Contents
 
+- [At a glance](#at-a-glance)
 - [2.1 Pre-flight](#21-pre-flight)
 - [2.2 Bring the branch current with the default branch](#22-bring-the-branch-current-with-the-default-branch)
 - [2.3 Stage and commit](#23-stage-and-commit)
@@ -9,6 +10,10 @@
 - [2.5 Record expected CI workflows](#25-record-expected-ci-workflows)
 - [2.6 Report and arm event delivery](#26-report-and-arm-event-delivery)
 - [2.7 `create --pushed`: PR-only entry for an orchestrated flow](#27-create---pushed-pr-only-entry-for-an-orchestrated-flow)
+
+## At a glance
+
+From SKILL.md "Arguments", the `create` row: Branch-name check + commit + changelog fragments where the repo releases from them ([reference/create.md](create.md) §2.3.3) + push + open the PR as a draft, its body carrying the plan Brief's acceptance criteria when the branch implements a plan and `Closes` only for an issue whose done-when items the diff delivers, else `Refs:` with a `## Remaining` section ([reference/create.md](create.md) §2.4.0, §2.4.1), then run `ready` on it when the resolved PR open state is `ready`; `--draft` requests a draft whose `Draft:` line names the reason. Reports the PR URL, its open state and the level that set it, then arms event delivery ([reference/create.md](create.md) §2.6) when the session keeps acting on the PR, else stops
 
 ## 2.1 Pre-flight
 
