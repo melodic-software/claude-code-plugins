@@ -309,6 +309,29 @@ def _plugin_cache_family_root() -> str | None:
     return os.path.normcase(os.fspath(Path(*parts[: segments[0] + 3])))
 
 
+def _cached_version(value: str | Path) -> tuple[int, ...] | None:
+    family = _plugin_cache_family_root()
+    if family is None:
+        return None
+    try:
+        relative = Path(value).resolve(strict=True).relative_to(Path(family))
+        return tuple(int(part) for part in relative.parts[0].split("."))
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _is_newer_cached_engine(value: str) -> bool:
+    """True when ``value`` is this plugin's engine from a newer cached version."""
+    theirs = _cached_version(value)
+    ours = _cached_version(__file__)
+    return (
+        theirs is not None
+        and ours is not None
+        and theirs > ours
+        and Path(value).name.casefold() == _ENGINE_MARKER
+    )
+
+
 def _within_plugin_cache_family(value: str) -> bool:
     family = _plugin_cache_family_root()
     if family is None:
@@ -1490,10 +1513,10 @@ def _engine_mismatch_reason(command: str, authority: str | None) -> str:
         return _wrong_python_reason(tokens[0])
     if not _resolves_to_engine(tokens[1]):
         stale = (
-            " That engine is another installed version of this plugin, so this "
+            " That engine is a newer installed version of this plugin, so this "
             "guard was loaded before an update: run /reload-plugins, then /clear, "
             "and load /disk-hygiene:clean again."
-            if _within_plugin_cache_family(tokens[1])
+            if _is_newer_cached_engine(tokens[1])
             else ""
         )
         return (

@@ -11327,6 +11327,20 @@ class GuardTests(unittest.TestCase):
             self.assertIn("is not the bundled engine", reason)
             self.assertNotIn("/reload-plugins", reason)
 
+            current = load_module(
+                "guard_cache_install_current_belt",
+                engines["0.10.2"] / "destructive_guard.py",
+            )
+            for path in (
+                engines["0.9.0"] / "hygiene.py",
+                engines["0.10.2"] / "destructive_guard.py",
+            ):
+                reason = current._engine_mismatch_reason(
+                    f'"{python}" "{path.as_posix()}" scan', None
+                )
+                self.assertIn("is not the bundled engine", reason, path)
+                self.assertNotIn("/reload-plugins", reason, path)
+
     def test_cache_family_narrowing_is_inert_for_a_checkout_install(self) -> None:
         """A --plugin-dir checkout has no cached siblings, so nothing narrows.
 
