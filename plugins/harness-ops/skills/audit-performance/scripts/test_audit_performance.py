@@ -1094,9 +1094,14 @@ class TestProcessIdentification(unittest.TestCase):
             {"pid": 2, "ppid": 1, "name": "node.exe"},
             {"pid": 3, "ppid": 1, "name": "/usr/local/bin/node"},
             {"pid": 4, "ppid": 1, "name": "bun"},
+            {
+                "pid": 5,
+                "ppid": 1,
+                "name": "/opt/claude/versions/2.1.9",
+            },
         ]
         census = engine.process_census(records)
-        self.assertEqual(census["claude_processes"], 1)
+        self.assertEqual(census["claude_processes"], 2)
         self.assertEqual(census["node_or_bun"], 3)
 
     def test_a_long_lived_node_with_a_dead_parent_is_an_orphan_candidate(self):

@@ -900,10 +900,14 @@ def process_table() -> tuple[list[dict], str | None]:
     return rows, None
 
 
+def image_path_parts(record: dict) -> list[str]:
+    """Lowercased path components of the process image: the executable link when read, else
+    the table name (a Windows image name, or the full path macOS `ps` reports as comm)."""
+    return re.split(r"[\\/]", (record.get("exe") or record["name"]).lower())
+
+
 def image_name(record: dict) -> str:
-    """Lowercased file name of the process image: the executable link when read, else the
-    table name (a Windows image name, or the full path macOS `ps` reports as comm)."""
-    return re.split(r"[\\/]", record.get("exe") or record["name"])[-1].lower()
+    return image_path_parts(record)[-1]
 
 
 def is_runtime_process(record: dict) -> bool:
@@ -913,10 +917,8 @@ def is_runtime_process(record: dict) -> bool:
 def is_claude_session(record: dict) -> bool:
     """A Claude Code process: named `claude`, or a binary in a `claude/versions/` directory,
     whose file name is the version. Tools that merely contain `claude` in their name are not."""
-    if image_name(record) in SESSION_IMAGE_NAMES:
-        return True
-    parts = re.split(r"[\\/]", (record.get("exe") or "").lower())
-    return parts[-3:-1] == ["claude", "versions"]
+    parts = image_path_parts(record)
+    return parts[-1] in SESSION_IMAGE_NAMES or parts[-3:-1] == ["claude", "versions"]
 
 
 def _parent_state(record: dict, by_pid: dict[int, dict], started: float) -> str:
