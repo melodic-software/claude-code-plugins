@@ -3,6 +3,10 @@
 Detail behind the `### Holdout acceptance tests (opt-in)` section in [SKILL.md](../SKILL.md). The
 option is off unless the plan's execution shape or the user turns it on for the run.
 
+## The rule in brief
+
+Off unless the plan's execution shape or the user turns it on for the run; never enable it on your own. When on, before a phase's first wave the orchestrator writes executable tests from the phase's acceptance criteria and design excerpt, or dispatches a test author that sees those and not the implementation. The tests are stored in the memory slice, outside every worker's worktree; every worker brief lists the whole memory-slice root as FORBIDDEN (read and write) without naming the holdout path. That fence is an instruction, not a sandbox: a worker runs as the same user and can read the slice by absolute path. Opt-in, a worker run as its own `claude` session gets deny rules on the slice root; they do not stop a script writing files, so a hash of the holdout files, taken when they are written and rechecked before the verifier runs, stays the gate. Before the first wave the orchestrator shows the user one plain-language line per holdout test, what it asserts, and locks only what they approve. The phase-verifier runs them in a throwaway worktree of the phase diff the orchestrator creates, never a worker's, with the runner's configuration pinned from the holdout directory. A holdout failure goes back to the worker as the criterion it broke and the observed behavior, never as the test's source. It is opt-in because hidden tests cut cheating to near zero but also cut legitimate performance (ImpossibleBench, arXiv 2510.20270).
+
 ## Why it exists, and why it is opt-in
 
 A worker that can see or edit the check that grades it can pass the check without meeting the
