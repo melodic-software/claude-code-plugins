@@ -4118,6 +4118,34 @@ class HygieneTests(unittest.TestCase):
             self.assertIn("own target", payload["note"])
             self.assertFalse((data_root / "snapshot.json").exists())
 
+    def test_scan_checks_each_ancestor_once_and_keeps_the_same_protections(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(os.path.realpath(temporary)) / "target"
+            deep = root / "a" / ".git" / "c"
+            deep.mkdir(parents=True)
+            for index in range(5):
+                (deep / f"f{index}.txt").write_text("x", encoding="utf-8")
+            names = ["Documents"]
+            uncached = {
+                path: hygiene.hard_protection(path, root, names)
+                for path in [root, *root.rglob("*")]
+            }
+            cache: dict = {}
+            real = hygiene._node_protection
+            with mock.patch.object(
+                hygiene, "_node_protection", side_effect=real
+            ) as counted:
+                cached = {
+                    path: hygiene.hard_protection(path, root, names, node_cache=cache)
+                    for path in uncached
+                }
+            self.assertEqual(uncached, cached)
+            self.assertIn("vcs-metadata", cached[deep / "f0.txt"])
+            nodes = {path.parent for path in uncached} | set(uncached)
+            self.assertLessEqual(counted.call_count, len(nodes) + 1)
+
     def test_quiet_mount_point_listing_goes_to_the_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
