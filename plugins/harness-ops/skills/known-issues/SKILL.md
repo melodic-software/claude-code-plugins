@@ -122,6 +122,41 @@ Read `context/action-list.md` for full list process and output format.
 ## Action: `create`
 
 Read `context/action-create.md` for full issue creation process, mandatory gates, and safety rules.
+For a newly found Claude Code defect, offer the `SendFeedback` route in the Boundary section below
+before Gate 1.
+
+---
+
+## Boundary, the bundled `debug` skill and the built-in `SendFeedback` tool
+
+Two native surfaces sit beside this skill when Claude Code itself misbehaves.
+
+- **`debug` (bundled skill)**: turns on debug logging for this session and diagnoses Claude Code
+  from it (the `/debug` row of
+  [commands: all commands](https://code.claude.com/docs/en/commands#all-commands)). It is reserved
+  for the person to run; the model does not invoke it.
+- **`SendFeedback` (built-in tool)**: the model drafts a feedback report about Claude Code and
+  queues it on the person's machine; nothing is sent until the person reviews and sends it. What
+  turns it off and where drafts go:
+  [tools reference: SendFeedback tool behavior](https://code.claude.com/docs/en/tools-reference#sendfeedback-tool-behavior).
+- **This skill (marketplace plugin).** Searches and tracks public Claude product issues in a
+  registry, and files one with `create` on explicit confirmation.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+
+**Routing, `debug`.** When the problem is Claude Code misbehaving in this session (a hook, a tool
+call, a permission), offer it to the person: If /debug is available in your session (gate basis: `disableBundledSkills` or a `skillOverrides` entry can hide it) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside this skill.
+When the caller passes `--unattended`, omit the offer, write
+`Withheld suggestion (unattended): /debug` in the output, and do not ask.
+
+**Routing, `SendFeedback`.** When the `SendFeedback` tool resolves in this session and the session
+has found a Claude Code defect no tracked issue covers, offer it as the report route before
+`create`: it drafts locally, files no public issue, and leaves sending to the person. Draft only on
+the person's yes. `create` still runs when the person asks for a public issue, and the registry
+keeps its own entry for every GitHub issue, filed or found, as before.
+
+**Mutation gate.** `debug` changes the session's logging; this skill never runs it. `SendFeedback`
+writes a local draft only; sending stays the person's act.
 
 ---
 
