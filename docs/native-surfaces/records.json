@@ -2976,6 +2976,120 @@
     },
     {
       "native": {
+        "name": "SendUserFile",
+        "class": "builtin-tool",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "education",
+        "skill": "teach",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in tool sends a file to the person's device; ours writes the lesson file or primer page, hands back its path, and offers a local open command only on a host with a display. When the tool resolves in this session, ours also sends the lesson file or primer page with it (display render), on any host, so a learner on Remote Control or in a cloud session gets the page instead of a path they cannot open; a resolved medium whose publishes is false keeps the lesson on the machine. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).",
+      "evidence": [
+        "`SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'",
+        "docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry",
+        "our route: context/lessons.md 'Open-lesson affordance' and the primer bullet, plus the SKILL.md Boundary section"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "SendUserFile",
+        "class": "builtin-tool",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "education",
+        "skill": "illustrate",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in tool sends a file to the person's device; ours builds the record and the page and gives their paths (or publishes the page when the medium resolver says so). When a page was built, the resolver decided no medium, and the tool resolves in this session, ours also sends the page with it (display render); a resolved medium whose publishes is false keeps the page on the machine, and a published page is not sent again. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).",
+      "evidence": [
+        "`SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'",
+        "docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry",
+        "our route: SKILL.md Step 4 and its Boundary section"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "SendUserFile",
+        "class": "builtin-tool",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "education",
+        "skill": "quiz-me",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in tool sends a file to the person's device; ours writes the report to the retained library and gives its path. When the tool resolves in this session, ours also sends the report with it (display render); the library copy stays the one recall reads. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).",
+      "evidence": [
+        "`SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'",
+        "docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry",
+        "our route: SKILL.md 'Retention mechanics' Delivery bullet and its Boundary section"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
         "name": "cc-plugin-agents-md",
         "class": "plugin-backed-builtin",
         "markers": [
