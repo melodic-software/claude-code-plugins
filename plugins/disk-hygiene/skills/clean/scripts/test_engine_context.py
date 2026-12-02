@@ -192,9 +192,14 @@ class HooksJsonRegistrationTest(unittest.TestCase):
     def test_matcher_fires_only_for_the_clean_command(self) -> None:
         (row,) = self.rows()
         matcher = re.compile(row["matcher"])
-        for name in ("disk-hygiene:clean", "/disk-hygiene:clean"):
-            self.assertTrue(matcher.search(name), name)
-        for name in ("disk-hygiene:setup", "repo-hygiene:clean", "clean"):
+        self.assertTrue(matcher.search("disk-hygiene:clean"))
+        for name in (
+            "disk-hygiene:setup",
+            "repo-hygiene:clean",
+            "clean",
+            "other-disk-hygiene:clean",
+            "disk-hygiene:clean-extra",
+        ):
             self.assertFalse(matcher.search(name), name)
 
 
