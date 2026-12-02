@@ -339,7 +339,7 @@ to wait for dependent work ("Settle in-flight work before writing") wrote no sav
 surface other than the terminal (`surface` probe), read `reference/surface/<surface>.md` and draw
 the panel, the checklist and the prompt as it says, in this same order.
 
-**Full path:** tick every item of [reference/full-path-checklist.md](reference/full-path-checklist.md), read this turn; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+**Full path:** tick every item of [`${CLAUDE_SKILL_DIR}/reference/full-path-checklist.md`](reference/full-path-checklist.md), read this turn; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 **Prompt-only path:** tick every item of [reference/prompt-only-checklist.md](reference/prompt-only-checklist.md), read this turn, and this one:
 

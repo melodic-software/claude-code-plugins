@@ -364,7 +364,7 @@ signatures so `/planning:plan` can place the stub phase. With `false`, write no 
 
 ### Typed artifacts: dialect and scope label
 
-For a scope whose row names a typed artifact, read [reference/typed-artifacts.md](reference/typed-artifacts.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and its `<project-root>` is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty means unset).
+For a scope whose row names a typed artifact, read [`${CLAUDE_SKILL_DIR}/reference/typed-artifacts.md`](reference/typed-artifacts.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and its `<project-root>` is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty means unset).
 
 ## Key behaviors
 

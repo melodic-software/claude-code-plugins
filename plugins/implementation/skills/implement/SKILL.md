@@ -181,7 +181,7 @@ For non-trivial implementations (3+ steps), track each major logical block from 
 
 ### Phase-boundary discipline (the durable layer)
 
-At every phase boundary (the phase's sanity check passes), and before a mid-phase pause, read [context/phase-boundary.md](context/phase-boundary.md) and run it: where the durable record lives, the phase-boundary review for a `Review:` tag (with [context/phase-review.md](context/phase-review.md)), and the four-item ritual (verify then mark, status summary, commit, route the continuation last). Values it uses, resolved here: `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`; the `verify_mechanical_phases` user layer is `${user_config.verify_mechanical_phases}` (unexpanded means unset).
+At every phase boundary (the phase's sanity check passes), and before a mid-phase pause, read [`${CLAUDE_SKILL_DIR}/context/phase-boundary.md`](context/phase-boundary.md) and run it: where the durable record lives, the phase-boundary review for a `Review:` tag (with [`${CLAUDE_SKILL_DIR}/context/phase-review.md`](context/phase-review.md)), and the four-item ritual (verify then mark, status summary, commit, route the continuation last). Values it uses, resolved here: `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`; the `verify_mechanical_phases` user layer is `${user_config.verify_mechanical_phases}` (unexpanded means unset).
 
 ## Step 5: Completion and Handoff
 

@@ -270,4 +270,4 @@ substituted. Basis: the plugins reference,
 
 ## Bug path
 
-A bug item reads [context/bug-path.md](context/bug-path.md) once it is claimed, before Step 5's branch-name sub-step: the repro steps, the bug report and investigate mode. Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+A bug item reads [`${CLAUDE_SKILL_DIR}/context/bug-path.md`](context/bug-path.md) once it is claimed, before Step 5's branch-name sub-step: the repro steps, the bug report and investigate mode. Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
