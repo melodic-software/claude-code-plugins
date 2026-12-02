@@ -109,7 +109,8 @@ A request for a deck can mean either surface.
 
 **Routing.** Name `/slides` only when step 4's gate has returned `publishes` true for a K0 or K1
 deck; the gate is what checks visibility, credential-shaped text and the medium. Do not wait for an
-answer: create the deck as step 4 says, and add one line to the report beside its link:
+answer: create the deck as step 4 says, and add this line to the report beside its link, without
+the parenthetical:
 If /slides is available in your session (gate basis: the verification record below), you can run
 `/slides` with the outline as its brief next time; it runs none of this skill's publish checks.
 When the caller passes `--unattended`, record the line in the run's output instead.
@@ -117,11 +118,11 @@ When the caller passes `--unattended`, record the line in the run's output inste
 **Mutation gate.** This skill never runs `/slides`, and never offers it for K2 text or for a deck
 the gate keeps local.
 
-**Verification record, `slides`.** Our binary extraction of Claude Code 2.1.285 read the bundled
+**Verification record, `slides`.** A string search of the Claude Code 2.1.333 binary read the bundled
 `slides` registration as model-invocation-disabled, which is why this skill only ever offers it.
 
 - **Pointer**: probe: the `slides` record in `docs/native-surfaces/records.json`.
-- **As of**: 2026-09-30
+- **As of**: 2026-12-01
 - **Recheck trigger**: a release makes the `slides` registration model-invocable, renames or
   removes it.
 
