@@ -41,9 +41,7 @@ const effectiveLimits = (config, name) => withDefaultLimits(mergeDefaults(config
 
 /**
  * A limit is a ceiling, and an absent wallClockMs is no budget. A pointer that feeds limit `key`
- * narrows only when no environment on both sides gets a higher effective value, so every pointer
- * feeding one key gets one class: an override removal applied alone while a lowered default is
- * held would otherwise raise that environment.
+ * narrows only when no environment on both sides gets a higher effective value.
  *
  * @returns {DirectionRule}
  */
@@ -56,10 +54,13 @@ const limit = (key) => (_before, _after, { previous, next }) => {
 
 const resolvedDefault = (entry) => entry.defaultDatabase ?? (isPattern(entry.databases[0]) ? undefined : entry.databases[0]);
 
+/** The test engine.mjs:34-35 applies: while it holds, a write that names no database is refused. */
+const several = (list) => list.length > 1 || isPattern(list[0]);
+
 /**
  * Pattern subsumption is never inferred: any item not already listed is a new database. The
- * default must hold both in `next` and with only this list applied to the previous entry, since
- * a held defaultDatabase change is not there when the narrowing applies alone.
+ * resolved default must not move, whether read from `next` or from the previous entry with only
+ * this list changed, and a list that stops being several lets a write omit its database.
  *
  * @type {DirectionRule}
  */
@@ -70,6 +71,7 @@ function databases(before, after, { previous, next, segments }) {
   if (kept !== resolvedDefault(next.environments[segments[1]]) || kept !== resolvedDefault({ ...entry, databases: after })) {
     return [WIDENING, 'default-database-changed'];
   }
+  if (several(before) && !several(after)) return [WIDENING, 'write-database-implicit'];
   return [NARROWING, 'database-removed'];
 }
 
@@ -168,8 +170,10 @@ const FIRST_VALID_CONFIG = holdAll('added', 'first-valid-config');
 const CLASSIFIER_ERROR = holdAll('changed', 'classifier-error');
 
 /**
- * Splits a config change into what may apply on the next call and what waits for the next
- * server start. A Change names where and why, never a value. Any failure holds the whole diff.
+ * Classifies each change between two configs as narrowing or widening. The caller applies `next`
+ * whole on the next call only when `widening` is empty; otherwise it keeps `previous` whole and
+ * `next` takes effect at the next server start. Changes are never applied one pointer at a time.
+ * A Change names where and why, never a value. Any failure holds the whole diff.
  *
  * @param {object | undefined} previous The config in force, or undefined when none is valid.
  * @param {object} next A config the parser accepted.

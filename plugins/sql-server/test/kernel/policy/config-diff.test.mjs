@@ -45,7 +45,12 @@ const CASES = [
   ['environment removed is narrowing', base(), edited((c) => delete c.environments.beta), { narrowing: [N('/environments/beta', 'removed', 'environment-removed')] }],
   ['database name added is widening', base(), alphaWith({ databases: ['app', 'reporting', 'sales'] }), { widening: [W(`${A}/databases`, 'changed', 'database-added')] }],
   ['database pattern added is widening', base(), alphaWith({ databases: ['app', 'reporting', 'shop_*'] }), { widening: [W(`${A}/databases`, 'changed', 'database-added')] }],
-  ['database removed with the default unchanged is narrowing', base(), alphaWith({ databases: ['app'] }), { narrowing: [N(`${A}/databases`, 'changed', 'database-removed')] }],
+  [
+    'database removed with the default unchanged is narrowing',
+    alphaWith({ databases: ['app', 'reporting', 'sales'] }),
+    alphaWith({ databases: ['app', 'reporting'] }),
+    { narrowing: [N(`${A}/databases`, 'changed', 'database-removed')] },
+  ],
   ['first database removed with no defaultDatabase is widening', base(), alphaWith({ databases: ['reporting'] }), { widening: [W(`${A}/databases`, 'changed', 'default-database-changed')] }],
   ['reorder that changes the resolved default is widening', base(), alphaWith({ databases: ['reporting', 'app'] }), { widening: [W(`${A}/databases`, 'changed', 'default-database-changed')] }],
   [
@@ -67,6 +72,18 @@ const CASES = [
     {
       widening: [W(`${A}/databases`, 'changed', 'default-database-changed'), W(`${A}/defaultDatabase`, 'added', 'widening-default')],
     },
+  ],
+  [
+    'collapsing two names to one lets a write omit the database, so it is widening',
+    alphaWith({ write: { auth: WRITER } }),
+    alphaWith({ databases: ['app'], write: { auth: WRITER } }),
+    { widening: [W(`${A}/databases`, 'changed', 'write-database-implicit')] },
+  ],
+  [
+    'collapsing a leading pattern to one name lets a write omit the database, so it is widening',
+    alphaWith({ databases: ['shop_*', 'shop_main'], defaultDatabase: 'shop_main', write: { auth: WRITER } }),
+    alphaWith({ databases: ['shop_main'], defaultDatabase: 'shop_main', write: { auth: WRITER } }),
+    { widening: [W(`${A}/databases`, 'changed', 'write-database-implicit')] },
   ],
   ['defaultDatabase change is widening', alphaWith({ defaultDatabase: 'app' }), alphaWith({ defaultDatabase: 'reporting' }), { widening: [W(`${A}/defaultDatabase`, 'changed', 'widening-default')] }],
 
@@ -342,7 +359,7 @@ describe('classifyConfigDiff output', () => {
   });
 
   it('returns frozen lists sorted by pointer', () => {
-    const narrowed = alphaWith({ limits: { rowCap: 100 }, databases: ['app'] }, edited((c) => delete c.environments.beta, S75_BEFORE));
+    const narrowed = alphaWith({ limits: { rowCap: 100 }, write: { auth: WRITER, mode: 'off', maxRows: 5 } }, edited((c) => delete c.environments.beta, S75_BEFORE));
     const results = [classifyConfigDiff(parse(S75_BEFORE), parse(S75_AFTER)), classifyConfigDiff(parse(S75_BEFORE), parse(narrowed))];
     assert.deepEqual(
       results.map(({ narrowing, widening }) => [narrowing.length, widening.length]),
