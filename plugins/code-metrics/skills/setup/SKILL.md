@@ -78,8 +78,8 @@ Exit 0 with no FAIL row, 1 with one, 2 on a usage or environment error.
    interview one key at a time, recommendation first, walking the key reference
    `${CLAUDE_PLUGIN_ROOT}/reference/config.md` (every key with its default and provenance;
    `${CLAUDE_SKILL_DIR}/templates/config-template.yaml` holds the defaults in the subset):
-   the cyclomatic reference (20, ISO/IEC 5055 §8.2.117; 10 and 15 are the cited alternatives),
-   the file-length reference (1000, the plugin's own number; 500 selectable) and `size.mode`,
+   the cyclomatic reference (10 and 15 are the cited alternatives to the default),
+   the file-length reference (500 selectable) and `size.mode`,
    scope exclusions, coverage artifact paths, per-language opt-outs and collector order, duplication
    registries. Offer every declared key, preserve every key the existing file carries, and never
    invent a key beyond the contract. A key outside the contract is written but reported, because

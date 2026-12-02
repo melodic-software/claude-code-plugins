@@ -26,15 +26,9 @@ landscape of repositories is `/architecture:map-landscape`.
 
 Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. Run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
-and follow the exit code. Exit 0 means read `<home>/architecture/README.md` for
-`architecture_dir` and the optional `component_layers`. Exit 1, 2, and 3 mean
-there is no declared home.
-
-`--out <dir>` wins for this run alone. Then a declared topic-doc value. Then
-one question. `architecture_dir` has no default: an undeclared, unconfirmed
-home, including every non-interactive run, stops and points at
-`/architecture:setup`. `component_layers` has no default. Absent,
-`--group-by layer` cannot run.
+and resolve `architecture_dir` and the optional `component_layers` per `reference/config.md`
+"Where the config lives" and "Resolution order, per key"; never parse the root instruction file
+yourself. `component_layers` has no default. Absent, `--group-by layer` cannot run.
 
 This skill does not read `landscape_dialect` and does not add a dialect key.
 The diagram dialect is `diagram_dialect.system` from the authoring-formats

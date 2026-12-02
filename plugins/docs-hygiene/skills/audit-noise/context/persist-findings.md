@@ -22,10 +22,8 @@ been made.
 
 ## Where the file goes
 
-Resolve per the contract "Where the file goes": the current branch's findings directory in the
-memory slice (`<memory_dir>/reviews/<branch-slug>/`, `.work/` unless the project's instructions
-declare another root), honor the self-ignore guard, and prove the destination is outside tracked
-space before writing (a destination that cannot be proven is reported and not written to).
+Resolve the destination, the self-ignore guard and the outside-tracked-space proof per the contract's
+"Where the file goes" section.
 
 File name: `${TS}-audit-noise.md`, `TS="$(date -u +%Y%m%dT%H%M%SZ)"` (colon-free, Windows-safe).
 Never overwrite: when the path exists, take `-2`, `-3`, the smallest free integer.

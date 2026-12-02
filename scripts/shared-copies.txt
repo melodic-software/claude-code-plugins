@@ -741,6 +741,14 @@ lib/setup-apply.mjs plugins/planning/lib/setup-apply.mjs
 lib/setup-apply.mjs plugins/review/lib/setup-apply.mjs
 lib/setup-apply.mjs plugins/session-flow/lib/setup-apply.mjs
 lib/setup-apply.mjs plugins/verification/lib/setup-apply.mjs
+lib/setup-apply.md plugins/discipline/reference/setup-apply.md
+lib/setup-apply.md plugins/discovery/reference/setup-apply.md
+lib/setup-apply.md plugins/docs-hygiene/reference/setup-apply.md
+lib/setup-apply.md plugins/education/reference/setup-apply.md
+lib/setup-apply.md plugins/planning/reference/setup-apply.md
+lib/setup-apply.md plugins/review/reference/setup-apply.md
+lib/setup-apply.md plugins/session-flow/reference/setup-apply.md
+lib/setup-apply.md plugins/verification/reference/setup-apply.md
 lib/yaml-subset.mjs plugins/discipline/lib/yaml-subset.mjs
 lib/yaml-subset.mjs plugins/discovery/lib/yaml-subset.mjs
 lib/yaml-subset.mjs plugins/docs-hygiene/lib/yaml-subset.mjs
@@ -1130,6 +1138,8 @@ lib/enabled-plugin-roots.mjs plugins/plugin-diagnostics/lib/enabled-plugin-roots
 lib/enabled-plugin-roots.mjs plugins/harness-ops/lib/enabled-plugin-roots.mjs
 lib/lane-instance-collision-check.md plugins/source-control/skills/babysit-loop/reference/lane-instance-collision-check.md
 lib/lane-instance-collision-check.md plugins/work-items/skills/work-loop/reference/lane-instance-collision-check.md
+lib/paused-wait.md plugins/source-control/skills/babysit-loop/reference/paused-wait.md
+lib/paused-wait.md plugins/work-items/skills/work-loop/reference/paused-wait.md
 lib/cli-version-check.mjs plugins/context7/lib/cli-version-check.mjs
 lib/cli-version-check.mjs plugins/firecrawl/lib/cli-version-check.mjs
 lib/cli-version-check.mjs plugins/playwright/lib/cli-version-check.mjs

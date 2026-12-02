@@ -1,5 +1,9 @@
 ---
-bump: none
+bump: patch
 ---
 
-Docs-only: the parent contract names the three agents instead of counting them.
+### Changed
+
+- The parent contract names the explorer, intent-tracer and researcher agents instead of counting them.
+- `/discovery:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- The `docs-fetcher` agent carries the untrusted-content framing spine and its provenance.

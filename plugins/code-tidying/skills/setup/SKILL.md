@@ -197,63 +197,14 @@ Re-running `apply` after everything passes changes nothing and reports "already 
 
 ## `check inspect` (read-only)
 
-Lists what runs at each git hook stage in this repository, under whichever hook manager it uses,
-and times this plugin's own entries. Run
-`node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" inspect` from the repository (add
-`--runs <n>` to time each entry more often) and render its JSON as one table per stage: each item's
-kind, name and source, then its `measured` median and range with the input it ran on and its exit
-codes, or `not measured` with the `notMeasured` reason. A stage whose `installed` is false has no
-hook file git runs: say the manager's install step has not run in this clone. The script runs only
-this plugin's installed entries that change no files and still match what the plugin ships; it never runs a repository's own hook,
-another plugin's entry, a lefthook job or a Husky.Net task. To place a new check, compare the
-numbers with the duration budgets in the check-placement contract
-(`docs/contracts/check-placement/README.md#duration-budgets` in the marketplace repository).
-Modify nothing. Outside a git repository, report INFO and stop.
+Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `code-tidying` and
+`<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
 
 ## `apply install-git-hooks [scope=local|shared]`
 
-Registers the plugin's git-hook entry (`git-hooks/entries.json`, `comment-lint` at `pre-commit`)
-with the repository's hook manager. The installer only detects, renders and writes files the
-plugin owns; every step that needs judgment comes back as a `decisions[]` item, which you reason
-about and apply with your own edit tools. The entry exits 0 while `comment_lint` is `off` or unset,
-so installing it changes no commit until the team file sets a level.
-
-1. **Scope.** Use the argument when given. Otherwise, when the user is present, ask: `local` (this
-   clone only, nothing committed) or `shared` (committed for the team, so every
-   teammate and agent gets it). When nobody can answer, use `local`.
-2. **Plan.** For `local`, run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" plan
-   --scope local`. For `shared`, run `plan --scope remote` first: with lefthook, or no hook manager
-   yet, the committed `lefthook.yml` gets one `remotes:` entry naming the marketplace's root
-   `lefthook-remote.yml`, which fetches every plugin's hooks from its main branch, so nothing is
-   copied and no refresh is ever committed. When it returns `remote-needs-lefthook` (husky or plain
-   hooks) or `remote-source-dir`, run `plan --scope shared` instead, which commits copies under
-   `.githooks/code-tidying/`. Read the JSON: `manager`, `actions[]`, `decisions[]`.
-3. **Manager conflict.** A `manager-conflict` decision lists the evidence. Show it and ask which
-   manager should carry the entry; rerun `plan` with `--manager lefthook|husky|plain`. Without an
-   answer, stop and report.
-4. **Actions.** A remote plan has none. When `actions[]` holds `copy` items, run
-   `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" copy --scope <scope>` (with the same
-   `--manager` when you passed one). It prints `installed`, `refreshed`, `unchanged`, `refused` or
-   `blocked` per entry; `refused` is a locally edited copy (the `modified` decision) and `blocked`
-   is another tool owning the local hooks directory (the `hooks-path-owned` decision).
-5. **Decisions.** Read [reference/git-hook-decisions.md](reference/git-hook-decisions.md) for what
-   each kind asks of you, apply each one, then rerun `plan` until only the decisions you chose to
-   leave remain. With a `no-ci-rerun` decision, also offer `apply install-ci`.
-6. **Verify.** Run `verify` and report its lines as `check` step 8 does.
-
-A remote entry stays in the committed `lefthook.yml`, so stop it in one clone by skipping its job,
-`code-tidying-remote-<entry>`, in the clone's gitignored lefthook local config, written as lefthook's
-docs say at the time (pointer: [lefthook-local](https://lefthook.dev/examples/lefthook-local/) and
-[skip](https://lefthook.dev/configuration/skip/)); a failing remote job prints that skip, and the
-[adoption path](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/adopting-git-hooks.md#when-a-remote-job-breaks)
-says when to use it and how to drop it.
-
-When the user does not want the entry in this clone, run
-`node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" decline --entry comment-lint`; the
-session-start drift line then stays silent until `verify` runs by hand, and `--undo` reverses it.
-Add `--global` to decline it in every clone. The [adoption
-path](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/adopting-git-hooks.md)
-explains each install scope to the user.
+Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
+`code-tidying`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step
+8, and the entry `comment-lint`. The entry exits 0 while `comment_lint` is `off` or unset, so installing it changes no commit until the team file sets a level. With a `no-ci-rerun` decision, also offer `apply install-ci`.
 
 ## `apply install-ci`
 
