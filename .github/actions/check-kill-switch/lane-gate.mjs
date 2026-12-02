@@ -1,4 +1,5 @@
 import { clean } from "./budget-policy.mjs";
+import { laneFamily } from "./lane-family.mjs";
 
 export const DEFAULT_EVERY_DAYS = 1;
 export const RUNS_PAGE = 100;
@@ -7,7 +8,6 @@ export const CALL_BUDGET = 1000;
 const DAY_MS = 86_400_000;
 const OPEN_KINDS = ["issues", "all"];
 const KIND_NOUNS = { issues: "issue(s)", all: "issue(s) and pull request(s)" };
-const FAMILY = "pr-unblock";
 
 const dayOf = (ms) => Math.floor(ms / DAY_MS);
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -21,7 +21,7 @@ export function laneSettings(doc, lane) {
   }
   const openKind = section["open-kind"] ?? "issues";
   if (!OPEN_KINDS.includes(openKind)) throw new Error(`lanes.${lane}.open-kind must be one of ${OPEN_KINDS.join(", ")}`);
-  const offBlock = [lane, lane.startsWith(`${FAMILY}-`) ? FAMILY : null].find((id) => id && !(doc.lanes[id]?.enabled ?? true)) ?? null;
+  const offBlock = [...new Set([lane, laneFamily(lane)])].find((id) => !(doc.lanes[id]?.enabled ?? true)) ?? null;
   return {
     enabled: offBlock === null,
     offBlock,
