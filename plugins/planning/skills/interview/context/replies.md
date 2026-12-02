@@ -8,7 +8,12 @@ paths" defines; row shapes and statuses are [`loop.md`](loop.md) "The open-quest
 resolution per row) to a file with the Write tool and run
 `bash "<plugin-root>/surface/round.sh" answer --ledger <memory_dir>/<topic-slug>/interview-checklist.md --file <file>`.
 `register`, `answer`, `supersede`, `resolve` and `reopen` are the only writers of register rows;
-never edit a row by hand. Then, after EVERY reply and before anything else, check it against the
+never edit a row by hand. Before writing that file, read [`loop.md`](loop.md) "Rounds" items 6 to 8
+and run them for the rows the reply resolves, on the last round too, before the confirmation: the
+Decision record step (item 8) hands each resolved system decision that weighed an alternative to
+`/architecture:adr` (if enabled) via the Skill tool, per `domain_docs`, even when the reply also says
+"write the Brief"; otherwise, or under `domain_docs: off`, its ADR candidate note goes in the
+resolution this file writes. Then, after EVERY reply and before anything else, check it against the
 `open` and `discussing` rows and restate, in one line, any it did not address, even when the reply
 changed the subject. Drift is never consent, and the register, not the transcript a compaction can
 empty, is the authority. The acceptance-criteria coverage prompt gets no row
@@ -17,7 +22,9 @@ empty, is the authority. The acceptance-criteria coverage prompt gets no row
 **Partial-round resolution.** The user may answer any subset, in any order. Unanswered questions stay
 `open` and ready, and come back next round labeled "unanswered from last round" ([`loop.md`](loop.md)
 "Rounds" item 2). NEVER silently resolve an unanswered question to its recommendation; the auto-guard applies inside rounds too. "Accept all recommendations" resolves the whole round; "yes to
-Q5" or "Q5–Q7 yes" resolves that subset. An answer that reshapes the tree ("we don't need auth at
+Q5" or "Q5–Q7 yes" resolves that subset. The user may answer by exception ("all as recommended
+except Q7 = b") or by topic ("on retries, ..."); a topic reply resolves each question of that topic
+it decides and leaves the rest `open`. An answer that reshapes the tree ("we don't need auth at
 all") invalidates pending questions: recompute the ready questions before asking anything again.
 
 **A hedged reply resolves only the headline.** A reply given with doubt ("yes?", "I think so",
@@ -27,7 +34,7 @@ all") invalidates pending questions: recompute the ready questions before asking
 tied to no one question resolves nothing: restate the open rows.
 
 **A restated open question keeps the whole contract.** A waiting round is never re-sent: only a
-changed question is shown again, alone and marked changed. Any open question shown again for an
+changed question is shown again, alone, `(changed)` after its title. Any open question shown again for an
 answer (unanswered, changed, resumed) is printed from its saved full block at the resolved detail
 level: Context, recommendation with its reason and evidence, alternatives. Never a condensed form,
 such as a table of recommendations without basis, unless the user asks for one or it covers answered
@@ -64,6 +71,15 @@ changes after the user asks for context is re-asked the same way, its Context ca
 asked for. V1 lens: prefer the most reversible start; defer the irreversible or expensive as an
 explicit out-of-scope decision.
 
+**A rejected technical recommendation gets one crux question.** When the user rejects a
+recommendation whose basis is a fact about the system (load, cost, what is deployed) and names
+another answer, its row stays `open`; never re-recommend the rejected answer or argue it again.
+Ask, first in your next message, one question in the withheld or discovery shape, on the crux:
+what would have to be true for their answer, or the rejected one, to be right, or the one check
+that would settle it, with the facts behind the rejected recommendation in its Context; if they
+hold to their answer, it stands. A rejection that rests on preference alone (a name, a style the user likes) is
+accepted as given, with no crux question. Eval evidence: `interview-crux-on-rejection`.
+
 **Do not nod along.** When an answer conflicts with the code, a constraint row or an earlier answer,
 name the conflict and its source once, before recording it, and ask whether the user holds or changes
 it, registered like any question; the row stays `open` until they say. Never praise an answer.
@@ -79,3 +95,8 @@ row, and rests on no artifact the constraint ledger now excludes. A consequentia
 held for a lookup ([`lookups.md`](lookups.md) "Held questions"). A constraint added mid-interview is
 written `confirmed` at once and every open `Checked against:` line rechecked against it; revise the
 recommendations it changes and say which.
+
+**Schema version.** The schemas under `<plugin-root>/shared/schema/` are the source of truth for
+every persisted and wire shape. Only the server stamps `pluginVersion` and `rev`; never write them
+or edit `state.json` by hand. A persisted-shape change ships no migration: when a later build cannot
+read a session, the owner starts a new one.

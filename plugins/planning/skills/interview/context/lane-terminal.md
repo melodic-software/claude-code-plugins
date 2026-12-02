@@ -47,7 +47,8 @@ states its justification in one line ([`loop.md`](loop.md) "Where a round may fi
    (`--pacing single` before the file when paced so). Exit 1 prints each failure with a `fix=` line
    saying what to change; fix each, save, rerun until it passes. Each `check=<line>:<name>` is a
    self-check that never fails the round: answer it against the round and fix a no
-   (`own-context-terms`: does this question's own Context define every term it relies on?
+   (`own-context-terms`: does this question's own Context define every term it relies on, as
+   [`question-shape.md`](question-shape.md) "Read each question alone" lists them?
    `flips-if-fact`: does `Flips if:` name a fact the user can confirm? `existing-control`: is the
    existing control covering this answer's added mechanism named, and the mechanism dropped when it
    does? `single-pacing`: does the message name, count or preview no other question of the round?).
@@ -73,7 +74,9 @@ resolved level. "more `Q<N>`" prints that question's full block; "full round" pr
 With no Bash, print the `standard` block yourself.
 
 **A correction re-sends one question.** A correction that changes a question already shown re-sends that question alone, in full,
-marked changed, with the note above it; the rest of the round is not re-sent, and any other note
+with `(changed)` after its title and the note above it; the rest of the round is not re-sent. The
+other questions get at most one plain line ("Q4, Q5 and Q7 stand as asked."), never a title,
+recommendation or bold label; any other note, such as the correction's effect on another question,
 waits for the top of the next round.
 
 **Emoji anchors.** `use_emoji_question_markers` (default on) prefixes the title with `❓` and the
