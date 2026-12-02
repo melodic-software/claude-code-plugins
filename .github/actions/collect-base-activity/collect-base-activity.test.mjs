@@ -469,22 +469,101 @@ test("a listed check's copy carries the base's shellcheck, markdownlint and ruff
   }
 });
 
-test("a listed check's copy takes the standards org layer's lint configs the base does not keep", () => {
+test("a listed check reads the standards org layer from the runner's copy, with no network, beside the base's own markdownlint config", () => {
   const org = mkdtempSync(path.join(root, "org-"));
   writeFileSync(path.join(org, ".shellcheckrc"), "enable=require-double-brackets\n");
-  writeFileSync(path.join(org, ".markdownlint-cli2.jsonc"), '{ "config": { "MD041": false } }\n');
+  writeFileSync(path.join(org, ".markdownlint-cli2.jsonc"), '{ "config": { "MD041": true } }\n');
+  writeFileSync(path.join(org, "_typos.toml"), "[default]\n");
+  writeFileSync(path.join(base, ".markdownlint-cli2.jsonc"), '{ "overrides": [] }\n');
   mkdirSync(path.join(base, "lib"), { recursive: true });
+  mkdirSync(path.join(base, "scripts"), { recursive: true });
   cpSync(path.join(REPO_ROOT, "lib", "org-standards.sh"), path.join(base, "lib", "org-standards.sh"));
+  writeFileSync(
+    path.join(base, "scripts", "check-org.sh"),
+    '#!/usr/bin/env bash\norg=$(bash "$(dirname "$0")/../lib/org-standards.sh" dir) && cat "$org/.markdownlint-cli2.jsonc" "$org/.shellcheckrc" "$org/_typos.toml"\n',
+    { mode: 0o755 },
+  );
   try {
-    const { status, checksDir } = withChecks(["scripts/check-x.sh --check"], { STANDARDS_DIR: org });
-    assert.equal(status, 0);
-    assert.equal(readFileSync(path.join(checksDir, ".shellcheckrc"), "utf8"), "enable=require-double-brackets\n");
+    const { status, stdout, checksDir } = withChecks(["scripts/check-org.sh"], { STANDARDS_DIR: org });
+    assert.equal(status, 0, stdout);
+    rmSync(org, { recursive: true });
+    const run = spawnSync(path.join(checksDir, "bin", "check-org"), [], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+    assert.equal(run.status, 0, `the wrapper finds the org layer the runner copied: ${run.stderr}`);
+    assert.equal(run.stdout, '{ "config": { "MD041": true } }\nenable=require-double-brackets\n[default]\n');
     assert.equal(
       readFileSync(path.join(checksDir, ".markdownlint-cli2.jsonc"), "utf8"),
-      '{ "config": { "MD041": false } }\n',
+      '{ "overrides": [] }\n',
+      "the base's own config stays the copy's root config",
     );
   } finally {
     rmSync(path.join(base, "lib"), { recursive: true, force: true });
+    rmSync(path.join(base, ".markdownlint-cli2.jsonc"));
+    rmSync(path.join(base, "scripts", "check-org.sh"));
+  }
+});
+
+test("with no readable org layer, a listed check's wrapper names no STANDARDS_DIR", () => {
+  mkdirSync(path.join(base, "scripts"), { recursive: true });
+  writeFileSync(path.join(base, "scripts", "check-env.sh"), '#!/usr/bin/env bash\necho "standards=${STANDARDS_DIR-unset}"\n', { mode: 0o755 });
+  try {
+    const { status, stdout, checksDir } = withChecks(["scripts/check-env.sh"]);
+    assert.equal(status, 0, stdout);
+    const run = spawnSync(path.join(checksDir, "bin", "check-env"), [], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+    assert.equal(run.stdout.trim(), "standards=unset");
+  } finally {
+    rmSync(path.join(base, "scripts", "check-env.sh"));
+  }
+});
+
+test("a listed check fetches comment-hygiene's pinned ci-workflows files from the runner's copy, with no network", () => {
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const raw = mkdtempSync(path.join(root, "raw-"));
+  const markers = path.join(raw, sha, ".github", "actions", "check-comment-markers");
+  mkdirSync(markers, { recursive: true });
+  writeFileSync(path.join(markers, "action.yml"), "inputs: {}\n");
+  writeFileSync(path.join(markers, "comment-hygiene-patterns.sh"), "chp::scan_text() { :; }\n");
+  mkdirSync(path.join(base, ".github", "workflows"), { recursive: true });
+  mkdirSync(path.join(base, "scripts"), { recursive: true });
+  writeFileSync(
+    path.join(base, ".github", "workflows", "pr-require-checks.yml"),
+    `jobs:\n  hygiene:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/check-comment-markers@${sha} # v1\n`,
+  );
+  writeFileSync(
+    path.join(base, "scripts", "check-fetch.sh"),
+    `#!/usr/bin/env bash\nfor f in action.yml comment-hygiene-patterns.sh; do curl -fsS "$CHECK_COMMENT_HYGIENE_RAW_BASE/${sha}/.github/actions/check-comment-markers/$f" || exit 1; done\n`,
+    { mode: 0o755 },
+  );
+  try {
+    const { status, stdout, checksDir } = withChecks(["scripts/check-fetch.sh"], { CHECK_COMMENT_HYGIENE_RAW_BASE: `file://${raw}` });
+    assert.equal(status, 0, stdout);
+    rmSync(raw, { recursive: true });
+    const run = spawnSync(path.join(checksDir, "bin", "check-fetch"), [], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+    assert.equal(run.status, 0, `the wrapper reads the runner's copy: ${run.stderr}`);
+    assert.equal(run.stdout, "inputs: {}\nchp::scan_text() { :; }\n");
+  } finally {
+    rmSync(path.join(base, ".github", "workflows"), { recursive: true });
+    rmSync(path.join(base, "scripts", "check-fetch.sh"));
+  }
+});
+
+test("a listed check's copy carries the base's code-metrics size check", () => {
+  const metrics = path.join(base, "plugins", "code-metrics");
+  const files = {
+    "scripts/entry-common.sh": "echo base entry\n",
+    "skills/audit/scripts/audit-size.sh": "echo base size check\n",
+  };
+  for (const [rel, body] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(metrics, rel)), { recursive: true });
+    writeFileSync(path.join(metrics, rel), body);
+  }
+  try {
+    const { status, checksDir } = withChecks(["scripts/check-x.sh --check"]);
+    assert.equal(status, 0);
+    for (const [rel, body] of Object.entries(files)) {
+      assert.equal(readFileSync(path.join(checksDir, "plugins", "code-metrics", rel), "utf8"), body, rel);
+    }
+  } finally {
+    rmSync(metrics, { recursive: true });
   }
 });
 

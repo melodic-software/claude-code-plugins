@@ -211,12 +211,37 @@ runs:
           for config in .shellcheckrc .markdownlint-cli2.jsonc .github/requirements-ci.txt; do
             [ ! -f "$BASE_PATH/$config" ] || { mkdir -p "$dir/$(dirname "$config")" && cp "$BASE_PATH/$config" "$dir/$config"; }
           done
-          # A lint config the base does not keep comes from the standards org
-          # layer, as CI's lint composites and check-affected.sh read it.
+          # The sandbox has no network, so the runner reads what checks fetch
+          # (the standards org layer's lint configs, comment-hygiene's pinned
+          # ci-workflows files) into the copy, and each wrapper points there.
+          check_env=()
           if [ -f "$BASE_PATH/lib/org-standards.sh" ] && org=$(bash "$BASE_PATH/lib/org-standards.sh" dir --root "$BASE_PATH" 2>/dev/null); then
-            for config in .shellcheckrc .markdownlint-cli2.jsonc; do
-              [ -f "$dir/$config" ] || [ ! -f "$org/$config" ] || cp "$org/$config" "$dir/$config"
+            mkdir -p "$dir/lib" "$dir/org-standards"
+            cp "$BASE_PATH/lib/org-standards.sh" "$dir/lib/"
+            for config in .shellcheckrc .markdownlint-cli2.jsonc _typos.toml; do
+              [ ! -f "$org/$config" ] || cp "$org/$config" "$dir/org-standards/"
             done
+            check_env+=("STANDARDS_DIR=$at/org-standards")
+          fi
+          markers=.github/actions/check-comment-markers
+          pin=$(sed -nE 's#.*uses:[[:space:]]*melodic-software/ci-workflows/\.github/actions/check-comment-markers@([0-9a-f]{40}|main).*#\1#p' \
+            "$BASE_PATH/.github/workflows/pr-require-checks.yml" 2>/dev/null) || pin=""
+          pin=${pin%%$'\n'*}
+          if [ -n "$pin" ]; then
+            mkdir -p "$dir/ci-workflows/$pin/$markers"
+            raw=${CHECK_COMMENT_HYGIENE_RAW_BASE:-https://raw.githubusercontent.com/melodic-software/ci-workflows}
+            if curl -fsSL --connect-timeout 5 --max-time 20 -o "$dir/ci-workflows/$pin/$markers/action.yml" "$raw/$pin/$markers/action.yml" &&
+              curl -fsSL --connect-timeout 5 --max-time 20 -o "$dir/ci-workflows/$pin/$markers/comment-hygiene-patterns.sh" "$raw/$pin/$markers/comment-hygiene-patterns.sh"; then
+              check_env+=("CHECK_COMMENT_HYGIENE_RAW_BASE=file://$at/ci-workflows")
+            else
+              echo "::warning::could not read comment-hygiene's ci-workflows files at $pin; the lane's comment-hygiene check cannot run"
+              rm -rf "${dir:?}/ci-workflows"
+            fi
+          fi
+          if [ -d "$BASE_PATH/plugins/code-metrics/scripts" ]; then
+            mkdir -p "$dir/plugins/code-metrics/skills/audit"
+            cp -R "$BASE_PATH/plugins/code-metrics/scripts" "$dir/plugins/code-metrics/"
+            cp -R "$BASE_PATH/plugins/code-metrics/skills/audit/scripts" "$dir/plugins/code-metrics/skills/audit/"
           fi
           if [ -d "$BASE_PATH/plugins/skill-quality/scripts" ]; then
             mkdir -p "$dir/plugins/skill-quality"
@@ -242,6 +267,7 @@ runs:
                 'unset GH_TOKEN GITHUB_TOKEN' \
                 'export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=2' \
                 'export GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null'
+              for var in "${check_env[@]}"; do printf 'export %s=%q\n' "${var%%=*}" "${var#*=}"; done
               printf 'CHECK_DATA_ROOT=%q exec %q%s\n' "$WORKSPACE" "$at/$script" "$flags"
             } >"$dir/$wrapper"
             chmod +x "$dir/$wrapper"
