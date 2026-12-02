@@ -87,13 +87,23 @@ gh_write() {
   fi
 }
 
-wit_gh_read() {
-  ! declare -F gh >/dev/null && [[ -r "$WIT_GH_SEAM" ]] || {
-    gh "$@"
-    return
+wit_gh_seam_on() {
+  declare -F gh >/dev/null || [[ ! -r "$WIT_GH_SEAM" ]] || {
+    # shellcheck source=../../../../lib/gh.sh
+    source "$WIT_GH_SEAM"
   }
-  # shellcheck source=../../../../lib/gh.sh
-  (source "$WIT_GH_SEAM" && gh "$@")
+}
+
+wit_gh_read() {
+  (
+    wit_gh_seam_on
+    gh "$@"
+  )
+}
+
+wit_gh_rate_limited() {
+  printf '%s: GitHub rate limit cool-down; retry after it ends\n' "$(basename "$0" .sh)" >&2
+  exit "$EX_UNAVAILABLE"
 }
 
 wit_map_gh_error() {
@@ -160,7 +170,10 @@ wit_gh_capture() {
 
 wit_gh_issue_exists() {
   local out
-  out="$(gh api "repos/$1/$2/issues/$3" --jq '.number' 2>/dev/null)" || return 1
+  out="$(wit_gh_read api "repos/$1/$2/issues/$3" --jq '.number' 2>/dev/null)" || {
+    (($? != 75)) || wit_gh_rate_limited
+    return 1
+  }
   [[ "$(wit_strip_cr <<<"$out")" =~ ^[0-9]+$ ]]
 }
 
@@ -232,7 +245,7 @@ wit_gh_annotate_native_status() {
     printf '%s' "$json"
     return 0
   fi
-  if out="$(gh api "repos/$owner/$repo/issues/$number" 2>/dev/null)"; then
+  if out="$(wit_gh_read api "repos/$owner/$repo/issues/$number" 2>/dev/null)"; then
     ns="$(printf '%s' "$out" | wit_strip_cr | jq -r 'if type == "object" and (.status | type) == "object" and (.status.name | type) == "string" and (.status.name | length) > 0 then .status.name else empty end' 2>/dev/null)" || ns=""
   fi
   if [[ -n "$ns" ]]; then
@@ -261,7 +274,7 @@ wit_gh_annotate_list_native_statuses() {
   }
   [[ -n "$label" && "$label" != *,* ]] && rest_label=(-f "labels=$label")
   while :; do
-    out="$(gh api -X GET "repos/$target_repo/issues" -f state="$state" -f per_page=100 \
+    out="$(wit_gh_read api -X GET "repos/$target_repo/issues" -f state="$state" -f per_page=100 \
       -f page="$page" "${rest_label[@]+"${rest_label[@]}"}" 2>/dev/null)" || break
     out="$(printf '%s' "$out" | wit_strip_cr)"
     meta="$(jq -r 'if type != "array" then error end
@@ -374,6 +387,7 @@ wit_resolve_repo() {
   out="$(
     [[ -n "$explicit" ]] && export GH_REPO="$explicit"
     if [[ "$mode" == write ]]; then set -- --write; else set --; fi
+    wit_gh_seam_on
     . "$WIT_GH_ADAPTER_DIR/target-repo.sh" 2>"$errfile"
   )"
   rc=$?
@@ -416,7 +430,7 @@ wit_try_add_assignee() {
 }
 
 wit_try_read_assignees() {
-  WIT_GH_OUT="$(gh api "repos/$1/$2/issues/$3" --jq '[.assignees[].login]' 2>/dev/null)"
+  WIT_GH_OUT="$(wit_gh_read api "repos/$1/$2/issues/$3" --jq '[.assignees[].login]' 2>/dev/null)"
 }
 
 wit_issue_url() {
@@ -542,7 +556,7 @@ wit_gh_annotate_blocker_reasons() {
       args+=(-f "ids[]=$id")
     done <<<"$(jq -r --argjson i "$i" '.[$i:$i + 100][]' <<<"$ids")"
     # shellcheck disable=SC2016  # GraphQL query — $ids is a GraphQL variable, not a bash expansion
-    if out="$(gh api graphql -f query='query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id stateReason labels(first:100){nodes{name}}}}}' \
+    if out="$(wit_gh_read api graphql -f query='query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id stateReason labels(first:100){nodes{name}}}}}' \
       "${args[@]}" 2>/dev/null)" &&
       page="$(jq -ce '[(.data.nodes // [])[] | select(. != null)]' <<<"$out" 2>/dev/null)"; then
       reasons="$(jq -cn --argjson acc "$reasons" --argjson page "$page" '$acc + $page')"
@@ -609,7 +623,7 @@ wit_lease_released_by_run() {
   [[ "$sid" =~ ^run-([1-9][0-9]{0,19})$ ]] || return 1
   run_id="${BASH_REMATCH[1]}"
   verb="$(basename "$0" .sh)"
-  status="$(gh api "repos/$WIT_ID_OWNER/$WIT_ID_REPO/actions/runs/$run_id" --jq '.status' 2>/dev/null)" || {
+  status="$(wit_gh_read api "repos/$WIT_ID_OWNER/$WIT_ID_REPO/actions/runs/$run_id" --jq '.status' 2>/dev/null)" || {
     printf '%s: could not read run %s status; lease kept\n' "$verb" "$run_id" >&2
     return 1
   }

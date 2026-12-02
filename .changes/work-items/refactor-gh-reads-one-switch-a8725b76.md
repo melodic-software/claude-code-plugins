@@ -48,3 +48,21 @@ bump: major
   so they set GHX_STATE_DIR to an unwritable path, the documented "no
   writable state folder runs plain gh" path, now pinned by a
   gh-reads.test.sh case.
+
+- send every tracker adapter read through the shared seam
+
+  The GitHub adapter's remaining literal gh reads now go through
+  wit_gh_read: the existence probe, the native-status and list-status
+  annotations, the assignee re-read, the blocker close-reason query, the
+  lease run-status read, get-statuses' trust file reads, the artifact
+  list probes and the artifact download. target-repo.sh, a generated
+  copy, runs after wit_gh_seam_on, so its reads take the seam too.
+  Writes stay literal gh.
+
+  Each caller keeps its handling, and the rate-limit message maps to
+  exit 8 where the error is mapped. wit_gh_issue_exists collapses any
+  failure to "no such issue", so a cool-down there now exits 8 instead
+  of reading as a missing issue.
+
+  common.test.sh proves the existence probe goes out with -i, gets a
+  call-log row, and exits 8 under a live cool-down.
