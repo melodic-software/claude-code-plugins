@@ -26,9 +26,26 @@ present() {
     [[ -f "$1" ]]
   fi
 }
-target=AGENTS.md
-present "$target" || target=CLAUDE.md
-present "$target" || exit 0
+marker='<!-- BEGIN GENERATED: instruction-placement rules index -->'
+has_marker() {
+  if [[ "$CHECKS_MODE" == pre-commit ]]; then
+    git cat-file -p ":$1" 2>/dev/null | grep -F -- "$marker" >/dev/null
+  else
+    grep -qsF -- "$marker" "$1"
+  fi
+}
+target=
+for f in AGENTS.md CLAUDE.md; do
+  if present "$f" && has_marker "$f"; then
+    target=$f
+    break
+  fi
+done
+if [[ -z "$target" ]]; then
+  target=AGENTS.md
+  present "$target" || target=CLAUDE.md
+  present "$target" || exit 0
+fi
 
 relevant=0
 while IFS= read -r -d '' f; do
