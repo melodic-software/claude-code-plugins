@@ -216,3 +216,35 @@ test("disconnected skips generated files and resolves Python and Go exports", ()
     fx.cleanup();
   }
 });
+
+test("disconnected flushes multiple object-valued flags inside a flags: section of flags.yaml", () => {
+  const fx = createFixtureDir("disconnected-yaml-section-");
+  try {
+    fx.write(
+      "flags.yaml",
+      [
+        "flags:",
+        "  first:",
+        "    enabled: false",
+        "  second:",
+        "    enabled: true",
+        "    kill_switch: true",
+        "  third:",
+        "    enabled: true",
+        "    rollout: 100",
+      ].join("\n"),
+    );
+    fx.write("src/app.js", "export function run(flags) { return flags.first && flags.second && flags.third; }\n");
+
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    const ids = new Set(env.candidates.map((c) => c.id));
+    assert.ok(ids.has("disconnected:dark-flag:first"), "expected dark-flag candidate for first");
+    assert.ok(!ids.has("disconnected:stale-on-flag:second"), "kill_switch second must be excluded");
+    assert.ok(ids.has("disconnected:stale-on-flag:third"), "expected stale-on-flag candidate for third");
+  } finally {
+    fx.cleanup();
+  }
+});

@@ -23,7 +23,9 @@ const SCRIPT_REL = "skills/find/scripts/ci-health.mjs";
 const DIMENSION = "ci-health";
 const DEFAULT_WINDOW_DAYS = 28;
 const DEFAULT_BUCKET_DAYS = 7;
+const DEFAULT_MAX_FILES = 5000;
 const MAX_PAGES_PER_WINDOW = 3;
+const INDEPENDENT_MULTI_RUN_EVENTS = new Set(["schedule", "workflow_run"]);
 const FLOATING_ACTION_REFS = new Set([
   "main",
   "master",
@@ -51,6 +53,7 @@ function usage() {
     "  --unattended           Run strictly non-interactively (missing prerequisites become gaps)",
     `  --window-days <n>      History span in UTC days (default: ${DEFAULT_WINDOW_DAYS})`,
     `  --bucket-days <n>      Days per bounded created date window (default: ${DEFAULT_BUCKET_DAYS})`,
+    `  --max-files <n>        Maximum repository files to walk (default: ${DEFAULT_MAX_FILES})`,
     "  --now <iso>            Override current UTC clock for deterministic window bounds",
     "  --help, -h             Print this help",
   ].join("\n");
@@ -62,6 +65,7 @@ export function parseArgs(argv) {
     {
       windowDays: DEFAULT_WINDOW_DAYS,
       bucketDays: DEFAULT_BUCKET_DAYS,
+      maxFiles: DEFAULT_MAX_FILES,
       now: null,
     },
     (flag, nextValue, opts) => {
@@ -81,6 +85,15 @@ export function parseArgs(argv) {
           throw new CliError(`--bucket-days ${JSON.stringify(raw)} must be an integer between 1 and 90`);
         }
         opts.bucketDays = num;
+        return true;
+      }
+      if (flag === "--max-files") {
+        const raw = nextValue();
+        const num = Number(raw);
+        if (!/^[1-9]\d*$/.test(raw) || num > 50000) {
+          throw new CliError(`--max-files ${JSON.stringify(raw)} must be an integer between 1 and 50000`);
+        }
+        opts.maxFiles = num;
         return true;
       }
       if (flag === "--now") {
@@ -407,17 +420,18 @@ export function evaluateRunHistory(windowResults) {
   const failures = completedRuns.filter((r) => r.conclusion === "failure" || r.conclusion === "timed_out");
   const failureRatio = failures.length / totalCompleted;
 
-  const byWorkflowSha = new Map();
+  const byWorkflowShaEvent = new Map();
   let attemptRetries = 0;
   for (let i = 0; i < completedRuns.length; i += 1) {
     const r = completedRuns[i];
     if (Number(r.run_attempt) > 1) attemptRetries += 1;
-    if (r.head_sha) {
-      const wfKey = `${r.workflow_id ?? r.name ?? "workflow"}::${r.head_sha}`;
-      let list = byWorkflowSha.get(wfKey);
+    const ev = typeof r.event === "string" ? r.event.toLowerCase() : "";
+    if (r.head_sha && !INDEPENDENT_MULTI_RUN_EVENTS.has(ev)) {
+      const wfKey = `${r.workflow_id ?? r.name ?? "workflow"}::${r.head_sha}::${ev}`;
+      let list = byWorkflowShaEvent.get(wfKey);
       if (!list) {
         list = [];
-        byWorkflowSha.set(wfKey, list);
+        byWorkflowShaEvent.set(wfKey, list);
       }
       list.push(i);
     }
@@ -427,7 +441,7 @@ export function evaluateRunHistory(windowResults) {
     if (Number(completedRuns[i].run_attempt) > 1) retriedIndices.add(i);
   }
   let unchangedShaReruns = 0;
-  for (const indices of byWorkflowSha.values()) {
+  for (const indices of byWorkflowShaEvent.values()) {
     if (indices.length > 1) {
       unchangedShaReruns += indices.length - 1;
       for (let k = 1; k < indices.length; k += 1) retriedIndices.add(indices[k]);
@@ -599,7 +613,17 @@ export function runCiHealth(opts, { runCmd = runReadOnlyCmd } = {}) {
   const gaps = [];
   let ranAnyCheck = false;
 
-  const { files } = walkRepoFiles(root);
+  const maxFiles = opts.maxFiles ?? DEFAULT_MAX_FILES;
+  const { files, truncated } = walkRepoFiles(root, { maxFiles });
+  if (truncated) {
+    gaps.push(
+      makeGap(
+        "file-limit-reached",
+        "source tree",
+        `stopped after ${maxFiles} files; pass --max-files to widen coverage`,
+      ),
+    );
+  }
   const classified = classifyRepoFiles(files);
   const repoHasDocs = files.some((f) => /\.md$/i.test(f.name) || /^docs\//i.test(f.rel));
   const repoHasLockfiles = classified.lockfiles.length > 0;

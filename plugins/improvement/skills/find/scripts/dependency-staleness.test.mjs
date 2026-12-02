@@ -219,3 +219,38 @@ test("dependency-staleness reports partial with advisory-data-missing gap when m
     fx.cleanup();
   }
 });
+
+test("dependency-staleness emits audit-file-invalid gap and status=partial on malformed or truncated audit JSON", () => {
+  const fx = createFixtureDir("dep-stale-bad-audit-");
+  try {
+    fx.write("package.json", JSON.stringify({ name: "app", dependencies: { a: "^1.0.0" } }));
+    fx.write("npm-audit.json", '{"vulnerabilities": {"broken":');
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    assert.equal(env.status, "partial");
+    assert.ok(env.gaps.some((g) => g.code === "audit-file-invalid" && g.surface === "npm-audit.json"));
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("dependency-staleness emits file-limit-reached gap and status=partial when repo walk truncates", () => {
+  const fx = createFixtureDir("dep-stale-trunc-");
+  try {
+    fx.write("Dockerfile", "FROM node:22-alpine\n");
+    fx.write("a.txt", "1\n");
+    fx.write("b.txt", "2\n");
+    fx.write("c.txt", "3\n");
+    fx.write("d.txt", "4\n");
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended", "--max-files", "2"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    assert.equal(env.status, "partial");
+    assert.ok(env.gaps.some((g) => g.code === "file-limit-reached"));
+  } finally {
+    fx.cleanup();
+  }
+});

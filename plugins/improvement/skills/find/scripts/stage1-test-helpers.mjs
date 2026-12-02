@@ -14,6 +14,13 @@ const SEGMENT_RE = new RegExp(SCHEMA.$defs.segment.pattern);
 const REL_PATH_RE = new RegExp(SCHEMA.$defs["relative-path"].pattern);
 const REL_PATH_NOT_RE = new RegExp(SCHEMA.$defs["relative-path"].not.pattern);
 
+const ALLOWED_CONFIDENCE_BY_LEVEL = Object.freeze({
+  1: ["high", "medium-high", "medium-low", "low"],
+  2: ["medium-high", "medium-low", "low"],
+  3: ["medium-low", "low"],
+  4: ["low"],
+});
+
 export function assertValidCandidateHandoff(envelope) {
   assert.equal(typeof envelope, "object");
   assert.notEqual(envelope, null);
@@ -89,9 +96,10 @@ export function assertValidCandidateHandoff(envelope) {
     assert.ok(Number.isInteger(c.rung) && c.rung >= 1 && c.rung <= 4, `invalid rung: ${c.rung}`);
     assert.ok(c.rung <= 3, `Stage 1 script must never emit rung 4 (got ${c.rung} on ${c.id})`);
     assert.ok(candSchema.properties.confidence.enum.includes(c.confidence), `invalid confidence: ${c.confidence}`);
-    if (c.rung === 2) assert.notEqual(c.confidence, "high");
-    if (c.rung === 3) assert.ok(["medium-low", "low"].includes(c.confidence));
-    if (c.rung === 4) assert.equal(c.confidence, "low");
+    assert.ok(
+      ALLOWED_CONFIDENCE_BY_LEVEL[c.rung].includes(c.confidence),
+      `confidence ${c.confidence} exceeds cap for level ${c.rung}`,
+    );
     assert.equal(typeof c.human_gated, "boolean");
     if (Object.hasOwn(c, "size_hint")) {
       assert.ok(candSchema.properties.size_hint.enum.includes(c.size_hint));

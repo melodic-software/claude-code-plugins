@@ -22,9 +22,20 @@ import {
   walkRepoFiles,
 } from "./stage1-lib.mjs";
 
+import {
+  DEFAULT_MAJOR_LAG,
+  evaluateOutdatedEntries,
+  isEol,
+  parseAuditJson,
+  parseOutdatedJson,
+  parseSemver,
+} from "./dependency-staleness-parsers.mjs";
+
+export { evaluateOutdatedEntries, isEol, parseAuditJson, parseOutdatedJson, parseSemver };
+
 const SCRIPT_REL = "skills/find/scripts/dependency-staleness.mjs";
 const DIMENSION = "dependency-staleness";
-const DEFAULT_MAJOR_LAG = 2;
+const DEFAULT_MAX_FILES = 5000;
 
 const FLOATING_ACTION_REFS = new Set([
   "main",
@@ -40,80 +51,6 @@ const FLOATING_ACTION_REFS = new Set([
 ]);
 
 const FLOATING_IMAGE_TAGS = new Set(["latest", "main", "master", "edge", "nightly", "dev", "canary"]);
-
-const EOL_RUNTIMES = {
-  node: {
-    12: "2022-04-30",
-    14: "2023-04-30",
-    15: "2021-06-01",
-    16: "2023-09-11",
-    17: "2022-06-01",
-    18: "2025-04-30",
-    19: "2023-06-01",
-    20: "2026-04-30",
-    21: "2024-06-01",
-    22: "2027-04-30",
-    23: "2025-06-01",
-    24: "2028-04-30",
-  },
-  python: {
-    "2.7": "2020-01-01",
-    "3.6": "2021-12-23",
-    "3.7": "2023-06-27",
-    "3.8": "2024-10-07",
-    "3.9": "2025-10-31",
-    "3.10": "2026-10-31",
-    "3.11": "2027-10-31",
-    "3.12": "2028-10-31",
-    "3.13": "2029-10-31",
-  },
-  go: {
-    "1.17": "2022-08-02",
-    "1.18": "2023-02-01",
-    "1.19": "2023-08-08",
-    "1.20": "2024-02-06",
-    "1.21": "2024-08-13",
-    "1.22": "2025-02-11",
-    "1.23": "2025-08-12",
-    "1.24": "2026-02-10",
-    "1.25": "2026-08-11",
-  },
-  ruby: {
-    "2.7": "2023-03-31",
-    "3.0": "2024-04-23",
-    "3.1": "2025-03-31",
-    "3.2": "2026-03-31",
-    "3.3": "2027-03-31",
-  },
-  dotnet: {
-    "5.0": "2022-05-10",
-    "6.0": "2024-11-12",
-    "7.0": "2024-05-14",
-    "8.0": "2026-11-10",
-    "9.0": "2026-05-12",
-    "10.0": "2028-11-14",
-  },
-  os: {
-    "ubuntu:18.04": "2023-05-31",
-    "ubuntu:20.04": "2025-05-31",
-    "debian:buster": "2022-09-10",
-    "debian:10": "2022-09-10",
-    "debian:bullseye": "2024-08-14",
-    "debian:11": "2024-08-14",
-    "alpine:3.16": "2024-05-23",
-    "alpine:3.17": "2024-11-22",
-    "alpine:3.18": "2025-05-09",
-    "alpine:3.19": "2025-11-01",
-  },
-  runner: {
-    "ubuntu-18.04": "2023-04-01",
-    "ubuntu-20.04": "2025-04-15",
-    "windows-2019": "2025-06-30",
-    "macos-11": "2024-06-28",
-    "macos-12": "2024-12-03",
-    "macos-13": "2025-12-04",
-  },
-};
 
 const AUDIT_FILE_NAMES = new Set([
   "audit-report.json",
@@ -143,6 +80,7 @@ function usage() {
     "  --json                 Emit candidate-handoff/v1 JSON on stdout",
     "  --unattended           Run strictly non-interactively (missing prerequisites become gaps)",
     `  --major-lag <n>        Minimum major-version lag to report (default: ${DEFAULT_MAJOR_LAG})`,
+    `  --max-files <n>        Maximum repository files to walk (default: ${DEFAULT_MAX_FILES})`,
     "  --audit-file <path>    Local vulnerability audit JSON report to evaluate",
     "  --outdated-file <path> Local outdated-versions JSON snapshot to evaluate",
     "  --now <iso>            Override current UTC clock for deterministic EOL checks",
@@ -155,6 +93,7 @@ export function parseArgs(argv) {
     argv,
     {
       majorLag: DEFAULT_MAJOR_LAG,
+      maxFiles: DEFAULT_MAX_FILES,
       auditFile: null,
       outdatedFile: null,
       now: null,
@@ -167,6 +106,15 @@ export function parseArgs(argv) {
           throw new CliError(`--major-lag ${JSON.stringify(raw)} must be a positive integer <= 50`);
         }
         opts.majorLag = num;
+        return true;
+      }
+      if (flag === "--max-files") {
+        const raw = nextValue();
+        const num = Number(raw);
+        if (!/^[1-9]\d*$/.test(raw) || num > 50000) {
+          throw new CliError(`--max-files ${JSON.stringify(raw)} must be an integer between 1 and 50000`);
+        }
+        opts.maxFiles = num;
         return true;
       }
       if (flag === "--audit-file") {
@@ -187,28 +135,6 @@ export function parseArgs(argv) {
       return false;
     },
   );
-}
-
-export function parseSemver(raw) {
-  if (typeof raw !== "string") return null;
-  const cleaned = raw.trim().replace(/^[v=^~<>!*\s]+/, "");
-  const m = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(cleaned);
-  if (!m) return null;
-  return {
-    major: Number(m[1]),
-    minor: m[2] !== undefined ? Number(m[2]) : 0,
-    patch: m[3] !== undefined ? Number(m[3]) : 0,
-  };
-}
-
-export function isEol(runtime, versionKey, nowMs) {
-  const table = EOL_RUNTIMES[runtime];
-  if (!table) return null;
-  const eolDate = table[String(versionKey)];
-  if (!eolDate) return null;
-  const eolMs = Date.parse(`${eolDate}T00:00:00Z`);
-  if (Number.isNaN(eolMs)) return null;
-  return nowMs >= eolMs ? eolDate : null;
 }
 
 function checkImageFloatingOrEol(rawImage, nowMs) {
@@ -534,148 +460,6 @@ export function checkWorkflowsAndContainers(workflows, containers, nowMs) {
   return { unpinnedByFile, eolFindings, actionVersions };
 }
 
-/**
- * Compare current vs latest version pairs and return ONLY packages whose major lag >= majorLag.
- * Minor and patch differences always return zero findings.
- */
-export function evaluateOutdatedEntries(entries, majorLag = DEFAULT_MAJOR_LAG) {
-  const lagged = [];
-  for (const entry of entries) {
-    const cur = parseSemver(entry.current);
-    const lat = parseSemver(entry.latest);
-    if (!cur || !lat) continue;
-    const delta = lat.major - cur.major;
-    if (delta >= majorLag) {
-      lagged.push({
-        pkg: entry.pkg,
-        current: entry.current,
-        latest: entry.latest,
-        majorLag: delta,
-        path: entry.path,
-        line: entry.line,
-      });
-    }
-  }
-  return lagged.sort((a, b) => b.majorLag - a.majorLag || cmp(a.pkg, b.pkg));
-}
-
-export function parseOutdatedJson(rawText, sourceRelPath) {
-  let parsed;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    return [];
-  }
-  const entries = [];
-  if (Array.isArray(parsed)) {
-    for (const item of parsed) {
-      const pkg = item?.name ?? item?.package;
-      const current = item?.version ?? item?.current;
-      const latest = item?.latest_version ?? item?.latest;
-      if (pkg && current && latest) {
-        entries.push({ pkg: String(pkg), current: String(current), latest: String(latest), path: sourceRelPath });
-      }
-    }
-  } else if (parsed && typeof parsed === "object") {
-    for (const [pkg, info] of Object.entries(parsed)) {
-      if (!info || typeof info !== "object") continue;
-      if (info.current && info.latest) {
-        entries.push({ pkg, current: String(info.current), latest: String(info.latest), path: sourceRelPath });
-      }
-    }
-  }
-  return entries;
-}
-
-export function parseAuditJson(rawText, sourceRelPath) {
-  let parsed;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    return [];
-  }
-  const advisories = [];
-
-  if (parsed?.vulnerabilities && typeof parsed.vulnerabilities === "object" && !Array.isArray(parsed.vulnerabilities)) {
-    if (Array.isArray(parsed.vulnerabilities.list)) {
-      for (const item of parsed.vulnerabilities.list) {
-        const adv = item?.advisory;
-        if (!adv) continue;
-        advisories.push({
-          id: String(adv.id ?? "advisory"),
-          pkg: String(adv.package ?? item?.package?.name ?? "unknown"),
-          severity: String(adv.cvss ?? "high").toLowerCase(),
-          title: String(adv.title ?? adv.id ?? "security advisory"),
-          path: sourceRelPath,
-        });
-      }
-    } else {
-      for (const [pkg, info] of Object.entries(parsed.vulnerabilities)) {
-        const sev = String(info?.severity ?? "").toLowerCase();
-        if (sev !== "high" && sev !== "critical" && sev !== "moderate") continue;
-        const viaList = Array.isArray(info?.via) ? info.via : [];
-        const advObj = viaList.find((v) => v && typeof v === "object");
-        advisories.push({
-          id: String(advObj?.source ?? advObj?.url ?? `${pkg}-${sev}`),
-          pkg,
-          severity: sev,
-          title: String(advObj?.title ?? `${sev} vulnerability in ${pkg}`),
-          path: sourceRelPath,
-        });
-      }
-    }
-  }
-
-  if (Array.isArray(parsed?.dependencies)) {
-    for (const dep of parsed.dependencies) {
-      if (!Array.isArray(dep?.vulns)) continue;
-      for (const v of dep.vulns) {
-        advisories.push({
-          id: String(v.id ?? "advisory"),
-          pkg: String(dep.name ?? "unknown"),
-          severity: "high",
-          title: String(v.description ?? v.id ?? "vulnerability").slice(0, 120),
-          path: sourceRelPath,
-        });
-      }
-    }
-  }
-
-  if (Array.isArray(parsed?.results)) {
-    for (const res of parsed.results) {
-      for (const p of res?.packages ?? []) {
-        for (const v of p?.vulnerabilities ?? []) {
-          advisories.push({
-            id: String(v.id ?? "OSV"),
-            pkg: String(p?.package?.name ?? "unknown"),
-            severity: "high",
-            title: String(v.summary ?? v.id ?? "OSV advisory"),
-            path: sourceRelPath,
-          });
-        }
-      }
-    }
-  }
-
-  if (Array.isArray(parsed?.Results)) {
-    for (const res of parsed.Results) {
-      for (const v of res?.Vulnerabilities ?? []) {
-        const sev = String(v?.Severity ?? "").toLowerCase();
-        if (sev !== "high" && sev !== "critical" && sev !== "medium") continue;
-        advisories.push({
-          id: String(v.VulnerabilityID ?? "CVE"),
-          pkg: String(v.PkgName ?? "unknown"),
-          severity: sev,
-          title: String(v.Title ?? v.VulnerabilityID ?? "vulnerability"),
-          path: sourceRelPath,
-        });
-      }
-    }
-  }
-
-  return advisories;
-}
-
 export function runDependencyStaleness(opts) {
   const startedMs = Date.now();
   const root = resolveReadRoot(opts.repo);
@@ -686,7 +470,17 @@ export function runDependencyStaleness(opts) {
   const candidates = [];
   const gaps = [];
 
-  const { files } = walkRepoFiles(root);
+  const maxFiles = opts.maxFiles ?? DEFAULT_MAX_FILES;
+  const { files, truncated } = walkRepoFiles(root, { maxFiles });
+  if (truncated) {
+    gaps.push(
+      makeGap(
+        "file-limit-reached",
+        "source tree",
+        `stopped after ${maxFiles} files; pass --max-files to widen coverage`,
+      ),
+    );
+  }
   const classified = classifyRepoFiles(files);
   const recordedEcosystems = readRecordedEcosystems(root);
 
@@ -801,8 +595,18 @@ export function runDependencyStaleness(opts) {
         gaps.push(makeGap("audit-file-unreadable", af.rel, `could not read local audit report ${af.rel}`));
         continue;
       }
-      const advisories = parseAuditJson(text, af.rel);
-      for (const adv of advisories) {
+      const parsedAudit = parseAuditJson(text, af.rel);
+      if (!parsedAudit.ok) {
+        gaps.push(
+          makeGap(
+            "audit-file-invalid",
+            af.rel,
+            `could not parse local audit report ${af.rel}: ${parsedAudit.error}`,
+          ),
+        );
+        continue;
+      }
+      for (const adv of parsedAudit.advisories) {
         const k = `${adv.pkg}:${adv.id}`;
         if (seenAdv.has(k)) continue;
         seenAdv.add(k);
@@ -844,7 +648,18 @@ export function runDependencyStaleness(opts) {
       gaps.push(makeGap("outdated-file-unreadable", ofile.rel, `could not read outdated snapshot ${ofile.rel}`));
       continue;
     }
-    outdatedInputs.push(...parseOutdatedJson(text, ofile.rel));
+    const parsedOutdated = parseOutdatedJson(text, ofile.rel);
+    if (!parsedOutdated.ok) {
+      gaps.push(
+        makeGap(
+          "outdated-file-invalid",
+          ofile.rel,
+          `could not parse outdated snapshot ${ofile.rel}: ${parsedOutdated.error}`,
+        ),
+      );
+      continue;
+    }
+    outdatedInputs.push(...parsedOutdated.entries);
   }
 
   for (const [actionName, uses] of wfContainer.actionVersions.entries()) {

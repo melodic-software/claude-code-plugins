@@ -39,7 +39,7 @@ writes files inside the target repository.
 
 ## What Stage 1 checks
 
-1. **Static workflow and container checks (offline, rung 3, max confidence `medium-low`):**
+1. **Static workflow and container checks (offline, evidence rung 3):**
    - **Unpinned action and container tags:** floating branch/tag refs (`@main`, `@master`, `@HEAD`,
      `@latest`, `@dev`, `@next`) in `.github/workflows/*.{yml,yaml}`, `docker://` steps without a
      pinned tag/digest, and `:latest` or untagged images in `container:`/`services:`,
@@ -49,7 +49,7 @@ writes files inside the target repository.
    - **Cache-key and cache-miss signals:** `actions/cache` steps with static keys lacking
      `hashFiles(...)` or expressions, duplicate `restore-keys`, or language setup steps omitting
      dependency caching when lockfiles exist.
-2. **GitHub Actions run history via `gh` (rung 2, max confidence `medium-high`):**
+2. **GitHub Actions run history via `gh` (evidence rung 2):**
    - **Never uses `/timing`:** every duration comes from `updated_at - run_started_at` (never
      `created_at`, which includes queue time).
      - **Pointer**: when checking the endpoint's status, fetch

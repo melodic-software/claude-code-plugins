@@ -53,8 +53,8 @@ defined-but-unreferenced probe for them and emits a `language-unresolved` entry 
 
 ## Citation shape
 
-Each candidate carries its name, location, and state on one line, at rung 3 (`medium-low` max
-confidence):
+Each candidate carries its name, location, and state on one line at evidence rung 3 (confidence
+capped per `ranking.md`):
 
 - `formatInvoicePdf` (`src/billing/routes.ts:2`): imported, never called, so `src/billing/pdf.ts` is unused (rung 3)
 - `audit_log` table (`src/jobs/sync.js:40`): written with 0 `SELECT`/`FROM`/`JOIN` reads (rung 3)
