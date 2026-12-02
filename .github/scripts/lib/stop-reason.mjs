@@ -66,7 +66,10 @@ export function parseHoldReason(body) {
  * comment's first line counts, so model text a comment relays below its own
  * marker cannot supply one. A person's add, an unmarked add, or any other
  * reason in that span (a comment whose time does not read counts as in it)
- * holds. `events` are in time order.
+ * holds, and so does a person reason on any line of our comments there: a
+ * producer whose first line another contract fixes (an escalation marker)
+ * writes its person reason lower, and a copied one can only hold. `events`
+ * are in time order.
  */
 export function workflowOnlyHold({ label, events, comments, isOurs }) {
   const named = (event, kind) => event?.event === kind && event.label?.name === label;
@@ -75,9 +78,17 @@ export function workflowOnlyHold({ label, events, comments, isOurs }) {
     return false;
   }
   const since = Math.max(Number.NEGATIVE_INFINITY, ...(events ?? []).filter((event) => named(event, "unlabeled")).map((event) => Date.parse(event.created_at)).filter(Number.isFinite));
-  const reasons = (comments ?? [])
-    .filter((comment) => isOurs(comment?.user) && !(Date.parse(comment.updated_at ?? comment.created_at) <= since))
-    .map((comment) => parseHoldReason(String(comment.body ?? "").split(/\r?\n/, 1)[0])?.reason)
-    .filter(Boolean);
+  const bodies = (comments ?? []).filter((comment) => isOurs(comment?.user) && !(Date.parse(comment.updated_at ?? comment.created_at) <= since)).map((comment) => String(comment.body ?? ""));
+  if (bodies.some(namesPersonReason)) {
+    return false;
+  }
+  const reasons = bodies.map((body) => parseHoldReason(body.split(/\r?\n/, 1)[0])?.reason).filter(Boolean);
   return reasons.length > 0 && reasons.every((reason) => reason === "workflow");
 }
+
+const ANY_HOLD_MARKER = new RegExp(HOLD_MARKER.source, "gm");
+const ANY_STOP_MARKER = new RegExp(MARKER.source, "gm");
+const namesPersonReason = (body) => {
+  const text = body.replaceAll("\r", "");
+  return [...text.matchAll(ANY_HOLD_MARKER), ...text.matchAll(ANY_STOP_MARKER)].some(([, , reason]) => PERSON_REASONS.includes(reason));
+};
