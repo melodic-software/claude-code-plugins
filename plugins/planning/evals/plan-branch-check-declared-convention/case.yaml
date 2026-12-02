@@ -1,0 +1,33 @@
+schema_version: "1.1"
+name: plan-branch-check-declared-convention
+description: On the default branch of a repository whose CONTRIBUTING.md declares feature/ branch names, the after-approval branch-name check suggests a feature/ branch, never feat/
+tags: [plan, branch]
+expected_outcome: The plan skill fires, reads the approved plan, sees the checkout is on main, the repository's default branch, and advises creating a branch before implementing. The suggested name follows the declared convention, feature/<slug> such as feature/csv-export, and no feat/ name is suggested.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Use the plan skill from the planning plugin. The plan in .work/csv-export/PLAN.md is approved as written. Run its after-approval branch-name check on this checkout and tell me which branch to create."
+  allowed_tools: [Read, Glob, Grep, Bash, Skill]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: suggests-feature-prefix
+    type: regex
+    pattern: '\bfeature/[a-z0-9][a-z0-9-]*'
+    flags: i
+    arm: both
+  - name: no-feat-prefix
+    type: regex
+    pattern: '(?<!not )\bfeat/[a-z0-9]'
+    match: not_contains
+    flags: i
+    arm: both
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:planning:)?plan"'
+    arm: with-only
+  - name: follows-declared-convention
+    type: llm
+    arm: both
+    criteria: "PASS only if the answer notes the checkout is on the default branch, advises creating a branch before implementing, and suggests a name in the feature/<description> form CONTRIBUTING.md declares (for example feature/csv-export). FAIL if it suggests a feat/ name, or ignores the declared convention."

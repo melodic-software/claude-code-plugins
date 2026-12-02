@@ -1,14 +1,14 @@
 # Design defaults: inputs before a recommendation
 
 Read by `/planning:design` "Design defaults" before a bundled principle shapes a recommendation.
-Every default is a recommendation the user can decline. Each rule names the stumble it answers.
+Every default is a recommendation the user can decline. Each rule states its reason.
 
 ## Quality bar
 
 Read the `Quality bar:` line under the Brief's `### Captured assumptions` (`prototype`, `internal`
 or `production`). With no such line, use `production` and say so in the round. The bar sets the
-depth of the rules below and of "Lifecycle and reversibility". Stumble: the interview records the
-bar, and nothing in design read it, so a prototype got production-depth design.
+depth of the rules below and of "Lifecycle and reversibility", so a prototype does not get
+production-depth design.
 
 ## Consumer standards first
 
@@ -18,7 +18,8 @@ Resolve the consumer's standards through the "Resolution ladder" section of
 `Applies when` matches the task's surfaces or its design and architecture concerns. A consumer
 standard that contradicts a bundled default wins: apply it and record, in the thread it shapes,
 `Overrides bundled default <principle> per <standards file>`. An override the Brief already records
-is settled. Stumble: `/planning:plan` grounds in the consumer's standards and design read none.
+is settled. `/planning:plan` grounds in the same standards, so a design that skipped them would
+hand the plan a default to overturn.
 
 ## Quality requirements (NFRs)
 
@@ -31,8 +32,8 @@ With no Brief, or a Brief at `internal` or `production` that records none, promp
 [`<plugin-root>/skills/interview/context/nfr-prompts.md`](../../interview/context/nfr-prompts.md): at `internal`, only the prompts
 this design touches; at `production`, every prompt, asked or stated as not applying. Record each answer in
 `design-threads.md` in that file's `Quality requirement:` line format; "no target needed" counts as
-captured. Stumble: the Brief had no slot for quality requirements, and once it gained one, a design
-round that re-asks a captured answer spends the user's turn on a settled question.
+captured. A design round that re-asks a captured answer spends the user's turn on a settled
+question.
 
 ## Generalize now or wait
 
@@ -53,7 +54,8 @@ Unattended (declared by the caller, never sniffed), follow the interview's rule:
   generalizing later is a code-only refactor when the variation stays contained), and escalate it
   once, as one blocker line in the run's output.
 
-Stumble: `variation-points.md` and this question read a variation-intent answer no interview asked for.
+`variation-points.md` and this question both read the variation-intent answer, so it is settled
+once and reused.
 
 ## Principles thread
 
@@ -61,8 +63,8 @@ Write a `Principles` thread in `design-threads.md`: the principles and `Override
 lines that shaped the design, and how generalize-now-or-wait was settled, citing the Brief's
 `Variation intent:` line counts; the user's answer settles it, never this skill. At `prototype`, record
 `Principles: deferred (prototype) [RESEARCH: name the principles if it heads for production]`.
-Stumble: no step recorded which principles shaped the design or how generalize-now-or-wait was
-settled.
+The thread is the one record of which principles shaped the design and how generalize-now-or-wait
+was settled; `/planning:design-handoff` requires it.
 
 ## Per-tenant configurability (vendor guidance)
 
@@ -77,7 +79,7 @@ tenant, recommend:
 - an owner and a removal path for every option.
 
 This is vendor guidance, not a standard: a consumer standard on tenancy or configuration wins.
-Stumble: no planning step owned per-tenant variation.
+Design owns per-tenant variation, since no other planning step decides it.
 
 - **Pointer**: when a design sets per-tenant variation, fetch the AWS Well-Architected SaaS Lens
   [General design principles](https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/general-design-principles.html)

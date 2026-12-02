@@ -4,7 +4,7 @@ Read by `/planning:design` "System-scope steps" when the scope is `system`. The 
 suggested, not required: run each one the design touches. Each one that runs is a thread in
 `design-threads.md` under the name given here, and like every thread it ends RESOLVED, directional
 or tagged-deferred, because `/planning:design-handoff` checks every thread the file holds. Each
-rule names the stumble it answers.
+rule states its reason.
 
 ## Quality scenarios
 
@@ -28,8 +28,8 @@ A prototype Brief whose `Quality requirements deferred (prototype)` line stands 
 and asks nothing:
 `Quality scenarios: deferred (prototype) [RESEARCH: write the scenarios if it heads for production]`.
 
-Stumble: a requirement written as one sentence named no environment and no measure, so nothing
-said under which load or failure it had to hold, or how a check would grade it.
+A requirement written as one sentence names no environment and no measure, so nothing says under
+which load or failure it has to hold, or how a check would grade it.
 
 - **Pointer**: the six parts are the SEI quality attribute scenario form, read in
   [Quality Attribute Workshops (QAWs), Third Edition, CMU/SEI-2003-TR-016](https://www.sei.cmu.edu/documents/716/2003_005_001_14249.pdf),
@@ -47,8 +47,8 @@ thread as `- <prompt> target assumed: <value>: revisit if <trigger>`, the line
 [`../../interview/context/nfr-prompts.md`](../../interview/context/nfr-prompts.md) uses for an
 assumed target, and carry on with that value.
 
-Stumble: a topology picked for "high load" with no number behind it could not be checked against
-the load the system actually expects.
+A topology picked for "high load" with no number behind it cannot be checked against the load the
+system actually expects.
 
 ## Risks
 
@@ -67,8 +67,8 @@ candidate design may miss, the `target assumed` inputs, and the deferred threads
 names a design decision, a check or a phase, never "monitor closely". The thread is named `Risks`
 so `/planning:design-handoff` lists its rows and `/planning:plan` seeds its risk table from them.
 
-Stumble: risks found during design were lost at the handoff, and the plan listed its own from
-scratch.
+The named thread carries the risks found during design across the handoff, so the plan does not
+list its own from scratch.
 
 ## System-scope steps
 

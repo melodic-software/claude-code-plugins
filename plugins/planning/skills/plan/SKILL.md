@@ -22,6 +22,7 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 <!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
+- Default branch, `git symbolic-ref --short refs/remotes/origin/HEAD`
 - Recent commits, `git log --oneline -5`
 - Working tree status (empty = clean), `git status --porcelain | head -10`
 
@@ -118,15 +119,15 @@ The plan is a proposal, not a commitment. The user approves, modifies, or reject
 
 If 2–4 named alternatives surfaced during the stress-test, present them side by side via `AskUserQuestion` when the plugin's `use_ask_user_question` user config (`${user_config.use_ask_user_question}`; unexpanded or empty means off) is on, numbered inline prose otherwise. For open-ended approval (single proposal, no alternatives) use prose.
 
-**After approval. Branch-name check:** verify the branch name matches the approved scope before handing off.
+**After approval. Branch-name check:** check the current branch before handing off.
 
 | Current branch | Action |
 |----------------|--------|
-| `main` or `master` | Stop. Cannot implement on the default branch. Suggest `git checkout -b <type>/<topic-slug>` derived from the plan topic + conventional prefix |
-| Auto-generated or placeholder name | Derive the name from the plan: `<type>/<topic-slug>` (`feat/`, `fix/`, `refactor/`, `chore/`, etc.). Suggest the rename; let the user execute unless the environment is isolated (worktree or remote session), where renaming directly is safe |
-| Matches a conventional prefix (`feat/`, `fix/`, etc.) | OK. No action needed |
+| The repository's default branch: the gathered default branch without its remote prefix (`origin/main` → `main`); only when that is unknown, `main` or `master` | Advise a branch before implementing and suggest `git checkout -b <name>`, `<name>` per the naming rule below. The person decides; the handoff continues either way |
+| Auto-generated or placeholder name, or a name outside the repository's declared branch convention | Suggest the rename to `<name>`, per the naming rule below; let the user execute unless the environment is isolated (worktree or remote session), where renaming directly is safe |
+| Any other branch | OK. The person chose it; no action needed |
 
-Derive the type from plan content: new capability → `feat/`, bug fix → `fix/`, restructuring → `refactor/`, tooling/maintenance → `chore/`, docs-only → `docs/`, tests-only → `test/`, build config → `build/`, performance → `perf/`.
+**Naming rule.** When the repository declares a branch naming convention (in its `CLAUDE.md` or `AGENTS.md`, `CONTRIBUTING.md`, a consumer standard Step 2 read, or the branch-name gate it documents), build `<name>` in that convention's form with its prefixes, never this default: a `feature/` convention gets `feature/<topic-slug>`, not `feat/<topic-slug>`. With none declared, `<name>` is `<type>/<topic-slug>`, the type derived from plan content: new capability → `feat/`, bug fix → `fix/`, restructuring → `refactor/`, tooling/maintenance → `chore/`, docs-only → `docs/`, tests-only → `test/`, build config → `build/`, performance → `perf/`.
 
 **After approval:** suggest the consuming environment's implementation workflow (a skill like `/implementation:implement` (if enabled) if it ships one, otherwise structured inline execution reading PLAN.md). If implementation diverges from the plan, chain back to `/planning:plan review` to re-plan rather than pushing through a broken approach.
 

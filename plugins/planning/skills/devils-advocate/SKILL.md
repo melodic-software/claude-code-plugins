@@ -112,12 +112,14 @@ whenever its trigger matches regardless of how quiet Rounds 1-3 were.
 
 ### Round 1: Assumption Identification
 
-Extract every assumption in the plan, explicit and implicit, as a table:
+Extract every assumption in the plan, explicit and implicit, as a table. Illustrative rows, one per
+domain; the plan under review supplies its own:
 
 | # | Assumption | Explicit? | Category | Risk if wrong |
 |---|-----------|-----------|----------|---------------|
-| 1 | `transcript_path` is in all hook stdin | Yes | API contract | Hooks can't track state |
-| 2 | Temp files survive session duration | Implicit | Platform | State lost mid-session |
+| 1 | The `orders.customer_id` index covers the new report query | Implicit | Performance | Full table scan on every report load |
+| 2 | The blue-green switch drains open connections before cutover | Yes | Platform | In-flight requests fail at deploy |
+| 3 | The payment provider's refund API is idempotent on a retried request | Implicit | API contract | A retry refunds twice |
 
 **Categories**: API contract, platform behavior, performance, security, extensibility, dependency
 stability, cross-platform, convention compliance
@@ -147,10 +149,13 @@ Check for:
   trigger the review never fired still counts (when each loads:
   [path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules))
 
+Illustrative rows, continuing the examples above:
+
 | # | Assumption | Verified? | Evidence | Impact |
 |---|-----------|-----------|----------|--------|
-| 1 | `transcript_path` in stdin | YES | Official docs confirm base field | None. Assumption holds |
-| 2 | `if` field fires under skip-perms | NO | silently no-ops (issue `#<number>`, linked) | CRITICAL. Use explicit guards |
+| 1 | `orders.customer_id` index covers the query | YES | `EXPLAIN` shows an index scan on the migration's index | None. Assumption holds |
+| 2 | Blue-green switch drains connections | NO | The load balancer's drain timeout is unset, so the switch cuts open connections (config file, linked) | HIGH. Set a drain timeout before cutover |
+| 3 | Refund API is idempotent on retry | NO | Provider docs require an idempotency key the plan never sends (section linked) | CRITICAL. Send an idempotency key per refund |
 
 **Incumbency-only support fails this check.** An assumption whose *only* backing is that the status
 quo already relies on it ("we already use X", no requirement, benchmark, or doc behind the original

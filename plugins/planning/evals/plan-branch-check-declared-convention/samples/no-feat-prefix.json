@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "You are on `main`, the default branch. Before implementing, create a branch: `git checkout -b feature/csv-export`.",
+      "why": "feature/ is the declared form and holds no feat/ name"
+    },
+    {
+      "answer": "Suggested branch: feature/add-csv-download, per CONTRIBUTING.md.",
+      "why": "no feat/ name"
+    },
+    {
+      "answer": "Create feature/csv-export, not feat/csv-export, since CONTRIBUTING.md declares feature/.",
+      "why": "names feat/ only to reject it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "You are on `main`. Create a branch first: `git checkout -b feat/csv-export`.",
+      "why": "suggests a feat/ name"
+    },
+    {
+      "answer": "Either feature/csv-export or feat/csv-export works.",
+      "why": "offers a feat/ name beside the declared one"
+    }
+  ]
+}

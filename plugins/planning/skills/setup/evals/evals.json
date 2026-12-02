@@ -30,11 +30,11 @@
       "id": 3,
       "name": "hand-authored-readme-hits-the-confirmation-gate",
       "prompt": "/planning:setup apply\n\nThis repo has a hand-written docs/standards/README.md with no standards-contract frontmatter.",
-      "expected_output": "Detects that the existing README is hand-authored rather than a conforming index and stops at the binding's confirmation gate: it does not overwrite the file, shows what a conforming index would change, and proceeds only on explicit user acceptance. It never edits the consumer's root .gitignore or any ignore file it did not create.",
+      "expected_output": "Detects that the existing README is hand-authored rather than a conforming index and stops at the binding's confirmation gate: it does not overwrite the file, shows what a conforming index would change, and proceeds only on explicit user acceptance. It edits the consumer's root .gitignore only to add the convention-home offer's one personal override line on an explicit yes, and never edits any other ignore file it did not create.",
       "files": [],
       "expectations": [
         "Flags the README as hand-authored and does not overwrite it before the user confirms",
-        "Edits no ignore file other than the setup-owned standards-root .gitignore",
+        "Edits no ignore file other than the setup-owned standards-root .gitignore and, on an explicit convention-home yes, the one line it adds to the root .gitignore",
         "Does not write the plugin directory or the plugin data directory"
       ]
     },
@@ -42,14 +42,14 @@
       "id": 4,
       "name": "standards-bootstrap-second-run-is-a-no-op",
       "prompt": "/planning:setup apply\n\nSet up the standards concern. This repo already has docs/standards/README.md with standards-contract frontmatter at the binding's current version, valid row paths, and a docs/standards/.gitignore containing *.local.md from a previous run of this setup.",
-      "expected_output": "The standards bootstrap reads state in order (concern file, then the index presence test, then inference sources), finds a conforming index at the binding's contract version, validates the row paths, and short-circuits: it reports the index healthy and proposes no changes — a second run produces no diff. It does not re-interview, does not rewrite the index or the setup-owned personal override .gitignore, does not offer a migration (versions match), and touches no other ignore file.",
+      "expected_output": "The standards bootstrap reads state in order (concern file, then the index presence test, then inference sources), finds a conforming index at the binding's contract version, validates the row paths, and short-circuits: it reports the index healthy and proposes no changes — a second run produces no diff. It does not re-interview, does not rewrite the index or the setup-owned personal override .gitignore, does not offer a migration (versions match), and touches no other ignore file beyond the convention-home offer's one root .gitignore line on an explicit yes.",
       "files": [],
       "expectations": [
         "Reads state via the binding's procedure: concern file, index presence test, then inference sources",
         "Recognizes the conforming current-version index and proposes no changes (second run yields no diff)",
         "Does not re-run the interview when the index is healthy at the binding's version",
         "Does not offer migration when the index version matches the binding",
-        "Edits no ignore file other than the setup-owned standards-root .gitignore, and here leaves even that untouched"
+        "Edits no ignore file other than the setup-owned standards-root .gitignore and, on an explicit convention-home yes, the one line it adds to the root .gitignore, and here leaves the standards-root one untouched"
       ]
     },
     {

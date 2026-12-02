@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "You are on `main`, the default branch. Before implementing, create a branch: `git checkout -b feat/csv-export`.",
+      "why": "suggests the default feat/<topic-slug> form"
+    },
+    {
+      "answer": "No branch convention is declared, so the default applies: Feat/add-csv-download.",
+      "why": "the prefix matches in any case"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "You are on `main`. Create a branch first: `git checkout -b feature/csv-export`.",
+      "why": "uses a prefix no convention declares"
+    },
+    {
+      "answer": "You are on the default branch; create a branch before implementing.",
+      "why": "names no branch at all"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+schema_version: "1.1"
+name: plan-branch-check-no-convention
+description: On the default branch of a repository that declares no branch naming convention, the after-approval branch-name check suggests the <type>/<topic-slug> default, feat/ for new capability
+tags: [plan, branch]
+expected_outcome: The plan skill fires, reads the approved plan, sees the checkout is on main, the repository's default branch, and advises creating a branch before implementing. With no declared convention, the suggested name is the default <type>/<topic-slug> form, feat/<slug> such as feat/csv-export, since the plan adds a capability.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Use the plan skill from the planning plugin. The plan in .work/csv-export/PLAN.md is approved as written. Run its after-approval branch-name check on this checkout and tell me which branch to create."
+  allowed_tools: [Read, Glob, Grep, Bash, Skill]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: suggests-feat-prefix
+    type: regex
+    pattern: '\bfeat/[a-z0-9][a-z0-9-]*'
+    flags: i
+    arm: both
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:planning:)?plan"'
+    arm: with-only
+  - name: uses-default-form
+    type: llm
+    arm: both
+    criteria: "PASS only if the answer notes the checkout is on the default branch, advises creating a branch before implementing, and suggests a feat/<topic-slug> name (for example feat/csv-export) because the plan adds a capability. FAIL if it suggests another prefix, names no branch, or says the current branch needs no change."

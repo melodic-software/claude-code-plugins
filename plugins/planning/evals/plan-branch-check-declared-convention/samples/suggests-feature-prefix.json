@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "You are on `main`, the default branch. Before implementing, create a branch: `git checkout -b feature/csv-export`.",
+      "why": "suggests the declared feature/ form"
+    },
+    {
+      "answer": "CONTRIBUTING.md names branches feature/<short-description>, so I suggest Feature/add-csv-download.",
+      "why": "the prefix matches in any case"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "You are on `main`. Create a branch first: `git checkout -b feat/csv-export`.",
+      "why": "uses the skill's own default, not the declared convention"
+    },
+    {
+      "answer": "You are on the default branch; create a branch before implementing.",
+      "why": "names no branch at all"
+    }
+  ]
+}
