@@ -25,7 +25,7 @@
 - **Stack or separate:** before `create` opens a PR that builds on another open PR, decide stack versus sequential PRs off the trunk by "When to stack" in [stacked-prs.md](../../../reference/stacked-prs.md).
 - **Required reviewers:** `create` requests no reviewers when it opens the PR. See [create.md](create.md) §2.4.3.
 
-**PR-body attribution** (the `🤖 Generated with [Claude Code]…` line) resolves from the `pr_body_attribution` key across the same layers (team YAML first, [../../../reference/config-resolution.md](../../../reference/config-resolution.md)). Absent → the default line, `none` → omitted, any other value → that line. It is the PR-body analogue of `/source-control:commit`'s `trailer_policy` and gated separately; see [create.md](create.md) §2.4.1 for the assembly.
+**PR-body attribution** (the `🤖 Generated with [Claude Code]…` line) resolves from the `pr_body_attribution` key across the layers of the source-control convention config (team YAML first, [../../../reference/config-resolution.md](../../../reference/config-resolution.md)). Absent → the default line, `none` → omitted, any other value → that line. It is the PR-body analogue of `/source-control:commit`'s `trailer_policy` and gated separately; see [create.md](create.md) §2.4.1 for the assembly.
 
 ## Gotchas
 
