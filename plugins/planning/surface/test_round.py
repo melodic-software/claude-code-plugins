@@ -7098,6 +7098,14 @@ class TestInit(LedgerCase):
         )
         self.assertEqual(rc, 0, out + err)
 
+    def test_creates_a_missing_topic_folder(self):
+        ledger = self.tmp / "new-topic" / "interview-checklist.md"
+        rc, out, err = self.run_cmd(
+            "init", "--ledger", str(ledger), "--session", "s-one"
+        )
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("## Owner session", ledger.read_text(encoding="utf-8"))
+
     def test_creation_and_refusal_leave_no_temp_file(self):
         self.init("s-one")
         self.init("s-two")

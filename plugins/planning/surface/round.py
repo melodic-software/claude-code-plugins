@@ -2861,6 +2861,7 @@ def create_whole(path, text):
     """Create `path` holding `text`, or return False when it exists. The text is written to a
     sibling temp file and hard-linked into place, so no reader ever sees the file partly written."""
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_text(text, encoding="utf-8", newline="")
     try:
         os.link(tmp, path)
