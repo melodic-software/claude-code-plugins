@@ -24,7 +24,6 @@ docs/contracts/loop-lane/lane-output-format.md 7
 docs/contracts/recommendation-basis/README.md 1
 docs/conventions/architecture/README.md 1
 docs/native-surfaces.md 2
-docs/review/evals.md 1
 docs/review/tests.md 4
 docs/upstream/addyosmani-agent-skills.md 101
 docs/upstream/aiforui-course.md 2
