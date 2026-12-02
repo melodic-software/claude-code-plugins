@@ -278,7 +278,7 @@ Decisions on this branch:
   instruction-placement index generator so eval fixtures stay out of the generated `AGENTS.md`
   rules table.
 - Q33, the low-severity bundle: the session-flow observer keeps its dated `claude-haiku-4-5`
-  default; v2.1.242 is kept (see Conflicts); [`docs/upstream/claudedevs-cost-performance.md` L138-L172](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/docs/upstream/claudedevs-cost-performance.md#L138-L172)
+  default; v2.1.242 is kept (see Conflicts); [`docs/upstream/claudedevs-cost-performance.md` L157](https://github.com/melodic-software/claude-code-plugins/blob/b804b1af122b335aa2d883a16500c8b70139a224/docs/upstream/claudedevs-cost-performance.md#L157)
   keeps its dated count of 13; the cosmetic digest wording is left as is. The older 0.8 USD evals
   anchor (`plugins/evals/skills/plugin-eval/reference/records.md#cost-anchors`, the 2026-09-12 and
   2026-09-13 passes) was measured before the Opus 5.5 price change; this record notes it with the

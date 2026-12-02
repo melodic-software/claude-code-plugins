@@ -193,7 +193,7 @@ given, and one disposal venue does not exist.
   single seam is best stays REJECTED (Lane A's folklore-figure posture).
 - **C10 ALREADY-PRESENT (prose)** — the tautological-test anti-pattern is carried at
   [`plugins/tdd/skills/principles/reference/anti-patterns-khorikov.md` L43-L49](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/tdd/skills/principles/reference/anti-patterns-khorikov.md#L43-L49), [L98](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/tdd/skills/principles/reference/anti-patterns-khorikov.md#L98) and, in checklist
-  form, at [`plugins/testing/skills/write/context/write.md` L85](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/testing/skills/write/context/write.md#L85) ("expected values are independently
+  form, at [`plugins/testing/skills/write/context/write.md` L78](https://github.com/melodic-software/claude-code-plugins/blob/0589e13f408526905e45e3869789959962ea1171/plugins/testing/skills/write/context/write.md#L78) ("expected values are independently
   sourced … never recomputed the same way the code under test computes them"). No change.
   **Correction to an overstatement made while drafting this lane: the coverage is prose-only, not
   executable.** `testing/audit`'s SKILL.md concedes that `recomputed-expectation` "v1 is the
@@ -251,7 +251,7 @@ given, and one disposal venue does not exist.
   property of text, invocation is runtime behavior, and seven wired sites *plus* rare invocation
   are jointly evidence that wiring is not the lever. Wiring confirmed at 7 sites; the behavioral
   claim stays unmeasured. Measurement routes to the instrument that exists — `harness-ops`'s
-  `SkillUse` telemetry hook — and **not** to an evals item: [`plugins/evals/README.md` L43-L46](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/evals/README.md#L43-L46) states
+  `SkillUse` telemetry hook — and **not** to an evals item: [`plugins/evals/README.md` L24-L26](https://github.com/melodic-software/claude-code-plugins/blob/7cc5bc45f4e8364a4a12ffcd8b885585e66490f9/plugins/evals/README.md#L24-L26) states
   "No command in this plugin executes model-graded evals," so an evals filing would produce JSON
   no runner executes. Stated limit: that hook records no caller attribution, so an implement→tdd
   co-occurrence reading is a proxy, not proof. **Measured, and the premise stays UNVERIFIED — now
