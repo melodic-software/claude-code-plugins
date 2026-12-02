@@ -32,6 +32,13 @@
       "title": "Rendered-view branding (JSON)",
       "description": "Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored.",
       "default": ""
+    },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /debug. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in debugging.yaml beats this option.",
+      "default": "on",
+      "options": ["on", "off"]
     }
   }
 }

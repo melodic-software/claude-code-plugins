@@ -404,12 +404,14 @@ The names collide outright, so "debug this" can land on either, but the two debu
   confirm it fails, rank causes, probe them, fix with a regression test, remove what the run added.
 
 **Routing.** When the broken thing is Claude Code itself (a hook, a tool call, a permission, a
-session misbehaving) rather than the user's code, offer it to the person:
+session misbehaving) rather than the user's code, offer it to the person.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/debugging.yaml` value (the convention home resolves as for `always_on_signal` in Phase 6) wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the offer below and write nothing in its place.
+
 If /debug is available in your session (gate basis: `disableBundledSkills` or a `skillOverrides`
-entry can hide it; records in [reference/native-debug.md](reference/native-debug.md)), you can run
+entry can hide it; records in [reference/native-debug.md](reference/native-debug.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run
 it instead of or alongside this skill. Make the offer at Phase 1, before building a loop against the
-application. When the caller passes `--unattended`, the run records the offer
-in its output instead of asking; without that flag it asks.
+application. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /debug` in the output, and do not ask; without that flag it asks.
 
 **Mutation gate.** `debug` changes the session's logging (row above). This skill never runs it
 on the person's behalf.
