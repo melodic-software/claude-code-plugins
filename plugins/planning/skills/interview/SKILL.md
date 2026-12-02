@@ -46,7 +46,7 @@ Drive every unknown an underspecified task depends on to a decision or a named a
 
 ## Emit checklist
 
-Before the first round goes out, or the first register row is written, claim the topic's ledger (one per topic, in the memory slice, default `.work/`):
+Before the first round goes out, or the first register row is written, claim the topic's ledger (one per topic, in the memory slice: the project's `.work/` by default):
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/surface/round.sh" init --ledger <memory_dir>/<topic-slug>/interview-checklist.md --session ${CLAUDE_SESSION_ID}
@@ -77,7 +77,7 @@ Parse `$ARGUMENTS` to determine the action. Empty argument routes to `auto` (the
 | `share [<topic>]` | **Shared session** | "Let the designer and the PO answer together". Same loop and gates; resolve the surface with `share` as its argument ("Question lanes") |
 | `<surface word> [<topic>]` | **On-request surface** | The id or alias of an `onRequest` surface (`node "${CLAUDE_PLUGIN_ROOT}/surfaces/registry.mjs" list`), or one asked for in words ("make a questionnaire for the DBA"). Resolve the surface with that word or id ("Question lanes"), then run `auto` |
 | `lightning [<action>] [<topic>]` | **Condensed style** | `lightning` first, or "go lightning" mid-interview. Read [`context/lightning.md`](context/lightning.md), then route the rest as usual |
-| *(mid-flow, unsure of the stage)* | **Route, no interview** | "I picked this up midway, what next?" Recommend `/session-flow:workflow` (if enabled), never a guessed step; otherwise read [`context/handoff.md`](context/handoff.md) |
+| *(mid-flow, stage unknown)* | **Route, no interview** | "I picked this up midway, what next?" Recommend `/session-flow:workflow` (if enabled), never a guessed step; else read [`context/handoff.md`](context/handoff.md) |
 | `product <idea>` | **Product stress-test** | "Should I build this", "grill me" about a product idea (about a task it is `auto`). Run [`context/product.md`](context/product.md): its verdict replaces a Brief |
 | `<topic>` | **`auto` on narrow topic** | "Interview the caching approach" |
 
