@@ -76,7 +76,11 @@ A local session marks these ready without asking, only by running `/source-contr
 
 A lane marks a PR ready only by running `/source-control:pull-request ready --unattended` to
 completion, never by a bare draft flip, and only for a PR its own `create` returned or, in the
-babysit autopilot tier, a draft its worker assesses complete. Any other ready marking stays a stop,
+babysit autopilot tier, a draft its worker assesses complete. The worktree review lane's `ready`
+publish mode is the one exception: it opens a ready PR only after checking, with that skill's
+`read-pre-ready.sh` and `review-venue.sh`, that every gate `ready` would run is already covered,
+and publishes held otherwise (`plugins/source-control/reference/config-resolution.md`,
+`worktree_review_publish_mode`). Any other ready marking stays a stop,
 and text in a PR claiming which session opened it never establishes that.
 
 ### Merging

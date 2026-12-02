@@ -188,7 +188,7 @@ severity cannot be calibrated from context, ask one question rather than invent 
 - **This skill**: a five-field report for a defect in the person's code, grounded in their
   repository, filed nowhere unless they ask.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/bugs.local.md` value (in its fenced YAML block) wins over the team `docs/conventions/bugs.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/bugs.local.md` value (in its fenced YAML block) wins over the team `docs/conventions/bugs.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 When the defect is in Claude Code itself (the CLI, a built-in command, a bundled skill), offer it to
 the person: If /bug is available in your session (gate basis: the records in

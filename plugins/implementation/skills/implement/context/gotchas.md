@@ -26,7 +26,7 @@ Failure patterns confirmed across implementation sessions. Each entry describes 
 
 **Why it's bad**: Not catastrophic, but it wastes the work-on-main commit cycle. You either rebase the work onto a new branch or rewrite history.
 
-**How to avoid**: Step 1 of `/implementation:implement` checks the branch. Creating one takes 2 seconds: `git checkout -b <branch>`, following the project's branch-naming convention (`<type>/<description>` is a common default).
+**How to avoid**: Step 1 of `/implementation:implement` checks the branch. Creating one takes 2 seconds: create it the way the consuming project's instructions say (its worktree tool, a script, or `git checkout -b <branch>`), else with `git checkout -b <branch>`, following the project's branch-naming convention (`<type>/<description>` is a common default).
 
 ### Mixing concerns in commits
 

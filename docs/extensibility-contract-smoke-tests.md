@@ -179,7 +179,7 @@ claude -p "/smokemulti:echo" --plugin-dir <rig>/smokemulti \
 ## Test E: `/plugin configure` bare name vs marketplace-qualified id
 
 **Question.** When the same plugin `name` is installed from more than one marketplace, for example
-`dometrain@<marketplace>` and `dometrain@dometrain` coexisting, does `/plugin configure
+`<name>@<marketplace-a>` and `<name>@<marketplace-b>` coexisting, does `/plugin configure
 <bare-name>` unambiguously target one install, or must the command carry the marketplace suffix?
 
 **Evidence (Claude Code 2.1.207, corroborated by Tests C and D above).**

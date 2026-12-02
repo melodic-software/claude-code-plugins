@@ -1,21 +1,29 @@
 #!/usr/bin/env bash
 ip_realpath() {
-  local p="${1:-}" dir base target hops=0
-  [[ -n "$p" ]] || return 0
-  if [[ ! -e "$p" ]]; then
-    printf '%s' "$p"
-    return 0
-  fi
+  local _ip_real
+  _ip_realpath_into "${1:-}"
+  printf '%s' "$_ip_real"
+}
+
+_ip_realpath_into() {
+  local p="$1" dir base target hops=0 back="$PWD"
+  _ip_real="$p"
+  [[ -n "$p" && -e "$p" ]] || return 0
   if [[ -d "$p" ]]; then
-    (cd -P "$p" 2>/dev/null && pwd -P) || printf '%s' "$p"
+    CDPATH='' cd -P -- "$p" 2>/dev/null || return 0
+    _ip_real="$PWD"
+    cd -- "$back" || return 0
     return 0
   fi
 
-  dir="$(cd -P "$(dirname "$p")" 2>/dev/null && pwd -P)" || {
-    printf '%s' "$p"
-    return 0
-  }
-  base="$(basename "$p")"
+  case "$p" in
+    */*) dir="${p%/*}" ;;
+    *) dir=. ;;
+  esac
+  CDPATH='' cd -P -- "${dir:-/}" 2>/dev/null || return 0
+  dir="$PWD"
+  cd -- "$back" || return 0
+  base="${p##*/}"
 
   while [[ -L "$dir/$base" ]] && ((hops < 32)); do
     target="$(readlink "$dir/$base" 2>/dev/null)" || break
@@ -32,19 +40,32 @@ ip_realpath() {
     hops=$((hops + 1))
   done
 
-  printf '%s/%s' "$dir" "$base"
+  _ip_real="$dir/$base"
 }
 
 ip_parse_paths() {
   local file="${1:-}"
   [[ -f "$file" ]] || return 0
-  awk '
+  _ip_parse_paths_run 0 "$file"
+}
+
+ip_parse_paths_each() {
+  (($#)) || return 0
+  _ip_parse_paths_run 1 "$@"
+}
+
+_ip_parse_paths_run() {
+  local each="$1"
+  shift
+  awk -v each="$each" '
     function emit(v,   a, b) {
       gsub(/^[[:space:]]+/, "", v); gsub(/[[:space:]]+$/, "", v)
       a = substr(v, 1, 1); b = substr(v, length(v), 1)
       if (length(v) > 1 && ((a == "\"" && b == "\"") || (a == "'"'"'" && b == "'"'"'")))
         v = substr(v, 2, length(v) - 2)
-      if (v != "") print v
+      if (v == "") return
+      if (each) printf "%s\t", FILENAME
+      print v
     }
     function emit_list(line,   part, depth, q, n, i, c) {
       part = ""; depth = 0; q = ""
@@ -62,9 +83,11 @@ ip_parse_paths() {
     }
     # A file whose first line is not `---` has no frontmatter, and the closing
     # `---` ends the parse, so every rule below runs inside the frontmatter.
-    NR == 1 && $0 != "---" { exit }
-    NR == 1 { next }
-    $0 == "---" { exit }
+    FNR == 1 { done = 0; inpaths = 0 }
+    done { next }
+    FNR == 1 && $0 != "---" { done = 1; next }
+    FNR == 1 { next }
+    $0 == "---" { done = 1; next }
 
     /^paths:[[:space:]]*\[/ {
       line = $0
@@ -104,7 +127,7 @@ ip_parse_paths() {
       next
     }
     inpaths && /^[^[:space:]]/ { inpaths = 0 }
-  ' "$file" 2>/dev/null
+  ' "$@" 2>/dev/null
 }
 
 # Unparsable rule frontmatter is ignored: the rule loads as if it had no paths.
@@ -174,15 +197,15 @@ ip_discover_rules() {
   local root="${1:-.}"
   [[ -d "$root" ]] || return 0
 
-  local rules_dir found_file real seen_file
+  local rules_dir found_file seen_file _ip_real
   seen_file="$(mktemp)" || return 1
 
   while IFS= read -r rules_dir; do
     [[ -z "$rules_dir" ]] && continue
     while IFS= read -r found_file; do
       [[ -z "$found_file" ]] && continue
-      real="$(ip_realpath "$found_file")"
-      printf '%s\t%s\n' "$real" "${found_file#"$root"/}" >>"$seen_file"
+      _ip_realpath_into "$found_file"
+      printf '%s\t%s\n' "$_ip_real" "${found_file#"$root"/}" >>"$seen_file"
     done < <(find -L "$rules_dir" -type f -name '*.md' 2>/dev/null)
   done < <(find -L "$root" -type d -name rules -path '*/.claude/rules' \
     -not -path '*/.git/*' -not -path '*/node_modules/*' 2>/dev/null)
