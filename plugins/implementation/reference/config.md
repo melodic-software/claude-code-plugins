@@ -17,6 +17,7 @@ plugin's `userConfig` option of the same name and per repository in
 | `competing_attempts` | `off`, `suggest`, `auto` | `suggest` | `/implementation:implement-dispatch` (Dispatch cadence, Competing attempts) | repository file over user option over default |
 | `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/implementation:implement-dispatch` (Gates; Phase boundaries) and `/implementation:implement` (phase boundary, item 1), through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)) |
 | `competing_attempt_count` | a whole number from `2` to `5` | `3` | `/implementation:implement-dispatch` (Dispatch cadence, Competing attempts) | repository file over user option over default |
+| `native_suggestions` | `on`, `off` | `on` | `/implementation:implement-dispatch` (Routing, the `/batch` offer) | repository file over user option over default |
 
 `implement_dispatch_wave_cap` is a `userConfig` option only; the README's Options reference lists it.
 
