@@ -3,9 +3,9 @@
 A Claude Code plugin that debugs **observed failures** via a disciplined
 six-phase loop. Observed failures include a wrong UI, a bad log line, a
 performance regression, a screenshot of a bug, or a production symptom.
-It is the discipline that separates a fixed
-bug from a lucky one: no phase proceeds without a fast, deterministic,
-agent-runnable pass/fail signal.
+No phase proceeds without a fast,
+deterministic, agent-runnable pass/fail signal, which is what separates a fixed
+bug from a lucky one.
 
 Invoke it with `/debugging:debug <bug description>`, or let Claude reach for it
 when you describe broken behavior with no pre-existing reproduction. For the cause
@@ -23,7 +23,7 @@ file:line with the loop output, and changes no code.
 
 1. **Build the reproduction loop**, where most of the effort goes. A surface pass first
    finds the app's logs, ports and telemetry (through `/app-control:drive ready` when the
-   project has a control skill). Then one quick command
+   project has a control skill). Then comes one quick command
    that gives the same pass or fail for this bug on every run. Ten kinds of loop,
    ranked from a failing test down to a script a person runs by hand.
 2. **Reproduce**. Run the loop; confirm it shows *the* failure the user described,
