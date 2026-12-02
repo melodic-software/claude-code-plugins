@@ -1614,7 +1614,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Native surface:** `atlassian:spec-to-backlog` (first-party marketplace plugin; markers: none)
 - **Our component:** `work-items:decompose` (skill)
 - **Evidence:**
-  - plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
+  - `/work-items:setup` provider comparison, `jira` row: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
   - the Atlassian plugin's spec-to-backlog skill description: 'convert Confluence specification documents into structured Jira backlogs with Epics and implementation tickets' (skills/spec-to-backlog/SKILL.md, installed copy read 2026-12-02)
   - REPORT.md row C46 of the native-surface review: route decompose's Jira publish step to /atlassian:spec-to-backlog (if enabled)
 - **Observation:** upstream-source: atlassian/atlassian-mcp-server at commit b74220d41142fae52b4f680c805b2ab81050991a (the sha anthropics/claude-plugins-official's marketplace.json pins for the atlassian plugin, installed copy read 2026-12-02); skills/spec-to-backlog/SKILL.md (2026-12-02)
@@ -1628,7 +1628,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Native surface:** `atlassian:triage-issue` (first-party marketplace plugin; markers: none)
 - **Our component:** `work-items:triage` (skill)
 - **Evidence:**
-  - plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
+  - `/work-items:setup` provider comparison, `jira` row: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
   - the Atlassian plugin's triage-issue skill description: 'triage bug reports and error messages by searching for duplicates in Jira and offering to create new issues or add comments to existing ones' (skills/triage-issue/SKILL.md, installed copy read 2026-12-02)
   - REPORT.md row C47 of the native-surface review: in work-items:triage, route Jira ticket creation to /atlassian:triage-issue (if enabled)
 - **Observation:** upstream-source: atlassian/atlassian-mcp-server at commit b74220d41142fae52b4f680c805b2ab81050991a (the sha anthropics/claude-plugins-official's marketplace.json pins for the atlassian plugin, installed copy read 2026-12-02); skills/triage-issue/SKILL.md (2026-12-02)
