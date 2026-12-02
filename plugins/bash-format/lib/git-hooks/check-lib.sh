@@ -463,7 +463,7 @@ checks_changed_lines() {
   checks_binary_paths "$raw" "$bin" || rc=1
   if [[ ! -s "$bin" ]]; then
     local l n=0
-    while IFS= read -r l && ((++n <= 256)); do printf '%s\n' "$l"; done <"$raw" >"$out"
+    { while IFS= read -r l && ((++n <= 256)); do printf '%s\n' "$l" || n=257; done <"$raw" >"$out"; } 2>/dev/null || n=257
     ((n > 256)) || return "$rc"
   fi
   awk -F '\t' -v bin="$bin" '
@@ -506,14 +506,14 @@ checks_worktree_has_nul() {
 # A Windows command line holds at most 32,767 characters; paths past that leave the listing whole:
 # https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw
 checks_path_spec() {
-  local l p prev="" len=0
+  local LC_ALL=C l p prev="" len=0
   CHECKS_SPEC=()
   while IFS= read -r l; do
     p="${l%%$'\t'*}"
     [[ -z "$p" || "$p" == "$prev" ]] && continue
     prev="$p"
     len=$((len + ${#p} + 3))
-    if ((len > 16384)); then
+    if ((len > 16384)) || [[ "$p" == *[!\ -~]* ]]; then
       CHECKS_SPEC=()
       return 0
     fi
@@ -526,6 +526,7 @@ checks_nul_blobs() {
   local ranges="$1" out="$2" field="$3" sel="$CHECKS_TMP/nul-blobs"
   shift 3
   : >"$sel"
+  local -a CHECKS_SPEC
   checks_path_spec "$ranges"
   git -c core.quotePath=false --literal-pathspecs "$@" ${CHECKS_SPEC[@]+"${CHECKS_SPEC[@]}"} </dev/null 2>/dev/null |
     LC_ALL=C awk -v BINMODE=rw -v ranges="$ranges" -v sel="$sel" -v field="$field" '
