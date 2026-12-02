@@ -17,9 +17,10 @@ Env   : CHECK_ALL_OUTPUT_DIR  use this directory verbatim, unkeyed. An explicit
 
 Default output dir:
   <CLAUDE_PLUGIN_DATA>/check-all-output/<state-key>
-  (CLAUDE_PLUGIN_DATA falls back to ~/.claude/plugins/data/harness-ops when the
-  harness does not export it; <state-key> comes from lib/state-key.sh and is
-  <repo-identity>/<worktree-discriminator>).
+  (when CLAUDE_PLUGIN_DATA does not name harness-ops, the data directory is
+  ~/.claude/plugins/data/harness-ops-<marketplace> for an installed copy, or
+  harness-ops-inline outside the plugin cache; <state-key> comes from
+  lib/state-key.sh and is <repo-identity>/<worktree-discriminator>).
 
 Exit  : 0  every row was attempted; a row whose lookup failed is a FETCH_FAILED
            row in the results file, not a failure of the run
@@ -47,20 +48,33 @@ if [[ $# -gt 0 ]]; then
   exit 2
 fi
 
+PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+
+plugin_data_id() {
+  local parts n marketplace=inline id
+  IFS=/ read -ra parts <<<"${1//\\//}"
+  n=${#parts[@]}
+  if ((n > 4)) && [[ "${parts[n - 5]}" == plugins && "${parts[n - 4]}" == cache &&
+    -n "${parts[n - 3]}" && -n "${parts[n - 2]}" && -n "${parts[n - 1]}" ]]; then
+    marketplace="${parts[n - 3]}"
+  fi
+  id="harness-ops@$marketplace"
+  printf '%s\n' "${id//[^A-Za-z0-9_-]/-}"
+}
+
 seg="${CLAUDE_PLUGIN_DATA:-}"
 seg="${seg%[/\\]}"
 seg="${seg##*[/\\]}"
 if [[ "$seg" == harness-ops || "$seg" == harness-ops-* ]]; then
   DATA_DIR="$CLAUDE_PLUGIN_DATA"
 else
-  DATA_DIR="$HOME/.claude/plugins/data/harness-ops"
+  DATA_DIR="$HOME/.claude/plugins/data/$(plugin_data_id "$PLUGIN_ROOT")"
 fi
 COMPONENT_DIR="$DATA_DIR/check-all-output"
 
 if [[ -n "${CHECK_ALL_OUTPUT_DIR:-}" ]]; then
   OUT_DIR="$CHECK_ALL_OUTPUT_DIR"
 else
-  PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
   STATE_KEY="$(bash "$PLUGIN_ROOT/lib/state-key.sh")"
   if [[ -z "$STATE_KEY" ]]; then
     echo "ERROR: could not derive a state key ($PLUGIN_ROOT/lib/state-key.sh)" >&2
@@ -106,7 +120,7 @@ if [[ ! -f "$SNAPSHOT" ]]; then
 fi
 
 : >"$LOG"
-echo "number	repo	tracked_status	current_state	state_reason	closed_at	transition" >"$OUT"
+echo "number	repo	tracked_status	current_state	state_reason	closed_at	current_title	transition" >"$OUT"
 
 GH_ERR=$(mktemp "$OUT_DIR/gh-stderr.XXXXXX") || {
   echo "ERROR: could not create a temporary file in the output directory: $OUT_DIR" >&2
@@ -122,25 +136,25 @@ while IFS=$'\t' read -r number repo tracked || [[ -n "$number" ]]; do
   printf '[%d/%d] %s#%s ' "$n" "$total" "$repo" "$number" >>"$LOG"
   if [[ $limited_at -gt 0 ]]; then
     echo "RATE_LIMITED (not sent)" >>"$LOG"
-    printf '%s\t%s\t%s\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
+    printf '%s\t%s\t%s\t\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
     continue
   fi
-  result=$(gh issue view "$number" --repo "$repo" --json state,stateReason,closedAt 2>"$GH_ERR")
+  result=$(gh issue view "$number" --repo "$repo" --json state,stateReason,closedAt,title 2>"$GH_ERR")
   rc=$?
   cat "$GH_ERR" >>"$LOG"
   if [[ $rc -eq 75 ]] || { [[ -z "$result" ]] && grep -qi 'rate limit' "$GH_ERR"; }; then
     limited_at=$n
     echo "RATE_LIMITED (stopping: no later row is sent to GitHub)" >>"$LOG"
-    printf '%s\t%s\t%s\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
+    printf '%s\t%s\t%s\t\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
     continue
   fi
   if [[ -z "$result" ]]; then
     echo "FETCH_FAILED" >>"$LOG"
-    printf '%s\t%s\t%s\t\t\t\tFETCH_FAILED\n' "$number" "$repo" "$tracked" >>"$OUT"
+    printf '%s\t%s\t%s\t\t\t\t\tFETCH_FAILED\n' "$number" "$repo" "$tracked" >>"$OUT"
     continue
   fi
-  IFS=$'\x1f' read -r state reason closed < <(
-    jq -r '[.state, .stateReason, .closedAt] | map(. // "") | join("\u001f")' <<<"$result" | tr -d '\r'
+  IFS=$'\x1f' read -r state reason closed title < <(
+    jq -r '[.state, .stateReason, .closedAt, .title] | map(. // "" | gsub("[\t\r\n\u001f]"; " ")) | join("\u001f")' <<<"$result" | tr -d '\r'
   )
   if [[ "$tracked" == "open" && "$state" == "CLOSED" ]]; then
     transition="OPEN->CLOSED"
@@ -149,7 +163,7 @@ while IFS=$'\t' read -r number repo tracked || [[ -n "$number" ]]; do
   else
     transition="UNCHANGED"
   fi
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$number" "$repo" "$tracked" "$state" "$reason" "$closed" "$transition" >>"$OUT"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$number" "$repo" "$tracked" "$state" "$reason" "$closed" "$title" "$transition" >>"$OUT"
   echo "$state $reason $transition" >>"$LOG"
 done <"$SNAPSHOT"
 
