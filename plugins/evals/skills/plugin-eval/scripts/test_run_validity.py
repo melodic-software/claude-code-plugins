@@ -4538,6 +4538,23 @@ class RunValidityTest(unittest.TestCase):
         self.assertVerdict(proc, "VALID", 0)
         self.assertIn("exempt as no-trigger controls: control-no-trigger", proc.stdout)
 
+    def test_a_required_call_to_another_plugins_skill_is_not_the_fired_check(self):
+        result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
+        case = result["cases"][2]
+        case["graders"][0] = {
+            "name": "guard",
+            "type": "tool_used",
+            "config": {
+                "tool": "Skill",
+                "min": 1,
+                "input_match": '"skill"\\s*:\\s*"architecture:adr"',
+            },
+        }
+        case["arms"]["with"][0]["graders"].append({"name": "guard", "passed": False})
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "VALID", 0)
+        self.assertNotIn("unfired:", proc.stdout)
+
     def test_a_with_run_missing_its_skill_fired_result_is_unchecked(self):
         result = self.clean()
         del result["cases"][1]["arms"]["with"][0]["graders"][1]

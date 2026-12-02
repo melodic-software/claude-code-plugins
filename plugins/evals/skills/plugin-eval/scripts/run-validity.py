@@ -244,7 +244,8 @@ result line's permission_denials lists it. A case's allowed_tools cannot grant B
 record read.
 
 A should-trigger case has a `tool_used` grader on the Skill tool that requires a
-call. A case is a no-trigger control, and exempt, when its tags (prompt.md or
+call, with no input_match or one that matches the plugin's own skills; a required
+call aimed only at another plugin's skill is scored as behavior. A case is a no-trigger control, and exempt, when its tags (prompt.md or
 case.yaml) or description mark it one, or it has a max-0 Skill grader with no input_match (or one
 aimed at the plugin's own skills) and no grader requiring a call. A case is an
 invocation probe when its tags include `invocation-probe`, as
@@ -640,6 +641,17 @@ def targets_own_skills(pattern, root):
     )
 
 
+def aims_elsewhere(pattern, root):
+    """A required Skill call aimed only at another plugin's skill is a behavior
+    grader, not the check that this plugin's skill fired."""
+    return (
+        pattern is not None
+        and bool(root)
+        and os.path.isdir(os.path.join(root, "skills"))
+        and not targets_own_skills(pattern, root)
+    )
+
+
 def skill_graders(case, root):
     requiring, forbids = [], False
     for grader in as_list(case.get(CASE_GRADER_DEFS)):
@@ -649,11 +661,13 @@ def skill_graders(case, root):
             or config.get(CONFIG_TOOL) != SKILL_TOOL
         ):
             continue
+        pattern = grader_input_match(case, grader, root)
         if config.get(CONFIG_MAX) == 0:
-            pattern = grader_input_match(case, grader, root)
             if pattern is None or targets_own_skills(pattern, root):
                 forbids = True
-        elif not (is_number(config.get(CONFIG_MIN)) and config[CONFIG_MIN] < 1):
+        elif not (
+            is_number(config.get(CONFIG_MIN)) and config[CONFIG_MIN] < 1
+        ) and not aims_elsewhere(pattern, root):
             requiring.append(grader.get(GRADER_NAME))
     return requiring, forbids
 
