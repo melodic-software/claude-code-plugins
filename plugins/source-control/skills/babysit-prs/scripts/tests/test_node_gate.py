@@ -30,9 +30,11 @@ class NeedsNode(unittest.TestCase):
                 cls.ran.append("setUpClass")
 
             def test_one(self):
+                # cant-fail-ok: a sample case the gate runs; NeedsNode asserts on what ran
                 self.ran.append("test_one")
 
             def test_two(self):
+                # cant-fail-ok: a sample case the gate runs; NeedsNode asserts on what ran
                 self.ran.append("test_two")
 
         base = {k: v for k, v in os.environ.items() if k != "PLUGIN_TEST_REQUIRE_NODE"}
