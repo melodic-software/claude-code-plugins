@@ -22,7 +22,9 @@ empty, is the authority. The acceptance-criteria coverage prompt gets no row
 **Partial-round resolution.** The user may answer any subset, in any order. Unanswered questions stay
 `open` and ready, and come back next round labeled "unanswered from last round" ([`loop.md`](loop.md)
 "Rounds" item 2). NEVER silently resolve an unanswered question to its recommendation; the auto-guard applies inside rounds too. "Accept all recommendations" resolves the whole round; "yes to
-Q5" or "Q5–Q7 yes" resolves that subset. An answer that reshapes the tree ("we don't need auth at
+Q5" or "Q5–Q7 yes" resolves that subset. The user may answer by exception ("all as recommended
+except Q7 = b") or by topic ("on retries, ..."); a topic reply resolves each question of that topic
+it decides and leaves the rest `open`. An answer that reshapes the tree ("we don't need auth at
 all") invalidates pending questions: recompute the ready questions before asking anything again.
 
 **A hedged reply resolves only the headline.** A reply given with doubt ("yes?", "I think so",
@@ -93,3 +95,8 @@ row, and rests on no artifact the constraint ledger now excludes. A consequentia
 held for a lookup ([`lookups.md`](lookups.md) "Held questions"). A constraint added mid-interview is
 written `confirmed` at once and every open `Checked against:` line rechecked against it; revise the
 recommendations it changes and say which.
+
+**Schema version.** The schemas under `<plugin-root>/shared/schema/` are the source of truth for
+every persisted and wire shape. Only the server stamps `pluginVersion` and `rev`; never write them
+or edit `state.json` by hand. A persisted-shape change ships no migration: when a later build cannot
+read a session, the owner starts a new one.

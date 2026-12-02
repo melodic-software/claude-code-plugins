@@ -16,7 +16,6 @@ is drafted, what round 1 asks, where ids come from, and what a recommendation mu
 - [Recommended answers](#recommended-answers)
 - [Facts, constraints and evidence](#facts-constraints-and-evidence)
 - [Scope](#scope)
-- [Schema version](#schema-version)
 
 ## The shape
 
@@ -182,9 +181,7 @@ decision and nothing else, one claim per numbered line:
 - every term a reader with none of the session's knowledge may not share, defined inline with its
   source (agreeing a sourced term: [`domain.md`](domain.md) "Agree a term where it first appears").
   The step or topic the question decides about is such a term; so is a term named only as a
-  dependency, a plain word the source gives its own meaning, and each form of a coined term ("the
-  open cluster" defines a cluster). A definition leaning on another coined term defines that too.
-  Naming is not defining: each question gives the definition in full.
+  dependency and a plain word the source gives its own meaning.
 
 A Context line never points at another question ("as in Q3"): it states the fact again with its own
 source. No lane puts a terms table atop a round instead.
@@ -224,7 +221,7 @@ session shorthand, coined labels, abbreviations and cross-repo jargon in the led
 glossary ([`loop.md`](loop.md) "Session-shorthand glossary") and define each inline in every question
 using it (`head SHA (the commit the PR points at)`). Self-contained is not simplified: expand a code
 to its real name, never a metaphor (`pr-merge lane`, not `merge robot`); simplify only on request
-(`/education:explain` (if enabled)). Gloss each coined term and `P<n>` or `Q<N>` a question names.
+(`/education:explain` (if enabled)).
 
 ## Layout rules
 
@@ -234,9 +231,7 @@ to its real name, never a metaphor (`pr-merge lane`, not `merge robot`); simplif
 information stays in its block: no terms table, no alternatives table, no summary table.
 
 **Name each question's topic in its title** (`Q7 (retry budget)`), so a round needs no topic
-headers. The user may answer by exception ("all as recommended except Q7 = b") or by topic ("on
-retries, ..."); a topic reply resolves each question of that topic it decides and leaves the rest
-`open`.
+headers.
 
 **Every proposal names its origin.** `Origin:` and each alternative's `origin:` say whose idea it
 is: the user's (with its round), a named source (linked), or new (ours); a merge labels each part.
@@ -388,10 +383,3 @@ page" when several exist, and keep it current when a later round moves or rename
 asked about in the question text too: "Which device are you on right now?", not "What are you using
 right now?". The shared lane requires `scope`; the others write it into the question when more than
 one artifact is in play.
-
-## Schema version
-
-The schemas under `<plugin-root>/shared/schema/` are the source of truth for every persisted and
-wire shape. Only the server stamps `pluginVersion` and `rev`; never write them or edit `state.json`
-by hand. A persisted-shape change ships no migration: when a later build cannot read a session, the
-owner starts a new one.

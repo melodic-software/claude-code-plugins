@@ -40,7 +40,7 @@ Shared-session tunnel for [`context/lane-shared.md`](context/lane-shared.md): `t
 
 ## Purpose
 
-Drive every unknown an underspecified task depends on to a decision or a named assumption, before exploration, planning or execution. **Supportive, not adversarial**, except the `product` action. **Domain-routed**: an engineering task locks a PLAN.md Brief; a general decision ends in a shared-understanding summary, and the engineering machinery (codebase grounding, Brief, ADR and glossary writes, handoff) stays off. **Two modes, one schema**: fuzzy intent runs the Q&A loop, clear intent is synthesized directly (Step 1.5).
+Drive every unknown an underspecified task depends on to a decision or a named assumption, before exploration, planning or execution. **Domain-routed**: an engineering task locks a PLAN.md Brief; a general decision ends in a shared-understanding summary, and the engineering machinery (codebase grounding, Brief, ADR and glossary writes, handoff) stays off. **Two modes, one schema**: fuzzy intent runs the Q&A loop, clear intent is synthesized directly (Step 1.5).
 
 **Level this skill decides: behavior**, what the work does and how to tell it is done; interfaces and contracts are `/planning:design`'s, and files and symbols are `/planning:plan`'s.
 
@@ -82,7 +82,7 @@ Parse `$ARGUMENTS` to determine the action. Empty argument routes to `auto` (the
 
 Unknown actions route to `auto`; surface the unrecognized request as a one-line side note.
 
-**The default interview is relentless.** It drives every consequential decision to a decision, each question led by your recommendation, until you and the user understand the task the same way; only the user ends it ("wrap up"). Look facts up yourself; ask decisions and wait.
+**The default interview is relentless.** It drives every consequential decision to a decision, each question led by your recommendation, until you and the user understand the task the same way; only the user ends it ("wrap up").
 
 **Question lanes.** The surface registry picks the lane; this skill names none. After the settings resolve, run `node "${CLAUDE_PLUGIN_ROOT}/surfaces/registry.mjs" resolve --surface '${user_config.surface}' --pacing '<resolved pacing>' --ledger '<memory_dir>/<topic-slug>/interview-checklist.md' --data-dir "${CLAUDE_PLUGIN_DATA}"`, adding `--argument '<word>'` when the user asks for or names a surface (`share` passes `share`) and `--unattended` when the caller declared the run unattended. It prints one JSON line (`surface`, `decidedBy`, `available`, `alternatives`, `read`, `handle`, `line`, `planners`, `offers`, `notices`).
 
