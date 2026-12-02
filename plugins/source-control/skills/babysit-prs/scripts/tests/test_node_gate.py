@@ -1,9 +1,17 @@
+# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/maintenance-audit-test-selection.yml
 import os
+import pathlib
 import shutil
 import unittest
 from unittest import mock
 
 from tests.node_gate import needs_node
+
+ROOT = pathlib.Path(__file__).resolve().parents[6]
+REQUIRE_WORKFLOWS = (
+    ".github/workflows/pr-require-checks.yml",
+    ".github/workflows/maintenance-audit-test-selection.yml",
+)
 
 
 def run(case):
@@ -76,6 +84,35 @@ class NeedsNode(unittest.TestCase):
 
         result = run(Sample)
         self.assertEqual((result.testsRun, len(result.failures)), (1, 1))
+
+
+def indent(line):
+    return len(line) - len(line.lstrip())
+
+
+class CiLegsRequireNode(unittest.TestCase):
+    def test_every_env_requiring_acorn_also_requires_node(self):
+        for rel in REQUIRE_WORKFLOWS:
+            lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
+            starts = [
+                i
+                for i, line in enumerate(lines)
+                if line.strip() == "INVENTORY_REQUIRE_ACORN: '1'"
+            ]
+            with self.subTest(workflow=rel):
+                self.assertTrue(starts)
+                for i in starts:
+                    first = last = i
+                    while first > 0 and indent(lines[first - 1]) == indent(lines[i]):
+                        first -= 1
+                    while last + 1 < len(lines) and indent(lines[last + 1]) == indent(
+                        lines[i]
+                    ):
+                        last += 1
+                    block = [line.strip() for line in lines[first : last + 1]]
+                    self.assertIn(
+                        "PLUGIN_TEST_REQUIRE_NODE: '1'", block, f"{rel}:{i + 1}"
+                    )
 
 
 if __name__ == "__main__":
