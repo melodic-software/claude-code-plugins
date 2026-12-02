@@ -77,6 +77,16 @@
       "title": "Cloud-routine probe issue",
       "description": "Issue, as owner/repo#number, the cloud-routine behavior probe creates its routine on and posts two state comments to. Unset: that case is skipped. A repository's probe_state_issue in harness-ops.yaml beats this option."
     },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /doctor. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in harness-ops.yaml beats this option.",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
     "otel_store_reset_doc": {
       "type": "string",
       "title": "OTEL store reset doc",

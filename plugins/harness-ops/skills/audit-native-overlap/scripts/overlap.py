@@ -98,6 +98,8 @@ INVOCATION_MODE_RE = re.compile(
 SUGGEST_SHAPE_RE = re.compile(
     r"If /([A-Za-z0-9][A-Za-z0-9-]*) is available in your session \("
 )
+NATIVE_SUGGESTIONS_KEY = "native_suggestions"
+NATIVE_SUGGESTIONS_TOKEN = "${user_config.native_suggestions}"
 NATIVE_STEP_HEADING_RE = re.compile(
     r"^## Native step: (.+?) \(([^)\n]+)\)\s*$",
     re.MULTILINE,
@@ -1240,6 +1242,48 @@ def _presence_descriptions(plugins_dir: Path) -> list[tuple[str, str]]:
     return found
 
 
+def check_native_suggestions_setting(repo: Path) -> list[str]:
+    """Advisory: a plugin whose skills carry a suggest sentence declares `native_suggestions`."""
+    advisories: list[str] = []
+    plugins_dir = repo / "plugins"
+    if not plugins_dir.is_dir():
+        return advisories
+    suggesting: set[str] = set()
+    for skill_md in sorted(plugins_dir.glob("*/skills/*/SKILL.md")):
+        body = _read_text_or_empty(skill_md)
+        if not SUGGEST_SHAPE_RE.search(body):
+            continue
+        plugin = skill_md.parents[2].name
+        suggesting.add(plugin)
+        if NATIVE_SUGGESTIONS_TOKEN not in body:
+            advisories.append(
+                f"{plugin}:{skill_md.parent.name} carries a suggest sentence but never names "
+                f"`{NATIVE_SUGGESTIONS_TOKEN}`, so the per-user value never reaches the model "
+                "(native-references contract, the suggest sentence)"
+            )
+    for plugin in sorted(suggesting):
+        manifest = plugins_dir / plugin / ".claude-plugin" / "plugin.json"
+        try:
+            user_config = (
+                json.loads(manifest.read_text(encoding="utf-8")).get("userConfig") or {}
+            )
+        except (OSError, ValueError, AttributeError):
+            user_config = {}
+        if NATIVE_SUGGESTIONS_KEY not in user_config:
+            advisories.append(
+                f"{plugin} carries a suggest sentence but its plugin.json userConfig declares no "
+                f"`{NATIVE_SUGGESTIONS_KEY}` option (native-references contract, the suggest sentence)"
+            )
+    return advisories
+
+
+def _read_text_or_empty(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
 def check_presence_mentions(repo: Path) -> list[str]:
     advisories: list[str] = []
     plugins_dir = repo / "plugins"
@@ -1860,6 +1904,7 @@ def cmd_self_check(args: argparse.Namespace) -> int:
 
     problems.extend(check_baked_parity(repo, rows))
     advisories.extend(check_presence_mentions(repo))
+    advisories.extend(check_native_suggestions_setting(repo))
 
     unbaked_boundary = [
         _row_label(row, index)
