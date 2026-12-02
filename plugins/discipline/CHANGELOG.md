@@ -5,6 +5,18 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.31.19] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.31.18] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
 ## [0.31.17] - 2026-11-30
 
 ### Fixed

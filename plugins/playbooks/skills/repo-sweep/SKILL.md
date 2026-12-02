@@ -135,6 +135,20 @@ One `Playbook-Step` per skill the step ran.
 Alphabetical from `.github`, the chezmoi dotfiles source last. `plan` states this; nothing
 tracks which repo is next.
 
+## Boundary, the built-in `SendUserFile` tool
+
+`plan` writes the selection page on this machine, where a person on another device cannot open it.
+
+- **`SendUserFile` (built-in tool)**: sends files from the session to the person's device; the
+  model calls it ([records](reference/send-user-file.md)).
+
+**Routing:** when `SendUserFile` resolves in this session, send the selection page with it,
+rendered, as well as giving its path. The selection still comes back as the pasted
+`repo-sweep-selection:` line.
+
+**Mutation gate:** sending copies the page off this machine; it carries only the catalog and this
+repository's recommendations, and `plan` sends nothing else.
+
 ## Next
 
 /source-control:pull-request ready

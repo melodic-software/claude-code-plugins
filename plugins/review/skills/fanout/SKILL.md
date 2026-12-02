@@ -10,6 +10,8 @@ metadata:
   summary: Fan review out across every reviewer surface into one ranked report
 ---
 
+# Fanout
+
 **Arguments.** `[run-everything|fix] [--yes] [--unattended]`. e.g., /review:fanout, /review:fanout run-everything, /review:fanout --unattended, /review:fanout fix, /review:fanout fix --yes
 
 ## Repository context. Gather first
@@ -213,7 +215,8 @@ no demotion, the section reads `none`. The fix action parses it and surfaces eve
 instead of applying it, so each line leads with `- <rank>, <location>:`.
 
 When a surface returns after findings were presented for a decision and before the user answers,
-the next message that presents findings ends with every open finding in full:
+never re-send them: a return that changes a finding re-sends that finding alone, in full, marked
+changed, and after the user's reply each finding it left undecided is restated in full:
 `docs/contracts/async-round-presentation/README.md` in the marketplace.
 
 ## Step 3: Persist findings

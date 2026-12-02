@@ -8,6 +8,8 @@ metadata:
   summary: Structured session retrospective with codified learnings
 ---
 
+# Retro
+
 **Arguments.** `[session [--pattern '<regex>']|quick|ci-runs <run>…] [--sink <dir>] [--unattended]`. Full `ci-runs` form: `ci-runs [quick] (<run url or id>… | --lane <workflow stem> --last <n> | [--lane <stem>] --since <day> [--until <day>] [--outcome <o>] [--model <m>]) [--sink <dir>] [--unattended] ["<your view of the result>"]`. e.g., /retro, /retro session, /retro session --pattern 'PROJ-\d+', /retro quick, /retro quick --unattended, /retro ci-runs `<run url>`, /retro ci-runs 4471, /retro ci-runs --lane pr-verify --last 3, /retro ci-runs quick --since 2026-11-01 --outcome error --sink /srv/lane-transcripts "it approved a change it should have stopped"
 
 ## Context. Gather first
@@ -175,7 +177,9 @@ are retention-swept (`cleanupPeriodDays`), and the conversation itself has no du
 - **Pointer**: [Data usage § Data retention](https://code.claude.com/docs/en/data-usage#data-retention),
   for the retention period and what `cleanupPeriodDays` adjusts.
 
-If /export is available in your session (gate basis: **Verification record: `/export`** below), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and the `/insights` offer under Routing, and write nothing in their place.
+
+If /export is available in your session (gate basis: **Verification record: `/export`** below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion and write `Withheld suggestion (unattended): /export` in the output.
 
 ## Verification record: `/export`
 
@@ -195,10 +199,10 @@ Both look back at how sessions went, so "how did I do" can land on either.
   rules or memory behind approval.
 
 **Routing.** When the person asks about patterns across many sessions, offer it to the person: If /insights is available in your session (gate basis: ungated, though
-some hosts lack it; records in [reference/native-insights.md](reference/native-insights.md)), you
+some hosts lack it; records in [reference/native-insights.md](reference/native-insights.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you
 can run it instead of or alongside this skill for a cross-session usage report. Make the offer at the end of the run. Prefer this skill for what one
 session taught and for codifying it. When the caller passes `--unattended`, the run makes no
-offer.
+offer and writes `Withheld suggestion (unattended): /insights` in the output.
 
 **Mutation gate.** This skill writes only approved codifications. It never runs `/insights` on the
 person's behalf.

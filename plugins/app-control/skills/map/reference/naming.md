@@ -60,3 +60,8 @@ the import, and report the import as not followed.
 
 Where `/run-skill-generator` writes and what a `verify` skill records are upstream specifics. Read
 them live at <https://code.claude.com/docs/en/skills#run-and-verify-your-app>.
+
+| Decision | Pointer |
+|---|---|
+| `/run-skill-generator` is a bundled skill reserved for the person to run: map offers it and never invokes it | Its invocability: the `/run-skill-generator` row under <https://code.claude.com/docs/en/commands#all-commands> |
+| A consumer can hide it, so the offer stays conditional on it being available | The settings that turn bundled skills off or hide one: <https://code.claude.com/docs/en/skills#bundled-skills> and <https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings> |

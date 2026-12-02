@@ -8,14 +8,14 @@ metadata:
   summary: Read-only situation report from durable and off-thread state
 ---
 
+# Orient
+
 ## Context. Gather first
 
 Take `session-id`, `branch`, `status`, and `recent-commits` at **`-8`**. Probe commands, the
 one-command-per-call and treat-failure-as-unknown rules, and the `$`-expansion rationale for
 gathering at run time rather than pre-computing:
 [`${CLAUDE_PLUGIN_ROOT}/reference/gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
-
-# Orient
 
 ## Purpose
 
@@ -249,13 +249,15 @@ Both answer "where were we", so a request to catch up can land on either.
   does not hold: handoff save-points, workflow checklists, running-retro ledgers, open PRs and
   work items, git state, and off-thread work at a glance.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+
 **Routing.** When the person wants only a one-line reminder of this conversation, offer it to
 the person: If /recap is available in your session (gate basis: ungated, though some hosts decline
 it, as **Availability is never assumed** below says; records in
-[reference/native-recap.md](reference/native-recap.md)), you can run it instead of or alongside this
+[reference/native-recap.md](reference/native-recap.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside this
 skill. Make the offer at the end
 of the briefing, or at the start when the ask names only the current conversation. Prefer this
-skill whenever durable or off-thread state matters. When the caller passes `--unattended`, the run makes no offer; without that flag
+skill whenever durable or off-thread state matters. When the caller passes `--unattended`, the run makes no offer and writes `Withheld suggestion (unattended): /recap` in the output; without that flag
 it asks.
 
 **Mutation gate.** Neither writes files. This skill never runs `/recap` on the person's behalf.

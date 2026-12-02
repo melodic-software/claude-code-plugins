@@ -6,6 +6,8 @@ disable-model-invocation: false
 allowed-tools: WebFetch(domain:threadreaderapp.com)
 ---
 
+# Read
+
 ## Purpose
 
 X serves its content behind an authenticated client, so a plain HTTP fetch of an `x.com` URL returns

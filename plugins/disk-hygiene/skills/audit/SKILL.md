@@ -8,9 +8,9 @@ metadata:
   summary: Scan a directory tree for stale leftovers and report the evidence, read-only
 ---
 
-**Arguments.** `[--max-depth <N>] [--sizes-only] [--policy <file>] <target-directory>`. Full form: `[--max-depth <N>] [--sizes-only] [--quiet] [--policy <file>] [--root-children [--root-child <name>]...] <target-directory>`
-
 # Disk hygiene audit
+
+**Arguments.** `[--max-depth <N>] [--sizes-only] [--policy <file>] <target-directory>`. Full form: `[--max-depth <N>] [--sizes-only] [--quiet] [--policy <file>] [--root-children [--root-child <name>]...] <target-directory>`
 
 Scan one directory tree and report what the snapshot shows. This skill runs the engine's `scan`
 subcommand and nothing else, and it changes nothing in the target. A filename pattern is a

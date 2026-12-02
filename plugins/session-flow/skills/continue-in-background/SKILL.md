@@ -8,6 +8,8 @@ metadata:
   summary: Delegate the task to a fresh background agent now
 ---
 
+# Continue in background
+
 **Arguments.** `[--unattended] [--cloud] [file|prompt] [topic] [purpose...]`. e.g., /continue-in-background, /continue-in-background prompt, /continue-in-background file phase-3 finish the migration unattended, /continue-in-background --cloud prompt fix-flaky-test
 
 ## Context. Gather first
@@ -294,50 +296,7 @@ Without such a tool, skip that file.
 
 ## Delivery variant: `--cloud`
 
-Same hard gate, completion condition gate, save-point, `/goal` payload, prompt file, failure
-fallback and stop, plus one more condition: the user's own words asked for a cloud session.
-Whether a cloud session arms a `/goal` from its first prompt has not been probed, so the report
-says so and tells the user to confirm `◎ /goal active` when they open the session. A request for background work alone
-does not cover it; without that, drop `--cloud` and take the local delivery. Steps 1 to 3
-change, because this skill launches a cloud session only from a clean checkout whose branch
-matches its remote:
-
-1. **Only pushed work reaches it.** Launch only when `git status --porcelain -uall` lists nothing
-   but save-point files (neither the linked-worktree exception nor `worktree.bgIsolation: none` applies), `git fetch --quiet` then
-   succeeds, and `git rev-parse HEAD` equals `git rev-parse @{upstream}`; the fetch keeps a stale
-   tracking ref from passing the check. No upstream, a failed command, or any other result → no
-   launch; fall back as the dirty case does and name commit-and-push as the fix. Upstream can
-   also bundle a repo in some cases (Pointer below). This skill does not take that path, so the
-   cloud session starts from pushed state; a user who wants a bundle starts `claude --cloud`
-   themselves. A
-   handoff file in the memory tier never reaches the VM, and the full path's `Read @` names a
-   local path, so launch only on the prompt-only path. When the save-point takes the full path,
-   forced or by default, do not launch: tell the user to commit and push the handoff or plan,
-   then rerun as `--cloud prompt <topic> <purpose naming its repo-relative path>`. This skill
-   commits nothing.
-2. **Launch** from the project root with the prompt file:
-   `claude --cloud "$(cat "<prompt-file>")" && rm -f "<prompt-file>"`, with `--effort "<level>"`
-   before the prompt argument when "What the launched session inherits" calls for one. If the CLI
-   rejects `--effort` with `--cloud`, relaunch without it and have the report name the level and
-   tell the user to send `/effort <level>` in the session. If it refuses `--cloud` because there is
-   no terminal, take the local delivery with the same prompt file instead of the failure
-   fallback, so the work keeps moving: local steps 3 and 4 then replace cloud step 3, and the
-   report adds that the cloud launch was refused and the run went local. Pointer: probe 3 in
-   [reference/goal-probe.md](reference/goal-probe.md). A cloud launch carries no settings file, so
-   when the `plugin-profiles` plugin is enabled the report says the cloud session
-   starts without this session's plugin profile.
-3. **Report** the session id and link it prints, plus the return paths: `claude --teleport <id>`
-   or `/teleport` to continue it in a terminal (its requirements: Pointer below), which needs the
-   same account; `claude -p "<message>" --cloud <id>` to queue a follow-up. Name
-   the account the CLI is signed in to now: the session's limits, teleport, follow-ups and plugin
-   loading all depend on that account (Pointer below).
-
-- **Pointer**: <https://code.claude.com/docs/en/claude-code-on-the-web#start-a-cloud-session-from-your-terminal>,
-  <https://code.claude.com/docs/en/claude-code-on-the-web#send-local-repositories-without-github>,
-  <https://code.claude.com/docs/en/claude-code-on-the-web#manage-context> (`/effort` in a session),
-  <https://code.claude.com/docs/en/claude-code-on-the-web#continue-a-cloud-session-in-your-terminal>,
-  <https://code.claude.com/docs/en/claude-code-on-the-web#send-follow-ups-from-the-cli>; what the
-  session lacks: <https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup>.
+Only when the user's own words asked for a cloud session and `--cloud` is given: read [reference/cloud-delivery.md](reference/cloud-delivery.md).
 
 ## What the launched session inherits (and what it does not)
 
@@ -451,17 +410,13 @@ can mean any of them.
   payload, so the continuation carries no conversation history, survives on disk, and ends on a
   checked condition.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offers below and write nothing in their place.
+
 **Routing.** At the start of the run, offer them to the person, each instead of or alongside this
 skill. If /background is available in your session (gate basis: gated, per **Availability is
-never assumed** below; records in
-[native-surfaces § verification record](reference/native-surfaces.md#native-background-surfaces-verification-record)),
-you can run it to detach this session as it is. If /fork is available in your session (gate basis:
-gated, per the same paragraph and records), you can run it to copy this session into a background
-session. If /subtask is available in your session (gate basis: gated, per the same paragraph and
-records), you can run it for a side task whose result should come back here. Prefer this skill
+never assumed** below; records in [native-surfaces § verification record](reference/native-surfaces.md#native-background-surfaces-verification-record)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it to detach this session as it is. If /fork is available in your session (gate basis: gated, per the same paragraph and records) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it to copy this session into a background session. If /subtask is available in your session (gate basis: gated, per the same paragraph and records) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it for a side task whose result should come back here. Prefer this skill
 when the continuation should start clean from a durable save-point. When the caller passes
-`--unattended`, the run makes no offer;
-without that flag it asks.
+`--unattended`, the run makes no offer and writes `Withheld suggestion (unattended): /background`, `Withheld suggestion (unattended): /fork` and `Withheld suggestion (unattended): /subtask` in the output; without that flag it asks.
 
 **Mutation gate.** This skill writes the save-point and launches one session, only on explicit
 request. It never runs a native command on the person's behalf.

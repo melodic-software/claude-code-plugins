@@ -1,5 +1,77 @@
 # Changelog: session-flow plugin
 
+## [10.21.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+- `/session-flow:handoff` names its full-path checklist by its full skill-folder path, so it is read from the skill's own `reference/` folder instead of a `reference/` folder under the plugin root, which does not exist.
+
+## [10.21.1] - 2026-12-02
+
+### Fixed
+
+- `audit-sessions`, `clean-stop`, `continue-in-background`, `handoff`, `orient` and `retro`: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value. `/session-flow:setup apply` now recommends a `native_suggestions` value.
+
+## [10.21.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `session-flow.yaml` key, turns off the lines in `/session-flow:audit-sessions`, `/session-flow:clean-stop`, `/session-flow:continue-in-background`, `/session-flow:handoff`, `/session-flow:orient` and `/session-flow:retro` that suggest running `/export`, `/insights`, `/background`, `/fork`, `/subtask` or `/recap`. A run called with `--unattended` writes `Withheld suggestion (unattended): /<name>` instead of the suggestion.
+
+### Fixed
+
+- `/session-flow:clean-stop` no longer prunes a worktree that `git worktree list --porcelain` reports `locked` by another session: a lock whose reason does not name this session is another session's claim, and the worktree becomes a named item in the verdict instead.
+
+## [10.20.1] - 2026-12-02
+
+### Fixed
+
+- `/session-flow:handoff` never tells the user to quit and relaunch Claude Code after a plugin update: a skill loaded before `/reload-plugins` keeps its hooks only until `/clear`, so the existing restore step already loads the new version.
+
+## [10.20.0] - 2026-12-01
+
+### Changed
+
+- The observer's hook latency check reads hook timing from the session's own transcript, in the
+  same tail read as the account check, instead of session-telemetry's per-session hook log. It
+  works with session-telemetry off. A hook is named by its event and the label the transcript
+  records; Stop hooks are timed on every firing, other events on the firings the transcript
+  samples.
+
+### Removed
+
+- The `observer_hook_log_dir` option. A value already set is ignored.
+
+## [10.19.0] - 2026-12-01
+
+### Added
+
+- `/session-flow:handoff` records the Claude account at handoff: `save_point.py new` writes `- Claude account at handoff: orgId <id>` as the first line of a shape 3 or later file's `## Environment to re-establish`, read from `claude auth status --json`, or `orgId unknown (<reason>)` when the read fails. Only the `orgId` is recorded, never the email.
+- `/session-flow:keep-going` compares that recorded `orgId` with the active account's through the bundled `compare-account.py`, which prints both sides with their sources and `unchanged`, `changed` or `unknown` as JSON, so a resume after a usage limit can tell whether the account changed.
+
+### Changed
+
+- `/session-flow:audit-friction` step 7 now hands allowlist fixes for read-only command prompts to the bundled `fewer-permission-prompts` skill when it resolves, instead of drafting those allow rules into the user-run script; every other blocked settings edit stays in the script. A `## Boundary` section and `reference/native-surfaces.md` hold the decision and its live pointers.
+
+## [10.18.0] - 2026-12-01
+
+### Added
+
+- `/session-flow:audit-sessions` collect now keeps a permission log per session, `store/v2/<source>/permissions/<session-id>.json` (`permission-log/v1`), so friction stays countable after Claude Code deletes the transcript and the store prunes the record. It holds one compact row per denied call or answered permission prompt, with no per-session cap: time, side (`main`, `subagent` or `workflow`), tool, the call's command line or path redacted and cut to 80 characters, the decision's `source`, `reasonType` and `reasonCode`, the denial kind and the classifier's bracketed category. It stores no typed text. The log is kept 365 days, or the record retention when that is longer. The collector digest changes, so the next collect re-reads every session once and writes the log for each one still in the window.
+
+## [10.17.9] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+### Fixed
+
+- `/session-flow:audit-friction` no longer counts a refusal no person saw as the person declining. Claude Code marks a call refused in a session with no prompt to show (a headless or `dontAsk` run) `toolDenialKind: user-rejected` with decision source `config`; the collector now keys it `denied/rule/<reasonCode>` (such as `bashMiss:no-rule-match`), or `denied/hook` for a `hook:` reason code, instead of `denied/user-rejected`, and the `cause` hint reads `rule-unmatched` instead of `person-declined`. A rule denial with no `reasonType` now carries its `reasonCode` as its reason. The collector digest changes, so the next collect re-reads every session once.
+
 ## [10.17.8] - 2026-12-01
 
 ### Fixed

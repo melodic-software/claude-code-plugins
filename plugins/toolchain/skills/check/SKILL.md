@@ -8,6 +8,8 @@ metadata:
   summary: Build, test, and lint changed files across detected ecosystems
 ---
 
+# Check
+
 **Arguments.** `[ecosystem] [--unattended] [--propose-records <dir>]`. e.g., /toolchain:check dotnet, /toolchain:check python, /toolchain:check all, /toolchain:check --unattended. Default: auto-detect from git status
 
 ## Repository context. Gather first

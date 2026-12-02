@@ -3,6 +3,39 @@
 All notable changes to the `powershell-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [3.1.0] - 2026-12-02
+
+### Added
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads an optional `retiredEntries` list (`{ name, event, script, assets?, carriedBy? }`) from `entries.json`. `verify` reports an installed retired entry as superseded drift, naming its stamped copy, its pre-commit.d marker, its lefthook job, its husky line or its git config hook; `copy` deletes the marker and the stamped copy, or replaces the copy with a stub that exits 0 (`stubbed`) while a reported job, line or config hook still runs it, deleting the stub once that wiring is gone; it replaces an edited copy only with `--force` (`refused`). `config-hook` deletes a retired copy in its own directory, keeps an edited one until `--force`, and does so even once the plugin has no config-hook entry left. When `carriedBy` names the current entry on the same event that now runs the retired check, `verify` and `plan` say so, including when that entry is not installed or is declined. A decline of a retired entry does not carry to a current one.
+- `entries.json` lists the removed pre-commit `lint` entry under `retiredEntries` (no entry carries its PSScriptAnalyzer check at commit), so a local or shared install made before this release is reported by `/powershell-format:setup check`, and `apply install-git-hooks` removes its copy and marker.
+
+### Changed
+
+- The pre-commit `format` entry formats only the lines a commit adds (`Invoke-Formatter -Range`, inside the top-level statements that hold them), so lines the commit leaves alone keep their bytes.
+- The pre-commit `lint` entry is removed: a whole-file `Invoke-ScriptAnalyzer` run of a large script took longer than a git hook job's 3 s budget. Linting runs in CI and in the opt-in end-of-turn check, which still uses the `lint` script. The `format` entry no longer lints or caches a lint result.
+- The remote `powershell-format-remote-format` job runs only when the commit stages a `.ps1`, `.psm1` or `.psd1` file.
+
+## [3.0.1] - 2026-12-02
+
+### Fixed
+
+- The git hooks' binary-content test reads blobs in binary mode (`awk -v BINMODE=rw`), so a commit or push of a file with CRLF line endings, such as one marked `-text`, goes through on Git for Windows. Before, that build's gawk dropped the CR before each LF, the byte offsets fell short, and the hook blocked the commit or push.
+
+## [3.0.0] - 2026-12-01
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
 ## [2.3.15] - 2026-11-29
 
 ### Changed

@@ -3,6 +3,8 @@ description: "Control skill /app-control:drive reads to run this repository's pl
 disable-model-invocation: true
 ---
 
+# Control claude code plugins
+
 App: claude-code-plugins, this repository's plugins. A module is one plugin, `plugins/<module>`; a
 feature is one of its skills, id `<module>/<skill>`, or a cross-plugin surface keyed by its sources.
 Driving tool: `/harness-ops:control-claude-code`, its hub at

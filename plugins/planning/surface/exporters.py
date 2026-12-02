@@ -1032,6 +1032,7 @@ def export_ledger(d, text=None, where="the ledger"):
 
 
 CARRIED = (
+    "owner session",
     "self-answered facts",
     "assumption sweep",
     "glossary lookup",
@@ -1175,7 +1176,13 @@ def decision_words(answer):
     if alt:
         return alt.group(2) or f"option {alt.group(1)}"
     word, sep, rest = answer.partition(": ")
-    if sep and word in ("accepted", "hedged", "free-text", "deferred"):
+    if sep and word in (
+        "accepted",
+        "hedged",
+        "free-text",
+        "deferred",
+        "auto-resolved (unattended)",
+    ):
         return rest
     return "" if answer == "deferred" else answer
 
@@ -1276,7 +1283,6 @@ def fact_count(text):
     )
 
 
-DECIDED_BY_AGENT = re.compile(r"(?:^|[;\s])decided-by::? agent\b")
 AGENT_MARK = re.compile(r"[;\s]*\bdecided-by::? agent\b")
 TOPIC_WORDS = 8
 PROVENANCE = re.compile(
@@ -1328,10 +1334,8 @@ def plain_recap(text, since=None, ledger=None):
     """The terminal lane's confirmation recap of a ledger, each part only when it has a line:
     Needs your eye (open, blocked, hedged, reopened and user-reserved deferred rows, unconfirmed
     commitments, then the ledger's `## Captured assumptions`), Decided (`<topic>: <answer>
-    (Q<N>)` per other answered row, then one count line each for self-answered facts and
-    `decided-by: agent` rows, naming `ledger`; an agent-decided row that is reopened, hedged,
-    holds an unconfirmed commitment or changed since the first recap keeps its own line),
-    Deferred (`<topic> -> <arbiter>`), Changed after you first saw it, and Terms and ADRs. A
+    (Q<N>)` per other answered row, `decided-by: agent` rows included, then one count line
+    for self-answered facts naming `ledger`), Deferred (`<topic> -> <arbiter>`), Changed after you first saw it, and Terms and ADRs. A
     row's topic is its `topic::` tag, else title_words of its title; no line holds its question
     text, and bare_answer drops each answer's provenance and quotes. A commitment part
     (`(part of Q<N>)`) and a row whose answer opens by citing Q<N> (`answered through Q<N>:
@@ -1348,34 +1352,11 @@ def plain_recap(text, since=None, ledger=None):
     state = recap_state(rows)
     since = since or {}
 
-    def flagged(r):
-        """Whether row r needs your eye or changed since the first recap; an agent-decided
-        row joins the count line only when neither holds."""
-        body, tags = row_tags(r["resolution"])
-        body = split_lead(body)[1]
-        return bool(
-            "reopened" in tags
-            or r["n"] in was
-            or body.startswith(("hedged: ", "answer:: hedged: "))
-            or plain_answer(r, body)[1]
-            or (r["n"] in since and since[r["n"]] != state[r["n"]])
-        )
-
-    agent = 0
     lines = {}
     for r in by_n.values():
-        if (
-            r["status"] == "answered"
-            and DECIDED_BY_AGENT.search(r["resolution"])
-            and not flagged(r)
-        ):
-            agent += 1
-            continue
         lines[r["n"]] = {"n": r["n"], "parts": [], "topic": "", "eye": False}
         lines[r["n"]].update(arbiter=None, changed=False, was=None)
     for r in by_n.values():
-        if r["n"] not in lines:
-            continue
         body, tags = row_tags(r["resolution"])
         body = split_lead(body)[1]
         part = PART_OF.search(r["title"])
@@ -1450,8 +1431,6 @@ def plain_recap(text, since=None, ledger=None):
     facts = fact_count(text)
     if facts:
         decided.append(f"Self-answered facts: {facts}, listed in {where}")
-    if agent:
-        decided.append(f"Decided by the agent: {agent}, listed in {where}")
     blocks = [
         [label, *said]
         for label, said in (
@@ -2446,6 +2425,25 @@ def decision_shaped(old):
     return old.startswith(
         ("accepted: ", "hedged: ", "free-text: ", "deferred")
     ) or bool(ALT.match(old))
+
+
+def append_register_rows(text, rows, where):
+    """`text` with `rows` (whole register lines) after the register's last row or gap line, or
+    under its heading when it has none; refuses a ledger with no register heading."""
+    lines = text.splitlines(keepends=True)
+    bare = [x.rstrip("\r\n") for x in lines]
+    heads, found = scan_register(bare)
+    if not heads:
+        refuse("no '## Open-question register' heading", where)
+    last = [i for i, _ in found] + [i for _, _, i, _ in gap_lines(text)]
+    at = max(last) + 1 if last else heads[0] + 1
+    if not last and at < len(bare) and not bare[at].strip():
+        at += 1
+    eol = "\r\n" if "\r\n" in text else "\n"
+    if at > 0 and not lines[at - 1].endswith(("\n", "\r")):
+        lines[at - 1] += eol
+    lines[at:at] = [r + eol for r in rows]
+    return "".join(lines)
 
 
 def supersede_row(text, qid, proposes, where):

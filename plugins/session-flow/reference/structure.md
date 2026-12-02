@@ -417,6 +417,12 @@ was running, the exact command that restores it, and the observable that confirm
 Covers branch and worktree, services and ports, environment variables, background tasks, and the
 session's task list.
 
+**Claude account.** On shape 3 and later, `new` writes the section's first line,
+`- Claude account at handoff: orgId <id>`, from the `orgId` of `claude auth status --json`, or
+`orgId unknown (<reason>)` when the read fails. It records that ID only, never the email.
+`/session-flow:keep-going` compares it with the account active at resume. Leave the line as `new`
+wrote it.
+
 **Worktree claims.** A worktree lock names the session that holds it, and the resuming session has
 a new session id, so its claim gate reads this session's lock as foreign. Read
 `git worktree list --porcelain` this turn; each `locked` reason containing
@@ -464,6 +470,10 @@ naming each changed plugin, its version and whether it should now be on or off, 
 plugin installed, updated or enabled, a skill from it resolves instead of `Unknown skill`; for one
 disabled or uninstalled, its skills no longer resolve. Give the user that step in the below-rail
 note the engine doc's "Plugin reload" bullet prescribes. Never write that `/clear` or the resume prompt loads the new version.
+Never tell the user to quit and relaunch Claude Code for it either: a skill loaded before
+`/reload-plugins` keeps the hooks it registered until `/clear`
+([Hooks in skills and agents](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents)),
+so the restore step's order already loads the new version and its hooks.
 No plugin changed: say so.
 
 **Plugin profile.** When `/plugin-profiles:profile` is among the available skills (enabled),

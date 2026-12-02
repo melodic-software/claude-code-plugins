@@ -621,7 +621,7 @@ explicitly asked to use it", resident in every session. Against it, the body of
 figure that drifts:
 
 ```bash
-git grep -c "AskUserQuestion" -- 'plugins/**/*.md' ':!**/CHANGELOG.md' ':!**/conflict-criteria.md' \
+git grep --count "AskUserQuestion" -- 'plugins/**/*.md' ':!**/CHANGELOG.md' ':!**/conflict-criteria.md' \
   | awk -F: '{s+=$2} END {print s}'
 git grep -n "AskUserQuestion" -- 'plugins/**/*.md' ':!**/CHANGELOG.md' ':!**/conflict-criteria.md' \
   | grep -c use_ask_user_question

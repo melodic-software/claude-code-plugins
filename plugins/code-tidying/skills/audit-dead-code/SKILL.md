@@ -10,6 +10,8 @@ metadata:
   summary: Whole-repo dead-code hunt across four labeled analyzers with adjudicated candidates
 ---
 
+# Audit dead code
+
 ## Purpose
 
 Find code nothing has touched in a long time, which a rotated tidying focus area and a diff-scoped

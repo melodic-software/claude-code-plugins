@@ -9,13 +9,13 @@ import { LaneRunPending } from "../lib/lane-binding.mjs";
 import { ACTIONS_BOT_ID, FEEDBACK_HOLDS } from "../lib/lane-vocabulary.mjs";
 import { isPrUnblockTitle } from "../lib/run-title.mjs";
 import { LOOKBACK_HOURS, LOST } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
-import { tokenRefusal } from "../pr-merge/refire-refused.mjs";
+import { LANES as REFIRE_LANES, tokenRefusal } from "../pr-merge/refire-refused.mjs";
 import { answeredIds, anyListed, askedComments, fixRequesters, humanGatedLabelFrom, isFixRequest, laneReader, MARKER_AUTHOR_ID, NO_ADOPTION, onReviewedHead, ownerAdoption, ownerAuthored, ownerPull, readTriggers, REQUEST_HISTORY_QUERY, requestHistoryOf, requestSkip, requestSkipLine, restMentions, reviewedHeads, reviewerIdsFrom, threadAuthors, trustedHumansFrom, VERIFY_NOTE_MARKER, withLaneBinding } from "./address-feedback.mjs";
 
 export { NO_ADOPTION, ownerAdoption, ownerAuthored };
-import { commentItems, gateSource, listLabelEvents, prHold, reviewReader, unblockCheckNames } from "./gate-source.mjs";
+import { commentItems, gateSource, listLabelEvents, prHold, reviewReader, unblockCheckNames, unblockLane } from "./gate-source.mjs";
 import { emptyRecord, isHandled, markHandled, readRecord, RUN_ID, sendDispatch, startOf, writeRecord } from "./dispatch-record.mjs";
-import { anyHandles, KILL_SWITCH_STOP, LANE_STOP, laneStop, limitResetsAt, permanentlyHandles, staleStopHold, SWEEP_HEAD_CAP } from "./limit-stop.mjs";
+import { anyHandles, KILL_SWITCH_STOP, LANE_STOP, laneStop, limitResetsAt, permanentlyHandles, staleStopHold, SWEEP_HEAD_CAP, unblockRuns, unblockWorkflow } from "./limit-stop.mjs";
 import { laneRecordStore } from "./lane-record-cache.mjs";
 import { clearable, clearedRoots, laneClearedFrom } from "./resolve-threads.mjs";
 import { budgetedFetch } from "./request-budget.mjs";
@@ -26,8 +26,8 @@ const [replyCheckName, earlierReplyCheckName] = unblockCheckNames("address-feedb
 
 export const DEFAULTS = Object.freeze({
   base: "main",
-  workflow: "pr-unblock.yml",
-  lane: "pr-unblock",
+  workflow: unblockWorkflow("address-feedback"),
+  lane: unblockLane("address-feedback"),
   activity: "address-feedback",
   replyActivity: "publish-feedback",
   checkName,
@@ -71,8 +71,9 @@ const namedRuns = async (api, sha, appId, names) => (await Promise.all(names.map
 const roundRuns = (api, settings, sha) => namedRuns(api, sha, settings.appId, [settings.checkName, settings.earlierCheckName]);
 const replyRuns = (api, settings, sha) => namedRuns(api, sha, settings.appId, [settings.replyCheckName, settings.earlierReplyCheckName]);
 const slotEnabled = (resolved, name) => resolved?.lane.slots.some((slot) => slot.name === name && slot.enabled === true);
+const listRuns = (api, settings) => unblockRuns(api, "listWorkflowRuns", settings.workflow);
 const runSince = async ({ api, settings }, number, since) =>
-  (await api.listWorkflowRuns(settings.workflow)).find(
+  (await listRuns(api, settings)).find(
     (run) => isPrUnblockTitle(run.display_title, settings.activity, number) && !(Date.parse(run.created_at ?? "") < since),
   );
 const RELEASES = new Set(["Skipped: no-model-turn", "Skipped: finding-stands", LANE_STOP, KILL_SWITCH_STOP]);
@@ -412,7 +413,7 @@ export async function dispatchFeedback({
   }
   let runs;
   try {
-    runs = await api.listWorkflowRuns(settings.workflow);
+    runs = await listRuns(api, settings);
   } catch (error) {
     if (!error.rateLimited) {
       throw error;
@@ -487,7 +488,6 @@ export async function dispatchFeedback({
   }
   const inputs = {
     "pr-number": String(number),
-    activity: settings.activity,
     "dispatcher-run-id": String(runId),
     ...(passOnly ? { "verify-pass-head": head } : {}),
     ...(passOnly && supersededAtHead === true ? { "verify-superseded-head": head } : {}),
@@ -544,7 +544,7 @@ export async function dispatchCleared({ api, repository, runId, upstream, appSen
   }
   let runs;
   try {
-    runs = await api.listWorkflowRuns(settings.workflow);
+    runs = await listRuns(api, settings);
   } catch (error) {
     if (!error.rateLimited) {
       throw error;
@@ -561,7 +561,7 @@ export async function dispatchCleared({ api, repository, runId, upstream, appSen
     workflow: settings.workflow,
     base: settings.base,
     node: { number, headRefOid: head },
-    inputs: { "pr-number": String(number), activity: settings.activity, "dispatcher-run-id": String(runId), "cleared-head": head },
+    inputs: { "pr-number": String(number), "dispatcher-run-id": String(runId), "cleared-head": head },
     note: () => `, to resolve ${open.length} cleared thread(s), upstream run ${upstream.id}`,
     findStarted: activeRun(api, settings, number),
     throws: true,
@@ -755,7 +755,7 @@ async function sweepStale({ api, pull, repository, appSenderId, log, settings, r
   if ((await api.listReviewThreads(number)).some((thread) => thread.isResolved === false)) {
     return null;
   }
-  const hold = staleStopHold(await api.listWorkflowRuns(settings.workflow), { activity: settings.activity, number, stoppedAt: Date.parse(status.created_at ?? "") });
+  const hold = staleStopHold(await listRuns(api, settings), { activity: settings.activity, number, stoppedAt: Date.parse(status.created_at ?? "") });
   if (hold?.pending) {
     log(`skip: #${number}: ${settings.workflow} run ${hold.pending.id} for ${settings.activity} started after the stop on head ${head} and is not done yet`);
     return null;
@@ -779,7 +779,7 @@ async function sweepStale({ api, pull, repository, appSenderId, log, settings, r
       workflow: settings.workflow,
       base: settings.base,
       node: { number, headRefOid: head },
-      inputs: { "pr-number": String(number), activity: settings.activity, "dispatcher-run-id": String(rest.runId) },
+      inputs: { "pr-number": String(number), "dispatcher-run-id": String(rest.runId) },
       note: () => `, to clear a stop with no thread left, upstream run ${upstream.id}`,
       findStarted: activeRun(api, settings, number, rest.now ?? Date.now()),
       throws: true,
@@ -911,7 +911,7 @@ async function sweepRefused(context) {
   const { api, pull, log, settings, rest } = context;
   const head = pull.head.sha;
   const since = (rest.now ?? Date.now()) - FAILED_RUN_WINDOW_HOURS * 3_600_000;
-  const [last] = (await api.listWorkflowRuns(settings.workflow))
+  const [last] = (await listRuns(api, settings))
     .filter((run) => isPrUnblockTitle(run.display_title, settings.activity, pull.number))
     .sort((a, b) => Date.parse(b.created_at ?? "") - Date.parse(a.created_at ?? ""));
   if (last?.status !== "completed" || !RUN_ID.test(String(last.id)) || !(Date.parse(last.updated_at ?? "") >= since)) {
@@ -927,7 +927,7 @@ async function sweepRefused(context) {
     if (own(rounds).length === 0 && own(await replyRuns(api, settings, head)).length === 0) {
       return null;
     }
-    const why = await tokenRefusal({ jobs: await api.listRunJobs(last.id), readAnnotations: api.listAnnotations, activity: settings.activity });
+    const why = await tokenRefusal({ jobs: await api.listRunJobs(last.id), readAnnotations: api.listAnnotations, lane: REFIRE_LANES[String(last.path).split("/").at(-1)], activity: settings.activity });
     if (why?.kind !== "workflow-modified") {
       return null;
     }
@@ -988,7 +988,7 @@ export async function recoverLost({ api, repository, appSenderId, log, settings 
   const context = { api, repository, appSenderId, log, settings, rest };
   let finished;
   const sentSince = async (number) => {
-    finished ??= api.listFinishedRunsSince(settings.workflow, lost.created_at);
+    finished ??= unblockRuns(api, "listFinishedRunsSince", settings.workflow, lost.created_at);
     return (await finished).find((run) => isPrUnblockTitle(run.display_title, settings.activity, number));
   };
   const dispatched = await sweepPulls(context, async (pull) => {

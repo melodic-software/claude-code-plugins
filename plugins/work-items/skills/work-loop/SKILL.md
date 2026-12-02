@@ -9,14 +9,15 @@ metadata:
   cadence: continuous
 ---
 
+# Work loop
+
 ## Variables
 
 Arguments: `$ARGUMENTS`. Full form: `[<owner/repo>] [--drain|--standing] [--single-pass] [--shard <i>/<n>] [--ordering oldest-first|newest-first] [--instance <id>] [--scope <label>]`.
 
 ## Shared tracker context
 
-The seam, operation routing, label taxonomy, canonical-role remapping, recurring schedule, and
-memory-tier write rule that every work-items skill relies on live in
+The seam, operation routing, label taxonomy, canonical-role remapping, recurring schedule, and memory-tier write rule that every work-items skill relies on live in
 [`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md)
 (and the references it links). Read it at the start of an invocation. Coordination goes through the
 seam; provider mechanics route through the bound adapter's operations reference; the core inlines no
@@ -119,7 +120,7 @@ gate reads it.
 
 **Instance-collision check (cycle start, before any write).** After the re-read, compare
 `writer_nonce` and `heartbeat_at` and adopt, hand off, or stop per
-[reference/telemetry-upsert.md](reference/telemetry-upsert.md) ("Instance-collision check"): a fresh
+[reference/lane-instance-collision-check.md](reference/lane-instance-collision-check.md), run as [reference/telemetry-upsert.md](reference/telemetry-upsert.md) "Instance-collision check" says: a fresh
 block under a different nonce with no `restart_request` means another live lane holds my instance
 id, so write nothing, escalate, and stop. Write `paused_until` before entering a rate-limit pause so
 a paused lane is never adopted as a dead one. That reference also owns the `instance:` cycle-report

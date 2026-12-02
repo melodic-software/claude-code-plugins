@@ -90,6 +90,13 @@ rendered diagram. These facts and their sources are documented in the catalog.
   `docs/conventions/visualization.local.yaml`). Where a diagram is drawn: `auto` (pick by where the session runs),
   `terminal`, `local-page`, `excalidraw`, `tldraw` or `excalidraw-file`. A later layer wins: the
   personal override, then the team file, then `userConfig`.
+- **`native_suggestions`** (`userConfig`, string, default `on`; also the `native_suggestions` key of a
+  repository's `docs/conventions/visualization.yaml` and of the gitignored personal override
+  `docs/conventions/visualization.local.yaml`). Whether skills suggest a Claude Code command only
+  you can run, such as `/slides` or `/design`: `on` or `off`. A later layer wins: the personal
+  override, then the team file, then `userConfig`; an invalid value is named and that layer is
+  dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes
+  `Withheld suggestion (unattended): /<name>` instead. A `/config` picker offers these two values.
 
 Configure with `/plugin configure visualization@<marketplace>`, or headless with
 `claude plugin install visualization@<marketplace> -s <scope> --config
@@ -166,6 +173,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `thin_context_prompt` | string | `"auto"` | What the skill does when code is pasted with little context and no form named. auto (default) asks one ranked question only when two or more code-shape forms fit about equally; always offers the ranked menu on any bare code paste; never renders the recommended form without asking. |
 | `hosted_canvas` | string | `"allow"` | Whether diagram content may go to a canvas server reached over the network (a remote MCP server). allow (default) permits it where the surface renders a canvas; deny keeps diagrams local or on a local server. deny from any layer wins. |
 | `diagram_target` | string | `"auto"` | Where a diagram is drawn. auto (default) picks by surface; terminal: inline Mermaid or ASCII; local-page: a local HTML file; excalidraw or tldraw: that connected canvas server; excalidraw-file: a docs/diagrams/ file, never committed. An unavailable target, or one hosted_canvas forbids, uses auto. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /slides. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in visualization.yaml beats this option. |
 
 ### How to set these
 

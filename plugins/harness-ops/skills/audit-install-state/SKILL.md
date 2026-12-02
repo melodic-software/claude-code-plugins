@@ -9,6 +9,8 @@ metadata:
   cadence: weekly
 ---
 
+# Audit install state
+
 **Arguments.** `[--unattended] [root]`. `root` is the tree to audit and reaches the engine as `--root`; it defaults to `$CLAUDE_CONFIG_DIR`, else `~/.claude`. Always pass `--csv` to the engine. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: the skill takes it out before reading `root`, never passes it to the engine script (whose parser does not accept it) and never reads it as a root path; under it the suggestion is omitted. The bare word `unattended` is neither this flag nor a root: stop and name `--unattended`.
 
 ## Purpose
@@ -170,6 +172,13 @@ is a report, not a deletion list, and removing anything stays with `/disk-hygien
 skill treats the cache as managed state and leaves version directories to the product's own sweep;
 do not remove them by hand.
 
+`temp_git_clones` measures the depth-1 `plugins/cache/temp_git_*` staging clones apart from the
+versions: `total`, `bytes`, and the 25 largest under `clones` (`truncated` when cut), each with
+`bytes`, `files`, `newest` mtime, `name_epoch_utc` (the creation time in the name, or null) and
+`orphaned_at_marker` (a stat, never a read). Its reading is `unclassified-report-only` with
+`no-upstream-row`: report the count and bytes, never as a deletion list; removal stays with
+`/disk-hygiene:clean` (if enabled).
+
 Hook, guard, and denial messages that name the previous version's path after an update are
 expected, not a defect (running-session behavior: pointer below). Restart the session to pick up
 the new version.
@@ -228,11 +237,13 @@ the findings were not cross-reviewed.
 
 ### Person-invoked `/doctor` suggestion
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
+
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 
-If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above), run it for the quick health-and-fix pass this read-only inventory does not perform.
+If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for the quick health-and-fix pass this read-only inventory does not perform.
 
-**`--unattended`:** omit the suggestion and do not run `/doctor`.
+**`--unattended`:** omit the suggestion, write `Withheld suggestion (unattended): /doctor` in the output, and do not run `/doctor`.
 
 ## Next
 

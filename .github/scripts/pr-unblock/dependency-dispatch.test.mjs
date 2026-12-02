@@ -47,9 +47,9 @@ function fakeApi({ nodes = [], checks = new Map(), ci = new Map(), files = new M
     async rerunJob(jobId) {
       calls.reruns.push(jobId);
     },
-    async listWorkflowRuns() {
+    async listWorkflowRuns(workflow) {
       calls.runs += 1;
-      return runs;
+      return Array.isArray(runs) ? (workflow === "pr-unblock.yml" ? [] : runs) : (runs[workflow] ?? []);
     },
     async listPullCommits(number) {
       calls.commits.push(number);
@@ -88,9 +88,9 @@ test("dispatches review-dependency for a review-tier Dependabot PR", async () =>
   assert.equal(failed, 0);
   assert.deepEqual(dispatched, [{ number: 4, workflowRunId: "7004" }]);
   assert.deepEqual(api.calls.dispatch[0], {
-    workflow: "pr-unblock.yml",
+    workflow: "pr-unblock-review-dependency.yml",
     ref: "refs/heads/main",
-    inputs: { "pr-number": "4", activity: "review-dependency", "dispatcher-run-id": "55" },
+    inputs: { "pr-number": "4", "dispatcher-run-id": "55" },
   });
 });
 
@@ -235,20 +235,26 @@ test("a patch bump whose commits listing is short of its total is review", async
   assert.deepEqual(dispatched.map((d) => d.number), [51]);
 });
 
-test("a PR whose review-dependency run is not done yet is not sent again, and the slot goes to the next PR", async () => {
-  const runs = [
-    { id: 901, status: "in_progress", display_title: "PR Unblock review-dependency #21" },
-    { id: 902, status: "queued", display_title: "PR Unblock resolve-conflicts #22" },
-    { id: 903, status: "completed", display_title: "PR Unblock review-dependency #22" },
-  ];
-  const api = fakeApi({ nodes: [pr(21), pr(22), pr(23)], runs });
+test("a PR whose review-dependency run is not done yet, in its own workflow file or in pr-unblock.yml, is not sent again, and the slot goes to the next PR", async () => {
+  const runs = {
+    "pr-unblock-review-dependency.yml": [
+      { id: 900, status: "queued", display_title: "PR Unblock review-dependency #20" },
+      { id: 903, status: "completed", display_title: "PR Unblock review-dependency #22" },
+    ],
+    "pr-unblock.yml": [
+      { id: 901, status: "in_progress", display_title: "PR Unblock review-dependency #21" },
+      { id: 902, status: "queued", display_title: "PR Unblock resolve-conflicts #22" },
+    ],
+  };
+  const api = fakeApi({ nodes: [pr(20), pr(21), pr(22), pr(23)], runs });
   const lines = [];
   const { dispatched, failed } = await run(api, { maxDispatch: 1, log: (line) => lines.push(line) });
   assert.equal(failed, 0);
   assert.deepEqual(dispatched.map((d) => d.number), [22]);
-  assert.ok(lines.includes("skip #21: pr-unblock.yml run 901 for review-dependency is not done yet"));
+  assert.ok(lines.includes("skip #20: pr-unblock-review-dependency.yml run 900 for review-dependency is not done yet"), lines.join("\n"));
+  assert.ok(lines.includes("skip #21: pr-unblock-review-dependency.yml run 901 for review-dependency is not done yet"), lines.join("\n"));
   assert.ok(lines.includes("defer #23: 1 review dispatches this run; left for a later run unread"));
-  assert.equal(api.calls.runs, 1);
+  assert.equal(api.calls.runs, 2, "one listing of each file");
 });
 
 test("the run listing is read only for a PR about to be sent", async () => {
@@ -266,7 +272,7 @@ test("a run listing that cannot be read holds the PR with a warning and fails no
   };
   const lines = [];
   assert.deepEqual(await run(api, { log: (line) => lines.push(line) }), { dispatched: [], failed: 0 });
-  assert.ok(lines.includes("::warning::#4: pr-unblock.yml run listing is rate limited (GET runs returned 403); skipped, a later run retries"));
+  assert.ok(lines.includes("::warning::#4: pr-unblock-review-dependency.yml run listing is rate limited (GET runs returned 403); skipped, a later run retries"));
 });
 
 test("dispatches at most the cap, lowest number first", async () => {

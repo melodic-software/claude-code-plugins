@@ -18,7 +18,32 @@ process holds a path in it; any lock is proven stale by worktree-claim.sh; no
 .worktreeinclude carried file differs from or is new relative to main; and
 worktree-held-files.sh finds no untracked or ignored file changed since the
 worktree was created (checked again just before removal). Held files, or a
-creation time it cannot read, send the worktree to review.
+creation time it cannot read, send the worktree to review. A repository adds
+folders whose files never hold with worktree_regenerable_folders in
+docs/conventions/source-control.yaml on its default branch; held-files and
+no-manifest rows record held_age_days, the newest held file's age; once every
+held file is older than worktree_held_release_days (default 30) the worktree is
+removed as "remove aged".
+
+Recovery: before each removal the reap writes refs/reaped/<utc>/<branch> at the
+analyzed HEAD and <utc>-<branch>.tar.gz of every untracked and ignored file
+outside dependency caches, build output included, with MANIFEST.txt, to the
+main checkout's .work/reaped/ when git ignores it there, else reaped/<repo> in
+the log's directory. An archive over worktree_recovery_max_archive_mib is
+written again without build output. An archive it cannot write and verify, one
+still over worktree_recovery_max_archive_mib, or less than
+worktree_recovery_min_free_percent free space after writing keeps the worktree.
+Refs older than 90 days and archives older than 30 days are deleted at each
+repository's turn.
+
+Lane verdicts: worktree-review-lane.sh writes verdicts/<sha256 of path>.json in
+the log's directory. A stranded or carried-edited review row whose release
+verdict, at most 30 days old, matches its current key (HEAD, review reason,
+index, git diff HEAD, held files with size and ctime, carried-file diff and
+contents) is removed as "remove released" after every check above, the verdict
+and key re-read after each held-file check. A stranded row with uncommitted
+changes or an operation in progress, and an unknown-work row, are never
+released. A path with a release verdict skips the verdict cache.
 
 Options:
   --dry-run             Report what would be removed; remove nothing.
@@ -80,44 +105,12 @@ Environment seams:
 EOF
 }
 
-resolve_default_hours() {
-  local val="${CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS:-}"
-  # shellcheck disable=SC2016
-  if [[ -n "$val" && "$val" != *'${'* && "$val" =~ ^[1-9][0-9]*$ ]]; then
-    printf '%s' "$val"
-    return 0
-  fi
-  local settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
-  if [[ -f "$settings" && -r "$settings" ]]; then
-    val=""
-    if command -v jq >/dev/null 2>&1; then
-      val="$(jq -r '
-        (.pluginConfigs["source-control@melodic-software"].options.worktree_reap_after_hours
-         // .pluginConfigs["source-control"].options.worktree_reap_after_hours
-         // empty) | tostring' "$settings" 2>/dev/null)" || val=""
-    elif command -v python3 >/dev/null 2>&1; then
-      val="$(python3 -I -c '
-import json, sys
-try:
-    d = json.load(open(sys.argv[1]))
-    pc = d.get("pluginConfigs") or {}
-    for k in ("source-control@melodic-software", "source-control"):
-        v = (pc.get(k) or {}).get("options", {}).get("worktree_reap_after_hours")
-        if v is not None:
-            print(v)
-            break
-except Exception:
-    pass
-' "$settings" 2>/dev/null)" || val=""
-    fi
-    val="${val%$'\r'}"
-    if [[ "$val" =~ ^[1-9][0-9]*$ ]]; then
-      printf '%s' "$val"
-      return 0
-    fi
-  fi
-  printf '48'
+lib_missing() {
+  printf '%s: source-control script lib/%s not found under %s; refusing\n' "$PROG" "$1" "$SCRIPT_DIR" >&2
+  exit 2
 }
+# shellcheck source=lib/worktree-verdicts.sh
+. "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || lib_missing worktree-verdicts.sh
 
 dry_run=false
 hours=""
@@ -207,16 +200,14 @@ if [[ -n "$hours" ]]; then
     exit 2
   }
 else
-  hours="$(resolve_default_hours)"
+  hours="$(resolve_option worktree_reap_after_hours 48)"
 fi
+release_days="$(resolve_option worktree_held_release_days 30)"
+max_archive_mib="$(resolve_option worktree_recovery_max_archive_mib 1024)"
+min_free_percent="$(resolve_option worktree_recovery_min_free_percent 10)"
 
 [[ "$idle_minutes" =~ ^[0-9]{1,9}$ ]] || {
   printf '%s: --idle-minutes must be a non-negative integer\n' "$PROG" >&2
-  exit 2
-}
-
-lib_missing() {
-  printf '%s: source-control script lib/%s not found under %s; refusing\n' "$PROG" "$1" "$SCRIPT_DIR" >&2
   exit 2
 }
 
@@ -303,6 +294,8 @@ with_timeout() {
 . "$SCRIPT_DIR/lib/worktree-reap-cache.sh" 2>/dev/null || lib_missing worktree-reap-cache.sh
 # shellcheck source=lib/worktree-reap-decide.sh
 . "$SCRIPT_DIR/lib/worktree-reap-decide.sh" 2>/dev/null || lib_missing worktree-reap-decide.sh
+# shellcheck source=lib/worktree-recovery.sh
+. "$SCRIPT_DIR/lib/worktree-recovery.sh" 2>/dev/null || lib_missing worktree-recovery.sh
 win_processes=""
 if $on_windows; then
   win_processes="$(holders_win_listing with_timeout 120)"
@@ -440,29 +433,7 @@ done
 
 removed=0 removed_kib=0 would=0 would_kib=0 failed=0 gh_calls=0
 
-json_str() {
-  local s="$1" out="" c i hex
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\t'/\\t}"
-  s="${s//$'\n'/\\n}"
-  s="${s//$'\r'/\\r}"
-  if [[ "$s" == *[$'\x01'-$'\x1f']* ]]; then
-    for ((i = 0; i < ${#s}; i++)); do
-      c="${s:i:1}"
-      if [[ "$c" == [$'\x01'-$'\x1f'] ]]; then
-        printf -v hex '\\u%04x' "'$c"
-        out+="$hex"
-      else
-        out+="$c"
-      fi
-    done
-    s="$out"
-  fi
-  REPLY="\"$s\""
-}
-
-declare -A FACT=() FRAG=() DETAIL=()
+declare -A FACT=() FRAG=() DETAIL=() HELD_LIST=() INC_OUT=() REL_FOR=()
 set_fact() {
   local p="$1" owner="$2" key="$3" val="$4"
   FACT["$p|$key"]="$val"
@@ -526,20 +497,49 @@ relock() {
 }
 
 held_check() {
-  local out rc=0 t0="${EPOCHREALTIME/[.,]/}"
-  out="$(bash "$scripts/worktree-held-files.sh" "$1" --main-root "$repo" 2>&1)" || rc=$?
+  local out rc=0 newest t0="${EPOCHREALTIME/[.,]/}"
+  out="$(bash "$scripts/worktree-held-files.sh" "$1" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} --newest-ctime 2>&1)" || rc=$?
   phase_add held-files "$t0"
+  newest="$(printf '%s\n' "$out" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
+  out="$(printf '%s\n' "$out" | grep -v '^# newest-ctime [0-9]*$')"
+  HELD_LIST["$1"]=""
+  [[ "$rc" == 1 ]] && HELD_LIST["$1"]="$out"
+  aged=no
+  [[ "$rc" == 1 && -n "$newest" ]] && (((now - newest) / 86400 >= release_days)) && aged=yes
   if [[ -n "${FACT["$1|held_files_rc"]+x}" ]]; then
     FACT["$1|held_files_rc"]="$rc"
+    FACT["$1|aged"]="$aged"
     set_fact "$1" worktree-held-files recheck_rc "$rc"
   else
     set_fact "$1" worktree-held-files held_files_rc "$rc"
+    [[ "$rc" == 1 && -n "$newest" ]] && set_fact "$1" worktree-held-files held_age_days "$(((now - newest) / 86400))"
+    set_fact "$1" worktree-held-files aged "$aged"
   fi
   case "$rc" in
     0) ;;
     1) DETAIL["$1"]="$(printf '%s\n' "$out" | grep -c .) held file(s), first $(printf '%s\n' "$out" | head -n 1)" ;;
     *) DETAIL["$1"]="held-file check unreadable (exit $rc): $(printf '%s\n' "$out" | tail -n 1)" ;;
   esac
+}
+
+lane_release() {
+  local rel=stale
+  if ! lane_verdict_get "$(lane_verdict_file "$state_dir" "$1")" "$now" 1 || [[ "$LANE_V_VERDICT" != release ]]; then
+    [[ -n "${2:-}" && -n "${FACT["$1|release"]+x}" ]] || return 1
+    FACT["$1|release"]=stale
+    DETAIL["$1"]="its lane release verdict is gone or no longer a release"
+    return 1
+  fi
+  [[ -n "${2:-}" ]] || return 0
+  REL_FOR["$1"]="$2"
+  lane_verdict_key "$1" "$2" "${HELD_LIST[$1]:-}" "${INC_OUT[$1]:-}" && [[ "$LANE_KEY" == "$LANE_V_HASH" ]] && rel=yes
+  if [[ -n "${FACT["$1|release"]+x}" ]]; then FACT["$1|release"]="$rel"; else set_fact "$1" worktree-reap release "$rel"; fi
+  [[ "$rel" == yes ]] || DETAIL["$1"]="its lane release verdict no longer matches the worktree"
+}
+release_recheck() {
+  [[ -n "${REL_FOR[$1]+x}" ]] || return 0
+  INC_OUT["$1"]="$(bash "$scripts/worktree-include.sh" diff "$1" --main-root "$repo" --worktree-only 2>/dev/null)"
+  lane_release "$1" "${REL_FOR[$1]}"
 }
 
 declare -A PHASE_US=([fetch]=0 ["landed-work"]=0 [carried]=0 ["held-files"]=0 [stale]=0 [remove]=0)
@@ -566,19 +566,19 @@ for repo in "${repo_list[@]}"; do
     continue
   fi
   phase_add fetch "$t0"
-  base=''
-  for ref in refs/remotes/origin/HEAD refs/remotes/origin/main refs/remotes/origin/master; do
-    git -C "$repo" rev-parse -q --verify "$ref^{commit}" >/dev/null && {
-      base=$ref
-      break
-    }
-  done
+  base="$(lane_repo_base "$repo")" || base=''
   if [[ -n "$base" ]] && grep -qw down < <(git -C "$repo" show "$base:docs/conventions/workspace-environment.md" 2>/dev/null); then
     printf '  skip repo: declares a Workspace environment down command\n'
     repo_keep "$repo" workspace-down
     continue
   fi
   cache_repo_ids "$repo"
+  recovery_dir="$(recovery_dir "$repo" "$state_dir")"
+  $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
+  recovery_count "$repo" "$recovery_dir"
+  lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
+  mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-regenerable ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"})
+  ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
   declare -A gone=() own=()
   while IFS= read -r b; do
@@ -640,7 +640,12 @@ for repo in "${repo_list[@]}"; do
       emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
       continue
     fi
-    if cache_hit "$path" "$head"; then
+    cache_reason=""
+    [[ -n "${CACHE_ROW[$path]+x}" ]] && IFS=$'\t' read -r _ _ _ _ cache_reason _ <<<"${CACHE_ROW[$path]}"
+    [[ "$cache_reason" == no-manifest ]] && held_check "$path"
+    if [[ "${FACT["$path|aged"]:-}" == yes ]] || lane_release "$path"; then
+      CACHE_SEEN["$path"]=1
+    elif cache_hit "$path" "$head"; then
       emit_record "$path" "$repo" "$branch" "$head" "$c_verdict" "$c_reason" kept
       continue
     fi
@@ -721,7 +726,7 @@ for repo in "${repo_list[@]}"; do
     branch="${cand_branch[$path]}"
     [[ -n "${FACT["$path|landed_work"]+x}" ]] || set_fact "$path" landed-work landed_work no-row
     decide "$path" 0
-    if [[ "$DECISION" != pending ]]; then
+    if [[ "$DECISION" != pending ]] && ! { [[ "$DECISION" == "review stranded" ]] && lane_release "$path"; }; then
       emit_record "$path" "$repo" "$branch" "${cand_head[$path]}" "${DECISION%% *}" "${DECISION#* }" kept
       continue
     fi
@@ -729,9 +734,11 @@ for repo in "${repo_list[@]}"; do
     t0="${EPOCHREALTIME/[.,]/}"
     inc_out="$(bash "$scripts/worktree-include.sh" diff "$path" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
     phase_add carried "$t0"
+    INC_OUT["$path"]="$inc_out"
     set_fact "$path" worktree-include carried_rc "$inc_rc"
     if ((inc_rc == 1)); then
       set_fact "$path" worktree-include carried_status "$(printf '%s\n' "$inc_out" | head -n 1 | cut -f1)"
+      [[ -z "${FACT["$path|held_files_rc"]+x}" ]] && held_check "$path"
       first_rel="$(printf '%s\n' "$inc_out" | head -n 1 | cut -f2)"
       DETAIL["$path"]="${first_rel:-carried file} differs from the main checkout"
     elif ((inc_rc != 0)); then
@@ -748,8 +755,12 @@ for repo in "${repo_list[@]}"; do
     set_fact "$path" worktree-reap locked "${cand_locked[$path]:-no}"
     decide "$path" 0
     case "$DECISION" in
+      "review stranded" | "review carried-edited") lane_release "$path" "${DECISION#* }" && decide "$path" 0 ;;
+      *) ;;
+    esac
+    case "$DECISION" in
       pending) locked_cands+=("$path") ;;
-      "remove landed") ;;
+      "remove landed" | "remove aged" | "remove released") ;;
       *)
         emit_record "$path" "$repo" "$branch" "${cand_head[$path]}" "${DECISION%% *}" "${DECISION#* }" kept
         continue
@@ -782,7 +793,7 @@ for repo in "${repo_list[@]}"; do
     branch="${cand_branch[$path]}"
     head="${cand_head[$path]}"
     decide "$path" 1
-    if [[ "$DECISION" != "remove landed" ]]; then
+    if [[ "$DECISION" != "remove "* ]]; then
       [[ "$DECISION" == "keep live-lock" ]] && DETAIL["$path"]="${cand_reason[$path]:-<no reason>}"
       emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
       continue
@@ -798,7 +809,7 @@ for repo in "${repo_list[@]}"; do
       ((records)) && printf '    leaves %s project/local-scope plugin record(s)\n' "$records"
       would=$((would + 1))
       would_kib=$((would_kib + kib))
-      emit_record "$path" "$repo" "$branch" "$head" remove landed would-remove
+      emit_record "$path" "$repo" "$branch" "$head" remove "${DECISION#* }" would-remove
       continue
     fi
 
@@ -823,11 +834,27 @@ for repo in "${repo_list[@]}"; do
     fi
 
     held_check "$path"
+    release_recheck "$path"
     decide "$path" 1
-    if [[ "$DECISION" != "remove landed" ]]; then
+    verdict="$DECISION"
+    if [[ "$verdict" != "remove "* ]]; then
+      emit_record "$path" "$repo" "$branch" "$head" "${verdict%% *}" "${verdict#* }" kept
+      continue
+    fi
+    if ! recovery_write "$repo" "$path" "$branch" "$head" "$recovery_dir" "$now" "$max_archive_mib" "$min_free_percent" "${regen_names[@]}"; then
+      DETAIL["$path"]="no recovery archive under $recovery_dir"
+      emit_record "$path" "$repo" "$branch" "$head" keep "$RECOVERY_REASON" kept
+      continue
+    fi
+    held_check "$path"
+    release_recheck "$path"
+    decide "$path" 1
+    if [[ "$DECISION" != "$verdict" ]]; then
       emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
       continue
     fi
+    set_fact "$path" worktree-reap recovery_ref "refs/reaped/$(recovery_stamp "$now")/$branch"
+    set_fact "$path" worktree-reap recovery_archive "$RECOVERY_ARCHIVE"
 
     if [[ "${cand_locked[$path]:-no}" == "yes" ]]; then
       if ! bash "$scripts/worktree-claim.sh" stale "$path" --repo-dir "$repo" --idle-minutes "$idle_minutes" >/dev/null 2>&1; then
@@ -865,7 +892,7 @@ for repo in "${repo_list[@]}"; do
       relock "$path" "$gone_path"
       printf '  FAILED to remove %s; left at %s\n' "$path" "$gone_path"
       failed=$((failed + 1))
-      emit_record "$path" "$repo" "$branch" "$head" remove landed remove-failed
+      emit_record "$path" "$repo" "$branch" "$head" remove "${verdict#* }" remove-failed
       continue
     fi
 
@@ -881,11 +908,12 @@ for repo in "${repo_list[@]}"; do
       git -C "$repo" branch -D --end-of-options "$branch" ||
         printf '  kept branch %s: git refused to delete it\n' "$branch"
     fi
+    [[ -z "${REL_FOR[$path]+x}" ]] || rm -f -- "$(lane_verdict_file "$state_dir" "$path")"
     printf '  removed %s (branch %s, %s KiB)\n' "$path" "$branch" "$kib"
     ((records)) && printf '    reaped its %s project/local-scope plugin record(s)\n' "$records"
     removed=$((removed + 1))
     removed_kib=$((removed_kib + kib))
-    emit_record "$path" "$repo" "$branch" "$head" remove landed "$outcome"
+    emit_record "$path" "$repo" "$branch" "$head" remove "${verdict#* }" "$outcome"
   done
   phase_add remove "$t_remove"
 
@@ -906,7 +934,7 @@ stale_work=""
 for repo in "${repo_list[@]}"; do
   [[ -d "$repo/.work" ]] || continue
   for item in "$repo"/.work/*; do
-    [[ -e "$item" ]] || continue
+    [[ -e "$item" && "$item" != "$repo/.work/reaped" ]] || continue
     [[ -z "$(find "$item" -type f -mtime -30 -print -quit 2>/dev/null)" ]] || continue
     kib="$(du -sk -- "$item" 2>/dev/null | cut -f1)"
     json_str "$item"
@@ -929,8 +957,9 @@ avail_after=$(df -Pk -- "${roots[0]}" | awk 'NR==2 {print $4}')
 json_str "${roots[0]}"
 root_json="$REPLY"
 json_str "$mem_cgroup"
-printf '{"type":"run","mode":"%s","end":"%s","removed":%d,"removed_kib":%d,"would":%d,"would_kib":%d,"failed":%d,"gh_calls":%d,"cached":%d,"root":%s,"avail_before":"%s","avail_after":"%s","phases_ms":{%s},"memory_peak":"%s","memory_cgroup":%s,"stale_work":[%s]}\n' \
+printf '{"type":"run","mode":"%s","end":"%s","removed":%d,"removed_kib":%d,"would":%d,"would_kib":%d,"failed":%d,"gh_calls":%d,"cached":%d,"root":%s,"avail_before":"%s","avail_after":"%s","phases_ms":{%s},"memory_peak":"%s","memory_cgroup":%s,"stale_work":[%s],"recovery":{"refs":%d,"refs_kib":%d,"archives":%d,"archives_kib":%d,"expired_refs":%d,"expired_archives":%d}}\n' \
   "$mode" "$(date -Is)" "$removed" "$removed_kib" "$would" "$would_kib" "$failed" "$gh_calls" "$cached" "$root_json" \
-  "$avail_before" "$avail_after" "$phases" "$mem_peak" "$REPLY" "$stale_work" >>"$run_file"
+  "$avail_before" "$avail_after" "$phases" "$mem_peak" "$REPLY" "$stale_work" \
+  "$RECOVERY_REFS" "$RECOVERY_REFS_KIB" "$RECOVERY_ARCHIVES" "$RECOVERY_ARCHIVES_KIB" "$RECOVERY_EXPIRED_REFS" "$RECOVERY_EXPIRED_ARCHIVES" >>"$run_file"
 report "$run_file"
 ((failed == 0))

@@ -38,7 +38,7 @@ test("a pull request run proves the policy denies the reads before any case runs
   const probe = step("Probe that the policy denies those reads");
   assert.match(probe, /if: steps\.credential\.outputs\.present == 'true' && \(inputs\.mode == 'pass' \|\| steps\.stage\.outputs\.go == 'true' && inputs\.event-name == 'workflow_run'\)\n/);
   assert.match(probe, /RUNNER_ROOT: \$\{\{ steps\.deny\.outputs\.runner-root \}\}/);
-  assert.match(probe, /--allowedTools Read Grep Glob /);
+  assert.match(probe, /--allowedTools Read,Grep,Glob /);
   const judge = 'reason=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN PROBE="$out" node .base/.github/scripts/plugin-eval/policy-probe.mjs) || judged=$?';
   assert.ok(probe.includes(judge), "the judge runs from the base checkout without the credential");
   assert.match(probe, /\n {10}case \$judged in\n {12}0\) echo "\$reason" ;;\n {12}3\) echo "::error::[^\n]*"; exit 1 ;;\n {12}\*\) echo "::error::[^\n]*"; exit 1 ;;\n {10}esac\n/);
@@ -359,6 +359,22 @@ test("cases input reaches stage-suites and run-eval through env, and rejects cas
   assert.equal(allows({ CASE: "", CASES: "b c" }).status, 0);
   for (const runBlock of (text + legText).matchAll(/\n {8}run: \|\n((?: {10}.*|\n)+)/g)) {
     assert.doesNotMatch(runBlock[1], /\$\{\{\s*inputs\./);
+  }
+});
+
+test("a dispatched suite run takes its tool grant from the selected cases before any agent runs, without a credential", () => {
+  assert.match(text, /\n {6}allow-tools:\n {8}description: >-\n(?: {10}.*\n)+ {8}required: false\n {8}type: string\n {8}default: ""\n/);
+  const grant = step("Derive the tool grant from the selected cases");
+  assert.match(grant, /if: inputs\.mode == 'suite' && steps\.stage\.outputs\.go == 'true' && inputs\.event-name == 'workflow_dispatch'\n/);
+  assert.match(grant, /SUITES: \$\{\{ steps\.stage\.outputs\.suites \}\}\n/);
+  assert.match(grant, /ALLOW_TOOLS: \$\{\{ inputs\.allow-tools \}\}\n/);
+  assert.match(grant, /ENV_SCRUB: \$\{\{ inputs\.env-scrub \}\}\n/);
+  assert.match(grant, /DISPATCHER: \$\{\{ github\.actor \}\}\n/);
+  assert.match(grant, /--env-scrub "\$ENV_SCRUB" --dispatcher "\$DISPATCHER"/);
+  assert.doesNotMatch(grant, /secrets\.|credential/);
+  assert.match(step("Run the plugin eval"), /ALLOW_TOOLS: \$\{\{ steps\.grant\.outputs\.tools \}\}\n/);
+  for (const later of ["Create the tool directories", "Probe that the policy denies those reads", "Run the plugin eval"]) {
+    assert.ok(legText.indexOf("- name: Derive the tool grant") < legText.indexOf(`- name: ${later}`), later);
   }
 });
 

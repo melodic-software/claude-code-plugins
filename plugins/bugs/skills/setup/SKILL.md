@@ -1,16 +1,18 @@
 ---
-description: "Check (read-only) userConfig report paths or apply docs/conventions/bugs.yaml focus areas and filing posture."
+description: "Check (read-only) userConfig report paths or apply docs/conventions/bugs.yaml focus areas, filing posture and native_suggestions."
 argument-hint: "[check|apply]"
 user-invocable: true
 disable-model-invocation: true
 ---
+
+# Setup
 
 ## Two surfaces, two owners
 
 | Surface | Holds | Written by |
 |---|---|---|
 | `output_dir`, `gotchas_file`. Native `userConfig` | one operator's personal `--file` destination on one machine; one operator's gotchas file for every repository | Claude Code's own plugin configuration prompt, never this skill |
-| `docs/conventions/bugs.yaml`. Tracked, cascade-layered | team policy: `/bugs:scan` focus areas and filing posture | `apply` here |
+| `docs/conventions/bugs.yaml`. Tracked, cascade-layered | team policy: `/bugs:scan` focus areas and filing posture; `/bugs:write` `native_suggestions` | `apply` here |
 
 This is the narrow-write setup shape: `apply` writes the team YAML only. `output_dir` and `gotchas_file` stay check-only: each is a
 native option, and this skill never writes the `pluginConfigs` the uniform setup contract forbids;
@@ -71,9 +73,10 @@ merged result:
    layer, resolve as if it were absent. Check a present team YAML against
    [`${CLAUDE_PLUGIN_ROOT}/schemas/bugs.schema.json`](../../schemas/bugs.schema.json) and report
    each violation; the reference still governs how a run treats an unknown key or a bad focus area entry.
-2. **Effective config and provenance.** The merged `areas` and the resolved `filing_posture` (the
-   reference's Filing posture section) and the layer that supplied each, honoring the reference's
-   merge semantics. A `filing_posture` in a bugs layer is WARN: deprecated, move it to
+2. **Effective config and provenance.** The merged `areas`, the resolved `filing_posture` (the
+   reference's Filing posture section) and the resolved `native_suggestions` (`on` or `off`), and
+   the layer that supplied each, honoring the reference's merge semantics. A `native_suggestions`
+   outside `on`, `off` is WARN, quoting the file, key and value. A `filing_posture` in a bugs layer is WARN: deprecated, move it to
    `docs/conventions/work-items.yaml`; an explicit empty-list opt-out is
    reported as an opt-out, not a broken layer. All layers absent is a fully working state: INFO,
    never FAIL, since `/bugs:scan` falls through to its bundled default focus areas.
@@ -117,7 +120,9 @@ Run `check` first, then converge the **team** YAML. Never touch `settings.json`,
 3. **Confirm one decision at a time.** Present each drafted focus area with a recommendation; the user
    accepts, edits, or drops it. Never write `filing_posture`: it lives in
    `docs/conventions/work-items.yaml`. When the team YAML still sets it, show the line to add there
-   and, once that file sets it and the user says yes, drop it from the team YAML.
+   and, once that file sets it and the user says yes, drop it from the team YAML. Write
+   `native_suggestions` only when the user names it: `on`, the default, unless the team wants no
+   line suggesting a Claude Code command only the person can run (`off`).
 4. **Write conservatively.** Scaffold the file in the reference's format when absent; otherwise
    make a targeted update. Fill absent keys at their documented defaults, preserve comments, and
    report rather than silently rewrite anything you cannot reconcile. Never rewrite a file you did

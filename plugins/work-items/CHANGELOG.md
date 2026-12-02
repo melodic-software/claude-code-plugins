@@ -3,6 +3,29 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.11.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+- `/work-items:work` and `/work-items:triage` name their bug-path and CI-mode spokes by their full skill-folder path, so they are read from each skill's own `context/` folder instead of a `context/` folder under the plugin root, which does not exist.
+
+## [16.11.0] - 2026-12-02
+
+### Added
+
+- `/work-items:decompose`: with a `jira` binding, whose adapter creates no items, a Confluence page source routes publishing to `/atlassian:spec-to-backlog` (if enabled) with the approved slices kept; any other source is reported for manual entry.
+- `/work-items:triage`: with a `jira` binding, a request to create a ticket routes to `/atlassian:triage-issue` (if enabled).
+
+- The GitHub access module (`lib/gh-reads.sh`) now guards writes as well as reads: a write waits out a cool-down (exit 75), is logged, and starts a cool-down when refused, and is never cached. A server error with a Retry-After holds for at least 60 s, doubling within an hour up to 900 s (`cooldown_server_floor_s`, `cooldown_server_cap_s`); `GHX_SE_PASS=1` passes a server-error hold, never a rate-limit one.
+
+## [16.10.1] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
 ## [16.10.0] - 2026-11-30
 
 ### Changed

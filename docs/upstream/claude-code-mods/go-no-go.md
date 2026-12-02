@@ -127,6 +127,30 @@ Output: `http=200 bytes=6470`; `1`; `1`;
 `6160717d8994f236ab381cf534fc1cde5347c12f 2026-10-01T05:23:04Z`;
 `1c229fcd1e1e4e452e29a8f116b45fe4cfe2c528`.
 
+### Criterion 3 state change, 2026-12-01
+
+Issue #92533 is closed. A close is the `gh` half of criterion 3's pass rule only; the criterion
+still needs E2. Criterion 3's `gh` query:
+
+```sh
+gh issue view 92533 -R anthropics/claude-code --json state,stateReason,closedAt,comments
+```
+
+Output: `"state":"CLOSED"`, `"stateReason":"COMPLETED"`, `"closedAt":"2026-11-15T09:03:50Z"`, and the
+last comment, by a maintainer: "Fixed in Claude Code 2.1.288. If you disagree, comment here and we
+can reopen."
+
+| # | Criterion | State on 2026-12-01 | Outcome |
+|---|---|---|---|
+| 3 | Issue [#92533](https://github.com/anthropics/claude-code/issues/92533) is closed | Closed as completed, fixed in 2.1.288 per the maintainer. E8 found no failure on Linux at 2.1.288. The file-search half was never tested, a 2026-10-02 comment reports `$.session.cwd()` returning the parent directory in a worktree subagent, and E2, the Windows reproduction, no longer reproduces at 2.1.334. | **Holds** |
+
+Only the run's criterion 3 changed. Per the [quick check](#quick-check-for-a-claude-code-pin-bump),
+a state change calls for the full run, E2 on Windows included, and a re-derivation of ADR 0052. E2
+ran the same day and no longer reproduces; the record is
+[Criterion 3 run, 2026-12-01](#criterion-3-run-2026-12-01-holds). The rest of the full run has not
+been done. Criterion 3 holding removes a failing criterion, so it cannot narrow what ADR 0052
+adopted.
+
 ## Before you start
 
 **No `--help` check and no documentation grep is an availability check.** `claude plugin test` is a
@@ -303,7 +327,7 @@ the format changed: inconclusive, neither pass nor fail.
 gh issue view 92533 -R anthropics/claude-code --json state,stateReason,closedAt
 ```
 
-Expected today: `{"closedAt":null,"state":"OPEN","stateReason":""}`.
+Expected as of 2026-12-01: `{"closedAt":"2026-11-15T09:03:50Z","state":"CLOSED","stateReason":"COMPLETED"}`.
 
 **Met when:** `state` is `CLOSED` **and** the local reproduction in
 [experiments.md](experiments.md) (E2) no longer reproduces. Both halves are required, because
@@ -316,6 +340,34 @@ error, not a state; treat it as inconclusive. And the defect is not opt-in for c
 the variable only overrides the rollout gate, a plugin shipping a `tool.call` hook on Bash could
 break worktree isolation for someone who never set it, should the gate flip. That is why this gates
 go and not merely guard conversion.
+
+#### Criterion 3 run, 2026-12-01: holds
+
+The `gh` query printed
+`{"closedAt":"2026-11-15T09:03:50Z","state":"CLOSED","stateReason":"COMPLETED"}`; the closing
+comment, by a maintainer, reads "Fixed in Claude Code 2.1.288".
+
+E2 then ran on native Windows, where `claude --version` printed `2.1.334 (Claude Code)`:
+[E2](experiments.md#e2-does-a-passthrough-bash-toolcall-hook-break-worktree-isolation) as written,
+headless, both arms from a throwaway repository with one empty commit and the variable left unset
+(2.1.287 and later ignore it). This machine's worktree-create gate refused the first arm-1 attempt
+before any worktree existed, so the worktree root was supplied through git's environment-config
+channel in both arms, as E2's second limit says. `<wt>` below is that root.
+
+| Arm | Module loaded | Subagent's `git rev-parse --show-toplevel` | `blocked shell exec after cwd-override loss` |
+|---|---|---|---|
+| 1, with the mod | yes, `hooks module e2-probe@inline loaded (worker, environment 1, tier user); events: session.start,tool.call`, and the `session.start` marker written | the agent worktree, `<wt>/repo-agent-a11e4c5135d4fdc7d` | `0` |
+| 2, control | n/a | the agent worktree, `<wt>/repo-agent-a059c9399a7a24ea6` | `0` |
+
+Arm 1's debug file shows the probe's `tool.call` hook running on the subagent's Bash call, between
+`Created hook-based agent worktree` and `Hook-based agent worktree kept`:
+`hooks module e2-probe@inline, … tool.call settled in 696.1ms (worker hop, next() included)`.
+The reproduction needs arm 1 above 0 and arm 2 at 0; arm 1 is 0, so E2 no longer reproduces and
+both halves of the criterion hold. Not covered: the file-search half of #92533 and the
+`$.session.cwd()` report from E8's open list.
+
+The quick check's other criteria and the rest of the full run were not re-run. Criterion 3 holding
+removes a failing criterion; ADR 0052's adopt decision and verdict stand unchanged.
 
 ### Criterion 4: official documentation states throw and timeout semantics
 

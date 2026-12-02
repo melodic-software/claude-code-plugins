@@ -389,7 +389,7 @@ jobs:
         run: bash plugins/source-control/scripts/worktree-root-scan.test.sh
       - name: Test the worktree reap refusal on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/source-control/scripts/worktree-reap.test.sh')
-        run: bash plugins/source-control/scripts/worktree-reap.test.sh
+        run: bash plugins/source-control/scripts/worktree-reap.test.sh && bash plugins/source-control/scripts/worktree-reap-hold.test.sh
       - name: Test the worktree carried-file helper on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/source-control/scripts/worktree-include.test.sh')
         run: bash plugins/source-control/scripts/worktree-include.test.sh

@@ -8,6 +8,8 @@ metadata:
   summary: Cross-session audit of transcripts with routed, never-applied findings
 ---
 
+# Audit sessions
+
 **Arguments.** `[sweep|pr|trends…] [--scope machine|project] [--since <day>] [--until <day>] [--write-report]`. Full form: [sweep|sweep-only|excerpts-only|now|ticket|pr|correction|trends|resumed] [--unattended] and the options above. e.g., /audit-sessions, /audit-sessions sweep --since 2026-09-01, /audit-sessions --scope project --write-report, /audit-sessions now, /audit-sessions ticket --pattern 'PROJ-\d+', /audit-sessions pr --number 123 --repo 'owner/repo', /audit-sessions sweep-only --since 2026-09-01, /audit-sessions excerpts-only --scope machine --since 2026-09-01, /audit-sessions correction --since 2026-09-01, /audit-sessions trends, /audit-sessions resumed --cwd-prefix '/path/to/repo' --baseline '9.4.1' --candidate '9.4.2'
 
 ## Purpose
@@ -346,10 +348,14 @@ reads the transcripts through the plugin's shared transcript reader. Read
 ## Boundary, the built-in `/insights` command
 
 This skill keeps a durable store, flags sessions over the shipped thresholds and routes each
-finding; `/insights` is a separate report the person runs. We treat them as complementary:
+finding; `/insights` is a separate report the person runs.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
+
+We treat them as complementary:
 If /insights is available in your session (gate basis: this skill never assumes it resolves; the
-**Pointer** record below), suggest that the person run it alongside this skill. This skill never
-runs it. When the caller passes `--unattended`, make no `/insights` suggestion;
+**Pointer** record below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it alongside this skill. This skill never
+runs it. When the caller passes `--unattended`, make no `/insights` suggestion and write `Withheld suggestion (unattended): /insights` in the output;
 without that flag, make the suggestion to the person. For `trends`, make the suggestion at the end of the run.
 
 - **Pointer**: for what `/insights` reports, fetch

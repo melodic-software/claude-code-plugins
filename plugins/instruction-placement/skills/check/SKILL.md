@@ -18,6 +18,8 @@ metadata:
   summary: Gate that every path-scoped rule glob resolves and the rules index is current
 ---
 
+# Check
+
 **Arguments.** `[--file <index-path>] [--breadth-max <pct>] [--repo <repo> ...]`. Default: gate the
 whole repository. `--repo` and the other target forms: "Over several repositories" below
 

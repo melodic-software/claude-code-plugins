@@ -14,6 +14,8 @@ metadata:
   summary: Scrape, search, crawl, or parse web pages when WebFetch is blocked
 ---
 
+# Firecrawl
+
 **Arguments.** `<scrape|search|crawl|map|parse|interact|agent|monitor|developer|research|doctor|…> [args]`. The command is required; the full set adds `batch-scrape`, `search-feedback` and `credit-usage`.
 
 ## Pre-computed context

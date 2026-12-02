@@ -9,10 +9,10 @@ metadata:
   summary: Topic history from past transcripts, reverts, closed PRs and tracker items
 ---
 
+# Recall
+
 **Arguments.** `<topic>`: the feature, file, error text or idea to look up. e.g., /recall webhook
 retry budget, /recall "TypeError: cannot read properties of undefined (reading 'items')"
-
-# Recall
 
 ## Purpose
 

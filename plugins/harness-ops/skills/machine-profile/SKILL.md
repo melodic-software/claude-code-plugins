@@ -9,6 +9,8 @@ metadata:
   cadence: weekly
 ---
 
+# Machine profile
+
 ## Purpose
 
 Record, once per machine, what the host has and which identity domains it holds, with the observation behind every value, so a plugin `setup` run starts from observed answers and a kept default says whether anyone looked. The profile drives setups; it never replaces their prerequisite logic. Design and rulings: [machine-profile-design](https://github.com/melodic-software/claude-code-plugins/blob/038c2ae22c23f60500b339fd2f66e4569ecbe2fd/docs/specs/machine-profile-design.md).
@@ -47,7 +49,7 @@ Records live in `machine.facts`, `machine.options`, and per domain in `identity`
 
 `mode` is `observed` or `reproduced`. A binary whose row in the prerequisites table names a `:setup check` is `reproduced`, because that setup is hidden and the profile cannot run its own check. A fact discovery measured directly (a binary present, a path, a core count) is recorded `set` with the source in `supplied_by`; absence is `default-verified`. There is no bare `keep`, and a value equal to its default is never written to mark it decided. `default-unexamined` becomes `default-verified` only through an observation, never through written rationale.
 
-Discovery reads identity domains from the `includeIf "gitdir:..."` entries in `git config --list --show-origin`. It attaches a `gh` directory to a tree only when that tree's own `.envrc` exports a literal `GH_CONFIG_DIR`, which it reads as text and never evaluates; otherwise `gh_config_dir` is `default-unexamined` and the machine's directory is not copied to the tree.
+Discovery reads identity domains from the `includeIf "gitdir:..."` entries in `git config --list --show-origin`. It attaches a `gh` directory to a tree only when that tree's own `.envrc` exports a literal `GH_CONFIG_DIR`, which it reads as text and never evaluates; otherwise `gh_config_dir` is `default-unexamined` and the machine's directory is not copied to the tree. `worktree_root` is the global `worktreeroot.path` git config key when set, else `default-unexamined`.
 
 We attach a `gh` directory to a tree only through a literal `GH_CONFIG_DIR` in its `.envrc`, because we read `gh`'s lookup as naming no directory per working directory. **Pointer:** when stating where `gh` finds its configuration directory, read [gh help environment](https://cli.github.com/manual/gh_help_environment) live.
 

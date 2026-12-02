@@ -8,6 +8,8 @@ metadata:
   summary: Explore code, history, tests, and config before changing anything
 ---
 
+# Explore
+
 **Arguments.** `[--output change-prep|explain] [scope]`. `--output` sets the reply shape for this run ([Reply shape](#reply-shape-explore_output)) and is not part of the scope. e.g., /discovery:explore payments module dependencies, /discovery:explore tests, /discovery:explore git, /discovery:explore config
 
 ## Repository context. Gather first
@@ -145,7 +147,7 @@ Read the by-value rung before performing that write: [`${CLAUDE_PLUGIN_ROOT}/ski
 
 ## Worker procedure
 
-Load [reference/workflow.md](reference/workflow.md) when you are the worker (inline, or the dispatched `discovery:explorer`), before the first dimension. It holds purpose, the six dimensions, exploration modes, and the output format. The parent does not load it to dispatch. The outcome gate below still applies.
+Load [reference/workflow.md](reference/workflow.md) when you are the worker (inline, or the dispatched `discovery:explorer`), before the first dimension. It holds purpose, the six dimensions, exploration modes, and the output format. The parent does not load it to dispatch. The outcome gate below still applies. The worker also reads [reference/ecosystem-discovery.md](reference/ecosystem-discovery.md) before dimension 1: it resolves the import token, test locations and build files the dimensions grep.
 
 ## Outcome gate (before EXPLORE.md handoff)
 
@@ -159,7 +161,7 @@ Before writing EXPLORE.md (or returning the summary), check the artifact against
 - **Paths are machine-agnostic**. No finding in the artifact echoes an absolute machine path (notably the project root gathered above); every path it records is written relative to the repo root, or, when there is no repo root, to the current working directory, so the handoff stays portable across machines.
 - **Open questions handed off, never dropped**. Surfaced to the user inline, or carried in the payload's `open_questions` for the parent to surface under dispatch. Each with a recommended default.
 
-When dispatched work returns after you presented open questions and before the user answers, the next message that presents anything ends with every open question in full: `docs/contracts/async-round-presentation/README.md` in the marketplace.
+When dispatched work returns after you presented open questions and before the user answers, never re-send them: a return that changes one re-sends that question alone, in full, marked changed, and after the user's reply each question it left unanswered is restated in full: `docs/contracts/async-round-presentation/README.md` in the marketplace.
 
 ## Scope
 

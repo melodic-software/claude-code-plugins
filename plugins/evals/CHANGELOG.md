@@ -1,5 +1,17 @@
 # Changelog: evals
 
+## [0.31.4] - 2026-12-02
+
+### Fixed
+
+- `/evals:plugin-eval` names its judge-calibration spoke by its full skill-folder path, so it is read from the skill's own `reference/` folder instead of a `reference/` folder under the plugin root, which does not exist.
+
+## [0.31.3] - 2026-12-02
+
+### Fixed
+
+- plugin-eval sandboxes reference: cite only anthropics/claude-code#104631 for the default temp directory; #104797 was closed as its duplicate.
+
 ## [0.31.2] - 2026-12-01
 
 ### Fixed

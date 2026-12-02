@@ -169,7 +169,7 @@ function fakeApi({
       return permissions[login] ?? "none";
     },
     listCheckRuns: async ({ checkName }) => checkRuns.filter((run) => (run.name ?? "pr-unblock / address-feedback") === checkName),
-    listWorkflowRuns: async () => workflowRuns,
+    listWorkflowRuns: async (workflow) => (Array.isArray(workflowRuns) ? (workflow === "pr-unblock.yml" ? [] : workflowRuns) : (workflowRuns[workflow] ?? [])),
     listArtifactsNamed: async () => [],
     async dispatchWorkflow(request) {
       calls.dispatch.push(request);
@@ -397,7 +397,7 @@ test("a dispatch whose connection broke is not sent again when the run it starte
   const { result } = await decide(api, resolvedLane(), { now: Date.parse("2026-10-30T15:32:38Z") });
   assert.deepEqual(result, { number: 42, workflowRunId: "38779200077" });
   assert.equal(api.calls.dispatch.length, 1);
-  assert.deepEqual(since, [["pr-unblock.yml", "2026-10-30T15:31:38Z"]]);
+  assert.deepEqual(since, [["pr-unblock-address-feedback.yml", "2026-10-30T15:31:38Z"]], "only the file the dispatch went to holds the run it started");
 });
 
 
@@ -453,7 +453,7 @@ test("a dispatch is sent at most twice, and an HTTP error answer never again", a
     api.listRecentRuns = async () => assert.fail("an HTTP answer reads no runs");
     api.dispatchWorkflow = github.dispatchWorkflow;
     await assert.rejects(decide(api), new RegExp(`returned ${status}`));
-    assert.deepEqual(sent, [["POST", `https://api.example.test/repos/${REPOSITORY}/actions/workflows/pr-unblock.yml/dispatches`]]);
+    assert.deepEqual(sent, [["POST", `https://api.example.test/repos/${REPOSITORY}/actions/workflows/pr-unblock-address-feedback.yml/dispatches`]]);
   }
 });
 
@@ -463,9 +463,9 @@ test("a reviewed lanes App PR with a reviewer-bot thread dispatches address-feed
   assert.deepEqual(result, { number: 42, workflowRunId: "38779200001" });
   assert.deepEqual(api.calls.dispatch, [
     {
-      workflow: "pr-unblock.yml",
+      workflow: "pr-unblock-address-feedback.yml",
       ref: "refs/heads/main",
-      inputs: { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID },
+      inputs: { "pr-number": "42", "dispatcher-run-id": RUN_ID },
     },
   ]);
 });
@@ -1359,13 +1359,15 @@ test("pullsForCommit aborts a hung GraphQL fallback at the attempt timeout", { t
   await assert.rejects(api.pullsForCommit(HEAD), (error) => error.name === "TimeoutError");
 });
 
-test("a second dispatcher for one head skips while the first one's run is queued or going", async () => {
-  for (const status of ["queued", "in_progress", "waiting", "pending"]) {
-    const api = fakeApi({ workflowRuns: [{ id: 1, status, display_title: TITLE_42 }] });
-    const { result, lines } = await decide(api);
-    assert.equal(result, null, status);
-    assert.deepEqual(api.calls.dispatch, []);
-    assert.match(lines.at(-1), /run 1 for address-feedback is not done yet/);
+test("a second dispatcher for one head skips while the first one's run is queued or going, in its own workflow file or in pr-unblock.yml", async () => {
+  for (const workflow of ["pr-unblock-address-feedback.yml", "pr-unblock.yml"]) {
+    for (const status of ["queued", "in_progress", "waiting", "pending"]) {
+      const api = fakeApi({ workflowRuns: { [workflow]: [{ id: 1, status, display_title: TITLE_42 }] } });
+      const { result, lines } = await decide(api);
+      assert.equal(result, null, `${workflow} ${status}`);
+      assert.deepEqual(api.calls.dispatch, []);
+      assert.match(lines.at(-1), /run 1 for address-feedback is not done yet/);
+    }
   }
 });
 
@@ -1381,7 +1383,7 @@ test("a pass-only dispatch is sent while a round for the PR is in progress, list
     assert.deepEqual(result, { number: 42, workflowRunId: "38779200001" }, `recorded: ${recorded}`);
     assert.deepEqual(
       api.calls.dispatch.map((call) => call.inputs),
-      [{ "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID, "verify-pass-head": HEAD }],
+      [{ "pr-number": "42", "dispatcher-run-id": RUN_ID, "verify-pass-head": HEAD }],
       `recorded: ${recorded}`,
     );
     const round = { ...fakeApi({ workflowRuns: [going] }), getWorkflowRun: async () => going };
@@ -1844,7 +1846,7 @@ test("a head a finished run handled is recorded, and a later run at that head re
   const record = emptyRecord();
   const first = counting(fakeApi({ checkRuns: [handled, reply] }));
   assert.equal((await decideWith(first.api, record)).result, null);
-  assert.deepEqual(first.counts, { pullsForCommit: 1, listIssueComments: 1, listReviewThreads: 1, listWorkflowRuns: 1, listCheckRuns: 4 });
+  assert.deepEqual(first.counts, { pullsForCommit: 1, listIssueComments: 1, listReviewThreads: 1, listWorkflowRuns: 2, listCheckRuns: 4 }, "one listing of pr-unblock-address-feedback.yml and one of pr-unblock.yml");
   const later = counting(fakeApi({ checkRuns: [handled, reply] }));
   const { result, lines } = await decideWith(later.api, parseRecord(serializeRecord(record)));
   assert.equal(result, null);
@@ -1949,7 +1951,7 @@ test("a later run at a head whose dispatched run is still going skips after one 
   const run = { run_started_at: "2026-10-17T10:00:00Z" };
   const full = counting(fakeApi({ run, workflowRuns: [going] }));
   assert.equal((await decideWith(full.api, emptyRecord())).result, null);
-  assert.deepEqual(full.counts, { pullsForCommit: 1, listIssueComments: 1, listReviewThreads: 1, listWorkflowRuns: 1 });
+  assert.deepEqual(full.counts, { pullsForCommit: 1, listIssueComments: 1, listReviewThreads: 1, listWorkflowRuns: 2 }, "one listing of each workflow file");
 
   const later = counting({ ...fakeApi({ run, workflowRuns: [going] }), getWorkflowRun: async () => going });
   const { result, lines } = await decideWith(later.api, record);
@@ -2018,7 +2020,7 @@ test("a scheduled tick re-dispatches a head whose last round had no model turn, 
   const api = sweepApi();
   const { output } = await sweepMain(t, api);
   assert.deepEqual(api.calls.dispatch, [
-    { workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID } },
+    { workflow: "pr-unblock-address-feedback.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", "dispatcher-run-id": RUN_ID } },
   ]);
   assert.equal(output, "run-id=38779200001\nupstream-run-id=13\n");
 });
@@ -2212,7 +2214,7 @@ test("the sweep decides no further PR once SWEEP_DECIDE_BUDGET_MS is spent, and 
   assert.ok(lines.some((line) => line.includes("minutes spent deciding")), lines.join("\n"));
 });
 
-test("a tick whose run listing is rate limited reads it once, dispatches nothing and ends green", async (t) => {
+test("a tick whose run listing is rate limited reads each workflow file once, dispatches nothing and ends green", async (t) => {
   const second = pull({ number: 43, head: { sha: SECOND_HEAD, repo: { full_name: REPOSITORY } } })[0];
   const api = sweepApi({
     openPulls: [...pull(), second],
@@ -2225,7 +2227,7 @@ test("a tick whose run listing is rate limited reads it once, dispatches nothing
     throw Object.assign(new Error("GET runs returned 403"), { rateLimited: true });
   };
   const { output } = await sweepMain(t, api);
-  assert.equal(listings, 1);
+  assert.equal(listings, 2, "pr-unblock-address-feedback.yml and pr-unblock.yml, once each");
   assert.deepEqual(api.calls.dispatch, []);
   assert.equal(output, "");
 });
@@ -2413,7 +2415,7 @@ test("a lost pr-dispatch-feedback.yml run with a started job gets one fresh disp
     assert.deepEqual(api.jobReads, [600], conclusion);
     assert.deepEqual(
       api.calls.dispatch,
-      [{ workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID } }],
+      [{ workflow: "pr-unblock-address-feedback.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", "dispatcher-run-id": RUN_ID } }],
       conclusion,
     );
     assert.equal(output, "run-id=38779200001\nupstream-run-id=13\n", conclusion);
@@ -2480,10 +2482,22 @@ test("a tick sends a round the broker refused as workflow-modified again once, o
   const { output, lines } = await sweepMain(t, api, TICK, NOW);
   assert.deepEqual(api.jobReads, [REFUSED_RUN]);
   assert.deepEqual(api.calls.dispatch, [
-    { workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID } },
+    { workflow: "pr-unblock-address-feedback.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", "dispatcher-run-id": RUN_ID } },
   ]);
   assert.equal(output, `run-id=38779200001\nupstream-run-id=13\nrefire-of=${REFUSED_RUN}\n`);
   assert.ok(lines.some((line) => line.startsWith("refire: #42: run 700 was refused as workflow-modified (.github/workflows/pr-unblock.yml)")), lines.join("\n"));
+});
+
+test("a round its own workflow file ran, refused as workflow-modified for that file, is sent again once; one pr-unblock.yml ran is read the same way", async (t) => {
+  const own = ".github/workflows/pr-unblock-address-feedback.yml";
+  const ownRefusal = refusedApi({ runs: [refusedRun({ path: own })], message: WORKFLOW_MODIFIED.replace(".github/workflows/pr-unblock.yml", own) });
+  const sent = await sweepMain(t, ownRefusal, TICK, NOW);
+  assert.equal(ownRefusal.calls.dispatch.length, 1);
+  assert.ok(sent.lines.some((line) => line.startsWith(`refire: #42: run 700 was refused as workflow-modified (${own})`)), sent.lines.join("\n"));
+  const earlier = refusedApi({ runs: { "pr-unblock.yml": [refusedRun({ path: ".github/workflows/pr-unblock.yml" })] } });
+  await sweepMain(t, earlier, TICK, NOW);
+  assert.deepEqual(earlier.jobReads, [REFUSED_RUN], "the refused run is found in pr-unblock.yml's listing");
+  assert.equal(earlier.calls.dispatch.length, 1);
 });
 
 test("a refused round already sent again, by the tick or a person, is not sent a second time", async (t) => {
@@ -2534,7 +2548,7 @@ test("a tick sends a round the gate stopped head-lag at the PR's current head ag
   const api = laggedApi();
   const { output, lines } = await sweepMain(t, api, TICK, NOW);
   assert.deepEqual(api.calls.dispatch, [
-    { workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID } },
+    { workflow: "pr-unblock-address-feedback.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", "dispatcher-run-id": RUN_ID } },
   ]);
   assert.equal(output, `run-id=38779200001\nupstream-run-id=13\nrefire-of=${LAGGED_RUN}\n`);
   assert.ok(lines.some((line) => line.startsWith(`refire: #42: run ${LAGGED_RUN} was stopped head-lag at head ${HEAD}`)), lines.join("\n"));
@@ -2618,7 +2632,7 @@ test("a FAIL the kill switch deferred gets its round from the tick, though a rou
   const api = deferredApi({ checks: [roundRun("address-feedback", "success", "Passed", "2026-10-17T13:00:00Z")] });
   const { output } = await sweepMain(t, api, TICK, NOW);
   assert.deepEqual(api.calls.dispatch, [
-    { workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID } },
+    { workflow: "pr-unblock-address-feedback.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", "dispatcher-run-id": RUN_ID } },
   ]);
   assert.equal(output, "run-id=38779200001\nupstream-run-id=13\n");
 });
@@ -2633,7 +2647,7 @@ test("a PASS the kill switch deferred gets its pass-only round from the tick", a
   const api = deferredApi({ records: [deferredRecord("pass")] });
   await sweepMain(t, api, TICK, NOW);
   assert.deepEqual(api.calls.dispatch.map((call) => call.inputs), [
-    { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID, "verify-pass-head": HEAD },
+    { "pr-number": "42", "dispatcher-run-id": RUN_ID, "verify-pass-head": HEAD },
   ]);
 });
 
@@ -2769,7 +2783,10 @@ test("the sent-round guard reads one listing a tick, from the lost run's creatio
   const sent = [TITLE_42, pr_unblockTitle("address-feedback", 43)].map((display_title, i) => ({ id: 7 + i, status: "completed", display_title, created_at: "2026-10-17T13:20:00Z" }));
   const api = recoveryApi({ openPulls: [...pull(), second], finished: sent });
   await sweepMain(t, api, TICK, NOW);
-  assert.deepEqual(api.finishedReads, [{ workflow: "pr-unblock.yml", since: "2026-10-17T13:00:00Z" }]);
+  assert.deepEqual(api.finishedReads, [
+    { workflow: "pr-unblock-address-feedback.yml", since: "2026-10-17T13:00:00Z" },
+    { workflow: "pr-unblock.yml", since: "2026-10-17T13:00:00Z" },
+  ]);
   assert.deepEqual(api.calls.dispatch, []);
   const quiet = recoveryApi({ runs: [lostRun({ conclusion: "success" })] });
   await sweepMain(t, quiet, TICK, NOW);
@@ -2920,7 +2937,7 @@ test("a pr-verify pass with stale fail notes sends a pass-only round through the
   const api = verifyApi({ threads: [], comments: [], checkRuns: [after] });
   const { output } = await passMain(dir, api);
   assert.deepEqual(api.calls.dispatch.map((request) => request.inputs), [
-    { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID, "verify-pass-head": HEAD },
+    { "pr-number": "42", "dispatcher-run-id": RUN_ID, "verify-pass-head": HEAD },
   ]);
   assert.equal(output, "run-id=38779200001\nupstream-run-id=13\n");
 });
@@ -2989,7 +3006,7 @@ test("a scheduled tick dispatches a head whose address-feedback stop fails with 
   const api = staleApi();
   const { output } = await sweepMain(t, api);
   assert.deepEqual(api.calls.dispatch, [
-    { workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID } },
+    { workflow: "pr-unblock-address-feedback.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", "dispatcher-run-id": RUN_ID } },
   ]);
   assert.equal(output, "run-id=38779200001\nupstream-run-id=13\n");
   const error = staleApi({ statuses: [{ ...STOP, state: "error" }] });
@@ -3320,7 +3337,7 @@ test("an idle owner PR's lane-review thread dispatches address-feedback, so the 
     const api = ownerApi({ threads });
     const { result } = await decideOwner(api);
     assert.deepEqual(result, { number: 42, workflowRunId: "38779200001" });
-    assert.deepEqual(api.calls.dispatch[0].inputs, { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID });
+    assert.deepEqual(api.calls.dispatch[0].inputs, { "pr-number": "42", "dispatcher-run-id": RUN_ID });
     assert.deepEqual(api.calls.commits, [HEAD]);
   }
 });
@@ -3552,7 +3569,7 @@ test("the sweep clears an idle owner PR's failing stop once no thread is left, p
   const api = stopped();
   const result = await ownerSweep(api);
   assert.equal(result?.number, 42);
-  assert.deepEqual(api.calls.dispatch[0].inputs, { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID });
+  assert.deepEqual(api.calls.dispatch[0].inputs, { "pr-number": "42", "dispatcher-run-id": RUN_ID });
   for (const [label, held] of [
     ["the do-not-merge label", stopped({ body: "Hold: mine", labels: [{ name: "do-not-merge" }] })],
     ["a recent head commit", stopped({}, "2026-10-28T11:30:00Z")],
@@ -3585,7 +3602,7 @@ test("a scheduled tick dispatches a head a round handled when a fix request came
   const api = requestApi();
   const { output } = await requestMain(t, api);
   assert.deepEqual(api.calls.dispatch, [
-    { workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID } },
+    { workflow: "pr-unblock-address-feedback.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", "dispatcher-run-id": RUN_ID } },
   ]);
   assert.equal(output, "run-id=38779200001\nupstream-run-id=13\n");
   assert.deepEqual(api.calls.permission, ["kyle-sexton", "kyle-sexton"]);
@@ -3851,7 +3868,7 @@ test("a scheduled tick dispatches a head a round handled when a trusted person's
   const api = askApi();
   const { output } = await requestMain(t, api);
   assert.deepEqual(api.calls.dispatch, [
-    { workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID } },
+    { workflow: "pr-unblock-address-feedback.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", "dispatcher-run-id": RUN_ID } },
   ]);
   assert.equal(output, "run-id=38779200001\nupstream-run-id=13\n");
   const forged = askApi({ asks: [ASK, { id: 701, user: { id: KYLE.databaseId, type: "User" }, body: "<!-- pr-unblock:answered-comment 700 -->" }] });
@@ -4052,7 +4069,7 @@ const clearedDispatch = (api, overrides = {}) =>
 test("a review run whose lane clears an open thread on an owner PR sends a cleared-only round on main", async () => {
   const api = fakeApi({ pulls: OWNER_PULL, comments: [clearedSummary([clearedLink(77)])], threads: [rootThread(77)] });
   assert.deepEqual(await clearedDispatch(api), { number: 42, workflowRunId: "38779200001" });
-  assert.deepEqual(api.calls.dispatch, [{ workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID, "cleared-head": HEAD } }]);
+  assert.deepEqual(api.calls.dispatch, [{ workflow: "pr-unblock-address-feedback.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", "dispatcher-run-id": RUN_ID, "cleared-head": HEAD } }]);
 });
 
 test("no cleared-only round without an open thread the lane's own summary at the head clears", async () => {

@@ -409,9 +409,11 @@ def format_run:
 
     (if $v.run.action_count == 0 then empty
      else
+       # Catalog plugins not installed come last, so other findings lead.
        ["Action needed (\($v.run.action_count))"]
-       + [range($n) as $i | $v.blocks[$i].actions[].lines | bullet($prefix[$i])]
+       + [range($n) as $i | $v.blocks[$i].actions[] | select(.kind != "install") | .lines | bullet($prefix[$i])]
        + [$v.run.actions[].lines | bullet("")]
+       + [range($n) as $i | $v.blocks[$i].actions[] | select(.kind == "install") | .lines | bullet($prefix[$i])]
      end),
 
     (range($n) as $i

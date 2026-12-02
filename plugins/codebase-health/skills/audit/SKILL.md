@@ -8,6 +8,8 @@ metadata:
   summary: Audit for drift between docs, config, code, and architecture via verified findings
 ---
 
+# Audit
+
 ## Variables
 
 Arguments: `$ARGUMENTS`

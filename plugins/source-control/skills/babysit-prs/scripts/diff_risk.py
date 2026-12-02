@@ -37,7 +37,8 @@ change that installs or runs something new rates HIGH as
 or `experimental.monitors`, in marketplace.json a plugin entry added, removed
 or renamed, a changed entry `source`, or a changed marketplace `name`. A
 manifest removed, renamed or copied, or whose side cannot be read or parsed,
-or repeats a key, holds; an added plugin.json is compared with `{}`.
+or repeats a key, holds; an added plugin.json is compared with `{}`. With
+the switch off, that reason goes to `RiskResult.skipped` instead of holding.
 
 A change that adds or widens an entry in the trusted-actor list
 (`TRUSTED_ACTORS_PATH`) rates HIGH as `trust-gate:trusted-actors` in every
@@ -729,7 +730,6 @@ def _high_path_reasons(
 ) -> list[Reason]:
     unsafe = [raw for f in files for raw in f.unsafe]
     configured = _readable_globs(inp.high_paths, unsafe)
-    on = inp.high_floor is not False
     reasons = []
     if unsafe:
         reasons.append(Reason(UNSAFE_PATH_CODE, Risk.HIGH, "; ".join(unsafe)))
@@ -759,8 +759,7 @@ def _high_path_reasons(
     review = [
         f"{f.path}: {', '.join(changes)}"
         for f, raw in zip(files, raw_files)
-        if on
-        and is_manifest_path(f.path)
+        if is_manifest_path(f.path)
         and f.path not in inp.floor_exempt
         and (changes := _manifest_changes(f, raw))
     ]
@@ -2083,9 +2082,14 @@ def _score(inp: RiskInput) -> RiskResult:
     files = None if raw_files is None else [_check_file(f) for f in raw_files]
     checked, raws = files or [], list(raw_files or ())
     paths = _high_path_reasons(inp, checked, raws)
-    skipped = (
-        [] if inp.path_holds is not False else [r for r in paths if is_path_hold(r)]
-    )
+    skipped = [
+        r
+        for r in paths
+        if inp.path_holds is False
+        and is_path_hold(r)
+        or inp.high_floor is False
+        and r.code == _MANIFEST_CODE
+    ]
     reasons = [
         *_size_reasons(inp, files, raws),
         *_lane_reasons(inp.lanes),

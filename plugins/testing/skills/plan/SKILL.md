@@ -8,6 +8,8 @@ metadata:
   summary: Classify changes by required test type and coverage gaps
 ---
 
+# Plan
+
 ## Purpose
 
 Coverage-gap analysis: what needs testing, at what level, in what priority. Per-ecosystem test
@@ -123,7 +125,7 @@ Prioritize gaps by:
 
 Present the test plan to the user. Then suggest:
 
-- `/testing:write` for identified unit/integration gaps. **For HIGH/CRITICAL coverage gaps**, the `advisor`-tool checkpoint (when available in the session) applies after the new tests land
+- `/testing:write` for identified unit/integration gaps
 - `/testing:run-e2e` for UI/API verification scenarios, an API endpoint change included even when
   no served app exists (`/testing:run-e2e non-ui` then covers it)
 - `/testing:write organize` if new test projects are needed

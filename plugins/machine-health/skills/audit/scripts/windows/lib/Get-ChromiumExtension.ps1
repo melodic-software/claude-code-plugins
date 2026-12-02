@@ -24,16 +24,12 @@ unelevated; never opens a file under the profile's Extensions folder.
 #>
 
 . (Join-Path $PSScriptRoot 'New-ExtensionRecord.ps1')
+. (Join-Path $PSScriptRoot 'Get-StoreListing.ps1')
 
 $script:ChromiumBrowser = @{
     chrome = [pscustomobject]@{ UserData = @('Google', 'Chrome', 'User Data'); Exe = 'chrome.exe' }
     edge   = [pscustomobject]@{ UserData = @('Microsoft', 'Edge', 'User Data'); Exe = 'msedge.exe' }
 }
-
-$script:EdgeStoreUpdateUrl = @(
-    'https://edge.microsoft.com/extensionwebstorebase/v1/crx'
-    'https://clients2.google.com/service/update2/crx'
-)
 
 $script:ChromiumLocationKind = @{
     1  = 'store'
@@ -134,9 +130,9 @@ function ConvertTo-ChromiumRecord {
         Version             = if ($manifest['version'] -is [string]) { $manifest['version'] } else { $null }
         LocationCode        = if ($parsed) { $code } else { $null }
         LocationKind        = $kind
-        FromWebstore        = if ($Browser -eq 'edge' -and $Entry['from_webstore'] -eq $false -and $manifest['update_url'] -in $script:EdgeStoreUpdateUrl) {
-            $true
-        } elseif ($Entry['from_webstore'] -is [bool]) { $Entry['from_webstore'] } else { $null }
+        FromWebstore        = if ($Entry['from_webstore'] -is [bool]) { $Entry['from_webstore'] } else { $null }
+        StoreUpdateUrl      = if ($Browser -eq 'edge' -and $Entry['from_webstore'] -eq $false -and
+            $manifest['update_url'] -cin $script:StoreUpdateEndpoint) { $manifest['update_url'] } else { $null }
         Enabled             = Test-ChromiumEnabled -DisableReasons $Entry['disable_reasons']
         ApiPermissions      = [string[]]@($active['api'] | Where-Object { $_ -is [string] })
         HostPatterns        = [string[]]@(@($active['explicit_host']) + @($active['scriptable_host']) | Where-Object { $_ -is [string] })

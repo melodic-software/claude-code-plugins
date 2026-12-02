@@ -3,6 +3,90 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.2.3] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+- `/planning:design` names its typed-artifacts spoke by its full skill-folder path, so it is read from the skill's own `reference/` folder instead of a `reference/` folder under the plugin root, which does not exist.
+
+## [8.2.2] - 2026-12-02
+
+### Fixed
+
+- `interview`: when `round.sh register` refuses ids that start above an empty or shorter register (rounds asked before the ledger existed), its message names the `- gap | Q<a>-Q<b> | <why>` line that declares them, so the interview declares the gap instead of renumbering or working around the script.
+
+## [8.2.1] - 2026-12-02
+
+### Fixed
+
+- `/planning:draft-goal-condition`, `/planning:plan`, the README and the config reference: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [8.2.0] - 2026-12-02
+
+### Added
+
+- `round.sh init` creates the interview ledger and claims the topic with an `## Owner session` line; a
+  run that finds another live session's claim defers and offers `take it over` instead of writing.
+- Two eval cases: the scripted round step and the topic claim.
+
+### Changed
+
+- Interview rounds no longer print a per-round `Wayfind:` line: `scope-check` and `next-id --round`
+  take no `--rounds-dir` and write no `## Round counts` record.
+- The interview skill is split by when a run needs each rule: SKILL.md is under 25,000 characters, and
+  `context/lane-terminal.md`, `replies.md`, `confirm.md` and `domain.md` are read at fixed steps.
+- `check-round-codes.sh` prints one `fix=` hint per failure kind.
+
+## [8.1.1] - 2026-12-02
+
+### Fixed
+
+- `draft-goal-condition` names the built-in goal tool `SetGoal`, its current name in Claude Code (`ProposeGoal` stays an alias). Its records now note that the 500 cap counts columns, so a double-width character counts twice, and that settings can disable model-proposed goals.
+
+## [8.1.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `planning.yaml` key, turns off the lines in `/planning:draft-goal-condition` and `/planning:plan` that suggest running `/goal` or `/plan`. A run called with `--unattended` writes `Withheld suggestion (unattended): /<name>` instead of the suggestion.
+
+## [8.0.0] - 2026-12-01
+
+### Added
+
+- `/planning:interview` keeps its register by script: `round.sh register` appends a saved round's new questions, commitment parts and decided lines (decided ones `answered` with `decided-by: agent`), and `round.sh answer` applies a reply's row changes from a file, each keeping the row grammar the gate grades; the register is never edited by hand.
+- `round.sh fmt` fixes in place the round-check failures a script can decide (a missing or repeated `Scope check:` line, emphasis, a bare `Q<N>` the ledger or round names) before `check-round-codes.sh` runs; the check itself stays read-only.
+
+### Changed
+
+- `/planning:interview`: one setting, `question_detail`, now decides how a round prints: `full`, `standard` or `lightning`. The `interview_style` userConfig option is removed; set `question_detail: lightning` instead. `minimal` reads as `lightning`, and so does `interview_style: lightning` in a `docs/conventions/planning.yaml` that sets no `question_detail`, so a `minimal` setting now also gets lightning's round cap of 8 and its whole round in one message. `round.sh show` and `measures` read `--level minimal` as `lightning`.
+
+### Removed
+
+- `/planning:interview` no longer recommends pairing a faster main model with a stronger `/advisor` model. Its session-config recommendation now covers model and effort only, and the two eval cases that required the pairing advice drop those expectations.
+
+## [7.5.0] - 2026-12-01
+
+### Added
+
+- `ask_when` interview setting: `decision` (default, every choice with a live alternative is asked, as before) or `stop-list`, which asks only the stop list in the interview's first Gate and decides every other choice from evidence. Each decided choice shows in the round as one `Q<N>, <topic>: <answer> (<fact>, <source>)` line you can reopen by its id. Terminal lane only.
+- Round 1 restates a problem and goal the request states on its first line, in place of a question that would only confirm them.
+
+### Changed
+
+- The terminal confirmation recap lists each agent-decided row on its own Decided line; only self-answered facts stay a count.
+- An asked question's alternatives carry their gains and costs on one line each; the recommendation's own cost goes in its `Why:` line, and it has no `Gains:` or `Costs:` line.
+- Pacing, round cap and citation-link settings print a line only when not at their default.
+- A returned fact reopens an answered question only when it contradicts the fact the answer rests on.
+
+## [7.4.1] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full. `/planning:interview` now cites the async-round-presentation contract for this rule instead of opting out of it.
+
 ## [7.4.0] - 2026-12-01
 
 ### Changed

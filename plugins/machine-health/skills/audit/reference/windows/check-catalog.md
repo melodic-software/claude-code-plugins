@@ -1053,9 +1053,10 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **Severity rubric** (owner-approved judgment rules):
   - `WARN`: an unmuted extension that is any of: loaded unpacked or from the command line;
     installed at the store location but not from the web store (Edge records `from_webstore`
-    false for its own Add-ons store and for the Chrome Web Store, so an Edge extension whose
-    manifest `update_url` is either store's update endpoint counts as from the store; a manifest
-    can name a store URL it was not installed from, which this reading accepts); a Chromium store, external or
+    false for its own Add-ons store and for the Chrome Web Store, so for an Edge extension whose
+    manifest `update_url` is either store's update endpoint the check asks that store's update
+    service whether it lists the id, through `Get-StoreListing.ps1`: listed counts as from the
+    store, while unlisted, or a lookup that fails, stays flagged with its reason); a Chromium store, external or
     policy extension whose install path is absolute (the browser keeps those relative to the
     profile); a Chromium policy extension that no forcelist or ExtensionSettings entry names; a
     Chromium component whose path is not inside the browser's own install folder, or whose install
@@ -1106,7 +1107,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **Category:** `security`
 - **Needs admin:** no, but an unelevated run cannot open other accounts' processes, so a listener
   whose program neither the process nor its service resolves stays unresolved and the check reads
-  `UNKNOWN`. The elevated pass decides how that changes.
+  `UNKNOWN`. Such listeners are typically system processes (`wininit`, `services`) and service
+  child processes. The elevated pass runs the check again with an admin token, which opens them
+  (`Get-ElevationMatrix.ps1`).
 - **Commands:**
 
   ```powershell

@@ -8,6 +8,8 @@ metadata:
   summary: Mine sessions for permission and autonomy friction and end in one decision brief
 ---
 
+# Audit friction
+
 **Arguments.** `[remeasure] [--days <n>] [--project <text>] [--source <dir>] [--verify consequential|full|probes]`. Full form adds `[--since <date>] [--until <date>] [--session <id>...]`; `--source` repeats. e.g., /audit-friction, /audit-friction --days 14 --verify probes, /audit-friction remeasure
 
 ## Purpose
@@ -159,7 +161,9 @@ every approval verbatim, with its date, in `R/DECISIONS.md`.
   - **Pointer**: when deciding which edits to script, fetch
     <https://code.claude.com/docs/en/permission-modes#what-the-classifier-blocks-by-default> and
     <https://code.claude.com/docs/en/permission-modes#protected-paths> live.
-- Route allowlist fixes to the built-in `/fewer-permission-prompts`, classifier entries to
+- Route allowlist fixes for read-only command prompts to the bundled `fewer-permission-prompts`
+  skill when it resolves in this session, instead of drafting those allow rules into the script
+  ("Boundary" below); every other settings edit stays in the script. Classifier entries go to
   `/harness-config:draft-auto-mode-rules` (if enabled) (bring it the `classifier` groups from `R/cause.json` as
   evidence), and plugin defects to an issue in the plugin's repository.
 - List every remaining fix as a PR draft in `R/PR-DRAFTS.md`, for `/implementation:implement` (if enabled) and
@@ -171,6 +175,23 @@ Once the fixes have seen some normal work, run step 1's `C collect`, then `F min
 over a window that starts after them, then `F diff --data-dir "<D>" --current "<R>/friction.json"
 --format md --sources-file '${user_config.transcript_sources_file}' --redact-identifiers '${user_config.redact_identifiers}'`, which compares events per session with the newest saved baseline. Exit 1 means a key
 is new or more frequent: report those first.
+
+## Boundary, the bundled `fewer-permission-prompts` skill
+
+Both cut permission prompts, so "fix my prompts" can mean either.
+
+- **`fewer-permission-prompts` (bundled skill)**: the native allowlist fix; read what it scans and
+  what it writes in the pointer records before offering it.
+- **This skill (marketplace plugin)**: traces each prompt, denial and hand-off to its cause across
+  sessions, and writes a decision brief; it edits no settings itself.
+
+**Routing.** When `fewer-permission-prompts` resolves in this session, step 7 hands it the
+read-only allowlist part of the fix; this skill keeps the diagnosis, the other causes, and the
+re-measure.
+
+**Mutation gate.** We treat `fewer-permission-prompts` as a settings edit: step 7 offers it only
+after the person approves the brief and never runs it unattended. Pointers:
+[reference/native-surfaces.md](reference/native-surfaces.md).
 
 ## Untrusted content
 

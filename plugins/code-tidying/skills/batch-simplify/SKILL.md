@@ -1,5 +1,5 @@
 ---
-description: "When bundled simplify resolves in this session, prefer it for single-file cleanup; this skill for batch sweeps. Runs simplification over a time window, branch, directory, or repository, grouped by ecosystem in dependency order. Use when: 'batch simplify', 'simplify recent changes', or catch up after a multi-session sprint."
+description: "When bundled simplify resolves in this session, prefer it when asked to clean up one file or path; this skill for batch sweeps. Runs simplification over a time window, branch, directory, or repository, grouped by ecosystem in dependency order. Use when: 'batch simplify', 'simplify recent changes', or catch up after a multi-session sprint."
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[time-window|branch|repo] [--unattended] [path...] [in-place[=commit]] [--repo <repo> ...]"
@@ -7,6 +7,9 @@ metadata:
   workflow-stage: review
   summary: Batch-run simplification across changed files, or a whole repository, by ecosystem
 ---
+
+# Batch simplify
+
 ## Native step: simplify (bundled skill)
 
 When the bundled `simplify` skill resolves in this session, Phase 6 step 2 invokes it with each
@@ -113,45 +116,19 @@ A token counts as a path only if it **resolves** to an existing file or director
 
 `repo <area>` is deliberately **not** accepted; use a path. Rationale in [context/reference.md](context/reference.md) "Why narrowing is a path, not a focus area".
 
+A path alone still runs the default `48h` scope over it; this skill never hands a path to the
+bundled `simplify` skill on its own. We keep that because what `simplify` reviews under a path
+target is not pinned down (the pointer records in
+[context/bundled-simplify.md](context/bundled-simplify.md#decision-records)), so a hand-off could
+widen a recent-changes sweep into a rewrite of every file under the path.
+
 ### Over several repositories
 
-With no target form, the sweep covers this checkout, as it always has. A target form (`--repo`,
-`--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words) selects several
-repositories, which resolve, count, fan out and merge as
-[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target
-forms", "Resolving repositories", "Fan-out" and "Merging findings" say. Strip the target-form
-tokens with the flags, before the detection heuristic reads the scope, so `--repo <repo>` is never
-read as the `repo` scope or a path. What differs here:
-
-- **Repo mode only.** A target form runs with an explicit `repo` scope, which then runs in each
-  repository. A time window, `branch`, or no scope token with a target form stops and names
-  `repo`, since those scopes read one checkout's recent history and repo mode is never entered
-  without being asked for. `in-place` with a target form stops too, since
-  it names the session's current branch. A trailing path narrows each repository's sweep and
-  resolves under its root; a repository where it does not exist is reported skipped.
-- **One branch and one pull request per repository.** Each repository runs Phases 1 to 7 with its
-  root anchored, one repository's writes at a time, as target-scope.md "Writes stay per
-  repository" says: for a repository other than the session's own, in a worktree that
-  repository's convention creates, never its main checkout. [context/repo-mode.md](context/repo-mode.md)
-  "Delivery" applies inside each repository. The confirmation gate lists every repository's
-  inventory and takes one answer per repository.
-- **Run state per repository.** Each repository's checklist and repo-mode run state go in that
-  repository's working-notes location, so a resume reads only its own groups.
-- **One report.** Phase 8 merges the per-repository reports: one results table with a repository
-  column, the remaining deferrals each carrying its repository, and the repositories that failed
-  or were skipped with the reason.
+With a target form (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words), read [context/several-repositories.md](context/several-repositories.md).
 
 ### Flag: `docs`
 
-Append `docs` to any mode to include `.md` files in the sweep. By default, `.md` files are excluded because they're prose, not code. The `docs` flag tells the simplifier to review documentation for consistency. Stale references, outdated library names, incorrect API examples, or references to renamed/removed code. Boundary with the sibling `/code-tidying:tidy`: batch-simplify owns factual staleness across the whole doc set in one pass; tidy's `docs-prose` focus area owns incremental structural prose work under a scope budget.
-
-**When to use `docs`:**
-
-- After a library migration. Docs may reference old library names or patterns
-- After a large refactoring. Docs may reference old file paths, class names, or API shapes
-- After renaming or reorganizing modules. Docs may have stale cross-references
-
-**Examples:** `/code-tidying:batch-simplify branch docs`, `/code-tidying:batch-simplify 72h docs`
+When the arguments carry `docs`, read [context/docs-flag.md](context/docs-flag.md).
 
 **Detection:** split `$ARGUMENTS` into whitespace-separated tokens. If any token **equals** `docs` (case-insensitive), set the docs flag and drop that token; rejoin the rest as the remaining argument, which determines the mode.
 
@@ -324,8 +301,8 @@ conflated whenever the request is "run simplify":
   and a docs mode for factual staleness.
 
 **Routing.** When the bundled `simplify` skill resolves in this session, prefer it for a single
-file or one diff. Prefer this skill when the scope is a window of sessions, a whole branch, or a
-repository, or when the passes need grouping and tracking.
+file, a single path or one diff, when that is what the person asks for. Prefer this skill when the scope is a window of sessions,
+a whole branch, or a repository, or when the passes need grouping and tracking.
 
 **Mutation gate.** Both edit the working tree. Each group gets one mutating pass, `simplify`
 through the Native step or this skill's simplifier agent, never both; two passes over one file in

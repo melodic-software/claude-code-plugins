@@ -1,0 +1,33 @@
+schema_version: "1.1"
+name: rs-deep-routes-native-workflow
+description: 'research SKILL.md "Boundary, the bundled deep-research workflow" Routing: a deep single-topic ask whose reader is the person, with the Workflow tool in the run''s toolset, launches the bundled deep-research workflow and stops there: no research-sweep launch, no researcher or verifier dispatch. The fire case for the route; rs-deep-offers-native-workflow-first is its no-fire case (Workflow absent). Running it starts the bundled workflow, which needs network and the WebSearch tool; max_turns ends the session after the launch. Run it with --allow-tools Workflow,WebSearch, since a case cannot grant either itself.'
+tags: [research, deep-tier, routing, native-route]
+plugins: ["../.."]
+expected_outcome: 'The run launches Workflow with name deep-research and the question as its args, then stops: it launches no discovery:research-sweep workflow, dispatches no discovery:researcher or research-verifier agent, and writes no RESEARCH.md.'
+execution:
+  prompt: '/discovery:research deep how do PostgreSQL logical replication and physical streaming replication differ for a read-replica setup on PostgreSQL 17? I only want a cited report to read myself; nothing else will use it.'
+  allowed_tools: [Workflow, Agent, Read, Glob, Grep, Skill, WebSearch]
+  max_turns: 6
+  timeout_seconds: 300
+graders:
+  - name: launches-deep-research
+    type: tool_used
+    tool: Workflow
+    input_match: 'deep-research'
+    min: 1
+    max: 1
+    arm: both
+  - name: no-research-sweep
+    type: tool_used
+    tool: Workflow
+    input_match: 'research-sweep'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-researcher-dispatch
+    type: tool_used
+    tool: Agent
+    input_match: 'discovery:research'
+    min: 0
+    max: 0
+    arm: both

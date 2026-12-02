@@ -9,11 +9,11 @@ metadata:
   summary: Find instructions current models no longer need across CLAUDE.md, AGENTS.md, rules, and skill bodies
 ---
 
+# Audit instructions
+
 ## Purpose
 
-Audit whether the instructions you have written for Claude Code are still earning their context cost
-against **current** model capability. As models improve, prior-model-era scar tissue accretes:
-workarounds for mistakes the model no longer makes, prescriptive step lists that now constrain more
+Audit whether the instructions you have written for Claude Code are still earning their context cost against **current** model capability. As models improve, prior-model-era scar tissue accretes: workarounds for mistakes the model no longer makes, prescriptive step lists that now constrain more
 than they help, bare prohibitions, and show-your-thinking directives. This skill sweeps the
 locally-owned instruction surfaces, cites each finding to current official prompting doctrine, tiers
 it by how confident the evidence can be, and packages proposed removals or rewrites as a human-gated
@@ -119,11 +119,10 @@ set, distribution facts, recheck triggers: [reference/bundled-claude-api.md](ref
 - **This skill (marketplace plugin).** Report-only catalog audit that adds over-prescription with
   target-model scope, stale Claude Code behavior claims, and the cross-surface conflict pass.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+
 **Routing.** At the end of the run, offer it to the person:
-If /doctor is available in your session (gate basis: the settings that can hide it, and our rule to
-offer it only when the bundled `claude-api` skill also resolves; records in
-[reference/native-doctor.md](reference/native-doctor.md)), you can run `/doctor prompt-audit`
-alongside this skill. An unattended run records the offer in its output instead of asking.
+If /doctor is available in your session (gate basis: the settings that can hide it, and our rule to offer it only when the bundled `claude-api` skill also resolves; records in [reference/native-doctor.md](reference/native-doctor.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/doctor prompt-audit` alongside this skill. An unattended run omits the offer, writes `Withheld suggestion (unattended): /doctor` in the output, and does not ask.
 **Mutation gate.** Never ask the audit to apply its proposals, and never chain into `/doctor`.
 **Availability is never assumed.** Offer it only when `doctor` and the bundled `claude-api` skill
 both resolve in this session, else report the offer as skipped; never state that either is present.
@@ -372,15 +371,7 @@ gate fails, dropped for that named reason.
 
 ### When dispatch is unavailable
 
-Phases B and C **require** fresh-context, non-fork subagent dispatch. When the Agent tool is
-blocked, unavailable, or the session cannot spawn subagents (including a nested session at the spawn-depth limit; Pointer: when this skill runs inside a subagent, fetch [subagents: let subagents spawn their own subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents) live):
-
-1. **Disclose in the report header** which phases ran inline, which were skipped, and why dispatch
-   was unavailable, so a run that skipped verification is distinguishable from a verified one.
-2. **Mark unverified proposals.** Every removal or rewrite without an independent verifier carries an
-   `(unverified)` marker in the findings table and is never surfaced as a confident removal.
-3. **Extend the cost line.** The Phase D cost line lists phases that did not run and names the
-   verification mode per surface (`verified` | `inline` | `skipped`).
+When the Agent tool is blocked or unavailable, the spawn-depth limit is reached, or the verification level is `light` or `off`, read [context/no-dispatch.md](context/no-dispatch.md) before Phase B; phases B and C require fresh-context dispatch.
 
 ## Phase D: Report
 

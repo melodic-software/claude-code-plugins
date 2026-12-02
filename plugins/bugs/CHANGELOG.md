@@ -3,6 +3,30 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.2.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [2.2.1] - 2026-12-02
+
+### Fixed
+
+- `/bugs:write` and the config reference: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value. `/bugs:setup` now reports and, when asked, writes `native_suggestions`.
+
+## [2.2.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `bugs.yaml` key, turns off the line in `/bugs:write` that offers `/bug` for a defect in Claude Code itself. A run called with `--unattended` writes `Withheld suggestion (unattended): /bug` instead of the offer. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
+## [2.1.0] - 2026-12-01
+
+### Changed
+
+- `/bugs:scan` now recommends `/claude-security:claude-security` (if enabled) for a verified security-relevant finding in resting code, and keeps `/review:security-review` (if enabled) for a finding inside an open pull request's changes. It still files the finding and never starts either one. A `## Boundary` section and `reference/native-surfaces.md` hold the decision and its live pointers.
+
 ## [2.0.5] - 2026-11-30
 
 ### Fixed

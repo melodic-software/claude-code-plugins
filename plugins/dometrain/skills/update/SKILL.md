@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Update
+
 ## Purpose
 
 Drift check between this plugin's vendored `dometrain-grounding` baseline (`vendor/SKILL.md`) and

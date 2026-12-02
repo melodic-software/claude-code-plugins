@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Two kinds of configuration. The **session observer** (see
@@ -92,7 +94,9 @@ and note that re-enabling restores the FAIL semantics.
    take published items from implement through ship, then `factory`;
    `transcript_scope`: leave it unset unless the team wants to narrow every member's
    `/session-flow:find-handoff` and `/session-flow:recall` scans to `worktree` or `repo`, since
-   this key can only narrow a user's option, never widen it). Never invent a key the schema does not list.
+   this key can only narrow a user's option, never widen it; `native_suggestions`: `on`, the
+   default, unless the team wants no line suggesting a Claude Code command only the person can
+   run). Never invent a key the schema does not list.
 3. **Write.** One call with every value:
 
    ```bash

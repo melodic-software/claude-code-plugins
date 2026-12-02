@@ -38,6 +38,12 @@ its three rules hold, with these changes:
   it as git left it, markers and all, and keep resolving the others. A path left with markers
   hands the run to a person.
 
+## Action contract
+
+| Action | Entry point | Use case |
+|--------|-------------|----------|
+| `conflicts --ci` | Phase 2.5.2 (CI) | Unattended conflict resolution for the pr-unblock lane: reads the runner's `conflicts.json` as data, resolves each conflicted path in place under the base-merge step's discipline, runs no command, never edits a path under `.github/workflows/`, and leaves a path whose two intents cannot both hold with its markers, which escalates it. See [conflicts-ci.md](conflicts-ci.md) |
+
 ## Report
 
 Reply with step 5's resolution table, each escalated path marked with its reason.

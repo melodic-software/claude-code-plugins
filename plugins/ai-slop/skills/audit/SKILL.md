@@ -10,6 +10,8 @@ metadata:
   summary: Detect and remove AI-writing tells from markdown, commit messages, PR bodies and interface copy
 ---
 
+# Audit
+
 ## Pre-computed context
 
 Effective config: !`"${CLAUDE_SKILL_DIR}/scripts/detect.sh" --show-config 2>&1`

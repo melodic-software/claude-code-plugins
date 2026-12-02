@@ -13,6 +13,7 @@ the same surface in
 | Treat `simplify` as a bundled skill invoked by its own name, never through an alias | The `/simplify` row in [All commands](https://code.claude.com/docs/en/commands#all-commands) |
 | Treat every `simplify` run as a mutating pass, so the Native step's mutation gate applies | The same row |
 | Give it one group's file list per run, never a time window or a whole repository. One target may already span many files, so the registry row's trigger, "a multi-file argument form", is half fired; what still separates the two skills is the time window, the repository mode, and ecosystem grouping | The same row, for the targets it takes |
+| A path passed to this skill stays a `48h` sweep over the path and is never handed to `simplify`: the row says it takes a path target, and no docs section says whether it then reviews recent changes or every file under the path. Re-read it before changing this | The same row, for the targets it takes |
 | Check presence every run; a session where it does not resolve is an ordinary session | [Bundled skills](https://code.claude.com/docs/en/skills#bundled-skills), for what turns bundled skills off |
 
 ## Why the verdict is complementary
@@ -21,7 +22,7 @@ Same cleanup job, different scale and discipline. `/simplify` is one pass over o
 applies its fixes; batch-simplify sweeps a time window, a branch, or the whole repository in
 waves, grouped by ecosystem in dependency order, with a checklist, a deferred-items contract, and
 docs-mode factual staleness that the bundled skill does not cover. The description's `prefer it
-for single-file cleanup; this skill for batch sweeps` clause is the routing half of this record.
+when asked to clean up one file or path; this skill for batch sweeps` clause is the routing half of this record.
 
 ## Presence
 

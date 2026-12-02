@@ -125,7 +125,7 @@ between the plugins to enforce this. It is a usage guideline.)
 
 ## Configuration
 
-Two optional settings and no setup skill or external tools. Enable the plugin
+Four optional settings and no setup skill or external tools. Enable the plugin
 and invoke `/adhd:shape` or `/adhd:clarify`.
 
 **`time_units`** (default off). Off, `/adhd:shape` sizes work relatively and
@@ -140,6 +140,14 @@ The shared medium resolver reads it alongside the `rendered-views` convention
 files; see `/adhd:clarify` above. Picking a value from a list needs Claude Code
 v2.1.271 or later.
 
+**`native_suggestions`** (`on` or `off`, default `on`). Whether `/adhd:shape`
+suggests a Claude Code command only you can run, such as `/output-style` for a
+standing terse baseline. Set it per user with the option, or for a repository
+with a `native_suggestions` key in `docs/conventions/adhd.yaml`, which beats the
+option; a personal `docs/conventions/adhd.local.yaml` beats both. An invalid
+value is named and that layer dropped. A run called with `--unattended` never
+suggests one and writes `Withheld suggestion (unattended): /<name>` instead.
+
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
 ### Options reference
@@ -152,6 +160,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `time_units` | boolean | `false` | When on, /adhd:shape may state an estimate of work in minutes, hours, days or weeks; when off it gives a relative size (Small, Medium, Large) instead. A time budget you state is kept in your words either way. Default: off. |
 | `medium` | string | `"auto"` | Where /adhd:clarify sends its decision table. auto (default): an Artifact when the tool is present, else a local file, else the terminal, by content size; terminal: no page; file: a local file, never published; artifact or hosted: a private Artifact. A table of 1-2 decisions stays in the terminal. |
 | `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
+| `native_suggestions` | string | `"on"` | Whether /adhd:shape suggests Claude Code commands only you can run, such as /output-style. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in adhd.yaml beats this option. |
 
 ### How to set these
 

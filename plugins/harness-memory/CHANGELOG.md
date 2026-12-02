@@ -3,6 +3,26 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.6.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [2.6.1] - 2026-12-02
+
+### Added
+
+- `/harness-memory:stateless` offers the person `/pause-memory` when they want auto memory off for this session only, under the `native_suggestions` setting, with its gate recorded in `reference/native-pause-memory.md`.
+
+## [2.6.0] - 2026-12-02
+
+### Added
+
+- `audit-spine.sh --root <dir>` audits a directory other than the working one, so a subagent or a fleet pass whose shell starts outside the repository can run the spine without a `cd`. A missing or unreadable directory, a `--root` with no value, or an unknown argument exits 2.
+
+- A `native_suggestions` plugin option (`on` or `off`, default `on`) turns off the line in `/harness-memory:stateless` that offers `/memory` for a quick interactive toggle. A run called with `--unattended` writes `Withheld suggestion (unattended): /memory` instead of the offer. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
 ## [2.5.15] - 2026-11-30
 
 ### Fixed

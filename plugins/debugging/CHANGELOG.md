@@ -3,6 +3,30 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [3.3.1] - 2026-12-02
+
+### Fixed
+
+- `/debugging:debug` reads `native_suggestions` from `<home>/debugging.yaml` and `<home>/debugging.local.yaml`, the convention home `always_on_signal` uses, and skips both files where that key does; a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [3.3.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `debugging.yaml` key, turns off the line in `/debugging:debug` that offers `/debug` when the broken thing is Claude Code itself. A run called with `--unattended` writes `Withheld suggestion (unattended): /debug` instead of the offer.
+
+## [3.2.8] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
 ## [3.2.7] - 2026-11-30
 
 ### Fixed

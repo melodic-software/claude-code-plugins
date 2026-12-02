@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { askedRow, band } from './observer-band.tsx'
 import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.ts'
 import { about, type BatchCall, batchLines, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.ts'
-import { accountScan, codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
+import { codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, type HookRun, type Platform, type RuleRow, sessionCommand, transcriptScan } from './observer-harness.ts'
 import { teamLayer } from './observer-team.ts'
 import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.ts'
 
@@ -15,7 +15,7 @@ const PLUGIN = 'session-flow'
 
 type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }
 
-const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', repoDir: '', mainDir: '', ghRepo: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined, transcript: '', transcriptAt: 0 })
+const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', repoDir: '', mainDir: '', ghRepo: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined, transcript: '', transcriptAt: 0, hookRuns: [] as HookRun[] })
 let st = fresh()
 let m = initial()
 let hs = harnessInitial()
@@ -355,21 +355,17 @@ const readTeam = async ($: EngineInterface, env: Record<string, string>, user: R
   st.repoGuidance = team.guidance
 }
 
-const accountTail = async ($: EngineInterface) => {
+const transcriptTail = async ($: EngineInterface) => {
   const path = (await $.session.info()).transcriptPath
   if (!path) return undefined
-  if (path !== st.transcript) st.transcriptAt = 0
+  if (path !== st.transcript) Object.assign(st, { transcriptAt: 0, hookRuns: [] })
   st.transcript = path
   const { size } = await $.fs.stat(path)
-  if (size < st.transcriptAt) st.transcriptAt = 0
-  const { id, at } = await accountScan(async (offset, length) => (await $.fs.read(path, { offset, length })) as string, st.transcriptAt, size)
+  if (size < st.transcriptAt) Object.assign(st, { transcriptAt: 0, hookRuns: [] })
+  const { id, runs, at } = await transcriptScan(async (offset, length) => (await $.fs.read(path, { offset, length })) as string, st.transcriptAt, size)
   st.transcriptAt = at
+  st.hookRuns.push(...runs)
   return id
-}
-
-const hookLog = () => {
-  const dir = /^([\\/]|[A-Za-z]:)/.test(opts.hookLogDir) ? opts.hookLogDir : `${st.projectDir}/${opts.hookLogDir}`
-  return `${dir}/sessions/${st.sid}.jsonl`
 }
 
 export const register: Register = (on, options) => {
@@ -471,8 +467,8 @@ export const register: Register = (on, options) => {
     await run($, { kind: 'turn-completed', main: e.agentId === undefined, turnId: e.turnId, isAborted: e.isAborted, durationMs: e.durationMs, usage: e.usage })
     if (e.agentId === undefined && opts.harnessCheck) {
       await runHarness($, { kind: 'turn-completed', at: await $.clock.now(), usage: e.usage })
-      await runHarness($, { kind: 'account', id: await accountTail($).catch(() => undefined) })
-      await runHarness($, { kind: 'hook-runs', runs: hookRunsFrom(await readOr($, hookLog()).catch(() => '')) })
+      await runHarness($, { kind: 'account', id: await transcriptTail($).catch(() => undefined) })
+      await runHarness($, { kind: 'hook-runs', runs: st.hookRuns })
     }
     return next(e)
   })

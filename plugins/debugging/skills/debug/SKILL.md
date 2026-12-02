@@ -8,6 +8,8 @@ metadata:
   summary: Debug broken behavior. Reproduce, hypothesize, instrument, fix with regression test
 ---
 
+# Debug
+
 **Arguments.** `[diagnose] [--unattended] [bug description or observation]`. e.g., /debugging:debug photo uploads over 20 MB fail with a 502, or /debugging:debug diagnose photo uploads over 20 MB fail with a 502
 
 ## Variables
@@ -174,29 +176,11 @@ The rule: wrap I/O and time sources at the seam where they enter the code so the
 
 ### Intermittent failures
 
-Here the goal is a failure rate you can measure, not a failure on every run. Track the rate as a
-number (failed runs out of total) and raise it until roughly every other run fails; at a rate near
-one run in a hundred, the difference between two changes disappears into chance. Three levers raise
-it, used in any combination:
-
-| Lever | What to change |
-|---|---|
-| Timing | insert sleeps between the steps you suspect of racing, or shrink the gap between them |
-| Pressure | load the machine (CPU, disk, network) while the loop runs |
-| Volume | fire the trigger 100 times or more per loop run, and run several copies in parallel |
+When the failure does not happen on every run, read [context/when-the-loop-stalls.md](context/when-the-loop-stalls.md) "Intermittent failures" before Phase 2.
 
 ### When no loop can be built
 
-This is a full stop: no Phase 2 and no guessing at causes. Report instead, in four parts:
-
-1. **Tried.** Each loop kind from the table you attempted, and what blocked it.
-2. **Blocker.** What is missing: the environment, the data, or a way to observe the failure.
-3. **Request.** Ask the user for whichever of these would remove the blocker: permission to add
-   short-lived production instrumentation, a redacted capture (a screen recording with timestamps,
-   a core dump, a log dump, a HAR file), or access to an environment where the failure occurs.
-4. **Lessons.** The lessons about driving the app, as Phase 6 "Leave a record" gives them.
-
-When the artifact in hand is a CPU profile, heap snapshot or performance trace and nothing reproduces, hand it to `/debugging:analyze-profile`. It reads the recording down to a file:line cause without a loop; bring that cause back here for the fix and its regression test.
+This is a full stop: no Phase 2. Read [context/when-the-loop-stalls.md](context/when-the-loop-stalls.md) "When no loop can be built" for the report.
 
 **Gate: Phase 2 starts only once you trust the loop.**
 
@@ -404,12 +388,14 @@ The names collide outright, so "debug this" can land on either, but the two debu
   confirm it fails, rank causes, probe them, fix with a regression test, remove what the run added.
 
 **Routing.** When the broken thing is Claude Code itself (a hook, a tool call, a permission, a
-session misbehaving) rather than the user's code, offer it to the person:
+session misbehaving) rather than the user's code, offer it to the person.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/debugging.local.yaml` value wins over the team `<home>/debugging.yaml` value (`<home>` resolved, and both files skipped, as for `always_on_signal` in Phase 6), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+
 If /debug is available in your session (gate basis: `disableBundledSkills` or a `skillOverrides`
-entry can hide it; records in [reference/native-debug.md](reference/native-debug.md)), you can run
+entry can hide it; records in [reference/native-debug.md](reference/native-debug.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run
 it instead of or alongside this skill. Make the offer at Phase 1, before building a loop against the
-application. When the caller passes `--unattended`, the run records the offer
-in its output instead of asking; without that flag it asks.
+application. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /debug` in the output, and do not ask; without that flag it asks.
 
 **Mutation gate.** `debug` changes the session's logging (row above). This skill never runs it
 on the person's behalf.
@@ -444,11 +430,4 @@ four-part records live in [reference/native-debug.md](reference/native-debug.md)
 
 ## When to escalate
 
-**Second failed fix.** Take a raised database write timeout and an added insert retry that both still fail the Phase 1 loop. Both rest on the claim that the database is timing out, so the loop's next job is to check that claim (does any write actually time out?) instead of trying a third fix. Whenever a second fix fails, reduce what the fixes share to one checkable claim like that one and test it the same way; when the symptom is uneven across actors, run the Phase 3 tally before that test. This check is advisory; Phase 1 stays the only hard gate.
-
-If after 3 hypothesis-test cycles no candidate is panning out:
-
-- The hypothesis ranking was probably wrong. Go back to Phase 3, re-survey the repo, look for what was missed
-- The loop may not be tight enough. Go back to Phase 1 and hold the loop to the exit check again
-- The bug may need redesign rather than a patch. Re-scope it with `/planning:interview` (if enabled) (it hands off to `/planning:plan` (if enabled)), or your environment's own planning capability otherwise
-- Do not push through a fifth or sixth attempt. That is how technical debt compounds and "fixes" break unrelated code
+After a second failed fix, or three hypothesis cycles with no candidate, read [context/when-the-loop-stalls.md](context/when-the-loop-stalls.md) "When to escalate".

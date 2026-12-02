@@ -27,6 +27,11 @@
       "default": 1,
       "description": "How many workers /verification:confirm splits its live drive across, one group of feature-map entry points each. 1 keeps a single drive. A count above 1 on one machine also needs a Workspace environment entry on the default branch; without one the run uses one worker and says why. This file's value wins over the user's option."
     },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option. Unattended runs never suggest them."
+    },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",

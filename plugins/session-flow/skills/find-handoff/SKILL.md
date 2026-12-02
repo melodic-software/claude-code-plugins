@@ -8,6 +8,8 @@ metadata:
   summary: Recover a lost handoff or resume prompt after /clear
 ---
 
+# Find handoff
+
 ## Pre-computed context
 
 Default-location handoffs (this repo): !`ls -1t .work/handoffs/*-handoff-*.md 2>/dev/null | head -5 || echo "none at default .work/handoffs/"`
@@ -19,8 +21,6 @@ Take `session-id` and `branch` only. This skill's detection ladder reads the fil
 state. Probe commands, the one-command-per-call and treat-failure-as-unknown rules, and the
 `$`-expansion rationale:
 [`${CLAUDE_PLUGIN_ROOT}/reference/gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
-
-# Find handoff
 
 ## Purpose
 

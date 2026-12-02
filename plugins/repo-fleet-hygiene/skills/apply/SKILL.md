@@ -11,6 +11,8 @@ metadata:
   cadence: weekly
 ---
 
+# Apply
+
 ## Purpose
 
 Consume the machine-readable action-plan JSON emitted by `/repo-fleet-hygiene:audit` and drive

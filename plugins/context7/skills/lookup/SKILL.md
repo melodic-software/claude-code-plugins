@@ -15,6 +15,8 @@ metadata:
 shell: bash
 ---
 
+# Lookup
+
 **Arguments.** `[lookup <library> <query>|update]`. A bare argument is `lookup`, e.g. /context7:lookup react "useEffect cleanup".
 
 ## Pre-computed context

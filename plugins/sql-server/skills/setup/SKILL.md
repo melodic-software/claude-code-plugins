@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## What this sets up
 
 A registration is one stdio server that serves, from one config file, the allow-list of
