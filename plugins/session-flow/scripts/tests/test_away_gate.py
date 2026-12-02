@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from test_away import HOOK_INPUTS, SCRIPTS, SESSION, Away, started_with_tasks
+from test_away import HOOK_INPUTS, SCRIPTS, SESSION, Away, away, started_with_tasks
 
 HOOK_EVENTS = {
     "PermissionRequest": "permission_request_bash",
@@ -87,6 +87,61 @@ def test_gate_starts_nothing_for_a_session_with_no_away_state(home):
     assert recorded.exists(), (
         "with no plugin data root the gate cannot prove absence, so the hook runs"
     )
+
+
+def recorder_ran(ctx: Away, session: str, data: str | None) -> bool:
+    recorded = ctx.root / "recorded.bin"
+    recorded.unlink(missing_ok=True)
+    recorder = [
+        "-e",
+        f"process.stdin.pipe(require('fs').createWriteStream({json.dumps(str(recorded))}))",
+    ]
+    env = ctx.env()
+    if data is None:
+        del env["CLAUDE_PLUGIN_DATA"]
+    else:
+        env["CLAUDE_PLUGIN_DATA"] = data
+    run_gate(ctx, [*recorder, "Stop"], payload_for(ctx, "stop", session), env=env)
+    return recorded.exists()
+
+
+def test_gate_runs_the_hook_wherever_it_cannot_prove_absence(home):
+    ctx = home
+    assert not recorder_ran(ctx, SESSION, str(ctx.data)), "no away/ yet: nothing starts"
+    ctx.start()
+    foreign = ctx.root / "plugin-data" / "another-plugin"
+    (foreign / "away").mkdir(parents=True)
+    cases = {
+        "a data root not named session-flow": (OTHER_SESSION, str(foreign)),
+        "a data root starting with ~": (OTHER_SESSION, "~/session-flow-test"),
+        "a session id away.py rejects": ("bad id!", str(ctx.data)),
+    }
+    for case, (session, data) in cases.items():
+        assert recorder_ran(ctx, session, data), f"{case}: the hook runs"
+
+
+def test_gate_forwards_every_root_where_away_py_finds_state(home):
+    ctx = home
+    ctx.start()
+    fallback = ctx.config / "plugins" / "data" / "session-flow-test"
+    shutil.copytree(ctx.data, fallback)
+    roots = {
+        "named": str(ctx.data),
+        "named with a trailing separator": str(ctx.data) + "/",
+        "named exactly session-flow": str(ctx.data.parent / "session-flow"),
+        "unset, found under the config dir": None,
+    }
+    shutil.copytree(ctx.data, ctx.data.parent / "session-flow")
+    for case, data in roots.items():
+        env = ctx.env()
+        if data is None:
+            del env["CLAUDE_PLUGIN_DATA"]
+        else:
+            env["CLAUDE_PLUGIN_DATA"] = data
+        assert away.hook_state(env, SESSION) is not None, (
+            f"{case}: away.py finds the state"
+        )
+        assert recorder_ran(ctx, SESSION, data), f"{case}: the gate passes the event on"
 
 
 def test_gate_relays_every_away_decision(home):
