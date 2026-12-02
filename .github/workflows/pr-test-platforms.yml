@@ -165,6 +165,9 @@ jobs:
       - name: Test secret-pattern-detection on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/secret-pattern-detection.test.sh')
         run: bash plugins/guardrails/hooks/secret-pattern-detection.test.sh
+      - name: Test the secret-pattern prefilter on Windows
+        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/secret-pattern-prefilter.test.sh')
+        run: bash plugins/guardrails/hooks/secret-pattern-prefilter.test.sh
       - name: Test coverage-manifest on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/coverage-manifest.test.sh')
         run: bash plugins/guardrails/hooks/coverage-manifest.test.sh

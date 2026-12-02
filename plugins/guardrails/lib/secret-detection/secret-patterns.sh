@@ -30,8 +30,6 @@ SECRET_PATTERNS=(
   'sk-[A-Za-z0-9]{20,}'
   '-----BEGIN [A-Z ]*PRIVATE KEY-----'
 )
-# SECRET_NEEDLES[i] lists, split on |, bash globs one of which every match of SECRET_PATTERNS[i]
-# contains, so text holding none of them cannot match and skips the grep process.
 printf -v _secret_alnum20 '%.0s[A-Za-z0-9]' {1..20}
 SECRET_NEEDLES=(
   'AKIA|ASIA|ABIA|ACCA'
@@ -58,15 +56,11 @@ for _secret_needle in "${SECRET_NEEDLES[@]}"; do
 done
 unset _secret_alnum20 _secret_needle
 
-# Returns 1 only when no pattern can match. A readonly LC_ALL, which would leave the globs
-# matching in a multibyte locale, returns 0 so grep decides, and so does text longer than
-# SECRET_NEEDLE_MAX_LEN, where the globs cost more than a grep process.
 SECRET_NEEDLE_MAX_LEN=32768
 secrets::may_match() {
   local text="$1" needle rc=1 lc_set=${LC_ALL+x} lc=${LC_ALL-}
   ((${#text} <= SECRET_NEEDLE_MAX_LEN)) || return 0
-  # POSIX mode exits the shell when unset fails on a readonly variable.
-  case :${SHELLOPTS-}: in *:posix:*) return 0 ;; esac
+  [[ :${SHELLOPTS-}: != *:posix:* ]] || return 0
   unset LC_ALL 2>/dev/null || return 0
   LC_ALL=C
   for needle in "${SECRET_NEEDLE_GLOBS[@]}"; do

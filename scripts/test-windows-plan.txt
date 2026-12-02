@@ -18,6 +18,7 @@ test-windows-rename-2 scripts/check-drive-root-litter.test.sh
 test-windows-rename-2 scripts/emit-windows-path.test.sh
 test-windows-rename-2 plugins/machine-health/skills/audit/scripts/run-tests.ps1 plugins/machine-health/*.Tests.ps1
 test-windows-secrets plugins/guardrails/hooks/secret-pattern-detection.test.sh
+test-windows-secrets plugins/guardrails/hooks/secret-pattern-prefilter.test.sh
 test-windows-secrets plugins/guardrails/hooks/coverage-manifest.test.sh
 test-windows-secrets plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh
 test-windows-secrets plugins/disk-hygiene/skills/clean/scripts/test_hygiene.py

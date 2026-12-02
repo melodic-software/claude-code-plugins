@@ -156,8 +156,6 @@ case "$TOOL" in
   *) CONTENT="${HOOK_JQ_FIELDS[4]}" ;;
 esac
 [[ -n "$CONTENT" ]] || exit 0
-# Every path below that skips the scan also exits 0, so content no pattern can match settles the
-# verdict here; the "ok" telemetry record still needs the path checks.
 if [[ -z "$start" ]] || ! hook::telemetry_enabled; then
   secrets::may_match "$CONTENT" || exit 0
 fi

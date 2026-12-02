@@ -4,6 +4,7 @@
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-utils.sh
 # test-scope: plugins/guardrails/hooks/secret-pattern-detection.sh plugins/guardrails/hooks/hardcoded-path-check.sh plugins/guardrails/hooks/block-windows-drive-tmp.sh
 # test-scope: plugins/guardrails/hooks/block-main-checkout-edit.sh plugins/guardrails/hooks/settings-write-ask.mjs plugins/guardrails/lib/secret-detection/secret-patterns.sh
+# test-scope: plugins/guardrails/hooks/session-attended.mjs
 # test-scope: plugins/guardrails/hooks/fixtures/write-row-parity.cases.jsonl plugins/guardrails/hooks/fixtures/write-row-parity.expected.linux.jsonl
 set -uo pipefail
 
@@ -48,8 +49,6 @@ native() { if [[ "$PLATFORM" == win32 ]]; then cygpath -m "$1"; else printf '%s'
 g() { HOME="$T/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -c user.name=t -c user.email=t@example.invalid \
   -c init.defaultBranch=main -c commit.gpgsign=false -c core.autocrlf=false "$@" >/dev/null 2>&1; }
 
-# Repositories: main (default branch checked out), feat (another branch), noorigin (origin
-# remote, no origin/HEAD), noremote, wt (a linked-worktree .git file), and plain (no git).
 for repo in main feat noorigin noremote; do
   g init -q "$T/$repo"
   printf 'ignored.txt\nbuild/\n' >"$T/$repo/.gitignore"

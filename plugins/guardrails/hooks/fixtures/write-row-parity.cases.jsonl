@@ -47,8 +47,8 @@
 {"id":47,"tool":"Write","path":"@REPO@/src/k.pem","text":"-----BEGIN CERTIFICATE-----\nMIIC\n"}
 {"id":48,"tool":"Write","path":"@REPO@/notes.txt","text":"hello world\n"}
 {"id":49,"tool":"Write","path":"@REPO@/notes.txt","text":"a\nb\nc\n"}
-{"id":50,"tool":"Write","path":"@REPO@/notes.txt","text":"caf\u00e9 \u2014 na\u00efve \u2713\n"}
-{"id":51,"tool":"Write","path":"@REPO@/src/k.env","text":["caf\u00e9 \u2014 ","gh","p_",{"rep":"a","n":36}]}
+{"id":50,"tool":"Write","path":"@REPO@/notes.txt","text":"\u00e9t\u00e9 \u2014 na\u00efve \u2713\n"}
+{"id":51,"tool":"Write","path":"@REPO@/src/k.env","text":["\u00e9t\u00e9 \u2014 ","gh","p_",{"rep":"a","n":36}]}
 {"id":52,"tool":"Write","path":"@REPO@/src/k.env","text":["\u00fcn\u00efcode ","sk","-",{"rep":"g","n":20}]}
 {"id":53,"tool":"Write","path":"@REPO@/src/k.env","text":["AK","IA",{"rep":"Q","n":16}]}
 {"id":54,"tool":"Write","path":"@REPO@/src/k.env","text":["line\n","AK","IA",{"rep":"Q","n":16},"\n"]}
