@@ -104,8 +104,8 @@ in the prompt box when the app refuses to run it. Other surfaces draw the line a
 `/context-usage` writes the route through `/session-flow:workflow` and
 [When your context fills up](https://code.claude.com/docs/en/context-window#when-your-context-fills-up)
 as a transcript line Claude does not read.
-The menu never reaches Claude: an exit menu in model context manufactures the model's own
-initiative to stop, summarize, or hand off, which the instruction-audit catalog flags as check I23.
+The menu never reaches Claude: an exit menu in model context prompts the model to
+stop, summarize, or hand off, which the instruction-audit catalog flags as check I23.
 Claude's options line lists compaction and a handoff as choices beside continuing, never as a
 step to take; it is a deliberate exception to I23, decided by the owner in #7118.
 
@@ -400,7 +400,7 @@ Settings outside `userConfig`:
 | `actions`, `thresholds` | `zones.json` | none | An extra sentence at a zone, and extra boundaries. |
 | Snapshot file a status line can read | `~/.claude/context-usage/context/<session_id>.json` | on | Written whenever the plugin is enabled; no option stops it. It carries the zone and the bands in force; see [Published zone](#published-zone-for-status-lines). |
 
-The zones were renamed from smart, acceptable and dumb; for one release `zones.json` still reads the old key names (`smart_max_*`, `acceptable_max_*`) and `actions.smart`, `.acceptable`, `.dumb` as the new ones, and `/context-usage:setup apply` renames them.
+`zones.json` also accepts the earlier key names (`smart_max_*`, `acceptable_max_*`) and `actions.smart`, `.acceptable`, `.dumb`, reading them as `light`, `moderate` and `heavy`; a new name wins where both are set, and `/context-usage:setup apply` renames them.
 
 When `zones.json` is malformed (the file does not parse, or a band shape fails validation), each
 malformed shape falls back to the shipped defaults. `/context-usage:setup check` reports it in

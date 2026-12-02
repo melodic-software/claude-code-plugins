@@ -179,69 +179,19 @@ Report the probes informationally and note that re-enabling restores the FAIL se
 
 ## `check inspect` (read-only)
 
-Lists what runs at each git hook stage in this repository, under whichever hook manager it uses,
-and times this plugin's own entries. Run
-`node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" inspect` from the repository (add
-`--runs <n>` to time each entry more often) and render its JSON as one table per stage: each item's
-kind, name and source, then its `measured` median and range with the input it ran on and its exit
-codes, or `not measured` with the `notMeasured` reason. A stage whose `installed` is false has no
-hook file git runs: say the manager's install step has not run in this clone. The script runs only
-this plugin's installed entries that change no files and still match what the plugin ships; it never runs a repository's own hook,
-another plugin's entry, a lefthook job or a Husky.Net task. To place a new check, compare the
-numbers with the duration budgets in the check-placement contract
-(`docs/contracts/check-placement/README.md#duration-budgets` in the marketplace repository).
-Modify nothing. Outside a git repository, report INFO and stop.
+Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `markdown-format` and
+`<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
 
 ## `apply install-git-hooks [scope=local|shared]`
 
-Registers the plugin's git-hook entries (`git-hooks/entries.json`) with the repository's hook
-manager. The installer script only detects, renders and writes files the plugin owns; every step
-that needs judgment comes back to you as a `decisions[]` item, which you reason about and apply
-with your own edit tools.
-
-1. **Scope.** Use the argument when given. Otherwise, when the user is present, ask: `local`
-   (this clone only, nothing committed) or `shared` (committed for the team,
-   so every teammate and agent gets it). When nobody can answer, use `local`.
-2. **Plan.** For `local`, run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" plan
-   --scope local`. For `shared`, run `plan --scope remote` first: with lefthook, or no hook manager
-   yet, the committed `lefthook.yml` gets one `remotes:` entry naming the marketplace's root
-   `lefthook-remote.yml`, which fetches every plugin's hooks from its main branch, so nothing is
-   copied and no refresh is ever committed. When it returns `remote-needs-lefthook` (husky or plain
-   hooks) or `remote-source-dir`, run `plan --scope shared` instead, which commits copies under
-   `.githooks/markdown-format/`. Read the JSON: `manager`, `actions[]`, `decisions[]`.
-3. **Manager conflict.** A `manager-conflict` decision lists the evidence (two managers, or one
-   this installer does not drive, such as the pre-commit framework). Show it and ask which manager
-   should carry the entry; rerun `plan` with `--manager lefthook|husky|plain`. Without an answer,
-   stop here and report.
-4. **Actions.** A remote plan has none. When `actions[]` holds `copy` items, run
-   `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" copy --scope <scope>` (plus the same
-   `--manager` when you passed one). It prints `installed`, `refreshed`, `unchanged`, `refused` or
-   `blocked` per entry; `refused` means a locally edited copy, which the `modified` decision
-   covers, and `blocked` means another tool owns the local hooks directory, which the
-   `hooks-path-owned` decision covers. It adds one row per retired entry it found installed: `retired` (its marker and copy removed), `stubbed` (its copy replaced with a stub that exits 0 while a hook-manager job, line or config hook still runs it), `refused` (a copy edited after install, kept until `--force`) or `unsafe-path` (a symlink on the way, so nothing was removed); the retired `superseded` decision covers what remains.
-5. **Decisions.** Read [reference/git-hook-decisions.md](reference/git-hook-decisions.md) for
-   what each kind asks of you, apply each one, then rerun `plan` until only the decisions you
-   chose to leave remain.
-6. **Verify.** Run `verify` and report its lines as `check` step 11 does.
+Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
+`markdown-format`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step
+11, and the entry `format`.
 
 The `format` entry rewrites: at commit it formats the staged Markdown files and stages the result,
 so tell the user that a commit can change the files it contains, and that a partly staged Markdown
 file is refused untouched, and that it blocks only on a finding `--fix` leaves on a line the commit
 adds. A decline of the earlier single entry carries to it.
-
-A remote entry stays in the committed `lefthook.yml`, so stop it in one clone by skipping its job,
-`markdown-format-remote-<entry>`, in the clone's untracked `lefthook-local.yml`; a failing remote job prints
-that skip, and the [adoption
-path](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/adopting-git-hooks.md#when-a-remote-job-breaks)
-says when to use it and how to drop it.
-
-When the user does not want an entry in this clone, run
-`node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" decline --entry format`; the
-session-start drift line then stays silent until `verify` runs by hand, and `--undo` reverses it.
-Add `--global` (with or without `--undo`) to decline the entry in every clone;
-`git config --global checks.git-hooks.declined true` declines every entry of every plugin, and an
-entry's own key set to `false` in a clone opts that entry back in. The [adoption
-path](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/adopting-git-hooks.md) explains to the user each scope and why a formatter's cleanup PR comes first.
 
 ## `apply` (idempotent)
 

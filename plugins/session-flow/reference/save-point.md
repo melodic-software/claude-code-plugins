@@ -69,7 +69,7 @@ clearly hold:
 - No invariant a resuming session could violate without noticing
 - No side effect already applied that a fresh session would otherwise repeat
 
-The last two are the sharpest: a short, straightforward remainder is the shape that passes every
+The last two are the sharpest, because a short, straightforward remainder is the shape that passes every
 other test, and "the migration is already applied, do not re-run" is the fact a prompt-only
 bullet list drops. A single one of them forces the full path.
 
@@ -87,7 +87,7 @@ pointer).
 
 ## Urgent handoff
 
-When the [handoff skill selects its urgent path](../skills/handoff/SKILL.md#urgent-path),
+When the [handoff skill selects its urgent path](../skills/handoff/SKILL.md), "Urgent path",
 use the full file path in the same turn. The normal file guards and refusal paths still apply.
 
 1. Apply the [redaction pass](#redaction-pass-mandatory-on-both-paths) before each write or emit.
@@ -113,7 +113,7 @@ sits on disk uncommitted-but-readable, travels to other sessions and machines, a
 contexts the current conversation never anticipated. A value acceptable to see in-session is not
 acceptable to persist. This pass gates the write: no artifact or prompt is emitted before it runs.
 
-**Git remote URLs are a named vector on that list, and they take a different treatment.** A remote
+**Git remote URLs are a named case on that list, and they take a different treatment.** A remote
 embeds its credential in the URL's userinfo component (`https://<token>@host/…`), where it reads as
 one more path segment rather than as a secret, the shape this sweep is likeliest to walk past. So
 every **git remote** URL in the outbound set is checked for an `@` ahead of its host. **Drop the
@@ -173,8 +173,8 @@ changes, write a new dated claim and supersede the old one through its section's
 The goal in the user's own words travels with every save-point, and a chain of them carries it
 forward unchanged. A save-point serializes the machinery in front of it: the phase, the
 checklist, the bundle. It then hands the resuming session a mission made of process, which that
-session then optimizes faithfully. State is what a save-point preserves for free; intent is what it
-drops in silence, and no amount of detail elsewhere replaces it.
+session then optimizes faithfully. A save-point preserves state without effort and drops intent
+without any signal, and no amount of detail elsewhere replaces it.
 
 On the full path this is body section 1, `Original goal` ([`structure.md`](structure.md)), which
 also owns the immutability rule and the disk-read copy step a successor handoff runs.

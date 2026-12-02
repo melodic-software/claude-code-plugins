@@ -46,24 +46,13 @@ With `born-triaged` false the gate reads the issue once and, with no routing lab
 
 ## Inputs
 
-| Input | Default | Meaning |
-|---|---|---|
-| `issue-number` | `github.event.issue.number` | The issue to check |
-| `standards-path` | empty | A standards checkout (`download-standards`' `path`), made before head code ran. The list is read only from its `components/trusted-actors/trusted-actors.json`: unset, or without the list, the action fails closed |
-| `lanes-app-id` | empty | The lanes App bot's user id, normally `${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}`; empty trusts listed humans only |
-| `github-token` | `github.token` | Reads the issue; needs `issues: read` |
-| `born-triaged` | `true` | `false` skips only on a routing label; `intake-triage.yml` passes `false` on a reopen and a dispatch |
-| `tracker-config` | `.base/docs/conventions/work-items.yaml` | The work-items binding holding the routing labels, from a default-branch checkout |
+[`action.yml`](action.yml) declares each input with its default and description.
+`intake-triage.yml` passes `born-triaged: false` on a reopen and a dispatch, and hands `human-ids` to
+the intake lane's `allowed-author-ids`.
 
 ## Outputs
 
-| Output | Values |
-|---|---|
-| `skip` | `true` to skip intake, otherwise `false` |
-| `reason` | `routing-label`, `born-triaged`, `born-triaged-off`, `no-marker`, `untrusted-author`, `no-type`, `no-status`, `list-unreadable` or `issue-unreadable` |
-| `label` | The routing label that skipped the issue; empty otherwise |
-| `human-ids` | The list's `kind: human` ids, comma-joined, for the intake lane's `allowed-author-ids`; empty when the list is unreadable |
-| `rate-limited` | `true` when the rate guard holds a stop on the issue read's pool, from this read or an earlier step of the job; the callers then skip their jobs that call GitHub with the same token. Otherwise `false` |
+[`action.yml`](action.yml) declares each output and its description.
 
 The step always exits 0. A failed gate job leaves `skip` and `human-ids` empty, so the callers'
 intake jobs fall through to the reusable, which turns away every person.

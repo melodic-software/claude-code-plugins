@@ -1,5 +1,26 @@
 # Animation catalog
 
+## Contents
+
+- [Should it animate: `should-it-animate`](#should-it-animate-should-it-animate)
+- [Name the purpose: `name-the-purpose`](#name-the-purpose-name-the-purpose)
+- [Cheapest tool: `cheapest-tool`](#cheapest-tool-cheapest-tool)
+- [Properties: `properties`](#properties-properties)
+- [Physicality: `physicality`](#physicality-physicality)
+- [Easing: `easing`](#easing-easing)
+- [Duration: `duration`](#duration-duration)
+- [Worked example, two dropdowns: `dropdown-example`](#worked-example-two-dropdowns-dropdown-example)
+- [Springs: `springs`](#springs-springs)
+- [Interruption and exit: `interruption-and-exit`](#interruption-and-exit-interruption-and-exit)
+- [Page load: `page-load`](#page-load-page-load)
+- [Stagger: `stagger`](#stagger-stagger)
+- [Choreography: `choreography`](#choreography-choreography)
+- [Reduced motion: `reduced-motion`](#reduced-motion-reduced-motion)
+- [Pointer gating: `pointer-gating`](#pointer-gating-pointer-gating)
+- [Personality: `personality`](#personality-personality)
+- [Feel check: `feel-check`](#feel-check-feel-check)
+- [Never ship: `never-ship`](#never-ship-never-ship)
+
 The rules for whether a piece of interface should move and, if it should, with which ingredients.
 The project's design system, motion tokens and conventions override everything in this file, and
 the values in the resolved `animation:` config fill only what the project leaves undefined.
@@ -9,7 +30,7 @@ detect cannot run, it is the `animation:` block of `reference/defaults.yaml`.
 Animation in a product interface is feedback, not decoration. The best UI animations go unnoticed:
 they make the interface feel fast, then stay out of the way. Default to
 less: a fast, well-eased 200ms transition beats an elaborate 500ms sequence every time. When in
-doubt, don't animate. When you do animate, be exact: easing and duration are decisions, not
+doubt, don't animate. When you do animate, be exact. Easing and duration are decisions, not
 defaults you inherit from a snippet.
 
 The rules name what the eye and hand experience, not an API. For how the project's stack expresses
@@ -39,11 +60,6 @@ polling that keep running off-screen, and state updates that re-render a compone
 are the `web-performance` concern; hover styles gated to a precise pointer and enlarged hit areas
 are the `touch` concern; animated blobs behind a hero are the `generic-defaults` concern; focus,
 names and the rest of the accessibility floor are the `accessibility` concern.
-
-Contents: `should-it-animate`, `name-the-purpose`, `cheapest-tool`, `properties`, `physicality`,
-`easing`, `duration`, `dropdown-example`, `springs`, `interruption-and-exit`, `page-load`,
-`stagger`, `choreography`, `reduced-motion`, `pointer-gating`, `personality`, `feel-check`,
-`never-ship`.
 
 ## Should it animate: `should-it-animate`
 
@@ -262,7 +278,7 @@ allows, not a target.
 - **Bigger elements and longer travel get more time**; a full-screen sheet or a very steep curve
   can justify more than a tooltip. A 500ms fade on a dropdown can't. Duration and easing move
   together.
-- Hover transitions: `animation.duration_ms.hover` feels native; 400ms feels like the UI is thinking.
+- Hover transitions: `animation.duration_ms.hover` feels native; 400ms feels laggy.
 - Small, frequent interface motion sits near the short end of its role; a shorter dropdown feels
   more responsive than a longer one.
 - Explanatory and marketing motion may run longer than any role.

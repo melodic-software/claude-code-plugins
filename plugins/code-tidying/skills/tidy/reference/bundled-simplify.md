@@ -5,7 +5,7 @@ Detail behind the boundary section in
 bundled surface, the upstream section to read for the current behavior,
 and the event that makes it worth checking again. The sibling `batch-simplify` skill keeps its own
 record against the same surface in
-[../../batch-simplify/context/bundled-simplify.md](../../batch-simplify/context/bundled-simplify.md#decision-records).
+[../../batch-simplify/context/bundled-simplify.md](../../batch-simplify/context/bundled-simplify.md), "Decision records".
 
 ## Decision records
 

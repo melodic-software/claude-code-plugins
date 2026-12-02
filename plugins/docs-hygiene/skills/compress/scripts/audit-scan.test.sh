@@ -68,6 +68,15 @@ trap 'rm -rf "$SCRATCH"' EXIT
 RULES_REL="$SCRATCH/rules"
 mkdir -p "$RULES_REL/.claude/rules"
 printf '# rule\n\njust really basically actually simply perhaps somewhat very quite might note that keep in mind\n' >"$RULES_REL/.claude/rules/example.md"
+
+QUOTED="$SCRATCH/quoted.md"
+{
+  printf '# Quoted sources\n\n'
+  printf '> It is really just basically actually simply very quite important, as the author put it.\n\n'
+  printf 'The book says "you really just basically actually simply want very quite small steps" here.\n\n'
+  printf 'This page records each source with its page number, its claim and the decision it supports.\n'
+} >"$QUOTED"
+assert_classify "flavor tokens only in a blockquote and quotes classify SKIP" '| SKIP |' "$QUOTED"
 out4="$(
   cd "$RULES_REL" || exit 1
   bash "$SCAN" .claude/rules/example.md 2>/dev/null

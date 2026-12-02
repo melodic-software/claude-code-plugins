@@ -6,14 +6,7 @@ directory the caller names.
 
 ## Inputs
 
-| Input | Meaning |
-|---|---|
-| `private-key` | The private key, base64 PKCS#8 DER as `keygen.mjs` writes it. Pass a secret through `with:`; the action reads it in its one step's `env:` and nowhere else |
-| `expected-key-ids` | The key ids a record may name, whitespace-separated: normally the second field of the committed public key file |
-| `job-id` | The producing job's key, the same fixed string the seal step passed |
-| `max-bytes` | One `name=bytes` line per payload name that may open, with its plaintext cap |
-| `directory` | An absolute path, missing or empty, outside the workspace (for example under `runner.temp`) |
-| `sealed-length`, `sealed-1` … `sealed-6` | The seal step's outputs, as the producing job mapped them |
+[`action.yml`](action.yml) declares each input with its default and description.
 
 The key is checked first: an empty or malformed key fails, even with nothing sealed. With no
 `sealed-length` and no chunk, nothing opens and the directory is made empty.
