@@ -323,30 +323,13 @@ what keeps Phase 3's rule from reading as advice a coordinator may opt out of.
 
 ## Phase 5: Apply, only under `--fix`
 
-Per-finding confirmation, project scope only, bounded by the scope table under "Read-only contract, and where mutation can reach". Refuse and name the
-canonical source if a fix or a suppression would write into a derived-exclusion path.
+Only under `--fix`: read [reference/apply.md](reference/apply.md).
 
-The apply-verify step judges work this same run produced, so it is delegated: hand the applied diff
-and the finding it claims to resolve, the artifact rather than this run's reasoning, to a cross-vendor
-advisor when one is enabled and set up (the OpenAI Codex plugin, say, invoked per its own docs),
-with a **fresh-context (non-fork) subagent** as the stated fallback. Resolve the `verification` level once per run with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-pass` and copy its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`, and `off`, which acts as `light` here, neither this apply-verify dispatch nor Phase 6's main-session verification runs and nothing is verified inline in their place: record `skipped` for the reason `verification: skipped (<level>)` and mark findings and fixes `(unverified)`, as "When dispatch is unavailable" below says. A delegated lane applies its own skill's level.
+Every run resolves the `verification` level once with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-pass` and copies its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`, and `off`, which acts as `light` here, neither this apply-verify dispatch nor Phase 6's main-session verification runs and nothing is verified inline in their place: record `skipped` for the reason `verification: skipped (<level>)` and mark findings and fixes `(unverified)`, as "When dispatch is unavailable" below says. A delegated lane applies its own skill's level.
 
 ### When dispatch is unavailable
 
-The apply-verify step and delegated lanes that mandate subagent dispatch **require** that dispatch.
-When the Agent tool is blocked, unavailable, or the probed depth budget does not permit the spawn a
-step needs:
-
-1. **Record per-lane verification mode** in the lane's terminating record and the assembled report (`verified` |
-   `inline` | `skipped`) for every lane that mandates independent verification.
-2. **Mark unverified findings.** Proposals or applied fixes that did not receive an independent
-   verifier carry an `(unverified)` marker and are never presented as resolved.
-3. **Do not silently complete.** The `skipped` section and report header name dispatch
-   unavailability, and the probed depth budget, when either prevented a mandated verification phase.
-4. **The main-session pass is the one that survives a lowered depth budget**, because it spawns from
-   the top of the session rather than from inside a lane. A run that could verify no lane inline can
-   usually still verify the assembled set, so `inline` per lane and a completed Phase 6 verification
-   is the ordinary shape on a depth-1 host, not a degraded one. Where the depth limit comes from: [let subagents spawn their own subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents).
+When the Agent tool is blocked, unavailable, or the depth budget forbids a spawn a step needs, or the verification level is `light` or `off`, read [reference/no-dispatch.md](reference/no-dispatch.md).
 
 ## Phase 6: Assemble, verify the assembled set, report
 

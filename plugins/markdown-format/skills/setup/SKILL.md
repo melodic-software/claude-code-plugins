@@ -15,10 +15,10 @@ allowed-tools:
   - "Bash(sh \"${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh\" --resolve:*)"
   - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh --resolve)"
   - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh --resolve:*)"
-  - "Bash(sh \"${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh\" --resolve)"
-  - "Bash(sh \"${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh\" --resolve:*)"
-  - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh --resolve)"
-  - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh --resolve:*)"
+  - "Bash(sh \"${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-lint.sh\" --resolve)"
+  - "Bash(sh \"${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-lint.sh\" --resolve:*)"
+  - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-lint.sh --resolve)"
+  - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-lint.sh --resolve:*)"
 shell: bash
 ---
 
@@ -64,8 +64,8 @@ install described below. All are non-interactive. Never prompt when the action i
 ## `check` (read-only)
 
 The hook script (`${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh`), the adapter
-(`${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh`) and the gates it applies for the batch row and both
-pre-commit entries (`${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-gates.sh`) are the single source of
+(`${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh`) and the gates it applies for the batch row and the
+pre-commit entry (`${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-gates.sh`) are the single source of
 truth for what the plugin requires and how it resolves things; step 6 asks the resolver itself.
 
 **Read them first.** Probe what they actually do, don't recite this file. Then read the
@@ -132,7 +132,7 @@ Report the probes informationally and note that re-enabling restores the FAIL se
    fallback. An unconfigured repo gets no rules, not the defaults.
 6. **What each concern resolves to.** From the repository root run
    `sh "${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh" --resolve` and
-   `sh "${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh" --resolve`. Each prints one row: plugin, concern,
+   `sh "${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-lint.sh" --resolve`. Each prints one row: plugin, concern,
    source, tool, found, detail, tab-separated. It reads the configs and runs nothing. Append
    repository paths (`--resolve docs/a.md tools/b.md`) for one row per file, since the opt-in is
    per path: the detail column then names the config closest to that file and the binary that
@@ -170,7 +170,7 @@ Report the probes informationally and note that re-enabling restores the FAIL se
 10. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 11. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
-   from the repository. It lists `format` and `lint`. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined` is
+   from the repository. It lists `format`, and a retired `lint` entry while one is still installed. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined` is
    INFO (this clone said no; silent at session start), and `missing`, `stale`, `modified` or `superseded` is a
    FAIL whose remediation is `apply install-git-hooks`; a `superseded` detail lists what an install under an earlier plugin or entry name left (the single entry these two replaced), which that action removes on the user's yes. A `tool\t<tool>\tmissing` line means the
    installed entry cannot run here: list every such tool (the entry's resolved tool) with its install method from the
@@ -218,7 +218,7 @@ with your own edit tools.
    `--manager` when you passed one). It prints `installed`, `refreshed`, `unchanged`, `refused` or
    `blocked` per entry; `refused` means a locally edited copy, which the `modified` decision
    covers, and `blocked` means another tool owns the local hooks directory, which the
-   `hooks-path-owned` decision covers.
+   `hooks-path-owned` decision covers. It adds one row per retired entry it found installed: `retired` (its marker and copy removed), `stubbed` (its copy replaced with a stub that exits 0 while a hook-manager job, line or config hook still runs it), `refused` (a copy edited after install, kept until `--force`) or `unsafe-path` (a symlink on the way, so nothing was removed); the retired `superseded` decision covers what remains.
 5. **Decisions.** Read [reference/git-hook-decisions.md](reference/git-hook-decisions.md) for
    what each kind asks of you, apply each one, then rerun `plan` until only the decisions you
    chose to leave remain.
@@ -226,8 +226,8 @@ with your own edit tools.
 
 The `format` entry rewrites: at commit it formats the staged Markdown files and stages the result,
 so tell the user that a commit can change the files it contains, and that a partly staged Markdown
-file is refused untouched. The `lint` entry only reports findings on the lines the commit adds. A
-decline of the earlier single entry carries to both.
+file is refused untouched, and that it blocks only on a finding `--fix` leaves on a line the commit
+adds. A decline of the earlier single entry carries to it.
 
 A remote entry stays in the committed `lefthook.yml`, so stop it in one clone by skipping its job,
 `markdown-format-remote-<entry>`, in the clone's untracked `lefthook-local.yml`; a failing remote job prints
@@ -236,7 +236,7 @@ path](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/con
 says when to use it and how to drop it.
 
 When the user does not want an entry in this clone, run
-`node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" decline --entry format` (or `lint`); the
+`node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" decline --entry format`; the
 session-start drift line then stays silent until `verify` runs by hand, and `--undo` reverses it.
 Add `--global` (with or without `--undo`) to decline the entry in every clone;
 `git config --global checks.git-hooks.declined true` declines every entry of every plugin, and an

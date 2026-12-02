@@ -162,9 +162,7 @@ naming what the question never presented cannot be met.
 
 ## Deep inventory
 
-A home-directory target, or any target with `--deep`, starts with the read-only `inventory` subcommand (`hygiene.py inventory --target <target> --data-root <data-root> [--deep]`, plus the same policy flags §1's `scan` takes).
-A bare `/disk-hygiene:clean ~` runs it before any `scan`. It asks no question and passes no confirmation-gate row. Present its report grouped by category, `CANDIDATE` rows first; report `UNKNOWN` rows and each `bounded_rows` entry (a known-large store summed under an entry budget, not listed) as coverage gaps, a `size_is_lower_bound` size as a lower bound, and never call the report complete while `fully_inventoried` is false ([scan-flags.md](reference/scan-flags.md#--deep)).
-It only reports: removing a listed entry still takes `scan`, a fresh `preview` and the removal approval, and every `KEEP` row needs a specific reason ([safety-model.md](reference/safety-model.md#deep-inventory-is-report-only), [scan-flags.md](reference/scan-flags.md#--deep)).
+A home-directory target, or any target with `--deep`, runs the read-only `inventory` subcommand before any `scan`: read [reference/deep-inventory.md](reference/deep-inventory.md) first. It only reports; removal still takes `scan`, a fresh `preview` and the removal approval.
 
 ## 1. Create a read-only snapshot
 
@@ -236,7 +234,7 @@ invocation-specific choice and replaces every standing layer. Every overlay can 
 and add protected globs, and `version: 2` adds `rules` and `elevation`; none can weaken hard guards.
 The [overlay schema](reference/policy-overlay.schema.json) lists every field; version 1 files load
 unchanged. The scan output names its `policy_sources`, its `policy_warnings` and the effective
-`elevation`. Scan errors and unvisited protected roots are coverage gaps, not clean. A hint's `entry_types` and the snapshot's `empty_directory_paths` are in [scan-flags.md](reference/scan-flags.md#coverage-and-hint-fields). Other locations: [config locations](../../reference/config-locations.md).
+`elevation`. Scan errors and unvisited protected roots are coverage gaps, not clean. A hint's `entry_types` and the snapshot's `empty_directory_paths` are in [scan-flags.md](reference/scan-flags.md#coverage-and-hint-fields). Home-root hint claims and their sources: [home-leftover-hints.md](reference/home-leftover-hints.md). Other locations: [config locations](../../reference/config-locations.md).
 
 The scan output may also carry an `os_autoclean` advisory when the target overlaps a zone an OS
 mechanism (Windows Storage Sense, systemd-tmpfiles) should own. Surface its recommendation in the

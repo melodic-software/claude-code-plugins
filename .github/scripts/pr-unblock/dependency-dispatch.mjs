@@ -2,7 +2,7 @@ import { DEPENDABOT_ID, DEPENDABOT_LOGIN, RED } from "./dependency-classify.mjs"
 import { isPrUnblockTitle } from "../lib/run-title.mjs";
 import { emptyRecord, isHandled, markHandled, sendDispatch, startOf } from "./dispatch-record.mjs";
 import { LIMIT_DEFAULTS } from "../work-resolve-issue/limits.mjs";
-import { anyHandles, headLagStop, permanentlyHandles, releasedBy, stopRelease } from "./limit-stop.mjs";
+import { anyHandles, headLagStop, permanentlyHandles, releasedBy, stopRelease, unblockRuns, unblockWorkflow } from "./limit-stop.mjs";
 import { postingAttempt } from "../../actions/report-check-run/posting-run.mjs";
 import { unblockCheckNames } from "./gate-source.mjs";
 import { ciStatusOf, classifyPull, commitFilesReader, GATE_HOLD_SKIP, gateCheckRuns, gateHoldOnly, newestOf, newestRound } from "./review-dependency.mjs";
@@ -12,7 +12,7 @@ const [VERDICT_CHECK, EARLIER_VERDICT_CHECK] = unblockCheckNames("review-depende
 
 export const DEFAULTS = Object.freeze({
   base: "main",
-  workflow: "pr-unblock.yml",
+  workflow: unblockWorkflow("review-dependency"),
   checkName: CHECK,
   earlierCheckName: EARLIER_CHECK,
   verdictCheckName: VERDICT_CHECK,
@@ -199,7 +199,7 @@ export async function dispatchDependencyReviews({
       continue;
     }
     try {
-      active ??= (await api.listWorkflowRuns(workflow)).filter((run) => run.status !== "completed");
+      active ??= (await unblockRuns(api, "listWorkflowRuns", workflow)).filter((run) => run.status !== "completed");
     } catch (error) {
       log(`::warning::#${node.number}: ${workflow} run listing ${error.rateLimited ? "is rate limited" : "could not be read"} (${error.message}); skipped, a later run retries`);
       continue;
@@ -218,7 +218,7 @@ export async function dispatchDependencyReviews({
       base,
       node,
       label: "review-dependency ",
-      inputs: { "pr-number": String(node.number), activity: "review-dependency", "dispatcher-run-id": String(runId) },
+      inputs: { "pr-number": String(node.number), "dispatcher-run-id": String(runId) },
     });
     if (id === null) {
       failed += 1;

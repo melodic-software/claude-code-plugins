@@ -5,4 +5,4 @@ case "$src" in
   */info/lefthook-remotes/*) ;;
   *) exit 0 ;;
 esac
-exec sh "${src%/*}/../remote-entry.sh" pre-commit go-format-remote-format "${src%/*}/../../plugins/go-format/git-hooks/format.sh" "$@"
+exec sh "${src%/*}/../remote-entry.sh" pre-commit go-format-remote-format "${src%/*}/../../plugins/go-format/git-hooks/format.sh"

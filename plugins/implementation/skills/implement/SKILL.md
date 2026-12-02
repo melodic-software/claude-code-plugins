@@ -143,39 +143,7 @@ When implementing across components, respect the project's own dependency direct
 
 Most important discipline in execution. Plans are hypotheses, implementation is the experiment.
 
-**Divergence signals:**
-
-- Build errors that suggest the approach won't work (not just typos)
-- A dependency or API behaves differently than the plan assumed
-- The implementation is significantly more complex than estimated
-- You're writing workarounds or hacks to make the plan fit
-- Tests reveal edge cases the plan didn't account for
-- Nothing is failing, but a newer or better option turns up: an outdated or superseded dependency, a better library or approach
-
-**Design signals.** Before you file friction as a plan problem, compare what you just did with the rows below. A match on any row means the design, not only the plan, may have to go.
-
-| You just | For example | It points to |
-|---|---|---|
-| Weakened a type so the type checker would pass | A type-checker suppression on the new line, a parameter widened to `object`, a property taken out of a schema's `required` list | A boundary in the wrong place |
-| Made a caller work by having it lean on a module's internals | A script that parses another script's log text instead of reading its exit code | A boundary in the wrong place |
-| Added a lock or a retry to settle a race or an ordering bug that would not exist if another component owned the state | Two workers in one wave appending to `DEVIATIONS.md` behind a lockfile, where the race would not exist if the orchestrator owned the file | State owned by the wrong component |
-| Hit one cause a second time | Two or more `DEVIATIONS.md` entries that trace to one cause, or a workaround about to be copied to a second file | A problem the plan cannot absorb |
-
-Length is not a row. Code that parses a messy format, such as a transcript JSONL file, can run long in a sound design; judge where it is divided, not how many lines it has.
-
-**When divergence is detected:**
-
-1. **Stop writing code until the severity is assessed.** Do not push through a broken approach
-2. **Research before declaring something impossible.** Before telling the user "this can't be done", look one level deeper: the dependency's issue tracker for workaround flags, bypass options, alternative APIs. Present "I've tried two things and they didn't work" as a progress update, not a conclusion
-3. **Assess severity:**
-   - **Minor** (typo in plan, small API difference) → proceed and note: fix inline, note the deviation
-   - **Moderate** (approach needs adjustment but direction is right, or a newer or better option exists while the plan still meets its criteria) → flag and continue: log it, surface it in the return and the PR, and keep building. An adjustment updates the plan and documents what changed and why; research alternatives first, don't settle for workarounds when a proper solution may exist. A better option is never adopted unasked: weigh it with `/planning:devils-advocate incumbent` (if enabled) or `/discipline:pick-for-the-problem` (if enabled) when those plugins are enabled (otherwise compare the two in the report yourself and say once that the `planning` or `discipline` plugin would stress-test the choice), and leave the switch to the user or to a Major replan
-   - **Major** (fundamental assumption was wrong, such as a falsified load-bearing assumption, or going on needs a scope change or a hard-to-reverse action) → stop and replan. Run external research first to find alternative approaches (invoke `/discovery:research` (if enabled) via the Skill tool, otherwise a disciplined multi-source lookup), then route back to the planning skill (invoke `/planning:plan review` (if enabled) via the Skill tool) to re-plan. The user approved a plan that no longer works, they need to approve the new direction, informed by fresh research
-4. **For major divergence:** switch to plan mode for safe exploration while redesigning the approach. Exit plan mode only after the revised plan is clear and its first draft answers yes to each check: Is it smaller than the failed attempt? Does it list what it drops before what it adds? Does it start from the goal and what the failed attempt proved, never from the broken code?
-
-**Non-interactive fork (autonomous runs only):** see `/implementation:implement-dispatch` "Divergence in non-interactive runs". Moderate divergence takes the conservative option + a deviations log instead of deadlocking; Major still stops. Interactive sessions keep the escalation ladder above unchanged.
-
-**Opt-in deviation log (interactive):** an interactive session may keep the same append-only `DEVIATIONS.md` beside the plan artifact, typing entries per the contract in `/implementation:implement-dispatch` "Divergence in non-interactive runs" (plan-confirmed / discovery / deviation / human-decision; a deviation answers plan said / found / chose / revisit). Worth opting into when the session is long, the plan is contested, or a handoff is likely: the Moderate rung's "document what changed and why" then has a durable home instead of scrollback, and Step 5's fold-back has something to read.
+Watch for divergence signals at every step: a build error that suggests the approach won't work, a dependency or API that behaves differently than planned, complexity well past the estimate, a workaround written to make the plan fit, an edge case the plan missed, or a newer or better option. At the first one, stop writing code and read [context/divergence.md](context/divergence.md): the design signals, the Minor, Moderate and Major severity ladder, the non-interactive fork and the opt-in deviation log.
 
 ## Step 3.5: Scope-fence drift detector (run at every decision boundary)
 
@@ -213,52 +181,7 @@ For non-trivial implementations (3+ steps), track each major logical block from 
 
 ### Phase-boundary discipline (the durable layer)
 
-In-session task state lives in the harness and does not survive a context clear. The durable mirror is the plan artifact plus handoff notes. Where these live: per the lifecycle artifact protocol ([`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md)). Plan progress is marked in the plan file in the memory slice (`<memory_dir>/<slug>/PLAN.md`, default `.work/`), handoff entries are timestamped notes in the memory slice's handoffs home. Both are self-ignored and never committed, so when marking changes the plan, refresh its paste in the pull request body or the linked issue. Write a pull-request body refresh before the push that carries the phase's commit, or after the last push's CI run has finished, never as its own edit right after a push (which workflows a body edit starts: [pull_request](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)).
-
-**Phase-boundary review, before the ritual.** A phase whose plan entry carries a `Review:` concern tag gets one review per tag, invoked via the Skill tool when the `review` plugin is enabled (otherwise a fresh-context subagent handed only the phase diff against the same `--base`, the tag and the gate's CRITICAL, IMPORTANT and SUGGESTION scale reviews it, so the re-review and `DEVIATIONS.md` rules below apply unchanged, and the boundary report says the `review` plugin would run that review), before item 1's verdict and item 3's commit; a phase with no tag gets none, and a `Review:` value outside this table (an evidence description) dispatches nothing.
-
-| `Review:` tag | Invocation |
-|---|---|
-| `architecture` | `/review:quality-gate architecture` (if enabled) |
-| `security` | `/review:quality-gate security` (if enabled) |
-| `code-design` | `/review:quality-gate code-design` (if enabled) |
-| `concurrency` | `/review:quality-gate slice concurrency` (if enabled) |
-
-Each call passes `--base <previous phase-boundary commit>` and `--report-only`, plus `--quality-bar <value>` only when the plan has a `Quality bar:` line, and carries no rationale: the gate's fresh-context reviewer gets the phase diff, the tag and that line. Sequence: review, fix inside the phase fence, one re-review against the same base, then item 1's verdict last. Any CRITICAL on the re-review goes to `DEVIATIONS.md` as a blocking `human-decision` entry and is escalated once; it never loops. Inputs, fixes, the re-review and the escalation: [context/phase-review.md](context/phase-review.md).
-
-**At every phase boundary** (the phase's sanity check passes), perform this ritual atomically:
-
-1. **Verify acceptance criteria, then mark plan progress**. Before setting the completed phase's tag to `[DONE]`, confirm the phase's acceptance criteria hold. Self-review is the floor; for any phase beyond a mechanical, behavior-preserving change (where an objective build/test/lint pass is verification enough), and for every phase, mechanical ones included, when `verify_mechanical_phases` resolves `true`, that verdict is rendered by an agent that did not produce the phase's changes: a fresh-context verifier handed binary criteria and the diff, withholding your rationale, or the cross-vendor option `/verification:confirm` (if enabled) names, never the producing context auditing itself, which converges on approval rather than detection. Resolve `verify_mechanical_phases` once per run, before the first phase boundary, from the default `false`, `${user_config.verify_mechanical_phases}` and the repository's `docs/conventions/implementation.yaml`, by the floor, root and invalid-value rules in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md), and report the value and the layer that supplied it in one line. Resolve the `verification` level once beside it with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin implementation --skill implement --file docs/conventions/implementation.yaml` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)): `strict` resolves `verify_mechanical_phases` `true`; `light`, and `off`, which acts as `light` here, dispatch no verifier and write `verification: skipped (<level>)` in the plan mark, never verifying inline in its place, unless `verify_mechanical_phases` resolved `true`, which keeps the verifier on every phase. Then set the tag to `[DONE]` in the plan artifact and tick its step boxes; keep any parent/roadmap documents that mirror phase status in sync in the same turn
-2. **Update the status summary** in the topic's memory slice (`<memory_dir>/<slug>/`, default `.work/`). Current phase, next concrete action, blockers, and a resume pointer: when step 4 writes a handoff entry, the pointer names it by its topic (the newest `phase-N` note in `<memory_dir>/handoffs/`, since that file does not exist yet when this step runs); otherwise it names the PLAN.md path and the next phase
-3. **Commit** the phase's source-code changes in a single commit. The plan and the memory-slice files (status summary, handoffs) are self-ignored and never enter the commit, so plan marks update in place. Do not present or run the commit until steps 1-2 are done. When git is owned by the user, still complete steps 1-2 first and hand them the commit before step 4
-4. **Route the continuation, last**. Phases of one approved plan are the same task, so a boundary does not by itself end the turn. Write a handoff entry and stop only on this skill's own conditions: a model or domain switch for the next phase, the end of the run, a commit gate only the user can pass, or the work moving to another session or checkout. For everything else about the window at this boundary (keep going, compact, clear or hand off, including a heavy window, a pause, repeated failed corrections, an already-compacted run whose output is degrading, and the step into review), route the next step with `/session-flow:workflow` (if enabled), handing it the PLAN.md path and the next phase as the facts it needs. A compaction is the user's to type; an unattended run relies on automatic compaction. Without session-flow, see <https://code.claude.com/docs/en/context-window#when-your-context-fills-up>. When this step writes a handoff entry, it ends the turn, so nothing in this ritual runs after it. Invoke `/session-flow:handoff` (if enabled) via the Skill tool (file method, topic `phase-N`); otherwise write a timestamped handoff note to the memory tier's handoffs home (`<memory_dir>/handoffs/`, default `.work/handoffs/`). When the `session-flow` plugin is enabled, its STOP gate is the end of the turn, that skill owns the handoff surface and format, and the note is never written free-hand. When that skill is present it defines which sections the note carries. Do not restate them here. Without it, this skill owns the fallback shape, so the note must stand on its own: what shipped, the decisions made and why, the approaches tried and ruled out, the files modified, anything already applied that must not be repeated, and the ordered remainder of the work. Plus the two items specific to a phase boundary, the sanity-check evidence for the phase just closed and the pointer into the next phase. A note carrying only the latter two forces the next session back into the diffs, which is the rediscovery the paragraph below says this ritual prevents. The fallback note ends with, and the response prints, a copy region in exactly the engine's shape: the copy-instruction line, a top rail, the `Read @` directive, the `Prior session:` line, the `Handoff origin:` line, the `Next:` line carrying one to five headline lines (or `Next: none (closed)` alone, for a closing handoff), and a bottom rail
-
-   ```text
-   `/clear`, then copy everything between the dashed lines:
-
-   ──────────────────────────────────────────────────────────
-   Read @<handoffs-dir>/<TS>-handoff-<topic>.md, confirm its Original goal still governs the remaining next steps, then continue them.
-   Prior session: <UUID>.
-   Handoff origin: <remote URL, userinfo stripped> <repo-relative path>
-   Next:
-   <first remaining action, one plain headline line, no bullet>
-   <second remaining action, or delete this line>
-   ──────────────────────────────────────────────────────────
-   ```
-
-   On a markdown surface (session-flow's [Markdown surfaces](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/session-flow/reference/save-point.md#markdown-surfaces) owns the detection), the fallback prints the copy line as ``Run `/clear`, then paste this:`` and the lines between the rails inside a fenced `text` block in place of the rails, every line unchanged; the note file keeps the rails.
-
-   That copy region, whether the handoff skill prints it or the fallback note does, is the next-phase resume prompt: when the plan has a Phase N+1 still `[TODO]`, its `Next:` lines start that phase from cold (status summary + plan); when the final phase is done, they name the plausible next step (review pass, retro, or PR) instead of a prose summary. Leave the resume prompt out only when the sanity check failed or the user said "stop after this"
-
-**Why a durable record every phase:** the plan marks and status summary let any later session resume from the plan and the newest note instead of reading source diffs to reconstruct what was tried. When a boundary does write a handoff entry, it carries the decisions and dead ends a resumed session would otherwise rediscover.
-
-**Mid-phase**, when a pause is imminent, the user reports the session is heavy, a context-measuring mechanism says to fork, or the responses themselves are drifting, route the next step with `/session-flow:workflow` (if enabled), otherwise write a handoff note in the memory slice and say once that the `session-flow` plugin would route the step (topic for any handoff it routes to, e.g. `wip-checkpoint`). Not on your own estimate of the remaining window: a budget reading is a measurement, not a decay signal.
-
-We treat the phases of one approved plan as one task and leave the compact, clear or handoff choice to the workflow router. Entering implementation from a finished plan still starts in a fresh session.
-
-- **Pointer**: for what to do when the window fills, see <https://code.claude.com/docs/en/context-window#when-your-context-fills-up>.
-
-In orchestrated runs, the orchestrator may stay resident across phase boundaries instead of clearing. Criteria per `/implementation:implement-dispatch` "Resident-vs-clear at phase boundaries"; a boundary that clears runs the ritual above in full, and a resident one runs the reduced form that skill's "Phase boundaries" section defines.
+At every phase boundary (the phase's sanity check passes), and before a mid-phase pause, read [context/phase-boundary.md](context/phase-boundary.md) and run it: where the durable record lives, the phase-boundary review for a `Review:` tag (with [context/phase-review.md](context/phase-review.md)), and the four-item ritual (verify then mark, status summary, commit, route the continuation last). Values it uses, resolved here: `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`; the `verify_mechanical_phases` user layer is `${user_config.verify_mechanical_phases}` (unexpanded means unset).
 
 ## Step 5: Completion and Handoff
 

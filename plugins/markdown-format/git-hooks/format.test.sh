@@ -8,7 +8,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT CLAUDE
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/format.sh"
-LINT="$HERE/lint.sh"
+LINT="$HERE/markdown-lint.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
 REAL_MD="$(command -v markdownlint-cli2 || true)"
 [[ -n "$REAL_MD" ]] || REAL_MD="$(cd "$PLUGIN/../.." && pwd)/node_modules/.bin/markdownlint-cli2"
@@ -43,6 +43,7 @@ new_repo() {
 
 FIXED=$'# T\n\ntext\n'
 RAW="$(printf '# T\n\ntext')"
+HINT='markdown-format: fix the findings markdownlint-cli2 reported above, or adjust the repository markdownlint config.'
 
 new_repo
 printf '# T\n\ntext' >"$REPO/a.md"
@@ -112,8 +113,49 @@ expect "a partly staged file that is not Markdown does not refuse the commit" "0
 new_repo
 printf '# T\n\n<b>x</b>\n' >"$REPO/a.md"
 git -C "$REPO" add a.md
-expect "an unfixable finding is not reported and does not fail the format entry" "0||" "$(check "$REPO")"
+expect "an unfixable finding on an added line fails the format entry, naming the line" "1||a.md:3: MD033/no-inline-html Inline HTML [Element: b]
+$HINT" "$(check "$REPO")"
 expect "the file with only an unfixable finding keeps its bytes" "$(printf '# T\n\n<b>x</b>')" "$(cat "$REPO/a.md")"
+git -C "$REPO" commit -q -m html --no-verify
+printf '# T\n\n<b>x</b>\n\nmore   \n' >"$REPO/a.md"
+git -C "$REPO" add a.md
+expect "an unfixable finding on a line the commit leaves alone does not block" "0|a.md|" "$(check "$REPO")"
+expect "the added line is fixed and the untouched finding line keeps its bytes" "$(printf '# T\n\n<b>x</b>\n\nmore')" "$(git -C "$REPO" show :a.md)"
+
+new_repo
+git -C "$REPO" config checks.markdown-format.lint.declined true
+printf '# T\n\n<b>x</b>\n\n\n\nend' >"$REPO/a.md"
+git -C "$REPO" add a.md
+expect "a declined lint entry: the file is still formatted and its finding does not block" "0|a.md|" "$(check "$REPO")"
+printf '# T\n\n<b>y</b>\n' >"$REPO/gone.md"
+git -C "$REPO" add gone.md
+rm "$REPO/gone.md"
+git -C "$REPO" reset -q a.md
+expect "a declined lint entry: a staged file deleted from the work tree is not linted either" "0||" "$(check "$REPO")"
+
+new_repo
+printf '# T\n\n<b>x</b>\n\n\n\nend' >"$REPO/a.md"
+git -C "$REPO" add a.md
+expect "a fix that removes lines still reports the unfixable finding at its line in the written file" "1|a.md|a.md:3: MD033/no-inline-html Inline HTML [Element: b]
+$HINT" "$(check "$REPO")"
+git -C "$REPO" reset -q a.md
+printf '# T\n\n\n\ntext\n' >"$REPO/b.md"
+git -C "$REPO" add b.md
+git -C "$REPO" commit -q -m drift --no-verify
+printf '# T\n\n\n\ntext\n\n<b>x</b>\n' >"$REPO/b.md"
+git -C "$REPO" add b.md
+expect "a finding below untouched drift is reported at its line in the file as committed, not in the fixed copy" "1||markdown-format: b.md: skipped formatting drift on untouched lines (1 hunk)
+b.md:7: MD033/no-inline-html Inline HTML [Element: b]
+$HINT" "$(check "$REPO")"
+
+new_repo
+printf '# T\n\npara1\n\npara2\n\npara3\n' >"$REPO/a.md"
+git -C "$REPO" add a.md
+git -C "$REPO" commit -q -m paragraphs --no-verify
+printf '# T\n\nx\n\n\n\npara1\n\npara2\n\npara3\n\n<b>y</b>\n' >"$REPO/a.md"
+git -C "$REPO" add a.md
+expect "a finding on an added line still blocks after a fix above it removes lines" "1|a.md|a.md:11: MD033/no-inline-html Inline HTML [Element: b]
+$HINT" "$(check "$REPO")"
 
 new_repo
 printf '# T\n\ntext\n\n\n\nend\n' >"$REPO/a.md"
@@ -153,7 +195,8 @@ new_repo
 printf '# T\n\ntext' >"$REPO/gone.md"
 git -C "$REPO" add gone.md
 rm "$REPO/gone.md"
-expect "staged then deleted from the work tree: nothing is rewritten and the entry passes" "0||" "$(check "$REPO")"
+expect "staged then deleted from the work tree: nothing is rewritten, and the staged copy's finding blocks" "1||gone.md:3: MD047/single-trailing-newline Files should end with a single newline character
+$HINT" "$(check "$REPO")"
 expect "staged then deleted: the file is not recreated" "no" "$([[ -e "$REPO/gone.md" ]] && echo yes || echo no)"
 
 new_repo
@@ -228,7 +271,8 @@ git -C "$REPO" add -A
 git -C "$REPO" commit -q -m config --no-verify
 printf '# T\n\ntext' >"$REPO/a.md"
 git -C "$REPO" add a.md
-expect "unapproved executable config, agent commit: silent, exit 0" "0||" "$(CLAUDECODE=1 check "$REPO")"
+GATE_AGENT="markdown-format trust gate: markdownlint-cli2 skipped for files under .markdownlint-cli2.cjs; it can run repository code and is not approved. Approval is the user's."
+expect "unapproved executable config, agent commit: told the verdict, exit 0" "0||$GATE_AGENT" "$(CLAUDECODE=1 check "$REPO")"
 expect "an unapproved config never runs: the file keeps its bytes" "$RAW" "$(cat "$REPO/a.md")"
 marker="$(cd "$REPO" && bash "$LINT" 2>&1 >/dev/null | sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
 mkdir -p "$marker"
@@ -240,7 +284,7 @@ expect "the approved rewrite landed" "${FIXED}x" "$(
 printf '// unreviewed revision\n' >>"$REPO/helper.cjs"
 printf '# T\n\ntext' >"$REPO/b.md"
 git -C "$REPO" add b.md
-expect "a changed module the config requires revokes the approval" "0||$RAW" "$(check "$REPO")$(cat "$REPO/b.md")"
+expect "a changed module the config requires revokes the approval" "0||$GATE_AGENT$RAW" "$(CLAUDECODE=1 check "$REPO")$(cat "$REPO/b.md")"
 
 new_repo
 mkdir -p "$REPO/.githooks/markdown-format"
@@ -307,7 +351,7 @@ expect "the escaping shim did not run" "$RAW" "$(cat "$REPO/a.md")"
 new_repo
 INSTALL="$PLUGIN/lib/git-hooks/install.mjs"
 status="$(node "$INSTALL" copy --scope local --repo "$REPO")"
-expect "the vendored installer installs both entries" '[{"entry":"format","status":"installed"},{"entry":"lint","status":"installed"}]' "$status"
+expect "the vendored installer installs the format entry alone" '[{"entry":"format","status":"installed"}]' "$status"
 expect "the installed format copy carries the stamp on line 2" yes \
   "$(grep -qE '^# markdown-format format sha256:[0-9a-f]{64}$' < <(sed -n 2p "$REPO/.git/hooks/markdown-format/format.sh") && echo yes)"
 expect "the adapter, the gates and the resolver are installed beside the scripts" yes \
@@ -326,8 +370,14 @@ git -C "$REPO" add a.md
 err="$(git -C "$REPO" commit -q -m finding 2>&1)"
 expect "git commit fails on a finding on an added line" "1" "$?"
 expect "the commit failure names the line" "a.md:3: MD033/no-inline-html Inline HTML [Element: b]" "$(printf '%s\n' "$err" | head -1)"
-expect "verify reports both entries ok after the install" "ok	format
-ok	lint" "$(node "$INSTALL" verify --repo "$REPO")"
+expect "verify reports the format entry ok after the install" "ok	format" "$(node "$INSTALL" verify --repo "$REPO")"
+git -C "$REPO" restore --source=HEAD --staged --worktree -- a.md
+printf '# T\n\n<b>x</b>\n' >"$REPO/gone.md"
+git -C "$REPO" add gone.md
+rm "$REPO/gone.md"
+err="$(git -C "$REPO" commit -q -m gone 2>&1)"
+expect "an installed copy checks a staged file deleted from the work tree, naming its finding" \
+  "1|gone.md:3: MD033/no-inline-html Inline HTML [Element: b]" "$?|$(printf '%s\n' "$err" | head -1)"
 
 new_repo
 printf '# T\n\nAllow Bash(git *) and Bash(npm *) here.\n\nMiddle paragraph.\n\n\n\nExisting paragraph.\n' >"$REPO/a.md"

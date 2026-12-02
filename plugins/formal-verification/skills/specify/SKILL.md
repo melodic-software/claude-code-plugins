@@ -69,7 +69,7 @@ Follow [`reference/create.md`](reference/create.md) from the top. It checks the 
 ladder's opt-in first: without it, it goes on only on an attended yes for this run, and an
 unattended run reports `blocked: formal verification not opted in`. It reads every existing
 `formal-*` skill first, asks before it records a tool, makes its seeded break in a throwaway git
-worktree, and hands off only after the check caught that break.
+worktree, and hands off only after the check caught that break. Its opt-in check reads [the enforcement ladder](reference/enforcement-ladder.md) "Tier 3: Verification".
 
 ### `check`
 

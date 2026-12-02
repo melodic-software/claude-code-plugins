@@ -3,3 +3,7 @@ pre-commit:
     - name: go-format-remote-format
       script: go-format-format.sh
       runner: sh
+      args: "{staged_files}"
+      glob:
+        - "*.go"
+        - "**/*.go"

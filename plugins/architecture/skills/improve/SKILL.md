@@ -83,6 +83,7 @@ This skill's `scripts/lens-roster.test.sh` fails when a file in `actions/` has n
 | [research/deepening/html-report.md](research/deepening/html-report.md) | Writing the report record the builder renders: its fields, the card parts and their order, the page order, the header's evidence counts, the diagram patterns, and the Mermaid label rule |
 | [research/deepening/interface-design.md](research/deepening/interface-design.md) | Entering the Design-It-Twice branch, or a single proposed shape is not converging in the interview loop |
 | [research/boundaries/README.md](research/boundaries/README.md) | Running the boundaries lens: what counts as a boundary rule, mapping a rule's module names to graph nodes, what manifest edges cannot show, and the findings-row template |
+| [research/enforcement-ladder.md](research/enforcement-ladder.md) | Running the boundaries lens: Phase 1 reads its "Where boundary rules live" list each run |
 | [research/conventions/README.md](research/conventions/README.md) | Running the conventions lens: the kinds it derives and the evidence each needs, where each kind of proposal goes, and how a boundary rule is written into the architecture concern file |
 | [../../reference/improvement-steps.md](../../reference/improvement-steps.md) | A lens playbook cites one of its sections: base freshness, scope and fan-out, recorded decisions, the convention home and its exit codes, memory-tier writes, badge bands, the hand-off |
 

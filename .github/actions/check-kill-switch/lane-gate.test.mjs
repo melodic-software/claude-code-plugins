@@ -237,8 +237,12 @@ const LANE_GATES = {
   "work-unblock.yml label-unblocked": "work-unblock",
   "work-unblock.yml publish-lane-level": "work-unblock",
 };
-const READ_RUNNER_LANES = ["intake-triage", "pr-refine", "pr-unblock", "work-resolve-issue"];
+const PR_UNBLOCK_MODEL_LANES = ["pr-unblock-resolve-conflicts", "pr-unblock-address-feedback", "pr-unblock-review-dependency", "pr-unblock-fix-ci"];
+const PR_UNBLOCK_SCRIPT_LANES = ["pr-unblock-sync-shared-copies", "pr-unblock-fix-test-scope"];
+const PR_UNBLOCK_LANES = [...PR_UNBLOCK_MODEL_LANES, ...PR_UNBLOCK_SCRIPT_LANES];
+const READ_RUNNER_LANES = ["intake-triage", "pr-refine", "pr-unblock", ...PR_UNBLOCK_MODEL_LANES, "work-resolve-issue"];
 const UNWIRED = {
+  ...Object.fromEntries(PR_UNBLOCK_SCRIPT_LANES.map((lane) => [lane, "it runs no model and calls no read runner: its select job reads only the global lane switches, as pr-unblock.yml's run of the same activity does"])),
   "pr-require-checks": "it runs no model and has no kill-switch gate: CI Status is a required check, and stopping it would block every merge",
 };
 
@@ -260,7 +264,7 @@ test("every lane with a workflow here has a gate that reads its block, or a reco
   }
 });
 
-test("the shipped lanes: every block is on, and the two merge-started model lanes cap at wip.held-cap; the scan caps per scan entry in its own gate", () => {
+test("the shipped lanes: every block is on, and the merge-started model lanes cap at wip.held-cap; the scan caps per scan entry in its own gate", () => {
   const capped = {};
   for (const lane of Object.keys(CONFIG.lanes)) {
     const settings = laneSettings(CONFIG, lane);
@@ -268,10 +272,10 @@ test("the shipped lanes: every block is on, and the two merge-started model lane
     if (settings.maxOpen !== null) capped[lane] = [settings.maxOpen, settings.openLabel, settings.openKind];
   }
   const held = [CONFIG.wip["held-cap"], "needs-human", "all"];
-  assert.deepEqual(capped, { "pr-unblock": held, "post-merge-test-mutation": held });
+  assert.deepEqual(capped, Object.fromEntries(["pr-unblock", ...PR_UNBLOCK_LANES, "post-merge-test-mutation"].map((lane) => [lane, held])));
 });
 
-for (const lane of ["pr-unblock", "post-merge-test-mutation"]) {
+for (const lane of ["pr-unblock", "pr-unblock-fix-ci", "post-merge-test-mutation"]) {
   test(`${lane} stops at-cap once its open-label count of issues and pull requests reaches its shipped max-open, and runs under it`, async () => {
     const cap = CONFIG.lanes[lane]["max-open"];
     const at = await runLane(lane, { fake: forge({ open: cap - 1, pulls: 1 }) });
@@ -284,6 +288,32 @@ for (const lane of ["pr-unblock", "post-merge-test-mutation"]) {
   });
 }
 
+test("lanes.pr-unblock.enabled false stops each pr-unblock-<activity> lane lane-off and names the family block; it stops no other lane, and a member's own block stops only that member", async () => {
+  const withBlocks = (blocks) => {
+    const doc = structuredClone(CONFIG);
+    for (const [lane, block] of Object.entries(blocks)) doc.lanes[lane] = { ...doc.lanes[lane], ...block };
+    return stringify(doc);
+  };
+  const quiet = () => forge({ open: 0 });
+  const familyOff = withBlocks({ "pr-unblock": { enabled: false }, "pr-unblock-fix-ci": { enabled: true } });
+  for (const lane of PR_UNBLOCK_LANES) {
+    const off = await runLane(lane, { config: familyOff, fake: quiet() });
+    assert.deepEqual([off.outputs.proceed, off.outputs.cause, off.outputs.enabled, off.calls], ["false", "lane-off", "false", []], lane);
+    assert.ok(off.lines.includes("::notice title=lane-gate::lanes.pr-unblock.enabled is false, so the lane stops (cause lane-off)"), off.lines.join("\n"));
+  }
+  for (const lane of ["pr-refine", "pr-merge", "intake-triage"]) {
+    assert.deepEqual((await runLane(lane, { config: familyOff, fake: quiet() })).outputs.cause, "ok", lane);
+  }
+  const on = await runLane("pr-unblock-fix-ci", { config: withBlocks({ "pr-unblock": { enabled: true }, "pr-unblock-fix-ci": { enabled: true } }), fake: quiet() });
+  assert.deepEqual([on.outputs.proceed, on.outputs.cause, on.outputs.enabled], ["true", "ok", "true"]);
+  const memberOff = withBlocks({ "pr-unblock-fix-ci": { enabled: false } });
+  const member = await runLane("pr-unblock-fix-ci", { config: memberOff, fake: quiet() });
+  assert.ok(member.lines.includes("::notice title=lane-gate::lanes.pr-unblock-fix-ci.enabled is false, so the lane stops (cause lane-off)"), member.lines.join("\n"));
+  for (const lane of ["pr-unblock", "pr-unblock-resolve-conflicts"]) {
+    assert.equal((await runLane(lane, { config: memberOff, fake: quiet() })).outputs.cause, "ok", lane);
+  }
+});
+
 test("the mutation lane's cap is read before its first model step: every model job needs Check Range to proceed", () => {
   const { jobs } = workflow("post-merge-test-mutation.yml");
   assert.equal(killStep(jobs["check-range"]).with.lane, "post-merge-test-mutation");
@@ -295,10 +325,12 @@ test("the mutation lane's cap is read before its first model step: every model j
   for (const id of ["triage", "triage-subscription", "triage-fallback"]) assert.ok([jobs[id].needs].flat().includes("run-mutants"), id);
 });
 
-test("pr-unblock's cap is read before its first model step: each of its read-runner calls passes lane pr-unblock to the gate", () => {
-  const calls = Object.entries(workflow("pr-unblock.yml").jobs).filter(([, job]) => job.uses === "./.github/workflows/pr-run-activity-read.yml");
-  assert.ok(calls.length > 0);
-  for (const [id, job] of calls) assert.equal(job.with.lane, "pr-unblock", id);
+test("each pr-unblock model lane's cap is read before its first model step: each read-runner call in its workflow passes its own lane to the gate", () => {
+  for (const lane of ["pr-unblock", ...PR_UNBLOCK_MODEL_LANES]) {
+    const calls = Object.entries(workflow(`${lane}.yml`).jobs).filter(([, job]) => job.uses === "./.github/workflows/pr-run-activity-read.yml");
+    assert.ok(calls.length > 0, lane);
+    for (const [id, job] of calls) assert.equal(job.with.lane, lane, `${lane} ${id}`);
+  }
 });
 
 test("a gate counting open-kind all holds pull-requests read, since the issues listing returns a pull request only to a token that may read it", () => {
