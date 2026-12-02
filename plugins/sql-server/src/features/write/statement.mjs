@@ -85,7 +85,7 @@ const TYPE_NAME = /^[A-Za-z][A-Za-z0-9_ ]*(?:\((?:max|[0-9]+|[0-9]+ *, *[0-9]+)\
 const ROW_VERSION_TYPES = new Set(['timestamp', 'rowversion']);
 
 const isWord = (token, value) => token?.kind === 'word' && token.value === value;
-const lex = (text) => tokenizeOrRefuse(text).tokens;
+const lex = (text) => tokenizeOrRefuse(text, { strict: true }).tokens;
 const sameTokens = (a, b) => a.length === b.length && a.every((t, k) => t.kind === b[k].kind && t.value === b[k].value);
 const occurrences = (text, word) => [...text.matchAll(new RegExp(word, 'giu'))].map((match) => match.index);
 
@@ -159,7 +159,9 @@ export function prepareWrite(sql, { expectedRows, beforeImage } = {}) {
     throw new RangeError(`expectedRows must be an integer from 0 to ${WRITE_MAX_ROWS_CEILING}`);
   }
   const text = String(sql);
-  const tokens = lex(text);
+  const strict = tokenizeOrRefuse(text, { strict: true });
+  if (strict.refusal) return strict.refusal;
+  const { tokens } = strict;
   const body = checked.terminated ? tokens.slice(0, -1) : tokens;
   const main = mainWordIndex(body);
   const kind = body[main].value;

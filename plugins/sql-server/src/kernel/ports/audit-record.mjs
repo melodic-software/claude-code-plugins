@@ -1,8 +1,32 @@
+import { tokenize } from '../policy/statement.mjs';
+
 /**
  * The records an AuditSink writes, shared by row writes and scripts. A record holds only the
- * allow-listed fields below; the sink stamps `time`, `pid` and the pending `id`, and digests
- * `statementText` unless `keepText` is true.
+ * allow-listed fields below; the sink stamps `time`, `pid` and the pending `id`, and stores the
+ * digest of `statementShape(statementText)` in place of the text unless `keepText` is true.
+ *
+ * `expectedRows` and `actualRows` describe the statement's own target rows: the server's
+ * `TOP (expectedRows + 1)` bounds only those. Rows a trigger or a cascading foreign key writes are
+ * not bounded by it; the write path accounts for them through a catalog read of the target's
+ * enabled triggers and cascading foreign keys before the write, which is not built here.
  */
+
+const LITERAL_PLACEHOLDERS = { string: '?string', number: '?number' };
+
+/**
+ * The statement with every string, number and binary literal replaced by a fixed placeholder and
+ * comments and spacing dropped, so its digest identifies the shape and cannot be searched back to
+ * a literal value. Text the lexer cannot read becomes one fixed marker.
+ */
+export function statementShape(text) {
+  let tokens;
+  try {
+    tokens = tokenize(String(text));
+  } catch {
+    return JSON.stringify(['unlexable']);
+  }
+  return JSON.stringify(tokens.map(({ kind, value }) => [kind, LITERAL_PLACEHOLDERS[kind] ?? value]));
+}
 
 const isString = (value) => typeof value === 'string';
 const isNonEmptyString = (value) => isString(value) && value !== '';
@@ -79,7 +103,7 @@ export const outcomeRecord = (fields) => build('outcome', OUTCOME_FIELDS, fields
  */
 export class AuditUnavailableError extends Error {
   /**
-   * @param {'missing directory' | 'inside a refused root' | 'write failed' | 'fsync failed' | 'read failed'} causeClass
+   * @param {'missing directory' | 'unresolvable path' | 'inside a refused root' | 'symbolic link' | 'write failed' | 'fsync failed' | 'read failed'} causeClass
    * @param {string} dir
    * @param {{ cause?: unknown, pendingId?: string }} [options]
    */

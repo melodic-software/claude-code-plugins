@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -96,7 +96,7 @@ describe('the JSONL stats sink', () => {
       },
       () => Promise.reject(new Error('EIO: injected append failure')),
     ]) {
-      const sink = sinkFor(tempDir('throws'), { fs: { appendFile }, onError: (error) => errors.push(error) });
+      const sink = sinkFor(tempDir('throws'), { fs: { ...fsp, appendFile }, onError: (error) => errors.push(error) });
       assert.doesNotThrow(() => sink.record(CALL));
       await sink.close();
     }
@@ -119,6 +119,7 @@ describe('the JSONL stats sink', () => {
     const landed = [];
     const sink = sinkFor(dir, {
       fs: {
+        ...fsp,
         appendFile: (file, line) =>
           new Promise((resolve) => {
             setTimeout(() => {
@@ -134,5 +135,40 @@ describe('the JSONL stats sink', () => {
     await sink.close();
     assert.equal(landed.length, 3);
     assert.equal(linesOf(join(dir, FILE)).length, 3);
+  });
+
+  /** Records one call and returns what onError saw and which files the directory holds afterwards. */
+  async function recordOnce(dir, options) {
+    const errors = [];
+    const sink = sinkFor(dir, { ...options, onError: (error) => errors.push(error) });
+    assert.doesNotThrow(() => sink.record(CALL));
+    await sink.close();
+    return { errors, files: readdirSync(dir) };
+  }
+
+  it('STATS-SINK refuses a directory inside a refused root', async () => {
+    const root = tempDir('inside');
+    const dir = join(root, 'stats');
+    mkdirSync(dir);
+    const { errors, files } = await recordOnce(dir, { refuseInside: [root] });
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /inside a refused root/);
+    assert.deepEqual(files, []);
+  });
+
+  it('STATS-SINK refuses when a refused root does not resolve', async () => {
+    const dir = tempDir('realpath');
+    const { errors, files } = await recordOnce(dir, { refuseInside: [join(dir, 'no-such-root')] });
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /unresolvable path/);
+    assert.deepEqual(files, []);
+  });
+
+  it('STATS-SINK refuses to append through a symbolic link or junction at the file path', async () => {
+    const dir = tempDir('symlink');
+    const { errors, files } = await recordOnce(dir, { fs: { ...fsp, lstat: async () => ({ isSymbolicLink: () => true }) } });
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /symbolic link/);
+    assert.deepEqual(files, []);
   });
 });

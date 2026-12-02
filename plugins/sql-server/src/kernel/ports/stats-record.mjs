@@ -1,12 +1,12 @@
 /**
- * The fields a StatsSink line may carry, by `typeof`; never SQL text. The sink stamps `time` and
- * `pid`. A number must be finite.
+ * The fields a StatsSink line may carry, never SQL text. A `name` is a kebab-case or identifier
+ * string of at most 64 characters; a number must be finite. The sink stamps `time` and `pid`.
  */
 export const STATS_FIELDS = Object.freeze({
-  client: 'string',
-  tool: 'string',
-  environment: 'string',
-  outcome: 'string',
+  client: 'name',
+  tool: 'name',
+  environment: 'name',
+  outcome: 'name',
   durationMs: 'number',
   rows: 'number',
   truncated: 'boolean',
@@ -14,9 +14,15 @@ export const STATS_FIELDS = Object.freeze({
   poolsOpen: 'number',
 });
 
-const allowed = (type, value) => typeof value === type && (type !== 'number' || Number.isFinite(value));
+const NAME = /^(?:[A-Za-z_][A-Za-z0-9_]*|[a-z0-9]+(?:-[a-z0-9]+)*)$/u;
+const MAX_NAME_LENGTH = 64;
 
-/** Keeps the allow-listed fields of the allowed type and drops everything else; never throws. */
+function allowed(type, value) {
+  if (type === 'name') return typeof value === 'string' && value.length <= MAX_NAME_LENGTH && NAME.test(value);
+  return typeof value === type && (type !== 'number' || Number.isFinite(value));
+}
+
+/** Keeps the allow-listed fields of the allowed form and drops everything else; never throws. */
 export function statsRecord(fields) {
   const record = {};
   if (typeof fields === 'object' && fields !== null && !Array.isArray(fields)) {

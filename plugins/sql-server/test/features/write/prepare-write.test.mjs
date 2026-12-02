@@ -252,6 +252,25 @@ describe('prepareWrite adds the row bound', () => {
   }
 });
 
+describe('prepareWrite lexes strictly, as the read path does', () => {
+  for (const [name, sql] of [
+    ['a non-ASCII letter outside a literal', 'UPDATE t SET a = 1 WHERE né = 1'],
+    ['a control character outside a literal', 'DELETE FROM t WHERE id = 1\u0001'],
+    ['a line-end lookalike that may end a comment differently', 'DELETE FROM t -- c WHERE id = 1'],
+    ['a bare carriage return', 'DELETE FROM t\rWHERE id = 1'],
+  ]) {
+    it(`STRICT refuses ${name}`, () => {
+      const result = prepareWrite(sql, { expectedRows: 1 });
+      assert.equal(result.ok, false, 'a refusal');
+      assert.equal(typeof result.reason, 'string');
+    });
+  }
+
+  it('STRICT accepts non-ASCII inside a string literal', () => {
+    prepares("UPDATE t SET a = N'café' WHERE id = 2", "UPDATE TOP (4) t SET a = N'café' WHERE id = 2", 'UPDATE');
+  });
+});
+
 describe('prepareWrite and a user-written TOP', () => {
   for (const sql of [
     'INSERT TOP (5) INTO t (a) SELECT a FROM s',

@@ -43,4 +43,13 @@ describe('statsRecord', () => {
   it('STATS-RECORD returns an empty record for input that is not an object', () => {
     for (const junk of [undefined, null, 'x', 7, [CALL]]) assert.deepEqual(statsRecord(junk), {});
   });
+
+  it('STATS-RECORD keeps a name field only as a kebab-case or identifier string of at most 64 characters', () => {
+    const named = { client: 'claude-code', tool: 'script_commit', environment: 'Alpha2', outcome: 'rolled-back-count-mismatch' };
+    assert.deepEqual(statsRecord(named), named);
+    assert.deepEqual(statsRecord({ client: 'a'.repeat(64) }), { client: 'a'.repeat(64) });
+    for (const value of [SENTINEL, 'a'.repeat(65), 'claude code', '', 'x;y', "o'brien", 'café', '-lead', 'trail-', 'a--b']) {
+      assert.deepEqual(statsRecord({ client: value, tool: value, environment: value, outcome: value }), {}, JSON.stringify(value));
+    }
+  });
 });
