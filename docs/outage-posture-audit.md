@@ -162,7 +162,7 @@ cites #13671's head, the change that made `gh_read` the one retry layer.
 
 ## pr-unblock
 
-The lane runs from `.github/workflows/pr-unblock.yml`, with the dispatchers
+The lane runs from the six `.github/workflows/pr-unblock-<activity>.yml` files, with the dispatchers
 `.github/workflows/pr-unblock-dispatch.yml` and `.github/workflows/pr-dispatch-feedback.yml`.
 
 | Element | Verdict | Evidence | Why |
@@ -449,7 +449,7 @@ no verdict is the retry signal. `fix-docs-dispatch.mjs` `docsRunsEnded`
 dispatches again after a red run but counts a green run that did not hold on a handoff read or an
 unread head as done, so a green hold that posts nothing
 would stop the retry a red run gets. pr-unblock's `fix-ci-unreported` reads the same failure
-(`.github/workflows/pr-unblock.yml`, `fix-ci-unreported`). A neutral check is no fix either, since
+(`.github/workflows/pr-unblock-fix-ci.yml`, `fix-ci-unreported`). A neutral check is no fix either, since
 babysit counts neutral as passing. A broker failure on pr-refine does not reach `decide.mjs`: off
 `pull_request` the report job posts no check on it (`.github/workflows/pr-run-activity-read.yml`,
 `Choose the head the check is posted on`).

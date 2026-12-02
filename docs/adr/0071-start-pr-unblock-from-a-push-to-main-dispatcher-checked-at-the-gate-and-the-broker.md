@@ -43,7 +43,7 @@ from any workflow in the repository holding `actions: write`.
    job `dispatch`; [`dispatch.mjs`](../../.github/scripts/pr-unblock/dispatch.mjs), `DEFAULTS`,
    `listAll` and `dispatchConflicting`. The retry count and delay and the cap of 3 (`DEFAULTS`) are judgment.
 2. **The lane runs on `workflow_dispatch` only**, from the dispatcher or a listed human. Basis:
-   [`pr-unblock.yml`](../../.github/workflows/pr-unblock.yml).
+   [`pr-unblock-resolve-conflicts.yml`](../../.github/workflows/pr-unblock-resolve-conflicts.yml).
 3. **The gate checks the dispatcher run.** A `workflow_dispatch` sent by `github-actions[bot]`
    proceeds only when the `dispatcher-run-id` it carries names a run of the dispatcher on the
    default branch, started by a push, a schedule or a listed human, with a listed human on any
@@ -74,7 +74,7 @@ from any workflow in the repository holding `actions: write`.
   Basis: judgment, under the same owner confirmation.
 - **Require the dispatcher run to still be running.** Replaced by the window: a dispatched run
   that waited in the per-PR queue would fail it, while the window still binds the dispatched run
-  to one dispatcher run. Basis: `pr-unblock.yml` (each job's `queue: max`); check-trusted-trigger
+  to one dispatcher run. Basis: `pr-unblock-resolve-conflicts.yml` (each job's `queue: max`); check-trusted-trigger
   README, window paragraph.
 - **The reconciler dispatches the dispatcher, or the dispatcher starts on `workflow_run`.**
   Rejected for the schedule in point 1: either sends a dispatcher run the gate and the broker
