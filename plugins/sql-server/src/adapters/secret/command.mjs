@@ -4,6 +4,7 @@ import path from 'node:path';
 /** The exit code a helper uses for a temporary failure (EX_TEMPFAIL in sysexits). */
 export const SOFT_EXIT_CODE = 75;
 
+// An unclean timeout is hard: a descendant the kill could not reach may still hold the value.
 const SOFT = new Set(['secret-command-timeout', 'secret-command-soft-exit']);
 
 /** Every code a SecretCommandError can carry. */
@@ -13,6 +14,7 @@ export const SECRET_COMMAND_CODES = Object.freeze([
   'secret-command-batch',
   'secret-command-spawn-failed',
   'secret-command-timeout',
+  'secret-command-timeout-unclean',
   'secret-command-soft-exit',
   'secret-command-exit',
   'secret-command-signal',
@@ -131,6 +133,12 @@ function taskkillPath(env) {
  * own timeout that ends the whole process tree and a stdout cap, under the exit-code contract.
  * One fetch per key is in flight at a time, and a settled value is kept for the process.
  *
+ * Residual risk on both systems: a descendant that leaves the tree escapes the kill. On POSIX one
+ * that calls setsid or setpgid leaves the process group; on Windows one that breaks away from the
+ * job or is orphaned before taskkill walks the tree is not found. When the kill cannot reach the
+ * tree at all, the streams are destroyed and a timeout ends as the hard
+ * `secret-command-timeout-unclean`, which the cache never serves.
+ *
  * @param {{
  *   spawn?: typeof nodeSpawn,
  *   execFile?: typeof nodeExecFile,
@@ -142,6 +150,7 @@ function taskkillPath(env) {
  *   timeoutMs: number,
  *   maxStdoutBytes: number,
  *   clock: import('../../kernel/ports/ports.mjs').Clock,
+ *   cache?: { read: (key: string) => Promise<{ hit: boolean, value?: string }>, write: (key: string, value: string) => Promise<void> },
  * }} options
  */
 export function createCommandSecretProvider({
@@ -155,6 +164,7 @@ export function createCommandSecretProvider({
   timeoutMs,
   maxStdoutBytes,
   clock,
+  cache,
 } = /** @type {any} */ ({})) {
   required(cwd, 'cwd, a working directory outside the project', (value) => typeof value === 'string' && value !== '');
   required(timeoutMs, 'timeoutMs, a positive number', (value) => typeof value === 'number' && value > 0);
@@ -167,37 +177,48 @@ export function createCommandSecretProvider({
   const memo = new Map();
   /** @type {Map<string, { promise: Promise<string>, stop: () => void }>} */
   const inFlight = new Map();
+  /** @type {Set<Promise<void>>} */
+  const pendingWrites = new Set();
   let closed = false;
 
-  function treeKill(child, exited) {
-    const { pid } = child;
-    if (!Number.isSafeInteger(pid) || pid <= 0) return;
+  /**
+   * Ends the child's whole tree. Resolves true only when the kill reached it: the POSIX group
+   * signal was delivered, or taskkill /T succeeded while the child's handle was still open
+   * (before 'close'; after 'exit' its descendants may still hold stdout).
+   *
+   * @returns {Promise<boolean>}
+   */
+  function treeKill(child, closed) {
+    const pid = child?.pid;
+    if (!Number.isSafeInteger(pid) || pid <= 0) return Promise.resolve(false);
     if (platform !== 'win32') {
       try {
         kill(-pid, 'SIGKILL');
+        return Promise.resolve(true);
       } catch {
-        // The group is already gone.
+        return Promise.resolve(false);
       }
-      return;
     }
-    if (exited()) return;
+    if (closed()) return Promise.resolve(false);
     const fallback = () => {
-      if (exited()) return;
       try {
         child.kill();
       } catch {
-        // The child is already gone.
+        // Best effort only: the call already ends as unclean.
       }
+      return false;
     };
     const taskkill = taskkillPath(env);
-    if (taskkill === undefined) return fallback();
-    try {
-      execFile(taskkill, ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, (error) => {
-        if (error) fallback();
-      });
-    } catch {
-      fallback();
-    }
+    if (taskkill === undefined) return Promise.resolve(fallback());
+    return new Promise((resolve) => {
+      try {
+        execFile(taskkill, ['/pid', String(pid), '/T', '/F'], { windowsHide: true, timeout: timeoutMs }, (error) => {
+          resolve(error ? fallback() : true);
+        });
+      } catch {
+        resolve(fallback());
+      }
+    });
   }
 
   /**
@@ -208,20 +229,29 @@ export function createCommandSecretProvider({
     let stop = () => {};
     const promise = new Promise((resolve, reject) => {
       let settled = false;
-      let exited = false;
+      let ending = false;
+      let closeFired = false;
       let timer;
       let child;
+      const destroyStreams = () => {
+        child?.stdout?.destroy?.();
+        child?.stderr?.destroy?.();
+      };
       const fail = (code, details = {}) => {
         if (settled) return;
         settled = true;
         clock.clearTimeout(timer);
-        child?.stdout?.destroy?.();
+        destroyStreams();
         reject(new SecretCommandError(code, { label, ...details }));
       };
       const endTree = (code, details) => {
-        if (settled) return;
-        if (child) treeKill(child, () => exited);
-        fail(code, details);
+        if (settled || ending) return;
+        ending = true;
+        clock.clearTimeout(timer);
+        treeKill(child, () => closeFired).then((reached) => {
+          const unclean = !reached && code === 'secret-command-timeout';
+          fail(unclean ? 'secret-command-timeout-unclean' : code, details);
+        });
       };
       stop = () => endTree('secret-command-closed');
 
@@ -244,19 +274,19 @@ export function createCommandSecretProvider({
       const chunks = [];
       let bytes = 0;
       child.stdout?.on('data', (chunk) => {
-        if (settled) return;
+        if (settled || ending) return;
         bytes += chunk.length;
         if (bytes > maxStdoutBytes) endTree('secret-command-output-too-large');
         else chunks.push(Buffer.from(chunk));
       });
       child.stdout?.on('error', () => {});
-      child.on('error', () => fail('secret-command-spawn-failed'));
-      child.on('exit', () => {
-        exited = true;
+      child.stderr?.on('error', () => {});
+      child.on('error', () => {
+        if (!ending) fail('secret-command-spawn-failed');
       });
       child.on('close', (exitCode, signal) => {
-        exited = true;
-        if (settled) return;
+        closeFired = true;
+        if (settled || ending) return;
         if (signal) return fail('secret-command-signal', { signal });
         if (exitCode === SOFT_EXIT_CODE) return fail('secret-command-soft-exit', { exitCode });
         if (exitCode !== 0) return fail('secret-command-exit', { exitCode });
@@ -272,13 +302,34 @@ export function createCommandSecretProvider({
   }
 
   /**
-   * @param {{ command: string[] }} ref
+   * @param {{ command: string[], cacheLastKnownGood?: boolean }} ref
    * @param {string} key
    * @param {string} label
    */
   function fetch(ref, key, label) {
     const attempt = run(ref.command, label);
+    const useCache = ref.cacheLastKnownGood === true && cache !== undefined;
     const promise = attempt.promise
+      .then(
+        (value) => {
+          if (useCache) {
+            const write = Promise.resolve()
+              .then(() => cache.write(key, value))
+              .catch(() => {})
+              .finally(() => pendingWrites.delete(write));
+            pendingWrites.add(write);
+          }
+          return value;
+        },
+        async (error) => {
+          if (!useCache || !error.soft || closed) throw error;
+          const cached = await Promise.resolve()
+            .then(() => cache.read(key))
+            .catch(() => ({ hit: false }));
+          if (cached?.hit === true && typeof cached.value === 'string') return cached.value;
+          throw error;
+        },
+      )
       .then((value) => {
         if (!closed) memo.set(key, value);
         return value;
@@ -340,11 +391,12 @@ export function createCommandSecretProvider({
       if (!inFlight.has(key)) memo.delete(key);
     },
 
-    /** Ends every in-flight process tree and forgets every value. */
+    /** Ends every in-flight process tree, forgets every value and waits for pending cache writes. */
     async close() {
       closed = true;
       for (const entry of inFlight.values()) entry.stop();
       memo.clear();
+      await Promise.allSettled([...pendingWrites]);
     },
   };
 }

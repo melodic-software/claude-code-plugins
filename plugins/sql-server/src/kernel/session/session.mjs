@@ -15,6 +15,19 @@ const LOCK_TIMEOUT = 1222;
 
 const DEADLOCK_PRIORITIES = /^(LOW|NORMAL|HIGH|-?(10|[0-9]))$/;
 
+const LOGIN_FAILED = 18456;
+
+/** Whether the server refused a request as a failed sign-in. */
+const refusedSignIn = (error) => error?.kind === 'login' || (error?.kind === 'server' && error.number === LOGIN_FAILED);
+
+/** A reused connection refused the call's first batch as a failed sign-in; the cause is the driver's error. */
+class StaleSignIn extends Error {
+  constructor(cause) {
+    super('a reused connection refused the sign-in', { cause });
+    this.name = 'StaleSignIn';
+  }
+}
+
 const nString = (value) => `N'${String(value).replaceAll("'", "''")}'`;
 const bracketed = (name) => `[${String(name).replaceAll(']', ']]')}]`;
 
@@ -170,12 +183,12 @@ export function createSession(binding, { registry, driver, identity, clock, role
   const impersonate = role === 'read' && binding.readMode === 'impersonated-reader' ? binding.read.reader : undefined;
   const appName = settings.connection.appName ?? APP_NAME;
 
-  const checkout = (database, { signal, startedAt } = {}) => {
+  const checkout = (database, { signal, startedAt, retried = false } = {}) => {
     const start = startedAt ?? clock.monotonic();
     const deadline = start + settings.limits.wallClockMs;
     return {
       deadline,
-      lease: pools.checkout({ binding, role, settings, identity, auth, database, appName, deadline, signal }),
+      lease: pools.checkout({ binding, role, settings, identity, auth, database, appName, deadline, signal, retried }),
     };
   };
 
@@ -211,9 +224,27 @@ export function createSession(binding, { registry, driver, identity, clock, role
   /** Runs one request; an exception thrown before the driver returns its promise becomes a rejection. */
   const send = (connection, sql, options) => Promise.resolve().then(() => connection.runBatch(sql, options));
 
-  async function run(database, statements, { signal, startedAt, holdAfterSend = false, charBound } = {}) {
+  /**
+   * One call. When a reused connection refuses the call's first batch as a failed sign-in (a
+   * rotated password, an expired token), that connection is discarded and the credential fetched
+   * again; a read then runs once more on a fresh connection, inside the same budget and as its
+   * one retry. A write never runs again.
+   */
+  async function run(database, statements, options = {}) {
+    const startedAt = options.startedAt ?? clock.monotonic();
+    try {
+      return await runOnce(database, statements, { ...options, startedAt });
+    } catch (error) {
+      if (!(error instanceof StaleSignIn)) throw error;
+      const refetched = await pools.authFailed({ environment, role, auth, identity });
+      if (refetched && role === 'read' && settings.retry.maxRetries > 0) return runOnce(database, statements, { ...options, startedAt }, true);
+      throw new OutcomeError(`${environment}: ${error.cause?.message ?? 'the server refused the sign-in'}`, { code: 'auth-failed', phase: 'execute', environment });
+    }
+  }
+
+  async function runOnce(database, statements, { signal, startedAt, holdAfterSend = false, charBound } = {}, retried = false) {
     const hash = queryHash(statements.map((statement) => statement.sql).join('\n'));
-    const { deadline, lease: pending } = checkout(database, { signal, startedAt });
+    const { deadline, lease: pending } = checkout(database, { signal, startedAt, retried });
     const lease = await pending.catch((error) => {
       if (error instanceof CallCancelled) emit({ event: 'cancelled', environment, role, phase: 'before-send', hash });
       else if (error instanceof OutcomeError) emit({ event: error.code, environment, role, phase: error.phase, hash });
@@ -350,6 +381,11 @@ export function createSession(binding, { registry, driver, identity, clock, role
         reason = 'cancelled';
         emit({ event: 'cancelled', environment, role, hash });
         throw new CallCancelled();
+      }
+      if (refusedSignIn(error) && !lease.fresh && !state.sent && !state.timedOut) {
+        reason = 'auth-failed';
+        emit({ event: 'auth-failed', environment, role, phase: 'execute', hash });
+        throw new StaleSignIn(error);
       }
       const outcome = classify(error, { timedOut: state.timedOut, timerMs, sent: state.sent, hash });
       reason = state.timedOut ? 'timeout' : outcome.outcome ?? 'error';

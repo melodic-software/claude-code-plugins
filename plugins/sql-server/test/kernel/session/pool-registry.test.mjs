@@ -293,6 +293,72 @@ describe('connect retry', () => {
   });
 });
 
+describe('S87 (2) an authentication error on a reused connection', () => {
+  /** A harness whose password rotates when the hook re-fetches, and whose connection 1 refuses its second guard batch as a rotated login. */
+  function rotating({ hook = true } = {}) {
+    let password = 'before-rotation';
+    const guards = new Map();
+    const heard = [];
+    const h = harness({
+      driver: {
+        answer: (sql, { batch, connection }) => {
+          if (!batch || !sql.startsWith('IF @@TRANCOUNT > 0 ROLLBACK;')) return undefined;
+          const sent = (guards.get(connection.id) ?? 0) + 1;
+          guards.set(connection.id, sent);
+          return connection.id === 1 && sent === 2 ? new DriverError("Login failed for user 'reader'.", { kind: 'login', number: 18456 }) : undefined;
+        },
+      },
+      authentication: () => ({ type: 'default', options: { userName: 'reader', password } }),
+      onLoginFailure: async (event) => {
+        heard.push(event);
+        if (!hook) return false;
+        password = 'after-rotation';
+        return true;
+      },
+    });
+    return { h, heard };
+  }
+  const passwords = (h) => opens(h.driver).map(({ target }) => target.authentication.options.password);
+
+  it('S87 (2) a read discards the connection, re-fetches the credential once and succeeds on a fresh connection', async () => {
+    const { h, heard } = rotating();
+    const alpha = bind('alpha');
+    await h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]);
+    const results = await h.session(alpha).run('app', [{ sql: 'SELECT 2 AS n' }]);
+    assert.equal(results.length, 1);
+    assert.deepEqual(passwords(h), ['before-rotation', 'after-rotation']);
+    assert.deepEqual(heard, [{ environment: 'alpha', role: 'read', windowMs: 60_000 }]);
+    assert.ok(h.driver.log.some((entry) => entry.event === 'close' && entry.id === 1), 'the rotated connection was discarded');
+    assert.equal(requests(h.driver).filter((entry) => entry.sql === 'SELECT 2 AS n').length, 1, 'the statement was sent once, on the fresh connection');
+  });
+
+  it('S87 (2) a write re-fetches the credential but never retries', async () => {
+    const { h, heard } = rotating();
+    const alpha = bind('alpha', {}, { write: true });
+    await h.session(alpha, 'write').run('app', [{ sql: 'SELECT 1 AS n' }]);
+    await assert.rejects(h.session(alpha, 'write').run('app', [{ sql: 'SELECT 2 AS n' }]), { code: 'auth-failed', environment: 'alpha' });
+    assert.deepEqual(passwords(h), ['before-rotation']);
+    assert.deepEqual(heard, [{ environment: 'alpha', role: 'write', windowMs: 60_000 }]);
+  });
+
+  it('S87 (2) a read with its retry turned off fails auth-failed and opens nothing new', async () => {
+    const { h } = rotating();
+    const alpha = bind('alpha', { retry: { maxRetries: 0 } });
+    await h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]);
+    await assert.rejects(h.session(alpha).run('app', [{ sql: 'SELECT 2 AS n' }]), { code: 'auth-failed' });
+    assert.deepEqual(passwords(h), ['before-rotation']);
+  });
+
+  it('S87 (2) with nothing re-fetched there is no retry', async () => {
+    const { h, heard } = rotating({ hook: false });
+    const alpha = bind('alpha');
+    await h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]);
+    await assert.rejects(h.session(alpha).run('app', [{ sql: 'SELECT 2 AS n' }]), { code: 'auth-failed' });
+    assert.equal(heard.length, 1);
+    assert.deepEqual(passwords(h), ['before-rotation']);
+  });
+});
+
 describe('the login-failure hook', () => {
   it('LOGIN-HOOK 18456 calls the hook once per environment and role per 60 s window, and with no re-fetch makes no retry', async () => {
     const heard = [];

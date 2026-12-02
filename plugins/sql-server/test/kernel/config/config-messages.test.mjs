@@ -53,6 +53,8 @@ const INVALID = {
   'auth.password env and command': withAlpha({ auth: { ...READER, password: { env: 'P', command: [`/opt/${SENTINEL}`] } } }),
   'auth.password.timeoutMs': withAlpha({ auth: { ...READER, password: { command: ['/opt/helper'], timeoutMs: SENTINEL } } }),
   'auth.password.maxStdoutBytes': withAlpha({ auth: { ...READER, password: { command: ['/opt/helper'], maxStdoutBytes: NUMBER * 1e9 } } }),
+  'auth.password.cacheLastKnownGood': withAlpha({ auth: { ...READER, password: { command: ['/opt/helper'], cacheLastKnownGood: SENTINEL } } }),
+  'auth.password.maxAgeMs': withAlpha({ auth: { ...READER, password: { command: ['/opt/helper'], cacheLastKnownGood: true, maxAgeMs: SENTINEL } } }),
   'auth.password.allowedEnv': withAlpha({ auth: { ...READER, password: { command: ['/opt/helper'], allowedEnv: [`${SENTINEL}-x`] } } }),
   'write.mode': withAlpha({ write: { auth: WRITER, mode: SENTINEL } }),
   'write.maxRows': withAlpha({ write: { auth: WRITER, maxRows: NUMBER } }),

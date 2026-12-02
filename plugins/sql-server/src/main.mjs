@@ -1,16 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 import { systemClock } from './adapters/clock/system.mjs';
 import { loadConfig } from './adapters/config/file.mjs';
 import { createTediousDriver, tediousDriver } from './adapters/driver/tedious.mjs';
 import { createEntraDefaultIdentity } from './adapters/identity/entra-default.mjs';
 import { createSqlLoginIdentity } from './adapters/identity/sql-login.mjs';
+import { createSecretCache } from './adapters/secret/cache.mjs';
 import { createCommandSecretProvider } from './adapters/secret/command.mjs';
 import { createEnvSecretProvider } from './adapters/secret/env.mjs';
+import { createWindowsAcl } from './adapters/secret/windows-acl.mjs';
 import { DESCRIBE_ENVIRONMENTS, DISCOVERY_TOOLS, discoveryOperations } from './features/discovery/tools.mjs';
 import { READ_TOOLS, readOperations } from './features/read/tools.mjs';
 import { WRITE_TOOLS, writeOperations } from './features/write/tools.mjs';
-import { SECRET_COMMAND_MAX_STDOUT_BYTES, SECRET_COMMAND_TIMEOUT_MS } from './kernel/config/defaults.mjs';
+import { SECRET_CACHE_ACL_TIMEOUT_MS, SECRET_COMMAND_MAX_STDOUT_BYTES, SECRET_COMMAND_TIMEOUT_MS } from './kernel/config/defaults.mjs';
 import { ConfigError } from './kernel/config/model.mjs';
 import { bindAllowList, processLimits } from './kernel/config/registration.mjs';
 import { createRedactor } from './kernel/policy/redactor.mjs';
@@ -31,24 +34,47 @@ function conforming(port, adapter) {
 }
 
 /**
- * The process's one SecretProvider: env refs read the environment, and command refs go to one
- * command provider per distinct timeout, stdout cap and listed names, built on first use, so a
- * reference's value is fetched once per process however many executors use it.
- *
- * @param {{ env?: Record<string, string | undefined>, clock?: import('./kernel/ports/ports.mjs').Clock, cwd?: string }} [options]
- *   cwd: where helpers run, a directory outside any project.
+ * Where last-known-good values live: under the --data-dir launch argument, else under
+ * CLAUDE_PLUGIN_DATA, or nowhere when neither names an absolute directory.
  */
-export function createSecretProviders({ env = process.env, clock = systemClock, cwd = tmpdir() } = {}) {
+const secretCacheDir = (dataDir, env) => {
+  const data = dataDir ?? env.CLAUDE_PLUGIN_DATA;
+  return typeof data === 'string' && isAbsolute(data) ? join(data, 'last-known-good') : undefined;
+};
+
+/**
+ * The process's one SecretProvider: env refs read the environment, and command refs go to one
+ * command provider per distinct timeout, stdout cap, listed names and cache age, built on first
+ * use, so a reference's value is fetched once per process however many executors use it.
+ *
+ * @param {{ env?: Record<string, string | undefined>, clock?: import('./kernel/ports/ports.mjs').Clock, cwd?: string,
+ *   platform?: string, dataDir?: string, onCacheOff?: () => void }} [options]
+ *   cwd: where helpers run, a directory outside any project. dataDir: the --data-dir launch
+ *   argument. onCacheOff: told once when a reference asks for the cache and no data directory is known.
+ */
+export function createSecretProviders({ env = process.env, clock = systemClock, cwd = tmpdir(), platform = process.platform, dataDir, onCacheOff = () => {} } = {}) {
   const byEnv = createEnvSecretProvider(env);
   const commands = new Map();
+  const cacheDir = secretCacheDir(dataDir, env);
+  let acl;
+  let toldCacheOff = false;
+  const cacheFor = (maxAgeMs) => {
+    if (cacheDir === undefined) return undefined;
+    if (platform === 'win32') acl ??= createWindowsAcl({ env, timeoutMs: SECRET_CACHE_ACL_TIMEOUT_MS });
+    return createSecretCache({ dir: cacheDir, platform, acl, maxAgeMs });
+  };
   const commandFor = (ref) => {
+    if (ref.cacheLastKnownGood === true && cacheDir === undefined && !toldCacheOff) {
+      toldCacheOff = true;
+      onCacheOff();
+    }
     const settings = {
       timeoutMs: ref.timeoutMs ?? SECRET_COMMAND_TIMEOUT_MS,
       maxStdoutBytes: ref.maxStdoutBytes ?? SECRET_COMMAND_MAX_STDOUT_BYTES,
       allowedEnv: [...(ref.allowedEnv ?? [])].sort(),
     };
-    const id = JSON.stringify(settings);
-    if (!commands.has(id)) commands.set(id, createCommandSecretProvider({ ...settings, env, cwd, clock }));
+    const id = JSON.stringify([settings, ref.maxAgeMs ?? null]);
+    if (!commands.has(id)) commands.set(id, createCommandSecretProvider({ ...settings, env, cwd, clock, platform, cache: cacheFor(ref.maxAgeMs) }));
     return commands.get(id);
   };
   const providerFor = (ref) => (Array.isArray(ref?.command) ? commandFor(ref) : byEnv);
@@ -76,13 +102,16 @@ export const createIdentityProviders = ({ secrets, createCredential, register })
     'entra-default': conforming('identity', createEntraDefaultIdentity({ createCredential })),
   });
 
+/** The process's one redactor: every password any main() resolves, for every sink, fatal lines included. */
+const REDACTOR = createRedactor();
+
 const TOOL_REGISTRY = createToolRegistry([DESCRIBE_ENVIRONMENTS, ...READ_TOOLS, ...DISCOVERY_TOOLS, ...WRITE_TOOLS]);
 
 /** @param {Omit<Parameters<typeof createMcpServer>[0], 'registry'>} options */
 export const createServer = (options) => createMcpServer({ registry: TOOL_REGISTRY, ...options });
 
 /** The one stderr line for a fault no handler caught: its class and frames, never text from outside plugin code. */
-export const fatalLine = (event, error) => formatEvent({ event, error });
+export const fatalLine = (event, error) => REDACTOR.redact(formatEvent({ event, error }));
 
 /**
  * @param {import('./kernel/config/registration.mjs').BoundEnvironment} registration
@@ -148,9 +177,14 @@ export async function main({
     }
     throw error;
   }
-  const redactor = createRedactor();
+  const redactor = REDACTOR;
   const writeLine = (line) => stderr.write(`${redactor.redact(line)}\n`);
-  const secrets = createSecretProviders({ env, clock });
+  const secrets = createSecretProviders({
+    env,
+    clock,
+    dataDir: launch.dataDir,
+    onCacheOff: () => writeLine(formatEvent({ event: 'last-known-good-off', reason: 'no --data-dir, and CLAUDE_PLUGIN_DATA is not set to an absolute path' })),
+  });
   const identities = createIdentityProviders({ secrets, createCredential, register: redactor.register });
   const makeExecutor =
     createExecutor ??

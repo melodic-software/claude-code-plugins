@@ -6,7 +6,8 @@ import { PassThrough } from 'node:stream';
 import { after, describe, it } from 'node:test';
 import { systemClock } from '../../src/adapters/clock/system.mjs';
 import { createFakeDriver } from '../../src/adapters/driver/fake.mjs';
-import { main } from '../../src/main.mjs';
+import { fatalLine, main } from '../../src/main.mjs';
+import { until } from './stack.mjs';
 
 const SENTINEL = 'sentinel-7c-"q\\5d1e';
 const FORMS = [SENTINEL, JSON.stringify(SENTINEL).slice(1, -1), JSON.stringify(JSON.stringify(SENTINEL).slice(1, -1)).slice(1, -1)];
@@ -28,7 +29,7 @@ const HELPERS = {
   'exit-0': helper(),
   'exit-1': helper('process.exitCode=1'),
   'soft-exit': helper('process.exitCode=75'),
-  hang: { ...helper('setTimeout(()=>{},60000)'), timeoutMs: 300 },
+  hang: { ...helper('setTimeout(()=>{},60000)'), timeoutMs: 2_000 },
   'extra-lines': helper('process.stdout.write("\\nmore")'),
 };
 
@@ -54,7 +55,9 @@ async function serve(driver, messages) {
   stderr.on('data', (chunk) => (err += chunk));
   const argv = ['--config', configFile(), ...Object.keys(HELPERS).flatMap((name) => ['--environment', name])];
   const running = main({ argv, input, output, stderr, projectDir, driver, clock: systemClock, env: { ...process.env, S7_USER: 'reader', S7_SECRET: SENTINEL } });
-  input.end(messages.map((message) => `${JSON.stringify(message)}\n`).join(''));
+  input.write(messages.map((message) => `${JSON.stringify(message)}\n`).join(''));
+  await until(() => out.split('\n').length > messages.length, 'every call to answer', 20_000);
+  input.end();
   assert.equal(await running, 0);
   return { out, err };
 }
@@ -73,7 +76,7 @@ describe('S85 no resolved secret reaches any server output', () => {
     const failed = await serve(refusing, [query(1, 'exit-0'), query(3, 'exit-1'), query(4, 'soft-exit'), query(5, 'hang'), query(6, 'extra-lines')]);
     assert.deepEqual(seen, [SENTINEL, SENTINEL], 'the helper handed its value to the sign-in, and the refusal re-fetched it for one retry');
 
-    const answering = createFakeDriver({ answer: (sql) => (sql.includes('leak') ? [{ value: SENTINEL, note: `Password=${SENTINEL};` }] : undefined) });
+    const answering = createFakeDriver({ answer: (sql) => (sql.includes('leak') ? [{ value: SENTINEL, note: `Password=${SENTINEL};`, tail: 'password: x' }] : undefined) });
     const answered = await serve(answering, [query(2, 'exit-0', 'SELECT leak AS value')]);
 
     const responses = [failed, answered].flatMap(({ out }) => out.trim().split('\n').map((line) => JSON.parse(line)));
@@ -81,12 +84,17 @@ describe('S85 no resolved secret reaches any server output', () => {
     assert.deepEqual(Object.keys(byId).sort(), ['1', '2', '3', '4', '5', '6']);
     assert.equal(byId[1].structuredContent.code, 'auth-failed');
     assert.equal(byId[2].isError, false);
-    assert.deepEqual(byId[2].structuredContent.rows, [['[redacted]', 'Password=[redacted];']]);
+    assert.deepEqual(byId[2].structuredContent.rows, [['[redacted]', 'Password=[redacted];', 'password: [redacted]']]);
+    assert.deepEqual(JSON.parse(byId[2].content[0].text), byId[2].structuredContent, 'the text block is the scrubbed result, still valid JSON');
     assert.match(byId[3].content[0].text, /secret-command-exit \(exit code 1,/);
     assert.match(byId[4].content[0].text, /secret-command-soft-exit \(exit code 75,/);
     assert.deepEqual([byId[5].structuredContent.code, byId[5].structuredContent.phase], ['timeout', 'secret']);
     assert.match(byId[6].content[0].text, /secret-command-output-lines/);
-    for (const { out, err } of [failed, answered]) {
+    const fault = new Error('an uncaught fault');
+    fault.name = `Fault ${SENTINEL}`;
+    const fatal = fatalLine('uncaught-exception', fault);
+    assert.match(fatal, /^sql-server: event=uncaught-exception error=/);
+    for (const { out, err } of [failed, answered, { out: '', err: fatal }]) {
       for (const form of FORMS) {
         assert.equal(out.includes(form), false, `stdout holds the value as ${JSON.stringify(form)}`);
         assert.equal(err.includes(form), false, `stderr holds the value as ${JSON.stringify(form)}`);

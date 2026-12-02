@@ -357,7 +357,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     let authentication = await signIn();
 
     let tries = 0;
-    const mayRetry = () => role === 'read' && tries <= settings.retry.maxRetries;
+    const mayRetry = () => role === 'read' && request.retried !== true && tries <= settings.retry.maxRetries;
     for (;;) {
       tries += 1;
       const connectDeadline = Math.min(deadline, clock.monotonic() + settings.connection.connectTimeoutMs);
@@ -495,6 +495,19 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
         waiter.settle(() => waiter.reject(retiredError(environment)));
       }
       return Promise.all(retiring.flatMap((pool) => [...pool.idle].map((entry) => closeEntry(pool, entry, 'retired')))).then(() => undefined);
+    },
+
+    /**
+     * A reused connection's request was refused as a failed sign-in: the principal's idle
+     * connections close, since they signed in with the same credential, and the login-failure
+     * hook runs inside its window. Resolves true when the hook fetched the credential again.
+     *
+     * @param {{ environment: string, role: 'read' | 'write', auth: object, identity: import('../ports/ports.mjs').IdentityProvider }} request
+     */
+    async authFailed({ environment, role, auth, identity }) {
+      const pool = pools.get(poolKey(environment, identity.principalKey(auth)));
+      if (pool !== undefined) await Promise.all([...pool.idle].map((entry) => closeEntry(pool, entry, 'auth-failed')));
+      return loginHook(environment, role);
     },
 
     /** Open connections, idle connections and waiters per key, and calls in flight per host. */

@@ -19,7 +19,7 @@ const FAKE_PID = 424242;
  * A spawner whose children do what `behave` tells them. Every child has a positive fake PID, and
  * every signal path is a recorder, so nothing reaches a real process.
  */
-function harness({ platform = 'linux', behave = (child) => child.succeed('v\n'), ...overrides } = {}) {
+function harness({ platform = 'linux', behave = (child) => child.succeed('v\n'), taskkillError = null, killError = null, ...overrides } = {}) {
   const spawns = [];
   const kills = [];
   const execs = [];
@@ -45,8 +45,14 @@ function harness({ platform = 'linux', behave = (child) => child.succeed('v\n'),
     behave(child, spawns.length);
     return child;
   };
-  const kill = (pid, signal) => kills.push({ pid, signal });
-  const execFile = (file, args) => execs.push({ file, args });
+  const kill = (pid, signal) => {
+    kills.push({ pid, signal });
+    if (killError) throw killError;
+  };
+  const execFile = (file, args, options, callback) => {
+    execs.push({ file, args });
+    setImmediate(() => callback(taskkillError));
+  };
   const env = {
     PATH: platform === 'win32' ? 'C:\\Windows\\System32' : '/usr/bin',
     HOME: '/home/u',
@@ -336,17 +342,74 @@ describe('the command secret provider: single flight', () => {
     assert.equal(h.clock.pending(), 0);
   });
 
-  it('CMD-FLIGHT a child with no positive PID gets no tree kill', async () => {
+});
+
+describe('the command secret provider: a tree it cannot reach', () => {
+  /** Times out a hung child and returns the error and the child. */
+  async function timeOut(h, platform = 'linux') {
+    const hung = resolveWith(h, platform);
+    h.clock.advance(1000);
+    const error = await hung.then(
+      () => assert.fail('the hung fetch resolved'),
+      (rejection) => rejection,
+    );
+    return { error, child: h.spawns[0].child };
+  }
+
+  const assertUnclean = ({ error, child }) => {
+    assert.equal(error.code, 'secret-command-timeout-unclean');
+    assert.equal(error.soft, false);
+    assert.equal(error.timedOut, true);
+    assertNoContent(error);
+    assert.equal(child.stdout.destroyed, true, 'stdout destroyed');
+    assert.equal(child.stderr.destroyed, true, 'stderr destroyed');
+  };
+
+  it('CMD-UNCLEAN a child with no positive PID gets no kill and ends hard with its streams destroyed', async () => {
     const h = harness({
       behave: (child) => {
         child.pid = undefined;
       },
     });
-    const hung = resolveWith(h);
-    h.clock.advance(1000);
-    await assert.rejects(hung, { code: 'secret-command-timeout' });
+    assertUnclean(await timeOut(h));
     assert.deepEqual(h.kills, []);
     assert.deepEqual(h.execs, []);
+  });
+
+  it('CMD-UNCLEAN linux: a group kill that finds no process ends hard with the streams destroyed', async () => {
+    const h = harness({ behave: () => {}, killError: Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' }) });
+    assertUnclean(await timeOut(h));
+    assert.deepEqual(h.kills, [{ pid: -FAKE_PID, signal: 'SIGKILL' }]);
+  });
+
+  it('CMD-UNCLEAN win32: a failing taskkill ends hard, destroys the streams and falls back to a direct kill', async () => {
+    const h = harness({ platform: 'win32', behave: () => {}, taskkillError: Object.assign(new Error('taskkill exited 128'), { code: 128 }) });
+    const outcome = await timeOut(h, 'win32');
+    assertUnclean(outcome);
+    assert.equal(h.execs.length, 1);
+    assert.equal(outcome.child.directKills.length, 1);
+  });
+
+  it('CMD-UNCLEAN win32: with no SystemRoot to find taskkill, the call ends hard with the streams destroyed', async () => {
+    const h = harness({ platform: 'win32', behave: () => {}, env: { PATH: 'C:\\Windows\\System32' } });
+    assertUnclean(await timeOut(h, 'win32'));
+    assert.deepEqual(h.execs, []);
+  });
+
+  it("CMD-UNCLEAN win32: taskkill still runs after the child's exit when a descendant holds stdout open", async () => {
+    const exited = [];
+    const h = harness({ platform: 'win32', behave: (child) => setImmediate(() => exited.push(child.emit('exit', 0, null))) });
+    const hung = resolveWith(h, 'win32');
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(exited.length, 1, 'the direct child exited before the timeout');
+    h.clock.advance(1000);
+    const error = await hung.then(
+      () => assert.fail('the hung fetch resolved'),
+      (rejection) => rejection,
+    );
+    assert.equal(error.code, 'secret-command-timeout');
+    assert.equal(error.soft, true);
+    assert.deepEqual(h.execs, [{ file: 'C:\\Windows\\System32\\taskkill.exe', args: ['/pid', String(FAKE_PID), '/T', '/F'] }]);
   });
 });
 

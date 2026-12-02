@@ -159,13 +159,18 @@ const isCancel = (message) => isObject(message) && message.method === 'notificat
 
 /**
  * A copy of a message with every string value passed through redact. Each string is redacted
- * whole and on its own, so the line written stays valid JSON whatever redact replaces.
+ * whole and on its own, so the line written stays valid JSON whatever redact replaces. A text
+ * block that is the JSON of its result's structuredContent is rebuilt from the scrubbed object,
+ * so it stays valid JSON too.
  */
 function scrubStrings(value, redact) {
   if (typeof value === 'string') return redact(value);
   if (Array.isArray(value)) return value.map((item) => scrubStrings(item, redact));
-  if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, scrubStrings(item, redact)]));
-  return value;
+  if (!isObject(value)) return value;
+  const scrubbed = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, scrubStrings(item, redact)]));
+  return isObject(value.structuredContent) && value.content?.[0]?.text === JSON.stringify(value.structuredContent)
+    ? { ...scrubbed, content: [{ ...scrubbed.content[0], text: JSON.stringify(scrubbed.structuredContent) }, ...scrubbed.content.slice(1)] }
+    : scrubbed;
 }
 
 /**

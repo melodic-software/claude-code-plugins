@@ -311,7 +311,12 @@
           "type": "array",
           "uniqueItems": true,
           "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
-        }
+        },
+        "cacheLastKnownGood": {
+          "description": "true keeps the last fetched value in an owner-only file in the plugin data directory and serves it after a soft helper failure, never after a hard one. Off by default.",
+          "type": "boolean"
+        },
+        "maxAgeMs": { "description": "With cacheLastKnownGood, a cached value older than this is not served. Unset, any age serves.", "type": "integer", "minimum": 1 }
       }
     }
   }
