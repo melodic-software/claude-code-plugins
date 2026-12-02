@@ -363,7 +363,7 @@ Before acting on a row, read [reference/boundaries.md](reference/boundaries.md) 
   [reference/config.md](../../reference/config.md#layers) says; with none set they are on. A value
   other than `on` or `off` is named and that layer dropped: a valid higher layer still wins,
   otherwise `on`, never a lower layer's value. When off, skip the offer below
-  and write nothing in its place. Before building on the mockup host, unless the medium keeps the
+  and write nothing in its place, not even a note that it was skipped or why. Before building on the mockup host, unless the medium keeps the
   view on this machine, tell the user (under `--unattended`, omit the offer and write
   `Withheld suggestion (unattended): /design` in the output instead):
   If /design is available in your session (gate basis: the verification record in

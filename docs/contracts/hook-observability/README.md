@@ -237,7 +237,7 @@ text and for a genuine user message that arrives beside it.
 - **Phrasing.** Context channels (`additionalContext`, a mod's context) state facts with their
   source, never orders: name the hook, what it observed, and where
   (`spelling: 2 misspellings in docs/a.md:12`), and state a remedy as a fact about the project
-  (`markdownlint: README.md:40 is 131 characters; this repo wraps markdown at 100`). Decision
+  (`markdownlint: docs/guide.md:40 is 131 characters; this repo wraps markdown at 100`). Decision
   channels (a deny, block or Stop reason) may direct the next step. Hook text claims no authority
   it lacks (system, administrator, user) and never presents itself as a message from the user.
 - **Length.** Send only what the reader acts on, in the fewest tokens that keep the intent:

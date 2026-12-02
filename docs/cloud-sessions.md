@@ -124,7 +124,7 @@ plus the cost model of
   bootstrap's work**: the setup script runs after the repository is cloned and before the
   session's Claude Code process starts, so a guarded line in the environment's setup script can
   run this repo's bootstrap and bake its results into the cached snapshot. That drops
-  per-session hook time to the idempotent re-check (~3 s here). More importantly, it is
+  per-session hook time to the idempotent re-check (~3 s here). It is also
   the only point where `claude plugin install` can land before the process reads its plugin
   registry, which is what makes plugins live in a session at all (see the same-session limit
   under [Plugins in sessions on this repo](#plugins-in-sessions-on-this-repo)):
@@ -408,9 +408,15 @@ from the two together (see
   against the settings file's `enabledPlugins` keys, reports a plugin with no key as NEW (report
   only), and checks no key order.
 - Entries are sorted alphabetically, one per line, so a single plugin can be flipped without
-  disturbing the rest. The one opt-out recorded today is `playgrounds`: its skill is a wrapper
-  over the first-party `playground` plugin on `claude-plugins-official`, which the cloud bootstrap
-  does not install, so enabled here it could only ever print install commands. An off-by-default
+  disturbing the rest. `playgrounds` is on, so the cloud bootstrap installs it like every key set
+  `true` here, but not its dependency, the first-party `playground` plugin on
+  `claude-plugins-official`, which the bootstrap does not register. The bootstrap lists a plugin as
+  failed in its summary when `claude plugin list` does not show it installed and enabled at user
+  scope; whether `playgrounds` passes that check without its dependency has not been checked in a
+  cloud session. A `failed` entry for it there is expected, since local sessions are where this repo
+  is worked on. Where the skill loads without its dependency, `/playgrounds:use` prints the install
+  commands (its "Step 3").
+  An off-by-default
   plugin with no key here stays off; an operator who wants one turns it on with `/plugin enable`.
   One off-by-default plugin bundles an MCP server that needs a `userConfig` credential this
   environment has no reason to hold: `miro` (`miro_api_token`, no key here), set with

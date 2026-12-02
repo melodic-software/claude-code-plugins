@@ -161,7 +161,7 @@ Run in order. Each phase has one job, and every phase runs whatever the tidying'
 
 ### Phase B. Branch
 
-`git checkout -b chore/tidy-<area>-YYYY-MM-DD origin/<default-branch>`. The date suffix disambiguates daily reruns. **Never** commit tidyings directly on the default branch; a feature-prefixed branch keeps the structure-only PR reviewable and revertable.
+Create `chore/tidy-<area>-YYYY-MM-DD` from `origin/<default-branch>` the way the consuming project's instructions say. When they keep feature work in worktrees, use that route instead of switching the current checkout, for example `/source-control:worktree create` (if enabled); otherwise run `git checkout --no-track -b chore/tidy-<area>-YYYY-MM-DD origin/<default-branch>`. `--no-track` leaves the branch without an upstream until its first `git push -u`, so it never tracks the default branch. The date suffix disambiguates daily reruns. **Never** commit tidyings directly on the default branch; a feature-prefixed branch keeps the structure-only PR reviewable and revertable.
 
 **`in-place`:** create no branch; stay on the current one. If it is the default branch, or the index already holds staged changes, stop and tell the user: the staged set this run hands back (or commits under `in-place=commit`) must be the tidyings alone.
 
