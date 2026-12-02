@@ -1738,6 +1738,25 @@ assert_eq "needs: an audit predicting nothing names the lower bound" \
   "Result: no change predicted, a lower bound against the unrefreshed catalog" \
   "$(needs_digest audit '{}' | jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r' | head -n 1)"
 pending_check "audit install gap" audit '{"install_gap":["b@m"]}' "not installed at user scope (policy none): b@m"
+needs_policy=ask
+big_gap='{"install_gap":["b1@m","b2@m","b3@m","b4@m","b5@m"],"delisted":["z@m"]}'
+big_gap_text=$(needs_digest audit "$big_gap" | jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r')
+assert_eq "big gap audit: a real finding leads Action needed, the catalog candidates follow it" \
+  "  - delisted, absent from the unrefreshed catalog (audit prediction): z@m" \
+  "$(grep -A1 '^Action needed ([0-9]*)$' <<<"$big_gap_text" | sed -n 2p)"
+assert_contains "big gap audit: the candidates collapse to one count line and a pointer to the ids" "$big_gap_text" \
+  $'  - 5 catalog plugin(s) not installed at user scope (policy ask)\n    ids: install_gap of marketplace m in the digest printed above this report'
+assert_eq "big gap audit: no candidate id is listed" "0" "$(grep -c 'b[0-9]@m' <<<"$big_gap_text" || true)"
+needs_policy=none
+big_gap_sync=$(needs_digest sync '{"install_gap":["b1@m","b2@m","b3@m","b4@m"]}' |
+  jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r')
+assert_contains "big gap sync: the pointer is a command over the run's digest file" "$big_gap_sync" \
+  $'  - 4 catalog plugin(s) not installed at user scope (policy none)\n    ids: jq -r \'.marketplaces[] | select(.name == "m") | .install_gap[]\' \'/r/digest.json\''
+needs_policy=ask
+assert_contains "big gap sync: declined offers point at the ids left, not the whole gap" \
+  "$(needs_digest sync '{"install_gap":["b1@m","b2@m","b3@m","b4@m","b5@m"],"installed":[{"id":"b1@m","rc":0}]}' |
+    jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r')" \
+  $'  - 4 catalog plugin(s) offered and not installed (policy ask)\n    ids: jq -r \'.marketplaces[] | select(.name == "m") | .verdict.installed.left[]\' \'/r/digest.json\''
 needs_policy=all
 needs_check "audit would install" audit '{"install_gap":["b@m"],"installed":[{"id":"b@m","label":"claude plugin install b@m -s user","rc":null,"predicted":true}]}' "would run: claude plugin install b@m -s user" row
 needs_check "audit would enable" audit '{"enable_gap":["b@m"],"enabled":[{"id":"b@m","scope":"user","label":"claude plugin enable b@m -s user","rc":null,"predicted":true}]}' \
