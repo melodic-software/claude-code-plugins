@@ -50,7 +50,7 @@ can mean any of the three.
 - **This skill (marketplace plugin).** Computes the effective merged set across every scope, off a
   live session, with source, precedence, auto mode drops, and dead config. It writes nothing.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the `/permissions` offer below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `/permissions` offer below and write nothing in its place.
 
 **Routing.** When the bundled `fewer-permission-prompts` skill resolves in this session, prefer it
 for reducing prompts by writing an allowlist; prefer this skill to see what is in effect. When the

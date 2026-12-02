@@ -132,7 +132,8 @@ a `**Planned breakage:**` line. A repository sets it for everyone with `scaffold
 `native_suggestions` in `<home>/planning.yaml` beats this option; a personal
 `<home>/planning.local.yaml` beats that ([`reference/config.md`](reference/config.md)
 "Convention-home keys"). A run called with `--unattended` never suggests one and writes
-`Withheld suggestion (unattended): /<name>` instead. An invalid value is named and that layer dropped.
+`Withheld suggestion (unattended): /<name>` instead. An invalid value is named and that layer
+dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value.
 
 **`use_emoji_question_markers`.** The anchors are on by default. On the page surface they sit on
 the question title and the Recommendation heading; the terminal line they lead is

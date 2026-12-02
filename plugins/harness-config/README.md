@@ -249,7 +249,7 @@ Three `userConfig` options. `native_suggestions` (`on` or `off`, default `on`): 
 suggest a Claude Code command only you can run, such as `/permissions`; a `native_suggestions` key in
 `<home>/harness-config.yaml` sets it for a repository and wins over the option, a personal
 `<home>/harness-config.local.yaml` wins over both, and an invalid value is named and that layer
-dropped. A run called with `--unattended` never suggests one and writes
+dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes
 `Withheld suggestion (unattended): /<name>` instead. `time_units` (default off): off, `audit-automation-gaps` sizes each
 implementation plan as Small, Medium or Large; on, it may state the size in time units. A time
 budget you state is kept in your words either way. A `time_units` key in

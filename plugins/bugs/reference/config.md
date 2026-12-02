@@ -44,7 +44,8 @@ Declared here per the cascade convention, beside the keys they govern:
   the earlier value.
 - **`native_suggestions`** is a scalar, resolved **nearest-wins** over the `native_suggestions`
   option, the team file and the personal override; a value other than `on` or `off` is named (file,
-  key, value) and that layer is skipped.
+  key, value) and that layer is skipped: a valid higher layer still wins, otherwise `on`, never a
+  lower layer's value.
 
 Wholesale replacement of an earlier layer is forbidden.
 

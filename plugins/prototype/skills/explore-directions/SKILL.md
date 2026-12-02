@@ -442,9 +442,10 @@ Before acting on a row, read [reference/boundaries.md](reference/boundaries.md) 
   cite it in tracked files. **Native suggestions** are on unless `native_suggestions` resolves
   `off`: a personal `<home>/prototype.local.yaml` value wins over the team `<home>/prototype.yaml`
   value, which wins over the per-user value `${user_config.native_suggestions}` (a literal
-  unexpanded token means unset; any value but `on` or `off` is named and that layer dropped), with
-  `<home>` resolved and the file layers skipped as
-  [reference/config.md](../../reference/config.md#layers) says; with none set they are on. When off, skip the offer below
+  unexpanded token means unset), with `<home>` resolved and the file layers skipped as
+  [reference/config.md](../../reference/config.md#layers) says; with none set they are on. A value
+  other than `on` or `off` is named and that layer dropped: a valid higher layer still wins,
+  otherwise `on`, never a lower layer's value. When off, skip the offer below
   and write nothing in its place. Before building on the mockup host, unless the medium keeps the
   view on this machine, tell the user (under `--unattended`, omit the offer and write
   `Withheld suggestion (unattended): /design` in the output instead):
