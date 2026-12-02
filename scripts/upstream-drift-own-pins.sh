@@ -23,7 +23,7 @@ OWN="$1"
 shift
 
 command -v git >/dev/null 2>&1 || die "git is required"
-HEAD="$(git -C "$ROOT" rev-parse -q --verify 'HEAD^{commit}')" || die "$ROOT: no HEAD commit"
+HEAD="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)" || die "$ROOT: no HEAD commit"
 TMP="$(mktemp -d)" || die "cannot create a temporary directory"
 trap 'rm -rf "$TMP"' EXIT
 
