@@ -278,53 +278,12 @@ and skip the staleness check silently.
 
 ## Verified CLI surface
 
-The launcher shells out only to primitives this machine's `claude` reports.
-Verified 2026-09-06 against Claude Code 2.1.263, by reading `claude --help`,
-`claude agents --help`, and `claude plugin marketplace --help`; `--permission-mode
-auto` re-verified 2026-09-27 against Claude Code 2.1.283, by running `claude --bg
--n <test-name> --permission-mode auto "<prompt>"` and confirming `auto` is a
-listed `--permission-mode` choice. Its accepted values are read live from the
-`--permission-mode` row of
-[CLI reference: CLI flags](https://code.claude.com/docs/en/cli-reference#cli-flags)
-(as of 2026-11-10). Recheck when the CLI's major or
-minor version moves, or a release note names background sessions, the
-`agents` command, `plugin marketplace`, or `--permission-mode`. The primitives:
-`claude --bg -n <name> --permission-mode auto [--permission-prompts none]
-[--model M] [--effort E] [--settings JSON] "<prompt>"` (launch a named
-background session, return immediately; `--permission-mode auto` is what makes
-an unattended lane run past its first permission prompt instead of stalling
-under a machine's Manual default; `--permission-prompts none` is added when
-`claude --version` is at least 2.1.259, and older CLIs reject it, so it is
-omitted there (see the Record below); `--settings`
-accepts inline JSON and applies session-only, per the CLI reference),
-`claude -p` with the same flags in place of `--bg -n <name>` (`run-once`: one
-print-mode pass that returns when it ends),
-`claude agents --json` (list active sessions: pid, cwd, kind, startedAt,
-sessionId, name, status),
-`claude stop <sessionId>` (stop one session; conversation kept, resumable with
-`claude attach`), and `claude plugin marketplace update`. There is no
-`claude agents stop` verb. Stop resolves the sessionId from `agents --json` and
-only for a configured lane name.
-
-**Record.** Claim: an unattended lane launches with `--permission-mode auto`, and
-with `--permission-prompts none` when `claude --version` is at least 2.1.259.
-The flag is documented for print mode and unattended runs; whether a `--bg` lane
-honors it, and so denies a prompt that would have asked a person, is not probed.
-Basis:
-<https://code.claude.com/docs/en/headless#turn-off-permission-prompts-in-unattended-runs>
-and the `--permission-prompts` row of
-<https://code.claude.com/docs/en/cli-reference> (the row says print mode). A
-probe on Claude Code 2.1.282 showed only that `--bg` accepts the flag together
-with `--permission-mode auto` and backgrounds a session, which was then stopped.
-As of: 2026-09-28. Recheck: the CLI flag row stops listing `none`, a `--bg`
-launch rejects the flag, a release note changes what `none` denies, or a probe of
-a `--bg` lane whose prompt would ask (`AskUserQuestion` or a `permissions.ask`
-rule) records what the lane does.
+Before changing `lane-launcher.sh` or a flag it passes to `claude`, read [context/cli-surface.md](context/cli-surface.md).
 
 ## Spoke paths
 
 The `context/` files write this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`.
-Put that path in place of the placeholder before running a command or writing it into a brief. Those
+Put that path in place of the placeholder before running a command or writing it into a brief. `<lane-app-slug>` there is `${user_config.lane_app_slug}`, and `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`. Those
 files arrive through the Read tool as plain bytes, so a `${…}` token in them would reach the Bash
 tool unsubstituted, and the Bash tool's environment has no `CLAUDE_SKILL_DIR` to expand it from.
 Basis: the plugins reference,
@@ -374,74 +333,7 @@ Basis: the plugins reference,
 
 ## Per-cycle deterministic scripts
 
-Two lane-cycle mechanics need no reasoning, so they are scripted here and a lane
-prompt references the script instead of re-deriving the work every cycle. Both
-follow `lane-launcher.sh`'s conventions (jq CRLF wrapper, flags and exit codes in
-`--help`, explicit exit codes).
-
-- **`scripts/machine-behavior.sh`**. Emits the lane's MACHINE-BEHAVIOR block (gh
-  identity, clone path, worktree inventory, installed plugin versions) as a
-  verbatim-printable text block. Pure environment inspection: it emits only
-  mechanically unambiguous facts and deliberately does not compute "deviations
-  from standing rules". That stays a model judgment made by reading these facts
-  against the prose rules. Plugin versions are the installed runtime versions,
-  which per [context/refresh.md](context/refresh.md) can lag repo HEAD mid-session
-  (the honest number for a running lane). `--plugin <id>` (repeatable) scopes the
-  block to the plugins a lane runs.
-
-- **`scripts/telemetry-upsert.sh`**. Maintains exactly one marker-identified
-  telemetry comment on a tracking issue, editing it in place instead of posting a
-  second. Given `--issue N --marker STR --body-file PATH`, it writes a
-  machine-detectable sentinel as the comment's first line, finds that sentinel
-  across all comments and PATCHes it, adopting or creating a comment when none
-  carries it. Pass `--app-slug '${user_config.lane_app_slug}'` on every call, so
-  under a GitHub App installation token the adoption fallback reads comments
-  written by `SLUG[bot]`; the script reads an empty or unrendered value as no
-  slug. A body file must sit in this plugin's data dir, `${CLAUDE_PLUGIN_DATA}`,
-  passed as `--body-dir`; any other dir, `/` or the home dir is refused, and a
-  body generated in memory goes on stdin as `--body-file -`. Every body is leak
-  scanned and withheld on a hit. With no resolvable
-  write identity it writes nothing and exits 4. The marker grammar, the `<lane>@<instance>` writer-identity rule,
-  the body-file containment and size limits, the pre-write and read-back checks,
-  and every exit code are in the script's `--help`. Two rules the caller
-  must follow: pass the body as file contents or on stdin (see "Never pass a body
-  as an `@path` string" below), and lead the body with a telemetry key such as
-  `lane:` rather than a GitHub @mention, because a body whose first line begins
-  with `@` is rejected.
-
-### Never pass a body as an `@path` string
-
-**Applies to every telemetry or comment write a lane makes**. Through
-`telemetry-upsert.sh` or through the `gh api` upsert a lane inlines, since an
-installed plugin cannot invoke a sibling plugin's script.
-
-Pass the body as file contents (`--body-file PATH`) or pipe it (`--body-file -`).
-**Never interpolate an `@path` string into a body value**: we treat
-`gh issue comment --body @path` and `gh api -f body=@path` as sending the literal text
-`@path`. Read a body from a file with `gh issue comment --body-file` or
-`gh api -F`/`--field key=@path`; which flags read a file is read live from the
-[gh api](https://cli.github.com/manual/gh_api) and
-[gh issue comment](https://cli.github.com/manual/gh_issue_comment) manual pages.
-
-The failure is invisible from the outside: the comment's timestamp still
-moves, so any check keying on `updatedAt` reads the lane as **fresh** while it
-carries no data. (The reader `/work-items:morning-brief` (if enabled) is not that check: it parses `lane:` and `last-cycle:` out of the body, so a degraded comment makes
-the lane vanish from its report rather than look healthy. What a degraded body
-deceives is any consumer that keys on the comment's timestamp instead of reading
-its body.)
-
-`telemetry-upsert.sh` refuses such a body before it writes anything and re-reads
-what landed afterward. An inlined upsert encodes three checks itself: a
-pre-write gate (empty, leading `@`, not sentinel-prefixed, or under a 16-byte
-payload floor measured below the sentinel line → skip the cycle, no API call), a
-check of the write's own exit status (a failed write leaves the previous cycle's
-body in place, which a read-back running regardless would accept), and a
-post-write read-back of what the write stored. What an inline block does not
-replicate: the 64 KiB cap, the body-file containment checks, retries, and this
-script's distinct non-zero exit codes, an inline branch always exits 0 and
-reports through stderr. It also inherits this script's own limits: a PATCH that
-succeeds while storing the previous body still verifies, and the read-back proves
-*some* well-formed telemetry is present, not *this* cycle's.
+When writing or changing a lane prompt that upserts telemetry or posts a comment, read [context/per-cycle-scripts.md](context/per-cycle-scripts.md); never pass a body as an `@path` string.
 
 ## Cross-references
 

@@ -18,5 +18,17 @@
   ],
   "metadata": {
     "category": "testing"
+  },
+  "userConfig": {
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /run-skill-generator. on (default) shows them in attended runs; off hides them.",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    }
   }
 }
