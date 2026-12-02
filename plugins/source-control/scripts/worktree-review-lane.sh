@@ -502,6 +502,14 @@ publish() {
   if [[ -z "$pr_url" ]]; then
     keep_reason=pr-failed
     why="pushed; gh pr create failed: $(head -c 200 <<<"$out" | tr '\n' ' ')"
+    if [[ -n "$issue" ]]; then
+      if gh issue close "$issue" -R "$slug" --reason "not planned" \
+        --comment "The review lane could not open the pull request for this recovered work; it retries on a later run." >/dev/null 2>&1; then
+        why+=" (issue #$issue closed)"
+      else
+        why+=" (issue #$issue left open)"
+      fi
+    fi
     return 0
   fi
   verdict=publish keep_reason=""

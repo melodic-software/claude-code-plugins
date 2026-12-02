@@ -76,6 +76,7 @@ case "\$1 \$2" in
     cp "\${!#}" "$STUB/issue-body.\$n"
     printf 'https://github.com/acme/demo/issues/%s\n' "\$((n + 6))"
     ;;
+  "issue close") printf '%s\n' "\$@" >"$STUB/issue-close" ;;
   "pr create")
     [[ -e "$STUB/pr-fail" ]] && { printf "could not add label: 'do-not-merge' not found\n" >&2; exit 1; }
     n=\$((\$(find "$STUB" -maxdepth 1 -name 'create.*' | wc -l) + 1))
@@ -438,6 +439,15 @@ plane --cap 1
 rm -f "$STUB/issue-fail"
 assert_eq "publish (ready): a failed issue creation, after the push, keeps issue-failed and opens no PR" "keep issue-failed 1 0" \
   "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"') $(pushes) $(creates)"
+
+publish_reset publish
+rm -f "$STUB/issue-close"
+touch "$STUB/pr-fail"
+plane --cap 1
+rm -f "$STUB/pr-fail"
+assert_eq "publish (ready): a failed PR creation keeps pr-failed and closes the filed issue" "keep pr-failed issue close 7" \
+  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"') $(head -n 3 "$STUB/issue-close" 2>/dev/null | paste -sd ' ')"
+assert_contains "publish (ready): the pr-failed why names the closed issue" "$(verdict_of pub-a .why)" "issue #7 closed"
 
 set_base "$CONV" "worktree_review_publish_mode: loose"
 publish_reset publish
