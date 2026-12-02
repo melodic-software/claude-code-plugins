@@ -417,11 +417,7 @@ from the two together (see
   `/plugin configure`. The cloud bootstrap does not install it, so in a cloud session Miro is
   reachable only as a claude.ai connector, when the account has connected one (see
   [Documentation and search connectors](#documentation-and-search-connectors)), not through the
-  `miro` plugin's server. The off-by-default `dometrain` plugin ships no server: the user-scope
-  `dometrain` server it reads from stays off in cloud sessions, because user-scope MCP servers
-  live in `~/.claude.json` and do not reach a cloud session
-  ([What carries over from your setup](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup)).
-  No lane stage calls Miro or Dometrain.
+  `miro` plugin's server. No lane stage calls Miro.
 
 ### Documentation and search connectors
 

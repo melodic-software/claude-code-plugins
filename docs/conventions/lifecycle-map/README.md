@@ -197,7 +197,6 @@ on their own change, which runs the `bash-format`, `code-metrics`, `code-tidying
 | `context7` | File upstream drift runs its `lookup` skill's `update.sh` drift check |
 | `discovery` | Resolve an issue loads it for web reads |
 | `docs-hygiene` | Resolve an issue loads `write-for-agents` and `write-for-humans` as tidy passes |
-| `dometrain` | File upstream drift runs its `update` skill's `update.sh --check` |
 | `evals` | Plugin evals, One skill-edit eval pass and Measure a skill edit run its case validator and scoring scripts; Required CI runs its `validate-cases.py` |
 | `firecrawl` | File upstream drift runs its `update` skill's `update.sh --check` |
 | `formal-verification` | Required CI runs its `check.mjs` |

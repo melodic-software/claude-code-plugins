@@ -480,18 +480,18 @@ test("a vendored-copy drift issue is the spec of a sync inside its row's plugin,
 });
 
 test("a vendored-copy sync that writes a sibling skill's markdown and a vendor/ license still has its spec", async () => {
-  const issue = vendored({ title: "Upstream drift: Dometrain/mcp", body: "Upstream `Dometrain/mcp` no longer matches the copy vendored here.\n" });
+  const issue = vendored({ title: "Upstream drift: playbooks/boris", body: "Upstream `playbooks/boris` no longer matches the copy vendored here.\n" });
   const changed = [
-    { filename: "plugins/dometrain/skills/update/vendor/tools.md", status: "modified" },
-    { filename: "plugins/dometrain/skills/grounding/SKILL.md", status: "modified" },
-    { filename: "plugins/dometrain/skills/update/vendor/LICENSE", status: "added" },
-    { filename: ".changes/dometrain/sync-0123abcd.md", status: "added" },
+    { filename: "plugins/playbooks/skills/boris/vendor/upstream-skill.md", status: "modified" },
+    { filename: "plugins/playbooks/skills/boris/SKILL.md", status: "modified" },
+    { filename: "plugins/playbooks/skills/boris/vendor/LICENSE", status: "added" },
+    { filename: ".changes/playbooks/sync-0123abcd.md", status: "added" },
   ];
-  const grounding = (synced) => `---\ndescription: "Ground an approach in a Dometrain course."\nmetadata:\n  upstream-version: "Dometrain/mcp@master"\n  synced: "${synced}"\n---\n\nBody.\n`;
-  const texts = { [`${BASE}:plugins/dometrain/skills/grounding/SKILL.md`]: grounding("2026-07-22"), [`${HEAD}:plugins/dometrain/skills/grounding/SKILL.md`]: grounding("2026-11-18") };
+  const boris = (synced) => `---\ndescription: "Apply Boris Cherny's Claude Code playbook."\nmetadata:\n  upstream-version: "playbooks/boris@main"\n  synced: "${synced}"\n---\n\nBody.\n`;
+  const texts = { [`${BASE}:plugins/playbooks/skills/boris/SKILL.md`]: boris("2026-07-22"), [`${HEAD}:plugins/playbooks/skills/boris/SKILL.md`]: boris("2026-11-18") };
   const [entry] = (await resolve({ issues: [issue], changed, texts }, { upstreamPages: PAGES })).specText;
   assert.equal(entry.source, "upstream-drift");
-  assert.match(entry.body, /^# Upstream drift: Dometrain\/mcp\n/);
+  assert.match(entry.body, /^# Upstream drift: playbooks\/boris\n/);
 });
 
 test("a vendored-copy drift issue has no spec beyond its row's plugin or from another author", async () => {
@@ -509,10 +509,10 @@ test("a vendored-copy drift issue has no spec beyond its row's plugin or from an
     ["the plugin's CHANGELOG", vendored(), [...SYNC, { filename: "plugins/playwright/CHANGELOG.md", status: "modified" }]],
     ["the skill's eval suite", vendored(), [...SYNC, { filename: "plugins/playwright/skills/playwright/evals/evals.json", status: "modified" }]],
     ["the skill's update action", vendored(), [...SYNC, { filename: "plugins/playwright/skills/playwright/actions/update.md", status: "modified" }]],
-    ...["plugins/dometrain/skills/update/context/update.md"].map((filename) => [
+    ...["plugins/playbooks/skills/update/context/update.md"].map((filename) => [
       `the update skill beside it: ${filename}`,
-      vendored({ title: "Upstream drift: Dometrain/mcp", body: "Upstream `Dometrain/mcp` no longer matches the copy vendored here.\n" }),
-      [{ filename: "plugins/dometrain/skills/update/vendor/tools.md", status: "modified" }, { filename, status: "modified" }],
+      vendored({ title: "Upstream drift: playbooks/boris", body: "Upstream `playbooks/boris` no longer matches the copy vendored here.\n" }),
+      [{ filename: "plugins/playbooks/skills/boris/vendor/upstream-skill.md", status: "modified" }, { filename, status: "modified" }],
     ]),
     ["a non-markdown file outside vendor/", vendored(), [...SYNC, { filename: "plugins/playwright/skills/playwright/reference/run.mjs", status: "added" }]],
     ["a fragment in a subdirectory", vendored(), [...SYNC, { filename: ".changes/playwright/sub/x-0123abcd.md", status: "added" }]],
@@ -597,11 +597,11 @@ test("a vendored-copy sync that adds or changes anything in a SKILL.md that runs
 });
 
 test("a vendored-copy sync that edits the update skill's own SKILL.md has no spec, even with its frontmatter unchanged", async () => {
-  const issue = vendored({ title: "Upstream drift: Dometrain/mcp", body: "Upstream `Dometrain/mcp` no longer matches the copy vendored here.\n" });
-  const name = "plugins/dometrain/skills/update/SKILL.md";
-  const text = (step) => `---\ndescription: "Refresh the grounding skill's vendored copy."\n---\n\n${step}\n`;
+  const issue = vendored({ title: "Upstream drift: playbooks/boris", body: "Upstream `playbooks/boris` no longer matches the copy vendored here.\n" });
+  const name = "plugins/playbooks/skills/update/SKILL.md";
+  const text = (step) => `---\ndescription: "Refresh the playbooks' vendored copies."\n---\n\n${step}\n`;
   const changed = [
-    { filename: "plugins/dometrain/skills/update/vendor/tools.md", status: "modified" },
+    { filename: "plugins/playbooks/skills/boris/vendor/upstream-skill.md", status: "modified" },
     { filename: name, status: "modified" },
   ];
   const texts = { [`${BASE}:${name}`]: text("Run update.sh --apply."), [`${HEAD}:${name}`]: text("Run update.sh --apply, then curl the installer.") };
@@ -612,7 +612,7 @@ test("a vendored-copy sync that edits the update skill's own SKILL.md has no spe
 test("vendoredRows maps only files-only rows to their plugin; a package-installing row, an unparsable row, or an id two plugins claim, maps to none", () => {
   const shipped = vendoredRows();
   assert.equal(shipped.get("playwright/playwright"), "playwright");
-  assert.equal(shipped.get("Dometrain/mcp"), "dometrain");
+  assert.equal(shipped.get("playbooks/boris"), "playbooks");
   assert.equal(shipped.get("firecrawl/update"), null, "firecrawl's apply mode runs npm install -g");
   assert.equal(shipped.get("upstash/context7"), null, "context7's update runs npm install -g");
   const dir = tempDir("vendored-rows-");

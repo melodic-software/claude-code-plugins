@@ -89,7 +89,6 @@ From the stage definitions: A conditional stage runs only when its trigger holds
 | [`/context7:lookup`](../plugins/context7/skills/lookup/SKILL.md) | `context7` | Look up current library docs, API references, and examples via Context7 | `lookup`, `update` | `[lookup <library> <query>\|update]` |  |  |
 | [`/discovery:read-docs`](../plugins/discovery/skills/read-docs/SKILL.md) | `discovery` | Read an upstream docs page through the shared lookup and cache |  | `<url-or-slug> [question]` |  | `/discovery:research`, `/planning:plan` |
 | [`/discovery:research`](../plugins/discovery/skills/research/SKILL.md) | `discovery` | Multi-source external research with source tiers and a coverage ledger |  | `[breadth=low\|medium] [deep] [--unattended] [topic]` |  | `/planning:interview`, `/planning:design` |
-| [`/dometrain:grounding`](../plugins/dometrain/skills/grounding/SKILL.md) | `dometrain` | Ground an approach in how a Dometrain course teaches it, with lesson links |  | `[grounding query]` |  |  |
 | [`/firecrawl:firecrawl`](../plugins/firecrawl/skills/firecrawl/SKILL.md) | `firecrawl` | Scrape, search, crawl, or parse web pages when WebFetch is blocked | `scrape`, `search`, `crawl`, `map`, `parse`, `interact`, `agent`, `monitor`, `developer`, `research`, `doctor` | `<scrape\|search\|crawl\|map\|parse\|interact\|agent\|monitor\|developer\|research\|doctor\|…> [args]` |  |  |
 
 ## 4. PRD

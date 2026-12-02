@@ -162,12 +162,11 @@ expect_code "path starting with a dash: exit 2" 2
 OUT="$(bash "$SUT" --list 2>&1)"
 CODE=$?
 expect_code "--list: exit 0" 0
-expect_eq "--list: the seven rows of D6" "$(cut -d' ' -f1 <<<"$OUT")" \
+expect_eq "--list: the six rows of D6" "$(cut -d' ' -f1 <<<"$OUT")" \
   "playwright/playwright
 firecrawl/update
 playbooks/boris
 playbooks/skill-authoring
-Dometrain/mcp
 upstash/context7
 vojtaholik/good-css"
 missing=""

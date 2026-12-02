@@ -886,18 +886,6 @@
         "Choose a fresh name for a domain term: /naming:name-it-better"
       ]
     },
-    "dometrain:grounding": {
-      "next": [],
-      "related": []
-    },
-    "dometrain:setup": {
-      "next": [],
-      "related": []
-    },
-    "dometrain:update": {
-      "next": [],
-      "related": []
-    },
     "education:explain": {
       "next": [
         "The reader wants to keep learning the topic across sessions: `/education:teach`.",

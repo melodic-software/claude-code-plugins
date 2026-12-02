@@ -40,7 +40,6 @@ export const EXCLUDED_SKILLS = new Map([
   ["implementation/report", "dispatched only"],
   ["plugin-quality/report", "dispatched only"],
   ["harness-ops/control-claude-code", "control skill read by app-control drive"],
-  ["dometrain/update", "maintainer-only upstream sync"],
   ["firecrawl/update", "maintainer-only upstream sync"],
   ["playbooks/update", "maintainer-only upstream sync"],
 ]);
