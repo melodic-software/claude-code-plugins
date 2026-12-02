@@ -184,10 +184,46 @@ expect "revert week: unresolved count in the trend row" '[.trend[] | .unresolved
 
 OUT="$(run)" || OUT='{}'
 expect "git-form reverts all resolve" '.totals.unresolved_reverts' '0'
+expect "mixed window: squash_same_timestamp_share is low" '.totals.squash_same_timestamp_share' '0.125'
+expect "mixed window: no lead_time_caveat" '.lead_time_caveat' 'null'
+
+OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-16 --until 2026-03-22)" || OUT='{}'
+expect "squash window: squash_same_timestamp_share is 1" '.totals.squash_same_timestamp_share' '1'
+expect "squash window: lead_time_caveat is emitted" '(.lead_time_caveat | type == "string" and length > 0)' 'true'
 
 OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-02 --until 2026-03-08)" || fail "empty window exited non-zero"
 expect "empty window: nothing to measure is null" \
-  '[.totals.deployments, .totals.change_lead_time_hours_median, .totals.change_fail_rate]' '[0,null,null]'
+  '[.totals.deployments, .totals.change_lead_time_hours_median, .totals.squash_same_timestamp_share, .totals.change_fail_rate, .lead_time_caveat]' '[0,null,null,null,null]'
+
+OUT="$(run --json --unattended)" || fail "handoff ok exited non-zero"
+expect "handoff ok: envelope version and producer" \
+  '[.schema_version, .producer.plugin, .producer.skill, .status, (.gaps | length)]' \
+  '["candidate-handoff/v1","work-items","measure-delivery","ok",0]'
+expect "handoff ok: rung 2 candidates paired with counter-metrics" \
+  '([.candidates[] | select(.rung == 2 and .human_gated == true and .dimension == "delivery-throughput" and (.metrics.change_fail_rate != null) and (.metrics.deployment_rework_rate != null))] | length) >= 1' \
+  'true'
+if grep -Eqi 'ada|lovelace|grace|hopper|person\.example' <<<"$OUT"; then
+  fail "handoff output names a person"
+else
+  pass "handoff output names no person"
+fi
+
+OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-16 --until 2026-03-22 --handoff-json --unattended)" || fail "handoff squash partial exited non-zero"
+expect "handoff squash: partial status with squash-timestamps-collapsed gap" \
+  '[.schema_version, .status, (.gaps | map(.code))]' \
+  '["candidate-handoff/v1","partial",["squash-timestamps-collapsed"]]'
+
+OUT="$(bash "$S" --repo "$R" --json --unattended)" || fail "handoff missing origin/HEAD exited non-zero"
+expect "handoff missing origin/HEAD: gap status and exit 0" \
+  '[.schema_version, .status, (.candidates | length), .gaps[0].code]' \
+  '["candidate-handoff/v1","gap",0,"default-branch-unresolved"]'
+
+NONGIT="$TMP/not-a-repo"
+mkdir -p "$NONGIT"
+OUT="$(bash "$S" --repo "$NONGIT" --json --unattended)" || fail "handoff non-git exited non-zero"
+expect "handoff non-git: gap status and exit 0" \
+  '[.schema_version, .status, (.candidates | length), .gaps[0].code]' \
+  '["candidate-handoff/v1","gap",0,"not-a-repository"]'
 
 SCHEMA="$(dirname "$S")/../../../schemas/work-items.schema.json"
 SCHEMA_DEFAULT="$(jq -r '.properties.delivery_deploy_signal.default // empty' "$SCHEMA" 2>/dev/null)"
@@ -224,6 +260,9 @@ usage_error "since after until" --repo "$R" --branch main --since 2026-02-01 --u
 usage_error "unknown branch" --repo "$R" --branch nope
 usage_error "no origin/HEAD and no --branch" --repo "$R"
 usage_error "argument given twice" --repo "$R" --repo "$R"
+usage_error "--json given twice" --repo "$R" --branch main --json --json
+usage_error "--json and --handoff-json combined" --repo "$R" --branch main --json --handoff-json
+usage_error "--unattended given twice" --repo "$R" --branch main --unattended --unattended
 usage_error "unknown argument" --repo "$R" --verbose
 
 ((FAILED == 0)) || {

@@ -1,21 +1,45 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { RateLimited, runGh } from "../../../lib/gh-run.mjs";
+import { RateLimited, runGh, seamBash } from "../../../lib/gh-run.mjs";
 
 export const MIN_FAILURES = 5;
-const CALL_BUDGET = 200;
-const SLICE_DAYS = 7;
+export const CALL_BUDGET = 200;
+export const SLICE_DAYS = 7;
+export const SEARCH_CAP = 1000;
+export const SPLIT_THRESHOLD = 950;
+export const MIN_SLICE_SECONDS = 60;
 const SIGNALS = ["demotion", "canary", "revert", "any"];
 const DEMOTION_SIGNALS = new Set(["schedule", "dispatch", "read-back"]);
+const DEFAULT_CONVENTION_HOME = "docs/conventions";
+const HELPER_NO_HOME = new Set([1, 4, 5]);
+const HELPER_FAIL = 3;
+const RESOLVER_SCRIPT = fileURLToPath(new URL("../../../lib/resolve-convention-home.sh", import.meta.url));
 
 const SHA = /^[0-9a-f]{40}$/;
 const MARKER = /^<!-- merge-risk-line head=([0-9a-f]{40})(?: lane=([a-z][a-z0-9-]{0,63}) run=([1-9][0-9]{0,19}))? -->$/;
 const RATED = /^Merge-Risk: max=(?:LOW|MEDIUM|HIGH|CRITICAL) demote=(true|false)(?:\s|$)/;
 const RECORD = /^<!-- (babysit-merge-demotion|post-merge-failure) sha=([0-9a-f]{40}) signal=(schedule|dispatch|canary|revert|read-back) -->$/;
 const firstLine = (text) => String(text ?? "").split(/\r?\n/)[0];
+
+export function resolveConventionHome(dir, { helper = RESOLVER_SCRIPT, ref = null } = {}) {
+  const bash = seamBash() ?? "bash";
+  const args = [helper, "--root", dir, ...(ref ? ["--ref", ref] : [])];
+  const done = spawnSync(bash, args, { encoding: "utf8", timeout: 15_000, windowsHide: true });
+  if (done.status === 0 && done.stdout.trim()) return { home: done.stdout.trim(), problem: null };
+  if (HELPER_NO_HOME.has(done.status)) return { home: DEFAULT_CONVENTION_HOME, problem: null };
+  if (done.status === HELPER_FAIL) return { home: DEFAULT_CONVENTION_HOME, problem: done.stderr.trim() };
+  const how = done.error?.message ?? `exit ${done.status}: ${done.stderr.trim().split(/\r?\n/).at(-1) ?? ""}`;
+  return { home: DEFAULT_CONVENTION_HOME, problem: `the convention-home helper did not run (${how})` };
+}
+
+export function pipelineConfigPath(dir, opts = {}) {
+  const { home, problem } = resolveConventionHome(dir, opts);
+  if (problem) throw new Error(`convention-home resolution failed: ${problem}`);
+  return `${home.replace(/\/+$/, "")}/pr-pipeline.yaml`;
+}
 
 export function readMarker(comments, bot, head) {
   const isApp = (actor) => actor?.__typename === "Bot" && actor.login === bot;
@@ -171,8 +195,59 @@ const SEARCH = `query($q: String!, $after: String) {
 }`;
 
 const day = (epoch) => new Date(epoch * 1000).toISOString().slice(0, 10);
+const iso = (epoch) => new Date(epoch * 1000).toISOString().replace(".000Z", "Z");
 
-export function fetchSnapshot({ dir, branch, repo, since, until }) {
+export function searchMergedSlices({
+  since,
+  until,
+  buildQuery,
+  fetchPage,
+  sliceSeconds = SLICE_DAYS * 86400,
+  splitThreshold = SPLIT_THRESHOLD,
+  searchCap = SEARCH_CAP,
+  minSliceSeconds = MIN_SLICE_SECONDS,
+  onNode,
+  onTruncated,
+}) {
+  const stack = [];
+  for (let from = since; from < until; from += sliceSeconds) {
+    stack.push([from, Math.min(from + sliceSeconds, until)]);
+  }
+  stack.reverse();
+  const seenPrs = new Set();
+  while (stack.length) {
+    const [from, to] = stack.pop();
+    const q = buildQuery(iso(from), iso(to - 1));
+    const first = fetchPage(q, null);
+    if (first.issueCount >= splitThreshold) {
+      const span = to - from;
+      if (span > minSliceSeconds) {
+        const mid = Math.floor((from + to) / 2);
+        if (mid > from && mid < to) {
+          stack.push([mid, to], [from, mid]);
+          continue;
+        }
+      }
+      if (first.issueCount >= searchCap) {
+        onTruncated(`${q}: ${first.issueCount} pull requests, of which a search reads ${searchCap}`);
+      }
+    }
+    let page = first;
+    for (;;) {
+      for (const node of page.nodes ?? []) {
+        if (node?.number !== undefined) {
+          if (seenPrs.has(node.number)) continue;
+          seenPrs.add(node.number);
+        }
+        onNode(node);
+      }
+      if (!page.pageInfo?.hasNextPage) break;
+      page = fetchPage(q, page.pageInfo.endCursor);
+    }
+  }
+}
+
+export function fetchSnapshot({ dir, branch, repo, since, until, ghCall = gh, configPath } = {}) {
   const truncated = [];
   const log = execFileSync("git", ["-C", dir, "log", "--first-parent", `--since=@${since}`, "--format=%H%x1f%ct%x1f%s%x1f%b%x1e", branch], { encoding: "utf8", maxBuffer: 1 << 28 });
   const commits = log
@@ -183,30 +258,31 @@ export function fetchSnapshot({ dir, branch, repo, since, until }) {
       const [sha, ct, subject, body = ""] = r.split("\x1f");
       return { sha, ct: Number(ct), pr: Number(/\(#([0-9]+)\)$/.exec(subject)?.[1]) || null, subject, demote: squashRating(body), reverts: revertsOf({ subject, body }) };
     });
-  const yaml = gh(["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/docs/conventions/pr-pipeline.yaml`], { raw: true });
+  const ref = typeof branch === "string" && (SHA.test(branch) || /^origin\/[A-Za-z0-9._/-]+$/.test(branch)) ? branch : null;
+  const cfgPath = configPath ?? pipelineConfigPath(dir, { ref });
+  const yaml = ghCall(["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/${cfgPath}`], { raw: true });
   const identity = /^merge:\n(?:[ \t]+.*\n|\s*\n)*?[ \t]+agent-identity: ([A-Za-z0-9-]+)\[bot\]\s*$/m.exec(yaml)?.[1];
-  if (!identity) throw new Error("docs/conventions/pr-pipeline.yaml names no merge.agent-identity");
+  if (!identity) throw new Error(`${cfgPath} names no merge.agent-identity`);
   const markers = [];
-  for (let from = since; from < until; from += SLICE_DAYS * 86400) {
-    const q = `repo:${repo} is:pr is:merged author:app/${identity} merged:${day(from)}..${day(Math.min(from + SLICE_DAYS * 86400, until) - 1)}`;
-    for (let after = null; ; ) {
-      const page = gh(["api", "graphql", "-f", `query=${SEARCH}`, "-f", `q=${q}`, ...(after ? ["-f", `after=${after}`] : [])]).data.search;
-      if (!after && page.issueCount > 1000) truncated.push(`${q}: ${page.issueCount} pull requests, of which a search reads 1000`);
-      for (const pr of page.nodes) {
-        const merge = pr.mergeCommit?.oid;
-        if (!SHA.test(String(merge))) continue;
-        if (pr.comments.totalCount > 100) truncated.push(`#${pr.number}: only its newest 100 comments were read`);
-        const marker = readMarker(pr.comments.nodes, identity, pr.headRefOid);
-        if (marker) markers.push({ pr: pr.number, merge, ...marker });
-      }
-      if (!page.pageInfo.hasNextPage) break;
-      after = page.pageInfo.endCursor;
-    }
-  }
+  searchMergedSlices({
+    since,
+    until,
+    buildQuery: (fromIso, toIso) => `repo:${repo} is:pr is:merged author:app/${identity} merged:${fromIso}..${toIso}`,
+    fetchPage: (q, after) =>
+      ghCall(["api", "graphql", "-f", `query=${SEARCH}`, "-f", `q=${q}`, ...(after ? ["-f", `after=${after}`] : [])]).data.search,
+    onNode: (pr) => {
+      const merge = pr.mergeCommit?.oid;
+      if (!SHA.test(String(merge))) return;
+      if (pr.comments.totalCount > 100) truncated.push(`#${pr.number}: only its newest 100 comments were read`);
+      const marker = readMarker(pr.comments.nodes, identity, pr.headRefOid);
+      if (marker) markers.push({ pr: pr.number, merge, ...marker });
+    },
+    onTruncated: (msg) => truncated.push(msg),
+  });
   const records = [];
   for (const creator of ["github-actions[bot]", `${identity}[bot]`]) {
     for (let page = 1; ; page += 1) {
-      const batch = gh(["api", `repos/${repo}/issues?state=all&creator=${encodeURIComponent(creator)}&since=${new Date(since * 1000).toISOString()}&per_page=100&page=${page}`]);
+      const batch = ghCall(["api", `repos/${repo}/issues?state=all&creator=${encodeURIComponent(creator)}&since=${new Date(since * 1000).toISOString()}&per_page=100&page=${page}`]);
       for (const issue of batch) {
         const record = issue.pull_request ? null : readRecord(issue.body);
         if (record) records.push(record);
