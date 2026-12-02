@@ -27,6 +27,11 @@
       "default": true,
       "description": "When true, a /source-control:pull-request run, or a pr-unblock address-feedback round, that pushes a change making an open pull request's body stale (what changed, verification, the Left out: line) rewrites those sections in place, so the body describes the current head. false leaves the body as it was."
     },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Wins over the native_suggestions userConfig option; the personal override wins over it. Unattended runs never suggest them."
+    },
     "pr_body_format_gate": {
       "type": "boolean",
       "default": true,
