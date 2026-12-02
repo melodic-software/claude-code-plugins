@@ -614,7 +614,7 @@ if [[ -s "$TMP_ROOT/log" ]]; then fail "a run with no pull request read the API"
 PR_NUMBER='1;id' expect "a pull request number that is not a number is left alone" 0 "names no pull request"
 HEAD_SHA=main expect "a head that is not a commit SHA fails" 1 "::error::the review run's head 'main' is not a commit SHA."
 LANE_PATH=.github/workflows/pr-merge.yml expect "a run of another file fails" 1 "::error::'.github/workflows/pr-merge.yml' is not a review lane, an approval relay or PR Verify."
-LANE_PATH=.github/workflows/pr-unblock.yml expect "a pr-unblock run is no upstream" 1 "::error::'.github/workflows/pr-unblock.yml' is not a review lane, an approval relay or PR Verify."
+LANE_PATH=.github/workflows/pr-unblock-fix-ci.yml expect "a pr-unblock-fix-ci run is no upstream" 1 "::error::'.github/workflows/pr-unblock-fix-ci.yml' is not a review lane, an approval relay or PR Verify."
 LANE_DONE_AT='2026-10-23 10:00' expect "a finish time that is not a UTC timestamp fails" 1 "is not a UTC timestamp."
 if [[ -s "$TMP_ROOT/log" ]]; then fail "a bad finish time read the API"; else ok "a bad finish time reads nothing"; fi
 

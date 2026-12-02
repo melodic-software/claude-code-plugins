@@ -28,16 +28,17 @@ const UNBLOCK_SPLIT = [
   "pr-unblock-fix-test-scope.yml",
 ];
 
-test("each prefix is letters, spaces and dashes, so it reads as itself inside a pattern, and no two workflows share one but pr-unblock.yml's six activity files", () => {
+test("each prefix is letters, spaces and dashes, so it reads as itself inside a pattern, and no two workflows share one but the six pr-unblock activity files", () => {
   const all = Object.entries(PREFIXES)
     .filter(([workflow]) => !UNBLOCK_SPLIT.includes(workflow))
     .flatMap(([, prefixes]) => prefixes);
   for (const prefix of Object.values(PREFIXES).flat()) assert.match(prefix, /^[A-Za-z][A-Za-z -]*[A-Za-z]$/);
   assert.equal(new Set(all).size, all.length);
-  for (const workflow of UNBLOCK_SPLIT) assert.deepEqual(PREFIXES[workflow], PREFIXES["pr-unblock.yml"], workflow);
+  assert.equal(PREFIXES["pr-unblock.yml"], undefined, "the retired pr-unblock.yml has no prefix");
+  for (const workflow of UNBLOCK_SPLIT) assert.deepEqual(PREFIXES[workflow], ["PR Unblock"], workflow);
 });
 
-test("each pr-unblock activity file's run-name is the title pr-unblock.yml writes for that activity", () => {
+test("each pr-unblock activity file's run-name is the title prUnblockTitle builds for that activity", () => {
   UNBLOCK_ACTIVITIES.forEach((activity, i) => {
     assert.equal(runName(UNBLOCK_SPLIT[i]), `"${prUnblockTitle(activity, "${{ inputs.pr-number }}")}"`);
     assert.deepEqual(PR_UNBLOCK_TITLE.exec(prUnblockTitle(activity, 7923))?.slice(1), [activity, "7923"]);
@@ -51,7 +52,6 @@ test("each workflow's run-name writes what its builder builds", () => {
     `"${mergeRiskTitle("${{ github.event.workflow_run.pull_requests[0].number || 'none' }}", "${{ github.event.workflow_run.head_sha }}")}"`,
   );
   assert.equal(runName("pr-refine.yml"), `"${prRefineTitle("${{ inputs.activity }}", "${{ inputs.pr-number }}")}"`);
-  assert.equal(runName("pr-unblock.yml"), `"${prUnblockTitle("${{ inputs.activity }}", "${{ inputs.pr-number }}")}"`);
 });
 
 test("pr-merge.yml: the capture is the input as given, and a near miss reads as no dispatch", () => {
@@ -82,7 +82,7 @@ test("pr-refine.yml: the title matches its activity and PR, and nothing else", (
   }
 });
 
-test("pr-unblock.yml: the title matches and parses to the activity and PR, and a near miss does neither", () => {
+test("pr-unblock-<activity>.yml: the title matches and parses to the activity and PR, and a near miss does neither", () => {
   const title = "PR Unblock resolve-conflicts #9";
   assert.ok(isPrUnblockTitle(title, "resolve-conflicts", 9));
   assert.ok(isPrUnblockTitle("PR Unblock fix-ci #5", "fix-ci", 5));

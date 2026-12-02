@@ -605,9 +605,6 @@ const GATES = {
   "pr-unblock-address-feedback.yml": { "adjudicate-feedback": "switch" },
   "pr-unblock-dispatch.yml": { dispatch: "switch", refine: "switch" },
   "pr-unblock-select.yml": { select: "switch" },
-  "pr-unblock.yml": {
-    "adjudicate-feedback": "switch",
-  },
   "pr-verify.yml": { "check-intent": ["switch", "defer"], "check-intent-subscription": "switch", "check-intent-fallback": "switch" },
   "upstream-apply-changelog.yml": {
     "select-release": "start",

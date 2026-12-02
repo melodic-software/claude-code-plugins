@@ -46,7 +46,7 @@ function fakeApi(overrides = {}) {
       }
       return Object.assign([...(overrides.checkRuns ?? [run(11, "Lint Shell", "failure"), run(13, "ci-status", "failure")])], { complete: overrides.complete ?? true });
     },
-    listCheckRuns: async (sha, name) => overrides.namedRuns?.[name] ?? { "pr-unblock / fix-ci": overrides.fixCiRuns, "pr-unblock / apply-patch": overrides.stopRuns }[name] ?? [],
+    listCheckRuns: async (sha, name) => overrides.namedRuns?.[name] ?? { "pr-unblock-fix-ci / fix-ci": overrides.fixCiRuns, "pr-unblock-fix-ci / apply-patch": overrides.stopRuns }[name] ?? [],
     listCommitStatuses: async () => overrides.statuses ?? [],
     listAnnotations: async (id) =>
       overrides.annotations?.[id] ?? [
@@ -210,7 +210,7 @@ test("a check with only skipped runs is not failing", async () => {
 });
 
 test("a github-actions check run that is no workflow job (a lane's own check) is left out", async () => {
-  const api = fakeApi({ checkRuns: [run(11, "Lint Shell", "failure"), run(77, "pr-unblock / address-feedback", "failure")] });
+  const api = fakeApi({ checkRuns: [run(11, "Lint Shell", "failure"), run(77, "pr-unblock-address-feedback / address-feedback", "failure")] });
   const result = await selectWith(api);
   assert.deepEqual(
     result.file.checks.map((check) => check.name),
@@ -532,16 +532,7 @@ test("a head whose push job stopped proceeds at model rung 1; any other at its o
 
 const LANE_STOP = { status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, app: { id: 15368 } };
 
-test("the model rung counts apply-patch runs under the pr-unblock-fix-ci and the pr-unblock check names together", async () => {
-  const applied = { status: "completed", conclusion: "success", output: { title: "Applied" }, app: { id: 15368 } };
-  const rungOf = async (earlier, current) =>
-    (await selectWith(fakeApi({ namedRuns: { "pr-unblock / apply-patch": [earlier], "pr-unblock-fix-ci / apply-patch": [current] } }))).modelRung;
-  assert.equal(await rungOf(LANE_STOP, applied), "1", "a stop under the pr-unblock name");
-  assert.equal(await rungOf(applied, LANE_STOP), "1", "a stop under the pr-unblock-fix-ci name");
-  assert.equal(await rungOf(applied, applied), "", "no stop under either name");
-});
-
-test("an earlier fix-ci attempt under the pr-unblock-fix-ci name leaves no weaken retry", async () => {
+test("an earlier fix-ci attempt read by its check name leaves no weaken retry", async () => {
   const earlier = { name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "failure", app: { id: 15368 } };
   assert.equal((await selectWith(fakeApi({ namedRuns: { "pr-unblock-fix-ci / fix-ci": [earlier] } }))).weakenRetry, false);
 });
@@ -583,7 +574,7 @@ test("the round after a weaken retry stop carries the brief, no PR text, and has
 });
 
 test("an earlier finished fix-ci attempt on the head leaves no weaken retry, another app's check does not count", async () => {
-  const earlier = { name: "pr-unblock / fix-ci", status: "completed", conclusion: "failure", app: { id: 15368 } };
+  const earlier = { name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "failure", app: { id: 15368 } };
   assert.equal((await selectWith(fakeApi({ fixCiRuns: [earlier] }))).weakenRetry, false);
   assert.equal((await selectWith(fakeApi({ fixCiRuns: [{ ...earlier, app: { id: 2 } }] }))).weakenRetry, true);
   assert.equal((await selectWith(fakeApi({ fixCiRuns: [{ ...earlier, status: "in_progress" }] }))).weakenRetry, true);
@@ -634,7 +625,7 @@ const TIP = COMPARE.base_commit.sha;
 const MERGE_BASE = COMPARE.merge_base_commit.sha;
 const tipRun = (extra = {}) => ({ ...TIP_RUN, ...extra });
 const baseRun = (extra = {}) => tipRun({ id: TIP_RUN.id - 100, head_sha: MERGE_BASE, conclusion: "failure", ...extra });
-const NO_MODEL_TURN = { name: "pr-unblock / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: no-model-turn" }, app: { id: 15368 } };
+const NO_MODEL_TURN = { name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: no-model-turn" }, app: { id: 15368 } };
 
 function staleApi({ behind = COMPARE.behind_by, mergeBase = MERGE_BASE, tipRuns = [tipRun()], baseRuns = [baseRun()], compareError, tipError, baseError, ...overrides } = {}) {
   const api = fakeApi(overrides);

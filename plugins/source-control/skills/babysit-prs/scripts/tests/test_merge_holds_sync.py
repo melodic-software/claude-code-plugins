@@ -421,7 +421,6 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         unblock = [
             f".github/workflows/pr-unblock{suffix}.yml"
             for suffix in (
-                "",
                 "-resolve-conflicts",
                 "-address-feedback",
                 "-review-dependency",

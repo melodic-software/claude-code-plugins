@@ -400,38 +400,6 @@ lanes:
       - activity: fix-docs
       - activity: apply-patch
         needs: [fix-docs]
-  pr-unblock:
-    stage: fix
-    max-open: 10
-    open-label: needs-human
-    open-kind: all
-    slots:
-      - activity: resolve-conflicts
-      - activity: apply-conflict-patch
-        needs: [resolve-conflicts]
-      - activity: address-feedback
-      - activity: apply-feedback-patch
-        needs: [address-feedback]
-      - activity: publish-feedback
-        needs: [address-feedback, apply-feedback-patch]
-      - activity: resolve-feedback-threads
-        needs: [publish-feedback]
-      - activity: review-dependency
-      - activity: apply-dependency-patch
-        needs: [review-dependency]
-      - activity: apply-dependency-verdict
-        needs: [review-dependency, apply-dependency-patch]
-      - activity: fix-ci
-      - activity: apply-patch
-        needs: [fix-ci]
-      - activity: sync-shared-copies
-      - activity: apply-shared-copies
-        needs: [sync-shared-copies]
-      - activity: fix-test-scope
-      - activity: apply-test-scope
-        needs: [fix-test-scope]
-      - activity: report-escalation
-        needs: [resolve-conflicts, apply-conflict-patch, address-feedback, publish-feedback, review-dependency, apply-dependency-verdict, fix-ci, apply-patch, sync-shared-copies, apply-shared-copies, fix-test-scope, apply-test-scope]
   pr-unblock-resolve-conflicts:
     stage: fix
     max-open: 10
@@ -584,6 +552,8 @@ lanes:
     stage: verify
   pr-run-plugin-evals:
     stage: verify
+  pr-unblock:
+    stage: fix
   pr-verify:
     stage: verify
   work-prototype-issue:
@@ -1298,8 +1268,6 @@ merge:
       - glob: ".github/workflows/pr-unblock-review-dependency.yml"
         class: gate
       - glob: ".github/workflows/pr-unblock-sync-shared-copies.yml"
-        class: gate
-      - glob: ".github/workflows/pr-unblock.yml"
         class: gate
       - glob: ".github/workflows/pr-verify.yml"
         class: gate

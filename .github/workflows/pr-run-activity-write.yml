@@ -492,7 +492,7 @@ jobs:
           expected-upstream-head: ${{ inputs.expected-upstream-head }}
           pushed-commit: ${{ inputs.pushed-commit }}
           lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
-          dispatched-workflow: ${{ contains(fromJSON('["pr-refine","pr-unblock","pr-unblock-resolve-conflicts","pr-unblock-address-feedback","pr-unblock-review-dependency","pr-unblock-fix-ci","pr-unblock-sync-shared-copies","pr-unblock-fix-test-scope"]'), inputs.lane) && format('.github/workflows/{0}.yml', inputs.lane) || '.github/workflows/pr-unblock.yml' }}
+          dispatched-workflow: ${{ contains(fromJSON('["pr-refine","pr-unblock-resolve-conflicts","pr-unblock-address-feedback","pr-unblock-review-dependency","pr-unblock-fix-ci","pr-unblock-sync-shared-copies","pr-unblock-fix-test-scope"]'), inputs.lane) && format('.github/workflows/{0}.yml', inputs.lane) || '' }}
           require-pr: ${{ inputs.issue-number == '' }}
           require-kind: ${{ inputs.issue-number != '' && 'human' || '' }}
           app-field-id: ${{ inputs.issue-number != '' && inputs.app-field-id || '' }}
