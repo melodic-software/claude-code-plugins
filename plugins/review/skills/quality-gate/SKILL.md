@@ -195,11 +195,16 @@ selected context file. Two hard rules:
 - [ ] Needs fixes — N findings require attention
 ```
 
+In an attended run, when the built-in `ReportFindings` tool resolves in this session, also call it
+once with the verified findings, most severe first (an empty list when none survived). The report
+above stays the record; never call it under `--unattended` or in CI.
+
 ## Step 4: Handoff
 
 - **All clear**. Suggest the project's next verification step (build/test, outcome verification, PR creation)
 - **Fixes needed**. List specific actions; after fixes, suggest a quick re-run of `self` mode. In a review-fix round, change exactly the lines each finding names (a finding that names a class names every instance of it in the diff); any other edit needs its own finding first. Unscoped edits made while fixing are where later rounds' defects come from, so the round stays bounded by its findings
 - **Design fundamentally flawed**. Suggest revisiting the plan/design before more code lands
+- **`pr` mode**. End with the `/ultrareview` line in the second Boundary section below
 
 ## What this skill does NOT do
 
@@ -241,6 +246,25 @@ themselves.
 **Availability is never assumed.** This section states what to do when a native surface resolves,
 never that it is present. The pointer records live in
 [reference/native-surfaces.md](reference/native-surfaces.md).
+
+## Boundary, `/ultrareview`, `ReportFindings` and `claude-security`
+
+- **`/ultrareview` (built-in command)**: a deeper bug review of the branch, run by the person as
+  `/code-review ultra`; records in [reference/native-surfaces.md](reference/native-surfaces.md).
+- **`ReportFindings` (built-in tool)**: renders a typed findings list in the host UI; Step 3 says
+  when the gate calls it.
+- **`claude-security` (marketplace plugin)**: its attack surface analysis proposes changes that
+  shrink what an attacker can reach; [context/security.md](context/security.md) names it.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/review.yaml` value, read by `${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs --check` as [config.md](../../reference/config.md) "Resolution" says, wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
+
+**Routing.** In `pr` mode: If /ultrareview is available in your session (gate basis: account and
+provider requirements in [reference/native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run `/code-review ultra` for a deeper bug review of this branch; it draws on the
+plan's limited ultra runs ([ultrareview: pricing and free runs](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs)).
+Under `--unattended`, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
+
+**Mutation gate.** This skill never starts `/code-review ultra`, `/ultrareview` or a Claude
+Security job; only the person's own run does.
 
 ## Next
 

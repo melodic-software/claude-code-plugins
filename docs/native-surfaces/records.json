@@ -3582,6 +3582,232 @@
     },
     {
       "native": {
+        "name": "ultrareview",
+        "class": "builtin-command",
+        "markers": [
+          "gated",
+          "model-invocation-disabled"
+        ]
+      },
+      "component": {
+        "plugin": "review",
+        "skill": "council",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "The council is a local multi-model panel over the change with optional fix rounds; ultrareview is a deeper multi-agent bug review in a cloud session that only the person starts and that draws on the plan's limited ultra runs. Neither replaces the other, so an attended council run ends by suggesting `/code-review ultra` for a deep cloud bug review of the branch, and an unattended run withholds it. Ruled 2026-12-02 by owner direction (native-surface review U15, row C9).",
+      "evidence": [
+        "`ultrareview` present in the extraction as builtin-command (gated, not hidden)",
+        "invocation mode (2026-12-01, Claude Code 2.1.333): user-invocable only, model invocation disabled (command type `local-jsx`)",
+        "docs: the command is `/code-review ultra` and `/ultrareview` is an alias; Claude does not start an ultrareview on its own (ultrareview#run-ultrareview-from-the-cli, read 2026-12-02)",
+        "docs: the plan includes a limited allotment of ultra runs (ultrareview#pricing-and-free-runs, read 2026-12-02); owner, 2026-12-02: extra usage is off on the account, so a run past the allotment fails rather than bills",
+        "the bundled code-review skill's description reserves the ultra level for an explicit request; owner rule: ultra is run by hand only, within free runs, never routine or unattended (REPORT.md row C9 of the native-surface review)"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the builtin_plugins lane is a floor, builtin_commands and builtin_tools ok)",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes `/ultrareview` or the `ultra` level of `/code-review`, makes it model-invocable, or the pricing section changes the plan's ultra-run allotment",
+        "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": true
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "ultrareview",
+        "class": "builtin-command",
+        "markers": [
+          "gated",
+          "model-invocation-disabled"
+        ]
+      },
+      "component": {
+        "plugin": "review",
+        "skill": "quality-gate",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "quality-gate's `pr` mode is a single standards-grounded lens over the pull request; ultrareview is a deeper multi-agent bug review in a cloud session that only the person starts and that draws on the plan's limited ultra runs. An attended `pr` run ends by suggesting `/code-review ultra`; an unattended run withholds it, and the gate never starts it. Ruled 2026-12-02 by owner direction (native-surface review U15, row C9).",
+      "evidence": [
+        "`ultrareview` present in the extraction as builtin-command (gated, not hidden)",
+        "invocation mode (2026-12-01, Claude Code 2.1.333): user-invocable only, model invocation disabled (command type `local-jsx`)",
+        "docs: the command is `/code-review ultra` and `/ultrareview` is an alias; Claude does not start an ultrareview on its own (ultrareview#run-ultrareview-from-the-cli, read 2026-12-02)",
+        "docs: the plan includes a limited allotment of ultra runs (ultrareview#pricing-and-free-runs, read 2026-12-02); owner, 2026-12-02: extra usage is off on the account, so a run past the allotment fails rather than bills",
+        "the bundled code-review skill's description reserves the ultra level for an explicit request; owner rule: ultra is run by hand only, within free runs, never routine or unattended (REPORT.md row C9 of the native-surface review)"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the builtin_plugins lane is a floor, builtin_commands and builtin_tools ok)",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes `/ultrareview` or the `ultra` level of `/code-review`, makes it model-invocable, or the pricing section changes the plan's ultra-run allotment",
+        "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": true
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "claude-security",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "review",
+        "skill": "security-review",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The CI lane reviews one pull request's diff. The Claude Security plugin owns two jobs the lane never does: an attack surface analysis that proposes changes to shrink what an attacker can reach (`/claude-security:attack-surface-analysis`), and triage of another scanner's SARIF findings against the code (`/claude-security:claude-security`). The lane names both in Related (if enabled) and starts neither. Ruled 2026-12-02 by owner direction (native-surface review U15, rows C11 and C13).",
+      "evidence": [
+        "docs list the attack surface analysis and the triage of an existing findings list as separate plugin jobs (claude-security#analyze-your-attack-surface and #triage-findings-you-already-have, read 2026-12-02)",
+        "the attack-surface-analysis skill's description says to use it only when the user asks for such an analysis",
+        "REPORT.md rows C11 and C13 of the native-surface review"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "anthropics/claude-plugins-official plugins/claude-security at commit 0fbfda5a91f4adc311daca25acc99132f40f0b6e (version 0.13.1, the installed copy read 2026-12-02): skills/attack-surface-analysis, skills/threat-model (writes .claude-security/threat-model.md) and the claude-security skill's triage job",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the plugin moves past the pinned commit with changes to skills/attack-surface-analysis, skills/threat-model or the claude-security skill's triage job, or is renamed, removed or absorbed into the CLI as a bundled surface",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
+        "name": "claude-security",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "review",
+        "skill": "quality-gate",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "quality-gate's `security` mode is a diff-scoped review; reducing what an attacker can reach, or auditing what is reachable before login, is the Claude Security plugin's attack surface analysis. The mode names `/claude-security:attack-surface-analysis` (if enabled) beside its existing deep-scan escalation and never starts it. Ruled 2026-12-02 by owner direction (native-surface review U15, row C11).",
+      "evidence": [
+        "docs: an attack surface analysis examines what an attacker can reach and proposes changes to shrink it (claude-security#analyze-your-attack-surface, read 2026-12-02)",
+        "the attack-surface-analysis skill's description says to use it only when the user asks for such an analysis",
+        "REPORT.md row C11 of the native-surface review"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "anthropics/claude-plugins-official plugins/claude-security at commit 0fbfda5a91f4adc311daca25acc99132f40f0b6e (version 0.13.1, the installed copy read 2026-12-02): skills/attack-surface-analysis, skills/threat-model (writes .claude-security/threat-model.md) and the claude-security skill's triage job",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the plugin moves past the pinned commit with changes to skills/attack-surface-analysis, skills/threat-model or the claude-security skill's triage job, or is renamed, removed or absorbed into the CLI as a bundled surface",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
+        "name": "ReportFindings",
+        "class": "builtin-tool",
+        "markers": []
+      },
+      "component": {
+        "plugin": "review",
+        "skill": "quality-gate",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "ReportFindings renders a typed findings list in the host UI; quality-gate's Step 3 report is the gate's record. In an attended single-lens run, when the tool resolves in this session, the gate also emits its verified findings through it and keeps its own report as the source of truth; unattended and CI runs never call it. Ruled 2026-12-02 by owner direction (native-surface review U15, row D30).",
+      "evidence": [
+        "`ReportFindings` present in the extraction as builtin-tool (model-invocable, not user-invocable)",
+        "native description: Report code-review findings as a typed list so the host UI can render them. Use this only when the active code-review instructions tell you to report findings with this tool",
+        "docs: the tools reference lists ReportFindings as the tool that reports code-review findings as a structured list (tools-reference, read 2026-12-02)",
+        "REPORT.md row D30 of the native-surface review"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the builtin_plugins lane is a floor, builtin_commands and builtin_tools ok)",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes `ReportFindings`, changes its input shape, or makes it user-invocable",
+        "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
+        "name": "claude-security",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "review",
+        "skill": "security-reviewer",
+        "kind": "agent"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The security-reviewer agent reads a project's threat-model doc when present. The Claude Security plugin's threat-model command writes `.claude-security/threat-model.md`, so the agent names that file among the ones it looks for and a model drafted there shapes our reviews too. Registry-only: an agent row is never baked. Ruled 2026-12-02 by owner direction (native-surface review U15, row C12).",
+      "evidence": [
+        "docs: the threat-model command saves its draft as `.claude-security/threat-model.md` (claude-security#create-a-threat-model, read 2026-12-02)",
+        "REPORT.md row C12 of the native-surface review"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "anthropics/claude-plugins-official plugins/claude-security at commit 0fbfda5a91f4adc311daca25acc99132f40f0b6e (version 0.13.1, the installed copy read 2026-12-02): skills/attack-surface-analysis, skills/threat-model (writes .claude-security/threat-model.md) and the claude-security skill's triage job",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the plugin moves past the pinned commit with changes to skills/attack-surface-analysis, skills/threat-model or the claude-security skill's triage job, or is renamed, removed or absorbed into the CLI as a bundled surface",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": false,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
         "name": "init",
         "class": "builtin-command",
         "markers": []
