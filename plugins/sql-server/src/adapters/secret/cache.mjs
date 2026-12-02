@@ -48,7 +48,6 @@ export function createSecretCache({ dir, platform = process.platform, acl, fs = 
     directoryReady ??= (async () => {
       await fs.mkdir(dir, { recursive: true, mode: 0o700 });
       if (windows) return /** @type {OwnerOnlyAcl} */ (acl).protectDirectory(dir);
-      // mkdir leaves an existing directory's mode as it was.
       const stat = await fs.lstat(dir);
       if (!stat.isDirectory() || stat.uid !== uid) throw new Error('the cache directory is owned by another user, or is not a directory');
       if ((stat.mode & 0o077) !== 0) await fs.chmod(dir, 0o700);

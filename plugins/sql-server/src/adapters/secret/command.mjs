@@ -7,7 +7,6 @@ const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex')
 /** The exit code a helper uses for a temporary failure (EX_TEMPFAIL in sysexits). */
 export const SOFT_EXIT_CODE = 75;
 
-// An unclean timeout is hard: a descendant the kill could not reach may still hold the value.
 const SOFT = new Set(['secret-command-timeout', 'secret-command-soft-exit']);
 
 /** Every code a SecretCommandError can carry. */
@@ -240,7 +239,7 @@ export function createCommandSecretProvider({
       try {
         child.kill();
       } catch {
-        // Best effort only: the call already ends as unclean.
+        return false;
       }
       return false;
     };
@@ -408,7 +407,6 @@ export function createCommandSecretProvider({
           const cached = await Promise.resolve()
             .then(() => cache.read(cacheKey))
             .catch(() => ({ hit: false }));
-          // A sign-in refused while the read was pending rejected this entry: never serve it.
           if (closed || rejected.has(cacheKey)) throw error;
           if (cached?.hit === true && typeof cached.value === 'string') return cached.value;
           throw error;
