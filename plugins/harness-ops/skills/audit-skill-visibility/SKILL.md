@@ -353,7 +353,7 @@ a user as documented.
 
 `starvation.verdict` values: `likely-starved` · `likely-retained` ·
 `listing-fits` · `fit-unconfirmed` · `withheld` · `not-assessable` · `band-dependent`.
-Under `budget_basis: band`, a verdict the four rows disagree on is
+Under `budget_basis: band`, a verdict the band's rows disagree on is
 `band-dependent`, for a skill and for the listing; a competing skill carries
 each row's verdict under `by_band`. Pinning `--context-window` and
 `--bytes-per-token` collapses the band to one row and one verdict. A listing that overflows with no
