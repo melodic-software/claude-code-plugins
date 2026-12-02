@@ -13,7 +13,7 @@ The documented basis is pointers, not rows.
 
 | Decision | Pointer |
 |---|---|
-| When offering it, name the terse built-in style the page lists (Concise as of 2026-12-02), as an argument to `/output-style` | [Built-in output styles](https://code.claude.com/docs/en/output-styles#built-in-output-styles) |
+| Name no style when offering it: the person picks a terse one from the styles the page lists | [Built-in output styles](https://code.claude.com/docs/en/output-styles#built-in-output-styles) |
 | When the person asks how long the choice lasts or where it is saved, answer from the live section, never from this record | [Change your output style](https://code.claude.com/docs/en/output-styles#change-your-output-style) |
 
 ## Why the verdict is complementary
