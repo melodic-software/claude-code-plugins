@@ -471,6 +471,7 @@ export const HOLD_SWITCHES = Object.freeze({
   "merge.lane-source-hold": true,
   "merge.escalation-freeze-on-comment": false,
   "merge.escalation-trusted-push": false,
+  "merge.vouch-provenance-hold": false,
 });
 
 const YAML_TRUE = new Set(["true", "True", "TRUE"]);

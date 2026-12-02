@@ -49,6 +49,7 @@ const EXPECTED = {
   "merge.lane-source-hold": { ...on, ...fallback(true) },
   "merge.escalation-freeze-on-comment": { ...on, ...fallback(false) },
   "merge.escalation-trusted-push": { ...on, ...fallback(false) },
+  "merge.vouch-provenance-hold": { ...on, ...fallback(false) },
 };
 
 function configText(key, value) {
@@ -83,6 +84,7 @@ const PYTHON_FIELDS = {
   "merge.pin-hold": "pin_hold",
   "merge.diff-check.path-holds": "path_holds",
   "merge.diff-check.high-path-floor": "high_path_floor",
+  "merge.vouch-provenance-hold": "vouch_provenance_hold",
 };
 const PYTHON = `
 import json, sys
@@ -96,7 +98,7 @@ def answer(text):
 def unread(repo, branch=None):
     raise p.PolicyReadError("unreadable")
 p._default_branch_config = unread
-print(json.dumps({"answers": [answer(t) for t in texts], "table": p.HOLD_SWITCHES, "pinHoldsUnread": p.pin_holds("o/r")}))
+print(json.dumps({"answers": [answer(t) for t in texts], "table": p.HOLD_SWITCHES, "pinHoldsUnread": p.pin_holds("o/r"), "vouchHoldsUnread": p.vouch_provenance_holds("o/r")}))
 `;
 
 function pythonAnswers(texts) {
@@ -129,6 +131,11 @@ test("every gate reads each hold switch the same way for true, false, absent, a 
     }
   });
   assert.equal(python.pinHoldsUnread, EXPECTED["merge.pin-hold"]["an unreadable file"], "babysit_merge_policy.py pin_holds with the default branch's config unreadable");
+  assert.equal(
+    python.vouchHoldsUnread,
+    EXPECTED["merge.vouch-provenance-hold"]["an unreadable file"],
+    "babysit_merge_policy.py vouch_provenance_holds with the default branch's config unreadable",
+  );
 });
 
 test("pr-require-checks.yml reads hold switches only through merge-holds.mjs switches, by keys HOLD_SWITCHES has", () => {

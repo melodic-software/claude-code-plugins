@@ -2171,7 +2171,11 @@ except six:
   ci-status, enable-auto-merge and clear-escalations log each hold or lift a switch turned off.
   `lane-source-hold` is on when absent (true leaves a trusted person's pull request that changes a
   lane source pr-review-main reviews for a person to merge; this repository sets it true, because
-  pr-review-main is the only review of a lane source and no reader gates its findings). Every gate
+  pr-review-main is the only review of a lane source and no reader gates its findings).
+  `vouch-provenance-hold`, read by the babysit gate at the default branch head, makes a bot's or
+  App's act undo a person's vouch when true: applying the merge opt-in label or the issue's
+  admission label, or retitling or editing a write-access person's issue; absent or false, the
+  gate logs each such act and refuses on none. Every gate
   reads these hold switches and `untrusted-removal-bot-hold` by merge-holds.mjs `HOLD_SWITCHES`: only true is on and only false
   is off, each written all lowercase, capitalized or all uppercase, quoted or not; absent,
   unreadable or any other value takes the switch's default (true for
@@ -2179,7 +2183,7 @@ except six:
   `high-path-floor: false` (owner direction 2026-10-24) and `path-holds: false` (owner decision
   Q15, 2026-10-29, until open issues and pull requests reach zero); the non-author verifier verdict, both AI review lanes, `ci-status` and the post-merge revert breaker gate the rest. It
   leaves the rest off (owner decision,
-  2026-10-17). The local babysit lane ignores these switches and keeps the manifest review and
+  2026-10-17). The local babysit lane reads `high-path-floor` and `path-holds` too, and keeps
   both caps. `c2-contradictions` is deprecated and has no effect: the risk score reads no work class.
   The schema still accepts it so existing configs validate, and a gate report whose config sets it
   carries a `configNotes` entry saying so. The review evidence, the security lane's CRITICAL findings, the

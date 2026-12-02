@@ -311,7 +311,7 @@ activities:
     inputs: [issue]
   apply-changelog:
     skill: harness-ops:changelog
-    args: apply --ci
+    args: apply --ci --unattended
     effect: read
     gating: advisory
     reads-untrusted: true
@@ -844,6 +844,7 @@ merge:
   lane-source-hold: true
   escalation-freeze-on-comment: false
   escalation-trusted-push: false
+  vouch-provenance-hold: false
   dependabot:
     mode: enforce
     majors: review
