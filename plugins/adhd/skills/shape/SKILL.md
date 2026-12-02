@@ -1,5 +1,6 @@
 ---
 description: "Standing ADHD output shape for every later response: action-first, structured numbered steps, restated state, capped ranked lists, concrete sizing, no preamble/recap/closers (safety confirmations still apply). Use when: 'ADHD-friendly', 'lead with what to do', 'cut the preamble'. Not for one dense message: /adhd:clarify; not for full narratives."
+argument-hint: "[--unattended]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -13,6 +14,9 @@ Once invoked, this is a standing instruction: shape **every** response for the
 rest of this session in the form below, not just the next one. The reader has
 ADHD. The output is not merely short. It is arranged so an ADHD brain can act
 on it.
+
+**Arguments.** `[--unattended]`. Take out `--unattended` first, wherever it appears: it is the
+caller declaring that nobody is present, which governs the `/output-style` offer under "Boundary".
 
 ## Before applying: conflicting-shaper check
 
