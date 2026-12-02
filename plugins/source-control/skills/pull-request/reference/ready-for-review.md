@@ -11,6 +11,16 @@ the pre-pr-ordering contract, bundled at
 [`<plugin-root>/reference/pre-pr-ordering.md`](../../../reference/pre-pr-ordering.md).
 Read it there; this phase cites it and never states a different one.
 
+## Contents
+
+- [2.5.1 Refuse without a pull request](#251-refuse-without-a-pull-request)
+- [2.5.2 Update the branch from the base](#252-update-the-branch-from-the-base)
+- [2.5.3 Review and verify the updated head](#253-review-and-verify-the-updated-head)
+- [2.5.4 Flip to ready](#254-flip-to-ready)
+- [2.5.5 Post the evidence comment](#255-post-the-evidence-comment)
+- [2.5.6 Hand the pull request to the change digest](#256-hand-the-pull-request-to-the-change-digest)
+- [2.5.7 Report](#257-report)
+
 ## 2.5.1 Refuse without a pull request
 
 Resolve the repository once with `scripts/target-repo.sh` and report the `target repository:` line

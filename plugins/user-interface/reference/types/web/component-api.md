@@ -17,6 +17,20 @@ framework's own idiom; which primitives library to build on is in `../../compone
 A rule that ends in **Audit:** gives the severity `/user-interface:audit` uses for a finding against
 it, and what that finding looks like.
 
+## Contents
+
+- [1. Composition over configuration](#1-composition-over-configuration)
+- [2. Compound components for multi-part UI](#2-compound-components-for-multi-part-ui)
+- [3. How much customization to offer](#3-how-much-customization-to-offer)
+- [4. Name props like the platform does](#4-name-props-like-the-platform-does)
+- [5. Support both controlled and uncontrolled state](#5-support-both-controlled-and-uncontrolled-state)
+- [6. Play nice with the DOM](#6-play-nice-with-the-dom)
+- [7. The `asChild` pattern](#7-the-aschild-pattern)
+- [8. Children for simple content, render props for data](#8-children-for-simple-content-render-props-for-data)
+- [9. Hard to misuse](#9-hard-to-misuse)
+- [10. Extract a shared component late](#10-extract-a-shared-component-late)
+- [11. Error boundaries](#11-error-boundaries)
+
 ## 1. Composition over configuration
 
 Expose structure as JSX children, not configuration objects:

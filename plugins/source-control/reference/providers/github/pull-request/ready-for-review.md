@@ -5,6 +5,24 @@ The GitHub commands behind the pull-request skill's
 owns the order, the gates and the completion criteria; this file holds the commands and the GitHub
 and `gh` facts behind them.
 
+## Contents
+
+- [Find the PR for the branch](#find-the-pr-for-the-branch)
+- [Read the draft flag](#read-the-draft-flag)
+- [Check for a hold](#check-for-a-hold)
+- [Read the pre-ready steps at the base](#read-the-pre-ready-steps-at-the-base)
+- [Record the head before the refresh](#record-the-head-before-the-refresh)
+- [Read the base branch](#read-the-base-branch)
+- [Refresh the base with a merge](#refresh-the-base-with-a-merge)
+- [Read the base's review and signing rules](#read-the-bases-review-and-signing-rules)
+- [Post the range-diff](#post-the-range-diff)
+- [Read the diff](#read-the-diff)
+- [Read the closing claims](#read-the-closing-claims)
+- [Record the skipped steps](#record-the-skipped-steps)
+- [Wait for the push's CI run](#wait-for-the-pushs-ci-run)
+- [Flip to ready](#flip-to-ready)
+- [Confirm a ready run](#confirm-a-ready-run)
+
 ## Find the PR for the branch
 
 The repository is resolved once, before the PR, and every read and write below targets it

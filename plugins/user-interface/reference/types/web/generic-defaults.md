@@ -1,5 +1,20 @@
 # Generic defaults
 
+## Contents
+
+- [1. The pass](#1-the-pass)
+- [2. Subtract first](#2-subtract-first)
+- [3. Color](#3-color)
+- [4. Typography](#4-typography)
+- [5. Layout](#5-layout)
+- [6. Decoration](#6-decoration)
+- [7. Iconography](#7-iconography)
+- [8. No placeholder content](#8-no-placeholder-content)
+- [9. No fabricated proof](#9-no-fabricated-proof)
+- [10. Dates, numbers and currency come from the locale](#10-dates-numbers-and-currency-come-from-the-locale)
+- [11. Looking designed by someone](#11-looking-designed-by-someone)
+- [12. Final audit](#12-final-audit)
+
 Read this when a web screen looks generated, generic or templated, when an agent built the screen
 and it is about to ship, or when a marketing page, dashboard or app screen has just been generated.
 The project's own brand, tokens, components and existing screens win over every rule here; suggest a

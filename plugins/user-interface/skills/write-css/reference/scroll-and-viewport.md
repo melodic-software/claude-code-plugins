@@ -13,6 +13,20 @@ Contents: `carousel-on-native-scroll`, `scroll-area-between-a-fixed-header-and-f
 `nothing-wider-than-the-viewport`, `scrollbars-styled-only-inside-small-scrollers`,
 `menu-items-that-fade-at-the-container-edge`.
 
+## Contents
+
+- [Carousel on native scroll: `carousel-on-native-scroll`](#carousel-on-native-scroll-carousel-on-native-scroll)
+- [Scroll area between a fixed header and footer: `scroll-area-between-a-fixed-header-and-footer`](#scroll-area-between-a-fixed-header-and-footer-scroll-area-between-a-fixed-header-and-footer)
+- [Styles that apply only when a scroller overflows: `styles-that-apply-only-when-a-scroller-overflows`](#styles-that-apply-only-when-a-scroller-overflows-styles-that-apply-only-when-a-scroller-overflows)
+- [Anchor targets that clear a sticky header: `anchor-targets-that-clear-a-sticky-header`](#anchor-targets-that-clear-a-sticky-header-anchor-targets-that-clear-a-sticky-header)
+- [No rubber-band bounce on desktop: `no-rubber-band-bounce-on-desktop`](#no-rubber-band-bounce-on-desktop-no-rubber-band-bounce-on-desktop)
+- [Content clear of the notch: `content-clear-of-the-notch`](#content-clear-of-the-notch-content-clear-of-the-notch)
+- [Full height that browser chrome cannot cover: `full-height-that-browser-chrome-cannot-cover`](#full-height-that-browser-chrome-cannot-cover-full-height-that-browser-chrome-cannot-cover)
+- [Gesture surface that claims only its axis: `gesture-surface-that-claims-only-its-axis`](#gesture-surface-that-claims-only-its-axis-gesture-surface-that-claims-only-its-axis)
+- [Nothing wider than the viewport: `nothing-wider-than-the-viewport`](#nothing-wider-than-the-viewport-nothing-wider-than-the-viewport)
+- [Scrollbars styled only inside small scrollers: `scrollbars-styled-only-inside-small-scrollers`](#scrollbars-styled-only-inside-small-scrollers-scrollbars-styled-only-inside-small-scrollers)
+- [Menu items that fade at the container edge: `menu-items-that-fade-at-the-container-edge`](#menu-items-that-fade-at-the-container-edge-menu-items-that-fade-at-the-container-edge)
+
 ## Carousel on native scroll: `carousel-on-native-scroll`
 
 Why: the carousel is a real scroll container, so swipe, trackpad, keyboard and momentum work before

@@ -13,6 +13,19 @@ this document's, under "Finding ids and their constituents".
 
 Every skill that touches the artifact reads this document; none restates it.
 
+## Contents
+
+- [Deliberately not `type: review-findings`](#deliberately-not-type-review-findings)
+- [Where it lives](#where-it-lives)
+- [Frontmatter](#frontmatter)
+- [Finding record](#finding-record)
+- [Held-back section](#held-back-section)
+- [Advisory section](#advisory-section)
+- [Re-run merge semantics](#re-run-merge-semantics)
+- [Finding ids and their constituents](#finding-ids-and-their-constituents)
+- [The baseline-capture obligation](#the-baseline-capture-obligation)
+- [Stability, and what promotion to a shared convention would require](#stability-and-what-promotion-to-a-shared-convention-would-require)
+
 ## Deliberately not `type: review-findings`
 
 This artifact declares `type: instruction-placement-findings` and must never declare

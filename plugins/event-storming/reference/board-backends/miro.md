@@ -6,6 +6,17 @@ and coordinates. Skill bodies name operations only.
 
 ---
 
+## Contents
+
+- [Miro board access via the `miro` plugin](#miro-board-access-via-the-miro-plugin)
+- [Operations on this backend](#operations-on-this-backend)
+- [EventStorming Color Mapping](#eventstorming-color-mapping)
+- [Board Setup for EventStorming](#board-setup-for-eventstorming)
+- [Agentic Integration](#agentic-integration)
+- [Limitations](#limitations)
+- [Gotchas](#gotchas)
+- [Sources](#sources)
+
 ## Miro board access via the `miro` plugin
 
 The live-board path uses the first-party **`miro` plugin**, a bundled local-stdio MCP server that

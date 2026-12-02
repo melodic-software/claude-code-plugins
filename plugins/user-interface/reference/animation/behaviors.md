@@ -19,6 +19,29 @@ Contents: `press`, `popover`, `tooltip`, `modal`, `drawer`, `toast`, `accordion`
 `section-entrance`, `exit`, `icon-swap`, `first-paint`, `group-exit`, `view-swap`, `looping`,
 `hold-to-confirm`, `tab-indicator`, `scroll-reveal`, `drag-to-dismiss`, `crossfade-mask`.
 
+## Contents
+
+- [Button press: `press`](#button-press-press)
+- [Dropdown, popover, menu, select: `popover`](#dropdown-popover-menu-select-popover)
+- [Tooltip: `tooltip`](#tooltip-tooltip)
+- [Modal and dialog: `modal`](#modal-and-dialog-modal)
+- [Drawer and sheet: `drawer`](#drawer-and-sheet-drawer)
+- [Toast: `toast`](#toast-toast)
+- [Accordion and collapse: `accordion`](#accordion-and-collapse-accordion)
+- [Group entrance: `group-entrance`](#group-entrance-group-entrance)
+- [Section entrance, split then stagger: `section-entrance`](#section-entrance-split-then-stagger-section-entrance)
+- [Exit: `exit`](#exit-exit)
+- [Contextual icon swap: `icon-swap`](#contextual-icon-swap-icon-swap)
+- [First paint: `first-paint`](#first-paint-first-paint)
+- [Group exit: `group-exit`](#group-exit-group-exit)
+- [View swap in one container: `view-swap`](#view-swap-in-one-container-view-swap)
+- [Looping animation: `looping`](#looping-animation-looping)
+- [Hold to confirm: `hold-to-confirm`](#hold-to-confirm-hold-to-confirm)
+- [Tab indicator: `tab-indicator`](#tab-indicator-tab-indicator)
+- [Scroll reveal: `scroll-reveal`](#scroll-reveal-scroll-reveal)
+- [Drag to dismiss: `drag-to-dismiss`](#drag-to-dismiss-drag-to-dismiss)
+- [Crossfade mask: `crossfade-mask`](#crossfade-mask-crossfade-mask)
+
 ## Button press: `press`
 
 - Any pressable element scales down slightly on press (`animation.scale.press`) and back on release.

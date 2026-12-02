@@ -14,6 +14,17 @@ Contents: `opt-in-motion`, `reduced-motion-swap`, `motion-tokens`,
 `hover-that-keeps-its-hit-area`, `cross-document-view-transitions`,
 `indicator-that-slides-to-the-active-item`.
 
+## Contents
+
+- [Opt-in motion: `opt-in-motion`](#opt-in-motion-opt-in-motion)
+- [Reduced-motion swap: `reduced-motion-swap`](#reduced-motion-swap-reduced-motion-swap)
+- [Motion tokens: `motion-tokens`](#motion-tokens-motion-tokens)
+- [Transition a custom property with `@property`: `transition-a-custom-property-with-property`](#transition-a-custom-property-with-property-transition-a-custom-property-with-property)
+- [Shadow change that fades and does not repaint: `shadow-change-that-fades-and-does-not-repaint`](#shadow-change-that-fades-and-does-not-repaint-shadow-change-that-fades-and-does-not-repaint)
+- [Hover that keeps its hit area: `hover-that-keeps-its-hit-area`](#hover-that-keeps-its-hit-area-hover-that-keeps-its-hit-area)
+- [Cross-document view transitions: `cross-document-view-transitions`](#cross-document-view-transitions-cross-document-view-transitions)
+- [Indicator that slides to the active item: `indicator-that-slides-to-the-active-item`](#indicator-that-slides-to-the-active-item-indicator-that-slides-to-the-active-item)
+
 ## Opt-in motion: `opt-in-motion`
 
 Why: movement is added only for people who have not asked to reduce motion, instead of stripped

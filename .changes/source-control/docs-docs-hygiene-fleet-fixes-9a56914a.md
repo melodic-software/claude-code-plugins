@@ -5,6 +5,7 @@ bump: patch
 ### Changed
 
 - `/source-control:babysit-loop`: `reference/paused-wait.md` is now a shared copy of one lane-neutral procedure, so it and `/work-items:work-loop` no longer drift; a resume now resumes the lane's normal work and schedule.
+- Long reference files gain a `## Contents` block linking each section.
 
 ### Fixed
 

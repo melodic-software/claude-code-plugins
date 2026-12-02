@@ -29,7 +29,20 @@ Contents: 1 which case you're in, 2 a single-theme app says so, 3 half a dark mo
 flip at the root, 5 hardcoded colors, 6 elevation, 7 images and media, 8 third-party
 surfaces, 9 browser chrome, 10 theme switches and first paint.
 
-## 1. Which case you're in
+## Contents
+
+- [1. Which case applies](#1-which-case-applies)
+- [2. A single-theme app says so](#2-a-single-theme-app-says-so)
+- [3. Half a dark mode is worse than none](#3-half-a-dark-mode-is-worse-than-none)
+- [4. Dark mode flips variables, not classes](#4-dark-mode-flips-variables-not-classes)
+- [5. Hardcoded colors don't flip](#5-hardcoded-colors-dont-flip)
+- [6. Elevation survives the dark theme](#6-elevation-survives-the-dark-theme)
+- [7. Images and media work on both backgrounds](#7-images-and-media-work-on-both-backgrounds)
+- [8. Third-party surfaces follow the theme](#8-third-party-surfaces-follow-the-theme)
+- [9. Browser chrome follows the theme](#9-browser-chrome-follows-the-theme)
+- [10. Theme switches must not animate](#10-theme-switches-must-not-animate)
+
+## 1. Which case applies
 
 First, from the project read, establish which case you're in:
 

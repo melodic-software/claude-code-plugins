@@ -13,6 +13,15 @@ Contents: `enter-and-exit-transitions-from-display-none`, `popover-anchored-to-i
 `popover-that-scales-from-its-trigger`, `popover-inside-a-modal`,
 `accordion-that-animates-its-height`, `reveal-with-clip-path`.
 
+## Contents
+
+- [Enter and exit transitions from `display: none`: `enter-and-exit-transitions-from-display-none`](#enter-and-exit-transitions-from-display-none-enter-and-exit-transitions-from-display-none)
+- [Popover anchored to its trigger: `popover-anchored-to-its-trigger`](#popover-anchored-to-its-trigger-popover-anchored-to-its-trigger)
+- [Popover that scales from its trigger: `popover-that-scales-from-its-trigger`](#popover-that-scales-from-its-trigger-popover-that-scales-from-its-trigger)
+- [Popover inside a modal: `popover-inside-a-modal`](#popover-inside-a-modal-popover-inside-a-modal)
+- [Accordion that animates its height: `accordion-that-animates-its-height`](#accordion-that-animates-its-height-accordion-that-animates-its-height)
+- [Reveal with `clip-path`: `reveal-with-clip-path`](#reveal-with-clip-path-reveal-with-clip-path)
+
 ## Enter and exit transitions from `display: none`: `enter-and-exit-transitions-from-display-none`
 
 Why: `@starting-style` and discrete transitions animate an element in and out of `display: none`,

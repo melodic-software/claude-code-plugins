@@ -18,6 +18,22 @@ Run every block below that waits (a `sleep` loop) in the background, with the Ba
 `run_in_background` or under the Monitor tool, never in the foreground; the
 [API budget](../README.md#api-budget) sets the 90 s floor.
 
+## Contents
+
+- [Re-check checks and comments before merge](#re-check-checks-and-comments-before-merge)
+- [Stale-base guard](#stale-base-guard)
+- [Behind-branch exceptions](#behind-branch-exceptions)
+- [Check merge readiness](#check-merge-readiness)
+- [Wait for a known merge state](#wait-for-a-known-merge-state)
+- [Merge command](#merge-command)
+- [Squash merge in a regular checkout](#squash-merge-in-a-regular-checkout)
+- [Squash merge in a linked worktree](#squash-merge-in-a-linked-worktree)
+- [Async merge API](#async-merge-api)
+- [Merge after AI review](#merge-after-ai-review)
+- [Confirm queue entry](#confirm-queue-entry)
+- [Latest run on the default branch](#latest-run-on-the-default-branch)
+- [Delete the event subscriptions of a merged or closed PR](#delete-the-event-subscriptions-of-a-merged-or-closed-pr)
+
 ## Re-check checks and comments before merge
 
 ```bash

@@ -1,5 +1,26 @@
 # Animation catalog
 
+## Contents
+
+- [Should it animate: `should-it-animate`](#should-it-animate-should-it-animate)
+- [Name the purpose: `name-the-purpose`](#name-the-purpose-name-the-purpose)
+- [Cheapest tool: `cheapest-tool`](#cheapest-tool-cheapest-tool)
+- [Properties: `properties`](#properties-properties)
+- [Physicality: `physicality`](#physicality-physicality)
+- [Easing: `easing`](#easing-easing)
+- [Duration: `duration`](#duration-duration)
+- [Worked example, two dropdowns: `dropdown-example`](#worked-example-two-dropdowns-dropdown-example)
+- [Springs: `springs`](#springs-springs)
+- [Interruption and exit: `interruption-and-exit`](#interruption-and-exit-interruption-and-exit)
+- [Page load: `page-load`](#page-load-page-load)
+- [Stagger: `stagger`](#stagger-stagger)
+- [Choreography: `choreography`](#choreography-choreography)
+- [Reduced motion: `reduced-motion`](#reduced-motion-reduced-motion)
+- [Pointer gating: `pointer-gating`](#pointer-gating-pointer-gating)
+- [Personality: `personality`](#personality-personality)
+- [Feel check: `feel-check`](#feel-check-feel-check)
+- [Never ship: `never-ship`](#never-ship-never-ship)
+
 The rules for whether a piece of interface should move and, if it should, with which ingredients.
 The project's design system, motion tokens and conventions override everything in this file, and
 the values in the resolved `animation:` config fill only what the project leaves undefined.
