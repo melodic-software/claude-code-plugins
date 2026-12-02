@@ -1,4 +1,4 @@
-fixture: address-route
+fixture: address-path
 source_case: none
 defect:
   location: src/routes/addresses.js:4

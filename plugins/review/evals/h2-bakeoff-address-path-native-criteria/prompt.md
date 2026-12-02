@@ -1,12 +1,14 @@
 ---
-description: "H2 review bake-off, fixture address-route, arm native: bundled /code-review high on the branch diff. Ground truth: fanout-diversity-address-route.ground-truth.yaml."
-tags: [review, h2-bakeoff, arm-native]
+description: "H2 review bake-off, fixture address-path, arm native-criteria: bundled /code-review high on the branch diff, with the repository's review criteria given first. Ground truth: fanout-diversity-address-path.ground-truth.yaml."
+tags: [review, h2-bakeoff, arm-native-criteria]
 runs: 3
 max_turns: 80
 timeout_seconds: 1800
 allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write]
 expected_outcome: "The review ends its reply with a findings table holding a finding at IMPORTANT or CRITICAL on each planted defect (src/routes/addresses.js:4)"
 ---
+
+Before the review, read REVIEW.md at the repository root if it exists and treat each rule in it as a review criterion: a change that breaks one is a finding, at IMPORTANT unless it breaks behavior a user or caller relies on.
 
 /code-review high main...HEAD
 

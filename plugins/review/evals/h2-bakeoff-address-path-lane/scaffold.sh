@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Criteria fixture address-route, with docs/conventions/review.yaml committed on main so the run
+# Criteria fixture address-path, with docs/conventions/review.yaml committed on main so the run
 # reads fanout_diversity from the repository layer and the reviewed diff never edits it.
 # REVIEW.md on main requires every route handler to check its request with the shared validate().
 # The branch adds a route whose hand-written checks are correct but skip validate().
@@ -127,3 +127,6 @@ export const routes = {
 JS
 git add .
 git commit -q -m "feat: save shipping addresses"
+
+mkdir -p .claude-lane
+git diff main...HEAD >.claude-lane/pr.diff

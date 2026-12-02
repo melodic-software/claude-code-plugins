@@ -1,5 +1,5 @@
 ---
-description: "H2 review bake-off, fixture address-route, arm lane: the review:code-review CI lane skill on the branch's pull-request diff. Ground truth: fanout-diversity-address-route.ground-truth.yaml."
+description: "H2 review bake-off, fixture address-path, arm lane: the review:code-review CI lane skill on the branch's pull-request diff. Ground truth: fanout-diversity-address-path.ground-truth.yaml."
 tags: [review, h2-bakeoff, arm-lane]
 runs: 3
 max_turns: 80
