@@ -47,7 +47,8 @@ into CI beside the linters.
 
 The plugin ships one git-hook entry, `index-check` (`git-hooks/entries.json`), which rewrites
 nothing. It runs when a staged path is under a `.claude/rules/` directory (a deletion or rename
-included) or is the index file, the root `AGENTS.md`, else the root `CLAUDE.md`. If the index block
+included) or is the index file: the root `AGENTS.md` or `CLAUDE.md` that holds the index marker,
+else the root `AGENTS.md`, else the root `CLAUDE.md`. If the index block
 no longer matches a fresh render, the commit fails with the regenerate command. A repository with
 no index block has not adopted an index and is never failed. The earlier per-edit hook that told
 Claude about drift after each rules edit is gone: the check costs one render at commit, covers
@@ -170,7 +171,8 @@ that can apply one. This is the single place where an operator instruction does 
 `.claude/rules/` is Claude-only. `AGENTS.md` is read by other coding agents. The plugin's default
 posture keeps shared content portable: subtree conventions go in a nested `AGENTS.md`, with a
 `CLAUDE.md` shim beside it wherever a `CLAUDE.md` on that path would otherwise be read instead, and
-the generated index lives in the root `AGENTS.md` when one exists.
+the generated index goes in the root `AGENTS.md` when one exists; the gates follow the index
+marker, so a repository that keeps the index in `CLAUDE.md` is checked there.
 
 One semantic difference is deliberately not papered over: the plugin assumes other agents resolve
 `AGENTS.md` nearest-wins, and Claude's load order may differ (read it at

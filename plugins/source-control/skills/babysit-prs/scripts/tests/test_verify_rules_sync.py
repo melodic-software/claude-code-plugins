@@ -56,6 +56,7 @@ import babysit_merge_policy as merge_policy
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 import test_babysit_verify_evidence as gate
+from tests.node_gate import needs_node
 
 RESOLVER = (
     pathlib.Path(__file__).resolve().parents[6]
@@ -112,7 +113,7 @@ def gate_counts(run: dict[str, Any], verdict: str) -> bool:
     return state == ve.COUNTED or (verdict == "fail" and state == ve.ORIGIN)
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheGateAndTheResolverAgree(unittest.TestCase):
     def test_the_comment_page_caps_are_the_same(self) -> None:
         script = "import { COMMENT_PAGES } from %s; console.log(COMMENT_PAGES);"
@@ -639,7 +640,7 @@ console.log(JSON.stringify(JSON.parse(process.argv[1]).map(refsIssue)));
 """
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheGateAndTheResolverReadRefsAlike(unittest.TestCase):
     def test_every_body_names_the_same_issue(self) -> None:
         script = REFS_NODE % json.dumps(RESOLVER.as_uri())
@@ -657,7 +658,7 @@ class TheGateAndTheResolverReadRefsAlike(unittest.TestCase):
         self.assertIn(None, named)
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheGateBindsThePassToTheSpecKindTheWriterRecords(unittest.TestCase):
     def test_a_pass_allows_only_under_the_link_it_was_judged_for(self) -> None:
         script = KIND_NODE % json.dumps(WRITER.as_uri())
@@ -724,7 +725,7 @@ def queue_should_count(label: str) -> bool:
     )
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheQueueCheckAndTheGateAgree(unittest.TestCase):
     """ci-status's merge-queue pass check (merge-holds.mjs verdictHold)
     counts a pass from the runs the gate counts."""
