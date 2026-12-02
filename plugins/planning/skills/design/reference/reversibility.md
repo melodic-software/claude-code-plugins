@@ -33,10 +33,7 @@ The definition of each door is [`<plugin-root>/reference/one-way-doors.md`](../.
 - **One-way door**: design it deliberately: write the criteria first, and run the Phase 2
   two-candidate step when its other triggers hold. Prompt for an ADR: when the thread resolves,
   offer `/architecture:adr` (when that plugin is enabled) and note the offer in the
-  thread. Unattended, list the ADR prompt in the run's output. The round that first presents a
-  one-way door says so beside its recommendation and recommends recording an ADR once the thread
-  resolves, through `/architecture:adr` (if enabled); otherwise as an architecture decision record
-  the person writes. The person then knows the record is coming before they answer.
+  thread. Unattended, list the ADR prompt in the run's output.
 - **Two-way door**: decide it fast, with a recommendation and its `Basis:` line; no ADR prompt.
 
 ## Baseline: the consumer's style

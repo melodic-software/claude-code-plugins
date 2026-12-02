@@ -307,6 +307,10 @@ Skip on early-exit, `status`, or trivial single-file work. Otherwise call each s
 a one-way or two-way door, prompt an ADR for each one-way door, and scale investment by subdomain
 and quality bar: [`reference/reversibility.md`](reference/reversibility.md).
 
+The round that first calls a decision a one-way door recommends, in that same question, recording
+it in an ADR once the thread resolves: through `/architecture:adr` (if enabled), otherwise as an
+architecture decision record the person writes.
+
 ## Terminology pass (`terminology` action)
 
 Over the full type inventory, once type modeling stabilizes:
