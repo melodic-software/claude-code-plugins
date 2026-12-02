@@ -391,6 +391,18 @@ test("with merge.pin-hold false, a trusted pull request armed at X and pushed to
   assert.match(leftLine(result, 500), /disarmed: it changes infra\/main\.tf, a cost path;/);
 });
 
+test("with merge.pin-hold false, an armed trusted pull request whose head moved is disarmed by a run that cannot read its new head, and stays armed only when a reader run judges it clean", async () => {
+  const armed = { enabledAt: "2026-11-27T14:00:00Z" };
+  const pushed = () => clean({ autoMergeRequest: armed, comments: [lanesComment(pinBody(OLD_HEAD))] });
+  const unread = await run([pushed()], { env: { ...switchesOff("pin-hold"), EVENT_NAME: "pull_request_target", EVENT_PR: "500" } });
+  assert.equal(disarms(unread).length, 1, unread.lines.join("\n"));
+  assert.match(leftLine(unread, 500), /disarmed: its head moved off its pin and .*, so it is disarmed until a run judges the new head/);
+  const judged = await run([pushed()], { env: switchesOff("pin-hold") });
+  assert.equal(disarms(judged).length, 0, judged.lines.join("\n"));
+  const unmoved = await run([clean({ autoMergeRequest: armed, comments: [lanesComment(pinBody(CLEAN_HEAD))] })], { env: { ...switchesOff("pin-hold"), EVENT_NAME: "pull_request_target", EVENT_PR: "500" } });
+  assert.equal(disarms(unmoved).length, 0, "a non-reader run leaves an armed pull request whose pin names its head armed");
+});
+
 test("with merge.lane-source-hold absent from the config, #19128's lane-source shape stays unarmed", async () => {
   const config = JSON.parse(readFileSync(ENV.RESOLVED_CONFIG, "utf8"));
   delete config.merge["lane-source-hold"];

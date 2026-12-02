@@ -2523,7 +2523,9 @@ trusted person's approval of the live head lifts it, as for a lanes App pull req
 request (or a lanes App one) out of the merge queue whose newest lanes App pin record names another
 head or was edited (`pinMoved`); false, it logs the moved pin and judges the armed pull request again
 as it would a fresh head (hold labels, changed files, cost paths, lane sources while
-`merge.lane-source-hold` is true, and the verdict), disarming it on any hold. Right after the
+`merge.lane-source-hold` is true, and the verdict), disarming it on any hold. A run that cannot
+finish that judgment (no verdict reads on an unlabel event, a rate-limit stop, no time left)
+disarms it instead; a run that reads no verdict still reads its comments, one call, to see the move. Right after the
 disarm posts the lanes App's `<!-- babysit-merge-unpin sha=<head> -->` record. It disarms and
 unpins the same way an arm whose newest lanes App pin names the live head once a hold that refuses
 the arm stands: a hold label, `needs-human` or the human-gated label, or a verdict that no longer counts a PASS or PASS-NOTES at the head

@@ -798,7 +798,7 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
     }
     if (moved !== null) {
       const judged = judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold);
-      return judged.action === "arm" ? none("already armed") : judged.action === "none" ? { action: "disarm", reason: judged.reason } : judged;
+      return judged.action === "arm" ? none("already armed") : judged.action === "none" ? { action: "disarm", reason: judged.reason } : { ...judged, rejudge: true };
     }
     if (!("verify" in facts)) {
       return { action: "verify", reason: "its verifier verdict is not read yet" };
@@ -1597,18 +1597,20 @@ export async function main({ env = process.env, github, actions, laneReads, veri
       if (pinKey !== null && rollups.has(pull.number) && prior?.reason === TRUSTED_PIN_READ && prior.head === pull.headRefOid && prior.key === pinKey(rollups.get(pull.number))) {
         facts.pinUnchanged = true;
       }
-      let { action, reason, pin, pinUnchanged } = decideTrusted(pull, humanGated, facts, slug, holds, trustedSwitches);
+      let { action, reason, pin, pinUnchanged, rejudge } = decideTrusted(pull, humanGated, facts, slug, holds, trustedSwitches);
+      const unjudged = (why) =>
+        rejudge && pull.autoMergeRequest != null ? { action: "disarm", reason: `its head moved off its pin and ${why}, so it is disarmed until a run judges the new head` } : { action: "none", reason: why };
       while (TRUSTED_READS.includes(action)) {
-        if (!reads) {
-          ({ action, reason } = { action: "none", reason: READER_RUNS_ARM });
+        if (!reads && !(action === "comments" && pull.autoMergeRequest != null && !trustedSwitches.pinHold)) {
+          ({ action, reason } = unjudged(READER_RUNS_ARM));
           break;
         }
         if (stopped !== null) {
-          ({ action, reason } = { action: "none", reason: stopped.message });
+          ({ action, reason } = unjudged(stopped.message));
           break;
         }
         if (action === "verify" && now() > deadline) {
-          ({ action, reason } = { action: "none", reason: NO_TIME_LEFT });
+          ({ action, reason } = unjudged(NO_TIME_LEFT));
           break;
         }
         if (action === "verify" && pull.autoMergeRequest == null && roomHold(pull)?.disarm) {
@@ -1645,7 +1647,7 @@ export async function main({ env = process.env, github, actions, laneReads, veri
             console.log(`enable-auto-merge: #${pull.number} trusted author: its ${action} read failed: ${describe(error)}`);
           }
         }
-        ({ action, reason, pin, pinUnchanged } = decideTrusted(pull, humanGated, facts, slug, holds, trustedSwitches));
+        ({ action, reason, pin, pinUnchanged, rejudge } = decideTrusted(pull, humanGated, facts, slug, holds, trustedSwitches));
       }
       const offHold = trustedHoldsOff(pull, facts, slug, trustedSwitches, action);
       if (offHold !== null) {
