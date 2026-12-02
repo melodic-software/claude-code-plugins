@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { RateLimited, runGh } from "../../../lib/gh-run.mjs";
 import { laneChecker, withoutBinding } from "../../../lib/lane-binding.mjs";
 
 export const LANES = Object.freeze(["claude-review", "claude-security-review"]);
@@ -356,19 +356,12 @@ export function renderMarkdown(result) {
   return `${out.join("\n")}\n`;
 }
 
-export class RateLimited extends Error {}
+export { RateLimited };
 let calls = 0;
 
 function gh(args, encoding = "utf8") {
   calls++;
-  try {
-    return execFileSync("gh", args, { encoding, maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
-  } catch (error) {
-    const output = `${error.stderr ?? ""}${error.stdout ?? ""}`;
-    const why = output.trim().split("\n")[0] || error.message;
-    if (/rate limit|HTTP 429|secondary rate/i.test(output)) throw new RateLimited(`gh ${args[1] ?? ""}: ${why}`);
-    throw new Error(`gh ${args.slice(0, 2).join(" ")}: ${why}`);
-  }
+  return runGh(args, { encoding, tag: "review-precision" });
 }
 const ghJson = (args) => JSON.parse(gh(args));
 

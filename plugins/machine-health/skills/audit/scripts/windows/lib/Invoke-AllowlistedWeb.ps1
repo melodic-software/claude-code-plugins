@@ -33,6 +33,8 @@ $script:EgressAllowlist = @(
     '*.winget.microsoft.com'
     'cdn.winget.microsoft.com'
     'pkgmgr.blob.core.windows.net'
+    'edge.microsoft.com'
+    'clients2.google.com'
 )
 
 function Test-EgressHostAllowed {

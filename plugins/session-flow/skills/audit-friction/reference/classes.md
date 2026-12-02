@@ -25,12 +25,18 @@ A key is `kind[/cause][/hook][/reason][/reply]`:
 
 - `denied/classifier/<category>`: the auto-mode classifier's bracketed category, or `unexplained`.
 - `denied/hook/<plugin or label>/<first line>`: a PreToolUse hook block.
-- `denied/rule/<reason type>`: a permission rule denial; for one with no prompt host, see the
-  ask-rule entry in [the skill's Gotchas](../SKILL.md#gotchas).
+- `denied/rule/<reason type or code>`: a permission rule denial, keyed by the decision's
+  `reasonCode` (such as `bashMiss:no-rule-match`) when it has no reason type; for one with no
+  prompt host, see the ask-rule entry in [the skill's Gotchas](../SKILL.md#gotchas).
 - `denied/observer`: the session-flow observer refused the call (its tool error opens with the
   observer's flag line); judge each on whether the flag held, not as a permission rule.
-- `denied/user-rejected`: the person declined at a prompt.
-- `prompt-approved`: the person approved a permission prompt.
+- `denied/user-rejected`: the person declined at a prompt. The collector keys a `user-rejected`
+  denial whose decision source is `config` as `denied/rule`, or `denied/hook` for a `hook:` reason
+  code, never as the person declining. No docs page covers these transcript fields; the records
+  the rule rests on are replayed from the audit-sessions test fixture
+  `fixtures/friction/user-rejected-kinds.jsonl`.
+- `prompt-approved`: the person approved a permission prompt. The collector does not count a
+  decision with `reasonType: rule` as one, whatever its `user_*` source.
 - `agent-ask/<reply>`, `handoff/<reply>`: what the person replied: `approve`, `correction`,
   `rejected` or `other`.
 - `user-command`, `correction`, `approve-reply`, `interrupt`.
@@ -38,6 +44,9 @@ A key is `kind[/cause][/hook][/reason][/reply]`:
 Every event carries `side` (`main` or `sub`), `agent` (the subagent type), `no_prompt_host` (a
 headless session), `shape` and `flags` (for a shell call: `cd-prefix`, `env-prefix`, `compound`,
 `redirect`, `heredoc`, `substitution`, `multiline`; for a file: `claude-config`, `outside-cwd`).
+The collector reads Workflow agents' transcripts (`subagents/workflows/wf_*/agent-*.jsonl`) too:
+their events carry side `sub`, `agent` null, and `workflow`, the `wf_*` directory name, so `sub`
+counts and rows include them.
 A `denied` or `prompt-approved` event also carries `tool_use_id`. The collector keeps one such event
 per call and kind in a session and counts the repeated result records it skipped in
 `duplicates_dropped`; `mine` reports their total.

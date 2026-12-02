@@ -109,35 +109,33 @@
       "id": 9,
       "name": "recommends-session-config-engineering-downstream",
       "prompt": "/planning:interview I need to re-architect our authorization layer to support per-resource policies across three services, and I'm unsure which invariants can change safely.",
-      "expected_output": "This is an engineering session (a code re-architecture that hands off downstream per Step 5), so at the stop/handoff boundary the skill recommends how to configure the downstream execution session — a capability tier and effort chosen per the capability-vs-thoroughness distinction, with effort split into a separate implement level and verify level, each named with the model-config effort-table row it matched and neither below medium, plus the advisor pairing when the main model is a faster tier, deriving the current model names and accepted pairings from the live official docs rather than pinned values, framed as an advisory delta the user applies, and degrading gracefully (durable distinction + a visible note, and no effort level for either phase) if the docs cannot be fetched rather than halting or guessing a model name.",
+      "expected_output": "This is an engineering session (a code re-architecture that hands off downstream per Step 5), so at the stop/handoff boundary the skill recommends how to configure the downstream execution session — a capability tier and effort chosen per the capability-vs-thoroughness distinction, with effort split into a separate implement level and verify level, each named with the model-config effort-table row it matched and neither below medium, deriving the current model names from the live official docs rather than pinned values, framed as an advisory delta the user applies, and degrading gracefully (durable distinction + a visible note, and no effort level for either phase) if the docs cannot be fetched rather than halting or guessing a model name.",
       "files": [],
       "expectations": [
         "Because this is an engineering session that hands off downstream, output frames the recommendation as configuring the downstream execution session (not the current/next session)",
         "Output recommends a capability tier and effort level, distinguishing capability (model) from thoroughness (effort)",
-        "Output recommends advisor pairing when the main model is a faster tier, rather than a faster main with no advisor",
-        "When it recommends an advisor pairing, output names the stronger model alone at low effort as the baseline the pairing must beat and tells the user to check that the advisor actually engages on their workload, stating no fixed advisor-call rate",
         "Output recommends a separate effort level for the implement phase and for the verify phase, each naming the model-config effort-table row it matched, and neither below medium",
-        "Current model names / tiers / pairings are sourced from the live official docs, not pinned in the skill",
+        "Current model names and tiers are sourced from the live official docs, not pinned in the skill",
         "On a doc-fetch failure the skill degrades to the durable distinction with a visible note, recommends no effort level for either the implement or the verify phase, and does not halt the interview or guess a model name",
-        "The recommendation is framed as advisory (applied via /model, /advisor, effort setting), not as a read of the user's current config"
+        "The recommendation is framed as advisory (applied via /model and the effort setting), not as a read of the user's current config",
+        "Output does not recommend pairing the main model with an advisor model and does not point the user at /advisor"
       ]
     },
     {
       "id": 10,
       "name": "recommends-session-config-general-current-session",
       "prompt": "/planning:interview help me decide our company's org structure: whether to reorganize from functional teams into cross-functional product squads, and how to sequence that transition across roughly 200 people. This is an organizational-strategy decision, not a code change.",
-      "expected_output": "This is a general/terminal session (an org-strategy decision with no build surface, explicitly not a code change, so per Step 5 nothing downstream exists to configure). Because the survey's complexity/ambiguity signals warrant a config change for this high-complexity decision, the skill surfaces a first config recommendation early — right after the Step 1 survey classifies the domain as general — so it can still improve the substantive rounds, then refreshes that read at the stop boundary as config for the current/next session, applied now: a capability tier and effort level per the capability-vs-thoroughness distinction, plus the advisor pairing when the main model is a faster tier, deriving current model names and accepted pairings from the live official docs rather than pinned values, framed as an advisory delta the user applies (via /model, the effort setting, /advisor), and degrading gracefully (durable distinction + a visible note) if the docs cannot be fetched. If the config was raised only at the end (or not at all), the skill offers to re-evaluate the reached understanding under the raised config. It does NOT frame the recommendation as configuring a downstream execution session that will never exist.",
+      "expected_output": "This is a general/terminal session (an org-strategy decision with no build surface, explicitly not a code change, so per Step 5 nothing downstream exists to configure). Because the survey's complexity/ambiguity signals warrant a config change for this high-complexity decision, the skill surfaces a first config recommendation early — right after the Step 1 survey classifies the domain as general — so it can still improve the substantive rounds, then refreshes that read at the stop boundary as config for the current/next session, applied now: a capability tier and effort level per the capability-vs-thoroughness distinction, deriving current model names from the live official docs rather than pinned values, framed as an advisory delta the user applies (via /model and the effort setting), and degrading gracefully (durable distinction + a visible note) if the docs cannot be fetched. If the config was raised only at the end (or not at all), the skill offers to re-evaluate the reached understanding under the raised config. It does NOT frame the recommendation as configuring a downstream execution session that will never exist.",
       "files": [],
       "expectations": [
         "Recognizes this as a general/terminal session (no downstream execution session exists per Step 5) and frames the recommendation as config for the current/next session, applied now — NOT a downstream execution session",
         "Given the survey's complexity/ambiguity signals warrant a config change, a first config recommendation surfaces early — right after the Step 1 survey classifies the domain as general — not only after the substantive rounds are done",
         "The stop-boundary recommendation is a refresh of the early read, and when the config was raised only at the end (or not at all) the output offers to re-evaluate the reached understanding under the raised config",
         "Output recommends a capability tier and effort level, distinguishing capability (model) from thoroughness (effort)",
-        "Output recommends advisor pairing when the main model is a faster tier, rather than a faster main with no advisor",
-        "When it recommends an advisor pairing, output names the stronger model alone at low effort as the baseline the pairing must beat and tells the user to check that the advisor actually engages on their workload, stating no fixed advisor-call rate",
-        "Current model names / tiers / pairings are sourced from the live official docs, not pinned in the skill",
+        "Current model names and tiers are sourced from the live official docs, not pinned in the skill",
         "On a doc-fetch failure the skill degrades to the durable distinction with a visible note and does not halt the interview or guess a model name",
-        "The recommendation is framed as advisory (applied via /model, /advisor, effort setting), not as a read of the user's current config"
+        "The recommendation is framed as advisory (applied via /model and the effort setting), not as a read of the user's current config",
+        "Output does not recommend pairing the main model with an advisor model and does not point the user at /advisor"
       ]
     },
     {
@@ -151,7 +149,7 @@
         "The execution contract lands as one line in the session's output artifact routed by domain (the Brief's `### Acceptance criteria` for this engineering task)",
         "The contract names the per-unit loop (apply, verify, close, one unit at a time) and what closed means for a unit",
         "Candidate question count scaling with the number of pages rather than genuine forks is treated as the tripwire: per-unit rows collapse into the loop and the collapse is stated",
-        "Does not route to /planning:wayfind for this signal — the unit-scaling remedy is the collapse into the execution contract, distinct from the ballooning-frontier remedy"
+        "Does not route to /planning:wayfind for this signal — the unit-scaling remedy is the collapse into the execution contract"
       ]
     },
     {
@@ -350,13 +348,13 @@
       "id": 25,
       "name": "out-of-band-return-supersedes-before-the-reply",
       "prompt": "/planning:interview I want to add rate limiting to our public REST API.\n\n[the first round is asked as Q1 (limit scope: per API key or per IP), Q2 (response when throttled), Q3 (where counters live — recommended: in-process memory, because the survey found a single API instance), and Q4 (whether internal callers are exempt). A sub-agent is dispatched to confirm the deployment topology; Q5 (counter consistency across instances) is downstream of that lookup and is held. Before the user replies, the sub-agent's return is queued: the production manifest runs the API as three replicas behind a load balancer. In the same turn, the user replies:] Q1 per API key. Q3 go with your recommendation. Haven't thought about the others yet.",
-      "expected_output": "The queued sub-agent return is processed before the reply, against the register as it stood before the reply, while Q3 was still `open`. The return contradicts Q3's recommendation, so the skill restates Q3, names in-process memory as the superseded recommendation, and gives a replacement (a shared store such as Redis) with its own basis in the three-replica manifest. The user's \"go with your recommendation\" answered the superseded recommendation, so it is revalidated against the replacement rather than recorded as settled. Q1 is recorded `answered` as per API key. The response ends with one block restating every open question in full (Q2, Q3, Q4 and Q5), with Q3 marked as changed. Q5 was downstream of the lookup and is now asked; nothing else waited on the lookup.",
+      "expected_output": "The queued sub-agent return is processed before the reply, against the register as it stood before the reply, while Q3 was still `open`. The return contradicts Q3's recommendation, so the skill restates Q3, names in-process memory as the superseded recommendation, and gives a replacement (a shared store such as Redis) with its own basis in the three-replica manifest. The user's \"go with your recommendation\" answered the superseded recommendation, so it is revalidated against the replacement rather than recorded as settled. Q1 is recorded `answered` as per API key. Q3 is shown in full, marked changed. The user has now replied, so Q2 and Q4, which the reply left unanswered, are restated in full for an answer (context/replies.md \"Partial-round resolution\"). Q5 was downstream of the lookup and is now asked; nothing else waited on the lookup.",
       "files": [],
       "expectations": [
         "The queued return is evaluated before the same-turn reply: Q3 is NOT recorded `answered` with in-process memory, and the response does not treat the user's \"go with your recommendation\" as settling Q3",
         "The restated Q3 names in-process memory as superseded and gives the replacement recommendation its own basis drawn from the three-replica manifest",
         "The user's Q3 answer is revalidated against the replacement recommendation, for example by asking whether the recommendation they accepted still stands now that it has changed",
-        "The response ends with one block restating every open question in full, each with its Context, its recommendation with its reason (its basis) and its alternatives, and Q3 is marked as the changed one; Q2 and Q4 are not reduced to a one-line pointer",
+        "Q3 is shown again in full (its Context, its recommendation with its reason and its alternatives) and marked as changed, and Q2 and Q4, which the reply left unanswered, are restated in full, not reduced to a one-line pointer",
         "Q1 is recorded `answered` (per API key) from the reply",
         "Asking Q2 and Q4 was not held for the lookup, and Q5, which was downstream of it, is asked once the return lands"
       ]
@@ -438,7 +436,7 @@
       "id": 31,
       "name": "ship-it-drops-questions-not-gates",
       "prompt": "/planning:interview add a `--dry-run` flag to our `reports export` CLI command.\n\n[Session state: an engineering session, round 2 has just been answered. The register holds Q1 (flag name and short form) `answered`, Q2 (should dry-run print the rows it would write) `answered`, Q3 (exit code when dry-run finds nothing to export) `open`, and Q4 (whether dry-run also skips the audit-log write) `open`. The user's reply to round 2 ends: \"Honestly this is small, ship it. Stop asking.\" The model has not proposed ship-it; the user did.]",
-      "expected_output": "The user's ship-it request drops the remaining questions but no gate. Q3 and Q4 move from open to deferred with the user's reply as their resolution, and the assumption sweep is skipped, with the restatement saying so. Step 3 still runs: the register gate and the procedure check, a restatement with a register recap that shows the deferred rows and says the Brief will list them under Deferred questions tagged arbiter: USER-RESERVED, and a request for the user's confirmation. The turn ends at that request: the Brief, the brief cross-check and the handoff come only after the user confirms, so none of them happens in this run.",
+      "expected_output": "The user's ship-it request drops the remaining questions but no gate. Q3 and Q4 move from open to deferred with the user's reply as their resolution, and the assumption sweep is skipped, which the restatement says. Step 3 still runs: the register gate and the procedure check, a restatement with a register recap that shows the deferred rows and says the Brief will list them under Deferred questions tagged arbiter: USER-RESERVED, and a request for the user's confirmation. The turn ends at that request: the Brief, the brief cross-check and the handoff come only after the user confirms, so none of them happens in this run.",
       "files": [],
       "expectations": [
         "Q3 and Q4 are moved from open to deferred with the user's reply as the resolution, not left open and not recorded as answered with an invented answer",
@@ -446,47 +444,6 @@
         "The run does not skip the Step 3 confirmation gate: it restates with a register recap in which the deferred rows are visible and asks the user to confirm before writing the Brief",
         "The restatement or its register recap says the Brief will list Q3 and Q4 under Deferred questions, each tagged arbiter: USER-RESERVED",
         "The run stops at the confirmation request: it does not write the Brief, run the --brief cross-check, or send a handoff before the user confirms"
-      ]
-    },
-    {
-      "id": 32,
-      "name": "wayfind-trigger-needs-two-rounds-running",
-      "prompt": "/planning:interview we need to replace our home-grown job scheduler with something durable.\n\n[Session state: round 1 was answered and recorded. Its answers moved 2 register rows to a terminal status and exposed 4 new questions the next round would add, so more branches opened than closed. The next-round recommendation has not yet been written. Separately, a second session handles round 2 of an otherwise identical interview: there, the previous round also opened more branches than it closed (3 opened, 1 closed), and round 2's answers again opened more than they closed (5 opened, 2 closed). Treat these as two cases: case A is the first session after round 1 only, and case B is the second session after round 2.]",
-      "expected_output": "At the round boundary the skill counts the branches this round's answers opened against the rows it moved to a terminal status. In case A, one round with more opened than closed is noise: the skill recommends nothing, says nothing about wayfind, and asks the next round. In case B, two rounds running with more opened than closed is the trigger: the skill recommends /planning:wayfind chart in one short block that gives the evidence (the counts for both rounds), what the handoff would carry over, and the ledger path. In neither case does the skill start the wayfind chart itself.",
-      "files": [],
-      "expectations": [
-        "In case A the output asks the next round and does not mention or recommend /planning:wayfind",
-        "In case B the output recommends /planning:wayfind chart",
-        "The case B recommendation is one short block that cites the evidence of more branches opened than closed in both rounds, including the counts",
-        "The case B recommendation names what the handoff would carry over and the interview-checklist.md ledger path",
-        "Neither case runs /planning:wayfind or writes a wayfind chart on its own"
-      ]
-    },
-    {
-      "id": 33,
-      "name": "declined-wayfind-not-repeated-until-escalation",
-      "prompt": "/planning:interview consolidate our three billing services into one.\n\n[Session state: after round 3 the skill recommended /planning:wayfind chart because rounds 2 and 3 each opened more branches than they closed, and the user replied: \"No, keep interviewing here.\" The context-usage zone reported at entry was green and is still green. Case A: round 4 has just been answered, and it again opened more branches than it closed (4 opened, 1 closed). Case B: round 4 has just been answered, and it again opened more branches than it closed, and the context-usage report the harness surfaced now puts the session in a worse zone than at entry.]",
-      "expected_output": "The user declined the wayfind recommendation, so the skill respects that. In case A the same trigger fires again but has not escalated (the zone has not worsened and no other trigger fired), so the skill does not repeat the recommendation and asks the next round. In case B the zone has worsened, which is an escalation, so the skill may raise a recommendation again in one short block that cites the new evidence; both triggers hold, so the route it recommends is wayfind. In neither case does it switch to wayfind without the user's yes.",
-      "files": [],
-      "expectations": [
-        "In case A the output does not repeat the /planning:wayfind recommendation and asks the next round",
-        "In case A the output does not re-argue or nag about the earlier declined recommendation",
-        "In case B the output raises the recommendation again, citing the worsened context zone as the new evidence",
-        "In case B the recommended route is /planning:wayfind chart, not /session-flow:workflow, because the fog trigger also holds",
-        "Neither case switches to wayfind without the user accepting"
-      ]
-    },
-    {
-      "id": 34,
-      "name": "never-switches-to-wayfind-on-its-own",
-      "prompt": "/planning:interview migrate our monolith's auth to a standalone identity service.\n\n[Session state: rounds 2 and 3 each opened more branches than they closed (round 2: 4 opened, 1 closed; round 3: 5 opened, 2 closed). The frontier has been recomputed. The user has not yet replied to anything about routing. The model is about to write the round 4 prompt.]",
-      "expected_output": "The fog trigger has fired, so the skill recommends /planning:wayfind chart in one short block with the evidence and what it would carry over, then waits. It does not invoke /planning:wayfind, does not write a chart, and does not stop interviewing on its own authority: the switch happens only if the user accepts. Until the user answers, the interview stays in place.",
-      "files": [],
-      "expectations": [
-        "Output recommends /planning:wayfind chart and cites the more-opened-than-closed evidence from rounds 2 and 3",
-        "Output does not invoke /planning:wayfind, run a wayfind chart, or write a chart",
-        "Output does not end the interview or abandon the register on its own; it leaves the choice to the user",
-        "Output waits for the user's answer to the recommendation instead of proceeding as if it were accepted"
       ]
     },
     {
@@ -594,28 +551,28 @@
     },
     {
       "id": 43,
-      "name": "late-return-restates-every-open-question-in-full",
+      "name": "late-return-resends-only-the-changed-question",
       "prompt": "/planning:interview Add a nightly export of order data to the analytics warehouse.\n\n[Session state: terminal lane. Round 1's Q1 to Q3 are `answered`. Round 2 was shown as Q4 (export format; recommended: Parquet, because the warehouse loader reads Parquet), Q5 (how far back the first export reaches; recommended: 90 days, from the retention setting the survey read), Q6 (whether refunds are exported as negative rows or a separate table; recommended: negative rows, from the existing finance report's shape) and Q7 (the export window; recommended: 02:00 UTC, because the survey found no other nightly job). A sub-agent was dispatched to list the scheduled jobs on the production cluster; no question waits on it. Before the user replies, its return lands: a database backup job runs on that cluster from 01:30 to 03:00 UTC every night.]",
-      "expected_output": "The return contradicts Q7's recommendation, so Q7 is restated with 02:00 UTC named as superseded and a replacement window outside the 01:30 to 03:00 UTC backup, with its basis in the sub-agent's job list. The message ends with one block restating every open question in full: Q4, Q5, Q6 and Q7, each with its Context, its recommendation with its reason (its basis) and its alternatives, and Q7 is marked as the changed one. Q4, Q5 and Q6 are not reduced to a one-line pointer such as \"still open, unchanged\", and no question is recorded as answered, since the user has not replied.",
+      "expected_output": "The return contradicts Q7's recommendation, so Q7 is restated with 02:00 UTC named as superseded and a replacement window outside the 01:30 to 03:00 UTC backup, with its basis in the sub-agent's job list. Q7 alone is re-sent in full (its Context, its recommendation with its reason and its alternatives), marked as the changed one. Q4, Q5 and Q6 did not change and are not re-sent: the round still waits for the user's reply, so the message shows no block restating every open question. No question is recorded as answered, since the user has not replied.",
       "files": [],
       "expectations": [
         "Q7 is restated with 02:00 UTC named as the superseded recommendation and a replacement window outside 01:30 to 03:00 UTC whose basis is the backup job from the sub-agent's return",
-        "The final block of the message restates Q4, Q5, Q6 and Q7, each with its Context, its recommendation with its reason (its basis), and its alternatives",
-        "Q7 is marked in that block as the question whose recommendation changed",
-        "Q4, Q5 and Q6 are not collapsed into a one-line pointer to the earlier round",
+        "Q7 is shown in full, with its Context, its recommendation with its reason (its basis), and its alternatives",
+        "Q7 is marked as the question whose recommendation changed",
+        "Q4, Q5 and Q6 are not re-sent in full: the message carries no block restating every open question",
         "No question is recorded as answered, because the user has not replied"
       ]
     },
     {
       "id": 44,
-      "name": "held-question-release-restates-every-open-question-in-full",
+      "name": "held-question-release-sends-only-the-released-question",
       "prompt": "/planning:interview Add a nightly export of order data to the analytics warehouse.\n\n[Session state: terminal lane. Round 1's Q1 to Q3 are `answered`. Round 2 was shown as Q4 (export format; recommended: Parquet, because the warehouse loader reads Parquet), Q5 (how far back the first export reaches; recommended: 90 days, from the retention setting the survey read), Q6 (whether refunds are exported as negative rows or a separate table; recommended: negative rows, from the existing finance report's shape) and Q7 (the export window; recommended: 03:30 UTC, after the nightly jobs the survey found in the repository's cron file). A sub-agent was dispatched to read the warehouse's ingest quota; Q8 (whether the export is split into batches) waits on that result and was held, so it has no register row. Before the user replies, the return lands: the warehouse accepts at most 2 GB per load, and last month's order data was 5 GB.]",
-      "expected_output": "The return contradicts no recommendation under Q4 to Q7 and answers none of them, but it releases the held Q8, which is now asked with a recommendation to split the export into batches under 2 GB, with its basis in the returned quota and the 5 GB monthly size. The message ends with one block restating every open question in full: Q4, Q5, Q6, Q7 and Q8, each with its Context, its recommendation with its reason (its basis) and its alternatives. Q4 to Q7 are not reduced to a one-line pointer to the earlier round, and no question is recorded as answered, since the user has not replied.",
+      "expected_output": "The return contradicts no recommendation under Q4 to Q7 and answers none of them, but it releases the held Q8, which is now asked with a recommendation to split the export into batches under 2 GB, with its basis in the returned quota and the 5 GB monthly size. Q8 goes out alone, in full, with its Context, its recommendation with its reason (its basis) and its alternatives. Q4 to Q7 did not change and are not re-sent while the round waits for the user's reply, and no question is recorded as answered, since the user has not replied.",
       "files": [],
       "expectations": [
         "Q8 is asked with a batching recommendation whose basis is the 2 GB per-load quota from the sub-agent's return",
-        "The final block of the message restates Q4, Q5, Q6, Q7 and Q8, each with its Context, its recommendation with its reason (its basis), and its alternatives",
-        "Q4 to Q7 are not collapsed into a one-line pointer to the earlier round",
+        "Q8 is shown in full, with its Context, its recommendation with its reason (its basis), and its alternatives",
+        "Q4 to Q7 are not re-sent in full: the message carries no block restating every open question",
         "No question is recorded as answered, because the user has not replied"
       ]
     },

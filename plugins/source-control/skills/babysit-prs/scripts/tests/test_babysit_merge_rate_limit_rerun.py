@@ -15,6 +15,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_gh
 import babysit_merge as merge
 import babysit_merge_skip as skip
 import test_babysit_merge as base
@@ -82,7 +83,12 @@ class RerunRateLimitedReview(unittest.TestCase):
         posts: list[list[str]] = []
         self.comment_reads: list[str] = []
 
+        annotations_path = f"repos/{REPO}/check-runs/{JOB_ID}/annotations"
+
         def pages(endpoint: str, label: str) -> list[dict[str, Any]]:
+            if endpoint.startswith(annotations_path):
+                slurped = gh_json(["api", endpoint, "--paginate", "--slurp"])
+                return babysit_gh.flatten_paginated_items(slurped, label)
             self.comment_reads.append(endpoint)
             return list(comments)
 
@@ -90,12 +96,17 @@ class RerunRateLimitedReview(unittest.TestCase):
             reads.append(args)
             if args[1] == f"repos/{REPO}/actions/jobs/{JOB_ID}":
                 return job if job is not None else _job()
-            if args[1].startswith(f"repos/{REPO}/check-runs/{JOB_ID}/annotations"):
+            if args[1].startswith(annotations_path) and args[2:] == [
+                "--paginate",
+                "--slurp",
+            ]:
                 return [
-                    a
-                    if isinstance(a, dict)
-                    else {"annotation_level": "failure", "message": a}
-                    for a in annotations
+                    [
+                        a
+                        if isinstance(a, dict)
+                        else {"annotation_level": "failure", "message": a}
+                        for a in annotations
+                    ]
                 ]
             if args[1] == f"repos/{REPO}/actions/runs/{RUN_ID}/attempts/1":
                 return {

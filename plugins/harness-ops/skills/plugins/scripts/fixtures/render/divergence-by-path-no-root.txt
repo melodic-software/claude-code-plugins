@@ -12,7 +12,7 @@ Left as they are (1)
       remedy: run `/harness-ops:plugins converge`
     1 in linked worktrees
       remedy: remove the worktree
-      remedy: /source-control:worktree audit (if installed) classifies them
+      remedy: /source-control:worktree audit (if enabled) classifies them
     by origin:
       19 pre-existing
       0 newly created by this run

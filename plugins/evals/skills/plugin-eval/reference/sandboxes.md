@@ -208,8 +208,7 @@ sandbox starts: [records.md, Sandbox and credential store](records.md#sandbox-an
 A `TMPDIR` outside the system temp directory avoids that too.
 
 - **Pointer:** [anthropics/claude-code#104631](https://github.com/anthropics/claude-code/issues/104631)
-  and [anthropics/claude-code#104797](https://github.com/anthropics/claude-code/issues/104797) for
-  the default temp directory (the cause is each reporter's attribution); for a long `$TMPDIR`,
+  for the default temp directory (the cause is the reporter's attribution); for a long `$TMPDIR`,
   correlate with the socket path limit in [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html),
   which no upstream source names as the cause. The socket names and the `Failed to create bridge
   sockets after <n> attempts` error are in `initializeLinuxNetworkBridge` in

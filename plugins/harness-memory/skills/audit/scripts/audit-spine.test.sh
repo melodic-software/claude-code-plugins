@@ -68,4 +68,19 @@ printf '# Root\n\nline a\n' >"$DOTAG/.claude/AGENTS.md"
 OUT=$(cd "$DOTAG" && bash "$SCRIPT" --summary)
 assert_contains "header names a lone .claude/AGENTS.md" "$OUT" "Project root file: .claude/AGENTS.md"
 
+OUT=$(cd "$TEST_TMPDIR" && bash "$SCRIPT" --root "$AG" --summary)
+assert_contains "--root audits the named directory from elsewhere" "$OUT" "Project root file: AGENTS.md"
+OUT=$(cd "$TEST_TMPDIR" && bash "$SCRIPT" --summary --root "$DOTAG")
+assert_contains "--root works after --summary" "$OUT" "Project root file: .claude/AGENTS.md"
+
+rc=0
+bash "$SCRIPT" --root "$TEST_TMPDIR/missing" >/dev/null 2>&1 || rc=$?
+assert_eq "--root on a missing directory exits 2" 2 "$rc"
+rc=0
+bash "$SCRIPT" --root >/dev/null 2>&1 || rc=$?
+assert_eq "--root without a value exits 2" 2 "$rc"
+rc=0
+bash "$SCRIPT" --bogus >/dev/null 2>&1 || rc=$?
+assert_eq "unknown argument exits 2" 2 "$rc"
+
 report_and_exit

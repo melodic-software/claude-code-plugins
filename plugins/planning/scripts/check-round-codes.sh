@@ -46,7 +46,9 @@ Lines inside fenced code blocks are ignored, in the ledger and the round; a
 fence left open exits 2.
 
 Output (stdout, greppable): one `bare=<round line>:<code>` line per bare
-code, then a closing `codes=<n> bare=<n> status=<ok|fail>` line.
+code, then a closing `codes=<n> bare=<n> status=<ok|fail>` line. On exit 1,
+one `fix=<kind>: <what to change>` line follows per failure kind printed
+(`missing` and `preview` keyed with their sub-kind, as `missing:scope-check`).
 
 Structure checks run beside the bare-code check:
 
@@ -81,7 +83,7 @@ Structure checks run beside the bare-code check:
                   line naming an open/unknown fact on a recommended question
                   requires one (`missing=<line>:flips-if`)
   header          a header line shaped like a label (up to four words, then
-                  `:`) other than `Scope check:`, `Wayfind:`, `Open:`,
+                  `:`) other than `Scope check:`, `Open:`,
                   `Next round:` (`Next round (over the cap of N):` too),
                   `Later:` and `Term:` prints `extra=<line>:header`, so a
                   `Held:` or `Settled by evidence:` line fails
@@ -170,7 +172,28 @@ for f in "$ledger" "$round"; do
 done
 [[ "$ledger" != "$round" ]] || die "the round file and the ledger are the same file"
 
-LC_ALL=C awk '
+fix_hint() {
+  case "$1" in
+    bare) echo "give each listed code its name beside it (\`C3: scoped change\`)" ;;
+    missing:scope-check) echo "add the header's one \`Scope check:\` line as round.sh printed it" ;;
+    missing:single-scope-check) echo "keep one \`Scope check:\` line in the header and drop the rest" ;;
+    missing:recommendation) echo "give the question its one answer line (\`My recommendation:\`, \`Withheld:\` or \`No recommendation:\`)" ;;
+    missing:single-recommendation) echo "keep one answer line in the question and drop the rest" ;;
+    missing:answer-settles) echo "add the \`Your answer settles:\` line after \`No recommendation:\`" ;;
+    missing:flips-if) echo "add a \`Flips if:\` line naming the open fact its Context names" ;;
+    undefined) echo "define the term in that question's own Context, even when another question defines it" ;;
+    extra) echo "move the line out of the header, which holds only the round title, Scope check, Open, Next round, Later and Term lines (under single pacing, one restate line after the title too)" ;;
+    over-cap) echo "move the questions past the cap to the next round and name them on the \`Next round\` line" ;;
+    emphasis) echo "keep bold only on the title and answer lines; drop italics and strikethrough" ;;
+    preview:later) echo "drop that topic from \`Later:\`: it is another question of this round or open in the ledger" ;;
+    preview:overlap) echo "reword the line to this question's decision alone" ;;
+    basis) echo "cite a sourced fact for the deciding step (a file:line, URL, the user's words, a tool check with what it showed, or a sourced Context line); else research it or ask the question withheld" ;;
+    flips-if) echo "make the \`Flips if:\` line name a fact the user can confirm" ;;
+    *) echo "see --help" ;;
+  esac
+}
+
+out="$(LC_ALL=C awk '
   BEGIN {
     sw_n = split("a about after again all also am an and another any are as at be because been before being between both but by can could did do does doing done down each else every few for from get gets give given go goes going good got had has have having he her here hers him his how if in into is it its just keep keeps kept know known last less let like long made make makes may me more most much must my need needs never new next no none nor not now of off often on once one only or other our out over own per put same say says see seen set shall she should since so some still such take takes than that the their them then there these they thing things think this those through time to too two under until up us use used uses very want wants was way we well were what when where whether which while who why will with within without would yet you your", sw_a, " ")
     for (sw_i = 1; sw_i <= sw_n; sw_i++) stop[sw_a[sw_i]] = 1
@@ -445,7 +468,7 @@ LC_ALL=C awk '
         if (nw >= 1 && nw <= 4 && length(t) >= 3 &&
           t !~ /^[qcfsp][0-9]+$/ && t !~ /^q[0-9]+\.s[0-9]+$/ &&
           t !~ /^(the|a|an|this|that|these|those|your|our|my|today|if|when|after|before|how|what|why|where|who)[ \t]/ &&
-          t !~ /^(gap|note|example|today|upstream|current|problem|context|basis|why|gains|costs|evidence|flips if|origin|source|alternatives|my recommendation|recommendation|withheld|discovery|no recommendation|your answer settles|checked against|second view|departs from|commits you to|scope check|wayfind|open|later|term|summary|result|warning|caveat|tradeoff|trade-off|status|default|option|answer)$/) {
+          t !~ /^(gap|note|example|today|upstream|current|problem|context|basis|why|gains|costs|evidence|flips if|origin|source|alternatives|my recommendation|recommendation|withheld|discovery|no recommendation|your answer settles|checked against|departs from|commits you to|scope check|wayfind|open|later|term|summary|result|warning|caveat|tradeoff|trade-off|status|default|option|answer)$/) {
           add_term(t)
         }
       }
@@ -690,7 +713,7 @@ LC_ALL=C awk '
     return line ~ /^[^ -~]*[ \t]*(\*\*|__)?(My recommendation|Withheld|Discovery|Strong answer|No recommendation)(\*\*|__)?:/
   }
   function header_ok(line) {
-    return line ~ /^[^ -~]*[ \t]*(\*\*|__)?(Scope check|Wayfind|Open|Next round( \([^)]*\))?|Later|Term)(\*\*|__)?:/
+    return line ~ /^[^ -~]*[ \t]*(\*\*|__)?(Scope check|Open|Next round( \([^)]*\))?|Later|Term)(\*\*|__)?:/
   }
   # A line shaped like a label: up to four words, the first capitalized, then `:`.
   function label_shaped(line) {
@@ -833,8 +856,17 @@ LC_ALL=C awk '
     printf "codes=%d bare=%d status=%s structure=%d\n", n_codes, bare, ((bare || missing) ? "fail" : "ok"), missing
     exit ((bare || missing) ? 1 : 0)
   }
-' ledger_file="$ledger" pacing="$pacing" cap="$cap" "$ledger" pass=1 "$round" pass=2 "$round"
+' ledger_file="$ledger" pacing="$pacing" cap="$cap" "$ledger" pass=1 "$round" pass=2 "$round")"
 status=$?
+[[ -z "$out" ]] || printf '%s\n' "$out"
+if [[ $status -eq 1 ]]; then
+  printf '%s\n' "$out" |
+    sed -n -E 's/^(bare|undefined|extra|over-cap|emphasis|basis|flips-if)=.*/\1/p; s/^missing=[0-9]+:([a-z-]+)$/missing:\1/p; s/^preview=[0-9]+:([a-z]+):.*/preview:\1/p' |
+    awk '!seen[$0]++' |
+    while IFS= read -r kind; do
+      printf 'fix=%s: %s\n' "$kind" "$(fix_hint "$kind")"
+    done
+fi
 case $status in
   0 | 1) exit "$status" ;;
   4) die "unterminated fenced block (every line after it is hidden; close the fence)" ;;

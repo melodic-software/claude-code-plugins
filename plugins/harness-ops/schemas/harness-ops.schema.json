@@ -15,6 +15,11 @@
       "type": "string",
       "description": "The issue, as <owner>/<repo>#<number>, the cloud-routine behavior probe creates its routine on and posts its state comments to. Beats the probe_state_issue userConfig option; the personal override beats it. Unset: the case is skipped. Resolved by scripts/probe-state-issue.mjs, which drops a value of any other shape so the case is skipped."
     },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them."
+    },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",

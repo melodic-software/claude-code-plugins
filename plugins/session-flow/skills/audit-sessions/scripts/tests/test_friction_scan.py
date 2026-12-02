@@ -1,8 +1,10 @@
 """Unit tests for the friction parsing: transcript_reader's permission helpers and friction_scan's shapes.
 
-Records are synthetic, written from the transcript shapes the reader documents, except the observer
-refusal, a captured Claude Code 2.1.332 record (ids and paths replaced) replayed from
-`fixtures/friction/observer-denial.jsonl`. The end-to-end path
+Records are synthetic, written from the transcript shapes the reader documents, except two captured
+fixtures replayed with ids and paths replaced: the observer refusal (Claude Code 2.1.332,
+`fixtures/friction/observer-denial.jsonl`), and three `user-rejected` denials (2.1.319 to 2.1.330,
+`fixtures/friction/user-rejected-kinds.jsonl`): a headless no-rule-match refusal, a headless hook
+refusal, and a person declining at a prompt. The end-to-end path
 (collect.py writing a record's `friction` block) is covered by the audit-friction suite.
 """
 
@@ -144,6 +146,27 @@ def test_user_rejection_is_its_own_cause():
         "User rejected tool use", kind="user-rejected", decision=None
     )
     assert denied_event(record)["cause"] == "user-rejected"
+
+
+def test_only_the_persons_own_rejection_counts_as_user_rejected():
+    lines = (
+        (FIXTURES / "friction" / "user-rejected-kinds.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
+    no_rule, hook, person = (json.loads(line) for line in lines)
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("sub", "a")
+    for n, record in enumerate((no_rule, hook, person), 1):
+        scan.add(call(f"toolu_01Example00000000000{n}", "Bash", command="git diff"))
+        scan.add(record)
+    assert [(e["cause"], e["hook"]) for e in scan.events] == [
+        ("rule", None),
+        ("hook", "unattributed"),
+        ("user-rejected", None),
+    ]
+    assert scan.events[0]["reason"] == "bashMiss:no-rule-match"
+    assert scan.counts[("sub", "denied/user-rejected")] == 1
 
 
 def test_a_prompt_the_person_approved_is_an_allowed_event():
@@ -656,6 +679,7 @@ def test_conflict_command_match_stays_linear_on_long_option_runs(group):
     [
         ({"decision": "accept", "source": "user_temporary"}, ["prompt-approved"]),
         ({"decision": "accept", "source": "user_permanent", "reasonType": "rule"}, []),
+        ({"decision": "accept", "source": "user_temporary", "reasonType": "rule"}, []),
     ],
 )
 def test_an_allow_rule_match_is_not_an_approved_prompt(decision, kinds):

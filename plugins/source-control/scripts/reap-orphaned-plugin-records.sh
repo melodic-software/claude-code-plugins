@@ -10,9 +10,11 @@ usage() {
 reap-orphaned-plugin-records.sh: reap project-scope plugin records for paths a person confirmed as dead worktrees.
 
 Usage:
-  reap-orphaned-plugin-records.sh <path> [<path> ...]
+  reap-orphaned-plugin-records.sh [--remove-on-failure] <path> [<path> ...]
 
-  <path>  a confirmed dead worktree path; it must not exist
+  <path>               a confirmed dead worktree path; it must not exist
+  --remove-on-failure  when the reap fails, remove the folders this run created instead of
+                       leaving them, so an unattended caller finds the path absent and retries
 
 Exit codes:
   0  every path was reaped and its directory removed
@@ -22,8 +24,13 @@ EOF
 }
 
 paths=()
+remove_on_failure=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --remove-on-failure)
+      remove_on_failure=true
+      shift
+      ;;
     -h | --help)
       usage
       exit 0
@@ -78,6 +85,14 @@ indent() { sed 's/^/    /'; }
 
 one_line() { printf '%s' "$1" | tr '\r\n' '  '; }
 
+remove_created() {
+  rm -rf -- "$path/.claude"
+  rmdir -- "$path" 2>/dev/null || return 0
+  [[ -n "$top" ]] || return 0
+  local dir="$parent"
+  while rmdir -- "$dir" 2>/dev/null && [[ "$dir" != "$top" ]]; do dir="$(dirname -- "$dir")"; done
+}
+
 run_helper() {
   local step="$1" out rc
   shift
@@ -85,6 +100,11 @@ run_helper() {
   rc=$?
   if [[ "$rc" -ne 0 ]]; then
     printf '%s\n' "$out" | indent
+    if $remove_on_failure; then
+      cd -- "$start_dir" && remove_created
+      fail_path "$path" "$step" "helper exited $rc; the folders this run created are removed"
+      exit 1
+    fi
     fail_path "$path" "$step" "helper exited $rc; the directory is left in place"
     exit 1
   fi
@@ -105,16 +125,21 @@ for raw in "${paths[@]}"; do
   esac
   printf '[%s/%s] %s\n' "$index" "$total" "$path"
 
+  parent="$(dirname -- "$path")"
+  top=""
+  if [[ ! -e "$path" && ! -L "$path" && ! -d "$parent" ]]; then
+    top="$parent"
+    while [[ ! -d "$(dirname -- "$top")" ]]; do top="$(dirname -- "$top")"; done
+    if ! mkerr="$(mkdir -p -- "$parent" 2>&1)"; then
+      fail_path "$path" "mkdir parents" "$(one_line "$mkerr")"
+      exit 1
+    fi
+    printf '  mkdir parents: created %s\n' "$top"
+  fi
+
   if ! mkerr="$(mkdir -- "$path" 2>&1)"; then
     detail="$(one_line "$mkerr")"
-    if [[ ! -e "$path" && ! -L "$path" ]]; then
-      parent="$(dirname -- "$path")"
-      if [[ ! -d "$parent" ]]; then
-        detail="$detail (parent directory $parent is missing; see #7461)"
-      fi
-    else
-      detail="$detail (the path exists, so it is not reaped)"
-    fi
+    [[ -e "$path" || -L "$path" ]] && detail="$detail (the path exists, so it is not reaped)"
     fail_path "$path" "mkdir" "$detail"
     exit 1
   fi
@@ -142,6 +167,18 @@ for raw in "${paths[@]}"; do
     exit 1
   fi
   printf '  rmdir: removed\n'
+  if [[ -n "$top" ]]; then
+    dir="$parent"
+    while :; do
+      if ! rmerr="$(rmdir -- "$dir" 2>&1)"; then
+        fail_path "$path" "rmdir parents" "$(one_line "$rmerr")"
+        exit 1
+      fi
+      [[ "$dir" == "$top" ]] && break
+      dir="$(dirname -- "$dir")"
+    done
+    printf '  rmdir parents: removed %s\n' "$top"
+  fi
   printf 'ok: [%s/%s] %s reaped\n' "$index" "$total" "$path"
 done
 

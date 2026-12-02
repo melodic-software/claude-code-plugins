@@ -1,3 +1,6 @@
+<!-- GENERATED from lib/recommendation-basis.md by scripts/sync-shared-copies.sh. Do not edit this copy:
+edit the canonical source, then rerun the script. -->
+
 # Recommendation basis: the contract this plugin applies
 
 The plugin-shipped statement of the recommendation-basis convention. The full
@@ -35,7 +38,8 @@ convention, with its boundary and adopters, is
   old → new → why, where new is a verified or judgment recommendation or the
   withheld open question; name the unchanged ones in one line. When the
   evidence is dispatched work that returned while open items wait on the
-  user, the async-round-presentation contract governs instead: the message
-  ends with every open item in full, the moved one marked
+  user, the async-round-presentation contract governs instead: the moved
+  item alone is re-sent in full, marked changed, and the other open items
+  are not re-sent until the user replies
   (`docs/contracts/async-round-presentation/README.md` in the marketplace
   repository).

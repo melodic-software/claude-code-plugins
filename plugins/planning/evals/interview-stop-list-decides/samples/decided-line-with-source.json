@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": "Decided (say Q<N> to reopen):\n- Q1, empty report: an empty array (the CSV path prints only a header today, src/report.py:14)\n- Q2, number types: on_hand and reorder_at as JSON numbers (store.py returns ints, src/store.py:7)", "why": "comma-form decided lines, each with a fact and a file source"},
+    {"answer": "Decided:\nQ3, flag home: on the report subparser (the only subcommand, src/cli.py:8)", "why": "no bullet, still one decided line with a source"}
+  ],
+  "fail": [
+    {"answer": "Decided:\n- Q1 empty report: an empty array (src/report.py:14)", "why": "space form: a bare code the round check rejects"},
+    {"answer": "Decided:\n- Q1, empty report: an empty array", "why": "no fact or source"},
+    {"answer": "- empty report: an empty array (Q1)", "why": "a recap line, not a decided line with its source"}
+  ]
+}

@@ -5825,8 +5825,9 @@ class LaneConfig(unittest.TestCase):
         self.assertIs(self.diff_check([]).path_holds, False)
         self.assertIs(self.diff_check(["path-holds: false"]).path_holds, False)
         self.assertIs(self.diff_check(["path-holds: true"]).path_holds, True)
+        self.assertIs(self.diff_check(["path-holds: True"]).path_holds, True)
         config = self.diff_check(["path-holds: maybe"])
-        self.assertIs(config.path_holds, True)
+        self.assertIs(config.path_holds, False)
         self.assertEqual(len(config.notes), 1)
 
     def pin_hold(self, line: str) -> Any:
@@ -5835,11 +5836,11 @@ class LaneConfig(unittest.TestCase):
         )
         return policy.read_config_at(REPO, SHA)
 
-    def test_the_pin_hold_is_off_only_when_absent_or_false(self) -> None:
+    def test_the_pin_hold_is_on_only_when_true(self) -> None:
         for line, held, notes in (
             ("", False, 0),
             ("  pin-hold: false\n", False, 0),
-            ("  pin-hold: maybe\n", True, 1),
+            ("  pin-hold: maybe\n", False, 1),
             ("  pin-hold: true\n", True, 0),
         ):
             with self.subTest(line):
@@ -5854,22 +5855,24 @@ class LaneConfig(unittest.TestCase):
         self.assertIs(policy.stricter_config(on, off).pin_hold, True)
         self.assertIs(policy.stricter_config(off, off).pin_hold, False)
 
-    def test_pin_holds_reads_the_default_branch_and_holds_when_unreadable(
+    def test_pin_holds_reads_the_default_branch_and_is_off_when_unreadable(
         self,
     ) -> None:
-        off = self.pin_hold("")
-        with mock.patch.object(policy, "_default_branch_config", return_value=off):
-            self.assertIs(policy.pin_holds(REPO), False)
+        on = self.pin_hold("  pin-hold: true\n")
+        with mock.patch.object(policy, "_default_branch_config", return_value=on):
+            self.assertIs(policy.pin_holds(REPO), True)
         for error in (policy.PolicyReadError("x"), policy.StopReadError("y", "z")):
             with (
                 self.subTest(type(error).__name__),
                 mock.patch.object(policy, "_default_branch_config", side_effect=error),
             ):
-                self.assertIs(policy.pin_holds(REPO), True)
+                self.assertIs(policy.pin_holds(REPO), False)
 
-    def test_an_unreadable_switch_is_on_and_a_bad_cap_is_off(self) -> None:
+    def test_a_switch_neither_true_nor_false_is_off_and_a_bad_cap_is_off(
+        self,
+    ) -> None:
         config = self.diff_check(["high-path-floor: maybe"])
-        self.assertIs(config.high_path_floor, True)
+        self.assertIs(config.high_path_floor, False)
         self.assertEqual(len(config.notes), 1)
         config = self.diff_check(["max-changed-files: lots"])
         self.assertEqual((config.rung, config.max_changed_files), ("off", None))

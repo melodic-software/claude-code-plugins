@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "17.16.2",
+  "version": "18.1.1",
   "license": "MIT",
   "keywords": [
     "git",
@@ -74,6 +74,13 @@
       "description": "After a push that makes an open PR's body stale (what changed, verification, Left out:), /source-control:pull-request rewrites those sections in place so the body describes the current head. On by default. A repository's pr_body_refresh in docs/conventions/source-control.yaml wins over this value.",
       "default": true
     },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /autofix-pr. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in docs/conventions/source-control.yaml wins over this value.",
+      "default": "on",
+      "options": ["on", "off"]
+    },
     "fetch_logs_max_bytes": {
       "type": "number",
       "title": "CI log fetch size cap (bytes)",
@@ -100,11 +107,65 @@
       "default": 48,
       "min": 1
     },
+    "worktree_held_release_days": {
+      "type": "number",
+      "title": "Held worktree release age (days)",
+      "description": "Days after the newest held file last changed before the daily reaper removes a held-files or no-manifest worktree, after archiving its files. Default 30.",
+      "default": 30,
+      "min": 1
+    },
+    "worktree_recovery_max_archive_mib": {
+      "type": "number",
+      "title": "Reaper recovery archive cap (MiB)",
+      "description": "Largest recovery archive the daily reaper writes before a removal; a larger one keeps the worktree with reason archive-too-large. Default 1024.",
+      "default": 1024,
+      "min": 1
+    },
+    "worktree_recovery_min_free_percent": {
+      "type": "number",
+      "title": "Reaper free-space floor (percent)",
+      "description": "Free space the recovery archive's disk must keep after writing; below it the daily reaper keeps the worktree with reason low-disk. Default 10.",
+      "default": 10,
+      "min": 1
+    },
+    "worktree_review_cap": {
+      "type": "number",
+      "title": "Review lane judgments per run",
+      "description": "Most stranded or carried-edited review rows scripts/worktree-review-lane.sh judges in one run; the rest wait for the next run. Default 25.",
+      "default": 25,
+      "min": 1
+    },
+    "worktree_review_recheck_days": {
+      "type": "number",
+      "title": "Review lane keep recheck (days)",
+      "description": "Days a review lane keep verdict stands before the lane judges the worktree again; a change to the worktree re-judges it sooner. Default 14.",
+      "default": 14,
+      "min": 1
+    },
+    "worktree_review_publish_owners": {
+      "type": "string",
+      "title": "Review lane publish owners",
+      "description": "GitHub owners (users or orgs) whose repositories the review lane may push a worktree's unlanded commits to and open a held draft PR in, after a clean secret scan. Empty (default): publishing is off and such worktrees are kept with reason publish-disabled.",
+      "multiple": true
+    },
+    "worktree_review_publish_cap": {
+      "type": "number",
+      "title": "Review lane publishes per night",
+      "description": "Most branches the review lane pushes for a draft PR in 20 hours, failed PR creations included; a further publish answer leaves the worktree unjudged for the next run. Default 2.",
+      "default": 2,
+      "min": 1
+    },
     "leave_merged_worktree_to_reaper": {
       "type": "boolean",
       "title": "Merged worktrees left to the reaper",
       "description": "When /source-control:pull-request merges a PR whose branch is checked out in a linked worktree, it leaves that worktree and branch for scripts/worktree-reap.sh to remove instead of deleting the branch itself. Off by default: the merge deletes the branch.",
       "default": false
+    },
+    "monitor_poll_background_gate_enabled": {
+      "type": "boolean",
+      "title": "Monitor-poll-background-gate hook",
+      "description": "Blocks a Bash call that starts the pull-request skill's monitor-poll.sh with run_in_background and no --once, pointing at the Monitor tool. On by default. A foreground call, a --once call, and a --snapshot or --verdict run pass.",
+      "default": true
     },
     "worktree_add_containment_gate_enabled": {
       "type": "boolean",
@@ -116,6 +177,12 @@
       "type": "boolean",
       "title": "Worktree-add-claim hook",
       "description": "After a raw Bash git worktree add, locks the parsed add target with a session-distinct claim (host, session id, timestamp) so concurrent adds cannot steal each other's trees. On by default. Off leaves plain-add trees unclaimed.",
+      "default": true
+    },
+    "session_end_release_claims_enabled": {
+      "type": "boolean",
+      "title": "Session-end-release-claims hook",
+      "description": "At SessionEnd, releases every worktree lock whose reason names the ending session. On by default. Off leaves a session's claims locked until the stale-lock proof clears them.",
       "default": true
     },
     "babysit_watched_owners": {

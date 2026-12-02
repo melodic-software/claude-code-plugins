@@ -14,6 +14,10 @@ resolves the checkout to the fork, so the base repository takes its place, named
 [create's triangular flow](create.md#open-the-pr-from-an-out-of-tree-orchestrator): the PR's
 target, not the push destination.
 
+Run every block below that waits (a `sleep` loop) in the background, with the Bash tool's
+`run_in_background` or under the Monitor tool, never in the foreground; the
+[API budget](../README.md#api-budget) sets the 90 s floor.
+
 ## Re-check checks and comments before merge
 
 ```bash
@@ -135,7 +139,7 @@ for _ in $(seq 5); do
   S=$(gh api "repos/<owner>/<repo>/pulls/<pr_number>" \
     --jq "if .head.sha == \"$HEAD_SHA\" then .mergeable_state else \"head_moved\" end") || exit 1
   [ "$S" = unknown ] || break
-  sleep 60
+  sleep 90
 done
 [ "$S" = clean ] || { echo "PR reads ${S:-nothing} at the pinned head, not clean: hold" >&2; exit 1; }
 ```
@@ -253,7 +257,7 @@ for _ in $(seq 5); do
   S=$(gh api "repos/$REPO/pulls/<pr_number>" \
     --jq "if .head.sha == \"$HEAD_SHA\" then .mergeable_state else \"head_moved\" end") || exit 1
   [ "$S" = unknown ] || break
-  sleep 60
+  sleep 90
 done
 [ "$S" = clean ] || { echo "PR reads ${S:-nothing} at the pinned head, not clean: hold" >&2; exit 1; }
 MODE=squash
@@ -285,7 +289,7 @@ while :; do
   while [ "$(gh api "repos/<owner>/<repo>/pulls/<pr_number>" --jq .state)" = open ] &&
     [ "$(gh api --paginate "repos/<owner>/<repo>/issues/<pr_number>/events?per_page=100" \
       --jq '.[] | select(.event | endswith("_merge_queue")) | .event' | tail -n 1)" = added_to_merge_queue ]; do
-    sleep 60
+    sleep 90
   done
   S=$(gh api graphql -F owner='<owner>' -F name='<repo>' -F number=<pr_number> -f query='
     query($owner: String!, $name: String!, $number: Int!) {
@@ -293,7 +297,7 @@ while :; do
     --jq '.data.repository.pullRequest | "\(.state) \(.isInMergeQueue)"') || exit 1
   case "$S" in
     MERGED*) break ;;
-    'OPEN true') sleep 60 ;;
+    'OPEN true') sleep 90 ;;
     *) echo "PR left the merge queue unmerged ($S)" >&2; exit 1 ;;
   esac
 done
@@ -322,7 +326,7 @@ with the hold:
 : "${HEAD_SHA:?set HEAD_SHA in 4.1 step 2}"
 for _ in $(seq 5); do
   [ "$(gh api "repos/<owner>/<repo>/pulls/<pr_number>" --jq .mergeable_state)" = unknown ] || break
-  sleep 60
+  sleep 90
 done
 PR=$(gh api graphql -F owner='<owner>' -F name='<repo>' -F number=<pr_number> -f query='
   query($owner: String!, $name: String!, $number: Int!) {

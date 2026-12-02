@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.16] - 2026-12-01
+
+### Fixed
+
+- `compress` runs its semantic-diff pass through the read-only `compare-labeler` agent instead of `general-purpose`, which can edit, matching what its compare action already required.
+
 ## [5.0.15] - 2026-11-30
 
 ### Fixed

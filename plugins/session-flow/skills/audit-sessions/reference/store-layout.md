@@ -7,6 +7,7 @@ directory (`${CLAUDE_PLUGIN_DATA}`). Nothing is written into a repository.
 D/audit-sessions/
   store/v2/<source>/p-<12 hex>/<session-id>.json   one record per main session of one transcript source
   store/v2/<source>/history/<16 hex>.json          one history-only prompt of that source
+  store/v2/<source>/permissions/<session-id>.json  one session's permission log
   store/v2/diagnostics/<run-date>-<run-id>.json    one record per collect run
   store/v1.quarantine-<date>/                       the old store once carried over, read by nothing
   reports/machine/<stamp>.json, <stamp>.md          --scope machine (the default)
@@ -39,9 +40,27 @@ D/audit-sessions/
   restored from `paste-cache/` first (`pastes` counts those restored and those missing), its
   `session_id`, redacted `project`, `time.start` and `provenance`. Only `sweep.py --excerpts`
   reads them, at machine scope; no report, census, drift or friction figure counts them.
+- **Permission log.** For a session with any denied call or answered permission prompt, collect
+  writes a `permission-log/v1` file apart from its record: `session_id`, `time.start` and
+  `time.end`, `provenance`, and `events`, one row per denial or prompt with no cap (the record's
+  `friction.events` stops at 200). A row holds `ts`, `side` (`main`, `subagent` or `workflow`),
+  `kind` (`denied` or `prompt-approved`), `cause`, `tool`, `input` (the call's command line or
+  path, redacted and cut to 80 characters, or fewer when `audit_sessions_excerpt_chars` is lower;
+  absent at 0), the permission decision's `source`, `reason_type` and `reason_code`,
+  `denial_kind` and the classifier's bracketed `category`; a field with no value is left out. It
+  holds no typed text, and a call an allow rule, the classifier or the permission mode let through
+  is not logged. The file is compact JSON and is kept 365 days, or the record retention when that
+  is longer, so friction stays countable after the record and its transcript are gone.
 - **Diagnostics.** Each collect run writes a `transcript-run.diagnostics/v1` record: per source its
   timing, files, bytes, counts, drift counts, peak memory, the limits applied and declared missing,
   and every gap with the `retry_argv` that re-collects exactly that source.
+- **Workflow agents.** A session's record reads its Workflow agents' transcripts
+  (`<session>/subagents/workflows/wf_*/agent-*.jsonl`) as side `sub`: their tokens, models, tools,
+  denials and friction events count with the subagents', and each friction event also carries
+  `workflow`, the `wf_*` directory name. `subagents.workflow_agents` counts them. They add no
+  `subagents.dispatches` row and no `by_type`, `by_model` or `by_depth` entry, since they have no
+  meta file and their records carry no timestamps, and `subagents.count` counts subagent files
+  only. The fingerprint's `wf_count`, `wf_size` and `wf_mtime_ns` cover their files.
 - **One JSON file per session, replaced atomically.** Re-collecting a session rewrites its file, so
   a repeated run never double-counts. Collect skips a session whose transcript fingerprint is
   unchanged, unless its record was written by a collector with another `collector_digest`, under

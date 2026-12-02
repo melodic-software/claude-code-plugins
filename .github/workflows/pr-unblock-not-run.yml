@@ -5,6 +5,10 @@ permissions: {}
 on:
   workflow_call:
     inputs:
+      lane:
+        required: false
+        type: string
+        default: pr-unblock
       activity:
         required: true
         type: string
@@ -58,6 +62,7 @@ jobs:
       - name: Post the not-run check run
         uses: ./.base/.github/actions/report-pr-unblock-not-run # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
+          lane: ${{ inputs.lane }}
           activity: ${{ inputs.activity }}
           extra-activity: ${{ inputs.extra-activity }}
           run-result: ${{ inputs.run-result }}

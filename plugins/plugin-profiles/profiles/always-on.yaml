@@ -7,7 +7,6 @@ plugins:
   - plugin-profiles@melodic-software
   - rate-limits@melodic-software
   - session-flow@melodic-software
-  - session-telemetry@melodic-software
   - source-control@melodic-software
 optional:
   - actionlint@melodic-software

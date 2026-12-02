@@ -13,7 +13,7 @@ import { tokenRefusal } from "../pr-merge/refire-refused.mjs";
 import { answeredIds, anyListed, askedComments, fixRequesters, humanGatedLabelFrom, isFixRequest, laneReader, MARKER_AUTHOR_ID, NO_ADOPTION, onReviewedHead, ownerAdoption, ownerAuthored, ownerPull, readTriggers, REQUEST_HISTORY_QUERY, requestHistoryOf, requestSkip, requestSkipLine, restMentions, reviewedHeads, reviewerIdsFrom, threadAuthors, trustedHumansFrom, VERIFY_NOTE_MARKER, withLaneBinding } from "./address-feedback.mjs";
 
 export { NO_ADOPTION, ownerAdoption, ownerAuthored };
-import { commentItems, gateSource, listLabelEvents, prHold, reviewReader } from "./gate-source.mjs";
+import { commentItems, gateSource, listLabelEvents, prHold, reviewReader, unblockCheckNames } from "./gate-source.mjs";
 import { emptyRecord, isHandled, markHandled, readRecord, RUN_ID, sendDispatch, startOf, writeRecord } from "./dispatch-record.mjs";
 import { anyHandles, KILL_SWITCH_STOP, LANE_STOP, laneStop, limitResetsAt, permanentlyHandles, staleStopHold, SWEEP_HEAD_CAP } from "./limit-stop.mjs";
 import { laneRecordStore } from "./lane-record-cache.mjs";
@@ -21,14 +21,19 @@ import { clearable, clearedRoots, laneClearedFrom } from "./resolve-threads.mjs"
 import { budgetedFetch } from "./request-budget.mjs";
 import { FAIL as VERIFY_FAIL, final as capFinal, deadlineWarning, verifyReader } from "./verify-cap.mjs";
 
+const [checkName, earlierCheckName] = unblockCheckNames("address-feedback", "address-feedback");
+const [replyCheckName, earlierReplyCheckName] = unblockCheckNames("address-feedback", "publish-feedback");
+
 export const DEFAULTS = Object.freeze({
   base: "main",
   workflow: "pr-unblock.yml",
   lane: "pr-unblock",
   activity: "address-feedback",
   replyActivity: "publish-feedback",
-  checkName: "pr-unblock / address-feedback",
-  replyCheckName: "pr-unblock / publish-feedback",
+  checkName,
+  earlierCheckName,
+  replyCheckName,
+  earlierReplyCheckName,
   reviewWorkflows: Object.freeze([
     ".github/workflows/pr-review-hosted.yml",
     ".github/workflows/pr-review-security-hosted.yml",
@@ -62,6 +67,9 @@ export { SWEEP_HEAD_CAP };
 const newestStarted = (runs) => runs.reduce((a, b) => (startOf(b) > startOf(a) ? b : a), runs[0]);
 const isoSeconds = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const heldLabels = (pull, settings) => (pull.labels ?? []).map((label) => label.name).filter((name) => settings.holdLabels.includes(name));
+const namedRuns = async (api, sha, appId, names) => (await Promise.all(names.map((checkName) => api.listCheckRuns({ sha, checkName, appId })))).flat();
+const roundRuns = (api, settings, sha) => namedRuns(api, sha, settings.appId, [settings.checkName, settings.earlierCheckName]);
+const replyRuns = (api, settings, sha) => namedRuns(api, sha, settings.appId, [settings.replyCheckName, settings.earlierReplyCheckName]);
 const slotEnabled = (resolved, name) => resolved?.lane.slots.some((slot) => slot.name === name && slot.enabled === true);
 const runSince = async ({ api, settings }, number, since) =>
   (await api.listWorkflowRuns(settings.workflow)).find(
@@ -302,7 +310,7 @@ export async function dispatchFeedback({
   }
   const head = upstream.head_sha;
   const cutoff = notesSince ?? requestSince;
-  if (cutoff === null && isHandled(record, settings.checkName, head)) {
+  if (cutoff === null && (isHandled(record, settings.checkName, head) || isHandled(record, settings.earlierCheckName, head))) {
     return skip(`head ${head} already has a ${settings.checkName} check run (recorded)`);
   }
   const titled = (run, number) => isPrUnblockTitle(run.display_title, settings.activity, number);
@@ -427,11 +435,11 @@ export async function dispatchFeedback({
   if (!passOnly) {
     const sinceNotes = (run) => cutoff === null || !(Date.parse(run.started_at ?? "") <= cutoff);
     const counts = (run) => sinceNotes(run) || (requestSince !== null && limitResetsAt(run, resolved.limits) !== null);
-    let existing = (await api.listCheckRuns({ sha: head, checkName: settings.checkName, appId: settings.appId })).filter(counts);
+    let existing = (await roundRuns(api, settings, head)).filter(counts);
     let replies = [];
     const selectStopped = existing.some(laneStop);
     if (anyHandles(existing, { now, limits: resolved.limits })) {
-      replies = roundReplies(await api.listCheckRuns({ sha: head, checkName: settings.replyCheckName, appId: settings.appId })).filter(sinceNotes);
+      replies = roundReplies(await replyRuns(api, settings, head)).filter(sinceNotes);
       const newest = newestStarted(replies);
       if (releases(newest) && !selectStopped) {
         const cut = startOf(newest);
@@ -684,7 +692,7 @@ async function sweepIdleOwner(context) {
   if (!(updated <= since)) {
     return null;
   }
-  const rounds = await api.listCheckRuns({ sha: pull.head.sha, checkName: settings.checkName, appId: settings.appId });
+  const rounds = await roundRuns(api, settings, pull.head.sha);
   if (rounds.length > 0) {
     return (await sweepOne(context)) ?? sweepStale(context);
   }
@@ -791,7 +799,7 @@ export const UNSENT_GRACE_MS = 10 * 60_000;
 async function sweepUnsent(context) {
   const { api, pull, repository, appSenderId, log, settings, rest } = context;
   const head = pull.head.sha;
-  if ((await api.listCheckRuns({ sha: head, checkName: settings.checkName, appId: settings.appId })).length > 0) {
+  if ((await roundRuns(api, settings, head)).length > 0) {
     return null;
   }
   const threads = await api.listReviewThreads(pull.number);
@@ -826,7 +834,7 @@ async function sweepUnsent(context) {
 
 async function releaseState({ api, pull, log, settings }) {
   const head = pull.head.sha;
-  const replies = roundReplies(await api.listCheckRuns({ sha: head, checkName: settings.replyCheckName, appId: settings.appId }));
+  const replies = roundReplies(await replyRuns(api, settings, head));
   const released = releases(newestStarted(replies));
   const skips = replies.filter(releases).length;
   const capped = released && skips >= SWEEP_HEAD_CAP;
@@ -871,7 +879,7 @@ async function dispatchSince(context, requestSince, what) {
   const { api, pull, log, settings } = context;
   const number = pull.number;
   const head = pull.head.sha;
-  const rounds = await api.listCheckRuns({ sha: head, checkName: settings.checkName, appId: settings.appId });
+  const rounds = await roundRuns(api, settings, head);
   if (rounds.some((run) => !(startOf(run) <= requestSince))) {
     log(`skip: #${number}: head ${head} has a ${settings.checkName} check run since its newest ${what}`);
     return null;
@@ -909,14 +917,14 @@ async function sweepRefused(context) {
   if (last?.status !== "completed" || !RUN_ID.test(String(last.id)) || !(Date.parse(last.updated_at ?? "") >= since)) {
     return null;
   }
-  const rounds = await api.listCheckRuns({ sha: head, checkName: settings.checkName, appId: settings.appId });
+  const rounds = await roundRuns(api, settings, head);
   const own = (checks) => checks.filter((check) => postingRunId(check) === String(last.id));
   let stop = own(rounds).some(headLagStop) ? "stopped head-lag" : "";
   if (!stop) {
     if (last.conclusion !== "failure") {
       return null;
     }
-    if (own(rounds).length === 0 && own(await api.listCheckRuns({ sha: head, checkName: settings.replyCheckName, appId: settings.appId })).length === 0) {
+    if (own(rounds).length === 0 && own(await replyRuns(api, settings, head)).length === 0) {
       return null;
     }
     const why = await tokenRefusal({ jobs: await api.listRunJobs(last.id), readAnnotations: api.listAnnotations, activity: settings.activity });

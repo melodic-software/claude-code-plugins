@@ -503,7 +503,7 @@ checks_nul_blobs() {
   shift 3
   : >"$sel"
   git -c core.quotePath=false "$@" </dev/null 2>/dev/null |
-    LC_ALL=C awk -v ranges="$ranges" -v sel="$sel" -v field="$field" '
+    LC_ALL=C awk -v BINMODE=rw -v ranges="$ranges" -v sel="$sel" -v field="$field" '
       BEGIN {
         while ((got = (getline r < ranges)) > 0) want[substr(r, 1, index(r, "\t") - 1)] = 1
         if (got < 0) exit 2
@@ -521,7 +521,7 @@ checks_nul_blobs() {
       END { close(sel) }' |
     git cat-file --batch 2>/dev/null |
     LC_ALL=C tr '\0\001\200-\377' '\001\002\002' |
-    LC_ALL=C awk -F '\n' -v sel="$sel" '
+    LC_ALL=C awk -v BINMODE=rw -F '\n' -v sel="$sel" '
       {
         len = length($0)
         if (base == head_at) {

@@ -85,6 +85,10 @@ Describe 'audit SKILL.md command templates' -Tag 'skill' {
         foreach ($command in $script:AuditBlocks[1..6]) { @($command.Trim() -split '\n').Count | Should -Be 1 }
     }
 
+    It 'calls every script through a variable, never a computed call target guardrails refuses' {
+        foreach ($block in $script:AuditBlocks + $script:SetupBlocks) { $block | Should -Not -Match '(^|[;\s])[&.]\s*\(' }
+    }
+
     It 'says what step 5 does when research is missing or halts, and keeps checkboxes out of TODO.md' {
         $text = Get-Content -Raw -LiteralPath (Join-Path $script:SkillRoot 'SKILL.md')
         $text | Should -Match 'Without that skill, research nothing and say so in the notes file'

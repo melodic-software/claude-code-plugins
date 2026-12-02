@@ -31,34 +31,17 @@ where no sink is configured.
 
 ## Sink path resolution
 
-`HOOK_TELEMETRY_SINK` is one of the reserved values `@session-telemetry` and `@harness-ops`, or a
-**single executable path**, absolute or relative to the consuming repo root. The producer resolves it
-before dispatch:
+`HOOK_TELEMETRY_SINK` is a **single executable path**, absolute or relative to the consuming repo
+root. The producer resolves it before dispatch:
 
-- **`@session-telemetry`**, and its alias **`@harness-ops`**, which existing wiring may still name:
-  the session-telemetry reference sink, through the launcher session-telemetry
-  rewrites at each SessionStart in its plugin data directory,
-  `<data root>/session-telemetry-<marketplace>/hook-telemetry-sink.sh`
-  ([session-telemetry data](../session-telemetry-data/README.md)). A launcher in a harness-ops data
-  directory is never run.
-  The producer searches the parent of its own `CLAUDE_PLUGIN_DATA` when it has one (a plugin hook;
-  either path separator), then `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/data`. Precedence: of every
-  `session-telemetry-*` launcher found, the one modified most recently wins, whatever its name and
-  whichever producer asks. session-telemetry touches its launcher at each SessionStart, so the install
-  that last started a session wins, and every producer sends to the same root. None found
-  (session-telemetry not installed, or never enabled): the event is skipped, fail-open. The launcher
-  carries session-telemetry's `session_event_log_dir` and `hook_events_max_bytes`, so every producer's
-  rows land in session-telemetry's root, and deletes itself when its install is gone.
-- **Any other value starting with `@`**: reserved for later sinks; the producer skips the event.
+- **A value starting with `@`**: reserved; the producer skips the event.
 - **Absolute** (POSIX `/…` or Windows `X:\` / `X:/`): used as-is.
 - **Relative** (e.g. `.claude/hooks/hook-telemetry-sink.sh`): joined onto the consuming repo root the
   producer already resolves for `data.file` (falling back to `$CLAUDE_PROJECT_DIR`); skipped fail-open if
   neither anchor is available, since a drifted hook CWD would resolve it incorrectly.
 
-A reserved value and a relative path are the portable, team-shared wiring forms: commit either in
-`settings.json`, so every clone and worktree wires the same sink with no per-machine absolute path.
-A reserved value also needs no copy of the sink in the repository. Name an installed sink with a
-reserved value, the form the producer resolves to the installed launcher, never with
+A relative path is the portable, team-shared wiring form: commit it in `settings.json`, so every
+clone and worktree wires the same sink with no per-machine absolute path. Never put
 `${CLAUDE_PLUGIN_ROOT}` or another variable in the settings `env` value.
 To pass arguments, wrap the sink in a script: the producer runs the value as a single command.
 
@@ -213,18 +196,14 @@ standards-repo "adopt by copy" pattern.
 
 A mod emits from its own hooks module instead, in TypeScript: context-usage's
 `hooks/register.tsx` builds the same envelope, resolves `HOOK_TELEMETRY_SINK` by the rules above
-(`@session-telemetry` and `@harness-ops` through `$.fs.list` and `$.fs.stat` modification times of the config dir's plugin
-data root, since a mod has no
-`CLAUDE_PLUGIN_DATA`; a relative path joins onto the session's project root, else
-`CLAUDE_PROJECT_DIR`), and starts the
+(a relative path joins onto the session's project root, else `CLAUDE_PROJECT_DIR`), and starts the
 sink fire-and-forget through `$.process.run`. Its envelope is checked by the plugin's own
 `claude plugin test` cases rather than by `check_envelope`.
 
 ## Consuming (sink side)
 
-A repo **subscribes** by setting `HOOK_TELEMETRY_SINK` (committed in `settings.json`) to
-`@session-telemetry`, or to a relative path of an
-executable that reads one envelope on stdin and maps the common fields into its own store. The
+A repo **subscribes** by setting `HOOK_TELEMETRY_SINK` (committed in `settings.json`) to a
+relative path of an executable that reads one envelope on stdin and maps the common fields into its own store. The
 envelope arrives as one JSON document; since the shared library's 2026-09-02 builtin emitter it is a
 single compact line (`jq -c` shape, no trailing CR), where earlier producers wrote jq's
 pretty-printed form. A sink must parse the document as JSON, never by line or byte layout. The sink:
@@ -249,28 +228,11 @@ gitdir has no `commondir`), a worktree of a bare repository whose directory has 
 as `proj.git`, and a `.git` file git did not register: the gitdir must be `<common>/worktrees/<name>`
 and its `gitdir` file must name this tree, compared as physical paths. A reader resolves the same anchor, so one store serves every worktree of a
 repository, and retention that counts sessions counts those of every worktree together. The containment checks a sink applies hold against the
-anchor. The session-telemetry reference sink, its retention hook and harness-ops' readers share one resolver:
-`slog_anchor_to` in `plugins/session-telemetry/hooks/session-log-lib.sh`, which harness-ops carries as a
-generated copy.
+anchor.
 
-**Sink routing by session (reference sink).** Since contract 1.1 every producer
-that emits through `hook::emit_telemetry` carries the payload's `session_id` on the envelope spine
-(see "Correlation keys" above), so a sink needs nothing from the producer to file rows per session.
-The session-telemetry reference sink reads the spine key first and falls back to `data.session_id`,
-the key its audit hooks and plugin-diagnostics' hook-failure audit added under the additive rule before
-1.1 and still send: an
-envelope carrying a well-formed id is appended to `<root>/sessions/<session_id>.jsonl` beside the
-per-session event log, and an envelope without one (a producer on 1.0, or a hook whose payload
-carries no session) goes to the shared `<root>/hook-events.jsonl`. The per-session report therefore
-covers every fleet producer from their 1.1 versions on.
-
-A sink's own store shape is the sink's business, not this contract's. A store a reader has to
-reconcile per query is the sink's own defect. The session-telemetry reference sink writes one record shape
-on both routes, alongside the per-session event log's rows: the routes differ by destination and by
-whether the record carries `session_id`, and `hook_event_name` names the event on every row, so no
-reader normalizes an event key. The key set and the group each route contributes are stated once,
-where the formatter every writer calls lives:
-`plugins/session-telemetry/hooks/session-log-lib.sh` (`slog_event_record_to`).
+A sink's own store shape is the sink's business, not this contract's. Every producer that emits
+through `hook::emit_telemetry` carries the payload's `session_id` on the envelope spine (see
+"Correlation keys" above), so a sink can file rows per session with nothing more from the producer.
 
 ## Implementers
 
@@ -289,13 +251,6 @@ where the formatter every writer calls lives:
 | `guardrails` plugin | `block-windows-drive-tmp` | `data/block-windows-drive-tmp.schema.json` |
 | `guardrails` plugin | `block-exported-msys-pathconv` | `data/block-exported-msys-pathconv.schema.json` |
 | `guardrails` plugin | `block-root-delete-target` | `data/block-root-delete-target.schema.json` |
-| `session-telemetry` plugin | `api-error-audit` | `data/api-error-audit.schema.json` |
-| `session-telemetry` plugin | `config-change-audit` | `data/config-change-audit.schema.json` |
-| `session-telemetry` plugin | `instructions-loaded-audit` | `data/instructions-loaded-audit.schema.json` |
-| `session-telemetry` plugin | `permission-denied-audit` | `data/permission-denied-audit.schema.json` |
-| `session-telemetry` plugin | `pre-compact-audit` | `data/pre-compact-audit.schema.json` |
-| `session-telemetry` plugin | `skill-usage-audit` (two producers: PostToolUse/Skill and UserPromptExpansion, per the schema) | `data/skill-usage-audit.schema.json` |
-| `session-telemetry` plugin | `tool-failure-audit` | `data/tool-failure-audit.schema.json` |
 | `autonomy` plugin | `lane-stop-gate` | `data/lane-stop-gate.schema.json` |
 | `disk-hygiene` plugin | `destructive-guard` | `data/destructive-guard.schema.json` |
 | `disk-hygiene` plugin | `guard-launch-monitor` | `data/guard-launch-monitor.schema.json` |

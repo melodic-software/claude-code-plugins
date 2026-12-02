@@ -83,15 +83,23 @@ NETWORK_DENY = (
 
 
 def run_settings(
-    plugin_configs: dict | None = None, writable: list[str] | tuple[str, ...] = ()
+    plugin_configs: dict | None = None,
+    writable: list[str] | tuple[str, ...] = (),
+    enabled_plugins: dict | None = None,
 ) -> dict:
     """`--settings` for a real-setup run: the installed session-flow off, so only the copy
     under test loads (probes.md P7); every shell command in the OS sandbox with no network
     host allowed and no unsandboxed retry, the session refusing to start without the
     sandbox, writable beyond the working directory only at `writable`; the network tools
-    and remote-URL git forms also denied; and any option a case sets."""
+    and remote-URL git forms also denied; and any option a case sets. `enabled_plugins`
+    is the base snapshot's own `enabledPlugins` map, passed here instead of in the
+    snapshot's project settings, since a session start writes one install record per
+    project-enabled plugin into the real plugin list and none for a `--settings` one."""
     doc: dict = {
-        "enabledPlugins": {"session-flow@melodic-software": False},
+        "enabledPlugins": {
+            **(enabled_plugins or {}),
+            "session-flow@melodic-software": False,
+        },
         "sandbox": {
             "enabled": True,
             "autoAllowBashIfSandboxed": True,
@@ -664,6 +672,7 @@ class RunConfig:
     codex_model: str
     call: object = None
     python: str = "python3"
+    enabled_plugins: dict | None = None
 
 
 def default_call(cmd, cwd, env, stdin_text=None):
@@ -1000,7 +1009,11 @@ def seed_remote_refs(call, repo: Path, bare: Path, env: dict, refs: list[str]) -
 def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
     (run_dir / "settings.json").write_text(
         json.dumps(
-            run_settings(case["seed"].get("plugin_configs"), [str(run_dir), cfg.tmpdir])
+            run_settings(
+                case["seed"].get("plugin_configs"),
+                [str(run_dir), cfg.tmpdir],
+                cfg.enabled_plugins,
+            )
         ),
         encoding="utf-8",
     )
@@ -1670,10 +1683,26 @@ def remove_run_dirs(run_dir: Path) -> None:
         shutil.rmtree(path, ignore_errors=True)
 
 
+def strip_enabled_plugins(settings: Path) -> dict:
+    """Remove and return the `enabledPlugins` map of a project settings file."""
+    if not settings.is_file():
+        return {}
+    doc = json.loads(settings.read_text(encoding="utf-8"))
+    plugins = doc.pop("enabledPlugins", {})
+    settings.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    return plugins
+
+
 def build_base(repo_root: Path, root: Path, cfg: RunConfig) -> Path:
     call = cfg.call or default_call
-    base = root / "base"
+    base, plugins_file = root / "base", root / "base-enabled-plugins.json"
     if (base / ".git").is_dir():
+        if not plugins_file.is_file():
+            raise RuntimeError(
+                f"{base} predates {plugins_file.name} and still enables plugins in its "
+                "project settings, which writes install records; run with a fresh --root"
+            )
+        cfg.enabled_plugins = json.loads(plugins_file.read_text(encoding="utf-8"))
         return base
     base.mkdir(parents=True)
     env = child_env(
@@ -1693,6 +1722,8 @@ def build_base(repo_root: Path, root: Path, cfg: RunConfig) -> Path:
     )
     if code != 0:
         raise RuntimeError(err)
+    cfg.enabled_plugins = strip_enabled_plugins(base / ".claude" / "settings.json")
+    plugins_file.write_text(json.dumps(cfg.enabled_plugins) + "\n", encoding="utf-8")
     _git(call, base, env, "init", "-q", "-b", "main")
     _git(call, base, env, "add", "-A")
     _git(call, base, env, "commit", "-q", "-m", "chore: resume-eval base snapshot")

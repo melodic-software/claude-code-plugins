@@ -322,7 +322,7 @@ def block_rows($d; $v):
                   + (if ($div.in_worktrees // 0) > 0 then
                        ["\($div.in_worktrees) in linked worktrees",
                         "  remedy: remove the worktree",
-                        "  remedy: /source-control:worktree audit (if installed) classifies them"]
+                        "  remedy: /source-control:worktree audit (if enabled) classifies them"]
                      else [] end)
                   + (if ($div.blocked // 0) > 0 then
                        ["\($div.blocked) blocked, path not present",
@@ -343,14 +343,11 @@ def block_rows($d; $v):
                    | if length == 0 then [] else [columns([])] end)
                   + (if $s.more_parents > 0 then ["+\($s.more_parents) more parent director(ies): \($list)"]
                      else ["full per-path list: \($list)"] end)
-                  # Only project-scope records under the source-control worktree root are that
-                  # audit's to classify, so the pointer needs a project-scope record and says
-                  # which of them it covers.
-                  + (if $s.project > 0 then
-                       ["\($s.project) project-scope record(s)",
-                        "  remedy: /source-control:worktree audit (if installed) classifies those left by worktrees removed under the source-control worktree root, and gives the gated reap"]
-                     else [] end)
-                  + (if $s["local"] > 0 then ["\($s["local"]) local-scope record(s), which nothing reaps yet"] else [] end))
+                  + (if $s.project > 0 then ["\($s.project) project-scope record(s)"] else [] end)
+                  + (if $s["local"] > 0 then ["\($s["local"]) local-scope record(s)"] else [] end)
+                  + (if $s.project > 0 or $s["local"] > 0 then
+                       ["  remedy: /source-control:worktree audit (if enabled) offers a gated reap for each path whose folder is gone"]
+                     else [] end))
          else empty end),
         # Why converge blocks these rows is context/scope-semantics.md's, not the render's.
         (if .user_home_records.total > 0 then
@@ -412,9 +409,11 @@ def format_run:
 
     (if $v.run.action_count == 0 then empty
      else
+       # Catalog plugins not installed come last, so other findings lead.
        ["Action needed (\($v.run.action_count))"]
-       + [range($n) as $i | $v.blocks[$i].actions[].lines | bullet($prefix[$i])]
+       + [range($n) as $i | $v.blocks[$i].actions[] | select(.kind != "install") | .lines | bullet($prefix[$i])]
        + [$v.run.actions[].lines | bullet("")]
+       + [range($n) as $i | $v.blocks[$i].actions[] | select(.kind == "install") | .lines | bullet($prefix[$i])]
      end),
 
     (range($n) as $i

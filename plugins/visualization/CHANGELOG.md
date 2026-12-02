@@ -3,6 +3,30 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.3.1] - 2026-12-02
+
+### Fixed
+
+- `/visualization:present`, `/visualization:visualize` and the README: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [2.3.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `visualization.yaml` key, turns off the lines in `/visualization:present` and `/visualization:visualize` that suggest running `/slides` or `/design`. A run called with `--unattended` writes `Withheld suggestion (unattended): /<name>` instead of the suggestion.
+
+## [2.2.1] - 2026-12-02
+
+### Fixed
+
+- `/visualization:present` leaves the internal gate-basis aside out of the `/slides` report line, and its `slides` verification record now cites a string search of the Claude Code 2.1.333 binary, which still registers `slides` as model-invocation-disabled.
+
+## [2.2.0] - 2026-12-02
+
+### Added
+
+- `/visualization:present` has a `## Boundary` section for the bundled `slides` skill. Once step 4's gate has passed a K0 or K1 deck for publishing, it creates the deck as before and adds one report line saying the person can run `/slides` with the outline as its brief when it is available, and that `/slides` runs none of this skill's publish checks; it does not wait for an answer. It never runs `/slides`. Two eval cases cover the stop rule: no offer before the gate has run, and none for a K2 outline.
+
 ## [2.1.2] - 2026-11-29
 
 ### Changed

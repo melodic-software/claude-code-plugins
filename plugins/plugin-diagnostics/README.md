@@ -93,7 +93,7 @@ there is still unmeasured for this row, so its spawn-equivalents (hook wall
 divided by the same-run S) are still owed.
 
 The audit also emits the [hook-telemetry envelope](../../docs/contracts/hook-telemetry/README.md) as
-`hook-failure-audit`, which reaches a sink only where one is wired, such as session-telemetry's.
+`hook-failure-audit`, which reaches a sink only where `HOOK_TELEMETRY_SINK` names one.
 
 ## Install
 

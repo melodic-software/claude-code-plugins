@@ -24,10 +24,11 @@ BeforeAll {
 }
 
 Describe 'Read-StartupApproved' -Tag 'lib' {
-    It 'decodes 0x02 as enabled, 0x03 as disabled with its time, and any other byte as unknown' {
+    It 'decodes 0x02 and 0x04 as enabled, 0x03 as disabled with its time, and any other byte as unknown' {
         Mock Get-ItemProperty {
             New-RegistryValueSet @{
                 Enabled  = (New-ApprovedValue -First 2)
+                Enabled4 = (New-ApprovedValue -First 4)
                 Disabled = (New-ApprovedValue -First 3 -FileTime $script:DisabledFileTime)
                 Other    = (New-ApprovedValue -First 1)
             }
@@ -38,6 +39,8 @@ Describe 'Read-StartupApproved' -Tag 'lib' {
         $read.ReadState | Should -Be 'ok'
         $read.Entries['Enabled'].State | Should -Be 'enabled'
         $read.Entries['Enabled'].RawByte | Should -BeNullOrEmpty
+        $read.Entries['Enabled4'].State | Should -Be 'enabled'
+        $read.Entries['Enabled4'].RawByte | Should -BeNullOrEmpty
         $read.Entries['Disabled'].State | Should -Be 'disabled'
         $read.Entries['Disabled'].DisabledAt | Should -Be $script:DisabledAt
         $read.Entries['Other'].State | Should -Be 'unknown'

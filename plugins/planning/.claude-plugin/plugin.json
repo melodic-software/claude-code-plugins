@@ -1,6 +1,6 @@
 {
   "name": "planning",
-  "version": "7.3.10",
+  "version": "8.2.1",
   "userConfig": {
     "surface": {
       "type": "string",
@@ -26,22 +26,22 @@
     "question_detail": {
       "type": "string",
       "title": "Interview question detail",
-      "description": "How much of each question /planning:interview prints: standard (default; hides Origin, Basis, Checked against and the source quote), full (the whole block) or minimal (answer lines and an alternatives count). The round file keeps the full block; a session request or planning.yaml overrides it.",
+      "description": "How much of each question /planning:interview prints: standard (default; hides Origin, Basis, Checked against and the source quote), full (the whole block) or lightning (condensed entries, up to 8 a round in one message). The round file keeps the full block.",
       "default": "standard",
       "options": [
         "full",
         "standard",
-        "minimal"
+        "lightning"
       ]
     },
-    "interview_style": {
+    "ask_when": {
       "type": "string",
-      "title": "Interview style",
-      "description": "How /planning:interview prints its rounds: standard (default, the full question layout) or lightning (each question as a condensed entry, major questions tagged, every gate kept). Saying \"lightning\" or \"stop lightning\" in a session overrides it; a repository's planning.yaml overrides this value.",
-      "default": "standard",
+      "title": "Interview ask filter",
+      "description": "Which choices /planning:interview asks in the terminal: decision (default, every choice with a live alternative) or stop-list (only the interview's stop list; the rest is decided from evidence and shown as one line you can reopen). A session request or planning.yaml overrides it.",
+      "default": "decision",
       "options": [
-        "standard",
-        "lightning"
+        "decision",
+        "stop-list"
       ]
     },
     "questions_per_round": {
@@ -143,6 +143,16 @@
       "title": "Rendered-view branding (JSON)",
       "description": "Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored.",
       "default": ""
+    },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /goal or /plan. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in planning.yaml beats this option.",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
     }
   },
   "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",

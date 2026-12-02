@@ -63,6 +63,11 @@
       "default": "local",
       "description": "Where /session-flow:workflow sends the items decompose published. local continues into implement in a local session; factory names them as handed to the repository's unattended factory lanes and recommends no local implement stage, except for an item that needs a local dependency, which stays local."
     },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option. Unattended runs never suggest them."
+    },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",

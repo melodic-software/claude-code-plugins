@@ -246,6 +246,30 @@ expect "pre-commit ranges: each staged head is judged on its own first 8000 byte
   $'a.txt\t1\t1\nctl.txt\t1\t1\nexact.txt\t1\t1\nlate.txt\t1\t1\nlink\t1\t1\nutf8.txt\t1\t1\nz.txt\t1\t1' \
   "$(in_repo "$E" pre-commit 'checks_changed_lines; LC_ALL=C sort "$CHECKS_TMP/ranges"')"
 
+TEXTMODE_SHIMS="$WORK/textmode-shims"
+mkdir "$TEXTMODE_SHIMS"
+awk_bin="$(command -v awk)"
+cat >"$TEXTMODE_SHIMS/awk" <<EOF
+#!/bin/sh
+case " \$* " in
+*" BINMODE=rw "*) exec '$awk_bin' "\$@" ;;
+esac
+tr -d '\r' | '$awk_bin' "\$@"
+EOF
+chmod +x "$TEXTMODE_SHIMS/awk"
+new_repo
+C="$REPO"
+printf '*.txt -text\n*.dat -text\n' >"$C/.gitattributes"
+printf 'ab\r\ncd\r\n' >"$C/crlf.txt"
+printf 'x\r\n\0y\r\n' >"$C/nul.dat"
+printf 'tail\r\n' >"$C/z.txt"
+git -C "$C" add .
+crlf_probe='printf "crlf.txt\t1\t2\nnul.dat\t1\t2\nz.txt\t1\t1\n" >"$CHECKS_TMP/r"; checks_nul_blobs "$CHECKS_TMP/r" "$CHECKS_TMP/o" 2 ls-files -s; echo "rc=$?"; cat "$CHECKS_TMP/o"'
+expect "binary test: CRLF blobs with no NUL pass and a NUL blob is still reported" $'rc=0\nnul.dat' \
+  "$(in_repo "$C" pre-commit "$crlf_probe" 2>&1)"
+expect "binary test: an awk that strips CR in text mode still counts CRLF blob bytes" $'rc=0\nnul.dat' \
+  "$(PATH="$TEXTMODE_SHIMS:$PATH" in_repo "$C" pre-commit "$crlf_probe" 2>&1)"
+
 LOGSHIMS="$WORK/logshims"
 mkdir "$LOGSHIMS"
 for t in awk cat git tr; do

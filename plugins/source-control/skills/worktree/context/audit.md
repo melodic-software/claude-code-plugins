@@ -62,7 +62,7 @@ Classify each path into exactly one of four buckets, and never merge them:
 | **live here** | the path is in **this** repository's `git worktree list`, compared *normalized*: the record spells the path natively (backslashes on Windows) while `git worktree list` prints forward slashes, so unify separators and fold case on Windows, exactly as `scripts/reap-project-plugin-records.sh`'s `norm_path` does | not a finding |
 | **live elsewhere** | the path resolves to a directory **and** `git -C <path> rev-parse --is-inside-work-tree` prints `true` | **not a finding.** Count it and move on |
 | **candidate orphan** | under the resolved worktree root, **and** both tests above failed | reported, with the gated remedy below |
-| **other project records** | not under the resolved worktree root | listed for information only, explicitly labeled *not this plugin's lifecycle*, with **no remedy offered** |
+| **other project records** | not under the resolved worktree root | listed, labeled *not this plugin's lifecycle*; a path that does not resolve gets the same gated remedy, with the caveat below |
 
 **The `live elsewhere` bucket is not optional, and it is the one an implementation drops.** The
 worktree root is shared: `create` places worktrees at `<root>/<owner>-<repo>-<slug>`, one root
@@ -75,7 +75,8 @@ scoped to one repository; the liveness test is not, which is why both are needed
 
 The fourth bucket exists because this plugin owns worktree lifecycle and nothing more. A record for
 another project's checkout may be current, including one whose volume is not mounted right now,
-and this skill has no standing to judge it. Report the count; stop there.
+so this skill never judges it dead: it offers the gated remedy for a path that does not resolve
+only so the person can confirm it, with the caveat that an unmounted volume looks the same.
 
 **What the `candidate orphan` bucket cannot tell you, and must say so.** It is reached by two
 failures, not positive evidence of death. Three different live things fail both tests exactly as a

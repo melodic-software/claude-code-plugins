@@ -5,6 +5,45 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.1] - 2026-12-02
+
+### Fixed
+
+- `audit-instructions`, `audit-permission-grants`, `audit-permission-state`, `draft-auto-mode-rules` and the README: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [7.3.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `harness-config.yaml` key, turns off the lines in `/harness-config:audit-instructions`, `/harness-config:audit-permission-grants`, `/harness-config:audit-permission-state` and `/harness-config:draft-auto-mode-rules` that suggest running `/doctor`, `/permissions` or `/auto-mode-setup`. A run called with `--unattended` writes `Withheld suggestion (unattended): /<name>` instead of the suggestion. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
+### Changed
+
+- The effort-pin check's baseline now matches the current model-config effort sections, where Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 default to `medium`. `/harness-config:audit` stops flagging every effort pin with `reason=table-changed`; all 58 pins were re-decided and kept.
+
+### Fixed
+
+- `/harness-config:audit-instructions` conflict criteria measure the `AskUserQuestion` corpus with `git grep --count` rather than `-c`, which a common `git -C * -c *=*` deny rule matches.
+
+## [7.2.0] - 2026-12-01
+
+### Changed
+
+- `/harness-config:audit-automation-gaps --implement` now makes each approved settings edit (a hook entry, a permission rule, an MCP toggle) through the bundled `update-config` skill when it resolves in the session, the same split `/harness-config:audit --fix` uses; skill, agent, script and `.mcp.json` files are still written directly. A `## Boundary` section points at `audit`'s.
+
+## [7.1.6] - 2026-12-01
+
+### Fixed
+
+- `/harness-config:audit-pass` no longer refuses a finding whose claim binds a parameter holding spaces, such as the `/harness-config:audit` engine's `missing-pattern:Bash(git push --force *)`. A claim holding whitespace now passes when it opens with a lowercase claim id, a `:`, and a parameter starting right after the `:`, so those config-lane findings reach the report instead of dropping to `skipped`. Prose is still refused, including a one-word lead such as `Note: some prose` or `note: some prose`, and `finding_id` and `group` hash the claim as before.
+
+## [7.1.5] - 2026-12-01
+
+### Fixed
+
+- The audit engine treats exec-form hooks that share a `command` but run different scripts through `args` as distinct, so it no longer reports them as `D/duplicate-hook`.
+- A `hooks/coverage.json` entry now matches an exec-form hook that names its script in `args`, so the audit no longer reports `manifest-hook-not-inventoried` for it and, while no suppression lever turns hooks off, lowers each baseline permission row that the hook covers to `info`.
+
 ## [7.1.4] - 2026-11-30
 
 ### Fixed
