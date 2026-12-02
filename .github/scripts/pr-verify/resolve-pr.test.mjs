@@ -479,7 +479,7 @@ test("a vendored-copy drift issue is the spec of a sync inside its row's plugin,
   assert.doesNotMatch(entry.body, /docs\/upstream page/);
 });
 
-test("a vendored-copy sync that writes a sibling skill's markdown and a vendor/ license still has its spec", async () => {
+test("a vendored-copy sync that writes its skill's markdown and a vendor/ license still has its spec", async () => {
   const issue = vendored({ title: "Upstream drift: playbooks/boris", body: "Upstream `playbooks/boris` no longer matches the copy vendored here.\n" });
   const changed = [
     { filename: "plugins/playbooks/skills/boris/vendor/upstream-skill.md", status: "modified" },
@@ -492,6 +492,17 @@ test("a vendored-copy sync that writes a sibling skill's markdown and a vendor/ 
   const [entry] = (await resolve({ issues: [issue], changed, texts }, { upstreamPages: PAGES })).specText;
   assert.equal(entry.source, "upstream-drift");
   assert.match(entry.body, /^# Upstream drift: playbooks\/boris\n/);
+});
+
+test("a vendored-copy sync of the vendor/ baseline inside an update skill still has its spec", async () => {
+  const issue = vendored({ title: "Upstream drift: playbooks/boris", body: "Upstream `playbooks/boris` no longer matches the copy vendored here.\n" });
+  const changed = [
+    { filename: "plugins/playbooks/skills/update/vendor/upstream-skill.md", status: "modified" },
+    { filename: "plugins/playbooks/skills/update/vendor/LICENSE", status: "added" },
+    { filename: ".changes/playbooks/sync-0123abcd.md", status: "added" },
+  ];
+  const [entry] = (await resolve({ issues: [issue], changed }, { upstreamPages: PAGES })).specText;
+  assert.equal(entry?.source, "upstream-drift");
 });
 
 test("a vendored-copy drift issue has no spec beyond its row's plugin or from another author", async () => {
