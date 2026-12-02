@@ -106,7 +106,7 @@ the action. Ledger rows and the "What a change means" meanings belong to `refetc
 When the request is ambiguous, recommend an action and wait. Never commit to `apply`, `remove`,
 `remove -ConfirmRefresh` or `reset -ConfirmReset` without the user's confirmation.
 
-Read only the spoke for the action the router picked; `apply` also runs `assess` first.
+Read only the spoke for the action the router picked; `apply` also runs `assess` first, and a `remove` refresh reads the anti-cheat review in `reference/action-assess.md`.
 
 ## Action: assess
 

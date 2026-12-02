@@ -186,6 +186,11 @@ autonomy rule, and sources:
 [`${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md`](${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md).
 A variation-intent answer from `/planning:interview` is settled, never re-asked.
 
+**Collaborative canvas mode.** When a thread's question is structural (module boundaries,
+topology, a data shape, a flow) and the person is present, offer once to work it out on a live
+canvas through `/visualization:visualize` (if enabled) in collaborative canvas mode. Offer it on no
+other question. When the canvas closes, ask for the fenced form: the written design artifact stays the record.
+
 Produce: `design-threads.md`
 
 ### System-scope steps

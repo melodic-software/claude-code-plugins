@@ -140,6 +140,12 @@ Every link written to the tracker (map body, item body, comment) is the item's t
 absolute URL, never a bare `#<n>`, so it resolves from any page that quotes it. Cross-references between items use real ids only, written once those
 ids exist (chart step 4); a placeholder number links to an unrelated issue.
 
+## Editing the map body
+
+Every edit to the map body, in either mode, applies its change to a copy of the body read right
+before the write, then reads the body back: if the change is missing (another session wrote in
+between), apply it to that copy and write again.
+
 ## Action Router
 
 Parse the first token of `$ARGUMENTS`.

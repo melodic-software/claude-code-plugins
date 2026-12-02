@@ -59,10 +59,7 @@
    routing. Offer it on no other item. The resolution comment carries the final text diagram, never
    the canvas.
 
-6. **Graduate on every resolution.** Every edit to the map body, here or anywhere in this skill,
-   applies its change to a copy of the body read right before the write, then reads the body back:
-   if the change is missing (another session wrote in between), apply it to that copy and write
-   again.
+6. **Graduate on every resolution.** Edit the map body as SKILL.md "Editing the map body" says.
    Resolved **in scope**: post the resolution as a comment on
    the item, add its one-line pointer (title linked by URL) to *Decisions-so-far*, then close
    the item (comment → index → close, as one atomic sequence). The comment takes its type's shape

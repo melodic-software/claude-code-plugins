@@ -237,7 +237,7 @@ attention view as worker escalations. The same step writes the contract's escala
 write shape, suppression, and the seam it feeds are §2's, and three things a lane executor must
 not get wrong are restated in the file below.
 
-When a PR needs escalation, read [reference/escalation.md](reference/escalation.md) before writing it.
+Before writing any escalation, a PR's or the no-progress detector's `Lane stall` issue, read [reference/escalation.md](reference/escalation.md).
 
 ## No-progress detector
 

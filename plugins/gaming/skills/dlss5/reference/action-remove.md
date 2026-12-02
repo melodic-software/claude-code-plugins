@@ -32,8 +32,8 @@ Verify integrity line.
    ini plus the preset, so offer `capture` first when the mod is still installed (from `status`,
    before any `remove`).
 2. Run `assess`. When `acknowledgementRequired` is true, compare `antiCheat.reviewId` with the
-   `antiCheat.reviewId` in the game's `manifest.json`. Changed: run the whole anti-cheat review
-   again, with live research. Unchanged: show the recorded research and sources from the
+   `antiCheat.reviewId` in the game's `manifest.json`. Changed: run the whole anti-cheat review in
+   [action-assess.md](action-assess.md) "Anti-cheat review" again, with live research. Unchanged: show the recorded research and sources from the
    manifest's `acknowledgement`. Either way the user types the game's name again in this
    conversation; never pass the old typed name.
 3. Confirm, once: the resolved game directory, the build change, and that the refresh removes the

@@ -14,7 +14,7 @@ skill's chain), stop and report that charting needs an interactive session. Do n
    - **Seed from the interview:** when the slice holds an interview ledger
      (`interview-checklist.md`), its settled answers become one seed decision item, created with
      the others in step 4, whose resolution comment lists them; close it at once with one
-     *Decisions-so-far* pointer (the work-mode step 6 sequence). Its open, deferred and blocked questions become candidate
+     *Decisions-so-far* pointer (the [work-mode.md](work-mode.md) step 6 sequence, editing the map body as SKILL.md "Editing the map body" says). Its open, deferred and blocked questions become candidate
      decision items. The constraints every later session must obey go into *Notes*, one line
      each; its self-answered facts, `## Starting point` line and session-shorthand glossary go
      in the seed item's resolution comment, as text, never as a path, so nothing the interview
