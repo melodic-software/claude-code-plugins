@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.1
+standards-contract: 2.0.2
 ---
 
 <!-- GENERATED from docs/contracts/standards/README.md by scripts/sync-shared-copies.sh. Do not edit this copy:
@@ -260,7 +260,7 @@ index, so the standards they follow reach every repository they work in.
 
   ```yaml
   ---
-  standards-contract: 2.0.1
+  standards-contract: 2.0.2
   trusted_owners:
     - my-org
   standards_repositories:
