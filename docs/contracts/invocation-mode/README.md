@@ -117,8 +117,8 @@ listing scorer, or a fleet audit's re-run moving the flipped-set arithmetic past
    sync, drift checks); meaningless or harmful for consumers to reach via the model.
 
 A skill claiming `true` under none of these classes is wrongly graded: flip it to `false` (or make
-the case for a new class *in this doc* first: the class list, not the skill, is the unit of
-extension).
+the case for a new class *in this doc* first). The class list, not the skill, is the unit of
+extension.
 
 ## The invocation-reach invariant
 
