@@ -644,10 +644,13 @@ def targets_own_skills(pattern, root):
 def aims_elsewhere(pattern, root):
     """A required Skill call aimed only at another plugin's skill is a behavior
     grader, not the check that this plugin's skill fired."""
+    if pattern is None or not root or not os.path.isdir(os.path.join(root, "skills")):
+        return False
+    plugin = os.path.basename(os.path.normpath(root))
+    prefixes = set(re.findall(r"([a-z0-9][a-z0-9-]*):", pattern)) - {"skill", "args"}
     return (
-        pattern is not None
-        and bool(root)
-        and os.path.isdir(os.path.join(root, "skills"))
+        bool(prefixes - {plugin})
+        and plugin not in prefixes
         and not targets_own_skills(pattern, root)
     )
 
