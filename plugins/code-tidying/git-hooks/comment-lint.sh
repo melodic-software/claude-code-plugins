@@ -225,9 +225,10 @@ while IFS= read -r -d '' f; do
   [[ "$dir" == "$made" ]] || record_dirs+=("$dir")
   made="$dir"
 done < <(adr_records)
-if ((${#record_dirs[@]})) && mkdir -p "${record_dirs[@]}"; then
+if ((${#record_dirs[@]})); then
+  mkdir -p "${record_dirs[@]}"
   for f in "${record_files[@]}"; do
-    : >"$f"
+    [[ ! -d "${f%/*}" ]] || : >"$f"
   done
 fi
 

@@ -360,6 +360,16 @@ expect "five records in four ADR folders take one mkdir, and pointers into neste
 new_repo 'comment_lint: block'
 mkdir -p "$REPO/docs/adr" "$REPO/src"
 printf '# 42\n' >"$REPO/docs/adr/0042-use-postgres.md"
+printf 'x=1\n# See docs/adr/0042\ny=1\n' >"$REPO/src/a.sh"
+git -C "$REPO" add -A
+long="$(printf 'd%.0s' {1..300})"
+git -C "$REPO" update-index --add --cacheinfo "100644,$(git -C "$REPO" hash-object -w --stdin </dev/null),docs/adr/$long/0009-x.md"
+expect "a record folder mkdir cannot make leaves the other records in place" "0" \
+  "$(check "$REPO" | cut -d'|' -f1)"
+
+new_repo 'comment_lint: block'
+mkdir -p "$REPO/docs/adr" "$REPO/src"
+printf '# 42\n' >"$REPO/docs/adr/0042-use-postgres.md"
 printf 'x=1\n# See ADR-0042\n' >"$REPO/src/a.sh"
 git -C "$REPO" add -- src/a.sh
 expect "a staged ADR pointer to an untracked record fails" "1|$(finding src/a.sh 2 necessary)" "$(check "$REPO")"
