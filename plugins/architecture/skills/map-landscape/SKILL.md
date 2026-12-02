@@ -32,7 +32,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first; it owns the keys, the to
 and the resolution order. This skill reports against that contract rather than restating it.
 
 Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
-and resolve `architecture_dir` and `landscape_dialect` per `reference/config.md` "Where the config lives" and
+and resolve `architecture_dir` and `landscape_dialect` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
 "Resolution order, per key"; never parse the root instruction file yourself.
 
 This skill never writes the consumer's root instruction file or its topic doc. `/architecture:setup

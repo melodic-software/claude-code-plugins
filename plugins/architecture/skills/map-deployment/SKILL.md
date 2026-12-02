@@ -33,7 +33,7 @@ It does not read `landscape_dialect` and adds no dialect key: the diagram dialec
 one fenced `likec4` block, `c4-plantuml` with one fenced `plantuml` block. Mermaid is not offered.
 
 Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
-and resolve `architecture_dir` per `reference/config.md` "Where the config lives" and
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
 "Resolution order, per key"; never parse the root instruction file yourself.
 
 Resolve `diagram_dialect.system` by restating this ladder, then running the resolver rather than

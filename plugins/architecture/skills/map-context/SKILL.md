@@ -32,7 +32,7 @@ It does not read `landscape_dialect` and it does not add a dialect key. The diag
 `diagram_dialect.system` from the authoring-formats topic doc.
 
 Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
-and resolve `architecture_dir` per `reference/config.md` "Where the config lives" and
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
 "Resolution order, per key"; never parse the root instruction file yourself.
 
 Resolve `diagram_dialect.system` by restating this ladder, then running the resolver rather than

@@ -26,7 +26,7 @@ landscape of repositories is `/architecture:map-landscape`.
 
 Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. Run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
-and resolve `architecture_dir` and the optional `component_layers` per `reference/config.md`
+and resolve `architecture_dir` and the optional `component_layers` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md`
 "Where the config lives" and "Resolution order, per key"; never parse the root instruction file
 yourself. `component_layers` has no default. Absent, `--group-by layer` cannot run.
 

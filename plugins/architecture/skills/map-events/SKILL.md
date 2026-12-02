@@ -44,7 +44,7 @@ diagrams and C4 system views. A message-topology flowchart is neither, so it fol
 mermaid rule, as the sequence flows of `/planning:design` (if enabled) do.
 
 Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
-and resolve `architecture_dir` per `reference/config.md` "Where the config lives" and "Resolution
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and "Resolution
 order, per key"; never parse the root instruction file yourself.
 
 ## Build the record
