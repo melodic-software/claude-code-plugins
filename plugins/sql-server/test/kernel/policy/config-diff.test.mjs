@@ -39,7 +39,6 @@ const N = (pointer, kind, rule) => ({ pointer, kind, rule });
 const W = N;
 const A = '/environments/alpha';
 
-/** Expected classes come from the brief's direction table, one row per case. */
 const CASES = [
   // Environment and database
   ['environment added is widening', edited((c) => delete c.environments.beta), base(), { widening: [W('/environments/beta', 'added', 'environment-added')] }],
@@ -60,6 +59,14 @@ const CASES = [
     alphaWith({ databases: ['shop_*', 'sales_*'] }),
     alphaWith({ databases: ['sales_*'] }),
     { narrowing: [N(`${A}/databases`, 'changed', 'database-removed')] },
+  ],
+  [
+    'reorder whose default holds only through an added defaultDatabase is widening',
+    base(),
+    alphaWith({ databases: ['reporting', 'app'], defaultDatabase: 'app' }),
+    {
+      widening: [W(`${A}/databases`, 'changed', 'default-database-changed'), W(`${A}/defaultDatabase`, 'added', 'widening-default')],
+    },
   ],
   ['defaultDatabase change is widening', alphaWith({ defaultDatabase: 'app' }), alphaWith({ defaultDatabase: 'reporting' }), { widening: [W(`${A}/defaultDatabase`, 'changed', 'widening-default')] }],
 

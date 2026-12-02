@@ -41,7 +41,9 @@ const effectiveLimits = (config, name) => withDefaultLimits(mergeDefaults(config
 
 /**
  * A limit is a ceiling, and an absent wallClockMs is no budget. A pointer that feeds limit `key`
- * narrows only when no environment on both sides gets a higher effective value.
+ * narrows only when no environment on both sides gets a higher effective value, so every pointer
+ * feeding one key gets one class: an override removal applied alone while a lowered default is
+ * held would otherwise raise that environment.
  *
  * @returns {DirectionRule}
  */
@@ -54,11 +56,18 @@ const limit = (key) => (_before, _after, { previous, next }) => {
 
 const resolvedDefault = (entry) => entry.defaultDatabase ?? (isPattern(entry.databases[0]) ? undefined : entry.databases[0]);
 
-/** Pattern subsumption is never inferred: any item not already listed is a new database. @type {DirectionRule} */
+/**
+ * Pattern subsumption is never inferred: any item not already listed is a new database. The
+ * default must hold both in `next` and with only this list applied to the previous entry, since
+ * a held defaultDatabase change is not there when the narrowing applies alone.
+ *
+ * @type {DirectionRule}
+ */
 function databases(before, after, { previous, next, segments }) {
   if (after.some((item) => !before.includes(item))) return [WIDENING, 'database-added'];
-  const name = segments[1];
-  if (resolvedDefault(previous.environments[name]) !== resolvedDefault(next.environments[name])) {
+  const entry = previous.environments[segments[1]];
+  const kept = resolvedDefault(entry);
+  if (kept !== resolvedDefault(next.environments[segments[1]]) || kept !== resolvedDefault({ ...entry, databases: after })) {
     return [WIDENING, 'default-database-changed'];
   }
   return [NARROWING, 'database-removed'];
