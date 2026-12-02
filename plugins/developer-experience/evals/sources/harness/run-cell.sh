@@ -155,7 +155,10 @@ while IFS= read -r name; do UNSET+=(-u "$name"); done < <(compgen -e | grep -E '
 CLAUDE_ENV=(env "${UNSET[@]}" CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 DISABLE_AUTOUPDATER=1)
 COMMON=(--setting-sources project --strict-mcp-config --permission-mode dontAsk
   --model "$MODEL" --output-format stream-json --verbose --max-budget-usd "$BUDGET"
-  "${PLUGIN_ARGS[@]}" "${DISALLOW_ARGS[@]}" --allowedTools "${TOOLS[@]}")
+  "${PLUGIN_ARGS[@]}" "${DISALLOW_ARGS[@]}" --allowedTools "$(
+    IFS=,
+    printf '%s' "${TOOLS[*]}"
+  )")
 
 if ((DRY_RUN)); then
   printf 'workspace: %s\nresults: %s\n' "$WS" "$OUT"
