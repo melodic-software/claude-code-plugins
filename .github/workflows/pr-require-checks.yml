@@ -6199,7 +6199,9 @@ jobs:
               echo "::error::#$PR_NUMBER is by an author no review lane reviews and changes trust-gate paths:${held//%/%25}. A person merges it; a person on the trusted-actor list approving this head clears it."
               exit 1
             fi
-            echo "The author ($AUTHOR_ID) is one no review lane reviews, and no trust-gate path changed; the review lanes are not required."
+            unheld="no trust-gate path changed"
+            [ "${#hold_patterns[@]}" -gt 0 ] || unheld="path holds are off (merge.diff-check.path-holds), so no trust-gate path it changes holds it"
+            echo "The author ($AUTHOR_ID) is one no review lane reviews, and $unheld; the review lanes are not required."
             exit 0
           fi
           # A fork's head gets no review run here, and the lookup below reads
@@ -6219,6 +6221,7 @@ jobs:
           # With path holds off the list is empty for this author, so no file,
           # listed or hidden, is a trust-gate path and the hold reads nothing.
           held_paths
+          [ "${#hold_patterns[@]}" -gt 0 ] || echo "Path holds are off (merge.diff-check.path-holds), so the agent App trust-path hold reads nothing for #$PR_NUMBER."
           if [ -n "$held" ] || { [ "${#hold_patterns[@]}" -gt 0 ] && [ "$(grep -c . <<<"$files")" -ge 3000 ]; }; then
             conf=$BASE_CONFIG/docs/conventions/pr-pipeline.yaml
             apps='[]'
