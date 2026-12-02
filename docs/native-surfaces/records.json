@@ -1939,9 +1939,9 @@
         "skill": "stateless",
         "kind": "skill"
       },
-      "verdict": "defer",
-      "integration": "route",
-      "reason": "Deferred: a hidden, gated command that pauses auto memory for one session; ours inspects and disables auto memory persistently. Hidden and undocumented, so not ruled on. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "`/pause-memory` pauses auto memory for the current session only; ours inspects auto memory across scopes, disables it durably, and purges the store. User-only (hidden, gated), so ours offers `/pause-memory` to the person for a one-session pause. Ruled 2026-12-02 by owner direction (native-surface review U15, row C32).",
       "evidence": [
         "`pause-memory` present in the extraction as builtin-command",
         "markers: hidden, gated, model-invocation-disabled",
@@ -1962,9 +1962,9 @@
       },
       "baked": {
         "description_phrase": false,
-        "boundary_section": false,
+        "boundary_section": true,
         "native_step": false,
-        "suggest_sentence": false
+        "suggest_sentence": true
       },
       "budget_caveat": false
     },
