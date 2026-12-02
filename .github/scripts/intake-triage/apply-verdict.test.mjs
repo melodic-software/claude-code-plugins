@@ -2641,18 +2641,23 @@ describe("held verdict reason codes", () => {
 
 describe("needs-human reason markers", () => {
   const ADDED = "2026-10-22T10:00:00Z";
-  const marked = (reason, user = { id: LANES_APP, type: "Bot" }) => ({ id: 71, body: `Held.\n${holdReasonMarker("work-loop", reason)}`, user, created_at: ADDED, updated_at: ADDED });
+  const marked = (reason, user = { id: LANES_APP, type: "Bot" }) => ({ id: 71, body: `${holdReasonMarker("work-loop", reason)}\nHeld.`, user, created_at: ADDED, updated_at: ADDED });
   const heldBy = (comments, actor = LANES_APP) =>
     fakeGitHub({ issue: { labels: [{ name: "needs-human" }] }, comments: [laneComment(), unflagged(), ...comments], events: [{ event: "labeled", label: { name: "needs-human" }, actor: { id: actor }, created_at: ADDED }] });
   const RELEASED = `apply-verdict: #7: ${holdOff("needs-human-workflow", "needs-human stands only for workflow reasons, so this verdict releases it")}`;
 
-  test("with needs-human-workflow off, our needs-human marked workflow is released on a clean verdict, and the release is logged", async () => {
-    for (const user of [{ id: LANES_APP, type: "Bot" }, { id: ACTIONS_BOT, type: "Bot" }]) {
-      const lines = [];
-      const fake = heldBy([marked("workflow", user)]);
-      assert.equal((await go(fake, ENV, { log: (line) => lines.push(line) })).outcome, "ready", String(user.id));
-      assert.ok(lines.includes(RELEASED), lines.join("\n"));
-    }
+  test("with needs-human-workflow off, a needs-human the lanes App set and marked workflow is released on a clean verdict, and the release is logged", async () => {
+    const lines = [];
+    const fake = heldBy([marked("workflow")]);
+    assert.equal((await go(fake, ENV, { log: (line) => lines.push(line) })).outcome, "ready");
+    assert.ok(lines.includes(RELEASED), lines.join("\n"));
+  });
+
+  test("github-actions[bot]'s add or marker never counts, since its comments can relay model text", async () => {
+    assert.notEqual((await go(heldBy([marked("workflow")], ACTIONS_BOT))).outcome, "ready", "its add");
+    assert.notEqual((await go(heldBy([marked("workflow", { id: ACTIONS_BOT, type: "Bot" })], ACTIONS_BOT))).outcome, "ready", "its add and marker");
+    const relayed = { ...marked("workflow"), body: `<!-- claude-lane intake-triage -->\nclean\n${holdReasonMarker("work-loop", "workflow")}` };
+    assert.notEqual((await go(heldBy([relayed]))).outcome, "ready", "a marker below the first line");
   });
 
   test("a security, cost, intent or design marker, no marker, or a person's add keeps needs-human", async () => {

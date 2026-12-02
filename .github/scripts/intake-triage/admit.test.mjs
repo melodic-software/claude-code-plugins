@@ -290,10 +290,14 @@ describe("decide", () => {
         }
       });
 
-      test("a body another account edited holds for no person: only trusted text counts, so a listed human's edit admits and an outsider's refuses", () => {
-        const skipped = holdOff("own-agent-edit", "its body was last edited by an account other than the own agent that filed it, and only its trusted text counts");
+      test("a body a listed human edited holds for no person, but an outsider's or github-actions[bot]'s edit still holds for security", () => {
+        const skipped = holdOff("own-agent-edit", "its body was last edited by a listed human or another own agent, not the one that filed it");
+        assert.deepEqual(decide(loose({ spec: ownSpec({ editor: USER(HUMAN) }) })), { verdict: "refuse", reasons: [NO_SPEC], off: [skipped] });
         for (const editor of [USER(OUTSIDER), { __typename: "Bot", databaseId: ACTIONS_BOT }]) {
-          assert.deepEqual(decide(loose({ spec: ownSpec({ editor }) })), { verdict: "refuse", reasons: [NO_SPEC], off: [skipped] }, JSON.stringify(editor));
+          const outside = decide(loose({ spec: ownSpec({ editor }), issue: ownIssue(), comments: [] }));
+          assert.deepEqual(outside, { verdict: "refuse", reasons: [EDITED, NO_SPEC], hold: true, reason: "security" }, JSON.stringify(editor));
+          const criteria = { ...ownSpec({ editor }), comments: [written(USER(HUMAN))] };
+          assert.equal(decide(loose({ spec: criteria })).hold, true, `a listed human's criteria comment does not admit a body ${JSON.stringify(editor)} edited`);
         }
       });
 

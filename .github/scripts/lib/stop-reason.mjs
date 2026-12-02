@@ -62,9 +62,11 @@ export function parseHoldReason(body) {
 /**
  * Whether `label` stands only for workflow reasons: one of our own actors
  * (`isOurs`) added it last, and every hold-reason marker our actors wrote since
- * its last removal reads `workflow`, with at least one. A person's add, an
- * unmarked add, or any other reason in that span (a comment whose time does not
- * read counts as in it) holds. `events` are in time order.
+ * its last removal reads `workflow`, with at least one. Only a marker on a
+ * comment's first line counts, so model text a comment relays below its own
+ * marker cannot supply one. A person's add, an unmarked add, or any other
+ * reason in that span (a comment whose time does not read counts as in it)
+ * holds. `events` are in time order.
  */
 export function workflowOnlyHold({ label, events, comments, isOurs }) {
   const named = (event, kind) => event?.event === kind && event.label?.name === label;
@@ -75,7 +77,7 @@ export function workflowOnlyHold({ label, events, comments, isOurs }) {
   const since = Math.max(Number.NEGATIVE_INFINITY, ...(events ?? []).filter((event) => named(event, "unlabeled")).map((event) => Date.parse(event.created_at)).filter(Number.isFinite));
   const reasons = (comments ?? [])
     .filter((comment) => isOurs(comment?.user) && !(Date.parse(comment.updated_at ?? comment.created_at) <= since))
-    .map((comment) => parseHoldReason(comment.body)?.reason)
+    .map((comment) => parseHoldReason(String(comment.body ?? "").split(/\r?\n/, 1)[0])?.reason)
     .filter(Boolean);
   return reasons.length > 0 && reasons.every((reason) => reason === "workflow");
 }

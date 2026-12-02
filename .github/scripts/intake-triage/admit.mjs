@@ -660,11 +660,13 @@ export function decide({ issue, verdict, rules, parent, blockers, trustedCloses,
     holdFor("security");
   } else if (ownAgent) {
     if (!ownAgentText(spec, ownIds) || spec.author.databaseId !== issue.user.id) {
-      if (holds["own-agent-edit"]) {
+      const editor = spec.editor?.databaseId;
+      const ourEdit = spec.author?.databaseId === issue.user.id && (humans.has(editor) || ownIds.has(editor));
+      if (holds["own-agent-edit"] || !ourEdit) {
         refuse.push(OWN_AGENT_EDITED);
         holdFor("security");
       } else {
-        skip("own-agent-edit", "its body was last edited by an account other than the own agent that filed it, and only its trusted text counts");
+        skip("own-agent-edit", "its body was last edited by a listed human or another own agent, not the one that filed it");
       }
     }
     const sources = sourceLabels(issue.labels);

@@ -498,7 +498,7 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
     flagsBefore = flagsBefore.filter((flag) => flag !== "intent");
     log(`apply-verdict: #${number}: ${holdOff("earlier-intent-carry", "an earlier verdict's intent flag is not carried; this verdict judges intent")}`);
   }
-  const ours = (actor) => actor?.id === ACTIONS_BOT_ID || isApp(actor?.id, appId);
+  const ours = (actor) => isApp(actor?.id, appId);
   const workflowHolds =
     !holds["needs-human-workflow"] && labels.includes(NEEDS_HUMAN) && workflowOnlyHold({ label: NEEDS_HUMAN, events: history, comments, isOurs: ours }) ? [NEEDS_HUMAN] : [];
   const own = ownVerdict(comments, appId);

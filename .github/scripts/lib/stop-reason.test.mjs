@@ -46,7 +46,7 @@ describe("workflowOnlyHold", () => {
   const isOurs = (actor) => actor?.id === OURS;
   const add = (at, id = OURS) => ({ event: "labeled", label: { name: "needs-human" }, actor: { id }, created_at: at });
   const drop = (at) => ({ event: "unlabeled", label: { name: "needs-human" }, actor: { id: 1 }, created_at: at });
-  const note = (reason, at, id = OURS) => ({ user: { id }, created_at: at, body: `held\n${holdReasonMarker("intake-triage", reason)}` });
+  const note = (reason, at, id = OURS) => ({ user: { id }, created_at: at, body: `${holdReasonMarker("intake-triage", reason)}\nheld` });
   const check = (events, comments) => workflowOnlyHold({ label: "needs-human", events, comments, isOurs });
 
   test("our add with only workflow markers since the last removal stands for a workflow reason", () => {
@@ -59,6 +59,8 @@ describe("workflowOnlyHold", () => {
       assert.equal(check([add("2026-01-02T00:00:00Z")], [note("workflow", "2026-01-02T00:00:00Z"), note(reason, "2026-01-02T00:01:00Z")]), false, reason);
     }
     assert.equal(check([add("2026-01-02T00:00:00Z")], []), false, "unmarked");
+    const relayed = { user: { id: OURS }, created_at: "2026-01-02T00:00:00Z", body: `<!-- some lane -->\nmodel text\n${holdReasonMarker("intake-triage", "workflow")}` };
+    assert.equal(check([add("2026-01-02T00:00:00Z")], [relayed]), false, "a marker below a comment's first line, as relayed model text could carry, counts for nothing");
     assert.equal(check([add("2026-01-02T00:00:00Z")], [note("workflow", "2026-01-02T00:00:00Z", 9)]), false, "a marker by an account not ours");
     assert.equal(check([add("2026-01-02T00:00:00Z", 1)], [note("workflow", "2026-01-02T00:00:00Z")]), false, "a person's add");
     assert.equal(check([drop("2026-01-02T00:00:00Z"), add("2026-01-03T00:00:00Z")], [note("workflow", "2026-01-03T00:00:00Z"), note("security", "no time")]), false, "unreadable time");
