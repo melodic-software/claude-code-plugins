@@ -246,12 +246,12 @@ section says, the instruction line ends ``then paste this.`` before its confirm 
 condition sits in a fenced `text` block. Both shapes match the goal region
 `/session-flow:handoff` (if enabled) writes, so a goal drafted here pastes the same way after a handoff.
 
-When the `ProposeGoal` tool resolves in this session, also propose the condition through it under
-the conditions the Routing paragraph below lists. The tool has its own, lower cap: read it from
-[reference/native-goal.md](reference/native-goal.md) at run time, re-run the Step 3 counter with
-`--limit <that cap>` first, and propose only a condition that passes it and contains no tab
-character (why: [reference/native-goal.md](reference/native-goal.md)). The condition is
-emitted either way.
+When the `SetGoal` tool (formerly `ProposeGoal`, still its alias) resolves in this session, also
+propose the condition through it under the conditions the Routing paragraph below lists. The tool
+has its own, lower cap: read it from [reference/native-goal.md](reference/native-goal.md) at run
+time, re-run the Step 3 counter with `--limit <that cap>` first, and propose only a condition that
+passes it and contains no tab or double-width character (why:
+[reference/native-goal.md](reference/native-goal.md)). The condition is emitted either way.
 
 When Step 0.5 ran, emit the run contract in `reference/run-contract.md` beside the condition.
 
@@ -260,7 +260,7 @@ Tell the user `/goal` holds for the current session only: what a resume carries 
 sections of the page Step 1 fetched (record in [reference/native-goal.md](reference/native-goal.md)),
 and that a goal the page says is removed must be re-set.
 
-## Boundary, the built-in `/goal` command and `ProposeGoal` tool
+## Boundary, the built-in `/goal` command and `SetGoal` tool
 
 - **`/goal` (built-in command)**: sets, shows and clears the session's completion condition, in
   the forms the pointer below names. It is reserved for the person to run; the model does not
@@ -268,8 +268,8 @@ and that a goal the page says is removed must be re-set.
   - **Pointer**: <https://code.claude.com/docs/en/goal#set-a-goal> for what setting a goal does,
     <https://code.claude.com/docs/en/goal#check-status> and
     <https://code.claude.com/docs/en/goal#clear-a-goal> for the other two forms.
-- **`ProposeGoal` (built-in tool)**: the model proposes a goal condition for the person to
-  approve. Its `ask_user` default, what it cannot do, and the contexts that refuse it are
+- **`SetGoal` (built-in tool, alias `ProposeGoal`)**: the model proposes a goal condition for the
+  person to approve. Its `ask_user` default, what it cannot do, and the contexts that refuse it are
   recorded in [reference/native-goal.md](reference/native-goal.md). Our gate: this skill proposes
   only with `ask_user` true, under the conditions in Routing below.
 - **This skill (marketplace plugin).** Picks the repetition lever and, when `/goal` fits, drafts a
@@ -282,21 +282,21 @@ and that a goal the page says is removed must be re-set.
 If /goal is available in your session (gate basis: not gated behind a setting, though a host may
 lack it; records in [reference/native-goal.md](reference/native-goal.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/goal <condition>` with the
 drafted text, instead of or alongside continuing by hand. Also
-propose it with `ProposeGoal`, leaving `ask_user` true, only when all of these hold: the tool
+propose it with `SetGoal`, leaving `ask_user` true, only when all of these hold: the tool
 resolves in this session, the session is the main thread of an interactive local session (not a
 subagent), plan mode is not active, and the condition passes the counter at the tool's own cap.
 When the lever check routes away from `/goal`, make no offer. When the caller passes
 `--unattended`, the run omits that sentence, writes `Withheld suggestion (unattended): /goal` in its output, still emits the Step 4 condition, and does not ask; without that flag it asks.
 
 **Mutation gate.** Only the person's approval arms a goal: their `/goal` run or their keypress on
-a `ProposeGoal` dialog. This skill never sets `ask_user` false, and never sets, replaces, or
+a `SetGoal` dialog. This skill never sets `ask_user` false, and never sets, replaces, or
 clears a goal on the person's behalf. One exception covers this gate and the Boundary's
 reserved-for-the-person line: when the person, shown a condition, explicitly asks
 `/session-flow:continue-in-background` (if enabled) to launch with it, that request is their approval, and that
 skill passes the condition as the launched session's `/goal`.
 
 **Availability is never assumed.** This section says what to do when the person can run `/goal`
-or `ProposeGoal` resolves, never that either is present in their host. The four-part records live
+or `SetGoal` resolves, never that either is present in their host. The four-part records live
 in [reference/native-goal.md](reference/native-goal.md).
 
 ## Next

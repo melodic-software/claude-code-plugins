@@ -823,16 +823,17 @@
         "the docs page: the run strips user settings, hooks, CLAUDE.md, MCP servers, other plugins, memory, and skills, so a rules or CLAUDE.md target has nothing to measure; native Windows has no sandbox backend, so a case granting Bash, Write, or Edit is refused rather than run unconfined, with WSL2 named for Windows and bubblewrap plus socat for Linux",
         "the docs page: the case format (`prompt.md` plus `graders/*.md`, or `case.yaml` with `schema_version: \"1.1\"`) is not the skill-creator `evals/evals.json` format; new cases here use the suite format, checked by `evals:validate`, and `skill-quality:check validate-evals` checks only the legacy per-skill files until they are converted",
         "our planned description: preflight, validate without spending, price, and read the delta for a `claude plugin eval` run; the CLI runs and scores, this skill guides the practice around it (shipped as `plugins/evals/skills/plugin-eval` in melodic-software/claude-code-plugins#4154)",
-        "`plugin eval` is absent from the 2.1.232 and 2.1.251 extractions the sibling rows rest on; absence from an extraction is a statement about the extraction, and the command postdates both"
+        "`plugin eval` is absent from the 2.1.232 and 2.1.251 extractions the sibling rows rest on; absence from an extraction is a statement about the extraction, and the command postdates both",
+        "`claude plugin eval --help` at 2.1.333 (read 2026-12-01): the subcommand is present; since 2.1.269 it gained --concurrency, --disallow-tools, --mocks, --allow-real-servers, --judge-model, --report, --publish-report and --no-publish, and still has no preflight, validate-only, dry-run or cost-estimate mode, so the verdict holds"
       ],
       "observation": {
         "class": "extraction",
-        "detail": "`claude plugin eval --help` from the installed CLI at 2.1.269 (`claude --version` prints `2.1.269 (Claude Code)`), read live in the session on 2026-09-11; a targeted observation of one subcommand's help text, not a re-extraction of the binary's roster",
-        "date": "2026-09-11"
+        "detail": "`claude plugin eval --help` from the installed CLI at 2.1.333, read live on 2026-12-01; a targeted observation of one subcommand's help text, not a re-extraction of the binary's roster",
+        "date": "2026-12-01"
       },
       "recheck": {
-        "trigger": "a Claude Code release after 2.1.269 changes the plugin eval flag set, the case schema version, the exit codes, the ablation exclusion rule for with-only and `tool_used: Skill` graders, the early-access or unavailable gate strings, or the sandbox backend list; or the command or its docs page gains a preflight, validate-only, dry-run, or cost-estimate mode that makes any part of evals:plugin-eval redundant",
-        "verified": "2026-09-11"
+        "trigger": "a Claude Code release after 2.1.333 changes the plugin eval flag set, the case schema version, the exit codes, the ablation exclusion rule for with-only and `tool_used: Skill` graders, the early-access or unavailable gate strings, or the sandbox backend list; or the command or its docs page gains a preflight, validate-only, dry-run, or cost-estimate mode that makes any part of evals:plugin-eval redundant",
+        "verified": "2026-12-01"
       },
       "baked": {
         "description_phrase": false,
@@ -1925,92 +1926,6 @@
     },
     {
       "native": {
-        "name": "artifact-pr-review",
-        "class": "bundled-skill",
-        "markers": [
-          "gated"
-        ]
-      },
-      "component": {
-        "plugin": "review",
-        "skill": "explain-change",
-        "kind": "skill"
-      },
-      "verdict": "complementary",
-      "integration": "route",
-      "reason": "Different jobs: the bundled skill publishes a reviewer's briefing with a bottom line, a recommendation and judgment calls, and calls itself not a narrative walkthrough; ours explains the change to its reader (why, before and after, a fresh-context-checked risk map, annotated hunks, an optional quiz), never posts and gates nothing. Both can publish a private Artifact page, ours behind its publish gate, so the job separates them, not the medium. Re-ruled 2026-10-04 by operator direction on the orchestrator's recommendation, replacing the 2026-09-29 defer.",
-      "evidence": [
-        "`artifact-pr-review` present in the extraction as bundled-skill",
-        "markers: gated",
-        "native description: Create a PR review artifact - a structured review briefing for a GitHub pull request (synthesis title and bottom line, a recommendation, reviewer judgment calls, a visual explainer, signals, and blind spots), published as a shareable page. Use when the user asks to review a PR as an artifact, publish a PR review page, or share a review briefing. NOT a narrative walkthrough. Only for CREATING a new artifact; edits to an existing artifact modify its HTML directly.",
-        "argument hint: [pr number or url]",
-        "invocation mode (2026-09-29, Claude Code 2.1.284): model-invocable and user-invocable",
-        "detect: origin discovered, score 0.5363, invocable_by model+user, recommended integration route-or-wrap",
-        "docs cross-check (commands reference, 2026-09-29): undocumented",
-        "native description in binary v2.1.289 (string read 2026-10-04): unchanged job; its last clause now reads 'a published composed review page is updated ONLY through the acting loop's republish - never by editing its HTML directly'",
-        "ours: plugins/review/skills/explain-change/SKILL.md:2 (digest of why, before and after, risk map, annotated hunks, optional quiz; never posts, never gates merge), :83 (view built in a temp directory, never beside the record), :87-98 (private Artifact publish behind the publish gate), :129-131 (never posts)",
-        "docs cross-check (commands and skills references, 2026-10-04): undocumented"
-      ],
-      "observation": {
-        "class": "extraction",
-        "detail": "extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals)",
-        "date": "2026-09-29"
-      },
-      "recheck": {
-        "trigger": "a Claude Code release removes, renames, or ungates the bundled `artifact-pr-review` skill or changes its description, the commands reference documents it, or `/review:explain-change` adds a recommendation or verdict to its digest",
-        "verified": "2026-10-04"
-      },
-      "baked": {
-        "description_phrase": false,
-        "boundary_section": true,
-        "native_step": false,
-        "suggest_sentence": false
-      },
-      "budget_caveat": false
-    },
-    {
-      "native": {
-        "name": "prototype",
-        "class": "bundled-skill",
-        "markers": [
-          "gated"
-        ]
-      },
-      "component": {
-        "plugin": "prototype",
-        "skill": "explore-directions",
-        "kind": "skill"
-      },
-      "verdict": "defer",
-      "integration": "route",
-      "reason": "Deferred: the bundled skill is gated, so its presence is not determinable from this session's evidence. It publishes a single proof-of-concept Artifact; ours builds switchable throwaway layout variants as a local HTML mockup by default, or on the real stack on request. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation. The skill's opt-in review mode keeps the split without reversing the defer: it compares variants with per-screen decisions recorded from several reviewers on the planning interview's shared page and publishes no Artifact, where the bundled skill iterates one proof of concept on feedback.",
-      "evidence": [
-        "`prototype` present in the extraction as bundled-skill",
-        "markers: gated",
-        "native description: Turn an idea into a working proof of concept and publish it as an Artifact - a single self-contained page the user can open, click through, and react to. Run a short intake, state your assumptions, build, then iterate on feedback in the same artifact. Use when the user asks to prototype an idea, mock up a concept, build a proof of concept, or wants to see something working before committing to a real build - including, on an explicit ask, a new feature shown in place on an app they already have.",
-        "invocation mode (2026-09-29, Claude Code 2.1.284): model-invocable and user-invocable",
-        "detect: origin discovered, score 0.3625, invocable_by model+user, recommended integration route-or-wrap",
-        "docs cross-check (commands reference, 2026-09-29): undocumented"
-      ],
-      "observation": {
-        "class": "extraction",
-        "detail": "extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals)",
-        "date": "2026-09-29"
-      },
-      "recheck": {
-        "trigger": "a Claude Code release ungates the bundled `prototype` skill, the commands reference documents it, or a live roster capture protocol exists for gated skills",
-        "verified": "2026-09-29"
-      },
-      "baked": {
-        "description_phrase": false,
-        "boundary_section": false,
-        "native_step": false,
-        "suggest_sentence": false
-      },
-      "budget_caveat": false
-    },
-    {
-      "native": {
         "name": "pause-memory",
         "class": "builtin-command",
         "markers": [
@@ -2423,129 +2338,6 @@
     },
     {
       "native": {
-        "name": "artifact-explainer",
-        "class": "bundled-skill",
-        "markers": [
-          "gated"
-        ]
-      },
-      "component": {
-        "plugin": "education",
-        "skill": "explain",
-        "kind": "skill"
-      },
-      "verdict": "defer",
-      "integration": "route",
-      "reason": "Deferred: the bundled skill is gated on Artifact availability, so its presence is not determinable from this session's evidence. It publishes a step-by-step concept walkthrough as an Artifact; ours drops a concept to plain prose in the reply. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "evidence": [
-        "`artifact-explainer` present in the extraction as bundled-skill",
-        "markers: gated",
-        "native description: Create an explainer artifact - a step-by-step conceptual walkthrough that teaches how something works. Use when the user asks to explain a concept, walk through a process, show how X works, make a tutorial, or produce a teaching-oriented page with a clear progression. Keywords - explainer, how it works, walkthrough, tutorial, step by step, concept. Only for CREATING a new artifact; edits to an existing artifact modify its HTML directly.",
-        "invocation mode (2026-09-29, Claude Code 2.1.284): model-invocable and user-invocable",
-        "detect: origin discovered, score 0.3873, invocable_by model+user, recommended integration route-or-wrap",
-        "docs cross-check (commands reference, 2026-09-29): undocumented"
-      ],
-      "observation": {
-        "class": "extraction",
-        "detail": "extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals)",
-        "date": "2026-09-29"
-      },
-      "recheck": {
-        "trigger": "a Claude Code release ungates the bundled `artifact-explainer` skill, the commands reference documents it, or a live roster capture protocol exists for Artifact-gated skills",
-        "verified": "2026-09-29"
-      },
-      "baked": {
-        "description_phrase": false,
-        "boundary_section": false,
-        "native_step": false,
-        "suggest_sentence": false
-      },
-      "budget_caveat": false
-    },
-    {
-      "native": {
-        "name": "doc",
-        "class": "bundled-skill",
-        "markers": [
-          "gated"
-        ]
-      },
-      "component": {
-        "plugin": "docs-hygiene",
-        "skill": "write-for-humans",
-        "kind": "skill"
-      },
-      "verdict": "defer",
-      "integration": "route",
-      "reason": "Deferred: the bundled skill is gated on Artifact availability and undocumented. It publishes an editable team document artifact (memo, proposal, spec); ours writes human-facing prose files in the repository under the project style guide. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "evidence": [
-        "`doc` present in the extraction as bundled-skill",
-        "markers: gated",
-        "native description: Create a document artifact - a working document that looks and edits like a word processor page, published for the team to read and edit in place - a memo, proposal, plan, spec, or meeting notes. Use when the user wants a document others will read or weigh in on, rather than a chat reply, a local file, or a finished report meant to be read top-to-bottom. - Defers to a first-party connector (host-designated, never self-described) for reading and writing documents: with one attached, page, doc, memo, plan, notes and report requests go to its tools, and this skill applies only when the user asks for an artifact or an HTML/Markdown document. Third-party document tools (Notion, Confluence, Google Docs, wikis) never trigger this. Only for CREATING a new artifact; edits to an existing artifact modify its HTML directly.",
-        "invocation mode (2026-09-29, Claude Code 2.1.284): model-invocable and user-invocable",
-        "detect: origin discovered, score 0.3196, invocable_by model+user, recommended integration route-or-wrap",
-        "docs cross-check (commands reference, 2026-09-29): undocumented"
-      ],
-      "observation": {
-        "class": "extraction",
-        "detail": "extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals)",
-        "date": "2026-09-29"
-      },
-      "recheck": {
-        "trigger": "a Claude Code release ungates the bundled `doc` skill, the commands reference documents it, or a live roster capture protocol exists for Artifact-gated skills",
-        "verified": "2026-09-29"
-      },
-      "baked": {
-        "description_phrase": false,
-        "boundary_section": false,
-        "native_step": false,
-        "suggest_sentence": false
-      },
-      "budget_caveat": false
-    },
-    {
-      "native": {
-        "name": "prototype",
-        "class": "bundled-skill",
-        "markers": [
-          "gated"
-        ]
-      },
-      "component": {
-        "plugin": "prototype",
-        "skill": "pressure-test",
-        "kind": "skill"
-      },
-      "verdict": "defer",
-      "integration": "route",
-      "reason": "Deferred: the bundled skill is gated, so its presence is not determinable from this session's evidence. It publishes a clickable proof-of-concept Artifact; ours builds a throwaway terminal app or HTML demo to pressure-test logic and state. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "evidence": [
-        "`prototype` present in the extraction as bundled-skill",
-        "markers: gated",
-        "native description: Turn an idea into a working proof of concept and publish it as an Artifact - a single self-contained page the user can open, click through, and react to. Run a short intake, state your assumptions, build, then iterate on feedback in the same artifact. Use when the user asks to prototype an idea, mock up a concept, build a proof of concept, or wants to see something working before committing to a real build - including, on an explicit ask, a new feature shown in place on an app they already have.",
-        "invocation mode (2026-09-29, Claude Code 2.1.284): model-invocable and user-invocable",
-        "detect: origin discovered, score 0.3661, invocable_by model+user, recommended integration route-or-wrap",
-        "docs cross-check (commands reference, 2026-09-29): undocumented"
-      ],
-      "observation": {
-        "class": "extraction",
-        "detail": "extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals)",
-        "date": "2026-09-29"
-      },
-      "recheck": {
-        "trigger": "a Claude Code release ungates the bundled `prototype` skill, the commands reference documents it, or a live roster capture protocol exists for gated skills",
-        "verified": "2026-09-29"
-      },
-      "baked": {
-        "description_phrase": false,
-        "boundary_section": false,
-        "native_step": false,
-        "suggest_sentence": false
-      },
-      "budget_caveat": false
-    },
-    {
-      "native": {
         "name": "Explore",
         "class": "builtin-agent",
         "markers": [
@@ -2912,7 +2704,7 @@
     },
     {
       "native": {
-        "name": "ProposeGoal",
+        "name": "SetGoal",
         "class": "builtin-tool",
         "markers": [
           "gated"
@@ -2925,23 +2717,23 @@
       },
       "verdict": "complementary",
       "integration": "route",
-      "reason": "The built-in tool proposes a session goal condition that the person approves with one keypress; ours drafts that condition (lever fit, live shape, length counter). Ours always offers the paste-ready `/goal` line; when the tool resolves in this session and the condition fits the tool's own cap, ours also proposes it through the tool with `ask_user` left true, so the person still approves it. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
+      "reason": "The built-in tool sets a session goal condition, asking the person first unless their own words stated it; ours drafts that condition (lever fit, live shape, length counter). Ours always offers the paste-ready `/goal` line; when the tool resolves in this session and the condition fits the tool's own cap, ours also proposes it through the tool with `ask_user` left true, so the person still approves it. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation; re-keyed from `ProposeGoal` to `SetGoal` 2026-12-01 after the rename, verdict unchanged.",
       "evidence": [
-        "`ProposeGoal` present in the 2.1.285 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true, deferred true; search hint 'propose a session goal condition for the user to approve with one keypress'",
-        "native description: Propose a session goal condition, with one-keypress user approval; once set, Claude keeps working until a separate evaluator confirms it is met",
-        "tool prompt in the same binary (string search 2026-10-01): `ask_user` true (the default) asks the user with a one-keypress dialog; `ask_user` false sets the goal directly and is allowed only when the user's own words stated the outcome; the condition is at most 500 characters; the tool cannot clear a goal; it is refused in agent contexts, outside interactive local sessions, and while plan mode is active",
-        "settings key in the same binary: `modelProposedGoals` ('auto' default, 'alwaysAsk', 'disabled'), marked @internal",
-        "detect: origin discovered, score 0.4289, invocable_by model-only, recommended integration route",
-        "docs cross-check (tools reference, 2026-10-01): undocumented"
+        "`SetGoal` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: aliases [\"ProposeGoal\"], model_invocable true, user_invocable false, gated true, deferred true; search hint 'set a session goal condition, asking the user first (set_goal)'",
+        "native description: Set a session goal, a stop check that keeps Claude working until a separate evaluator confirms it is met, asking the user first unless their own words stated it",
+        "legacy-name map in the same binary (string search 2026-12-01): `ProposeGoal:\"SetGoal\"`, so the old name still resolves to the tool",
+        "tool schema in the same binary: `ask_user` defaults to true, and the dialog shows whatever it says while a goal is active; the condition is at most 500 columns once canonicalized for display (tabs expand, double-width characters count twice); the tool cannot clear a goal; it is refused in agent contexts, outside interactive local sessions, while plan mode is active, and when settings disable model-proposed goals",
+        "siblings `GetGoal` and `PauseGoal` act on a goal already set; their pairs with this skill are dismissed",
+        "docs cross-check (tools reference, 2026-12-01): undocumented"
       ],
       "observation": {
         "class": "extraction",
-        "detail": "extracted from binary v2.1.285 on 2026-10-01 (the /harness-ops:inventory extraction of the installed native build; builtin_tools lane integrity ok, degraded overall only because 2.1.285 is past the extractor's last validated build, so counts are floors), with a targeted string search of the same binary for the tool prompt",
-        "date": "2026-10-01"
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_tools lane integrity ok), with a targeted string search of the same binary for the tool schema and refusals",
+        "date": "2026-12-01"
       },
       "recheck": {
-        "trigger": "a Claude Code release renames or removes the built-in `ProposeGoal` tool, changes its `ask_user` approval default, its condition limit, or its session restrictions, or the tools reference starts documenting it",
-        "verified": "2026-10-01"
+        "trigger": "a Claude Code release renames or removes the built-in `SetGoal` tool or its `ProposeGoal` alias, changes its `ask_user` approval default, its condition limit, or its session restrictions, or the tools reference starts documenting it",
+        "verified": "2026-12-01"
       },
       "baked": {
         "description_phrase": false,
@@ -2950,46 +2742,6 @@
         "suggest_sentence": false
       },
       "budget_caveat": true
-    },
-    {
-      "native": {
-        "name": "claude-test",
-        "class": "plugin-backed-builtin",
-        "markers": [
-          "gated"
-        ]
-      },
-      "component": {
-        "plugin": "testing",
-        "skill": "run-e2e",
-        "kind": "skill"
-      },
-      "verdict": "defer",
-      "integration": "route",
-      "reason": "Deferred: both verify a running web app in a real browser and return screenshot evidence, so the overlap is real, but the native side is the `claude-test` skill of the built-in `cc-plugin-claude-test` plugin, whose availability gate tests the flag `tengu_mellow_hollerith` with a code default of false. A surface off by default in most sessions is not a basis for a routing line. Re-rule as complementary with integration route when the flag defaults on. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "evidence": [
-        "`claude-test` present in the extraction as plugin-backed-builtin (the `builtin_plugins` lane, plugin `cc-plugin-claude-test`, version 0.4.15)",
-        "markers: gated; gate flag `tengu_mellow_hollerith`, default false; the loader requires the plugin only outside the local-agent entrypoint",
-        "native description: Check that the web app in this repo still works, with Claude Test — plain-language specs in .claude-test/specs/ run in the background in a fenced headless browser against the local dev server, and a PASS / FAIL summary comes back with screenshots. On a first run it proposes a starter set of specs for the person to approve. Use when the user asks (\"test my app\", \"did I break anything?\", \"run claude test\").",
-        "invocation mode (2026-10-01, Claude Code 2.1.287): user-invocable (`userInvocable:!0`); model invocability not read for built-in plugin skills",
-        "detect: origin discovered, score 0.3777 from shared tokens test, app, run, screenshot, serv, start, work, check"
-      ],
-      "observation": {
-        "class": "extraction",
-        "detail": "extracted from binary v2.1.287 on 2026-10-01 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals; `claude-test` read in the builtin_plugins lane)",
-        "date": "2026-10-01"
-      },
-      "recheck": {
-        "trigger": "an extraction reads the `tengu_mellow_hollerith` gate default as true, drops the gate from `cc-plugin-claude-test`, or stops reporting the `claude-test` skill in the builtin_plugins lane",
-        "verified": "2026-10-01"
-      },
-      "baked": {
-        "description_phrase": false,
-        "boundary_section": false,
-        "native_step": false,
-        "suggest_sentence": false
-      },
-      "budget_caveat": false
     },
     {
       "native": {
@@ -3387,12 +3139,48 @@
         "skill": "write-for-agents",
         "kind": "skill"
       },
-      "reason": "The Agent tool launches a subagent; ours writes agent-consumed markdown. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
+      "reason": "The Agent tool launches a subagent; ours writes agent-consumed markdown. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "2331a2afb78bb465504bc6223af08a9b",
-        "component": "e86f6506f34e1755f133f801bf57677e"
+        "component": "a0906cd53716a55ca7bf840e72d3760c"
+      }
+    },
+    {
+      "native": {
+        "name": "Agent",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "external-agents",
+        "skill": "antigravity",
+        "kind": "skill"
+      },
+      "reason": "The Agent tool launches a Claude subagent; ours delegates a task to Google's Antigravity CLI as a background job. Different executors, shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "2331a2afb78bb465504bc6223af08a9b",
+        "component": "99230ef69550bac20d1fe1401f4a0d59"
+      }
+    },
+    {
+      "native": {
+        "name": "Agent",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "external-agents",
+        "skill": "codex",
+        "kind": "skill"
+      },
+      "reason": "The Agent tool launches a Claude subagent; ours delegates a task to OpenAI's Codex CLI as a background job. Different executors, shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "2331a2afb78bb465504bc6223af08a9b",
+        "component": "678ffa0218ddb01ec53eebbe04fe79fa"
       }
     },
     {
@@ -3405,12 +3193,12 @@
         "skill": "assess",
         "kind": "skill"
       },
-      "reason": "The Agent tool launches a subagent; ours decides whether a task runs as a workflow, subagents or inline and launches nothing. Complementary, not duplicated. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
+      "reason": "The Agent tool launches a subagent; ours decides whether a task runs as a workflow, subagents or inline and launches nothing. Complementary, not duplicated. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "2331a2afb78bb465504bc6223af08a9b",
-        "component": "4fc5c423020ada26d256c4ebbe966cce"
+        "component": "20886e5189bd421b1eeabdc8d82355ca"
       }
     },
     {
@@ -3423,12 +3211,66 @@
         "skill": "route",
         "kind": "skill"
       },
-      "reason": "The Agent tool launches a subagent; ours resolves which model and effort each agent role gets and launches nothing. Complementary, not duplicated. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
+      "reason": "The Agent tool launches a subagent; ours resolves which model and effort each agent role gets and launches nothing. Complementary, not duplicated. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "2331a2afb78bb465504bc6223af08a9b",
-        "component": "553f214ea07616b6be3bc9719e1cf8ee"
+        "component": "be7c2d5d18088c388ac3d62d82f2d286"
+      }
+    },
+    {
+      "native": {
+        "name": "ArtifactComments",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "code-tidying",
+        "skill": "audit-comment-residue",
+        "kind": "skill"
+      },
+      "reason": "ArtifactComments reads review comments left on a published Artifact page; ours flags residue in source-code comments. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "4a2e75488db13cd5affc40c958855650",
+        "component": "95391aabf15b8b200ff8f1e34bd3d759"
+      }
+    },
+    {
+      "native": {
+        "name": "ArtifactComments",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "code-tidying",
+        "skill": "remove-comments",
+        "kind": "skill"
+      },
+      "reason": "ArtifactComments reads review comments left on a published Artifact page; ours edits source-code comments. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "4a2e75488db13cd5affc40c958855650",
+        "component": "7f1f1ac76368108aa9a1154c217efb4e"
+      }
+    },
+    {
+      "native": {
+        "name": "ArtifactData",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "architecture",
+        "skill": "map-data",
+        "kind": "skill"
+      },
+      "reason": "ArtifactData serves data to a published Artifact page; ours draws an entity-relationship diagram from committed schema declarations. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "fcfd347535fe6ede416a6f491024c695",
+        "component": "aae68e687c6bd8181574b205417fcb3c"
       }
     },
     {
@@ -3441,12 +3283,12 @@
         "skill": "setup",
         "kind": "skill"
       },
-      "reason": "The Bash tool runs shell commands; ours sets up the shell-script formatter hook. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "The Bash tool runs shell commands; ours sets up the shell-script formatter hook. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "a7f67a9b12ebfca6f87a32ccdee185d9",
-        "component": "5ac7b1857920ab401d31da3b719abc26"
+        "component": "f76473123c1f90973de6953410ac0a01"
       }
     },
     {
@@ -3459,12 +3301,12 @@
         "skill": "design",
         "kind": "skill"
       },
-      "reason": "The ClaudeDesign tool edits claude.ai/design canvas projects; ours designs an LLM evaluation suite. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "The ClaudeDesign tool edits claude.ai/design canvas projects; ours designs an LLM evaluation suite. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "9681c2a5cafd28b41ce161f9a02f78a4",
-        "component": "dbc6066d332a8f42c876cac607378a5b"
+        "component": "b395cbf8948dbabacafaaf84c527bf28"
       }
     },
     {
@@ -3477,12 +3319,12 @@
         "skill": "design",
         "kind": "skill"
       },
-      "reason": "The ClaudeDesign tool edits claude.ai/design canvas projects; ours resolves types, contracts, and module boundaries before planning. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "The ClaudeDesign tool edits claude.ai/design canvas projects; ours resolves types, contracts, and module boundaries before planning. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "9681c2a5cafd28b41ce161f9a02f78a4",
-        "component": "a7d312d5c09f06a655fed49b7e635881"
+        "component": "e06b85e3ee68d51d360d95af872ed61c"
       }
     },
     {
@@ -3495,12 +3337,30 @@
         "skill": "design-handoff",
         "kind": "skill"
       },
-      "reason": "The ClaudeDesign tool edits claude.ai/design canvas projects (decks, prototypes, mockups); ours gates a finished software design for planning. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "The ClaudeDesign tool edits claude.ai/design canvas projects (decks, prototypes, mockups); ours gates a finished software design for planning. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "9681c2a5cafd28b41ce161f9a02f78a4",
-        "component": "2768133d95c1692131ff991aae0775cb"
+        "component": "263d18ef3d980ddfe9c2cb268c24cd5c"
+      }
+    },
+    {
+      "native": {
+        "name": "ClaudeDesign",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "user-interface",
+        "skill": "design",
+        "kind": "skill"
+      },
+      "reason": "ClaudeDesign edits an existing claude.ai/design project; ours designs and builds production UI in code and routes mockups to prototype:explore-directions, whose ClaudeDesign row carries the routing. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "9681c2a5cafd28b41ce161f9a02f78a4",
+        "component": "32338c2bec163b0d3071689aec19f45a"
       }
     },
     {
@@ -3513,12 +3373,12 @@
         "skill": "sync",
         "kind": "skill"
       },
-      "reason": "DesignSync syncs a local component library with a claude.ai/design design-system project; ours syncs repositories across a fleet. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "DesignSync syncs a local component library with a claude.ai/design design-system project; ours syncs repositories across a fleet. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "b1369bb52790e1bd680ba754947bb48f",
-        "component": "e05e47420038074de1e8f90071710308"
+        "native": "9840fa8712d2aef4e17ff577dd1a5a30",
+        "component": "2a455e04bb843ab80201ac683502d994"
       }
     },
     {
@@ -3531,12 +3391,66 @@
         "skill": "explore-directions",
         "kind": "skill"
       },
-      "reason": "The Explore agent locates code; ours builds throwaway UI variations. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-30",
+      "reason": "The Explore agent locates code; ours builds throwaway UI variations. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "5fac9fea053bdbf76984411e6472edb1",
-        "component": "d090abd0eecc9421aaa6d7c4ed6ae681"
+        "component": "e84b72de31ebd5702df219395e5cef68"
+      }
+    },
+    {
+      "native": {
+        "name": "GetGoal",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "performance",
+        "skill": "goal",
+        "kind": "skill"
+      },
+      "reason": "GetGoal reads the active /goal stop check and its last evaluator reason; ours sets a measured performance target with a floor. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "10f19a9aca77a45df79046388f8c56f6",
+        "component": "fef8e4514d509d6a670d78632c815849"
+      }
+    },
+    {
+      "native": {
+        "name": "GetGoal",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "planning",
+        "skill": "draft-goal-condition",
+        "kind": "skill"
+      },
+      "reason": "GetGoal reads a goal already set; ours drafts the condition before anything is set. The pair this skill routes to is the SetGoal row. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "10f19a9aca77a45df79046388f8c56f6",
+        "component": "11a4e16be86426d635c0505513ec9787"
+      }
+    },
+    {
+      "native": {
+        "name": "PauseGoal",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "planning",
+        "skill": "draft-goal-condition",
+        "kind": "skill"
+      },
+      "reason": "PauseGoal pauses a goal already set until the person's next message; ours drafts the condition before anything is set. The pair this skill routes to is the SetGoal row. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "3f2b3349c573ec5128228862b8b61855",
+        "component": "11a4e16be86426d635c0505513ec9787"
       }
     },
     {
@@ -3567,12 +3481,12 @@
         "skill": "plan",
         "kind": "skill"
       },
-      "reason": "The Plan agent drafts an implementation approach; ours plans tests for a change by regression risk. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
+      "reason": "The Plan agent drafts an implementation approach; ours plans tests for a change by regression risk. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "6bbfd7f717bc99f360fd31b2d78ad20d",
-        "component": "0d0c9124d766430cdac185203828a762"
+        "component": "052c84ddb1b6811857700ef95a3c7799"
       }
     },
     {
@@ -3585,30 +3499,84 @@
         "skill": "setup",
         "kind": "skill"
       },
-      "reason": "The PowerShell tool runs PowerShell commands; ours sets up the PowerShell formatter hook. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "The PowerShell tool runs PowerShell commands; ours sets up the PowerShell formatter hook. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "7e8a83657f5c47a86bcd429dbf18e53e",
-        "component": "dffaf27e9cc00f3743cab750ef41a571"
+        "component": "4678b18177063ceb3ddb2ca1d7f47974"
       }
     },
     {
       "native": {
-        "name": "ProposeGoal",
+        "name": "REPL",
         "class": "builtin-tool"
       },
       "component": {
-        "plugin": "performance",
-        "skill": "goal",
+        "plugin": "evals",
+        "skill": "plugin-eval",
         "kind": "skill"
       },
-      "reason": "ProposeGoal proposes a session completion condition; ours sets a measured performance target with its floor. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "REPL runs code in a sandboxed interpreter; ours preflights, prices and reads a claude plugin eval run. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "4c9f230d3a8ff0f24e2d1a03a03b03c7",
-        "component": "908cdf51a0c92a7645166302651023d0"
+        "native": "c30ebed2522c7d44bbbf7d4de4dc0b7b",
+        "component": "af3a672fdcae39f23480e05dcee767de"
+      }
+    },
+    {
+      "native": {
+        "name": "Read",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "multi-agent",
+        "skill": "board-reader",
+        "kind": "agent"
+      },
+      "reason": "The Read tool reads a local file; the agent is a read-only worker its dispatching skill sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "ca8c15ae799fa188bc0172ddccfc4d0a",
+        "component": "abaeb32c15a98918d10425e8ffc51549"
+      }
+    },
+    {
+      "native": {
+        "name": "Read",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "multi-agent",
+        "skill": "drift-reader",
+        "kind": "agent"
+      },
+      "reason": "The Read tool reads a local file; the agent is a read-only worker its dispatching skill sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "ca8c15ae799fa188bc0172ddccfc4d0a",
+        "component": "7aa103b4d4344e26dac4db05facfd7b9"
+      }
+    },
+    {
+      "native": {
+        "name": "Read",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "planning",
+        "skill": "upload-reader",
+        "kind": "agent"
+      },
+      "reason": "The Read tool reads a local file; the agent is a read-only worker its dispatching skill sends, and it uses Read. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "ca8c15ae799fa188bc0172ddccfc4d0a",
+        "component": "3111892836602d4803f3050575d476f9"
       }
     },
     {
@@ -3621,12 +3589,12 @@
         "skill": "read",
         "kind": "skill"
       },
-      "reason": "The Read tool reads a local file; ours reads an X post through third-party converters. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
+      "reason": "The Read tool reads a local file; ours reads an X post through third-party converters. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "ca8c15ae799fa188bc0172ddccfc4d0a",
-        "component": "74ee32515711d56b10ecdf9051406baa"
+        "component": "64824a696dd4e0a44663252180eabf30"
       }
     },
     {
@@ -3639,12 +3607,30 @@
         "skill": "setup",
         "kind": "skill"
       },
-      "reason": "ReadNotifications reads queued external notifications (webhooks, triggers); ours verifies the desktop-notification hook's prerequisites and channels. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "ReadNotifications reads queued external notifications (webhooks, triggers); ours verifies the desktop-notification hook's prerequisites and channels. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "e782dd30b656e3a5d75d4859b5a42e64",
-        "component": "f7ef67357f9a70f816a2fc6929a5678c"
+        "component": "d355ac2d4acb93dcab227f9e4b5ce3e6"
+      }
+    },
+    {
+      "native": {
+        "name": "ReportFindings",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "discovery",
+        "skill": "report",
+        "kind": "skill"
+      },
+      "reason": "ReportFindings renders code-review findings in the host UI when review instructions ask for it; ours is the return contract dispatched agents report in. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "35f8d0fd207c297d1974e2a24277bbee",
+        "component": "7f39a23bc27909dc1fb4ffd47bab9cfd"
       }
     },
     {
@@ -3657,12 +3643,48 @@
         "skill": "find",
         "kind": "skill"
       },
-      "reason": "ReportFindings renders code-review findings in the host UI when review instructions ask for it; ours ranks improvement work across a codebase. Shared words only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "ReportFindings renders code-review findings in the host UI when review instructions ask for it; ours ranks improvement work across a codebase. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "35f8d0fd207c297d1974e2a24277bbee",
-        "component": "26e9b142ab5495e9958222476f6e6485"
+        "component": "59680a74facea60e1d2a64a835a923a0"
+      }
+    },
+    {
+      "native": {
+        "name": "ReportFindings",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "review",
+        "skill": "finding-prover",
+        "kind": "agent"
+      },
+      "reason": "ReportFindings renders code-review findings in the host UI; the agent tries to prove or refute one finding for the skill that dispatches it. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "35f8d0fd207c297d1974e2a24277bbee",
+        "component": "3858c1294ecbcb4bc843dda7b2b8e7df"
+      }
+    },
+    {
+      "native": {
+        "name": "SendUserMessage",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "review",
+        "skill": "brief-reviewer",
+        "kind": "agent"
+      },
+      "reason": "SendUserMessage (alias Brief) sends the person a message; the agent runs the review brief it is dispatched with. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "f3db0db88a1cb3936369d6ca5e0eff57",
+        "component": "975a460218d822a4f0f6896a451da66a"
       }
     },
     {
@@ -3675,12 +3697,66 @@
         "skill": "morning-brief",
         "kind": "skill"
       },
-      "reason": "SendUserMessage (alias Brief) sends the user a message; ours prints a repo's morning ops view. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
+      "reason": "SendUserMessage (alias Brief) sends the user a message; ours prints a repo's morning ops view. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "f3db0db88a1cb3936369d6ca5e0eff57",
-        "component": "9648b17d76a5aff222e60fc2704daa4b"
+        "component": "c391ced67e14e7f43721302dd1d870bf"
+      }
+    },
+    {
+      "native": {
+        "name": "SetGoal",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "performance",
+        "skill": "goal",
+        "kind": "skill"
+      },
+      "reason": "SetGoal sets a session /goal stop check; ours sets a measured performance target with a floor before optimization work. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "9d9ff424f06a31bbffcdc26d1a458f94",
+        "component": "fef8e4514d509d6a670d78632c815849"
+      }
+    },
+    {
+      "native": {
+        "name": "TaskUpdate",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "dometrain",
+        "skill": "update",
+        "kind": "skill"
+      },
+      "reason": "The TaskUpdate tool updates a task-list entry; ours drift-checks the dometrain plugin against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "364768a9ac903e97827256aa22eeccb4",
+        "component": "76938eaa4d209c1a95d9260c7c7f60c7"
+      }
+    },
+    {
+      "native": {
+        "name": "TaskUpdate",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "firecrawl",
+        "skill": "update",
+        "kind": "skill"
+      },
+      "reason": "The TaskUpdate tool updates a task-list entry; ours drift-checks the firecrawl wrapper against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "364768a9ac903e97827256aa22eeccb4",
+        "component": "99dc002004516da8bec5513085013ef7"
       }
     },
     {
@@ -3693,66 +3769,12 @@
         "skill": "update",
         "kind": "skill"
       },
-      "reason": "The TaskUpdate tool updates a task-list entry; ours drift-checks and syncs the playbooks plugin's vendored packs. Shared word only, surfaced by a change in scoring weights, not by the built-in plugin lane. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "The TaskUpdate tool updates a task-list entry; ours drift-checks and syncs the playbooks plugin's vendored packs. Shared word only, surfaced by a change in scoring weights, not by the built-in plugin lane. Ruled 2026-12-01 on owner direction.",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "364768a9ac903e97827256aa22eeccb4",
-        "component": "fcd86b079d31c37cf759c9241c5a4b42"
-      }
-    },
-    {
-      "native": {
-        "name": "TestingPermission",
-        "class": "builtin-tool"
-      },
-      "component": {
-        "plugin": "harness-config",
-        "skill": "audit-permission-grants",
-        "kind": "skill"
-      },
-      "reason": "TestingPermission is an internal test tool that always asks for permission; ours audits permission rules for portability. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
-      "fingerprint": {
-        "native": "e1b2e9ffd172dd46330e8b3d84a8f939",
-        "component": "bc6876d48356f348a33781fe62a9521e"
-      }
-    },
-    {
-      "native": {
-        "name": "TestingPermission",
-        "class": "builtin-tool"
-      },
-      "component": {
-        "plugin": "harness-config",
-        "skill": "audit-permission-state",
-        "kind": "skill"
-      },
-      "reason": "TestingPermission is an internal test tool that always asks for permission; ours reports the effective permission rules. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
-      "fingerprint": {
-        "native": "e1b2e9ffd172dd46330e8b3d84a8f939",
-        "component": "bee7bc6c84ad33222455e8ee08efb2d5"
-      }
-    },
-    {
-      "native": {
-        "name": "TestingPermission",
-        "class": "builtin-tool"
-      },
-      "component": {
-        "plugin": "testing",
-        "skill": "test-value",
-        "kind": "skill"
-      },
-      "reason": "TestingPermission is an internal test tool that always asks for permission; ours is guidance on what makes a test worth keeping. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
-      "fingerprint": {
-        "native": "e1b2e9ffd172dd46330e8b3d84a8f939",
-        "component": "ce076b3ced24d3c7b11594070f416336"
+        "component": "28759af8c9acb50dd9ab5585c972d530"
       }
     },
     {
@@ -3765,12 +3787,12 @@
         "skill": "scan-todos",
         "kind": "skill"
       },
-      "reason": "TodoWrite updates the session task checklist; ours sweeps source comments for TODO/FIXME markers. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "TodoWrite updates the session task checklist; ours sweeps source comments for TODO/FIXME markers. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "055a562e5bcf2ab44e4059d03054cbe2",
-        "component": "5e9b2c6c38856fcaf77ce744686ec8b1"
+        "component": "2c56d8cb3f4706a0e4be78503b7ad898"
       }
     },
     {
@@ -3783,12 +3805,66 @@
         "skill": "wait-what",
         "kind": "skill"
       },
-      "reason": "WaitForMcpServers waits for connecting MCP servers; ours re-pitches a message the reader did not follow. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "WaitForMcpServers waits for connecting MCP servers; ours re-pitches a message the reader did not follow. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "5588dd9c501d873f044e118203b45c58",
-        "component": "5e5e15be2563638e749d407f40fc43a9"
+        "native": "658ccad87afaa8244eb14272b6e59bc6",
+        "component": "10a7ce9f600556c8d29d6a4d5cd1fe37"
+      }
+    },
+    {
+      "native": {
+        "name": "WebFetch",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "discovery",
+        "skill": "docs-fetcher",
+        "kind": "agent"
+      },
+      "reason": "The WebFetch tool fetches a page; the agent is a fetch worker its dispatching skill sends, and it uses the fetch tools. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "e7021a4dc41e946f1baf52d4672e0a6f",
+        "component": "7f228df4cd95e07181c8973832e1a940"
+      }
+    },
+    {
+      "native": {
+        "name": "WebFetch",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "multi-agent",
+        "skill": "docs-fetcher",
+        "kind": "agent"
+      },
+      "reason": "The WebFetch tool fetches a page; the agent is a fetch worker its dispatching skill sends, and it uses the fetch tools. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "e7021a4dc41e946f1baf52d4672e0a6f",
+        "component": "3f7595fbd2373da8dd3e3d50bff7c41b"
+      }
+    },
+    {
+      "native": {
+        "name": "WebFetch",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "multi-agent",
+        "skill": "registry-fetcher",
+        "kind": "agent"
+      },
+      "reason": "The WebFetch tool fetches a page; the agent reads benchmark registry pages for the skill that dispatches it, using the fetch tools. Tool versus caller, not an overlap. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "e7021a4dc41e946f1baf52d4672e0a6f",
+        "component": "2bd4c497715383f17e34fe40cfcb269d"
       }
     },
     {
@@ -3801,12 +3877,12 @@
         "skill": "workflow",
         "kind": "skill"
       },
-      "reason": "The Workflow tool runs a workflow script; ours routes the next stage of a staged workflow. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "The Workflow tool runs a workflow script; ours routes the next stage of a staged workflow. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "86670858338495e885e4e00ca595d384",
-        "component": "15a9d6185384b83662bf90b63359a9c7"
+        "native": "f34ad0539aea6f6d3a50768d048a6cb6",
+        "component": "99f80f9ecc678cf30232c9741cc3760e"
       }
     },
     {
@@ -3819,12 +3895,12 @@
         "skill": "workflow",
         "kind": "skill"
       },
-      "reason": "The Workflow tool runs a workflow script; ours routes a songwriting session. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "The Workflow tool runs a workflow script; ours routes a songwriting session. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "86670858338495e885e4e00ca595d384",
-        "component": "57f30812b809930d11e028dada56bb15"
+        "native": "f34ad0539aea6f6d3a50768d048a6cb6",
+        "component": "fa6406dad5e7a4d1f4a1f7e00f014ede"
       }
     },
     {
@@ -3837,12 +3913,12 @@
         "skill": "write",
         "kind": "skill"
       },
-      "reason": "The Write tool writes a file; ours drafts a structured bug report. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
+      "reason": "The Write tool writes a file; ours drafts a structured bug report. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "921650976878235ca1aaf032962b2e38",
-        "component": "ea27351eadfc6810acd989427bce2e82"
+        "component": "b8ac790c55dd41de52ac4a24b711ed0a"
       }
     },
     {
@@ -3855,12 +3931,12 @@
         "skill": "write-for-agents",
         "kind": "skill"
       },
-      "reason": "The Write tool writes a file; ours authors agent-consumed markdown. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
+      "reason": "The Write tool writes a file; ours authors agent-consumed markdown. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "921650976878235ca1aaf032962b2e38",
-        "component": "e86f6506f34e1755f133f801bf57677e"
+        "component": "a0906cd53716a55ca7bf840e72d3760c"
       }
     },
     {
@@ -3873,12 +3949,12 @@
         "skill": "write-for-humans",
         "kind": "skill"
       },
-      "reason": "The Write tool writes a file; ours authors human-facing prose. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
+      "reason": "The Write tool writes a file; ours authors human-facing prose. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "921650976878235ca1aaf032962b2e38",
-        "component": "9acf05b562f22ca3fa2615cf0b9e8720"
+        "component": "df3052188875beb3f0c29cd37b1a38ff"
       }
     },
     {
@@ -3891,12 +3967,12 @@
         "skill": "write-for-agents",
         "kind": "skill"
       },
-      "reason": "/agents now only points to the subagent files (agents docs page, 2026-11-01; registration reads \"(removed)\"); ours writes agent-consumed markdown. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.314",
-      "date": "2026-10-31",
+      "reason": "/agents now only points to the subagent files (agents docs page, 2026-11-01; registration reads \"(removed)\"); ours writes agent-consumed markdown. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "50803a5285096ddfa642be9e0d31533f",
-        "component": "cd7f413b405cdf063bd8232bbc12c86c"
+        "component": "a0906cd53716a55ca7bf840e72d3760c"
       }
     },
     {
@@ -3909,12 +3985,30 @@
         "skill": "assess",
         "kind": "skill"
       },
-      "reason": "/agents now only points to the subagent files (agents docs page, 2026-11-01; registration reads \"(removed)\"); ours decides whether a task runs as a workflow, subagents or inline. Shared word only. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
+      "reason": "/agents now only points to the subagent files (agents docs page, 2026-11-01; registration reads \"(removed)\"); ours decides whether a task runs as a workflow, subagents or inline. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "50803a5285096ddfa642be9e0d31533f",
-        "component": "4fc5c423020ada26d256c4ebbe966cce"
+        "component": "20886e5189bd421b1eeabdc8d82355ca"
+      }
+    },
+    {
+      "native": {
+        "name": "agents",
+        "class": "builtin-command"
+      },
+      "component": {
+        "plugin": "multi-agent",
+        "skill": "drift-reader",
+        "kind": "agent"
+      },
+      "reason": "/agents now only points to the subagent files (registration reads \"(removed)\"); the agent reads guidance for a drift audit. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "50803a5285096ddfa642be9e0d31533f",
+        "component": "7aa103b4d4344e26dac4db05facfd7b9"
       }
     },
     {
@@ -3927,12 +4021,12 @@
         "skill": "route",
         "kind": "skill"
       },
-      "reason": "/agents now only points to the subagent files (agents docs page, 2026-11-01; registration reads \"(removed)\"); ours resolves the model and effort per agent role. Shared word only. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
+      "reason": "/agents now only points to the subagent files (agents docs page, 2026-11-01; registration reads \"(removed)\"); ours resolves the model and effort per agent role. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "50803a5285096ddfa642be9e0d31533f",
-        "component": "553f214ea07616b6be3bc9719e1cf8ee"
+        "component": "be7c2d5d18088c388ac3d62d82f2d286"
       }
     },
     {
@@ -3945,84 +4039,12 @@
         "skill": "design",
         "kind": "skill"
       },
-      "reason": "Design guidance for Artifact pages versus resolving code design decisions (types, contracts, module boundaries). Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Design guidance for Artifact pages versus resolving code design decisions (types, contracts, module boundaries). Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "9d381d61c6490b339f8c5079f1bbc16e",
-        "component": "a7d312d5c09f06a655fed49b7e635881"
-      }
-    },
-    {
-      "native": {
-        "name": "artifact-explainer",
-        "class": "bundled-skill"
-      },
-      "component": {
-        "plugin": "review",
-        "skill": "explain-change",
-        "kind": "skill"
-      },
-      "reason": "The bundled skill publishes a concept walkthrough artifact; ours explains one pull request's diff as a local HTML page. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
-      "fingerprint": {
-        "native": "ee7810cf18b855e5e36aa75172cf4c31",
-        "component": "10053c58c6784fb0bbb83d419b24331e"
-      }
-    },
-    {
-      "native": {
-        "name": "artifact-pr-review",
-        "class": "bundled-skill"
-      },
-      "component": {
-        "plugin": "source-control",
-        "skill": "babysit-prs",
-        "kind": "skill"
-      },
-      "reason": "A PR review briefing artifact versus a loop that advances the user's open PRs. Shared PR vocabulary only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
-      "fingerprint": {
-        "native": "932478a4d601caa35c71a2fc726962ad",
-        "component": "735a8fbb6c179723abbbe513f49aa84b"
-      }
-    },
-    {
-      "native": {
-        "name": "artifact-pr-review",
-        "class": "bundled-skill"
-      },
-      "component": {
-        "plugin": "source-control",
-        "skill": "pull-request",
-        "kind": "skill"
-      },
-      "reason": "A PR review briefing artifact versus the PR lifecycle (prep, draft, ready, monitor, merge); the review-artifact pair is recorded against review:explain-change. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
-      "fingerprint": {
-        "native": "932478a4d601caa35c71a2fc726962ad",
-        "component": "b3194ce426e95860e370cafa55d9755b"
-      }
-    },
-    {
-      "native": {
-        "name": "author",
-        "class": "plugin-backed-builtin"
-      },
-      "component": {
-        "plugin": "playbooks",
-        "skill": "skill-authoring",
-        "kind": "skill"
-      },
-      "reason": "The built-in claude-test plugin's author agent drafts Claude Test spec files; ours is the skill-authoring playbook. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
-      "fingerprint": {
-        "native": "5c35dc06f75249f6ba137207807f7218",
-        "component": "66139c7517bcdfb75782ebcb959181f4"
+        "component": "e06b85e3ee68d51d360d95af872ed61c"
       }
     },
     {
@@ -4035,12 +4057,12 @@
         "skill": "explain-change",
         "kind": "skill"
       },
-      "reason": "A cloud session that pushes fixes to a PR versus a local HTML explainer of a PR's diff. Shared PR vocabulary only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "A cloud session that pushes fixes to a PR versus a local HTML explainer of a PR's diff. Shared PR vocabulary only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "f39025e988fce82f330acb9744b20684",
-        "component": "10053c58c6784fb0bbb83d419b24331e"
+        "component": "6ce9489ea9b47387afafaf9e6361b8f6"
       }
     },
     {
@@ -4053,12 +4075,12 @@
         "skill": "batch-simplify",
         "kind": "skill"
       },
-      "reason": "Parallel worktree agents executing one large change, each opening a PR, versus a simplification sweep over changed files. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Parallel worktree agents executing one large change, each opening a PR, versus a simplification sweep over changed files. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "2cce68084e3584ddf7114fcf20071f65",
-        "component": "11b3dbdc52623b2cf8dd278d192be331"
+        "component": "dabc4e13e2e4f24bdca8ad40d5a06b56"
       }
     },
     {
@@ -4089,30 +4111,12 @@
         "skill": "setup",
         "kind": "skill"
       },
-      "reason": "/brief toggles brief-only output mode; ours configures an AI industry briefing profile. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/brief toggles brief-only output mode; ours configures an AI industry briefing profile. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "5069683c7e6234eea9e55f077aab832a",
-        "component": "d26831f6f44a2f9f8dad997bddeb198f"
-      }
-    },
-    {
-      "native": {
-        "name": "brief",
-        "class": "builtin-command"
-      },
-      "component": {
-        "plugin": "work-items",
-        "skill": "morning-brief",
-        "kind": "skill"
-      },
-      "reason": "/brief toggles brief-only output mode; ours prints a repository's morning operator view. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
-      "fingerprint": {
-        "native": "5069683c7e6234eea9e55f077aab832a",
-        "component": "9648b17d76a5aff222e60fc2704daa4b"
+        "component": "0f3d65604eb9de9685d0f7ee631096b4"
       }
     },
     {
@@ -4125,12 +4129,30 @@
         "skill": "brief-reviewer",
         "kind": "agent"
       },
-      "reason": "/brief toggles brief-only output mode; ours is a read-only reviewer agent that runs the review brief it is dispatched with. Shared word only. Ruled 2026-10-26 by the owner's recorded direction on #9105.",
-      "as_of": "2.1.314",
-      "date": "2026-10-31",
+      "reason": "/brief toggles brief-only output mode; ours is a read-only reviewer agent that runs the review brief it is dispatched with. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "5069683c7e6234eea9e55f077aab832a",
-        "component": "7ef1065b167e33c3ebc33ec443415195"
+        "component": "975a460218d822a4f0f6896a451da66a"
+      }
+    },
+    {
+      "native": {
+        "name": "brief",
+        "class": "builtin-command"
+      },
+      "component": {
+        "plugin": "work-items",
+        "skill": "morning-brief",
+        "kind": "skill"
+      },
+      "reason": "/brief toggles brief-only output mode; ours prints a repository's morning operator view. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "5069683c7e6234eea9e55f077aab832a",
+        "component": "c391ced67e14e7f43721302dd1d870bf"
       }
     },
     {
@@ -4143,12 +4165,12 @@
         "skill": "setup",
         "kind": "skill"
       },
-      "reason": "/bug reports a Claude Code bug to Anthropic; ours configures the bugs plugin for a repository. The reporting overlap is recorded against bugs:write. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/bug reports a Claude Code bug to Anthropic; ours configures the bugs plugin for a repository. The reporting overlap is recorded against bugs:write. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "8372d4924872db6b25ff724a74c22734",
-        "component": "eb3e2aaf2090a15ee00740f49df21fe6"
+        "native": "cdfc57e7f502a9ca3e3c923f1ad3e3a7",
+        "component": "fafa70d0a1b7d77da8bd60eb2e984ea1"
       }
     },
     {
@@ -4161,84 +4183,48 @@
         "skill": "write-for-agents",
         "kind": "skill"
       },
-      "reason": "The built-in agents-md plugin loads AGENTS.md as project instructions; ours writes agent-consumed markdown. Loader versus writer, shared words only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "The built-in agents-md plugin loads AGENTS.md as project instructions; ours writes agent-consumed markdown. Loader versus writer, shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "81af9030e8b33a36482dab4b10897c58",
-        "component": "e86f6506f34e1755f133f801bf57677e"
+        "component": "a0906cd53716a55ca7bf840e72d3760c"
       }
     },
     {
       "native": {
-        "name": "cc-plugin-claude-test",
+        "name": "cc-plugin-diff",
         "class": "plugin-backed-builtin"
       },
       "component": {
-        "plugin": "prototype",
-        "skill": "pressure-test",
+        "plugin": "code-tidying",
+        "skill": "tidy-diff",
         "kind": "skill"
       },
-      "reason": "The built-in claude-test plugin runs plain-language specs against a local dev server in a browser; ours builds a throwaway terminal app to pressure-test logic before committing to it. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "The built-in diff mod shows changed files and hunks in a pane beside the transcript; ours tidies a change's lines before commit. Viewer versus editor, shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "bdca54a963f338f3d5b08615eb951993",
-        "component": "b1d0ebecb379ca7a6eb4cf82d701620d"
+        "native": "36b47d44e8b26b234b1f41409ade684a",
+        "component": "d3cc613a1ee30d20b0a53b3ec7e0b520"
       }
     },
     {
       "native": {
-        "name": "cc-plugin-claude-test",
+        "name": "cc-plugin-mermaid",
         "class": "plugin-backed-builtin"
       },
       "component": {
-        "plugin": "testing",
-        "skill": "run-e2e",
+        "plugin": "visualization",
+        "skill": "visualize",
         "kind": "skill"
       },
-      "reason": "The plugin node and its claude-test skill are one surface; the store's claude-test -> testing:run-e2e defer row (2026-10-01) carries this ruling. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
+      "reason": "The built-in mermaid mod draws mermaid fences already in a reply as box-drawing text; ours decides whether a mermaid fence is the right form. It renders what ours emits and changes no routing. Gated, default off. Ruled 2026-12-01 on owner direction.",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "bdca54a963f338f3d5b08615eb951993",
-        "component": "5aecd2cd670a3ba3d9b72f46d7e0792d"
-      }
-    },
-    {
-      "native": {
-        "name": "cc-plugin-claude-test",
-        "class": "plugin-backed-builtin"
-      },
-      "component": {
-        "plugin": "testing",
-        "skill": "setup",
-        "kind": "skill"
-      },
-      "reason": "The built-in claude-test plugin runs plain-language specs against a local dev server in a browser; ours configures the testing plugin's can't-fail checks for a repository. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
-      "fingerprint": {
-        "native": "bdca54a963f338f3d5b08615eb951993",
-        "component": "8b8cd21dbd7f983ba478292d0305d6e6"
-      }
-    },
-    {
-      "native": {
-        "name": "cc-plugin-claude-test",
-        "class": "plugin-backed-builtin"
-      },
-      "component": {
-        "plugin": "testing",
-        "skill": "test-value",
-        "kind": "skill"
-      },
-      "reason": "The built-in claude-test plugin runs plain-language specs against a local dev server in a browser; ours is guidance on what makes a test worth keeping. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
-      "fingerprint": {
-        "native": "bdca54a963f338f3d5b08615eb951993",
-        "component": "ce076b3ced24d3c7b11594070f416336"
+        "native": "e9a9496b01304152d30ecb1500145c84",
+        "component": "897277dcc24b57737df684451415e234"
       }
     },
     {
@@ -4251,12 +4237,66 @@
         "skill": "skill-authoring",
         "kind": "skill"
       },
-      "reason": "The built-in plugin-authoring plugin teaches writing a mod, a plugin of function hooks; ours is the skill-authoring playbook. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "The built-in plugin-authoring plugin teaches writing a mod, a plugin of function hooks; ours is the skill-authoring playbook. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "d5566e916298814900be7be1c6a09cf7",
-        "component": "66139c7517bcdfb75782ebcb959181f4"
+        "component": "1475bf69224a8e7969a696aa6392b82d"
+      }
+    },
+    {
+      "native": {
+        "name": "cc-plugin-responsive-mode",
+        "class": "plugin-backed-builtin"
+      },
+      "component": {
+        "plugin": "writing",
+        "skill": "be-concise",
+        "kind": "skill"
+      },
+      "reason": "The built-in responsive-mode mod has Claude reply with one sentence before thinking or tools; ours reshapes prose bottom line first. Different jobs, no routing choice. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "bfa770e1af773794616be8660313e71f",
+        "component": "43a832b09c3392e7511e8ef523f7b07d"
+      }
+    },
+    {
+      "native": {
+        "name": "cc-plugin-you-should-know",
+        "class": "plugin-backed-builtin"
+      },
+      "component": {
+        "plugin": "discovery",
+        "skill": "blindspot",
+        "kind": "skill"
+      },
+      "reason": "The built-in mod's side agent passively raises notes during longer tasks and is not invocable; ours is run before unfamiliar work to coach a sharper prompt. No routing choice exists. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "187c865596707aafa1eb6692319cc1ff",
+        "component": "afd3ccb4affd5139c051e225871911fe"
+      }
+    },
+    {
+      "native": {
+        "name": "claude-code-docs",
+        "class": "bundled-skill"
+      },
+      "component": {
+        "plugin": "multi-agent",
+        "skill": "docs-fetcher",
+        "kind": "agent"
+      },
+      "reason": "The bundled skill answers Claude Code questions; the agent fetches upstream pages for a drift audit that dispatches it. The docs pair is recorded against discovery:read-docs. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "f7ef76c12bd711469c24b071765b15af",
+        "component": "3f7595fbd2373da8dd3e3d50bff7c41b"
       }
     },
     {
@@ -4279,78 +4319,6 @@
     },
     {
       "native": {
-        "name": "claude-test",
-        "class": "plugin-backed-builtin"
-      },
-      "component": {
-        "plugin": "mutation-testing",
-        "skill": "audit",
-        "kind": "skill"
-      },
-      "reason": "The built-in claude-test skill runs Claude Test specs against a local dev server; ours runs mutation analysis and reports surviving mutants. Shared word only. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
-      "fingerprint": {
-        "native": "78890721f4173755e2659ef0881f4923",
-        "component": "81f6074467343662a9fb2831daf55640"
-      }
-    },
-    {
-      "native": {
-        "name": "claude-test",
-        "class": "plugin-backed-builtin"
-      },
-      "component": {
-        "plugin": "prototype",
-        "skill": "pressure-test",
-        "kind": "skill"
-      },
-      "reason": "The built-in claude-test skill runs Claude Test specs against a local dev server; ours builds a throwaway terminal app to pressure-test logic before committing to it. Shared word only. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
-      "fingerprint": {
-        "native": "78890721f4173755e2659ef0881f4923",
-        "component": "b1d0ebecb379ca7a6eb4cf82d701620d"
-      }
-    },
-    {
-      "native": {
-        "name": "claude-test",
-        "class": "plugin-backed-builtin"
-      },
-      "component": {
-        "plugin": "testing",
-        "skill": "test-value",
-        "kind": "skill"
-      },
-      "reason": "The built-in claude-test skill runs Claude Test specs against a local dev server; ours is guidance on what makes a test worth keeping. Shared word only. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
-      "fingerprint": {
-        "native": "78890721f4173755e2659ef0881f4923",
-        "component": "ce076b3ced24d3c7b11594070f416336"
-      }
-    },
-    {
-      "native": {
-        "name": "claude-test-draft",
-        "class": "plugin-backed-builtin"
-      },
-      "component": {
-        "plugin": "harness-config",
-        "skill": "draft-auto-mode-rules",
-        "kind": "skill"
-      },
-      "reason": "The built-in claude-test-draft skill drafts Claude Test spec files in the background; ours drafts autoMode classifier rules. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
-      "fingerprint": {
-        "native": "01d7f8fef8bb3949d2a00784ebe2a6c2",
-        "component": "58045bbba7b06761bb21db2066ffe557"
-      }
-    },
-    {
-      "native": {
         "name": "code-review",
         "class": "bundled-skill"
       },
@@ -4359,12 +4327,12 @@
         "skill": "security-review",
         "kind": "skill"
       },
-      "reason": "The bundled skill reviews for correctness bugs; ours is the CI security lane. The security pair is recorded as security-review -> review:security-review. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
+      "reason": "The bundled skill reviews for correctness bugs; ours is the CI security lane. The security pair is recorded as security-review -> review:security-review. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "64849eb7040a3c8e17892ba163f7891e",
-        "component": "071455025613ebdd302b735cf719f523"
+        "native": "01d8842a90fe69df12bd638fa1d1aec4",
+        "component": "86393ee038081abb869e8094559ca657"
       }
     },
     {
@@ -4377,12 +4345,30 @@
         "skill": "explain-change",
         "kind": "skill"
       },
-      "reason": "Commits, pushes, and opens a PR versus explaining an existing PR's diff. Shared PR vocabulary only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Commits, pushes, and opens a PR versus explaining an existing PR's diff. Shared PR vocabulary only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "92aacf01567ffcb4a3cd5cf469d30a6b",
-        "component": "10053c58c6784fb0bbb83d419b24331e"
+        "component": "6ce9489ea9b47387afafaf9e6361b8f6"
+      }
+    },
+    {
+      "native": {
+        "name": "commit-push-pr",
+        "class": "builtin-command"
+      },
+      "component": {
+        "plugin": "source-control",
+        "skill": "babysit-prs",
+        "kind": "skill"
+      },
+      "reason": "/commit-push-pr opens one PR; ours advances PRs that are already open. The creation pair is recorded against source-control:pull-request. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "92aacf01567ffcb4a3cd5cf469d30a6b",
+        "component": "fab3f9681bd6996bb81c7a9c6b696df1"
       }
     },
     {
@@ -4395,12 +4381,12 @@
         "skill": "audit",
         "kind": "skill"
       },
-      "reason": "/config opens the preferences UI (theme, model, output style); ours audits settings files for correctness and drift. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "/config opens the preferences UI (theme, model, output style); ours audits settings files for correctness and drift. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "0a8452b902a7c193435b2041100be125",
-        "component": "6a86c0c06e7ba4ad97c6f8f4c8dd1c88"
+        "component": "d271f362d3f07ccea47039fbabd18b0e"
       }
     },
     {
@@ -4413,12 +4399,12 @@
         "skill": "audit-permission-grants",
         "kind": "skill"
       },
-      "reason": "/config opens the settings UI; ours audits permission grants for portability and auto-mode durability. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "/config opens the settings UI; ours audits permission grants for portability and auto-mode durability. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "0a8452b902a7c193435b2041100be125",
-        "component": "bc6876d48356f348a33781fe62a9521e"
+        "component": "e1bf87529d6c8afad93f821dfc84ad49"
       }
     },
     {
@@ -4431,12 +4417,12 @@
         "skill": "audit-permission-state",
         "kind": "skill"
       },
-      "reason": "/config opens the preferences UI; ours reports the effective permission rules across scopes. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "/config opens the preferences UI; ours reports the effective permission rules across scopes. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "0a8452b902a7c193435b2041100be125",
-        "component": "bee7bc6c84ad33222455e8ee08efb2d5"
+        "component": "aea02ba4dd763fcdd4ee78404e078481"
       }
     },
     {
@@ -4449,12 +4435,12 @@
         "skill": "draft-auto-mode-rules",
         "kind": "skill"
       },
-      "reason": "/config opens the preferences UI; ours drafts autoMode classifier rules. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/config opens the preferences UI; ours drafts autoMode classifier rules. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "0a8452b902a7c193435b2041100be125",
-        "component": "58045bbba7b06761bb21db2066ffe557"
+        "component": "d312dfebe4ffe12cc02ee84362ad1229"
       }
     },
     {
@@ -4467,12 +4453,48 @@
         "skill": "map-context",
         "kind": "skill"
       },
-      "reason": "/context shows context-window usage; ours charts a C4 system context from configuration. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/context shows context-window usage; ours charts a C4 system context from configuration. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "edfc34ab4df184a0886e0935fd96e91d",
-        "component": "47f842fffd376716d0832e572055cff3"
+        "native": "d5b8867c12c1a04b02343ab99e05e99e",
+        "component": "eab9f9966f99cd66a5997564bc582ad8"
+      }
+    },
+    {
+      "native": {
+        "name": "context",
+        "class": "builtin-command"
+      },
+      "component": {
+        "plugin": "context-budget",
+        "skill": "setup",
+        "kind": "skill"
+      },
+      "reason": "/context shows what fills the context window; ours configures the context-budget plugin. The measurement pair is recorded against context-budget:audit. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "d5b8867c12c1a04b02343ab99e05e99e",
+        "component": "fe370a5b8c1d84308c257f2fa69326ae"
+      }
+    },
+    {
+      "native": {
+        "name": "context",
+        "class": "builtin-command"
+      },
+      "component": {
+        "plugin": "context-usage",
+        "skill": "setup",
+        "kind": "skill"
+      },
+      "reason": "/context shows what fills the context window; ours configures the context-usage plugin's zone thresholds. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "d5b8867c12c1a04b02343ab99e05e99e",
+        "component": "820476c3225a5f24f7c3bcced9ad8a9e"
       }
     },
     {
@@ -4485,12 +4507,12 @@
         "skill": "point-dont-copy",
         "kind": "skill"
       },
-      "reason": "/copy puts the last response on the clipboard; ours is a pointer-over-copy writing discipline. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/copy puts the last response on the clipboard; ours is a pointer-over-copy writing discipline. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "9dfc65038e790a70b6bd3ef8c21897a4",
-        "component": "224b8d32146052d804b66d887b6983b0"
+        "native": "2d53ea805bd99f7e6dc471b7bab572ee",
+        "component": "476671587514c1499f1a1b1840437e5a"
       }
     },
     {
@@ -4503,12 +4525,12 @@
         "skill": "do-your-research",
         "kind": "skill"
       },
-      "reason": "The workflow researches a new question on the web; ours verifies the session's own claims against primary sources, in its fan-out tier. The research pair is recorded against discovery:research. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "The workflow researches a new question on the web; ours verifies the session's own claims against primary sources, in its fan-out tier. The research pair is recorded against discovery:research. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "35ef5a070cef5131d27447a7ec8baee7",
-        "component": "78e146b446e81e0454864de191884e30"
+        "component": "e0a50374ec062b803fee5745ff63929a"
       }
     },
     {
@@ -4521,12 +4543,30 @@
         "skill": "research-verifier",
         "kind": "agent"
       },
-      "reason": "An agent that grades one research artifact's outcome rows for the discovery skills that dispatch it. The research pair is recorded against discovery:research. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "An agent that grades one research artifact's outcome rows for the discovery skills that dispatch it. The research pair is recorded against discovery:research. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "35ef5a070cef5131d27447a7ec8baee7",
-        "component": "123a05314d26790b779bdd74fa9533e2"
+        "component": "5c048240ade4006c1965de0cb10d8b58"
+      }
+    },
+    {
+      "native": {
+        "name": "deep-research",
+        "class": "bundled-workflow"
+      },
+      "component": {
+        "plugin": "discovery",
+        "skill": "researcher",
+        "kind": "agent"
+      },
+      "reason": "The agent sweeps sources for the discovery skills that dispatch it. The research pair is recorded against discovery:research. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "35ef5a070cef5131d27447a7ec8baee7",
+        "component": "9e10dcc8326a07c6c2e58c369bd169a3"
       }
     },
     {
@@ -4539,12 +4579,12 @@
         "skill": "design",
         "kind": "skill"
       },
-      "reason": "The bundled skill drafts UI mockups on a Claude Design canvas; ours designs an LLM evaluation suite. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "The bundled design skill grants or revokes Claude's access to the person's Design projects; ours designs an LLM evaluation suite. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "e3b0c44298fc1c149afbf4c8996fb924",
-        "component": "dbc6066d332a8f42c876cac607378a5b"
+        "native": "b0e8d02aeac92b6cf1e240caaae12ac8",
+        "component": "b395cbf8948dbabacafaaf84c527bf28"
       }
     },
     {
@@ -4557,12 +4597,12 @@
         "skill": "design",
         "kind": "skill"
       },
-      "reason": "The bundled skill drafts UI mockups on a Claude Design canvas; ours resolves types, contracts, and module boundaries. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "The bundled design skill grants or revokes Claude's access to the person's Design projects; ours resolves types, contracts and module boundaries. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "e3b0c44298fc1c149afbf4c8996fb924",
-        "component": "a7d312d5c09f06a655fed49b7e635881"
+        "native": "b0e8d02aeac92b6cf1e240caaae12ac8",
+        "component": "e06b85e3ee68d51d360d95af872ed61c"
       }
     },
     {
@@ -4575,12 +4615,66 @@
         "skill": "design-handoff",
         "kind": "skill"
       },
-      "reason": "The bundled skill drafts UI mockups on a Claude Design canvas; ours gates a finished code design for planning. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "The bundled design skill grants or revokes Claude's access to the person's Design projects; ours gates a finished code design for planning. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "e3b0c44298fc1c149afbf4c8996fb924",
-        "component": "2768133d95c1692131ff991aae0775cb"
+        "native": "b0e8d02aeac92b6cf1e240caaae12ac8",
+        "component": "263d18ef3d980ddfe9c2cb268c24cd5c"
+      }
+    },
+    {
+      "native": {
+        "name": "design",
+        "class": "bundled-skill"
+      },
+      "component": {
+        "plugin": "user-interface",
+        "skill": "design",
+        "kind": "skill"
+      },
+      "reason": "The bundled design skill grants or revokes Claude's access to the person's Design projects; ours designs and builds UI in code. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "b0e8d02aeac92b6cf1e240caaae12ac8",
+        "component": "32338c2bec163b0d3071689aec19f45a"
+      }
+    },
+    {
+      "native": {
+        "name": "design-login",
+        "class": "builtin-command"
+      },
+      "component": {
+        "plugin": "user-interface",
+        "skill": "design",
+        "kind": "skill"
+      },
+      "reason": "/design-login authorizes design-system access for /design-sync; ours designs and builds UI in code. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "8b2971f1687a671864c78a0de3c8ef85",
+        "component": "32338c2bec163b0d3071689aec19f45a"
+      }
+    },
+    {
+      "native": {
+        "name": "design-sync",
+        "class": "bundled-skill"
+      },
+      "component": {
+        "plugin": "planning",
+        "skill": "design",
+        "kind": "skill"
+      },
+      "reason": "Uploads a React design system to Claude Design versus resolving types, contracts and module boundaries. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "707c44e38322e6acf473ee6d5847f231",
+        "component": "e06b85e3ee68d51d360d95af872ed61c"
       }
     },
     {
@@ -4593,12 +4687,30 @@
         "skill": "sync",
         "kind": "skill"
       },
-      "reason": "Uploads a React design system to Claude Design versus fast-forwarding a fleet of repository checkouts. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Uploads a React design system to Claude Design versus fast-forwarding a fleet of repository checkouts. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "0128106e46d5fedcb45ba742470916bc",
-        "component": "e05e47420038074de1e8f90071710308"
+        "native": "707c44e38322e6acf473ee6d5847f231",
+        "component": "2a455e04bb843ab80201ac683502d994"
+      }
+    },
+    {
+      "native": {
+        "name": "design-sync",
+        "class": "bundled-skill"
+      },
+      "component": {
+        "plugin": "user-interface",
+        "skill": "design",
+        "kind": "skill"
+      },
+      "reason": "Uploads a React design system's component code to Claude Design; ours designs and builds UI in code and never uploads. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "707c44e38322e6acf473ee6d5847f231",
+        "component": "32338c2bec163b0d3071689aec19f45a"
       }
     },
     {
@@ -4611,66 +4723,30 @@
         "skill": "setup",
         "kind": "skill"
       },
-      "reason": "/desktop moves the session to the Desktop app; ours checks the desktop-notification hook's prerequisites. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/desktop moves the session to the Desktop app; ours checks the desktop-notification hook's prerequisites. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "47f26aa289e2c8339a42d3523417d50f",
-        "component": "f7ef67357f9a70f816a2fc6929a5678c"
+        "component": "d355ac2d4acb93dcab227f9e4b5ce3e6"
       }
     },
     {
       "native": {
-        "name": "doc",
-        "class": "bundled-skill"
+        "name": "diff",
+        "class": "builtin-command"
       },
       "component": {
-        "plugin": "docs-hygiene",
-        "skill": "setup",
+        "plugin": "code-tidying",
+        "skill": "tidy-diff",
         "kind": "skill"
       },
-      "reason": "Creates a document artifact versus checking that markdownlint-cli2 resolves for /docs-hygiene:compress. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "/diff views uncommitted changes and per-turn diffs; ours tidies a change's lines before commit. Viewer versus editor, shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "cd41f53c6aab8b18117d35ccd710e0ef",
-        "component": "78d055fe9abb495d629ebae49eaec227"
-      }
-    },
-    {
-      "native": {
-        "name": "doc",
-        "class": "bundled-skill"
-      },
-      "component": {
-        "plugin": "docs-naming",
-        "skill": "setup",
-        "kind": "skill"
-      },
-      "reason": "Creates a document artifact versus configuring the docs-naming file-name skills. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
-      "fingerprint": {
-        "native": "cd41f53c6aab8b18117d35ccd710e0ef",
-        "component": "01433380f1a4d342c2a9eb2c5224bd41"
-      }
-    },
-    {
-      "native": {
-        "name": "doc",
-        "class": "bundled-skill"
-      },
-      "component": {
-        "plugin": "review",
-        "skill": "doc-drift-detector",
-        "kind": "agent"
-      },
-      "reason": "Creates a document artifact versus an agent that finds stale documentation in a repository. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
-      "fingerprint": {
-        "native": "cd41f53c6aab8b18117d35ccd710e0ef",
-        "component": "9a5e3c9aa794d112f1b47e88d8909060"
+        "native": "cc3285ef1042b6c33a227a604efd614b",
+        "component": "d3cc613a1ee30d20b0a53b3ec7e0b520"
       }
     },
     {
@@ -4683,66 +4759,48 @@
         "skill": "explain",
         "kind": "skill"
       },
-      "reason": "Explains where this session's tokens went versus a plain-language explainer of any concept. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Explains where this session's tokens went versus a plain-language explainer of any concept. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "976e49f9db0ca978f51b003f877b8935",
-        "component": "98bd9bd8ad67cafeaf49243846b76c6e"
+        "component": "ae137b5de4b629990f5777c6d5a78673"
       }
     },
     {
       "native": {
-        "name": "explorer",
-        "class": "plugin-backed-builtin"
+        "name": "fast",
+        "class": "builtin-command"
       },
       "component": {
-        "plugin": "discovery",
-        "skill": "explore",
+        "plugin": "performance",
+        "skill": "go-faster",
         "kind": "skill"
       },
-      "reason": "The built-in claude-test plugin's explorer agent maps an app's code for Claude Test runs only; ours explores a codebase before a change and persists EXPLORE.md. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "/fast toggles fast mode for Opus; ours sweeps the development process for speedups. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "a5d087a297dfa763ec368ce81519b1a6",
-        "component": "68e55334818c0d1145a6a041d230cf1f"
+        "native": "f1bb09379eb8c61d1e91677042222ee7",
+        "component": "7a824e1727863a90b02fb6c25f6322aa"
       }
     },
     {
       "native": {
-        "name": "explorer",
-        "class": "plugin-backed-builtin"
+        "name": "fast",
+        "class": "builtin-command"
       },
       "component": {
-        "plugin": "discovery",
-        "skill": "explorer",
+        "plugin": "performance",
+        "skill": "go-faster-sweeper",
         "kind": "agent"
       },
-      "reason": "The built-in claude-test plugin's explorer agent maps an app's code for Claude Test runs only; ours runs the /discovery:explore workflow in a fresh context. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "/fast toggles fast mode for Opus; the agent sweeps the development process for speedups for the skill that dispatches it. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "a5d087a297dfa763ec368ce81519b1a6",
-        "component": "89bdb13c2f43b4f0627f333b702b633f"
-      }
-    },
-    {
-      "native": {
-        "name": "explorer",
-        "class": "plugin-backed-builtin"
-      },
-      "component": {
-        "plugin": "prototype",
-        "skill": "explore-directions",
-        "kind": "skill"
-      },
-      "reason": "The built-in claude-test plugin's explorer agent maps an app's code for Claude Test runs only; ours builds throwaway UI variations. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
-      "fingerprint": {
-        "native": "a5d087a297dfa763ec368ce81519b1a6",
-        "component": "d090abd0eecc9421aaa6d7c4ed6ae681"
+        "native": "f1bb09379eb8c61d1e91677042222ee7",
+        "component": "6748799fbe02d47b73c978e50199b662"
       }
     },
     {
@@ -4755,12 +4813,12 @@
         "skill": "goal",
         "kind": "skill"
       },
-      "reason": "/goal sets a session completion condition; ours constructs a measurable performance target. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/goal sets a session completion condition; ours constructs a measurable performance target. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "660baec17df3a05a23d696951ed1fbbc",
-        "component": "908cdf51a0c92a7645166302651023d0"
+        "component": "fef8e4514d509d6a670d78632c815849"
       }
     },
     {
@@ -4773,12 +4831,12 @@
         "skill": "audit-install-state",
         "kind": "skill"
       },
-      "reason": "/install installs the Claude Code native build; ours audits what is in ~/.claude. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/install installs the Claude Code native build; ours audits what is in ~/.claude. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "364d8113443f70a533b9b0372be57af0",
-        "component": "6224325c77105e7699aecf89f965b3a2"
+        "component": "068aef5fd8192b93a069abc62ddfc294"
       }
     },
     {
@@ -4791,12 +4849,12 @@
         "skill": "audit",
         "kind": "skill"
       },
-      "reason": "Installs the Claude GitHub App versus a read-only audit of GitHub settings. The setup overlap is recorded against github:advise. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Installs the Claude GitHub App versus a read-only audit of GitHub settings. The setup overlap is recorded against github:advise. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "a844acd975f7455c532bd5651e57eb84",
-        "component": "2c65bf8a5d59efe0e37d2b67410ca646"
+        "component": "b77cb238637302e08ea96e27847ec91a"
       }
     },
     {
@@ -4809,12 +4867,12 @@
         "skill": "babysit-loop",
         "kind": "skill"
       },
-      "reason": "Not an overlap: ours is the cycle body launched through /loop, and its description already names /loop as the launcher. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Not an overlap: ours is the cycle body launched through /loop, and its description already names /loop as the launcher. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "1b9688e55bb1d109c1eea0a51e7a5ba7",
-        "component": "fa74267bbe4ede1c31527264618523c4"
+        "component": "fd5fa0ae08bc5b5faae8f7d3341bf596"
       }
     },
     {
@@ -4827,48 +4885,12 @@
         "skill": "work-loop",
         "kind": "skill"
       },
-      "reason": "Not an overlap: ours is the cycle body launched through /loop, and its description already names /loop as the launcher. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Not an overlap: ours is the cycle body launched through /loop, and its description already names /loop as the launcher. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "1b9688e55bb1d109c1eea0a51e7a5ba7",
-        "component": "292ceb03545672b8a0e0eec8a8c9bf14"
-      }
-    },
-    {
-      "native": {
-        "name": "loops",
-        "class": "builtin-command"
-      },
-      "component": {
-        "plugin": "source-control",
-        "skill": "babysit-loop",
-        "kind": "skill"
-      },
-      "reason": "/loops lists, creates, and deletes scheduled loops; ours is a loop body, not a loop manager. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
-      "fingerprint": {
-        "native": "980204eecca5787dbdb794507bb03293",
-        "component": "fa74267bbe4ede1c31527264618523c4"
-      }
-    },
-    {
-      "native": {
-        "name": "loops",
-        "class": "builtin-command"
-      },
-      "component": {
-        "plugin": "work-items",
-        "skill": "work-loop",
-        "kind": "skill"
-      },
-      "reason": "/loops lists, creates, and deletes scheduled loops; ours is a loop body, not a loop manager. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
-      "fingerprint": {
-        "native": "980204eecca5787dbdb794507bb03293",
-        "component": "292ceb03545672b8a0e0eec8a8c9bf14"
+        "component": "4198ab8fa14d9c2c965509dcdb3b393e"
       }
     },
     {
@@ -4881,12 +4903,12 @@
         "skill": "audit",
         "kind": "skill"
       },
-      "reason": "/mcp manages server connections and OAuth; ours audits MCP tool definition quality and server instructions size in source. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation. Re-ruled 2026-10-01 under the standing re-dismiss rule.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "/mcp manages server connections and OAuth; ours audits MCP tool definition quality and server instructions size in source. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "a294bd3d8c51ce7b3065be5b79fff4c8",
-        "component": "4fcbf376dce5f65d13ff513007a029c7"
+        "component": "c95877fde648c942c57fa9c4bdc5a31e"
       }
     },
     {
@@ -4899,12 +4921,12 @@
         "skill": "audit-posture",
         "kind": "skill"
       },
-      "reason": "/mcp manages server connections and OAuth; ours audits configured servers' supply-chain posture without connecting to any. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation. Re-ruled 2026-10-01 under the standing re-dismiss rule.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "/mcp manages server connections and OAuth; ours audits configured servers' supply-chain posture without connecting to any. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "a294bd3d8c51ce7b3065be5b79fff4c8",
-        "component": "f765a6bc479dc72ab37c8aec871e9e6d"
+        "component": "58356acf301724d4abb31f1752622765"
       }
     },
     {
@@ -4917,12 +4939,12 @@
         "skill": "audit",
         "kind": "skill"
       },
-      "reason": "/memory opens CLAUDE.md files for editing; ours audits the instruction layer against a checklist. The auto-memory toggle overlap is recorded against harness-memory:stateless. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/memory opens CLAUDE.md files for editing; ours audits the instruction layer against a checklist. The auto-memory toggle overlap is recorded against harness-memory:stateless. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "f87492deee42ec2befe23f772e874a80",
-        "component": "4551730bb3be32f29ce0809800283145"
+        "component": "92674be471ecd3276d2a9524d4cf11a2"
       }
     },
     {
@@ -4935,12 +4957,12 @@
         "skill": "audit",
         "kind": "skill"
       },
-      "reason": "memory_read reads a document from a session memory store; ours audits CLAUDE.md, rules, and auto-memory. Different memory. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "memory_read reads a document from a session memory store; ours audits CLAUDE.md, rules, and auto-memory. Different memory. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "e758b29b785842748f0888acc018e61f",
-        "component": "4551730bb3be32f29ce0809800283145"
+        "component": "92674be471ecd3276d2a9524d4cf11a2"
       }
     },
     {
@@ -4953,12 +4975,12 @@
         "skill": "learn-style",
         "kind": "skill"
       },
-      "reason": "Shared word only: /output-style switches Claude Code's response style; learn-style studies an art style for the animation plugin. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
+      "reason": "Shared word only: /output-style switches Claude Code's response style; learn-style studies an art style for the animation plugin. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "64e5b492a7a8194a88ffadd48afd48a7",
-        "component": "6d6c6ce151e7c54ac487c0338382b067"
+        "component": "0108d7420938382143cc13d8aa6b0a80"
       }
     },
     {
@@ -4971,11 +4993,11 @@
         "skill": "plan-reviewer",
         "kind": "agent"
       },
-      "reason": "/plan enters plan mode; the agent stress-tests a written plan for /planning:plan. The plan-mode pair is recorded against planning:plan. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/plan enters plan mode; the agent stress-tests a written plan for /planning:plan. The plan-mode pair is recorded against planning:plan. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "c126b9516502cdbe25b1aeb60ca54d66",
+        "native": "1d8c23c876c2e4500da893f5161bcfd9",
         "component": "3c83c0f287dd47abdc539f0cb0a2c186"
       }
     },
@@ -4989,12 +5011,12 @@
         "skill": "plan",
         "kind": "skill"
       },
-      "reason": "/plan enters plan mode; ours writes a test plan for a change. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/plan enters plan mode; ours writes a test plan for a change. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "c126b9516502cdbe25b1aeb60ca54d66",
-        "component": "0d0c9124d766430cdac185203828a762"
+        "native": "1d8c23c876c2e4500da893f5161bcfd9",
+        "component": "052c84ddb1b6811857700ef95a3c7799"
       }
     },
     {
@@ -5007,12 +5029,12 @@
         "skill": "skill-authoring",
         "kind": "skill"
       },
-      "reason": "The built-in plugin-authoring skill teaches writing a mod, a plugin of function hooks; ours is the skill-authoring playbook. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "The built-in plugin-authoring skill teaches writing a mod, a plugin of function hooks; ours is the skill-authoring playbook. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "54a82e5d65daadf6c4aef3abe7a511a1",
-        "component": "66139c7517bcdfb75782ebcb959181f4"
+        "native": "c663620d40db095171864897746cdaa6",
+        "component": "1475bf69224a8e7969a696aa6392b82d"
       }
     },
     {
@@ -5025,12 +5047,12 @@
         "skill": "explain-change",
         "kind": "skill"
       },
-      "reason": "Creates a pull request versus explaining an existing one. Shared PR vocabulary only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Creates a pull request versus explaining an existing one. Shared PR vocabulary only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "e6b2d12aef15c09ed1976e7c697277f3",
-        "component": "10053c58c6784fb0bbb83d419b24331e"
+        "component": "6ce9489ea9b47387afafaf9e6361b8f6"
       }
     },
     {
@@ -5043,12 +5065,12 @@
         "skill": "babysit-prs",
         "kind": "skill"
       },
-      "reason": "Creates one pull request versus a loop that advances already-open ones. The creation pair is recorded against source-control:pull-request. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Creates one pull request versus a loop that advances already-open ones. The creation pair is recorded against source-control:pull-request. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "e6b2d12aef15c09ed1976e7c697277f3",
-        "component": "735a8fbb6c179723abbbe513f49aa84b"
+        "component": "fab3f9681bd6996bb81c7a9c6b696df1"
       }
     },
     {
@@ -5061,12 +5083,12 @@
         "skill": "rename-references",
         "kind": "skill"
       },
-      "reason": "/rename renames the conversation; ours sweeps stale references after a file or symbol rename. Shared word only. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.314",
-      "date": "2026-10-31",
+      "reason": "/rename renames the conversation; ours sweeps stale references after a file or symbol rename. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "b7b277e905dba7621cb48e6eef55ae23",
-        "component": "e2eb959d9b86b8ef172d5f3569d8cc78"
+        "component": "5075b6bac6fc55a7c79228ab4afc1b19"
       }
     },
     {
@@ -5079,12 +5101,12 @@
         "skill": "audit-file-names",
         "kind": "skill"
       },
-      "reason": "/rename renames the conversation; ours audits a docs tree's file names. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/rename renames the conversation; ours audits a docs tree's file names. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "b7b277e905dba7621cb48e6eef55ae23",
-        "component": "81a479b8138fc17718771e604432ae77"
+        "component": "0bbd43c7dff8a51bdf8dd9fd3fc5fcc8"
       }
     },
     {
@@ -5097,12 +5119,12 @@
         "skill": "realign-file-names",
         "kind": "skill"
       },
-      "reason": "/rename renames the conversation; ours applies a file rename plan. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/rename renames the conversation; ours applies a file rename plan. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "b7b277e905dba7621cb48e6eef55ae23",
-        "component": "4a79f28a4bdea1c28f6432a4d5055360"
+        "component": "d507c763e4284f71006be6ea51dde0f4"
       }
     },
     {
@@ -5115,12 +5137,48 @@
         "skill": "name-it-better",
         "kind": "skill"
       },
-      "reason": "/rename renames the conversation; ours generates names for code and domain terms. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/rename renames the conversation; ours generates names for code and domain terms. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "b7b277e905dba7621cb48e6eef55ae23",
-        "component": "97c74e4dd0405715716d8d485d574633"
+        "component": "77b8df96e57c133508afe94af8564ab0"
+      }
+    },
+    {
+      "native": {
+        "name": "request_computer",
+        "class": "builtin-tool"
+      },
+      "component": {
+        "plugin": "computer-use",
+        "skill": "setup",
+        "kind": "skill"
+      },
+      "reason": "request_computer is a no-op placeholder that connects nothing here; ours checks the computer-use plugin's prerequisites. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "804b0e4d87962f163fea8ab240524593",
+        "component": "23d2b77f2b076e925bc554168bc2d73a"
+      }
+    },
+    {
+      "native": {
+        "name": "restart",
+        "class": "builtin-command"
+      },
+      "component": {
+        "plugin": "dometrain",
+        "skill": "update",
+        "kind": "skill"
+      },
+      "reason": "/restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the dometrain plugin against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "6d1f64a559c628d115c0cac5dd28a6b1",
+        "component": "76938eaa4d209c1a95d9260c7c7f60c7"
       }
     },
     {
@@ -5133,12 +5191,12 @@
         "skill": "update",
         "kind": "skill"
       },
-      "reason": "/restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the firecrawl wrapper against its upstream. Shared word only. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
+      "reason": "/restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the firecrawl wrapper against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "6d1f64a559c628d115c0cac5dd28a6b1",
-        "component": "8c207489dfa7c594a4586ed51cc1dad4"
+        "component": "99dc002004516da8bec5513085013ef7"
       }
     },
     {
@@ -5151,12 +5209,12 @@
         "skill": "update",
         "kind": "skill"
       },
-      "reason": "/restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the playbooks plugin's vendored packs. Shared word only. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
+      "reason": "/restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the playbooks plugin's vendored packs. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "6d1f64a559c628d115c0cac5dd28a6b1",
-        "component": "fcd86b079d31c37cf759c9241c5a4b42"
+        "component": "28759af8c9acb50dd9ab5585c972d530"
       }
     },
     {
@@ -5169,30 +5227,48 @@
         "skill": "continue-in-background",
         "kind": "skill"
       },
-      "reason": "/resume reopens a previous conversation; ours launches a new detached session to carry the current work. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.314",
-      "date": "2026-10-31",
+      "reason": "/resume reopens a previous conversation; ours launches a new detached session to carry the current work. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "d70acfcedf494ca9e65a44cf39476a7b",
-        "component": "212ffa50da668a2dfcbdbc3240a857e4"
+        "native": "9b71b4e4a399120cba23ff6cc448029f",
+        "component": "b0874808f58b2c254adcf3e734614632"
       }
     },
     {
       "native": {
-        "name": "runner",
+        "name": "run-skill-generator",
+        "class": "bundled-skill"
+      },
+      "component": {
+        "plugin": "prototype",
+        "skill": "build-generator",
+        "kind": "skill"
+      },
+      "reason": "The bundled skill writes a project's run-<unit> skill for launching its app; ours builds a throwaway, tunable generator for an artifact prompting cannot hit. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "b4d47e597b81750f5b7fbe6b6326ec7f",
+        "component": "00a278934173526f63c56f57dcb24a02"
+      }
+    },
+    {
+      "native": {
+        "name": "security-review",
         "class": "plugin-backed-builtin"
       },
       "component": {
-        "plugin": "session-flow",
-        "skill": "running-retro",
+        "plugin": "review",
+        "skill": "code-review",
         "kind": "skill"
       },
-      "reason": "The built-in claude-test plugin's runner agent drives the app under test in a fenced browser; ours files mid-session retro findings. Shared word only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "Ours is the CI code-review lane and leaves security to its own lane. The security pair is recorded against review:security-review. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
-        "native": "c3f5ec155af5477a49450ba7994d06fe",
-        "component": "8bbefc8bfd79d9dc7e245705b9458e5b"
+        "native": "e3b0c44298fc1c149afbf4c8996fb924",
+        "component": "838c114e2900b7704c1bdb12d25d2cbd"
       }
     },
     {
@@ -5205,12 +5281,84 @@
         "skill": "code-reviewer",
         "kind": "agent"
       },
-      "reason": "The code-reviewer agent leaves security to security-reviewer by its own description. The security pair is recorded against review:security-reviewer. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "The code-reviewer agent leaves security to security-reviewer by its own description. The security pair is recorded against review:security-reviewer. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "e3b0c44298fc1c149afbf4c8996fb924",
-        "component": "0f428c29dbedf70e315eae9a91d21a47"
+        "component": "6eabb177bbc212840821c44a47f32c2c"
+      }
+    },
+    {
+      "native": {
+        "name": "session",
+        "class": "builtin-command"
+      },
+      "component": {
+        "plugin": "session-flow",
+        "skill": "audit-sessions",
+        "kind": "skill"
+      },
+      "reason": "/session shows the cloud session URL and QR code; ours audits past sessions for waste. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "c8214f2f4ec4cd1a2c75166f6b4fd41b",
+        "component": "1a177742d5d71bd2921c2bbaecd7556d"
+      }
+    },
+    {
+      "native": {
+        "name": "session",
+        "class": "builtin-command"
+      },
+      "component": {
+        "plugin": "session-flow",
+        "skill": "continue-in-background",
+        "kind": "skill"
+      },
+      "reason": "/session shows the cloud session URL and QR code; ours hands the task to a new detached session. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "c8214f2f4ec4cd1a2c75166f6b4fd41b",
+        "component": "b0874808f58b2c254adcf3e734614632"
+      }
+    },
+    {
+      "native": {
+        "name": "ship-local",
+        "class": "bundled-skill"
+      },
+      "component": {
+        "plugin": "work-items",
+        "skill": "ship",
+        "kind": "skill"
+      },
+      "reason": "ship-local commits, pushes, opens and watches one PR; ours routes and runs a spec container's work items. Shared word only. The PR pair is recorded against source-control:pull-request. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "0ddfbb374ef937dbf192fdb482c5301b",
+        "component": "be790244107c9802d825535deb92f75d"
+      }
+    },
+    {
+      "native": {
+        "name": "steward",
+        "class": "bundled-skill"
+      },
+      "component": {
+        "plugin": "work-items",
+        "skill": "ship",
+        "kind": "skill"
+      },
+      "reason": "steward watches the current branch's open PR until it merges; ours routes and runs a spec container's work items. Shared words only. The PR pair is recorded against source-control:pull-request. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "e1448d6216491b7ae8b5b5dbf9a0784a",
+        "component": "be790244107c9802d825535deb92f75d"
       }
     },
     {
@@ -5223,12 +5371,12 @@
         "skill": "clean-stop",
         "kind": "skill"
       },
-      "reason": "/stop ends a background session; ours sweeps repositories for unpushed work before the machine goes away. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.314",
-      "date": "2026-10-31",
+      "reason": "/stop ends a background session; ours sweeps repositories for unpushed work before the machine goes away. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "d5e0baa18be41b93d246633a7e178c62",
-        "component": "10815f1fd37ec6e7a46d1e4c576e0bf4"
+        "component": "3aa8a4fc21175fa38decad7df67d43f5"
       }
     },
     {
@@ -5241,12 +5389,30 @@
         "skill": "update",
         "kind": "skill"
       },
-      "reason": "Edits Claude Code settings.json versus drift-checking the firecrawl wrapper against its upstream. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Edits Claude Code settings.json versus drift-checking the firecrawl wrapper against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "513dce2839a5941d762511e7dc161f6f",
-        "component": "8c207489dfa7c594a4586ed51cc1dad4"
+        "component": "99dc002004516da8bec5513085013ef7"
+      }
+    },
+    {
+      "native": {
+        "name": "verify",
+        "class": "bundled-skill"
+      },
+      "component": {
+        "plugin": "formal-verification",
+        "skill": "specify",
+        "kind": "skill"
+      },
+      "reason": "The bundled verify skill exercises a code change end to end; ours writes and checks formal models. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "25d8aa91d54324b8ce8c1ddc7fe6aa4a",
+        "component": "3621bbad0091c5e3da5ba1db5185f9b2"
       }
     },
     {
@@ -5259,12 +5425,12 @@
         "skill": "verify",
         "kind": "skill"
       },
-      "reason": "Exercises a code change end to end versus re-deriving a performance measurement in a fresh context. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "Exercises a code change end to end versus re-deriving a performance measurement in a fresh context. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "25d8aa91d54324b8ce8c1ddc7fe6aa4a",
-        "component": "8176aa634ea3b1db3606ed42db2373d6"
+        "component": "ac99eb2830bff9dd501fba7640e7aa27"
       }
     },
     {
@@ -5277,12 +5443,66 @@
         "skill": "setup",
         "kind": "skill"
       },
-      "reason": "The bundled verify skill exercises a code change end to end before committing; verification:setup reports where the verification plugin's artifacts land. Both are user-only, so no routing exists. Shared words only. Ruled 2026-10-01 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.287",
-      "date": "2026-10-01",
+      "reason": "The bundled verify skill exercises a code change end to end before committing; verification:setup reports where the verification plugin's artifacts land. Both are user-only, so no routing exists. Shared words only. Ruled 2026-12-01 on owner direction.",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "25d8aa91d54324b8ce8c1ddc7fe6aa4a",
-        "component": "ebb5d18629ff6ed648968f6524f953f0"
+        "component": "732a084e929c853a828f7af377814cae"
+      }
+    },
+    {
+      "native": {
+        "name": "web-fetch",
+        "class": "builtin-agent"
+      },
+      "component": {
+        "plugin": "discovery",
+        "skill": "docs-fetcher",
+        "kind": "agent"
+      },
+      "reason": "The web-fetch agent stands in for WebFetch in sessions without it; ours is a fetch worker its dispatching skill sends. Both are workers, not a routing choice. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "8353b11d0e015e3a39e7c93e9d48702f",
+        "component": "7f228df4cd95e07181c8973832e1a940"
+      }
+    },
+    {
+      "native": {
+        "name": "web-fetch",
+        "class": "builtin-agent"
+      },
+      "component": {
+        "plugin": "multi-agent",
+        "skill": "docs-fetcher",
+        "kind": "agent"
+      },
+      "reason": "The web-fetch agent stands in for WebFetch in sessions without it; ours is a fetch worker its dispatching skill sends. Both are workers, not a routing choice. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "8353b11d0e015e3a39e7c93e9d48702f",
+        "component": "3f7595fbd2373da8dd3e3d50bff7c41b"
+      }
+    },
+    {
+      "native": {
+        "name": "web-fetch",
+        "class": "builtin-agent"
+      },
+      "component": {
+        "plugin": "multi-agent",
+        "skill": "registry-fetcher",
+        "kind": "agent"
+      },
+      "reason": "The web-fetch agent stands in for WebFetch in sessions without it; ours reads benchmark registry pages for the skill that dispatches it. Both are workers, not a routing choice. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "8353b11d0e015e3a39e7c93e9d48702f",
+        "component": "2bd4c497715383f17e34fe40cfcb269d"
       }
     },
     {
@@ -5295,12 +5515,12 @@
         "skill": "script-the-deterministic-work",
         "kind": "skill"
       },
-      "reason": "The worker agent executes a delegated task; ours is a scripting discipline corrector. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
+      "reason": "The worker agent executes a delegated task; ours is a scripting discipline corrector. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "cbc1f297a2e2195d9616355d9371b597",
-        "component": "b30c829b801f29dd87dbba3477fc0f60"
+        "component": "61aa050c1bac584f6d3823388f846bb1"
       }
     },
     {
@@ -5331,12 +5551,12 @@
         "skill": "tidy-work",
         "kind": "skill"
       },
-      "reason": "Name overlap only ('work'): tidy-work is a user-only skill that tidies the gitignored .work memory tiers; the built-in worker agent executes delegated tasks. Different jobs, no routing.",
-      "as_of": "2.1.285",
-      "date": "2026-09-30",
+      "reason": "Name overlap only ('work'): tidy-work is a user-only skill that tidies the gitignored .work memory tiers; the built-in worker agent executes delegated tasks. Different jobs, no routing. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "cbc1f297a2e2195d9616355d9371b597",
-        "component": "2b87d7d4252ceb57225021542be8bc5c"
+        "component": "7d5b032752f628cd917c55390b59e9f5"
       }
     },
     {
@@ -5349,12 +5569,12 @@
         "skill": "work",
         "kind": "skill"
       },
-      "reason": "The worker agent executes a delegated task; ours picks and executes a tracker item end to end. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
+      "reason": "The worker agent executes a delegated task; ours picks and executes a tracker item end to end. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "cbc1f297a2e2195d9616355d9371b597",
-        "component": "43f35eb531272adc57a1eaeada2fbbff"
+        "component": "7e173ac2b7e17e438b5abac05a93c996"
       }
     },
     {
@@ -5367,12 +5587,12 @@
         "skill": "work-loop",
         "kind": "skill"
       },
-      "reason": "The worker agent executes a delegated task; ours drains a tracker backlog as a loop. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-09-29",
+      "reason": "The worker agent executes a delegated task; ours drains a tracker backlog as a loop. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "cbc1f297a2e2195d9616355d9371b597",
-        "component": "292ceb03545672b8a0e0eec8a8c9bf14"
+        "component": "4198ab8fa14d9c2c965509dcdb3b393e"
       }
     },
     {
@@ -5385,12 +5605,12 @@
         "skill": "skill-authoring",
         "kind": "skill"
       },
-      "reason": "Reference for Workflow tool scripts versus SKILL.md authoring guidance. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "Reference for Workflow tool scripts versus SKILL.md authoring guidance. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "8cf8e49eb69e53c15428fd8427e3fe26",
-        "component": "66139c7517bcdfb75782ebcb959181f4"
+        "component": "1475bf69224a8e7969a696aa6392b82d"
       }
     },
     {
@@ -5403,12 +5623,12 @@
         "skill": "workflow",
         "kind": "skill"
       },
-      "reason": "Reference for Workflow tool scripts versus a songwriting situation router. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.285",
-      "date": "2026-10-01",
+      "reason": "Reference for Workflow tool scripts versus a songwriting situation router. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "8cf8e49eb69e53c15428fd8427e3fe26",
-        "component": "57f30812b809930d11e028dada56bb15"
+        "component": "fa6406dad5e7a4d1f4a1f7e00f014ede"
       }
     },
     {
@@ -5421,12 +5641,30 @@
         "skill": "assess",
         "kind": "skill"
       },
-      "reason": "workflow-subagent is an internal, gated agent that workflow scripts run; ours decides whether a task should be a workflow at all. Shared word only. Ruled 2026-10-02 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.288",
-      "date": "2026-10-02",
+      "reason": "workflow-subagent is an internal, gated agent that workflow scripts run; ours decides whether a task should be a workflow at all. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "ae56ba693ef657a23c778af14e00f51e",
-        "component": "4fc5c423020ada26d256c4ebbe966cce"
+        "component": "20886e5189bd421b1eeabdc8d82355ca"
+      }
+    },
+    {
+      "native": {
+        "name": "workflow-subagent",
+        "class": "builtin-agent"
+      },
+      "component": {
+        "plugin": "multi-agent",
+        "skill": "drift-reader",
+        "kind": "agent"
+      },
+      "reason": "workflow-subagent is an internal agent that workflow scripts run; ours reads guidance for a drift audit. Shared words only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
+      "fingerprint": {
+        "native": "ae56ba693ef657a23c778af14e00f51e",
+        "component": "7aa103b4d4344e26dac4db05facfd7b9"
       }
     },
     {
@@ -5439,12 +5677,12 @@
         "skill": "workflow",
         "kind": "skill"
       },
-      "reason": "/workflows browses Workflow tool runs; ours navigates staged engineering work. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/workflows browses Workflow tool runs; ours navigates staged engineering work. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "0a19c1d98ee68b370a4dd3ed26e4f747",
-        "component": "15a9d6185384b83662bf90b63359a9c7"
+        "component": "99f80f9ecc678cf30232c9741cc3760e"
       }
     },
     {
@@ -5457,12 +5695,12 @@
         "skill": "workflow",
         "kind": "skill"
       },
-      "reason": "/workflows browses Workflow tool runs; ours routes a songwriting session. Shared word only. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
-      "as_of": "2.1.284",
-      "date": "2026-09-29",
+      "reason": "/workflows browses Workflow tool runs; ours routes a songwriting session. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-01",
       "fingerprint": {
         "native": "0a19c1d98ee68b370a4dd3ed26e4f747",
-        "component": "57f30812b809930d11e028dada56bb15"
+        "component": "fa6406dad5e7a4d1f4a1f7e00f014ede"
       }
     }
   ]
