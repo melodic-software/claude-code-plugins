@@ -125,12 +125,12 @@ The entry refuses a commit whose markdownlint config above a staged file differs
 index and the work tree. `/markdown-format:setup apply install-git-hooks [scope=local|shared]`
 registers it with lefthook, husky or plain git hooks, and `/markdown-format:setup check` reports
 drift. An install of the earlier single `markdown-check` entry is reported as superseded and
-retired by `apply install-git-hooks`; a decline of it carries to the `format` entry. So is an
-install of the separate `lint` entry of earlier releases. `git config
+retired by `apply install-git-hooks`; a decline of it carries to the `format` entry. An install of
+the separate `lint` entry of earlier releases is reported and retired the same way. `git config
 checks.markdown-format.lint.declined true` keeps the lint check off: the entry still formats and
-reports no finding. A `markdownlint-cli2` follows the check-placement contract: an agent commit fails with
-the install command, a person gets a notice, and `git -c checks.skipmissing=markdownlint-cli2
-commit` skips it once.
+reports no finding. A missing `markdownlint-cli2` follows the check-placement contract: an agent
+commit fails with the install command, a person gets a notice, and `git -c
+checks.skipmissing=markdownlint-cli2 commit` skips it once.
 
 A `Stop` row runs the `lint` script with `--worktree`: when a turn ends it checks the
 uncommitted changes and rewrites nothing. The `markdown_format_end_of_turn` option picks what

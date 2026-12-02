@@ -127,7 +127,7 @@ restores the FAIL semantics. A missing `node` stays FAIL in either state: every 
 8. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 9. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
-   from the repository. It lists `format` and `lint`. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined` is
+   from the repository. It lists `format`, and a retired `lint` entry while one is still installed. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined` is
    INFO (this clone said no; silent at session start), and `missing`, `stale`, `modified` or `superseded` is a
    FAIL whose remediation is `apply install-git-hooks`; a `superseded` detail lists what an install under an earlier plugin or entry name left (the single entry these two replaced), which that action removes on the user's yes. A `tool\t<tool>\tmissing` line means the
    installed entry cannot run here: list every such tool (the entry's resolved tool) with its install method from the
@@ -177,7 +177,7 @@ with your own edit tools.
    dispatcher, which the `modified` decision covers, `blocked` that another tool owns the local
    hooks directory, which the `hooks-path-owned` decision covers, `unsafe-path` the decision of
    that name, and `stage-failed` that `git add` failed on a shared install: report it, since the
-   team would not receive the files. Each entry's adapter files are copied beside its script.
+   team would not receive the files. Each entry's adapter files are copied beside its script. It adds one row per retired entry it found installed: `retired` (its copy and marker removed), `wired` (kept, because a hook-manager job, line or config hook still runs it) or `refused` (a copy edited after install, kept until `--force`); the retired `superseded` decision covers the last two.
 5. **Decisions.** Read [reference/git-hook-decisions.md](reference/git-hook-decisions.md) for
    what each kind asks of you, apply each one, then rerun `plan` until only the decisions you
    chose to leave remain.

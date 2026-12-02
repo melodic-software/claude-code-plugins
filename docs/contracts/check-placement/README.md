@@ -176,13 +176,17 @@ its directory. A decline of `from` counts for every `to` entry, and plan carries
 own key. Each rule is a migration line, like an earlier name.
 
 A plugin that dropped an entry with no successor adds an optional top-level `retiredEntries` array
-(`"retiredEntries": [{"name": "lint", "event": "pre-commit", "script": "lint.sh"}]`), never naming a
-current entry or an `earlierEntries` `from`. The installer reports what an install of it left, under
-the plugin's own name, as superseded drift on its own row: a copy carrying its stamp, its
-`<event>.d` marker, a lefthook job `<plugin>-<name>`, a husky line running its copy, a git config
-hook. `copy` removes the stamped copy and the marker; the hook-manager lines are listed for the
-setup skill to remove. Its decline key carries to nothing. Each item is a migration line, like an
-earlier name.
+(`"retiredEntries": [{"name": "lint", "event": "pre-commit", "script": "lint.sh", "assets": [...]}]`),
+never naming a current entry or an `earlierEntries` `from`; `assets` are the retired entry's own, so
+its stamp can be checked. The installer reports what an install of it left, under the plugin's own
+name, on its own row: a copy carrying its stamp (`modified` when edited after install), its
+`<event>.d` marker, a lefthook job `<plugin>-<name>` that runs its copy, a husky line running its
+copy, a git config hook, a copy under the global config-hook directory. `copy` removes the stamped
+copy and the marker, except a copy that a reported job, line or config hook still runs, an edited
+copy without `--force`, and anything under the config-hook directory, which `config-hook` rewrites.
+The hook-manager lines are listed for the setup skill to remove. The installer carries its decline
+key to no current entry, though the plugin's own scripts may still read it. Each item is a migration
+line, like an earlier name.
 
 A plugin whose entries pick their adapter per repository
 ([Hooks run the shipped adapter](#hooks-run-the-shipped-adapter)) adds a top-level `ecosystems`
