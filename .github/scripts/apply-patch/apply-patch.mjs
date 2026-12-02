@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
+import { laneFamily } from "../../actions/check-kill-switch/lane-family.mjs";
 import { laneBranch, laneBranchPattern } from "../lib/lane-branch.mjs";
 import { runAsScript } from "../lib/run-main.mjs";
 import { CDN_MANIFEST, CDN_RECORD, CDN_SCRIPT, cdnPaths } from "./cdn-paths.mjs";
@@ -1162,7 +1163,7 @@ export async function push({
   if (badRef) {
     throw new Error(badRef);
   }
-  const message = commitMessage(row, { ref: headRef, base: baseRef, lane, activity, [target.number]: String(number) }, context.fixedThreads);
+  const message = commitMessage(row, { ref: headRef, base: baseRef, lane: laneFamily(lane), activity, [target.number]: String(number) }, context.fixedThreads);
   const escalate = (kind, why) => {
     log(why);
     return { outcome: "escalate", escalationReason: pushReason(row, kind) };
