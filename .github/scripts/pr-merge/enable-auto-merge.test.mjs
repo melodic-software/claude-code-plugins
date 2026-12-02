@@ -2420,6 +2420,8 @@ test("report-only writes no ejection comment", async () => {
   assert.ok(lines.includes("enable-auto-merge: #1 would note its refusal (report-only)"), lines.join("\n"));
 });
 
+// GitHub drops the arm when it removes a pull request from the queue, so an armed head over the cap is one a person
+// armed again: https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/merging-a-pull-request-with-a-merge-queue#understanding-why-your-pull-request-was-removed-from-the-merge-queue
 test("an armed pull request over the ejection cap is not disarmed", async () => {
   const { writes, notes } = await run([pull(1, { autoMergeRequest: { enabledAt: "2026-10-23T10:00:00Z" }, verdict: EJECTED })]);
   assert.deepEqual(writes, []);
