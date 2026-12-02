@@ -43,6 +43,45 @@ The document is mechanical and reproducible, so the citation is rung 2, for exam
 `audit-duplication: 6 copies, 34 lines, clone classes 41 -> 44 (rung 2)`. A sanctioned class
 (in the document's `excluded[]`) is never a candidate.
 
+Apply the **wrong-abstraction / Rule-of-Three counterweight** when ranking duplication:
+
+- Rank candidates with `>= 3` copies, temporal co-change (copies modified together in recent
+  commits), or a growing clone-class trend ahead of 2-copy static matches.
+- Never pressure consolidation of accidental similarity across unrelated domains: two copies that
+  merely share surface shape without co-change or a shared domain concept stay separate.
+- Allow flagging parameter-bloated or branch-heavy shared abstractions (accumulating boolean flags,
+  mode switches, or caller-specific special cases on a hot helper) for splitting or inlining back
+  into callers when the abstraction costs more to maintain than duplication would.
+
+## Anti-slop guardrails
+
+Four guardrails keep recurring and unattended rankings focused on real leverage rather than
+mechanical churn:
+
+1. **Hotspot-first unattended gating.** Structural, tidying, and code-health candidates require
+   non-zero recent churn inside `churn_window` (per `hotspots.md`), or an active security or CI
+   failure, to qualify for unattended filing. Cold-code findings (zero commits in `churn_window`
+   and no active security or CI failure) remain report-only at rung 4 / low priority unless
+   explicitly requested interactively (for example, a targeted ask naming that surface). When churn
+   history itself is unavailable (a recorded shallow-clone or short-history `gap:` line), report
+   the gap rather than treating files as cold.
+2. **Per-signal dismissal-rate circuit breaker.** Each `(producer, dimension)` signal tracks
+   dismissals in `dismissed.jsonl` (shape, backward compatibility, and breaker threshold:
+   `unattended.md` "Dismissed-candidate memory and circuit breaker"). When a signal reaches at
+   least 10 decisions and its dismissal rate exceeds `find_dismissal_breaker_percent` (default
+   `15`), demote that signal from unattended filing to report-only and emit an explicit `breaker:`
+   notice naming the rate and sample size until reset or tuned.
+3. **Wrong-abstraction / Rule-of-Three counterweight.** Duplication ranking prefers `>= 3` copies,
+   temporal co-change, or a growing clone-class trend over 2-copy static matches, leaves
+   accidental cross-domain similarity separate, and allows splitting or inlining parameter-bloated
+   shared abstractions ("Spread: copy count ranks duplication" above).
+4. **Counter-metric pairing.** Every speed or throughput candidate (such as PR open-to-merged cycle
+   time, CI duration, or build/test runtime) cites its paired stability counter-metric (deployment
+   rework rate, revert rate, or CI retry rate) in its evidence or rationale so speed optimization
+   never trades away correctness. When no stability counter-metric is available from Tier 0/1/2
+   sources, record an explicit `gap:` line naming the missing counter-metric rather than omitting
+   it.
+
 ## Evidence strength → confidence (aligned to SKILL.md's ladder rungs)
 
 Confidence is a function of the evidence rung, stated plainly in the row. It tempers the
@@ -86,12 +125,13 @@ than being pinned there artificially.
 Two memories are consulted, in this order, and they answer different questions:
 
 1. **Dismissed-candidate memory first, during candidate assembly** (both modes). Read the
-   dismissed memory keyed alongside the reports (home and shape: unattended.md) and suppress
-   matching candidates before ranking is presented or any filing happens. It is checked first
-   because it is local and cheap, and because a dismissed candidate must never consume a
-   filing-cap slot or trigger a tracker query. Suppression is a soft default: the invocation
-   prompt can override it ("include previously dismissed candidates"), and the report notes
-   how many were suppressed.
+   dismissed memory keyed alongside the reports (home, shape, and per-signal circuit breaker:
+   unattended.md) and suppress matching candidates before ranking is presented or any filing
+   happens. In unattended mode, also evaluate the per-signal dismissal-rate circuit breaker over
+   entries carrying `producer` and `dimension` (entries lacking those fields still suppress
+   matching candidates and are ignored by breaker counts). Suppression is a soft default: the
+   invocation prompt can override it ("include previously dismissed candidates"), and the report
+   notes how many were suppressed and any active `breaker:` notices.
 2. **Open-work-item dedupe at filing time, per candidate.** Before filing (unattended) or
    offering to file (interactive), run the tracker's search-before-create pre-flight.
    `work-items:track`'s add action carries it (adapter "Search items", `--state all`). Run the
