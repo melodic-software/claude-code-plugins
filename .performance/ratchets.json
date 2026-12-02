@@ -22,6 +22,13 @@
       "goal": "A clean Write inside a git repository costs the Write|Edit|NotebookEdit PreToolUse row (the first PreToolUse handler naming secret-pattern-detection.sh) at most this many processes; an Edit measures the same. The row fires on every file edit. Ideal k x S is 1 x S: exec form gives k = 1 (docs/contracts/hook-budget/README.md, The budget). The programs this check starts today are 3 execs (node, bash, grep), the floor recorded in plugins/guardrails/reference/edit-write-guards/PLAN.md; the rest are bash forks. Clean content skips both git probes in hardcoded-path-check. Lowering the count is #4390's spawn-reduction work, and agents lower this ceiling as it falls. Measured 7 on WSL2 Ubuntu with bash 5.3.9, dash as sh, git 2.53.0, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: Linux spawn counts against Windows wall time, not measured"
     },
     {
+      "name": "guardrails-pretooluse-write-edit-main-checkout-spawns",
+      "command": "bash scripts/hook-census.sh guardrails PreToolUse secret-pattern-detection.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"@DIR@/notes.txt\",\"content\":\"hello world\\n\"}}' --env CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED=true --setup 'git remote add origin https://example.invalid/r.git && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && git symbolic-ref HEAD refs/heads/feat/census' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "field": "spawns",
+      "ceiling": 7,
+      "goal": "With block_main_checkout_edit_enabled on, a clean Write in a main checkout on a branch other than its origin/HEAD costs the Write|Edit|NotebookEdit PreToolUse row at most this many processes, so the main-checkout guard's pass path stays on bash builtins (it reads HEAD and origin/HEAD as files; git runs only on the default branch). Same row and payload as guardrails-pretooluse-write-edit-spawns, which runs with the option off. Ideal k x S is 1 x S (docs/contracts/hook-budget/README.md, The budget). Correlation: unproven: Linux spawn counts against Windows wall time, not measured"
+    },
+    {
       "name": "plugin-diagnostics-stop-hook-failure-audit-growth",
       "command": "bash scripts/hook-census.sh plugin-diagnostics Stop hook-failure-audit.sh '{\"session_id\":\"census\",\"transcript_path\":\"@TRANSCRIPT@\",\"hook_event_name\":\"Stop\",\"cwd\":\"@DIR@\"}' --seed --measure growth",
       "field": "growth",
