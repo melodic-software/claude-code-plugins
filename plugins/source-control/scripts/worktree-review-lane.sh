@@ -41,10 +41,10 @@ fallback for an unknown value, which is logged) or ready.
   commit's added lines or message hold a home-directory path: keep scan-hit;
   gitleaks missing or failing: keep scan-unavailable;
 - held: origin has no do-not-merge label: keep label-missing, nothing pushed;
-- ready: gh issue create files one issue for the change, titled by the first
-  unlanded commit's subject; failing: keep issue-failed, nothing pushed;
-- otherwise lane-push.sh pushes the scanned commit (never a later HEAD) and
-  gh pr create opens the PR, titled by the first unlanded commit's subject:
+- otherwise lane-push.sh pushes the scanned commit (never a later HEAD);
+- ready: gh issue create then files one issue for the change, titled by the
+  first unlanded commit's subject; failing: keep issue-failed (pushed, no PR);
+- gh pr create opens the PR, titled by the first unlanded commit's subject:
   held, a draft labeled do-not-merge; ready, a ready PR whose body's first
   line closes the issue. The verdict is publish with the PR URL, or keep
   push-failed, or keep pr-failed, which counts toward the publish cap.
@@ -282,7 +282,7 @@ recent_publishes() {
     printf 0
     return
   }
-  jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed") and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
+  jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed" or .keep_reason == "issue-failed") and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
 }
 machine_data_hit() {
   grep -qE '/(home|Users)/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[^\\]+' < <(
@@ -325,6 +325,8 @@ commit_list() { unlanded log --reverse --format='- %h %s' | head -n 50; }
 write_issue_body() {
   printf '## Summary\n\n'
   printf 'The nightly worktree review lane found commits on %s that no remote held and judged them a distinct change that still merges cleanly into the base branch. It recovered them; the pull request that closes this issue carries them.\n\n' "\`$branch\`"
+  printf '## Acceptance criteria\n\n'
+  printf '%s\n\n' '- [ ] The commits below land on the base branch, adjusted as review requires, or the pull request closes as superseded.'
   printf '## Commits\n\n'
   commit_list
 }
@@ -337,8 +339,12 @@ write_body() {
   printf 'The nightly worktree review lane found commits on %s that no remote held, in the worktree %s, and judged them a distinct change.\n\n' \
     "\`$branch\`" "\`${path/#"$HOME"/\~}\`"
   if [[ "$mode" == ready ]]; then
-    printf '## How it lands\n\n'
-    printf '%s\n\n' "The lane recovered this change; the repository's normal review and merge lanes finish it."
+    printf '## Fix\n\n'
+    printf '%s\n\n' "The commits below, unchanged from the worktree; the repository's review and merge lanes finish them."
+    printf '## Verification\n\n'
+    printf '%s\n\n' "The lane's secret and machine-data scan passed, and the branch merges cleanly into the base branch. The repository's checks run on this pull request."
+    printf '## Related\n\n'
+    printf 'Recovered from the unpushed branch %s.\n\n' "\`$branch\`"
   else
     printf '## Why a held draft\n\n'
     printf '%s\n\n' "The lane releases abandoned work (already on the base branch, superseded, duplicated, scratch, or no commit in 30 days) to the reap, which keeps a recovery ref of its commits; it publishes only a distinct unlanded change with a commit in the last 30 days. The \`do-not-merge\` label holds this draft until someone takes it over."
@@ -412,18 +418,7 @@ publish() {
   esac
   mode="$(publish_mode)"
   title="$(unlanded log --reverse --format=%s | head -n 1)"
-  if [[ "$mode" == ready ]]; then
-    write_issue_body >"$jdir/issue-body"
-    out=""
-    gh_present && out="$(cd "$jdir/cwd" && gh issue create -R "$slug" --title "$title" --body-file "$jdir/issue-body" 2>&1)"
-    issue="$(printf '%s\n' "$out" | grep -oE 'https://github\.com/[^ ]+/issues/[0-9]+' | tail -n 1)"
-    issue="${issue##*/}"
-    if [[ -z "$issue" ]]; then
-      keep_reason="issue-failed"
-      why="gh issue create failed: $(head -c 200 <<<"${out:-gh is not installed}" | tr '\n' ' ')"
-      return 0
-    fi
-  else
+  if [[ "$mode" == held ]]; then
     if ! gh_present || ! has_hold_label; then
       keep_reason=label-missing
       why="$slug has no do-not-merge label to hold the draft; nothing pushed"
@@ -436,6 +431,17 @@ publish() {
     keep_reason=push-failed
     why="push failed: $(cat "$jdir/gh.err" "$jdir/push.out" 2>/dev/null | head -c 200 | tr '\n' ' ')"
     return 0
+  fi
+  if [[ "$mode" == ready ]]; then
+    write_issue_body >"$jdir/issue-body"
+    out="$(cd "$jdir/cwd" && gh issue create -R "$slug" --title "$title" --body-file "$jdir/issue-body" 2>&1)"
+    issue="$(printf '%s\n' "$out" | grep -oE 'https://github\.com/[^ ]+/issues/[0-9]+' | tail -n 1)"
+    issue="${issue##*/}"
+    if [[ -z "$issue" ]]; then
+      keep_reason="issue-failed"
+      why="pushed; gh issue create failed: $(head -c 200 <<<"$out" | tr '\n' ' ')"
+      return 0
+    fi
   fi
   write_body >"$jdir/body"
   base_branch="$(git -C "$repo" rev-parse --abbrev-ref "$base")"

@@ -356,9 +356,9 @@ reads the file itself, through a script where the key names one below.
   judged `publish` in this repository. Two values:
   - `held`, the default: a draft pull request labeled `do-not-merge`; a repository without that
     label keeps the worktree as `label-missing`.
-  - `ready`: one filed issue describing the change, then a ready pull request whose body's first
-    line is `Closes #<issue>`, so the repository's own review and merge lanes can finish it; a
-    failed issue keeps the worktree as `issue-failed`, with nothing pushed.
+  - `ready`: after the push, one filed issue describing the change, then a ready pull request
+    whose body's first line is `Closes #<issue>`, so the repository's own review and merge lanes
+    can finish it; a failed issue keeps the worktree as `issue-failed`, with no pull request.
 
   Resolution: the default, then the key in `docs/conventions/source-control.yaml` at the
   repository's default branch as the clone last fetched it. No `userConfig` option, since the

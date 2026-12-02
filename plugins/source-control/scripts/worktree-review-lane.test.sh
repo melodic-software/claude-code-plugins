@@ -390,7 +390,11 @@ assert_eq "publish (ready): the PR is ready, unlabeled, on the default branch, t
 BODY="$(cat "$STUB/body.1")"
 assert_eq "publish (ready): the PR body's first line closes the filed issue" "Closes #7" "$(head -n 1 <<<"$BODY")"
 assert_not_contains "publish (ready): the PR body drops the held-draft section" "$BODY" "Why a held draft"
-assert_contains "publish (ready): the PR body hands the change to the normal lanes" "$BODY" "normal review and merge lanes"
+assert_contains "publish (ready): the PR body hands the change to the repository's lanes" "$BODY" "review and merge lanes finish them"
+for section in Summary Fix Verification Related; do
+  assert_contains "publish (ready): the PR body has a ## $section section" "$BODY" "## $section"
+done
+assert_contains "publish (ready): the issue has acceptance criteria" "$ISSUE_BODY" "## Acceptance criteria"
 assert_eq "publish (ready): the verdict is publish with the PR URL" "publish https://github.com/acme/demo/pull/1" \
   "$(verdict_of pub-a '"\(.verdict) \(.pr)"')"
 
@@ -398,7 +402,7 @@ publish_reset publish
 touch "$STUB/issue-fail"
 plane --cap 1
 rm -f "$STUB/issue-fail"
-assert_eq "publish (ready): a failed issue creation keeps issue-failed and pushes and opens nothing" "keep issue-failed 0 0" \
+assert_eq "publish (ready): a failed issue creation, after the push, keeps issue-failed and opens no PR" "keep issue-failed 1 0" \
   "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"') $(pushes) $(creates)"
 
 set_base "$CONV" "worktree_review_publish_mode: loose"
