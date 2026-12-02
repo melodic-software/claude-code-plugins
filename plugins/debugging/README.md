@@ -67,7 +67,7 @@ Plugin option `medium` sets where the post-mortem view goes; the shared medium
 resolver reads it beside the repository's `rendered-views` files (options reference below).
 Plugin option `native_suggestions` (`on` or `off`, default `on`) sets whether the skill suggests
 the Claude Code command `/debug`, which only you can run; a repository's `native_suggestions` in
-`debugging.yaml` beats it.
+`debugging.yaml` beats it, and a personal `debugging.local.yaml` beats that.
 The options declare fixed lists of values, which needs Claude Code v2.1.271 or later.
 The phase checklist is a bundled template you copy into your own working-notes location
 (or track inline). The only plugin data written is the resolver's record of which
@@ -79,7 +79,7 @@ to set these keys, checked against [`schemas/debugging.schema.json`](schemas/deb
 | Key | Values | Default | What it controls |
 |---|---|---|---|
 | `always_on_signal` | `when-instrumented`, `always`, `never` | `when-instrumented` | When `/debugging:debug` Phase 6 proposes one cheap, always-on signal that would have shown the deciding fact at first look: only after Phase 4 instrumentation ran, on every run, or never. |
-| `native_suggestions` | `on`, `off` | `on` | Whether `/debugging:debug` suggests `/debug`, a Claude Code command only you can run. Beats the `native_suggestions` option; an invalid value is named and that layer dropped. A run called with `--unattended` never suggests it and writes `Withheld suggestion (unattended): /debug` instead. |
+| `native_suggestions` | `on`, `off` | `on` | Whether `/debugging:debug` suggests `/debug`, a Claude Code command only you can run. Beats the `native_suggestions` option; a personal `debugging.local.yaml` beats it; an invalid value is named and that layer dropped. A run called with `--unattended` never suggests it and writes `Withheld suggestion (unattended): /debug` instead. |
 | `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/debugging:debug` dispatches its fresh-context outcome verifier: `light` and `off` skip it and record the outcome unverified. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
