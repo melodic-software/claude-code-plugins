@@ -1,8 +1,8 @@
 # Code comments
 
 - A comment a change adds to code is one the `necessary` posture keeps: the
-  [floor](../../plugins/code-tidying/skills/remove-comments/SKILL.md#postures) or an entry on the
-  [keep list](../../plugins/code-tidying/skills/remove-comments/reference/keep-list.md).
+  floor (`/code-tidying:remove-comments`, "Postures") or an entry on the
+  [keep list](../contracts/comment-keep-list/README.md).
 - The comment lint (`comment_lint` in `docs/conventions/comment-policy.yaml`) judges each comment line
   a change adds by shape. A note about an outside party's limit passes it only with its link or
   `remove-comments-ignore` on the line.

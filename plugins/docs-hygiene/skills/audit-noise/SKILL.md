@@ -108,7 +108,8 @@ sibling divergences it owns.
 
 1. Empty arg AND clean tree → offer the repo-wide audit instead of silently no-opping; run only on
    the user's confirmation. The offer carries prescribed defaults (overridable): corpus = all
-   tracked `.md` minus `**/evals/fixtures/**` and `CHANGELOG.md`; slice-scoped files (contract and
+   tracked `.md` minus every `fixtures/` directory (`**/fixtures/**`), `testdata/`, `__fixtures__/`
+   and `CHANGELOG.md`; slice-scoped files (contract and
    memory tiers) sectioned separately in the report; scan via a chunked `detect.sh` pass
    (`detect.sh --paths-file <list> --offset N --limit M`, one process per chunk, no
    per-file shell loop); judge every scanner-flagged file and a bounded sample of

@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.11] - 2026-12-02
+
+### Changed
+
+- The `docs-fetcher` agent carries the untrusted-content framing spine and its provenance.
+
 ## [6.0.10] - 2026-12-02
 
 ### Fixed

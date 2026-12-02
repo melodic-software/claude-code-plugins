@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.7] - 2026-12-02
+
+### Changed
+
+- The persist-findings adapter cites the detector-findings contract for the destination instead of restating it.
+- The bundled detector-findings contract names `/harness-config:audit-instructions` checks I31-I33 instead of linking that skill's private criteria file.
+
 ## [0.22.6] - 2026-12-02
 
 ### Fixed

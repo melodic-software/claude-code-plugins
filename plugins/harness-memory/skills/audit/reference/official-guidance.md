@@ -232,7 +232,7 @@ model.
 
 - **Pointer**: [Storage location](https://code.claude.com/docs/en/memory#storage-location), and
   for our model of it, the stateless reference's
-  [Storage location](../../stateless/reference/official-guidance.md#storage-location).
+  [official-guidance](../../stateless/reference/official-guidance.md), "Storage location".
 
 ## Subagent persistent memory
 

@@ -34,7 +34,7 @@ A build these rules choose skips instead, before the head is claimed, when the s
 (reason `invalid-scan-pattern`, below).
 
 A commit whose build already failed for good is refused by `media claim`
-([media action](../../plugins/source-control/skills/pull-request/reference/media.md#failure)), so no
+(`/source-control:pull-request media`, "Failure"), so no
 run builds on it again.
 
 ## The keys and their layers

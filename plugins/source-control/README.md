@@ -209,8 +209,8 @@ space after `pr` keeps a bare `*` from matching `pr` and `create` inside unrelat
 such as `cp report.txt prod_create/`; the `if` glob has no word boundaries. A tab or a
 line continuation right after `pr` does not match, so that spelling skips the hook, though
 the gate's tokenizer would accept it. Every other `gh` call
-(`gh pr view`, `gh run list`) no longer starts the gate, and a plain `git status` still
-does not pay for it. What the filter cannot see is a `pr create`, `pr new` or `pr edit`
+(`gh pr view`, `gh run list`) does not start the gate, and neither does a plain
+`git status`. What the filter cannot see is a `pr create`, `pr new` or `pr edit`
 that only appears after a `$()`, a backtick or a `$VAR` expands;
 Claude Code spawns the hook regardless for such a command, so the gate still judges
 it, and the dotfiles fan-out harness reports those spawns as `RAN(best-effort)` on its
@@ -316,11 +316,11 @@ off; the script remains the documented gate.
 This hook and its `PreToolUse` sibling `worktree-add-containment-gate` are registered
 with the `if` filter `Bash(*worktree *add*)`: the hook process is spawned only for a command
 whose text carries `worktree` and a space, followed later by `add`, so every `git worktree add`
-spelling they judged before (including `git -C <dir> worktree add`, wrapped forms, and extra
-spaces between the words) still reaches them, except a tab or a line continuation right after
+spelling (including `git -C <dir> worktree add`, wrapped forms, and extra
+spaces between the words) reaches them, except a tab or a line continuation right after
 `worktree`, which skips the hook. Every other Bash call, including
-`git worktree list` and a path that merely contains `worktree`, no longer pays for two hook
-processes. The same best-effort caveat applies: a command containing `$()`, a
+`git worktree list` and a path that merely contains `worktree`, starts neither hook
+process. The same best-effort caveat applies: a command containing `$()`, a
 backtick or `$VAR` spawns both processes whatever its text, since the filter cannot see
 what the substitution expands to.
 
@@ -548,7 +548,7 @@ still surfaces a foreign live claim. The key is an on/off switch only.
 
 **`babysit_self_logins`.** The self set drives self-comment suppression, same-login
 classification, readiness-gate classification rows, the merge-gate self-exemption, and the
-resolve-thread bot-only test (a self-authored reply to a bot thread no longer counts as a
+resolve-thread bot-only test (a self-authored reply to a bot thread does not count as a
 disqualifying human participant). Which authors' PRs the queue discovers is `--author`'s job,
 independent of this set.
 

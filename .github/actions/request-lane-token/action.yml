@@ -27,20 +27,20 @@ inputs:
   broker-url:
     description: >
       The broker's token endpoint, normally `vars.LANES_BROKER_URL`. Empty
-      fails red. `check` mode posts to the same URL with its final `/token`
+      fails red; not `https://` also fails red. `check` mode posts to the same URL with its final `/token`
       replaced by `/check`.
     required: true
   audience:
     description: The OIDC audience the broker accepts, normally `vars.LANES_BROKER_AUDIENCE`. Empty fails red.
     required: true
   lane:
-    description: The lane, its caller workflow's file stem.
+    description: The lane, its caller workflow's file stem. Sent to the broker.
     required: true
   activity:
-    description: The activity.
+    description: The activity. Sent to the broker.
     required: true
   pr-number:
-    description: The gated PR number; sent as `pr_number` when set. `token` mode only.
+    description: The gated PR number; sent as `pr_number` when set. The broker needs it off `pull_request`. `token` mode only.
     required: false
     default: ""
   issue-number:
@@ -57,7 +57,8 @@ inputs:
       The Claude Code release an upstream-apply-changelog.yml job works, one
       MAJOR.MINOR.PATCH; sent as `release`, a string, which the broker needs
       from that caller and refuses from any other. Never with `pr-number`,
-      `issue-number` or `dispatcher-run-id`. `token` mode only.
+      `issue-number` or `dispatcher-run-id`. Any other value fails red.
+      `token` mode only.
     required: false
     default: ""
   dispatcher-run-id:
@@ -70,37 +71,39 @@ inputs:
   expected-upstream-head:
     description: >-
       For a job after pr-unblock's model job, the head that job was gated on;
-      sent as `expected_upstream_head`, with `dispatcher-run-id` only.
-      `token` mode only.
+      sent as `expected_upstream_head`, with `dispatcher-run-id` only. A
+      lowercase commit SHA. `token` mode only.
     required: false
     default: ""
   pushed-commit:
     description: >-
       With `expected-upstream-head`, the commit this run's push job pushed
       onto that head; sent as `pushed_commit`, the one other head the broker
-      accepts. Empty, when nothing was pushed, sends no key. `token` mode only.
+      accepts. A lowercase commit SHA. Empty, when nothing was pushed, sends
+      no key. `token` mode only.
     required: false
     default: ""
   effect:
-    description: The effect resolve-config resolved for this activity. Required in `token` mode, empty in `check` mode.
+    description: The effect resolve-config resolved for this activity, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
     required: false
     default: ""
   contents:
-    description: The resolved grant's `contents`, `read` or `write`. Required in `token` mode, empty in `check` mode.
+    description: The resolved grant's `contents`, `read` or `write`, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
     required: false
     default: ""
   pull-requests:
-    description: The resolved grant's `pull-requests`, `read` or `write`. Required in `token` mode, empty in `check` mode.
+    description: The resolved grant's `pull-requests`, `read` or `write`, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
     required: false
     default: ""
   issues:
-    description: The resolved grant's `issues`, `read` or `write`. Required in `token` mode, empty in `check` mode.
+    description: The resolved grant's `issues`, `read` or `write`, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
     required: false
     default: ""
   actions:
     description: >-
       The resolved grant's `actions`: `read` when lane-rules.json's
-      `activity-grants` adds it, else empty. `token` mode only.
+      `activity-grants` adds it, else empty; empty expects no `actions`
+      permission. `token` mode only.
     required: false
     default: ""
   actions-variables:
@@ -111,7 +114,8 @@ inputs:
     default: ""
   superseded-ok:
     description: >-
-      `true` ends the step green, with a warning and no token, when the broker
+      `true` ends the step green, with a `lane-token-superseded` warning and
+      no token, when the broker
       answers 403 with reason `workflow-modified`: the caller workflow changed
       on the default branch after this run started, so a newer run does its
       work. Any other denial still fails red. Default `false`.
@@ -119,7 +123,8 @@ inputs:
     default: "false"
   kill-switch-ok:
     description: >-
-      `true` ends the step green, with a notice, no token and the
+      `true` ends the step green, with a `lane-token-stopped` notice
+      (`lane-check-stopped` in `check` mode), no token and the
       `skip-reason` output `kill-switch`, when the broker answers 403 with
       reason `kill-switch`: a kill switch turned on after this run read its
       variables, a designed stop. Every step that uses the token must run
@@ -143,8 +148,8 @@ inputs:
     default: "false"
   pr-not-open-ok:
     description: >-
-      `true` ends the step green, with a notice, no token and the
-      `skip-reason` output `pr-not-open`, when the broker answers 403
+      `true` ends the step green, with a `lane-token-pr-closed` notice, no
+      token and the `skip-reason` output `pr-not-open`, when the broker answers 403
       `pr-not-eligible` with the detail `pull request <pr-number> is not
       open`, exactly: the pull request merged or closed while this run
       waited, a lost race. The same token-output and `skip-reason` rules as
@@ -184,7 +189,7 @@ outputs:
     description: The token's expiry, as the broker returned it.
     value: ${{ steps.request.outputs.expires-at }}
   mint-id:
-    description: The broker's `<check_run_id>-<run_attempt>` for this mint.
+    description: The broker's audit key for this mint, `<check_run_id>-<run_attempt>`.
     value: ${{ steps.request.outputs.mint-id }}
   failure-reason:
     description: >

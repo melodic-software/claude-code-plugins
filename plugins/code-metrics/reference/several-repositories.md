@@ -4,7 +4,7 @@
 target forms of [`target-scope.md`](target-scope.md) (`--repo`, `--repos-from`, `--owner`,
 `--fleet`, `--skip`, or the same request in words). That file owns the forms, "Resolving
 repositories", "Fan-out", "Merging findings" and "Writes stay per repository". This file states
-only what differs for these four skills.
+only what differs for these skills.
 
 With no target form, nothing here applies: each skill runs exactly as its own body says.
 

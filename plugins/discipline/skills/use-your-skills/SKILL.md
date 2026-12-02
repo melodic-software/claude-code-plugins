@@ -75,7 +75,7 @@ discipline, recommend the `skills:` preload.
 Resolve the verification level once with
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill use-your-skills --file docs/conventions/discipline.yaml`
 and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
-`light` and `off` skip the method doc's step 2 and step 3 subagents, as it says, and the review skill that would stand in for one, and the final reply then carries the line `verification: skipped (<level>)` verbatim, such as `verification: skipped (light)`.
+The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries. `light` and `off` also skip the review skill that would stand in for one.
 
 ## Out of scope. Routed, not owned
 

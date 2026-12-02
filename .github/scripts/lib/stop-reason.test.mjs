@@ -65,4 +65,17 @@ describe("workflowOnlyHold", () => {
     assert.equal(check([add("2026-01-02T00:00:00Z", 1)], [note("workflow", "2026-01-02T00:00:00Z")]), false, "a person's add");
     assert.equal(check([drop("2026-01-02T00:00:00Z"), add("2026-01-03T00:00:00Z")], [note("workflow", "2026-01-03T00:00:00Z"), note("security", "no time")]), false, "unreadable time");
   });
+
+  test("a person reason below an escalation marker's first line holds, and a workflow one there counts for nothing", () => {
+    const at = "2026-01-02T00:01:00Z";
+    const escalation = (line) => ({ user: { id: OURS }, created_at: at, body: `<!-- work-items:escalation lane=pr-unblock kind=escalated -->\r\n<!-- pr-unblock resume-key=a -->\r\n${line}\r\nHeld.` });
+    const workflow = [add("2026-01-02T00:00:00Z")];
+    for (const reason of ["security", "cost", "intent", "design"]) {
+      assert.equal(check(workflow, [note("workflow", "2026-01-02T00:00:00Z"), escalation(holdReasonMarker("pr-unblock", reason))]), false, `needs-human ${reason}`);
+      assert.equal(check(workflow, [note("workflow", "2026-01-02T00:00:00Z"), escalation(personReasonLines("work-resolve-issue", reason)[0])]), false, `stop-reason ${reason}`);
+    }
+    assert.equal(check(workflow, [note("workflow", "2026-01-02T00:00:00Z"), escalation(holdReasonMarker("pr-unblock", "workflow"))]), true, "a lower workflow marker adds nothing");
+    assert.equal(check(workflow, [escalation(holdReasonMarker("pr-unblock", "workflow"))]), false, "and supplies none");
+    assert.equal(check(workflow, [note("workflow", "2026-01-02T00:00:00Z"), { ...escalation(holdReasonMarker("pr-unblock", "security")), user: { id: 9 } }]), true, "a person reason by an account not ours");
+  });
 });
