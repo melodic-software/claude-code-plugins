@@ -142,6 +142,10 @@ def test_gate_forwards_every_root_where_away_py_finds_state(home):
             f"{case}: away.py finds the state"
         )
         assert recorder_ran(ctx, SESSION, data), f"{case}: the gate passes the event on"
+        if data is not None:
+            assert not recorder_ran(ctx, OTHER_SESSION, data), (
+                f"{case}: the gate recognises the root and skips an unrelated session"
+            )
 
 
 def test_gate_relays_every_away_decision(home):
