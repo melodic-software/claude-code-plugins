@@ -49,8 +49,8 @@ The main session dispatches via the Agent tool, which it has. Each subagent appl
 
 Main session preparation per subagent:
 
-- ORIGINAL content via `git show HEAD:<file>` (no disk overhead; requires the user pre-staged the baseline)
-- CONDENSED content via the current file body
+- ORIGINAL: `git show HEAD:<file>` written to a file in the run's snapshot directory, since the read-only labeler takes paths and has no shell (requires the user pre-staged the baseline)
+- CONDENSED: the current file's path
 - Prompt body: the semantic-diff prompt owned by this skill (`context/semantic-diff-prompt.md`, which substitutes `{ORIG}` / `{COND}` / `{ARTICLES}` placeholders into a FINDING-block + TOTAL-summary contract); `{ARTICLES}` is the same `compress_articles` value Phase A used
 
 The subagent returns FINDING blocks + a TOTAL summary line per the semantic-diff-prompt contract. A forbidden citation token (training-recall marker) invalidates the dispatch: revert that file's candidate.
