@@ -27,6 +27,7 @@ case "\$mode:\$n" in
   limit-after-1:1 | invalid-first:* | release:*) ok '{"verdict":"release","keep_reason":"none","why":"already on main","evidence":["git cherry -v: - abc st"]}' ;;
   limit-after-1:*) jq -c '.is_error = true | del(.structured_output) | .result = "Claude AI usage limit reached, try again later"' "$JUDGE_RESULT" ;;
   crash:*) printf 'segfault\n' >&2; exit 1 ;;
+  api-error:*) jq -c '.is_error = true | del(.structured_output) | .result = "API Error: 500 overloaded"' "$JUDGE_RESULT"; exit 1 ;;
   publish:*) ok '{"verdict":"publish","keep_reason":"distinct-change","why":"new feature","evidence":["git log: abc feat"]}' ;;
   uncited:*) ok '{"verdict":"release","keep_reason":"none","why":"looks done","evidence":[]}' ;;
   *) ok '{"verdict":"keep","keep_reason":"held-draft","why":"plan draft","evidence":[".work/PLAN.md: draft"]}' ;;
@@ -203,6 +204,12 @@ reset_stub crash
 lane --cap 5
 assert_exit "lane: a judge crash stops the run with exit 1" 1 "$?"
 assert_eq "lane: the crash is the stop reason after one call" '1 crash' "$(calls) $(lane_line '.stopped_on' | tr -d '"')"
+assert_contains "lane: a crash logs the judge's stderr" "$(cat "$STUB/out")" "segfault"
+
+reset_stub api-error
+lane --cap 5
+assert_exit "lane: a judge error answer stops the run with exit 1" 1 "$?"
+assert_contains "lane: a judge error with empty stderr logs the judge's own message" "$(cat "$STUB/out")" "API Error: 500 overloaded"
 
 mkwt pub-a $((OLD_TS + 10))
 mkwt pub-b $((OLD_TS + 20))

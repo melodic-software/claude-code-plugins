@@ -464,7 +464,11 @@ for line in "${rows[@]}"; do
     ERRORS[$cls]=$((${ERRORS[$cls]:-0} + 1))
     stopped="$cls"
     [[ "$cls" == limit ]] || lane_rc=1
-    printf '  judge error %s on %s (exit %s): %s\n' "$cls" "$path" "$jrc" "$(head -c 300 "$jdir/err" | tr '\n' ' ')"
+    printf '  judge error %s on %s (exit %s): %s\n' "$cls" "$path" "$jrc" \
+      "$({
+        head -c 300 "$jdir/err"
+        jq -r '.result // empty' "$jdir/out" 2>/dev/null | head -c 300
+      } | tr '\n' ' ')"
     break
   fi
   answer="$(jq -c '.structured_output // empty' "$jdir/out" 2>/dev/null)"
