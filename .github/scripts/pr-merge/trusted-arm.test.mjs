@@ -384,6 +384,13 @@ test("with merge.pin-hold false, a trusted pull request armed at X and pushed to
   assert.ok(off.lines.some((line) => line.includes("#500 trusted author: lane-source holds are off (merge.lane-source-hold), so nothing holds it for this")), off.lines.join("\n"));
 });
 
+test("with merge.pin-hold false, a trusted pull request armed at X and pushed to a cost path Y is judged again and disarmed for the cost path", async () => {
+  const armed = { enabledAt: "2026-11-27T14:00:00Z" };
+  const result = await run([clean({ autoMergeRequest: armed, comments: [lanesComment(pinBody(OLD_HEAD))], files: ["infra/main.tf"] })], { env: switchesOff("pin-hold") });
+  assert.equal(disarms(result).length, 1, result.lines.join("\n"));
+  assert.match(leftLine(result, 500), /disarmed: it changes infra\/main\.tf, a cost path;/);
+});
+
 test("with merge.lane-source-hold absent from the config, #19128's lane-source shape stays unarmed", async () => {
   const config = JSON.parse(readFileSync(ENV.RESOLVED_CONFIG, "utf8"));
   delete config.merge["lane-source-hold"];

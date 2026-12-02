@@ -796,12 +796,9 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
     if (held !== null) {
       return { action: "disarm", reason: held };
     }
-    const laneSourced = moved !== null ? laneSourceHeld(facts) : null;
-    if (laneSourced?.action) {
-      return laneSourced;
-    }
-    if (laneSourced !== null && laneSourceHold) {
-      return { action: "disarm", reason: laneSourced.reason };
+    if (moved !== null) {
+      const judged = judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold);
+      return judged.action === "arm" ? none("already armed") : judged.action === "none" ? { action: "disarm", reason: judged.reason } : judged;
     }
     if (!("verify" in facts)) {
       return { action: "verify", reason: "its verifier verdict is not read yet" };
@@ -834,29 +831,6 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
   }
   const stale = Array.isArray(facts.comments) ? stalePin(facts.comments, bot, pull.headRefOid) : null;
   return stale === null ? judged : { action: "unpin", reason: `${judged.reason}; ${stale}` };
-}
-
-/**
- * The lane-source hold on an armed trusted pull request whose head moved off its pin: a read still to make
- * ({ action, reason }), a reason to disarm ({ reason }), or null when no lane source changes.
- */
-function laneSourceHeld(facts) {
-  if (!("files" in facts)) {
-    return { action: "files", reason: "its changed files are not read yet" };
-  }
-  if (facts.files?.capped === true) {
-    return { reason: FILES_CAPPED_REASON };
-  }
-  if (!Array.isArray(facts.files?.paths)) {
-    return { reason: "its changed files could not be read, so its lane sources are not checked" };
-  }
-  if (!("laneSources" in facts)) {
-    return { action: "lane-source", reason: "its lane-source paths are not checked yet" };
-  }
-  if (!Array.isArray(facts.laneSources)) {
-    return { reason: "its lane-source paths could not be checked" };
-  }
-  return facts.laneSources.length > 0 ? { reason: laneSourceReason(facts.laneSources) } : null;
 }
 
 /** What a trusted author's hold switch turned off would have held, for the log, or null. */
