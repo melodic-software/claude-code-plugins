@@ -20,16 +20,18 @@ port_status() {
   return 0
 }
 
+# shellcheck source=../../../lib/managed-scope.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/managed-scope.sh"
+
 settings_files() {
-  local project="${CLAUDE_PROJECT_DIR:-$PWD}" managed="${NET_PROBE_MANAGED_DIR:-}"
-  if [[ -z "$managed" ]]; then
-    if [[ "$(uname -s)" == Darwin ]]; then managed="/Library/Application Support/ClaudeCode"; else managed=/etc/claude-code; fi
-  fi
+  local project="${CLAUDE_PROJECT_DIR:-$PWD}" override="" dropin
+  [[ -n "${NET_PROBE_MANAGED_DIR:-}" ]] && override="$NET_PROBE_MANAGED_DIR/managed-settings.json"
+  dropin="$(mscope::dropin_dir "$override")"
   printf '%s\n' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" \
     "$project/.claude/settings.json" "$project/.claude/settings.local.json" \
-    "$managed/managed-settings.json"
-  if [[ -d "$managed/managed-settings.d" ]]; then
-    find "$managed/managed-settings.d" -maxdepth 1 -name '*.json' -print | LC_ALL=C sort
+    "$(mscope::base_file "$override")"
+  if [[ -d "$dropin" ]]; then
+    find "$dropin" -maxdepth 1 -name '*.json' -print | LC_ALL=C sort
   fi
 }
 

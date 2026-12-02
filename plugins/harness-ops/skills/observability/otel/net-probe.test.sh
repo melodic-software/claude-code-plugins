@@ -87,6 +87,17 @@ if command -v jq >/dev/null 2>&1; then
 else
   skip_case "no jq for the settings-file sub-cases"
 fi
+managed_file() { (
+  unset NET_PROBE_MANAGED_DIR
+  OSTYPE="$1" PROGRAMFILES='C:\Program Files'
+  settings_files | sed -n 4p
+); }
+assert_eq "default managed settings on Linux" "/etc/claude-code/managed-settings.json" \
+  "$(managed_file linux-gnu)"
+assert_eq "default managed settings on macOS" \
+  "/Library/Application Support/ClaudeCode/managed-settings.json" "$(managed_file darwin23)"
+assert_eq "default managed settings on Windows Git Bash" \
+  'C:\Program Files\ClaudeCode\managed-settings.json' "$(managed_file msys)"
 assert_eq "collector_status probes the configured port" "127.0.0.1:$FREE_PORT free" \
   "$(with_env OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$FREE_PORT" collector_status)"
 
