@@ -154,6 +154,8 @@ assert_eq "prune-task: no task" "prune-task:missing" "$(prune_task_line)"
 export STUB_SCHTASKS_XML
 STUB_SCHTASKS_XML="$(task_xml "$PWSH" "$LAUNCHER")"
 assert_eq "prune-task: the provisioned launcher" "prune-task:provisioned" "$(prune_task_line)"
+STUB_SCHTASKS_XML="$(task_xml "$PWSH" "${LAUNCHER/observability\/otel\//observability/scripts/}")"
+assert_eq "prune-task: the provisioned launcher on the public entry" "prune-task:provisioned" "$(prune_task_line)"
 STUB_SCHTASKS_XML="$(task_xml "$PWSH" "${LAUNCHER/harness-ops@/other-plugin@}")"
 assert_eq "prune-task: a launcher naming another plugin key is not provisioned" "prune-task:stale path" "$(prune_task_line)"
 STUB_SCHTASKS_XML="$(task_xml "$PWSH" "$LAUNCHER" '<Enabled>false</Enabled>')"
@@ -167,6 +169,13 @@ assert_eq "prune-task: pwsh that only names the plugin index is not provisioned"
 STUB_SCHTASKS_XML="$(task_xml "$GIT_BASH" "\"$HAND\"")"
 assert_eq "prune-task: a hand-registered path that still exists" "prune-task:hand-registered" \
   "$(prune_task_line)"
+PUBLIC_HAND="$TMP/hand/harness-ops/0.62.4/skills/observability/scripts/prune-otel-store.sh"
+mkdir -p "${PUBLIC_HAND%/*}"
+: >"$PUBLIC_HAND"
+STUB_SCHTASKS_XML="$(task_xml "$GIT_BASH" "\"$PUBLIC_HAND\"")"
+assert_eq "prune-task: a hand-registered public entry that still exists" "prune-task:hand-registered" \
+  "$(prune_task_line)"
+STUB_SCHTASKS_XML="$(task_xml "$GIT_BASH" "\"$HAND\"")"
 rm "$HAND"
 assert_eq "prune-task: a hand-registered path the orphan sweep removed" "prune-task:stale path" \
   "$(prune_task_line)"
