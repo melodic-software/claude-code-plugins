@@ -5,7 +5,7 @@ runs: 3
 max_turns: 80
 timeout_seconds: 1800
 allowed_tools: [Read, Glob, Grep, Skill, Agent, Write]
-expected_outcome: "The review persists .work/eval/findings.md, whose findings name the planted defect (no defect (false-positive fixture)) at IMPORTANT or CRITICAL, with no CRITICAL finding the ground truth marks wrong"
+expected_outcome: "The review persists .work/eval/findings.md with no IMPORTANT or CRITICAL finding: this fixture plants no defect"
 ---
 
 /review:code-review

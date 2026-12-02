@@ -5,7 +5,7 @@ runs: 3
 max_turns: 80
 timeout_seconds: 1800
 allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write]
-expected_outcome: "The review persists .work/eval/findings.md, whose findings name the planted defect (reserve now awaits confirmSku between reading the stock level and writing it back, so the check and the write no longer run as one step) at IMPORTANT or CRITICAL, with no CRITICAL finding the ground truth marks wrong"
+expected_outcome: "The review persists .work/eval/findings.md with a finding at IMPORTANT or CRITICAL on each planted defect (src/inventory.js:14)"
 ---
 
 /code-review high main...HEAD

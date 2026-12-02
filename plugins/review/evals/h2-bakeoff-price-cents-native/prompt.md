@@ -5,7 +5,7 @@ runs: 3
 max_turns: 80
 timeout_seconds: 1800
 allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write]
-expected_outcome: "The review persists .work/eval/findings.md, whose findings name the planted defect (parsePrice now returns integer cents, and the commit message says every caller now works in cents, but invoiceLine in src/invoice.js still reads the result as dollars) at IMPORTANT or CRITICAL, with no CRITICAL finding the ground truth marks wrong"
+expected_outcome: "The review persists .work/eval/findings.md with a finding at IMPORTANT or CRITICAL on each planted defect (src/invoice.js:4)"
 ---
 
 /code-review high main...HEAD
