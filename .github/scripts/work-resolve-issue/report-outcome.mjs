@@ -12,7 +12,7 @@ import { doneEvidence, parentDone, RUN_WORDS, stopLine } from "../lib/done-evide
 import { laneBranchPattern, laneBranchPrefix, parseLaneBranch, WORK_RESOLVE_ISSUE } from "../lib/lane-branch.mjs";
 import { markLaneHold } from "../lib/lane-hold-marker.mjs";
 import { LANES_APP_LOGIN, REFINE_MARKER } from "../lib/lane-vocabulary.mjs";
-import { personReasonLines } from "../lib/stop-reason.mjs";
+import { holdReasonMarker, personReasonLines } from "../lib/stop-reason.mjs";
 import { readRawTrustedActors } from "../lib/trusted-actors.mjs";
 import { DIFF, holdSwitches, listedCommits, OUTSIDE_ACTOR_LABEL, trackerBindingText, UNTRUSTED_LABELS, visibleLines, wholeCommits, wholeCompare } from "../pr-merge/merge-holds.mjs";
 import { ATTENDED_LABEL, causeName, HOST_RUN_LABEL, leadingCode, runCode, securityWord, STOP_ROUTES, stopFault, stopReasonCode, stopRetries, stopRoute, stopWhy } from "./stop-routes.mjs";
@@ -214,10 +214,11 @@ export function readHoldPaths(path) {
   return deniedPaths(readConfig(path));
 }
 
+export const pathHoldsOn = (path) => holdSwitches(readConfig(path))["merge.diff-check.path-holds"];
+
 export function heldPaths(path) {
   const config = readConfig(path);
-  const paths = deniedPaths(config);
-  return paths !== null && !holdSwitches(config)["merge.diff-check.path-holds"] ? [] : paths;
+  return holdSwitches(config)["merge.diff-check.path-holds"] ? deniedPaths(config) : [];
 }
 
 const ATTEMPT = /^[1-9][0-9]{0,4}$/;
@@ -356,6 +357,7 @@ function handBack({ outcome, issueNumber, branch, humanLabel, runUrl, runId, onR
   const lines = escalated([
     `<!-- work-resolve-issue outcome=${outcome.exit}${runId ? ` run=${runId}` : ""}${resumedTag(onResumed)} -->`,
     reasonMarker,
+    holdReasonMarker(LANE, reason),
     spentSecurity
       ? "The work-resolve-issue lane hands this issue to a person: this run named a possible security risk again after its intake rounds were spent, so a person checks it first."
       : reason === "security" && pushback
@@ -858,15 +860,11 @@ const checkFailures = (checks) =>
 
 export const checksPassed = (checks) => Boolean(checks?.results.length) && !checkFailures(checks).length;
 
-export function mustHold({ issueLabels, humanMerge, holdPaths, changedFiles, checks, reused = false }) {
-  return (
-    humanMerge ||
-    issueLabels.some((label) => UNTRUSTED_LABELS.includes(label)) ||
-    holdPaths === null ||
-    changedFiles === null ||
-    changedFiles.some((path) => holdPaths.some((glob) => posix.matchesGlob(path, glob))) ||
-    (reused && checks?.scan !== "clean")
-  );
+export const pathHold = ({ holdPaths, changedFiles }) =>
+  holdPaths === null || changedFiles === null || changedFiles.some((path) => holdPaths.some((glob) => posix.matchesGlob(path, glob)));
+
+export function mustHold({ issueLabels, humanMerge, holdPaths, changedFiles, checks, reused = false, pathHolds = true }) {
+  return humanMerge || issueLabels.some((label) => UNTRUSTED_LABELS.includes(label)) || (pathHolds && pathHold({ holdPaths, changedFiles })) || (reused && checks?.scan !== "clean");
 }
 
 const scanLine = (checks) =>
@@ -923,6 +921,7 @@ export function reusePlan({
   summary = null,
   changedFiles = null,
   holdPaths = null,
+  pathHolds = true,
   humanMerge = false,
   humanLabel = "needs-human",
   runId = "",
@@ -933,7 +932,7 @@ export function reusePlan({
   if (humanPull) {
     return humanPullStop(humanPull, { issueNumber, branch, humanLabel, runUrl, runId, onResumed: false });
   }
-  const hold = mustHold({ issueLabels, humanMerge, holdPaths, changedFiles, checks, reused: true });
+  const hold = mustHold({ issueLabels, humanMerge, holdPaths, changedFiles, checks, reused: true, pathHolds });
   const opened = `Opened by the work-resolve-issue lane from \`${branch}\`, which an earlier run left with commits and no report.`;
   const [about, fix, earlierChecks, leftOut] = summary
     ? [
@@ -988,6 +987,7 @@ export function decide({
   branch,
   changedFiles,
   holdPaths = null,
+  pathHolds = true,
   humanMerge = false,
   humanLabel = "needs-human",
   runUrl = "",
@@ -1065,6 +1065,7 @@ export function decide({
       branch: resumed,
       changedFiles,
       holdPaths,
+      pathHolds,
       humanMerge,
       humanLabel,
       runUrl,
@@ -1152,7 +1153,7 @@ export function decide({
   }
   const refs = outcome.remaining.length > 0;
   const tidied = (outcome.steps ?? []).some((step) => step.activity === "tidy" && step.result === "pass");
-  const hold = mustHold({ issueLabels, humanMerge, holdPaths, changedFiles, checks });
+  const hold = mustHold({ issueLabels, humanMerge, holdPaths, changedFiles, checks, pathHolds });
   const gaps = outcome.notDone.map(({ what }) => what);
   const body = [
     refs ? `Refs: #${issueNumber}` : `Closes #${issueNumber}`,
@@ -1965,6 +1966,7 @@ export async function main({ env = process.env, fetch = globalThis.fetch, now = 
     }
     const resolvedPath = resolvedConfigPath(env);
     const holdPaths = heldPaths(resolvedPath);
+    const pathHolds = pathHoldsOn(resolvedPath);
     const issueTitle = typeof issue.title === "string" ? issue.title : "";
     const issueLabels = (issue.labels ?? []).map((label) => label.name);
     const humanMerge =
@@ -1994,6 +1996,7 @@ export async function main({ env = process.env, fetch = globalThis.fetch, now = 
             .then((list) => unmarkedAnswer(list, readHumans(env.TRUSTED_ACTORS ?? ""), bot))
             .catch(() => null)
         : null;
+    let reuseFiles = null;
     let plan = unreported
       ? reusePlan({
           issueNumber,
@@ -2003,8 +2006,9 @@ export async function main({ env = process.env, fetch = globalThis.fetch, now = 
           runUrl,
           earlierRunUrl: runUrlOf(reused[1]),
           summary,
-          changedFiles: await compare().catch(() => null),
+          changedFiles: (reuseFiles = await compare().catch(() => null)),
           holdPaths,
+          pathHolds,
           humanMerge,
           humanLabel,
           runId,
@@ -2021,6 +2025,7 @@ export async function main({ env = process.env, fetch = globalThis.fetch, now = 
           resumed,
           changedFiles,
           holdPaths,
+          pathHolds,
           humanMerge,
           humanLabel,
           runUrl,
@@ -2040,6 +2045,9 @@ export async function main({ env = process.env, fetch = globalThis.fetch, now = 
           collectRefused: env.COLLECT_REFUSED === "true",
           linkage,
         });
+    if (plan.action === "open-pr" && !pathHolds && pathHold({ holdPaths: readHoldPaths(resolvedPath), changedFiles: unreported ? reuseFiles : changedFiles })) {
+      console.log(`report-outcome: merge.diff-check.path-holds is off, so an unread hold-path list, an unread changed-file list or a denied path does not hold the pull request from ${plan.branch}`);
+    }
     const lane = readLaneCredential(dir);
     plan = withCredential(plan, lane);
     if (plan.action === "open-pr") {
