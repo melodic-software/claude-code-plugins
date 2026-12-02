@@ -142,6 +142,7 @@ function taskkillPath(env) {
  *   timeoutMs: number,
  *   maxStdoutBytes: number,
  *   clock: import('../../kernel/ports/ports.mjs').Clock,
+ *   cache?: { read: (key: string) => Promise<{ hit: boolean, value?: string }>, write: (key: string, value: string) => Promise<void> },
  * }} options
  */
 export function createCommandSecretProvider({
@@ -155,6 +156,7 @@ export function createCommandSecretProvider({
   timeoutMs,
   maxStdoutBytes,
   clock,
+  cache,
 } = /** @type {any} */ ({})) {
   required(cwd, 'cwd, a working directory outside the project', (value) => typeof value === 'string' && value !== '');
   required(timeoutMs, 'timeoutMs, a positive number', (value) => typeof value === 'number' && value > 0);
@@ -167,6 +169,8 @@ export function createCommandSecretProvider({
   const memo = new Map();
   /** @type {Map<string, { promise: Promise<string>, stop: () => void }>} */
   const inFlight = new Map();
+  /** @type {Set<Promise<void>>} */
+  const pendingWrites = new Set();
   let closed = false;
 
   function treeKill(child, exited) {
@@ -272,13 +276,34 @@ export function createCommandSecretProvider({
   }
 
   /**
-   * @param {{ command: string[] }} ref
+   * @param {{ command: string[], cacheLastKnownGood?: boolean }} ref
    * @param {string} key
    * @param {string} label
    */
   function fetch(ref, key, label) {
     const attempt = run(ref.command, label);
+    const useCache = ref.cacheLastKnownGood === true && cache !== undefined;
     const promise = attempt.promise
+      .then(
+        (value) => {
+          if (useCache) {
+            const write = Promise.resolve()
+              .then(() => cache.write(key, value))
+              .catch(() => {})
+              .finally(() => pendingWrites.delete(write));
+            pendingWrites.add(write);
+          }
+          return value;
+        },
+        async (error) => {
+          if (!useCache || !error.soft || closed) throw error;
+          const cached = await Promise.resolve()
+            .then(() => cache.read(key))
+            .catch(() => ({ hit: false }));
+          if (cached?.hit === true && typeof cached.value === 'string') return cached.value;
+          throw error;
+        },
+      )
       .then((value) => {
         if (!closed) memo.set(key, value);
         return value;
@@ -340,11 +365,12 @@ export function createCommandSecretProvider({
       if (!inFlight.has(key)) memo.delete(key);
     },
 
-    /** Ends every in-flight process tree and forgets every value. */
+    /** Ends every in-flight process tree, forgets every value and waits for pending cache writes. */
     async close() {
       closed = true;
       for (const entry of inFlight.values()) entry.stop();
       memo.clear();
+      await Promise.allSettled([...pendingWrites]);
     },
   };
 }
