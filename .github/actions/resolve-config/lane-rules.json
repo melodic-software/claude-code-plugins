@@ -82,6 +82,36 @@
     "forbidden-effects": ["merge"],
     "never": "Merges"
   },
+  "pr-unblock-resolve-conflicts": {
+    "stage": "fix",
+    "forbidden-effects": ["merge"],
+    "never": "Merges"
+  },
+  "pr-unblock-address-feedback": {
+    "stage": "fix",
+    "forbidden-effects": ["merge"],
+    "never": "Merges"
+  },
+  "pr-unblock-review-dependency": {
+    "stage": "fix",
+    "forbidden-effects": ["merge"],
+    "never": "Merges"
+  },
+  "pr-unblock-fix-ci": {
+    "stage": "fix",
+    "forbidden-effects": ["merge"],
+    "never": "Merges"
+  },
+  "pr-unblock-sync-shared-copies": {
+    "stage": "fix",
+    "forbidden-effects": ["merge"],
+    "never": "Merges"
+  },
+  "pr-unblock-fix-test-scope": {
+    "stage": "fix",
+    "forbidden-effects": ["merge"],
+    "never": "Merges"
+  },
   "pr-merge": {
     "stage": "merge",
     "forbidden-effects": [],

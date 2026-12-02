@@ -35,6 +35,44 @@ expect "the rewrite is re-staged: the index holds the formatted bytes" "Get-Chil
 expect "re-staged: no unstaged change remains" "" "$(git -C "$REPO" diff --name-only)"
 
 new_repo
+printf 'get-childitem .\n' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+git -C "$REPO" commit -q -m unformatted --no-verify
+printf 'get-childitem .\nget-date\n' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+expect "only the line the commit adds is formatted" "0|a.ps1|" "$(check "$REPO")"
+expect "the untouched miscased line keeps its bytes in the index" "$(printf 'get-childitem .\nGet-Date')" "$(git -C "$REPO" show :a.ps1)"
+
+new_repo
+printf 'get-childitem .\nget-date' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+git -C "$REPO" commit -q -m no-final-newline --no-verify
+printf 'get-item .\nget-childitem .\nget-date' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+check "$REPO" >/dev/null
+expect "an untouched last line with no final newline keeps its bytes" "$(printf 'Get-Item .\nget-childitem .\nget-datex')" "$(
+  git -C "$REPO" show :a.ps1
+  printf x
+)"
+printf 'get-item .\nget-childitem .\nget-date\nget-host' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+check "$REPO" >/dev/null
+expect "an added last line gets a final newline, and the line it follows counts as changed" "$(printf 'Get-Item .\nget-childitem .\nGet-Date\nGet-Host\nx')" "$(
+  git -C "$REPO" show :a.ps1
+  printf x
+)"
+
+new_repo
+printf 'function A {\n    get-childitem .\n}\n\nfunction B {\n    get-childitem .\n    get-date\n}\n' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+git -C "$REPO" commit -q -m unformatted --no-verify
+printf 'function A {\n    get-childitem .\n}\n\nfunction B {\n    get-childitem .\n    get-item .\n}\n' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+expect "a changed line inside a function is formatted" "0|a.ps1|" "$(check "$REPO")"
+expect "untouched lines in the same and another function keep their bytes" \
+  "$(printf 'function A {\n    get-childitem .\n}\n\nfunction B {\n    get-childitem .\n    Get-Item .\n}')" "$(git -C "$REPO" show :a.ps1)"
+
+new_repo
 printf 'get-childitem .\n$global:foo = 1\n' >"$REPO/a.ps1"
 git -C "$REPO" add a.ps1
 expect "formatting only: a lint finding on an added line never blocks the format entry" "0|a.ps1|" "$(check "$REPO")"
@@ -264,7 +302,7 @@ expect "the record's command never ran" "no" "$([[ -e "$REPO/ran-record" ]] && e
 new_repo
 INSTALL="$PLUGIN/lib/git-hooks/install.mjs"
 status="$(node "$INSTALL" copy --scope local --repo "$REPO")"
-expect "the vendored installer installs both entries" '[{"entry":"format","status":"installed"},{"entry":"lint","status":"installed"}]' "$status"
+expect "the vendored installer installs the format entry alone" '[{"entry":"format","status":"installed"}]' "$status"
 expect "the installed format copy carries the stamp on line 2" yes \
   "$(grep -qE '^# powershell-format format sha256:[0-9a-f]{64}$' < <(sed -n 2p "$REPO/.git/hooks/powershell-format/format.sh") && echo yes)"
 expect "the adapter assets are installed beside the scripts" yes \
@@ -277,15 +315,13 @@ expect "the commit holds the formatted bytes" "Get-ChildItem ." "$(git -C "$REPO
 expect "the work tree matches the commit" "" "$(git -C "$REPO" status --porcelain)"
 printf 'Get-ChildItem .\n$global:foo = 1\n' >"$REPO/a.ps1"
 git -C "$REPO" add a.ps1
-err="$(git -C "$REPO" commit -q -m finding 2>&1)"
-expect "git commit fails on a finding on an added line" "1" "$?"
-expect "the commit failure names the line" "a.ps1:2: [Warning] PSAvoidGlobalVars:" "$(printf '%s\n' "$err" | head -1 | sed "s/ Found.*//")"
-expect "verify reports both entries ok after the install" "ok	format
-ok	lint" "$(node "$INSTALL" verify --repo "$REPO")"
+git -C "$REPO" commit -q -m finding >/dev/null 2>&1
+expect "a lint finding on an added line no longer blocks the commit" "0" "$?"
+expect "verify reports the format entry ok after the install" "ok	format" "$(node "$INSTALL" verify --repo "$REPO")"
 
 new_repo
 git -C "$REPO" config checks.powershell-format.powershell-check.declined true
-expect "a powershell-check decline carries to format and lint" "declined,declined" \
+expect "a powershell-check decline carries to format" "declined" \
   "$(node "$INSTALL" verify --repo "$REPO" | cut -f1 | paste -sd, -)"
 
 printf 'C:\\134 %s 9p rw 0 0\n/dev/sdc / ext4 rw 0 0\n' "$WORK/win" >"$WORK/mounts"

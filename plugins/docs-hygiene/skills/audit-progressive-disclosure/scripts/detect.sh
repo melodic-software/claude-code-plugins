@@ -8,7 +8,7 @@ Usage: detect.sh <path> [<path> ...]
 
 Emit progressive-disclosure facts for markdown files or directories.
 Directories are scanned recursively for *.md (skipping node_modules, .git,
-vendor, evals/fixtures). A directory containing SKILL.md is additionally
+vendor, evals/fixtures, CHANGELOG.md). A directory containing SKILL.md is additionally
 analyzed as a hub root (orphan spokes, spoke-to-spoke chains).
 Exit: 0 facts emitted, 2 usage/environment error.
 USAGE
@@ -29,7 +29,8 @@ collect() {
     rel="${f#"$root"/}"
     case "$rel" in
       node_modules/* | */node_modules/* | .git/* | */.git/* | \
-        vendor/* | */vendor/* | evals/fixtures/* | */evals/fixtures/*) continue ;;
+        vendor/* | */vendor/* | evals/fixtures/* | */evals/fixtures/* | \
+        CHANGELOG.md | */CHANGELOG.md) continue ;;
       *) printf '%s\n' "$f" ;;
     esac
   done
@@ -142,7 +143,7 @@ md_links() {
         *.md) ;;
         *) continue ;;
       esac
-      printf '%s\t%s\t%s\n' "$ln" "$target" "$(line_ctx "$1" "$ln")"
+      printf '%s\t%s\tlink\t%s\n' "$ln" "$target" "$(line_ctx "$1" "$ln")"
     done
 }
 
@@ -159,13 +160,68 @@ backtick_paths() {
       span="${hit#*:}"
       span="${span//\`/}"
       target="${span%%#*}"
-      case "$target" in
+      case "${target#\$\{CLAUDE_[A-Z_]*\}/}" in
         /* | *[!A-Za-z0-9._+/-]*) continue ;;
         */*.md) ;;
         *) continue ;;
       esac
-      printf '%s\t%s\t%s\n' "$ln" "$target" "$(line_ctx "$1" "$ln")"
+      printf '%s\t%s\ttick\t%s\n' "$ln" "$target" "$(line_ctx "$1" "$ln")"
     done
+}
+
+ancestor_with() {
+  local d="$1" rel=''
+  [[ "$d" == /* ]] || {
+    rel=1
+    d="$PWD/$d"
+  }
+  while :; do
+    if [[ -e "$d/$2" ]]; then
+      if [[ -n "$rel" && "$d" == "$PWD"* ]]; then
+        d="${d#"$PWD"}"
+        d="${d#/}"
+        d="${d:-.}"
+      fi
+      printf '%s' "$d"
+      return 0
+    fi
+    [[ -z "$d" || "$d" == / ]] && return 1
+    d="${d%/*}"
+  done
+}
+
+pointer_paths() {
+  local dir="$1" target="$2" kind="$3" rest base
+  case "$target" in
+    \$\{CLAUDE_*\}/*)
+      rest="${target#*\}/}"
+      # shellcheck disable=SC2016,SC2310  # literal-token patterns; a missing root is not fatal
+      case "$target" in
+        '${CLAUDE_PLUGIN_ROOT}/'*) base="$(ancestor_with "$dir" .claude-plugin/plugin.json)" || : ;;
+        '${CLAUDE_SKILL_DIR}/'*) base="$(ancestor_with "$dir" SKILL.md)" || : ;;
+        '${CLAUDE_PROJECT_DIR}/'*) base="$(ancestor_with "$dir" .git)" || : ;;
+        *) return 0 ;;
+      esac
+      if [[ -n "$base" ]]; then printf '%s\n' "$base/$rest"; else printf '%s\n' "$dir/$target"; fi
+      ;;
+    *)
+      printf '%s\n' "$dir/$target"
+      [[ "$kind" == tick ]] || return 0
+      for rest in SKILL.md .claude-plugin/plugin.json .git; do
+        # shellcheck disable=SC2310  # a missing root is skipped, not fatal
+        base="$(ancestor_with "$dir" "$rest")" && printf '%s\n' "$base/$target"
+      done
+      ;;
+  esac
+  return 0
+}
+
+pointer_resolves() {
+  local p
+  while IFS= read -r p; do
+    [[ -f "$p" ]] && return 0
+  done < <(pointer_paths "$1" "$2" "$3")
+  return 1
 }
 
 FILE_RECORDS="$(mktemp)"
@@ -194,13 +250,16 @@ for i in "${!TARGETS[@]}"; do
 
   dir="$(dirname "$f")"
   seen_ptr=()
-  while IFS=$'\t' read -r ln target ctx; do
+  while IFS=$'\t' read -r ln target kind ctx; do
     [[ -z "${target:-}" ]] && continue
     key="$ln"$'\t'"$target"
     [[ -n "${seen_ptr[$key]:-}" ]] && continue
     seen_ptr[$key]=1
+    # shellcheck disable=SC2310  # an unknown token yields no path; skip it
+    [[ -z "$(pointer_paths "$dir" "$target" "$kind")" ]] && continue
     pointers=$((pointers + 1))
-    if [[ -f "$dir/$target" ]]; then
+    # shellcheck disable=SC2310  # the return code is the verdict
+    if pointer_resolves "$dir" "$target" "$kind"; then
       resolved='yes'
     else
       resolved='no'
@@ -240,10 +299,10 @@ normalize() {
 
 ref_candidates() {
   {
-    md_links "$1" | cut -f2
+    md_links "$1" | cut -f2,3
     # shellcheck disable=SC2016  # literal backticks are the matched delimiters
-    { grep -oE '`[^` ]+\.md`' "$1" 2>/dev/null || true; } | tr -d '`'
-    backtick_paths "$1" | cut -f2
+    { grep -oE '`[^` ]+\.md`' "$1" 2>/dev/null || true; } | tr -d '`' | sed 's/$/\ttick/'
+    backtick_paths "$1" | cut -f2,3
   } | LC_ALL=C sort -u
 }
 
@@ -255,11 +314,11 @@ for hub in "${HUB_ROOTS[@]:-}"; do
     cur="${queue[0]}"
     queue=("${queue[@]:1}")
     curdir="$(dirname "$cur")"
-    while IFS= read -r cand; do
+    while IFS=$'\t' read -r cand kind; do
       [[ -z "$cand" ]] && continue
-      for base_dir in "$curdir" "$hub"; do
+      while IFS= read -r raw; do
         # shellcheck disable=SC2310  # normalize failure = unresolvable ref; skip is the handling
-        t="$(normalize "$base_dir/$cand")" || continue
+        t="$(normalize "$raw")" || continue
         [[ -f "$t" ]] || continue
         case "$t" in
           "$hub"/*) ;;
@@ -269,7 +328,7 @@ for hub in "${HUB_ROOTS[@]:-}"; do
           reached[$t]=1
           queue+=("$t")
         fi
-      done
+      done < <(pointer_paths "$curdir" "$cand" "$kind")
     done < <(ref_candidates "$cur")
   done
   while IFS= read -r spoke; do
@@ -282,7 +341,7 @@ for hub in "${HUB_ROOTS[@]:-}"; do
       printf 'orphan\t%s\thub=%s\n' "$spoke" "$hub" >>"$ORPHAN_RECORDS"
       orphans=$((orphans + 1))
     fi
-    while IFS=$'\t' read -r ln target ctx; do
+    while IFS=$'\t' read -r ln target _ _; do
       [[ -z "${target:-}" ]] && continue
       chains=$((chains + 1))
       printf 'chain\t%s\t%s\t%s\n' "$spoke" "$ln" "$target" >>"$CHAIN_RECORDS"

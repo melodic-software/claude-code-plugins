@@ -204,7 +204,7 @@ run_trial() {
   local dir="$WORK/$arm"
   git -C "$dir" checkout -q -- . 2>/dev/null
   timeout 300 "$CLAUDE_BIN" -p "$TASK" \
-    --allowedTools Read Edit Write >"$WORK/${arm}-${n}.out" 2>"$WORK/${arm}-${n}.err"
+    --allowedTools Read,Edit,Write >"$WORK/${arm}-${n}.out" 2>"$WORK/${arm}-${n}.err"
 }
 
 build_arm control
