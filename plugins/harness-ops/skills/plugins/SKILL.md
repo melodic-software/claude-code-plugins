@@ -201,7 +201,9 @@ Every row is a function of digest fields: [scripts/verdict.jq](scripts/verdict.j
 [scripts/fixtures/render/](scripts/fixtures/render/) record every shape the report takes. Why a row
 says what it says lives in [context/sync.md](context/sync.md) and
 [context/stale-records-cache-content.md](context/stale-records-cache-content.md). The `Result:`
-verdict counts `Action needed` items only; a `remedy:` on another row still applies.
+verdict counts `Action needed` items only; a `remedy:` on another row still applies. Catalog
+plugins not yet installed come last under `Action needed`; past three, each marketplace's are one
+count line whose `ids:` line names where the digest lists them.
 
 Paste the render as printed. Do not restate a number, an id, a scope, or a count it already
 carries, and do not add rows: an omitted row is an empty digest field, not proof that nothing
