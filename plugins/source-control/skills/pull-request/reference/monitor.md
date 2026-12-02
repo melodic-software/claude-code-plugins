@@ -2,7 +2,9 @@
 
 ## Contents
 
-- [At a glance](#at-a-glance)
+- [Action contract](#action-contract)
+- [Operating rules](#operating-rules)
+- [Gotchas](#gotchas)
 - [Monitor entry checklist](#monitor-entry-checklist-in-order-before-any-monitoring-work)
 - [Per-iteration monitoring checklist](#per-iteration-monitoring-checklist-on-every-ci-or-comment-event)
 - [3.0 Expected PR actors and merge readiness](#30-expected-pr-actors-and-merge-readiness)
@@ -22,9 +24,44 @@ Phase 3 is an **async event loop**, not a sequential pipeline. After every push 
 
 **The dispatching session owns the watch.** A dispatched subagent's job ends when its pull request is marked ready, with the full head sha in its report; the session that dispatched it runs this phase and the merge.
 
-## At a glance
+## Action contract
 
-From SKILL.md "Arguments", the `monitor` row: Watch CI, fix failures, evaluate comments. **Three-tier event delivery: (1) push channel** when your environment ships a forge-events channel (an MCP server delivering webhook events into the session), ~0 idle requests; **(2) Monitor tool** fallback (90s poll); **(3) polling** in cloud/headless sessions, plus the PR-activity subscription where the session offers it. Check the push channel first per [monitor.md](monitor.md) §3.0.05 before falling back
+| Action | Entry point | Use case |
+|--------|-------------|----------|
+| `monitor` | Phase 3 | Watch CI, fix failures, evaluate comments. **Three-tier event delivery: (1) push channel** when your environment ships a forge-events channel (an MCP server delivering webhook events into the session), ~0 idle requests; **(2) Monitor tool** fallback (90s poll); **(3) polling** in cloud/headless sessions, plus the PR-activity subscription where the session offers it. Check the push channel first per [monitor.md](monitor.md) §3.0.05 before falling back |
+
+## Operating rules
+
+- **Monitor cadence:** `monitor` polls the PR's checks (the §3.0.1 REST read) and comment fetches every 90 seconds, see [monitor.md](monitor.md) §3.1; every loop follows the [API budget](../../../reference/providers/github/README.md#api-budget). A wait is a REST poll that runs in the background (the §3.0.1 Monitor watch, or a `run_in_background` poll where Monitor is unavailable), never a foreground `sleep` or `until` loop and never the CLI's blocking checks watch, and it first reports each pending job as queued or running ("Waiting on a pending check"). A dispatched subagent does not wait: it stops once its PR is marked ready and reports the full head sha, and the dispatching session watches and merges ([monitor.md](monitor.md)).
+- **Research-driven fixes** are the point of the monitor phase: a short research burst costs little; an unresearched fix costs a lot
+- **Max 3 CI fix iterations**, to stop fix-push-fail loops
+- **Findings triage**:
+  - **Bot comments classified CORRECT** (Codex, claude-review, etc., after evidence-based verification against actual code): **auto-fix + test + react 👍 + D5 reply in the same turn, then push with the round's other fixes and post the D7 reply** ([monitor.md](monitor.md) §3.3.2). No user-approval pause: the CORRECT/INCORRECT classification is the safety gate. Applies when the fix is small and scoped (<~50 LOC, single concern); pause for cross-cutting refactors even when CORRECT
+  - **Bot comments classified INCORRECT**: autonomous 👎 reaction + reply with research-backed counter-evidence. Never silently ignore
+  - **Human reviewer comments**: always pause for user approval before reacting or fixing, regardless of classification
+
+**Mutation gate.** `pr` and `/commit-push-pr` commit, push, and open a PR; `/autofix-pr` pushes
+fixes to the PR branch from a cloud session. This skill never chains into any of them on its own
+behalf. When `/autofix-pr` runs alongside this loop, both push to one branch. Before each fix
+commit, fetch the PR head and merge it into the checked-out branch (`git merge --ff-only` when there
+are no local commits, else `git merge`), then re-check the pending edit against the merged tree and
+drop it when the cloud session already fixed that finding. A fetch alone leaves the local branch on
+the old tip, and the push that follows is rejected as non-fast-forward.
+
+## Gotchas
+
+- **Never guess at CI failure causes.** Use monitor.md §3.2's prioritized fetch chain: annotations → full log archive → the CLI's failed-log view as last resort. The CLI's failed-log view truncates large logs (provider reference "Checks and CI logs"); the script-based paths return complete data. Do not use broad keyword grep (`error|fail|...`): it matches cleanup steps, variable names, and incidental output
+- **OIDC-based workflows fail when the PR modifies the workflow file.** A forge limitation (provider reference "Checks and CI logs"); the readiness script's workflow-file exemption passes such a check when the base branch does not require it and its run loaded the base branch's copy, and otherwise it blocks like any failure
+- **Bot comments need reactions and replies.** React (👍/👎/👀) on every substantive comment and reply with a per-finding classification table with evidence, for every reviewer. Verify both the reaction and the reply landed on the forge by reading them back. Resolve the thread only when D7.5's conditions are met for every finding in it, and only if bot-authored; never human-authored, never your own. D7.5 in [monitor.md](monitor.md)'s per-iteration checklist is the single statement of which dispositions qualify and who may act on one, do not restate it here
+- **Monitor is async, not serial.** Process comments as they arrive while CI is still running; bots post at different times
+- **Check mergeable before polling CI.** While the PR's mergeability reports a conflict, expect no new CI runs (GitHub: [`pull_request`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)). Integrate the default branch first, then poll
+- **A green review lane can mean nothing was reviewed.** These lanes report on their session, not their output: a session that ends without error goes green even when it posted no review and no finding. No guard beside the lane judges what it posted; B2 ([monitor.md](monitor.md)'s per-iteration checklist) is the only productivity check, and billing is no signal, since the session is billed either way. Judge a review lane by what it produced (B2), never by its check row, and run the review locally when it produced nothing
+- **Never merge with unclassified FAILURE check runs.** Every FAILURE must be investigated and then fixed, or named in the guardrails `merge_guard_ignored_checks` setting, before merge is even suggested; no failure is informational. See [readiness.md](readiness.md) for the full 6-gate checklist
+- **"No comments" does not mean "ready."** Comment-only actors post at unpredictable times; a 2-minute cooldown after the last check-run completion or comment arrival prevents the race. See readiness.md Gate 5
+- **Security scans are always blocking.** Any check run or bot comment reporting security findings (secrets, vulnerabilities) triggers mandatory triage; even a false positive must be explicitly classified and documented before merge
+- **Discover actors, don't hardcode them.** Security tools and AI reviewers change. Monitor discovers actors from the PR's checks and comments, classifies them by category (CI, security, review), and evaluates accordingly
+- **Cloud sessions poll.** Autonomous cloud sessions (`CLAUDE_CODE_REMOTE=true`) poll the PR's checks and comment surfaces on a fixed 90s cadence, and subscribe to PR activity where offered so reviews and failed checks wake them sooner. The poll stays, since pushes and green checks produce no event (§3.0.0 of monitor.md holds the decision, its pointer and its recheck trigger)
+- **Monitor checks the push channel first, then falls back.** Three tiers on local CLI sessions: (1) **push channel** (when your environment ships a forge-events MCP channel; ~0 idle requests), (2) **Monitor tool** (a `Monitor` watch armed with an explicit `timeout_ms` and re-armed at each deadline, per monitor.md §3.0.1; 90s poll fires on real CI/comment events; cancel via `TaskStop`), (3) fixed-interval cron polling (deprecated, wasteful). Check for a channel before the Monitor tool: polling sends seven conditional reads per 90s interval vs ~0 idle with push delivery. **Pointer**: for what a conditional read counts against the rate limit, fetch [Use conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests) live
 
 ## Monitor entry checklist (in order, before any monitoring work)
 
