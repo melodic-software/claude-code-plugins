@@ -54,12 +54,6 @@ recipe carves out.
 button, or a card whose several links all go to the same place: keyboard and screen-reader users
 meet nested or repeated targets.
 
-Contents: 1 keyboard reach, 2 focus is visible, 3 names for controls and images, 4 modals manage
-focus, 5 hidden things are out of the tab order, 6 errors aren't color-only, 7 focus is never lost
-or off-screen, 8 DOM order matches visual order, 9 page structure and skip links, 10 async changes
-are announced, 11 tooltips and feedback, 12 time-limited actions pause, 13 shortcuts, 14 submenus
-keep a safe path, 15 disabled controls, 16 checking the focus path.
-
 ## 1. Every action works from the keyboard
 
 Every action a user can take with the mouse must also work with the keyboard. Tab reaches it,

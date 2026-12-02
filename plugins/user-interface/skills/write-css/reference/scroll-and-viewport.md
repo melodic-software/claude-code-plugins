@@ -6,13 +6,6 @@ examples illustrate the technique.
 
 Each `Baseline:` line links the live compat entry; never copy version numbers from it.
 
-Contents: `carousel-on-native-scroll`, `scroll-area-between-a-fixed-header-and-footer`,
-`styles-that-apply-only-when-a-scroller-overflows`, `anchor-targets-that-clear-a-sticky-header`,
-`no-rubber-band-bounce-on-desktop`, `content-clear-of-the-notch`,
-`full-height-that-browser-chrome-cannot-cover`, `gesture-surface-that-claims-only-its-axis`,
-`nothing-wider-than-the-viewport`, `scrollbars-styled-only-inside-small-scrollers`,
-`menu-items-that-fade-at-the-container-edge`.
-
 ## Contents
 
 - [Carousel on native scroll: `carousel-on-native-scroll`](#carousel-on-native-scroll-carousel-on-native-scroll)

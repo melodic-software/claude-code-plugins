@@ -126,14 +126,15 @@ in full when a Battle.net title is acknowledged; never quote 1.C.ii without its 
 
 | Token | What it is | Source |
 |---|---|---|
-| `EasyAntiCheat` | Easy Anti-Cheat (Epic), kernel mode; its folder sits beside the game root | Steam store page for Halloween: The Game (`store.steampowered.com/app/3219630/`), "Uses Kernel Level Anti-Cheat, Easy Anti-Cheat"; local install `EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe`. |
+| `EasyAntiCheat` | Easy Anti-Cheat (Epic), kernel mode; its folder sits beside the game root | Steam store page for Halloween: The Game (`store.steampowered.com/app/3219630/`), "Uses Kernel Level Anti-Cheat, Easy Anti-Cheat"; local install `EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe`. Research: `RESEARCH-verdicts.md` (Halloween section), `RESEARCH-anticheat-posture.md` (Easy Anti-Cheat section) |
 | `EasyAntiCheat_EOS` | The Epic Online Services variant of EAC; the Windows service and install folder name | Local `Win32_Service` `EasyAntiCheat_EOS` on a Halloween: The Game install. Research: `RESEARCH-anticheat-posture.md` (Easy Anti-Cheat section), `RESEARCH-verdicts.md` (Halloween section), `RESEARCH-evidence.md` evidence table |
 | `BattlEye` | BattlEye, kernel mode; its install folder | `battleye.com/support/faq/` items 5, 6 and 11; OptiScaler wiki, GTA V Enhanced: "requires disabling Battleye". Research: `RESEARCH-anticheat-posture.md` (BattlEye section), `RESEARCH-mod-mechanics.md` (compatibility list) |
 | `BEService` | BattlEye's service executable | Named as a probe target in the Ready or Not absence scan. Research: `RESEARCH-verdicts.md` (Ready or Not section), `RESEARCH-evidence.md` evidence table |
 | `ACE` | Anti-Cheat Expert (Tencent) | OptiScaler wiki, Infinity Nikki: signed builds only; OptiScaler issue #848: ACE's `ACE-Setup64.exe` and `ACE-Service64.exe` crashed when a `dxgi.dll` proxy hooked them. Research: `RESEARCH-mod-mechanics.md` (compatibility list and anti-cheat processes sections) |
 
-Research paths are relative to the repository that authored this plugin and are not shipped with
-it. Every token above appears in that research; the list carries no token from judgment alone. A
+The `RESEARCH-*.md` files are the multiplayer anti-cheat research kept, untracked, in the
+repository that authored this plugin; they are not shipped with it. Every token above appears in
+that research; the list carries no token from judgment alone. A
 token added here must be added to `$AntiCheatTokens` in the same change. A wiki note such as
 "requires disabling Battleye" records what other users did; the plugin never repeats it as advice.
 

@@ -25,11 +25,6 @@ Three form rules belong to other concerns, one home each: the input floor on inp
 concern, and so is an error that is not signaled by color alone. A field's focus ring takes its
 color from the `--focus-ring` token, whose rule is the `color` concern's.
 
-Contents: 1 a worked example, 2 labels, 3 input type and `autocomplete`, 4 input decorations, 5
-autofocus, 6 the `<form>` and Enter, 7 buttons and their loading state, 8 failed submits, 9
-validation timing and error messages, 10 input states, 11 checkbox and control dead zones, 12
-destructive actions, 13 prefill, 14 unsaved work, 15 accessible primitives.
-
 ## Contents
 
 - [1. A worked example](#1-a-worked-example)

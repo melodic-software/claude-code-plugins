@@ -38,8 +38,9 @@ below).
 
 ## Where the file goes
 
-Resolve the destination, the self-ignore guard and the outside-tracked-space proof per the contract's
-"Where the file goes" section.
+Resolve the destination and the self-ignore guard per the contract's "Where the file goes" section,
+then prove the destination is outside tracked space before writing: a destination that cannot be
+proven is reported and not written to.
 
 **This resolution is model work and stays model work.** It reads prose, a `CLAUDE.md`
 declaration of a working-docs root, and prose inference is not reasoning-free, so it

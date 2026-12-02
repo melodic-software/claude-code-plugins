@@ -15,10 +15,6 @@ CSS illustrations show the behavior; in another stack keep the behavior and look
 form. A rule that ends in **Audit:** gives the severity `/user-interface:audit` uses for a finding
 against it.
 
-Contents: `press`, `popover`, `tooltip`, `modal`, `drawer`, `toast`, `accordion`, `group-entrance`,
-`section-entrance`, `exit`, `icon-swap`, `first-paint`, `group-exit`, `view-swap`, `looping`,
-`hold-to-confirm`, `tab-indicator`, `scroll-reveal`, `drag-to-dismiss`, `crossfade-mask`.
-
 ## Contents
 
 - [Button press: `press`](#button-press-press)

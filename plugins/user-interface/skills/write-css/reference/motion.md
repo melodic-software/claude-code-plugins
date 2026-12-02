@@ -9,11 +9,6 @@ Each `Baseline:` line links the live compat entry; never copy version numbers fr
 The motion rules these recipes serve (which curve, how long, reduced motion, hover motion) are the
 `motion` concern of `/user-interface:design`; the recipes are the CSS for them.
 
-Contents: `opt-in-motion`, `reduced-motion-swap`, `motion-tokens`,
-`transition-a-custom-property-with-property`, `shadow-change-that-fades-and-does-not-repaint`,
-`hover-that-keeps-its-hit-area`, `cross-document-view-transitions`,
-`indicator-that-slides-to-the-active-item`.
-
 ## Contents
 
 - [Opt-in motion: `opt-in-motion`](#opt-in-motion-opt-in-motion)

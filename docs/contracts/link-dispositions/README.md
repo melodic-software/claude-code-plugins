@@ -4,9 +4,12 @@ Read this whole file inside `fix` or `sweep`. The default `audit` action never e
 only "Fix eligibility" below, to report which findings `fix` could reach. `fix`, `sweep` and
 `audit` are actions of `/attribution:audit`.
 
-This file is copied into plugins by `scripts/sync-shared-copies.sh`, its text unchanged under a
-generated header, so it contains no relative markdown links; neighboring files are named in
-backticks instead. `scripts/shared-copies.txt` lists the copies.
+This file is copied into plugins by the marketplace repository's `scripts/sync-shared-copies.sh`,
+its text unchanged under a generated header, so it contains no relative markdown links;
+`scripts/shared-copies.txt` there lists the copies. Every other path in backticks is relative to
+the `/attribution:audit` skill folder (`plugins/attribution/skills/audit/`), except
+`skills/audit/evals/...` and `CHANGELOG.md`, which are relative to the plugin root
+(`plugins/attribution/`).
 
 ## Fix eligibility
 

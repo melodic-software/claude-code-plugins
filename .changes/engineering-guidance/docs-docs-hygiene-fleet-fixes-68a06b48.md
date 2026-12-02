@@ -4,4 +4,4 @@ bump: patch
 
 ### Changed
 
-- The shared rendered-view and standards-contract copies gain a `## Contents` block.
+- The shared standards-contract copy gains a `## Contents` block.

@@ -61,11 +61,6 @@ are the `web-performance` concern; hover styles gated to a precise pointer and e
 are the `touch` concern; animated blobs behind a hero are the `generic-defaults` concern; focus,
 names and the rest of the accessibility floor are the `accessibility` concern.
 
-Contents: `should-it-animate`, `name-the-purpose`, `cheapest-tool`, `properties`, `physicality`,
-`easing`, `duration`, `dropdown-example`, `springs`, `interruption-and-exit`, `page-load`,
-`stagger`, `choreography`, `reduced-motion`, `pointer-gating`, `personality`, `feel-check`,
-`never-ship`.
-
 ## Should it animate: `should-it-animate`
 
 Decide this first; sometimes the right result is no animation at all, and that is a success. Ask

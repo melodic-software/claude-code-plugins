@@ -9,10 +9,6 @@ Each `Baseline:` line links the live compat entry; never copy version numbers fr
 The motion rules these recipes serve (origin, paired timing, durations, reduced motion) are the
 `motion` concern of `/user-interface:design`; the recipes are the CSS for them.
 
-Contents: `enter-and-exit-transitions-from-display-none`, `popover-anchored-to-its-trigger`,
-`popover-that-scales-from-its-trigger`, `popover-inside-a-modal`,
-`accordion-that-animates-its-height`, `reveal-with-clip-path`.
-
 ## Contents
 
 - [Enter and exit transitions from `display: none`: `enter-and-exit-transitions-from-display-none`](#enter-and-exit-transitions-from-display-none-enter-and-exit-transitions-from-display-none)

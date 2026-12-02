@@ -48,10 +48,6 @@ colors dark mode surfaces take are the `color` concern, and a surface that break
 the other theme is the `theming` concern; the framework's default page title and favicon are the
 `marketing-pages` concern; alt text that is a file name is the `accessibility` concern.
 
-Contents: 1 the pass, 2 subtract first, 3 color, 4 typography, 5 layout, 6 decoration, 7
-iconography, 8 placeholder content, 9 fabricated proof, 10 dates, numbers and currency from the
-locale, 11 looking designed by someone, 12 final audit.
-
 ## 1. The pass
 
 1. Squint test first: could this screen belong to any of ten thousand other products? Find the

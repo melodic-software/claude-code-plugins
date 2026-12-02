@@ -26,9 +26,6 @@ select on a double click are the `typography` concern; a sticky header's height 
 the `web-performance` concern; keyboard access, focus and screen readers are the `accessibility`
 concern.
 
-Contents: opening rules, symptoms, 1 hover and press, 2 targets, 3 long press, 4 inputs and the
-keyboard, 5 viewport, safe areas and anchors, 6 scroll and gestures, 7 verify on hardware.
-
 ## Contents
 
 - [Opening rules](#opening-rules)

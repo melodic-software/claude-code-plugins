@@ -25,10 +25,6 @@ The CSS for a single set of light and dark tokens is in `/user-interface:write-c
 A rule that ends in **Audit:** gives the severity `/user-interface:audit` uses for a finding against
 it, and what that finding looks like.
 
-Contents: 1 which case you're in, 2 a single-theme app says so, 3 half a dark mode, 4 variables
-flip at the root, 5 hardcoded colors, 6 elevation, 7 images and media, 8 third-party
-surfaces, 9 browser chrome, 10 theme switches and first paint.
-
 ## Contents
 
 - [1. Which case applies](#1-which-case-applies)
