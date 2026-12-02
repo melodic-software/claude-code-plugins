@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.3.2] - 2026-12-02
+
+### Fixed
+
+- `explain-change` drops its routing to the bundled `artifact-pr-review` skill, which Claude Code no longer ships.
+
 ## [13.3.1] - 2026-12-01
 
 ### Changed

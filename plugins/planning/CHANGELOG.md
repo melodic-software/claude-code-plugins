@@ -3,6 +3,40 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.2.1] - 2026-12-02
+
+### Fixed
+
+- `/planning:draft-goal-condition`, `/planning:plan`, the README and the config reference: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [8.2.0] - 2026-12-02
+
+### Added
+
+- `round.sh init` creates the interview ledger and claims the topic with an `## Owner session` line; a
+  run that finds another live session's claim defers and offers `take it over` instead of writing.
+- Two eval cases: the scripted round step and the topic claim.
+
+### Changed
+
+- Interview rounds no longer print a per-round `Wayfind:` line: `scope-check` and `next-id --round`
+  take no `--rounds-dir` and write no `## Round counts` record.
+- The interview skill is split by when a run needs each rule: SKILL.md is under 25,000 characters, and
+  `context/lane-terminal.md`, `replies.md`, `confirm.md` and `domain.md` are read at fixed steps.
+- `check-round-codes.sh` prints one `fix=` hint per failure kind.
+
+## [8.1.1] - 2026-12-02
+
+### Fixed
+
+- `draft-goal-condition` names the built-in goal tool `SetGoal`, its current name in Claude Code (`ProposeGoal` stays an alias). Its records now note that the 500 cap counts columns, so a double-width character counts twice, and that settings can disable model-proposed goals.
+
+## [8.1.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `planning.yaml` key, turns off the lines in `/planning:draft-goal-condition` and `/planning:plan` that suggest running `/goal` or `/plan`. A run called with `--unattended` writes `Withheld suggestion (unattended): /<name>` instead of the suggestion.
+
 ## [8.0.0] - 2026-12-01
 
 ### Added

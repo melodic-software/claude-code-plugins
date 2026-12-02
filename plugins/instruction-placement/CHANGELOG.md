@@ -3,6 +3,18 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.11] - 2026-12-02
+
+### Fixed
+
+- The git hooks' binary-content test reads blobs in binary mode (`awk -v BINMODE=rw`), so a commit or push of a file with CRLF line endings, such as one marked `-text`, goes through on Git for Windows. Before, that build's gawk dropped the CR before each LF, the byte offsets fell short, and the hook blocked the commit or push.
+
+## [3.0.10] - 2026-12-02
+
+### Fixed
+
+- `/instruction-placement:migrate` verification counts the canary token with `git grep --count` rather than `-c`, which a common `git -C * -c *=*` deny rule matches.
+
 ## [3.0.9] - 2026-12-01
 
 ### Fixed

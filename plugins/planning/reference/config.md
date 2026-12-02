@@ -145,7 +145,7 @@ plan_panel_rubric:
 ## Convention-home keys
 
 Seven interview keys (`question_pacing`, `question_detail`, `ask_when`,
-`questions_per_round`, `citation_links`, `domain_docs`, `answer_audit_rounds`) and three plan keys resolve through the
+`questions_per_round`, `citation_links`, `domain_docs`, `answer_audit_rounds`), `native_suggestions` and three plan keys resolve through the
 bound convention home and the four layers of
 [ADR 0075](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md),
 lowest first: the default, the `userConfig` option of the same name, the team file
@@ -162,6 +162,7 @@ lowest first: the default, the `userConfig` option of the same name, the team fi
 | `citation_links` | `plain`, `vscode`, `file` | `plain` | `/planning:interview`, every round: how `round.sh show --links` prints a file citation from the saved round file, which keeps plain labels. `plain` prints `file.md:48`; `vscode` a link that opens the line, in the WSL remote form when `WSL_DISTRO_NAME` is set; `file` a `file://` link with no line. With no Bash the plain form prints |
 | `domain_docs` | `auto`, `ask`, `off` | `auto` | `/planning:interview`, engineering sessions, Domain-aware behaviors: `auto` writes a resolved term through the glossary skill and hands each qualifying decision to `/architecture:adr` at round step 8, "Decision record"; `ask` asks before each write; `off` writes neither and records them in the register. A request in the session overrides it for that session |
 | `answer_audit_rounds` | an integer, `0` or more | `2` | `/planning:interview`, after each round's read-back: offer `/planning:audit-answers` once when this many rounds were accepted whole; `0` never offers |
+| `native_suggestions` | `on`, `off` | `on` | `/planning:draft-goal-condition` and `/planning:plan`, at the run's suggest sentence (`/goal`, `/plan`): whether it suggests a Claude Code command only the person can run. An invalid value is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /<name>` instead |
 | `plan_stress_test` | a block map of `plan`, `proposal` and `incumbent`, each `auto`, `reviewer`, `devils-advocate` or `both` | `auto` for each | `/planning:plan` Steps 3 to 4: which stress-tests run on a draft of that mode |
 | `plan_size_bands` | a block map of `trivial`, `small` and `medium`, integers rising in that order (`trivial` 1 or more) | `trivial: 1`, `small: 5`, `medium: 15` | `/planning:plan` Step 2, "Scale the plan to the task": the largest file count of each band, which sets the plan's depth |
 | `plan_inventory_min_files` | an integer, `1` or more | `10` | `/planning:plan` Step 2, "File inventory for large-scope plans": a plan or phase touching this many files or more gets a checkbox file inventory |

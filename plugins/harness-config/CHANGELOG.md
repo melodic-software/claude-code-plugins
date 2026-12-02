@@ -5,6 +5,26 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.1] - 2026-12-02
+
+### Fixed
+
+- `audit-instructions`, `audit-permission-grants`, `audit-permission-state`, `draft-auto-mode-rules` and the README: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [7.3.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `harness-config.yaml` key, turns off the lines in `/harness-config:audit-instructions`, `/harness-config:audit-permission-grants`, `/harness-config:audit-permission-state` and `/harness-config:draft-auto-mode-rules` that suggest running `/doctor`, `/permissions` or `/auto-mode-setup`. A run called with `--unattended` writes `Withheld suggestion (unattended): /<name>` instead of the suggestion. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
+### Changed
+
+- The effort-pin check's baseline now matches the current model-config effort sections, where Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 default to `medium`. `/harness-config:audit` stops flagging every effort pin with `reason=table-changed`; all 58 pins were re-decided and kept.
+
+### Fixed
+
+- `/harness-config:audit-instructions` conflict criteria measure the `AskUserQuestion` corpus with `git grep --count` rather than `-c`, which a common `git -C * -c *=*` deny rule matches.
+
 ## [7.2.0] - 2026-12-01
 
 ### Changed

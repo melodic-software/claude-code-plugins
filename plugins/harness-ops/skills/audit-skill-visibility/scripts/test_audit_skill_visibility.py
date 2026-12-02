@@ -3573,6 +3573,76 @@ def _capture_of(*rendered):
     return engine.parse_listing_capture([json.dumps(record)])
 
 
+class AliasedCaptureEntryTest(unittest.TestCase):
+    """The product renders an aliased skill as `- name (alias)`.
+
+    `listing-capture-aliased.jsonl` holds three entries copied verbatim from a
+    Claude Code 2.1.333 transcript, `ship-local (ship)` among them.
+    """
+
+    PATH = os.path.join(FIXTURES, "listing-capture-aliased.jsonl")
+
+    def _capture(self):
+        return engine.read_listing_capture(self.PATH)
+
+    def _parse(self, *rendered, names):
+        record = {
+            "attachment": {
+                "type": "skill_listing",
+                "content": "\n".join(rendered),
+                "names": names,
+            }
+        }
+        return engine.parse_listing_capture([json.dumps(record)])
+
+    def test_a_captured_aliased_entry_is_read(self):
+        capture = self._capture()
+        self.assertEqual(capture["status"], "read")
+        aliased = capture["entries"][1]
+        self.assertEqual(aliased["name"], "ship-local")
+        self.assertEqual(aliased["alias_chars"], len(" (ship)"))
+        self.assertFalse(aliased["name_only"])
+
+    def test_a_captured_alias_counts_in_the_listing_not_as_a_longer_entry(self):
+        with open(self.PATH, encoding="utf-8") as handle:
+            content = json.loads(handle.readline())["attachment"]["content"]
+        denominator = []
+        for line in content.split("\n"):
+            head, description = line[2:].split(": ", 1)
+            denominator.append(
+                {
+                    "qualified_name": head.split(" (", 1)[0],
+                    "source": "project",
+                    "frontmatter": {"description": description},
+                }
+            )
+        capture = self._capture()
+        model = engine.classify(
+            denominator=denominator,
+            events=[],
+            config=engine.Config(),
+            clock=_utc(2026, 8, 18),
+            horizons={},
+            listing_config=engine.ListingConfig(context_window_tokens=200_000),
+            listing_capture=capture,
+        )
+        listing = model["listing"]
+        self.assertEqual(listing["capture"]["longer_in_capture"], [])
+        self.assertEqual(listing["verdict"], "listing-fits")
+        self.assertEqual(listing["listing_chars"], capture["chars"])
+
+    def test_an_aliased_entry_with_its_description_cut_is_name_only(self):
+        capture = self._parse(
+            "- ship-local (ship)", "- p:a: hello", names=["ship-local", "p:a"]
+        )
+        self.assertEqual(capture["status"], "read")
+        self.assertTrue(capture["entries"][0]["name_only"])
+
+    def test_a_suffix_that_is_not_an_alias_is_still_malformed(self):
+        capture = self._parse("- ship-local (ship", names=["ship-local"])
+        self.assertEqual(capture["status"], "not-read")
+
+
 class StaleCaptureEntryTest(unittest.TestCase):
     """A captured plugin entry the fleet no longer has is not a fixed cost."""
 

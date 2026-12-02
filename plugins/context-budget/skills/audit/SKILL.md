@@ -105,7 +105,7 @@ Both show what fills a context window, so "what is eating my context" can land o
   item, splits the built-in tool pools `/context` shows only as totals, and ledgers before/after
   deltas.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/context-budget.local.yaml` value wins over the team `docs/conventions/context-budget.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the offers below and write nothing in their place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/context-budget.local.yaml` value wins over the team `docs/conventions/context-budget.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offers below and write nothing in their place.
 
 **Routing.** When the person wants a live look at the current session's window, offer it to the
 person: If /context is available in your session (gate basis: the verification record below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you
@@ -145,7 +145,7 @@ The remaining records live in [reference/native-context.md](reference/native-con
   item, splits the built-in tool pools, and ledgers the measured delta of each toggle, including
   what turning a skill off actually saved.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/context-budget.local.yaml` value wins over the team `docs/conventions/context-budget.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the offer below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/context-budget.local.yaml` value wins over the team `docs/conventions/context-budget.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
 
 **Routing.** When the person asks which skills to turn off, offer it to the person:
 If /skill-doctor is available in your session (gate basis: the records linked below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run

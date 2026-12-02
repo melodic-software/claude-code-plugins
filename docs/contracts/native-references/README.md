@@ -216,7 +216,8 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 | `/review:code-review`, `/review:security-review` | Description phrase + `## Boundary` section for the bundled `code-review` skill and the plugin-backed built-in `security-review` command (verdict `complementary`, CI lane versus session pass); pointer records in each skill's `reference/` file |
 | `/code-tidying:tidy`, `/code-tidying:batch-simplify` | `## Boundary` sections for the bundled `simplify` skill (verdict `complementary`, diff-anchored versus lane- and sweep-anchored); detail in each skill's reference or context file; no description phrase |
 | `/testing:run-e2e` | description phrase, `## Boundary` section and `## Native step` for the bundled `run` skill (verdict `complementary`, integration `wrap`; a look versus evidenced verification); detail in the skill's context file |
-| `/harness-ops:audit-performance`, `/harness-ops:audit-skill-visibility` | `## Boundary` sections for the bundled `doctor` skill (and `/skill-doctor` for the second), verdict `complementary`; the second also carries the description phrase for `/skill-doctor`; detail in each skill's `reference/` file |
+| `/harness-ops:audit-performance`, `/harness-ops:audit-skill-visibility` | `## Boundary` sections for the bundled `doctor` skill (and `/skill-doctor` for the second), verdict `complementary`; the second also carries the description phrase for `/skill-doctor`; detail in each skill's `reference/` file. `/harness-ops:audit-performance` also carries a `## Boundary` section with a suggest sentence for `/heapdump` (a high-memory case; share only the `-diagnostics.json`) |
+| `/harness-ops:changelog`, `/harness-ops:known-issues` | `## Boundary` sections with suggest sentences for `/release-notes` (end of `fetch`) and the bundled `debug` skill (Claude Code misbehaving in this session); `known-issues` also routes a newly found Claude Code defect to the built-in `SendFeedback` tool before `create` (integration `route`); verdict `complementary`, no description phrases |
 | `/visualization:visualize` | `## Boundary` section with a suggest sentence for the model-disabled bundled `design` skill (integration `suggest`, verdict `complementary`, user-run canvas versus a chosen form and medium); no description phrase for it; detail in the catalog spoke. The same section covers the built-in `ClaudeDesign` tool (integration `route`, verdict `complementary`, an existing claude.ai/design project versus this skill's own render), with a description phrase and detail in the skill's `context/` file |
 | `/visualization:present` | `## Boundary` section with a suggest sentence for the model-disabled bundled `slides` skill (integration `suggest`, verdict `complementary`, a brief published straight to a Slides Artifact versus an outline record and a gated deck); offered only after the skill's own publish gate passes a K0 or K1 deck; no description phrase |
 | `/prototype:explore-directions` | One `## Boundary` section covering three surfaces: the model-disabled bundled `design` skill with a suggest sentence (integration `suggest`, verdict `complementary`, user-run canvas versus throwaway mockup; no description phrase for it), the built-in `ClaudeDesign` tool (integration `route`, verdict `complementary`, an existing claude.ai/design project versus throwaway variants) with a description phrase, and the marketplace `playground` plugin; detail in the skill's `reference/boundaries.md` and its other `reference/` files |
@@ -318,16 +319,22 @@ wording is "reserved for the person to run", never "cannot be invoked" as an abs
 **Who sees it.** A plugin that carries a suggest sentence declares a `native_suggestions` setting,
 `on` (the default) or `off`, resolved per key through the
 [config cascade](../config-cascade/README.md): the plugin's `userConfig` option, then the team
-`docs/conventions/<plugin>.yaml`, then the personal `docs/conventions/<plugin>.local.yaml`, the
-later layer winning; an invalid value is named with its file, key and value, and that layer is
-dropped. `<config pointer>` links where the plugin documents the key. The skill body carrying the
+`<home>/<plugin>.yaml`, then the personal `<home>/<plugin>.local.yaml`, the later layer winning,
+with `<home>` and the file layers resolved as the plugin's config doc resolves its other keys (a
+plugin whose doc rules out a personal layer names none). An invalid value is named with its file,
+key and value and that layer is dropped: a valid higher layer still wins, otherwise `on`; a lower
+layer's value is never used
+([ADR 0064](../../adr/0064-home-plugin-customization-in-docs-conventions-yaml.md), Decision 7).
+`<config pointer>` links where the plugin documents the key. The skill body carrying the
 sentence states that resolution with the literal token `${user_config.native_suggestions}`: Claude
 Code substitutes a plugin option's value into skill content only where that token appears
 ([plugins reference](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)),
 so without it the model never sees the per-user value. `off` shows nothing. A run
 called with `--unattended` neither suggests nor attempts a surface reserved for the person: it
 writes one line in its output instead, `Withheld suggestion (unattended): /<name>`, and never asks.
-The setting covers suggest sentences only: route phrases and Native steps are unaffected.
+The setting covers suggest sentences only: route phrases and Native steps are unaffected. The
+overlap self-check fails (exit 1) a skill that carries a suggest sentence without the token, and a
+plugin carrying one whose `plugin.json` declares no `native_suggestions` option.
 
 The suggest token `is available in your session (` differs from the route token `resolves in
 this session` by design: the route token is a condition the model observes in its listing, and

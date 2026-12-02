@@ -55,7 +55,7 @@ The `native_suggestions` setting (`on` or `off`, default `on`) turns off the lin
 `/context-budget:audit` that suggest `/context` or `/skill-doctor`, commands only you can run. It
 resolves per key: the `native_suggestions` option, then the repository's `context-budget.yaml`,
 then a personal `context-budget.local.yaml`, the later layer winning; an invalid value is named and
-that layer dropped. A run called with `--unattended` never suggests one and writes
+that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes
 `Withheld suggestion (unattended): /<name>` instead.
 
 The `live_display` option picks where it shows:

@@ -1,8 +1,8 @@
 Result: 2 item(s) under Action needed
 
 Action needed (2)
-  - 1 catalog plugin(s) not installed at user scope (policy none): delta@market1
   - user-scope orphan(s), a project/local record with no user-scope install: delta@market1
+  - 1 catalog plugin(s) not installed at user scope (policy none): delta@market1
 
 Changed by this run (1)
   updated:  1 plugin(s)

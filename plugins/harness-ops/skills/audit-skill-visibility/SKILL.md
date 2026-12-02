@@ -11,7 +11,7 @@ metadata:
 ---
 ## Run-start suggestion
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/harness-ops.local.yaml` value wins over the team `docs/conventions/harness-ops.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the sentence below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
 
 Relay the sentence below to the user and do not run `/skill-doctor` yourself: it is the user's command to type (what it reports: [find unused skills](https://code.claude.com/docs/en/skills#find-unused-skills)).
 
@@ -353,16 +353,18 @@ this catalogue is assembled from scattered documentation plus strings in the
 shipped binary, and every row says so in its `provenance`. Do not present it to
 a user as documented.
 
-`starvation.verdict` values: `likely-starved` · `likely-retained` ·
-`listing-fits` · `fit-unconfirmed` · `withheld` · `not-assessable`. A listing that overflows with no
-usage recorded for any competing skill reports `withheld` with
-`reason: "unscored"` on every competing row and no band, because at all-zero
-scores the product's ordering is the catalog-order tie its stable sort leaves,
-and naming rows would sell catalog position as preference. How many descriptions
-cannot fit is arithmetic and is still reported, as `starved_count` and as a
-count in the Markdown; the run carries one run-level `withheld` entry for the
-per-skill claim, never one per skill. An `overflow-unconfirmed` listing
-withholds the same way with `reason: "capture-mismatch"`.
+`starvation.verdict` values: `likely-starved` · `likely-retained` · `listing-fits` ·
+`fit-unconfirmed` · `withheld` · `not-assessable` · `band-dependent`. Under `budget_basis: band`,
+a verdict the band's rows disagree on is `band-dependent`, for a skill and for the listing; a
+competing skill carries each row's verdict under `by_band`. Pinning `--context-window` and
+`--bytes-per-token` collapses the band to one row and one verdict. A listing that overflows with
+no usage recorded for any competing skill reports `withheld` with `reason: "unscored"` on every
+competing row and no band, because at all-zero scores the product's ordering is the catalog-order
+tie its stable sort leaves, and naming rows would sell catalog position as preference. How many
+descriptions cannot fit is arithmetic and is still reported, as `starved_count` and as a count in
+the Markdown; the run carries one run-level `withheld` entry for the per-skill claim, never one
+per skill. An `overflow-unconfirmed` listing withholds the same way with
+`reason: "capture-mismatch"`.
 
 `not-assessable` marks the rows that never enter the contest, with
 `starvation.eligibility` naming why: `exempt-bundled` (a bundled skill keeps
@@ -462,7 +464,7 @@ records, live in [reference/bundled-doctor.md](reference/bundled-doctor.md).
 
 ## Run-end suggestion
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/harness-ops.local.yaml` value wins over the team `docs/conventions/harness-ops.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the sentence below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
 
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 

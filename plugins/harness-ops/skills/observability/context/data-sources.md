@@ -173,20 +173,15 @@ never read an empty count as a clean verifier.
 
 ## 5. Drift candidates (rules-vs-code mismatches)
 
-Initial scope: the consumer project's `.claude/rules/*.md` (when present) cite paths/symbols that don't exist.
+Initial scope: the consumer project's `.claude/rules/*.md` (when present) cite paths that the
+repository does not track. A citation its paragraph places elsewhere is not drift: "a plugin's
+`path`", or "`path` in `owner/repo`" for a file in another repository.
 
 ```bash
-# Extract code-fenced and inline-code paths from rules
-grep -oE '`[a-zA-Z0-9_./-]+\.(cs|sh|ts|py|md|json)`' .claude/rules/*.md \
-  | sed -E 's/.*`([^`]+)`.*/\1/' \
-  | sort -u \
-  | while read -r path; do
-      if ! git -C "$REPO_ROOT" ls-files --error-unmatch "$path" >/dev/null 2>&1; then
-        echo "DRIFT: $path cited but not tracked"
-      fi
-    done
+bash "<skill-dir>/scripts/rule-drift.sh" --root "$REPO_ROOT"
 ```
 
+Exit 0 no drift, 1 drift found, 2 cannot evaluate: render `_no data: <its stderr line>_`.
 Function and symbol references are out of scope; the check covers file paths only.
 
 ## 6. Calibration signal: dismissed observations

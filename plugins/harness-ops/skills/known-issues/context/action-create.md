@@ -4,6 +4,8 @@
 
 Draft and file GitHub issue on `anthropics/claude-code` (or specified repo) using official template format. Supports bug reports and feature requests.
 
+For a newly found Claude Code defect, first offer the `SendFeedback` route in SKILL.md's Boundary section when that tool resolves in this session; run the gates below only when the person still wants a public issue.
+
 ## Types
 
 | Type | Label | Title prefix |
@@ -111,22 +113,19 @@ For fields that can't be auto-detected, ask user. All fields marked `required: t
 **Actions:** File this issue? (yes / edit / cancel)
 ```
 
-**Step 4: File the issue** (only on explicit "yes"):
+**Step 4: File the issue** (only on explicit "yes"). The title and body never enter a shell
+command, where a `$(...)` or backtick in them would run. With the Write tool, write the request
+as JSON to a scratch file (`{"title": "{prefix} {title}", "body": "{body}", "labels": ["{label}"]}`,
+JSON-escaped), then send that file:
 
 ```bash
-gh issue create \
-  --repo {repo} \
-  --title "{prefix} {title}" \
-  --label "{label}" \
-  --body "$(cat <<'ISSUE_BODY'
-{body}
-ISSUE_BODY
-)"
+gh api repos/{repo}/issues --method POST --input <request-file> --jq '.html_url'
 ```
 
 **Step 5: Post-creation.** After filing:
 
-1. Add new issue to `registry.json` with full metadata
+1. Add the new issue to `registry.json` with full metadata, as
+   [`action-scan.md` § Registering an issue](action-scan.md#registering-an-issue) says
 2. Present issue URL
 3. If the bug has a workaround and the consumer project documents Claude Code quirks, suggest adding it there
 
@@ -135,7 +134,7 @@ ISSUE_BODY
 - **All 5 gates must pass**: no shortcuts, no skipping
 - **Live template fetch is mandatory**: never rely on cached template structure
 - **Draft review before filing**: never file without showing draft first
-- **User must explicitly confirm**: `gh issue create` command requires "yes"
+- **User must explicitly confirm**: the Step 4 filing command requires "yes"
 - **Registry auto-update**: newly created issues added to registry automatically
 
 ## Template reference

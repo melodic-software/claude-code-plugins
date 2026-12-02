@@ -86,7 +86,8 @@ applies to a watcher that opted in to pausing.
 For "left on", also ask whether this conversation should keep going or a fresh agent is enough.
 When the person already said (for example "I'm heading out"), use that and do not ask. With
 `--unattended`, the run asks nothing, starts nothing, and records in its output the matrix row it
-would pick; without that flag it asks.
+would pick, writing `Withheld suggestion (unattended): /autofix-pr` for the `/autofix-pr` row;
+without that flag it asks.
 
 ## The matrix
 
@@ -98,7 +99,8 @@ would pick; without that flag it asks.
 | Leaving, machine may go off | `/autofix-pr` with the prompt below | The person types it |
 | Several open PRs, not just this one | `/source-control:babysit-loop <owner/repo>` under `/loop` | The person, or the model on request |
 
-Recommend the first row that fits and say why in one line. A local route keeps this skill's
+With native suggestions off (`native_suggestions`, resolved in SKILL.md), skip the `/autofix-pr` row
+and its prompt. Recommend the first row that fits and say why in one line. A local route keeps this skill's
 discipline: research-gated CI fixes and a classified reply before every fix. `/autofix-pr` fixes
 what it judges clear, so the prompt below carries that discipline to it in words.
 

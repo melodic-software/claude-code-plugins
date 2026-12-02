@@ -127,6 +127,14 @@ a `**Planned breakage:**` line. A repository sets it for everyone with `scaffold
 `docs/conventions/planning.yaml`, which wins over this option.
 `/planning:setup apply scaffold_stubs=true` writes it.
 
+**`native_suggestions`.** `on` (default) or `off`: whether `/planning:draft-goal-condition` and
+`/planning:plan` suggest `/goal` and `/plan`, Claude Code commands only you can run. A repository's
+`native_suggestions` in `<home>/planning.yaml` beats this option; a personal
+`<home>/planning.local.yaml` beats that ([`reference/config.md`](reference/config.md)
+"Convention-home keys"). A run called with `--unattended` never suggests one and writes
+`Withheld suggestion (unattended): /<name>` instead. An invalid value is named and that layer
+dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value.
+
 **`use_emoji_question_markers`.** The anchors are on by default. On the page surface they sit on
 the question title and the Recommendation heading; the terminal line they lead is
 `My recommendation:`. `Q<N>` numbering stays the functional handle, and persisted artifacts (ledger,
@@ -161,6 +169,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `time_units` | boolean | `false` | When on, the planning skills may state an estimate or budget of work in hours, days or weeks; when off they use the work_size levels instead. Practice cadence and measurement windows are not affected. Default: off. A repository's docs/conventions/planning.yaml time_units key overrides this value. |
 | `medium` | string | `"auto"` | Where planning views go. auto (default): plan, brainstorm and design views go to a private Artifact, kept by the publish gate for a non-public repository or credential-shaped record; PRD and interview views stay local. terminal: no page; file: local; artifact: publish anyway; hosted = artifact. |
 | `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /goal or /plan. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in planning.yaml beats this option. |
 
 ### How to set these
 
