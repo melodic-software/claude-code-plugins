@@ -106,8 +106,7 @@ Pair with proactive `/compact <hint>` when you feel bad-compact risk.
 >   live.
 > - **Pointer**: before setting the variable at all, fetch
 >   [Default auto-compact thresholds](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds)
->   live: the default window on current 1M models may already be the one this tip sets, and the
->   variable overrides `/autocompact` while it is set.
+>   live, and set it only when that page leaves this tip still needed.
 
 Docs: [Environment variables](https://code.claude.com/docs/en/env-vars)
 Source: [@trq212 status 2044548257058328723](https://x.com/trq212/status/2044548257058328723)
