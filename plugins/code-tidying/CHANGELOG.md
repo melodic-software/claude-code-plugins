@@ -3,6 +3,14 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.7.8] - 2026-12-02
+
+### Changed
+
+- `/code-tidying:setup` `check inspect` and `apply install-git-hooks`: the shared install procedure now lives in `reference/git-hook-decisions.md` beside the decisions table, and the skill names only its own entries and notes.
+- `/code-tidying:remove-comments`: the shipped keep list is now the marketplace contract `docs/contracts/comment-keep-list/README.md`, bundled at the same skill path as a generated copy; the README links the contract.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
 ## [2.7.7] - 2026-12-02
 
 ### Fixed
