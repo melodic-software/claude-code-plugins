@@ -3,6 +3,18 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.7] - 2026-12-02
+
+### Changed
+
+- The shared standards-contract copy gains a `## Contents` block.
+
+## [1.1.6] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
 ## [1.1.5] - 2026-11-30
 
 ### Fixed

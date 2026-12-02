@@ -2,7 +2,7 @@
 # shellcheck disable=SC2016  # backticks and $STUB are literal text here
 set -euo pipefail
 unset RUNNER_TEMP
-unset GITHUB_RUN_ID
+unset GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/report-escalation.sh"
@@ -238,7 +238,7 @@ for reason in bogus workflow-files dependency-workflow-held; do
   check "$reason, unknown: marker is the first line" "$MARKER" "$(head -n 1 "$STUB/bodies")"
   has "$reason, unknown: comment names the lane code" "- Lane code: \`$reason\`" "$STUB/bodies"
   has "$reason, unknown: comment says the table does not list it" 'its routing table does not list' "$STUB/bodies"
-  check "$reason, unknown: no activity to dispatch" 0 "$(grep -c 'activity=' "$STUB/bodies" || true)"
+  check "$reason, unknown: no activity to dispatch" 0 "$(grep -c 'gh workflow run' "$STUB/bodies" || true)"
   check "$reason, unknown: the heading names the lane and activity" '### pr-unblock / report-escalation' "$(visible | sed -n 1p)"
   check "$reason, unknown: the verdict line follows the heading" \
     'Held for a person: the lane stopped on a reason its routing table does not list, so a person decides.' "$(visible | sed -n 2p)"
@@ -261,7 +261,7 @@ for reason in "${SESSION_REASONS[@]}"; do
   check "$reason, session: marker is the first line" "<!-- pr-unblock:lane-stopped activity=$want -->" "$(head -n 1 "$STUB/bodies")"
   has "$reason, session: comment names the queue" 'labels it `needs-session` for a session builder' "$STUB/bodies"
   has "$reason, session: names the failing status" "failing \`$(context_of "$reason")\` status" "$STUB/bodies"
-  has "$reason, session: gives the dispatch" "-f pr-number=42 -f activity=$want" "$STUB/bodies"
+  has "$reason, session: gives the dispatch" "gh workflow run pr-unblock-$want.yml -R o/r -f pr-number=42" "$STUB/bodies"
   setup '[]' '[]'
   MODE=status run "$reason"
   check "$reason, session, status mode: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
@@ -285,18 +285,21 @@ for reason in "${HOLD_REASONS[@]}"; do
   has "$reason: comment says to dispatch pr-unblock" 'pr-unblock' "$STUB/bodies"
   has "$reason: comment names the PR to dispatch" 'pr-number=42' "$STUB/bodies"
   want=$(activity_of "$reason")
-  has "$reason: comment names the activity to dispatch" "-f pr-number=42 -f activity=$want" "$STUB/bodies"
+  has "$reason: comment names the activity to dispatch" "gh workflow run pr-unblock-$want.yml -R o/r -f pr-number=42" "$STUB/bodies"
   has "$reason: label defaults to needs-human" 'labels[]=needs-human' "$STUB/calls"
   check "$reason: the comment run posts no commit status" 0 "$(grep -c statuses "$STUB/requests" || true)"
 done
 
 PARSE='const { parseReason } = await import(process.env.LIB); const b = (await import("node:fs")).readFileSync(0, "utf8"); process.stdout.write(JSON.stringify(parseReason(b)));'
+HOLD_PARSE='const { parseHoldReason } = await import(process.env.LIB); const b = (await import("node:fs")).readFileSync(0, "utf8"); process.stdout.write(JSON.stringify(parseHoldReason(b)));'
+hold_reason() { LIB="$SCRIPT_DIR/../lib/stop-reason.mjs" node --input-type=module -e "$HOLD_PARSE" <"$STUB/bodies"; }
 for reason in "${HOLD_REASONS[@]}"; do
   setup '[]' '[]'
   run "$reason"
   parsed=$(LIB="$SCRIPT_DIR/../lib/stop-reason.mjs" node --input-type=module -e "$PARSE" <"$STUB/bodies")
   code=${OWNER_REASONS[$reason]:-}
   check "$reason: the stop-reason marker names $code" "{\"lane\":\"pr-unblock\",\"reason\":\"$code\"}" "$parsed"
+  check "$reason: the needs-human marker names $code" "{\"lane\":\"pr-unblock\",\"reason\":\"$code\"}" "$(hold_reason)"
   has "$reason: the visible line names $code" "Reason: \`$code\`" "$STUB/bodies"
   check "$reason: the lane code has its own label" 1 "$(grep -cFx -- "- Lane code: \`$reason\`" "$STUB/bodies")"
   check "$reason: Reason names only the owner reason" 0 "$(grep -cF -- "Reason: \`$reason\`" "$STUB/bodies" || true)"
@@ -309,6 +312,8 @@ setup '[]' '[]'
 run bogus
 check "an unlisted reason's hold carries no stop-reason marker" null \
   "$(LIB="$SCRIPT_DIR/../lib/stop-reason.mjs" node --input-type=module -e "$PARSE" <"$STUB/bodies")"
+check "an unlisted reason's needs-human reads intent, never workflow" '{"lane":"pr-unblock","reason":"intent"}' "$(hold_reason)"
+check "an unlisted reason's markers come before the heading" '### pr-unblock / report-escalation' "$(grep -v '^<!--' "$STUB/bodies" | sed -n 1p)"
 
 for reason in "${FAIL_REASONS[@]}"; do
   setup '[]' '[]'
@@ -322,11 +327,12 @@ for reason in "${FAIL_REASONS[@]}"; do
   has "$reason, fail: names the head" "- Head: \`$HEAD_A\`" "$STUB/bodies"
   has "$reason, fail: names the failing status" "failing \`$(context_of "$reason")\` status" "$STUB/bodies"
   has "$reason, fail: says a retry or a new head runs again" 'A new commit to the branch starts clean' "$STUB/bodies"
-  has "$reason, fail: gives the dispatch" "-f pr-number=42 -f activity=$want" "$STUB/bodies"
+  has "$reason, fail: gives the dispatch" "gh workflow run pr-unblock-$want.yml -R o/r -f pr-number=42" "$STUB/bodies"
+  check "$reason, fail: the dispatch passes no activity input, which the activity's own file does not take" 0 "$(grep -c -- '-f activity=' "$STUB/bodies" || true)"
   check "$reason, fail: the heading names the lane and activity" "### pr-unblock / $want" "$(visible | sed -n 1p)"
   check "$reason, fail: the verdict line follows the heading" "Stopped: $(why_of "$reason")." "$(visible | sed -n 2p)"
   shown=$(visible)
-  check "$reason, fail: the retry and dispatch sit in the collapsed block" 0 "$(grep -c -e 'starts clean' -e 'activity=' <<<"$shown" || true)"
+  check "$reason, fail: the retry and dispatch sit in the collapsed block" 0 "$(grep -c -e 'starts clean' -e 'gh workflow run' <<<"$shown" || true)"
   check "$reason, fail: the collapsed block closes the comment" '</details>' "$(first_body | grep -v '^$' | tail -n 1)"
   check "$reason, fail: within 15 visible lines and 1,500 characters" yes "$(within_limits)"
   check "$reason, fail: names no label" 0 "$(grep -c 'needs-human' "$STUB/bodies" "$STUB/calls" | awk -F: '{s+=$2} END {print s}')"
@@ -346,7 +352,7 @@ for reason in "${SESSION_REASONS[@]}"; do
   check "$reason, session: marker is the first line" "<!-- pr-unblock:lane-stopped activity=$want -->" "$(head -n 1 "$STUB/bodies")"
   has "$reason, session: comment names the queue" 'labels it `needs-session` for a session builder' "$STUB/bodies"
   has "$reason, session: names the failing status" "failing \`$(context_of "$reason")\` status" "$STUB/bodies"
-  has "$reason, session: gives the dispatch" "-f pr-number=42 -f activity=$want" "$STUB/bodies"
+  has "$reason, session: gives the dispatch" "gh workflow run pr-unblock-$want.yml -R o/r -f pr-number=42" "$STUB/bodies"
   setup '[]' '[]'
   MODE=status run "$reason"
   check "$reason, session, status mode: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
@@ -478,6 +484,12 @@ check "publish-failed, workflow-modified: exit 0" 0 "$RC"
 check "publish-failed, workflow-modified: no status" 0 "$(grep -c statuses "$STUB/requests" || true)"
 has "publish-failed, workflow-modified: a notice names the refusal" 'workflow-modified, .github/workflows/pr-unblock.yml' "$STUB/out"
 check "publish-failed, workflow-modified: the status-withheld output" status-withheld=true "$(cat "$STUB/github_output")"
+OWN_MODIFIED=${MODIFIED/pr-unblock.yml/pr-unblock-address-feedback.yml}
+GITHUB_WORKFLOW_REF=o/r/.github/workflows/pr-unblock-address-feedback.yml@refs/heads/main publish_case "$OWN_MODIFIED"
+check "publish-failed, workflow-modified for the run's own per-activity file: no status" 0 "$(grep -c statuses "$STUB/requests" || true)"
+has "publish-failed, workflow-modified for the run's own per-activity file: a notice names the refusal" 'workflow-modified, .github/workflows/pr-unblock-address-feedback.yml' "$STUB/out"
+GITHUB_WORKFLOW_REF=o/r/.github/workflows/pr-unblock.yml@refs/heads/main publish_case "$OWN_MODIFIED"
+check "publish-failed, a refusal naming a file the run does not use: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
 REPLY_JOB='publish-feedback / run' publish_case "$MODIFIED"
 check "publish-failed, workflow-modified, ids-named reply job: no status" 0 "$(grep -c statuses "$STUB/requests" || true)"
 check "publish-failed, workflow-modified, ids-named reply job: the status-withheld output" status-withheld=true "$(cat "$STUB/github_output")"

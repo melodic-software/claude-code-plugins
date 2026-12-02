@@ -8,6 +8,13 @@
       "goal": "The Bash PreToolUse guard row spends at most this many external processes judging a git commit with no convention cache, in this repository, whose convention the resolver reads from the tracked docs/conventions/source-control.yaml (plugins/guardrails/hooks/hooks.json, block-convention-violation.sh, resolve-convention-pattern.sh). Each of the resolver's two runs costs one git ls-files (the tracked check), one awk (yaml-subset.awk over the team file) and one grep -E validity probe, beside the hook's own git rev-parse, and the one jq of the shared shfmt parse (lib/hook-utils.sh hook::_bps_shfmt_to; shfmt itself is not a counted tool): 2 awk, 3 git, 2 grep, 1 jq. Counted from the code, not yet measured. Correlation: unproven: not measured"
     },
     {
+      "name": "guardrails-pretooluse-bash-row-benign-spawns",
+      "command": "bash scripts/hook-census.sh guardrails PreToolUse block-no-verify.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"true\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "field": "spawns",
+      "ceiling": 12,
+      "goal": "A benign Bash call (`true`) costs the whole Bash|PowerShell PreToolUse guard row (the first PreToolUse handler naming block-no-verify.sh, every guard in it) at most this many processes on Linux: 4 execs (node, bash, shfmt, jq for the one shared parse) and 8 creations, all in hook::_bps_shfmt_to's pipeline. The row fires on every Bash and PowerShell call. On Windows the launcher parses instead (exec-bash.mjs bpsSeed: shfmt, then the list built in node), which this Linux count does not see: there the row starts node, shfmt and bash. Measured 12 on WSL2 Ubuntu with bash 5.3.9, dash as sh, git 2.55.0, jq 1.8.1, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: Linux spawn counts against Windows wall time, not measured"
+    },
+    {
       "name": "guardrails-pretooluse-write-edit-spawns",
       "command": "bash scripts/hook-census.sh guardrails PreToolUse secret-pattern-detection.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"@DIR@/notes.txt\",\"content\":\"hello world\\n\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",

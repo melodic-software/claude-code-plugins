@@ -486,7 +486,7 @@ out of scope until such a signal exists.
   `EXEC_BASH_VERDICT_FILE`, `run-guards.sh` writes it as its last action at
   each deliberate exit, and an exit 0 with no marker is denied: Windows Git
   Bash reports a crashed bash (a stack overflow, 0xC0000005) as exit 0 with
-  empty output, which used to read as an allow. An abort in the dispatcher's
+  empty output, which without the marker would read as an allow. An abort in the dispatcher's
   own code writes no marker either, so it is denied too. A guard's own crash
   still settles through the boundary above, and the chain finishes with its
   verdict.
@@ -571,7 +571,7 @@ out of scope until such a signal exists.
   Windows host and one operator, so it is evidence about this deployment and
   weaker evidence about others; it contains no `MultiEdit` or `NotebookEdit`
   entries at all. `NotebookEdit` is covered by the contract suite and the shared
-  matcher, not by the sweep; the matcher no longer names the legacy `MultiEdit`.
+  matcher, not by the sweep; the matcher does not name the legacy `MultiEdit`.
   **The ratio considered acceptable for this lane is a false-positive rate
   near zero, and the justification is that the cost of a wrong block here is
   unusually low**: the agent gets a stderr line naming `%TEMP%` and reissues

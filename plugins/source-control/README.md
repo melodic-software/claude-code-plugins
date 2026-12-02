@@ -209,8 +209,8 @@ space after `pr` keeps a bare `*` from matching `pr` and `create` inside unrelat
 such as `cp report.txt prod_create/`; the `if` glob has no word boundaries. A tab or a
 line continuation right after `pr` does not match, so that spelling skips the hook, though
 the gate's tokenizer would accept it. Every other `gh` call
-(`gh pr view`, `gh run list`) no longer starts the gate, and a plain `git status` still
-does not pay for it. What the filter cannot see is a `pr create`, `pr new` or `pr edit`
+(`gh pr view`, `gh run list`) does not start the gate, and neither does a plain
+`git status`. What the filter cannot see is a `pr create`, `pr new` or `pr edit`
 that only appears after a `$()`, a backtick or a `$VAR` expands;
 Claude Code spawns the hook regardless for such a command, so the gate still judges
 it, and the dotfiles fan-out harness reports those spawns as `RAN(best-effort)` on its
@@ -316,11 +316,11 @@ off; the script remains the documented gate.
 This hook and its `PreToolUse` sibling `worktree-add-containment-gate` are registered
 with the `if` filter `Bash(*worktree *add*)`: the hook process is spawned only for a command
 whose text carries `worktree` and a space, followed later by `add`, so every `git worktree add`
-spelling they judged before (including `git -C <dir> worktree add`, wrapped forms, and extra
-spaces between the words) still reaches them, except a tab or a line continuation right after
+spelling (including `git -C <dir> worktree add`, wrapped forms, and extra
+spaces between the words) reaches them, except a tab or a line continuation right after
 `worktree`, which skips the hook. Every other Bash call, including
-`git worktree list` and a path that merely contains `worktree`, no longer pays for two hook
-processes. The same best-effort caveat applies: a command containing `$()`, a
+`git worktree list` and a path that merely contains `worktree`, starts neither hook
+process. The same best-effort caveat applies: a command containing `$()`, a
 backtick or `$VAR` spawns both processes whatever its text, since the filter cannot see
 what the substitution expands to.
 
@@ -495,7 +495,7 @@ Remaining optional environment variables:
 | Variable | Used by | Effect |
 |---|---|---|
 | `FETCH_LOGS_SCRATCH` / `FETCH_LOGS_REPO` | `fetch-logs` | Scratch dir and repo override |
-| `SOURCE_CONTROL_GH` | the plugin's bash scripts, through [`lib/gh.sh`](lib/gh.sh) | The gh command they run. Unset or `gh`, plain gh. `reads` (off by default) sends reads through [`lib/gh-reads.sh`](lib/gh-reads.sh): one call-log line each, a conditional request for a repeated REST GET (an answered 304 does not count against the rate limit), and a cool-down after a rate-limited answer, per pool by the rule in ADR 0143 (reads exit 75 until it ends, or while a hold file does not parse). Its state lives in `${XDG_STATE_HOME:-~/.local/state}/source-control/` on each host: `gh-calls.v1.log` (thirteen columns, ending ms, host and token key; `gh-reads.sh --budget [resource] [--host H]` answers the last logged remaining quota from it with no request) and `gh-calls.log` (the hub's ten columns), each trimmed to its newest 10000 lines past 20000, `gh-reads.path` (the newest copy's path), `gh-etag/` (entries unused for 24 h removed, held under 128 MiB), `cooldown-<pool>*` and `secondary-last`. Writes, and every call on a bash older than 4 or with no writable state folder, run plain `gh`; `GHX_ETAG=0` turns off the conditional requests. Any other value runs that command, and a value that names no executable command warns once on stderr and falls back to `gh`. Still on the `gh` on PATH: the `monitor-poll.sh` event stream, and `target-repo.sh`, `merge-readiness.sh` and `lane-push.sh`, the copies generated from the repository's `lib/` that other scripts here run |
+| `SOURCE_CONTROL_GH` | the plugin's bash scripts, through [`lib/gh.sh`](lib/gh.sh) | The gh command they run. Unset or `gh`, plain gh. `reads` (off by default) sends every call through [`lib/gh-reads.sh`](lib/gh-reads.sh): one call-log line each, a conditional request for a repeated REST GET (an answered 304 does not count against the rate limit; writes are never sent conditionally or cached), and a cool-down after a rate-limited answer or a server error with a Retry-After, by the rule in ADR 0143 (calls exit 75 until it ends, or while a hold file does not parse; `GHX_SE_PASS=1` lets a call through a server-error cool-down, never a rate-limit one). Its state lives in `${XDG_STATE_HOME:-~/.local/state}/source-control/` on each host: `gh-calls.v1.log` (thirteen columns, ending ms, host and token key; `gh-reads.sh --budget [resource] [--host H]` answers the last logged remaining quota from it with no request) and `gh-calls.log` (the hub's ten columns), each trimmed to its newest 10000 lines past 20000, `gh-reads.path` (the newest copy's path), `gh-etag/` (entries unused for 24 h removed, held under 128 MiB), `cooldown-<pool>*`, `secondary-last` and `server-error-last`. Every call on a bash older than 4 or with no writable state folder runs plain `gh`; `GHX_ETAG=0` turns off the conditional requests. Any other value runs that command, and a value that names no executable command warns once on stderr and falls back to `gh`. Still on the `gh` on PATH: the `monitor-poll.sh` event stream, and `target-repo.sh`, `merge-readiness.sh` and `lane-push.sh`, the copies generated from the repository's `lib/` that other scripts here run |
 | `SOURCE_CONTROL_PR_EVENT_TYPES` | every `gh event listen` on a pull request, through [`lib/gh.sh`](lib/gh.sh) | Comma-separated event types that replace the default set in `GH_PR_EVENT_TYPES`. `gh` reuses a subscription only for the same resource and event types, so a set that differs from other sessions' opens a second subscription per pull request |
 
 The plugin-scope finding-classification gate accepts extra posting identities via its
@@ -548,7 +548,7 @@ still surfaces a foreign live claim. The key is an on/off switch only.
 
 **`babysit_self_logins`.** The self set drives self-comment suppression, same-login
 classification, readiness-gate classification rows, the merge-gate self-exemption, and the
-resolve-thread bot-only test (a self-authored reply to a bot thread no longer counts as a
+resolve-thread bot-only test (a self-authored reply to a bot thread does not count as a
 disqualifying human participant). Which authors' PRs the queue discovers is `--author`'s job,
 independent of this set.
 

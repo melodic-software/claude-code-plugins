@@ -7,6 +7,14 @@ pre-commit:
           - name: javascript-format-remote-format
             script: javascript-format-format.sh
             runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,json,jsonc}"
+              - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,json,jsonc}"
           - name: javascript-format-remote-lint
             script: javascript-format-lint.sh
             runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,json,jsonc}"
+              - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,json,jsonc}"

@@ -9,6 +9,8 @@ metadata:
   summary: Whole-process speed sweep with evidenced, ranked findings and adopt-now speedups
 ---
 
+# Go faster
+
 **Arguments.** `[--unattended]`. e.g. /performance:go-faster, or /performance:go-faster --unattended
 from a scheduled run. `--unattended`, anywhere in the arguments, is the caller declaring that
 nobody is present. The bare word `unattended` is not this flag and leaves the run attended.

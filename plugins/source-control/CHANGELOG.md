@@ -3,6 +3,48 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.2.3] - 2026-12-02
+
+### Changed
+
+- `/source-control:babysit-loop`: `reference/paused-wait.md` is now a shared copy of one lane-neutral procedure, so it and `/work-items:work-loop` no longer drift; a resume now resumes the lane's normal work and schedule.
+- Long reference files gain a `## Contents` block linking each section.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+- `/source-control:pull-request` prep cites the loosened-check criterion of `/review:quality-gate` (if enabled) instead of a URL into its private files.
+
+### Removed
+
+- Four retired `.claude/source-control*.md` files under the commit, pull-request and setup skill folders that nothing read.
+
+### Fixed
+
+- `/source-control:worktree`: the `pull-request merge` relationship row says merge transitions the worktree and never removes it.
+- README and babysit-loop prose state current hook behavior and drop a condition on a superseded plan.
+
+## [18.2.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [18.2.1] - 2026-12-02
+
+### Changed
+
+- `/source-control:pull-request` loads less on every invocation: `SKILL.md` drops from 42,441 to 25,445 bytes. Each action's full contract, the phase-specific operating rules and gotchas, the native-surface boundary and routing, the watch choice and the `fetch-logs` tiers move verbatim into the phase files under `reference/` (new: `reference/fetch-logs.md`), each read at a fixed point: before a phase's first step, before Phase 2, at the end of `ready` or at `monitor` entry, or on `fetch-logs`.
+
+## [18.2.0] - 2026-12-02
+
+### Added
+
+- The GitHub access module (`lib/gh-reads.sh`) now guards writes as well as reads: a write waits out a cool-down (exit 75), is logged, and starts a cool-down when refused, and is never cached. A server error with a Retry-After holds for at least 60 s, doubling within an hour up to 900 s (`cooldown_server_floor_s`, `cooldown_server_cap_s`); `GHX_SE_PASS=1` passes a server-error hold, never a rate-limit one.
+
+### Changed
+
+- The local babysit gate reads `merge.diff-check.path-holds` and `merge.diff-check.high-path-floor` as the pr-merge lane does: absent or false, a changed path alone (`high-path:`, `review-path:`) and the manifest review hold nothing, and the gate report lists each in `risk.pathHoldsSkipped`. True restores each.
+- New `merge.vouch-provenance-hold`, read at the default branch head by `babysit_merge_policy.vouch_provenance_holds`: absent or false, the merge opt-in label or the issue's admission label applied by a bot or through an App, and a write-access person's issue retitled or edited by one, refuse nothing, and the gate logs each. True restores the `labeler-not-human`, `labeler-via-app`, `title-edited-by-non-human` and `body-edited-by-non-human` refusals. A body or title edit after the label, and an actor or edit history that does not read, refuse either way.
+
 ## [18.1.1] - 2026-12-02
 
 ### Fixed

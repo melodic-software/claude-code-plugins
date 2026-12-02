@@ -10,6 +10,7 @@ const ANY_ESCALATION = "<!-- work-items:escalation";
 export const ROUND_MARKER = "<!-- pr-unblock:address-feedback-round -->";
 export const MODEL_RUN = /^<!-- pr-unblock:address-feedback-model-run \S+ -->$/;
 export const HOLD_REASON = /^<!-- stop-reason lane=pr-unblock reason=(?:intent|design|security|cost) -->$/;
+export const NEEDS_HUMAN_REASON = /^<!-- needs-human lane=pr-unblock reason=(?:intent|design|security|cost) -->$/;
 export const CLEARED = /^<!-- pr-pipeline needs-human-cleared reason=[a-z,-]+ head=[0-9a-f]{40} -->$/;
 export const LANE_STOPPED = /^<!-- pr-unblock:lane-stopped activity=[a-z]+(?:-[a-z]+)* -->$/;
 const REVIEW_HOLD = "<!-- claude-lane-hold lane=";
@@ -150,7 +151,13 @@ export function gateSource(args) {
     return result("unknown", `no lane escalation by the lanes App right after it added ${label}`);
   }
   const known = (line) =>
-    line === ESCALATION || RESUME_KEY.test(line) || HOLD_REASON.test(line) || line === ROUND_MARKER || MODEL_RUN.test(line) || LANE_STOPPED.test(line);
+    line === ESCALATION ||
+    RESUME_KEY.test(line) ||
+    HOLD_REASON.test(line) ||
+    NEEDS_HUMAN_REASON.test(line) ||
+    line === ROUND_MARKER ||
+    MODEL_RUN.test(line) ||
+    LANE_STOPPED.test(line);
   const malformed = appComments
     .filter((item) => writtenSince(item, since))
     .map((item) => lines(item.body))

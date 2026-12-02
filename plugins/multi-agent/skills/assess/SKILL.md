@@ -10,6 +10,8 @@ allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/workflow-availability.sh:*)", 
 shell: bash
 ---
 
+# Assess
+
 ## The rule
 
 A **workflow** only when the work outgrows one context or repeats the same

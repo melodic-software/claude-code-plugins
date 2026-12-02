@@ -3,6 +3,18 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.10] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [2.0.9] - 2026-12-02
+
+### Fixed
+
+- **The briefing build tool pins `glob` 14.0.6**, which fixes the `glob` `ignore`-pattern advisory.
+
 ## [2.0.8] - 2026-12-01
 
 ### Changed

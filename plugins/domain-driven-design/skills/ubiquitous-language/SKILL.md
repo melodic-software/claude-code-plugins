@@ -8,6 +8,8 @@ metadata:
   summary: Find, read, seed, maintain and check the domain glossary
 ---
 
+# Ubiquitous language
+
 ## Variables
 
 Request: `$ARGUMENTS`

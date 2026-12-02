@@ -71,7 +71,7 @@ whole-repo security audit rather than a change-set review, recommend it (presenc
 its command appears in the skill listing; otherwise suggest enabling
 `claude-security@claude-plugins-official`, installing it first if it is not installed). The pointer record for its jobs, prerequisites, and
 output contract lives once, in the `quality-gate` skill's security context
-([../skills/quality-gate/context/security.md](../skills/quality-gate/context/security.md#deep-scan-escalation)).
+([../skills/quality-gate/context/security.md](../skills/quality-gate/context/security.md), "Deep-scan escalation").
 
 ## Size tier
 

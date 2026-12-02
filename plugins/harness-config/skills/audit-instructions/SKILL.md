@@ -9,11 +9,11 @@ metadata:
   summary: Find instructions current models no longer need across CLAUDE.md, AGENTS.md, rules, and skill bodies
 ---
 
+# Audit instructions
+
 ## Purpose
 
-Audit whether the instructions you have written for Claude Code are still earning their context cost
-against **current** model capability. As models improve, prior-model-era scar tissue accretes:
-workarounds for mistakes the model no longer makes, prescriptive step lists that now constrain more
+Audit whether the instructions you have written for Claude Code are still earning their context cost against **current** model capability. As models improve, prior-model-era scar tissue accretes: workarounds for mistakes the model no longer makes, prescriptive step lists that now constrain more
 than they help, bare prohibitions, and show-your-thinking directives. This skill sweeps the
 locally-owned instruction surfaces, cites each finding to current official prompting doctrine, tiers
 it by how confident the evidence can be, and packages proposed removals or rewrites as a human-gated
@@ -24,7 +24,7 @@ per-surface applicability, and the `OPINION`-tier enablement policy, lives in
 [reference/criteria.md](reference/criteria.md); the deterministic pre-scan is `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`.
 One check has a different unit of judgment, do two surfaces contradict each other, and Phase B2
 answers it against [reference/conflict-criteria.md](reference/conflict-criteria.md).
-Every `context/`, `reference/` and `scripts/` path below, linked or bare, is under `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/`. Open this plugin's own files by the `${CLAUDE_PLUGIN_ROOT}` paths this skill names, one Read each, never a shell read (`cat`, `sed` or `head`) and never a Glob or Grep of the plugin directory: the paths are already known, and in our eval runs a sandbox denied such calls on the plugin directory and invalidated the runs ([#13768](https://github.com/melodic-software/claude-code-plugins/issues/13768)).
+Every `context/`, `reference/` and `scripts/` path below, linked or bare, is under `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/`. Open this plugin's own files by the `${CLAUDE_PLUGIN_ROOT}` paths this skill names, one Read each, never a shell read (`cat`, `sed` or `head`) and never a Glob or Grep of the plugin directory: the paths are already known, a sandbox can deny a Glob or Grep on the plugin directory and invalidate the run, and a recursive search of the plugin cache that a subagent abandons can leave an orphaned `grep` process pinning a CPU on Windows.
 
 ## Read-only contract
 
@@ -371,15 +371,7 @@ gate fails, dropped for that named reason.
 
 ### When dispatch is unavailable
 
-Phases B and C **require** fresh-context, non-fork subagent dispatch. When the Agent tool is
-blocked, unavailable, or the session cannot spawn subagents (including a nested session at the spawn-depth limit; Pointer: when this skill runs inside a subagent, fetch [subagents: let subagents spawn their own subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents) live):
-
-1. **Disclose in the report header** which phases ran inline, which were skipped, and why dispatch
-   was unavailable, so a run that skipped verification is distinguishable from a verified one.
-2. **Mark unverified proposals.** Every removal or rewrite without an independent verifier carries an
-   `(unverified)` marker in the findings table and is never surfaced as a confident removal.
-3. **Extend the cost line.** The Phase D cost line lists phases that did not run and names the
-   verification mode per surface (`verified` | `inline` | `skipped`).
+When the Agent tool is blocked or unavailable, the spawn-depth limit is reached, or the verification level is `light` or `off`, read [context/no-dispatch.md](context/no-dispatch.md) before Phase B; phases B and C require fresh-context dispatch.
 
 ## Phase D: Report
 

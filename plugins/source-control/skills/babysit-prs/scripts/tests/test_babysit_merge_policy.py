@@ -49,6 +49,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_gh  # noqa: E402
 import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
 import babysit_postmerge  # noqa: E402
+from tests.node_gate import needs_node  # noqa: E402
 
 FLOOR_ROWS = policy.floor_paths_in(
     (
@@ -2970,7 +2971,23 @@ def eligibility(admission: str = "agent-ready") -> Any:
 OUTSIDER = "outsider"
 
 
-class IssueVouch(unittest.TestCase):
+class VouchHoldOn(unittest.TestCase):
+    """Runs with `merge.vouch-provenance-hold` true; a test sets
+    `self.vouch_holds.return_value = False` for the default."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        patcher = mock.patch.object(policy, "vouch_provenance_holds", return_value=True)
+        self.vouch_holds = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def switched_off(self) -> contextlib.AbstractContextManager[io.StringIO]:
+        """The switch off, with stderr captured for its log line."""
+        self.vouch_holds.return_value = False
+        return contextlib.redirect_stderr(io.StringIO())
+
+
+class IssueVouch(VouchHoldOn):
     """The local gate merges only work a human vouched for: a write-access
     human wrote the linked issue, or one applied the admission label in
     person with no body edit after it."""
@@ -3237,6 +3254,73 @@ class IssueVouch(unittest.TestCase):
         result = eligibility()
         self.assertTrue(result.eligible, result.reason)
 
+    def test_with_the_switch_off_a_bot_s_label_retitle_or_edit_keeps_the_vouch(
+        self,
+    ) -> None:
+        cases = {
+            "lane-labeled outside issue": lambda: self.outside_issue(
+                ["agent-ready"], {"login": IDENTITY, "type": "Bot"}
+            ),
+            "label through an App": lambda: (
+                self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
+                .rest[self.TIMELINE][0]
+                .update(performed_via_github_app={"slug": "a"})
+            ),
+            "lane-rewritten human issue": lambda: self.edited_issue(bot("agent-lanes")),
+            "lane-retitled human issue": lambda: eligibility_fake(
+                self, issue={"labels": {"totalCount": 0, "nodes": []}}
+            ).rest.__setitem__(
+                self.TIMELINE,
+                [
+                    {
+                        "event": "renamed",
+                        "actor": {"login": IDENTITY, "type": "Bot"},
+                        "created_at": "2026-10-11T10:00:00Z",
+                    }
+                ],
+            ),
+        }
+        for name, build in cases.items():
+            with self.subTest(name), self.switched_off() as err:
+                build()
+                result = eligibility()
+                self.assertTrue(result.eligible, result.reason)
+                self.assertIn("merge.vouch-provenance-hold is off", err.getvalue())
+
+    def test_with_the_switch_off_an_edit_after_the_label_or_no_actor_still_refuses(
+        self,
+    ) -> None:
+        with self.switched_off():
+            self.outside_issue(
+                ["agent-ready"],
+                {"login": IDENTITY, "type": "Bot"},
+                edited="2026-10-11T10:00:00Z",
+            )
+            self.assertEqual(
+                eligibility().reason, "issue-not-vouched:body-edited-after-label"
+            )
+            self.outside_issue(["agent-ready"], None)
+            self.assertEqual(
+                eligibility().reason, "issue-not-vouched:labeler-not-human"
+            )
+            gh = eligibility_fake(
+                self, issue={"labels": {"totalCount": 0, "nodes": []}}
+            )
+            gh.rest[self.TIMELINE] = [
+                {
+                    "event": "renamed",
+                    "actor": None,
+                    "created_at": "2026-10-11T10:00:00Z",
+                }
+            ]
+            self.assertEqual(
+                eligibility().reason, "issue-not-vouched:title-edited-by-non-human"
+            )
+            self.edited_issue(None)
+            self.assertEqual(
+                eligibility().reason, "issue-not-vouched:body-edited-by-non-human"
+            )
+
     def test_a_human_relabel_after_a_lane_rewrite_vouches(self) -> None:
         gh = self.edited_issue(bot("agent-lanes"))
         issue = gh.graphql["PolicyEligibility"]["repository"]["pullRequest"][
@@ -3272,7 +3356,7 @@ class IssueVouch(unittest.TestCase):
         )
 
 
-class Eligibility(unittest.TestCase):
+class Eligibility(VouchHoldOn):
     def test_a_lane_authored_pr_with_one_issue_and_an_earlier_claim(
         self,
     ) -> None:
@@ -3369,6 +3453,12 @@ class Eligibility(unittest.TestCase):
             },
         ]
         self.assertEqual(eligibility().reason, "opt-in-label:labeler-not-human")
+        with self.switched_off() as err:
+            result = eligibility()
+        self.assertTrue(result.eligible, result.reason)
+        self.assertIn(
+            "labeler-not-human: merge.vouch-provenance-hold is off", err.getvalue()
+        )
 
     def test_the_enqueue_recheck_reads_the_opt_in_again(self) -> None:
         def recheck() -> str | None:
@@ -3688,8 +3778,8 @@ def _host_configures_promotion() -> bool:
     return False
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
 @unittest.skipIf(_host_configures_promotion(), "host managed settings set the options")
+@needs_node
 class RealResolver(unittest.TestCase):
     """`read_promotion` runs the real `resolve-promotion-evidence.mjs`, copied
     into a marketplace install layout so it finds its user settings there. The
@@ -4054,7 +4144,7 @@ class ReadPromotion(unittest.TestCase):
         self.assertFalse(result.promoted("C2"))
 
 
-class EntryHold(unittest.TestCase):
+class EntryHold(VouchHoldOn):
     """D3: a hold that lands on a queued identity entry after the enqueue."""
 
     def fake(self, **pr: Any) -> GhFake:
@@ -4284,6 +4374,10 @@ class EntryHold(unittest.TestCase):
         ):
             with self.subTest(name):
                 self.assertEqual(self.relabeled(actor, via_app), hold)
+            with self.subTest(f"{name}, switch off"), self.switched_off() as err:
+                self.assertIsNone(self.relabeled(actor, via_app))
+                self.assertIn("merge.vouch-provenance-hold is off", err.getvalue())
+            self.vouch_holds.return_value = True
 
     def test_a_removal_the_timeline_shows_beats_the_label_snapshot(self) -> None:
         gh = self.fake(

@@ -16,6 +16,15 @@ that separates them, the gradient that fades them out. Most interfaces that feel
 mismatched nested radii, harsh solid borders, banded gradients, or light-mode shadows pasted into
 dark mode. Each is cheap to fix.
 
+## Contents
+
+- [1. Derive nested radii, don't repeat them](#1-derive-nested-radii-dont-repeat-them)
+- [2. Shadows over borders for depth](#2-shadows-over-borders-for-depth)
+- [3. Hairline borders on high-density screens](#3-hairline-borders-on-high-density-screens)
+- [4. Eased gradients, masks for fades](#4-eased-gradients-masks-for-fades)
+- [5. Image outlines: pure black or pure white only](#5-image-outlines-pure-black-or-pure-white-only)
+- [6. Next to this concern](#6-next-to-this-concern)
+
 ## 1. Derive nested radii, don't repeat them
 
 A rounded child inside a rounded parent gets its radius by subtraction, so the gap between the two
@@ -190,7 +199,7 @@ mode; collapse it to the white ring.
 shadow.
 
 **Audit: Suggestion.** A card, bordered button or container that signals depth with a solid border,
-so it looks stamped onto the page rather than raised; swap in the layered shadow token.
+so it looks flat against the page rather than raised; swap in the layered shadow token.
 
 **Audit: Suggestion.** A shadow hover that transitions `all` and feels laggy or heavy; scope the
 transition to `box-shadow` only.

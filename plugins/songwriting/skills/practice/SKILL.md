@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
+# Practice
+
 **Arguments.** `[daily|exercise] [args]`. e.g., /songwriting:practice, /songwriting:practice
 exercise 4.6. Full actions in body.
 

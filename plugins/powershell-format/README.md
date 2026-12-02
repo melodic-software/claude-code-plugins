@@ -1,13 +1,13 @@
 # powershell-format
 
-A Claude Code plugin that formats and lints PowerShell at git pre-commit, as two separate
-concerns. On every commit that stages a `.ps1`, `.psm1`, or `.psd1` file, its PSScriptAnalyzer
-adapter runs
+A Claude Code plugin that formats PowerShell at git pre-commit and lints it at the end of a turn.
+On every commit that stages a `.ps1`, `.psm1`, or `.psd1` file, its PSScriptAnalyzer adapter runs
 [PSScriptAnalyzer](https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/overview)'s
-`Invoke-Formatter` (formatting in place, then re-staging the result) and, separately,
-`Invoke-ScriptAnalyzer` (linting, which reports and fixes nothing), and blocks the commit only on
-a finding on a line the commit adds. It covers every author, human or agent, once the entries
-are installed with `/powershell-format:setup apply install-git-hooks`.
+`Invoke-Formatter` on the lines the commit adds, formatting in place and re-staging the result. It
+covers every author, human or agent, once the entry is installed with
+`/powershell-format:setup apply install-git-hooks`. `Invoke-ScriptAnalyzer` linting is left to CI
+and the opt-in end-of-turn check: a whole-file analysis of a large script runs past the 3 s a git
+hook job may take.
 
 It uses **your repository's own analyzer settings**. It ships no rules of its own
 and runs only when your repo has opted into a `PSScriptAnalyzerSettings.psd1`. The hooks run
@@ -17,33 +17,30 @@ request.
 
 ## Behavior
 
-- **Pre-commit entry `format`.** The staged PowerShell files are rewritten with
-  `Invoke-Formatter` and re-staged; the rewritten paths print on stdout. A file that is
-  partly staged is refused untouched (`<path>: partly staged; format it or stage it fully,
-  then commit`), because re-staging a rewrite would stage its unstaged hunks too. It reports
-  no finding. `Invoke-Formatter` applies only the formatting rules your settings file
-  configures.
-- **Pre-commit entry `lint`.** `Invoke-ScriptAnalyzer` reports, never rewrites. Findings print as
-  `<path>:<line>: [<severity>] <rule>: <message>` on stderr and block the commit only when the
-  line is one the commit adds. A run that exits non-zero with no such line fails closed and shows
-  its output. A staged file since deleted from the work tree is analyzed from the index. Both
-  entries replace the single `powershell-check` entry of earlier releases; a decline of it
-  carries to both.
-- **One `pwsh` start per commit.** The `format` entry also lints the files it just formatted, in
-  the same `pwsh` start, and leaves the result under the repository's git directory for the
-  `lint` entry, keyed by each file's bytes and the settings file. The `lint` entry reports that
-  result exactly as its own run would, and starts `pwsh` itself when no matching result is
-  waiting: when `format` was skipped, or a file changed in between. A declined `lint` entry
-  (`checks.powershell-format.lint.declined`), or a `powershell-format-remote-lint` job skipped in
-  `lefthook-local.yml`, makes `format` lint nothing. So does a settings file that declares
-  `CustomRulePath`, or one staged in the commit: the trust gate signed those bytes before
-  `format` rewrote them, so the `lint` entry's own start signs them again.
+- **Pre-commit entry `format`.** The lines a commit adds to its staged PowerShell files are
+  rewritten with `Invoke-Formatter -Range` and re-staged; the rewritten paths print on stdout.
+  Each range is formatted inside the top-level statements that hold it, so a one-line change to a
+  3,000-line script costs about what the enclosing function costs, and lines the commit leaves
+  alone keep their formatting. A file that does not parse is formatted whole, still limited to the
+  added lines. A file that is partly staged is refused untouched (`<path>: partly staged; format it
+  or stage it fully, then commit`), because re-staging a rewrite would stage its unstaged hunks
+  too. It reports no finding. `Invoke-Formatter` applies only the formatting rules your settings
+  file configures. The formatter sees only pwsh's own modules (`$PSHOME/Modules`): PSScriptAnalyzer
+  looks up every command name, and a name it cannot resolve otherwise searches every installed
+  module, about 60 to 115 ms each. So a command from another installed module is not case-corrected
+  or alias-expanded at commit; CI linting still reports it. It replaces the `powershell-check` entry
+  of earlier releases; a decline of that
+  entry carries to it.
+- **No pre-commit lint.** The `lint` script still exists for the end-of-turn check and a manual
+  run (`git-hooks/lint.sh`, or `--worktree` for the uncommitted changes): `Invoke-ScriptAnalyzer`
+  reports, never rewrites, and findings print as `<path>:<line>: [<severity>] <rule>: <message>`,
+  blocking only on a line the change adds. Run it in CI for every pull request.
 - **No per-edit hook.** Nothing runs when Claude edits a PowerShell file. A rewrite costs
   more than the 1 s per-batch ceiling (see [Hook budget](#hook-budget-accounting)), and a
-  finding reported per edit costs the model attention without helping it finish. Findings
-  arrive at commit time instead.
+  finding reported per edit costs the model attention without helping it finish. Formatting
+  happens at commit, and findings arrive in CI or from the end-of-turn check.
 - **Opt-in end-of-turn check.** With `powershell_format_end_of_turn` on, a Stop row runs the
-  `lint` entry over the uncommitted changes and hands the findings back once per turn. Off by
+  `lint` script over the uncommitted changes and hands the findings back once per turn. Off by
   default.
 - **Opt-in on a settings file.** PSScriptAnalyzer runs **only on a file a
   `PSScriptAnalyzerSettings.psd1` governs**, found by walking up from the file to the
@@ -182,7 +179,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `powershell_format_enabled` | boolean | `true` | Turns the end-of-turn check and the session-start probe on or off. The git pre-commit entries are registered by /powershell-format:setup apply install-git-hooks and are not affected. |
-| `powershell_format_end_of_turn` | boolean | `false` | At the end of each turn, run the pre-commit lint entry over the lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Nothing is rewritten. Off by default. |
+| `powershell_format_end_of_turn` | boolean | `false` | At the end of each turn, run the lint script over the lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Nothing is rewritten. Off by default. |
 
 ### How to set these
 

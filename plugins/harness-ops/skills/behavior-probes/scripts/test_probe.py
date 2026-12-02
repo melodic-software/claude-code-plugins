@@ -22,6 +22,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import probe  # noqa: E402
+from node_gate import needs_node  # noqa: E402
 
 
 def stream(*events) -> list[str]:
@@ -931,9 +932,8 @@ class SuiteTests(unittest.TestCase):
         finally:
             probe.STATE_ISSUE_RESOLVER = saved
 
+    @needs_node
     def test_the_resolved_state_issue_is_used_only_when_well_shaped(self):
-        if not shutil.which("node"):
-            self.skipTest("node is not on PATH")
         say = "console.log(JSON.stringify({probe_state_issue: %s, errors: []}));"
         self.assertEqual(
             self._resolve_with(say % '"acme/widgets#42"'), "acme/widgets#42"
@@ -1929,9 +1929,8 @@ class ReplyAndTurnsTests(unittest.TestCase):
         self.assertEqual([r["verdict"] for r in rows], ["pass", "pass", "pass"])
         self.assertEqual(len(calls), 3)
 
+    @needs_node
     def test_session_start_hook_adds_the_source_and_session_prefix(self):
-        if not shutil.which("node"):
-            self.skipTest("the case hook needs node")
         done = subprocess.run(
             ["node", str(probe.DEFAULT_CASES / "lib" / "session-start-nonce.mjs")],
             input=json.dumps({"source": "clear", "session_id": self.SESSION}),

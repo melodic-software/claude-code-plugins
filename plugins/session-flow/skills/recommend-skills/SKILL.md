@@ -8,9 +8,9 @@ metadata:
   summary: Lay out the skills that fit this moment as a ranked, nothing-hidden menu
 ---
 
-**Arguments.** `[topic-slug|question]`. e.g. /session-flow:recommend-skills, /session-flow:recommend-skills my-topic, /session-flow:recommend-skills which skill finds why the build is slow?
-
 # Recommend skills
+
+**Arguments.** `[topic-slug|question]`. e.g. /session-flow:recommend-skills, /session-flow:recommend-skills my-topic, /session-flow:recommend-skills which skill finds why the build is slow?
 
 **The human decides.** This skill's judgment goes into *rank* and *annotations*. It never goes into
 *presence*.
@@ -227,5 +227,5 @@ A menu has no single successor; the workflow router picks the one next stage.
   - **Pointer**: [Extend Claude with skills § Override skill visibility from settings](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings)
 - Most built-in commands are not `Skill`-invocable. They can be *named* as options (`/compact`,
   `/clear`) but not invoked on the operator's behalf; say which is which (pointer record:
-  [continuation § Autonomy: two tiers, each explicitly licensed](../workflow/context/continuation.md#autonomy-two-tiers-each-explicitly-licensed)).
+  [continuation](../workflow/context/continuation.md), "Autonomy: two tiers, each explicitly licensed").
 - An empty bucket is a real result and says so, with its reason. Silence reads as an oversight.

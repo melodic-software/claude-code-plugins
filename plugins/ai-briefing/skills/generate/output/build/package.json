@@ -25,11 +25,11 @@
     "remark-parse": "^11.0.0",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.2.0",
-    "unpdf": "^2.2.1",
+    "unpdf": "^2.2.3",
     "zod": "^4.6.7"
   },
   "overrides": {
     "image-size": "^2.0.3",
-    "glob": "14.0.3"
+    "glob": "14.0.6"
   }
 }

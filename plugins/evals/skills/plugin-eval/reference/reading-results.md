@@ -405,9 +405,9 @@ be read or an argument was malformed.
 | `the result file holds no judge votes ...` | Agreement is unknown, not perfect |
 
 Why score intervals stay normal while the pass count follows the setting:
-[local-decisions.md, Interval method](../../methodology/reference/local-decisions.md#interval-method).
+[local-decisions.md](../../methodology/reference/local-decisions.md), "Interval method".
 How many runs and cases to add when an interval is too wide:
-[local-decisions.md, Repeat count](../../methodology/reference/local-decisions.md#repeat-count).
+[local-decisions.md](../../methodology/reference/local-decisions.md), "Repeat count".
 
 ## Reading a compare at few cases
 

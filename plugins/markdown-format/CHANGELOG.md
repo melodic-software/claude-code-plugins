@@ -3,6 +3,32 @@
 All notable changes to the `markdown-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.2] - 2026-12-02
+
+### Changed
+
+- `/markdown-format:setup` `check inspect` and `apply install-git-hooks`: the shared install procedure now lives in `reference/git-hook-decisions.md` beside the decisions table, and the skill names only its own entries and notes.
+
+## [3.1.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [3.1.0] - 2026-12-02
+
+### Added
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads an optional `retiredEntries` list (`{ name, event, script, assets?, carriedBy? }`) from `entries.json`. `verify` reports an installed retired entry as superseded drift, naming its stamped copy, its pre-commit.d marker, its lefthook job, its husky line or its git config hook; `copy` deletes the marker and the stamped copy, or replaces the copy with a stub that exits 0 (`stubbed`) while a reported job, line or config hook still runs it, deleting the stub once that wiring is gone; it replaces an edited copy only with `--force` (`refused`). `config-hook` deletes a retired copy in its own directory, keeps an edited one until `--force`, and does so even once the plugin has no config-hook entry left. When `carriedBy` names the current entry on the same event that now runs the retired check, `verify` and `plan` say so, including when that entry is not installed or is declined. A decline of a retired entry does not carry to a current one.
+- `entries.json` lists the removed pre-commit `lint` entry under `retiredEntries`, with `format` as the entry that now runs its check, so a local or shared install made before this release is reported by `/markdown-format:setup check`, and `apply install-git-hooks` removes its copy and marker.
+
+### Changed
+
+- The pre-commit `format` entry now also blocks on a finding `markdownlint-cli2 --fix` leaves on a line the commit adds, reported at its line in the file as committed, from the same run that fixed the file. The separate pre-commit `lint` entry is gone, so a commit runs `markdownlint-cli2` once; the `lint` script stays for the end-of-turn row and manual runs. The `format` entry now prints the trust-gate line for an unapproved code-capable config.
+- The remote `markdown-format-remote-format` job runs only when the commit stages a `.md` or `.mdc` file.
+- `git config checks.markdown-format.lint.declined true` still turns the lint check off: the `format` entry then formats and reports nothing. A remote install that skipped the `markdown-format-remote-lint` job in `lefthook-local.yml` sets that key instead, since the job no longer exists.
+- The `lint` script is now `git-hooks/markdown-lint.sh`, so the copy the `format` entry installs beside itself no longer shares a path with the retired `lint` entry's copy.
+
 ## [3.0.1] - 2026-12-02
 
 ### Fixed

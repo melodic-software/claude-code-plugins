@@ -8,6 +8,8 @@ metadata:
   summary: Reach another fleet host or platform (WSL or Windows) to run, prompt, query or message
 ---
 
+# Reach
+
 ## Resolve the target first
 
 A **host** is one machine in the fleet. A **platform** is where Claude Code runs on a host: native

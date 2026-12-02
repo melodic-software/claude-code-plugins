@@ -5,9 +5,7 @@
 - Related: standards contract
   [Resolution ladder](../contracts/standards/README.md#resolution-ladder) ("Guidance layer (every
   rung)") and [Guidance layer](../contracts/standards/README.md#guidance-layer);
-  [planning interview loop](../../plugins/planning/skills/interview/context/loop.md);
-  [code-review](../../plugins/review/skills/code-review/SKILL.md);
-  [check skill](../../plugins/engineering-guidance/skills/check/SKILL.md);
+  `/planning:interview` (its loop); `/review:code-review`; `/engineering-guidance:check`;
   [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) (interview survey
   reads guidance); ADRs 0139 to 0141
 

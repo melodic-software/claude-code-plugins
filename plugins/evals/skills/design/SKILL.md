@@ -72,7 +72,7 @@ Per criterion, pick the cheapest reliable grading method (background:
 code-graded where the output can be constrained to allow it; LLM-graded otherwise, with a rubric
 of checkable pass/fail claims a grader can verify one by one and a constrained verdict (this
 repository's default; background:
-[rubric form](../methodology/reference/local-decisions.md#rubric-form)); human grading only with
+[local-decisions](../methodology/reference/local-decisions.md), "Rubric form"); human grading only with
 stated justification.
 
 Case authoring (background: [eval-design.md](../methodology/reference/eval-design.md)):
@@ -120,7 +120,7 @@ case.
   consumer's own writing) and, for a `hard` case, why it is hard, in its `description`.
 - When the suite will gate a cut or rewrite of the skill, ask the consumer which rules the cut
   touches and include cases whose expected outcome depends on each of them, so the detection
-  control in [plugin-eval reading-results.md, Detection control](../plugin-eval/reference/reading-results.md#detection-control)
+  control in [plugin-eval reading-results.md](../plugin-eval/reference/reading-results.md), "Detection control"
   can score lower without the rule. A suite with no such case cannot vouch for that cut.
 
 - **Pointer**: for task design checks on a case set, see
@@ -152,7 +152,7 @@ writes (a skill's `case.yaml` cases, an app's `cases.jsonl`).
    so. Render:
    `python3 "${CLAUDE_PLUGIN_ROOT}/skills/design/scripts/render-review.py" <cases.json> --format <format> --out <scratch file>`
    and point the consumer at the file it prints. The `html` output escapes every field; the
-   [review output record](../methodology/reference/local-decisions.md#review-output) gives a
+   [review output record](../methodology/reference/local-decisions.md), "Review output" gives a
    human reader the reason this repository offers it.
 3. Ask the consumer to read every case, then say whether the set is representative and what is
    missing or unneeded. State any observation about the set as counts and named cases.
@@ -175,7 +175,7 @@ writes (a skill's `case.yaml` cases, an app's `cases.jsonl`).
 `README.md` documenting how the consumer's own tooling should run and grade them. For
 `llm_rubric` cases the README inlines a grader prompt in the shape of
 [Tips for LLM-based grading](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests#tips-for-llm-based-grading), with the rubric form of
-[local-decisions.md](../methodology/reference/local-decisions.md#rubric-form). Honor an existing
+[local-decisions.md](../methodology/reference/local-decisions.md), "Rubric form". Honor an existing
 consumer eval layout when one is already present. Extend, don't rename.
 
 **Target = skill:** emit one case directory per case, `<eval-dir>/<kebab-case-name>/`, in the

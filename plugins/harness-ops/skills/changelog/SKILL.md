@@ -1,6 +1,6 @@
 ---
 description: "Claude Code changelog ingestion in this repo: fetch (read-only), diff (impact over a release range, no edits), status (read marker, default range, replay cap), apply (one PR per owner plugin, larger decisions as work items, explicit user intent only). Use when 'new cc version', 'what changed in claude code', CC release, or user pastes changelog."
-argument-hint: "<fetch|diff|status|apply> [--ci] [vA..vB|vX|text]"
+argument-hint: "<fetch|diff|status|apply> [--ci] [--unattended] [vA..vB|vX|text]"
 user-invocable: true
 disable-model-invocation: false
 shell: bash
@@ -9,7 +9,9 @@ metadata:
   summary: Ingest a Claude Code release changelog and integrate its changes into the repo
 ---
 
-**Arguments.** `<fetch|diff|status|apply> [--ci] [vA..vB|vX|text]`. Full form: `<action> [--ci] [vA..vB|vX|text]`. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only
+# Changelog
+
+**Arguments.** `<fetch|diff|status|apply> [--ci] [--unattended] [vA..vB|vX|text]`. Full form: `<action> [--ci] [--unattended] [vA..vB|vX|text]`. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and the range or text, never read it as either, and under it make no `/release-notes` suggestion. The bare word `unattended` is not this flag
 
 ## Pre-computed context
 
@@ -236,9 +238,29 @@ The three read-only actions stop short of any edit. **Full steps in [context/rea
 Its fetch command writes this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`; put
 that path in place of the placeholder before running it.
 
-- **`fetch`**. Read the raw changelog through the plugin's `fetch-changelog.sh`, which picks the source and writes the `.md` to a file; slice releases locally with the plugin's `changelog-releases.sh --blocks`) and display a version, a range, or the newest release. No edits
+- **`fetch`**. Read the raw changelog through the plugin's `fetch-changelog.sh`, which picks the source and writes the `.md` to a file; slice releases locally with the plugin's `changelog-releases.sh --blocks`) and display a version, a range, or the newest release. No edits. End with the `/release-notes` suggest sentence in **Boundary, the built-in `/release-notes` command** below
 - **`diff`**. Run the status script; stop at an exceeded cap with its recommendation; otherwise Phase 0 (ingest) + Phase 1 (explore) + Phase 2 (research) over the releases in range, stopping before the scope gate. Emits decision rows grouped by owner surface, each with its lens and required sentence, plus a docs-lag section, and saves its working set for `apply`. Answers "is this range worth an `apply`?"
 - **`status`**. Run the status script and relay: the read marker and its source (ledger line or commit subject, never a commit body), installed vs newest release, the default range, and the cap verdict with its recommendation
+
+## Boundary, the built-in `/release-notes` command
+
+Both surfaces show Claude Code release notes, so "what changed in Claude Code" can mean either.
+
+- **`/release-notes` (built-in command)**: shows release notes in the session. It is reserved for
+  the person to run; the model does not invoke it. Records:
+  [reference/native-release-notes.md](reference/native-release-notes.md).
+- **This skill (marketplace plugin).** Reads the changelog into a file, reports a range's impact on
+  this repository (`diff`, `status`), and integrates it (`apply`).
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
+
+**Routing.** At the end of `fetch`, relay this sentence to the person and do not run `/release-notes`
+yourself: If /release-notes is available in your session (gate basis: not gated in our extraction of Claude Code 2.1.333, though a host may lack it) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it to only read a release's notes yourself. Keep `diff`, `status` and `apply` here.
+When the caller passes `--unattended`, omit the sentence and write
+`Withheld suggestion (unattended): /release-notes` in the output.
+
+**Mutation gate.** This skill never runs `/release-notes`; of this skill's actions only `apply`
+edits the repository, on explicit intent.
 
 ---
 
@@ -265,4 +287,5 @@ that path in place of the placeholder before running it.
 | `context/classification-rubric.md` | Assigning a lens (correct, replace, adopt, note, skip) to an item, and defending a skip. |
 | `context/ci-mode.md` | Running `apply --ci`: the branch rule, handoff kinds, branches, and the `ci-plan.json` format. |
 | `context/native-drift.md` | Running `apply` Phase 5: the extraction commands, the previous-run summary, the drift report, and filing its items. |
+| `reference/native-release-notes.md` | Describing `/release-notes` to the person, or rechecking the decisions behind its Boundary section. |
 | `scripts/native_drift.py` | Phase 5's summary, diff and trigger evaluation. Covered by `scripts/test_native_drift.py`. |

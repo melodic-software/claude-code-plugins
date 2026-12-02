@@ -2,8 +2,8 @@
 
 When an eval runs, which cases run, and what the evidence must show. Each rule names the owner
 decision behind it (a `Q` id from the 2026-11-22 eval-run-policy interview). How a run works is
-the [`/evals:plugin-eval`](../../plugins/evals/skills/plugin-eval/SKILL.md) skill's to state;
-statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/methodology/SKILL.md)'s.
+the `/evals:plugin-eval` skill's to state;
+statistics and grading are `/evals:methodology`'s.
 
 - Eval cases hold no raw session or product transcript:
   [rule](../../.claude/rules/eval-case-transcripts.md).
@@ -25,6 +25,15 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
 - **Suite run** (`mode: suite`), **label run** (the `eval: run` label, advisory, posts no record),
   **compare run** (`mode: compare`, posts the eval-pair record on a PASS): the three modes of
   [`pr-run-plugin-evals.yml`](../../.github/workflows/pr-run-plugin-evals.yml) (Q62).
+- A dispatched suite run grants each tool beyond the validator's `READ_ONLY_TOOLS` that a selected
+  case declares in `allowed_tools` (`case.yaml` `execution` or `prompt.md` frontmatter, which wins);
+  a case that declares none adds nothing. The `allow-tools` input only adds tools, such as a real
+  MCP server's; one that leaves out a declared tool other than an `mcp__` one fails the run before
+  any agent runs, naming the case and the tool
+  ([`suite-grant.mjs`](../../.github/scripts/plugin-eval/suite-grant.mjs)). With `env-scrub` off,
+  a derived grant holding Bash fails too: Bash subprocesses could read the Claude credentials, so
+  such a run names its tools in `allow-tools`. A label run and a compare run grant only the
+  read-only set.
 
 ## When a run is required
 
@@ -80,7 +89,7 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   that names `case.yaml` holds the deleted comment's text or a quoted pattern matching it, as
   `revert-cases.sh` does for `# confirmed-by: pending` (owner, 2026-11-27, narrowing Q2218: "The
   eval dir itself is hidden from the agent",
-  [case-authoring.md:56-57](../../plugins/evals/skills/plugin-eval/reference/case-authoring.md), and a
+  `/evals:plugin-eval`'s case-authoring rule, and a
   probe of 150 scaffolds found none of their non-heredoc comments in any workspace file or git
   history). A trailing comment (a `#` comment after code, the code left byte for byte) in a shell file
   or a `case.yaml` counts like a whole comment line under that rule, in `case.yaml` only when the

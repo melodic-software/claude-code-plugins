@@ -9,6 +9,8 @@ metadata:
   cadence: weekly
 ---
 
+# Plugins
+
 **Arguments.** `[sync|converge] [<marketplace>|all] [--allow-downgrade] [--update-other-paths]`. Actions: sync (default; alias update), converge. The read-only `audit` is its own skill, `/harness-ops:plugins-audit`; this skill is user-only because `sync` can update the project and local plugin pins of every repository on disk
 
 ## Variables

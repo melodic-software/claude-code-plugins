@@ -3,6 +3,20 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.10] - 2026-12-02
+
+### Changed
+
+- The map skills cite `reference/config.md` for `architecture_dir` resolution instead of restating it.
+- The shared rendered-view copy gains a `## Contents` block.
+
+## [7.2.9] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
 ## [7.2.8] - 2026-12-01
 
 ### Changed

@@ -8,14 +8,14 @@ metadata:
   summary: Read-only situation report from durable and off-thread state
 ---
 
+# Orient
+
 ## Context. Gather first
 
 Take `session-id`, `branch`, `status`, and `recent-commits` at **`-8`**. Probe commands, the
 one-command-per-call and treat-failure-as-unknown rules, and the `$`-expansion rationale for
 gathering at run time rather than pre-computing:
 [`${CLAUDE_PLUGIN_ROOT}/reference/gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
-
-# Orient
 
 ## Purpose
 

@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
+# Rhyme
+
 **Arguments.** `[rhyme|mosaic|types|datamuse|worksheet|dictionary|strategy] [args]`. e.g.,
 /songwriting:rhyme, /songwriting:rhyme mosaic "Texas", /songwriting:rhyme worksheet. Full actions
 in body.

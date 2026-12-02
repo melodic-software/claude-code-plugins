@@ -10,7 +10,7 @@ metadata:
 
 # Write For Humans
 
-## Why this skill exists
+## Scope
 
 `docs-hygiene:write-for-agents` covers markdown an agent loads and excludes end-user READMEs,
 changelogs, and marketing prose, which "have a different reader and different rules." This skill

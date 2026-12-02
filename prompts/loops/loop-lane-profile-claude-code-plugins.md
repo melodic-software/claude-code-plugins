@@ -124,9 +124,8 @@ trigger, with the C3 auto-merge evidence predicate in the promotion table of
 are suggested defaults the org may bind lower; ratifying the rung flips ahead
 of the suggested evidence is an operator choice the contract records.
 Demotion, whether from a post-merge gate failure, a human revert, or
-verification divergence, remains the contract's automatic fail-closed discipline (its
-enforcement wiring into the lane's merge partition is tracked in #1695),
-and C5 `untrusted-provenance` never promotes.
+verification divergence, remains the contract's automatic fail-closed discipline, wired into
+the lane's merge partition, and C5 `untrusted-provenance` never promotes.
 
 No rung reads a work class: an item with **no `work-class:` label** partitions
 like any other, and a `Work-class: C<n>` body trailer is operator context only.
@@ -151,18 +150,16 @@ Any machine except the attended one. Fill
 `{{STOP}}` and `{{MERGE}}`, which renders its first line as
 `/loop /source-control:babysit-loop melodic-software/claude-code-plugins autopilot --drain --merge human-only`.
 
-**`--merge human-only` is deliberate here, and stays until #1695 lands.**
+**`--merge human-only` is deliberate here, and stays until the promotion evidence qualifies.**
 This repository's tracked config resolves `c2-mechanical` (unattended
 auto-merge launches at C2 only, #6202), so without the override the
 lane would auto-merge C2 PRs. Two reasons to keep the override: the ratification
 ran ahead of the suggested evidence predicates, and this repository has
-recorded **zero autonomous merges ever**. The lane's rung partition also
-does not yet resolve the effective promotion state against telemetry, so
-the contract's automatic fail-closed demotion is declared but not wired
-into the merge decision (#1695). An argument may always select a *lower*
+recorded **zero autonomous merges ever**. The lane's rung partition resolves
+the effective promotion state against telemetry, and that evidence has not
+yet qualified under the babysit-loop promotion-evidence contract. An argument may always select a *lower*
 rung than the tracked config, never a higher one, which is exactly what this does.
-Drop the flag only after #1695 wires effective-promotion resolution into
-the partition and the evidence predicate is met. Until then the lane's
+Drop the flag only after the evidence predicate is met. Until then the lane's
 effective rung here is human-only.
 
 ### Attended queue, melo-desk-001

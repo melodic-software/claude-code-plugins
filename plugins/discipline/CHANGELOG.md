@@ -5,6 +5,19 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.31.20] - 2026-12-02
+
+### Changed
+
+- `/discipline:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- The ten re-anchor skills cite the method doc for what `light` and `off` verification skip instead of restating it.
+
+## [0.31.19] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
 ## [0.31.18] - 2026-12-01
 
 ### Changed

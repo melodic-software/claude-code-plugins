@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Report whether a Dometrain MCP server is reachable from this session, without reading, printing,
