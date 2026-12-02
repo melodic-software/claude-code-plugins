@@ -106,6 +106,23 @@ run "team yaml: conforming PR title allowed" "$r" \
 run "team yaml: violating PR title blocked" "$r" \
   "gh pr create --title 'junk title' --body-file b.md" 2
 
+session_a="$(newrepo "$TICKET")"
+target_b="$(newrepo "$CC")"
+CC_COMMIT=$'git commit -F - <<\'EOF\'\nfeat: add thing\nEOF'
+run "git -C target: a subject the target's convention allows passes" "$session_a" \
+  "git -C '$target_b' ${CC_COMMIT#git }" 0
+run "git -C target: a subject only the session's convention allows is blocked" "$session_a" \
+  "git -C '$target_b' ${GOOD_COMMIT#git }" 2
+target_b_ere="$(bash "$HOOK_DIR/resolve-convention-pattern.sh" "$target_b" subject_pattern 2>/dev/null)"
+assert_contains "git -C target: the block names the target's pattern" "$GUARD_ERR" \
+  "pattern: $target_b_ere"
+run "git -C relative target: resolved from the session directory" "$session_a" \
+  "git -C '../${target_b##*/}' ${GOOD_COMMIT#git }" 2
+run "git -C targets in one command: the first subject is judged once, by its own target" "$session_a" \
+  "git -C '$session_a' ${GOOD_COMMIT#git }"$'\n'"git -C '$target_b' ${CC_COMMIT#git }" 0
+run "no -C: the session's convention still allows its own subject" "$session_a" "$GOOD_COMMIT" 0
+run "no -C: the session's convention still blocks the target's subject" "$session_a" "$CC_COMMIT" 2
+
 personal_repo() {
   local d
   d="$(newrepo "${1:-}")"

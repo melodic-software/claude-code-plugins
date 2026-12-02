@@ -40,11 +40,19 @@ TITLE_ERE=""
 SUBJECT_DIAG=""
 TITLE_DIAG=""
 CONV_LOADED=0
+CONV_LOADED_DIR=""
+SUBJECT_CHECKED=0
 
 ensure_convention_patterns() {
-  ((CONV_LOADED)) && return 0
+  local conv_dir="${1:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}"
+  ((CONV_LOADED)) && [[ "$CONV_LOADED_DIR" == "$conv_dir" ]] && return 0
   CONV_LOADED=1
-  REPO_ROOT=$(hook::repo_root "${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}")
+  CONV_LOADED_DIR="$conv_dir"
+  SUBJECT_ERE=""
+  TITLE_ERE=""
+  SUBJECT_DIAG=""
+  TITLE_DIAG=""
+  REPO_ROOT=$(hook::repo_root "$conv_dir")
   CONV_DEPS=(
     "$REPO_ROOT/docs/conventions/source-control.yaml"
     "$REPO_ROOT/docs/conventions/source-control/commit-convention.yml"
@@ -351,14 +359,14 @@ check_segment() {
   fi
 
   [[ "$sub" == "commit" ]] || return 0
-  ensure_convention_patterns
+  [[ -n "$seg_dir" ]] ||
+    hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
+  ensure_convention_patterns "$seg_dir"
   if [[ -n "$SUBJECT_DIAG" ]]; then
     conv_failure_notice "commit-subject" "commit subject" "$SUBJECT_DIAG"
     return 0
   fi
   [[ -n "$SUBJECT_ERE" ]] || return 0
-  [[ -n "$seg_dir" ]] ||
-    hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
 
   for ((k = sub_idx + 1; k < nseg; k++)); do
     word="${w[k]}"
@@ -382,6 +390,8 @@ check_segment() {
   ((stdin_form)) || return 0
   ((exempt)) && return 0
   sequencer_in_progress "$seg_dir" && return 0
+  ((SUBJECT_CHECKED)) && return 0
+  SUBJECT_CHECKED=1
 
   local subj=""
   if [[ "$TOOL_NAME" == "PowerShell" ]]; then
