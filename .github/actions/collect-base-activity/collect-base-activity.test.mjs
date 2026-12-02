@@ -546,6 +546,57 @@ test("a listed check fetches comment-hygiene's pinned ci-workflows files from th
   }
 });
 
+test("comment-hygiene scans with the base tip's staged pin when the checkout's own pin differs, and fails closed when that pin is missing", () => {
+  const tipSha = "1111111111111111111111111111111111111111";
+  const headSha = "2222222222222222222222222222222222222222";
+  const pinLine = (sha) => `jobs:\n  hygiene:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/check-comment-markers@${sha}\n`;
+  const raw = mkdtempSync(path.join(root, "raw-"));
+  const markers = path.join(raw, tipSha, ".github", "actions", "check-comment-markers");
+  mkdirSync(markers, { recursive: true });
+  writeFileSync(path.join(markers, "action.yml"), 'inputs:\n  extensions:\n    default: "*.sh"\n');
+  writeFileSync(path.join(markers, "comment-hygiene-patterns.sh"), "chp::scan_text() { return 0; }\n");
+  mkdirSync(path.join(base, ".github", "workflows"), { recursive: true });
+  mkdirSync(path.join(base, "scripts"), { recursive: true });
+  writeFileSync(path.join(base, ".github", "workflows", "pr-require-checks.yml"), pinLine(tipSha));
+  cpSync(path.join(REPO_ROOT, "scripts", "check-comment-hygiene.sh"), path.join(base, "scripts", "check-comment-hygiene.sh"));
+  writeFileSync(
+    path.join(base, "scripts", "check-hygiene.sh"),
+    '#!/usr/bin/env bash\nexec bash "$(dirname "$0")/check-comment-hygiene.sh" HEAD a.sh\n',
+    { mode: 0o755 },
+  );
+  try {
+    const { status, stdout, checksDir, workspace } = withChecks(["scripts/check-hygiene.sh"], { CHECK_COMMENT_HYGIENE_RAW_BASE: `file://${raw}` });
+    assert.equal(status, 0, stdout);
+    rmSync(raw, { recursive: true });
+    mkdirSync(path.join(workspace, ".github", "workflows"), { recursive: true });
+    writeFileSync(path.join(workspace, ".github", "workflows", "pr-require-checks.yml"), pinLine(headSha));
+    writeFileSync(path.join(workspace, "a.sh"), "echo a\n");
+    const git = (...args) => spawnSync("git", ["-C", workspace, "-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { encoding: "utf8" });
+    git("init", "-q");
+    git("add", "-A");
+    assert.equal(git("commit", "-q", "-m", "head").status, 0);
+    const wrapper = path.join(checksDir, "bin", "check-hygiene");
+    const run = spawnSync(wrapper, [], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, new RegExp(`clean over 1 files \\(ci-workflows ${tipSha.slice(0, 12)}\\)`));
+    const missing = spawnSync("bash", [path.join(checksDir, "scripts", "check-comment-hygiene.sh"), "HEAD", "a.sh"], {
+      env: {
+        PATH: process.env.PATH,
+        CHECK_DATA_ROOT: workspace,
+        CHECK_COMMENT_HYGIENE_RAW_BASE: `file://${checksDir}/ci-workflows`,
+        CHECK_COMMENT_HYGIENE_PIN: headSha,
+      },
+      encoding: "utf8",
+    });
+    assert.equal(missing.status, 2, missing.stdout);
+    assert.match(missing.stderr, /fetch of .* failed/);
+  } finally {
+    rmSync(path.join(base, ".github", "workflows"), { recursive: true });
+    rmSync(path.join(base, "scripts", "check-comment-hygiene.sh"));
+    rmSync(path.join(base, "scripts", "check-hygiene.sh"));
+  }
+});
+
 test("a listed check's copy carries the base's code-metrics size check", () => {
   const metrics = path.join(base, "plugins", "code-metrics");
   const files = {

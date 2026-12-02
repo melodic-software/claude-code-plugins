@@ -214,6 +214,9 @@ runs:
           # The sandbox has no network, so the runner reads what checks fetch
           # (the standards org layer's lint configs, comment-hygiene's pinned
           # ci-workflows files) into the copy, and each wrapper points there.
+          # Comment-hygiene gets the base tip's pin by name: the checkout is
+          # not there yet, so the runner cannot read the pin at the merge-base
+          # the check would compute.
           check_env=()
           if [ -f "$BASE_PATH/lib/org-standards.sh" ] && org=$(bash "$BASE_PATH/lib/org-standards.sh" dir --root "$BASE_PATH" 2>/dev/null); then
             mkdir -p "$dir/lib" "$dir/org-standards"
@@ -232,7 +235,7 @@ runs:
             raw=${CHECK_COMMENT_HYGIENE_RAW_BASE:-https://raw.githubusercontent.com/melodic-software/ci-workflows}
             if curl -fsSL --connect-timeout 5 --max-time 20 -o "$dir/ci-workflows/$pin/$markers/action.yml" "$raw/$pin/$markers/action.yml" &&
               curl -fsSL --connect-timeout 5 --max-time 20 -o "$dir/ci-workflows/$pin/$markers/comment-hygiene-patterns.sh" "$raw/$pin/$markers/comment-hygiene-patterns.sh"; then
-              check_env+=("CHECK_COMMENT_HYGIENE_RAW_BASE=file://$at/ci-workflows")
+              check_env+=("CHECK_COMMENT_HYGIENE_RAW_BASE=file://$at/ci-workflows" "CHECK_COMMENT_HYGIENE_PIN=$pin")
             else
               echo "::warning::could not read comment-hygiene's ci-workflows files at $pin; the lane's comment-hygiene check cannot run"
               rm -rf "${dir:?}/ci-workflows"

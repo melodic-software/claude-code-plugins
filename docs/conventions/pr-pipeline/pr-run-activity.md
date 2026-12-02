@@ -477,9 +477,10 @@ grants nothing: its `Bash` is only what this list allows, one rule per entry in 
 `plugins/skill-quality/scripts/` to `$RUNNER_TEMP/lane-checks`, outside
 the working directory, with what a check would otherwise fetch from inside the sandbox, which has
 no network: `lib/org-standards.sh` with the standards org layer's lint configs, and
-comment-hygiene's pinned `check-comment-markers` files. It writes a wrapper there that runs the
+comment-hygiene's `check-comment-markers` files at the base tip's pin. It writes a wrapper there that runs the
 copy with the entry's fixed flags, `CHECK_DATA_ROOT` naming the checkout, `STANDARDS_DIR` and
-`CHECK_COMMENT_HYGIENE_RAW_BASE` naming those copies when the runner could read them,
+`CHECK_COMMENT_HYGIENE_RAW_BASE` naming those copies and `CHECK_COMMENT_HYGIENE_PIN` that pin
+when the runner could read them,
 `GH_TOKEN` and `GITHUB_TOKEN` unset, and the same git config
 pins as a verify-script's wrapper, makes the copy read-only and denies `Edit` and `Write` on
 it, allows `Bash(<wrapper>)` with no arguments, and names the
