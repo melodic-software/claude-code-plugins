@@ -440,6 +440,15 @@ describe('the registration', () => {
     assert.throws(() => parseRegistrationArgs(['--config', 'a', '--environment', 'b', '--write=yes']), UsageError);
   });
 
+  it('reads --data-dir as an absolute directory, and refuses a relative or empty one', () => {
+    const data = join(tmpdir(), 'sql-server-data');
+    assert.equal(parseRegistrationArgs(['--config', 'c', '--environment', 'a', '--data-dir', data]).dataDir, data);
+    assert.equal(Object.hasOwn(parseRegistrationArgs(['--config', 'c', '--environment', 'a']), 'dataDir'), false);
+    for (const value of ['data', './data', '']) {
+      assert.throws(() => parseRegistrationArgs(['--config', 'c', '--environment', 'a', '--data-dir', value]), (e) => e instanceof UsageError && /--data-dir must be an absolute path/.test(e.message));
+    }
+  });
+
   it('binds the write principal only with --write', () => {
     const config = loadConfig(fixture('valid-write.json'), { projectDir });
     assert.equal(bindRegistration(config, 'local').write, undefined);
@@ -553,7 +562,7 @@ describe('the registration', () => {
   });
 
   it('exits 2 on a usage error: a missing --config or --environment', async () => {
-    for (const argv of [['--environment', 'local'], ['--config', fixture('valid-entra.json')]]) {
+    for (const argv of [['--environment', 'local'], ['--config', fixture('valid-entra.json')], ['--config', fixture('valid-entra.json'), '--environment', 'shared-dev', '--data-dir', 'relative']]) {
       const stderr = new PassThrough();
       assert.equal(await main({ argv, stderr, projectDir }), 2);
     }

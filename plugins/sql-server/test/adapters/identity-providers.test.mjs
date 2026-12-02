@@ -79,6 +79,34 @@ describe('sql-login over the SecretProvider port', () => {
     assert.deepEqual(write.options, { userName: 'reader', password: SENTINEL });
   });
 
+  it('names each last-known-good entry by server (case-blind), port, principal, argv and field', async () => {
+    const seen = [];
+    const secrets = { resolve: async (ref, { cacheKey }) => (seen.push(cacheKey), 'v'), describe: () => ({}) };
+    const identity = createSqlLoginIdentity({ secrets });
+    const auth = ({ user = printer('P7_USER'), password = printer('P7_PASSWORD') } = {}) => ({ type: 'sql-login', user, password });
+    const keysFor = async (target, a = auth()) => {
+      seen.length = 0;
+      await identity.authFor('alpha', a, { role: 'read', ...target });
+      return [...seen];
+    };
+    const at = { server: 'db.example.test', port: 1433 };
+    const [user, password] = await keysFor(at);
+    assert.notEqual(user, password, 'the user and the password field never share an entry');
+    assert.deepEqual(await keysFor({ server: 'DB.Example.TEST', port: 1433 }), [user, password]);
+    for (const [change, target, a] of [
+      ['another server', { ...at, server: 'db2.example.test' }],
+      ['another port', { ...at, port: 1434 }],
+      ['another user reference', at, auth({ user: printer('P7_OTHER_USER') })],
+    ]) {
+      const [otherUser, otherPassword] = await keysFor(target, a);
+      assert.notEqual(otherUser, user, `${change}: the user entry moves`);
+      assert.notEqual(otherPassword, password, `${change}: the password entry moves`);
+    }
+    const [sameUser, movedPassword] = await keysFor(at, auth({ password: { ...printer('P7_PASSWORD'), command: [process.execPath, '-e', 'process.stdout.write("x")'] } }));
+    assert.equal(sameUser, user, 'another password helper keeps the user entry');
+    assert.notEqual(movedPassword, password, 'another password helper argv moves the password entry');
+  });
+
   it('names a missing variable and never a value', async () => {
     const identity = createSqlLoginIdentity({ secrets: createEnvSecretProvider({ P7_USER: 'reader' }) });
     await assert.rejects(identity.authFor('alpha', READER, { role: 'read' }), { message: 'variable P7_PASSWORD is not set in the server environment' });

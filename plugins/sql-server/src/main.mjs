@@ -1,18 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { systemClock } from './adapters/clock/system.mjs';
 import { loadConfig } from './adapters/config/file.mjs';
 import { createTediousDriver, tediousDriver } from './adapters/driver/tedious.mjs';
 import { createEntraDefaultIdentity } from './adapters/identity/entra-default.mjs';
 import { createSqlLoginIdentity } from './adapters/identity/sql-login.mjs';
-import { createCommandSecretProvider } from './adapters/secret/command.mjs';
+import { createSecretCache } from './adapters/secret/cache.mjs';
+import { allowedEnvTag, createCommandSecretProvider } from './adapters/secret/command.mjs';
 import { createEnvSecretProvider } from './adapters/secret/env.mjs';
+import { createWindowsAcl } from './adapters/secret/windows-acl.mjs';
 import { DESCRIBE_ENVIRONMENTS, DISCOVERY_TOOLS, discoveryOperations } from './features/discovery/tools.mjs';
 import { READ_TOOLS, readOperations } from './features/read/tools.mjs';
 import { WRITE_TOOLS, writeOperations } from './features/write/tools.mjs';
-import { SECRET_COMMAND_MAX_STDOUT_BYTES, SECRET_COMMAND_TIMEOUT_MS } from './kernel/config/defaults.mjs';
+import { SECRET_CACHE_ACL_TIMEOUT_MS, SECRET_COMMAND_MAX_STDOUT_BYTES, SECRET_COMMAND_TIMEOUT_MS } from './kernel/config/defaults.mjs';
 import { ConfigError } from './kernel/config/model.mjs';
 import { bindAllowList, processLimits } from './kernel/config/registration.mjs';
 import { createRedactor } from './kernel/policy/redactor.mjs';
@@ -31,6 +33,15 @@ function conforming(port, adapter) {
   }
   return adapter;
 }
+
+/**
+ * Where last-known-good values live: under the --data-dir launch argument, else under
+ * CLAUDE_PLUGIN_DATA, or nowhere when neither names an absolute directory.
+ */
+const secretCacheDir = (dataDir, env) => {
+  const data = dataDir ?? env.CLAUDE_PLUGIN_DATA;
+  return typeof data === 'string' && isAbsolute(data) ? join(data, 'last-known-good') : undefined;
+};
 
 /**
  * The directory helpers run in: a new 0700 directory under the system temporary directory (never
@@ -83,29 +94,76 @@ export function createHelperDirectory({ fs = { lstat, mkdtemp, rm }, platform = 
 
 /**
  * The process's one SecretProvider: env refs read the environment, and command refs go to one
- * command provider per distinct timeout, stdout cap and listed names, built on first use, so a
- * reference's value is fetched once per process however many executors use it.
+ * command provider per distinct timeout, stdout cap, listed names and cache age, built on first
+ * use, so a reference's value is fetched once per process however many executors use it.
  *
- * @param {{ env?: Record<string, string | undefined>, clock?: import('./kernel/ports/ports.mjs').Clock, cwd?: string, platform?: string, helperDirectory?: ReturnType<typeof createHelperDirectory> }} [options]
+ * @param {{ env?: Record<string, string | undefined>, clock?: import('./kernel/ports/ports.mjs').Clock, cwd?: string,
+ *   platform?: string, helperDirectory?: ReturnType<typeof createHelperDirectory>, dataDir?: string, onCacheOff?: () => void,
+ *   acl?: object, log?: (fields: object) => void }} [options]
  *   cwd: where helpers run; unset, a private directory made on first use and re-checked before each spawn.
+ *   dataDir: the --data-dir launch argument. onCacheOff: told once when a reference asks for the cache and no
+ *   data directory is known. acl: the Windows ACL helper; the system one when unset. log: hears cache events.
  */
-export function createSecretProviders({ env = process.env, clock = systemClock, cwd, platform = process.platform, helperDirectory = createHelperDirectory({ platform }) } = {}) {
+export function createSecretProviders({
+  env = process.env,
+  clock = systemClock,
+  cwd,
+  platform = process.platform,
+  helperDirectory = createHelperDirectory({ platform }),
+  dataDir,
+  onCacheOff = () => {},
+  acl: windowsAcl,
+  log = () => {},
+} = {}) {
   const byEnv = createEnvSecretProvider(env);
   const commands = new Map();
   const privateHelperDir = () => helperDirectory.get();
+  const cacheDir = secretCacheDir(dataDir, env);
+  let acl;
+  let toldCacheOff = false;
+  /** One ACL helper whose directory protection runs once per path, however many caches share it. */
+  const sharedAcl = () => {
+    if (acl !== undefined) return acl;
+    const base = windowsAcl ?? createWindowsAcl({ env, timeoutMs: SECRET_CACHE_ACL_TIMEOUT_MS });
+    const protecting = new Map();
+    const protectDirectory = (dir) => {
+      if (!protecting.has(dir)) {
+        protecting.set(dir, base.protectDirectory(dir).catch((error) => {
+          protecting.delete(dir);
+          throw error;
+        }));
+      }
+      return protecting.get(dir);
+    };
+    acl = { ...base, protectDirectory };
+    return acl;
+  };
+  const cacheFor = (maxAgeMs) => {
+    if (cacheDir === undefined) return undefined;
+    return createSecretCache({ dir: cacheDir, platform, acl: platform === 'win32' ? sharedAcl() : undefined, maxAgeMs });
+  };
   const commandFor = (ref) => {
+    if (ref.cacheLastKnownGood === true && cacheDir === undefined && !toldCacheOff) {
+      toldCacheOff = true;
+      onCacheOff();
+    }
     const settings = {
       timeoutMs: ref.timeoutMs ?? SECRET_COMMAND_TIMEOUT_MS,
       maxStdoutBytes: ref.maxStdoutBytes ?? SECRET_COMMAND_MAX_STDOUT_BYTES,
       allowedEnv: [...(ref.allowedEnv ?? [])].sort(),
     };
-    const id = JSON.stringify(settings);
-    if (!commands.has(id)) commands.set(id, createCommandSecretProvider({ ...settings, env, cwd: cwd ?? privateHelperDir, clock, platform }));
+    const id = JSON.stringify([settings, ref.maxAgeMs ?? null]);
+    if (!commands.has(id)) commands.set(id, createCommandSecretProvider({ ...settings, env, cwd: cwd ?? privateHelperDir, clock, platform, cache: cacheFor(ref.maxAgeMs), log }));
     return commands.get(id);
   };
   const providerFor = (ref) => (Array.isArray(ref?.command) ? commandFor(ref) : byEnv);
   return conforming('secret', {
-    resolve: (ref, options) => providerFor(ref).resolve(ref, options),
+    /** A command ref's last-known-good key also carries its listed env names and a hash of their values. */
+    resolve(ref, options) {
+      if (!Array.isArray(ref?.command) || options?.cacheKey === undefined) return providerFor(ref).resolve(ref, options);
+      const cacheKey = JSON.stringify([options.cacheKey, ...allowedEnvTag(env, ref.allowedEnv ?? [], platform)]);
+      return providerFor(ref).resolve(ref, { ...options, cacheKey });
+    },
     describe: (ref) => providerFor(ref).describe(ref),
     /** Drops the remembered value at key, so the next resolve fetches it again. */
     invalidate(key) {
@@ -208,7 +266,13 @@ export async function main({
   }
   const redactor = REDACTOR;
   const writeLine = (line) => stderr.write(`${redactor.redact(line)}\n`);
-  const secrets = createSecretProviders({ env, clock });
+  const secrets = createSecretProviders({
+    env,
+    clock,
+    dataDir: launch.dataDir,
+    onCacheOff: () => writeLine(formatEvent({ event: 'last-known-good-off', reason: 'no --data-dir, and CLAUDE_PLUGIN_DATA is not set to an absolute path' })),
+    log: (fields) => writeLine(formatEvent(fields)),
+  });
   const identities = createIdentityProviders({ secrets, createCredential, register: redactor.register, warn: writeLine });
   const makeExecutor =
     createExecutor ??

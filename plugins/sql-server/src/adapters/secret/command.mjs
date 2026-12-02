@@ -1,5 +1,8 @@
 import { execFile as nodeExecFile, spawn as nodeSpawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
+
+const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
 /** The exit code a helper uses for a temporary failure (EX_TEMPFAIL in sysexits). */
 export const SOFT_EXIT_CODE = 75;
@@ -123,6 +126,25 @@ function childEnvironment(env, allowedEnv, platform) {
 }
 
 /**
+ * What a reference's listed names contribute to its last-known-good key: the names, sorted, and a
+ * SHA-256 of the values a helper receives for them (read as the helper's environment is built;
+ * unset as null), so a helper whose input changed misses the entry an earlier input wrote. The
+ * values themselves never join the key.
+ *
+ * @param {Record<string, string | undefined>} env
+ * @param {string[]} allowedEnv
+ * @param {string} platform
+ * @returns {[string[], string]}
+ */
+export function allowedEnvTag(env, allowedEnv, platform) {
+  const childEnv = childEnvironment(env, allowedEnv, platform);
+  const fold = platform === 'win32' ? (name) => name.toUpperCase() : (name) => name;
+  const names = [...allowedEnv].sort();
+  const values = names.map((name) => Object.entries(childEnv).find(([key]) => fold(key) === fold(name))?.[1] ?? null);
+  return [names, sha256(JSON.stringify(values))];
+}
+
+/**
  * @param {Record<string, string | undefined>} env
  * @returns {string | undefined}
  */
@@ -142,7 +164,7 @@ function taskkillPath(env) {
  * that calls setsid or setpgid leaves the process group; on Windows one that breaks away from the
  * job or is orphaned before taskkill walks the tree is not found. When the kill cannot reach the
  * tree at all, the streams are destroyed and a timeout ends as the hard
- * `secret-command-timeout-unclean`.
+ * `secret-command-timeout-unclean`, which the cache never serves.
  *
  * @param {{
  *   spawn?: typeof nodeSpawn,
@@ -155,7 +177,10 @@ function taskkillPath(env) {
  *   timeoutMs: number,
  *   maxStdoutBytes: number,
  *   clock: import('../../kernel/ports/ports.mjs').Clock,
+ *   cache?: { read: (key: string) => Promise<{ hit: boolean, value?: string }>, write: (key: string, value: string) => Promise<void>, remove: (key: string) => Promise<void> },
+ *   log?: (fields: object) => void,
  * }} options
+ *   log: hears an entry the provider could not delete, by the SHA-256 of its key only.
  */
 export function createCommandSecretProvider({
   spawn = nodeSpawn,
@@ -168,6 +193,8 @@ export function createCommandSecretProvider({
   timeoutMs,
   maxStdoutBytes,
   clock,
+  cache,
+  log = () => {},
 } = /** @type {any} */ ({})) {
   required(cwd, 'cwd, a working directory outside the project, or a function preparing one', (value) => (typeof value === 'string' && value !== '') || typeof value === 'function');
   required(timeoutMs, 'timeoutMs, a positive number', (value) => typeof value === 'number' && value > 0);
@@ -180,6 +207,12 @@ export function createCommandSecretProvider({
   const memo = new Map();
   /** @type {Map<string, { promise: Promise<string>, stop: () => void }>} */
   const inFlight = new Map();
+  /** @type {Set<Promise<void>>} */
+  const pendingWrites = new Set();
+  /** @type {Map<string, string>} each key's last-known-good entry */
+  const cacheKeys = new Map();
+  /** @type {Set<string>} entries whose value the server refused, never served again by this process */
+  const rejected = new Set();
   let closed = false;
 
   /**
@@ -340,18 +373,47 @@ export function createCommandSecretProvider({
     return { promise, stop: () => stop() };
   }
 
+  /** @param {Promise<unknown>} work kept until it settles, so close waits for it */
+  function track(work) {
+    const settled = work.catch(() => {}).finally(() => pendingWrites.delete(settled));
+    pendingWrites.add(settled);
+    return settled;
+  }
+
   /**
-   * @param {{ command: string[] }} ref
+   * A value the helper printed is kept for the process; one served from the cache is not, so the
+   * next resolve runs the helper again and an age limit keeps applying.
+   *
+   * @param {{ command: string[], cacheLastKnownGood?: boolean }} ref
    * @param {string} key
    * @param {string} label
+   * @param {string} cacheKey
    */
-  function fetch(ref, key, label) {
+  function fetch(ref, key, label, cacheKey) {
     const attempt = start(ref.command, label);
+    const useCache = ref.cacheLastKnownGood === true && cache !== undefined;
+    if (useCache) cacheKeys.set(key, cacheKey);
     const promise = attempt.promise
-      .then((value) => {
-        if (!closed) memo.set(key, value);
-        return value;
-      })
+      .then(
+        (value) => {
+          if (useCache) {
+            rejected.delete(cacheKey);
+            track(Promise.resolve().then(() => cache.write(cacheKey, value)));
+          }
+          if (!closed) memo.set(key, value);
+          return value;
+        },
+        async (error) => {
+          if (!useCache || !error.soft || closed || rejected.has(cacheKey)) throw error;
+          const cached = await Promise.resolve()
+            .then(() => cache.read(cacheKey))
+            .catch(() => ({ hit: false }));
+          // A sign-in refused while the read was pending rejected this entry: never serve it.
+          if (closed || rejected.has(cacheKey)) throw error;
+          if (cached?.hit === true && typeof cached.value === 'string') return cached.value;
+          throw error;
+        },
+      )
       .finally(() => inFlight.delete(key));
     promise.catch(() => {});
     const entry = { promise, stop: attempt.stop };
@@ -385,16 +447,17 @@ export function createCommandSecretProvider({
   return {
     /**
      * @param {{ command: string[], cacheLastKnownGood?: boolean }} ref
-     * @param {{ key: string, label: string, signal?: AbortSignal }} options
+     * @param {{ key: string, label: string, signal?: AbortSignal, cacheKey?: string }} options
+     *   key: the memo and single-flight key. cacheKey: names the last-known-good entry; key when unset.
      */
-    async resolve(ref, { key, label, signal } = /** @type {any} */ ({})) {
+    async resolve(ref, { key, label, signal, cacheKey = key } = /** @type {any} */ ({})) {
       if (closed) throw new SecretCommandError('secret-command-closed', { label });
       const refusal = argvRefusal(ref?.command, platform);
       if (refusal !== undefined) throw new SecretCommandError(refusal, { label });
       if (typeof key !== 'string' || key === '') throw new TypeError('resolve needs a key');
       if (signal?.aborted) throw new SecretCommandError('secret-command-abandoned', { label });
       if (memo.has(key)) return /** @type {string} */ (memo.get(key));
-      const entry = inFlight.get(key) ?? fetch(ref, key, label);
+      const entry = inFlight.get(key) ?? fetch(ref, key, label, cacheKey);
       return waitFor(entry.promise, signal, label);
     },
 
@@ -404,16 +467,31 @@ export function createCommandSecretProvider({
       return { kind: 'command', argumentCount: Math.max(command.length - 1, 0), cacheLastKnownGood: ref?.cacheLastKnownGood === true };
     },
 
-    /** Drops a settled value so the next resolve fetches again; a no-op while that key is in flight. */
+    /**
+     * After a refused sign-in: drops a settled value so the next resolve fetches again (a no-op
+     * while that key is in flight). This process serves the key's last-known-good entry no more
+     * until a fresh value replaces it, and the entry is deleted once the writes already started
+     * settle, so a later process does not serve it either.
+     */
     invalidate(key) {
       if (!inFlight.has(key)) memo.delete(key);
+      const entryKey = cacheKeys.get(key);
+      if (entryKey === undefined) return;
+      rejected.add(entryKey);
+      const earlier = [...pendingWrites];
+      track(
+        Promise.allSettled(earlier)
+          .then(() => cache.remove(entryKey))
+          .catch(() => log({ event: 'last-known-good-not-deleted', reason: 'cache entry not deleted', entry: sha256(entryKey) })),
+      );
     },
 
-    /** Ends every in-flight process tree and forgets every value. */
+    /** Ends every in-flight process tree, forgets every value and waits for pending cache writes. */
     async close() {
       closed = true;
       for (const entry of inFlight.values()) entry.stop();
       memo.clear();
+      await Promise.allSettled([...pendingWrites]);
     },
   };
 }

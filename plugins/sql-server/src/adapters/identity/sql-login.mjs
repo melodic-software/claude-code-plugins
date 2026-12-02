@@ -22,7 +22,10 @@ function outcomeOf(error, environment) {
  * Resolves the user and password the config names each time a connection opens. Only the
  * password is handed to register, so the redactor scrubs it from every output and a login
  * name stays readable. A password shorter than the redactor's substring minimum gets one warning
- * per principal through warn, naming its config pointer, never the value or its length.
+ * per principal through warn, naming its config pointer, never the value or its length. A
+ * last-known-good entry is named by the server (case-blind), port, principal, the reference's
+ * argv and the field (the secret providers add the listed env names and a hash of their values),
+ * so repointing any of them misses the old entry.
  *
  * @param {{ secrets: import('../../kernel/ports/ports.mjs').SecretProvider & { invalidate?: (key: string) => void }, register?: (value: string) => void, warn?: (line: string) => void }} options
  * @returns {import('../../kernel/ports/ports.mjs').IdentityProvider & { invalidate: (environment: string, auth: object, options?: { role?: string }) => boolean }}
@@ -30,10 +33,11 @@ function outcomeOf(error, environment) {
 export function createSqlLoginIdentity({ secrets, register = () => {}, warn = () => {} }) {
   const warned = new Set();
   return {
-    async authFor(environment, auth, { role = 'read', signal } = {}) {
+    async authFor(environment, auth, { role = 'read', signal, server, port } = {}) {
       const resolve = (field) => {
         const at = pointer(environment, role, field);
-        return secrets.resolve(auth[field], { key: at, label: at, signal });
+        const cacheKey = JSON.stringify([server?.toLowerCase() ?? null, port ?? null, principalKey(auth), auth[field]?.command ?? null, field]);
+        return secrets.resolve(auth[field], { key: at, label: at, signal, cacheKey });
       };
       try {
         const [userName, password] = await Promise.all(FIELDS.map(resolve));

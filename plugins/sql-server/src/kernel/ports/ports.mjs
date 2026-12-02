@@ -36,13 +36,13 @@
  *   Opens and signs in one connection; an abort closes the half-open connection.
  *
  * @typedef {object} SecretProvider
- * @property {(ref: object, options?: { key?: string, label?: string, signal?: AbortSignal }) => Promise<string>} resolve
+ * @property {(ref: object, options?: { key?: string, label?: string, signal?: AbortSignal, cacheKey?: string }) => Promise<string>} resolve
  *   The value a secret reference names; rejects naming the reference (label) and never a value. key keys any
- *   memo or single flight the provider keeps.
+ *   memo or single flight the provider keeps; cacheKey names any stored copy, key when unset.
  * @property {(ref: object) => object} describe What the reference is, for setup; never a value or an argv element.
  *
  * @typedef {object} IdentityProvider
- * @property {(environment: string, principal: object, options?: { role?: 'read' | 'write', signal?: AbortSignal }) => Promise<object>} authFor
+ * @property {(environment: string, principal: object, options?: { role?: 'read' | 'write', signal?: AbortSignal, server?: string, port?: number }) => Promise<object>} authFor
  *   The driver's authentication block for one config auth entry of one environment.
  * @property {(principal: object) => string} principalKey The login an auth entry signs in as, comparable across entries.
  *

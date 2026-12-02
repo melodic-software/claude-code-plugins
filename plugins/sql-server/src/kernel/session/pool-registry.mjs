@@ -345,7 +345,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     const environment = binding.environment;
     const trial = passBreaker(environment, settings);
     const signIn = () =>
-      within(() => identity.authFor(environment, auth, { role, signal }), deadline, 'secret', environment, signal).catch((error) => {
+      within(() => identity.authFor(environment, auth, { role, signal, server: binding.server, port: binding.port }), deadline, 'secret', environment, signal).catch((error) => {
         if (trial) breakerFor(environment, settings).trial = false;
         if (error instanceof OutcomeError || error instanceof CallCancelled) throw error;
         throw new OutcomeError(error instanceof Error ? error.message : `${environment}: the identity provider failed`, {

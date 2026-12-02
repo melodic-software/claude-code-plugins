@@ -18,6 +18,7 @@ describe('a secret reference names an environment variable or a command', () => 
     'a POSIX command': { command: ['/opt/helper/fetch', 'alpha', '--flag=value'] },
     'a Windows command': { command: ['C:\\tools\\fetch.exe', 'alpha'] },
     'a command with its bounds and listed names': { command: ['/usr/bin/node', '/opt/fetch.mjs'], timeoutMs: 2_000, maxStdoutBytes: 4_096, allowedEnv: ['FETCH_TOKEN'] },
+    'a command with the last-known-good cache and an age limit': { command: ['/opt/helper'], cacheLastKnownGood: true, maxAgeMs: 86_400_000 },
   };
   for (const [label, ref] of Object.entries(ACCEPTED)) {
     it(`accepts ${label}`, () => assert.deepEqual(parse(withPassword(ref)).environments.alpha.auth.password, ref));

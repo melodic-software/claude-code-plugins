@@ -28,7 +28,9 @@ every call. The plugin is off by default.
    confirm. The command names each credential by reference, `--env 'NAME=${NAME}'`, never by
    value (for a `command` reference, the names its `allowedEnv` lists), and `apply` reads each
    registration back to confirm it. Project scope is refused, because
-   the agent can edit the repository.
+   the agent can edit the repository. The printed command does not pass `--data-dir` yet: to
+   use the [last-known-good cache](#the-last-known-good-cache), add
+   `--data-dir <absolute path>` after `--environment` yourself.
 
 The check is a script you can run on its own. From a checkout of this repository:
 
@@ -46,13 +48,15 @@ literal password, and writes nothing.
 One process serves one registration over stdio:
 
 ```bash
-node plugins/sql-server/src/launch.mjs --config <path> --environment <name> [--environment <name> ...] [--write]
+node plugins/sql-server/src/launch.mjs --config <path> --environment <name> [--environment <name> ...] [--write] [--data-dir <absolute path>]
 ```
 
 The `--environment` values are the registration's allow-list: each names an environment of the
 config, one server and its database allow-list. A launch line with one `--environment` serves that
-one environment, as it always has. Every registration exposes the same six tools, whatever its
-allow-list and whether or not it passes `--write`, and `tools/list` returns the same list every
+one environment, as it always has. `--data-dir` names the directory that holds the
+[last-known-good cache](#the-last-known-good-cache); a relative path is a usage error. Every
+registration exposes the same six tools, whatever its allow-list and whether or not it passes
+`--write` or `--data-dir`, and `tools/list` returns the same list every
 time. The `tools` capability declares `listChanged` false.
 
 | Tool | Arguments | Returns |
@@ -429,8 +433,9 @@ A `sql-login` `user` or `password` is a reference, never a value:
 - `{ "env": "NAME" }` reads the server's environment variable `NAME`.
 - `{ "command": ["/abs/path/helper", "arg", ...] }` runs a helper program and reads the value from
   its stdout. Optional keys: `timeoutMs` (default `SECRET_COMMAND_TIMEOUT_MS`), `maxStdoutBytes`
-  (default `SECRET_COMMAND_MAX_STDOUT_BYTES`), and `allowedEnv`, server environment variables the
-  helper receives.
+  (default `SECRET_COMMAND_MAX_STDOUT_BYTES`), `allowedEnv`, server environment variables the
+  helper receives, and `cacheLastKnownGood` with an optional `maxAgeMs` (see
+  [The last-known-good cache](#the-last-known-good-cache)).
 
 Credentials resolve lazily, on the first connection that needs them, and a resolved value is kept
 in memory for the process. One helper per reference runs at a time, and concurrent calls share
@@ -471,8 +476,8 @@ names `allowedEnv` lists, never the server's other credential variables.
 | Helper does | Server result |
 |---|---|
 | exit 0, the value on stdout | the value, with one trailing `\n` or `\r\n` removed; empty output, a further line break or output over `maxStdoutBytes` is a hard failure |
-| exit 75 (`EX_TEMPFAIL` in sysexits) | a soft failure: a temporary one |
-| any other exit code, or death by a signal | a hard failure |
+| exit 75 (`EX_TEMPFAIL` in sysexits) | a soft failure: a temporary one, after which the cache may serve |
+| any other exit code, or death by a signal | a hard failure: the cache is never read |
 | runs past `timeoutMs` | the helper's whole process tree is ended, and the call fails softly; when the kill cannot reach the tree, the failure is hard, as it is on Windows when the helper has exited and a descendant still holds its output open (its process id may already name another process, so no kill is sent) |
 
 stderr is discarded by the operating system and never shown, logged or stored, so a helper may
@@ -516,6 +521,41 @@ Residual risks: a descendant that leaves the helper's process tree (on POSIX one
 `setsid` or `setpgid`; on Windows one that breaks away from the job or is orphaned before the kill
 walks the tree) escapes the timeout kill. The helper runs as the server's user, with everything
 that user can reach, and anyone who can edit the config chooses what runs.
+
+#### The last-known-good cache
+
+Off by default. A `command` reference with `"cacheLastKnownGood": true` keeps each value it
+fetches in a file in `last-known-good` under the data directory (the `--data-dir` launch
+argument, else `CLAUDE_PLUGIN_DATA`), and after a soft failure (exit 75 or the helper's timeout) serves that value instead of failing. A
+hard failure never reads the cache, and neither does a timeout whose kill could not reach the
+helper's tree. With `maxAgeMs` set, a value written longer ago than that is not served; unset, any
+age serves. A value served from the cache is not kept in memory, so the next connection runs the
+helper again. When the server refuses a sign-in, the server process never serves that entry again
+until a fresh value replaces it, even a read already under way, and the entry is deleted, so a
+later soft failure cannot serve the refused value; when the delete fails, stderr carries one
+`last-known-good-not-deleted` event naming the entry's file name (a hash) only. With no `--data-dir` and
+no absolute `CLAUDE_PLUGIN_DATA` in the server's environment, the cache is off and stderr says so
+once.
+
+Each file is named by a hash of the environment's server (case-blind) and port, the principal, the
+reference's argv, the field (`user` or `password`), the reference's `allowedEnv` names and a
+SHA-256 of the values the helper receives for them, so a config edit that points the reference
+at another server, port, login or helper, or a change to a listed variable's value, misses the old
+file. No listed value is written to disk. Each file holds the value as plain
+text, so only its owner may reach it. On POSIX the directory is mode 0700 and each file 0600; an
+existing directory the user owns that is wider than 0700 is narrowed to it, and one another user
+owns is refused. On Windows the directory is protected once per server process with its inherited
+and explicit entries removed and an access list granting only the current user and SYSTEM, and
+each file gets the same list of its own; any directory or file another principal owns (an
+elevated server's new files belong to Administrators) is given to the current user and checked
+again. Every write goes to a temporary file in that directory and is then renamed over the old
+one, so two writers leave one whole file. Every read checks the protection again (on Windows:
+protected, no inherited entry, only allow entries for the current user and SYSTEM, owned by the
+current user), and a file that fails the check, is torn or cannot be read counts as a miss, never
+as an error that shows its content.
+
+Residual risks: another process running as the same user, and an administrator, can read the
+cache.
 
 ## Tests
 

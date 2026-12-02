@@ -15,6 +15,7 @@ export const BREAKER_BREAK_MS = 30_000;
 export const BREAKER_MAX_BREAK_MS = 300_000;
 export const SECRET_COMMAND_TIMEOUT_MS = 8_000;
 export const SECRET_COMMAND_MAX_STDOUT_BYTES = 65_536;
+export const SECRET_CACHE_ACL_TIMEOUT_MS = 20_000;
 
 export const withDefaultLimits = (limits) => ({ ...DEFAULT_LIMITS, ...limits });
 
