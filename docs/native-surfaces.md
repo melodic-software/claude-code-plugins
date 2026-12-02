@@ -19,7 +19,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
 | Built-in CLI commands | 28 | 28 | route 3, suggest 25 | complementary 28 |
-| Bundled skills | 31 | 28 | route 17, suggest 11, wrap 3 | complementary 29, defer 2 |
+| Bundled skills | 32 | 29 | route 17, suggest 12, wrap 3 | complementary 30, defer 2 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 5 | route 5, wrap 1 | complementary 6 |
 | Built-in subagents | 4 | 3 | route 4 | complementary 4 |
@@ -946,6 +946,24 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Recheck trigger:** a Claude Code release changes the bundled `run` skill's roster entry or invocation mode, or gives it an evidence-capture or non-app target mode (verified 2026-09-11)
 - **Baked:** description phrase yes · Boundary section yes · Native step yes · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `run-skill-generator` → `app-control:map`
+
+- **Verdict:** `complementary`: The bundled skill writes a project `run-<unit>` skill that records how to build, launch and drive the app; map writes the control skill, whose hub names a launch recipe and never copies or writes into one. When create finds no recipe and Launch falls back to the documented start command, map offers /run-skill-generator to the person in its report and never runs it (REPORT.md row C43 of the native-surface review, owner ruling "go with recommendations").
+- **Integration:** `suggest`
+- **Native surface:** `run-skill-generator` (bundled skill; markers: model-invocation-disabled)
+- **Our component:** `app-control:map` (skill)
+- **Evidence:**
+  - `run-skill-generator` present in the v2.1.333 extraction as bundled-skill
+  - markers: model-invocation-disabled
+  - native description: Author or improve the `run-<unit>` skill - a per-project skill that tells agents how to build, launch, and drive this project's app. Use when the user asks to set up the project, get it running, write run instructions, or verify build/run steps work from a clean environment.
+  - invocation mode (2026-12-01, Claude Code 2.1.333): user-invocable only, model invocation disabled (`invocable_by` user-only, `model_invocable` false)
+  - docs cross-check (commands reference, v2.1.333 inventory): documented
+  - app-control:map already offered /run-skill-generator for the person to type when Launch had no recipe (plugins/app-control/skills/map/SKILL.md, create step 4 Hub)
+  - REPORT.md row C43 of the native-surface review
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the bundled `run-skill-generator` skill, changes where it writes, or makes it model-invocable (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 
 ### `ship-local` → `source-control:pull-request`
 
