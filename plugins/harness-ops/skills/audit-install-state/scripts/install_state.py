@@ -1422,9 +1422,11 @@ def temp_git_clones(root: Path, rows: list[FileRow]) -> dict:
         pass
     members: dict[str, list[FileRow]] = {name: [] for name in names}
     for row in rows:
+        if not row.relpath.startswith("plugins/cache/"):
+            continue
         kind = classify_cache_relpath(row.relpath)
-        if kind.kind == "temp-git" and kind.temp_dir is not None:
-            members.setdefault(kind.temp_dir, []).append(row)
+        if kind.kind == "temp-git" and kind.temp_dir in members:
+            members[kind.temp_dir].append(row)
 
     clones: list[dict] = []
     for name, files in members.items():

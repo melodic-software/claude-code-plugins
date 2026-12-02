@@ -1492,6 +1492,16 @@ class TestSharedInstallTreeDeepening(unittest.TestCase):
             self.assertEqual(len(block["clones"]), engine.UNREFERENCED_VERSIONS_CAP)
             self.assertTrue(block["truncated"])
 
+    def test_temp_git_named_paths_outside_plugins_cache_are_not_clones(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "temp_git_backup").mkdir()
+            (root / "temp_git_backup" / "payload").write_bytes(b"z" * 40)
+            (root / "plugins" / "cache").mkdir(parents=True)
+            block = _scan(root)["temp_git_clones"]
+            self.assertEqual((block["total"], block["bytes"]), (0, 0))
+            self.assertEqual(block["clones"], [])
+
     def test_projects_orphan_summary_is_stat_only_and_never_opens_transcripts(
         self,
     ) -> None:
