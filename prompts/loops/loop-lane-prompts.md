@@ -489,7 +489,7 @@ same shard select the same items.
 
 **Each lane needs a distinct `--instance`.** Durable state is one telemetry
 comment per instance
-([Instance-collision check](../../plugins/work-items/skills/work-loop/reference/telemetry-upsert.md#instance-collision-check-cycle-start-before-any-write)).
+([Instance-collision check](../../plugins/work-items/skills/work-loop/reference/telemetry-upsert.md), "Instance-collision check (cycle start, before any write)").
 A second live lane that resolves the same instance id writes nothing and stops.
 With distinct ids, `item_cap`, `clean_streak`, `no_progress_streak`, and
 `rate_limit_latch` stay on the instance that wrote
@@ -499,7 +499,7 @@ them
 
 **Both lanes share one subscription's rate-limit windows.** Each lane reads the
 same rate-limits floor
-([`/work-items:work-loop`](../../plugins/work-items/skills/work-loop/SKILL.md#rate-limits-floor-inlined)).
+([`/work-items:work-loop`](../../plugins/work-items/skills/work-loop/SKILL.md), "Rate-limits floor (inlined)").
 A pause recorded there applies to every lane that is running.
 
 Each lane is its own session, so the per-session subagent cap applies inside

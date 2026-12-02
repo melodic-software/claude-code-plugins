@@ -12,7 +12,7 @@
   tighten the rubric until it survives a rubric silent on form.
 4. Iterate on one case with `--case <name> --runs 1 --ablation none` (it reports `SCORE` and
   `PASS%`, no delta). One run is noisy, so confirm any change at 3 runs per case, the only repeat
-  count this repository sets ([local-decisions.md, Repeat count](../../methodology/reference/local-decisions.md#repeat-count)),
+  count this repository sets ([local-decisions.md](../../methodology/reference/local-decisions.md), "Repeat count"),
   and read the confirm's noise report before trusting it.
 5. Give each case one grader on the result and one on how the model got there (`tool_used` or
   `tool_order`). That pairing separates "the answer was right" from "the plugin is why".

@@ -101,7 +101,7 @@ installed and enabled, and otherwise reports
 `browser_mode` (`headed | headless`, default `headless`) live in `<home>/testing/e2e.md`, with a
 personal override at `<home>/testing/e2e.local.md`; the worst-case catalog extension is
 `<home>/testing/worst-case.md`. `<home>` is your convention home, `docs/conventions` by default
-([the run-e2e config page](skills/run-e2e/context/e2e-config.md#convention-home)).
+([the run-e2e config page](skills/run-e2e/context/e2e-config.md), "Convention home").
 `e2e_driver` (`auto | harness | run | playwright | chrome`) and `reuse_running_instance`
 (`auto | true | false`), both default `auto`, live in `docs/conventions/testing.yaml`, its personal
 layers, or the `userConfig` options below; `scripts/resolve-config.sh e2e` resolves them and names

@@ -1,3 +1,6 @@
+<!-- GENERATED from lib/paused-wait.md by scripts/sync-shared-copies.sh. Do not edit this copy:
+edit the canonical source, then rerun the script. -->
+
 # Paused wait and account switch
 
 `SKILL.md`'s inlined floor owns the **Account switch** rule; this file owns how the paused lane
@@ -44,7 +47,7 @@ provenance only).
 
 The Monitor armed on the snapshot file fires on each write by rate-limits's mod, headless sessions
 included, under the mod's machine-wide write floor. Between writes a paused lane still wakes on its
-`ScheduleWakeup` schedule, whose maximum delay bounds how late a switch is seen.
+`ScheduleWakeup` schedule, whose maximum delay ([let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval)) bounds how late a switch is seen.
 
 ## At pause entry
 
@@ -69,8 +72,8 @@ included, under the mod's machine-wide write floor. Between writes a paused lane
    the per-window rule from `SKILL.md`: a window that is absent or absurd is unknown, and the other
    window still counts.
    - Every plausible window below the inlined floor's **Pause threshold (fixed)**: **resume**.
-     Clear `rate_limit_latch`, `paused_until`, and `latched_account` together, and resume claiming
-     work.
+     Clear `rate_limit_latch`, `paused_until`, and `latched_account` together, and resume the
+     lane's normal work and schedule.
    - Any plausible window at or above that threshold: **re-latch**. Stay paused, rewrite
      `paused_until` to the new account's pause end (the floor's Pause end rule) and
      `latched_account` to the new fingerprint. `rate_limit_latch` stays set.

@@ -6,7 +6,7 @@ vendored into a plugin as `scripts/fetch-docs.sh` and registered in `scripts/sha
 ([ADR 0057](../adr/0057-share-a-user-scope-docs-cache-across-plugins.md)).
 
 - **migrated**: previously read outside the cache; now reads through the plugin's
-  `fetch-docs.sh --cache` copy (landed in PR #18598, commit `4b1e950674`).
+  `fetch-docs.sh --cache` copy.
 - **kept**: the read stays on WebFetch, curl or the language's HTTP client, for the reason in its
   row.
 
@@ -15,7 +15,7 @@ changelog fragment for this work. This file is the only place that lists them.
 
 ## Scope
 
-Initial scan at commit `555ae87e`; migrated rows and line numbers verified after commit `4b1e950674`:
+Initial scan at commit `555ae87e`; migrated rows and line numbers verified after commit `4b1e950674` ([#18598](https://github.com/melodic-software/claude-code-plugins/pull/18598)):
 
 - Agent `tools:` lists and skill `allowed-tools:` that grant WebFetch.
 - Skill, agent, workflow and reference text that tells a session to read a URL with WebFetch or

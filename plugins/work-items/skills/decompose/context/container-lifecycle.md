@@ -32,8 +32,7 @@ coordination provider instead of publishing a spec that cannot travel.
 - **Body**: the Brief **verbatim** (TLDR / Problem / Intent / Goal with its Intent, Vision,
   When-goals-conflict and Finish line lines / Work size / Constraints / Acceptance criteria /
   Captured assumptions / Out-of-scope / ADR verdicts when the Brief has them / Deferred questions,
-  in the order of `/planning:interview`'s
-  [Brief template](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/planning/skills/interview/context/loop.md)
+  in the order of the Brief `/planning:interview` (if enabled) writes,
   "Brief template (the literal shape)"), plus the plan's `### Load-bearing assumptions` table
   verbatim when the plan has one (a link in the Problem or a Source cell naming a memory-slice
   file becomes the file's name alone, since that slice is never committed), plus an optional `## Testing decisions`

@@ -6,6 +6,13 @@ the *facts* it decides over: the rendering surfaces, the diagram families, and t
 zero-dependency chart paths, each grounded in the sources at the end. Re-verify
 against those sources before relying on a time-sensitive detail; the platform moves.
 
+## Contents
+
+- [Rendering surfaces](#rendering-surfaces)
+- [Form catalog](#form-catalog)
+- [Third-party visualization plugins](#third-party-visualization-plugins)
+- [Sources and verification](#sources-and-verification)
+
 ## Rendering surfaces
 
 ### Inline terminal (Claude Code CLI)

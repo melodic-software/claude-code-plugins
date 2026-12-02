@@ -19,7 +19,8 @@ inputs:
       A melodic-software/standards checkout (download-standards' `path`
       output), checked out before any head code ran. The trusted-actor list
       is read from it only: unset, or without the list,
-      the action fails closed.
+      the action fails closed. The list is its
+      `components/trusted-actors/trusted-actors.json`.
     required: false
     default: ""
   output-path:
@@ -31,7 +32,9 @@ inputs:
       PR_READS), taken instead of reading the pull request and the first
       pages of its closing references and title renames again. Set, the file
       must hold reads for this pr-number, or the action fails without writing;
-      it is deleted either way. Empty reads everything.
+      it is deleted either way. Every filter still runs on them. The
+      handed-on body is kept only when the edit query's `lastEditedAt` for the
+      pull request equals the stamp handed on with it. Empty reads everything.
     required: false
     default: ""
   head-sha:

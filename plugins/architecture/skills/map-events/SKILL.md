@@ -45,13 +45,9 @@ broadcast, solid point-to-point). The authoring-formats convention keys a dialec
 diagrams and C4 system views. A message-topology flowchart is neither, so it follows the unkeyed
 mermaid rule, as the sequence flows of `/planning:design` (if enabled) do.
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`.
-Exit 0 means read `<home>/architecture/README.md` for `architecture_dir`. Exit 1, 2, and 3 mean
-there is no declared home.
-
-`--out <dir>` wins for this run. Then a declared `architecture_dir`. Then one question.
-`architecture_dir` has no default. An undeclared and unconfirmed home, including every
-non-interactive run, stops and points at `/architecture:setup`.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and "Resolution
+order, per key"; never parse the root instruction file yourself.
 
 ## Build the record
 
