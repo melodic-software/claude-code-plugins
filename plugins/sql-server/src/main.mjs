@@ -1,15 +1,21 @@
 import { readFileSync } from 'node:fs';
+import { lstat, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { systemClock } from './adapters/clock/system.mjs';
 import { loadConfig } from './adapters/config/file.mjs';
 import { createTediousDriver, tediousDriver } from './adapters/driver/tedious.mjs';
 import { createEntraDefaultIdentity } from './adapters/identity/entra-default.mjs';
 import { createSqlLoginIdentity } from './adapters/identity/sql-login.mjs';
+import { createCommandSecretProvider } from './adapters/secret/command.mjs';
 import { createEnvSecretProvider } from './adapters/secret/env.mjs';
 import { DESCRIBE_ENVIRONMENTS, DISCOVERY_TOOLS, discoveryOperations } from './features/discovery/tools.mjs';
 import { READ_TOOLS, readOperations } from './features/read/tools.mjs';
 import { WRITE_TOOLS, writeOperations } from './features/write/tools.mjs';
+import { SECRET_COMMAND_MAX_STDOUT_BYTES, SECRET_COMMAND_TIMEOUT_MS } from './kernel/config/defaults.mjs';
 import { ConfigError } from './kernel/config/model.mjs';
 import { bindAllowList, processLimits } from './kernel/config/registration.mjs';
+import { createRedactor } from './kernel/policy/redactor.mjs';
 import { createToolRegistry } from './kernel/policy/tool-registry.mjs';
 import { PORTS } from './kernel/ports/ports.mjs';
 import { createPoolRegistry } from './kernel/session/pool-registry.mjs';
@@ -26,8 +32,107 @@ function conforming(port, adapter) {
   return adapter;
 }
 
-const SECRET_PROVIDERS = Object.freeze({ env: createEnvSecretProvider });
-const IDENTITY_PROVIDERS = Object.freeze({ 'sql-login': createSqlLoginIdentity, 'entra-default': createEntraDefaultIdentity });
+/**
+ * The directory helpers run in: a new 0700 directory under the system temporary directory (never
+ * the shared root itself, where other users can place files). Before each spawn, get re-checks it
+ * (a directory, not a link, and on POSIX owned by this uid with mode 0700); when it is gone or
+ * fails a check, a fresh one replaces it, so a directory another user swapped in is never used.
+ * clear removes the current one. On Windows the temporary directory is the user's own, so only
+ * the type checks apply.
+ *
+ * @param {{ fs?: { lstat: typeof lstat, mkdtemp: typeof mkdtemp, rm: typeof rm }, platform?: string, uid?: number, root?: string }} [options]
+ */
+export function createHelperDirectory({ fs = { lstat, mkdtemp, rm }, platform = process.platform, uid = process.getuid?.(), root = tmpdir() } = {}) {
+  /** @type {string | undefined} */
+  let current;
+  let queue = Promise.resolve();
+  const isPrivate = async (dir) => {
+    let stat;
+    try {
+      stat = await fs.lstat(dir);
+    } catch (error) {
+      if (error?.code === 'ENOENT') return false;
+      throw error;
+    }
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+    return platform === 'win32' || (stat.uid === uid && (stat.mode & 0o777) === 0o700);
+  };
+  const check = async () => {
+    if (current !== undefined && (await isPrivate(current))) return current;
+    current = undefined;
+    const dir = await fs.mkdtemp(join(root, 'sql-server-helper-'));
+    if (!(await isPrivate(dir))) throw new Error('the helper working directory is not private to this user');
+    current = dir;
+    return dir;
+  };
+  return {
+    /** @returns {Promise<string>} */
+    get() {
+      const result = queue.then(check);
+      queue = result.catch(() => {});
+      return result;
+    },
+    async clear() {
+      await queue;
+      const dir = current;
+      current = undefined;
+      if (dir !== undefined) await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    },
+  };
+}
+
+/**
+ * The process's one SecretProvider: env refs read the environment, and command refs go to one
+ * command provider per distinct timeout, stdout cap and listed names, built on first use, so a
+ * reference's value is fetched once per process however many executors use it.
+ *
+ * @param {{ env?: Record<string, string | undefined>, clock?: import('./kernel/ports/ports.mjs').Clock, cwd?: string, platform?: string, helperDirectory?: ReturnType<typeof createHelperDirectory> }} [options]
+ *   cwd: where helpers run; unset, a private directory made on first use and re-checked before each spawn.
+ */
+export function createSecretProviders({ env = process.env, clock = systemClock, cwd, platform = process.platform, helperDirectory = createHelperDirectory({ platform }) } = {}) {
+  const byEnv = createEnvSecretProvider(env);
+  const commands = new Map();
+  const privateHelperDir = () => helperDirectory.get();
+  const commandFor = (ref) => {
+    const settings = {
+      timeoutMs: ref.timeoutMs ?? SECRET_COMMAND_TIMEOUT_MS,
+      maxStdoutBytes: ref.maxStdoutBytes ?? SECRET_COMMAND_MAX_STDOUT_BYTES,
+      allowedEnv: [...(ref.allowedEnv ?? [])].sort(),
+    };
+    const id = JSON.stringify(settings);
+    if (!commands.has(id)) commands.set(id, createCommandSecretProvider({ ...settings, env, cwd: cwd ?? privateHelperDir, clock, platform }));
+    return commands.get(id);
+  };
+  const providerFor = (ref) => (Array.isArray(ref?.command) ? commandFor(ref) : byEnv);
+  return conforming('secret', {
+    resolve: (ref, options) => providerFor(ref).resolve(ref, options),
+    describe: (ref) => providerFor(ref).describe(ref),
+    /** Drops the remembered value at key, so the next resolve fetches it again. */
+    invalidate(key) {
+      for (const provider of commands.values()) provider.invalidate(key);
+    },
+    /** Ends every helper still running, then removes the helpers' working directory. */
+    async close() {
+      await Promise.all([...commands.values()].map((provider) => provider.close()));
+      await helperDirectory.clear();
+    },
+  });
+}
+
+/**
+ * One identity provider per auth type for the process.
+ *
+ * @param {{ secrets: ReturnType<typeof createSecretProviders>, createCredential?: (clientId?: string, tenantId?: string) => object | Promise<object>, register?: (value: string) => void, warn?: (line: string) => void }} options
+ *   register: hears each resolved password, for the redactor. warn: where a short-password warning goes.
+ */
+export const createIdentityProviders = ({ secrets, createCredential, register, warn }) =>
+  Object.freeze({
+    'sql-login': conforming('identity', createSqlLoginIdentity({ secrets, register, warn })),
+    'entra-default': conforming('identity', createEntraDefaultIdentity({ createCredential })),
+  });
+
+/** The process's one redactor: every password any main() resolves, for every sink, fatal lines included. */
+const REDACTOR = createRedactor();
 
 const TOOL_REGISTRY = createToolRegistry([DESCRIBE_ENVIRONMENTS, ...READ_TOOLS, ...DISCOVERY_TOOLS, ...WRITE_TOOLS]);
 
@@ -35,7 +140,7 @@ const TOOL_REGISTRY = createToolRegistry([DESCRIBE_ENVIRONMENTS, ...READ_TOOLS, 
 export const createServer = (options) => createMcpServer({ registry: TOOL_REGISTRY, ...options });
 
 /** The one stderr line for a fault no handler caught: its class and frames, never text from outside plugin code. */
-export const fatalLine = (event, error) => formatEvent({ event, error });
+export const fatalLine = (event, error) => REDACTOR.redact(formatEvent({ event, error }));
 
 /**
  * @param {import('./kernel/config/registration.mjs').BoundEnvironment} registration
@@ -44,6 +149,7 @@ export const fatalLine = (event, error) => formatEvent({ event, error });
  * @param {import('./kernel/ports/ports.mjs').Driver} [options.driverAdapter] A Driver port adapter, in place of driver.
  * @param {(clientId?: string) => object | Promise<object>} [options.createCredential] The TokenCredential for entra-default.
  * @param {Record<string, string | undefined>} [options.env] Where sql-login reads its named variables.
+ * @param {ReturnType<typeof createIdentityProviders>} [options.identities] The process's identity providers; private ones over env when omitted.
  * @param {number} [options.maxConnections]
  * @param {number} [options.idleTimeoutMs]
  * @param {ReturnType<typeof createPoolRegistry>} [options.registry] The process's pools; a private one when omitted.
@@ -54,10 +160,10 @@ export const fatalLine = (event, error) => formatEvent({ event, error });
  */
 export function createTediousExecutor(
   registration,
-  { driver, driverAdapter, createCredential, env = process.env, maxConnections, idleTimeoutMs, registry, role = 'read', clock = systemClock, log = () => {} } = {},
+  { driver, driverAdapter, createCredential, env = process.env, identities, maxConnections, idleTimeoutMs, registry, role = 'read', clock = systemClock, log = () => {} } = {},
 ) {
-  const secrets = conforming('secret', SECRET_PROVIDERS.env(env));
-  const identity = conforming('identity', IDENTITY_PROVIDERS[registration.auth.type]({ secrets, createCredential }));
+  const providers = identities ?? createIdentityProviders({ secrets: createSecretProviders({ env, clock }), createCredential });
+  const identity = conforming('identity', providers[registration.auth.type]);
   const port = conforming('driver', driverAdapter ?? (driver ? createTediousDriver({ load: () => driver }) : tediousDriver));
   conforming('clock', clock);
   const pools = registry ?? createPoolRegistry({ driver: port, clock, log: (fields) => log(formatEvent(fields)) });
@@ -100,26 +206,43 @@ export async function main({
     }
     throw error;
   }
-  const writeLine = (line) => stderr.write(`${line}\n`);
+  const redactor = REDACTOR;
+  const writeLine = (line) => stderr.write(`${redactor.redact(line)}\n`);
+  const secrets = createSecretProviders({ env, clock });
+  const identities = createIdentityProviders({ secrets, createCredential, register: redactor.register, warn: writeLine });
   const makeExecutor =
     createExecutor ??
-    ((binding, options) => createTediousExecutor(binding, { ...options, driverAdapter: driver, clock, env, createCredential, log: writeLine }));
+    ((binding, options) => createTediousExecutor(binding, { ...options, driverAdapter: driver, clock, identities, log: writeLine }));
   let registry;
-  const state = serve(launch, {
+  let state;
+  /** A refused sign-in drops the principal's remembered command values; a retry is worth it only then. */
+  const onLoginFailure = ({ environment, role }) => {
+    const binding = state?.environments.get(environment)?.binding;
+    const auth = role === 'write' ? binding?.write?.auth : binding?.auth;
+    return auth !== undefined && identities[auth.type]?.invalidate?.(environment, auth, { role }) === true;
+  };
+  state = serve(launch, {
     createExecutor: makeExecutor,
     projectDir,
     makeRegistry: (limits) => {
-      registry = createPoolRegistry({ driver: conforming('driver', driver), clock: conforming('clock', clock), limits, log: (fields) => writeLine(formatEvent(fields)) });
+      registry = createPoolRegistry({
+        driver: conforming('driver', driver),
+        clock: conforming('clock', clock),
+        limits,
+        onLoginFailure,
+        log: (fields) => writeLine(formatEvent(fields)),
+      });
       return registry;
     },
   });
   if (state.failure !== undefined) writeLine(`sql-server: ${state.failure}`);
   const server = createServer({ state, serverInfo: { name: 'sql-server', version }, log: writeLine, clock });
   try {
-    await serveStdio(server, { input, output });
+    await serveStdio(server, { input, output, redact: redactor.redact });
   } finally {
     await Promise.all([...state.environments.values()].flatMap(({ executor, writeExecutor }) => [executor.close?.(), writeExecutor?.close?.()]));
     await registry?.close();
+    await secrets.close();
   }
   return 0;
 }

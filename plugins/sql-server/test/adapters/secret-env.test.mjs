@@ -9,13 +9,13 @@ const NOT_SET = { message: 'variable SQL_READER_PASSWORD is not set in the serve
 describe('the env secret provider', () => {
   const forms = { unset: {}, empty: { SQL_READER_PASSWORD: '' }, 'left unexpanded': { SQL_READER_PASSWORD: '${SQL_READER_PASSWORD}' } };
   for (const [label, env] of Object.entries(forms)) {
-    it(`refuses a variable ${label}, naming the variable only`, () => {
-      assert.throws(() => createEnvSecretProvider(env).read('SQL_READER_PASSWORD'), NOT_SET);
+    it(`refuses a variable ${label}, naming the variable only`, async () => {
+      await assert.rejects(createEnvSecretProvider(env).resolve({ env: 'SQL_READER_PASSWORD' }), NOT_SET);
     });
   }
 
-  it('returns a set value, including one that only contains a dollar sign', () => {
-    assert.equal(createEnvSecretProvider({ SQL_READER_PASSWORD: 'p$w{d}' }).read('SQL_READER_PASSWORD'), 'p$w{d}');
+  it('returns a set value, including one that only contains a dollar sign', async () => {
+    assert.equal(await createEnvSecretProvider({ SQL_READER_PASSWORD: 'p$w{d}' }).resolve({ env: 'SQL_READER_PASSWORD' }), 'p$w{d}');
   });
 
   it('refuses before any connection opens', async () => {

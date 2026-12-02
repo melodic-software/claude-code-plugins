@@ -158,12 +158,29 @@ const EOF_GRACE_MS = 1_000;
 const isCancel = (message) => isObject(message) && message.method === 'notifications/cancelled' && !Object.hasOwn(message, 'id');
 
 /**
- * Serves newline-delimited JSON-RPC. A tools/call in flight is cancelled by
+ * A copy of a message with every string value passed through redact. Each string is redacted
+ * whole and on its own, so the line written stays valid JSON whatever redact replaces. A text
+ * block that is the JSON of its result's structuredContent is rebuilt from the scrubbed object,
+ * so it stays valid JSON too.
+ */
+function scrubStrings(value, redact) {
+  if (typeof value === 'string') return redact(value);
+  if (Array.isArray(value)) return value.map((item) => scrubStrings(item, redact));
+  if (!isObject(value)) return value;
+  const scrubbed = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, scrubStrings(item, redact)]));
+  return isObject(value.structuredContent) && value.content?.[0]?.text === JSON.stringify(value.structuredContent)
+    ? { ...scrubbed, content: [{ ...scrubbed.content[0], text: JSON.stringify(scrubbed.structuredContent) }, ...scrubbed.content.slice(1)] }
+    : scrubbed;
+}
+
+/**
+ * Serves newline-delimited JSON-RPC. With redact, every string of every message is redacted
+ * before the message is written. A tools/call in flight is cancelled by
  * notifications/cancelled naming its raw id (no _meta needed), and its response is never
  * written. At stdin's end the calls in flight get EOF_GRACE_MS to answer, then are cancelled.
  */
-export function serveStdio(server, { input = process.stdin, output = process.stdout } = {}) {
-  const write = (message) => output.write(`${JSON.stringify(message)}\n`);
+export function serveStdio(server, { input = process.stdin, output = process.stdout, redact } = {}) {
+  const write = (message) => output.write(`${JSON.stringify(redact === undefined ? message : scrubStrings(message, redact))}\n`);
   const lines = createInterface({ input, crlfDelay: Infinity });
   output.on('error', () => lines.close());
   const inFlight = new Set();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { effectiveSettings } from '../../../src/kernel/config/defaults.mjs';
-import { bind, flush, harness, requests, track } from './harness.mjs';
+import { READER, bind, flush, harness, poolOf, requests, track } from './harness.mjs';
 
 /** Takes one of the pool's slots for the whole test, the way a long call would, without a budget of its own. */
 async function holdSlot(h, binding, role = 'read', database = 'app') {
@@ -29,7 +29,7 @@ describe('the per-call budget', () => {
     await holdSlot(h, alpha);
     const call = track(h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]));
     await flush();
-    assert.equal(h.registry.stats().pools['alpha\u0000read'].waiters, 1);
+    assert.equal(h.registry.stats().pools[poolOf('alpha', READER)].waiters, 1);
     h.clock.advance(999);
     await flush();
     assert.equal(call.settled, false, 'still queued 1 ms before its budget ends');
@@ -38,7 +38,7 @@ describe('the per-call budget', () => {
     assert.equal(call.error?.code, 'busy');
     assert.equal(call.error?.phase, 'queue');
     assert.equal(call.error?.environment, 'alpha');
-    assert.equal(h.registry.stats().pools['alpha\u0000read'].waiters, 0);
+    assert.equal(h.registry.stats().pools[poolOf('alpha', READER)].waiters, 0);
   });
 
   it('S90 (2) with limits.maxQueue reached the next call fails busy at once and opens nothing', async () => {

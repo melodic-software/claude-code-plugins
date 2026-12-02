@@ -1,13 +1,17 @@
 import { PassThrough } from 'node:stream';
 import { systemClock } from '../../src/adapters/clock/system.mjs';
 import { createFakeDriver } from '../../src/adapters/driver/fake.mjs';
+import { principalKey } from '../../src/kernel/config/merge.mjs';
 import { bindRegistration } from '../../src/kernel/config/registration.mjs';
-import { createPoolRegistry } from '../../src/kernel/session/pool-registry.mjs';
+import { createPoolRegistry, poolKey } from '../../src/kernel/session/pool-registry.mjs';
 import { formatEvent } from '../../src/kernel/session/session.mjs';
 import { createServer, createTediousExecutor } from '../../src/main.mjs';
 import { serveStdio } from '../../src/mcp/server.mjs';
 
 export const ENV = { ALPHA_USER: 'reader', ALPHA_PASSWORD: 'reader-password', ALPHA_WRITE_USER: 'writer', ALPHA_WRITE_PASSWORD: 'writer-password' };
+
+/** The stats key of alpha's read pool. */
+export const ALPHA_READ = poolKey('alpha', principalKey({ type: 'sql-login', user: { env: 'ALPHA_USER' } }));
 
 const environment = (name, fields) => ({
   server: `${name}-db.example.test`,

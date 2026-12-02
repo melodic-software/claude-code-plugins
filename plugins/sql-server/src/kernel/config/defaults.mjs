@@ -13,6 +13,8 @@ export const RETRY_MAX_DELAY_MS = 60_000;
 export const BREAKER_FAILURE_THRESHOLD = 5;
 export const BREAKER_BREAK_MS = 30_000;
 export const BREAKER_MAX_BREAK_MS = 300_000;
+export const SECRET_COMMAND_TIMEOUT_MS = 8_000;
+export const SECRET_COMMAND_MAX_STDOUT_BYTES = 65_536;
 
 export const withDefaultLimits = (limits) => ({ ...DEFAULT_LIMITS, ...limits });
 

@@ -92,6 +92,16 @@ const EXPECTED_OPTIONS = { ...EXPECTED_SESSION, xactAbort: 16384, implicitTransa
 const LAB_ENVIRONMENT = 'lab';
 
 const SECOND_READER = 'mcp_reader_beta';
+
+/** A command secret reference: the helper echoes the password to its stderr, then prints it on stdout. */
+const SECOND_READER_PASSWORD_HELPER = {
+  command: [
+    process.execPath,
+    '-e',
+    'process.stderr.write(process.env.SQL_SECOND_READER_PASSWORD);process.stdout.write(process.env.SQL_SECOND_READER_PASSWORD)',
+  ],
+  allowedEnv: ['SQL_SECOND_READER_PASSWORD'],
+};
 const POOL_MAX = 2;
 const IDLE_TIMEOUT_MS = 3_000;
 const CA_ENVIRONMENT = 'tls-ca';
@@ -499,7 +509,7 @@ async function main() {
             server: endpoint.server,
             port: endpoint.port,
             databases: [SECOND_ENVIRONMENT_DATABASE],
-            auth: { type: 'sql-login', user: { env: 'SQL_SECOND_READER_USER' }, password: { env: 'SQL_SECOND_READER_PASSWORD' } },
+            auth: { type: 'sql-login', user: { env: 'SQL_SECOND_READER_USER' }, password: SECOND_READER_PASSWORD_HELPER },
             ...pooled,
           },
           [LAB_ENVIRONMENT]: {
@@ -935,7 +945,8 @@ async function main() {
         if (secrets.some((secret) => text.includes(secret))) failures.S6.push(`the server's ${stream} holds a password`);
       }
     }
-    passes.S6 = `no password appears in the ${scanned.length} plugin, config and registration files or in either server's output`;
+    passes.S6 = `no password appears in the ${scanned.length} plugin, config and registration files or in either server's output` +
+      (local ? `, with ${SECOND_ENVIRONMENT_DATABASE}'s password resolved by a command helper that also echoed it to its stderr` : '');
 
     passes.S7 = `tools/list returned the same tools (${toolNames}) with and without --write, before and after each of ${toolCalls} ` +
       'tool calls, with listChanged false';

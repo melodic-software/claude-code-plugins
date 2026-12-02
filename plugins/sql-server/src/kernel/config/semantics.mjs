@@ -1,6 +1,6 @@
 import { allowListItemReason, compileAllowList } from '../policy/patterns.mjs';
 import { withDefaultLimits } from './defaults.mjs';
-import { DEFAULT_READ_MODE, mergeDefaults, samePrincipal } from './merge.mjs';
+import { DEFAULT_READ_MODE, maySharePrincipal, mergeDefaults, separateLoginNote } from './merge.mjs';
 
 /** The largest expectedRows the write tool accepts, so the largest write.maxRows that means anything. */
 export const WRITE_MAX_ROWS_CEILING = 2_147_483_647;
@@ -13,6 +13,17 @@ const LOOPBACK_HOST = new RegExp(`^(localhost|127(\\.${OCTET}){3}|::1)$`, 'iu');
  * lookup: localhost, 127.0.0.0/8 or ::1. An instance name after a backslash does not count.
  */
 export const isLoopback = (server) => LOOPBACK_HOST.test(server.split('\\')[0]);
+
+/** A POSIX absolute path, a drive-qualified Windows path, or a UNC path; never one resolved against a directory. */
+const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/]|\\\\)/u;
+
+/** Each command secret reference of an auth block whose program is not named by an absolute path. */
+function relativeCommands(auth, at) {
+  if (auth?.type !== 'sql-login') return [];
+  return ['user', 'password']
+    .filter((field) => Array.isArray(auth[field]?.command) && !ABSOLUTE_PATH.test(auth[field].command[0]))
+    .map((field) => `${at}/${field}/command/0: must be an absolute path, so the helper never resolves against the project or PATH`);
+}
 
 /**
  * Rules that span keys, checked after the schema passes. Each message is a JSON
@@ -29,6 +40,7 @@ export function validateSemantics(config) {
     const { limits, readMode, read, connection, retry } = mergeDefaults(config.defaults, entry);
     const effective = withDefaultLimits(limits);
     const local = entry.local === true;
+    errors.push(...relativeCommands(entry.auth, `${at}/auth`), ...relativeCommands(entry.write?.auth, `${at}/write/auth`));
 
     entry.databases.forEach((item, i) => {
       const reason = allowListItemReason(item);
@@ -71,8 +83,8 @@ export function validateSemantics(config) {
     const write = entry.write;
     if (write?.mode !== undefined) {
       if (write.mode !== 'off' && entry.expect === undefined) errors.push(`${at}/write/mode: turning it on requires expect`);
-      if (readMode === DEFAULT_READ_MODE && samePrincipal(entry.auth, write.auth)) {
-        errors.push(`${at}/write/auth: names the read principal; under read-only-principal the write principal must be a separate login`);
+      if (readMode === DEFAULT_READ_MODE && maySharePrincipal(entry.auth, write.auth)) {
+        errors.push(`${at}/write/auth: names the read principal; under read-only-principal the write principal must be a separate login${separateLoginNote(entry.auth, write.auth)}`);
       }
     }
     if (write?.maxRows !== undefined && write.maxRows > WRITE_MAX_ROWS_CEILING) {

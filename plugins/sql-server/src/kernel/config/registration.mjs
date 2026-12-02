@@ -1,5 +1,5 @@
 import { compileAllowList, isPattern } from '../policy/patterns.mjs';
-import { DEFAULT_READ_MODE, mergeDefaults, samePrincipal } from './merge.mjs';
+import { DEFAULT_READ_MODE, maySharePrincipal, mergeDefaults, separateLoginNote } from './merge.mjs';
 import { ConfigError } from './model.mjs';
 
 /**
@@ -44,8 +44,10 @@ export function bindRegistration(config, environment, { write = false } = {}) {
   if (write && entry.write === undefined) {
     throw new ConfigError(`--write needs a write principal: environments.${environment}.write.auth is not in the config`);
   }
-  if (write && readMode === DEFAULT_READ_MODE && samePrincipal(entry.auth, entry.write.auth)) {
-    throw new ConfigError(`environments.${environment}.write.auth names the read principal; the write principal must be a separate login`);
+  if (write && readMode === DEFAULT_READ_MODE && maySharePrincipal(entry.auth, entry.write.auth)) {
+    throw new ConfigError(
+      `environments.${environment}.write.auth names the read principal; the write principal must be a separate login${separateLoginNote(entry.auth, entry.write.auth)}`,
+    );
   }
   const defaultDatabase = entry.defaultDatabase ?? (isPattern(entry.databases[0]) ? undefined : entry.databases[0]);
   return Object.freeze({

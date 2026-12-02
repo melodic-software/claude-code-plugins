@@ -2,7 +2,7 @@ import { REFUSALS } from './refusals.mjs';
 
 /** Each outcome code a call can end with, beside the refusal codes, with the next step it suggests. */
 export const OUTCOMES = Object.freeze({
-  'auth-failed': 'check that the login the config names exists, is enabled and has its current password in the named variable',
+  'auth-failed': 'check that the login the config names exists, is enabled and that its secret reference yields its current password; for entra-default, sign in again with the credential source it uses',
   busy: "every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs",
   committed: 'nothing to do: the write committed',
   'failed-before-send': 'nothing reached the database; fix the cause the message names and retry',
