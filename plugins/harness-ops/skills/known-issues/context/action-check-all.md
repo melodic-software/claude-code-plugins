@@ -39,9 +39,9 @@ one into a shell command; a title inside double quotes runs any `$(...)` or back
      the previously blocked feature." Name the issue only by number in the command's title, and
      write the body, which quotes `<title>`, to a file with the Write tool and pass `--body-file`.
    - `DUPLICATE`: the bug is not fixed; keep the category. Find the issue it duplicates (the
-     close event or comments), track it with `add` if it is not tracked, carrying over
-     `affected_files`, `blocked_work` and `workaround`, and list it in `related`. Pass its title
-     to `add --title` in single quotes, with each `'` in it written `'\''`.
+     close event or comments), register it as [`action-scan.md` § Registering an issue](action-scan.md#registering-an-issue)
+     says if it is not tracked, carrying over `affected_files`, `blocked_work` and `workaround`,
+     and list it in `related`.
    - `NOT_PLANNED` or empty: the bug is not fixed and the workaround stays; keep the category.
      Propose no removal. Flag `affected_files` for the user to decide whether the workaround
      becomes permanent.
