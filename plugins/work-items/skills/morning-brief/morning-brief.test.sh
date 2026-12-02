@@ -24,6 +24,10 @@ if ! have_gnu_date && ! have_bsd_date; then
 fi
 
 TMP="$(mktemp -d)"
+mkdir -p "$TMP/no-network"
+printf '#!/usr/bin/env bash\necho "gh: Not Found (HTTP 404)" >&2\nexit 1\n' >"$TMP/no-network/gh"
+chmod +x "$TMP/no-network/gh"
+export PATH="$TMP/no-network:$PATH"
 trap 'rm -rf "$TMP"' EXIT
 cd "$TMP" || exit 1
 
