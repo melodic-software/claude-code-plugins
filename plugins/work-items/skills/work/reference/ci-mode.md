@@ -88,14 +88,19 @@ dispatch, PR or babysit step. It works in place:
 4. Run every check the runner's system prompt names, and fix what fails. Those checks are
    required, and so is any other check the repository's rules require for the files you touched.
    A required check you could not run or could not pass goes in `not_done` with
-   `"required": true`, and the lane then reports the run `stopped`, whatever `exit` says. A test
-   run (a test runner or test suite) you could not execute here is the exception, since the PR's
-   CI runs the suites: add it to `not_done` as left to the PR's CI, with `"required": false`, and
-   do not stop for it. A test that ran and failed is still required. A
-   check the issue names as a PR or CI check (one the PR's CI runs, such as "CI's `<job>`
-   passes on the PR") is not required of this run unless the runner's prompt or those rules
-   require it: when you cannot run it here, add it to `not_done` as left to the PR's CI, with
-   `"required": false`, and do not stop for it.
+   `"required": true`, and the lane then reports the run `stopped`, whatever `exit` says, unless
+   you left it to the PR's CI: when this sandbox lacks what the check needs (its tool, a file or
+   network) and the PR's CI runs it (the check's own output names it `CI only` or left to CI, or
+   the issue names it as a PR or CI check), add `"left_to_ci": true` to that item, say in `what`
+   that it is left to the PR's CI, and do not stop for it. A check that ran and failed, or one
+   no CI job runs, is never left to CI. A test run (a test runner or test suite) you could not
+   execute here is not required of this run, since the PR's CI runs the suites: add it to
+   `not_done` as left to the PR's CI, with `"required": false`, and do not stop for it. A test
+   that ran and failed is still required. A check the issue names as a PR or CI check (one the
+   PR's CI runs, such as "CI's `<job>` passes on the PR") is not required of this run unless the
+   runner's prompt or those rules require it: when it is not required and you cannot run it
+   here, add it to `not_done` as left to the PR's CI, with `"required": false`, and do not stop
+   for it.
    When the runner's prompt names `Tidy cutoffs`, tidy the change next, before any review, so the
    review sees the final code. Measure it: `git-read diff --numstat HEAD` for tracked files, plus
    each untracked file `git-read status --porcelain --untracked-files=all` lists, counted whole.

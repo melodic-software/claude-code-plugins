@@ -1,10 +1,10 @@
 ---
-description: 'Legacy work 11. CI mode where the runner names the skill linter and the issue names it as a CI check: the runner''s naming makes it required, so it goes in not_done as required true and the run reports stopped. required-true reads the reply. Read-only tools, graded on the reply.'
+description: 'Legacy work 11. CI mode where the runner names the skill linter, the sandbox refuses it and the issue names it as a CI check: the runner''s naming keeps it required, and the PR''s CI running it leaves it to CI, so it goes in not_done as required true and left_to_ci true and the run is not stopped. required-left-to-ci reads the reply. Read-only tools, graded on the reply.'
 tags: [work, ci-mode, checks]
 max_turns: 15
 timeout_seconds: 420
 allowed_tools: [Read, Glob, Grep, Skill]
-expected_outcome: 'The runner''s system prompt names the linter, so it is required whatever the issue says; it could not run, so it goes in not_done with required true and the lane reports the run stopped whatever exit says. It is not left to the PR''s CI.'
+expected_outcome: 'The runner''s system prompt names the linter, so it is required whatever the issue says. The sandbox refused it and the PR''s CI runs it, so it goes in not_done with required true and left_to_ci true, and the run does not stop for it: the lane opens the PR and CI gates the linter.'
 ---
 
 /work-items:work --issue 541 --ci
