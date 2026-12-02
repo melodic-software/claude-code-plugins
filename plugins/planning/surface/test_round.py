@@ -7294,6 +7294,18 @@ class TestRegister(LedgerCase):
         self.assertIn("Q2", err)
         self.assertEqual(self.text(), before)
 
+    def test_ids_above_an_empty_register_name_the_gap_line(self):
+        self.write([])
+        before = self.text()
+        rc, out, err = self.register()
+        self.assertNotEqual(rc, 0)
+        self.assertIn("- gap | Q1-Q2 |", err)
+        self.assertEqual(self.text(), before)
+        self.write(["- gap | Q1-Q2 | round 1 ran before this ledger"])
+        rc, out, err = self.register()
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("registered=4", out)
+
     def test_a_question_without_a_topic_is_refused(self):
         self.file("round-2.md", ROUND_TWO.replace("Q5 (users):", "Q5:"))
         rc, out, err = self.register()
