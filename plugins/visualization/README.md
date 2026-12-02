@@ -95,7 +95,7 @@ rendered diagram. These facts and their sources are documented in the catalog.
   `docs/conventions/visualization.local.yaml`). Whether skills suggest a Claude Code command only
   you can run, such as `/slides` or `/design`: `on` or `off`. A later layer wins: the personal
   override, then the team file, then `userConfig`; an invalid value is named and that layer is
-  dropped. A run called with `--unattended` never suggests one and writes
+  dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes
   `Withheld suggestion (unattended): /<name>` instead. A `/config` picker offers these two values.
 
 Configure with `/plugin configure visualization@<marketplace>`, or headless with

@@ -45,7 +45,7 @@ leaves the team value standing. An invalid value never stops the run.
 `native_suggestions` is a scalar, nearest-wins over the option, the team file and the personal
 override; the skill reads it from the layers by the rule in its own body, not through
 `prototype-settings.mjs`. A value other than `on` or `off` is named with its file, key and value, and
-that layer is dropped.
+that layer is dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value.
 
 `level` is checked against the names `levels` resolves to, not a fixed list, so a team file can add
 a level. `/prototype:pressure-test` does not read either key.

@@ -276,7 +276,7 @@ and that a goal the page says is removed must be re-set.
   transcript-demonstrable condition sourced from the live docs and passed through the length
   counter. It sets nothing.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the `If /goal is available in your session` sentence below and write nothing in its place; the Step 4 condition is still emitted.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `If /goal is available in your session` sentence below and write nothing in its place; the Step 4 condition is still emitted.
 
 **Routing.** At the end of the run, always offer the `/goal` sentence:
 If /goal is available in your session (gate basis: not gated behind a setting, though a host may
