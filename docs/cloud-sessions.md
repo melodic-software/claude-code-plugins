@@ -294,7 +294,7 @@ from the two together (see
   on it. Neither `/plugin`
   ([terminal-only commands](https://code.claude.com/docs/en/claude-code-on-the-web#manage-context))
   nor `--plugin-dir` exists in cloud sessions to force one. On an
-  ephemeral VM this is a chicken-and-egg problem, because every fresh session re-installs after its registry is
+  ephemeral VM the install cannot fix this, because every fresh session re-installs after its registry is
   already built, so the hook alone can never produce a session with plugins loaded. What the
   hook still buys is correct on-disk state for any process start that happens *after* it: a
   resume (confirmed 2026-08-15: stopping and resuming the same session restarted the process,
@@ -423,11 +423,7 @@ from the two together (see
   `/plugin configure`. The cloud bootstrap does not install it, so in a cloud session Miro is
   reachable only as a claude.ai connector, when the account has connected one (see
   [Documentation and search connectors](#documentation-and-search-connectors)), not through the
-  `miro` plugin's server. The off-by-default `dometrain` plugin ships no server: the user-scope
-  `dometrain` server it reads from stays off in cloud sessions, because user-scope MCP servers
-  live in `~/.claude.json` and do not reach a cloud session
-  ([What carries over from your setup](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup)).
-  No lane stage calls Miro or Dometrain.
+  `miro` plugin's server. No lane stage calls Miro.
 
 ### Documentation and search connectors
 

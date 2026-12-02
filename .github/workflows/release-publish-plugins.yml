@@ -8,9 +8,9 @@ on:
     paths: ['.changes/**']
   # workflow_run runs this file from the default branch, never a PR's copy.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: [PR Require Checks, PR Verify]
+    workflows: [PR Require Checks]
     types: [completed]
-    branches: [release/plugins, main]
+    branches: [release/plugins]
   workflow_dispatch:
     inputs:
       action:
@@ -30,8 +30,7 @@ concurrency:
   group: >-
     ${{ github.event_name == 'workflow_run'
     && !(github.event.workflow_run.head_repository.full_name == github.repository
-    && (github.event.workflow_run.head_branch == 'release/plugins'
-    || github.event.workflow_run.path == '.github/workflows/pr-verify.yml' && github.event.workflow_run.actor.id == 337859524))
+    && github.event.workflow_run.head_branch == 'release/plugins')
     && format('release-plugins-skip-{0}', github.run_id) || 'release-plugins' }}
   cancel-in-progress: ${{ github.event_name != 'push' && github.event_name != 'workflow_run' }}
 
@@ -41,8 +40,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' && (inputs.action || 'merge') == 'merge'
       && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
-      && (github.event.workflow_run.head_branch == 'release/plugins'
-      || github.event.workflow_run.path == '.github/workflows/pr-verify.yml' && github.event.workflow_run.actor.id == 337859524))
+      && github.event.workflow_run.head_branch == 'release/plugins')
     environment:
       name: plugin-release
       deployment: false
@@ -372,7 +370,7 @@ jobs:
             if [ -n "$SKIPPED" ]; then
               printf '**Not released:** %s. A fragment for each failed validation; it stays on `main` until fixed, and the next release picks it up.\n\n' "$(code_list "$SKIPPED")"
             fi
-            echo "The \`release-publish-plugins\` workflow queues this pull request itself once \`ci-status\` and \`pr-verify\` are green (when its checks or pr-verify finish, every 3 hours, on a fragment push, or by hand with action \`merge\`). Never use the merge button: the workflow checks it against main's live tip first."
+            echo "The \`release-publish-plugins\` workflow queues this pull request itself once \`ci-status\` and \`pr-verify\` are green (when its checks finish, every 3 hours, on a fragment push, or by hand with action \`merge\`). Never use the merge button: the workflow checks it against main's live tip first."
           } >"$body"
           title="chore(release): release $RELEASED plugins"
           number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head release/plugins --base main --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"

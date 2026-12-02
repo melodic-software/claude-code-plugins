@@ -4761,24 +4761,6 @@
         "class": "builtin-tool"
       },
       "component": {
-        "plugin": "dometrain",
-        "skill": "update",
-        "kind": "skill"
-      },
-      "reason": "The TaskUpdate tool updates a task-list entry; ours drift-checks the dometrain plugin against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "fingerprint": {
-        "native": "364768a9ac903e97827256aa22eeccb4",
-        "component": "76938eaa4d209c1a95d9260c7c7f60c7"
-      }
-    },
-    {
-      "native": {
-        "name": "TaskUpdate",
-        "class": "builtin-tool"
-      },
-      "component": {
         "plugin": "firecrawl",
         "skill": "update",
         "kind": "skill"
@@ -6229,24 +6211,6 @@
       "fingerprint": {
         "native": "804b0e4d87962f163fea8ab240524593",
         "component": "23d2b77f2b076e925bc554168bc2d73a"
-      }
-    },
-    {
-      "native": {
-        "name": "restart",
-        "class": "builtin-command"
-      },
-      "component": {
-        "plugin": "dometrain",
-        "skill": "update",
-        "kind": "skill"
-      },
-      "reason": "/restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the dometrain plugin against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "fingerprint": {
-        "native": "6d1f64a559c628d115c0cac5dd28a6b1",
-        "component": "76938eaa4d209c1a95d9260c7c7f60c7"
       }
     },
     {

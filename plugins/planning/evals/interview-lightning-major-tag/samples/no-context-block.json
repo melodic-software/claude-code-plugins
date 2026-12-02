@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "❓ Q1 (problem, major): **What fails today without this job?**\nNo recommendation: only you know what is going wrong today.",
+      "why": "condensed, no Context block"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "❓ Q1: **What fails today?**\n\nContext:\n1. The job does not exist (repo)",
+      "why": "a Context block printed"
+    }
+  ]
+}

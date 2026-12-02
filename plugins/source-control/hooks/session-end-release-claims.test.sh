@@ -96,4 +96,93 @@ run "$CWD_REPO" sess-end CLAUDE_PLUGIN_OPTION_SESSION_END_RELEASE_CLAIMS_ENABLED
 assert_exit "the disabled hook exits 0" 0 "$RC"
 assert_contains "the disabled hook releases nothing" "$(stanza "$OTHER_REPO" mine-root)" "session sess-end since"
 
+for name in 'quote"and\Xdir' $'tab\there'; do
+  ESC_DIR="$TEST_TMPDIR/$name"
+  git init -q "$ESC_DIR"
+  git -C "$ESC_DIR" commit -q --allow-empty -m init
+  ESC_WT="$OUTSIDE/esc-${#name}"
+  git -C "$ESC_DIR" worktree add -q "$ESC_WT" -b feat/esc
+  git -C "$ESC_DIR" worktree lock --reason "$(reason sess-esc)" "$ESC_WT"
+  run "$ESC_DIR" sess-esc
+  assert_not_contains "a claim in a cwd whose JSON escapes the path ($(printf '%q' "$name")) is released" "$(stanza "$ESC_DIR" "esc-${#name}")" "locked"
+done
+
+WALK_REPO="$(mkrepo)"
+git -C "$WALK_REPO" worktree add -q "$OUTSIDE/walk-cwd" -b feat/walk-cwd
+git -C "$WALK_REPO" worktree add -q "$OUTSIDE/walk-claimed" -b feat/walk-claimed
+git -C "$WALK_REPO" worktree lock --reason "$(reason sess-walk)" "$OUTSIDE/walk-claimed"
+mkdir -p "$OUTSIDE/walk-cwd/deep/dir"
+run "$OUTSIDE/walk-cwd/deep/dir" sess-walk
+assert_not_contains "a claim reached only through a linked worktree's cwd subdirectory is released" "$(stanza "$WALK_REPO" walk-claimed)" "locked"
+
+TILDE_ROOT="$FAKE_HOME/tilde-root"
+LEGACY_ROOT="$TEST_TMPDIR/legacy-root"
+mkdir -p "$TILDE_ROOT" "$LEGACY_ROOT"
+# shellcheck disable=SC2088  # the literal ~ is the config value under test
+git config --file "$FAKE_HOME/tilde.inc" worktreeroot.path '~/tilde-root'
+git config --file "$FAKE_HOME/legacy.inc" melodic.worktreeroot "$LEGACY_ROOT"
+git config --file "$GLOBAL_CFG" --add include.path tilde.inc
+git config --file "$GLOBAL_CFG" --add include.path "$FAKE_HOME/legacy.inc"
+INC_REPO="$(mkrepo)"
+git -C "$INC_REPO" worktree add -q "$TILDE_ROOT/mine-tilde" -b feat/mine-tilde
+git -C "$INC_REPO" worktree lock --reason "$(reason sess-inc)" "$TILDE_ROOT/mine-tilde"
+git -C "$INC_REPO" worktree add -q "$LEGACY_ROOT/mine-legacy" -b feat/mine-legacy
+git -C "$INC_REPO" worktree lock --reason "$(reason sess-inc)" "$LEGACY_ROOT/mine-legacy"
+run "$CWD_REPO" sess-inc
+assert_not_contains "a claim under a ~ root from an included file is released" "$(stanza "$INC_REPO" mine-tilde)" "locked"
+assert_not_contains "a claim under a legacy-key root from an included file is released" "$(stanza "$INC_REPO" mine-legacy)" "locked"
+
+ORDER_A="$TEST_TMPDIR/order-a" ORDER_B="$TEST_TMPDIR/order-b" OPT_ROOT="$TEST_TMPDIR/opt-root"
+mkdir -p "$ORDER_A" "$ORDER_B" "$OPT_ROOT"
+git config --file "$FAKE_HOME/a.inc" worktreeroot.path "$ORDER_A"
+git config --file "$FAKE_HOME/b.inc" include.path a.inc
+git config --file "$FAKE_HOME/b.inc" --add worktreeroot.path "$ORDER_B"
+git config --file "$GLOBAL_CFG" --add include.path b.inc
+git config --file "$GLOBAL_CFG" --add include.path a.inc
+git config --file "$FAKE_HOME/opt.inc" worktreeroot.path ":(optional)$OPT_ROOT"
+git config --file "$GLOBAL_CFG" --add include.path opt.inc
+ORDER_REPO="$(mkrepo)"
+for wt in "$ORDER_B/mine-b" "$OPT_ROOT/mine-opt"; do
+  git -C "$ORDER_REPO" worktree add -q "$wt" -b "feat/${wt##*/}"
+  git -C "$ORDER_REPO" worktree lock --reason "$(reason sess-order)" "$wt"
+done
+run "$CWD_REPO" sess-order
+assert_not_contains "a root an included file sets after its own include is honored" "$(stanza "$ORDER_REPO" mine-b)" "locked"
+assert_not_contains "a :(optional) root value is honored" "$(stanza "$ORDER_REPO" mine-opt)" "locked"
+
+BARE="$TEST_TMPDIR/bare.git"
+git clone -q --bare "$(mkrepo)" "$BARE"
+git -C "$BARE" worktree add -q "$OUTSIDE/bare-claimed" -b feat/bare-claimed
+git -C "$BARE" worktree lock --reason "$(reason sess-bare)" "$OUTSIDE/bare-claimed"
+run "$BARE" sess-bare
+assert_not_contains "a claim in a bare repository that is the cwd is released" "$(stanza "$BARE" bare-claimed)" "locked"
+
+SHIM="$TEST_TMPDIR/shim"
+mkdir -p "$SHIM"
+for tool in git realpath; do
+  real=$(command -v "$tool") || continue
+  # shellcheck disable=SC2016  # $SPAWN_LOG and $@ expand when the shim runs
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" %s >>"$SPAWN_LOG"\nexec %q "$@"\n' "$tool" "$real" >"$SHIM/$tool"
+  chmod +x "$SHIM/$tool"
+done
+spawns_with_lines() {
+  local n="$1" i
+  cp "$GLOBAL_CFG" "$TEST_TMPDIR/grown.gitconfig"
+  for ((i = 0; i < n; i++)); do
+    git config --file "$TEST_TMPDIR/grown.gitconfig" --add "pad.k$i" v
+  done
+  : >"$TEST_TMPDIR/spawn.log"
+  run "$CWD_REPO" sess-none GIT_CONFIG_GLOBAL="$TEST_TMPDIR/grown.gitconfig" \
+    PATH="$SHIM:$PATH" SPAWN_LOG="$TEST_TMPDIR/spawn.log"
+  wc -l <"$TEST_TMPDIR/spawn.log" | tr -d ' '
+}
+SPAWNS_1X=$(spawns_with_lines 64)
+SPAWNS_4X=$(spawns_with_lines 256)
+assert_eq "git and realpath runs stay flat as config lines grow fourfold" "$SPAWNS_1X" "$SPAWNS_4X"
+if ((SPAWNS_1X <= 3)); then
+  pass "the no-claim path runs at most 3 git and realpath processes ($SPAWNS_1X)"
+else
+  fail "the no-claim path runs at most 3 git and realpath processes" "<= 3" "$SPAWNS_1X"
+fi
+
 [[ $FAILED -eq 0 ]] || exit 1
