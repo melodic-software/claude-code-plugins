@@ -368,7 +368,7 @@ session posture; the skill never infers posture from the environment.
 
 ## Phase 5: Fix (only with `--fix` flag)
 
-Only with `--fix`: read [context/fix.md](context/fix.md) before the first edit. Never retry around a refusal.
+Only with `--fix`: read [context/fix.md](context/fix.md) before the first edit; its `<skill-dir>` is `${CLAUDE_SKILL_DIR}`. Never retry around a refusal.
 
 ## Required permission patterns
 

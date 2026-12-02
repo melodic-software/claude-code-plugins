@@ -10,7 +10,7 @@ never enters a watch. Name the class and stop.
 A watch is the only route to a permanent consequential deletion, whether the rule came from an
 audit or from a strip's undefended surface. It runs inside an experiment. When none is open, start
 one for the single rule: mint an experiment id, create the dedicated experiment branch, and write `manifest.json` and an empty
-`stumbles.md` under `.claude/unhobble/<experiment-id>/` as Phase 1 does (see State), with
+`stumbles.md` under `.claude/unhobble/<experiment-id>/` as Phase 1 does ([snapshot.md](snapshot.md) steps 1 and 4; see State), with
 `phase: watch` and the watched rule as the only surface. Before any removal, record the watch in `stumbles.md`, above the
 ledger table: the rule, quoted,
 and the surface it lives on; the governed situation, stated as where its absence would show; the
