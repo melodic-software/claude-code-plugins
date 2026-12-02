@@ -8,7 +8,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT CLAUDE
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/format.sh"
-LINT="$HERE/lint.sh"
+LINT="$HERE/markdown-lint.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
 REAL_MD="$(command -v markdownlint-cli2 || true)"
 [[ -n "$REAL_MD" ]] || REAL_MD="$(cd "$PLUGIN/../.." && pwd)/node_modules/.bin/markdownlint-cli2"

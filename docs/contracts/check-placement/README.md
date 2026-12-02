@@ -181,9 +181,11 @@ never naming a current entry or an `earlierEntries` `from`; `assets` are the ret
 its stamp can be checked. The installer reports what an install of it left, under the plugin's own
 name, on its own row: a copy carrying its stamp (`modified` when edited after install), its
 `<event>.d` marker, a lefthook job `<plugin>-<name>` that runs its copy, a husky line running its
-copy, a git config hook, a copy under the global config-hook directory. `copy` removes the stamped
-copy and the marker, except a copy that a reported job, line or config hook still runs, an edited
-copy without `--force`, and anything under the config-hook directory, which `config-hook` rewrites.
+copy, a git config hook, a copy under the global config-hook directory. `copy` deletes the marker and the stamped
+copy, or, while a reported job, line or config hook still runs the copy, replaces it with a stub that
+exits 0 and deletes the stub on a later run once that wiring is gone. It replaces an edited copy only
+with `--force`, and leaves the config-hook directory to `config-hook`, which deletes the retired copy
+there.
 The hook-manager lines are listed for the setup skill to remove. The installer carries its decline
 key to no current entry, though the plugin's own scripts may still read it. Each item is a migration
 line, like an earlier name.

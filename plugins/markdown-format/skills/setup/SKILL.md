@@ -15,10 +15,10 @@ allowed-tools:
   - "Bash(sh \"${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh\" --resolve:*)"
   - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh --resolve)"
   - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh --resolve:*)"
-  - "Bash(sh \"${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh\" --resolve)"
-  - "Bash(sh \"${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh\" --resolve:*)"
-  - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh --resolve)"
-  - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh --resolve:*)"
+  - "Bash(sh \"${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-lint.sh\" --resolve)"
+  - "Bash(sh \"${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-lint.sh\" --resolve:*)"
+  - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-lint.sh --resolve)"
+  - "Bash(sh ${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-lint.sh --resolve:*)"
 shell: bash
 ---
 
@@ -130,7 +130,7 @@ Report the probes informationally and note that re-enabling restores the FAIL se
    fallback. An unconfigured repo gets no rules, not the defaults.
 6. **What each concern resolves to.** From the repository root run
    `sh "${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh" --resolve` and
-   `sh "${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh" --resolve`. Each prints one row: plugin, concern,
+   `sh "${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-lint.sh" --resolve`. Each prints one row: plugin, concern,
    source, tool, found, detail, tab-separated. It reads the configs and runs nothing. Append
    repository paths (`--resolve docs/a.md tools/b.md`) for one row per file, since the opt-in is
    per path: the detail column then names the config closest to that file and the binary that
@@ -216,7 +216,7 @@ with your own edit tools.
    `--manager` when you passed one). It prints `installed`, `refreshed`, `unchanged`, `refused` or
    `blocked` per entry; `refused` means a locally edited copy, which the `modified` decision
    covers, and `blocked` means another tool owns the local hooks directory, which the
-   `hooks-path-owned` decision covers. It adds one row per retired entry it found installed: `retired` (its copy and marker removed), `wired` (kept, because a hook-manager job, line or config hook still runs it) or `refused` (a copy edited after install, kept until `--force`); the retired `superseded` decision covers the last two.
+   `hooks-path-owned` decision covers. It adds one row per retired entry it found installed: `retired` (its marker removed, and its copy removed, or replaced with a stub that exits 0 while a hook-manager job, line or config hook still runs it), `refused` (a copy edited after install, kept until `--force`) or `unsafe-path` (a symlink on the way, so nothing was removed); the retired `superseded` decision covers what remains.
 5. **Decisions.** Read [reference/git-hook-decisions.md](reference/git-hook-decisions.md) for
    what each kind asks of you, apply each one, then rerun `plan` until only the decisions you
    chose to leave remain.

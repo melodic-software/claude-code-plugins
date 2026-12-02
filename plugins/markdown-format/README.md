@@ -114,8 +114,8 @@ lines stay byte-identical; when `--fix` would have rewritten untouched lines, it
 drift on stderr. The findings that same run leaves unfixed are moved to their lines in the file as
 committed, and one on a line the commit adds blocks the commit. A run that exits non-zero with no
 `<path>:<line>` finding fails the commit with the tool's output. A staged file since deleted from
-the work tree is checked from the index by the `lint` script, which still exists for the
-end-of-turn row and a manual run: it runs `markdownlint-cli2` without `--fix` beside links to the
+the work tree is checked from the index by the `lint` script (`git-hooks/markdown-lint.sh`),
+which also serves the end-of-turn row and a manual run: it runs `markdownlint-cli2` without `--fix` beside links to the
 repository's markdownlint configs, so a config whose `fix` property is true cannot make it rewrite
 your files. One `markdownlint-cli2` run per commit keeps the entry inside a git hook's 3 s budget;
 a separate `lint` entry cost a second run. Most repositories using this plugin have no markdownlint

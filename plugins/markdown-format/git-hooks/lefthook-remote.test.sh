@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/markdown-format/git-hooks/lefthook-remote.yml plugins/markdown-format/git-hooks/entries.json plugins/markdown-format/lib/git-hooks/install.mjs plugins/markdown-format/git-hooks/format.sh plugins/markdown-format/git-hooks/lint.sh .lefthook/*/markdown-format-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
+# test-scope: plugins/markdown-format/git-hooks/lefthook-remote.yml plugins/markdown-format/git-hooks/entries.json plugins/markdown-format/lib/git-hooks/install.mjs plugins/markdown-format/git-hooks/format.sh plugins/markdown-format/git-hooks/markdown-lint.sh .lefthook/*/markdown-format-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh

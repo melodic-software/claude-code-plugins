@@ -168,7 +168,7 @@ done
 lint_off=0
 [[ "$(git config --type=bool --get checks.markdown-format.lint.declined 2>/dev/null)" == true ]] && lint_off=1
 lint_child() {
-  ((lint_off)) || "${CHECKS_CHILD_BASH:-$BASH}" "$here/lint.sh" || tool_failed=1
+  ((lint_off)) || "${CHECKS_CHILD_BASH:-$BASH}" "$here/markdown-lint.sh" || tool_failed=1
   exit "$tool_failed"
 }
 if ((${#written[@]} == 0)); then
