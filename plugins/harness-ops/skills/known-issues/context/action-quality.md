@@ -28,7 +28,8 @@ Fetch and extract:
 gh search issues degraded OR degradation OR quality OR nerfed OR slower --repo anthropics/claude-code --state open --sort updated --limit 10 --json number,title,updatedAt
 ```
 
-Keep the terms unquoted: `gh` searches a quoted argument as one exact phrase, so the quoted form returns nothing.
+We pass the terms and each `OR` as separate, unquoted arguments. **Pointer**: for how `gh` reads
+boolean operators and quoted strings, see the [`gh search issues` manual](https://cli.github.com/manual/gh_search_issues).
 
 ## Output format
 
