@@ -14,3 +14,5 @@ bump: patch
 
 - `/docs-hygiene:audit-noise`: the table branch of the `enum-list` shape needs a slash-command token at a word start, so a table row that names a repository path (`plugins/x/y.md`) no longer reports `enum-list`.
 - `/docs-hygiene:audit-noise`: the repo-wide audit's default corpus leaves out every `fixtures/` directory, `testdata/` and `__fixtures__/`, not only `evals/fixtures/`.
+- `/docs-hygiene:compress` audit: flavor-token density counts only prose outside fenced code, blockquotes, inline code and one-line quoted spans, so a file whose flavor words sit in quotations is no longer classified COMPRESS.
+- `/docs-hygiene:compress`: target-validation gate 5 skips any path with an `evals/` segment (eval prompts, graders and fixtures) in an enumerated target set, and the repo-wide sweep's default top 10 takes only COMPRESS rows that pass that gate.
