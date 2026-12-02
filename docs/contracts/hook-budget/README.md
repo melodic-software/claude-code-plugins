@@ -397,14 +397,19 @@ guardrails dispatcher denies with its own `jq is not on PATH` verdict, and that 
 
 A Stop row whose launcher gate is closed sits at its shape's floor, k = 1: `node` starts,
 `exec-bash.mjs` finds the gate closed and exits 0 before it reads stdin or starts bash. One process
-is the fewest such a row can cost, so it has no overage for Rule 2 to hold against it. Two gate
-shapes cover the Stop rows this applies to:
+is the fewest such a row can cost, so it has no overage for Rule 2 to hold against it. Three gate
+shapes cover the rows this applies to:
 
 - the default-off end-of-turn checks of actionlint, bash-format, go-format, javascript-format,
   powershell-format, python-format and spelling (`--require-true <PLUGIN>_END_OF_TURN`,
   manifest default false), and markdown-format's once its option is `false`
   (`--run-if-unset-or-true MARKDOWN_FORMAT_END_OF_TURN`; unset, its default, runs the check);
-- autonomy's lane-stop gate (`--run-if-any-set` or `--run-if-settings-mention`, one any-of gate).
+- autonomy's lane-stop gate (`--run-if-any-set` or `--run-if-settings-mention`, one any-of gate);
+- session-flow's step-away rows (Stop, UserPromptSubmit, PermissionRequest, Elicitation): the row
+  runs `hooks/away-gate.mjs` in place of the launcher, which exits for a session whose
+  `<plugin data>/away/<session>/state.json` is missing. Unlike the launcher gates it reads stdin
+  first, with no idle bound, and passes the same bytes on, so an away session's decisions never
+  depend on a stall.
 
 These rows stay synchronous Stop hooks. Stop has no matcher support and a hook with `if` set on a
 non-tool event never runs, so neither field can skip them. A shared dispatcher would cross plugin
