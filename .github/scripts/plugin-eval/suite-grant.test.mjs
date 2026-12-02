@@ -99,11 +99,12 @@ test("with env-scrub off a derived Bash grant fails, and an explicit allow-tools
     assert.match(result.err, /env-scrub is off/);
     assert.equal(run(dir, ["--case", "scoped", "--env-scrub", "false"]).status, 1);
     assert.equal(run(dir, ["--case", "overridden", "--env-scrub", "false"]).out, "WebFetch");
-    assert.deepEqual(run(dir, ["--case", "codify-hand-off-a", "--env-scrub", "false", "--grant", "Bash,Edit"]), {
+    assert.deepEqual(run(dir, ["--case", "codify-hand-off-a", "--env-scrub", "false", "--grant", "Bash,Edit", "--dispatcher", "octo"]), {
       status: 0,
       out: "Bash,Edit",
-      err: "",
+      err: "::warning::CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is off for this run; Bash subprocesses can see the Claude credentials. Dispatched by octo.",
     });
+    assert.equal(run(dir, ["--case", "codify-hand-off-a", "--grant", "Bash,Edit"]).err, "");
   });
 });
 

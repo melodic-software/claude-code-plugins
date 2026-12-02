@@ -430,8 +430,9 @@ jobs:
           TAGS: ${{ inputs.tags }}
           ALLOW_TOOLS: ${{ inputs.allow-tools }}
           ENV_SCRUB: ${{ inputs.env-scrub }}
+          DISPATCHER: ${{ github.actor }}
         run: |
-          tools=$(node .base/.github/scripts/plugin-eval/suite-grant.mjs --case "$CASE" --tags "$TAGS" --grant "$ALLOW_TOOLS" --env-scrub "$ENV_SCRUB" <<<"$SUITES")
+          tools=$(node .base/.github/scripts/plugin-eval/suite-grant.mjs --case "$CASE" --tags "$TAGS" --grant "$ALLOW_TOOLS" --env-scrub "$ENV_SCRUB" --dispatcher "$DISPATCHER" <<<"$SUITES")
           echo "granted: ${tools:-the read-only set only}"
           echo "tools=$tools" >>"$GITHUB_OUTPUT"
 
@@ -613,12 +614,6 @@ jobs:
       - name: Check bwrap starts a sandbox
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
         run: bash .base/.github/scripts/plugin-eval/check-bwrap.sh
-
-      - name: Record that env scrub is off
-        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && !inputs.env-scrub
-        env:
-          DISPATCHER: ${{ github.actor }}
-        run: echo "::warning::CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is off for this run; Bash subprocesses can see the Claude credentials. Dispatched by ${DISPATCHER}."
 
       - name: Run the pass
         id: eval-pass

@@ -369,7 +369,8 @@ test("a dispatched suite run takes its tool grant from the selected cases before
   assert.match(grant, /SUITES: \$\{\{ steps\.stage\.outputs\.suites \}\}\n/);
   assert.match(grant, /ALLOW_TOOLS: \$\{\{ inputs\.allow-tools \}\}\n/);
   assert.match(grant, /ENV_SCRUB: \$\{\{ inputs\.env-scrub \}\}\n/);
-  assert.match(grant, /--env-scrub "\$ENV_SCRUB"/);
+  assert.match(grant, /DISPATCHER: \$\{\{ github\.actor \}\}\n/);
+  assert.match(grant, /--env-scrub "\$ENV_SCRUB" --dispatcher "\$DISPATCHER"/);
   assert.doesNotMatch(grant, /secrets\.|credential/);
   assert.match(step("Run the plugin eval"), /ALLOW_TOOLS: \$\{\{ steps\.grant\.outputs\.tools \}\}\n/);
   for (const later of ["Create the tool directories", "Probe that the policy denies those reads", "Run the plugin eval"]) {
