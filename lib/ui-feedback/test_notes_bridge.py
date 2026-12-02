@@ -30,6 +30,7 @@ for p in (HERE, BRIDGE):
 
 import notes_bridge as nb  # noqa: E402
 import session_bridge as sb  # noqa: E402
+from node_gate import needs_node  # noqa: E402
 
 TIMEOUT = 15
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
@@ -264,7 +265,7 @@ class TestRealStack(NotesCase):
                 self.assertNotIn(self.hub.token, str(body))
 
 
-@unittest.skipUnless(shutil.which("node"), "harness-fence.mjs runs on node")
+@needs_node
 class TestOneHostSpelling(NotesCase):
     def fence_source(self, bridge_origin):
         done = subprocess.run(
@@ -309,7 +310,7 @@ class TestOneHostSpelling(NotesCase):
         self.assertEqual(nb.bridge_origin(self.port), f"http://127.0.0.1:{self.port}")
 
 
-@unittest.skipUnless(shutil.which("node"), "dev-origin.mjs runs on node")
+@needs_node
 class TestDevOriginAtStart(unittest.TestCase):
     def test_a_canonical_origin_is_taken(self):
         self.assertEqual(nb.dev_origin(DEV), DEV)
@@ -905,9 +906,7 @@ class TestLoop(unittest.TestCase):
         self.assertFalse(canary.exists())
         self.assertFalse(sb.ping(session["port"]))
 
-    @unittest.skipUnless(
-        shutil.which("node"), "dev-origin.mjs and harness-fence.mjs run on node"
-    )
+    @needs_node
     def test_ensure_running_with_a_dev_origin_prints_the_origin_the_fence_names(self):
         r = self.control("ensure-running", "--dev-origin", DEV)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -938,7 +937,7 @@ class TestLoop(unittest.TestCase):
         hosts = {urlsplit(u).hostname for u in (checked, f"{checked}/", source)}
         self.assertEqual(hosts, {urlsplit(DEV).hostname})
 
-    @unittest.skipUnless(shutil.which("node"), "dev-origin.mjs runs on node")
+    @needs_node
     def test_a_note_taken_on_a_real_stack_route_reaches_the_session_through_the_bridge(
         self,
     ):

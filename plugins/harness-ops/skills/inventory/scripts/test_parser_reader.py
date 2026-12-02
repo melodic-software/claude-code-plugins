@@ -30,6 +30,7 @@ from unittest import mock
 import inventory as inv
 import parser_reader as pr
 import test_inventory
+from node_gate import needs_node
 
 MARKER, BIG, GAP, DOCTOR = (
     getattr(test_inventory.TestReadBundleRegionRule, n)
@@ -340,7 +341,7 @@ class TestFailClosed(unittest.TestCase):
         self.assertTrue(fresh.exists())
         self.assertTrue(other.exists())
 
-    @unittest.skipUnless(shutil.which("node"), "node is not on PATH")
+    @needs_node
     def test_a_helper_that_cannot_load_its_packages_is_broken(self) -> None:
         self.target.mkdir(parents=True)
         reader = pr.ParserReader(self.target)
