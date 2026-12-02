@@ -383,8 +383,7 @@ const BPS_SEED_MAX_LIST = 24576;
 const BPS_SEED_TIMEOUT_MS = 5000;
 export const bpsSeedPlatform = (platform) => platform === "win32";
 
-// The sha256 of the HOOK_BPS_JQ program bpsTree reproduces. A library whose program differs seeds nothing,
-// so the guards parse in bash with that program instead.
+/** The sha256 of the HOOK_BPS_JQ program bpsTree reproduces; a library whose program differs seeds nothing. */
 export const BPS_JQ_SHA256 = "299dc308b553251ea02ca14ae1ea0711a3c21c543716e7fcdbef820794a36e89";
 
 const bpsShape = (ok, what) => {
@@ -520,7 +519,7 @@ function shellQuote(v) {
   return `'${String(v).replaceAll("'", "'\\''")}'`.replaceAll("\n", () => "'$'\\n''").replaceAll("\r", () => "'$'\\r''");
 }
 
-// HOOK_BPS_JQ (lib/hook-utils.sh) over shfmt's --to-json tree. Any shape outside shfmt's throws, and bpsSeed then seeds nothing.
+/** HOOK_BPS_JQ (lib/hook-utils.sh) over a tree shfmt --to-json emits; a tree whose shape it checks and does not expect throws, and bpsSeed then seeds nothing. */
 export function bpsTree(tree) {
   const all = jqObjects(tree);
   const bodies = all

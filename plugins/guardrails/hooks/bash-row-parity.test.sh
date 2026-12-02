@@ -2,12 +2,7 @@
 
 # shellcheck disable=SC2016  # jq programs and the ${CLAUDE_PLUGIN_ROOT} placeholder are literal text
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-utils.sh
-# A pin: each payload in fixtures/bash-row-parity.cases.jsonl goes through every guardrails PreToolUse row
-# hooks.json matches for its tool, launched as hooks.json launches it, and the combined decision and
-# message lines must equal the record captured from an earlier tree in
-# fixtures/bash-row-parity.expected.<platform>.jsonl. It proves sameness, not correctness.
-#   bash-row-parity.test.sh                          check this tree against the recorded expectation
-#   bash-row-parity.test.sh --capture <root> <file>  record what the plugin tree at <root> decides
+# test-scope: plugins/guardrails/hooks/fixtures/bash-row-parity.expected.linux.jsonl
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,7 +49,6 @@ mkdir -p "$TEST_TMPDIR/conv/docs/conventions"
 printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$TEST_TMPDIR/conv/docs/conventions/source-control.yaml"
 git -C "$TEST_TMPDIR/conv" add docs/conventions/source-control.yaml
 
-# Every spelling a guard may print for the sandbox and the plugin root, matched without case.
 spellings() {
   local p="$1" m
   printf '%s\n' "$p"
@@ -79,9 +73,8 @@ normalize() {
       print out line }'
 }
 
-# Every PreToolUse row that fires for the tool, one line each: the payload it gets, then its launch words.
-# A Bash matcher also fires for a Monitor command, handed as a Bash call; a matcher naming Monitor gets the
-# Monitor call itself: https://code.claude.com/docs/en/hooks#match-monitor-commands
+# A Bash matcher also fires for a Monitor command, handed as a Bash call:
+# https://code.claude.com/docs/en/hooks#match-monitor-commands
 rows_for() {
   MSYS_NO_PATHCONV=1 jq -r --arg t "$1" --arg root "$(native "$ROOT")" '
     .hooks.PreToolUse[] | (.matcher as $m | def hit($n): $n | test("^(" + $m + ")$");
@@ -128,6 +121,7 @@ judge() {
         ask) [[ "$decision" == deny ]] || decision=ask ;;
         allow) [[ "$decision" == pass ]] && decision=allow ;;
         unparsed) [[ "$decision" == deny ]] || decision="unparsed" ;;
+        *) ;;
       esac
     fi
     if ((rc == 2)); then
