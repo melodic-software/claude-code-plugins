@@ -353,16 +353,18 @@ this catalogue is assembled from scattered documentation plus strings in the
 shipped binary, and every row says so in its `provenance`. Do not present it to
 a user as documented.
 
-`starvation.verdict` values: `likely-starved` · `likely-retained` ·
-`listing-fits` · `fit-unconfirmed` · `withheld` · `not-assessable`. A listing that overflows with no
-usage recorded for any competing skill reports `withheld` with
-`reason: "unscored"` on every competing row and no band, because at all-zero
-scores the product's ordering is the catalog-order tie its stable sort leaves,
-and naming rows would sell catalog position as preference. How many descriptions
-cannot fit is arithmetic and is still reported, as `starved_count` and as a
-count in the Markdown; the run carries one run-level `withheld` entry for the
-per-skill claim, never one per skill. An `overflow-unconfirmed` listing
-withholds the same way with `reason: "capture-mismatch"`.
+`starvation.verdict` values: `likely-starved` · `likely-retained` · `listing-fits` ·
+`fit-unconfirmed` · `withheld` · `not-assessable` · `band-dependent`. Under `budget_basis: band`,
+a verdict the band's rows disagree on is `band-dependent`, for a skill and for the listing; a
+competing skill carries each row's verdict under `by_band`. Pinning `--context-window` and
+`--bytes-per-token` collapses the band to one row and one verdict. A listing that overflows with
+no usage recorded for any competing skill reports `withheld` with `reason: "unscored"` on every
+competing row and no band, because at all-zero scores the product's ordering is the catalog-order
+tie its stable sort leaves, and naming rows would sell catalog position as preference. How many
+descriptions cannot fit is arithmetic and is still reported, as `starved_count` and as a count in
+the Markdown; the run carries one run-level `withheld` entry for the per-skill claim, never one
+per skill. An `overflow-unconfirmed` listing withholds the same way with
+`reason: "capture-mismatch"`.
 
 `not-assessable` marks the rows that never enter the contest, with
 `starvation.eligibility` naming why: `exempt-bundled` (a bundled skill keeps
