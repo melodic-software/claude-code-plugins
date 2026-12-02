@@ -353,7 +353,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `output-style` → `writing:be-concise`
 
-- **Verdict:** `complementary`: `/output-style` switches the session's output style and saves the choice, so its built-in Concise style is a standing terse baseline for replies; ours sets a one-session posture over all reader-facing prose, not only replies, and reshapes a target with a meaning guard. After a bare call ours offers `/output-style concise`. Ruled 2026-11-30 by operator direction on the orchestrator's recommendation (native-surface review row C31).
+- **Verdict:** `complementary`: `/output-style` switches the session's output style and saves the choice, so its built-in Concise style is a standing terse baseline for replies; ours sets a one-session posture over all reader-facing prose, not only replies, and reshapes a target with a meaning guard. After a bare call ours offers `/output-style`, leaving the style to the person. Ruled 2026-11-30 by operator direction on the orchestrator's recommendation (native-surface review row C31).
 - **Integration:** `suggest`
 - **Native surface:** `output-style` (built-in command; markers: hidden, gated, model-invocation-disabled)
 - **Our component:** `writing:be-concise` (skill)

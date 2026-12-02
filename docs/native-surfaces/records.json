@@ -2315,7 +2315,7 @@
       },
       "verdict": "complementary",
       "integration": "suggest",
-      "reason": "`/output-style` switches the session's output style and saves the choice, so its built-in Concise style is a standing terse baseline for replies; ours sets a one-session posture over all reader-facing prose, not only replies, and reshapes a target with a meaning guard. After a bare call ours offers `/output-style concise`. Ruled 2026-11-30 by operator direction on the orchestrator's recommendation (native-surface review row C31).",
+      "reason": "`/output-style` switches the session's output style and saves the choice, so its built-in Concise style is a standing terse baseline for replies; ours sets a one-session posture over all reader-facing prose, not only replies, and reshapes a target with a meaning guard. After a bare call ours offers `/output-style`, leaving the style to the person. Ruled 2026-11-30 by operator direction on the orchestrator's recommendation (native-surface review row C31).",
       "evidence": [
         "`output-style` present in the extraction as builtin-command",
         "markers: hidden, gated, model-invocation-disabled",
