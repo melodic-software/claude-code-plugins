@@ -119,7 +119,7 @@ gate reads it.
 
 **Instance-collision check (cycle start, before any write).** After the re-read, compare
 `writer_nonce` and `heartbeat_at` and adopt, hand off, or stop per
-[reference/telemetry-upsert.md](reference/telemetry-upsert.md) ("Instance-collision check"): a fresh
+[reference/lane-instance-collision-check.md](reference/lane-instance-collision-check.md), run as [reference/telemetry-upsert.md](reference/telemetry-upsert.md) "Instance-collision check" says: a fresh
 block under a different nonce with no `restart_request` means another live lane holds my instance
 id, so write nothing, escalate, and stop. Write `paused_until` before entering a rate-limit pause so
 a paused lane is never adopted as a dead one. That reference also owns the `instance:` cycle-report

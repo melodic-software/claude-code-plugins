@@ -10,6 +10,7 @@
 - [Coverage the file does carry, and what it omits](#coverage-the-file-does-carry-and-what-it-omits)
 - [Re-running](#re-running)
 - [The tree after a persist run](#the-tree-after-a-persist-run)
+- [The gate: when this phase runs at all](#the-gate-when-this-phase-runs-at-all)
 
 The mechanics of `--persist-findings` (SKILL.md "Phase 6: Persist (opt-in)").
 
@@ -371,3 +372,18 @@ all. A run whose restoration did not verify ends in failure at Phase 3 and never
 findings file never claims `Location`s against source left mutated. The third is
 not traded for a findings file either: a destination that cannot be proven outside tracked space is
 reported and not written to.
+
+## The gate: when this phase runs at all
+
+Runs **only** under `--persist-findings`, and only on a run whose restoration Phase 3 verified. Without the flag this phase does not exist and Phase 5 is the end of the run; without a verified
+restoration there is no Phase 5 either, because the run already ended in failure. The flag is not the
+only gate, and treating it as one is the defect: it decides whether *conforming* findings are
+persisted, never whether the tree they describe still exists.
+
+**This gate reads Phase 3's verdict; it never re-derives one.** The comparison against the Phase 0
+snapshot has already run by the time this phase is reachable, so a run that persists over a failed
+restore is not missing a check. It is declining to read one it already holds.
+
+The flag exists because the survivors this skill detects are real findings with no route to a
+remediation surface: writing one conforming file is that route, and it needs no wiring on the
+consuming side, the `review:fanout` `fix` action locates its input by frontmatter, never by provenance.

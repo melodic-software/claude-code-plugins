@@ -92,6 +92,11 @@ in `repos=`. A skip-listed clone is neither kept nor a duplicate, so skipping on
 drops its sibling. Linked worktrees of one repository are not clones and are left to the git
 tier's shared-object-store dedup. A repo with no `origin` is never deduped.
 
+The [target-scope contract](../../../reference/target-scope.md) "Target forms" owns what these words
+select, and a request in words ("across all our repos") maps to them the same way. `--repo` and
+`--repos-from` take local paths only: an `owner/name` entry is not resolved to a clone and is
+reported `blocked` (`not-a-directory`).
+
 ### Skip list (separator-agnostic)
 
 `--skip ENTRY` (repeatable) / `--skip-from FILE`, reusing the exact matcher
