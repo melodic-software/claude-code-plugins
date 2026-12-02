@@ -77,6 +77,26 @@ round named.md \
   '➡️ My recommendation: no; the alert threshold stays as it is (verified, src/retry.ts:12).'
 run "a round that names every code passes" 0 named.md 'bare=0 status=ok'
 
+round decided.md \
+  'Round 2' \
+  'Scope check: 2 of 27 questions registered' \
+  '' \
+  '❓ Q15 (paging): **Should a failed retry page the on-call?**' \
+  '' \
+  'Context:' \
+  '1. Each lane (one parallel builder session) retries alone (`src/retry.ts:12`).' \
+  '' \
+  '➡️ My recommendation: **no; a lane retries silently.**' \
+  'Basis: verified, `src/retry.ts:12`' \
+  '- Why: retries are silent today (`src/retry.ts:12`).' \
+  '' \
+  'Alternatives:' \
+  '- (a) Page on every failure: gains fast response; costs noisy nights (judgment).' \
+  '' \
+  'Decided (say Q<N> to reopen):' \
+  '- Q14, retry budget: three tries (the client gives up after three, `src/retry.ts:9`)'
+run "a Decided block of comma-form lines after the asked questions passes" 0 decided.md 'bare=0 status=ok'
+
 round bare.md \
   'Q15: Should a failed retry page the on-call?' \
   'Context: this follows Q14 and each lane retries alone.' \
@@ -86,6 +106,17 @@ run "a bare shorthand term fails" 1 bare.md '^bare=2:lane$'
 run "a code beside another code is bare" 1 bare.md '^bare=3:C1$'
 run "the last code in a list is bare" 1 bare.md '^bare=3:C3$'
 run "the summary counts each bare code" 1 bare.md 'bare=4 status=fail'
+run "a bare code prints one fix hint for its kind" 1 bare.md '^fix=bare: give each listed code its name'
+if [[ "$(bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/bare.md" | grep -c '^fix=bare:')" -eq 1 ]]; then
+  pass "four bare codes print the bare fix hint once"
+else
+  fail "four bare codes print the bare fix hint once"
+fi
+if grep -q '^fix=' < <(bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/named.md"); then
+  fail "a passing round prints no fix hint"
+else
+  pass "a passing round prints no fix hint"
+fi
 
 round blocks.md \
   'Q15: Retry budget, C3 (scoped change), applies here?' \
@@ -288,6 +319,7 @@ round no-scope.md \
   '❓ Q15: **Should a failed retry page the on-call?**' \
   '➡️ **My recommendation:** no; a retry stays silent (verified, src/retry.ts:12).'
 run "a header with no Scope check: line fails" 1 no-scope.md '^missing=1:scope-check$'
+run "a missing Scope check: line prints its own fix hint" 1 no-scope.md '^fix=missing:scope-check: add the header'
 run "a bold recommendation label after a marker counts" 1 no-scope.md 'structure=1$'
 round two-recs.md \
   'Scope check: 2 of 27 questions registered' \
@@ -357,7 +389,6 @@ runx "under round pacing the same header note passes" 0 ledger.md single-preambl
 round single-header.md \
   '## Round 2, one question at a time' \
   'Scope check: 4 of 27 questions registered' \
-  'Wayfind: the last two rounds each opened more questions than they settled; /planning:wayfind chart can map what is left.' \
   'Open: the alert threshold, waiting on the principle map' \
   'Next round (over the cap of 4): the log format' \
   'Later: replay controls' \
@@ -370,6 +401,16 @@ round single-header.md \
 runx "under single pacing the prescribed header lines pass" 0 ledger.md single-header.md 'structure=0$' --pacing single
 runx "single pacing prints its self-check at line 1" 0 ledger.md single-header.md '^check=1:single-pacing$' --pacing single
 nox "round pacing prints no single-pacing self-check" ledger.md single-header.md 'single-pacing'
+round wayfind-header.md \
+  'Round 3' \
+  'Scope check: 4 questions asked so far' \
+  'Wayfind: the last two rounds each opened more questions than they settled.' \
+  '' \
+  '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
+  'Context:' \
+  '- Webhooks are delivered at least once (user, round 1).' \
+  '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+runx "a Wayfind: header line is no longer an allowed label" 1 ledger.md wayfind-header.md '^extra=3:header$'
 Q4_BLOCK=(
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**'
   'Context:'
@@ -382,6 +423,10 @@ round single-term.md "$TERM_LINE" '### Round 2' '' "$SCOPE_LINE" '' "${Q4_BLOCK[
 runx "under single pacing a Term: line above the title passes" 0 ledger.md single-term.md 'structure=0$' --pacing single
 round single-restate.md '### Round 2' 'The retry budget is three tries.' "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
 runx "under single pacing one restate line directly after the title passes" 0 ledger.md single-restate.md 'structure=0$' --pacing single
+PROBLEM_LINE='Problem, as I read it: retries drop events after the last attempt. Goal: no event is lost. Correct either, or answer below.'
+round problem-line.md 'Round 1' "$PROBLEM_LINE" "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
+runx "round 1's problem line passes the header check" 0 ledger.md problem-line.md 'structure=0$'
+runx "round 1's problem line passes the header check under single pacing" 0 ledger.md problem-line.md 'structure=0$' --pacing single
 round single-restate-gap.md '### Round 2' '' 'The retry budget is three tries.' '' "$TERM_LINE" "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
 runx "under single pacing a restate after a blank line, then a Term: line, passes" 0 ledger.md single-restate-gap.md 'structure=0$' --pacing single
 round single-two-lines.md '### Round 2' 'The retry budget is three tries.' 'Next comes the dead-letter queue.' "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
@@ -860,6 +905,14 @@ round ctx-term-defined.md "${CLUSTER_Q1[@]}" \
   '- A cluster is the reports sharing one fingerprint (vendor/upstream-triage/README.md:8-10).' \
   'My recommendation: **yes** (verified, user, round 1).'
 runx "the same mention passes once Q2's own Context defines the term" 0 empty-ledger.md ctx-term-defined.md 'bare=0 status=ok structure=0$'
+
+cp "$TMP/ledger.md" "$TMP/ledger.before" && cp "$TMP/no-scope.md" "$TMP/no-scope.before"
+bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/no-scope.md" >/dev/null 2>&1
+if cmp -s "$TMP/ledger.md" "$TMP/ledger.before" && cmp -s "$TMP/no-scope.md" "$TMP/no-scope.before"; then
+  pass "a failing run leaves the round and the ledger byte-identical (the gate is read-only)"
+else
+  fail "a failing run changed the round or the ledger it read"
+fi
 
 if [[ "$fails" -gt 0 ]]; then
   printf '%d failure(s)\n' "$fails" >&2

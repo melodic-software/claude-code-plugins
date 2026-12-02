@@ -100,8 +100,7 @@ the same semantics; `cc-otel.sql` coalesces both into the `source` column.
 **Use when:** "which tool calls were denied?", "why was this tool call blocked?", "how many
 permission denials this session?"
 
-**Do not:** search session transcripts or hook-events.jsonl. Those surfaces do not carry
-permission outcomes.
+**Do not:** search session transcripts. They do not carry permission outcomes.
 
 **Attribution caveat:** we treat `source='config'` as covering several deciding mechanisms,
 which are read live from the tool decision event pointer above (as of 2026-11-10; recheck when
@@ -118,17 +117,20 @@ WHERE event_name = 'tool_decision'
 ORDER BY event_time DESC
 LIMIT 50;
 
--- reject rate by tool and source (rate, not raw volume — high-volume tools can reject more
--- calls yet reject a smaller share)
-SELECT tool_name, source,
-       count(*) FILTER (WHERE decision = 'reject') AS rejects,
-       count(*) AS total,
-       count(*) FILTER (WHERE decision = 'reject')::DOUBLE
-         / NULLIF(count(*), 0) AS reject_rate
-FROM cc_logs
-WHERE event_name = 'tool_decision'
-  AND event_time >= TIMESTAMP '<SINCE_ISO>'
-GROUP BY 1, 2
+-- reject rate by tool and rejecting source: the share of all the tool's decisions that source
+-- rejected (rate, not raw volume — high-volume tools can reject more calls yet reject a smaller
+-- share). The denominator is every decision on the tool, never one source's own decisions:
+-- a source that only ever rejects would otherwise score 1.0.
+SELECT tool_name, source, rejects, tool_total, rejects::DOUBLE / tool_total AS reject_rate
+FROM (
+  SELECT tool_name, source,
+         count(*) FILTER (WHERE decision = 'reject') AS rejects,
+         sum(count(*)) OVER (PARTITION BY tool_name)::BIGINT AS tool_total
+  FROM cc_logs
+  WHERE event_name = 'tool_decision'
+    AND event_time >= TIMESTAMP '<SINCE_ISO>'
+  GROUP BY 1, 2)
+WHERE rejects > 0
 ORDER BY reject_rate DESC, rejects DESC;
 
 -- config-driven denials for a session (join by tool_use_id to trace spans if needed)

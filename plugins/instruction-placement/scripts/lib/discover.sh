@@ -204,7 +204,7 @@ ip_discover_rules() {
 }
 
 IP_EXCLUDED_TREES=".claude node_modules vendor .git"
-IP_FOREIGN_AGENT_TREES=".codex .cursor .github"
+IP_FOREIGN_AGENT_TREES=".codex .cursor .gemini .github dot_codex dot_cursor dot_gemini"
 
 IP_FIXTURE_ERE='(^|/)(evals|tests)/fixtures/'
 

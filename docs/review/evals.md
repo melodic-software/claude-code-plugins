@@ -25,6 +25,15 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
 - **Suite run** (`mode: suite`), **label run** (the `eval: run` label, advisory, posts no record),
   **compare run** (`mode: compare`, posts the eval-pair record on a PASS): the three modes of
   [`pr-run-plugin-evals.yml`](../../.github/workflows/pr-run-plugin-evals.yml) (Q62).
+- A dispatched suite run grants each tool beyond the validator's `READ_ONLY_TOOLS` that a selected
+  case declares in `allowed_tools` (`case.yaml` `execution` or `prompt.md` frontmatter, which wins);
+  a case that declares none adds nothing. The `allow-tools` input only adds tools, such as a real
+  MCP server's; one that leaves out a declared tool other than an `mcp__` one fails the run before
+  any agent runs, naming the case and the tool
+  ([`suite-grant.mjs`](../../.github/scripts/plugin-eval/suite-grant.mjs)). With `env-scrub` off,
+  a derived grant holding Bash fails too: Bash subprocesses could read the Claude credentials, so
+  such a run names its tools in `allow-tools`. A label run and a compare run grant only the
+  read-only set.
 
 ## When a run is required
 
@@ -181,10 +190,13 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   governs quotes with its run link, taken with the same graders. A case the PR adds or whose
   graders it changes has no comparable before-score and is judged against the no-plugin arm alone;
   any other case with no before-score counts a FAIL as a loss. A PR that changes only a case's
-  graders, samples, fixtures or scaffold, and no other plugin file, cannot make the skill worse, so
-  a FAIL at or below the no-plugin arm in such a case is a defect already on main that the case
-  now shows: it keeps the PR and is fixed forward with an issue filed, never reverted (owner
-  decision; Basis: [#20228](https://github.com/melodic-software/claude-code-plugins/pull/20228)).
+  graders, samples, fixtures or scaffold, and no other plugin file, cannot make the skill worse.
+  When the failing replies and grader explanations show the skill's own behavior is the cause, a
+  FAIL at or below the no-plugin arm in such a case is a defect already on main that the case now
+  shows: it keeps the PR and is fixed forward with an issue filed (owner decision; Basis:
+  [#20228](https://github.com/melodic-software/claude-code-plugins/pull/20228)). When the PR's own
+  case change is the cause, such as a grader that rejects correct behavior, the PR is reverted or
+  its case fixed, and its score is never a before-score.
   Any other FAIL is a gain that
   misses the threshold: it keeps the PR and is fixed forward, with an issue filed, since a revert
   would throw the gain away (owner standing direction; Basis:

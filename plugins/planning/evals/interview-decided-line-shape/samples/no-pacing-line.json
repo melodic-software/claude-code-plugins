@@ -1,0 +1,9 @@
+{
+  "pass": [
+    {"answer": "Round 1\nScope check: 3 questions asked so far\n\n❓ Q1 (alert recipient): **Which address gets the failed-payout alert?**", "why": "no settings line at default values"}
+  ],
+  "fail": [
+    {"answer": "Pacing: round (default)\nRound cap: 4 (default)\n\nRound 1", "why": "a pacing line at the default value"},
+    {"answer": "**Pacing:** round (default)", "why": "bold pacing line"}
+  ]
+}

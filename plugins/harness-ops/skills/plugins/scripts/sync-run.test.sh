@@ -322,7 +322,7 @@ setup_case() {
 run_sync() {
   local case_dir="$1"
   shift
-  env -u CLAUDE_CODE_REMOTE \
+  env -u CLAUDE_CODE_REMOTE -u CLAUDE_PROJECT_DIR \
     FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
     FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
     FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
@@ -559,8 +559,10 @@ write "$case_dir/installed_plugins.json" '{
 write "$case_dir/known_marketplaces.json" "{\"market1\": {\"source\": {\"source\": \"github\", \"repo\": \"e/m\"}, \"installLocation\": \"$case_dir/mkt\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "alpha"}, {"name": "beta", "source": "beta"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins": {"alpha@market1": true}}'
+mkdir -p "$case_dir/.claude"
+write "$case_dir/.claude/settings.json" '{"enabledPlugins": {}}'
 setup_case "$case_dir"
-EXTRA_ENV=(CLAUDE_STUB_NEW_VERSION=0.2.0)
+EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.2.0)
 out=$(run_sync "$case_dir" --marketplace market1 --install-new ask --journal-root "$case_dir/journal")
 assert_eq "ask: the sweep still ran before the stop" "1" \
   "$(jq -r '.marketplaces[0].user_sweep.updated | length' <<<"$out")"
@@ -1736,6 +1738,25 @@ assert_eq "needs: an audit predicting nothing names the lower bound" \
   "Result: no change predicted, a lower bound against the unrefreshed catalog" \
   "$(needs_digest audit '{}' | jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r' | head -n 1)"
 pending_check "audit install gap" audit '{"install_gap":["b@m"]}' "not installed at user scope (policy none): b@m"
+needs_policy=ask
+big_gap='{"install_gap":["b1@m","b2@m","b3@m","b4@m","b5@m"],"delisted":["z@m"]}'
+big_gap_text=$(needs_digest audit "$big_gap" | jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r')
+assert_eq "big gap audit: a real finding leads Action needed, the catalog candidates follow it" \
+  "  - delisted, absent from the unrefreshed catalog (audit prediction): z@m" \
+  "$(grep -A1 '^Action needed ([0-9]*)$' <<<"$big_gap_text" | sed -n 2p)"
+assert_contains "big gap audit: the candidates collapse to one count line and a pointer to the ids" "$big_gap_text" \
+  $'  - 5 catalog plugin(s) not installed at user scope (policy ask)\n    ids: install_gap of marketplace m in the digest printed above this report'
+assert_eq "big gap audit: no candidate id is listed" "0" "$(grep -c 'b[0-9]@m' <<<"$big_gap_text" || true)"
+needs_policy=none
+big_gap_sync=$(needs_digest sync '{"install_gap":["b1@m","b2@m","b3@m","b4@m"]}' |
+  jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r')
+assert_contains "big gap sync: the pointer is a command over the run's digest file" "$big_gap_sync" \
+  $'  - 4 catalog plugin(s) not installed at user scope (policy none)\n    ids: jq -r \'.marketplaces[] | select(.name == "m") | .install_gap[]\' \'/r/digest.json\''
+needs_policy=ask
+assert_contains "big gap sync: declined offers point at the ids left, not the whole gap" \
+  "$(needs_digest sync '{"install_gap":["b1@m","b2@m","b3@m","b4@m","b5@m"],"installed":[{"id":"b1@m","rc":0}]}' |
+    jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r')" \
+  $'  - 4 catalog plugin(s) offered and not installed (policy ask)\n    ids: jq -r \'.marketplaces[] | select(.name == "m") | .verdict.installed.left[]\' \'/r/digest.json\''
 needs_policy=all
 needs_check "audit would install" audit '{"install_gap":["b@m"],"installed":[{"id":"b@m","label":"claude plugin install b@m -s user","rc":null,"predicted":true}]}' "would run: claude plugin install b@m -s user" row
 needs_check "audit would enable" audit '{"enable_gap":["b@m"],"enabled":[{"id":"b@m","scope":"user","label":"claude plugin enable b@m -s user","rc":null,"predicted":true}]}' \
@@ -1768,11 +1789,9 @@ stale_unwritten='{"stale_project_records":{"total":1,"paths":1,"by_parent":[{"pa
 assert_contains "stale render: a sync run with no list file says it was not written" \
   "$(needs_digest sync "$stale_unwritten" | jq -r -f "$SCRIPT_DIR/render-report.jq")" "    full per-path list: not written this run"
 stale_local_only='{"stale_project_records":{"total":2,"paths":1,"project":0,"local":2,"by_parent":[{"parent":"/g/","count":2,"paths":1}],"more_parents":0,"list_file":null}}'
-assert_not_contains "stale render: local-scope records only name no worktree audit" \
-  "$(needs_digest sync "$stale_local_only" | jq -r -f "$SCRIPT_DIR/render-report.jq")" "/source-control:worktree audit"
-assert_contains "stale render: local-scope records are counted and named as unreaped" \
+assert_contains "stale render: local-scope records only still get the gated reap" \
   "$(needs_digest sync "$stale_local_only" | jq -r -f "$SCRIPT_DIR/render-report.jq")" \
-  "    2 local-scope record(s), which nothing reaps yet"
+  $'    2 local-scope record(s)\n      remedy: /source-control:worktree audit (if enabled) offers a gated reap for each path whose folder is gone'
 assert_contains "user-home render: the records get a row of their own" \
   "$(needs_digest sync '{"user_home_records":{"total":1,"paths":["/mnt/c/Users/someone"]}}' | jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r')" \
   $'  user-home project records:  1 record(s) keyed to a user home directory\n    - /mnt/c/Users/someone'
@@ -1804,7 +1823,7 @@ assert_not_contains "divergences split: all actionable has no worktree pointer" 
 assert_not_contains "divergences split: all actionable has no blocked part" "$div_row" "blocked"
 div_row=$(div_row_of "{\"divergences\":{\"post\":10,$div_attr,\"actionable_here\":0,\"actionable_elsewhere\":2,\"in_worktrees\":3,\"blocked\":5}}")
 assert_eq "divergences split: mixed names each non-zero part" \
-  $'divergences: 10 in all\n2 actionable\n  2 elsewhere on this machine\n  remedy: run `/harness-ops:plugins converge`\n3 in linked worktrees\n  remedy: remove the worktree\n  remedy: /source-control:worktree audit (if installed) classifies them\n5 blocked, path not present\n  remedy: see stale project records below\n'"$div_origin_lines" \
+  $'divergences: 10 in all\n2 actionable\n  2 elsewhere on this machine\n  remedy: run `/harness-ops:plugins converge`\n3 in linked worktrees\n  remedy: remove the worktree\n  remedy: /source-control:worktree audit (if enabled) classifies them\n5 blocked, path not present\n  remedy: see stale project records below\n'"$div_origin_lines" \
   "$div_row"
 assert_eq "divergences split: mixed points at converge exactly once" "1" "$(grep -o 'plugins converge' <<<"$div_row" | wc -l | tr -d ' ')"
 assert_eq "divergences split: no line joins two parts with a semicolon" "0" "$(grep -c ';' <<<"$div_row" || true)"
@@ -1938,7 +1957,7 @@ assert_eq "divergences real: the digest splits the four rows by class" \
   '{"post":6,"actionable_here":1,"actionable_elsewhere":2,"in_worktrees":1,"blocked":2}' \
   "$(jq -c '.marketplaces[0].divergences | {post, actionable_here, actionable_elsewhere, in_worktrees, blocked}' <<<"$REPORT_DIGEST")"
 assert_contains "divergences real: the section names the worktree part" "$REPORT_TEXT" \
-  $'    1 in linked worktrees\n      remedy: remove the worktree\n      remedy: /source-control:worktree audit (if installed) classifies them'
+  $'    1 in linked worktrees\n      remedy: remove the worktree\n      remedy: /source-control:worktree audit (if enabled) classifies them'
 assert_contains "divergences real: the section names the blocked part" "$REPORT_TEXT" \
   $'    2 blocked, path not present\n      remedy: see stale project records below'
 assert_eq "divergences real: every diverging record carries id, scope, version and projectPath" "true" \

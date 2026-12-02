@@ -3,6 +3,118 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.1.1] - 2026-12-02
+
+### Fixed
+
+- `/source-control:pull-request`, `/source-control:babysit-prs` and the config resolution reference: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [18.1.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `source-control.yaml` key, turns off the `/autofix-pr` suggestion in `/source-control:pull-request` and `/source-control:babysit-prs`. A run called with `--unattended` writes `Withheld suggestion (unattended): /autofix-pr` instead of the suggestion.
+
+## [18.0.1] - 2026-12-02
+
+### Fixed
+
+- `worktree-review-lane.sh` logs the judge's own error message beside its stderr when a judge call fails, so a failed nightly run says why instead of printing an empty reason.
+
+## [18.0.0] - 2026-12-01
+
+### Added
+
+- `scripts/worktree-review-lane.sh` judges the daily worktree reaper's `stranded` and `carried-edited` review rows unattended, oldest last commit first, at most `worktree_review_cap` (default 25) per run. Each worktree gets its own read-only `claude -p` judge, run from outside the worktree with Read, Grep and Glob only, under `dontAsk`, with no session saved and a 10-minute timeout. The judge answers `release` or `keep` with a reason. The lane writes each verdict to `verdicts/<sha256 of path>.json` beside the reaper's log, keyed to the worktree's HEAD, review reason, index, tracked diff, held files, carried-file diff and carried-file contents. It skips rows with uncommitted changes, an operation in progress or a live lock, and never judges `held-files`, `no-manifest` or `unknown-work` rows. A usage limit or any other judge error stops the run, and the lane appends a status line to the run file that the report prints. A `keep` is judged again when the worktree changes or after `worktree_review_recheck_days` (default 14).
+- The reaper removes a `stranded` or `carried-edited` row as `remove released` when a release verdict, at most 30 days old, still matches the worktree's key. Every removal-time check runs first, including the recovery ref and archive, and the verdict and key, carried files included, are re-read after each held-file check: a verdict deleted, changed to `keep` or no longer matching at that point keeps the row in review. A stranded row with uncommitted changes and an `unknown-work` row are never released, and a path with a release verdict skips the verdict cache. The report counts consumed releases.
+
+- The worktree review lane (`scripts/worktree-review-lane.sh`) acts on a `publish` verdict: it pushes the worktree's unlanded commits through `scripts/lane-push.sh` and opens a draft PR labeled `do-not-merge` with `gh pr create`, titled by the first unlanded commit and recorded with its URL. It pushes the commit it scanned, never a later HEAD, and publishes only when origin's GitHub owner is listed in the new `worktree_review_publish_owners` option (empty by default, so publishing is off and the worktree is kept as `publish-disabled`), after `gitleaks git` with the plugin's pinned config (worktree allowlists, ignore files and `gitleaks:allow` comments disregarded) and a home-directory path check over every unlanded commit's patch and message find nothing, when the repository has a `do-not-merge` label (else `label-missing`, nothing pushed), and while fewer than `worktree_review_publish_cap` (default 2) branches were pushed in the last 20 hours, a push whose PR failed included; past the cap the worktree stays unjudged for the next run. A scan hit, a missing scanner, a foreign owner, or a failed push or PR keeps the worktree with that reason. A `publish` answer for a branch with no commit in 30 days is recorded as `release`.
+
+### Changed
+
+- The daily worktree reaper's recovery archive now keeps build output (`bin`, `obj`, `dist`, `build`, `out`, `target`, `coverage`), so a hand-written file under one of those folders can be restored. Only when the archive would pass `worktree_recovery_max_archive_mib` is it written again without build output, so large build output never blocks a removal. Dependency caches and a repository's `worktree_regenerable_folders` stay out. `worktree-held-files.sh --print-build-output` lists the build-output names.
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+### Fixed
+
+- `push-branch.sh --dir`, the push `/source-control:pull-request create` runs, now sets the branch's upstream when it has none and the fetch and push remotes are the same, as the push without `--dir` already did. Before, a branch it pushed had no upstream, so after its PR merged it never read `[gone]`, and `worktree-claim.sh handover` re-locked the merged worktree for the next session instead of releasing it.
+
+## [17.22.0] - 2026-12-01
+
+### Added
+
+- The daily worktree reaper now saves what it removes. Before each removal it writes `refs/reaped/<utc>/<branch>` at the analyzed commit and an archive of every untracked and ignored file outside the regenerable folders the hold rule skips (build output included), with a `MANIFEST.txt`, to the main checkout's `.work/reaped/` (or the reaper's state directory when `.work` is not ignored). It verifies the archive before removing. A failed write keeps the worktree as `recovery-failed`. An archive over `worktree_recovery_max_archive_mib` (default 1024) keeps it as `archive-too-large`, and less than `worktree_recovery_min_free_percent` (default 10) free space keeps it as `low-disk`. Refs older than 90 days and archives older than 30 days are deleted, and the run report shows their count and size.
+- A `held-files` or `no-manifest` worktree whose held files have all gone unchanged for `worktree_held_release_days` (default 30) is removed as `remove aged`, after its files are archived. Such a row skips the verdict cache, so a cached `no-manifest` verdict cannot hold it back.
+
+## [17.21.0] - 2026-12-01
+
+### Added
+
+- A repository can name its own regenerable folders for the daily worktree reaper with `worktree_regenerable_folders` in `docs/conventions/source-control.yaml`, read from the default branch. Files under those folders do not hold a worktree. A name holds only letters, digits, `.`, `_` and `-`; any other entry is skipped.
+- Each `held-files` and `no-manifest` review row in the reaper's run file records `held_age_days`: days since the newest held file last changed. `worktree-held-files.sh --newest-ctime` reports that time. A `no-manifest` row now runs the held-file check too, including when its verdict comes from the cache.
+
+## [17.20.1] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [17.20.0] - 2026-12-01
+
+### Added
+
+- The `session-end-release-claims` hook releases, at `SessionEnd`, every worktree lock whose reason names the ending session (`worktree-claim.sh release`, which unlocks only this session's own claim). A claim no longer outlives its session, so cleanup of a merged, clean worktree no longer needs a hand-run `git worktree unlock`. It scans the session's working repository and every repository with a worktree under a configured worktree root. A session that crashes or is killed fires no `SessionEnd`; the reaper's stale-lock proof still covers those.
+
+## [17.19.1] - 2026-12-01
+
+### Changed
+
+- `babysit_verify_evidence.verdict_exemption` now makes the one decision on whether a pull request needs a verifier verdict, and returns the detail text for it. A dependency manager's pull request, a `merge.synced-copy` App's sync, and the agent identity's change to `merge.baseline-file` alone need no verdict. The merge gate, the dequeue judge (`Reader.queued_hold`) and the `evidence` command all call it, so they now exempt the same three kinds. The `evidence` command also exempts dependency managers, and exempts the baseline change outside lane runs too. The merge gate reads no verdict for the baseline change but still scores its diff. A `Reader` takes the merge config only through `configured_reader` or `Reader.configure`, both built on `reader_settings`, in place of five call sites that copied the fields by hand. Its tests check Dependabot and Renovate bots, and a `User` with either login, on every one of those paths. They also check that the agent identity's change to one other file, and the baseline change and the synced copy with their keys unset, still need a verdict on every path. The earlier tests of the dequeue judge's and the merge gate's exemptions stay next to the new ones. A count of the five places that build a `Reader` from the config catches a place that is dropped or added.
+
+## [17.19.0] - 2026-12-01
+
+### Added
+
+- The `monitor-poll-background-gate` hook blocks a Bash call that starts the pull-request skill's `monitor-poll.sh` with `run_in_background` and no `--once`. That call notifies only when the command exits, and a PR watch runs until the PR merges, so its failure lines sat unread. The block message points at the Monitor tool with `timeout_ms: 1800000` and a re-arm on the deadline notice, per `reference/monitor.md` §3.0.1. A foreground call, a `--once` call, and a `--snapshot` or `--verdict` run pass. Set the new `monitor_poll_background_gate_enabled` option to `false` to turn it off.
+
+### Fixed
+
+- The GitHub merge reference runs every waiting block in the background or under the Monitor tool, and its waits poll every 90 s, matching the API budget the file already cites, instead of 60 s.
+
+## [17.18.1] - 2026-12-01
+
+### Fixed
+
+- The daily worktree reaper no longer removes a worktree holding untracked or ignored files changed after the worktree was created, such as plans and notes under `.work/`. The new `worktree-held-files.sh` lists those files by status-change time (ctime) against the birth time of the worktree's admin directory, so a file copied in with its old modification time still counts. It skips regenerable and build-output folders (`node_modules`, `.venv`, caches, `bin`, `obj`, `dist`, `build`, `out`, `target`, `coverage` and the like), `.claude/settings.local.json`, files recorded in `carried.index`, and files identical to the main checkout's copy. Held files send the worktree to review as `held-files`, and an unreadable creation time sends it as `held-files-unreadable`. The reaper checks again just before each removal.
+
+## [17.18.0] - 2026-12-01
+
+### Changed
+
+- The daily worktree reaper caches a worktree's stranded, no-manifest, carried-edited, dirty or not-landed verdict in `verdict-cache.tsv`. While the worktree's HEAD, upstream state, index, `carried.index` and `.worktreeinclude` files stay unchanged (for a stranded or not-landed verdict, the repository's remote refs too), the next run reuses that verdict and skips the worktree's `git status` and carried-file scans, the reads that filled the page cache. A cached verdict expires 7 days after its full check, a removal is never decided from the cache, and `--no-cache` checks every worktree in full. The run record marks each reused row `"cache":"hit"` and names the run file holding its full facts in `cached_from`, and the report prints `cached verdicts: <n> of <total>`.
+
+## [17.17.1] - 2026-11-30
+
+### Fixed
+
+- The daily worktree reaper reaps a worktree's plugin install records before removing it, and keeps the worktree when that reap fails, instead of leaving the records behind.
+- After its removals, the reaper also reaps stale project records under a worktree root that is present, when every record at that path is project scope for a plugin installed at user scope; it reports the rest.
+- `reap-orphaned-plugin-records.sh` recreates missing parent folders for the reap and removes only the folders it created.
+- `/source-control:worktree audit` offers its gated reap for a stale record outside the worktree root too, once the person confirms the path.
+
+## [17.17.0] - 2026-11-30
+
+### Changed
+
+- Agent-side babysit reads go through the shared GitHub read module when `GHX_READ_WRAPPER` (or `SOURCE_CONTROL_GH`) is `reads`, as the shell scripts' reads do: they share its cool-down, conditional requests and call log, and its cool-down stops babysit as a rate limit. CI runs are unchanged.
+- babysit reads every page of a check run's annotations; the verdict diagnostics no longer report lines as unknown past 100 annotations.
+- The shared read module answers `gh api -i` reads from its conditional-request cache too, with the 304's current rate-limit headers.
+
 ## [17.16.3] - 2026-11-30
 
 ### Changed

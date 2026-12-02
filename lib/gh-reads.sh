@@ -6,7 +6,7 @@
 [ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record | --config) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec gh "$@" ;; esac }
 set -u
 
-reads_version=5
+reads_version=6
 max_reset=999999999999
 all_pools='core graphql search code_search'
 
@@ -188,10 +188,11 @@ self=${BASH_SOURCE[0]%/*}
 [[ $self == "${BASH_SOURCE[0]}" ]] && self=.
 self=$(cd "$self" 2>/dev/null && pwd)/${BASH_SOURCE[0]##*/}
 
-cfg_keys='read_wrapper bin state_dir cooldown_file cooldown_default_s cooldown_search_s cooldown_cap_s page_cap log_max_lines log_keep_lines etag_max_age_min etag_max_mib'
+cfg_keys='read_wrapper bin state_dir cooldown_file cooldown_default_s cooldown_search_s cooldown_cap_s cooldown_server_floor_s cooldown_server_cap_s page_cap log_max_lines log_keep_lines etag_max_age_min etag_max_mib'
 st=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}
 declare -A cv cl cs cfd=([read_wrapper]=gh [bin]=gh [state_dir]=${st:+$st/source-control} [cooldown_file]=''
-  [cooldown_default_s]=900 [cooldown_search_s]=61 [cooldown_cap_s]=3600 [page_cap]=100 [log_max_lines]=20000
+  [cooldown_default_s]=900 [cooldown_search_s]=61 [cooldown_cap_s]=3600 [cooldown_server_floor_s]=60
+  [cooldown_server_cap_s]=900 [page_cap]=100 [log_max_lines]=20000
   [log_keep_lines]=10000 [etag_max_age_min]=1440 [etag_max_mib]=128)
 cfg_ok() {
   case $1 in
@@ -289,7 +290,8 @@ cfg_load() {
 }
 cfg_load
 bin=${cv[bin]} st=${cv[state_dir]} cdf=${cv[cooldown_file]} default_s=${cv[cooldown_default_s]}
-search_s=${cv[cooldown_search_s]} cap_s=${cv[cooldown_cap_s]}
+search_s=${cv[cooldown_search_s]} cap_s=${cv[cooldown_cap_s]} se_floor=${cv[cooldown_server_floor_s]}
+se_cap=${cv[cooldown_server_cap_s]}
 
 mode=run
 case ${1:-} in
@@ -327,7 +329,6 @@ case ${1:-} in
   *) ;;
 esac
 classify "$@"
-[[ $mode == run ]] && ! ((read)) && exec "$bin" "$@"
 [[ $mode == budget ]] && read=1
 
 host=${GH_HOST:-github.com} hv=''
@@ -357,6 +358,8 @@ bail() {
 [[ -n $st ]] || bail "$@"
 mkdir -p "$st" 2>/dev/null && [[ -w $st ]] || bail "$@"
 log=$st/gh-calls.log v1=$st/gh-calls.v1.log cache=$st/gh-etag
+lk=0
+command -v flock >/dev/null 2>&1 && exec 9>>"$log.lock" && lk=1
 tag=${GHX_TAG:-untagged}
 tag=${tag//[[:space:]]/_}
 sfx='' tk=-
@@ -391,8 +394,11 @@ logline() {
   f=("$t" "$tag" "$kind" "$e" "$1" "$2" "${3:--}" "${4:--}" "${5:--}" "${6:--}")
   [[ -s $v1 ]] || printf '#gh-calls v1\n' >>"$v1"
   i=$(printf '%s\t' "${f[@]}" "$7" "$host")
+  ((lk)) && flock 9
   printf '%s%s\n' "$i" "$tk" >>"$v1"
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${f[@]:0:7}" "${f[9]}" "${f[8]}" "${7:--}" >>"$log"
+  ((lk)) && flock -u 9
+  return 0
 }
 
 cooldowncheck() {
@@ -405,9 +411,10 @@ cooldowncheck() {
     line=''
     [[ -f $f && -r $f ]] && { IFS= read -r line <"$f" || :; }
     line=${line%$'\r'}
-    if [[ $line =~ ^([0-9]{1,12})(\ .*)?$ ]]; then
+    if [[ $line =~ ^([0-9]{1,12})(\ ([^ ]*))?(\ .*)?$ ]]; then
       u=$((10#${BASH_REMATCH[1]}))
       [[ $f == "$st/cooldown$sfx" && $line == *\ *\ * ]] && continue
+      [[ ${GHX_SE_PASS:-0} == 1 && ${BASH_REMATCH[3]} == *_server-error ]] && continue
       ((u > cool_until)) && cool_until=$u cool_file=$f
     elif [[ -z $(find "$f" -maxdepth 0 -mmin +$((cap_s / 60)) 2>/dev/null) ]]; then
       bad=$f
@@ -428,7 +435,7 @@ now=$(date -u +%s)
 [[ $mode == gate ]] && exit 0
 
 settle() {
-  local rc=$1 ef=$2 sl set='' secs='' d p ps f t line
+  local rc=$1 ef=$2 sl set='' secs='' d dt p ps f t line sa='' sc='' su='' c u
   ((rc == 0)) && ef=''
   [[ -n $status || -z $ef ]] || status=$(grep -oE 'HTTP [0-9]{3}' "$ef" | tail -1 | cut -c6-)
   [[ -n $status || -n $ef ]] || return 0
@@ -445,24 +452,57 @@ settle() {
     fi
   fi
   (((until - now) > cap_s)) && until=$((now + cap_s))
-  line="$until $tag"
-  ((server)) && line+=_server-error
+  if ((server)); then
+    sl=$st/server-error-last$sfx
+    ((lk)) && flock 9
+    { read -r sa sc su _ <"$sl"; } 2>/dev/null
+    [[ $sa =~ ^[0-9]{1,12}$ && $sc =~ ^[0-9]{1,6}$ && $su =~ ^[0-9]{1,12}$ ]] &&
+      sa=$((10#$sa)) sc=$((10#$sc)) su=$((10#$su)) && ((sa <= now)) || sa=''
+    if [[ -n $sa ]] && ((su > now)); then
+      c=$sc u=$su
+    else
+      c=$se_floor
+      [[ -n $sa ]] && ((now - sa < 3600)) && c=$((sc * 2))
+      ((c > se_cap)) && c=$se_cap
+      ((c < se_floor)) && c=$se_floor
+      sa=$now u=$((now + c))
+    fi
+    ((until > u)) && u=$until
+    printf '%s %s %s\n' "$sa" "$c" "$u" >"$sl.tmp$$" && mv -f "$sl.tmp$$" "$sl"
+    ((lk)) && flock -u 9
+    until=$u
+  fi
   ps=$pool
   [[ $pool == '*' ]] && ps=$all_pools
   [[ -n $cdf ]] && ps=cooldown_file
   for p in $ps legacy; do
     f=$st/cooldown-$p$sfx
     [[ $p == cooldown_file ]] && f=$cdf
-    [[ $p == legacy ]] && f=$st/cooldown$sfx line+=" ${pool/\*/all}"
+    [[ $p == legacy ]] && f=$st/cooldown$sfx
     if [[ -L $f ]] && t=$(readlink "$f"); then
       [[ $t == /* ]] || t=${f%/*}/$t
       f=$t
     fi
-    { read -r d _ <"$f"; } 2>/dev/null && d=${d%$'\r'} && [[ $d =~ ^[0-9]{1,12}$ ]] && ((10#$d >= until)) && continue
+    u=$until line=$tag
+    ((server)) && line+=_server-error
+    d='' dt=''
+    { read -r d dt _ <"$f"; } 2>/dev/null
+    d=${d%$'\r'} dt=${dt%$'\r'}
+    if [[ $d =~ ^[0-9]{1,12}$ ]] && ((10#$d > now)); then
+      d=$((10#$d))
+      if ((d >= u)); then
+        { ((server)) || [[ $dt != *_server-error ]]; } && continue
+        u=$d
+      elif ((server)) && [[ $dt != *_server-error ]]; then
+        line=${dt:-$tag}
+      fi
+    fi
+    line="$u $line"
+    [[ $p == legacy ]] && line+=" ${pool/\*/all}"
     printf '%s\n' "$line" >"$f.tmp$$" && mv -f "$f.tmp$$" "$f"
   done
   printf 'gh-reads: GitHub %s pause %ss for a %s (%s pool%s, until epoch %s from %s)\n' \
-    "$([[ $mode == record ]] && echo calls || echo reads)" "$((until - now))" \
+    "$([[ $mode == run ]] && ((read)) && echo reads || echo calls)" "$((until - now))" \
     "$( ((server)) && echo "server error with a Retry-After" || echo "rate limit")" \
     "$([[ $pool == '*' ]] && echo every || echo "$pool")" "$([[ $pool == '*' ]] && echo s)" "$until" "$src" >&2
 }
@@ -492,8 +532,10 @@ if [[ -z $(find "$st/.upkeep" -mmin -60 2>/dev/null) ]]; then
   fi
   mx=${cv[log_max_lines]} keep=${cv[log_keep_lines]}
   ((keep > mx)) && keep=$mx
+  ((lk)) && flock 9
   [[ -f $log ]] && (($(wc -l <"$log") > mx)) && tail -n "$keep" "$log" >"$log.tmp$$" && mv "$log.tmp$$" "$log"
   [[ -f $v1 ]] && (($(wc -l <"$v1") > mx)) && { printf '#gh-calls v1\n' && tail -n "$keep" "$v1"; } >"$v1.tmp$$" && mv "$v1.tmp$$" "$v1"
+  ((lk)) && flock -u 9
   rec=''
   { IFS= read -r rec <"$st/gh-reads.path"; } 2>/dev/null
   rv=$(grep -m1 -oE '^reads_version=[0-9]+' "$rec" 2>/dev/null)
@@ -509,7 +551,7 @@ parse=0 paged=0
 if [[ ${1:-} == api && ${ep%%\?*} != */logs ]]; then
   if ((! paginate)); then
     parse=1
-  elif ((! filt && ! inc)) && { [[ $kind == rest ]] || command -v jq >/dev/null 2>&1; }; then
+  elif ((read && ! filt && ! inc)) && { [[ $kind == rest ]] || command -v jq >/dev/null 2>&1; }; then
     parse=1 paged=1
   fi
 fi
@@ -519,16 +561,17 @@ fetch() {
   local n='' etag k t0 s
   cf='' hit=- b='' split=0
   rm -f "$tmp/c"
-  if ((parse && ! inc)); then
-    a=(api -i "${@:2}")
-    if [[ $kind == rest && $ep != rate_limit* && ${GHX_ETAG:-1} != 0 ]] &&
+  if ((parse)); then
+    ((inc)) || a=(api -i "${@:2}")
+    if ((read)) && [[ $kind == rest && $ep != rate_limit* && ${GHX_ETAG:-1} != 0 ]] &&
       k=$( (
         ((! paged)) || printf 'page\0'
+        ((! inc)) || printf 'include\0'
         printf '%s\0' "$host" "$@"
       ) | key) && mkdir -p "$cache"; then
       cf=$cache/$k
       [[ -s $cf ]] && cp "$cf" "$tmp/c" 2>/dev/null && IFS= read -r etag <"$tmp/c" && [[ -n $etag ]] &&
-        a=(api -i -H "If-None-Match: $etag" "${@:2}")
+        if ((inc)); then a=(api -H "If-None-Match: $etag" "${@:2}"); else a=(api -i -H "If-None-Match: $etag" "${@:2}"); fi
     fi
   fi
   t0=${EPOCHREALTIME:-}
@@ -547,12 +590,18 @@ fetch() {
       if ((paged)); then
         { IFS= read -r _ && IFS= read -r nexturl; } <"$tmp/c"
         tail -n +3 "$tmp/c" >"$tmp/b"
+      elif ((inc)); then
+        head -n "$n" "$tmp/o" | awk 'NR == FNR { if (tolower($0) ~ /^x-ratelimit-/) fresh = fresh "\n" $0; next }
+          FNR == 1 { next }
+          !body && /^\r?$/ { printf "%s", fresh; body = 1 }
+          !body && tolower($0) ~ /^x-ratelimit-/ { next }
+          { printf "%s%s", (FNR > 2 ? "\n" : ""), $0 }' - "$tmp/c" >"$tmp/b" && mv "$tmp/b" "$tmp/o"
       else tail -n +2 "$tmp/c" >"$tmp/b"; fi
       rc=0 hit=hit
       : >"$tmp/e"
       touch "$cf" 2>/dev/null
     elif [[ -n $cf && $rc == 0 && $status == 200 && -n $newtag ]]; then
-      { printf '%s\n' "$newtag" && { ((! paged)) || printf '%s\n' "$nexturl"; } && cat "$tmp/b"; } >"$cf.tmp$$" && mv "$cf.tmp$$" "$cf" && hit=store
+      { printf '%s\n' "$newtag" && { ((! paged)) || printf '%s\n' "$nexturl"; } && cat "$( ((inc)) && echo "$tmp/o" || echo "$tmp/b")"; } >"$cf.tmp$$" && mv "$cf.tmp$$" "$cf" && hit=store
     fi
   fi
   latched=0 server=0

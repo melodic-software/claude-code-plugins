@@ -227,12 +227,12 @@ lib/setup-apply.mjs
 # the duplication audit: the root canonical and its copies.
 lib/setup-apply.mjs -> plugins/*/lib/setup-apply.mjs
 
-# No dedicated check: the recommendation-basis contract each adopting plugin
-# ships, because only the plugin directory installs (the convention's
-# "Plugin-shipped copies"). Canonical copy:
-# plugins/discipline/context/recommendation-basis.md; copy it into the other
-# plugins' context/ to fix a drift failure.
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/recommendation-basis.md
 context/recommendation-basis.md
+# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for
+# the duplication audit: the root canonical and its copies.
+lib/recommendation-basis.md -> plugins/*/context/recommendation-basis.md
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/html-chrome.html, the rendered-views shared chrome
@@ -276,9 +276,8 @@ lib/hook-test-sink.sh -> plugins/*/hooks/hook-test-sink.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
 # duplication audit: lib/hook-test-helpers.sh, the hook-contract assertion
-# helper, and its session-telemetry and plugin-diagnostics copies, each at a
-# path of its own.
-lib/hook-test-helpers.sh -> plugins/session-telemetry/hooks/session-telemetry-test-helpers.sh plugins/plugin-diagnostics/hooks/plugin-diagnostics-test-helpers.sh
+# helper, and its plugin-diagnostics copy, at a path of its own.
+lib/hook-test-helpers.sh -> plugins/plugin-diagnostics/hooks/plugin-diagnostics-test-helpers.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check
 lib/spawn_noise.py

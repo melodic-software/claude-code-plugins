@@ -76,7 +76,7 @@ class HorizonClampTest(unittest.TestCase):
             clock=now,
             horizons={
                 "native": now - timedelta(days=90),
-                "jsonl": now - timedelta(days=1),
+                "transcript": now - timedelta(days=1),
             },
         )
         self.assertEqual(
@@ -115,6 +115,39 @@ class NotObservableDefaultTest(unittest.TestCase):
             model["withheld"], "a withheld claim must be recorded, not omitted"
         )
         self.assertTrue(all(w.get("reason") for w in model["withheld"]))
+
+    def test_unused_skill_below_exposure_floor_cites_the_floor(self):
+        now = _utc(2026, 8, 18)
+        model = engine.classify(
+            denominator=[_skill("a:one")],
+            events=[],
+            config=engine.Config(),
+            clock=now,
+            horizons={"native": now - timedelta(days=2)},
+        )
+        reasons = [w["reason"] for w in model["withheld"] if w["skill"] == "a:one"]
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("below the 30d exposure floor", reasons[0])
+
+    def test_used_skill_below_dormant_window_cites_the_window_and_its_use(self):
+        now = _utc(2026, 8, 18)
+        last_used = now - timedelta(days=45)
+        model = engine.classify(
+            denominator=[_skill("a:one")],
+            events=[{"skill": "a:one", "ts": last_used, "source": "native"}],
+            config=engine.Config(),
+            clock=now,
+            horizons={"native": now - timedelta(days=74)},
+        )
+        row = model["skills"][0]["observation"]
+        self.assertEqual(row["value"], "not-observable")
+        self.assertEqual(row["count"], 1)
+        reasons = [w["reason"] for w in model["withheld"] if w["skill"] == "a:one"]
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("74d, below the 90d dormant window", reasons[0])
+        self.assertIn("`a:one` has recorded use (1 use", reasons[0])
+        self.assertIn(last_used.isoformat(), reasons[0])
+        self.assertNotIn("exposure floor", reasons[0])
 
 
 class ObservationTierTest(unittest.TestCase):
@@ -176,13 +209,13 @@ class ReconciliationTest(unittest.TestCase):
             denominator=[_skill("a:one")],
             events=[
                 {"skill": "a:one", "ts": ts, "source": "native", "count": 1},
-                {"skill": "a:one", "ts": ts, "source": "jsonl", "count": 1},
+                {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
             ],
             config=engine.Config(),
             clock=now,
             horizons={
                 "native": now - timedelta(days=400),
-                "jsonl": now - timedelta(days=400),
+                "transcript": now - timedelta(days=400),
             },
         )
         self.assertEqual(model["skills"][0]["observation"]["count"], 1)
@@ -193,12 +226,12 @@ class ReconciliationTest(unittest.TestCase):
         model = engine.classify(
             denominator=[_skill("a:one")],
             events=[
-                {"skill": "a:one", "ts": ts, "source": "jsonl", "count": 1},
-                {"skill": "a:one", "ts": ts, "source": "jsonl", "count": 1},
+                {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
+                {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
             ],
             config=engine.Config(),
             clock=now,
-            horizons={"jsonl": now - timedelta(days=400)},
+            horizons={"transcript": now - timedelta(days=400)},
         )
         self.assertEqual(model["skills"][0]["observation"]["count"], 2)
 
@@ -335,7 +368,6 @@ class ReachabilityTest(unittest.TestCase):
         entry["plugin_enabled_evidence"] = engine.ENABLEMENT_NOT_ASSESSED
         reach = self._classify_one(entry)["skills"][0]["reachability"]
         self.assertEqual(reach["value"], "misconfigured")
-
 
     _NO_KEY = object()
 
@@ -878,7 +910,6 @@ class BudgetArithmeticTest(unittest.TestCase):
         self.assertEqual(listing["overflow_chars"], 2_079)
         self.assertEqual(listing["verdict"], "overflowing")
 
-
     @staticmethod
     def _managed_unreadable():
         return {"status": "unreadable", "lib": "n/a", "reason": "stubbed out"}
@@ -1074,7 +1105,9 @@ class BudgetArithmeticTest(unittest.TestCase):
             project_root, config_root, self._managed_unreadable()
         )
 
-    def test_unpinned_run_carries_four_labelled_rows_and_names_no_session(self):  # identifier, not prose # spellchecker:disable-line
+    def test_unpinned_run_carries_four_labeled_rows_and_names_no_session(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         cfg, axes = engine.build_listing_inputs(self._no_pins(), {}, [])
         listing = engine.compute_listing_band(_fleet(), cfg, axes)
         self.assertEqual(
@@ -1147,7 +1180,9 @@ class BudgetArithmeticTest(unittest.TestCase):
         row = next(r for r in axes.inputs["env"] if r["name"].endswith("1M_CONTEXT"))
         self.assertEqual(row["effect"], "not truthy: no effect")
 
-    def test_max_context_tokens_is_honoured_only_with_disable_compact(self):  # identifier, not prose # spellchecker:disable-line
+    def test_max_context_tokens_is_honored_only_with_disable_compact(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         _, without = engine.build_listing_inputs(
             self._no_pins(), {"CLAUDE_CODE_MAX_CONTEXT_TOKENS": "500000"}, []
         )
@@ -1417,7 +1452,9 @@ class ExemptionTest(unittest.TestCase):
         self.assertEqual(listing["demand_chars"], 0)
         self.assertEqual(listing["budget_chars"], 8_000)
 
-    def test_exempt_classes_are_labelled_not_silently_dropped(self):  # identifier, not prose # spellchecker:disable-line
+    def test_exempt_classes_are_labeled_not_silently_dropped(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         listing = self._listing(
             {"description": "x" * 10, "disable_model_invocation": True}
         )
@@ -1500,7 +1537,7 @@ class RenderTablesTest(unittest.TestCase):
         self.assertNotIn("likely-starved", listing)
         self.assertIn("withheld", listing)
         self.assertIn("Trim the longest competing descriptions", md)
-        self.assertIn("collect usage through the skill-usage hooks", md)
+        self.assertIn("pass skill usage with --skill-events", md)
 
     def test_length_table_counts_the_rows_past_ten(self):
         entries = [self._described(f"p:s{i:02d}", 800) for i in range(12)]
@@ -1643,7 +1680,9 @@ class RenderTablesTest(unittest.TestCase):
 class InferentialBandTest(unittest.TestCase):
     """Which skills lose descriptions is inferential and must say so."""
 
-    def test_band_is_labelled_inferential_and_ranked(self):  # identifier, not prose # spellchecker:disable-line
+    def test_band_is_labeled_inferential_and_ranked(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         entries = [
             {
                 "qualified_name": f"a:{i}",
@@ -1935,10 +1974,12 @@ class TierResolutionTest(unittest.TestCase):
     """A claim renders only at a tier that supports it."""
 
     def test_otel_present_is_full(self):
-        self.assertEqual(engine.resolve_tier({"otel", "jsonl", "native"}), "T-full")
+        self.assertEqual(
+            engine.resolve_tier({"otel", "transcript", "native"}), "T-full"
+        )
 
-    def test_jsonl_without_otel_is_local(self):
-        self.assertEqual(engine.resolve_tier({"jsonl", "native"}), "T-local")
+    def test_transcript_without_otel_is_local(self):
+        self.assertEqual(engine.resolve_tier({"transcript", "native"}), "T-local")
 
     def test_native_only_is_baseline(self):
         self.assertEqual(engine.resolve_tier({"native"}), "T-baseline")
@@ -1979,20 +2020,39 @@ class NativeSourceTest(unittest.TestCase):
         self.assertEqual(horizon, first)
 
 
-class JsonlSourceTest(unittest.TestCase):
-    def test_parses_rows_and_derives_horizon_from_earliest(self):
+class SkillEventsSourceTest(unittest.TestCase):
+    def test_splits_rows_by_source_with_a_horizon_each(self):
         rows = [
-            '{"ts":"2026-08-17T03:30:04Z","event":"SkillUse","skill":"a:one","source":"tool"}',
-            '{"ts":"2026-08-18T04:24:12Z","event":"SkillUse","skill":"b:two","source":"expansion"}',
+            '{"ts":"2026-08-17T03:30:04Z","skill":"a:one","session_id":"s1",'
+            '"invocation_trigger":null,"source":"transcript"}',
+            '{"ts":"2026-08-18T04:24:12Z","skill":"b:two","session_id":"s2",'
+            '"invocation_trigger":"user-slash","source":"otel"}',
         ]
-        events, horizon = engine.parse_jsonl(rows)
-        self.assertEqual(len(events), 2)
-        self.assertEqual(horizon.isoformat(), "2026-08-17T03:30:04+00:00")
+        by_source = engine.parse_skill_events(rows)
+        transcript, transcript_horizon = by_source["transcript"]
+        otel, otel_horizon = by_source["otel"]
+        self.assertEqual([e["skill"] for e in transcript], ["a:one"])
+        self.assertEqual(transcript_horizon.isoformat(), "2026-08-17T03:30:04+00:00")
+        self.assertEqual([e["invocation_trigger"] for e in otel], ["user-slash"])
+        self.assertEqual(otel_horizon.isoformat(), "2026-08-18T04:24:12+00:00")
+
+    def test_otel_placeholder_name_stays_unattributed(self):
+        rows = ['{"ts":"2026-08-18T00:00:00Z","skill":"custom_skill","source":"otel"}']
+        [event], _ = engine.parse_skill_events(rows)["otel"]
+        self.assertIsNone(event["skill"])
 
     def test_malformed_row_is_skipped_not_fatal(self):
-        rows = ["not json at all", '{"ts":"2026-08-18T00:00:00Z","skill":"a:one"}']
-        events, _ = engine.parse_jsonl(rows)
+        rows = [
+            "not json at all",
+            '{"ts":"2026-08-18T00:00:00Z","skill":"a:one","source":"transcript"}',
+        ]
+        events, _ = engine.parse_skill_events(rows)["transcript"]
         self.assertEqual(len(events), 1)
+
+    def test_no_rows_leaves_both_horizons_empty(self):
+        by_source = engine.parse_skill_events([])
+        self.assertEqual(by_source["otel"], ([], None))
+        self.assertEqual(by_source["transcript"], ([], None))
 
 
 class OtelSourceTest(unittest.TestCase):
@@ -2590,7 +2650,9 @@ class ResolveInstalledTest(unittest.TestCase):
         self.assertEqual(len(out["plugins"]), 1)
         self.assertEqual(out["not_applicable"], [])
 
-    def test_directory_source_honours_the_catalog_declared_path(self):  # identifier, not prose # spellchecker:disable-line
+    def test_directory_source_honors_the_catalog_declared_path(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         """`plugins/<name>` is the common layout, not a rule.
 
         A catalog entry may declare `.` or any other directory; assuming the
@@ -3033,8 +3095,10 @@ class NonPluginSkillTest(unittest.TestCase):
             self._skill_dir(tmp, "deploy-b", 'name: deploy\ndescription: "y"')
             entries = engine.collect_local_skills(tmp, "user", {})
         self.assertEqual(
-            [(e["qualified_name"], os.path.basename(os.path.dirname(e["path"])))
-             for e in entries],
+            [
+                (e["qualified_name"], os.path.basename(os.path.dirname(e["path"])))
+                for e in entries
+            ],
             [("deploy", "deploy-a")],
         )
 
@@ -3456,9 +3520,7 @@ class ListingCaptureTest(unittest.TestCase):
     def test_a_fit_without_a_capture_is_never_reported_as_listing_fits(self):
         model = self._fitting_model(None)
         self.assertEqual(model["listing"]["verdict"], "fit-unconfirmed")
-        self.assertEqual(
-            model["skills"][0]["starvation"]["verdict"], "fit-unconfirmed"
-        )
+        self.assertEqual(model["skills"][0]["starvation"]["verdict"], "fit-unconfirmed")
         self.assertNotIn("Listing fits at", engine._render_markdown(model))
 
     def test_an_unreadable_capture_leaves_the_fit_unconfirmed(self):
@@ -3509,6 +3571,76 @@ def _capture_of(*rendered):
         },
     }
     return engine.parse_listing_capture([json.dumps(record)])
+
+
+class AliasedCaptureEntryTest(unittest.TestCase):
+    """The product renders an aliased skill as `- name (alias)`.
+
+    `listing-capture-aliased.jsonl` holds three entries copied verbatim from a
+    Claude Code 2.1.333 transcript, `ship-local (ship)` among them.
+    """
+
+    PATH = os.path.join(FIXTURES, "listing-capture-aliased.jsonl")
+
+    def _capture(self):
+        return engine.read_listing_capture(self.PATH)
+
+    def _parse(self, *rendered, names):
+        record = {
+            "attachment": {
+                "type": "skill_listing",
+                "content": "\n".join(rendered),
+                "names": names,
+            }
+        }
+        return engine.parse_listing_capture([json.dumps(record)])
+
+    def test_a_captured_aliased_entry_is_read(self):
+        capture = self._capture()
+        self.assertEqual(capture["status"], "read")
+        aliased = capture["entries"][1]
+        self.assertEqual(aliased["name"], "ship-local")
+        self.assertEqual(aliased["alias_chars"], len(" (ship)"))
+        self.assertFalse(aliased["name_only"])
+
+    def test_a_captured_alias_counts_in_the_listing_not_as_a_longer_entry(self):
+        with open(self.PATH, encoding="utf-8") as handle:
+            content = json.loads(handle.readline())["attachment"]["content"]
+        denominator = []
+        for line in content.split("\n"):
+            head, description = line[2:].split(": ", 1)
+            denominator.append(
+                {
+                    "qualified_name": head.split(" (", 1)[0],
+                    "source": "project",
+                    "frontmatter": {"description": description},
+                }
+            )
+        capture = self._capture()
+        model = engine.classify(
+            denominator=denominator,
+            events=[],
+            config=engine.Config(),
+            clock=_utc(2026, 8, 18),
+            horizons={},
+            listing_config=engine.ListingConfig(context_window_tokens=200_000),
+            listing_capture=capture,
+        )
+        listing = model["listing"]
+        self.assertEqual(listing["capture"]["longer_in_capture"], [])
+        self.assertEqual(listing["verdict"], "listing-fits")
+        self.assertEqual(listing["listing_chars"], capture["chars"])
+
+    def test_an_aliased_entry_with_its_description_cut_is_name_only(self):
+        capture = self._parse(
+            "- ship-local (ship)", "- p:a: hello", names=["ship-local", "p:a"]
+        )
+        self.assertEqual(capture["status"], "read")
+        self.assertTrue(capture["entries"][0]["name_only"])
+
+    def test_a_suffix_that_is_not_an_alias_is_still_malformed(self):
+        capture = self._parse("- ship-local (ship", names=["ship-local"])
+        self.assertEqual(capture["status"], "not-read")
 
 
 class StaleCaptureEntryTest(unittest.TestCase):
@@ -3639,27 +3771,21 @@ class CommandWithoutFrontmatterTest(unittest.TestCase):
         self.assertTrue(frontmatter.get("_malformed"))
 
 
-class CollectJsonlRotationTest(unittest.TestCase):
-    """A store past its cap keeps its history in `<store>.1`; both are read."""
-
-    def test_rotated_rows_count_and_set_the_horizon(self):
+class CollectSkillEventsTest(unittest.TestCase):
+    def test_reads_a_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            store = os.path.join(tmp, "skill-usage.jsonl")
-            with open(store + ".1", "w", encoding="utf-8") as handle:
-                handle.write('{"ts":"2026-01-01T00:00:00Z","skill":"a:old"}\n')
-            with open(store, "w", encoding="utf-8") as handle:
-                handle.write('{"ts":"2026-02-01T00:00:00Z","skill":"a:new"}\n')
-            events, horizon = engine.collect_jsonl(store)
-        self.assertEqual([e["skill"] for e in events], ["a:old", "a:new"])
-        self.assertEqual(horizon, _utc(2026, 1, 1))
-
-    def test_live_store_alone_still_reads(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            store = os.path.join(tmp, "skill-usage.jsonl")
-            with open(store, "w", encoding="utf-8") as handle:
-                handle.write('{"ts":"2026-02-01T00:00:00Z","skill":"a:new"}\n')
-            events, _ = engine.collect_jsonl(store)
+            path = os.path.join(tmp, "events.jsonl")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(
+                    '{"ts":"2026-02-01T00:00:00Z","skill":"a:new","source":"transcript"}\n'
+                )
+            events, horizon = engine.collect_skill_events(path)["transcript"]
         self.assertEqual([e["skill"] for e in events], ["a:new"])
+        self.assertEqual(horizon, _utc(2026, 2, 1))
+
+    def test_missing_file_reads_as_no_events(self):
+        by_source = engine.collect_skill_events("/nonexistent/events.jsonl")
+        self.assertEqual(by_source["transcript"], ([], None))
 
 
 class CollectionHeaderTest(unittest.TestCase):
@@ -3670,14 +3796,45 @@ class CollectionHeaderTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         (self.tmp / "wsl" / "projects").mkdir(parents=True)
         (self.tmp / "windows").mkdir()
-        (self.tmp / "windows" / "projects").write_text("not a directory", encoding="utf-8")
+        (self.tmp / "windows" / "projects").write_text(
+            "not a directory", encoding="utf-8"
+        )
         self.sources = self.tmp / "sources.json"
-        self.sources.write_text(json.dumps({"schema": "transcript-sources/v1", "sources": [
-            {"name": "host-b-wsl", "host": "host-b", "platform": "wsl", "config_dir": "/srv/user-b/.claude", "via": ["ssh", "host-b"]},
-            {"name": "host-a-wsl", "host": "host-a", "platform": "wsl", "config_dir": str(self.tmp / "wsl")},
-            {"name": "host-a-windows", "host": "host-a", "platform": "windows", "config_dir": str(self.tmp / "windows")},
-        ]}), encoding="utf-8")
-        self.argv = ["--sources-file", str(self.sources), "--diagnostics-dir", str(self.tmp / "diag")]
+        self.sources.write_text(
+            json.dumps(
+                {
+                    "schema": "transcript-sources/v1",
+                    "sources": [
+                        {
+                            "name": "host-b-wsl",
+                            "host": "host-b",
+                            "platform": "wsl",
+                            "config_dir": "/srv/user-b/.claude",
+                            "via": ["ssh", "host-b"],
+                        },
+                        {
+                            "name": "host-a-wsl",
+                            "host": "host-a",
+                            "platform": "wsl",
+                            "config_dir": str(self.tmp / "wsl"),
+                        },
+                        {
+                            "name": "host-a-windows",
+                            "host": "host-a",
+                            "platform": "windows",
+                            "config_dir": str(self.tmp / "windows"),
+                        },
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.argv = [
+            "--sources-file",
+            str(self.sources),
+            "--diagnostics-dir",
+            str(self.tmp / "diag"),
+        ]
 
     def assert_header(self, header: list[str]) -> None:
         (record,) = (self.tmp / "diag").glob("*.json")
@@ -3696,10 +3853,24 @@ class CollectionHeaderTest(unittest.TestCase):
     def run_main(self, *args: str) -> tuple[int, str, str]:
         plugins = self.tmp / "plugins" / "alpha" / "skills" / "one"
         plugins.mkdir(parents=True, exist_ok=True)
-        (plugins / "SKILL.md").write_text('---\nname: one\ndescription: "does a thing"\n---\n', encoding="utf-8")
+        (plugins / "SKILL.md").write_text(
+            '---\nname: one\ndescription: "does a thing"\n---\n', encoding="utf-8"
+        )
         out, err = io.StringIO(), io.StringIO()
-        argv = ["--plugins-root", str(self.tmp / "plugins"), "--claude-json", str(self.tmp / "absent.json"), "--render", "json", *args]
-        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.tmp)}), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        argv = [
+            "--plugins-root",
+            str(self.tmp / "plugins"),
+            "--claude-json",
+            str(self.tmp / "absent.json"),
+            "--render",
+            "json",
+            *args,
+        ]
+        with (
+            mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.tmp)}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             rc = engine.main(argv)
         self.argv_used = argv
         return rc, out.getvalue(), err.getvalue()
@@ -3711,7 +3882,9 @@ class CollectionHeaderTest(unittest.TestCase):
 
     def test_a_missing_sources_file_warns_on_stderr(self) -> None:
         rc, out, err = self.run_main("--sources-file", str(self.tmp / "absent.json"))
-        self.assertEqual((rc, err.count("not found"), json.loads(out)["header"]), (0, 1, []))
+        self.assertEqual(
+            (rc, err.count("not found"), json.loads(out)["header"]), (0, 1, [])
+        )
 
 
 if __name__ == "__main__":

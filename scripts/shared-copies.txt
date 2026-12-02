@@ -283,7 +283,6 @@ lib/exec-bash.mjs plugins/disk-hygiene/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/eol-normalizer/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/go-format/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/guardrails/hooks/exec-bash.mjs
-lib/exec-bash.mjs plugins/session-telemetry/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/javascript-format/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/markdown-format/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/powershell-format/hooks/exec-bash.mjs
@@ -594,7 +593,6 @@ lib/hook-utils.sh plugins/playwright/hooks/hook-utils.sh
 lib/hook-enabled.sh plugins/playwright/hooks/hook-enabled.sh
 lib/hook-utils.sh plugins/spelling/hooks/hook-utils.sh
 lib/hook-utils.sh plugins/testing/hooks/hook-utils.sh
-lib/hook-utils.sh plugins/session-telemetry/hooks/hook-utils.sh
 lib/hook-utils.sh plugins/plugin-diagnostics/hooks/hook-utils.sh
 lib/hook-utils.sh plugins/actionlint/hooks/hook-utils.sh
 lib/hook-utils.sh plugins/powershell-format/hooks/hook-utils.sh
@@ -875,9 +873,6 @@ lib/prerequisites.ps1 plugins/education/lib/prerequisites.ps1
 lib/prerequisites.mjs plugins/plugin-profiles/lib/prerequisites.mjs
 lib/prerequisites.sh plugins/plugin-profiles/lib/prerequisites.sh
 lib/prerequisites.ps1 plugins/plugin-profiles/lib/prerequisites.ps1
-lib/prerequisites.mjs plugins/session-telemetry/lib/prerequisites.mjs
-lib/prerequisites.sh plugins/session-telemetry/lib/prerequisites.sh
-lib/prerequisites.ps1 plugins/session-telemetry/lib/prerequisites.ps1
 lib/prerequisites.mjs plugins/plugin-diagnostics/lib/prerequisites.mjs
 lib/prerequisites.sh plugins/plugin-diagnostics/lib/prerequisites.sh
 lib/prerequisites.ps1 plugins/plugin-diagnostics/lib/prerequisites.ps1
@@ -1095,7 +1090,6 @@ lib/worktree-root-legacy.sh plugins/source-control/scripts/worktree-root-legacy.
 lib/hook-test-sink.sh plugins/autonomy/hooks/hook-test-sink.sh
 lib/hook-test-sink.sh plugins/context-usage/hooks/hook-test-sink.sh
 lib/hook-test-sink.sh plugins/desktop-notification/hooks/hook-test-sink.sh
-lib/hook-test-helpers.sh plugins/session-telemetry/hooks/session-telemetry-test-helpers.sh
 lib/hook-test-helpers.sh plugins/plugin-diagnostics/hooks/plugin-diagnostics-test-helpers.sh
 lib/plugin_cache_versions.py plugins/harness-ops/lib/plugin_cache_versions.py
 lib/plugin_cache_versions.py plugins/disk-hygiene/lib/plugin_cache_versions.py
@@ -1132,10 +1126,6 @@ lib/prerequisites.sh plugins/formal-verification/lib/prerequisites.sh
 lib/prerequisites.ps1 plugins/formal-verification/lib/prerequisites.ps1
 lib/config-cascade.mjs plugins/formal-verification/lib/config-cascade.mjs
 lib/yaml-subset.mjs plugins/formal-verification/lib/yaml-subset.mjs
-# The session-telemetry recorder owns the hook event record and the skill-usage store paths;
-# harness-ops' readers resolve the same paths through these copies.
-plugins/session-telemetry/hooks/session-log-lib.sh plugins/harness-ops/hooks/session-log-lib.sh
-plugins/session-telemetry/hooks/harness-ops-paths.sh plugins/harness-ops/hooks/harness-ops-paths.sh
 lib/enabled-plugin-roots.mjs plugins/plugin-diagnostics/lib/enabled-plugin-roots.mjs
 lib/enabled-plugin-roots.mjs plugins/harness-ops/lib/enabled-plugin-roots.mjs
 lib/lane-instance-collision-check.md plugins/source-control/skills/babysit-loop/reference/lane-instance-collision-check.md
@@ -1220,3 +1210,18 @@ lib/gh.sh plugins/source-control/lib/gh.sh
 lib/gh-reads.sh plugins/source-control/lib/gh-reads.sh
 lib/gh.sh plugins/harness-ops/lib/gh.sh
 lib/gh-reads.sh plugins/harness-ops/lib/gh-reads.sh
+lib/gh-reads.sh plugins/work-items/lib/gh-reads.sh
+lib/gh-run.mjs plugins/work-items/lib/gh-run.mjs
+lib/recommendation-basis.md plugins/architecture/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/code-tidying/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/debugging/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/developer-experience/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/discipline/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/github/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/harness-ops/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/naming/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/planning/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/session-flow/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/source-control/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/user-experience/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/work-items/context/recommendation-basis.md

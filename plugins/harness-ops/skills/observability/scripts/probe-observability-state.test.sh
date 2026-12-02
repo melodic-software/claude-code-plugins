@@ -2,7 +2,7 @@
 # test-scope: plugins/harness-ops/skills/observability/SKILL.md
 
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CC_OTEL_STORE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/probe-observability-state.sh"
@@ -46,21 +46,12 @@ chmod +x "$STUB/git"
 export PATH="$STUB:$PATH"
 
 WIRED="$TMP/wired"
-mkdir -p "$WIRED/.git" "$WIRED/.observability/claude/sessions" "$WIRED/.claude/observability/otel"
-printf '*\n' >"$WIRED/.observability/claude/.gitignore"
-printf '{"a":1}\n{"a":2}\n' >"$WIRED/.observability/claude/sessions/s-old.jsonl"
-sleep 1
-printf '{"a":3}\n' >"$WIRED/.observability/claude/sessions/s-new.jsonl"
-printf '{"a":1}\n{"a":2}\n{"a":3}\n{"a":4}\n' >"$WIRED/.observability/claude/hook-events.jsonl"
+mkdir -p "$WIRED/.git" "$WIRED/.claude/observability/otel"
 printf '0123456789' >"$WIRED/.claude/observability/otel/cc-logs.json"
 printf '01234' >"$WIRED/.claude/observability/otel/cc-traces.json"
 
 BARE="$TMP/bare"
 mkdir -p "$BARE/.git"
-
-MOVED="$TMP/moved"
-mkdir -p "$MOVED/.git" "$MOVED/telemetry/hooks/sessions"
-printf '{"a":1}\n{"a":2}\n{"a":3}\n' >"$MOVED/telemetry/hooks/sessions/s1.jsonl"
 
 ALTSTORE="$TMP/altstore"
 mkdir -p "$ALTSTORE"
@@ -68,9 +59,6 @@ printf 'xy' >"$ALTSTORE/cc-metrics.json"
 
 wc_c() { wc -c <"$1"; }
 
-WIRED_EVENTS="$(cat "$WIRED"/.observability/claude/sessions/*.jsonl "$WIRED/.observability/claude/hook-events.jsonl" | wc -l) events"
-MOVED_EVENTS="$(wc -l <"$MOVED/telemetry/hooks/sessions/s1.jsonl") events"
-EMPTY_LINE="EMPTY (no hook-event emitter wired, or no hooks fired yet)"
 WIRED_STORE_LINES="$(printf 'cc-logs.json:%sB\ncc-metrics.json:absent\ncc-traces.json:%sB' \
   "$(wc_c "$WIRED/.claude/observability/otel/cc-logs.json")" \
   "$(wc_c "$WIRED/.claude/observability/otel/cc-traces.json")")"
@@ -87,64 +75,6 @@ run_both() {
 }
 
 export STUB_GIT_TOPLEVEL="$WIRED"
-assert_eq "hook log present → events summed across session files and the shared file" \
-  "$WIRED_EVENTS" "$(bash "$SCRIPT" --hook-events 2>/dev/null)"
-
-export STUB_GIT_TOPLEVEL="$BARE"
-assert_eq "hook log absent → EMPTY sentence" "$EMPTY_LINE" "$(bash "$SCRIPT" --hook-events 2>/dev/null)"
-
-export STUB_GIT_TOPLEVEL="$MOVED"
-assert_eq "--root moves the root" "$MOVED_EVENTS" \
-  "$(bash "$SCRIPT" --hook-events --root telemetry/hooks 2>/dev/null)"
-assert_eq "--root with a trailing slash is the same root" "$MOVED_EVENTS" \
-  "$(bash "$SCRIPT" --hook-events --root telemetry/hooks/ 2>/dev/null)"
-assert_eq "an unexpanded placeholder reads as the default root" "$EMPTY_LINE" \
-  "$(bash "$SCRIPT" --hook-events --root '${user_config.session_event_log_dir}' 2>/dev/null)"
-assert_eq "an empty --root reads as the default root" "$EMPTY_LINE" \
-  "$(bash "$SCRIPT" --hook-events --root '' 2>/dev/null)"
-assert_eq "an uncontained root is INVALID, never resolved" \
-  "INVALID root (../outside): the hooks write nothing" \
-  "$(bash "$SCRIPT" --hook-events --root ../outside 2>/dev/null)"
-assert_eq "an absolute root is INVALID" \
-  "INVALID root (/tmp/x): the hooks write nothing" \
-  "$(bash "$SCRIPT" --hook-events --root /tmp/x 2>/dev/null)"
-
-unset STUB_GIT_TOPLEVEL
-cd "$WIRED" || exit 1
-assert_eq "not in a repo → hook log resolves under the working directory" \
-  "$WIRED_EVENTS" "$(bash "$SCRIPT" --hook-events 2>/dev/null)"
-cd "$START_DIR" || exit 1
-
-export STUB_GIT_TOPLEVEL="$WIRED" STUB_GIT_CRLF=1
-assert_eq "CRLF toplevel is stripped (--hook-events)" "$WIRED_EVENTS" \
-  "$(bash "$SCRIPT" --hook-events 2>/dev/null)"
-unset STUB_GIT_CRLF
-
-export CC_OTEL_STORE="$ALTSTORE"
-assert_eq "CC_OTEL_STORE does not steer --hook-events" "$WIRED_EVENTS" \
-  "$(bash "$SCRIPT" --hook-events 2>/dev/null)"
-unset CC_OTEL_STORE
-
-FIXTURE_GIT=(env "PATH=${PATH#"$STUB:"}" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git)
-WT_MAIN="$TMP/wt-main"
-WT_LINKED="$TMP/wt-linked"
-"${FIXTURE_GIT[@]}" init -q "$WT_MAIN" 2>/dev/null
-"${FIXTURE_GIT[@]}" -C "$WT_MAIN" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m init 2>/dev/null
-"${FIXTURE_GIT[@]}" -C "$WT_MAIN" worktree add -q "$WT_LINKED" 2>/dev/null
-if [[ -f "$WT_LINKED/.git" ]]; then
-  mkdir -p "$WT_MAIN/.observability/claude/sessions"
-  printf '{"a":1}\n' >"$WT_MAIN/.observability/claude/sessions/swt.jsonl"
-  export STUB_GIT_TOPLEVEL="$WT_MAIN"
-  assert_eq "the probe run from the main checkout counts its root's rows" "1 events" \
-    "$(bash "$SCRIPT" --hook-events 2>/dev/null)"
-  export STUB_GIT_TOPLEVEL="$WT_LINKED"
-  assert_eq "the probe run from a linked worktree reads the main checkout's root" "1 events" \
-    "$(bash "$SCRIPT" --hook-events 2>/dev/null)"
-  export STUB_GIT_TOPLEVEL="$WIRED"
-else
-  fail "a linked worktree fixture could be created" ".git file" "absent"
-fi
-
 run_both "store under the git toplevel: mixed present/absent, fixed order" \
   --otel-store "$ORIG_OTEL" "$WIRED_STORE_LINES"
 
@@ -224,6 +154,8 @@ assert_eq "prune-task: no task" "prune-task:missing" "$(prune_task_line)"
 export STUB_SCHTASKS_XML
 STUB_SCHTASKS_XML="$(task_xml "$PWSH" "$LAUNCHER")"
 assert_eq "prune-task: the provisioned launcher" "prune-task:provisioned" "$(prune_task_line)"
+STUB_SCHTASKS_XML="$(task_xml "$PWSH" "${LAUNCHER/observability\/otel\//observability/scripts/}")"
+assert_eq "prune-task: the provisioned launcher on the public entry" "prune-task:provisioned" "$(prune_task_line)"
 STUB_SCHTASKS_XML="$(task_xml "$PWSH" "${LAUNCHER/harness-ops@/other-plugin@}")"
 assert_eq "prune-task: a launcher naming another plugin key is not provisioned" "prune-task:stale path" "$(prune_task_line)"
 STUB_SCHTASKS_XML="$(task_xml "$PWSH" "$LAUNCHER" '<Enabled>false</Enabled>')"
@@ -237,6 +169,13 @@ assert_eq "prune-task: pwsh that only names the plugin index is not provisioned"
 STUB_SCHTASKS_XML="$(task_xml "$GIT_BASH" "\"$HAND\"")"
 assert_eq "prune-task: a hand-registered path that still exists" "prune-task:hand-registered" \
   "$(prune_task_line)"
+PUBLIC_HAND="$TMP/hand/harness-ops/0.62.4/skills/observability/scripts/prune-otel-store.sh"
+mkdir -p "${PUBLIC_HAND%/*}"
+: >"$PUBLIC_HAND"
+STUB_SCHTASKS_XML="$(task_xml "$GIT_BASH" "\"$PUBLIC_HAND\"")"
+assert_eq "prune-task: a hand-registered public entry that still exists" "prune-task:hand-registered" \
+  "$(prune_task_line)"
+STUB_SCHTASKS_XML="$(task_xml "$GIT_BASH" "\"$HAND\"")"
 rm "$HAND"
 assert_eq "prune-task: a hand-registered path the orphan sweep removed" "prune-task:stale path" \
   "$(prune_task_line)"
@@ -252,94 +191,6 @@ assert_eq "prune-task: no text from the action reaches the line" "prune-task:sta
   "$(prune_task_line)"
 unset STUB_SCHTASKS_XML
 OSTYPE="$HOST_OSTYPE"
-
-export STUB_GIT_TOPLEVEL="$WIRED"
-P_OUT="$(bash "$SCRIPT" --pipeline --enabled true --keep-sessions 5 2>/dev/null)"
-assert_eq "pipeline: six lines" "6" "$(printf '%s\n' "$P_OUT" | wc -l | tr -d ' ')"
-assert_contains "pipeline: default root named as default" "root: .observability/claude (default)" "$P_OUT"
-assert_contains "pipeline: guard ok" "guard: ok" "$P_OUT"
-assert_contains "pipeline: session count and newest by mtime" "sessions: 2 file(s), newest s-new" "$P_OUT"
-assert_contains "pipeline: shared file count" "shared: 4 event(s) in hook-events.jsonl" "$P_OUT"
-assert_contains "pipeline: no pending prune" "prune-pending: none" "$P_OUT"
-assert_contains "pipeline: options rendered with defaults filled in" \
-  "envelope: 4 row(s) from the audit hooks, outside the switch; event log: on; categories: all; keep: 5 sessions or 14 days; pre-prune: none" "$P_OUT"
-
-P_OUT="$(bash "$SCRIPT" --pipeline --enabled '${user_config.session_event_log_enabled}' \
-  --categories '${user_config.session_event_log_categories}' --keep-days '${user_config.session_log_keep_days}' \
-  --pre-prune-command 'archive.sh' 2>/dev/null)"
-assert_contains "pipeline: unexpanded placeholders read as the manifest defaults" \
-  "envelope: 4 row(s) from the audit hooks, outside the switch; event log: off; categories: all; keep: 30 sessions or 14 days; pre-prune: set (runs detached at SessionEnd)" "$P_OUT"
-if [[ "$P_OUT" != *"archive.sh"* ]]; then
-  pass "pipeline: the pre-prune command text is never echoed"
-else
-  fail "pipeline: the pre-prune command text is never echoed" "no archive.sh" "$P_OUT"
-fi
-
-export STUB_GIT_TOPLEVEL="$BARE"
-P_OUT="$(bash "$SCRIPT" --pipeline 2>/dev/null)"
-assert_contains "pipeline: absent guard is reported as healed on first write" \
-  "guard: absent (the first write heals it)" "$P_OUT"
-assert_contains "pipeline: no sessions" "sessions: none" "$P_OUT"
-assert_contains "pipeline: no shared file" "shared: absent" "$P_OUT"
-if [[ ! -e "$BARE/.observability" ]]; then
-  pass "pipeline: the probe never creates the root or the guard"
-else
-  fail "pipeline: the probe never creates the root or the guard" "no .observability" "created"
-fi
-
-EDITED="$TMP/edited"
-mkdir -p "$EDITED/.git" "$EDITED/.observability/claude/prune-pending/1000-1" "$EDITED/.observability/claude/prune-pending/2000-2"
-printf '# mine\nsessions/\n' >"$EDITED/.observability/claude/.gitignore"
-touch -t 202601010000 "$EDITED/.observability/claude/prune-pending/1000-1"
-export STUB_GIT_TOPLEVEL="$EDITED"
-P_OUT="$(bash "$SCRIPT" --pipeline 2>/dev/null)"
-assert_contains "pipeline: an operator-edited guard is named" "guard: operator-edited (writes refused)" "$P_OUT"
-assert_contains "pipeline: stale pending prune WARNs" \
-  "prune-pending: 2 dir(s), 1 older than 24 h WARN: an archiver is not finishing" "$P_OUT"
-assert_eq "pipeline: the operator's guard is left alone" "# mine" "$(head -1 "$EDITED/.observability/claude/.gitignore")"
-
-NOGIT="$TMP/nogit"
-mkdir -p "$NOGIT"
-export STUB_GIT_TOPLEVEL="$NOGIT"
-P_OUT="$(bash "$SCRIPT" --pipeline 2>/dev/null)"
-assert_contains "pipeline: outside a checkout no guard is needed" "guard: not needed (not a git checkout)" "$P_OUT"
-
-P_OUT="$(bash "$SCRIPT" --pipeline --root ../escape 2>/dev/null)"
-assert_contains "pipeline: an uncontained root is INVALID" "root: ../escape INVALID (uncontained; the hooks write nothing)" "$P_OUT"
-assert_contains "pipeline: guard is n/a on an invalid root" "guard: n/a (root invalid)" "$P_OUT"
-unset STUB_GIT_TOPLEVEL
-
-ENVELOPED="$TMP/enveloped"
-mkdir -p "$ENVELOPED/.git" "$ENVELOPED/.observability/claude/sessions"
-printf '*\n' >"$ENVELOPED/.observability/claude/.gitignore"
-printf '{"source":"envelope","hook":"a"}\n{"source":"envelope","hook":"b"}\n' >"$ENVELOPED/.observability/claude/sessions/s1.jsonl"
-printf '{"source":"envelope","hook":"c"}\n{"hook_event_name":"Stop"}\n' >"$ENVELOPED/.observability/claude/sessions/s2.jsonl"
-export STUB_GIT_TOPLEVEL="$ENVELOPED"
-P_OUT="$(bash "$SCRIPT" --pipeline 2>/dev/null)"
-assert_contains "pipeline: per-session envelope rows are counted apart from the event-log switch" \
-  "envelope: 3 row(s) from the audit hooks, outside the switch; event log: off;" "$P_OUT"
-printf '{"event":"PostToolUse","hook":"d"}\n{"event":"Stop","hook":"e"}\n' >"$ENVELOPED/.observability/claude/hook-events.jsonl"
-P_OUT="$(bash "$SCRIPT" --pipeline 2>/dev/null)"
-assert_contains "pipeline: the shared file's legacy envelopes join the count" \
-  "envelope: 5 row(s) from the audit hooks, outside the switch; event log: off;" "$P_OUT"
-P_OUT="$(bash "$SCRIPT" --pipeline --observed --enabled true 2>/dev/null)"
-assert_eq "pipeline --observed: still six lines" "6" "$(printf '%s\n' "$P_OUT" | wc -l | tr -d ' ')"
-assert_contains "pipeline --observed: the sixth line carries the envelope count and points at the re-run" \
-  "envelope: 5 row(s) from the audit hooks, outside the switch; options: rendered by the section 2.6 re-run, not here" "$P_OUT"
-if [[ "$P_OUT" != *"event log:"* ]]; then
-  pass "pipeline --observed: no option tier is printed"
-else
-  fail "pipeline --observed: no option tier is printed" "no event log: text" "$P_OUT"
-fi
-printf '{"event":"Stop","hook":"f"}\n{"event":"Stop","hook":"g"}\n{"event":"Stop","hook":"h"}\n' >"$ENVELOPED/.observability/claude/hook-events.jsonl.1"
-P_OUT="$(bash "$SCRIPT" --pipeline 2>/dev/null)"
-assert_contains "pipeline: the rotated .1 joins the shared count" \
-  "shared: 5 event(s) in hook-events.jsonl" "$P_OUT"
-assert_contains "pipeline: the rotated .1 joins the envelope count" \
-  "envelope: 8 row(s) from the audit hooks, outside the switch; event log: off;" "$P_OUT"
-assert_eq "--hook-events: the rotated .1 joins the total" "9 events" \
-  "$(bash "$SCRIPT" --hook-events 2>/dev/null)"
-unset STUB_GIT_TOPLEVEL
 
 SKILL_MD="$SCRIPT_DIR/../SKILL.md"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
@@ -363,7 +214,7 @@ while IFS= read -r line; do
     fail "$label" "exit 0 with probe output" "rc=$rc out=$out"
   fi
 done < <(grep -E '!`[^`]*probe-observability-state\.sh' "$SKILL_MD")
-assert_eq "SKILL.md carries the two probe-invoking pre-compute lines this case guards" "2" "$probe_lines"
+assert_eq "SKILL.md carries the probe-invoking pre-compute line this case guards" "1" "$probe_lines"
 unset STUB_GIT_TOPLEVEL
 
 out="$(bash "$SCRIPT" 2>&1)"
@@ -377,16 +228,8 @@ esac
 bash "$SCRIPT" --bogus >/dev/null 2>&1
 assert_eq "unknown argument exits 3" "3" "$?"
 
-bash "$SCRIPT" --hook-events --root >/dev/null 2>&1
-assert_eq "a flag without its value exits 3" "3" "$?"
-
-out="$(bash "$SCRIPT" --hook-events --otel-store 2>&1)"
-rc=$?
-assert_eq "conflicting modes exit 3" "3" "$rc"
-case "$out" in
-  *"mutually exclusive"*) pass "conflicting modes are named on stderr" ;;
-  *) fail "conflicting modes are named on stderr" "mutually exclusive" "$out" ;;
-esac
+bash "$SCRIPT" --otel-store --bogus >/dev/null 2>&1
+assert_eq "an extra argument exits 3" "3" "$?"
 
 bash "$SCRIPT" --help >/dev/null 2>&1
 assert_eq "--help exits 0" "0" "$?"

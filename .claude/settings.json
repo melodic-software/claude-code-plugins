@@ -30,8 +30,7 @@
     ]
   },
   "env": {
-    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
-    "HOOK_TELEMETRY_SINK": ".claude/hooks/hook-telemetry-sink.sh"
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"
   },
   "hooks": {
     "PreToolUse": [

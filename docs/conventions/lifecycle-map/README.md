@@ -237,7 +237,7 @@ otherwise they run only in a person's own Claude Code session:
 `javascript-format`, `kindle-dedrm`, `machine-health`, `markdown-format`, `mcp-tools`, `miro`,
 `naming`, `overengineering`, `pixel-art`, `playgrounds`, `plugin-diagnostics`,
 `plugin-profiles`, `plugin-quality`, `powershell-format`, `prototype`, `python-format`,
-`repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `session-telemetry`, `songwriting`,
+`repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `songwriting`,
 `speech`, `spelling`, `sql-server`, `tdd`, `themes`, `toolchain`, `user-experience`,
 `visualization`, `wizard`, `writing`, `x`.
 

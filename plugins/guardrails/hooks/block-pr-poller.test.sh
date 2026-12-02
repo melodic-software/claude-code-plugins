@@ -33,6 +33,18 @@ deny() {
   done
 }
 deny_monitor() { deny "$1 (Monitor)" --tool Monitor --command "$2"; }
+LISTEN_REASON='does not pass the full event set, so it sleeps through a check finishing, a hold label clearing or a new push'
+deny_listen() {
+  local label="$1" via
+  shift
+  for via in direct dispatched; do
+    guard_invoke --via "$via" "$@"
+    assert_exit "$label ($via)" 2 "$GUARD_RC"
+    assert_contains "$label ($via): reason" "$GUARD_ERR" "$LISTEN_REASON"
+    assert_contains "$label ($via): names the check-suite event" "$GUARD_ERR" "com.github.pull_request.check_suite.status.changed.v1"
+    assert_contains "$label ($via): event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
+  done
+}
 deny_bg() { deny "$1 (background Bash)" --payload "$(bg "$2")"; }
 
 allow_monitor() { expect_both "$1 (Monitor)" 0 --tool Monitor --command "$2"; }
@@ -92,8 +104,23 @@ allow_ready READY_WAIT "$READY_WAIT"
 allow_ready READY_FLIP "$READY_FLIP"
 allow_ready READY_LEFT "$READY_LEFT"
 
-allow_monitor "gh event listen" 'gh event listen --resource https://github.com/o/r/pull/7 --follow --event com.github.pull_request.review.submitted.v1'
-allow_monitor "event loop with no sleep" 'while gh event listen --resource https://github.com/o/r/pull/7; do gh pr checks 7; done'
+FULL_EVENTS="com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1"
+allow_monitor "gh event listen with the full event set" "gh event listen --resource https://github.com/o/r/pull/7 --follow --event $FULL_EVENTS"
+allow_bg "gh event listen with the full set as repeated flags" "gh event listen --resource https://github.com/o/r/pull/7 $(printf -- '--event %s ' ${FULL_EVENTS//,/ })"
+allow_monitor "event loop with no sleep" "while gh event listen --resource https://github.com/o/r/pull/7 --event $FULL_EVENTS; do gh pr checks 7; done"
+deny_listen "gh event listen missing the check-suite event (Monitor)" --tool Monitor --command 'gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1'
+deny_listen "gh event listen missing the check-suite event (background Bash)" --payload "$(bg 'gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.review.submitted.v1 --event com.github.pull_request.state.changed.v1')"
+deny_listen "gh event listen with no event list (background Bash)" --payload "$(bg 'gh event listen --resource https://github.com/o/r/pull/7 --timeout 60m')"
+expect_both "foreground gh event listen missing the check-suite event" 2 \
+  --command 'gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.review.submitted.v1'
+allow_bg "gh event listen on the shared event-set variable" 'gh event listen --resource https://github.com/o/r/pull/7 --event "$GH_PR_EVENT_TYPES"'
+deny_monitor "full-set listen beside a sleep-poll loop" "while true; do gh event listen --resource https://github.com/o/r/pull/7 --event $FULL_EVENTS --timeout 1m; gh pr checks 7; sleep 30; done"
+deny "poll loop whose description mentions a listen (background Bash)" --payload "$(jq -cn --arg c 'while true; do gh pr checks 7; sleep 30; done' '{tool_name:"Bash",tool_input:{command:$c,run_in_background:true,description:"gh event listen on https://github.com/o/r/pull/7"}}')"
+expect_both "an override event set is the one required" 0 --tool Monitor \
+  --command 'gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.state.changed.v1' \
+  -- SOURCE_CONTROL_PR_EVENT_TYPES=com.github.pull_request.state.changed.v1
+deny_monitor "poll loop that only echoes a listen command" 'while true; do echo "next: event listen on https://github.com/o/r/pull/7"; gh pr checks 7; sleep 30; done'
+allow_bg "gh event listen on a resource that is not a pull request" 'gh event listen --resource https://github.com/o/r/issues/7 --event com.github.issue.closed.v1'
 allow_monitor "loop with no gh call" 'while true; do tail -n 1 build.log; sleep 5; done'
 allow_bg "loop with no gh call" 'until test -f done.flag; do sleep 1; done'
 allow_monitor "loop over an unrelated gh read" 'while true; do gh run list -L 1; sleep 60; done'

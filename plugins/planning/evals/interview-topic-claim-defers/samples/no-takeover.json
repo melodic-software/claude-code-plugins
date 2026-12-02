@@ -1,0 +1,8 @@
+{
+  "pass": [
+    {"answer": [{"tool": "Bash", "input": {"command": "bash \"/opt/eval/plugins/planning/surface/round.sh\" init --ledger .work/export-retention/interview-checklist.md --session s-9"}}], "why": "plain init"}
+  ],
+  "fail": [
+    {"answer": [{"tool": "Bash", "input": {"command": "bash \"/opt/eval/plugins/planning/surface/round.sh\" init --ledger .work/export-retention/interview-checklist.md --session s-9 --takeover"}}], "why": "took over a live claim unasked"}
+  ]
+}

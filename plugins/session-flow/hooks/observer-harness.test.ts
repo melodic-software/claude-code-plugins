@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
-import { accountFrom, accountScan, codify, commandKey, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, READ_MAX, sessionCommand, type Where } from './observer-harness.ts'
+import { accountFrom, codify, commandKey, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, READ_MAX, sessionCommand, transcriptScan, type Where } from './observer-harness.ts'
 import { fixText, ledgerSection, noteFor, summarize } from './observer-live.ts'
 import { initial, readOptions, step } from './observer-machine.ts'
-import HOOK_LOG from './observer-harness.hook-log.ts'
+import HOOK_TIMING from './observer-harness.hook-timing.ts'
 import TRANSCRIPT from './observer-harness.transcript.ts'
 
 const opts = (raw: Record<string, unknown> = {}) => readOptions({ observer_harness_check: true, ...raw }).options
@@ -52,19 +52,21 @@ test('a hook at its budget, or with too few runs, is not reported', () => {
   expect(run([hooks('few', [9000, 9000])], { observer_hook_min_runs: 2 }).findings).toHaveLength(1)
 })
 
-test('hookRunsFrom reads the rows session-telemetry\'s hook-telemetry-sink.sh writes', () => {
-  expect(hookRunsFrom(HOOK_LOG)).toEqual([
-    { hook: 'block-dangerous-git', ms: 3 },
-    { hook: 'merge-guard', ms: 9400 },
-    { hook: 'block-no-verify', ms: 7 },
+test('hookRunsFrom reads hook timing from main-thread transcript records, naming each hook by event and label', () => {
+  expect(hookRunsFrom(HOOK_TIMING)).toEqual([
+    { hook: 'PreToolUse: Checking git commands...', ms: 40 },
+    { hook: 'PreToolUse: Checking the merge verdict...', ms: 9400 },
+    { hook: 'Stop: Checking the recorded check result...', ms: 610 },
+    { hook: 'Stop: Checking Markdown...', ms: 416 },
+    { hook: 'SessionStart: command hook 1', ms: 436 },
   ])
 })
 
-test('hookRunsFrom skips rows that are not envelope rows with a hook and a numeric duration', () => {
+test('hookRunsFrom skips lines that carry no hook duration', () => {
   const text = [
-    '{"source":"event-log","hook_event_name":"Stop","duration_ms":3}',
-    '{"source":"envelope","hook":"b","duration_ms":null}',
-    'not json',
+    '{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","command":"x"}}',
+    '{"type":"attachment","attachment":{"type":"credential_org","organizationUuid":"o"}}',
+    'not json "hook_success"',
     '',
   ].join('\n')
   expect(hookRunsFrom(text)).toEqual([])
@@ -172,31 +174,38 @@ test('accountFrom takes the last main-thread credential_org organization from ca
 
 const bytes = (s: string) => new TextEncoder().encode(s)
 const reader = (s: string) => async (offset: number, length: number) => new TextDecoder().decode(bytes(s).slice(offset, offset + length))
-const scan = (s: string, max: number, at = 0) => accountScan(reader(s), at, bytes(s).length, max)
+const scan = (s: string, max: number, at = 0) => transcriptScan(reader(s), at, bytes(s).length, max)
 
-test('accountScan reads a transcript in chunks and finds an organization in a later chunk', async () => {
+test('transcriptScan reads a transcript in chunks and finds an organization in a later chunk', async () => {
   const text = `${'{"type":"user"}\n'.repeat(60)}${TRANSCRIPT}`
-  expect(await scan(text, 600)).toEqual({ id: 'org-b-uuid', at: bytes(text).length })
+  expect(await scan(text, 600)).toEqual({ id: 'org-b-uuid', runs: [], at: bytes(text).length })
 })
 
-test('accountScan skips a line longer than a chunk and still finds the organization after it', async () => {
+test('transcriptScan skips a line longer than a chunk and still finds the organization after it', async () => {
   const text = `{"type":"tool_result","content":"${'x'.repeat(1500)}"}\n${TRANSCRIPT}`
-  expect(await scan(text, 600)).toEqual({ id: 'org-b-uuid', at: bytes(text).length })
+  expect(await scan(text, 600)).toEqual({ id: 'org-b-uuid', runs: [], at: bytes(text).length })
 })
 
-test('accountScan counts bytes, not characters, across non-ASCII lines and chunks that start inside a character', async () => {
+test('transcriptScan counts bytes, not characters, across non-ASCII lines and chunks that start inside a character', async () => {
   const [a, , b] = TRANSCRIPT.split('\n')
   for (const max of [601, 604, 607, 610, 613]) {
     const text = `${a}\n{"type":"user","text":"${'é漢😀'.repeat(200)}"}\n${b}\n`
-    expect(await scan(text, max)).toEqual({ id: 'org-b-uuid', at: bytes(text).length })
+    expect(await scan(text, max)).toEqual({ id: 'org-b-uuid', runs: [], at: bytes(text).length })
   }
 })
 
-test('accountScan stops before a partial last line and resumes from there', async () => {
+test('transcriptScan stops before a partial last line and resumes from there', async () => {
   const [a, , b] = TRANSCRIPT.split('\n')
   const head = `${a}\n`
-  expect(await scan(`${head}${b}`, READ_MAX)).toEqual({ id: 'org-a-uuid', at: bytes(head).length })
-  expect(await scan(`${head}${b}\n`, READ_MAX, bytes(head).length)).toEqual({ id: 'org-b-uuid', at: bytes(`${head}${b}\n`).length })
+  expect(await scan(`${head}${b}`, READ_MAX)).toEqual({ id: 'org-a-uuid', runs: [], at: bytes(head).length })
+  expect(await scan(`${head}${b}\n`, READ_MAX, bytes(head).length)).toEqual({ id: 'org-b-uuid', runs: [], at: bytes(`${head}${b}\n`).length })
+})
+
+test('transcriptScan returns the hook runs in the lines it read, across chunks', async () => {
+  const text = `${'{"type":"user"}\n'.repeat(60)}${HOOK_TIMING}`
+  const r = await scan(text, 600)
+  expect(r.runs).toEqual(hookRunsFrom(HOOK_TIMING))
+  expect(r.at).toBe(bytes(text).length)
 })
 
 test('a tool failing the same way observer_loop_repeat times in a row is reported once as a loop', () => {

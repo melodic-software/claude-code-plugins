@@ -3,6 +3,18 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.10.1] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [16.10.0] - 2026-11-30
+
+### Changed
+
+- The merge-risk failure report and the review-precision report run GitHub calls through one shared runner, which uses the shared GitHub read module (cool-down, conditional requests, call log) when `GHX_READ_WRAPPER` is `reads`; its cool-down stops them as a rate limit (exit 3).
+
 ## [16.9.5] - 2026-11-30
 
 ### Fixed

@@ -1045,23 +1045,65 @@ class ANewerPassSupersedesAnEarlierFailOnTheSameChange(unittest.TestCase):
 
 
 class EveryVerdictReaderReadsTheSupersedeRule(unittest.TestCase):
-    """Each place that builds a `Reader` from the merge config with its FAIL
-    cap also hands it `merge.earlier-fail-supersede`, so the gate, pr-merge's
-    own verdict check, the capped close and the dequeue judge apply one rule."""
+    """A `Reader` takes the merge config only through `reader_settings`, so
+    the gate, pr-merge's own verdict check, the capped close and the dequeue
+    judge apply one FAIL cap and one `merge.earlier-fail-supersede` rule."""
 
-    def test_each_configured_reader_gets_the_rule(self) -> None:
+    CONFIG = policy.PipelineConfig(
+        MAIN_SHA, "C2", "pr-merge", "agent-lanes[bot]", None, (), None,
+        max_verify_fails=5, earlier_fail_supersede=policy.SAME_CHANGE_CARRIES,
+        baseline_file="docs/baseline.json", synced_copy_apps=(7,),
+        synced_copy_branch="chore/standards-sync",
+    )  # fmt: skip
+
+    def settings(self, reader: ve.Reader) -> dict[str, Any]:
+        return {name: getattr(reader, name) for name in ve.reader_settings(self.CONFIG)}
+
+    def test_the_built_and_the_configured_reader_carry_every_setting(self) -> None:
+        want = {
+            "max_fails": 5,
+            "earlier_fail_supersede": policy.SAME_CHANGE_CARRIES,
+            "agent_identity": "agent-lanes[bot]",
+            "baseline_file": "docs/baseline.json",
+            "synced_copy_apps": (7,),
+            "synced_copy_branch": "chore/standards-sync",
+        }
+        built = ve.configured_reader(REPO, "main", self.CONFIG, now=NOW)
+        self.assertEqual(self.settings(built), want)
+        self.assertEqual(built.now, NOW)
+        later = ve.Reader(REPO, "main")
+        later.configure(self.CONFIG)
+        self.assertEqual(self.settings(later), want)
+
+    def test_a_field_the_caller_resolved_overrides_the_config(self) -> None:
+        reader = ve.configured_reader(
+            REPO, "main", self.CONFIG, agent_identity="other[bot]", listing_max_age=None
+        )
+        self.assertEqual(reader.agent_identity, "other[bot]")
+        self.assertIsNone(reader.listing_max_age)
+        self.assertEqual(reader.max_fails, 5)
+
+    def test_no_caller_copies_the_config_into_a_reader_by_hand(self) -> None:
+        here = pathlib.Path(ve.__file__).parent
+        for path in (here / "babysit_merge.py", here / "babysit_verify_evidence.py"):
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(file=path.name):
+                self.assertNotRegex(text, r"max_fails\s*=\s*config\.max_verify_fails")
+                self.assertNotRegex(text, r"\.max_fails\s*=\s*config\.")
+                self.assertNotRegex(
+                    text, r"earlier_fail_supersede\s*=\s*config\.earlier_fail_supersede"
+                )
+
+    def test_each_of_the_five_sites_builds_its_reader_from_the_config(self) -> None:
+        """The gate, the capped close, the dequeue judge, and the
+        `capped-close` and `evidence` commands: a site dropped or added
+        changes the count, as it did the per-site scan this test replaced."""
         here = pathlib.Path(ve.__file__).parent
         sites = 0
         for path in (here / "babysit_merge.py", here / "babysit_verify_evidence.py"):
             text = path.read_text(encoding="utf-8")
-            for cap in re.finditer(r"max_fails\s*=\s*config\.max_verify_fails", text):
-                sites += 1
-                window = text[cap.start() - 400 : cap.end() + 400]
-                with self.subTest(file=path.name, at=cap.start()):
-                    self.assertRegex(
-                        window,
-                        r"earlier_fail_supersede\s*=\s*config\.earlier_fail_supersede",
-                    )
+            sites += len(re.findall(r"(?<!def )\bconfigured_reader\(", text))
+            sites += len(re.findall(r"\breader\.configure\(config\)", text))
         self.assertEqual(sites, 5)
 
 
@@ -7070,22 +7112,26 @@ class LocalBabysitReadsNoVerdict(unattended.Unattended):
         self.assertEqual(code, 0, out["blockers"])
         read.assert_not_called()
 
-    def test_the_lane_switches_do_not_reach_the_local_path(self) -> None:
-        self.config = dataclasses.replace(
-            self.config, high_path_floor=False, max_changed_files=None,
-        )  # fmt: skip
+    def test_the_floor_switch_reaches_the_local_path(self) -> None:
         self.files = ((changed(MANIFEST),), True)
-        code, out = self.run_main()
-        self.assert_no_merge(code)
-        self.assertEqual(out["unattended"]["reason"], "risk:HIGH")
-
-    def test_the_local_floor_holds_whatever_the_switch_says(self) -> None:
-        self.files = ((changed(MANIFEST),), True)
-        for on in (False, True):
+        for on, score, skipped in (
+            (True, "HIGH", []),
+            (False, "LOW", ["manifest-review-required"]),
+        ):
             with self.subTest(high_path_floor=on):
                 self.config = dataclasses.replace(self.config, high_path_floor=on)
                 _, out = self.run_main()
-                self.assertEqual(out["unattended"]["risk"]["score"], "HIGH")
+                risk = out["unattended"]["risk"]
+                self.assertEqual(risk["score"], score, risk)
+                self.assertEqual([r["code"] for r in risk["pathHoldsSkipped"]], skipped)
+
+    def test_the_lane_file_cap_does_not_reach_the_local_path(self) -> None:
+        self.config = dataclasses.replace(self.config, max_changed_files=None)
+        many = tuple(changed(f"docs/n{i}.md") for i in range(9))
+        self.files = (many, True)
+        _, out = self.run_main()
+        codes = [r["code"] for r in out["unattended"]["risk"]["reasons"]]
+        self.assertIn("files-over", codes)
 
 
 class TheConfigKey(unittest.TestCase):

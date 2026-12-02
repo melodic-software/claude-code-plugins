@@ -2,7 +2,6 @@ import { type Finding, type Fix, keyOf } from './observer-live.ts'
 
 export type HarnessOptions = {
   harnessCheck: boolean
-  hookLogDir: string
   hookP95Ms: number
   hookMinRuns: number
   cacheMissTokens: number
@@ -62,7 +61,7 @@ export const harnessResume = (rows: readonly object[]): HarnessState => {
 }
 
 export type HarnessEvent =
-  | { kind: 'hook-runs'; runs: readonly { hook: string; ms: number }[] }
+  | { kind: 'hook-runs'; runs: readonly HookRun[] }
   | { kind: 'turn-started'; at: number }
   | { kind: 'step'; at: number }
   | { kind: 'turn-completed'; at: number; usage?: Usage }
@@ -314,26 +313,49 @@ export const READ_MAX = 4 * 1024 * 1024
 
 const strayContinuationBytes = (s: string) => /^\uFFFD{0,3}/.exec(s)![0].length
 
-export const accountScan = async (read: (offset: number, length: number) => Promise<string>, at: number, size: number, max = READ_MAX) => {
+export type HookRun = { hook: string; ms: number }
+
+type HookRecord = {
+  isSidechain?: unknown
+  subtype?: unknown
+  hookInfos?: unknown
+  attachment?: { type?: unknown; hookEvent?: unknown; hookName?: unknown; command?: unknown; durationMs?: unknown }
+}
+
+export const hookRunsFrom = (text: string): HookRun[] =>
+  text.split('\n').flatMap(line => {
+    if (!line.includes('stop_hook_summary') && !line.includes('"hook_')) return []
+    try {
+      const r = JSON.parse(line) as HookRecord
+      if (r.isSidechain === true) return []
+      if (r.subtype === 'stop_hook_summary' && Array.isArray(r.hookInfos)) {
+        return (r.hookInfos as { command?: unknown; durationMs?: unknown }[]).flatMap(h =>
+          typeof h?.durationMs === 'number' ? [{ hook: `Stop: ${typeof h.command === 'string' ? h.command : '?'}`, ms: h.durationMs }] : [],
+        )
+      }
+      const a = r.attachment
+      if (a === undefined || (a.type !== 'hook_success' && a.type !== 'hook_non_blocking_error') || typeof a.durationMs !== 'number') return []
+      const event = typeof a.hookEvent === 'string' ? a.hookEvent : String(a.hookName ?? '?').split(':')[0]
+      if (event === 'Stop') return []
+      const label = typeof a.command === 'string' ? a.command : typeof a.hookName === 'string' ? a.hookName : '?'
+      return [{ hook: `${event}: ${label}`, ms: a.durationMs }]
+    } catch {
+      return []
+    }
+  })
+
+export const transcriptScan = async (read: (offset: number, length: number) => Promise<string>, at: number, size: number, max = READ_MAX) => {
   let id: string | undefined
+  const runs: HookRun[] = []
   while (at < size) {
     const length = Math.min(max, size - at)
     const text = await read(at, length)
     const lines = text.slice(0, text.lastIndexOf('\n') + 1)
     id = accountFrom(lines) ?? id
+    runs.push(...hookRunsFrom(lines))
     if (lines !== '') at += new TextEncoder().encode(lines).length - 2 * strayContinuationBytes(lines)
     else if (length === max) at += length
     if (length < max) break
   }
-  return { id, at }
+  return { id, runs, at }
 }
-
-export const hookRunsFrom = (text: string) =>
-  text.split('\n').flatMap(line => {
-    try {
-      const r = JSON.parse(line) as { source?: unknown; hook?: unknown; duration_ms?: unknown }
-      return r.source === 'envelope' && typeof r.hook === 'string' && typeof r.duration_ms === 'number' ? [{ hook: r.hook, ms: r.duration_ms }] : []
-    } catch {
-      return []
-    }
-  })

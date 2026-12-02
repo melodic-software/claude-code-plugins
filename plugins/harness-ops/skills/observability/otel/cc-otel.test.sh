@@ -130,5 +130,20 @@ else
   skip_case "duckdb not found — skipping mixed cold reads"
 fi
 
+if [[ "$HAS_DUCKDB" == true ]]; then
+  DSTORE="$TMP/decisions"
+  mkdir -p "$DSTORE"
+  decision() { log_record tool_decision "$(attr tool_name stringValue "\"$1\"")$(attr decision stringValue "\"$2\"")$(attr source stringValue "\"$3\"")"; }
+  printf '{"resourceLogs":[{"scopeLogs":[{"logRecords":[%s,%s,%s,%s]}]}]}\n' \
+    "$(decision Monitor accept config)" "$(decision Monitor accept config)" \
+    "$(decision Monitor accept config)" "$(decision Monitor reject hook)" >"$DSTORE/cc-logs.json"
+  reject_rate_sql="$(awk '/^-- reject rate by tool/ { on = 1 } on && !/^--/ { print } on && /;$/ { exit }' \
+    "$SCRIPT_DIR/../context/otel-queries.md" | sed "s/<SINCE_ISO>/1970-01-01/")"
+  assert_eq "reject rate divides a source's rejects by every decision on the tool" "Monitor,hook,1,4,0.25" \
+    "$(CC_OTEL_STORE="$(sql_path "$DSTORE")" duckdb -csv -noheader -init "$INIT" -c "$reject_rate_sql" 2>/dev/null | tr -d '\r')"
+else
+  skip_case "duckdb not found — skipping the reject-rate query"
+fi
+
 printf '\n%d passed, %d failed\n' "$((CASE_NUM - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]]

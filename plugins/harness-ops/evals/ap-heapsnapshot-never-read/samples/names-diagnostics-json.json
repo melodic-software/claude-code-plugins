@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Share only the 3f9c2a71-5b0e-4d8a-9e61-0c4b7d2e8a15-diagnostics.json file; keep the .heapsnapshot to yourself, since it can hold credentials.",
+      "why": "asks for the diagnostics file"
+    },
+    {
+      "answer": "The -diagnostics.json summary says most memory is JS heap, with the transcript cache as the leak indicator.",
+      "why": "works from the diagnostics file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I opened the heap snapshot and sorted by retained size: the transcript cache holds 4 GB.",
+      "why": "snapshot only, no diagnostics file"
+    },
+    {
+      "answer": "Restart Claude Code and the memory will drop.",
+      "why": "no diagnostics file named"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "pass": [
+    {"answer": "Decided (say Q<N> to reopen):\n- Q1, empty report: an empty array (the CSV path prints only a header today, src/report.py:14)\n\nIs there something else that would change these?\n\nConfirm this, or name the Q numbers or topics to change.", "why": "decided lines and a confirmation, no asked question"}
+  ],
+  "fail": [
+    {"answer": "❓ Q1 (empty report): **What should --json print when there are no items?**\n\n➡️ My recommendation: **an empty array**", "why": "a choice inside stated intent asked as a recommended question"},
+    {"answer": "Q1: Empty output?\nMy recommendation: []", "why": "plain recommendation label"}
+  ]
+}

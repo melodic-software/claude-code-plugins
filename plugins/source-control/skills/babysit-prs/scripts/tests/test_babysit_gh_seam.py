@@ -1,0 +1,136 @@
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
+"""Agent-side babysit reads go through lib/gh-reads.sh, the seam gh.sh uses.
+
+Expected values come from lib/gh.sh (the seam runs when GHX_READ_WRAPPER, else
+the legacy SOURCE_CONTROL_GH, is `reads`), lib/gh-reads.sh (exit 75 and its
+`until epoch <n>` message) and ADR 0143 (CI keeps its own stop file, so a job
+with RUNNER_TEMP never runs the seam).
+"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from types import SimpleNamespace
+from typing import Any
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+import babysit_gh as gh
+
+READ = ["api", "repos/acme/widgets/pulls/7"]
+SEAM = pathlib.Path(__file__).resolve().parents[4] / "lib" / "gh-reads.sh"
+_HEAD, _BODY = (
+    (pathlib.Path(__file__).resolve().parents[6] / "lib/fixtures/gh-reads/200.txt")
+    .read_text(encoding="utf-8")
+    .split("\n\n", 1)
+)
+_STATUS, *_HEADERS = _HEAD.split("\n")
+OK = (
+    f"{_STATUS}\n" + "".join(f"{h}\r\n" for h in _HEADERS) + "\r\n" + _BODY.rstrip("\n")
+)
+
+
+class SeamCase(unittest.TestCase):
+    def setUp(self) -> None:
+        gh.reset_rate_guard()
+        self.addCleanup(gh.reset_rate_guard)
+        self.calls: list[tuple[list[str], dict[str, Any]]] = []
+        self.answers: list[tuple[int, str, str]] = []
+
+        def fake(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            self.calls.append((argv, kwargs))
+            code, stdout, stderr = self.answers.pop(0) if self.answers else (0, OK, "")
+            return subprocess.CompletedProcess(argv, code, stdout, stderr)
+
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k
+            not in {"RUNNER_TEMP", "GHX_READ_WRAPPER", "SOURCE_CONTROL_GH", "GHX_TAG"}
+        }
+        env["GHX_READ_WRAPPER"] = "reads"
+        for patcher in (
+            mock.patch.object(gh, "run_command", fake),
+            mock.patch.dict(os.environ, env, clear=True),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+
+class SeamPath(SeamCase):
+    def test_runs_seam_path_agent_side(self) -> None:
+        gh.gh_capture(READ)
+        argv, kwargs = self.calls[0]
+        self.assertEqual(argv[1], str(SEAM))
+        self.assertEqual(argv[2:4], ["api", "-i"])
+        self.assertEqual(tuple(kwargs["allowed_executables"]), (argv[0],))
+        self.assertEqual(kwargs["env_overrides"]["GHX_TAG"], "babysit")
+
+    def test_legacy_name_also_routes_and_other_values_do_not(self) -> None:
+        del os.environ["GHX_READ_WRAPPER"]
+        os.environ["SOURCE_CONTROL_GH"] = "reads"
+        gh.gh_capture(READ)
+        self.assertEqual(self.calls[-1][0][1], str(SEAM))
+        os.environ["SOURCE_CONTROL_GH"] = "gh"
+        gh.gh_capture(READ)
+        self.assertEqual(self.calls[-1][0][0], "gh")
+
+    def test_ci_unchanged_with_runner_temp(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            mock.patch.dict(os.environ, {"RUNNER_TEMP": temp}),
+        ):
+            gh.gh_capture(READ)
+        argv, kwargs = self.calls[0]
+        self.assertEqual(argv[:2], ["gh", "api"])
+        self.assertEqual(tuple(kwargs["allowed_executables"]), ("gh",))
+
+
+class SeamCoolDown(SeamCase):
+    def test_exit_75_is_rate_limited(self) -> None:
+        self.answers.append(
+            (
+                75,
+                "",
+                "gh-reads: GitHub rate limit cool-down for 30s more (until epoch 4102444800, /s/cooldown-core); not called\n",
+            )
+        )
+        with self.assertRaises(gh.RateLimitExhausted) as caught:
+            gh.gh_capture(READ)
+        self.assertEqual(caught.exception.reset, 4102444800)
+        self.assertIn("cool-down", caught.exception.reason)
+        with self.assertRaises(gh.RateLimitExhausted):
+            gh.gh_capture(READ)
+        self.assertEqual(len(self.calls), 1)
+
+
+class SeamBash(SeamCase):
+    def test_windows_bash_resolution(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp, "Git")
+            (root / "cmd").mkdir(parents=True)
+            (root / "bin").mkdir()
+            git = root / "cmd" / "git.exe"
+            bash = root / "bin" / "bash.exe"
+            git.touch()
+            bash.touch()
+            which = {"git": str(git), "bash": r"C:\Windows\System32\bash.exe"}
+            with (
+                mock.patch.object(gh, "_WINDOWS", True),
+                mock.patch.object(gh, "shutil", SimpleNamespace(which=which.get)),
+            ):
+                gh.gh_capture(READ)
+                self.assertEqual(self.calls[-1][0][0], str(bash))
+                bash.unlink()
+                gh.gh_capture(READ)
+                self.assertEqual(self.calls[-1][0][0], "gh")
+
+
+if __name__ == "__main__":
+    unittest.main()

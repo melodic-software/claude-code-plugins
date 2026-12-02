@@ -3,6 +3,18 @@
 All notable changes to the `github` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option, turns off the line in `/github:advise` that suggests `/install-github-app`. A run called with `--unattended` writes `Withheld suggestion (unattended): /install-github-app` instead of the offer. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
+## [0.6.2] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
 ## [0.6.1] - 2026-11-28
 
 ### Changed

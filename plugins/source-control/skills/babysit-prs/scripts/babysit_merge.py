@@ -409,13 +409,9 @@ def rerun_rate_limited_review(
         if completed is None:
             report["reason"] = "job completion time unreadable"
             return report
-        annotations = json_array(
-            gh_json(
-                [
-                    "api",
-                    f"repos/{repo}/check-runs/{job_id}/annotations?per_page=100",
-                ]
-            )
+        annotations = fetch_paginated_api(
+            f"repos/{repo}/check-runs/{job_id}/annotations?per_page=100",
+            f"job {job_id} annotations",
         )
     except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
         report["reason"] = f"could not read the job: {type(exc).__name__}: {exc}"
@@ -3373,29 +3369,21 @@ def score_unattended(
         details["risk"] = {"score": None, "reason": "not-scored:dependabot"}
         return replace(policy, details=details)
     config = inputs["config"]
-    if config is not None and merge_policy.synced_copy(
-        pr, config.synced_copy_apps, config.synced_copy_branch
-    ):
-        details["risk"] = {"score": None, "reason": "not-scored:synced-copy"}
-        details["verify"] = {
-            "detail": verify_evidence.synced_copy_detail(str(config.synced_copy_branch))
-        }
-        return replace(policy, details=details)
+    exempt = (
+        None if config is None else verify_evidence.verdict_exemption(repo, pr, config)
+    )
+    if exempt is not None:
+        details["verify"] = {"detail": exempt.detail}
+        if exempt.kind == verify_evidence.SYNCED_COPY:
+            details["risk"] = {"score": None, "reason": "not-scored:synced-copy"}
+            return replace(policy, details=details)
     reader: verify_evidence.Reader | None = None
     if (
-        inputs.get("authority") == merge_policy.PR_MERGE
+        exempt is None
+        and inputs.get("authority") == merge_policy.PR_MERGE
         and config.require_verifier_verdict
     ):
-        reader = verify_evidence.Reader(
-            repo,
-            str(inputs["branch"]),
-            max_fails=config.max_verify_fails,
-            earlier_fail_supersede=config.earlier_fail_supersede,
-            agent_identity=config.agent_identity,
-            baseline_file=config.baseline_file,
-            synced_copy_apps=config.synced_copy_apps,
-            synced_copy_branch=config.synced_copy_branch,
-        )
+        reader = verify_evidence.configured_reader(repo, str(inputs["branch"]), config)
         verdict = reader.evidence(number, str(details["headSha"]), pr, provisional=True)
         details["verify"] = verdict.report()
         inputs["verify_reader"] = reader
@@ -3453,12 +3441,7 @@ def score_unattended(
     )
     files = merge_policy.with_contents(repo, pr, files)
     lane_switches = (
-        {
-            "high_floor": config.high_path_floor,
-            "path_holds": config.path_holds,
-            "max_changed_files": config.max_changed_files,
-            "lines_optional": True,
-        }
+        {"max_changed_files": config.max_changed_files, "lines_optional": True}
         if inputs.get("authority") == merge_policy.PR_MERGE
         else {}
     )
@@ -3476,6 +3459,8 @@ def score_unattended(
         pulumi_dirs=merge_policy.pulumi_dirs_at(repo, pr),
         base_sha=json_object(pr.get("base")).get("sha"),
         floor_rows=config.floor_paths,
+        high_floor=config.high_path_floor,
+        path_holds=config.path_holds,
         **lane_switches,
     )
     risk = diff_risk.score(risk_input)
@@ -3861,12 +3846,8 @@ def close_capped(
         role=merge_policy.ADMISSION_ROLE,
         default=verify_evidence.AGENT_READY,
     )
-    reader = verify_evidence.Reader(
-        repo,
-        branch,
-        max_fails=config.max_verify_fails,
-        earlier_fail_supersede=config.earlier_fail_supersede,
-        agent_identity=identity,
+    reader = verify_evidence.configured_reader(
+        repo, branch, config, agent_identity=identity
     )
     return verify_evidence.capped_close(
         reader,
@@ -4153,12 +4134,12 @@ def _diagnostic_lines(message: str) -> list[str]:
     return [line for line in lines if line] or [message]
 
 
-def _annotation_lines(repo: str, check_run: Any) -> list[str] | None:
-    annotations = json_array(
-        _verdict_read(f"repos/{repo}/check-runs/{check_run}/annotations?per_page=100")
+def _annotation_lines(repo: str, check_run: Any) -> list[str]:
+    annotations = fetch_paginated_api(
+        f"repos/{repo}/check-runs/{check_run}/annotations?per_page=100",
+        f"check run {check_run} annotations",
+        env_overrides=_verdict_read_env(),
     )
-    if len(annotations) >= 100:
-        return None
     return [
         line
         for a in map(json_object, annotations)
@@ -4202,7 +4183,8 @@ def _attempt_jobs(repo: str, run: dict[str, Any]) -> list[dict[str, Any]] | None
 
 def _entry_jobs(repo: str, run: dict[str, Any]) -> list[dict[str, Any]] | None:
     """Each failed job of a failed merge_group run attempt, with its failure
-    lines (`_failure_line`; None when a full page may hide more), or None
+    lines (`_failure_line`, read from every annotation page; None only in an
+    older run-cache entry), or None
     when the jobs cannot be listed whole. The gate's alias mirrors the gate,
     so its lines are not read. A completed attempt cannot change, so its
     answer is kept for the run."""
@@ -4226,9 +4208,7 @@ def _entry_jobs(repo: str, run: dict[str, Any]) -> list[dict[str, Any]] | None:
             found.append(
                 {
                     "name": name,
-                    "lines": None
-                    if lines is None
-                    else [_failure_line(line, gate) for line in lines],
+                    "lines": [_failure_line(line, gate) for line in lines],
                 }
             )
     if run.get("status") == "completed":
@@ -4309,7 +4289,7 @@ def _red_on_main(
             and j.get("conclusion") not in PASSING_JOB_CONCLUSIONS
         ):
             lines = _annotation_lines(repo, j.get("id"))
-            if wanted and lines is not None and wanted <= set(lines):
+            if wanted and wanted <= set(lines):
                 return True
     return False
 
@@ -4550,16 +4530,7 @@ def unattended_writes(
         else:
             queued, _ = postmerge.identity_queue(repo, branch, identity)
             verifier = inputs.get("verify_reader") or (
-                verify_evidence.Reader(
-                    repo,
-                    branch,
-                    max_fails=config.max_verify_fails,
-                    earlier_fail_supersede=config.earlier_fail_supersede,
-                    agent_identity=config.agent_identity,
-                    baseline_file=config.baseline_file,
-                    synced_copy_apps=config.synced_copy_apps,
-                    synced_copy_branch=config.synced_copy_branch,
-                )
+                verify_evidence.configured_reader(repo, branch, config)
                 if inputs.get("authority") == merge_policy.PR_MERGE
                 and config is not None
                 and config.require_verifier_verdict

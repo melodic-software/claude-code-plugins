@@ -51,6 +51,13 @@ whatever `live_display` says. When `context_budget_enabled` is `true`, `live_dis
 initial view (`pane`, `band`, or `off`; under `live_display: off`, `/context-budget` stays
 registered so `/context-budget live pane` or `band` can turn the display on for the session).
 
+The `native_suggestions` setting (`on` or `off`, default `on`) turns off the lines in
+`/context-budget:audit` that suggest `/context` or `/skill-doctor`, commands only you can run. It
+resolves per key: the `native_suggestions` option, then the repository's `context-budget.yaml`,
+then a personal `context-budget.local.yaml`, the later layer winning; an invalid value is named and
+that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes
+`Withheld suggestion (unattended): /<name>` instead.
+
 The `live_display` option picks where it shows:
 
 - `pane` (default). `/context-budget live` opens or closes a pane. Its header reads
@@ -173,6 +180,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `context_budget_enabled` | boolean | `true` | Runs the live context breakdown module (pane, above-prompt band, and /context-budget command). Default true. Set false to turn the module off; overrides docs/conventions/context-budget.yaml for this user. When off, nothing draws or measures regardless of live_display. |
 | `live_display` | string | `"pane"` | Where the live context breakdown shows. pane opens it in a pane when you run /context-budget live; band keeps it above the prompt; off shows nothing and measures nothing. /context-budget live pane, band or off changes it for the session. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /skill-doctor. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in context-budget.yaml beats this option. |
 
 ### How to set these
 

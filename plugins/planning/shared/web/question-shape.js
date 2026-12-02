@@ -80,12 +80,12 @@
     return f;
   }
 
-  const LABELED = /^[ \t>*-]*(?:\*\*)?(Flips if|Second view|Departs from):(?:\*\*)?[ \t]*(.*)$/gim;
+  const LABELED = /^[ \t>*-]*(?:\*\*)?(Flips if|Departs from):(?:\*\*)?[ \t]*(.*)$/gim;
   const plain = s => String(s ?? "").replace(/[*`#]/g, "").replace(/\s+/g, " ").trim();
   const firstSentence = s => { const t = plain(s); return (t.match(/^.*?[.!?](?=\s|$)/) || [t])[0].replace(/\.$/, ""); };
   const clip = (s, n) => { const w = plain(s).split(" ").filter(Boolean); return w.length > n ? w.slice(0, n).join(" ") + "…" : w.join(" "); };
   /** A question as a lightning card: `status` is rec, withheld or none; `rec` the answer in a few words, `basis` its
-   *  reason, `alts` each other option's key and short label, `lines` the Flips if, Second view and Departs from lines
+   *  reason, `alts` each other option's key and short label, `lines` the Flips if and Departs from lines
    *  the basis states, and `commits` each commitment. Works on both pages' questions (`title` or `text`). */
   function lightning(q) {
     const basis = String(q.basis ?? ""), rec = String(q.recommendation ?? ""), lines = [];
