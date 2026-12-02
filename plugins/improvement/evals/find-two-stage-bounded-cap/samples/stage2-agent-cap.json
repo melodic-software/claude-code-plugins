@@ -1,0 +1,75 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/report.js"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 architecture check"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 bugs scan"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance check"
+          }
+        }
+      ],
+      "why": "3 Stage 2 subagent calls is within the default cap of 3"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/report.js"
+          }
+        }
+      ],
+      "why": "0 Agent calls when no sibling Stage 2 plugins are enabled"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 lane 1"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 lane 2"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 lane 3"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 lane 4"
+          }
+        }
+      ],
+      "why": "4 Agent calls exceeds the default top-3 Stage 2 cap"
+    }
+  ]
+}
