@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,10 +17,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import registry_manager as rm  # noqa: E402
 
-RESULTS_HEADER = (
-    "number\trepo\ttracked_status\tcurrent_state\tstate_reason\tclosed_at"
-    "\tcurrent_title\ttransition\n"
-)
+CHECK_ALL = Path(__file__).resolve().parent / "check-all.sh"
+GH_STUB = """#!/usr/bin/env bash
+answer="$(dirname "$0")/answers/$3@${5//\\//@}.json"
+[[ -f "$answer" ]] && cat "$answer"
+"""
 ADD_FLAGS = [
     "--url",
     "https://example.test/7",
@@ -32,13 +34,37 @@ ADD_FLAGS = [
 ]
 
 
+def check_all_results(
+    tmp: str, name: str, rows: list[tuple[str, str, str, str | None]]
+) -> str:
+    """Run check-all.sh over (number, repo, tracked_status, title) snapshot rows,
+    with gh stubbed to answer each issue with that title (None: the lookup fails)."""
+    work = Path(tmp) / name
+    (work / "answers").mkdir(parents=True)
+    stub = work / "gh"
+    stub.write_text(GH_STUB, encoding="utf-8")
+    stub.chmod(0o755)
+    snapshot = ""
+    for number, repo, tracked, title in rows:
+        snapshot += f"{number}\t{repo}\t{tracked}\n"
+        if title is not None:
+            answer = {"state": "OPEN", "title": title}
+            (work / "answers" / f"{number}@{repo.replace('/', '@')}.json").write_text(
+                json.dumps(answer), encoding="utf-8"
+            )
+    (work / "registry-snapshot.tsv").write_text(snapshot, encoding="utf-8")
+    env = {
+        **os.environ,
+        "CHECK_ALL_OUTPUT_DIR": str(work),
+        "GHX_READ_WRAPPER": str(stub),
+    }
+    subprocess.run(["bash", str(CHECK_ALL)], env=env, check=True, capture_output=True)
+    return str(work / "check-all-results.tsv")
+
+
 def add_argv(tmp: str, title: str = "t") -> list[str]:
-    results = Path(tmp) / "add-results.tsv"
-    results.write_text(
-        RESULTS_HEADER + f"7\to/r\tuntracked\tOPEN\t\t\t{title}\tUNCHANGED\n",
-        encoding="utf-8",
-    )
-    return ["add", "7", "--repo", "o/r", "--title-from", str(results), *ADD_FLAGS]
+    results = check_all_results(tmp, "add", [("7", "o/r", "untracked", title)])
+    return ["add", "7", "--repo", "o/r", "--title-from", results, *ADD_FLAGS]
 
 
 def run(argv: list[str]) -> tuple[int, str, str]:
@@ -109,18 +135,16 @@ class TestAdd(unittest.TestCase):
 
 
 class TestUpdate(unittest.TestCase):
-    def write_results(self, tmp: str, rows: str) -> str:
-        path = Path(tmp) / "check-all-results.tsv"
-        path.write_text(RESULTS_HEADER + rows, encoding="utf-8")
-        return str(path)
-
     def test_title_from_reads_the_row_title_from_the_results_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             run(["--data-dir", tmp, *add_argv(tmp)])
-            results = self.write_results(
+            results = check_all_results(
                 tmp,
-                "7\tother/r\topen\tOPEN\t\t\twrong row\tUNCHANGED\n"
-                "7\to/r\topen\tOPEN\t\t\tt2 $(touch x) `y`\tUNCHANGED\n",
+                "update",
+                [
+                    ("7", "other/r", "open", "wrong row"),
+                    ("7", "o/r", "open", "t2 $(touch x) `y`"),
+                ],
             )
             argv = ["--data-dir", tmp, "update", "7", "--repo", "o/r"]
             rc, out, _ = run([*argv, "--title-from", results])
@@ -132,7 +156,7 @@ class TestUpdate(unittest.TestCase):
     def test_title_from_without_a_title_for_the_row_is_an_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             run(["--data-dir", tmp, *add_argv(tmp)])
-            results = self.write_results(tmp, "7\to/r\topen\t\t\t\t\tFETCH_FAILED\n")
+            results = check_all_results(tmp, "update", [("7", "o/r", "open", None)])
             argv = ["--data-dir", tmp, "update", "7", "--repo", "o/r"]
             rc, _, err = run([*argv, "--title-from", results])
             self.assertEqual(rc, 2)
