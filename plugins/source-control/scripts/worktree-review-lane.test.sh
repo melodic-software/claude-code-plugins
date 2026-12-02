@@ -69,6 +69,13 @@ case "\$1 \$2" in
   "api user") printf 'lane-bot\n' ;;
   "label list") [[ -e "$STUB/no-label" ]] || printf 'do-not-merge\n' ;;
   "pr list") printf '[]\n' ;;
+  "issue create")
+    [[ -e "$STUB/issue-fail" ]] && { printf 'HTTP 410: issues are disabled\n' >&2; exit 1; }
+    n=\$((\$(find "$STUB" -maxdepth 1 -name 'issue.*' | wc -l) + 1))
+    printf '%s\n' "\$@" >"$STUB/issue.\$n"
+    cp "\${!#}" "$STUB/issue-body.\$n"
+    printf 'https://github.com/acme/demo/issues/%s\n' "\$((n + 6))"
+    ;;
   "pr create")
     [[ -e "$STUB/pr-fail" ]] && { printf "could not add label: 'do-not-merge' not found\n" >&2; exit 1; }
     n=\$((\$(find "$STUB" -maxdepth 1 -name 'create.*' | wc -l) + 1))
@@ -238,9 +245,10 @@ git -C "$ROOT/pub-s" commit -qm "seed secret" >/dev/null 2>&1
 git -C "$REPO" remote set-url origin https://github.com/acme/demo.git
 pushes() { find "$STUB" -maxdepth 1 -name 'push.*' | wc -l | tr -d ' '; }
 creates() { find "$STUB" -maxdepth 1 -name 'create.*' | wc -l | tr -d ' '; }
+issues() { find "$STUB" -maxdepth 1 -name 'issue.*' | wc -l | tr -d ' '; }
 publish_reset() {
   reset_stub "$1"
-  rm -f "$STUB"/push.* "$STUB"/create.* "$STUB"/body.* "$STUB"/gl.* "$STUB"/gl-ignore.* "$STUB/gl-count"
+  rm -f "$STUB"/push.* "$STUB"/create.* "$STUB"/body.* "$STUB"/issue.* "$STUB"/issue-body.* "$STUB"/gl.* "$STUB"/gl-ignore.* "$STUB/gl-count"
   printf '%s' "${2:-clean}" >"$STUB/gl-mode"
 }
 plane() { OWNERS="${OWNERS-acme}" lane "$@"; }
@@ -345,6 +353,73 @@ plane --cap 1
 rm -f "$STUB/no-label"
 assert_eq "publish: a target repository without the do-not-merge label keeps label-missing and pushes nothing" \
   "keep label-missing 0" "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"') $(pushes)"
+assert_eq "publish (held): no issue is filed" "0" "$(issues)"
+
+BASE_MAIN="$(git -C "$REPO" rev-parse refs/remotes/origin/main)"
+mkwt pub-x $((OLD_TS + 60))
+commit_at "$ROOT/pub-x" clash.txt mine "clash on the branch" $((OLD_TS + 61))
+BASEWT="$TEST_TMPDIR/base-wt"
+git -C "$REPO" worktree add -q --detach "$BASEWT" "$BASE_MAIN" >/dev/null 2>&1
+set_base() {
+  git -C "$BASEWT" checkout -q --detach "$BASE_MAIN"
+  while (($#)); do
+    mkdir -p "$(dirname "$BASEWT/$1")"
+    printf '%s\n' "$2" >"$BASEWT/$1"
+    git -C "$BASEWT" add "$1"
+    shift 2
+  done
+  GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$BASEWT" commit -qm base
+  git -C "$REPO" update-ref refs/remotes/origin/main "$(git -C "$BASEWT" rev-parse HEAD)"
+}
+CONV=docs/conventions/source-control.yaml
+
+set_base "$CONV" "worktree_review_publish_mode: ready"
+write_run pub-a
+publish_reset publish
+plane --cap 1
+assert_eq "publish (ready): one issue is filed, titled by the first unlanded commit" "1 --title pub-a" \
+  "$(issues) $(grep -A1 -- '--title' "$STUB/issue.1" | paste -sd ' ')"
+ISSUE_BODY="$(cat "$STUB/issue-body.1")"
+assert_contains "publish (ready): the issue names the branch" "$ISSUE_BODY" "feat/pub-a"
+assert_contains "publish (ready): the issue lists the unlanded commits" "$ISSUE_BODY" "$(git -C "$ROOT/pub-a" log -1 --format='- %h %s')"
+assert_contains "publish (ready): the issue says the review lane recovered the change" "$ISSUE_BODY" "review lane"
+assert_not_contains "publish (ready): the issue carries no machine path" "$ISSUE_BODY" "$ROOT"
+assert_eq "publish (ready): the PR is ready, unlabeled, on the default branch, titled by the first unlanded commit" \
+  "pr create -R acme/demo --base main --head feat/pub-a --title pub-a --body-file" \
+  "$(sed '$d' "$STUB/create.1" | paste -sd ' ')"
+BODY="$(cat "$STUB/body.1")"
+assert_eq "publish (ready): the PR body's first line closes the filed issue" "Closes #7" "$(head -n 1 <<<"$BODY")"
+assert_not_contains "publish (ready): the PR body drops the held-draft section" "$BODY" "Why a held draft"
+assert_contains "publish (ready): the PR body hands the change to the normal lanes" "$BODY" "normal review and merge lanes"
+assert_eq "publish (ready): the verdict is publish with the PR URL" "publish https://github.com/acme/demo/pull/1" \
+  "$(verdict_of pub-a '"\(.verdict) \(.pr)"')"
+
+publish_reset publish
+touch "$STUB/issue-fail"
+plane --cap 1
+rm -f "$STUB/issue-fail"
+assert_eq "publish (ready): a failed issue creation keeps issue-failed and pushes and opens nothing" "keep issue-failed 0 0" \
+  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"') $(pushes) $(creates)"
+
+set_base "$CONV" "worktree_review_publish_mode: loose"
+publish_reset publish
+plane --cap 1
+assert_contains "publish: an unknown publish mode is logged" "$(cat "$STUB/out")" "unknown worktree_review_publish_mode loose"
+assert_eq "publish: an unknown publish mode falls back to a held draft and files no issue" "--draft --label do-not-merge 0" \
+  "$(sed -n '5,7p' "$STUB/create.1" | paste -sd ' ') $(issues)"
+
+for m in held ready; do
+  set_base "$CONV" "worktree_review_publish_mode: $m" clash.txt theirs
+  write_run pub-x
+  publish_reset publish
+  plane --cap 1
+  assert_eq "publish ($m): a branch that conflicts with the base is recorded as release and pushes nothing" "release 0 0" \
+    "$(verdict_of pub-x .verdict) $(pushes) $(issues)"
+  assert_contains "publish ($m): the release names the conflict" "$(verdict_of pub-x .why)" "clash.txt"
+done
+
+git -C "$REPO" update-ref refs/remotes/origin/main "$BASE_MAIN"
+git -C "$REPO" worktree remove --force "$BASEWT"
 
 write_run pub-a pub-b pub-c
 publish_reset publish
