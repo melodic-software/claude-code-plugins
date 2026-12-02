@@ -18,7 +18,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
-| Built-in CLI commands | 28 | 27 | route 4, suggest 24 | complementary 27, defer 1 |
+| Built-in CLI commands | 28 | 28 | route 3, suggest 25 | complementary 28 |
 | Bundled skills | 32 | 28 | route 18, suggest 11, wrap 3 | complementary 29, defer 3 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 5 | route 5, wrap 1 | complementary 6 |
@@ -353,8 +353,8 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `pause-memory` → `harness-memory:stateless`
 
-- **Verdict:** `defer`: Deferred: a hidden, gated command that pauses auto memory for one session; ours inspects and disables auto memory persistently. Hidden and undocumented, so not ruled on. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.
-- **Integration:** `route`
+- **Verdict:** `complementary`: `/pause-memory` pauses auto memory for the current session only; ours inspects auto memory across scopes, disables it durably, and purges the store. User-only (hidden, gated), so ours offers `/pause-memory` to the person for a one-session pause. Ruled 2026-12-02 by owner direction (native-surface review U15, row C32).
+- **Integration:** `suggest`
 - **Native surface:** `pause-memory` (built-in command; markers: hidden, gated, model-invocation-disabled)
 - **Our component:** `harness-memory:stateless` (skill)
 - **Evidence:**
@@ -367,7 +367,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - docs cross-check (commands reference, 2026-09-29): undocumented
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
 - **Recheck trigger:** a Claude Code release un-hides or ungates `/pause-memory` (aliases `memory-pause`, `toggle-memory`), or the commands reference documents it (verified 2026-09-29)
-- **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 
 ### `permissions` → `harness-config:audit-permission-grants`
 
