@@ -247,8 +247,9 @@ first shipper is this marketplace's `guardrails` plugin.
 Three `userConfig` options. `native_suggestions` (`on` or `off`, default `on`): whether
 `audit-instructions`, `audit-permission-grants`, `audit-permission-state` and `draft-auto-mode-rules`
 suggest a Claude Code command only you can run, such as `/permissions`; a `native_suggestions` key in
-`<home>/harness-config.yaml` sets it for a repository and wins over the option, and an invalid value
-is named and that layer dropped. A run called with `--unattended` never suggests one and writes
+`<home>/harness-config.yaml` sets it for a repository and wins over the option, a personal
+`<home>/harness-config.local.yaml` wins over both, and an invalid value is named and that layer
+dropped. A run called with `--unattended` never suggests one and writes
 `Withheld suggestion (unattended): /<name>` instead. `time_units` (default off): off, `audit-automation-gaps` sizes each
 implementation plan as Small, Medium or Large; on, it may state the size in time units. A time
 budget you state is kept in your words either way. A `time_units` key in
@@ -300,7 +301,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `time_units` | boolean | `false` | When on, /harness-config:audit-automation-gaps may state the size of an implementation plan in minutes, hours, days or weeks; when off it gives a relative size (Small, Medium, Large) instead. A time budget you state is kept in your words either way. Default: off. |
 | `audit_pass_suppressions_file` | file | *(none)* | Your own audit-pass suppressions file (Markdown), read by /harness-config:audit in every repository. Only a repository's team record enacts a suppression; an entry here the team record lacks is reported personal-only. Default: unset. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /permissions. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in harness-config.yaml beats this option. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /permissions. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in harness-config.yaml beats this option; a personal harness-config.local.yaml beats that. |
 
 ### How to set these
 
