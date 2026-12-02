@@ -21,7 +21,7 @@ for.
 
 | Action | Entry point | Use case |
 |--------|-------------|----------|
-| `reassess [<pr>] [--act] [--state-dir <dir>]` | Reassess | Judge whether one open PR should still land, even when green and mergeable, and return `continue`, `rework` or `close` with its evidence: report-only unless `--act` carries out the verdict. Runs on one PR and is no merge prerequisite. See [reassess.md](reassess.md) |
+| `reassess [<pr>] [--act] [--state-dir <dir>]` | Reassess | Judge whether one open PR should still land, even when green and mergeable, and return `continue`, `rework` or `close` with its evidence: report-only unless `--act` carries out the verdict. See [reassess.md](reassess.md) |
 
 ## 1. Read the limits
 
