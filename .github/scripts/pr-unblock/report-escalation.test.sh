@@ -288,12 +288,15 @@ for reason in "${HOLD_REASONS[@]}"; do
 done
 
 PARSE='const { parseReason } = await import(process.env.LIB); const b = (await import("node:fs")).readFileSync(0, "utf8"); process.stdout.write(JSON.stringify(parseReason(b)));'
+HOLD_PARSE='const { parseHoldReason } = await import(process.env.LIB); const b = (await import("node:fs")).readFileSync(0, "utf8"); process.stdout.write(JSON.stringify(parseHoldReason(b)));'
+hold_reason() { LIB="$SCRIPT_DIR/../lib/stop-reason.mjs" node --input-type=module -e "$HOLD_PARSE" <"$STUB/bodies"; }
 for reason in "${HOLD_REASONS[@]}"; do
   setup '[]' '[]'
   run "$reason"
   parsed=$(LIB="$SCRIPT_DIR/../lib/stop-reason.mjs" node --input-type=module -e "$PARSE" <"$STUB/bodies")
   code=${OWNER_REASONS[$reason]:-}
   check "$reason: the stop-reason marker names $code" "{\"lane\":\"pr-unblock\",\"reason\":\"$code\"}" "$parsed"
+  check "$reason: the needs-human marker names $code" "{\"lane\":\"pr-unblock\",\"reason\":\"$code\"}" "$(hold_reason)"
   has "$reason: the visible line names $code" "Reason: \`$code\`" "$STUB/bodies"
   check "$reason: the lane code has its own label" 1 "$(grep -cFx -- "- Lane code: \`$reason\`" "$STUB/bodies")"
   check "$reason: Reason names only the owner reason" 0 "$(grep -cF -- "Reason: \`$reason\`" "$STUB/bodies" || true)"
@@ -306,6 +309,8 @@ setup '[]' '[]'
 run bogus
 check "an unlisted reason's hold carries no stop-reason marker" null \
   "$(LIB="$SCRIPT_DIR/../lib/stop-reason.mjs" node --input-type=module -e "$PARSE" <"$STUB/bodies")"
+check "an unlisted reason's needs-human reads intent, never workflow" '{"lane":"pr-unblock","reason":"intent"}' "$(hold_reason)"
+check "an unlisted reason's markers come before the heading" '### pr-unblock / report-escalation' "$(grep -v '^<!--' "$STUB/bodies" | sed -n 1p)"
 
 for reason in "${FAIL_REASONS[@]}"; do
   setup '[]' '[]'

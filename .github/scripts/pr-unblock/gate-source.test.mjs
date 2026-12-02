@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { escalationActivity, escalationRoute, gateSource, laneEscalationAllows, listLabelEvents, prHold, reviewReader, ROUTES, CREDENTIAL_HOLD, SIGNED_COMMITS_HOLD, unblockCheckName } from "./gate-source.mjs";
 import { stopSkip } from "./escalation-routes.mjs";
-import { PERSON_REASONS, personReasonLines } from "../lib/stop-reason.mjs";
+import { holdReasonMarker, PERSON_REASONS, personReasonLines } from "../lib/stop-reason.mjs";
 import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
 
 process.env.STANDARDS_DIR ||= standardsCheckout();
@@ -180,6 +180,16 @@ test("report-escalation.sh's pr-unblock stop-reason marker is read; another lane
     "<!--stop-reason lane=pr-unblock reason=design -->",
   ]) {
     assert.equal(source(marked(stopLine)), "unknown", stopLine);
+  }
+});
+
+test("report-escalation.sh's needs-human reason marker is read beside its stop-reason marker; workflow, another lane's or a mangled one is unknown", () => {
+  const marked = (holdLine, code = "design") => [label("labeled", APP, "2026-10-18T10:00:00Z"), escalated("feedback-disputed", undefined, "Lane code", `${personReasonLines("pr-unblock", code)[0]}\n${holdLine}`)];
+  for (const code of PERSON_REASONS) {
+    assert.equal(source(marked(holdReasonMarker("pr-unblock", code), code)), "lane-escalation", code);
+  }
+  for (const holdLine of [holdReasonMarker("pr-unblock", "workflow"), holdReasonMarker("fix-ci", "design"), "<!-- needs-human lane=pr-unblock reason=design extra=1 -->"]) {
+    assert.equal(source(marked(holdLine)), "unknown", holdLine);
   }
 });
 

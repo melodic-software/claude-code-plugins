@@ -162,14 +162,13 @@ fi
 if [[ $route == hold ]]; then
   marker='<!-- work-items:escalation lane=pr-unblock kind=escalated -->'
   key_line="<!-- pr-unblock resume-key=$HEAD_SHA -->"
-  reason_lines=''
-  if [[ -n $owner_reason ]]; then
-    reason_lines=$(STOP_REASON_MODULE="$(dirname "${BASH_SOURCE[0]}")/../lib/stop-reason.mjs" OWNER_REASON=$owner_reason node --input-type=module -e '
-      const { pathToFileURL } = await import("node:url");
-      const m = await import(pathToFileURL(process.env.STOP_REASON_MODULE).href);
-      process.stdout.write(m.personReasonLines("pr-unblock", process.env.OWNER_REASON).join("\n"));') ||
-      die "cannot write the stop-reason lines for $ESCALATION_REASON"
-  fi
+  reason_lines=$(STOP_REASON_MODULE="$(dirname "${BASH_SOURCE[0]}")/../lib/stop-reason.mjs" OWNER_REASON=$owner_reason node --input-type=module -e '
+    const { pathToFileURL } = await import("node:url");
+    const m = await import(pathToFileURL(process.env.STOP_REASON_MODULE).href);
+    const code = process.env.OWNER_REASON;
+    const [marker, line] = code ? m.personReasonLines("pr-unblock", code) : [];
+    process.stdout.write([marker, m.holdReasonMarker("pr-unblock", code || "intent"), line].filter(Boolean).join("\n"));') ||
+    die "cannot write the reason lines for $ESCALATION_REASON"
   labeled=$(gh api "$issue" | jq --arg l "$label" '[.labels[].name] | index($l) != null')
   if [[ $labeled == true ]]; then
     marked=$(gh api --paginate "$issue/comments?per_page=100" | jq -s --arg bot "$bot" --arg m "$marker" --arg k "$key_line" \
@@ -313,9 +312,9 @@ else
 fi
 {
   printf '%s\n%s\n' "$marker" "$key_line"
-  [[ -z $reason_lines ]] || printf '%s\n' "${reason_lines%%$'\n'*}"
+  grep '^<!--' <<<"$reason_lines"
   printf '### pr-unblock / report-escalation\nHeld for a person: %s.\n' "$why"
-  [[ -z $reason_lines ]] || printf '%s\n' "${reason_lines#*$'\n'}"
+  grep -v '^<!--' <<<"$reason_lines" || true
 } >"$body"
 cat >>"$body" <<EOF
 
