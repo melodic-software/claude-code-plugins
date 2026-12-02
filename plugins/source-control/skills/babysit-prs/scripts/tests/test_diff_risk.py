@@ -1376,6 +1376,19 @@ class ManifestTests(unittest.TestCase):
                     self._codes(MANIFEST, PLUGIN_BASE, after), (self.REVIEW,)
                 )
 
+    def test_the_floor_switch_off_skips_the_review_and_reports_it(self):
+        after = PLUGIN_BASE.replace(
+            '"name": "foo",', '"name": "foo", "hooks": "./h.json",'
+        )
+        change = _manifest_change(MANIFEST, PLUGIN_BASE, after)
+        for on, held in ((True, (self.REVIEW,)), (False, ())):
+            with self.subTest(high_floor=on):
+                result = score(_input(files=(change,), high_floor=on))
+                self.assertEqual(_codes(result), held)
+                self.assertEqual(
+                    [r.code for r in result.skipped], [] if on else [self.REVIEW]
+                )
+
     def test_a_marketplace_add_remove_rename_or_source_holds(self):
         for after in (
             MARKET_BASE.replace("./plugins/foo", "https://example.com/foo.git"),

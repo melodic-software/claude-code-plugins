@@ -841,6 +841,7 @@ merge:
   verify-authors: lane-or-owner
   pin-hold: false
   verify-approval-lift: false
+  vouch-provenance-hold: false
   dependabot:
     mode: enforce
     majors: review
