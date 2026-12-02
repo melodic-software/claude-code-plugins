@@ -329,6 +329,45 @@ git -C "$REPO" add -A
 expect "an ADR pointer passes only when the record exists" "1|$(finding src/a.sh 6 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
+mkdir -p "$REPO/docs/adr/archive" "$REPO/src"
+printf '# 42\n' >"$REPO/docs/adr/0042-use-postgres.md"
+printf '# 50\n' >"$REPO/docs/adr/archive/0050-old.md"
+printf 'x=1\n# See docs/adr/archive/0050\ny=1\n# See docs/adr/0042\nz=1\n# See docs/adr/archive/0042\n' >"$REPO/src/a.sh"
+git -C "$REPO" add -A
+expect "an ADR path pointer finds its record in its own subfolder only" "1|$(finding src/a.sh 6 necessary)" "$(check "$REPO")"
+
+SHIM="$WORK/mkdir-shim"
+mkdir -p "$SHIM"
+# shellcheck disable=SC2016 # the shim's own expansions run when it runs
+printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >>"$MKDIR_LOG"' "exec \"$(type -P mkdir)\""' "$@"' >"$SHIM/mkdir"
+chmod +x "$SHIM/mkdir"
+new_repo 'comment_lint: block'
+mkdir -p "$REPO/docs/adr/archive/old" "$REPO/docs/adr/proposed" "$REPO/src"
+for record in 0001-a 0002-b archive/0003-c archive/old/0004-d proposed/0005-e; do
+  printf '# x\n' >"$REPO/docs/adr/$record.md"
+done
+printf 'x=1\n# See docs/adr/archive/old/0004\ny=1\n# See docs/adr/proposed/0005\n' >"$REPO/src/a.sh"
+git -C "$REPO" add -A
+MKDIR_LOG="$WORK/mkdir.log"
+: >"$MKDIR_LOG"
+rc="$(
+  cd "$REPO" && env PATH="$SHIM:$PATH" MKDIR_LOG="$MKDIR_LOG" bash "$CHECK" >/dev/null 2>&1 </dev/null
+  printf '%s' "$?"
+)"
+expect "five records in four ADR folders take one mkdir, and pointers into nested folders still pass" "0|1" \
+  "$rc|$(grep -c '/records/docs/adr' "$MKDIR_LOG")"
+
+new_repo 'comment_lint: block'
+mkdir -p "$REPO/docs/adr" "$REPO/src"
+printf '# 42\n' >"$REPO/docs/adr/0042-use-postgres.md"
+printf 'x=1\n# See docs/adr/0042\ny=1\n' >"$REPO/src/a.sh"
+git -C "$REPO" add -A
+long="$(printf 'd%.0s' {1..300})"
+git -C "$REPO" update-index --add --cacheinfo "100644,$(git -C "$REPO" hash-object -w --stdin </dev/null),docs/adr/$long/0009-x.md"
+expect "a record folder mkdir cannot make leaves the other records in place" "0" \
+  "$(check "$REPO" | cut -d'|' -f1)"
+
+new_repo 'comment_lint: block'
 mkdir -p "$REPO/docs/adr" "$REPO/src"
 printf '# 42\n' >"$REPO/docs/adr/0042-use-postgres.md"
 printf 'x=1\n# See ADR-0042\n' >"$REPO/src/a.sh"
