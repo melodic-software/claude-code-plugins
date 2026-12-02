@@ -3,6 +3,30 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.2.4] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+## [18.2.3] - 2026-12-02
+
+### Changed
+
+- `/source-control:babysit-loop`: `reference/paused-wait.md` is now a shared copy of one lane-neutral procedure, so it and `/work-items:work-loop` no longer drift; a resume now resumes the lane's normal work and schedule.
+- Long reference files gain a `## Contents` block linking each section.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+- `/source-control:pull-request` prep cites the loosened-check criterion of `/review:quality-gate` (if enabled) instead of a URL into its private files.
+
+### Removed
+
+- Four retired `.claude/source-control*.md` files under the commit, pull-request and setup skill folders that nothing read.
+
+### Fixed
+
+- `/source-control:worktree`: the `pull-request merge` relationship row says merge transitions the worktree and never removes it.
+- README and babysit-loop prose state current hook behavior and drop a condition on a superseded plan.
+
 ## [18.2.2] - 2026-12-02
 
 ### Fixed

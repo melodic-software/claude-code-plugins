@@ -1,6 +1,6 @@
 ---
 description: "Reshape prose for scanning readers (bottom line first, concise, factual): bare sets posture; target gives word counts, keeps decisions/numbers/asks/errors/warnings, never edits posted records unasked. Use when 'shorten this ticket', 'make this scannable', 'bottom line first'. Not for chat: /discipline:tighten-your-output; .md: /docs-hygiene:compress; restructure: /adhd:clarify; genre: /docs-hygiene:write-for-humans."
-argument-hint: "[target]"
+argument-hint: "[--unattended] [target]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -12,9 +12,14 @@ metadata:
 
 ## Two modes
 
+Take out `--unattended` first, wherever it appears: it is the caller declaring that nobody is
+present, which governs the `/output-style` offer under "Boundary". What remains, if anything, is
+the target.
+
 **Bare invocation sets a standing posture.** Apply the four properties to all
 reader-facing prose you write for the rest of the session. Say once that the
-posture is on, then stop narrating it.
+posture is on, then stop narrating it. Then make the `/output-style` offer in
+[Boundary, the built-in `/output-style` command](#boundary-the-built-in-output-style-command).
 
 **With a target, reshape that text.** The target is anything your tools can
 resolve: pasted text, a file, a URL, a pull request, a tracker item. Look
@@ -133,6 +138,30 @@ a percentage claim.
   `ai-slop:audit` when the `ai-slop` plugin is enabled. This skill inherits
   that plugin's config and adds no punctuation rule of its own.
 - **No detector script, no CI gate.** Judgment plus the word count.
+
+## Boundary, the built-in `/output-style` command
+
+"Be concise from now on" can land on this skill's bare posture or on `/output-style`.
+
+- **`/output-style` (built-in command)**: sets Claude Code's output style; the person types it, and
+  this skill never runs it. Records:
+  [reference/native-output-style.md](reference/native-output-style.md).
+- **This skill (marketplace plugin).** The bare posture lasts for this session only and covers all
+  reader-facing prose (tickets, pull-request bodies, changelogs), not only replies; a target
+  reshapes one text and guards its meaning.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/writing.local.yaml` value wins over the team `<home>/writing.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+
+**Routing.** After a bare call sets the posture, relay the line below to the person; it is
+reserved for the person to run.
+
+If /output-style is available in your session (gate basis: the records in [reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing terse baseline, picking the style yourself.
+
+When the caller passes `--unattended`, omit the offer, write
+`Withheld suggestion (unattended): /output-style` in the output, and do not ask.
+
+**Mutation gate.** `/output-style` changes the person's settings (where: the records above); this
+skill never runs it on the person's behalf and writes no settings.
 
 ## Gotchas
 
