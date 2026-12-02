@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.6] - 2026-12-02
+
+### Fixed
+
+- When a guard loaded before a plugin update denies the newly installed engine, the denial now says the engine is a newer installed version of this plugin and how to load the current guard: run `/reload-plugins`, then `/clear`, and load `/disk-hygiene:clean` again.
+
 ## [2.0.5] - 2026-12-01
 
 ### Fixed

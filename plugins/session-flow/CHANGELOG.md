@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [10.20.1] - 2026-12-02
+
+### Fixed
+
+- `/session-flow:handoff` never tells the user to quit and relaunch Claude Code after a plugin update: a skill loaded before `/reload-plugins` keeps its hooks only until `/clear`, so the existing restore step already loads the new version.
+
 ## [10.20.0] - 2026-12-01
 
 ### Changed

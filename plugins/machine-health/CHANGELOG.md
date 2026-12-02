@@ -3,6 +3,14 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.1] - 2026-12-02
+
+### Fixed
+
+- `network-listeners` now runs in the elevated pass. A standard token cannot open system processes (`wininit`, `services`) or a service's child processes (such as `tailscaled`'s), so their listeners stayed unresolved and the check read `UNKNOWN` even after an elevated pass. The admin token resolves their image paths, and the imported result replaces the standard one.
+
+- `startup-items` reads a StartupApproved value whose first byte is `0x04` as enabled instead of `unknown`. On one host, Explorer launched both such entries (Windows Security's tray icon and the Realtek audio service) at logon, which it does only for an enabled entry. Other undecoded bytes, such as `0x01`, stay `unknown` with their raw value.
+
 ## [0.30.0] - 2026-12-01
 
 ### Changed
