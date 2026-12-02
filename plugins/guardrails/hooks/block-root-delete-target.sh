@@ -603,6 +603,7 @@ rdt_resolved_walk() {
   HOOK_SEG_WORD_QUOTED=(${saved_q[@]+"${saved_q[@]}"})
 }
 
+# re_safe keeps the first reading's verdicts; rdt_check_case then judges ${NAME:?...} as $NAME.
 # shellcheck disable=SC2016,SC2329  # literal `$` patterns; called from the operand loop
 rdt_bare_var() {
   local s="$1" safe=1 unit inner i d n
@@ -739,6 +740,7 @@ rdt_name_set() {
   ((grounded))
 }
 
+# re_safe keeps the first reading's verdicts; rdt_check_case then judges ${NAME:?...} as $NAME.
 # shellcheck disable=SC2016,SC2329  # literal `$` patterns; called from the operand loop
 rdt_led_by_unbound() {
   local name re_plain='^\$([A-Za-z_][A-Za-z0-9_]*|[0-9]|[@*#?$!-])' re_brace='^\$\{([A-Za-z_][A-Za-z0-9_]*)\}' re_safe='^\$\{[A-Za-z_][A-Za-z0-9_]*:\?'
@@ -4226,15 +4228,15 @@ rdt_lit_shape() {
     c="${c#"$stmt"}"
   done
 }
-# Mode `set`: ${NAME:?w}, ${NAME?w}, ${NAME:-w}, ${NAME-w}, ${NAME:=w} and ${NAME=w} expand to $NAME
-# whenever NAME is set and non-empty, so each such unit is read as ${NAME}.
-# Mode `word`: ${NAME:-w}, ${NAME-w}, ${NAME:=w}, ${NAME=w}, ${NAME:+w} and ${NAME+w} can expand to w,
-# so each such unit is read as w with its quotes and backslashes dropped.
-# shellcheck disable=SC2016,SC2329  # literal `${` patterns; called at load and from rdt_check_operand
+# Reads each top-level ${NAME<op>w} unit as it expands when every name is set and non-empty (mode
+# `set`: ${NAME} for :? ? :- - := =, w for :+ +) or when every name is unset (mode `unset`: w for
+# :- - := =, nothing for :+ +, the unit kept for :? ?). A used w loses its quotes and backslashes.
+# Returns 0 when it read a unit, 1 when none, 2 when `strict` (arg 4) meets a w the brace count
+# cannot bound, and 3 when a used w holds $'...' or $"...", which it cannot decode.
+# shellcheck disable=SC2016  # literal `${` patterns
 rdt_reading_to() {
-  local __ua_s="$2" __ua_o="" __ua_in __ua_i __ua_d __ua_n __ua_hit=1
-  local __ua_re='^([A-Za-z_][A-Za-z0-9_]*):?[-?=]'
-  [[ "$3" == word ]] && __ua_re='^([A-Za-z_][A-Za-z0-9_]*):?[-=+]'
+  local __ua_s="$2" __ua_o="" __ua_in __ua_w __ua_i __ua_d __ua_n __ua_hit=1
+  local __ua_re='^([A-Za-z_][A-Za-z0-9_]*):?([-?=+])'
   while [[ "$__ua_s" == *'${'* ]]; do
     __ua_o+="${__ua_s%%'${'*}"
     __ua_s="${__ua_s#*'${'}"
@@ -4260,17 +4262,20 @@ rdt_reading_to() {
       break
     fi
     __ua_in="${__ua_s:0:__ua_i}"
-    if [[ "$__ua_in" =~ $__ua_re ]]; then
+    if [[ "$__ua_in" =~ $__ua_re ]] && [[ "$3" == set || "${BASH_REMATCH[2]}" != '?' ]]; then
+      __ua_w="${__ua_in:${#BASH_REMATCH[0]}}"
       # Quotes, escapes and substitutions can close the expansion before this brace count does.
       if [[ -n "${4:-}" ]]; then
-        [[ "${__ua_in:${#BASH_REMATCH[0]}}" == *[\'\"\\\`]* || "$__ua_in" == *'$('* ]] && return 2
+        [[ "$__ua_w" == *[\'\"\\\`]* || "$__ua_w" == *'$('* ]] && return 2
       fi
-      if [[ "$3" == word ]]; then
-        __ua_in="${__ua_in:${#BASH_REMATCH[0]}}"
-        __ua_o+="${__ua_in//[\'\"\\]/}"
-      else
-        __ua_o+="\${${BASH_REMATCH[1]}}"
-      fi
+      case "$3:${BASH_REMATCH[2]}" in
+        set:+ | unset:- | unset:=)
+          [[ "$__ua_w" == *"\$'"* || "$__ua_w" == *'$"'* ]] && return 3
+          __ua_o+="${__ua_w//[\'\"\\]/}"
+          ;;
+        unset:+) ;;
+        *) __ua_o+="\${${BASH_REMATCH[1]}}" ;;
+      esac
       __ua_hit=0
     else
       __ua_o+="\${$__ua_in}"
@@ -4281,53 +4286,79 @@ rdt_reading_to() {
   return "$__ua_hit"
 }
 
-# shellcheck disable=SC2016,SC2329  # literal `$` patterns; called at load
+# Rewrites "$NAME"/x and "${NAME}"/x as "$NAME/x", which the shell reads the same.
 rdt_join_split_to() {
-  local __js_s="$2" __js_hit=1
+  local __js_s="$2" __js_o="" __js_m __js_hit=1
   local __js_re='"(\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\})"(/'"$RDT_LIT_CH"'*)'
   while [[ "$__js_s" =~ $__js_re ]]; do
-    __js_s="${__js_s/"${BASH_REMATCH[0]}"/\"${BASH_REMATCH[1]}${BASH_REMATCH[2]}\"}"
+    __js_m="${BASH_REMATCH[0]}"
+    __js_o+="${__js_s%%"$__js_m"*}\"${BASH_REMATCH[1]}${BASH_REMATCH[2]}\""
+    __js_s="${__js_s#*"$__js_m"}"
     __js_hit=0
   done
-  printf -v "$1" '%s' "$__js_s"
+  printf -v "$1" '%s' "$__js_o$__js_s"
   return "$__js_hit"
 }
 
+MAX_READING_PASSES=8
+# Binds a literal for one case (`set` or `unset`) from the command read that way, leaving the
+# primary binding to judge every operand as before.
+rdt_lit_case_bind() {
+  local c="$COMMAND" k rc hit=1
+  RDT_LIT_NAME=""
+  RDT_LIT_VAL=""
+  for ((k = 0; k < MAX_READING_PASSES; k++)); do
+    rdt_reading_to c "$c" "$1" strict
+    rc=$?
+    ((rc < 2)) || return 1
+    ((rc == 0)) || break
+    hit=0
+  done
+  rdt_join_split_to c "$c" && hit=0
+  ((hit == 0)) || return 1
+  rdt_lit_shape "$c"
+}
+
 rdt_lit_shape "$COMMAND"
-RDT_LIT_ALT_NAME="$RDT_LIT_NAME"
-RDT_LIT_ALT_VAL="$RDT_LIT_VAL"
-rdt_alt_cmd="$COMMAND"
-rdt_alt_rc=1
+RDT_LIT_SET_NAME="$RDT_LIT_NAME"
+RDT_LIT_SET_VAL="$RDT_LIT_VAL"
+RDT_LIT_UNSET_NAME="$RDT_LIT_NAME"
+RDT_LIT_UNSET_VAL="$RDT_LIT_VAL"
 if [[ -z "$RDT_LIT_NAME" ]]; then
-  rdt_reading_to rdt_alt_cmd "$COMMAND" set strict
-  rdt_alt_rc=$?
-  ((rdt_alt_rc == 2)) || { rdt_join_split_to rdt_alt_cmd "$rdt_alt_cmd" && rdt_alt_rc=0; }
-fi
-if ((rdt_alt_rc == 0)); then
-  rdt_lit_shape "$rdt_alt_cmd"
-  RDT_LIT_ALT_NAME="$RDT_LIT_NAME"
-  RDT_LIT_ALT_VAL="$RDT_LIT_VAL"
+  rdt_lit_case_bind set
+  RDT_LIT_SET_NAME="$RDT_LIT_NAME"
+  RDT_LIT_SET_VAL="$RDT_LIT_VAL"
+  rdt_lit_case_bind unset
+  RDT_LIT_UNSET_NAME="$RDT_LIT_NAME"
+  RDT_LIT_UNSET_VAL="$RDT_LIT_VAL"
   RDT_LIT_NAME=""
   RDT_LIT_VAL=""
 fi
 
 # shellcheck disable=SC2329  # invoked from rdt_check_segment, itself a parser callback
 rdt_check_operand() {
-  local alt k
   rdt_check_reading "$1" "$2" "$1" "$RDT_LIT_NAME" "$RDT_LIT_VAL"
   [[ "$TOOL_NAME" != "PowerShell" ]] || ((RDT_PS_BASHC)) || return 0
-  if rdt_reading_to alt "$1" set || [[ "$RDT_LIT_ALT_NAME" != "$RDT_LIT_NAME" ]]; then
-    rdt_check_reading "$alt" "$2" "$1" "$RDT_LIT_ALT_NAME" "$RDT_LIT_ALT_VAL"
-  fi
-  alt="$1"
-  for ((k = 0; k < 8; k++)); do
-    rdt_reading_to alt "$alt" word || break
-    rdt_check_reading "$alt" "$2" "$1" "$RDT_LIT_ALT_NAME" "$RDT_LIT_ALT_VAL"
-  done
+  rdt_check_case "$1" "$2" set "$RDT_LIT_SET_NAME" "$RDT_LIT_SET_VAL"
+  rdt_check_case "$1" "$2" unset "$RDT_LIT_UNSET_NAME" "$RDT_LIT_UNSET_VAL"
   return 0
 }
 
-# shellcheck disable=SC2329  # invoked from rdt_check_operand
+# A unit nested deeper than MAX_READING_PASSES stays as written and is judged as the first
+# reading judges it.
+rdt_check_case() {
+  local w="$1" k rc hit=1
+  for ((k = 0; k < MAX_READING_PASSES; k++)); do
+    rdt_reading_to w "$w" "$3"
+    rc=$?
+    ((rc == 3)) && rdt_block "bare-variable" "$1"
+    ((rc == 0)) || break
+    hit=0
+  done
+  ((hit == 0)) || [[ "$4" != "$RDT_LIT_NAME" ]] || return 0
+  rdt_check_reading "$w" "$2" "$1" "$4" "$5"
+}
+
 rdt_check_reading() {
   local w="$1" n="$4" norm raw
   if [[ -n "$n" ]] && ((rdt_depth == 1 && rdt_in_subst == 0)); then

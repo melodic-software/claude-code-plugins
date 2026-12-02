@@ -687,7 +687,7 @@ expect_both 'unset suffixed: $TMPDIR/x allowed' 0 --command 'rm -rf $TMPDIR/x'
 expect_both 'unset suffixed: ${S:?}/x blocks like ${S}/x' 2 "${RDT_CWD[@]}" --command 'rm -rf ${S:?}/x'
 expect_both 'unset suffixed: "${S:?}"/x blocks like "$S"/x' 2 "${RDT_CWD[@]}" --command 'rm -rf "${S:?}"/x'
 expect_both 'unset suffixed: ${S?}/x blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf ${S?}/x'
-expect_both 'unset suffixed: a set name read through ${S?} still blocks' 2 "${RDT_CWD[@]}" --command 'S=/tmp/x; echo "$(date)"; rm -rf ${S?}/y'
+expect_both 'unset suffixed: a set name read through ${S?} still blocks (declared overblock)' 2 "${RDT_CWD[@]}" --command 'S=/tmp/x; echo "$(date)"; rm -rf ${S?}/y'
 expect_both 'unset suffixed: a name the resolver binds allowed' 0 "${RDT_CWD[@]}" --command 'S=/tmp/x; rm -rf $S/x'
 expect_both 'unset suffixed: a literal the resolver cannot bind allowed' 0 "${RDT_CWD[@]}" --command 'S=/tmp/x; echo "$(date)"; rm -rf $S/x'
 expect_both 'unset suffixed: a value built on a set name allowed' 0 "${RDT_CWD[@]}" --command 'P=/tmp/a; Q=$P/b; echo "$(date)"; rm -rf $Q/c'
@@ -739,10 +739,18 @@ expect_both 'tree: a :- default outside the tree blocks like its literal' 2 "${R
 expect_both 'tree: a - default outside the tree blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf "${X-/opt/nonexistent-rdt}/x"'
 expect_both 'tree: a := default outside the tree blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf "${X:=/opt/nonexistent-rdt}/x"'
 expect_both 'tree: a :+ alternative outside the tree blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf "${X:+/opt/nonexistent-rdt}/x"'
+expect_both 'tree: a + alternative outside the tree blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf "${X+/opt/nonexistent-rdt}/x"'
+expect_both 'tree: a = default outside the tree blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf "${X=/opt/nonexistent-rdt}/x"'
+expect_both 'tree: an unset :+ before an outside path blocks like /opt/nonexistent-rdt' 2 "${RDT_CWD[@]}" --command 'rm -rf "${X:+build}/opt/nonexistent-rdt"'
+expect_both 'tree: a default holding a name bound outside the tree blocks like "$B/x"' 2 "${RDT_CWD[@]}" --command 'B=/opt/nonexistent-rdt; rm -rf "${A:-$B}/x"'
+expect_both 'tree: "$B/x" bound outside the tree blocks' 2 "${RDT_CWD[@]}" --command 'B=/opt/nonexistent-rdt; rm -rf "$B/x"'
+expect_both 'tree: an ANSI-C default word blocks as unreadable' 2 "${RDT_CWD[@]}" --command "rm -rf plugins\${A:-\$'\\x2f..\\x2f..\\x2frdt-sibling'}"
+expect_both 'tree: a :+ alternative under the tree with a tree suffix allowed' 0 "${RDT_CWD[@]}" --command 'rm -rf "${X:+build/}out"'
 expect_both 'tree: a .. default blocks like ../rdt-sibling' 2 "${RDT_CWD[@]}" --command 'rm -rf "${X:-..}/rdt-sibling"'
 expect_both 'tree: a $HOME default blocks like "$HOME/x"' 2 "${RDT_CWD[@]}" --command 'rm -rf "${X:-$HOME}/x"'
 expect_both 'tree: a nested default outside the tree blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf "${X:-${Y:-/opt/nonexistent-rdt}}/x"'
-expect_both 'tree: a quoted default outside the tree blocks' 2 "${RDT_CWD[@]}" --command "rm -rf \"\${X:-'/opt/nonexistent-rdt'}/x\""
+expect_both 'tree: a single-quoted default inside double quotes blocks (declared overblock)' 2 "${RDT_CWD[@]}" --command "rm -rf \"\${X:-'/opt/nonexistent-rdt'}/x\""
+expect_both 'tree: an unquoted single-quoted default outside the tree blocks' 2 "${RDT_CWD[@]}" --command "rm -rf \${X:-'/opt/nonexistent-rdt'}/x"
 expect_both 'tree: mv from a default outside the tree blocks' 2 "${RDT_CWD[@]}" --command 'mv "${X:-/opt/nonexistent-rdt}/x" y'
 expect_both 'tree: a default under the tree allowed like build/x' 0 "${RDT_CWD[@]}" --command 'rm -rf "${X:-build}/x"'
 expect_both 'tree: a .work default allowed' 0 "${RDT_CWD[@]}" --command 'rm -rf "${X:-.work}/x"'
