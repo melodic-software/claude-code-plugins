@@ -128,13 +128,13 @@ describe('a character outside a literal', () => {
     'a superscript two in a name': `SELECT 1 x${at(0xb2)}DELETE FROM t`,
     'a fullwidth word': `SELECT 1 ${at(0xff24)}${at(0xff25)}`,
     'an ideographic space': `SELECT${at(0x3000)}1`,
-    'an accented letter in a bare name': `SELECT caf${at(0xe9)} FROM t`,
+    'an accented letter in a bare name': `SELECT r${at(0xe9)}sum${at(0xe9)} FROM t`,
   };
   for (const [label, sql] of Object.entries(CASES)) it(`refuses ${label}`, () => refusedWith(sql, /non-ASCII character outside a literal|character that may end a comment/));
 
   it('accepts non-ASCII inside a string and a comment, and refuses it inside a delimited name', () => {
-    accepted(`SELECT N'caf${at(0xe9)}' AS [cafe] -- r${at(0xe9)}sum${at(0xe9)}\n`);
-    refusedWith(`SELECT 1 AS [caf${at(0xe9)}]`, /delimited name/);
+    accepted(`SELECT N'r${at(0xe9)}sum${at(0xe9)}' AS [resume] -- r${at(0xe9)}sum${at(0xe9)}\n`);
+    refusedWith(`SELECT 1 AS [r${at(0xe9)}sum${at(0xe9)}]`, /delimited name/);
   });
 });
 

@@ -1,3 +1,4 @@
+// test-scope: plugins/sql-server/.claude-plugin/plugin.json
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

@@ -28,3 +28,7 @@ plugins/planning/shared/tests/fixtures/state-written-f6f1318.json:generic-api-ke
 plugins/gaming/evals/dl-cyberpunk-preset/prompt.md:generic-api-key:28
 ea0f9aa58e9c81135545a9f1ca10f793c54f4205:plugins/session-flow/evals/fh-confirms-before-resume/scaffold.sh:generic-api-key:39
 6a90825c4e8e5f4a5f90640e62b0ffe93f74795a:plugins/harness-ops/evals/ap-heapsnapshot-never-read/scaffold.sh:generic-api-key:8
+518ceba9e13514354711a46bdfeec41f634832b4:plugins/sql-server/test/adapters/secret/cache.test.mjs:generic-api-key:434
+518ceba9e13514354711a46bdfeec41f634832b4:plugins/sql-server/test/adapters/secret/cache.test.mjs:generic-api-key:443
+518ceba9e13514354711a46bdfeec41f634832b4:plugins/sql-server/test/adapters/secret/cache.test.mjs:generic-api-key:457
+062e468fb516c6767820bdcd93eedfa5cbe2fbca:plugins/sql-server/test/kernel/policy/redactor.test.mjs:generic-api-key:109

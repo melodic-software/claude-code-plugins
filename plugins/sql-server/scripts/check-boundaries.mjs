@@ -63,7 +63,6 @@ const files = [
   ...setupScripts,
 ].sort();
 
-// A module's key is its path under src/, or under the plugin root for a setup script.
 const pluginPath = (file) => (layerOf(file) === 'setup' ? file : `${srcPrefix}${file}`);
 const keyOf = (path) => (path.startsWith(srcPrefix) ? path.slice(srcPrefix.length) : path);
 

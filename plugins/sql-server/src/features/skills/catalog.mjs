@@ -10,7 +10,6 @@ const LONE_CR = /\r(?!\n)/;
 // The ext-skills beta spec, "Limits": https://github.com/modelcontextprotocol/ext-skills/blob/c040fe23ec084fbb540390f994a50c8c75e72f7b/specification/beta/skills.mdx
 const MAX_FILES = 512;
 const MAX_BYTES = 16 * 1024 * 1024;
-// The setup skill runs scripts on the person's machine, so it stays a plugin skill: never served, never reported.
 const PLUGIN_ONLY = 'setup';
 
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });

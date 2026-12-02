@@ -83,7 +83,7 @@ function prepareOldArm(root, ref) {
   const archive = execFileSync('git', ['-C', top, 'archive', commit, ...OLD_ARM_PATHS], { maxBuffer: 256 * 1024 * 1024 });
   execFileSync('tar', ['-x', '-f', '-', '-C', root], { input: archive, stdio: ['pipe', 'ignore', 'pipe'] });
   const prefix = join(root, 'plugins', 'sql-server');
-  // npm is a .cmd shim on Windows, which Node spawns only through a shell.
+  // npm is a .cmd shim on Windows: https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows
   const windows = process.platform === 'win32';
   execFileSync(windows ? `npm ci --prefix "${prefix}"` : 'npm', windows ? [] : ['ci', '--prefix', prefix],
     { shell: windows, timeout: 600_000, stdio: ['ignore', 'ignore', 'pipe'] });

@@ -123,9 +123,7 @@ const reap = (pids) => {
   for (const pid of pids) {
     try {
       process.kill(pid, 'SIGKILL');
-    } catch {
-      // Already gone.
-    }
+    } catch {}
   }
 };
 

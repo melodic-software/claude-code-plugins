@@ -1,3 +1,4 @@
+// test-scope: plugins/sql-server/.claude-plugin/plugin.json
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ALPHA_READ, call, cancel, stack, stdio, until } from './stack.mjs';
@@ -90,7 +91,7 @@ describe('notifications/cancelled', () => {
     assert.deepEqual(s.lines, []);
   });
 
-  it('S96 (6) a cancel with no _meta is honoured while requests carry 2026-07-28 _meta', async () => {
+  it('S96 (6) a cancel with no _meta is honored while requests carry 2026-07-28 _meta', async () => {
     const s = stack({ driver: hangStatements });
     const io = stdio(s.server);
     const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };

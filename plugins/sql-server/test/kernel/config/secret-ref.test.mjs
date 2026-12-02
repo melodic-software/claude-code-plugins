@@ -75,9 +75,8 @@ describe('a secret reference names an environment variable or a command', () => 
     it(`refuses a password flag carrying a value in argv: ${JSON.stringify(args)}`, () => refusesAt(['/opt/helper', ...args], at));
   }
 
-  // A bare short flag is a password flag only for a client known to take its password there:
-  // sqlcmd, bcp and osql take -P attached or as the next element, the MySQL and MariaDB clients
-  // take -p attached only, and their bare --password prompts.
+  // sqlcmd, bcp and osql take -P attached or as the next element: https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-utility
+  // MySQL and MariaDB clients take -p attached only: https://dev.mysql.com/doc/refman/8.4/en/connection-options.html#option_general_password
   const CLIENT_FLAGGED = [
     [['/usr/bin/mysql', '-phunter2'], 1],
     [['/usr/bin/mariadb.sh', '-phunter2'], 1],

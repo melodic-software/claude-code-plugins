@@ -267,8 +267,8 @@ describe('tools/list', () => {
 
 describe('a config that cannot be loaded at first start', () => {
   const invalid = writeConfig('invalid.json', { schemaVersion: 1, environments: { alpha: { server: 'localhost', databases: ['app'], auth: reader, readOnly: true } } });
-  const unparseable = join(configDir, 'unparseable.json');
-  writeFileSync(unparseable, '{ "schemaVersion": 1, ');
+  const unparsable = join(configDir, 'unparsable.json');
+  writeFileSync(unparsable, '{ "schemaVersion": 1, ');
   const calls = [
     ['describe_environments', {}],
     ['query', { sql: 'SELECT 1 AS one' }],
@@ -279,7 +279,7 @@ describe('a config that cannot be loaded at first start', () => {
   ];
   const cases = [
     ['missing', join(configDir, 'missing.json'), /missing\.json is not in force: cannot read --config/],
-    ['unparseable', unparseable, /unparseable\.json is not in force: cannot parse --config .* it is not valid JSON/],
+    ['unparsable', unparsable, /unparsable\.json is not in force: cannot parse --config .* it is not valid JSON/],
     ['invalid', invalid, /invalid\.json is not in force: the config does not match config\.v1\.schema\.json: \/environments\/alpha\/readOnly: unknown property/],
   ];
 

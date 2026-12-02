@@ -41,8 +41,6 @@ function isTypePosition(tokens, k) {
 /** A word, or a bracketed or quoted name as SQL Server resolves it: case-insensitive, trailing spaces dropped. */
 const nameOf = (t) => (t.kind === 'ident' ? t.value.trimEnd().toUpperCase() : t.value);
 
-// Name families that compile text they are given, read a file or a share, or reach outside the
-// server, matched as prefixes so a new member of a family is refused too.
 const OUTSIDE_PREFIXES = Object.freeze([
   'DM_CRYPTOGRAPHIC_PROVIDER', 'DM_EXEC_DESCRIBE_FIRST_RESULT_SET', 'DM_OS_ENUMERATE_', 'DM_OS_FILE_', 'FN_DUMP_DBLOG',
   'FN_GET_AUDIT_FILE', 'FN_TRACE_', 'FN_XE_', 'SP_DESCRIBE_', 'SP_EXECUTESQL', 'SP_OA',
@@ -119,9 +117,6 @@ function functionRefusal(tokens, k) {
   return undefined;
 }
 
-// Words that may follow a complete term (a name, a value, a closing parenthesis) inside one
-// SELECT. Any other word there is an alias, at most one per term; past that, or a reserved
-// word, it starts a second statement. Everything not listed is refused, so an omission fails closed.
 const OPERAND_KEYWORDS = new Set([
   'ALL', 'AND', 'ANY', 'APPLY', 'AS', 'AT', 'BETWEEN', 'BY', 'CASE', 'COLLATE', 'CROSS', 'DISTINCT', 'ELSE', 'ESCAPE',
   'EXCEPT', 'EXISTS', 'FETCH', 'FIRST', 'FOR', 'FROM', 'FULL', 'GROUP', 'HAVING', 'IN', 'INNER', 'INTERSECT', 'IS',
@@ -183,7 +178,6 @@ function namedWordRefusal(word) {
 
 const secondStatement = (what) => `${what} starts a second statement after a complete SELECT: only one read statement may run`;
 
-// The directives of a FOR XML or FOR JSON clause; several take a parenthesized argument.
 const FOR_OPTIONS = new Set([
   'AUTO', 'BASE64', 'BINARY', 'ELEMENTS', 'EXPLICIT', 'INCLUDE_NULL_VALUES', 'JSON', 'PATH', 'RAW', 'ROOT', 'TYPE',
   'WITHOUT_ARRAY_WRAPPER', 'XML', 'XMLDATA', 'XMLSCHEMA', 'XSINIL', 'ABSENT',
@@ -236,7 +230,6 @@ function createContinuationCheck() {
     const prev = tokens[k - 1];
     const afterAs = isWord(prev, 'AS');
     if (top !== undefined) {
-      // TOP takes one count, a number, a variable or one parenthesized expression; the select list starts after it.
       if (top === 'count' && (t.kind === 'number' || (t.kind === 'word' && t.value.startsWith('@')))) {
         top = undefined;
         return undefined;

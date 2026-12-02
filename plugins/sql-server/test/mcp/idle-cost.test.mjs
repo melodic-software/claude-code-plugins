@@ -1,3 +1,4 @@
+// test-scope: plugins/sql-server/.claude-plugin/plugin.json
 // test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

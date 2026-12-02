@@ -71,10 +71,8 @@ describe('S108 the principal key, per secret kind', () => {
     });
   });
 
-  // The separate-login rule treats an unset tenant as possibly any tenant, and an unset clientId as
-  // possibly the identity a clientId names (off a managed or workload identity, DefaultAzureCredential
-  // falls through to one developer credential whatever clientId says), so blocks whose keys differ
-  // may still sign in as one login.
+  // Off a managed or workload identity, DefaultAzureCredential falls through to a developer credential whatever clientId says:
+  // https://learn.microsoft.com/en-us/javascript/api/@azure/identity/defaultazurecredential
   const RULE = [
     ['no tenant against a named tenant, no clientId', entra(), entra({ tenantId: TENANT }), 'refused'],
     ['one clientId, a tenant on one side only', entra({ clientId: CLIENT }), entra({ clientId: CLIENT, tenantId: TENANT.toUpperCase() }), 'refused'],

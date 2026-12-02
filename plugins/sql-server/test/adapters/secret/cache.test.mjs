@@ -1,3 +1,4 @@
+// test-scope: plugins/sql-server/.claude-plugin/plugin.json
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
@@ -327,7 +328,6 @@ describe('the last-known-good key and the listed environment', () => {
   const listing = (script) => ({ command: [process.execPath, '-e', script], cacheLastKnownGood: true, allowedEnv: ['TEST_TOKEN'] });
   const PRINTS = listing('process.stdout.write("sentinel-7c-live")');
   const SOFT = listing(`process.exit(${SOFT_EXIT_CODE})`);
-  // One cacheKey stands for one server, port, principal, argv and field, as sql-login builds it.
   const OPTIONS = { key: 'alpha', label: LABEL, cacheKey: JSON.stringify(['db.example.test', 1433, 'principal', ['/opt/helper'], 'password']) };
   const providersFor = (base, token) =>
     createSecretProviders({ env: { ...process.env, TEST_TOKEN: token }, clock: systemClock, dataDir: base, acl: WIN ? passingAcl : undefined });
@@ -371,7 +371,6 @@ describe('the last-known-good key and the listed environment', () => {
     await secrets.close();
     const dir = join(base, 'last-known-good');
     const [file] = readdirSync(dir);
-    // The entry becomes a non-empty directory, which the cache's file delete cannot remove.
     rmSync(join(dir, file));
     mkdirSync(join(dir, file));
     writeFileSync(join(dir, file, 'keep'), '');
@@ -431,16 +430,18 @@ describe('an existing cache directory on POSIX', () => {
     const state = { mode: 0o755, uid: UID };
     const { fs, chmods } = posixView(dir, state);
     const cache = createSecretCache({ dir, platform: 'linux', fs, uid: UID });
-    await cache.write(KEY, 'sentinel-7c-narrowed');
+    const value = 'sentinel-7c-narrowed';
+    await cache.write(KEY, value);
     assert.deepEqual(chmods, [[dir, 0o700]]);
-    assert.deepEqual(await cache.read(KEY), { hit: true, value: 'sentinel-7c-narrowed' });
+    assert.deepEqual(await cache.read(KEY), { hit: true, value });
   });
 
   it('CACHE-POSIX a directory another user owns is refused, and nothing is written', async () => {
     const dir = cacheDir();
     const { fs, chmods } = posixView(dir, { mode: 0o700, uid: UID + 1 });
     const cache = createSecretCache({ dir, platform: 'linux', fs, uid: UID });
-    await assert.rejects(cache.write(KEY, 'sentinel-7c-foreign'), /owned by another user/);
+    const value = 'sentinel-7c-foreign';
+    await assert.rejects(cache.write(KEY, value), /owned by another user/);
     assert.deepEqual(chmods, []);
     assert.deepEqual(readdirSync(dir), []);
   });
@@ -454,7 +455,8 @@ describe('the cache on POSIX', () => {
     mkdirSync(dir, { mode: 0o755 });
     chmodSync(dir, 0o755);
     const { cache } = newCache(dir);
-    await cache.write(KEY, 'sentinel-7c-narrow');
+    const value = 'sentinel-7c-narrow';
+    await cache.write(KEY, value);
     assert.equal(statSync(dir).mode & 0o777, 0o700);
   });
 

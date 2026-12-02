@@ -1,3 +1,4 @@
+// test-scope: plugins/sql-server/.claude-plugin/plugin.json
 // test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,8 +19,6 @@ after(() => {
   for (const path of [dir, projectDir, dataDir]) rmSync(path, { recursive: true, force: true });
 });
 
-// The helper reads its mode from a file named in its argv, not from a listed variable: a listed
-// variable's value joins the cache key, so a mode passed that way would miss every entry.
 const MODE_FILE = join(dir, 'mode');
 const HELPER = [
   process.execPath,
@@ -39,9 +38,11 @@ function configFile(password, server) {
 
 const REFUSED = { kind: 'login', number: 18456, message: "Login failed for user 'reader'." };
 
-/** One server process lifetime: one query on alpha, with the helper in the given mode. */
+/**
+ * One server process lifetime: one query on alpha, with the helper in the given mode. A null data
+ * sets no CLAUDE_PLUGIN_DATA, argDir passes a --data-dir launch argument, and refuse refuses every sign-in.
+ */
 async function run(mode, { data = dataDir, cache = true, argDir, method = 'tools/call', server = 'alpha.example.test', refuse = false, secret = SENTINEL } = {}) {
-  // data null: no CLAUDE_PLUGIN_DATA; argDir: a --data-dir launch argument; refuse: every sign-in is refused.
   const input = new PassThrough();
   const output = new PassThrough();
   const stderr = new PassThrough();

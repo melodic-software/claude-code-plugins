@@ -1,4 +1,5 @@
 // test-scope: plugins/sql-server/.claude-plugin/plugin.json
+// test-scope: plugins/sql-server/test/fixtures/skills/served/**
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { describe, it } from 'node:test';

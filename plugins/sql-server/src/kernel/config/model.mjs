@@ -16,16 +16,9 @@ const PASSWORD_PAIR = /(^|[;\s])(password|passwd|pwd)\s*=/i;
 const CONNECTION_STRING_PAIR =
   /(^|;)\s*(server|data source|addr|address|network address|initial catalog|database|user id|uid|authentication)\s*=/i;
 const CONNECTION_URL = /^(jdbc:)?(sqlserver|mssql):\/\//i;
-// A password-named flag, its name ending in the password word, then `=` or `:` and its value or
-// the end of the element: `--password=x`, `/pwd:x`, `--db-password x`, `--dbPassword=x`. Any
-// prefix counts before password, passwd, pwd or passphrase; `pass` counts alone or after a `-` or
-// `_`, so --bypass and --compass are not password flags. A short `-p` or `-P` counts here only
-// with `=` or `:` attached (`-p=x`), for any helper.
 const PASSWORD_FLAG = /^(?:(?:--?|\/)(?:[\w-]*(?:password|passwd|pwd|passphrase)|(?:[\w-]*[-_])?pass)(?:[=:]|$)|-p[=:])/i;
-// Clients whose short flag takes the password, by argv[0]'s base name without .exe, .cmd, .sh or
-// .bat, the flag's case included: sqlcmd, bcp and osql take -P with the value attached or as the
-// next element (their -p is something else); the MySQL and MariaDB clients take -p with the value
-// attached only, and a bare --password, since either alone prompts.
+// sqlcmd, bcp and osql take -P attached or as the next element: https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-utility
+// MySQL and MariaDB clients take -p attached only: https://dev.mysql.com/doc/refman/8.4/en/connection-options.html#option_general_password
 const SHORT_PASSWORD_FLAGS = new Map([
   ...['sqlcmd', 'bcp', 'osql'].map((name) => [name, { flag: '-P', next: true }]),
   ...['mysql', 'mysqldump', 'mysqladmin', 'mysqlsh', 'mysqlimport', 'mysqlcheck', 'mariadb', 'mariadb-dump', 'mariadb-admin'].map((name) => [
@@ -33,7 +26,6 @@ const SHORT_PASSWORD_FLAGS = new Map([
     { flag: '-p', next: false },
   ]),
 ]);
-// A value naming where the password lives, not the password.
 const SECRET_LOCATION = /^(?:env|file):./;
 
 const programOf = (path) =>

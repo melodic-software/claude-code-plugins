@@ -1,3 +1,4 @@
+// test-scope: plugins/sql-server/.claude-plugin/plugin.json
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,7 +34,6 @@ describe('the helper working directory', () => {
 
   describe('re-checked before each spawn', () => {
     const UID = 1000;
-    // An in-memory file system: each path maps to its stat fields, and mkdtemp hands out numbered paths.
     const fakeFs = () => {
       const entries = new Map();
       let made = 0;
@@ -63,7 +63,8 @@ describe('the helper working directory', () => {
     it('keeps an unchanged directory across spawns', async () => {
       const { fs, calls } = fakeFs();
       const dir = directory(fs);
-      assert.equal(await dir.get(), await dir.get());
+      const first = await dir.get();
+      assert.equal(await dir.get(), first);
       assert.equal(calls.mkdtemp, 1);
     });
 

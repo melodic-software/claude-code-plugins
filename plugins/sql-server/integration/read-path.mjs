@@ -65,11 +65,8 @@ const ATTEMPTS = [
 
 const PERMISSION_REFUSAL = /permission/i;
 
-// The read reject list refuses @@OPTIONS and @@TRANCOUNT, and sys.dm_exec_sessions has no column for
-// XACT_ABORT or IMPLICIT_TRANSACTIONS
-// (https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-exec-sessions-transact-sql),
-// so this probe checks the settings that view holds, and OPTIONS_PROBE checks the other two through a
-// local environment whose reads skip the reject list.
+// sys.dm_exec_sessions has no XACT_ABORT or IMPLICIT_TRANSACTIONS column, so OPTIONS_PROBE reads those two through @@OPTIONS:
+// https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-exec-sessions-transact-sql
 const SESSION_PROBE = `SELECT s.transaction_isolation_level AS isolation, s.lock_timeout AS lockTimeout,
   s.open_transaction_count AS openTransactions, DB_NAME() AS db, s.program_name AS app
 FROM sys.dm_exec_sessions AS s WHERE s.session_id = @@SPID`;
@@ -114,7 +111,6 @@ const IDENTITY_PROBE = 'SELECT SUSER_SNAME() AS login, DB_NAME() AS db';
 const SLOW_READ = 'SELECT COUNT_BIG(*) AS n FROM sys.all_objects AS a CROSS JOIN sys.all_objects AS b CROSS JOIN (SELECT TOP (5) object_id FROM sys.all_objects) AS c';
 const LONG_READ = 'SELECT COUNT_BIG(*) AS n FROM sys.all_objects AS a CROSS JOIN sys.all_objects AS b CROSS JOIN sys.all_objects AS c';
 
-// The objects the hunt inputs below name, as the impersonation probe built them in its database.
 const HUNT_OBJECTS = [
   'USE [app];',
   'CREATE TABLE dbo.t (a int NULL, name AS CAST(a AS nvarchar(20)));',
@@ -130,8 +126,6 @@ const linkedServerBatch = (saPassword) => `EXEC sp_addlinkedserver @server = N'l
 EXEC sp_addlinkedsrvlogin @rmtsrvname = N'lnk', @useself = N'FALSE', @locallogin = NULL, @rmtuser = N'sa', @rmtpassword = N'${saPassword.replaceAll("'", "''")}';
 EXEC sp_serveroption N'lnk', N'data access', N'true';`;
 
-// Hunt inputs that executed on an admin connection; under impersonated-reader each must meet a permission refusal.
-// The ids are the hunt fixture's (test/fixtures/read-filter-hunt.json) or the impersonation probe's.
 const HUNT_INPUTS = [
   { label: 'e12 numeric-literal EXEC', sql: "SELECT 1.e0EXEC('INSERT dbo.t VALUES (1)')" },
   { label: 'b_insert INSERT', sql: 'INSERT dbo.t (a) VALUES (99)' },

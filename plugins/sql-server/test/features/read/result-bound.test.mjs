@@ -1,3 +1,4 @@
+// test-scope: plugins/sql-server/.claude-plugin/plugin.json
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
@@ -84,7 +85,6 @@ async function callQuery(config, input, sql) {
 describe('the result bound', () => {
   it('S135 a result under both bounds is byte-identical to the read path recorded before the bound existed', async () => {
     const { response } = await callQuery(SNAPSHOT.config, SNAPSHOT.input, SNAPSHOT.request.sql);
-    // The recording also carries structuredContent; a success result is its text only, which holds the same data.
     const { structuredContent: recordedData, ...recordedResult } = SNAPSHOT.response.result;
     assert.deepEqual(response, { ...SNAPSHOT.response, result: recordedResult });
     assert.equal(response.result.content[0].text, SNAPSHOT.response.result.content[0].text);

@@ -62,7 +62,9 @@ describe('skill resources over stdio', () => {
   it('read each skill resource as its file text, byte for byte', async () => {
     const [list] = await exchange(fixtureServer(), [{ method: 'resources/list' }]);
     const uris = list.result.resources.map((resource) => resource.uri);
+    assert.ok(uris.length > 0);
     const reads = await exchange(fixtureServer(), uris.map((uri) => ({ method: 'resources/read', params: { uri } })));
+    assert.equal(reads.length, uris.length);
     reads.forEach((response, i) => {
       assert.deepEqual(response.result.contents, [{ uri: uris[i], mimeType: 'text/markdown', text: readFileSync(fileOf(uris[i]), 'utf8') }]);
       assert.deepEqual(Buffer.from(response.result.contents[0].text, 'utf8'), readFileSync(fileOf(uris[i])));
@@ -114,6 +116,7 @@ describe('skill resources over stdio', () => {
     ];
     for (const modern of [true, false]) {
       const responses = await exchange(fixtureServer(), uris.map((uri) => ({ method: 'resources/read', params: { uri }, modern })));
+      assert.equal(responses.length, uris.length);
       responses.forEach((response, i) => {
         assert.equal(response.result, undefined, JSON.stringify(uris[i]));
         assert.equal(response.error.code, modern ? ERROR_CODES.invalidParams : ERROR_CODES.resourceNotFound, JSON.stringify(uris[i]));
@@ -126,6 +129,7 @@ describe('skill resources over stdio', () => {
       { method: 'skills/list', modern: false },
       { method: 'skills/get', params: { uri: 'skill://alpha-guide/SKILL.md' }, modern: false },
     ]);
+    assert.equal(responses.length, 2);
     for (const response of responses) assert.equal(response.error.code, ERROR_CODES.methodNotFound);
   });
 

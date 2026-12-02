@@ -134,17 +134,17 @@ describe('the output redactor: encoded forms of a registered value', () => {
     });
   }
 
-  const SECRET_33 = 'sentinel-7c-0123456789abcdefghijk';
+  const SENTINEL_33 = 'sentinel-7c-0123456789abcdefghijk';
   for (const offset of [0, 1, 2]) {
     for (const [alphabet, toText] of [
       ['base64', (bytes) => bytes.toString('base64')],
       ['base64url', (bytes) => bytes.toString('base64url')],
     ]) {
       it(`REDACT-ENC removes the value inside a ${alphabet} blob at byte offset ${offset}`, () => {
-        const blob = toText(Buffer.from(`${'x'.repeat(offset)}${SECRET_33}-trailing-bytes`));
+        const blob = toText(Buffer.from(`${'x'.repeat(offset)}${SENTINEL_33}-trailing-bytes`));
         const firstInnerChar = 4 * Math.ceil(offset / 3);
         const inside = blob.slice(firstInnerChar + 4, firstInnerChar + 16);
-        const out = redactorWith(SECRET_33).redact(`Authorization: Basic ${blob}`);
+        const out = redactorWith(SENTINEL_33).redact(`Authorization: Basic ${blob}`);
         assert.ok(out.includes('[redacted]'), out);
         assert.equal(out.includes(inside), false, `a run of the encoded value survived: ${out}`);
       });
@@ -180,12 +180,11 @@ describe('the output redactor: password pairs', () => {
     });
   }
 
-  // The backstop errs toward redaction: prose after a password key and a colon loses its next word.
   for (const [text, expected] of [
     ['{"text":"Reset your password: open the link we sent; it expires in 1 day"}', '{"text":"Reset your password: [redacted] the link we sent; it expires in 1 day"}'],
     ['Your password : must have 8 characters', 'Your password : [redacted] have 8 characters'],
   ]) {
-    it(`REDACT-PAIR redacts the word after a mid-line password colon in prose: ${JSON.stringify(text)}`, () => {
+    it(`REDACT-PAIR errs toward redaction, taking the word after a mid-line password colon in prose: ${JSON.stringify(text)}`, () => {
       assert.equal(createRedactor().redact(text), expected);
     });
   }

@@ -1,47 +1,28 @@
 const MARK = '[redacted]';
 const ESCAPE_LEVELS = 3;
-// A shorter base64 run would match ordinary text often enough to mangle output.
 const MIN_BASE64_RUN = 8;
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-// A registered value shorter than this is removed only where a whole message or a whole JSON
-// string equals it: as a substring, a one to three character value would rewrite ordinary text
-// everywhere. Basis: judgment.
+/**
+ * A registered value shorter than this is removed only where a whole message or a whole JSON
+ * string equals it: as a substring, a one to three character value would rewrite ordinary text
+ * everywhere.
+ */
 export const MIN_SUBSTRING_LENGTH = 4;
 
-// Each quoted or braced value also ends at the end of the text, so an unterminated one is
-// consumed whole in one pass instead of being rescanned from every later key.
 const PAIR_VALUE = String.raw`(?:\{[^}]*(?:\}\}[^}]*)*(?:\}|$)|"[^"]*(?:""[^"]*)*(?:"|$)|'[^']*(?:''[^']*)*(?:'|$)|[^;\r\n]*)`;
-// A password key: password, passwd, pwd or passphrase in any case, not followed by a letter or
-// digit, and preceded by the start, any character that is not a letter or digit (`--password`,
-// `db-password`, `SA_PASSWORD`, `"password`), a camelCase boundary (dbPassword, AdminPwd,
-// DBPassword) or, written all in capitals, a capital letter (PGPASSWORD, ADMINPWD). So
-// passwordHint, mypwd and compassword are not keys. The backstop errs toward redaction:
-// over-matching ordinary text costs readability only, missing a key leaks a password.
 const PASSWORD_WORD = '[Pp](?:[Aa][Ss][Ss](?:[Ww](?:[Oo][Rr][Dd]|[Dd])|[Pp][Hh][Rr][Aa][Ss][Ee])|[Ww][Dd])';
 const PASSWORD_KEY = String.raw`(?:(?:(?<![\p{L}\p{N}])|(?<=[\p{Ll}\p{N}])(?=P)|(?<=\p{L})(?=P\p{Ll}))${PASSWORD_WORD}|(?<=\p{Lu})(?:PASSWORD|PASSWD|PASSPHRASE|PWD))(?![\p{L}\p{N}])`;
-// A quoted value: `\"…\"` inside a JSON string, `"…"` or `'…'`. A raw quote closes on its line
-// before whitespace, punctuation, a quote or the end, so a JSON string boundary after the key
-// (`"password: ","x":1`) is never taken for a value; none of them is closed by the text's end.
 const QUOTED_VALUE = String.raw`\\"(?:[^"\\\r\n]|\\[^"\r\n])*\\"|"(?:[^"\\\r\n]|\\.)*"(?![^\s;,.!?)\]}"'\\])|'[^'\r\n]*'(?![^\s;,.!?)\]}"'\\])`;
-// A `key=value` pair anywhere. A `key: value` pair with any value up to `;` or the line end where
-// its key is the line's first word; anywhere else, a quoted value or the next run with no
-// whitespace, `;`, `"` or `\`, whatever follows, so "your password: open the link" loses "open".
 const PASSWORD_PAIR = new RegExp(String.raw`(${PASSWORD_KEY})(\s*=\s*)${PAIR_VALUE}`, 'gu');
 const PASSWORD_LINE = new RegExp(String.raw`^([ \t]*[^\s:=]*?${PASSWORD_KEY})([ \t]*:[ \t]*)${PAIR_VALUE}`, 'gmu');
 const PASSWORD_COLON = new RegExp(String.raw`(${PASSWORD_KEY})([ \t]*:[ \t]*)(${QUOTED_VALUE}|[^\s;"\\]+)`, 'gu');
-// A JSON member whose key ends in a password key: "password", "dbPassword", "db_password".
 const JSON_PASSWORD = new RegExp(String.raw`("[^"\\]*?${PASSWORD_KEY}"\s*:\s*)"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)`, 'gu');
-// A quote between the key and its colon (`"password": x`, `'password': 'x'`, an escaped
-// `\"password\":\"x\"`): a quoted value or a bare scalar such as a number, never an object or array.
 const QUOTED_KEY = new RegExp(String.raw`(${PASSWORD_KEY}(\\?["']))(\s*:\s*)(${QUOTED_VALUE}|[^\s,;{}\[\]"'\\]+)`, 'gu');
-// A dash flag followed by blanks and a value not starting with `-`: `--password x`, `-pwd x`.
 const DASH_FLAG = new RegExp(String.raw`((?<![\p{L}\p{N}_-])--?[\p{L}\p{N}_-]*?${PASSWORD_KEY})([ \t]+)(?!-)(${QUOTED_VALUE}|[^\s;"\\]+)`, 'gu');
-// The authority's userinfo up to its last `@`, since a raw `@` may sit inside the password.
 const URL_USERINFO = /\b([a-z][a-z0-9+.-]{0,31}:\/\/[^\s:/@]{0,256}:)[^\s/]*(?=@)/giu;
-// A known client's short password flag, from the client's name to the end of its line:
-// sqlcmd, bcp and osql take `-P` attached or after blanks; the MySQL and MariaDB clients take
-// `-p` attached only, since a bare `-p` prompts.
+// sqlcmd, bcp and osql take -P attached or after blanks: https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-utility
+// MySQL and MariaDB clients take -p attached only: https://dev.mysql.com/doc/refman/8.4/en/connection-options.html#option_general_password
 const SQL_CLIENT_LINE = /(?<![\w-])(?:sqlcmd|bcp|osql)(?![\w-])[^\r\n]*/giu;
 const SQL_CLIENT_FLAG = new RegExp(String.raw`(?<!\S)(-P)([ \t]*)(?!-)(${QUOTED_VALUE}|[^\s;"\\]+)`, 'gu');
 const MYSQL_CLIENT_LINE = /(?<![\w-])(?:mysql(?:dump|admin|sh|import|check)?|mariadb(?:-dump|-admin)?)(?![\w-])[^\r\n]*/giu;

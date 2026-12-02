@@ -435,8 +435,7 @@ describe('the command secret provider: a tree it cannot reach', () => {
     assert.deepEqual(h.execs, []);
   });
 
-  // After 'exit' the PID may already name another process, so taskkill by PID could end it.
-  it("CMD-UNCLEAN win32: after the child's exit, a descendant holding stdout open past the timeout ends hard with no taskkill", async () => {
+  it("CMD-UNCLEAN win32: after the child's exit, when its PID may name another process, a descendant holding stdout open past the timeout ends hard with no taskkill", async () => {
     const exited = [];
     const h = harness({ platform: 'win32', behave: (child) => setImmediate(() => exited.push(child.emit('exit', 0, null))) });
     const hung = resolveWith(h, 'win32');

@@ -74,9 +74,9 @@ describe('anthropic/maxResultSizeChars', () => {
   });
 
   it('is absent on the tools whose results stay small', async () => {
-    for (const tool of await listed()) {
-      if (!LARGE_RESULT_TOOLS.includes(tool.name)) assert.equal(tool._meta?.[MAX_RESULT_SIZE_CHARS], undefined, tool.name);
-    }
+    const small = (await listed()).filter((tool) => !LARGE_RESULT_TOOLS.includes(tool.name));
+    assert.ok(small.length > 0);
+    for (const tool of small) assert.equal(tool._meta?.[MAX_RESULT_SIZE_CHARS], undefined, tool.name);
   });
 
   it('is the same on every registration, whatever its state', async () => {
