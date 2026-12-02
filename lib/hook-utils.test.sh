@@ -1946,6 +1946,17 @@ gitinv_is "git.cmd is git on every platform" \
   gitinv_is "a variable bound to another tool stays judged as git" \
     'rc=0 gi=0 words=[$E|push] dirs=[] sub=push sub_idx=1 cfg=[] kinds=[] alias=none exps=[]' \
     '$E' push
+  gitinv_is "an expansion before a wrapper and git yields to the git after it" \
+    'rc=0 gi=2 words=[${A=}|env|git|push] dirs=[] sub=push sub_idx=3 cfg=[] kinds=[] alias=none exps=[]' \
+    '${A=}' env git push
+  hook::git_invocation 'W=env'
+  gitinv_deep=()
+  for ((gitinv_k = 0; gitinv_k < 400; gitinv_k++)); do gitinv_deep+=('$W'); done
+  if hook::git_resolve_index "${gitinv_deep[@]}" push && ((HOOK_GIT_RESOLVED_GI == 0)); then
+    ok "git_invocation: 400 copies of a bound wrapper are judged in one pass, as git at the first"
+  else
+    fail "git_invocation (400 bound wrappers): rc=$? gi=$HOOK_GIT_RESOLVED_GI"
+  fi
   hook::reset_analysis_state
 }
 

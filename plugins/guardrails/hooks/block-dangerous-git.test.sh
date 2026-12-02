@@ -2185,6 +2185,17 @@ same_verdict() {
   same_verdict "backticks as the command word" 2 "git push --force" '`which git` push --force'
   same_verdict "a default-value expansion as the command word" 2 "git push --force" '"${G:=git}" push --force'
   same_verdict "a substitution holding an assignment" 2 "git push --force" '"$(env X=1 which git)" push --force'
+  same_verdict "an assignment-shaped expansion before a wrapper and git" 2 "git push --force" '${A=} env git push --force'
+  same_verdict "two assignment-shaped expansions before git" 2 "git push --force" '${A=} ${B=} git push --force'
+  same_verdict "eval of a variable bound to a git command" 2 "git push --force" 'C="git push --force"; eval $C'
+  same_verdict "a binding that would supply the subcommand is not spliced" 2 "git push --force" 'G="git status"; $G push --force'
+  same_verdict "a binding that would swallow the subcommand is not spliced" 2 "git push --force" 'G="git -C"; $G push --force'
+  same_verdict "REPLY, which read binds without a NAME= word, is not spliced" 2 \
+    "git push --force origin main" "REPLY='git status'; read <<<git; \$REPLY push --force origin main"
+  same_verdict "a bound wrapper before git keeps its chdir" 2 \
+    "sudo -D $REPO_SHA256 git push --force-with-lease=main:$SHA1_OID origin main" \
+    "G=\"sudo -D $REPO_SHA256\"; \$G git push --force-with-lease=main:$SHA1_OID origin main"
+  same_verdict "an unbound word before a bound git" 2 "git push --force" 'G=git; $X $G push --force'
   same_verdict "an expansion ending in /git" 2 "git push --force" '"$(dirname "$x")/git" push --force'
   same_verdict "a Windows path to git.exe" 2 "git push --force" '"C:/Program Files/Git/cmd/git.exe" push --force'
   same_verdict "git.exe" 2 "git push --force" "git.exe push --force"

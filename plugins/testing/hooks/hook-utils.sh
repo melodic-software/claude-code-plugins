@@ -1978,12 +1978,15 @@ hook::git_is_bin() {
   esac
 }
 
+unset HOOK_SHELL_VARS
+declare -gA HOOK_SHELL_VARS=()
+
 # Records the literal value a segment binds to a variable; '$' marks one no literal holds.
 hook::shell_vars_note() {
   local a name val
-  if [[ -z "${HOOK_SHELL_VARS_ARMED:-}" ]]; then
-    declare -gA HOOK_SHELL_VARS=()
-    HOOK_SHELL_VARS_ARMED=1
+  if [[ -n "${HOOK_SHELL_VARS_STALE:-}" ]]; then
+    for a in "${!HOOK_SHELL_VARS[@]}"; do HOOK_SHELL_VARS[$a]='$'; done
+    HOOK_SHELL_VARS_STALE=""
   fi
   case "${1-}" in
     [A-Za-z_]*=*)
@@ -1999,7 +2002,7 @@ hook::shell_vars_note() {
       return 0
       ;;
     eval | source | .)
-      for a in "${!HOOK_SHELL_VARS[@]}"; do HOOK_SHELL_VARS[$a]='$'; done
+      HOOK_SHELL_VARS_STALE=1
       return 0
       ;;
     *) return 0 ;;
@@ -2039,7 +2042,7 @@ hook::git_resolve_index() {
   HOOK_GIT_RESOLVED_WRAPPER_DIRS=()
   # shellcheck disable=SC2178  # nameref to the array result global, not a string assignment
   local -n w=HOOK_GIT_RESOLVED_WORDS
-  local n=${#w[@]} i=0 tok
+  local n=${#w[@]} i=0 tok fb=-1 spliced=0
 
   while ((i < n)); do
     tok="${w[i]}"
@@ -2075,6 +2078,7 @@ hook::git_resolve_index() {
                 w=(${HOOK_ENV_S_WORDS[@]+"${HOOK_ENV_S_WORDS[@]}"} "${w[@]:i+skip}")
                 n=${#w[@]}
                 i=0
+                fb=-1
                 continue
                 ;;
               -C | --chdir)
@@ -2151,7 +2155,11 @@ hook::git_resolve_index() {
       command | exec | builtin | eval | !)
         ((i++))
         while ((i < n)) && [[ "${w[i]}" == -* && "${w[i]}" != "--" ]]; do
-          [[ "${tok##*/}" == command && "${w[i]}" == -*[vV]* ]] && return 1
+          if [[ "${tok##*/}" == command && "${w[i]}" == -*[vV]* ]]; then
+            ((fb >= 0)) || return 1
+            HOOK_GIT_RESOLVED_GI=$fb
+            return 0
+          fi
           [[ "${w[i]}" == "-a" ]] && ((i++))
           ((i++))
         done
@@ -2172,31 +2180,49 @@ hook::git_resolve_index() {
           HOOK_GIT_RESOLVED_GI=$i
           return 0
         fi
-        [[ "$tok" == *[\$\`\(]* ]] || return 1
-        [[ "${tok##*[/\\]}" =~ ^[A-Za-z0-9._+-]+$ ]] && return 1
-        if [[ "$tok" =~ ^\$(\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$ ]]; then
+        if [[ "$tok" != *[\$\`\(]* || "${tok##*[/\\]}" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+          ((fb >= 0)) || return 1
+          HOOK_GIT_RESOLVED_GI=$fb
+          return 0
+        fi
+        if ((! spliced)) && [[ -z "${HOOK_SHELL_VARS_FROZEN:-}${HOOK_SHELL_VARS[IFS]+x}" &&
+          "$tok" =~ ^\$(\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$ ]]; then
           local var="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
-          if [[ -n "${HOOK_SHELL_VARS[$var]+x}" && "${HOOK_SHELL_VARS[$var]}" != '$' ]]; then
+          # Bash binds these without a NAME= word the segments would show.
+          case "$var" in
+            _ | REPLY | MAPFILE | OPTARG | OPTIND | PWD | OLDPWD | COPROC | BASH*) var="" ;;
+            *) ;;
+          esac
+          if [[ -n "$var" && -n "${HOOK_SHELL_VARS[$var]+x}" && "${HOOK_SHELL_VARS[$var]}" != '$' ]]; then
             local -a split=() saved=("${w[@]}") saved_dirs=(${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]+"${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]}"})
+            local opaque_sub=-1
+            spliced=1
             read -r -d '' -a split <<<"${HOOK_SHELL_VARS[$var]}"
-            HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${saved[@]:0:i}" ${split[@]+"${split[@]}"} "${saved[@]:i+1}" &&
+            HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${saved[@]}" &&
+              hook::git_resolve_subcommand "$HOOK_GIT_RESOLVED_GI" "${HOOK_GIT_RESOLVED_WORDS[@]}" &&
+              ((HOOK_GIT_SUB_IDX > i)) && opaque_sub=$((HOOK_GIT_SUB_IDX - 1 + ${#split[@]}))
+            # The splice may add wrappers and global options, never move the subcommand.
+            if HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${saved[@]:0:i}" ${split[@]+"${split[@]}"} "${saved[@]:i+1}" &&
+              { ((opaque_sub < 0)) ||
+                { hook::git_resolve_subcommand "$HOOK_GIT_RESOLVED_GI" "${HOOK_GIT_RESOLVED_WORDS[@]}" &&
+                  ((HOOK_GIT_SUB_IDX == opaque_sub)); }; }; then
               return 0
+            fi
             w=("${saved[@]}")
+            n=${#w[@]}
             HOOK_GIT_RESOLVED_WRAPPER_DIRS=(${saved_dirs[@]+"${saved_dirs[@]}"})
             HOOK_GIT_RESOLVED_GI=-1
           fi
         fi
-        # The segment stream has no scope, so a binding that names no git cannot clear the word.
-        if ((i + 1 < n)) && hook::git_is_bin "${w[i + 1]}"; then
-          ((i++))
-          continue
-        fi
-        HOOK_GIT_RESOLVED_GI=$i
-        return 0
+        # An unresolved expansion is git unless a later word resolves; the segment stream has no
+        # scope, so a binding that names no git cannot clear it.
+        ((fb >= 0)) || fb=$i
+        ((i++))
         ;;
     esac
   done
-  return 1
+  ((fb >= 0)) || return 1
+  HOOK_GIT_RESOLVED_GI=$fb
 }
 
 # shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
@@ -2377,7 +2403,8 @@ hook::git_alias_admit() {
 hook::reset_analysis_state() {
   unset HOOK_ALIAS_ADMIT_ARMED HOOK_ALIAS_MEMO HOOK_ALIAS_WORK
   unset HOOK_ALIAS_SEEN HOOK_SHELL_ALIAS_SEEN HOOK_EFFECTIVE_BASE
-  unset HOOK_SHELL_VARS_ARMED HOOK_SHELL_VARS
+  HOOK_SHELL_VARS=()
+  HOOK_SHELL_VARS_STALE=""
 }
 
 hook::_bps_chars() {
