@@ -3770,6 +3770,80 @@
         "suggest_sentence": false
       },
       "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "figma:figma-generate-diagram",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "visualization",
+        "skill": "visualize",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The official figma plugin's skill turns Mermaid into an editable FigJam diagram through the Figma MCP server; visualization:visualize picks a form and medium and renders inline, to a local page, a published Artifact or a diagram file, and has no FigJam medium. They meet only when the person asks for a diagram in FigJam: route that request to /figma:figma-generate-diagram (if enabled) and keep every other medium here. FigJam is treated as a hosted canvas, so `hosted_canvas: deny` or a medium whose publishes is false holds the route. Route, not suggest, because the skill is model-invocable. Owner-approved row C49 of the 2.1.333 native surface review ('go with recommendations', interview Q10), with the owner's integration ruling of route over the report's suggest.",
+      "evidence": [
+        "upstream SKILL.md (skills/figma-generate-diagram/SKILL.md) at figma/mcp-server-guide commit 43a06ff1738935ad5c3d9b0437b5373aaf45cdc3, the source the claude-plugins-official marketplace entry pins: '`generate_diagram` takes Mermaid.js syntax and produces an editable FigJam diagram'",
+        "invoked by the user or the model: the upstream frontmatter sets no disable-model-invocation, and its description triggers on diagram requests visualized in FigJam",
+        "our description: Decide the best visual form (mermaid, table, chart, sketch, page) and medium, then render"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "figma/mcp-server-guide at commit 43a06ff1738935ad5c3d9b0437b5373aaf45cdc3 (pinned by the claude-plugins-official marketplace's figma entry, installed as figma 2.2.211; path confirmed by the GitHub contents API 2026-12-02)",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the claude-plugins-official marketplace's figma entry pins a commit with changes under skills/figma-generate-diagram, or the skill is renamed, removed, made user-only, or stops writing to FigJam",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
+        "name": "SendUserFile",
+        "class": "builtin-tool",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "visualization",
+        "skill": "visualize",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in tool sends session files to the person's device (rendered or as a download) when a Remote Control client is connected or in a cloud session; visualization:visualize writes a local HTML page and opens it on this machine. When the tool resolves in this session, send the local page with it, rendered, as well as reporting the path; a resolved medium whose publishes is false keeps the page on the machine. Owner-approved row D34 of the 2.1.333 native surface review ('go with recommendations', interview Q10); its education:teach and playbooks:repo-sweep pairs ship in their own plugins' changes.",
+      "evidence": [
+        "`SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'",
+        "docs: https://code.claude.com/docs/en/tools-reference.md, the SendUserFile row of the tools table, read 2026-12-02: a `display` input (`render` or `attach`), available with a Remote Control client or in a cloud session, delivery through Anthropic-hosted infrastructure",
+        "our Local-file placement step writes the page to a private temp directory, opens it with the platform opener and reports the absolute path"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 (the /harness-ops:inventory extraction of the installed native build; builtin_tools lane) for the 2.1.333 native surface review",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it user-only, or the tools reference changes where it is available, its display options, or where delivery runs",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
     }
   ],
   "dismissals": [
