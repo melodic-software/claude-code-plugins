@@ -370,6 +370,17 @@ test("with merge.pin-hold false, a trusted pull request armed at X and pushed to
   assert.ok(result.lines.some((line) => line.includes(`#500 trusted author: pin holds are off (merge.pin-hold), so this does not disarm it: its head moved from ${OLD_HEAD}`)), result.lines.join("\n"));
   const held = await run([clean({ autoMergeRequest: armed, comments: [lanesComment(pinBody(OLD_HEAD))], labels: { totalCount: 1, nodes: [{ name: "do-not-merge" }] } })], { env: switchesOff("pin-hold") });
   assert.equal(disarms(held).length, 1, "a hold label still disarms it");
+  assert.ok(!held.lines.some((line) => line.includes("so this does not disarm it")), "a pull request another hold disarms logs no skipped pin");
+});
+
+test("with merge.lane-source-hold absent from the config, #19128's lane-source shape stays unarmed", async () => {
+  const config = JSON.parse(readFileSync(ENV.RESOLVED_CONFIG, "utf8"));
+  delete config.merge["lane-source-hold"];
+  const file = join(tempDir("trusted-arm-"), "resolved.json");
+  writeFileSync(file, JSON.stringify(config));
+  const result = await run([recorded("19128", { labels: { totalCount: 0, nodes: [] } })], { env: { RESOLVED_CONFIG: file } });
+  assert.equal(armedHeads(result), 0);
+  assert.match(leftLine(result, 19128), /lane source/);
 });
 
 test("with merge.lane-source-hold false, #19128's lane-source shape is armed and the run logs the lane source it skipped", async () => {

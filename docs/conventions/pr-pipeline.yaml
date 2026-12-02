@@ -841,7 +841,7 @@ merge:
   verify-authors: lane-or-owner
   pin-hold: false
   verify-approval-lift: false
-  lane-source-hold: false
+  lane-source-hold: true
   escalation-freeze-on-comment: false
   escalation-trusted-push: false
   dependabot:

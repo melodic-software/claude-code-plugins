@@ -830,21 +830,21 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
 }
 
 /** What a trusted author's hold switch turned off would have held, for the log, or null. */
-export function trustedHoldsOff(pull, facts, bot, { pinHold = true, laneSourceHold = true } = {}) {
+export function trustedHoldsOff(pull, facts, bot, { pinHold = true, laneSourceHold = true } = {}, action = "none") {
   const off = [];
   if (!laneSourceHold && pull.autoMergeRequest == null && Array.isArray(facts.laneSources) && facts.laneSources.length > 0) {
     off.push(`lane-source holds are off (merge.lane-source-hold), so nothing holds it for this: ${laneSourceReason(facts.laneSources)}`);
   }
-  const moved = !pinHold && pull.autoMergeRequest != null && Array.isArray(facts.comments) ? pinMoved(facts.comments, bot, pull.headRefOid, true) : null;
+  const moved = !pinHold && action !== "disarm" && pull.autoMergeRequest != null && Array.isArray(facts.comments) ? pinMoved(facts.comments, bot, pull.headRefOid, true) : null;
   if (moved !== null) {
     off.push(`pin holds are off (merge.pin-hold), so this does not disarm it: ${moved}`);
   }
   return off.length === 0 ? null : off.join("; ");
 }
 
-/** What the lanes App PR pin hold would have disarmed, for the log when merge.pin-hold is off, or null. */
-export const pinHoldOff = (pull, detail, bot, pinHold) =>
-  !pinHold && pull.autoMergeRequest != null && detail != null ? pinMoved(detail.comments?.nodes, bot, pull.headRefOid) : null;
+/** What the lanes App PR pin hold would have disarmed, for the log when merge.pin-hold is off and nothing else disarms it, or null. */
+export const pinHoldOff = (pull, detail, bot, pinHold, action = "none") =>
+  !pinHold && action !== "disarm" && pull.autoMergeRequest != null && detail != null ? pinMoved(detail.comments?.nodes, bot, pull.headRefOid) : null;
 
 function stalePin(comments, bot, head) {
   const moved = pinMoved(comments, bot, head, true);
@@ -1643,7 +1643,7 @@ export async function main({ env = process.env, github, actions, laneReads, veri
         }
         ({ action, reason, pin, pinUnchanged } = decideTrusted(pull, humanGated, facts, slug, holds, trustedSwitches));
       }
-      const offHold = trustedHoldsOff(pull, facts, slug, trustedSwitches);
+      const offHold = trustedHoldsOff(pull, facts, slug, trustedSwitches, action);
       if (offHold !== null) {
         console.log(`enable-auto-merge: #${pull.number} trusted author: ${escapeCommand(offHold)}`);
       }
@@ -1877,7 +1877,7 @@ export async function main({ env = process.env, github, actions, laneReads, veri
           widen && (detail === null || unmarked)
             ? { action: "none", reason: labelHold, clears: undefined, comment: undefined, withdraw: undefined, partial: undefined, fold: null }
             : decide(judged, judging, detail));
-        const unpinned = pinHoldOff(pull, detail, slug, pinHold);
+        const unpinned = pinHoldOff(pull, detail, slug, pinHold, action);
         if (unpinned !== null) {
           console.log(`enable-auto-merge: #${pull.number} pin holds are off (merge.pin-hold), so this does not disarm it: ${escapeCommand(unpinned)}`);
         }

@@ -1577,8 +1577,8 @@
         },
         "lane-source-hold": {
           "type": "boolean",
-          "default": false,
-          "description": "true leaves a trusted person's pull request that changes a lane source pr-review-main reviews (babysit_review_evidence.lane_source) unarmed for a person to merge (enable-auto-merge.mjs decideTrusted). Absent or false: the change arms like any other once pr-verify passes, and enable-auto-merge logs each lane source that would have held it."
+          "default": true,
+          "description": "true, absent, unreadable or any value but false leaves a trusted person's pull request that changes a lane source pr-review-main reviews (babysit_review_evidence.lane_source) unarmed for a person to merge (enable-auto-merge.mjs decideTrusted), because no reader gates pr-review-main's findings. false: the change arms like any other once pr-verify passes, and enable-auto-merge logs each lane source that would have held it."
         },
         "escalation-freeze-on-comment": {
           "type": "boolean",
