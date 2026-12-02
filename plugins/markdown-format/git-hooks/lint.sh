@@ -35,22 +35,6 @@ if [[ " $CHECKS_ARGS " == *" --resolve "* ]]; then
   exit 0
 fi
 
-trust_notice() {
-  local msg="markdown-format trust gate: markdownlint-cli2 skipped for files under $1;"
-  case "$2" in
-  gate)
-    msg="$msg it can run repository code and is not approved. Approval is the user's."
-    if ! checks_is_agent; then
-      msg="$msg Review that config and every module it references, then run: mkdir -p '$3' (any change to them revokes the approval)."
-    fi
-    ;;
-  unverifiable) msg="$msg it cannot be verified free of repository code, so lint stays off." ;;
-  unpinnable) msg="$msg it names code through an expression no approval can pin, so lint stays off." ;;
-  *) msg="$msg it can run repository code and there is no approval store, so lint stays off." ;;
-  esac
-  printf '%s\n' "$msg" >&2
-}
-
 candidates=()
 while IFS= read -r -d '' f; do
   rt_wants "$f" && candidates+=("$f")
@@ -60,12 +44,7 @@ done < <(checks_files)
 # shellcheck disable=SC2086 # the config names split on spaces
 checks_refuse_config_drift $RT_DRIFT_CONFIGS -- "${candidates[@]}" || exit 1
 rt_group lint "$PWD" "${candidates[@]}"
-if [[ "$CHECKS_MODE" == pre-commit ]]; then
-  for held in ${MF_HELD[@]+"${MF_HELD[@]}"}; do
-    IFS=$'\t' read -r h_configs h_verdict h_dir <<<"$held"
-    trust_notice "$h_configs" "$h_verdict" "$h_dir"
-  done
-fi
+[[ "$CHECKS_MODE" == pre-commit ]] && mf_trust_notices
 ((RT_GN)) || exit 0
 
 failed=0
@@ -212,13 +191,7 @@ if ((rc > 1)); then
 fi
 
 contract="$CHECKS_TMP/contract"
-sed -n -E -e ':a' -e 's#^([^:]*)\\#\1/#' -e 'ta' -e 's#^\./##' \
-  -e 's/^([^:]+):([0-9]+)(:[0-9]+)? ((error|warning) )?(MD[0-9]+\/.*)$/\1:\2: \6/p' <"$out" >"$contract"
-status=$?
-if ((status != 0)); then
-  checks_tool_failed sed "$status" 'reading the markdownlint findings'
-  exit 1
-fi
+mf_findings <"$out" >"$contract" || exit 1
 if ((rc != 0)) && [[ ! -s "$contract" ]]; then
   printf 'markdown-format: markdownlint-cli2 exited %s and reported no <path>:<line> finding, so the change was not checked:\n' "$rc" >&2
   cat "$out" >&2

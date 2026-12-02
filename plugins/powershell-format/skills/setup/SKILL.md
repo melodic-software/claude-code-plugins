@@ -51,7 +51,7 @@ offers remediation guidance. Both are non-interactive. Never prompt when the act
 
 ## `check` (read-only)
 
-The entries (`${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh` and `lint.sh`), their adapter
+The entry (`${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh`), the end-of-turn `lint.sh`, their adapter
 (`adapters.sh` and `psscriptanalyzer.ps1` beside them) and the resolver they share are the single
 source of truth for what the plugin requires and how it resolves things; step 3 asks the
 resolver itself.
@@ -106,7 +106,7 @@ restores the FAIL semantics. A missing `node` stays FAIL in either state: every 
    inspects, it does not format, lint, or mutate.
 5. **Trust model.** When a row resolved to the adapter, surface the README **Trust model**: the
    settings file is executed-adjacent configuration. A `CustomRulePath` it declares would load
-   and run repository-supplied rule modules, so both entries skip such a settings state until
+   and run repository-supplied rule modules, so the entry and the lint script skip such a settings state until
    the user approves its exact content (a marker under the repository's git common directory in
    `powershell-format/trust-approvals`, one store for every session and commit; any settings or
    rule-module change revokes it). It carries the same trust as build/CI configuration.
@@ -185,10 +185,10 @@ with your own edit tools.
 
 The `format` entry rewrites: at commit it formats the staged PowerShell files and stages the
 result, so tell the user that a commit can change the files it contains, and that a partly
-staged PowerShell file is refused untouched. The `lint` entry only reports findings on the lines
-the commit adds. Each starts `pwsh`, which costs about a second per commit that stages
-PowerShell. A decline of the earlier single entry carries to both. When a
-`PSScriptAnalyzerSettings.psd1` declares `CustomRulePath`, both entries skip that state until
+staged PowerShell file is refused untouched. It formats only the lines the commit adds and
+reports no lint finding: linting runs in CI and in the opt-in end-of-turn check. A decline of the
+earlier single entry carries to it. When a
+`PSScriptAnalyzerSettings.psd1` declares `CustomRulePath`, the entry skips that state until
 the user approves it; tell the user the approval command only in the user's own channel, never
 in text an agent commit would print.
 
@@ -199,7 +199,7 @@ path](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/con
 says when to use it and how to drop it.
 
 When the user does not want an entry in this clone, run
-`node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" decline --entry format` (or `lint`); the
+`node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" decline --entry format`; the
 session-start drift line then stays silent until `verify` runs by hand, and `--undo` reverses it.
 Add `--global` (with or without `--undo`) to decline the entry in every clone;
 `git config --global checks.git-hooks.declined true` declines every entry of every plugin, and an

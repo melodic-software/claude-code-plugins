@@ -5,7 +5,7 @@
     "config": "plugins/markdown-format/git-hooks/lefthook-remote.yml",
     "aggregate": "lefthook-remote.yml"
   },
-  "earlierEntries": [{ "from": "markdown-check", "to": ["format", "lint"] }],
+  "earlierEntries": [{ "from": "markdown-check", "to": ["format"] }],
   "ecosystems": ["markdown"],
   "entries": [
     {
@@ -14,15 +14,6 @@
       "script": "format.sh",
       "tools": ["markdownlint-cli2"],
       "rewrites": true,
-      "resolved": true,
-      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/markdown-gates.sh"]
-    },
-    {
-      "name": "lint",
-      "event": "pre-commit",
-      "script": "lint.sh",
-      "tools": ["markdownlint-cli2"],
-      "rewrites": false,
       "resolved": true,
       "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/markdown-gates.sh"]
     }

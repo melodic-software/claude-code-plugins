@@ -19,13 +19,13 @@ git -C "$REPO" add a.md
 lr_commit format
 lr_expect_pass "format: a staged unformatted file commits"
 expect "format: the committed file is the formatted one" $'# T\n\ntrailing' "$(git -C "$REPO" show HEAD:a.md)"
-lr_skip_keeps markdown-format-remote-format b.md $'# T\n\ntrailing   \n' markdown-format-remote-lint
+lr_skip_keeps markdown-format-remote-format b.md $'# T\n\ntrailing   \n'
 
 printf '# T\n\n<b>x</b>\n' >"$REPO/c.md"
 git -C "$REPO" add c.md
 lr_commit lint
-lr_expect_block "lint: a finding on an added line blocks" markdown-format-remote-lint 'c\.md:3: MD033/no-inline-html'
-lr_skip pre-commit markdown-format-remote-lint commit
+lr_expect_block "a finding format cannot fix, on an added line, blocks the format job" markdown-format-remote-format 'c\.md:3: MD033/no-inline-html'
+lr_skip pre-commit markdown-format-remote-format commit
 
 printf '# D\n\ntext\n' >"$REPO/d.md"
 git -C "$REPO" add d.md
@@ -47,6 +47,6 @@ expect "parallel: true: the committed file is the formatted one" $'# P\n\nparall
 printf '# Q\n\n<b>x</b>\n' >"$REPO/q.md"
 git -C "$REPO" add q.md
 lr_commit parallel-lint
-lr_expect_block "parallel: true: a finding format cannot fix still blocks" markdown-format-remote-lint 'q\.md:3: MD033/no-inline-html'
+lr_expect_block "parallel: true: a finding format cannot fix still blocks" markdown-format-remote-format 'q\.md:3: MD033/no-inline-html'
 
 lr_done

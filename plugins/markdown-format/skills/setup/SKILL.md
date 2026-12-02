@@ -62,8 +62,8 @@ install described below. All are non-interactive. Never prompt when the action i
 ## `check` (read-only)
 
 The hook script (`${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh`), the adapter
-(`${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh`) and the gates it applies for the batch row and both
-pre-commit entries (`${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-gates.sh`) are the single source of
+(`${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh`) and the gates it applies for the batch row and the
+pre-commit entry (`${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-gates.sh`) are the single source of
 truth for what the plugin requires and how it resolves things; step 6 asks the resolver itself.
 
 **Read them first.** Probe what they actually do, don't recite this file. Then read the
@@ -224,8 +224,8 @@ with your own edit tools.
 
 The `format` entry rewrites: at commit it formats the staged Markdown files and stages the result,
 so tell the user that a commit can change the files it contains, and that a partly staged Markdown
-file is refused untouched. The `lint` entry only reports findings on the lines the commit adds. A
-decline of the earlier single entry carries to both.
+file is refused untouched, and that it blocks only on a finding `--fix` leaves on a line the commit
+adds. A decline of the earlier single entry carries to it.
 
 A remote entry stays in the committed `lefthook.yml`, so stop it in one clone by skipping its job,
 `markdown-format-remote-<entry>`, in the clone's untracked `lefthook-local.yml`; a failing remote job prints
@@ -234,7 +234,7 @@ path](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/con
 says when to use it and how to drop it.
 
 When the user does not want an entry in this clone, run
-`node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" decline --entry format` (or `lint`); the
+`node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" decline --entry format`; the
 session-start drift line then stays silent until `verify` runs by hand, and `--undo` reverses it.
 Add `--global` (with or without `--undo`) to decline the entry in every clone;
 `git config --global checks.git-hooks.declined true` declines every entry of every plugin, and an

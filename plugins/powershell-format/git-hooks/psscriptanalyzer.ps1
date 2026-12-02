@@ -219,7 +219,6 @@ if ($sd.ContainsKey("CustomRulePath")) {
 }
 
 $settings = $env:PSSA_SETTINGS
-$lintOut = if ($mode -eq "format") { $env:PSSA_LINT_OUT } else { "" }
 
 Set-Location -LiteralPath $settingsDir
 
@@ -239,10 +238,87 @@ function readSource([string]$file) {
     }
 }
 
+function readRanges {
+    if ([string]::IsNullOrEmpty($env:PSSA_RANGES)) { return $null }
+    $byFile = @{}
+    foreach ($row in [System.IO.File]::ReadAllLines($env:PSSA_RANGES)) {
+        $cols = $row.Split("`t")
+        if ($cols.Count -lt 3) { continue }
+        if (-not $byFile.ContainsKey($cols[0])) {
+            $byFile[$cols[0]] = [System.Collections.Generic.List[int[]]]::new()
+        }
+        $byFile[$cols[0]].Add(@([int]$cols[1], [int]$cols[2]))
+    }
+    $byFile
+}
+
+function topLevelSpans([string]$text, [int]$lineCount) {
+    $perrs = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$perrs)
+    if ($null -eq $ast -or ($null -ne $perrs -and $perrs.Count -gt 0)) { return , @(, @(1, $lineCount)) }
+    $units = [System.Collections.Generic.List[int[]]]::new()
+    if ($ast.ParamBlock) { $units.Add(@($ast.ParamBlock.Extent.StartLineNumber, $ast.ParamBlock.Extent.EndLineNumber)) }
+    foreach ($block in @($ast.DynamicParamBlock, $ast.BeginBlock, $ast.ProcessBlock, $ast.EndBlock, $ast.CleanBlock)) {
+        if ($null -eq $block) { continue }
+        if (-not $block.Unnamed) {
+            $units.Add(@($block.Extent.StartLineNumber, $block.Extent.EndLineNumber))
+            continue
+        }
+        foreach ($st in $block.Statements) { $units.Add(@($st.Extent.StartLineNumber, $st.Extent.EndLineNumber)) }
+    }
+    $sorted = @($units | Sort-Object { $_[0] })
+    $spans = [System.Collections.Generic.List[int[]]]::new()
+    foreach ($u in $sorted) {
+        if ($spans.Count -gt 0 -and $u[0] -le $spans[$spans.Count - 1][1]) {
+            $last = $spans[$spans.Count - 1]
+            $last[1] = [Math]::Max($last[1], $u[1])
+        } else {
+            $spans.Add(@($u[0], $u[1]))
+        }
+    }
+    , $spans.ToArray()
+}
+
+function formatRanges([string]$text, $ranges) {
+    $lines = [System.Collections.Generic.List[string]]::new([regex]::Split($text, "(?<=`n)"))
+    if ($lines.Count -gt 0 -and $lines[$lines.Count - 1] -eq "") { $lines.RemoveAt($lines.Count - 1) }
+    if ($lines.Count -eq 0) { return $text }
+    $spans = topLevelSpans $text $lines.Count
+    for ($i = $spans.Count - 1; $i -ge 0; $i--) {
+        $s = $spans[$i][0]
+        $e = [Math]::Min($spans[$i][1], $lines.Count)
+        $inside = @($ranges | Where-Object { $_[0] -le $e -and $_[1] -ge $s } |
+                Sort-Object { $_[0] } -Descending)
+        if ($inside.Count -eq 0) { continue }
+        $snippet = -join $lines.GetRange($s - 1, $e - $s + 1)
+        $out = $snippet
+        foreach ($r in $inside) {
+            $first = [Math]::Max($r[0], $s) - $s + 1
+            $last = [Math]::Min($r[1], $e) - $s + 1
+            $outLines = [regex]::Split($out, "\r?\n")
+            $last = [Math]::Min($last, $outLines.Count)
+            $out = Invoke-Formatter -ScriptDefinition $out -Settings $settings `
+                -Range @($first, 1, $last, ($outLines[$last - 1].Length + 1))
+        }
+        if ($out -ceq $snippet) { continue }
+        $eol = [regex]::Match($snippet, "\r?\n$").Value
+        if ($eol -and -not $out.EndsWith("`n")) { $out += $eol }
+        $lines.RemoveRange($s - 1, $e - $s + 1)
+        $lines.Insert($s - 1, $out)
+    }
+    -join $lines
+}
+
 function formatFile([string]$file) {
     $src = readSource $file
     if ($null -eq $src) { return }
-    $formatted = Invoke-Formatter -ScriptDefinition $src.Text -Settings $settings
+    if ($null -eq $rangesByFile) {
+        $formatted = Invoke-Formatter -ScriptDefinition $src.Text -Settings $settings
+    } else {
+        $rel = [System.IO.Path]::GetRelativePath($env:PSSA_REPO_ROOT, $file).Replace("\", "/")
+        if (-not $rangesByFile.ContainsKey($rel)) { return }
+        $formatted = formatRanges $src.Text $rangesByFile[$rel]
+    }
     $changedEvenInCaseOnly = $formatted -cne $src.Text
     if ($changedEvenInCaseOnly) {
         if (-not $formatted.EndsWith("`n")) {
@@ -274,8 +350,9 @@ foreach ($rel in $targets) {
     $files.Add(@{ Rel = $rel; File = $file })
 }
 
-$formatFailed = $false
 if ($mode -eq "format") {
+    $rangesByFile = readRanges
+    $formatFailed = $false
     foreach ($t in $files) {
         try {
             formatFile $t.File
@@ -284,20 +361,14 @@ if ($mode -eq "format") {
             $formatFailed = $true
         }
     }
-    $settingsFull = [System.IO.Path]::GetFullPath($settings)
-    $settingsFormatted = @($files | Where-Object {
-            [string]::Equals([System.IO.Path]::GetFullPath($_.File), $settingsFull,
-                [System.StringComparison]::OrdinalIgnoreCase)
-        }).Count -gt 0
-    $gateSignedBytesFormatMayHaveChanged = $sd.ContainsKey("CustomRulePath") -or $settingsFormatted
-    if ($gateSignedBytesFormatMayHaveChanged) { $lintOut = "" }
+    if ($formatFailed) { exit 4 }
+    exit 0
 }
 
 $lintLines = [System.Collections.Generic.List[string]]::new()
 $lintFailed = $false
 $lintFound = $false
 foreach ($t in $files) {
-    if ($mode -eq "format" -and -not $lintOut) { break }
     $rel = $t.Rel
     $file = $t.File
     try {
@@ -310,14 +381,7 @@ foreach ($t in $files) {
         $lintFailed = $true
     }
 }
-$lintRc = if ($lintFailed) { 4 } elseif ($lintFound) { 1 } else { 0 }
-if ($mode -ne "format") {
-    $lintLines
-    exit $lintRc
-}
-if ($lintOut) {
-    [System.IO.File]::AppendAllLines($lintOut, $lintLines)
-    [System.IO.File]::AppendAllText("$lintOut.rc", "$lintRc`n")
-}
-if ($formatFailed) { exit 4 }
+$lintLines
+if ($lintFailed) { exit 4 }
+if ($lintFound) { exit 1 }
 exit 0

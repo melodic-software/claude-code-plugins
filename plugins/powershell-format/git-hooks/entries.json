@@ -5,7 +5,7 @@
     "config": "plugins/powershell-format/git-hooks/lefthook-remote.yml",
     "aggregate": "lefthook-remote.yml"
   },
-  "earlierEntries": [{ "from": "powershell-check", "to": ["format", "lint"] }],
+  "earlierEntries": [{ "from": "powershell-check", "to": ["format"] }],
   "ecosystems": ["powershell"],
   "entries": [
     {
@@ -14,15 +14,6 @@
       "script": "format.sh",
       "tools": ["pwsh"],
       "rewrites": true,
-      "resolved": true,
-      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/psscriptanalyzer.ps1"]
-    },
-    {
-      "name": "lint",
-      "event": "pre-commit",
-      "script": "lint.sh",
-      "tools": ["pwsh"],
-      "rewrites": false,
       "resolved": true,
       "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/psscriptanalyzer.ps1"]
     }
