@@ -647,6 +647,10 @@ def _parse_value(text):
     comment = text.find(" #")
     if comment != -1:
         text = text[:comment].rstrip()
+    if ": " in text or text.endswith(":"):
+        raise ParseError(
+            "unquoted value holding `: `, which YAML reads as a mapping; quote it"
+        )
     return _scalar(text)
 
 
