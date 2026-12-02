@@ -13,8 +13,8 @@ recommend nothing until the user says which build they want. `unknown, re-apply 
 the manifest predates recorded build tags. None of them changes the exit code.
 
 A `game updated by <launcher> (build X -> Y) since the apply` line means the launcher updated the
-game and only game files drifted. The exit code stays 1; offer the refresh in Action: remove,
-Refresh after a game update.
+game and only game files drifted. The exit code stays 1; offer the refresh in [action-remove.md](action-remove.md)
+"Refresh after a game update".
 
 | Exit | Meaning |
 |---|---|

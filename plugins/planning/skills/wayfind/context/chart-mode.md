@@ -99,6 +99,6 @@ skill's chain), stop and report that charting needs an interactive session. Do n
    mode mechanism; no `Mode:` body field.
 6. **Hand off to `work`.** Report the frontier (open, unblocked, unassigned items) **by title**,
    number as a link or suffix, and recommend `/planning:wayfind work`. Start or offer the
-   frontier's research items per `wayfind_research_start` ("Settings"), in parallel (work step
+   frontier's research items per `wayfind_research_start` (SKILL.md "Settings"), in parallel (work step
    4's research exception); their resolutions often sharpen the remaining fog before the first
    HITL session.

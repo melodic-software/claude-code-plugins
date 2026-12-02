@@ -230,7 +230,7 @@ Every run reads [context/evidence-loop.md](context/evidence-loop.md) before Stag
 
 ## Delegation: live-app run + observe
 
-When the proof level requires a live drive, read [context/live-app.md](context/live-app.md).
+Whenever this run drives the live app (a proof level that requires it, an `e2e-*` path match, or a request to test the app), or would and cannot, read [context/live-app.md](context/live-app.md).
 
 ## Edge cases
 

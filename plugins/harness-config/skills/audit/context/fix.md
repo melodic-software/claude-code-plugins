@@ -38,5 +38,3 @@ rename), with the full matrix in [context/procedures.md](procedures.md) "Phase 5
 apply". Adding and moving a deny rule are graded apart on purpose: moving one is #8961 placement, while
 adding one has to be checked against hook coverage that may already hold and against an ask-gate the
 addition would suppress.
-
----

@@ -60,7 +60,7 @@ pwsh -NoProfile -File "${CLAUDE_PLUGIN_ROOT}/skills/dlss5/scripts/Invoke-Dlss5Mo
 | `-ConfirmRefresh` | remove | The token a `game updated by` line printed. Removes the mod, drops the manifest, then applies again with the manifest's build, proxy, preset and `-RestoreComputeSignature`. Only after the user has seen that drift and said yes; see Refresh after a game update in [reference/action-remove.md](reference/action-remove.md) |
 | `-ConfirmReset` | reset | The token the preview run printed. Writes the reset, and refuses if `OptiScaler.ini` changed since that preview. Only after the user has seen the printed list of discarded values and said yes |
 | `-Force` | apply | Lifts only the over-2000-files guard. Only when the user confirms the directory is the exe directory. It has no effect on the anti-cheat gate |
-| `-AcceptAntiCheatRisk` | apply | The game name exactly as the user typed it, after the anti-cheat review below. Never filled in by you |
+| `-AcceptAntiCheatRisk` | apply | The game name exactly as the user typed it, after the anti-cheat review in [reference/action-assess.md](reference/action-assess.md). Never filled in by you |
 | `-AntiCheatResearch` | apply | The research summary shown to the user, one paragraph |
 | `-AntiCheatSources` | apply | The research's `https://` URLs, comma-separated |
 | `-AntiCheatReviewId` | apply | `antiCheat.reviewId` from the `assess` the user reviewed. `apply` refuses when its own reread gives another id |

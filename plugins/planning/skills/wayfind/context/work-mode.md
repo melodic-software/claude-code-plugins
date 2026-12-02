@@ -22,7 +22,7 @@
 4. **Pick one and claim it.** Take the item the user named, else the first frontier item in
    creation order. A `<human-gated>` item is skipped while the person this session claims as (its
    assignee) already holds `wayfind_hitl_concurrency` claimed `<human-gated>` items on the map
-   ("Settings"); other people's claims do not count; with nothing else left,
+   (SKILL.md "Settings"); other people's claims do not count; with nothing else left,
    report which items hold the slots and stop. A named item that is off the frontier, or a named
    `<human-gated>` item while the slots are full, is reported with the reason and not claimed. Claim through `/work-items:track start` (if enabled) (the sibling
    claim model: assignee + lease with a race-safe back-off, no claim label; see
@@ -86,7 +86,7 @@
    data, chart one `interview` item for that service: which fields cross to it and under what
    agreement. One item per selected service, its questions
    grouped inside it; none when no user data crosses. Its resolution feeds the PRD through the
-   closing comment (step 8). Mode follows "Readiness".
+   closing comment (step 8). Mode follows SKILL.md "Readiness".
 7. **Sweep the map after every resolution.** Reread the open items and closed decisions against
    what was just decided:
    - An open item whose premise the resolution invalidated: rewrite its question if one still
