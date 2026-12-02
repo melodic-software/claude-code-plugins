@@ -374,7 +374,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   - `CRIT`: any record in the last 7 days whose `SourceName` matches
     `hardware|disk|memory|bugcheck|kernel-power|WER-SystemErrorReporting`.
   - `WARN`: the average `SystemStabilityIndex` of the last 7 daily rows is below 7.
-  - `WARN`: any `ProductName` has 5 or more records in the last 7 days.
+  - `WARN`: any `ProductName` has 5 or more `Application Error` or `Application Hang` records in
+    the last 7 days. Install and update records (`MsiInstaller`, `WindowsUpdateClient`) are not
+    failures and never count.
   - `INFO`: any record in the last 7 days, or neither the stability table nor the records
     populated.
   - `OK`: no record in the last 7 days and the stability average is 7 or higher.
@@ -1050,7 +1052,11 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 
 - **Severity rubric** (owner-approved judgment rules):
   - `WARN`: an unmuted extension that is any of: loaded unpacked or from the command line;
-    installed at the store location but not from the web store; a Chromium store, external or
+    installed at the store location but not from the web store (Edge records `from_webstore`
+    false for its own Add-ons store and for the Chrome Web Store, so for an Edge extension whose
+    manifest `update_url` is either store's update endpoint the check asks that store's update
+    service whether it lists the id, through `Get-StoreListing.ps1`: listed counts as from the
+    store, while unlisted, or a lookup that fails, stays flagged with its reason); a Chromium store, external or
     policy extension whose install path is absolute (the browser keeps those relative to the
     profile); a Chromium policy extension that no forcelist or ExtensionSettings entry names; a
     Chromium component whose path is not inside the browser's own install folder, or whose install
@@ -1101,7 +1107,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **Category:** `security`
 - **Needs admin:** no, but an unelevated run cannot open other accounts' processes, so a listener
   whose program neither the process nor its service resolves stays unresolved and the check reads
-  `UNKNOWN`. The elevated pass decides how that changes.
+  `UNKNOWN`. Such listeners are typically system processes (`wininit`, `services`) and service
+  child processes. The elevated pass runs the check again with an admin token, which opens them
+  (`Get-ElevationMatrix.ps1`).
 - **Commands:**
 
   ```powershell

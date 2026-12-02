@@ -18,6 +18,12 @@
       "type": "string",
       "enum": ["auto", "terminal", "local-page", "excalidraw", "tldraw", "excalidraw-file"],
       "default": "auto"
+    },
+    "native_suggestions": {
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them.",
+      "type": "string",
+      "enum": ["on", "off"],
+      "default": "on"
     }
   }
 }

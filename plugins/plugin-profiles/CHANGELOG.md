@@ -3,6 +3,19 @@
 All notable changes to the `plugin-profiles` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.14.5] - 2026-12-01
+
+### Changed
+
+- With no usage history, `/plugin-profiles:profile` setup no longer offers to turn on
+  session-telemetry; it offers `/harness-ops:audit-skill-visibility`, which reads skill use from
+  OTEL or session transcripts.
+
+### Removed
+
+- The `always-on` profile no longer lists `session-telemetry@melodic-software`, which is removed
+  from the marketplace.
+
 ## [0.14.4] - 2026-11-29
 
 ### Changed

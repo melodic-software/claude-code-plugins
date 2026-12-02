@@ -521,16 +521,17 @@ fetch() {
   local n='' etag k t0 s
   cf='' hit=- b='' split=0
   rm -f "$tmp/c"
-  if ((parse && ! inc)); then
-    a=(api -i "${@:2}")
+  if ((parse)); then
+    ((inc)) || a=(api -i "${@:2}")
     if [[ $kind == rest && $ep != rate_limit* && ${GHX_ETAG:-1} != 0 ]] &&
       k=$( (
         ((! paged)) || printf 'page\0'
+        ((! inc)) || printf 'include\0'
         printf '%s\0' "$host" "$@"
       ) | key) && mkdir -p "$cache"; then
       cf=$cache/$k
       [[ -s $cf ]] && cp "$cf" "$tmp/c" 2>/dev/null && IFS= read -r etag <"$tmp/c" && [[ -n $etag ]] &&
-        a=(api -i -H "If-None-Match: $etag" "${@:2}")
+        if ((inc)); then a=(api -H "If-None-Match: $etag" "${@:2}"); else a=(api -i -H "If-None-Match: $etag" "${@:2}"); fi
     fi
   fi
   t0=${EPOCHREALTIME:-}
@@ -549,12 +550,18 @@ fetch() {
       if ((paged)); then
         { IFS= read -r _ && IFS= read -r nexturl; } <"$tmp/c"
         tail -n +3 "$tmp/c" >"$tmp/b"
+      elif ((inc)); then
+        head -n "$n" "$tmp/o" | awk 'NR == FNR { if (tolower($0) ~ /^x-ratelimit-/) fresh = fresh "\n" $0; next }
+          FNR == 1 { next }
+          !body && /^\r?$/ { printf "%s", fresh; body = 1 }
+          !body && tolower($0) ~ /^x-ratelimit-/ { next }
+          { printf "%s%s", (FNR > 2 ? "\n" : ""), $0 }' - "$tmp/c" >"$tmp/b" && mv "$tmp/b" "$tmp/o"
       else tail -n +2 "$tmp/c" >"$tmp/b"; fi
       rc=0 hit=hit
       : >"$tmp/e"
       touch "$cf" 2>/dev/null
     elif [[ -n $cf && $rc == 0 && $status == 200 && -n $newtag ]]; then
-      { printf '%s\n' "$newtag" && { ((! paged)) || printf '%s\n' "$nexturl"; } && cat "$tmp/b"; } >"$cf.tmp$$" && mv "$cf.tmp$$" "$cf" && hit=store
+      { printf '%s\n' "$newtag" && { ((! paged)) || printf '%s\n' "$nexturl"; } && cat "$( ((inc)) && echo "$tmp/o" || echo "$tmp/b")"; } >"$cf.tmp$$" && mv "$cf.tmp$$" "$cf" && hit=store
     fi
   fi
   latched=0 server=0

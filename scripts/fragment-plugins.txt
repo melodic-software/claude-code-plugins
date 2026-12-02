@@ -87,7 +87,6 @@ repo-hygiene
 retro-audio
 review
 session-flow
-session-telemetry
 skill-quality
 songwriting
 source-control

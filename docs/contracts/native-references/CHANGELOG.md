@@ -6,6 +6,22 @@ major change; additive guidance is minor; clarification is a patch. The doc ship
 unnumbered, which this file reads as **1.0**; the entry below is the first recorded change and lands
 the changelog the README said would arrive with it.
 
+## [4.0.0] - 2026-12-02
+
+Major: an enforceability verdict changes. Every plugin carrying a suggest sentence now declares
+`native_suggestions`, so the self-check fails, instead of advising on, a suggesting skill without
+`${user_config.native_suggestions}` or a suggesting plugin without the option. The resolution
+names the convention home `<home>` rather than a fixed `docs/conventions`, follows the plugin's
+config doc for its file layers, and states ADR 0064 Decision 7's fallback for an invalid value.
+
+## [3.7.0] - 2026-12-01
+
+Additive. A plugin carrying a suggest sentence declares a `native_suggestions` setting (`on` or
+`off`, resolved through the config cascade); the sentence gains `and native suggestions are on
+(<config pointer>)`; an unattended run writes `Withheld suggestion (unattended): /<name>` instead of
+dropping the sentence silently. The self-check reports a plugin that has not declared the setting,
+as an advisory until every adopter has.
+
 ## [3.6.2] - 2026-11-11
 
 Clarification. The gating-axis and listing-limit pointers no longer carry an as-of date or recheck

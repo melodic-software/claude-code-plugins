@@ -1,15 +1,18 @@
 # GENERATED from lib/session_record.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # -*- coding: utf-8 -*-
-"""One session's `session-record/v2` record, built from its main transcript and its subagents.
+"""One session's `session-record/v2` record, built from its main transcript, subagents and Workflow agents.
 
 Public interface:
 
-- `fingerprint(main, subagents)` is the size, mtime and head hash a stored record keeps, so a
-  collector can skip a session whose files have not changed.
-- `build_record(main, subagents, fp, *, version, digest, redactor, identity, excerpt_chars,
-  excerpt_words, meter=NO_METER)` reads the transcripts through `transcript_reader` and returns the
-  record, calling `meter.check()` before each file and `meter.tick()` after each record. Every
+- `fingerprint(main, subagents, workflow_agents=())` is the size, mtime and head hash a stored
+  record keeps, so a collector can skip a session whose files have not changed.
+- `build_record(main, subagents, fp, *, workflow_agents=(), version, digest, redactor, identity,
+  excerpt_chars, excerpt_words, meter=NO_METER)` reads the transcripts through `transcript_reader`
+  and returns the record, calling `meter.check()` before each file and `meter.tick()` after each
+  record. A Workflow agent (`transcript_reader.WorkflowAgent`) is read as side `sub`, its friction
+  events tagged with its `workflow`; it adds no `subagents.dispatches` row, since it has no meta
+  file and its records carry no timestamps, and `subagents.count` counts only subagents. Every
   stored string from a transcript goes through `Scrubber`, which redacts with `redactor` and counts
   text too long to redact.
 - `RepoIdentity(on_warn=...).lookup(cwd)` is `(repo_identity, worktree)` from `lib/state-key.sh --root <cwd>`,
@@ -310,6 +313,7 @@ class SessionScan:
         self.usage_last: dict[tuple[str, str], tuple[str, tuple]] = {}
         self.agent_calls: dict[str, str] = {}
         self.agent_call_bucket: str | None = None
+        self.in_workflow = False
         self.friction = friction_scan.FrictionScan()
 
     def add(self, record: dict, side: str) -> None:
@@ -393,8 +397,9 @@ class SessionScan:
         """Count the session once when an Agent or Task call returned without error but no subagent file exists.
 
         A rejected, denied or failed call writes no file, so only a call whose tool_result is not
-        an error counts. `subagents.count` counts files; the drift guard's invariant canary reads
-        this count.
+        an error counts. A Workflow agent's call is not counted (`in_workflow`): where its subagent's
+        transcript lands is not known. `subagents.count` counts files; the drift guard's invariant
+        canary reads this count.
         """
         if self.agent_call_bucket is not None and not subagent_files:
             self.census[self.agent_call_bucket]["invariant:subagent_files_missing"] += 1
@@ -413,7 +418,7 @@ class SessionScan:
             self.edits[path] += 1
         if name == "Skill":
             self.skills[str(tool_input.get("skill"))] += 1
-        if name in AGENT_TOOLS and isinstance(tool_id, str):
+        if name in AGENT_TOOLS and isinstance(tool_id, str) and not self.in_workflow:
             self.agent_calls[tool_id] = self.bucket
 
     def _user(self, record: dict, side: str, ts: float | None) -> None:
@@ -548,11 +553,12 @@ class SessionScan:
         }
 
 
-def fingerprint(main: Path, subagents: list[Path]) -> dict:
+def fingerprint(main: Path, subagents: list[Path], workflow_agents: list[Path] = ()) -> dict:
     stat = main.stat()
     with main.open("rb") as handle:
         head = hashlib.sha256(handle.read(HEAD_BYTES)).hexdigest()
     sub_stats = [path.stat() for path in subagents]
+    wf_stats = [path.stat() for path in workflow_agents]
     return {
         "main_size": stat.st_size,
         "main_mtime_ns": stat.st_mtime_ns,
@@ -560,6 +566,9 @@ def fingerprint(main: Path, subagents: list[Path]) -> dict:
         "sub_count": len(sub_stats),
         "sub_size": sum(s.st_size for s in sub_stats),
         "sub_mtime_ns": max((s.st_mtime_ns for s in sub_stats), default=0),
+        "wf_count": len(wf_stats),
+        "wf_size": sum(s.st_size for s in wf_stats),
+        "wf_mtime_ns": max((s.st_mtime_ns for s in wf_stats), default=0),
     }
 
 
@@ -852,6 +861,7 @@ def build_record(
     subagents: list,
     fp: dict,
     *,
+    workflow_agents: list = (),
     version: str,
     digest: str,
     redactor: redact.Redactor,
@@ -863,13 +873,19 @@ def build_record(
     scan = SessionScan(excerpt_words)
     stats: dict[str, int] = {"files": 0}
     dispatches: list[_DispatchScan] = []
-    for path, side, meta in [(main, "main", None), *((s.path, "sub", s.meta) for s in subagents)]:
+    files = [
+        (main, "main", None, None),
+        *((s.path, "sub", s.meta, None) for s in subagents),
+        *((w.path, "sub", None, w.workflow) for w in workflow_agents),
+    ]
+    for path, side, meta, workflow in files:
         meter.check()
         stats["files"] += 1
         agent = (meta or {}).get("agentType")
         agent_name = agent if isinstance(agent, str) else None
-        scan.friction.start_file(side, agent_name)
-        dispatch = _DispatchScan(agent_name) if side == "sub" else None
+        scan.friction.start_file(side, agent_name, workflow)
+        scan.in_workflow = workflow is not None
+        dispatch = _DispatchScan(agent_name) if side == "sub" and workflow is None else None
         if dispatch is not None:
             dispatches.append(dispatch)
         for record in transcript_reader.iter_records(path, stats):
@@ -922,6 +938,7 @@ def build_record(
         },
         "subagents": {
             "count": len(subagents),
+            "workflow_agents": len(workflow_agents),
             "by_type": dict(Counter(str(m.get("agentType")) for m in metas)),
             "by_model": dict(Counter(str(m.get("model")) for m in metas)),
             "by_depth": dict(Counter(str(m.get("spawnDepth")) for m in metas)),

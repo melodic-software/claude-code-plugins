@@ -4,7 +4,7 @@
 
 Full detail for `/source-control:worktree cleanup [<path>...] [--dry-run]`. SKILL.md carries the headline and the safety invariants; this file carries the full procedure (prune → identify → present → execute → verify), including the Windows file-lock handling and the Step 4b branch deletion.
 
-The nightly reap (`<scripts-dir>/worktree-reap.sh`) records why it kept or removed each worktree in its run file, `${XDG_STATE_HOME:-~/.local/state}/worktree-reap/runs/<utc>.jsonl`. When a worktree you are cleaning up is in the newest run file, read its row first: the facts there are why the reap did not remove it. A row marked `review` goes to the `review` action ([review.md](review.md)), which makes its work durable before a cleanup removes it.
+The nightly reap (`<scripts-dir>/worktree-reap.sh`) records why it kept or removed each worktree in its run file, `${XDG_STATE_HOME:-~/.local/state}/worktree-reap/runs/<utc>.jsonl`. When a worktree you are cleaning up is in the newest run file, read its row first: the facts there are why the reap did not remove it. A row with `"cache":"hit"` in its `worktree-reap` facts reused an earlier run's verdict; its `cached_from` names the run file that holds the full facts. A row marked `review` goes to the `review` action ([review.md](review.md)), which makes its work durable before a cleanup removes it.
 
 ## Scope: explicit paths or the whole repository
 
@@ -355,7 +355,7 @@ Substitute `<branch-name>`, `<main-root>` and `<current-worktree-path>` only whe
 - **Windows: emit them for the user.** The running Claude Code process holds the session worktree's directory handle there, so the worktree cannot delete itself. Surface the commands to run from a main-repo terminal (or via the `!` prompt prefix) instead of running them.
 - **A hook blocks a command, on any host: stop, report the block and the command, and emit it for the user.** Try the command and report a block; never route around a hook, and never retry the same command.
 
-**The stranded-work precondition applies here too, and this is where it bites hardest.** Removal left the branch ref intact; this line is what destroys the commits. Run or emit the `git branch -D` line only for a branch whose row was `landed` or `ok`. For `STRANDED`, `UNKNOWN`, or `superseded`, run and emit nothing and say why. A suggested command in a code block reads as vetted, and a user pasting it cannot know the guard was never applied to it. Emit `git -C <path> push -u origin HEAD` instead.
+**The stranded-work precondition applies here too, and this is where it bites hardest.** Removal left the branch ref intact; this line is what destroys the commits. Run or emit the `git branch -D` line only for a branch whose row was `landed` or `ok`. For `STRANDED`, `UNKNOWN`, or `superseded`, run and emit nothing and say why. A suggested command in a code block reads as vetted, and a user pasting it cannot know the guard was never applied to it. Emit `git -C <path> push -u origin HEAD` instead. The nightly reap is the one remover allowed past this rule: it deletes a stranded branch only on a review lane `release` verdict that matches the worktree's current state, after writing the branch's recovery ref ([review.md](review.md#lane-verdicts)).
 
 The branch this deletes may also be checked out by another worktree; `git branch -D` refuses then, which is git protecting the peer, not an error to work around.
 

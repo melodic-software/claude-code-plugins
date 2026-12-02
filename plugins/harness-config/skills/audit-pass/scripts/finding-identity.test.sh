@@ -176,6 +176,30 @@ else
   rc=0
   OUT=$(run validate-record --record "$PROSE" 2>&1) || rc=$?
   assert_exit "1.3: free prose in claim is a hard error" 4 "$rc"
+  assert_contains "and the refusal names it as prose" "$OUT" "free prose"
+
+  SPACED_PARAM=$(mk_record p/s/c 'missing-pattern:Bash(git push --force *)' 'a.md=s:')
+  rc=0
+  OUT=$(run validate-record --record "$SPACED_PARAM" 2>&1) || rc=$?
+  assert_exit "1.3: a bound parameter holding spaces is not prose" 0 "$rc"
+
+  PROSE_COLON=$(mk_record p/s/c 'this rule is wrong: see the docs' 'a.md=s:')
+  rc=0
+  OUT=$(run validate-record --record "$PROSE_COLON" 2>&1) || rc=$?
+  assert_exit "1.3: prose before a colon is still prose" 4 "$rc"
+  assert_contains "and the refusal names it as prose" "$OUT" "free prose"
+
+  for lead in 'Note: some prose' 'Warning: this rule is wrong' 'note: some prose' 'missing-pattern: Bash(git push)'; do
+    rc=0
+    OUT=$(run validate-record --record "$(mk_record p/s/c "$lead" 'a.md=s:')" 2>&1) || rc=$?
+    assert_exit "1.3: a one-word lead before a colon is still prose ($lead)" 4 "$rc"
+    assert_contains "and the refusal names it as prose ($lead)" "$OUT" "free prose"
+  done
+
+  EMPTY_ID=$(mk_record p/s/c ':Bash(git push --force *)' 'a.md=s:')
+  rc=0
+  OUT=$(run validate-record --record "$EMPTY_ID" 2>&1) || rc=$?
+  assert_exit "1.3: a claim with an empty id is refused" 4 "$rc"
 
   WRONG_ID='{"record":"finding","identity":{"check":"p/s/c","claim":"claim.one","pairwise":false,"sites":[{"surface":"a.md","anchor":"s:"}]},"finding_id/v1":"deadbeefdeadbeef"}'
   rc=0

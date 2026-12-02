@@ -273,8 +273,10 @@ to push and the PR saves a CI run. A `draft` state skips this.
 # --push), so a triangular fork checkout pushes to the fork. --dir names the
 # checkout being opened, as a literal absolute path, never one derived from the
 # cwd, which can reset to the main checkout. It pushes that checkout's HEAD by
-# refspec and writes no upstream (§2.4.3 names --head). The script refuses the
-# push remote's default branch. See the script header for the full rationale.
+# refspec, and sets the branch's upstream when it has none and fetch and push
+# resolve to one remote, so a merged branch later reads [gone] and its worktree
+# claim can end. The script refuses the push remote's default branch. See the
+# script header for the full rationale.
 bash "<skill-dir>/scripts/push-branch.sh" --dir "<checkout>" || exit 1
 ```
 

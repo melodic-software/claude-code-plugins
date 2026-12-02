@@ -128,6 +128,9 @@ printf '# Cursor rules\n' >"$TOOLS/.cursor/rules/AGENTS.md"
 printf '# Codex\n' >"$TOOLS/.codex/AGENTS.md"
 printf '# Actions\n' >"$TOOLS/.github/AGENTS.md"
 printf '# Claude dir\n' >"$TOOLS/.claude/CLAUDE.md"
+mkdir -p "$TOOLS/.gemini" "$TOOLS/dot_gemini/rules"
+printf '# Gemini\n' >"$TOOLS/.gemini/AGENTS.md"
+printf '# Gemini plugin rules\n' >"$TOOLS/dot_gemini/rules/AGENTS.md"
 printf '# Src\n' >"$TOOLS/src/AGENTS.md"
 commit_all "$TOOLS"
 
@@ -135,6 +138,8 @@ OUT=$(bash "$SCRIPT" --root "$TOOLS" --home "$TMP/nohome")
 assert_not_contains "a .cursor/AGENTS.md gets no row" "$OUT" ".cursor"
 assert_not_contains "a .codex/AGENTS.md gets no row" "$OUT" ".codex/AGENTS.md"
 assert_not_contains "a .github/AGENTS.md gets no row" "$OUT" ".github/AGENTS.md"
+assert_not_contains "a .gemini/AGENTS.md gets no row" "$OUT" "DIR	.gemini"
+assert_not_contains "a chezmoi dot_gemini/AGENTS.md gets no row" "$OUT" "dot_gemini"
 assert_not_contains "a .claude/CLAUDE.md gets no row" "$OUT" "DIR	.claude"
 assert_contains "an ordinary subtree still gets one" "$OUT" "DIR	src	agents-only"
 

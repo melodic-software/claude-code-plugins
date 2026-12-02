@@ -54,6 +54,18 @@
       "close_previous": true
     },
     {
+      "id": "instruction-placement-audit",
+      "title": "Re-audit instruction placement across the in-scope repositories",
+      "cadence": "quarterly",
+      "area": [],
+      "category": "general",
+      "triggers": [],
+      "last_checked": "2026-11-30",
+      "next_due": "2027-02-28",
+      "notes": "Run /instruction-placement:audit (read-only) over the in-scope repositories to find new misplaced instructions: conventions stranded in docs, situational rules always loaded. Give each finding two independent agent reviews, one on load mechanics and one on substance. Apply path: /instruction-placement:realign applies each accepted move in that repository's worktree, one pull request per repository, and offers each decline's entry for that repository's tracked <home>/instruction-placement.yaml (docs/conventions by default), written only on the operator's explicit yes with their reason (quote the \"anchor/v1\": key where the YAML-subset parser reads the file). Per-finding acceptance stays with an operator until #20315 adds unattended application; until then an unattended run reports findings and applies nothing. Re-check the blocked findings: the ci-workflows and standards bare-baseline experiment, and the codify items medley#2515, ci-runner#656 and .github#332. Record the findings summary, the applied PRs and the declines in the body of the pull request that advances last_checked (/work-items:track recheck). First pass: melodic-software/control-hub#30 (2026-11-30).",
+      "close_previous": true
+    },
+    {
       "id": "model-fallback-targets-watch",
       "title": "Check the model-config fallback targets against the model-adaptation chapters",
       "cadence": "monthly",

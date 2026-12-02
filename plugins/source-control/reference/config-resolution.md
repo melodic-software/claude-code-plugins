@@ -215,6 +215,15 @@ reads the file itself, through a script where the key names one below.
   when git tracks the file, as `pr_body_required_sections` is. Neither is read at the home
   directory or outside a git working tree. An unknown value at a level is reported, naming the
   level, and the default applies.
+- `native_suggestions`: `on` or `off`, default `on`, whether `/source-control:pull-request` and
+  `/source-control:babysit-prs` suggest `/autofix-pr`, a command only the person can run. Resolution,
+  lowest first: the default; the `native_suggestions` `userConfig` value (the skill body names it
+  with `${user_config.native_suggestions}`); the key in `docs/conventions/source-control.yaml`; the
+  key in the personal `docs/conventions/source-control.local.yaml`, which wins. Read by the skill
+  from the working tree. A value other than `on` or `off` is named with its file, key and value, and
+  that layer is dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's
+  value. Under `--unattended` a skill writes
+  `Withheld suggestion (unattended): /autofix-pr` instead of the suggestion.
 - `pr_body_format_gate`: `true` or `false`, default `true`, whether the guardrails plugin's
   `block-body-format-violation` hook refuses a pull request body that breaks the format this
   repository declares: the `pr_body_required_sections` sections, and the opener line where

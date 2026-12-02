@@ -71,7 +71,8 @@ non-secret config files: `settings.json`, `.last-cleanup`, a plugin's `hooks/hoo
 is enforced in `read_json`, which raises rather than reading a file it does not name, so the
 prose and the code cannot drift apart. On Linux the engine also reads `/proc/<pid>/status` and
 `/proc/<pid>/stat`, kernel-generated text with no user content, to tell kernel threads from user
-processes, enforced the same way in `read_proc_text`.
+processes, enforced the same way in `read_proc_text`, and the `/proc/<pid>/exe` link target, the
+executable path, to name runtimes whose comm is a thread name, enforced in `read_proc_link`.
 
 The last two entries are what makes hook enumeration possible: a hook manifest holds an event, a
 matcher, and a command string, and the installed-plugins manifest holds install paths. Neither
@@ -304,11 +305,13 @@ subsystem).
 
 ## Run-end suggestion
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
+
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 
-If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above), run it for the quick health-and-fix pass this timed capture does not perform.
+If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for the quick health-and-fix pass this timed capture does not perform.
 
-**`--unattended`:** omit the suggestion and do not run `/doctor`.
+**`--unattended`:** omit the suggestion, write `Withheld suggestion (unattended): /doctor` in the output, and do not run `/doctor`.
 
 ## Related
 
