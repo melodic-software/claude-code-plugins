@@ -440,10 +440,11 @@ Before acting on a row, read [reference/boundaries.md](reference/boundaries.md) 
 
 - **`design` (bundled skill)**: only the person runs `/design`; never run or publish the canvas or
   cite it in tracked files. **Native suggestions** are on unless `native_suggestions` resolves
-  `off`: a personal `docs/conventions/prototype.local.yaml` value wins over the team
-  `docs/conventions/prototype.yaml` value, which wins over the per-user value
-  `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or
-  `off` is named and that layer dropped); with none set they are on. When off, skip the offer below
+  `off`: a personal `<home>/prototype.local.yaml` value wins over the team `<home>/prototype.yaml`
+  value, which wins over the per-user value `${user_config.native_suggestions}` (a literal
+  unexpanded token means unset; any value but `on` or `off` is named and that layer dropped), with
+  `<home>` resolved and the file layers skipped as
+  [reference/config.md](../../reference/config.md#layers) says; with none set they are on. When off, skip the offer below
   and write nothing in its place. Before building on the mockup host, unless the medium keeps the
   view on this machine, tell the user (under `--unattended`, omit the offer and write
   `Withheld suggestion (unattended): /design` in the output instead):
