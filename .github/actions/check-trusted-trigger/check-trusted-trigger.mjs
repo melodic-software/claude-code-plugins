@@ -25,6 +25,12 @@ const RUN_RECORD_NAME = /^pr-feedback-dispatched-([1-9][0-9]{0,14})-([1-9][0-9]{
 const TARGET_EVENT = "pull_request_target";
 const TARGET_DISPATCHED = ".github/workflows/pr-refine.yml";
 const TARGET_RECORD_NAME = /^pr-unblock-target-dispatched-([0-9a-f]{40})-([1-9][0-9]{0,14})$/;
+export const DISPATCH_CHAINS = new Map([
+  [".github/workflows/pr-verify.yml", [".github/workflows/pr-dispatch-feedback.yml"]],
+]);
+const CHAIN_EVENTS = new Set(["push", "schedule", "workflow_dispatch", "workflow_run"]);
+const CHAIN_RECORD_NAME = /^chain-dispatched(-[1-9][0-9]{0,14})+$/;
+const CHAIN_RECORD_PREFIX = "chain-dispatched-";
 const RECORD_WAIT_MS = 5000;
 const RECORD_MAX_PAGES = 10;
 const RECORD_MAX_CANDIDATES = 20;
@@ -231,11 +237,12 @@ function readRecordName(name, runId, kind) {
   if (typeof name !== "string") {
     return null;
   }
-  if (kind !== "push") {
+  if (kind === "run" || kind === "target") {
     const match = (kind === "run" ? RUN_RECORD_NAME : TARGET_RECORD_NAME).exec(name);
     return match !== null && match[2] === runId ? match[1] : null;
   }
-  return RECORD_NAME.test(name) && name.slice(RECORD_PREFIX.length).split("-").includes(runId)
+  const [pattern, prefix] = kind === "chain" ? [CHAIN_RECORD_NAME, CHAIN_RECORD_PREFIX] : [RECORD_NAME, RECORD_PREFIX];
+  return pattern.test(name) && name.slice(prefix.length).split("-").includes(runId)
     ? true
     : null;
 }
@@ -320,6 +327,23 @@ async function verifyDispatcher({
   const isListedHuman = listedHuman(list, deniedIds);
   const dispatcher = await readOrRefuse(github, `/repos/${repository}/actions/runs/${dispatcherRunId}`);
   const own = await readOrRefuse(github, `/repos/${repository}/actions/runs/${runId}`);
+  if (DISPATCH_CHAINS.get(dispatcher.path)?.includes(own.path) === true) {
+    await verifyChain({
+      github,
+      repository,
+      defaultBranch,
+      isListedHuman,
+      dispatcher,
+      own,
+      dispatcherRunId,
+      runId,
+      dispatchedWorkflow,
+      expectedUpstreamHead,
+      pushedCommit,
+      sleep,
+    });
+    return own;
+  }
   const created = timeOf(own.created_at);
   const started = timeOf(dispatcher.run_started_at);
   const attempt = dispatcher.run_attempt;
@@ -427,6 +451,48 @@ async function verifyDispatcher({
     }
   }
   return own;
+}
+
+async function verifyChain({
+  github,
+  repository,
+  defaultBranch,
+  isListedHuman,
+  dispatcher,
+  own,
+  dispatcherRunId,
+  runId,
+  dispatchedWorkflow,
+  expectedUpstreamHead,
+  pushedCommit,
+  sleep,
+}) {
+  const attempt = dispatcher.run_attempt;
+  const trusted =
+    expectedUpstreamHead === "" &&
+    pushedCommit === "" &&
+    own.path === dispatchedWorkflow &&
+    own.event === "workflow_dispatch" &&
+    CHAIN_EVENTS.has(dispatcher.event) &&
+    dispatcher.repository?.full_name === repository &&
+    dispatcher.head_repository?.full_name === repository &&
+    dispatcher.head_branch === defaultBranch &&
+    SHA.test(dispatcher.head_sha ?? "") &&
+    Number.isInteger(attempt) &&
+    attempt >= 1 &&
+    (attempt === 1 || isListedHuman(dispatcher.triggering_actor));
+  if (!trusted) {
+    throw new Stop("untrusted-actor");
+  }
+  const created = timeOf(own.created_at);
+  const started = timeOf(dispatcher.run_started_at);
+  const windowStart =
+    dispatcher.event === "workflow_run" ? await dispatchJobStart(github, repository, dispatcherRunId, attempt) : started;
+  if (!(started <= created && created <= Math.min(timeOf(dispatcher.updated_at), windowStart + WINDOW_MS))) {
+    throw new Stop("untrusted-actor");
+  }
+  await requireOnDefaultBranch(github, repository, defaultBranch, dispatcher.head_sha, "untrusted-actor");
+  await requireRecorded({ github, repository, dispatcherRunId, runId, kind: "chain", sleep });
 }
 
 async function dispatchJobStart(github, repository, dispatcherRunId, attempt) {

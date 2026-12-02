@@ -4132,3 +4132,117 @@ test("fault-reason: action.yml passes the input as FAULT_REASON, empty by defaul
   assert.match(action, /\n  fault-reason:\n(?: {4}.*\n)+? {4}default: ""\n/);
   assert.match(action, /\n {8}FAULT_REASON: \$\{\{ inputs\.fault-reason \}\}\n/);
 });
+
+const CHAIN_DISPATCHER_WORKFLOW = ".github/workflows/pr-verify.yml";
+const CHAIN_DISPATCHED_WORKFLOW = ".github/workflows/pr-dispatch-feedback.yml";
+const CHAIN_DISPATCHER = {
+  path: CHAIN_DISPATCHER_WORKFLOW,
+  name: "PR Verify",
+  event: "workflow_run",
+  status: "completed",
+  actor: ACTIONS_BOT,
+  triggering_actor: ACTIONS_BOT,
+};
+const chainRecord = (name = `chain-dispatched-${SELF_RUN_ID}`) => listing(record({ name }));
+
+function chainRoutes({ dispatcher = {}, self = {}, artifacts = chainRecord(), jobs = jobsListing(dispatchJob()), ...rest } = {}) {
+  return {
+    ...dispatcherRoutes({
+      dispatcher: { ...CHAIN_DISPATCHER, ...dispatcher },
+      self: { path: CHAIN_DISPATCHED_WORKFLOW, name: "pr-dispatch-feedback", ...self },
+      artifacts,
+      ...rest,
+    }),
+    [dispatcherJobsRoute]: jobs,
+  };
+}
+
+const chainDispatched = (options) =>
+  dispatched({ dispatcherWorkflow: "", dispatchedWorkflow: CHAIN_DISPATCHED_WORKFLOW, ...options });
+
+test("chain dispatcher: a pr-verify.yml workflow_run run on main starts pr-dispatch-feedback.yml with no dispatcher input", async () => {
+  const github = fakeGitHub(chainRoutes());
+  assert.deepEqual(await chainDispatched({ github }), PROCEED);
+  for (const route of [dispatcherJobsRoute, tagRoute, tipRoute, compareRoute, artifactsRoute]) {
+    assert.ok(github.calls.includes(route), `the chain check reads ${route}`);
+  }
+});
+
+for (const event of ["push", "schedule", "workflow_dispatch"]) {
+  test(`chain dispatcher: a listed dispatcher's ${event} run on main proceeds, its window from run_started_at`, async () => {
+    const github = fakeGitHub(chainRoutes({ dispatcher: { event } }));
+    assert.deepEqual(await chainDispatched({ github }), PROCEED);
+    assert.ok(!github.calls.includes(dispatcherJobsRoute), "only a workflow_run dispatcher's window reads its jobs");
+  });
+}
+
+test("chain dispatcher: a re-run attempt of the dispatcher by a listed human proceeds", async () => {
+  const github = fakeGitHub(chainRoutes({ dispatcher: { run_attempt: 2, triggering_actor: KYLE }, jobs: jobsListing(dispatchJob({ run_attempt: 2 })) }));
+  assert.deepEqual(await chainDispatched({ github }), PROCEED);
+});
+
+for (const [label, overrides, options = {}] of [
+  ["the dispatcher's path is not listed", { dispatcher: { path: ".github/workflows/pr-verify-copy.yml" } }],
+  ["the dispatcher's path names the listed file at another ref", { dispatcher: { path: `${CHAIN_DISPATCHER_WORKFLOW}@refs/heads/feat/x` } }],
+  ["the pair is not listed: the dispatcher may not start this workflow", {
+    self: { path: DISPATCHED_WORKFLOW },
+  }, { dispatchedWorkflow: DISPATCHED_WORKFLOW }],
+  ["this run's path is not the gate's dispatched-workflow", {}, { dispatchedWorkflow: DISPATCHED_WORKFLOW }],
+  ["this run's event is not workflow_dispatch", { self: { event: "push" } }],
+  ["the dispatcher ran on a branch other than main", { dispatcher: { head_branch: "feat/forged" } }],
+  ["the dispatcher ran in a fork", { dispatcher: { repository: { id: 2, full_name: "stranger/claude-code-plugins" } } }],
+  ["the dispatcher's head repository is a fork", { dispatcher: { head_repository: { id: 2, full_name: "stranger/claude-code-plugins" } } }],
+  ["the dispatcher has no head repository", { dispatcher: { head_repository: null } }],
+  ["the dispatcher is a pull_request run (PR copy code), even reporting main", { dispatcher: { event: "pull_request" } }],
+  ["the dispatcher is a pull_request_target run", { dispatcher: { event: "pull_request_target" } }],
+  ["the dispatcher is an issues run", { dispatcher: { event: "issues" } }],
+  ["the dispatcher's head_sha is not a SHA", { dispatcher: { head_sha: "main" } }],
+  ["the dispatcher's head_sha is not on main (diverged)", { compare: { status: "diverged" } }],
+  ["a tag shares the default branch name", { [tagRoute]: { ref: "refs/tags/main", object: { sha: DISPATCHER_HEAD, type: "commit" } } }],
+  ["the dispatch came before the dispatcher run started", { self: { created_at: "2026-10-11T12:00:04Z" } }],
+  ["the dispatch came after the dispatcher run's last update", { self: { created_at: "2026-10-11T12:05:01Z" } }],
+  ["the dispatch came 10m01s after the Dispatch job started", {
+    dispatcher: { updated_at: "2026-10-11T12:30:00Z" },
+    self: { created_at: "2026-10-11T12:10:11Z" },
+  }],
+  ["a push dispatcher's dispatch came 10m01s after its run started", {
+    dispatcher: { event: "push", updated_at: "2026-10-11T12:30:00Z" },
+    self: { created_at: "2026-10-11T12:10:06Z" },
+  }],
+  ["a workflow_run dispatcher lists no Dispatch job", { jobs: jobsListing(otherJob({ started_at: "2026-10-11T12:00:06Z" })) }],
+  ["the dispatcher re-run was triggered by github-actions[bot]", {
+    dispatcher: { run_attempt: 2, triggering_actor: ACTIONS_BOT },
+    jobs: jobsListing(dispatchJob({ run_attempt: 2 })),
+  }],
+  ["the dispatcher re-run was triggered by a listed bot, not a human", {
+    dispatcher: { run_attempt: 2, triggering_actor: { login: "claude[bot]", id: 209825114, type: "Bot" } },
+    jobs: jobsListing(dispatchJob({ run_attempt: 2 })),
+  }],
+  ["a push dispatcher's re-run was triggered by github-actions[bot]", { dispatcher: { event: "push", run_attempt: 2, triggering_actor: ACTIONS_BOT } }],
+  ["the dispatcher has no run_attempt", { dispatcher: { run_attempt: null } }],
+  ["the dispatcher recorded no run", { artifacts: listing() }],
+  ["the dispatcher's record names another run", { artifacts: chainRecord("chain-dispatched-38155580530") }],
+  ["the dispatcher's record has the push dispatcher's name", { artifacts: chainRecord(`pr-unblock-dispatched-${SELF_RUN_ID}`) }],
+  ["the dispatcher's record has the workflow_run dispatcher's name", {
+    artifacts: chainRecord(`pr-feedback-dispatched-${UPSTREAM_RUN_ID}-${SELF_RUN_ID}`),
+  }],
+  ["the gate names an expected upstream head", {}, { expectedUpstreamHead: HEAD_SHA }],
+]) {
+  test(`chain dispatcher: refused with untrusted-actor when ${label}`, async () => {
+    const { [tagRoute]: tag, ...rest } = overrides;
+    const github = fakeGitHub({ ...chainRoutes(rest), ...(tag === undefined ? {} : { [tagRoute]: tag }) });
+    assert.deepEqual(await chainDispatched({ github, ...options }), STOPPED("untrusted-actor"));
+  });
+}
+
+test("chain dispatcher: a re-run of the dispatched run by github-actions[bot] stops", async () => {
+  const github = fakeGitHub(chainRoutes({ self: { run_attempt: 2, triggering_actor: ACTIONS_BOT } }));
+  assert.deepEqual(await chainDispatched({ github }), STOPPED("untrusted-rerunner"));
+});
+
+test("chain dispatcher: a dispatched run still needs a listed PR author", async () => {
+  const pull = fixture("api-pull-42.json");
+  pull.user = STRANGER;
+  const github = fakeGitHub({ ...chainRoutes(), [pullRoute]: pull });
+  assert.deepEqual(await chainDispatched({ github }), STOPPED("untrusted-author"));
+});

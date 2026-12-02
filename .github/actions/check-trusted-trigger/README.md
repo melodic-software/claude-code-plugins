@@ -104,6 +104,26 @@ condition 1 and the actor and author parts of condition 2).
     from the default branch, so only that branch's dispatcher can upload the record
     ([ADR 0090](../../../docs/adr/0090-let-a-pull-request-target-dispatcher-start-pr-refine.md)).
 
+  A dispatcher run whose `path` and this run's `path` form a pair in `DISPATCH_CHAINS`
+  (`check-trusted-trigger.mjs`, the one list of which main-branch workflow may start which) is
+  checked by its run facts alone, in place of every rule above; `dispatcher-workflow`,
+  `run-dispatcher-workflow` and the dispatcher's actor are not read. It proceeds only when:
+  - this run's `path` equals `dispatched-workflow`, its `event` is `workflow_dispatch`, and
+    `expected-upstream-head` and `pushed-commit` are empty;
+  - the dispatcher's `event` is `push`, `schedule`, `workflow_dispatch` or `workflow_run` (never
+    `pull_request` or `pull_request_target`), its `repository` and `head_repository` are this
+    repository, its `head_branch` is the default branch, and its `head_sha` is a SHA that passes
+    the tag and ancestry checks above;
+  - its `run_attempt` is 1, or above 1 with a `triggering_actor` listed as `kind: human`;
+  - this run's `created_at` falls in the window above, which for a `workflow_run` dispatcher runs
+    from its `Dispatch` job's start, as above;
+  - the dispatcher recorded this run in an artifact named
+    `^chain-dispatched(-[1-9][0-9]{0,14})+$` whose ids include this run's id, read and waited for
+    as above.
+
+  A `workflow_dispatch` dispatcher's inputs can be set by any token with `actions: write`, so a
+  listed dispatcher must treat its own inputs as untrusted.
+
   Each record name is read only for its own dispatcher event.
 
   Feedback dispatch stays person-only: a `pr-dispatch-feedback.yml` run re-run by
