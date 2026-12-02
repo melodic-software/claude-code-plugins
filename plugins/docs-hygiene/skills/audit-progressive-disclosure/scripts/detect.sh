@@ -8,7 +8,7 @@ Usage: detect.sh <path> [<path> ...]
 
 Emit progressive-disclosure facts for markdown files or directories.
 Directories are scanned recursively for *.md (skipping node_modules, .git,
-vendor, evals/fixtures). A directory containing SKILL.md is additionally
+vendor, evals/fixtures, CHANGELOG.md). A directory containing SKILL.md is additionally
 analyzed as a hub root (orphan spokes, spoke-to-spoke chains).
 Exit: 0 facts emitted, 2 usage/environment error.
 USAGE
@@ -29,7 +29,8 @@ collect() {
     rel="${f#"$root"/}"
     case "$rel" in
       node_modules/* | */node_modules/* | .git/* | */.git/* | \
-        vendor/* | */vendor/* | evals/fixtures/* | */evals/fixtures/*) continue ;;
+        vendor/* | */vendor/* | evals/fixtures/* | */evals/fixtures/* | \
+        CHANGELOG.md | */CHANGELOG.md) continue ;;
       *) printf '%s\n' "$f" ;;
     esac
   done
@@ -159,13 +160,67 @@ backtick_paths() {
       span="${hit#*:}"
       span="${span//\`/}"
       target="${span%%#*}"
-      case "$target" in
+      case "${target#\$\{CLAUDE_[A-Z_]*\}/}" in
         /* | *[!A-Za-z0-9._+/-]*) continue ;;
         */*.md) ;;
         *) continue ;;
       esac
       printf '%s\t%s\t%s\n' "$ln" "$target" "$(line_ctx "$1" "$ln")"
     done
+}
+
+ancestor_with() {
+  local d="$1" rel=''
+  [[ "$d" == /* ]] || {
+    rel=1
+    d="$PWD/$d"
+  }
+  while :; do
+    if [[ -e "$d/$2" ]]; then
+      if [[ -n "$rel" && "$d" == "$PWD"* ]]; then
+        d="${d#"$PWD"}"
+        d="${d#/}"
+        d="${d:-.}"
+      fi
+      printf '%s' "$d"
+      return 0
+    fi
+    [[ -z "$d" || "$d" == / ]] && return 1
+    d="${d%/*}"
+  done
+}
+
+pointer_paths() {
+  local dir="$1" target="$2" rest base
+  case "$target" in
+    \$\{CLAUDE_*\}/*)
+      rest="${target#*\}/}"
+      # shellcheck disable=SC2016  # the patterns match literal, unexpanded tokens
+      case "$target" in
+        '${CLAUDE_PLUGIN_ROOT}/'*) base="$(ancestor_with "$dir" .claude-plugin/plugin.json)" ;;
+        '${CLAUDE_SKILL_DIR}/'*) base="$(ancestor_with "$dir" SKILL.md)" ;;
+        '${CLAUDE_PROJECT_DIR}/'*) base="$(ancestor_with "$dir" .git)" ;;
+        *) base='' ;;
+      esac
+      [[ -n "$base" ]] && printf '%s\n' "$base/$rest"
+      ;;
+    *)
+      printf '%s\n' "$dir/$target"
+      for rest in SKILL.md .claude-plugin/plugin.json .git; do
+        # shellcheck disable=SC2310  # a missing root is skipped, not fatal
+        base="$(ancestor_with "$dir" "$rest")" && printf '%s\n' "$base/$target"
+      done
+      ;;
+  esac
+  return 0
+}
+
+pointer_resolves() {
+  local p
+  while IFS= read -r p; do
+    [[ -f "$p" ]] && return 0
+  done < <(pointer_paths "$1" "$2")
+  return 1
 }
 
 FILE_RECORDS="$(mktemp)"
@@ -199,8 +254,11 @@ for i in "${!TARGETS[@]}"; do
     key="$ln"$'\t'"$target"
     [[ -n "${seen_ptr[$key]:-}" ]] && continue
     seen_ptr[$key]=1
+    # shellcheck disable=SC2310  # an unknown token yields no path; skip it
+    [[ -z "$(pointer_paths "$dir" "$target")" ]] && continue
     pointers=$((pointers + 1))
-    if [[ -f "$dir/$target" ]]; then
+    # shellcheck disable=SC2310  # the return code is the verdict
+    if pointer_resolves "$dir" "$target"; then
       resolved='yes'
     else
       resolved='no'
@@ -257,9 +315,9 @@ for hub in "${HUB_ROOTS[@]:-}"; do
     curdir="$(dirname "$cur")"
     while IFS= read -r cand; do
       [[ -z "$cand" ]] && continue
-      for base_dir in "$curdir" "$hub"; do
+      while IFS= read -r raw; do
         # shellcheck disable=SC2310  # normalize failure = unresolvable ref; skip is the handling
-        t="$(normalize "$base_dir/$cand")" || continue
+        t="$(normalize "$raw")" || continue
         [[ -f "$t" ]] || continue
         case "$t" in
           "$hub"/*) ;;
@@ -269,7 +327,7 @@ for hub in "${HUB_ROOTS[@]:-}"; do
           reached[$t]=1
           queue+=("$t")
         fi
-      done
+      done < <(pointer_paths "$curdir" "$cand")
     done < <(ref_candidates "$cur")
   done
   while IFS= read -r spoke; do

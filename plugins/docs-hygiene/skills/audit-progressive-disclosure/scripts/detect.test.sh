@@ -287,5 +287,55 @@ printf '# Hub\n\nSee `context/detail.md#section`.\n' >"$dhub/SKILL.md"
 out="$(cd /tmp && bash "$SCRIPT" "$dhub")"
 assert_not_contains "anchored backtick spoke is not an orphan" "$out" $'orphan\t'"$dhub/context/detail.md"
 
+drepo="$(fixture_dir)"
+sk="$drepo/plugins/p/skills/s"
+mkdir -p "$drepo/.git" "$drepo/docs" "$drepo/plugins/p/.claude-plugin" "$drepo/plugins/p/reference" "$sk/reference" "$sk/context"
+printf '{}\n' >"$drepo/plugins/p/.claude-plugin/plugin.json"
+printf '# Shared\n' >"$drepo/plugins/p/reference/shared.md"
+printf '# Guide\n' >"$drepo/docs/guide.md"
+printf '# Rooted\n' >"$sk/reference/rooted.md"
+printf '# Skilled\n' >"$sk/context/skilled.md"
+# shellcheck disable=SC2016  # literal tokens and backticks are the pointer forms under test
+cat >"$sk/SKILL.md" <<'EOF'
+# Hub
+
+Read [shared](${CLAUDE_PLUGIN_ROOT}/reference/shared.md) first.
+Then `${CLAUDE_PLUGIN_ROOT}/skills/s/reference/rooted.md` at step 2.
+Then `${CLAUDE_SKILL_DIR}/context/skilled.md` at step 3.
+The repository rule is `docs/guide.md`.
+State lives in `${CLAUDE_PLUGIN_DATA}/state.md`.
+Missing: `${CLAUDE_PLUGIN_ROOT}/reference/gone.md`.
+Plugin-relative: `reference/shared.md` and `skills/s/context/plug.md`.
+EOF
+printf '# Plug\n' >"$sk/context/plug.md"
+mkdir -p "$sk/templates"
+# shellcheck disable=SC2016  # literal backticks are the pointer form under test
+printf '# Template\n\nFill per `context/skilled.md`.\n' >"$sk/templates/t.md"
+# shellcheck disable=SC2016  # literal backticks are the pointer form under test
+printf '# Changelog\n\n- moved `context/never-there.md`\n' >"$drepo/plugins/p/CHANGELOG.md"
+for scan in "$drepo/plugins" "$sk"; do
+  out="$(cd /tmp && bash "$SCRIPT" "$scan")"
+  assert_contains "plugin-root link token resolves ($scan)" "$out" \
+    $'\t3\t${CLAUDE_PLUGIN_ROOT}/reference/shared.md\tresolved=yes'
+  assert_contains "plugin-root backtick token resolves ($scan)" "$out" \
+    $'\t4\t${CLAUDE_PLUGIN_ROOT}/skills/s/reference/rooted.md\tresolved=yes'
+  assert_contains "skill-dir token resolves ($scan)" "$out" \
+    $'\t5\t${CLAUDE_SKILL_DIR}/context/skilled.md\tresolved=yes'
+  assert_contains "repo-root docs path resolves ($scan)" "$out" $'\t6\tdocs/guide.md\tresolved=yes'
+  assert_not_contains "runtime data token is not a pointer ($scan)" "$out" 'CLAUDE_PLUGIN_DATA'
+  assert_contains "missing token target stays unresolved ($scan)" "$out" \
+    $'\t8\t${CLAUDE_PLUGIN_ROOT}/reference/gone.md\tresolved=no'
+  assert_not_contains "plugin-root spoke is not an orphan ($scan)" "$out" $'orphan\t'"$sk/reference/rooted.md"
+  assert_not_contains "skill-dir spoke is not an orphan ($scan)" "$out" $'orphan\t'"$sk/context/skilled.md"
+  assert_contains "plugin-relative path resolves ($scan)" "$out" $'\t9\treference/shared.md\tresolved=yes'
+  assert_not_contains "plugin-relative spoke is not an orphan ($scan)" "$out" $'orphan\t'"$sk/context/plug.md"
+  assert_contains "skill-relative path from a subfolder resolves ($scan)" "$out" \
+    $'pointer\t'"$sk/templates/t.md"$'\t3\tcontext/skilled.md\tresolved=yes'
+done
+out="$(cd /tmp && bash "$SCRIPT" "$drepo/plugins")"
+assert_not_contains "CHANGELOG.md is not scanned" "$out" "never-there.md"
+out="$(cd "$drepo" && bash "$SCRIPT" plugins/p/skills/s)"
+assert_not_contains "relative scan: token spoke is not an orphan" "$out" $'orphan\tplugins/p/skills/s/reference/rooted.md'
+
 printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit "$((FAILED > 0 ? 1 : 0))"
