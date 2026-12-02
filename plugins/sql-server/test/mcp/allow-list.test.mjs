@@ -1,7 +1,8 @@
 // test-scope: plugins/sql-server/.claude-plugin/plugin.json
 // test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -203,6 +204,7 @@ describe('a registration serving two environments', () => {
           connection: inForce.connection,
         },
       ],
+      fingerprint: `sha256:${createHash('sha256').update(readFileSync(TWO_ENVIRONMENTS)).digest('hex')}`,
     });
     assert.equal(connects, 0);
   });

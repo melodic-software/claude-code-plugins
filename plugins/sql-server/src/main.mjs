@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { systemClock } from './adapters/clock/system.mjs';
-import { loadConfig } from './adapters/config/file.mjs';
+import { createFileConfigSource, parseConfigBytes, writeReloadState } from './adapters/config/file.mjs';
 import { createTediousDriver, tediousDriver } from './adapters/driver/tedious.mjs';
 import { createEntraDefaultIdentity } from './adapters/identity/entra-default.mjs';
 import { createSqlLoginIdentity } from './adapters/identity/sql-login.mjs';
@@ -12,16 +12,17 @@ import { createSecretCache } from './adapters/secret/cache.mjs';
 import { allowedEnvTag, createCommandSecretProvider } from './adapters/secret/command.mjs';
 import { createEnvSecretProvider } from './adapters/secret/env.mjs';
 import { createWindowsAcl } from './adapters/secret/windows-acl.mjs';
+import { APPLY_CONFIG } from './features/config/tools.mjs';
 import { DESCRIBE_ENVIRONMENTS, DISCOVERY_TOOLS, discoveryOperations } from './features/discovery/tools.mjs';
 import { READ_TOOLS, readOperations } from './features/read/tools.mjs';
 import { loadSkillCatalog } from './features/skills/catalog.mjs';
 import { WRITE_TOOLS, writeOperations } from './features/write/tools.mjs';
 import { SECRET_CACHE_ACL_TIMEOUT_MS, SECRET_COMMAND_MAX_STDOUT_BYTES, SECRET_COMMAND_TIMEOUT_MS } from './kernel/config/defaults.mjs';
-import { ConfigError } from './kernel/config/model.mjs';
-import { bindAllowList, processLimits } from './kernel/config/registration.mjs';
+import { processLimits } from './kernel/config/registration.mjs';
 import { createRedactor } from './kernel/policy/redactor.mjs';
 import { createToolRegistry } from './kernel/policy/tool-registry.mjs';
 import { PORTS } from './kernel/ports/ports.mjs';
+import { createConfigGenerations } from './kernel/session/config-generation.mjs';
 import { createPoolRegistry } from './kernel/session/pool-registry.mjs';
 import { createSession, formatEvent } from './kernel/session/session.mjs';
 import { UsageError, parseRegistrationArgs } from './mcp/launch-args.mjs';
@@ -40,9 +41,13 @@ function conforming(port, adapter) {
  * Where last-known-good values live: under the --data-dir launch argument, else under
  * CLAUDE_PLUGIN_DATA, or nowhere when neither names an absolute directory.
  */
-const secretCacheDir = (dataDir, env) => {
+const pluginDataDir = (dataDir, env) => {
   const data = dataDir ?? env.CLAUDE_PLUGIN_DATA;
-  return typeof data === 'string' && isAbsolute(data) ? join(data, 'last-known-good') : undefined;
+  return typeof data === 'string' && isAbsolute(data) ? data : undefined;
+};
+const secretCacheDir = (dataDir, env) => {
+  const data = pluginDataDir(dataDir, env);
+  return data === undefined ? undefined : join(data, 'last-known-good');
 };
 
 /**
@@ -194,7 +199,7 @@ export const createIdentityProviders = ({ secrets, createCredential, register, w
 /** The process's one redactor: every password any main() resolves, for every sink, fatal lines included. */
 const REDACTOR = createRedactor();
 
-const TOOL_REGISTRY = createToolRegistry([DESCRIBE_ENVIRONMENTS, ...READ_TOOLS, ...DISCOVERY_TOOLS, ...WRITE_TOOLS]);
+const TOOL_REGISTRY = createToolRegistry([DESCRIBE_ENVIRONMENTS, ...READ_TOOLS, ...DISCOVERY_TOOLS, ...WRITE_TOOLS, APPLY_CONFIG]);
 
 /** @param {Omit<Parameters<typeof createMcpServer>[0], 'registry'>} options */
 export const createServer = (options) => createMcpServer({ registry: TOOL_REGISTRY, ...options });
@@ -242,11 +247,14 @@ export function createTediousExecutor(
  * @param {import('./kernel/ports/ports.mjs').Clock} [options.clock]
  * @param {Record<string, string | undefined>} [options.env]
  * @param {(clientId?: string) => object | Promise<object>} [options.createCredential]
- * @param {(binding: object, options: { registry: object, role: 'read' | 'write' }) => object} [options.createExecutor]
+ * @param {(binding: object, options: { registry: object, role: 'read' | 'write', driverAdapter: object, clock: object, identities: object, log: (line: string) => void }) => object} [options.createExecutor]
+ *   createTediousExecutor when omitted; each applied config replaces the last set of executors and closes it.
+ * @param {import('./kernel/ports/ports.mjs').ConfigSource} [options.configSource] Where the config is read; the --config file when omitted.
  */
 export async function main({
   argv = process.argv.slice(2),
   createExecutor,
+  configSource,
   driver = tediousDriver,
   clock = systemClock,
   env = process.env,
@@ -276,71 +284,73 @@ export async function main({
     log: (fields) => writeLine(formatEvent(fields)),
   });
   const identities = createIdentityProviders({ secrets, createCredential, register: redactor.register, warn: writeLine });
-  const makeExecutor =
-    createExecutor ??
-    ((binding, options) => createTediousExecutor(binding, { ...options, driverAdapter: driver, clock, identities, log: writeLine }));
+  const makeExecutor = createExecutor ?? createTediousExecutor;
   let registry;
-  let state;
+  let generations;
   /** A refused sign-in drops the principal's remembered command values; a retry is worth it only then. */
   const onLoginFailure = ({ environment, role }) => {
-    const binding = state?.environments.get(environment)?.binding;
+    const binding = generations?.peek().environments.get(environment)?.binding;
     const auth = role === 'write' ? binding?.write?.auth : binding?.auth;
     return auth !== undefined && identities[auth.type]?.invalidate?.(environment, auth, { role }) === true;
   };
-  state = serve(launch, {
-    createExecutor: makeExecutor,
-    projectDir,
-    makeRegistry: (limits) => {
-      registry = createPoolRegistry({
-        driver: conforming('driver', driver),
-        clock: conforming('clock', clock),
-        limits,
-        onLoginFailure,
-        log: (fields) => writeLine(formatEvent(fields)),
-      });
-      return registry;
-    },
+  /** The executors of the generation in force. */
+  let executors = [];
+  const closeAll = (list) => Promise.all(list.map((executor) => executor?.close?.()));
+  /**
+   * The executors of a set of bindings over the process's one PoolRegistry, made from the first
+   * config in force. Each set replaces the last: executors over the shared registry hold no
+   * connection (their close does nothing; the registry retires pools once their calls end), so
+   * the replaced set closes at once and a call still running on it is unaffected.
+   */
+  const serve = (bound, { config }) => {
+    registry ??= createPoolRegistry({
+      driver: conforming('driver', driver),
+      clock: conforming('clock', clock),
+      limits: processLimits(config),
+      onLoginFailure,
+      log: (fields) => writeLine(formatEvent(fields)),
+    });
+    const options = { registry, driverAdapter: driver, clock, identities, log: writeLine };
+    const served = new Map();
+    const made = [];
+    for (const [name, binding] of bound) {
+      const executor = makeExecutor(binding, { ...options, role: 'read' });
+      const writeExecutor = binding.write ? makeExecutor({ ...binding, auth: binding.write.auth }, { ...options, role: 'write' }) : undefined;
+      made.push(executor, writeExecutor);
+      served.set(name, { binding, executor, writeExecutor });
+    }
+    const replaced = executors;
+    executors = made;
+    closeAll(replaced).catch((error) => writeLine(formatEvent({ event: 'executor-close-failed', error })));
+    return served;
+  };
+  /** An applied change removed or repointed a role: its pools take no new call, and its remembered secrets drop. */
+  const retire = ({ environment, role, auth, removed }) => {
+    registry?.retire(environment, role, { replace: !removed })?.catch?.((error) => writeLine(formatEvent({ event: 'retire-failed', environment, role, error })));
+    identities[auth.type]?.invalidate?.(environment, auth, { role });
+  };
+  const dataDir = pluginDataDir(launch.dataDir, env);
+  generations = createConfigGenerations({
+    source: configSource ?? createFileConfigSource(launch.configPath, { projectDir }),
+    parse: parseConfigBytes,
+    launch,
+    serve,
+    retire,
+    clock,
+    log: writeLine,
+    publish: dataDir === undefined ? undefined : (state) => writeReloadState(dataDir, state),
   });
-  if (state.failure !== undefined) writeLine(`sql-server: ${state.failure}`);
+  const initial = generations.peek();
+  if (initial.failure !== undefined) writeLine(`sql-server: ${initial.failure}`);
   const skills = loadSkillCatalog(fileURLToPath(new URL('../skills/', import.meta.url)), { log: writeLine });
-  const server = createServer({ state, serverInfo: { name: 'sql-server', version }, log: writeLine, clock, skills });
+  const server = createServer({ state: generations, serverInfo: { name: 'sql-server', version }, log: writeLine, clock, skills });
   try {
     await serveStdio(server, { input, output, redact: redactor.redact, redactValues: redactor.redactValues });
   } finally {
-    await Promise.all([...state.environments.values()].flatMap(({ executor, writeExecutor }) => [executor.close?.(), writeExecutor?.close?.()]));
+    generations.close();
+    await closeAll(executors);
     await registry?.close();
     await secrets.close();
   }
   return 0;
-}
-
-const firstProblem = (message) => {
-  const [head, next] = message.split('\n');
-  return next === undefined ? head : `${head} ${next}`;
-};
-
-/**
- * The allow-list a registration serves: each launch environment with its executors over one
- * PoolRegistry, or, when the config cannot be loaded or bound, no environment and the reason.
- *
- * @returns {import('./kernel/policy/tool-registry.mjs').ServerState}
- */
-function serve({ configPath, environments, write }, { createExecutor, projectDir, makeRegistry }) {
-  let bound;
-  let config;
-  try {
-    config = loadConfig(configPath, { projectDir });
-    bound = bindAllowList(config, environments, { write });
-  } catch (error) {
-    if (!(error instanceof ConfigError)) throw error;
-    return { failure: `no environment is served: the config ${configPath} is not in force: ${firstProblem(error.message)}`, environments: new Map() };
-  }
-  const registry = makeRegistry(processLimits(config));
-  const served = new Map();
-  for (const [name, binding] of bound) {
-    const executor = createExecutor(binding, { registry, role: 'read' });
-    const writeExecutor = binding.write ? createExecutor({ ...binding, auth: binding.write.auth }, { registry, role: 'write' }) : undefined;
-    served.set(name, { binding, executor, writeExecutor });
-  }
-  return { write, environments: served };
 }

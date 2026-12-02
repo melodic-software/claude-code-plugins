@@ -1,23 +1,27 @@
 // test-scope: plugins/sql-server/.claude-plugin/plugin.json
 // test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadConfig } from '../../src/adapters/config/file.mjs';
+import { createFakeClock } from '../../src/adapters/clock/fake.mjs';
+import { createFakeConfigSource } from '../../src/adapters/config/fake.mjs';
+import { loadConfig, parseConfigBytes } from '../../src/adapters/config/file.mjs';
 import { ConfigError } from '../../src/kernel/config/model.mjs';
 import { bindRegistration } from '../../src/kernel/config/registration.mjs';
 import { REFUSALS, WRITE_NOT_OPTED_IN } from '../../src/kernel/policy/refusals.mjs';
 import { REQUIRES_USER_INTERACTION } from '../../src/kernel/policy/tool-registry.mjs';
+import { createConfigGenerations } from '../../src/kernel/session/config-generation.mjs';
 import { createServer, main } from '../../src/main.mjs';
 import { UsageError, parseRegistrationArgs } from '../../src/mcp/launch-args.mjs';
 import { ERROR_CODES, LEGACY_PROTOCOL_VERSION, PROTOCOL_VERSION, serveStdio } from '../../src/mcp/server.mjs';
 
-const FIXED_TOOLS = ['describe_environments', 'query', 'list_objects', 'describe_object', 'preview_write', 'write'];
-const DATA_TOOLS = FIXED_TOOLS.filter((name) => name !== 'describe_environments');
+const FIXED_TOOLS = ['describe_environments', 'query', 'list_objects', 'describe_object', 'preview_write', 'write', 'apply_config'];
+const DATA_TOOLS = FIXED_TOOLS.filter((name) => name !== 'describe_environments' && name !== 'apply_config');
 const DATABASES = ['app', 'reporting'];
 const READER = { type: 'sql-login', user: { env: 'SQL_READER_USER' }, password: { env: 'SQL_READER_PASSWORD' } };
 const WRITER = { type: 'sql-login', user: { env: 'SQL_WRITER_USER' }, password: { env: 'SQL_WRITER_PASSWORD' } };
@@ -49,6 +53,24 @@ function fakeExecutor() {
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+const FILE_CONFIG = { schemaVersion: 1, environments: { alpha: { server: 'localhost', databases: DATABASES, auth: READER } } };
+
+/** An in-memory config file and the config generations over it, each environment served by a fake executor. */
+function fakeFile(config, environments = Object.keys(FILE_CONFIG.environments)) {
+  const source = createFakeConfigSource(config);
+  const generations = createConfigGenerations({
+    source,
+    parse: parseConfigBytes,
+    launch: { environments, write: false },
+    serve: (bound) => new Map([...bound].map(([name, binding]) => [name, { binding, executor: fakeExecutor() }])),
+    retire: () => {},
+    clock: createFakeClock(),
+  });
+  return { source, generations, server: createServer({ state: generations }) };
+}
+const fromFakeFile = (config) => fakeFile(config).generations;
+const sha256 = (bytes) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+
 const modernMeta = { 'io.modelcontextprotocol/protocolVersion': PROTOCOL_VERSION, 'io.modelcontextprotocol/clientCapabilities': {} };
 
 function setup({ writeExecutor } = {}) {
@@ -63,7 +85,7 @@ function setup({ writeExecutor } = {}) {
 
 describe('tools/list', () => {
   for (const modern of [true, false]) {
-    it(`returns exactly the six fixed tools (${modern ? PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION})`, async () => {
+    it(`returns exactly the seven fixed tools (${modern ? PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION})`, async () => {
       const { request } = setup();
       const { result } = await request('tools/list', {}, { modern });
       assert.deepEqual(
@@ -129,12 +151,101 @@ describe('the per-call approval flag', () => {
     assert.equal(write._meta[REQUIRES_USER_INTERACTION], true);
   });
 
+  it('marks apply_config requiresUserInteraction with the JSON Boolean true', async () => {
+    const apply = (await listed()).find((tool) => tool.name === 'apply_config');
+    assert.equal(apply._meta[REQUIRES_USER_INTERACTION], true);
+  });
+
+  it('keeps the flag on apply_config under --no-approval, as tools/list serves it over stdio', async () => {
+    const projectDir = mkdtempSync(join(tmpdir(), 'sql-server-project-'));
+    try {
+      const argv = ['--config', fileURLToPath(new URL('../fixtures/valid-write.json', import.meta.url)), '--environment', 'local', '--write', '--no-approval'];
+      assert.equal(parseRegistrationArgs(argv).approvalOptOut, true);
+      const input = new PassThrough();
+      const output = new PassThrough();
+      const chunks = [];
+      output.on('data', (chunk) => chunks.push(chunk));
+      const running = main({ argv, createExecutor: () => fakeExecutor(), input, output, stderr: new PassThrough(), projectDir });
+      input.end(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })}\n`);
+      assert.equal(await running, 0);
+      await settle();
+      const { tools } = JSON.parse(Buffer.concat(chunks).toString('utf8')).result;
+      const apply = tools.find((tool) => tool.name === 'apply_config');
+      assert.equal(apply._meta?.[REQUIRES_USER_INTERACTION], true);
+      assert.equal(apply.annotations.destructiveHint, true);
+    } finally {
+      rmSync(projectDir, { recursive: true, force: true });
+    }
+  });
+
   for (const name of ['query', 'list_objects', 'describe_object', 'preview_write']) {
     it(`leaves the read tool ${name} unflagged`, async () => {
       const tool = (await listed()).find((candidate) => candidate.name === name);
       assert.equal(tool._meta?.[REQUIRES_USER_INTERACTION], undefined);
     });
   }
+});
+
+describe('apply_config', () => {
+  const SECRET_HOST = 'sentinel-apply-host.example.test';
+  const callApply = async (server, args) =>
+    (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'apply_config', arguments: args, _meta: modernMeta } })).result;
+  const withHost = (server, rowCap) => ({
+    schemaVersion: 1,
+    environments: { alpha: { server, databases: DATABASES, auth: READER, limits: { rowCap } } },
+  });
+
+  it('apply_config writes a change built on the current file and returns its classification by pointer, never a value', async () => {
+    const { source, server } = fakeFile(withHost(SECRET_HOST, 50));
+    const configText = JSON.stringify(withHost(SECRET_HOST, 20));
+    const result = await callApply(server, { configText, expectedFingerprint: sha256(Buffer.from(JSON.stringify(withHost(SECRET_HOST, 50)))) });
+    assert.equal(result.isError, false, result.content[0].text);
+    assert.equal(source.text(), configText);
+    assert.equal(source.counts.replaces, 1);
+    assert.deepEqual(JSON.parse(result.content[0].text), {
+      written: true,
+      fingerprint: sha256(Buffer.from(configText)),
+      generation: 2,
+      narrowing: [{ pointer: '/environments/alpha/limits/rowCap', kind: 'changed', rule: 'limit-lowered' }],
+      widening: [],
+      pendingWidening: [],
+    });
+    assert.equal(result.content[0].text.includes(SECRET_HOST), false);
+  });
+
+  it('apply_config refuses a stale fingerprint and a configText that is not a valid config, writing nothing', async () => {
+    const { source, server } = fakeFile(FILE_CONFIG);
+    const current = sha256(Buffer.from(JSON.stringify(FILE_CONFIG)));
+    const stale = await callApply(server, { configText: JSON.stringify(FILE_CONFIG), expectedFingerprint: 'sha256:stale' });
+    assert.equal(stale.structuredContent.code, 'config-fingerprint-mismatch');
+    for (const configText of ['{ "schemaVersion": 1, ', JSON.stringify({ schemaVersion: 1, environments: { alpha: { server: 'localhost', databases: DATABASES, auth: { type: 'sql-login', user: { env: 'U' }, password: 'sentinel-literal-pw-9' } } } })]) {
+      const invalid = await callApply(server, { configText, expectedFingerprint: current });
+      assert.equal(invalid.structuredContent.code, 'invalid-arguments');
+      assert.match(invalid.structuredContent.message, /^configText is not a valid config, so nothing was written/);
+      assert.equal(invalid.content[0].text.includes('sentinel-literal-pw-9'), false);
+    }
+    const missing = await callApply(server, { configText: JSON.stringify(FILE_CONFIG) });
+    assert.equal(missing.structuredContent.code, 'invalid-arguments');
+    assert.equal(source.counts.replaces, 0);
+  });
+
+  it('apply_config runs on a server started on an invalid config, and the first valid config it writes waits for the next start', async () => {
+    const { source, server } = fakeFile('{ "schemaVersion": 1, ');
+    const result = await callApply(server, { configText: JSON.stringify(FILE_CONFIG), expectedFingerprint: sha256(Buffer.from('{ "schemaVersion": 1, ')) });
+    assert.equal(result.isError, false, result.content[0].text);
+    const data = JSON.parse(result.content[0].text);
+    assert.deepEqual(data.narrowing, []);
+    assert.deepEqual(data.pendingWidening, ['']);
+    assert.equal(source.counts.replaces, 1);
+    const query = await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'query', arguments: { sql: 'SELECT 1 AS one' } } });
+    assert.equal(query.result.structuredContent.code, 'config-invalid');
+  });
+
+  it('apply_config refuses config-invalid on a server that reads no config file', async () => {
+    const { server } = setup();
+    const result = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'apply_config', arguments: { configText: '{}', expectedFingerprint: 'sha256:x' } } });
+    assert.equal(result.result.structuredContent.code, 'config-invalid');
+  });
 });
 
 describe('the write tool', () => {
@@ -645,6 +756,7 @@ describe('the refusal text', () => {
     ['config-invalid', { failure: 'no environment is served: the config c.json is not in force: bad', environments: new Map() }, 'query', { sql: 'SELECT 1 AS one' }],
     ['environment-required', twoEnvironments(false), 'query', { sql: 'SELECT 1 AS one' }],
     ['environment-not-allowed', twoEnvironments(false), 'query', { sql: 'SELECT 1 AS one', environment: 'gamma' }],
+    ['environment-closed', { ...twoEnvironments(false), closed: new Map([['gamma', 'a config reload closed it']]) }, 'query', { sql: 'SELECT 1 AS one', environment: 'gamma' }],
     ['database-required', twoEnvironments(true), 'write', { sql: 'DELETE FROM orders WHERE id = 1', expectedRows: 1, environment: 'alpha' }],
     ['database-not-allowed', twoEnvironments(false), 'list_objects', { environment: 'alpha', database: 'master' }],
     ['write-not-opted-in', twoEnvironments(false), 'write', { sql: 'DELETE FROM orders WHERE id = 1', expectedRows: 1, environment: 'alpha', database: 'app' }],
@@ -652,6 +764,7 @@ describe('the refusal text', () => {
     ['statement-refused', twoEnvironments(false), 'query', { sql: 'DELETE FROM orders', environment: 'beta' }],
     ['invalid-arguments', twoEnvironments(false), 'describe_object', { environment: 'beta', server: 'other-host', name: 'orders' }],
     ['policy-error', brokenMatcher, 'preview_write', { name: 'orders', database: 'app' }],
+    ['config-fingerprint-mismatch', fromFakeFile(FILE_CONFIG), 'apply_config', { configText: JSON.stringify(FILE_CONFIG), expectedFingerprint: 'sha256:not-the-file' }],
   ];
 
   it('covers every refusal code', () => {

@@ -1,3 +1,4 @@
+import { writeMustNameDatabase } from '../policy/engine.mjs';
 import { compileAllowList, isPattern } from '../policy/patterns.mjs';
 import { DEFAULT_READ_MODE, maySharePrincipal, mergeDefaults, separateLoginNote } from './merge.mjs';
 import { ConfigError } from './model.mjs';
@@ -10,6 +11,8 @@ import { ConfigError } from './model.mjs';
  * @property {readonly string[]} databases Names and patterns, as the config lists them.
  * @property {(name: string) => boolean} allows Whether a database name matches the list.
  * @property {string} [defaultDatabase] Where a call that names no database runs; absent when the list gives none.
+ * @property {true} [defaultDatabaseRemoved] A reload removed the default database in force, so none applies until the next start.
+ * @property {true} [writeNeedsDatabase] The list allowed more than one database at start, so a write names its database until the next start.
  * @property {object} auth The read principal.
  * @property {object} limits The config's limits after the defaults merge; the server's own defaults fill the rest.
  * @property {string} readMode
@@ -85,5 +88,73 @@ export function bindAllowList(config, environments, { write = false } = {}) {
       const entry = Object.hasOwn(config.environments, name) ? config.environments[name] : undefined;
       return [name, bindRegistration(config, name, { write: write && entry?.write !== undefined })];
     }),
+  );
+}
+
+/** Whether an environment's write principal may sign in as its read principal under read-only-principal. */
+function sharesReadPrincipal(config, entry) {
+  return mergeDefaults(config.defaults, entry).readMode === DEFAULT_READ_MODE && maySharePrincipal(entry.auth, entry.write.auth);
+}
+
+/**
+ * The separate-login rule a reloaded config must meet for the launch's --write environments: a
+ * write principal that may be the read principal makes the whole file invalid, as it would at
+ * start. Each message is a pointer and the rule, never a value.
+ *
+ * @returns {string[]}
+ */
+export function reloadProblems(config, environments, { write = false } = {}) {
+  if (!write) return [];
+  return environments
+    .filter((name) => Object.hasOwn(config.environments, name) && config.environments[name].write !== undefined)
+    .filter((name) => sharesReadPrincipal(config, config.environments[name]))
+    .map((name) => `/environments/${name}/write/auth: names the read principal; under read-only-principal the write principal must be a separate login`);
+}
+
+/**
+ * Where a call that names no database runs never moves before the next start: the default in
+ * force stays while the new list allows it and is gone otherwise, and a write must name its
+ * database while the binding in force required that. With no binding in force, there is no
+ * default and a write names its database.
+ *
+ * @param {BoundEnvironment} bound
+ * @param {BoundEnvironment | undefined} before
+ * @returns {BoundEnvironment}
+ */
+function keepDatabaseTargets(bound, before) {
+  const rest = { ...bound };
+  delete rest.defaultDatabase;
+  const kept = before?.defaultDatabase !== undefined && bound.allows(before.defaultDatabase) ? before.defaultDatabase : undefined;
+  const removed = before?.defaultDatabaseRemoved === true || (before?.defaultDatabase !== undefined && kept === undefined);
+  const named = before === undefined || writeMustNameDatabase(before);
+  return Object.freeze({
+    ...rest,
+    ...(kept === undefined ? {} : { defaultDatabase: kept }),
+    ...(removed ? { defaultDatabaseRemoved: true } : {}),
+    ...(named && !writeMustNameDatabase(bound) ? { writeNeedsDatabase: true } : {}),
+  });
+}
+
+/**
+ * Binds a reloaded config against the launch allow-list. It never throws for a missing name: an
+ * environment the config no longer names, or one closed until the next start, is left out, so its
+ * calls refuse, and an environment whose write block is gone binds for reads only. Each keeps the
+ * database targets of its binding in force (keepDatabaseTargets).
+ *
+ * @param {object} config A parsed config that passed reloadProblems.
+ * @param {readonly string[]} environments The --environment values, in launch order.
+ * @param {{ write?: boolean, previous?: ReadonlyMap<string, BoundEnvironment>, closed?: { has: (name: string) => boolean } }} [options]
+ *   previous: the bindings in force; closed: the environments closed until the next start.
+ * @returns {ReadonlyMap<string, BoundEnvironment>}
+ */
+export function bindReload(config, environments, { write = false, previous = new Map(), closed = new Set() } = {}) {
+  return new Map(
+    environments
+      .filter((name) => Object.hasOwn(config.environments, name) && !closed.has(name))
+      .map((name) => {
+        const entry = config.environments[name];
+        const bound = bindRegistration(config, name, { write: write && entry.write !== undefined && !sharesReadPrincipal(config, entry) });
+        return [name, keepDatabaseTargets(bound, previous.get(name))];
+      }),
   );
 }

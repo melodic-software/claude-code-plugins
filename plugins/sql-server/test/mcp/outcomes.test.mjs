@@ -2,8 +2,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+import { createFakeClock } from '../../src/adapters/clock/fake.mjs';
+import { createFakeConfigSource } from '../../src/adapters/config/fake.mjs';
+import { parseConfigBytes } from '../../src/adapters/config/file.mjs';
 import { CATALOG, OUTCOMES, PENDING } from '../../src/kernel/policy/outcomes.mjs';
 import { REFUSALS } from '../../src/kernel/policy/refusals.mjs';
+import { createConfigGenerations } from '../../src/kernel/session/config-generation.mjs';
 import { DriverError } from '../../src/kernel/session/driver-error.mjs';
 import { createServer } from '../../src/main.mjs';
 import { call, stack, until } from './stack.mjs';
@@ -42,8 +46,28 @@ const RAISED = {
   tls: () => toolResult(stack({ driver: { connectError: { kind: 'tls', message: 'self-signed certificate' } } }), 'query', { sql: 'SELECT 1 AS n' }),
   unreachable: () => toolResult(stack({ driver: { connectError: { kind: 'unreachable', message: 'connect ECONNREFUSED' } }, environments: { alpha: { retry: { maxRetries: 0 } } } }), 'query', { sql: 'SELECT 1 AS n' }),
   'config-invalid': () => createServer({ state: { failure: 'no environment is served: the config is not in force', environments: new Map() } }).handle(call(1, 'query', { sql: 'SELECT 1 AS n' })).then((response) => response.result),
+  'config-fingerprint-mismatch': () => {
+    const config = { schemaVersion: 1, environments: { alpha: { server: 'localhost', databases: ['app'], auth: { type: 'entra-default' } } } };
+    const generations = createConfigGenerations({
+      source: createFakeConfigSource(config),
+      parse: parseConfigBytes,
+      launch: { environments: ['alpha'], write: false },
+      serve: () => new Map(),
+      retire: () => {},
+      clock: createFakeClock(),
+    });
+    const args = { configText: JSON.stringify(config), expectedFingerprint: 'sha256:stale' };
+    return createServer({ state: generations }).handle(call(1, 'apply_config', args)).then((response) => response.result);
+  },
   'environment-required': () => toolResult(stack({ environments: { alpha: {}, beta: {} } }), 'query', { sql: 'SELECT 1 AS n' }),
   'environment-not-allowed': () => toolResult(stack(), 'query', { sql: 'SELECT 1 AS n', environment: 'gamma' }),
+  'environment-closed': () => {
+    const config = { schemaVersion: 1, environments: { alpha: { server: 'localhost', databases: ['app'], auth: { type: 'entra-default' } } } };
+    const source = createFakeConfigSource(config);
+    const generations = createConfigGenerations({ source, parse: parseConfigBytes, launch: { environments: ['alpha'], write: false }, serve: () => new Map(), retire: () => {}, clock: createFakeClock() });
+    source.set({ ...config, environments: { alpha: { ...config.environments.alpha, databases: ['app2'] } } });
+    return createServer({ state: generations }).handle(call(1, 'query', { sql: 'SELECT 1 AS n' })).then((response) => response.result);
+  },
   'database-required': () => toolResult(stack(), 'write', { sql: 'DELETE FROM shop_orders WHERE id = 1', expectedRows: 1 }),
   'database-not-allowed': () => toolResult(stack(), 'query', { sql: 'SELECT 1 AS n', database: 'shop_west' }),
   'write-not-opted-in': () => toolResult(stack({ write: false }), 'write', { sql: 'DELETE FROM shop_orders WHERE id = 1', expectedRows: 1, database: 'app' }),
@@ -63,7 +87,7 @@ const RAISED = {
   },
 };
 
-const WITHOUT_ENVIRONMENT = new Set(['config-invalid', 'environment-required', 'environment-not-allowed', 'write-not-opted-in', 'invalid-arguments', 'policy-error']);
+const WITHOUT_ENVIRONMENT = new Set(['config-invalid', 'config-fingerprint-mismatch', 'environment-required', 'environment-not-allowed', 'write-not-opted-in', 'invalid-arguments', 'policy-error']);
 
 describe('the outcome and refusal catalog', () => {
   it('S97 (a) every code has a raising row below or a pending entry naming the feature that will raise it', () => {

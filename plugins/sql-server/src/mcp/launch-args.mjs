@@ -8,9 +8,10 @@ export class UsageError extends Error {
   }
 }
 
-const USAGE = 'usage: sql-server --config <path> --environment <name> [--environment <name> ...] [--write] [--data-dir <absolute path>]';
+const USAGE =
+  'usage: sql-server --config <path> --environment <name> [--environment <name> ...] [--write] [--no-approval] [--data-dir <absolute path>]';
 
-/** @returns {{ configPath: string, environments: string[], write: boolean, dataDir?: string }} */
+/** @returns {{ configPath: string, environments: string[], write: boolean, approvalOptOut?: true, dataDir?: string }} */
 export function parseRegistrationArgs(argv) {
   let values;
   try {
@@ -20,6 +21,7 @@ export function parseRegistrationArgs(argv) {
         config: { type: 'string' },
         environment: { type: 'string', multiple: true },
         write: { type: 'boolean' },
+        'no-approval': { type: 'boolean' },
         'data-dir': { type: 'string' },
       },
       strict: true,
@@ -35,5 +37,11 @@ export function parseRegistrationArgs(argv) {
   if (repeated !== undefined) throw new UsageError(`--environment ${repeated} is given more than once\n${USAGE}`);
   const dataDir = values['data-dir'];
   if (dataDir !== undefined && !isAbsolute(dataDir)) throw new UsageError(`--data-dir must be an absolute path\n${USAGE}`);
-  return { configPath: values.config, environments, write: values.write === true, ...(dataDir === undefined ? {} : { dataDir }) };
+  return {
+    configPath: values.config,
+    environments,
+    write: values.write === true,
+    ...(values['no-approval'] === true ? { approvalOptOut: true } : {}),
+    ...(dataDir === undefined ? {} : { dataDir }),
+  };
 }

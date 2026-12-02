@@ -101,6 +101,40 @@ describe('isolation between environments in one process', () => {
     const other = bind('alpha', { auth: { type: 'sql-login', user: { env: 'OTHER_USER' }, password: { env: 'OTHER_PASSWORD' } }, databases: ['app'] });
     assert.deepEqual(compareConnectionIdentity(before, other, 'read', effectiveSettings(before), effectiveSettings(other)).changed, ['database', 'role']);
   });
+
+  const checkoutOn = (h, binding) =>
+    h.registry.checkout({ binding, role: 'read', settings: effectiveSettings(binding), identity: h.identity, auth: binding.auth, database: 'app', appName: 'test', deadline: 1e9 });
+
+  it('RETIRE after a TLS-tightening replace, a pool an earlier call re-creates with the old settings lends its idle connection to no call with the new ones', async () => {
+    const h = harness();
+    const trusting = bind('alpha', { server: '127.0.0.1', local: true, connection: { trustServerCertificate: true } });
+    const strict = bind('alpha', { server: '127.0.0.1', local: true });
+    (await checkoutOn(h, trusting)).release({ reusable: true });
+    await h.registry.retire('alpha', 'read', { replace: true });
+    (await checkoutOn(h, trusting)).release({ reusable: true });
+    const lease = await checkoutOn(h, strict);
+    assert.equal(lease.fresh, true, 'the strict call opened its own connection');
+    assert.deepEqual(opens(h.driver).map(({ target }) => target.tls.trustServerCertificate), [true, true, false]);
+    const again = await checkoutOn(h, trusting);
+    assert.equal(again.fresh, false, 'a call with the old settings still reuses the connection opened with them');
+    assert.equal(h.driver.connects(), 3);
+  });
+
+  it('RETIRE a replaced pool whose connection is still in use counts toward maxPools until that connection closes', async () => {
+    const h = harness({ limits: { maxPools: 1 } });
+    const inUse = await checkoutOn(h, bind('alpha'));
+    await h.registry.retire('alpha', 'read', { replace: true });
+    const next = track(checkoutOn(h, bind('alpha', { databases: ['app'] })));
+    await flush();
+    assert.equal(next.settled, false, 'the new pool waits while the replaced one holds a connection');
+    assert.equal(h.registry.stats().heldPools, 1);
+    assert.equal(h.driver.connects(), 1);
+    inUse.release({ reusable: true });
+    await flush();
+    assert.ok(next.value, 'granted once the replaced pool closed its last connection');
+    assert.equal(h.driver.connects(), 2);
+    assert.equal(h.registry.stats().heldPools, 1);
+  });
 });
 
 describe('connection caps', () => {

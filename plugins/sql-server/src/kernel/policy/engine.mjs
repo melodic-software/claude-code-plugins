@@ -7,38 +7,56 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
  * @property {boolean} [write] Whether the registration was started with --write.
  * @property {ReadonlyMap<string, import('../config/registration.mjs').BoundEnvironment>} environments
  *   The launch allow-list, each name bound to its environment.
+ * @property {ReadonlyMap<string, string>} [closed] The allow-list names closed until the next start, each with its reason.
  */
 
 const listed = (names) => [...names].join(', ');
+const UNTIL_RESTART = 'until the next server start (an /mcp reconnect)';
 
-function resolveEnvironment(environments, requested) {
-  if (requested === undefined) {
-    if (environments.size === 1) return [...environments.keys()][0];
-    throw new ToolInputError(`this registration serves more than one environment, so the call must name one: ${listed(environments.keys())}`, {
-      code: 'environment-required',
+function resolveEnvironment({ environments, closed = new Map() }, requested) {
+  const names = [...environments.keys(), ...closed.keys()];
+  let name = requested;
+  if (name === undefined) {
+    if (names.length !== 1) {
+      throw new ToolInputError(`this registration serves more than one environment, so the call must name one: ${listed(names)}`, { code: 'environment-required' });
+    }
+    [name] = names;
+  }
+  const unsafe = unsafeNameReason(name);
+  if (unsafe !== undefined || !names.includes(name)) {
+    throw new ToolInputError(`environment ${JSON.stringify(name)} is not in this registration's allow-list${unsafe ? ` (${unsafe})` : ''}: ${listed(names)}`, {
+      code: 'environment-not-allowed',
     });
   }
-  const unsafe = unsafeNameReason(requested);
-  if (unsafe !== undefined || !environments.has(requested)) {
-    throw new ToolInputError(
-      `environment ${JSON.stringify(requested)} is not in this registration's allow-list${unsafe ? ` (${unsafe})` : ''}: ${listed(environments.keys())}`,
-      { code: 'environment-not-allowed' },
-    );
+  if (closed.has(name)) {
+    throw new ToolInputError(`environment ${name} refuses every call ${UNTIL_RESTART}: ${closed.get(name)}`, { code: 'environment-closed', environment: name });
   }
-  return requested;
+  return name;
+}
+
+const several = (databases) => databases.length > 1 || isPattern(databases[0]);
+
+/**
+ * Whether a write that names no database is refused: the list allows more than one, or it did when
+ * the server started (a reload that leaves one name keeps the rule until the next start).
+ *
+ * @param {import('../config/registration.mjs').BoundEnvironment} binding
+ */
+export const writeMustNameDatabase = (binding) => binding.writeNeedsDatabase === true || several(binding.databases);
+
+function databaseRequired({ environment, databases, defaultDatabaseRemoved }, write) {
+  if (write && several(databases)) return `environment ${environment} allows more than one database, so a write must name it`;
+  if (defaultDatabaseRemoved) return `environment ${environment}'s default database was removed from the config, so ${UNTIL_RESTART} a call must name its database`;
+  if (write) return `environment ${environment} allowed more than one database when the server started, so ${UNTIL_RESTART} a write must name its database`;
+  return `environment ${environment} has no default database, so the call must name one`;
 }
 
 function resolveDatabase(binding, statementClass, requested) {
   const { environment, databases } = binding;
   if (requested === undefined) {
-    const several = databases.length > 1 || isPattern(databases[0]);
-    if (binding.defaultDatabase !== undefined && !(statementClass === 'write' && several)) return binding.defaultDatabase;
-    throw new ToolInputError(
-      statementClass === 'write'
-        ? `environment ${environment} allows more than one database, so a write must name it: ${listed(databases)}`
-        : `environment ${environment} has no default database, so the call must name one: ${listed(databases)}`,
-      { code: 'database-required', environment },
-    );
+    const write = statementClass === 'write';
+    if (binding.defaultDatabase !== undefined && !(write && writeMustNameDatabase(binding))) return binding.defaultDatabase;
+    throw new ToolInputError(`${databaseRequired(binding, write)}: ${listed(databases)}`, { code: 'database-required', environment });
   }
   const unsafe = unsafeNameReason(requested);
   if (unsafe !== undefined || !binding.allows(requested)) {
@@ -62,7 +80,7 @@ function resolveDatabase(binding, statementClass, requested) {
  */
 export function decide(state, statementClass, args) {
   if (state.failure !== undefined) throw new ToolInputError(state.failure, { code: 'config-invalid' });
-  const environment = resolveEnvironment(state.environments, args.environment);
+  const environment = resolveEnvironment(state, args.environment);
   const binding = state.environments.get(environment);
   if (statementClass === 'write' && binding.write === undefined) {
     const message = state.write

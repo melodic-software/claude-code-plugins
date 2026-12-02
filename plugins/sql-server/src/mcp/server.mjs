@@ -62,6 +62,9 @@ function errorResponse(id, code, message, data) {
 
 const toolResult = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data) ?? 'null' }], isError: false });
 
+/** A result's data with the config notes beside it; unchanged when there is no note. */
+const withNotes = (data, notes) => (Object.keys(notes).length === 0 || !isObject(data) ? data : { ...data, ...notes });
+
 /**
  * Claude Code hands the model only an error result's text, trimmed to its head and tail when long,
  * so a refusal's fields close the text as one JSON line: https://code.claude.com/docs/en/mcp#mcp-output-limits-and-warnings
@@ -75,7 +78,9 @@ const toolError = (message, refusal) => ({
 /**
  * @param {object} options
  * @param {ReturnType<typeof import('../kernel/policy/tool-registry.mjs').createToolRegistry>} options.registry
- * @param {import('../kernel/policy/tool-registry.mjs').ServerState} options.state The allow-list the server serves, or why it serves none.
+ * @param {import('../kernel/policy/tool-registry.mjs').ServerState | { current: () => import('../kernel/policy/tool-registry.mjs').ServerState,
+ *   notes: () => object }} options.state The allow-list the server serves, or why it serves none; or the config
+ *   generations, which give each call the state in force when it arrives and the notes its result carries.
  * @param {{ name: string, version: string }} [options.serverInfo]
  * @param {(line: string) => void} [options.log] Where an unexpected error is reported; never stdout.
  * @param {{ monotonic: () => number }} [options.clock] Stamps each tools/call when it arrives: its budget starts there.
@@ -83,19 +88,22 @@ const toolError = (message, refusal) => ({
  */
 export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {}, clock, skills = NO_SKILLS }) {
 
+  const generations = typeof state.current === 'function' ? state : undefined;
+
   /** The isError result for a failed call: a catalog code, the environment and a next step, except a write's post-send error. */
-  function failure(name, error) {
+  function failure(name, error, notes) {
+    const refused = (message, refusal) => toolError(message, refusal === undefined ? undefined : { ...refusal, ...notes });
     if (error instanceof ToolInputError) {
       if (error.cause !== undefined) log(`sql-server: event=policy-check-failed tool=${name} error=${describeError(error.cause)}`);
-      return toolError(error.message, error.refusal);
+      return refused(error.message, error.refusal);
     }
     const message = `the ${name} call failed: ${error instanceof Error ? error.message : String(error)}`;
-    if (error instanceof OutcomeError) return toolError(message, error.refusal);
+    if (error instanceof OutcomeError) return refused(message, error.refusal);
     if (error?.outcomePending === true) return toolError(message);
     const code = Object.hasOwn(CATALOG, error?.outcome) ? error.outcome : 'internal';
     if (code === 'internal') log(`sql-server: event=internal-error tool=${name} error=${describeError(error)}`);
     const environment = typeof error?.environment === 'string' ? { environment: error.environment } : {};
-    return toolError(message, { code, ...environment, next: CATALOG[code] });
+    return refused(message, { code, ...environment, next: CATALOG[code] });
   }
 
   async function dispatch(method, params, { signal } = {}) {
@@ -156,11 +164,14 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
           throw new RpcError(ERROR_CODES.invalidParams, `Unknown tool: ${String(name)}`);
         }
         const startedAt = clock?.monotonic();
+        const served = generations === undefined ? state : generations.current();
+        const notes = () => (generations === undefined ? {} : generations.notes());
         try {
-          return complete(toolResult(await registry.call(state, name, params.arguments, { signal, startedAt })));
+          const data = await registry.call(served, name, params.arguments, { signal, startedAt });
+          return complete(toolResult(withNotes(data, notes())));
         } catch (error) {
           if (error?.cancelled === true) throw error;
-          return complete(failure(name, error));
+          return complete(failure(name, error, notes()));
         }
       }
       default:

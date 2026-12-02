@@ -52,8 +52,19 @@
  * @property {() => number} now Wall-clock milliseconds since the epoch.
  * @property {() => number} monotonic Milliseconds from an arbitrary origin that never goes back; budgets use it.
  *
+ * @typedef {object} ConfigStat
+ * @property {number} mtimeMs
+ * @property {number} ctimeMs
+ * @property {number} size
+ *
  * @typedef {object} ConfigSource
- * @property {() => object} read The raw config, before parsing.
+ * @property {string} path How messages name the config.
+ * @property {() => Uint8Array} read The config's bytes as stored, before any decoding; throws a ConfigError naming why it cannot.
+ * @property {() => ConfigStat} stat The config's change markers; throws when it cannot be read.
+ * @property {(onChange: () => void) => () => void} watch Calls onChange, at most debounced, after the config may have
+ *   changed; returns a stop function. A missed event is caught by the stat on the next call.
+ * @property {(bytes: Uint8Array) => void} replace Writes the whole config at once: a temporary file in the same directory,
+ *   then a rename over the config.
  *
  * @typedef {object} AuditSink
  * @property {(event: object) => void} record
@@ -67,7 +78,7 @@ export const PORTS = Object.freeze({
   secret: Object.freeze(['resolve', 'describe']),
   identity: Object.freeze(['authFor', 'principalKey']),
   clock: Object.freeze(['setTimeout', 'clearTimeout', 'now', 'monotonic']),
-  config: Object.freeze(['read']),
+  config: Object.freeze(['read', 'stat', 'watch', 'replace']),
   audit: Object.freeze(['record']),
   stats: Object.freeze(['record']),
 });

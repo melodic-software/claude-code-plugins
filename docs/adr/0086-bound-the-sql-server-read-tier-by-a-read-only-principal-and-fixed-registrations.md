@@ -356,8 +356,24 @@ meaning.
   E's limit on such hosts applies to `apply_config` as well. A permission rule on a shell command is
   not relied on, because it matches command text and is not a security boundary. Edit-deny rules on
   the config path and the config bound are heuristics.
-- **Hot reload narrows, never widens.** A narrowing change applies on the next call. A widening
-  change, including any key not classified as narrowing, waits for the next server start. While the
+- **Hot reload narrows, never widens.** Narrowing keys apply on the next call; widening keys wait
+  for the next start, each named. A widening key includes any key not classified as narrowing. The
+  config in force after a reload is never wider than the one before it, and never wider than the
+  new file for databases and limits. Removing database names applies on the next call even when it
+  moves the default or leaves one name where there were several, and a list that adds and removes
+  applies the removal and holds the addition; until the next start, a call that names no database
+  runs where it ran, or refuses when its default was removed, and a write names its database where
+  the start's list required it. A limit is judged on each environment it feeds, and a limit key
+  that would raise one applies when, with the held keys kept, it raises none. A removal that would
+  leave nothing to serve (a `databases` list that keeps no name of the one in force, or an edit
+  that keeps no environment in force) applies by closing the environment: every call to it, reads
+  included, refuses with `environment-closed`, naming the reason and that a restart resolves it,
+  until the next start, and no later reload reopens it; the added names wait like any addition.
+  Two cases stay wider than the file until the next start: a `wallClockMs` derived from a held
+  key, and a change held whole because the narrowing keys alone would not make a valid config.
+  Every config built from a
+  change is checked against the config in force before it applies, so a part that would widen
+  waits; a narrowing key that would widen without a held widening key waits with it. While the
   file is invalid, reads continue under the last valid config and report why; writes and scripts
   refuse.
 - **TLS per environment.** `encrypt` (strict, mandatory or optional), `hostNameInCertificate`,
@@ -443,6 +459,8 @@ fired: the MCP revision changed.
   `_meta["anthropic/requiresUserInteraction"]` true, no write-class tool may declare `readOnlyHint`
   or `idempotentHint`, and the tool registry refuses an entry that breaks this at load. Clients
   treat annotations as untrusted, so the approval flag on write-class tools stays the control.
+  `apply_config` is config-class: it declares `destructiveHint` and keeps the approval flag on every
+  registration, and the registry holds a config-class tool to the same rule with no opt-out.
 - **Error result text, a deliberate deviation.** The Tools page says a tool returning
   `structuredContent` SHOULD also return it serialized as JSON in a text block. An error result's
   text is instead `<message>\n<JSON fields>`: the message, then its code, environment, phase and
@@ -499,3 +517,7 @@ one is a change to this record, not a cleanup.
 - **An existing cache directory is checked, not trusted** (`adapters/secret/cache.mjs`). Creating
   the directory leaves an existing one's mode unchanged, so on POSIX the server refuses a directory
   another user owns and tightens a group- or world-accessible one before writing.
+- **An unclassified config key counts as widening** (`kernel/policy/config-diff.mjs`). A reload
+  applies a narrowing key on the next call and holds a widening key until the next start; a key
+  with no row in `CONFIG_KEY_CLASSES` is held. A missing row delays a change until restart, which is
+  visible; a key wrongly read as narrowing would widen access with no restart.

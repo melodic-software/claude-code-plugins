@@ -49,25 +49,28 @@ literal password, and writes nothing.
 One process serves one registration over stdio:
 
 ```bash
-node plugins/sql-server/src/launch.mjs --config <path> --environment <name> [--environment <name> ...] [--write] [--data-dir <absolute path>]
+node plugins/sql-server/src/launch.mjs --config <path> --environment <name> [--environment <name> ...] [--write] [--no-approval] [--data-dir <absolute path>]
 ```
 
 The `--environment` values are the registration's allow-list: each names an environment of the
 config, one server and its database allow-list. A launch line with one `--environment` serves that
 one environment, as it always has. `--data-dir` names the directory that holds the
-[last-known-good cache](#the-last-known-good-cache); a relative path is a usage error. Every
-registration exposes the same six tools, whatever its allow-list and whether or not it passes
-`--write` or `--data-dir`, and `tools/list` returns the same list every
-time. The `tools` capability declares `listChanged` false.
+[last-known-good cache](#the-last-known-good-cache) and the [reload state](#config-reload); a
+relative path is a usage error. `--no-approval` is read but removes no approval flag yet, and it
+never removes the flag from `apply_config`. Every registration exposes the same seven tools,
+whatever its allow-list and whether or not it passes `--write`, `--no-approval` or `--data-dir`,
+and `tools/list` returns the same list every time, a config reload included. The `tools` capability
+declares `listChanged` false.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force |
+| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force; and the `fingerprint` of the config in force |
 | `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
 | `list_objects` | `environment`, `database`, `schema` | Schemas, tables and views |
 | `describe_object` | `name`, `schema`, `environment`, `database` | Columns, keys and indexes |
 | `preview_write` | `name`, `schema`, `environment`, `database` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches |
 | `write` | `sql` (one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally led by `WITH`), `expectedRows`, `environment`, `database` | The committed row count; refused without `--write` |
+| `apply_config` | `configText`, `expectedFingerprint` | Writes `configText` over the config file when the file's fingerprint is still `expectedFingerprint`; returns by pointer the narrowing keys that apply on the next call, the widening keys that wait for the next server start, any narrowing key held with them and why, and the new fingerprint |
 
 `environment` is optional on a registration that serves one environment. On one that serves more,
 every tool refuses a call that leaves it out, naming the allowed set, so what a person approves
@@ -87,9 +90,11 @@ and `unreachable`, and a `next` step. `structuredContent` holds the same fields 
 | `auth-failed` | check that the login the config names exists, is enabled and that its secret reference yields its current password; for entra-default, sign in again with the credential source it uses |
 | `busy` | every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs |
 | `committed` | nothing to do: the write committed |
-| `config-invalid` | fix the config file the message names, then restart the server |
+| `config-fingerprint-mismatch` | the config file changed since its fingerprint was read; take the current fingerprint from a result's configHeld or configInvalid note when it carries one, else from describe_environments, rebuild the change on the current file, and apply it again |
+| `config-invalid` | fix the config file the message names; the fix's narrowing keys apply on the next call and its widening keys wait for the next server start, and a first valid config after an invalid start waits whole |
 | `database-not-allowed` | use a database the environment allows; describe_environments lists its names and patterns |
 | `database-required` | name the database in the database argument; describe_environments lists what the environment allows |
+| `environment-closed` | a config change closed this environment, so it refuses every call until the next server start; an /mcp reconnect serves it from the config file again, and other environments are unaffected |
 | `environment-not-allowed` | use an environment from the allow-list; reaching another takes a registration a person makes |
 | `environment-required` | name one of the allowed environments in the environment argument; describe_environments lists them |
 | `expected-rows-above-max` | split the write so each call expects no more rows than the environment's write.maxRows |
@@ -133,14 +138,105 @@ promptly. The server never sends `notifications/cancelled` itself.
 
 A config that is missing, cannot be parsed or breaks a rule when the server starts does not stop
 it: the server starts with no environment, keeps the same `tools/list`, and refuses every call
-with `config-invalid`, naming the file and the first problem. A bad launch line (a missing
+with `config-invalid`, naming the file and the first problem in a `configInvalid` note that also
+carries the file's fingerprint when it could be read. A bad launch line (a missing
 `--config` or `--environment`, an unknown argument) exits 2.
+
+### Config reload
+
+The server notices a change to its config file on the next call, with no reconnect: each call
+compares the file's modification time, change time and size with the last read (a read close to
+the file's modification time is repeated, so two writes in one clock tick are both seen), and a
+directory watch with a poll fallback marks the file changed between calls. Only bytes with a new
+fingerprint are parsed and checked again, with the same real-path, outside-the-project,
+literal-secret, schema and cross-key checks as at start. Each call runs on the config in force when
+it starts and finishes on it.
+
+A valid change is compared with the config in force, key by key. Narrowing keys apply on the next
+call; widening keys, including any key the server does not classify as narrowing, wait for the next
+server start (an `/mcp` reconnect or a new session), each named. So an edit that revokes writes to
+one environment and adds a database to another revokes the writes at once and holds the database.
+The config put in force is the config in force with each narrowing key taken from the file, checked
+against the config in force before it applies, and it is never wider than the config in force. For
+databases and limits it is never wider than the file either:
+
+- A `databases` edit that drops names applies on the next call, even when it moves the default
+  database or leaves one name where there were several; one that also adds names applies the
+  removal and holds the addition. Adding a name or a pattern waits, and so does a reorder alone that
+  moves the default.
+- A removal that would leave nothing to serve closes its environment: a `databases` list that keeps
+  no name of the one in force (a renamed single database, say, or `["app"]` replaced by `["app*"]`,
+  since the server never infers that a pattern covers a name), or an edit that keeps no environment
+  in force (every environment replaced). From the next call until the next start, every tool call
+  to a closed environment, reads included, refuses with `environment-closed`, naming the reason and
+  that a restart resolves it; other environments are unaffected, and the added names or
+  environments wait like any addition. A later edit never reopens a closed environment, even one
+  that restores its old list; only the next start does.
+- Where a call that names no database runs never moves before the next start. When the edit removes
+  the default database in force, a call in that environment that names no database refuses with
+  `database-required`, naming the reason, until the next start; a call that names an allowed
+  database runs. When the environment allowed more than one database at start, a write still names
+  its database.
+- A limit is judged on each environment the key feeds, so lowering it in one environment applies
+  while raising it in another in the same edit waits. A limit key that raises some environment
+  against the file still applies when, with the held keys kept, it raises none: a lowered default
+  whose only raise comes from another environment's removed override, which waits.
+
+Two cases stay wider than the file until the next start. A `wallClockMs` an environment derives
+from `requestTimeoutMs` plus `connectTimeoutMs` stays above the file's while a key it derives from
+waits: a lowered `connectTimeoutMs`, whose direction is not classified, or a removed defaults
+`wallClockMs` that raises another environment. And when the narrowing keys alone would not make a
+valid config, the whole change waits. A narrowing key that would widen access without a widening
+key held beside it waits with it. A first valid config after a start on an invalid one waits whole.
+While a key is held, every tool result carries `pendingWidening`, the pointer of each widening key,
+and a `configHeld` note naming them and, under `narrowingHeld` with a `reason`, any narrowing key
+held with them. While an environment is closed, `configHeld` also names it under `closed` with its
+reason, `describe_environments` lists it under `closed` instead of among the environments it
+serves, the `apply_config` result names it under `closed`, and the closing pointer applies with the
+rule `environment-closed`. A reload never adds an environment the launch line does not name.
+
+A config file that turns invalid after a valid start keeps the config in force for reads: every
+result carries a `configInvalid` note with the file, its first problem, the generation in force and
+the fingerprint of the file on disk, and `write` refuses with `config-invalid` until the file is fixed. Each reload attempt writes one
+stderr line naming the generation, the outcome (`applied`, `partial` when narrowing keys applied
+and others are held, `held`, `invalid` or `unchanged`), the keys or the reason, and under `closed`
+each environment closed until the next start, never a value.
+`describe_environments` reports the fingerprint of the config in force: the file's while the file
+is in force, and, while only part of a change applied, `configFingerprint` of that config, which no
+file holds. When a change removes an environment, its calls refuse at
+once; when it changes an environment's server, port, databases, principal or TLS settings, that
+environment's open connections take no new call and close when their calls end, and its remembered
+secrets are dropped.
+
+With a data directory (`--data-dir`, else `CLAUDE_PLUGIN_DATA`), the held keys and closed
+environments are also written to `reload-state.json` there (the fingerprint in force, the widening
+pointers as `pending`, empty when only an environment is closed, any held narrowing pointers as
+`narrowingHeld`, each closed environment's name under `closed`, and since when), owner-only on POSIX
+(on Windows it takes the data directory's permissions), so another process can report it. Each
+reload attempt rewrites the file, keeping it while any environment is closed even with nothing
+pending, and removes it when nothing is held or closed; a start does not touch it, so after a
+restart it still describes the previous process until the first reload attempt.
+
+`apply_config` is setup's path for writing the config. It takes the whole new file as
+`configText` and the fingerprint of the file the change was made from: the `configHeld` or
+`configInvalid` note's fingerprint while a result carries one (the file on disk then differs from the
+config in force), otherwise the one `describe_environments` reports; `fileFingerprint` in
+`src/kernel/session/config-fingerprint.mjs` computes it from the file's bytes. It writes nothing
+unless the text parses and passes every check and the file's fingerprint still matches; then it
+writes a temporary file beside the config and renames it over, and the next call reloads it under
+the rules above. The rename keeps the file's POSIX mode; on Windows the new file takes its
+directory's inherited permissions, so a permission set on the file alone is lost. It reaches no database, runs while the
+config is invalid so a bad file can be fixed through it, and carries the approval flag on every
+registration, `--no-approval` included.
+
+### Protocol revisions, annotations and skills
 
 The server answers the stateless 2026-07-28 MCP protocol (`server/discover` and per-request
 `_meta`) and the `initialize`-based 2025-11-25 protocol, with the same `tools/list` in both. A
 successful call returns its result as JSON text only, with no `structuredContent`. Annotations mark
-the five tools that reach no write `readOnlyHint` and `write` `destructiveHint`; they are hints a
-client may ignore, and the approval flag on `write` stays the control. `query`, `list_objects` and
+the five tools that reach no write `readOnlyHint` and `write` and `apply_config` `destructiveHint`;
+they are hints a client may ignore, and the approval flag on `write` and `apply_config` stays the
+control. `query`, `list_objects` and
 `describe_object` declare `anthropic/maxResultSizeChars` at the default `limits.maxResultChars`
 (50000), which exempts them from `MAX_MCP_OUTPUT_TOKENS`, so a `query` result within that default
 bound stays inline; `list_objects` and `describe_object` have no character bound of their own.

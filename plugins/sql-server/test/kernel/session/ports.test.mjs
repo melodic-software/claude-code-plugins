@@ -4,6 +4,7 @@ import { createFakeAuditSink } from '../../../src/adapters/audit/fake.mjs';
 import { createFakeClock } from '../../../src/adapters/clock/fake.mjs';
 import { systemClock } from '../../../src/adapters/clock/system.mjs';
 import { createFakeConfigSource } from '../../../src/adapters/config/fake.mjs';
+import { createFileConfigSource } from '../../../src/adapters/config/file.mjs';
 import { createFakeDriver } from '../../../src/adapters/driver/fake.mjs';
 import { tediousDriver } from '../../../src/adapters/driver/tedious.mjs';
 import { createEntraDefaultIdentity } from '../../../src/adapters/identity/entra-default.mjs';
@@ -31,7 +32,7 @@ describe('every adapter implements its port', () => {
     secret: [createEnvSecretProvider({}), createFakeSecretProvider()],
     identity: [createSqlLoginIdentity({ secrets: createFakeSecretProvider() }), createEntraDefaultIdentity(), createFakeIdentity()],
     clock: [systemClock, createFakeClock()],
-    config: [createFakeConfigSource({ schemaVersion: 1 })],
+    config: [createFakeConfigSource({ schemaVersion: 1 }), createFileConfigSource('config.json')],
     audit: [createFakeAuditSink()],
     stats: [createFakeStatsSink()],
   };

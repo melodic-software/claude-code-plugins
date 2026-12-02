@@ -1,10 +1,15 @@
-import { readFileSync, realpathSync } from 'node:fs';
-import { isAbsolute, relative, sep } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch as watchDirectory, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { ConfigError, createConfigParser, parseConfigText } from '../../kernel/config/model.mjs';
 
 const parseConfig = createConfigParser(
   JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8')),
 );
+
+/** How long the watcher waits after the last event before it reports a change, and how often the poll fallback stats the file. */
+const WATCH_DEBOUNCE_MS = 100;
+const WATCH_POLL_MS = 2_000;
 
 function isInside(child, dir) {
   const rel = relative(dir, child);
@@ -19,14 +24,128 @@ function realpath(path, failure) {
   }
 }
 
-export function loadConfig(configPath, { projectDir = process.cwd() } = {}) {
+/** The config's real path, refused when it resolves inside the project directory the agent can write. */
+function resolveConfig(configPath, projectDir) {
   if (typeof configPath !== 'string' || configPath === '') throw new ConfigError('--config <path> is required');
   const file = realpath(configPath, `cannot read --config ${configPath}`);
   const project = realpath(projectDir, `cannot resolve the project directory ${projectDir}`);
   if (isInside(file, project)) {
-    throw new ConfigError(
-      `--config ${configPath} is inside the project directory, which the agent can write; keep the config outside it`,
-    );
+    throw new ConfigError(`--config ${configPath} is inside the project directory, which the agent can write; keep the config outside it`);
   }
+  return file;
+}
+
+/**
+ * Config bytes to a parsed config: text decoding, the literal-secret scan, the schema and the
+ * cross-key rules, each failure a ConfigError that quotes no value.
+ *
+ * @param {Uint8Array} bytes
+ * @param {string} source How a message names the text.
+ */
+export const parseConfigBytes = (bytes, source) => parseConfig(parseConfigText(Buffer.from(bytes).toString('utf8'), source));
+
+export function loadConfig(configPath, { projectDir = process.cwd() } = {}) {
+  const file = resolveConfig(configPath, projectDir);
   return parseConfig(parseConfigText(readFileSync(file, 'utf8'), `--config ${configPath}`));
+}
+
+/**
+ * The config file as a ConfigSource. Every read re-resolves the real path and repeats the
+ * outside-the-project check. The watcher watches the file's directory (an atomic-rename save
+ * replaces the file's inode) with a debounce, and a poll compares the file's markers for paths
+ * where directory events do not arrive; both only call onChange, so a missed event costs nothing
+ * beyond the stat each call makes. replace writes a temporary file beside the real file, then
+ * renames it over, keeping the file's mode.
+ *
+ * @param {string} configPath The --config value.
+ * @param {{ projectDir?: string }} [options]
+ * @returns {import('../../kernel/ports/ports.mjs').ConfigSource}
+ */
+export function createFileConfigSource(configPath, { projectDir = process.cwd() } = {}) {
+  const markers = (path) => {
+    const stat = statSync(path);
+    return { mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, size: stat.size };
+  };
+  return {
+    path: configPath,
+    read() {
+      const file = resolveConfig(configPath, projectDir);
+      try {
+        return readFileSync(file);
+      } catch (error) {
+        throw new ConfigError(`cannot read --config ${configPath}: ${error.code ?? error.message}`);
+      }
+    },
+    stat: () => markers(configPath),
+    watch(onChange) {
+      let debounce;
+      let last;
+      const changed = () => {
+        clearTimeout(debounce);
+        debounce = setTimeout(onChange, WATCH_DEBOUNCE_MS);
+        debounce.unref?.();
+      };
+      let watcher;
+      try {
+        const file = realpathSync.native(configPath);
+        const names = new Set([basename(file), basename(configPath)]);
+        watcher = watchDirectory(dirname(file), { persistent: false }, (_event, name) => {
+          if (name === null || names.has(String(name))) changed();
+        });
+        watcher.on('error', () => watcher?.close());
+      } catch {
+        watcher = undefined;
+      }
+      const poll = setInterval(() => {
+        let now;
+        try {
+          now = JSON.stringify(markers(configPath));
+        } catch {
+          now = 'missing';
+        }
+        if (last !== undefined && now !== last) changed();
+        last = now;
+      }, WATCH_POLL_MS);
+      poll.unref?.();
+      return () => {
+        clearTimeout(debounce);
+        clearInterval(poll);
+        watcher?.close();
+      };
+    },
+    replace(bytes) {
+      const file = resolveConfig(configPath, projectDir);
+      const temp = join(dirname(file), `.${basename(file)}.${randomBytes(6).toString('hex')}.tmp`);
+      writeFileSync(temp, bytes, { flag: 'wx', mode: statSync(file).mode & 0o777 });
+      try {
+        renameSync(temp, file);
+      } catch (error) {
+        rmSync(temp, { force: true });
+        throw error;
+      }
+    },
+  };
+}
+
+/** The file another process reads to learn the running server's held widening and closed environments (G3). */
+export const RELOAD_STATE_FILE = 'reload-state.json';
+
+/**
+ * Writes the held-widening and closed-environment state under dir by temporary file and rename,
+ * owner-only on POSIX, or removes it when state is undefined. It names config pointers, environment
+ * names and fingerprints, never a value.
+ *
+ * @param {string} dir An absolute data directory.
+ * @param {{ fingerprint?: string, pending: string[], narrowingHeld?: string[], closed?: string[], since: string } | undefined} state
+ */
+export function writeReloadState(dir, state) {
+  const file = join(dir, RELOAD_STATE_FILE);
+  if (state === undefined) {
+    rmSync(file, { force: true });
+    return;
+  }
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const temp = `${file}.${randomBytes(6).toString('hex')}.tmp`;
+  writeFileSync(temp, `${JSON.stringify(state)}\n`, { flag: 'wx', mode: 0o600 });
+  renameSync(temp, file);
 }

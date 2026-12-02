@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -435,7 +435,7 @@ async function main() {
   }
   const huntChecks = Object.fromEntries(HUNT_INPUTS.map(({ label }) => [`D29 ${label}`, []]));
   const failures = {
-    'S1/S2': [], S4: [], S5: [], S6: [], S7: [],
+    'S1/S2': [], S4: [], S5: [], S6: [], S7: [], S77: [],
     ...(local ? { 'B1/S140': [], S82: [], S91: [], S92: [], S96: [], ...huntChecks } : {}),
   };
   const passes = {};
@@ -707,11 +707,14 @@ async function main() {
       `and by ${outOfScope.by} on three-part names`;
 
     const flag = (tool) => tool._meta?.[REQUIRES_USER_INTERACTION];
+    const FLAGGED = ['write', 'apply_config'];
     for (const tool of firstList.result.tools) {
-      if (tool.name === 'write' && flag(tool) !== true) failures.S4.push(`write does not carry _meta["${REQUIRES_USER_INTERACTION}"]: true`);
-      if (tool.name !== 'write' && flag(tool) !== undefined) failures.S4.push(`${tool.name} carries _meta["${REQUIRES_USER_INTERACTION}"]`);
+      if (FLAGGED.includes(tool.name) && flag(tool) !== true) failures.S4.push(`${tool.name} does not carry _meta["${REQUIRES_USER_INTERACTION}"]: true`);
+      if (!FLAGGED.includes(tool.name) && flag(tool) !== undefined) failures.S4.push(`${tool.name} carries _meta["${REQUIRES_USER_INTERACTION}"]`);
     }
-    if (!firstList.result.tools.some((tool) => tool.name === 'write')) failures.S4.push('tools/list does not list write');
+    for (const name of FLAGGED) {
+      if (!firstList.result.tools.some((tool) => tool.name === name)) failures.S4.push(`tools/list does not list ${name}`);
+    }
     const updateOne = { sql: "UPDATE dbo.items SET name = N'uno' WHERE id = 1", expectedRows: 1 };
     const refused = await call('write', updateOne);
     if (!refused.isError || refused.text.split('\n')[0] !== WRITE_NOT_OPTED_IN) failures.S4.push(`write without --write was not refused for the opt-in: ${refused.text}`);
@@ -742,7 +745,7 @@ async function main() {
     if (afterMismatch !== expectedItems) failures.S4.push(`after the rolled-back write dbo.items held ${afterMismatch}, not ${expectedItems}`);
     for (const change of changed(committedState, await fingerprint(admin, tedious, target))) failures.S4.push(`the rolled-back write changed the database: ${change}`);
     await checkNoOpenTransaction(failures.S4, 'the rolled-back write');
-    passes.S4 = `write carries _meta["${REQUIRES_USER_INTERACTION}"]: true and the other tools do not; without --write it refused the call ` +
+    passes.S4 = `write and apply_config carry _meta["${REQUIRES_USER_INTERACTION}"]: true and the other tools do not; without --write write refused the call ` +
       `and the database stayed unchanged; with --write, query still ran as ${READER}, a write affecting the expected 1 row committed, ` +
       'a write affecting 3 rows against expectedRows 1 rolled back with a tool error and left the table unchanged, ' +
       'and no plugin session held a transaction after either';
@@ -926,6 +929,36 @@ async function main() {
       const huntLabels = HUNT_INPUTS.map(({ label }) => `D29 ${label}`);
       passes[huntLabels[0]] += `; reads ran as ${LAB_READER} (USER_NAME()); controls: ${controls.join(', ')}`;
       await stopClient();
+    }
+
+    {
+      const configText = readFileSync(configPath, 'utf8');
+      const withRowCap = (rowCap) => {
+        const config = JSON.parse(configText);
+        config.defaults = { ...config.defaults, rowCap };
+        return `${JSON.stringify(config, null, 2)}\n`;
+      };
+      const itemCount = async () => {
+        const outcome = await call('query', { sql: 'SELECT id FROM dbo.items ORDER BY id' });
+        return outcome.isError ? outcome.text : outcome.data.rows.length;
+      };
+      await startClient(registration, 'for the config rewrites');
+      const counts = [await itemCount()];
+      writeFileSync(configPath, withRowCap(2));
+      counts.push(await itemCount());
+      const next = join(dir, 'config.next.json');
+      writeFileSync(next, withRowCap(1));
+      renameSync(next, configPath);
+      counts.push(await itemCount());
+      writeFileSync(configPath, configText);
+      counts.push(await itemCount());
+      await stopClient();
+      writeFileSync(configPath, configText);
+      if (JSON.stringify(counts) !== JSON.stringify([3, 2, 1, 1])) {
+        failures.S77.push(`the rows returned before and after each rewrite were ${JSON.stringify(counts)}, not [3,2,1,1]`);
+      }
+      passes.S77 = 'one running server applied an in-place rewrite and a rename-over rewrite of its config on the next call ' +
+        '(rowCap 1000 then 2 then 1 over 3 rows), and held the rewrite that raised it again until restart';
     }
 
     const secrets = [...(local ? [saPassword, secondReaderPassword, labAdminPassword] : []), readerPassword, writerPassword];

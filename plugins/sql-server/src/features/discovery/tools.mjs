@@ -65,14 +65,20 @@ export const DESCRIBE_ENVIRONMENTS = {
     description:
       'Lists each environment in this registration\'s allow-list with its database names and patterns, its default database, ' +
       'its read mode, whether it is local and its reads are checked by the reject list, its write and script modes, ' +
-      'and the limits in force. It reaches no database. Pass one of these names as environment to the other tools.',
+      'and the limits in force, with the fingerprint of the config in force, which apply_config takes unless a configHeld or configInvalid note names another. ' +
+      'It reaches no database. Pass one of these names as environment to the other tools.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
     annotations: { readOnlyHint: true },
   },
   statementClass: 'registration',
-  handler: async ({ environments }) => ({
-    environments: [...environments.values()].map(({ binding }) => describeEnvironment(binding)),
-  }),
+  handler: async ({ environments, closed = new Map(), config }) => {
+    const fingerprint = config?.fingerprint();
+    return {
+      environments: [...environments.values()].map(({ binding }) => describeEnvironment(binding)),
+      ...(closed.size === 0 ? {} : { closed: [...closed].map(([environment, reason]) => ({ environment, reason })) }),
+      ...(fingerprint === undefined ? {} : { fingerprint }),
+    };
+  },
 };
 
 /** @type {import('../../kernel/policy/tool-registry.mjs').ToolEntry[]} */

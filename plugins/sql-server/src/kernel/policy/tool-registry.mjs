@@ -32,9 +32,14 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
 
 /**
  * @typedef {object} ServerState
- * @property {string} [failure] Why no config is in force; every call refuses with it.
+ * @property {string} [failure] Why no config is in force; every call but a config one refuses with it.
+ * @property {string} [invalid] Why the config file on disk is not valid while an earlier one stays in force; write calls refuse with it.
  * @property {boolean} [write] Whether the registration was started with --write.
  * @property {ReadonlyMap<string, ServedEnvironment>} environments
+ * @property {ReadonlyMap<string, string>} [closed] The allow-list names a config change closed until the next start, each
+ *   with its reason; every call naming one refuses.
+ * @property {{ fingerprint: () => string | undefined, apply: (args: object) => object }} [config] The config file this
+ *   state was read from, when the server reads one: what a config tool works on.
  */
 
 /**
@@ -51,9 +56,10 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
 /**
  * @typedef {object} ToolEntry
  * @property {object} definition What tools/list returns for the tool.
- * @property {'read' | 'write' | 'registration'} statementClass A write tool is refused before any other check unless
- *   the registration opted in to writes; a registration tool reads the allow-list and reaches no database.
- * @property {(call: ToolCall | { environments: ReadonlyMap<string, ServedEnvironment> }) => Promise<object>} handler
+ * @property {'read' | 'write' | 'registration' | 'config'} statementClass A write tool is refused before any other check unless
+ *   the registration opted in to writes; a registration tool reads the allow-list and reaches no database; a config
+ *   tool changes the config file, runs while the file is invalid, and reaches no database.
+ * @property {(call: ToolCall | { environments: ReadonlyMap<string, ServedEnvironment>, closed?: ReadonlyMap<string, string> } | { args: object, config: object }) => Promise<object>} handler
  */
 
 export const REQUIRES_USER_INTERACTION = 'anthropic/requiresUserInteraction';
@@ -63,26 +69,28 @@ export const MAX_RESULT_SIZE_CHARS = 'anthropic/maxResultSizeChars';
 /** The default bound on a query result's JSON text, so a result within it stays inline; fixed, never from config. */
 export const RESULT_SIZE_CHARS_LIMIT = MAX_RESULT_CHARS;
 
-const STATEMENT_CLASSES = Object.freeze(['read', 'write', 'registration']);
+const STATEMENT_CLASSES = Object.freeze(['read', 'write', 'registration', 'config']);
 
 /**
  * Annotations are hints a client may ignore, so the approval flag stays the write control. A tool
- * that reaches no write says so, and a write tool declares itself destructive, never claims to be
- * read-only or safe to repeat, and carries the approval flag.
+ * that reaches no write says so, and a write or config tool declares itself destructive, never
+ * claims to be read-only or safe to repeat, and carries the approval flag. Nothing removes the flag
+ * from a config tool.
  */
 function checkAnnotations(name, statementClass, { annotations, _meta }) {
   if (typeof annotations !== 'object' || annotations === null || Array.isArray(annotations)) {
     throw new TypeError(`the tool ${name} declares no annotations object`);
   }
-  if (statementClass === 'write') {
+  if (statementClass === 'write' || statementClass === 'config') {
+    const what = statementClass === 'write' ? 'writes' : 'changes the config';
     if (annotations.readOnlyHint === true || annotations.idempotentHint === true) {
-      throw new TypeError(`the tool ${name} writes, so its annotations must not declare readOnlyHint or idempotentHint true`);
+      throw new TypeError(`the tool ${name} ${what}, so its annotations must not declare readOnlyHint or idempotentHint true`);
     }
     if (annotations.destructiveHint !== true) {
-      throw new TypeError(`the tool ${name} writes, so its annotations must declare destructiveHint true`);
+      throw new TypeError(`the tool ${name} ${what}, so its annotations must declare destructiveHint true`);
     }
     if (_meta?.[REQUIRES_USER_INTERACTION] !== true) {
-      throw new TypeError(`the tool ${name} writes, so its _meta must set ${REQUIRES_USER_INTERACTION} true`);
+      throw new TypeError(`the tool ${name} ${what}, so its _meta must set ${REQUIRES_USER_INTERACTION} true`);
     }
   } else if (annotations.readOnlyHint !== true) {
     throw new TypeError(`the tool ${name} reaches no write, so its annotations must declare readOnlyHint true`);
@@ -129,7 +137,12 @@ function checkArguments(tool, args) {
 }
 
 function policyDecision(state, statementClass, args) {
-  const policy = { failure: state.failure, write: state.write, environments: new Map([...state.environments].map(([name, served]) => [name, served.binding])) };
+  const policy = {
+    failure: state.failure,
+    write: state.write,
+    environments: new Map([...state.environments].map(([name, served]) => [name, served.binding])),
+    closed: state.closed,
+  };
   try {
     return decide(policy, statementClass, args);
   } catch (error) {
@@ -162,8 +175,14 @@ export function createToolRegistry(entries) {
     async call(state, name, args, { signal, startedAt } = {}) {
       const entry = byName.get(name);
       if (!entry) throw new ToolInputError(`unknown tool ${name}`);
+      if (entry.statementClass === 'config') {
+        const checked = checkArguments(entry.definition, args);
+        if (state.config === undefined) throw new ToolInputError('this server reads no config file, so there is none to change', { code: 'config-invalid' });
+        return entry.handler({ args: checked, config: state.config });
+      }
       if (state.failure !== undefined) throw new ToolInputError(state.failure, { code: 'config-invalid' });
-      if (entry.statementClass === 'registration') return entry.handler({ environments: state.environments });
+      if (entry.statementClass === 'registration') return entry.handler({ environments: state.environments, closed: state.closed, config: state.config });
+      if (entry.statementClass === 'write' && state.invalid !== undefined) throw new ToolInputError(state.invalid, { code: 'config-invalid' });
       if (entry.statementClass === 'write' && !state.write) {
         throw new ToolInputError(WRITE_NOT_OPTED_IN, { code: 'write-not-opted-in' });
       }
