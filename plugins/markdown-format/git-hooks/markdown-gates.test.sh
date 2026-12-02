@@ -60,6 +60,21 @@ rule.cjs
 data.md" "$(modules ./.markdownlint-cli2.jsonc)"
 
 new_dir
+printf 'module.exports = {};\n' >"$DIR/payload.md"
+printf 'require("./payload.md");\nmodule.exports = {};\n' >"$DIR/helper.yaml"
+printf 'module.exports = require("./helper.yaml");\n' >"$DIR/.markdownlint-cli2.cjs"
+expect "a YAML file a JavaScript config requires runs as JavaScript, so the Markdown file it requires is collected" "rc=0 block=
+helper.yaml
+payload.md" "$(modules ./.markdownlint-cli2.cjs)"
+
+new_dir
+printf 'module.exports = require(process.env.RULE);\n' >"$DIR/helper.yaml"
+printf 'module.exports = require("./helper.yaml");\n' >"$DIR/.markdownlint-cli2.cjs"
+out="$(modules ./.markdownlint-cli2.cjs)"
+expect "a YAML file a JavaScript config requires is checked as JavaScript for a path no approval can pin" \
+  "rc=1 block=unpinnable" "${out%%$'\n'*}"
+
+new_dir
 mkdir -p "$DIR/real"
 printf 'module.exports = {};\n' >"$DIR/real/rule.cjs"
 ln -s real/rule.cjs "$DIR/rule.cjs"

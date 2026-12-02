@@ -103,7 +103,7 @@ md_unpinnable_js() {
 }
 
 md_collect_modules() {
-  local root="$1" item dir str tag base cand res scanned=0 data seen_str
+  local root="$1" item dir str tag base cand res scanned=0 kind child seen_str
   local seen_scan=$'\n' seen_mod=$'\n' queue=()
   shift
   for item in "$@"; do
@@ -112,30 +112,34 @@ md_collect_modules() {
       return 1
     fi
     res="$(md_abs "$item")" || return 1
-    queue+=("$res")
+    case "$res" in
+      *.cjs | *.mjs | *.js) queue+=("c$res") ;;
+      *) queue+=("d$res") ;;
+    esac
   done
   while ((${#queue[@]} > 0)); do
     item="${queue[0]}"
     if ((${#queue[@]} > 1)); then queue=("${queue[@]:1}"); else queue=(); fi
     case "$seen_scan" in *$'\n'"$item"$'\n'*) continue ;; *) ;; esac
     seen_scan+="$item"$'\n'
+    kind="${item:0:1}"
+    item="${item:1}"
     scanned=$((scanned + 1))
     if ((scanned > 64)); then
       MD_TRUST_BLOCK=unpinnable
       return 1
     fi
-    data=0
-    case "$item" in
-      *.cjs | *.mjs | *.js)
-        if md_unpinnable_js "$item"; then
-          MD_TRUST_BLOCK=unpinnable
-          return 1
-        fi
-        ;;
-      */package.json) ;;
-      *.json | *.jsonc | *.yaml | *.yml) data=1 ;;
-      *) ;;
-    esac
+    if [[ "$kind" == c ]]; then
+      case "$item" in
+        *.json | *.node) ;;
+        *)
+          if md_unpinnable_js "$item"; then
+            MD_TRUST_BLOCK=unpinnable
+            return 1
+          fi
+          ;;
+      esac
+    fi
     dir="${item%/*}"
     seen_str=$'\n'
     while IFS= read -r str; do
@@ -154,8 +158,13 @@ md_collect_modules() {
         [[ -d "${base%/*}" ]] || continue
         for cand in "$base" "$base.cjs" "$base.mjs" "$base.js" "$base.json" "$base.node" \
           "$base/package.json" "$base/index.js" "$base/index.cjs" "$base/index.mjs"; do
-          if ((data)); then
-            case "$cand" in *.md | *.mdc | *.markdown) continue ;; *) ;; esac
+          child=c
+          if [[ "$kind" == d ]]; then
+            case "$cand" in
+              *.md | *.mdc | *.markdown) continue ;;
+              *.json | *.jsonc | *.yaml | *.yml | *.toml) child=d ;;
+              *) ;;
+            esac
           fi
           [[ -f "$cand" ]] || continue
           if [[ -L "$cand" ]]; then
@@ -175,9 +184,9 @@ md_collect_modules() {
             *)
               seen_mod+="$res"$'\n'
               MD_MODULES+=("$res")
-              queue+=("$res")
               ;;
           esac
+          queue+=("$child$res")
         done
       done
     done < <(
