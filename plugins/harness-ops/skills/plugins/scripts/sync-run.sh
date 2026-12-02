@@ -2040,6 +2040,15 @@ finalize_moves() {
         continue
       fi
     fi
+    if [[ "$kind" == "user_sweep" && "$scope" == "user" && "$result" == "updated" ]]; then
+      [[ "${US_FAILED[*]-}" != *"{\"id\":\"$id\",\"rc\":0,"* ]] || continue
+      if [[ -n "$old" && "$new" != "$old" && "$post_v" == "$old" ]]; then
+        US_FAILED+=("$(jq -c -n --arg id "$id" --arg old "$old" \
+          '{id: $id, rc: 0, output: "",
+            reason: "the update call exited 0, but the user record is still at \($old): the update did not take"}')")
+        continue
+      fi
+    fi
     if [[ -z "$new" ]]; then
       new="unknown"
       dir="unknown"

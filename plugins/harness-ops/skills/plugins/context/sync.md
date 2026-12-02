@@ -82,7 +82,7 @@ the name:
   `true` `enabledPlugins` keys the catalog no longer carries; a catalog with an empty `plugins`
   array produces none of them.
 - A row that reports one CLI call (`refresh`, `installed[]`, `enabled[]`, every `would_update[]`,
-  and an `in_repo` or `user_sweep` `failed[]` row whose call ran) carries that call's outcome: `label` (the command as the journal records it),
+  and an `in_repo` or `user_sweep` `failed[]` row whose call ran and failed) carries that call's outcome: `label` (the command as the journal records it),
   `rc`, `output` and `predicted` (the contract's `shapes.call`). In `audit` every call is a predicted row, `rc` `null`, and the
   report prints its `label` after `would run:`.
 - Each block's and the run's `verdict` holds the report's classified facts, from
@@ -337,6 +337,7 @@ Then, for the rest of the run:
   | `pre-refresh.<mp>.json` | Step 1's, taken by both actions before the point that marketplace's refresh occupies, so in `sync` the refresh's own effect on `catalog_versions` is visible and in `audit` the chain still starts where `sync`'s does |
   | `pre.<mp>.json` | Step 2's, before the in-repo update |
   | `mid.<mp>.json` | Step 3's, before the user-scope sweep |
+  | `sweep.<mp>.json` | Step 3's, after a parallel user-scope sweep; the catalog regression check does not read it |
   | `pre-install.<mp>.json` | Step 4's, before any install |
   | `pre-enable.<mp>.json` | Step 5's, before any enable |
   | `post.<mp>.json` | the post-sweep re-read Step 6 reads |
@@ -781,7 +782,9 @@ When the CLI meets the script's version gate (`PARALLEL_CLI_MIN`) and more than 
 calls run `SWEEP_JOBS` at a time, the journal listing the calls in id order. The script then re-reads
 the registry (`sweep.<mp>.json`) and reruns alone, as a second journal entry, each update the CLI
 reported `updated` whose registry version has not changed. When that re-read fails, the report says
-lost updates were not checked. The journal names the choice on a `# user sweep:` line
+lost updates were not checked. After the post read, a user-scope update or rollback call recorded as
+`updated` whose record is still at its old version is a failed row, never an Updated or downgraded row;
+the row carries only `id`, `rc`, `output` and `reason`. The journal names the choice on a `# user sweep:` line
 ([gotchas.md](gotchas.md), "Concurrent plugin CLI writes: only the user sweep, and it repairs lost writes").
 
 Take the ids from `fleet-state.sh --ids`, never from a hand-written `jq` over its JSON, and use the
