@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createFakeAuditSink } from '../../../src/adapters/audit/fake.mjs';
+import { createJsonlAuditSink } from '../../../src/adapters/audit/jsonl.mjs';
 import { createFakeClock } from '../../../src/adapters/clock/fake.mjs';
 import { systemClock } from '../../../src/adapters/clock/system.mjs';
 import { createFakeConfigSource } from '../../../src/adapters/config/fake.mjs';
@@ -13,6 +14,7 @@ import { createSqlLoginIdentity } from '../../../src/adapters/identity/sql-login
 import { createEnvSecretProvider } from '../../../src/adapters/secret/env.mjs';
 import { createFakeSecretProvider } from '../../../src/adapters/secret/fake.mjs';
 import { createFakeStatsSink } from '../../../src/adapters/stats/fake.mjs';
+import { createJsonlStatsSink } from '../../../src/adapters/stats/jsonl.mjs';
 import { PORTS } from '../../../src/kernel/ports/ports.mjs';
 import { createSession } from '../../../src/kernel/session/session.mjs';
 
@@ -33,8 +35,8 @@ describe('every adapter implements its port', () => {
     identity: [createSqlLoginIdentity({ secrets: createFakeSecretProvider() }), createEntraDefaultIdentity(), createFakeIdentity()],
     clock: [systemClock, createFakeClock()],
     config: [createFakeConfigSource({ schemaVersion: 1 }), createFileConfigSource('config.json')],
-    audit: [createFakeAuditSink()],
-    stats: [createFakeStatsSink()],
+    audit: [createFakeAuditSink(), createJsonlAuditSink({ dir: 'audit', pid: 1, now: () => 0 })],
+    stats: [createFakeStatsSink(), createJsonlStatsSink({ dir: 'stats', pid: 1, now: () => 0 })],
   };
 
   it('has an adapter for every port', () => assert.deepEqual(Object.keys(adapters).sort(), Object.keys(PORTS).sort()));

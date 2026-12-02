@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { describe, it } from 'node:test';
-import { writeBatch } from '../../../src/features/write/tools.mjs';
+import { COMMIT_BATCH, GUARD_REFUSALS, writeBatch } from '../../../src/features/write/sql.mjs';
+import { WRITE_MAX_ROWS_CEILING } from '../../../src/kernel/config/semantics.mjs';
 import { APP_NAME, TRANCOUNT_CHECK } from '../../../src/kernel/session/session.mjs';
 import { createTediousExecutor } from '../../../src/main.mjs';
 
@@ -11,7 +12,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const cancelError = () => Object.assign(new Error('Canceled.'), { code: 'ECANCEL' });
 
-function fakeTedious({ answer = (request, connection) => connection.respond([{ one: 1 }]), connectError } = {}) {
+function fakeTedious({ answer = (request, connection) => connection.respond([{ one: 1 }]), batch = (request, connection) => connection.finish(), connectError } = {}) {
   const state = { trancount: 0, connections: [] };
 
   class Request extends EventEmitter {
@@ -57,7 +58,7 @@ function fakeTedious({ answer = (request, connection) => connection.respond([{ o
       this.current = request;
       setImmediate(() => {
         if (request.sql === TRANCOUNT_CHECK) this.respond([{ trancount: state.trancount }]);
-        else if (kind === 'batch') this.finish();
+        else if (kind === 'batch') batch(request, this);
         else answer(request, this);
       });
     }
@@ -391,49 +392,78 @@ describe('list_objects and describe_object', () => {
 });
 
 describe('the guarded write batch', () => {
-  it('holds BEGIN, the statement, the row-count check and COMMIT or ROLLBACK in one batch', () => {
-    const batch = writeBatch('DELETE FROM t WHERE id = 1;', 1);
-    const lines = batch.split('\n');
-    assert.equal(lines[1], 'BEGIN TRANSACTION;');
-    assert.equal(lines[2], 'DELETE FROM t WHERE id = 1;');
-    assert.equal(lines[3], 'SET @affected = @@ROWCOUNT;', 'the count is read straight after the statement');
-    assert.equal(lines[4], 'IF @affected = 1');
-    assert.match(batch, /BEGIN COMMIT TRANSACTION;/);
-    assert.match(batch, /BEGIN ROLLBACK TRANSACTION;/);
+  /** Answers the write batch with its verdict and the COMMIT round trip with whether it committed. */
+  const verdict = (matched, affected) => (request, connection) => {
+    if (/BEGIN TRANSACTION;/.test(request.sql)) connection.respond([{ matched, affected }]);
+    else if (request.sql === COMMIT_BATCH) connection.respond([{ committed: matched }]);
+    else connection.finish();
+  };
+
+  it('holds the INSTEAD OF check, BEGIN, the statement and the row-count check in one batch, without COMMIT', () => {
+    const lines = writeBatch('DELETE TOP (2) FROM t WHERE id = 1;', 1, 'DELETE').split('\n');
+    assert.equal(lines[0], 'DECLARE @affected bigint;');
+    assert.match(lines[2], /te\.type_desc IN \(N'DELETE'\)\)$/);
+    assert.match(lines[3], /^ {2}THROW 51010,/);
+    assert.equal(lines[4], 'BEGIN TRANSACTION;');
+    assert.equal(lines[5], 'DELETE TOP (2) FROM t WHERE id = 1;');
+    assert.equal(lines[6], 'SET @affected = ROWCOUNT_BIG();', 'the count is read straight after the statement');
+    assert.equal(lines[7], 'IF @affected <> 1 ROLLBACK TRANSACTION;');
+    assert.equal(lines.filter((line) => /COMMIT/.test(line)).length, 0);
   });
 
-  it('refuses an expected row count that is not a non-negative integer', () => {
-    for (const expectedRows of [-1, 2.5, '1', Number.NaN]) assert.throws(() => writeBatch('DELETE FROM t;', expectedRows), /non-negative integer/);
+  it('checks the INSTEAD OF triggers of every action a MERGE can take', () => {
+    assert.match(writeBatch('MERGE TOP (2) INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE;', 1, 'MERGE'), /IN \(N'INSERT', N'UPDATE', N'DELETE'\)/);
   });
 
-  it('runs inside the per-call guards and returns the committed row count', async () => {
-    const fake = fakeTedious({ answer: (request, connection) => connection.respond([{ committed: true, affected: 2 }]) });
+  it('refuses an expected row count that is not an integer from 0 to the ceiling, before any SQL is built', () => {
+    for (const expectedRows of [-1, 2.5, '1', Number.NaN, undefined, WRITE_MAX_ROWS_CEILING + 1, '1; DROP TABLE t']) {
+      assert.throws(() => writeBatch('DELETE TOP (2) FROM t;', expectedRows, 'DELETE'), RangeError);
+    }
+    assert.match(writeBatch('DELETE TOP (1) FROM t;', 0, 'DELETE'), /IF @affected <> 0 ROLLBACK TRANSACTION;/);
+    assert.match(writeBatch('DELETE TOP (1) FROM t;', WRITE_MAX_ROWS_CEILING, 'DELETE'), new RegExp(`IF @affected <> ${WRITE_MAX_ROWS_CEILING} ROLLBACK`));
+  });
+
+  it('refuses on any linked server, before the INSTEAD OF check and BEGIN, only for a write that runs without approval', () => {
+    const unapproved = writeBatch('DELETE TOP (2) FROM t WHERE id = 1;', 1, 'DELETE', { unapproved: true }).split('\n');
+    assert.equal(unapproved[1], 'IF EXISTS (SELECT 1 FROM sys.servers WHERE server_id <> 0)');
+    assert.equal(unapproved[2], `  THROW ${GUARD_REFUSALS.linkedServer.number}, N'${GUARD_REFUSALS.linkedServer.text}', 1;`);
+    assert.ok(unapproved.indexOf('BEGIN TRANSACTION;') > 2);
+    assert.doesNotMatch(writeBatch('DELETE TOP (2) FROM t WHERE id = 1;', 1, 'DELETE'), /sys\.servers/);
+  });
+
+  it('sends the write batch, then COMMIT as its own round trip, as plain batches inside the per-call guards', async () => {
+    const fake = fakeTedious({ batch: verdict(true, 2) });
     const { executor, state } = setup({ fake });
-    const result = await executor.write({ database: 'app', sql: 'DELETE FROM t WHERE id < 3;', expectedRows: 2 });
-    assert.deepEqual(result, { committed: true, rowCount: 2 });
+    const result = await executor.write({ database: 'app', sql: 'DELETE TOP (3) FROM t WHERE id < 3;', expectedRows: 2, kind: 'DELETE' });
+    assert.deepEqual(result, { outcome: 'committed', rowCount: 2 });
     const { log } = state.connections[0];
     assert.match(log[0].sql, /^IF @@TRANCOUNT > 0 ROLLBACK;/);
-    assert.equal(log[1].sql, writeBatch('DELETE FROM t WHERE id < 3;', 2));
+    assert.deepEqual(log.slice(1, 3).map(({ kind, sql }) => [kind, sql]), [
+      ['batch', writeBatch('DELETE TOP (3) FROM t WHERE id < 3;', 2, 'DELETE')],
+      ['batch', COMMIT_BATCH],
+    ]);
     assert.equal(log.at(-1).sql, TRANCOUNT_CHECK);
   });
 
-  it('reports a rolled-back batch as an error naming both counts', async () => {
-    const fake = fakeTedious({ answer: (request, connection) => connection.respond([{ committed: false, affected: 5 }]) });
-    const { executor } = setup({ fake });
-    await assert.rejects(executor.write({ database: 'app', sql: 'DELETE FROM t;', expectedRows: 1 }), /rolled back: the statement affected 5 rows, not the expected 1/);
+  it('reports a count mismatch as rolled-back-count-mismatch naming both counts', async () => {
+    const { executor } = setup({ fake: fakeTedious({ batch: verdict(false, 5) }) });
+    const result = await executor.write({ database: 'app', sql: 'DELETE TOP (2) FROM t;', expectedRows: 1, kind: 'DELETE' });
+    assert.equal(result.outcome, 'rolled-back-count-mismatch');
+    assert.match(result.error.message, /rolled back: the statement affected 5 rows, not the expected 1/);
   });
 
   it('reports an unknown outcome when the batch returns no verdict', async () => {
-    const fake = fakeTedious({ answer: (request, connection) => connection.respond([]) });
-    const { executor } = setup({ fake });
-    await assert.rejects(executor.write({ database: 'app', sql: 'DELETE FROM t;', expectedRows: 1 }), /returned no verdict/);
+    const { executor } = setup({ fake: fakeTedious({ batch: (request, connection) => (/BEGIN TRANSACTION;/.test(request.sql) ? connection.respond([]) : connection.finish()) }) });
+    const result = await executor.write({ database: 'app', sql: 'DELETE TOP (2) FROM t;', expectedRows: 1, kind: 'DELETE' });
+    assert.equal(result.outcome, 'unknown');
+    assert.match(result.error.message, /returned no verdict/);
   });
 
   it('closes the connection when a transaction is still open after the batch', async () => {
-    const fake = fakeTedious({ answer: (request, connection) => connection.respond([{ committed: true, affected: 1 }]) });
+    const fake = fakeTedious({ batch: verdict(true, 1) });
     fake.state.trancount = 1;
     const { executor, state } = setup({ fake });
-    await executor.write({ database: 'app', sql: 'DELETE FROM t;', expectedRows: 1 });
+    await executor.write({ database: 'app', sql: 'DELETE TOP (2) FROM t;', expectedRows: 1, kind: 'DELETE' });
     assert.equal(state.connections[0].closed, true);
   });
 });

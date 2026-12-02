@@ -457,7 +457,9 @@ fired: the MCP revision changed.
 - **Annotations are hints.** The five tools that reach no write declare `readOnlyHint`, and `write`
   declares `destructiveHint`; every write-class tool must declare `destructiveHint` true and set
   `_meta["anthropic/requiresUserInteraction"]` true, no write-class tool may declare `readOnlyHint`
-  or `idempotentHint`, and the tool registry refuses an entry that breaks this at load. Clients
+  or `idempotentHint`, and the tool registry refuses an entry that breaks this at load, except
+  that a valid `--no-approval` (amendment E) lets `write` (and later the script tools) load without
+  the flag; `apply_config` never. Clients
   treat annotations as untrusted, so the approval flag on write-class tools stays the control.
   `apply_config` is config-class: it declares `destructiveHint` and keeps the approval flag on every
   registration, and the registry holds a config-class tool to the same rule with no opt-out.
@@ -521,3 +523,37 @@ one is a change to this record, not a cleanup.
   applies a narrowing key on the next call and holds a widening key until the next start; a key
   with no row in `CONFIG_KEY_CLASSES` is held. A missing row delays a change until restart, which is
   visible; a key wrongly read as narrowing would widen access with no restart.
+
+## Amendment F (2026-12-02): audit and stats sinks
+
+Amends the 2026-11-01 amendment and amendment E.
+
+- **Optional `audit.dir`.** Each row write appends a pending line, synced to disk before the write
+  batch is sent, and an outcome line after, to JSON-lines files created owner-only, one per process
+  and day, in a `sql-server` subdirectory the server makes owner-only before opening any file
+  there; the configured directory itself is never changed. A line holds a digest, not the statement: the SHA-256 of the statement's token shape
+  with every literal replaced by a placeholder, so it names no literal value; the digest is not
+  anonymization, since names and structure stay. A per-environment `audit.keepText` keeps the text.
+  Nothing is pruned, and no retention key exists until pruning does.
+- **Row writes on remote environments refuse while no audit sink is configured.** Every
+  environment without `local: true` needs one, a `write` block without `write.mode` included. A
+  write is also refused, before connecting, while the directory is missing or inside the project,
+  or when the pending line cannot be written and synced. When only the outcome line fails, the
+  result carries the true outcome and `auditFailed`, and the pending line stays; at start, one
+  stderr line names each pending line no outcome closes.
+- **COMMIT is its own round trip, and the outcome is typed.** The write batch rolls back on a
+  count other than `expectedRows`; `COMMIT` follows as a separate request. A failure after the
+  write batch is sent is `unknown`, a server error in that batch included, since a trigger can
+  commit before the error ends the batch; only a refusal one of the batch's guards raises before
+  `BEGIN TRANSACTION`, matched by number and text, is `refused`. The tool result and the audit
+  carry the same outcome.
+- **`INSTEAD OF` triggers refuse the write.** The batch refuses while the database holds any
+  enabled `INSTEAD OF` trigger for the statement's action, since such a trigger runs in place of
+  the statement and neither the row bound nor the count would describe what changed.
+- **A write without approval refuses while the server has a linked server.** Under a valid
+  `--no-approval` the batch refuses while `sys.servers` holds any server but the local one, since a
+  four-part name, a synonym or a remote query could carry the write off the local server.
+- **Optional `stats.dir`.** One line per tool call, best effort and never waited on, never SQL text.
+
+Sources read on 2026-12-02:
+[sys.trigger_events](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-trigger-events-transact-sql).

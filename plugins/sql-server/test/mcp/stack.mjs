@@ -1,4 +1,5 @@
 import { PassThrough } from 'node:stream';
+import { createFakeAuditSink } from '../../src/adapters/audit/fake.mjs';
 import { systemClock } from '../../src/adapters/clock/system.mjs';
 import { createFakeDriver } from '../../src/adapters/driver/fake.mjs';
 import { principalKey } from '../../src/kernel/config/merge.mjs';
@@ -23,10 +24,10 @@ const environment = (name, fields) => ({
 });
 
 /**
- * The server over the fake driver, one PoolRegistry for every environment, the system clock.
- * lines holds every stderr line.
+ * The server over the fake driver, one PoolRegistry for every environment, the system clock, and
+ * an in-memory audit sink (audit: null serves none). lines holds every stderr line.
  */
-export function stack({ driver = {}, environments = { alpha: {} }, write = true, clock = systemClock } = {}) {
+export function stack({ driver = {}, environments = { alpha: {} }, write = true, clock = systemClock, audit = createFakeAuditSink(), registry: tools, stats } = {}) {
   const fake = createFakeDriver(driver);
   const lines = [];
   const log = (line) => lines.push(line);
@@ -42,11 +43,12 @@ export function stack({ driver = {}, environments = { alpha: {} }, write = true,
           binding,
           executor: createTediousExecutor(binding, { ...options, role: 'read' }),
           writeExecutor: write ? createTediousExecutor({ ...binding, auth: binding.write.auth }, { ...options, role: 'write' }) : undefined,
+          ...(audit === null ? {} : { audit }),
         },
       ];
     }),
   );
-  const server = createServer({ state: { write, environments: served }, log, clock });
+  const server = createServer({ state: { write, environments: served }, log, clock, ...(tools === undefined ? {} : { registry: tools }), ...(stats === undefined ? {} : { stats }) });
   return { fake, lines, registry, server, served };
 }
 

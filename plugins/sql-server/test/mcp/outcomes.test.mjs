@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { createFakeClock } from '../../src/adapters/clock/fake.mjs';
 import { createFakeConfigSource } from '../../src/adapters/config/fake.mjs';
 import { parseConfigBytes } from '../../src/adapters/config/file.mjs';
+import { GUARD_REFUSALS } from '../../src/features/write/sql.mjs';
 import { CATALOG, OUTCOMES, PENDING } from '../../src/kernel/policy/outcomes.mjs';
 import { REFUSALS } from '../../src/kernel/policy/refusals.mjs';
 import { createConfigGenerations } from '../../src/kernel/session/config-generation.mjs';
@@ -18,6 +19,30 @@ const onStatement = (reply) => ({ answer: (sql, { batch }) => (batch ? undefined
 async function toolResult(s, name, args) {
   const response = await s.server.handle(call(1, name, args));
   return response.result;
+}
+
+const WRITE = { sql: 'DELETE FROM shop_orders WHERE id = 1', expectedRows: 1, database: 'app' };
+const WRITER_AUTH = { type: 'sql-login', user: { env: 'ALPHA_WRITE_USER' }, password: { env: 'ALPHA_WRITE_PASSWORD' } };
+
+/** Answers the guard batch, the write batch and the COMMIT round trip of one write. */
+const writeDriver = ({ guard, write, matched = true } = {}) => ({
+  answer: (sql) => {
+    if (sql.startsWith('IF @@TRANCOUNT > 0 ROLLBACK;')) return guard;
+    if (/BEGIN TRANSACTION;/.test(sql)) return write ?? [{ matched, affected: matched ? 1 : 2 }];
+    if (/COMMIT TRANSACTION;/.test(sql)) return [{ committed: matched }];
+    if (/WITH reached AS/.test(sql)) return /sys\.triggers/.test(sql) ? [] : [{ depth: 0, table: 'dbo.shop_orders' }];
+    return undefined;
+  },
+});
+const writeResult = (options, environment = {}, args = WRITE, audit) => toolResult(stack({ driver: writeDriver(options), environments: { alpha: environment }, ...(audit === undefined ? {} : { audit }) }), 'write', args);
+const confirming = (fields = {}) => ({ write: { auth: WRITER_AUTH, confirmAbove: 0, ...fields } });
+
+/** A write whose preview token, issued with a 1 ms lifetime, is past it. */
+async function expiredToken() {
+  const s = stack({ driver: writeDriver(), environments: { alpha: confirming({ previewTokenLifetimeMs: 1 }) } });
+  const preview = await toolResult(s, 'preview_write', { ...WRITE, name: 'shop_orders' });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  return toolResult(s, 'write', { ...WRITE, previewToken: JSON.parse(preview.content[0].text).previewToken });
 }
 
 /** How each code a shipped path raises is raised, through tools/call. */
@@ -78,6 +103,16 @@ const RAISED = {
       database: 'app',
     }),
   'statement-refused': () => toolResult(stack(), 'query', { sql: 'DELETE FROM shop_orders' }),
+  committed: () => writeResult(),
+  'failed-before-send': () => writeResult({ guard: serverError(207, 'Invalid column name.') }),
+  refused: () => writeResult({ write: serverError(GUARD_REFUSALS.insteadOf.number, GUARD_REFUSALS.insteadOf.text) }),
+  'rolled-back-count-mismatch': () => writeResult({ matched: false }),
+  unknown: () => writeResult({ write: new DriverError('read ECONNRESET', { kind: 'closed', code: 'ESOCKET' }) }),
+  'audit-unavailable': () => writeResult({}, {}, WRITE, null),
+  'client-not-accepted': () => writeResult({}, { acceptedClients: ['listed-client'] }),
+  'preview-token-required': () => writeResult({}, confirming()),
+  'preview-token-mismatch': () => writeResult({}, confirming(), { ...WRITE, previewToken: 'never-issued' }),
+  'preview-token-expired': expiredToken,
   'invalid-arguments': () => toolResult(stack(), 'query', { sql: 5 }),
   'policy-error': async () => {
     const s = stack();
@@ -99,7 +134,13 @@ describe('the outcome and refusal catalog', () => {
     assert.ok(Object.keys(CATALOG).every((code) => /^[a-z]+(-[a-z]+)*$/.test(code)), 'every code is kebab-case');
   });
 
-  for (const [code, raise] of Object.entries(RAISED)) {
+  it('S97 (b) committed: a write that commits names its outcome in its result', async () => {
+    const result = await RAISED.committed();
+    assert.equal(result.isError, false);
+    assert.equal(JSON.parse(result.content[0].text).outcome, 'committed');
+  });
+
+  for (const [code, raise] of Object.entries(RAISED).filter(([name]) => name !== 'committed')) {
     it(`S97 (b) ${code}: the isError result carries the code, ${WITHOUT_ENVIRONMENT.has(code) ? 'no environment' : 'the environment'} and its next step`, async () => {
       const result = await raise();
       assert.equal(result.isError, true);

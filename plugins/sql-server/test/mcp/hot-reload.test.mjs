@@ -125,7 +125,7 @@ function start({ config = base(), source, environments = ['alpha', 'beta'], argv
     }
   });
   const launch = ['--config', configSource.path, ...environments.flatMap((name) => ['--environment', name]), ...argv, ...(dataDir ? ['--data-dir', dataDir] : [])];
-  const running = main({ argv: launch, configSource: source === undefined ? configSource : undefined, createExecutor, driver: fake, clock, env, input, output, stderr, projectDir });
+  const running = main({ argv: launch, configSource: source === undefined ? configSource : undefined, createExecutor, driver: fake, clock, env, input, output, stderr, projectDir, ownerOnly: { protectDirectory: async () => {}, protectFile: async () => {} } });
   let id = 0;
   const send = (method, params) =>
     new Promise((resolve) => {
@@ -604,7 +604,10 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
   });
 
   it('a removal that leaves one of several databases applies on the next call, and a write naming no database still refuses until restart', async () => {
+    const auditDir = mkdtempSync(join(tmpdir(), 'sql-server-reload-audit-'));
+    after(() => rmSync(auditDir, { recursive: true, force: true }));
     const writable = edited((c) => {
+      c.audit = { dir: auditDir };
       c.environments.alpha.databases = ['app', 'reporting'];
       c.environments.alpha.write.mode = 'approve';
     });
@@ -620,7 +623,7 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
     assert.equal(s.fake.connects(), opens, 'the write naming no database reached no connection');
     const named = await s.call('write', { ...write, database: 'app' });
     assert.notEqual(named.structuredContent?.code, 'database-required', named.content[0].text);
-    assert.equal(s.fake.log.filter(({ event }) => event === 'open').at(-1).target.database, 'app');
+    assert.equal(s.fake.log.filter(({ event }) => event === 'open').at(-1)?.target.database, 'app', named.content[0].text);
     const read = await s.call('query', { sql: 'SELECT n FROM t', environment: 'alpha' });
     assert.equal(read.isError, false, 'a read naming no database keeps the default in force');
     assert.equal(Object.hasOwn(dataOf(read), 'pendingWidening'), false);

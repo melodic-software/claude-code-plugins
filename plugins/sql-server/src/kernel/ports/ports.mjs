@@ -67,10 +67,14 @@
  *   then a rename over the config.
  *
  * @typedef {object} AuditSink
- * @property {(event: object) => void} record
+ * @property {(record: object) => Promise<{ id: string }>} pending Resolves once the record is durable, before a
+ *   statement is sent; rejects with AuditUnavailableError (kernel/ports/audit-record.mjs) when it cannot record.
+ * @property {(record: object) => Promise<void>} outcome Closes a pending record; rejects with AuditUnavailableError.
+ * @property {() => Promise<{ records: { environment: string, id: string, time: string }[], corruptLines: number }>} [unresolved]
+ *   Pending records no outcome closes, across every writer of the sink.
  *
  * @typedef {object} StatsSink
- * @property {(metric: object) => void} record
+ * @property {(metric: object) => void} record Best effort: never throws and never makes a call wait.
  */
 
 export const PORTS = Object.freeze({
@@ -79,7 +83,7 @@ export const PORTS = Object.freeze({
   identity: Object.freeze(['authFor', 'principalKey']),
   clock: Object.freeze(['setTimeout', 'clearTimeout', 'now', 'monotonic']),
   config: Object.freeze(['read', 'stat', 'watch', 'replace']),
-  audit: Object.freeze(['record']),
+  audit: Object.freeze(['pending', 'outcome']),
   stats: Object.freeze(['record']),
 });
 

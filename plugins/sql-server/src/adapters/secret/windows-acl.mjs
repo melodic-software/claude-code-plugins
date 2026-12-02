@@ -171,12 +171,15 @@ export function createWindowsAcl({ execFile = nodeExecFile, env = process.env, t
     },
 
     /**
-     * Grants only the user and SYSTEM, makes the user the owner if it is not, and checks the result.
+     * Resets the DACL (dropping every explicit ACE, one stamped on the file at creation included),
+     * removes the inherited ACEs, grants only the user and SYSTEM, makes the user the owner if it is
+     * not, and checks the result.
      *
      * @param {string} file
      */
     async protectFile(file) {
       const sid = await currentUserSid();
+      await exec(icacls, [file, '/reset']);
       await exec(icacls, [file, '/inheritance:r', '/grant:r', `*${sid}:F`, `*${SYSTEM_SID}:F`]);
       await ownAndCheck(file, sid, 'file');
     },

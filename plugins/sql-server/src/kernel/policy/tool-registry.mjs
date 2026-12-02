@@ -28,6 +28,7 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
  * @property {import('../config/registration.mjs').BoundEnvironment} binding
  * @property {Executor} executor The read principal's executor.
  * @property {Executor} [writeExecutor] The write principal's executor, only when the environment is bound with --write.
+ * @property {import('../ports/ports.mjs').AuditSink} [audit] The audit sink of the config in force, when it names one.
  */
 
 /**
@@ -51,6 +52,18 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
  * @property {Record<string, unknown>} args The arguments, checked against the tool's input schema.
  * @property {AbortSignal} [signal] Aborted when the client cancels the call.
  * @property {number} [startedAt] When the call arrived, on the server clock's monotonic scale: its budget starts here.
+ * @property {string} [client] The name the client reports for itself: a heuristic, never a control.
+ * @property {import('../ports/ports.mjs').AuditSink} [audit] The audit sink of the config the call runs on.
+ * @property {import('../ports/ports.mjs').Clock} [clock] The server clock.
+ */
+
+/**
+ * @typedef {object} CallContext
+ * @property {AbortSignal} [signal]
+ * @property {number} [startedAt]
+ * @property {string} [client]
+ * @property {import('../ports/ports.mjs').Clock} [clock]
+ * @property {(fields: object) => void} [stats] Hears one record per call; best effort.
  */
 
 /**
@@ -74,10 +87,10 @@ const STATEMENT_CLASSES = Object.freeze(['read', 'write', 'registration', 'confi
 /**
  * Annotations are hints a client may ignore, so the approval flag stays the write control. A tool
  * that reaches no write says so, and a write or config tool declares itself destructive, never
- * claims to be read-only or safe to repeat, and carries the approval flag. Nothing removes the flag
- * from a config tool.
+ * claims to be read-only or safe to repeat, and carries the approval flag. Only a valid --no-approval
+ * opt-out lets a write tool go without the flag; nothing removes it from a config tool.
  */
-function checkAnnotations(name, statementClass, { annotations, _meta }) {
+function checkAnnotations(name, statementClass, { annotations, _meta }, { approvalOptOut }) {
   if (typeof annotations !== 'object' || annotations === null || Array.isArray(annotations)) {
     throw new TypeError(`the tool ${name} declares no annotations object`);
   }
@@ -89,7 +102,7 @@ function checkAnnotations(name, statementClass, { annotations, _meta }) {
     if (annotations.destructiveHint !== true) {
       throw new TypeError(`the tool ${name} ${what}, so its annotations must declare destructiveHint true`);
     }
-    if (_meta?.[REQUIRES_USER_INTERACTION] !== true) {
+    if (_meta?.[REQUIRES_USER_INTERACTION] !== true && !(approvalOptOut && statementClass === 'write')) {
       throw new TypeError(`the tool ${name} ${what}, so its _meta must set ${REQUIRES_USER_INTERACTION} true`);
     }
   } else if (annotations.readOnlyHint !== true) {
@@ -151,48 +164,103 @@ function policyDecision(state, statementClass, args) {
   }
 }
 
-/** @param {readonly ToolEntry[]} entries In tools/list order. */
-export function createToolRegistry(entries) {
+/** A write definition without the approval flag, for a registration whose --no-approval opt-out is valid. */
+function withoutApprovalFlag(definition) {
+  const { [REQUIRES_USER_INTERACTION]: _flag, ...meta } = definition._meta ?? {};
+  const { _meta, ...rest } = definition;
+  return Object.keys(meta).length === 0 ? rest : { ...rest, _meta: meta };
+}
+
+/** The stats fields of a call's result: its outcome, and its row count and truncation when it has them. */
+function resultStats(data) {
+  const rows = data?.rowCount ?? (Array.isArray(data?.rows) ? data.rows.length : undefined);
+  return {
+    outcome: typeof data?.outcome === 'string' ? data.outcome : 'ok',
+    ...(Number.isInteger(rows) ? { rows } : {}),
+    ...(typeof data?.truncated === 'boolean' ? { truncated: data.truncated } : {}),
+  };
+}
+
+/** Hands context.stats one record; a stats failure never fails or delays the call it counts. */
+function recordStats(context, fields) {
+  if (typeof context.stats !== 'function') return;
+  try {
+    const durationMs = context.startedAt === undefined || context.clock === undefined ? undefined : context.clock.monotonic() - context.startedAt;
+    context.stats({ ...fields, ...(context.client === undefined ? {} : { client: context.client }), ...(durationMs === undefined ? {} : { durationMs }) });
+  } catch {}
+}
+
+/**
+ * @param {readonly ToolEntry[]} entries In tools/list order.
+ * @param {{ approvalOptOut?: boolean }} [options] approvalOptOut: the registration's --no-approval opt-out is
+ *   valid, so write tools are listed without the approval flag; config tools keep it.
+ */
+export function createToolRegistry(entries, { approvalOptOut = false } = {}) {
   const byName = new Map();
-  for (const { definition, statementClass, handler } of entries) {
-    const name = definition?.name;
+  for (const { definition: given, statementClass, handler } of entries) {
+    const name = given?.name;
     if (typeof name !== 'string' || name === '') throw new TypeError('a tool entry has no definition name');
     if (byName.has(name)) throw new TypeError(`the tool ${name} has two entries`);
     if (!STATEMENT_CLASSES.includes(statementClass)) throw new TypeError(`the tool ${name} has no statement class`);
     if (typeof handler !== 'function') throw new TypeError(`the tool ${name} has no handler`);
-    checkAnnotations(name, statementClass, definition);
+    const definition = approvalOptOut && statementClass === 'write' ? withoutApprovalFlag(given) : given;
+    checkAnnotations(name, statementClass, definition, { approvalOptOut });
     byName.set(name, Object.freeze({ definition: deepFreeze(definition), statementClass, handler }));
   }
   const tools = Object.freeze([...byName.values()].map((entry) => entry.definition));
+
+  /** @param {ServerState} state @param {CallContext} context @param {{ environment?: string }} fields */
+  async function run(entry, state, args, context, fields) {
+    const { signal, startedAt, client, clock } = context;
+    if (entry.statementClass === 'config') {
+      const checked = checkArguments(entry.definition, args);
+      if (state.config === undefined) throw new ToolInputError('this server reads no config file, so there is none to change', { code: 'config-invalid' });
+      return entry.handler({ args: checked, config: state.config });
+    }
+    if (state.failure !== undefined) throw new ToolInputError(state.failure, { code: 'config-invalid' });
+    if (entry.statementClass === 'registration') return entry.handler({ environments: state.environments, closed: state.closed, config: state.config });
+    if (entry.statementClass === 'write' && state.invalid !== undefined) throw new ToolInputError(state.invalid, { code: 'config-invalid' });
+    if (entry.statementClass === 'write' && !state.write) {
+      throw new ToolInputError(WRITE_NOT_OPTED_IN, { code: 'write-not-opted-in' });
+    }
+    const checked = checkArguments(entry.definition, args);
+    const { environment, database } = policyDecision(state, entry.statementClass, checked);
+    fields.environment = environment;
+    const { binding, executor, writeExecutor, audit } = state.environments.get(environment);
+    const unapproved = approvalOptOut && entry.statementClass === 'write';
+    if (unapproved && !binding.local) {
+      throw new ToolInputError(`environment ${environment} does not declare local true, so a registration started with --no-approval takes no writes to it`, {
+        code: 'write-not-opted-in',
+        environment,
+      });
+    }
+    try {
+      return await entry.handler({ executor, writeExecutor, binding, database, args: checked, signal, startedAt, client, audit, clock, unapproved });
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && error.environment === undefined && !Object.isFrozen(error)) error.environment = environment;
+      throw error;
+    }
+  }
 
   return Object.freeze({
     tools,
     has: (name) => byName.has(name),
     /**
+     * Runs one call and hands context.stats one record of it, whatever it ends with.
+     *
      * @param {ServerState} state
-     * @param {{ signal?: AbortSignal, startedAt?: number }} [context]
+     * @param {CallContext} [context]
      */
-    async call(state, name, args, { signal, startedAt } = {}) {
+    async call(state, name, args, context = {}) {
       const entry = byName.get(name);
       if (!entry) throw new ToolInputError(`unknown tool ${name}`);
-      if (entry.statementClass === 'config') {
-        const checked = checkArguments(entry.definition, args);
-        if (state.config === undefined) throw new ToolInputError('this server reads no config file, so there is none to change', { code: 'config-invalid' });
-        return entry.handler({ args: checked, config: state.config });
-      }
-      if (state.failure !== undefined) throw new ToolInputError(state.failure, { code: 'config-invalid' });
-      if (entry.statementClass === 'registration') return entry.handler({ environments: state.environments, closed: state.closed, config: state.config });
-      if (entry.statementClass === 'write' && state.invalid !== undefined) throw new ToolInputError(state.invalid, { code: 'config-invalid' });
-      if (entry.statementClass === 'write' && !state.write) {
-        throw new ToolInputError(WRITE_NOT_OPTED_IN, { code: 'write-not-opted-in' });
-      }
-      const checked = checkArguments(entry.definition, args);
-      const { environment, database } = policyDecision(state, entry.statementClass, checked);
-      const { binding, executor, writeExecutor } = state.environments.get(environment);
+      const fields = { tool: name };
       try {
-        return await entry.handler({ executor, writeExecutor, binding, database, args: checked, signal, startedAt });
+        const data = await run(entry, state, args, context, fields);
+        recordStats(context, { ...fields, ...resultStats(data) });
+        return data;
       } catch (error) {
-        if (typeof error === 'object' && error !== null && error.environment === undefined && !Object.isFrozen(error)) error.environment = environment;
+        if (error?.cancelled !== true) recordStats(context, { ...fields, outcome: error?.outcome ?? error?.code ?? 'internal' });
         throw error;
       }
     },

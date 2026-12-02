@@ -24,6 +24,7 @@ describe('defaults match the chosen row of reference/read-safety-measurement.md'
       'MAX_LIFETIME_MS',
       'MAX_RESULT_CHARS',
       'POOL_MAX',
+      'PREVIEW_TOKEN_LIFETIME_MS',
       'RETRY_BASE_DELAY_MS',
       'RETRY_MAX_DELAY_MS',
       'RETRY_MAX_RETRIES',

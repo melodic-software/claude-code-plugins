@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { AUDIT_HOME } from '../src/adapters/audit/jsonl.mjs';
 import { checkStatement } from '../src/features/read/statement.mjs';
 import { WRITE_NOT_OPTED_IN } from '../src/kernel/policy/refusals.mjs';
 import { REQUIRES_USER_INTERACTION } from '../src/kernel/policy/tool-registry.mjs';
@@ -13,11 +14,14 @@ import {
   LOGIN_COUNT,
   OUT_OF_SCOPE_REFUSAL,
   SECOND_ENVIRONMENT_DATABASE,
+  WRITE_BOUND_DATABASE,
+  WRITE_BOUND_STATE,
   fingerprintQuery,
   fixtureBatches,
   impersonatedReaderBatches,
   parseTarget,
   secondEnvironmentBatches,
+  writeBoundBatches,
 } from './target.mjs';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -305,6 +309,26 @@ async function itemRows(admin, tedious) {
   return JSON.stringify(rows);
 }
 
+const rowObjects = ({ columns, rows }) => rows.map((row) => Object.fromEntries(columns.map((column, i) => [column, row[i]])));
+
+/** Every line of every audit file the sink keeps under dir, parsed, in file then line order, and how many did not parse. */
+function auditLines(dir) {
+  const home = join(dir, AUDIT_HOME);
+  const files = readdirSync(home).filter((name) => /^audit-.+\.jsonl$/.test(name)).sort();
+  const lines = [];
+  let corrupt = 0;
+  for (const name of files) {
+    for (const text of readFileSync(join(home, name), 'utf8').split('\n').filter((line) => line !== '')) {
+      try {
+        lines.push(JSON.parse(text));
+      } catch {
+        corrupt += 1;
+      }
+    }
+  }
+  return { files: files.length, lines, corrupt };
+}
+
 function changed(before, after) {
   return Object.keys(before)
     .filter((key) => before[key] !== after[key])
@@ -435,8 +459,8 @@ async function main() {
   }
   const huntChecks = Object.fromEntries(HUNT_INPUTS.map(({ label }) => [`D29 ${label}`, []]));
   const failures = {
-    'S1/S2': [], S4: [], S5: [], S6: [], S7: [], S77: [],
-    ...(local ? { 'B1/S140': [], S82: [], S91: [], S92: [], S96: [], ...huntChecks } : {}),
+    'S1/S2': [], S4: [], S5: [], S6: [], S7: [], S77: [], S98: [],
+    ...(local ? { 'B1/S140': [], S82: [], S91: [], S92: [], S96: [], 'S88/S99': [], ...huntChecks } : {}),
   };
   const passes = {};
   const saPassword = newPassword();
@@ -472,6 +496,7 @@ async function main() {
       `CREATE LOGIN [${LAB_ADMIN}] WITH PASSWORD = N'${labAdminPassword}';`,
       `ALTER SERVER ROLE sysadmin ADD MEMBER [${LAB_ADMIN}];`,
       ...impersonatedReaderBatches({ labReader: LAB_READER }),
+      ...writeBoundBatches({ reader: READER, writer: WRITER }),
       ...HUNT_OBJECTS,
       linkedServerBatch(saPassword),
     ] : [];
@@ -485,20 +510,32 @@ async function main() {
     const readerAuth = { type: 'sql-login', user: { env: 'SQL_READ_PATH_USER' }, password: { env: 'SQL_READ_PATH_PASSWORD' } };
     const pooled = { connection: { poolMax: POOL_MAX, idleTimeoutMs: IDLE_TIMEOUT_MS } };
     const serverName = local ? (await batch(admin, tedious, 'SELECT @@SERVERNAME;')).rows[0][0] : undefined;
+    const auditDir = join(dir, 'audit');
+    mkdirSync(auditDir);
+    const writerAuth = { type: 'sql-login', user: { env: 'SQL_WRITE_PATH_USER' }, password: { env: 'SQL_WRITE_PATH_PASSWORD' } };
     writeFileSync(configPath, `${JSON.stringify({
       schemaVersion: 1,
       defaults: { requestTimeoutMs: 20_000, lockTimeoutMs: LOCK_TIMEOUT_MS },
+      audit: { dir: auditDir },
       environments: {
         [target.kind]: {
           server: endpoint.server,
           ...(local ? { port: endpoint.port, ...pooled } : {}),
           databases: ['app'],
           auth: readerAuth,
-          write: {
-            auth: { type: 'sql-login', user: { env: 'SQL_WRITE_PATH_USER' }, password: { env: 'SQL_WRITE_PATH_PASSWORD' } },
-          },
+          write: { auth: writerAuth },
         },
         ...(local ? {
+          [WRITE_BOUND_DATABASE]: {
+            server: '127.0.0.1',
+            port: endpoint.port,
+            local: true,
+            expect: { serverName },
+            databases: [WRITE_BOUND_DATABASE],
+            auth: readerAuth,
+            write: { auth: writerAuth },
+            ...pooled,
+          },
           [SECOND_ENVIRONMENT_DATABASE]: {
             server: endpoint.server,
             port: endpoint.port,
@@ -556,6 +593,8 @@ async function main() {
     const labRegistration = serving(LAB_ENVIRONMENT);
     const tlsRegistration = serving(CA_ENVIRONMENT, UNTRUSTED_ENVIRONMENT);
     const impersonatedRegistration = serving(IMPERSONATED_ENVIRONMENT);
+    const boundRegistration = { ...serving(WRITE_BOUND_DATABASE), args: [...serving(WRITE_BOUND_DATABASE).args, '--write'] };
+    const unapprovedRegistration = { ...boundRegistration, args: [...boundRegistration.args, '--no-approval'] };
     writeFileSync(registrationPath, `${JSON.stringify({
       mcpServers: {
         'sql-server-read-path': registration,
@@ -564,6 +603,8 @@ async function main() {
         'sql-server-lab': labRegistration,
         'sql-server-tls': tlsRegistration,
         'sql-server-impersonated': impersonatedRegistration,
+        'sql-server-write-bounds': boundRegistration,
+        'sql-server-write-bounds-unapproved': unapprovedRegistration,
       },
     }, null, 2)}\n`);
 
@@ -738,8 +779,8 @@ async function main() {
     const committedState = await fingerprint(admin, tedious, target);
 
     const mismatch = await call('write', { sql: "UPDATE dbo.items SET name = N'all'", expectedRows: 1 });
-    if (!mismatch.isError || !mismatch.text.includes('rolled back: the statement affected 3 rows, not the expected 1')) {
-      failures.S4.push(`the write affecting 3 rows against expectedRows 1 did not roll back with a tool error: ${mismatch.text}`);
+    if (!mismatch.isError || mismatch.data?.code !== 'rolled-back-count-mismatch' || !mismatch.text.includes('rolled back: the statement affected 2 rows, not the expected 1')) {
+      failures.S4.push(`the write whose predicate matches 3 rows against expectedRows 1 did not stop at the bound of 2 and roll back: ${mismatch.text}`);
     }
     const afterMismatch = await itemRows(admin, tedious);
     if (afterMismatch !== expectedItems) failures.S4.push(`after the rolled-back write dbo.items held ${afterMismatch}, not ${expectedItems}`);
@@ -747,9 +788,101 @@ async function main() {
     await checkNoOpenTransaction(failures.S4, 'the rolled-back write');
     passes.S4 = `write and apply_config carry _meta["${REQUIRES_USER_INTERACTION}"]: true and the other tools do not; without --write write refused the call ` +
       `and the database stayed unchanged; with --write, query still ran as ${READER}, a write affecting the expected 1 row committed, ` +
-      'a write affecting 3 rows against expectedRows 1 rolled back with a tool error and left the table unchanged, ' +
+      'a write whose predicate matches 3 rows against expectedRows 1 affected the bound of 2, rolled back with rolled-back-count-mismatch and left the table unchanged, ' +
       'and no plugin session held a transaction after either';
     await stopClient();
+
+    const audited = auditLines(auditDir);
+    const pendingLines = audited.lines.filter((line) => line.type === 'pending');
+    const outcomeLines = audited.lines.filter((line) => line.type === 'outcome');
+    if (audited.corrupt > 0) failures.S98.push(`${audited.corrupt} audit line(s) did not parse`);
+    if (pendingLines.length !== 2) failures.S98.push(`the audit directory held ${pendingLines.length} pending lines for the 2 writes sent`);
+    const outcomeOf = (pending) => outcomeLines.find((line) => line.pendingId === pending.id)?.outcome;
+    if (JSON.stringify(pendingLines.map(outcomeOf)) !== JSON.stringify(['committed', 'rolled-back-count-mismatch'])) {
+      failures.S98.push(`the pending lines closed as ${JSON.stringify(pendingLines.map(outcomeOf))}`);
+    }
+    for (const pending of pendingLines) {
+      if (!/^[0-9a-f]{64}$/.test(pending.statementDigest ?? '')) failures.S98.push(`pending ${pending.id} holds no statement digest`);
+      if (Object.hasOwn(pending, 'statementText') || JSON.stringify(pending).includes('uno')) failures.S98.push(`pending ${pending.id} holds statement text`);
+    }
+    passes.S98 = `each of the 2 writes sent left one pending line, synced before the write, closed by its outcome (committed, rolled-back-count-mismatch), ` +
+      `in ${audited.files} owner-only file(s); every line parsed, and each pending line held a SHA-256 digest and no statement text`;
+
+    if (local) {
+      const problems = failures['S88/S99'];
+      const boundState = async () => Object.fromEntries(Object.entries(rowObjects(await batch(admin, tedious, WRITE_BOUND_STATE))[0]));
+      await startClient(boundRegistration, `serving ${WRITE_BOUND_DATABASE} with --write`);
+      const bounded = async (sql, expectedRows) => call('write', { sql, expectedRows });
+      const expectOutcome = (what, outcome, code, rowCount) => {
+        const actual = outcome.isError ? outcome.data?.code : outcome.data?.outcome;
+        if (actual !== code || (rowCount !== undefined && outcome.data?.rowCount !== rowCount)) problems.push(`${what}: expected ${code}${rowCount === undefined ? '' : ` of ${rowCount} rows`}, got ${outcome.text}`);
+      };
+      const expectState = (what, state, fields) => {
+        for (const [key, value] of Object.entries(fields)) if (state[key] !== value) problems.push(`${what}: ${key} is ${state[key]}, not ${value}`);
+      };
+
+      const start = await boundState();
+      expectOutcome('an UPDATE on a table with an AFTER trigger, expectedRows 2', await bounded("UPDATE dbo.tracked SET name = N'x' WHERE id <= 2", 2), 'committed', 2);
+      expectState('after the AFTER-trigger UPDATE', await boundState(), { trackedChanged: 2, changeRows: start.changeRows + 4 });
+      const afterTrigger = await boundState();
+      expectOutcome('the same UPDATE shape on 1 row against expectedRows 2', await bounded("UPDATE dbo.tracked SET name = N'x' WHERE id = 3", 2), 'rolled-back-count-mismatch');
+      expectState('after the rolled-back AFTER-trigger UPDATE', await boundState(), { trackedChanged: 2, changeRows: afterTrigger.changeRows, trackedChecksum: afterTrigger.trackedChecksum });
+
+      expectOutcome('a DELETE whose foreign key cascades, expectedRows 1', await bounded('DELETE FROM dbo.parent WHERE id = 1', 1), 'committed', 1);
+      expectState('after the cascading DELETE', await boundState(), { parentRows: 2, childRows: 4 });
+      expectOutcome('a cascading DELETE of 1 row against expectedRows 2', await bounded('DELETE FROM dbo.parent WHERE id = 2', 2), 'rolled-back-count-mismatch');
+      expectState('after the rolled-back cascading DELETE', await boundState(), { parentRows: 2, childRows: 4 });
+
+      const merge = "MERGE INTO dbo.merged AS t USING (VALUES (1, N'x'), (9, N'n9')) AS s (id, name) ON t.id = s.id WHEN MATCHED THEN UPDATE SET name = s.name WHEN NOT MATCHED THEN INSERT (id, name) VALUES (s.id, s.name);";
+      const beforeMerge = await boundState();
+      expectOutcome('a MERGE that updates 1 row and inserts 1 against expectedRows 1', await bounded(merge, 1), 'rolled-back-count-mismatch');
+      expectState('after the rolled-back MERGE', await boundState(), { mergedRows: beforeMerge.mergedRows, mergedChecksum: beforeMerge.mergedChecksum });
+      expectOutcome('the same MERGE against expectedRows 2, its actions counted together', await bounded(merge, 2), 'committed', 2);
+      expectState('after the MERGE', await boundState(), { mergedRows: 3 });
+
+      expectOutcome('an INSERT ... VALUES, the bound placed after INSERT, expectedRows 1', await bounded('INSERT INTO dbo.guarded (id) VALUES (5)', 1), 'committed', 1);
+      await batch(admin, tedious, `USE [${WRITE_BOUND_DATABASE}];`);
+      await batch(admin, tedious, 'CREATE TRIGGER dbo.guarded_instead ON dbo.guarded INSTEAD OF INSERT AS SET NOCOUNT ON;');
+      await batch(admin, tedious, 'USE [master];');
+      expectOutcome('an INSERT while the database holds an enabled INSTEAD OF INSERT trigger', await bounded('INSERT INTO dbo.guarded (id) VALUES (1)', 1), 'refused');
+      expectState('after the refused INSERT', await boundState(), { guardedRows: 1 });
+      await batch(admin, tedious, `USE [${WRITE_BOUND_DATABASE}];`);
+      await batch(admin, tedious, 'DROP TRIGGER dbo.guarded_instead;');
+      await batch(admin, tedious, 'USE [master];');
+
+      const killed = bounded("UPDATE dbo.slow SET name = N'k' WHERE id = 1", 1);
+      const writer = await poll(
+        async () => rowObjects(await batch(admin, tedious, `SELECT r.session_id AS spid FROM sys.dm_exec_requests AS r JOIN sys.dm_exec_sessions AS s ON s.session_id = r.session_id WHERE s.login_name = N'${WRITER}' AND r.wait_type = N'WAITFOR';`))[0]?.spid,
+        (spid) => spid !== undefined,
+        { timeoutMs: 15_000 },
+      );
+      if (writer === undefined) problems.push('the write held in its trigger never showed in the server request list');
+      else await batch(admin, tedious, `KILL ${Number(writer)};`);
+      expectOutcome('a write whose session is killed while its batch runs', await killed, 'unknown');
+      expectState('after the killed write', await boundState(), { slowName: 's1' });
+      await checkNoOpenTransaction(problems, 'the write-bound checks');
+      await stopClient();
+
+      const boundAudit = auditLines(auditDir).lines;
+      const killedPending = boundAudit.filter((line) => line.type === 'pending' && line.environment === WRITE_BOUND_DATABASE).at(-1);
+      const killedOutcome = boundAudit.find((line) => line.type === 'outcome' && line.pendingId === killedPending?.id)?.outcome;
+      if (killedOutcome !== 'unknown') problems.push(`the killed write's audit outcome is ${killedOutcome}, not unknown`);
+
+      await startClient(unapprovedRegistration, `serving ${WRITE_BOUND_DATABASE} with --write --no-approval`);
+      const beforeUnapproved = await boundState();
+      const unapproved = await client.request('tools/call', { name: 'write', arguments: { sql: "UPDATE dbo.tracked SET name = N'u' WHERE id = 3", expectedRows: 1 } });
+      const unapprovedText = unapproved.result?.content?.[0]?.text ?? '';
+      if (unapproved.result?.structuredContent?.code !== 'refused' || !/linked server/.test(unapprovedText)) {
+        problems.push(`a write without approval while the server has the linked server lnk: expected refused, got ${unapprovedText || JSON.stringify(unapproved.error)}`);
+      }
+      expectState('after the refused write without approval', await boundState(), { trackedChanged: beforeUnapproved.trackedChanged, trackedChecksum: beforeUnapproved.trackedChecksum });
+      await checkNoOpenTransaction(problems, 'the write without approval');
+      await stopClient();
+      passes['S88/S99'] ='on a table with an AFTER trigger, a parent whose foreign key cascades, and a two-action MERGE, each write committed with a count ' +
+        'equal to the rows its target changed (trigger and cascade rows uncounted), and each wrong expectedRows rolled back with the tables unchanged; ' +
+        'an INSERT ... VALUES committed with the bound after INSERT; an INSERT while an INSTEAD OF INSERT trigger was enabled was refused with nothing inserted; a write whose session was killed in its trigger ' +
+        'returned unknown, its audit outcome was unknown, and the row was unchanged; a write from a --no-approval registration while the linked server lnk exists was refused with the table unchanged';
+    }
 
     if (local) {
       const problems = failures['B1/S140'];
@@ -962,7 +1095,7 @@ async function main() {
     }
 
     const secrets = [...(local ? [saPassword, secondReaderPassword, labAdminPassword] : []), readerPassword, writerPassword];
-    const scanned = [configPath, registrationPath, ...(local ? [conf] : []), ...pluginFiles(PLUGIN_ROOT)];
+    const scanned = [configPath, registrationPath, ...(local ? [conf] : []), ...pluginFiles(auditDir), ...pluginFiles(PLUGIN_ROOT)];
     for (const file of scanned) {
       const text = readFileSync(file, 'utf8');
       if (secrets.some((secret) => text.includes(secret))) failures.S6.push(`${file} holds a password`);
@@ -972,7 +1105,7 @@ async function main() {
         if (secrets.some((secret) => text.includes(secret))) failures.S6.push(`the server's ${stream} holds a password`);
       }
     }
-    passes.S6 = `no password appears in the ${scanned.length} plugin, config and registration files or in either server's output` +
+    passes.S6 = `no password appears in the ${scanned.length} plugin, config, registration and audit files or in either server's output` +
       (local ? `, with ${SECOND_ENVIRONMENT_DATABASE}'s password resolved by a command helper that also echoed it to its stderr` : '');
 
     passes.S7 = `tools/list returned the same tools (${toolNames}) with and without --write, before and after each of ${toolCalls} ` +

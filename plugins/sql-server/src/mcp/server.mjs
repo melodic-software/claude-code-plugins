@@ -34,6 +34,10 @@ const NO_SKILLS = Object.freeze({ resources: Object.freeze([]), skills: Object.f
 const META_VERSION = 'io.modelcontextprotocol/protocolVersion';
 const META_CAPABILITIES = 'io.modelcontextprotocol/clientCapabilities';
 const META_SERVER_INFO = 'io.modelcontextprotocol/serverInfo';
+const META_CLIENT_INFO = 'io.modelcontextprotocol/clientInfo';
+
+/** A client's self-reported name, or undefined; never a control (MCP base protocol, _meta: clientInfo is self-reported). */
+const clientName = (info) => (isObject(info) && typeof info.name === 'string' && info.name !== '' ? info.name : undefined);
 
 export const ERROR_CODES = Object.freeze({
   parse: -32700,
@@ -85,12 +89,15 @@ const toolError = (message, refusal) => ({
  * @param {(line: string) => void} [options.log] Where an unexpected error is reported; never stdout.
  * @param {{ monotonic: () => number }} [options.clock] Stamps each tools/call when it arrives: its budget starts there.
  * @param {SkillCatalog} [options.skills] The skill files served as skill:// resources.
+ * @param {{ record: (fields: object) => void }} [options.stats] Hears one record per tools/call; best effort.
  */
-export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {}, clock, skills = NO_SKILLS }) {
+export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {}, clock, skills = NO_SKILLS, stats }) {
 
   const generations = typeof state.current === 'function' ? state : undefined;
+  /** The name a 2025-11-25 client gave in initialize; a 2026-07-28 request carries its own. */
+  let initializedClient;
 
-  /** The isError result for a failed call: a catalog code, the environment and a next step, except a write's post-send error. */
+  /** The isError result for a failed call: a catalog code, the environment and a next step. */
   function failure(name, error, notes) {
     const refused = (message, refusal) => toolError(message, refusal === undefined ? undefined : { ...refusal, ...notes });
     if (error instanceof ToolInputError) {
@@ -99,7 +106,6 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
     }
     const message = `the ${name} call failed: ${error instanceof Error ? error.message : String(error)}`;
     if (error instanceof OutcomeError) return refused(message, error.refusal);
-    if (error?.outcomePending === true) return toolError(message);
     const code = Object.hasOwn(CATALOG, error?.outcome) ? error.outcome : 'internal';
     if (code === 'internal') log(`sql-server: event=internal-error tool=${name} error=${describeError(error)}`);
     const environment = typeof error?.environment === 'string' ? { environment: error.environment } : {};
@@ -108,6 +114,7 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
 
   async function dispatch(method, params, { signal } = {}) {
     if (method === 'initialize') {
+      initializedClient = clientName(params.clientInfo);
       return { protocolVersion: LEGACY_PROTOCOL_VERSION, capabilities: LEGACY_CAPABILITIES, serverInfo };
     }
 
@@ -167,7 +174,9 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
         const served = generations === undefined ? state : generations.current();
         const notes = () => (generations === undefined ? {} : generations.notes());
         try {
-          const data = await registry.call(served, name, params.arguments, { signal, startedAt });
+          const client = modern ? clientName(meta[META_CLIENT_INFO]) : initializedClient;
+          const record = stats === undefined ? undefined : (fields) => stats.record(fields);
+          const data = await registry.call(served, name, params.arguments, { signal, startedAt, client, clock, stats: record });
           return complete(toolResult(withNotes(data, notes())));
         } catch (error) {
           if (error?.cancelled === true) throw error;

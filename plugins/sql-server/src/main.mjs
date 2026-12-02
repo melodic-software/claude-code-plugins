@@ -3,6 +3,7 @@ import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createJsonlAuditSink } from './adapters/audit/jsonl.mjs';
 import { systemClock } from './adapters/clock/system.mjs';
 import { createFileConfigSource, parseConfigBytes, writeReloadState } from './adapters/config/file.mjs';
 import { createTediousDriver, tediousDriver } from './adapters/driver/tedious.mjs';
@@ -12,13 +13,14 @@ import { createSecretCache } from './adapters/secret/cache.mjs';
 import { allowedEnvTag, createCommandSecretProvider } from './adapters/secret/command.mjs';
 import { createEnvSecretProvider } from './adapters/secret/env.mjs';
 import { createWindowsAcl } from './adapters/secret/windows-acl.mjs';
+import { createJsonlStatsSink } from './adapters/stats/jsonl.mjs';
 import { APPLY_CONFIG } from './features/config/tools.mjs';
 import { DESCRIBE_ENVIRONMENTS, DISCOVERY_TOOLS, discoveryOperations } from './features/discovery/tools.mjs';
 import { READ_TOOLS, readOperations } from './features/read/tools.mjs';
 import { loadSkillCatalog } from './features/skills/catalog.mjs';
-import { WRITE_TOOLS, writeOperations } from './features/write/tools.mjs';
+import { WRITE_TOOLS, previewOperations, writeOperations } from './features/write/tools.mjs';
 import { SECRET_CACHE_ACL_TIMEOUT_MS, SECRET_COMMAND_MAX_STDOUT_BYTES, SECRET_COMMAND_TIMEOUT_MS } from './kernel/config/defaults.mjs';
-import { processLimits } from './kernel/config/registration.mjs';
+import { approvalOptOutProblems, processLimits } from './kernel/config/registration.mjs';
 import { createRedactor } from './kernel/policy/redactor.mjs';
 import { createToolRegistry } from './kernel/policy/tool-registry.mjs';
 import { PORTS } from './kernel/ports/ports.mjs';
@@ -199,7 +201,24 @@ export const createIdentityProviders = ({ secrets, createCredential, register, w
 /** The process's one redactor: every password any main() resolves, for every sink, fatal lines included. */
 const REDACTOR = createRedactor();
 
-const TOOL_REGISTRY = createToolRegistry([DESCRIBE_ENVIRONMENTS, ...READ_TOOLS, ...DISCOVERY_TOOLS, ...WRITE_TOOLS, APPLY_CONFIG]);
+const TOOL_ENTRIES = Object.freeze([DESCRIBE_ENVIRONMENTS, ...READ_TOOLS, ...DISCOVERY_TOOLS, ...WRITE_TOOLS, APPLY_CONFIG]);
+const TOOL_REGISTRY = createToolRegistry(TOOL_ENTRIES);
+
+/**
+ * The registration's tool registry: without the approval flag on write tools only for a valid
+ * --no-approval, judged once on the config in force at start; each reason it is not valid is one
+ * stderr line.
+ *
+ * @param {{ environments: string[], write: boolean, approvalOptOut?: boolean }} launch
+ * @param {object | undefined} config The config in force at start.
+ * @param {(line: string) => void} [writeLine]
+ */
+export function registryFor(launch, config, writeLine = () => {}) {
+  if (!launch.approvalOptOut) return TOOL_REGISTRY;
+  const problems = approvalOptOutProblems(config, launch.environments, { write: launch.write });
+  for (const reason of problems) writeLine(formatEvent({ event: 'no-approval-not-valid', reason }));
+  return problems.length === 0 ? createToolRegistry(TOOL_ENTRIES, { approvalOptOut: true }) : TOOL_REGISTRY;
+}
 
 /** @param {Omit<Parameters<typeof createMcpServer>[0], 'registry'>} options */
 export const createServer = (options) => createMcpServer({ registry: TOOL_REGISTRY, ...options });
@@ -236,6 +255,7 @@ export function createTediousExecutor(
   return {
     ...readOperations(session),
     ...discoveryOperations(session),
+    ...previewOperations(session),
     ...writeOperations(session),
     close: registry === undefined ? () => pools.close() : async () => {},
   };
@@ -250,6 +270,10 @@ export function createTediousExecutor(
  * @param {(binding: object, options: { registry: object, role: 'read' | 'write', driverAdapter: object, clock: object, identities: object, log: (line: string) => void }) => object} [options.createExecutor]
  *   createTediousExecutor when omitted; each applied config replaces the last set of executors and closes it.
  * @param {import('./kernel/ports/ports.mjs').ConfigSource} [options.configSource] Where the config is read; the --config file when omitted.
+ * @param {string} [options.projectDir] The project root: the config file, the audit directory and the stats directory may not lie inside it.
+ * @param {{ protectDirectory: (dir: string) => Promise<void>, protectFile: (file: string) => Promise<void> }} [options.ownerOnly]
+ *   Makes the audit and stats sinks' own subdirectory and each new file in it owner-only; on Windows the ACL helper when
+ *   omitted, elsewhere nothing beyond the 0700 and 0600 modes they are created with.
  */
 export async function main({
   argv = process.argv.slice(2),
@@ -263,7 +287,15 @@ export async function main({
   output = process.stdout,
   stderr = process.stderr,
   projectDir = process.cwd(),
+  ownerOnly,
 } = {}) {
+  /** The Windows ACL helper, made on the first file a sink protects, so a start that writes no file needs no SystemRoot. */
+  let acl = ownerOnly;
+  const aclOf = () => (acl ??= createWindowsAcl({ env, timeoutMs: SECRET_CACHE_ACL_TIMEOUT_MS }));
+  const protect =
+    ownerOnly === undefined && process.platform !== 'win32'
+      ? {}
+      : { protectDirectory: async (dir) => aclOf().protectDirectory(dir), protectFile: async (file) => aclOf().protectFile(file) };
   let launch;
   try {
     launch = parseRegistrationArgs(argv);
@@ -296,6 +328,26 @@ export async function main({
   /** The executors of the generation in force. */
   let executors = [];
   const closeAll = (list) => Promise.all(list.map((executor) => executor?.close?.()));
+  /** One audit sink and one stats sink per directory a config in force names, kept for the process. */
+  const audits = new Map();
+  const statsSinks = new Map();
+  const sinkFor = (sinks, dir, make) => {
+    if (dir === undefined) return undefined;
+    if (!sinks.has(dir)) sinks.set(dir, make(dir));
+    return sinks.get(dir);
+  };
+  const auditFor = (config) =>
+    sinkFor(audits, config.audit?.dir, (dir) => conforming('audit', createJsonlAuditSink({ dir, pid: process.pid, now: () => clock.now(), refuseInside: [projectDir], ...protect })));
+  const statsFor = (config) =>
+    sinkFor(statsSinks, config.stats?.dir, (dir) =>
+      conforming(
+        'stats',
+        createJsonlStatsSink({ dir, pid: process.pid, now: () => clock.now(), refuseInside: [projectDir], ...protect, onError: (error) => writeLine(formatEvent({ event: 'stats-not-written', error })) }),
+      ),
+    );
+  /** The config the first generation applied, and the stats sink of the one in force. */
+  let startConfig;
+  let stats;
   /**
    * The executors of a set of bindings over the process's one PoolRegistry, made from the first
    * config in force. Each set replaces the last: executors over the shared registry hold no
@@ -311,13 +363,16 @@ export async function main({
       log: (fields) => writeLine(formatEvent(fields)),
     });
     const options = { registry, driverAdapter: driver, clock, identities, log: writeLine };
+    startConfig ??= config;
+    stats = statsFor(config);
+    const audit = auditFor(config);
     const served = new Map();
     const made = [];
     for (const [name, binding] of bound) {
       const executor = makeExecutor(binding, { ...options, role: 'read' });
       const writeExecutor = binding.write ? makeExecutor({ ...binding, auth: binding.write.auth }, { ...options, role: 'write' }) : undefined;
       made.push(executor, writeExecutor);
-      served.set(name, { binding, executor, writeExecutor });
+      served.set(name, { binding, executor, writeExecutor, ...(audit === undefined ? {} : { audit }) });
     }
     const replaced = executors;
     executors = made;
@@ -342,15 +397,42 @@ export async function main({
   });
   const initial = generations.peek();
   if (initial.failure !== undefined) writeLine(`sql-server: ${initial.failure}`);
+  const scanned = reportUnresolved(startConfig === undefined ? undefined : auditFor(startConfig), writeLine);
+  const toolRegistry = registryFor(launch, startConfig, writeLine);
   const skills = loadSkillCatalog(fileURLToPath(new URL('../skills/', import.meta.url)), { log: writeLine });
-  const server = createServer({ state: generations, serverInfo: { name: 'sql-server', version }, log: writeLine, clock, skills });
+  const server = createMcpServer({
+    registry: toolRegistry,
+    state: generations,
+    serverInfo: { name: 'sql-server', version },
+    log: writeLine,
+    clock,
+    skills,
+    stats: { record: (fields) => stats?.record(fields) },
+  });
   try {
     await serveStdio(server, { input, output, redact: redactor.redact, redactValues: redactor.redactValues });
   } finally {
     generations.close();
+    await scanned;
     await closeAll(executors);
     await registry?.close();
     await secrets.close();
+    await Promise.all([...statsSinks.values()].map((sink) => sink.close()));
   }
   return 0;
+}
+
+/**
+ * One stderr line per pending audit record no outcome closes, from any process that wrote to the
+ * directory (a live one's write in flight included): its environment, id and time, never a value.
+ */
+async function reportUnresolved(audit, writeLine) {
+  if (audit?.unresolved === undefined) return;
+  try {
+    const { records, corruptLines } = await audit.unresolved();
+    for (const { environment, id, time } of records) writeLine(formatEvent({ event: 'audit-unresolved', environment, id, time }));
+    if (corruptLines > 0) writeLine(formatEvent({ event: 'audit-corrupt-lines', count: corruptLines }));
+  } catch (error) {
+    writeLine(formatEvent({ event: 'audit-scan-failed', error }));
+  }
 }

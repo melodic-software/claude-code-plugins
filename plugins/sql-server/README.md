@@ -56,11 +56,13 @@ The `--environment` values are the registration's allow-list: each names an envi
 config, one server and its database allow-list. A launch line with one `--environment` serves that
 one environment, as it always has. `--data-dir` names the directory that holds the
 [last-known-good cache](#the-last-known-good-cache) and the [reload state](#config-reload); a
-relative path is a usage error. `--no-approval` is read but removes no approval flag yet, and it
-never removes the flag from `apply_config`. Every registration exposes the same seven tools,
-whatever its allow-list and whether or not it passes `--write`, `--no-approval` or `--data-dir`,
-and `tools/list` returns the same list every time, a config reload included. The `tools` capability
-declares `listChanged` false.
+relative path is a usage error. `--no-approval` removes the approval flag from `write` only when the
+registration passes `--write` and every allowed environment that takes writes declares `local:
+true` in the config in force at start; otherwise the flag stays, and one stderr line names each
+reason. It never removes the flag from `apply_config`. Every registration exposes the same seven
+tools, whatever its allow-list and whether or not it passes `--write`, `--no-approval` or
+`--data-dir`, and `tools/list` returns the same list every time, a config reload included; only a
+valid `--no-approval` changes `write`'s `_meta`. The `tools` capability declares `listChanged` false.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
@@ -68,8 +70,8 @@ declares `listChanged` false.
 | `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
 | `list_objects` | `environment`, `database`, `schema` | Schemas, tables and views |
 | `describe_object` | `name`, `schema`, `environment`, `database` | Columns, keys and indexes |
-| `preview_write` | `name`, `schema`, `environment`, `database` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches |
-| `write` | `sql` (one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally led by `WITH`), `expectedRows`, `environment`, `database` | The committed row count; refused without `--write` |
+| `preview_write` | `name`, `schema`, `environment`, `database`, and `sql` with `expectedRows` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches; given `sql` and `expectedRows`, a `previewToken` when `write.confirmAbove` asks for one |
+| `write` | `sql` (one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally led by `WITH`), `expectedRows`, `environment`, `database`, `previewToken` | `outcome` `committed` and the row count; refused without `--write` |
 | `apply_config` | `configText`, `expectedFingerprint` | Writes `configText` over the config file when the file's fingerprint is still `expectedFingerprint`; returns by pointer the narrowing keys that apply on the next call, the widening keys that wait for the next server start, any narrowing key held with them and why, and the new fingerprint |
 
 `environment` is optional on a registration that serves one environment. On one that serves more,
@@ -81,14 +83,17 @@ any connection opens, and a call cannot name a server. A refusal or a failed cal
 tool error (`isError: true`) whose text is the reason, then one JSON line holding a stable `code`
 from the table below, the `environment` when one was resolved, the `phase` for `busy`, `timeout`
 and `unreachable`, and a `next` step. `structuredContent` holds the same fields and the reason as
-`message`. An error a `write` hits after its batch was sent keeps its text and carries no code yet.
+`message`. A `write` that does not commit carries its outcome as the code (see [Writes](#writes)),
+and `auditFailed: true` when the audit sink could not record that outcome.
 
 ### Outcome and refusal codes
 
 | Code | Next step |
 | --- | --- |
+| `audit-unavailable` | set audit.dir to an existing directory outside the project that this user can write, or fix the cause the message names; nothing was sent |
 | `auth-failed` | check that the login the config names exists, is enabled and that its secret reference yields its current password; for entra-default, sign in again with the credential source it uses |
 | `busy` | every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs |
+| `client-not-accepted` | the environment's acceptedClients does not list this client's name; use a listed client, or change acceptedClients |
 | `committed` | nothing to do: the write committed |
 | `config-fingerprint-mismatch` | the config file changed since its fingerprint was read; take the current fingerprint from a result's configHeld or configInvalid note when it carries one, else from describe_environments, rebuild the change on the current file, and apply it again |
 | `config-invalid` | fix the config file the message names; the fix's narrowing keys apply on the next call and its widening keys wait for the next server start, and a first valid config after an invalid start waits whole |
@@ -104,7 +109,10 @@ and `unreachable`, and a `next` step. `structuredContent` holds the same fields 
 | `invalid-arguments` | match the tool's input schema |
 | `lock-timeout` | another session held a lock past limits.lockTimeoutMs; retry later or read less |
 | `policy-error` | the policy check failed, so the call was refused; report the message |
-| `refused` | the call was refused before it reached the database; read the message for the rule |
+| `preview-token-expired` | the preview token is past its lifetime; run preview_write again |
+| `preview-token-mismatch` | a preview token is good once, for the environment, database, sql and expectedRows it was issued for; run preview_write again for this write |
+| `preview-token-required` | run preview_write with the same environment, database, sql and expectedRows, and pass the previewToken it returns; the environment's write.confirmAbove asks for one above it |
+| `refused` | the call was refused before its statement ran and changed nothing; read the message for the rule |
 | `refused-identity` | the server is not the one the environment's expect block names; check the config's server and expect |
 | `rolled-back` | the write rolled back and changed nothing; read the message, then retry |
 | `rolled-back-count-mismatch` | the write affected a different row count than expected and rolled back; check the WHERE clause |
@@ -122,9 +130,9 @@ credentials), `connect`, `execute`, or `breaker` (the environment's breaker held
 `command` secret helper that runs past its timeout ends the call with `timeout` in the `secret`
 phase; any other helper failure is `auth-failed` there, and its message names the reference's
 config pointer and the provider's error code (see [Secret references](#secret-references)).
-`committed`, `failed-before-send`, `refused`, `rolled-back`, `rolled-back-count-mismatch`,
-`rolled-back-signature-mismatch` and `unknown` are reserved for the audited write and script
-outcomes; no call returns them yet.
+`rolled-back-signature-mismatch` is reserved for the script outcomes; no call returns it yet.
+No call returns `rolled-back` yet either: a write whose batch the server answers with an error
+reports `unknown`, since a trigger can commit before the error.
 
 ### Cancellation
 
@@ -271,25 +279,79 @@ identity needs no extra `--env` entry: its `clientId` comes from the config.
 - **Approval on every call.** `write` carries `_meta["anthropic/requiresUserInteraction"]: true`,
   so Claude Code shows its permission prompt on every call in every permission mode, and no allow
   rule skips it. In `dontAsk` mode Claude Code denies the call, and a `--permission-prompt-tool`
-  cannot approve it. The other five tools stay unflagged.
-- **One guarded batch.** The server runs `BEGIN TRANSACTION`, the statement, a comparison of
-  `@@ROWCOUNT` with `expectedRows`, and `COMMIT` or `ROLLBACK` as one batch, after the same
-  per-call guards as a read and before the same `@@TRANCOUNT` check. A different count rolls back
-  and returns a tool error naming both counts. No transaction stays open while the prompt waits.
+  cannot approve it. The other five tools stay unflagged. The one exception is a valid
+  `--no-approval` (see [The server](#the-server)): every allowed environment that takes writes
+  declares `local: true`, so the flag is dropped from `write`, and a write to an environment whose
+  config in force no longer declares `local: true` is refused (`write-not-opted-in`). Removing
+  `local` from an environment is a widening key, so it waits for the next start. A write without
+  approval is also refused (outcome `refused`) while the server has any linked server, since a
+  four-part name, a synonym or a remote query could carry it off the local server; the check reads
+  `sys.servers` as the write login, which sees every linked server unless its public login mapping
+  was removed.
+- **The server bounds the rows.** The server adds `TOP (expectedRows + 1)` right after the
+  statement's `INSERT`, `UPDATE`, `DELETE` or `MERGE`, so a statement whose predicate matches more
+  rows touches at most one more than `expectedRows` before it rolls back. A `TOP` the statement
+  carries itself is refused, since it could change that bound; a `TOP` inside a subquery or the
+  source `SELECT` of an `INSERT` stays. This applies to every `write` block, with or without
+  `write.mode`. A `MERGE` counts the rows of all its actions together. Rows a trigger or a cascading
+  foreign key changes are neither bounded nor counted.
+- **COMMIT on its own round trip.** The write batch runs the statement in a transaction, reads
+  `ROWCOUNT_BIG()`, rolls back when it differs from `expectedRows`, and returns the count; `COMMIT`
+  follows as a separate round trip that sends nothing when the batch rolled back. Both follow the
+  same per-call guards as a read and precede the same `@@TRANCOUNT` check. No transaction stays
+  open while the prompt waits. The batch first refuses (outcome `refused`) while the database holds
+  any enabled `INSTEAD OF` trigger for the statement's action (any action for `MERGE`): such a
+  trigger runs in place of the statement, so neither the bound nor the count would describe what
+  changed.
+- **Outcomes.** A `write` that commits returns `outcome: committed` and `rowCount`. Every other
+  outcome is the error's code: `refused-identity`, `busy` or `failed-before-send` when the write
+  batch was never sent; `refused` when one of the batch's checks stopped it before the statement
+  ran; `rolled-back-count-mismatch` naming both counts; and `unknown` for anything else after the
+  batch was sent (a server error in the batch, since a trigger can commit before the error ends it,
+  a killed session, a timeout, a lost connection, a verdict cut by `rowCap`, any failure in the
+  `COMMIT` round trip). After `unknown`, read the table before trying again. A write is never sent twice.
 - **The write reject list.** It accepts one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally
   led by `WITH`, and refuses every other statement kind, a second statement (a `SELECT` after
   `INSERT ... VALUES` included), transaction control, `SELECT ... INTO`, `OUTPUT`, `OPENROWSET`,
-  `OPENQUERY` and `OPENDATASOURCE`. Like the read list it is a heuristic; the write principal's
-  grants bound what a write can change. `expectedRows` is at most 2147483647, the largest
-  `@@ROWCOUNT`.
-- **An outcome the server cannot know.** When the request timeout cancels a write, or a trigger
-  returns more rows than `rowCap`, the tool error says whether the write committed is not known.
-  Read the table before trying again.
-- **Preview first.** The row-count check reads `@@ROWCOUNT`, which per #5940's Evidence counts
-  only the target table's rows, not the rows a trigger or a cascading foreign key changes. Call
-  `preview_write` on the target table before `write`. It runs
-  as the read principal and lists only what that principal can see, so a trigger or foreign key on
-  a table it cannot see is missing from the preview.
+  `OPENQUERY` and `OPENDATASOURCE`. It lexes the statement once more in strict mode before adding
+  the bound, which refuses text the first pass accepted only loosely. Like the read list it is a
+  heuristic; the write principal's grants bound what a write can change. `expectedRows` is at most
+  2147483647.
+- **Audit.** With a top-level `audit.dir`, each write appends a pending line, synced to disk before
+  the write is sent, and an outcome line after, to an owner-only JSON-lines file in the `sql-server`
+  folder the server makes in that directory (one file per process and day). The folder is made
+  owner-only before any file is opened in it: mode 0700, refused on POSIX when another user owns it
+  or it is open to others, and on Windows open to the user and SYSTEM only, as the last-known-good
+  cache is; each file is mode 0600 and, on Windows, owner-only too. The configured directory itself
+  is never changed. A line holds the
+  environment, database, tool, statement kind, expected and actual rows, the expect identity, the
+  outcome and the SHA-256 digest of the statement's shape with every literal replaced by a
+  placeholder. The digest identifies the statement's shape, not its values, and it is not
+  anonymization: names and structure stay. The statement text is kept only where the environment
+  sets `audit.keepText: true`, and it can hold row values. A write to an environment without
+  `local: true` is refused (`audit-unavailable`) while no audit directory is set, while the
+  directory is missing or inside the project, or when the pending line cannot be written and
+  synced; nothing is sent then. When only the outcome line fails, the result carries the true
+  outcome and `auditFailed: true`, and the pending line stays. At start, the server writes one
+  stderr line (`event=audit-unresolved`, the environment, id and time) for each pending line no
+  outcome closes, from any process writing to the directory. Before-images are not kept yet, and
+  nothing is pruned.
+- **Stats.** With a top-level `stats.dir`, each tool call appends one line, best effort and never
+  waited on, to an owner-only JSON-lines file in a `sql-server` folder there, made as the audit
+  folder is: the tool, environment, client name, outcome,
+  duration, row count and truncation, never SQL text. A failed line is dropped with one stderr line.
+- **Larger writes.** `write.maxRows` refuses a `write` expecting more rows before it connects.
+  Above `write.confirmAbove`, a `write` needs the `previewToken` that `preview_write` returns when
+  given the same `sql` and `expectedRows`: the token is held in memory, good once, for that
+  environment, database, statement and count, until `write.previewTokenLifetimeMs`.
+- **Accepted clients.** `acceptedClients` refuses a `write` from a client whose self-reported
+  name (`clientInfo.name`, sent per request on 2026-07-28 and at `initialize` on 2025-11-25) it
+  does not list, or that reports none. Any client can report any name, so this is a heuristic,
+  never a control.
+- **Preview first.** The row-count check counts only the target table's rows, not the rows a
+  trigger or a cascading foreign key changes. Call `preview_write` on the target table before
+  `write`. It runs as the read principal and lists only what that principal can see, so a trigger
+  or foreign key on a table it cannot see is missing from the preview.
 
 ## What keeps a registration read-only
 
@@ -534,9 +596,16 @@ The rest of an environment's keys are optional:
 | `expect` | `{ "serverName": ..., "engineEdition": ... }`, the identity the server must report, checked in each call's first batch. |
 | `write.mode` | `off` refuses every write to the environment, even on a `--write` registration. `approve` requires `expect`. Either value, under `read-only-principal`, requires a write principal separate from `auth`. A `write` block without `mode` keeps the behavior it had before `mode` existed. |
 | `write.maxRows` | The most rows one write may expect to affect: a `write` whose `expectedRows` is larger is refused before connecting. At most `expectedRows`'s own ceiling. |
+| `write.confirmAbove` | A `write` expecting more rows than this needs a `previewToken` from `preview_write`. |
+| `write.previewTokenLifetimeMs` | How long a preview token stays good (default `PREVIEW_TOKEN_LIFETIME_MS`). |
+| `acceptedClients` | The client names a `write` is taken from, as each client reports its own name: a heuristic, never a control. |
+| `audit.keepText` | `true` keeps each write's statement text in its audit line beside the digest; the text can hold row values. Off by default. |
 
 The config's top level may hold `limits` with `maxPools` and `maxInFlightPerHost`, the caps across
-environments described under [The executor](#the-executor).
+environments described under [The executor](#the-executor); `audit` with `dir`, the absolute path of
+an existing directory outside the project where writes are recorded, required for a write to an
+environment without `local: true`; and `stats` with `dir`, where one line per tool call goes (see
+[Writes](#writes)).
 
 `describe_environments` reports each environment's `expect`, `write.mode`, `write.maxRows`, every
 limit in force and its connection settings (`caFile` only as set or not). A credential variable that is unset, empty
@@ -709,7 +778,7 @@ node plugins/sql-server/integration/read-path.mjs
 
 The script starts a `mcr.microsoft.com/mssql/server:2022-latest` container (Developer edition)
 on a random local port, with a self-signed certificate for `localhost` that only this run trusts.
-It creates three databases, `app`, `other` and `beta`, a read-only login that can read `app` and
+It creates four databases, `app`, `other`, `beta` and `bounds`, a read-only login that can read `app` and
 `beta` but not `other`, and a write login that can read and write `app`. It starts the server on a
 registration confined to `app`, first without `--write` and then with it, then on one serving
 two environments, `local` (`app`) and `beta`, from a config whose environments name the variables
@@ -723,9 +792,11 @@ allow-list check B1/S140, and prints one line per check:
 | Check | What passes |
 | --- | --- |
 | S1/S2 | Every write, DDL and session-state statement sent through `query` is refused, in each of two rounds. A statement the reject list lets through, such as `SELECT NEXT VALUE FOR` on a sequence, must meet a permission refusal. Each write is also sent straight to the server as the read-only login, past the reject list, and must meet a permission refusal there. After each attempt, a probe call shows the isolation level and lock timeout in force and no open transaction in its own session, and no plugin session holds a transaction. On the container, a fourth registration serves a `local` environment on `127.0.0.1` whose reads skip the reject list: each session-state statement is sent to the server there, and the next call must still run with `XACT_ABORT ON`, implicit transactions off, the pinned isolation and lock timeout, and `@@TRANCOUNT` 0. The database, read as `sa`, is unchanged at the end. |
-| S4 | `write` carries `_meta["anthropic/requiresUserInteraction"]: true` and the other tools do not. Without `--write`, the server refuses `write` for the missing opt-in even though the write login's variables are set, and the database stays unchanged. With `--write`, `query` still runs as the read-only login. A `write` that affects `expectedRows` rows commits. A `write` that affects 3 rows when `expectedRows` is 1 rolls back with a tool error and leaves the table unchanged. After either write, no plugin session holds a transaction. |
+| S4 | `write` carries `_meta["anthropic/requiresUserInteraction"]: true` and the other tools do not. Without `--write`, the server refuses `write` for the missing opt-in even though the write login's variables are set, and the database stays unchanged. With `--write`, `query` still runs as the read-only login. A `write` that affects `expectedRows` rows commits. A `write` whose predicate matches 3 rows when `expectedRows` is 1 stops at the server's bound of 2, rolls back with `rolled-back-count-mismatch` and leaves the table unchanged. After either write, no plugin session holds a transaction. |
+| S98 | The run's config names an audit directory. Each of the two writes sent left one pending line closed by its outcome line (`committed`, `rolled-back-count-mismatch`); every line parses, and each pending line holds a SHA-256 digest and no statement text. |
+| S88/S99 | In a fourth database, through its own `--write` registration: an `UPDATE` on a table whose AFTER trigger writes two rows per row, a `DELETE` whose foreign key cascades, and a `MERGE` that updates one row and inserts one each commit with a count equal to the rows their target changed, read as `sa`; the same shapes with a wrong `expectedRows` roll back and leave the tables unchanged; an `INSERT ... VALUES` commits with the bound placed after `INSERT`; an `INSERT` while an `INSTEAD OF INSERT` trigger is enabled is refused with nothing inserted; and a write whose session `sa` kills while its trigger waits returns `unknown`, records `unknown` in the audit, and leaves the row unchanged; a write from the same environment's `--write --no-approval` registration while the linked server `lnk` exists is refused and changes nothing. Local container only. |
 | S5 | Each tool refuses `database: "other"` before connecting. A three-part name into `other` is refused because the login cannot access that database. `list_objects` shows only `app`. |
-| S6 | No password appears in the plugin's files, in the config and registration files the run wrote, or in the output of either server. |
+| S6 | No password appears in the plugin's files, in the config, registration and audit files the run wrote, or in the output of either server. |
 | S7 | `tools/list` returns the same list after every tool call of the run, with and without `--write`, serving one environment or two. The `tools` capability declares `listChanged` false. |
 | B1/S140 | Serving two environments, the server refuses an environment outside its allow-list, a database outside the named environment's list and a call that names no environment, each with its refusal code, and the server's own session list and login counter, read as `sa`, show no new connection. Two consecutive reads, one in each environment, then succeed from the same process, and `describe_environments` lists both. Local container only. |
 | S82 | A server process started without `NODE_EXTRA_CA_CERTS` reads through an environment whose `connection.caFile` names the run's generated certificate, and its call to an environment with neither `caFile` nor `trustServerCertificate` fails with `tls`. Local container only. |

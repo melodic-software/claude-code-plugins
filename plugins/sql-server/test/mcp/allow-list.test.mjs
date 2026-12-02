@@ -12,9 +12,11 @@ import { createTediousExecutor, main } from '../../src/main.mjs';
 
 const projectDir = mkdtempSync(join(tmpdir(), 'sql-server-project-'));
 const configDir = mkdtempSync(join(tmpdir(), 'sql-server-config-'));
+const auditDir = mkdtempSync(join(tmpdir(), 'sql-server-audit-allow-list-'));
 after(() => {
   rmSync(projectDir, { recursive: true, force: true });
   rmSync(configDir, { recursive: true, force: true });
+  rmSync(auditDir, { recursive: true, force: true });
 });
 
 const reader = { type: 'sql-login', user: { env: 'TEST_READER_USER' }, password: { env: 'TEST_READER_PASSWORD' } };
@@ -29,6 +31,7 @@ function writeConfig(name, config) {
 
 const TWO_ENVIRONMENTS = writeConfig('two.json', {
   schemaVersion: 1,
+  audit: { dir: auditDir },
   environments: {
     alpha: { server: 'localhost', databases: ['app'], auth: reader, write: { auth: writer } },
     beta: { server: 'localhost', databases: ['shop_*', 'reporting'], defaultDatabase: 'reporting', auth: reader, write: { auth: writer } },
@@ -65,6 +68,7 @@ async function serve(argv, calls) {
     output,
     stderr,
     projectDir,
+    ownerOnly: { protectDirectory: async () => {}, protectFile: async () => {} },
   });
   const lines = calls.map((call, i) =>
     JSON.stringify(

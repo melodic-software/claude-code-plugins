@@ -1,14 +1,6 @@
 import { effectiveSettings } from '../../kernel/config/defaults.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
-import {
-  DESCRIBE_COLUMNS,
-  DESCRIBE_INDEXES,
-  DESCRIBE_KEYS,
-  LIST_OBJECTS,
-  LIST_SCHEMAS,
-  PREVIEW_CASCADES,
-  PREVIEW_TRIGGERS,
-} from './sql.mjs';
+import { DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_OBJECTS, LIST_SCHEMAS } from './sql.mjs';
 
 const withSchema = (request, schema) => (schema === undefined ? request : { ...request, schema });
 
@@ -132,31 +124,6 @@ export const DISCOVERY_TOOLS = [
     handler: async ({ executor, database, args, signal, startedAt }) =>
       executor.describeObject(withSchema({ database, name: args.name }, args.schema), { signal, startedAt }),
   },
-  {
-    definition: {
-      name: 'preview_write',
-      title: 'Preview what a write to a table sets off',
-      description:
-        'Lists the triggers on one table and the foreign keys whose ON DELETE or ON UPDATE action cascades from it, ' +
-        'with the triggers on each table a cascade reaches. Run it before write and show it to the person approving: ' +
-        "the write's row-count check counts only the target table's rows. It lists only what this registration's read login can see.",
-      inputSchema: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['name'],
-        properties: {
-          environment: environmentProperty,
-          database: databaseProperty,
-          schema: schemaProperty,
-          name: nonEmptyString('The table the write targets.'),
-        },
-      },
-      annotations: { readOnlyHint: true },
-    },
-    statementClass: 'read',
-    handler: async ({ executor, database, args, signal, startedAt }) =>
-      executor.previewWrite(withSchema({ database, name: args.name }, args.schema), { signal, startedAt }),
-  },
 ];
 
 const toObjects = ({ columns, rows }) => rows.map((row) => Object.fromEntries(columns.map((column, i) => [column, row[i]])));
@@ -199,26 +166,6 @@ export const discoveryOperations = (session) => ({
       columns: toObjects(columns),
       keys: toObjects(keys),
       indexes: toObjects(indexes),
-      truncated: anyTruncated(sets),
-    };
-  },
-
-  async previewWrite({ database, schema, name }, { signal, startedAt } = {}) {
-    const params = { schema, name };
-    const sets = await session.run(database, [
-      { sql: PREVIEW_CASCADES, params },
-      { sql: PREVIEW_TRIGGERS, params },
-    ], { signal, startedAt });
-    const [reached, triggers] = padSets(sets, 2);
-    const tables = toObjects(reached);
-    const target = tables.find((row) => row.depth === 0);
-    if (target === undefined) {
-      throw notVisible(`${database} has no table named ${displayName(schema, name)} that this login can see`);
-    }
-    return {
-      table: target.table,
-      cascades: tables.filter((row) => row.depth > 0),
-      triggers: toObjects(triggers),
       truncated: anyTruncated(sets),
     };
   },

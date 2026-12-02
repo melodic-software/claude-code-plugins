@@ -24,7 +24,10 @@ import { ConfigError } from './model.mjs';
  *   What the config sets; the server's defaults fill the rest at use.
  * @property {{ maxRetries?: number, baseDelayMs?: number, maxDelayMs?: number }} [retry]
  * @property {{ failureThreshold?: number, breakMs?: number, maxBreakMs?: number }} [breaker]
- * @property {{ auth: object, mode?: string, maxRows?: number }} [write] Present only when bound with --write.
+ * @property {{ auth: object, mode?: string, maxRows?: number, confirmAbove?: number, previewTokenLifetimeMs?: number }} [write]
+ *   Present only when bound with --write.
+ * @property {readonly string[]} [acceptedClients] The client names a write is taken from; a heuristic.
+ * @property {{ keepText: boolean }} [audit] Present only when the environment sets its audit block.
  */
 
 /**
@@ -69,8 +72,39 @@ export function bindRegistration(config, environment, { write = false } = {}) {
     connection: Object.freeze(connection),
     ...(retry === undefined ? {} : { retry: Object.freeze(retry) }),
     ...(breaker === undefined ? {} : { breaker: Object.freeze(breaker) }),
-    ...(write ? { write: Object.freeze({ auth: entry.write.auth, mode: entry.write.mode, maxRows: entry.write.maxRows }) } : {}),
+    ...(entry.acceptedClients === undefined ? {} : { acceptedClients: Object.freeze([...entry.acceptedClients]) }),
+    ...(entry.audit === undefined ? {} : { audit: Object.freeze({ keepText: entry.audit.keepText === true }) }),
+    ...(write ? { write: Object.freeze(boundWrite(entry.write)) } : {}),
   });
+}
+
+const boundWrite = ({ auth, mode, maxRows, confirmAbove, previewTokenLifetimeMs }) => ({
+  auth,
+  mode,
+  maxRows,
+  ...(confirmAbove === undefined ? {} : { confirmAbove }),
+  ...(previewTokenLifetimeMs === undefined ? {} : { previewTokenLifetimeMs }),
+});
+
+/**
+ * Why a --no-approval opt-out is not valid for a launch, or an empty list when it is: the launch
+ * opted in to writes, and every allowed environment a write can reach declares local true.
+ *
+ * @param {object | undefined} config The config in force at start; undefined when none is.
+ * @param {readonly string[]} environments The --environment values.
+ * @param {{ write?: boolean }} [options]
+ * @returns {string[]}
+ */
+export function approvalOptOutProblems(config, environments, { write = false } = {}) {
+  if (config === undefined) return ['no valid config is in force at start'];
+  if (!write) return ['the registration was not started with --write'];
+  return environments
+    .filter((name) => Object.hasOwn(config.environments, name))
+    .filter((name) => {
+      const entry = config.environments[name];
+      return entry.write !== undefined && entry.write.mode !== 'off' && entry.local !== true;
+    })
+    .map((name) => `environment ${name} takes writes and does not declare local true`);
 }
 
 /**

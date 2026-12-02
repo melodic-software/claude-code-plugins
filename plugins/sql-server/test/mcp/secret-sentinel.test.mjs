@@ -1,7 +1,7 @@
 // test-scope: plugins/sql-server/.claude-plugin/plugin.json
 // test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -159,5 +159,49 @@ describe('S85 no resolved secret reaches any server output', () => {
       'sql-server: the password at environments.short.auth.password is shorter than 4 characters, so output masks it only where it appears on its own (a whole message or a whole JSON string)',
     ]);
     assert.equal(err.includes(SHORT), false);
+  });
+
+  it('S85 S98 the audit and stats files hold no resolved secret, raw or JSON-escaped, after a committed write and one whose driver error quotes the password', async () => {
+    const auditDir = mkdtempSync(join(dir, 'audit-'));
+    const statsDir = mkdtempSync(join(dir, 'stats-'));
+    const path = join(dir, 'audited.json');
+    const auth = (user) => ({ type: 'sql-login', user: { env: user }, password: helper() });
+    const environment = { server: 'audited.example.test', databases: ['app'], auth: auth('TEST_USER'), write: { auth: auth('TEST_WRITER') } };
+    writeFileSync(path, JSON.stringify({ schemaVersion: 1, audit: { dir: auditDir }, stats: { dir: statsDir }, environments: { audited: environment } }));
+    let writes = 0;
+    const driver = createFakeDriver({
+      answer: (sql) => {
+        if (/BEGIN TRANSACTION;/.test(sql)) {
+          writes += 1;
+          return writes === 1 ? new DriverError(`Login context lost; password ${SENTINEL} was refused`, { kind: 'server', number: 18456 }) : [{ matched: true, affected: 1 }];
+        }
+        if (/COMMIT TRANSACTION;/.test(sql)) return [{ committed: true }];
+        return undefined;
+      },
+    });
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let out = '';
+    output.on('data', (chunk) => (out += chunk));
+    const running = main({
+      argv: ['--config', path, '--environment', 'audited', '--write'],
+      input, output, stderr: new PassThrough(), projectDir, driver, clock: systemClock,
+      env: { ...process.env, TEST_USER: 'reader', TEST_WRITER: 'writer', TEST_SECRET: SENTINEL },
+      ownerOnly: { protectDirectory: async () => {}, protectFile: async () => {} },
+    });
+    const write = (id) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'write', arguments: { sql: 'DELETE FROM t WHERE id = 1', expectedRows: 1 } } });
+    input.write(`${JSON.stringify(write(1))}\n`);
+    await until(() => out.split('\n').length > 1, 'the first write to answer', 20_000);
+    input.write(`${JSON.stringify(write(2))}\n`);
+    await until(() => out.split('\n').length > 2, 'the second write to answer', 20_000);
+    input.end();
+    assert.equal(await running, 0);
+    const outcomes = out.trim().split('\n').map((line) => JSON.parse(line).result);
+    assert.deepEqual([outcomes[0].structuredContent.code, JSON.parse(outcomes[1].content[0].text).outcome], ['unknown', 'committed']);
+    const files = [auditDir, statsDir].flatMap((root) => readdirSync(root, { recursive: true }).map((name) => join(root, String(name)))).filter((file) => statSync(file).isFile());
+    const text = files.map((file) => readFileSync(file, 'utf8')).join('\n');
+    assert.equal(text.split('\n').filter((line) => line.includes('"type":"pending"')).length, 2, 'both writes left a pending line');
+    assert.ok(text.includes('"tool":"write"'), 'the stats files hold the write calls');
+    for (const form of FORMS) assert.equal(text.includes(form), false, `an audit or stats file holds the value as ${JSON.stringify(form)}`);
   });
 });

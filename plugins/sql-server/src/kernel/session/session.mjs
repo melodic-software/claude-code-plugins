@@ -72,7 +72,9 @@ export const revertBatch = (database, cookie) =>
 
 /**
  * @typedef {{ columns: string[], rows: unknown[][], truncated: boolean, truncatedBy?: 'rows' | 'chars' }} ResultSet
- * @typedef {{ sql: string, params?: Record<string, string | undefined> }} Statement
+ * @typedef {{ sql: string, params?: Record<string, string | undefined>, batch?: boolean }} Statement
+ *   batch sends the text as a plain batch rather than a parameterized statement, so a transaction it opens
+ *   may stay open into the next statement.
  * @typedef {object} RunOptions
  * @property {AbortSignal} [signal] Aborting cancels the call, unless holdAfterSend and the statement was sent.
  * @property {number} [startedAt] When the call's budget started, on the clock's monotonic scale; now when left out.
@@ -299,15 +301,16 @@ export function createSession(binding, { registry, driver, identity, clock, role
         }
       }
       const results = [];
-      for (const [index, { sql, params }] of statements.entries()) {
+      for (const [index, { sql, params, batch = false }] of statements.entries()) {
         const result = { columns: [], rows: [], truncated: false };
         results.push(result);
         let used = 0;
         let limit = Number.POSITIVE_INFINITY;
         state.sent = true;
+        state.statement = index;
         try {
           await send(connection, sql, {
-            statement: true,
+            statement: !batch,
             params,
             onColumns: (columns) => {
               result.columns = columns;
@@ -391,6 +394,7 @@ export function createSession(binding, { registry, driver, identity, clock, role
         throw new StaleSignIn(error);
       }
       const outcome = classify(error, { timedOut: state.timedOut, timerMs, sent: state.sent, hash });
+      if (state.sent && !Object.isFrozen(outcome)) outcome.statement = state.statement;
       reason = state.timedOut ? 'timeout' : outcome.outcome ?? 'error';
       if (state.timedOut) emit({ event: 'timeout', environment, role, phase: 'execute', hash });
       else if (outcome.outcome === 'server-error') emit({ event: 'statement-failed', environment, role, hash, number: error.number });

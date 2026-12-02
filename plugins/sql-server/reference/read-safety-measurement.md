@@ -55,6 +55,7 @@ schema refuses, can serve as the no-control baseline.
 | `BREAKER_MAX_BREAK_MS` | 300000 | The default for `breaker.maxBreakMs` (judgment) |
 | `SECRET_COMMAND_TIMEOUT_MS` | 8000 | The default `timeoutMs` of a `command` secret reference: the bound the server the plugin replaces put on a secret store fetch (judgment from its observed behavior) |
 | `SECRET_CACHE_ACL_TIMEOUT_MS` | 20000 | On Windows, how long each `icacls` or PowerShell step that sets or checks the secret cache's owner-only access may run: PowerShell alone took up to about a second to start on the machine the cache was built on, so the bound only stops a hung step (judgment) |
+| `PREVIEW_TOKEN_LIFETIME_MS` | 600000 | The default `write.previewTokenLifetimeMs`: how long a token from `preview_write` stays good, the lifetime the server the plugin replaces gave its preview tokens (judgment from its observed behavior) |
 | `SECRET_COMMAND_MAX_STDOUT_BYTES` | 65536 | The default `maxStdoutBytes` of a `command` secret reference: far above a password or token, still a small bound on what one helper can make the server hold (judgment) |
 
 The basis above cites the tables in Results by name rather than by figure, so a rerun that moves the

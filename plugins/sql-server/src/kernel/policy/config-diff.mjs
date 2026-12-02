@@ -1,4 +1,4 @@
-import { effectiveSettings } from '../config/defaults.mjs';
+import { PREVIEW_TOKEN_LIFETIME_MS, effectiveSettings } from '../config/defaults.mjs';
 import { mergeDefaults } from '../config/merge.mjs';
 import { compileAllowList, isPattern } from './patterns.mjs';
 
@@ -128,6 +128,20 @@ const writeMode = (_before, after) => (after === 'off' ? [NARROWING, 'write-mode
 /** An absent maxRows is no cap. @type {DirectionRule} */
 const maxRows = (before, after) => (ceiling(after) < ceiling(before) ? [NARROWING, 'max-rows-lowered'] : [WIDENING, 'max-rows-raised']);
 
+/** An absent confirmAbove asks for no token. @type {DirectionRule} */
+const confirmAbove = (before, after) => (ceiling(after) < ceiling(before) ? [NARROWING, 'confirm-above-lowered'] : [WIDENING, 'confirm-above-raised']);
+
+/** An absent lifetime is the server default. @type {DirectionRule} */
+const tokenLifetime = (before, after) =>
+  (after ?? PREVIEW_TOKEN_LIFETIME_MS) < (before ?? PREVIEW_TOKEN_LIFETIME_MS) ? [NARROWING, 'token-lifetime-lowered'] : [WIDENING, 'token-lifetime-raised'];
+
+/** An absent list takes every client; a list narrows only by dropping names. @type {DirectionRule} */
+function acceptedClients(before, after) {
+  if (after === undefined) return [WIDENING, 'accepted-clients-removed'];
+  if (before === undefined || after.every((name) => before.includes(name))) return [NARROWING, 'accepted-clients-narrowed'];
+  return [WIDENING, 'accepted-clients-added'];
+}
+
 const OTHER_LIMIT_KEYS = ['deadlockPriority', 'maxDop', 'maxGrantPercent', 'maxQueue', 'maxResultChars'];
 const CONNECTION_KEYS = ['encrypt', 'hostNameInCertificate', 'caFile', 'connectTimeoutMs', 'appName', 'poolMax', 'idleTimeoutMs', 'maxLifetimeMs'];
 const SECRET_REF_KEYS = ['env', 'command', 'timeoutMs', 'maxStdoutBytes', 'allowedEnv', 'cacheLastKnownGood', 'maxAgeMs'];
@@ -170,6 +184,10 @@ export const CONFIG_KEY_CLASSES = Object.freeze({
   ...retryRows('/defaults/retry'),
   ...breakerRows('/defaults/breaker'),
   ...blockRows('/limits', ['maxPools', 'maxInFlightPerHost']),
+  '/audit': block([NARROWING, 'audit-added'], [WIDENING, 'audit-removed']),
+  '/audit/dir': widening('audit-moved'),
+  '/stats': BY_DEFAULT,
+  '/stats/dir': BY_DEFAULT,
   '/environments': LEAVES,
   [ENVIRONMENT]: block([WIDENING, 'environment-added'], [NARROWING, 'environment-removed']),
   [`${ENVIRONMENT}/server`]: ENDPOINT,
@@ -194,6 +212,11 @@ export const CONFIG_KEY_CLASSES = Object.freeze({
   ...authRows(`${ENVIRONMENT}/write/auth`),
   [`${ENVIRONMENT}/write/mode`]: writeMode,
   [`${ENVIRONMENT}/write/maxRows`]: maxRows,
+  [`${ENVIRONMENT}/write/confirmAbove`]: confirmAbove,
+  [`${ENVIRONMENT}/write/previewTokenLifetimeMs`]: tokenLifetime,
+  [`${ENVIRONMENT}/acceptedClients`]: acceptedClients,
+  [`${ENVIRONMENT}/audit`]: LEAVES,
+  [`${ENVIRONMENT}/audit/keepText`]: widening('audit-text-changed'),
 });
 
 function deepEqual(a, b) {
