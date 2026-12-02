@@ -168,7 +168,7 @@ model context (read the action with `schtasks /query /tn "ClaudeCodeOtelPrune" /
 | `provisioned` | enabled, and the action is pwsh running the provisioning launcher: it names `installed_plugins.json`, the `harness-ops@` plugin key and the public prune entry |
 | `missing` | no `ClaudeCodeOtelPrune` task: run the provisioning apply |
 | `disabled` | the task or its trigger is disabled |
-| `stale path` | a hand-registered task names a prune script that no longer exists, typically a version directory the orphan sweep removed |
+| `stale path` | a hand-registered task names a prune script that no longer exists, typically a version directory the orphan sweep removed; or a provisioning launcher names another plugin key or the retired `skills/observability/otel/` path: rerun the provisioning apply |
 | `hand-registered` | a hand-registered task whose script still exists: a versioned path breaks at the next plugin update, and a copied script never gets fixes |
 | `unrecognized action` | the task runs neither the launcher nor a prune script; a UNC path is never tested |
 | `n/a (not Windows)`, `unknown (schtasks not found)` | not checked |
