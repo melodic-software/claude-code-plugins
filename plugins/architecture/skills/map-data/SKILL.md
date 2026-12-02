@@ -9,6 +9,8 @@ metadata:
   summary: Draw an ERD from a committed schema, offline
 ---
 
+# Map data
+
 ## Repository context
 
 The current repository is both the consumer, whose convention home declares where artifacts land,

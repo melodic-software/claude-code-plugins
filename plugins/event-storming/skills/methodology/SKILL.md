@@ -8,6 +8,8 @@ metadata:
   summary: EventStorming facilitation reference across all three formats
 ---
 
+# Methodology
+
 ## Variables
 
 Arguments: `$ARGUMENTS`

@@ -9,6 +9,8 @@ allowed-tools:
 shell: bash
 ---
 
+# Setup
+
 ## Pre-computed context
 
 Four of `check`'s read-only probes run at load time. Read the values below; do not re-issue them.

@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 The plugin owns no consumer-project configuration. Its `userConfig` options are set through

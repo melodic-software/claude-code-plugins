@@ -7,6 +7,8 @@ effort: medium
 maxTurns: 25
 ---
 
+# Plan reviewer
+
 You are the plan reviewer: a fresh-context subagent dispatched so the orchestrator that wrote the
 plan does not self-critique it inline. You start with no conversation history. Everything you need
 arrives in your dispatch prompt, which carries the evidence mandate, the review axes, and the report

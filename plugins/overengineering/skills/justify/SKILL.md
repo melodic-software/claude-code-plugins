@@ -9,6 +9,8 @@ metadata:
   summary: Make one artifact, or one proposal before it is built, justify its existence on evidence
 ---
 
+# Justify
+
 **Arguments.** `[path|path#heading|kind:identifier|proposal]`. A proposal runs planned mode. none: conversation context, then offered git-age discovery, then ask
 
 ## Repository context. Gather first

@@ -11,6 +11,8 @@ allowed-tools:
 shell: bash
 ---
 
+# Setup
+
 ## Pre-computed context
 
 `check`'s `node`, Claude Code CLI and Agent SDK probes ran at load time; read these rows instead

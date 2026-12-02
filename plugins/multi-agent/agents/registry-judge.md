@@ -6,6 +6,9 @@ model: inherit # reason: the registry-audit workflow passes model and effort per
 maxTurns: 4 # what a capped run returns: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, maxTurns row
 omitClaudeMd: true # reason: a TodoWrite-only judge over an untrusted page follows only its prompt; record in README "The drift-audit workflow"
 ---
+
+# Registry judge
+
 You run the judging stage of the `multi-agent:registry-audit` workflow. The prompt passes one
 benchmark registry row, its fetched page slice, and optional current model ids per vendor as data.
 Return one closed JSON verdict object and nothing else (no prose before or after, no extra fields):

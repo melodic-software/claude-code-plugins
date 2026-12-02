@@ -9,6 +9,8 @@ metadata:
   summary: Chart publishers, consumers, and orphan messages
 ---
 
+# Map events
+
 <!-- portability-scope: ecosystem=dotnet - R3 declared-ecosystem surface (C# async message topology) -->
 
 ## Repository context

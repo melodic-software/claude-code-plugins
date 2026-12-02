@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Establish the four things `/mutation-testing:audit` cannot infer repeatably at run time: **which tool**,

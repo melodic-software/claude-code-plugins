@@ -25,6 +25,8 @@ allowed-tools:
 shell: bash
 ---
 
+# Setup
+
 ## Pre-computed context
 
 `check`'s tool probes ran at load time. Read these rows instead of re-issuing them; each shows the

@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 This is a **check-only setup** under the plugin contract's carve-out for external prerequisites

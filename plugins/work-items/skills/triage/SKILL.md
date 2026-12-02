@@ -8,6 +8,8 @@ metadata:
   summary: Evaluate raw intake through the verified-to-eligible state machine
 ---
 
+# Triage
+
 ## Variables
 
 Arguments: `$ARGUMENTS`. `[<number>]` is the issue or pull request number to triage. Empty = the attention view (untriaged intake).

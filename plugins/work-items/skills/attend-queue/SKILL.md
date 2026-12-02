@@ -8,6 +8,8 @@ metadata:
   cadence: daily
 ---
 
+# Attend queue
+
 ## Variables
 
 Arguments: `$ARGUMENTS`. None: the skill takes no arguments and polls escalations, held pull requests, post-merge records, untriaged intake, and parked human-gated items for the bound repository.

@@ -10,6 +10,8 @@ metadata:
   summary: Throwaway UI variations answering what should this look like
 ---
 
+# Explore directions
+
 **Arguments.** `[vary [<variant>]|combine [<base>]|controls [<variant>]] [--medium <value>] [--level <name>] [scope]`, in full `[vary [<variant>]|combine [<base>]|controls [<variant>]] [--unattended] [--medium <value>] [--level <name>] [scope]`. e.g.,
 /prototype:explore-directions settings page. `--medium <value>`: [reference/medium.md](reference/medium.md), whose `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`. `--level <name>`: [reference/levels.md](reference/levels.md).
 

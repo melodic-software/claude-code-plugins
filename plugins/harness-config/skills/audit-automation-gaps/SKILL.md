@@ -9,6 +9,8 @@ metadata:
   summary: Audit the repo's automation landscape for hook, MCP, skill, and subagent gaps worth adding
 ---
 
+# Audit automation gaps
+
 **Arguments.** `[--recommend-only] [--implement] [hooks|mcp|skills|subagents|scheduled|all]`. default: all
 
 ## Pre-computed context

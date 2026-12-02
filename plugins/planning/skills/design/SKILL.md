@@ -8,8 +8,9 @@ metadata:
   summary: Resolve types, contracts, and module boundaries before planning
 ---
 
-**Arguments.** `[library|module|data|integration|system] [status|thread <name>|discuss|terminology|handoff]`.
-e.g., /planning:design library, /planning:design module, /planning:design status, /planning:design discuss,
+# Design
+
+**Arguments.** `[library|module|data|integration|system] [status|thread <name>|discuss|terminology|handoff]`. e.g., /planning:design library, /planning:design module, /planning:design status, /planning:design discuss,
 /planning:design handoff
 
 ## Variables
@@ -18,8 +19,7 @@ Arguments: `$ARGUMENTS`
 
 ## Purpose
 
-Design answers what before `/planning:plan` answers how: types, boundaries and package topology the
-user has validated through discussion. Exploration maps existing code, research gathers external
+Design answers what before `/planning:plan` answers how: types, boundaries and package topology the user has validated through discussion. Exploration maps existing code, research gathers external
 facts, this skill turns both into a design. When the problem is still rough and no approach is
 chosen, diverge first via `/planning:brainstorm` (cheapest→most-ambitious candidates, user
 reacts), then design the direction that resonated.

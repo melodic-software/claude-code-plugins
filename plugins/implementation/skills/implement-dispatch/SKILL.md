@@ -8,6 +8,8 @@ metadata:
   summary: Orchestrate worker subagents to execute an approved plan
 ---
 
+# Implement dispatch
+
 **Arguments.** `[phase] [--unattended] [--items <path>] [--base <ref>] [--wave-cap <N>]`. e.g., /implementation:implement-dispatch phase-2 --wave-cap 3, /implementation:implement-dispatch --items findings.md --base origin/integration/billing
 
 ## Purpose

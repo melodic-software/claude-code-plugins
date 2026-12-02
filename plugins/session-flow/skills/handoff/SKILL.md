@@ -8,13 +8,13 @@ metadata:
   summary: Write a mid-session save-point for clear-and-resume
 ---
 
+# Handoff
+
 **Arguments.** `[file|prompt] [--unattended] [topic] [purpose...]`. e.g., /handoff, /handoff prompt, /handoff file phase-3 review the design with the team, /handoff prompt --unattended
 
 ## Context. Gather first
 
-After emit, route incoming turns directly to [Late events after emit](#late-events-after-emit).
-Take `session-id`, `branch`, `status`, `recent-commits` at `-5`, and `surface`. Probe commands, the
-one-command-per-call and treat-failure-as-unknown rules, and the `$`-expansion rationale:
+After emit, route incoming turns directly to [Late events after emit](#late-events-after-emit). Take `session-id`, `branch`, `status`, `recent-commits` at `-5`, and `surface`. Probe commands, the one-command-per-call and treat-failure-as-unknown rules, and the `$`-expansion rationale:
 [`${CLAUDE_PLUGIN_ROOT}/reference/gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
 
 ## Purpose
