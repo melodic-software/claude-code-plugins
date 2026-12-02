@@ -3,6 +3,13 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.25.4] - 2026-12-02
+
+### Changed
+
+- The bundled detector-findings contract names `/harness-config:audit-instructions` checks I31-I33 instead of linking that skill's private criteria file.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
 ## [0.25.3] - 2026-12-02
 
 ### Fixed

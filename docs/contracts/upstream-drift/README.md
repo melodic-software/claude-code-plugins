@@ -481,6 +481,16 @@ whose per-address limit a hosted runner's shared address may already have spent.
 `--report` then exits 2. The script writes no file outside the temporary directory a git read
 uses, removed on exit. A change that converts or re-pins a page runs `--links` on it.
 
+A page's permalinks into this repository (`blob/<sha>/<path>#L<a>` or `#L<a>-L<b>`, with or without `?plain=1` before
+the anchor) are checked too,
+in every mode but `--links`, by `scripts/upstream-drift-own-pins.sh`; a page needs no marker for
+them. The repository is `GITHUB_REPOSITORY`, else the `origin` remote. The report gains a `page` line
+per page and pinned commit, `head=` being the checkout's `HEAD`, and a `row` per link: `unchanged`, `moved`
+when its lines (each compared with surrounding whitespace trimmed) stand together elsewhere in the
+file, which is not drift, `M` when they no longer stand together, `D` when the file is gone. A
+pinned commit missing from a shallow checkout is fetched from `origin` at depth 1, into the
+repository's own object store; a failed fetch exits 2.
+
 ### Daily drift issues
 
 One scheduled GitHub Actions workflow, `.github/workflows/maintenance-file-upstream-drift-issues.yml`,

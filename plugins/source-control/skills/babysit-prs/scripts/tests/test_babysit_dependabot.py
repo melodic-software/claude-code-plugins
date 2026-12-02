@@ -14,7 +14,6 @@ from __future__ import annotations
 import base64
 import json
 import pathlib
-import shutil
 import subprocess
 import sys
 import unittest
@@ -23,6 +22,7 @@ from typing import Any
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_dependabot as dependabot
+from tests.node_gate import needs_node
 
 SHA = "d" * 40
 ACTIONS_SHA = "e" * 40
@@ -1918,7 +1918,7 @@ console.log(JSON.stringify([refusals, sets, messageRefusals]));
 """
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class CdnSyncIsTheGates(unittest.TestCase):
     """`cdn_sync_refusal` and `cdn_sync_paths` answer as the pr-unblock
     lane's `cdnSyncRefusal` (dependency-classify.mjs) and `cdnPaths`
