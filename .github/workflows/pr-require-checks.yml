@@ -6093,8 +6093,11 @@ jobs:
             held_paths
             pr=$(READER=pr_read read_api "#$PR_NUMBER" "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || exit 1
             if [ "$(grep -c . <<<"$files")" -lt "$(jq '.changed_files // 0' <<<"$pr")" ]; then
-              echo "::error::GitHub listed fewer files than #$PR_NUMBER changes, so its hold-paths cannot be checked; a person merges it."
-              exit 1
+              if [ "${#hold_patterns[@]}" -gt 0 ]; then
+                echo "::error::GitHub listed fewer files than #$PR_NUMBER changes, so its hold-paths cannot be checked; a person merges it."
+                exit 1
+              fi
+              echo "GitHub listed fewer files than #$PR_NUMBER changes, but path holds are off (merge.diff-check.path-holds), so no unlisted file holds it."
             fi
             if [ -n "$held" ]; then
               if head_approver; then
@@ -6199,7 +6202,9 @@ jobs:
               echo "::error::#$PR_NUMBER is by an author no review lane reviews and changes trust-gate paths:${held//%/%25}. A person merges it; a person on the trusted-actor list approving this head clears it."
               exit 1
             fi
-            echo "The author ($AUTHOR_ID) is one no review lane reviews, and no trust-gate path changed; the review lanes are not required."
+            unheld="no trust-gate path changed"
+            [ "${#hold_patterns[@]}" -gt 0 ] || unheld="path holds are off (merge.diff-check.path-holds), so no trust-gate path it changes holds it"
+            echo "The author ($AUTHOR_ID) is one no review lane reviews, and $unheld; the review lanes are not required."
             exit 0
           fi
           # A fork's head gets no review run here, and the lookup below reads
@@ -6219,6 +6224,7 @@ jobs:
           # With path holds off the list is empty for this author, so no file,
           # listed or hidden, is a trust-gate path and the hold reads nothing.
           held_paths
+          [ "${#hold_patterns[@]}" -gt 0 ] || echo "Path holds are off (merge.diff-check.path-holds), so the agent App trust-path hold reads nothing for #$PR_NUMBER."
           if [ -n "$held" ] || { [ "${#hold_patterns[@]}" -gt 0 ] && [ "$(grep -c . <<<"$files")" -ge 3000 ]; }; then
             conf=$BASE_CONFIG/docs/conventions/pr-pipeline.yaml
             apps='[]'
