@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.3.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
 ## [2.3.1] - 2026-12-02
 
 ### Fixed

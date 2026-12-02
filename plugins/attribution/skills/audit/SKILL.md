@@ -10,6 +10,8 @@ metadata:
   summary: Find prose copied from external sources and convert it into pointers
 ---
 
+# Audit
+
 ## Pre-computed context
 
 Effective config: !`"${CLAUDE_SKILL_DIR}/scripts/list-corpus.sh" --show-config 2>/dev/null | head -10`

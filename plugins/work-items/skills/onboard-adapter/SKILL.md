@@ -12,6 +12,8 @@ metadata:
   # No `summary`: cheatsheet-only key, and this skill is excluded there as infra setup.
 ---
 
+# Onboard adapter
+
 ## Purpose
 
 Walk a **consumer** from "my tracker is not supported" to an adapter that lives in

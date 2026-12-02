@@ -311,7 +311,7 @@ activities:
     inputs: [issue]
   apply-changelog:
     skill: harness-ops:changelog
-    args: apply --ci
+    args: apply --ci --unattended
     effect: read
     gating: advisory
     reads-untrusted: true
@@ -432,6 +432,78 @@ lanes:
         needs: [fix-test-scope]
       - activity: report-escalation
         needs: [resolve-conflicts, apply-conflict-patch, address-feedback, publish-feedback, review-dependency, apply-dependency-verdict, fix-ci, apply-patch, sync-shared-copies, apply-shared-copies, fix-test-scope, apply-test-scope]
+  pr-unblock-resolve-conflicts:
+    stage: fix
+    max-open: 10
+    open-label: needs-human
+    open-kind: all
+    slots:
+      - activity: resolve-conflicts
+      - activity: apply-conflict-patch
+        needs: [resolve-conflicts]
+      - activity: report-escalation
+        needs: [resolve-conflicts, apply-conflict-patch]
+  pr-unblock-address-feedback:
+    stage: fix
+    max-open: 10
+    open-label: needs-human
+    open-kind: all
+    slots:
+      - activity: address-feedback
+      - activity: apply-feedback-patch
+        needs: [address-feedback]
+      - activity: publish-feedback
+        needs: [address-feedback, apply-feedback-patch]
+      - activity: resolve-feedback-threads
+        needs: [publish-feedback]
+      - activity: report-escalation
+        needs: [address-feedback, publish-feedback]
+  pr-unblock-review-dependency:
+    stage: fix
+    max-open: 10
+    open-label: needs-human
+    open-kind: all
+    slots:
+      - activity: review-dependency
+      - activity: apply-dependency-patch
+        needs: [review-dependency]
+      - activity: apply-dependency-verdict
+        needs: [review-dependency, apply-dependency-patch]
+      - activity: report-escalation
+        needs: [review-dependency, apply-dependency-verdict]
+  pr-unblock-fix-ci:
+    stage: fix
+    max-open: 10
+    open-label: needs-human
+    open-kind: all
+    slots:
+      - activity: fix-ci
+      - activity: apply-patch
+        needs: [fix-ci]
+      - activity: report-escalation
+        needs: [fix-ci, apply-patch]
+  pr-unblock-sync-shared-copies:
+    stage: fix
+    max-open: 10
+    open-label: needs-human
+    open-kind: all
+    slots:
+      - activity: sync-shared-copies
+      - activity: apply-shared-copies
+        needs: [sync-shared-copies]
+      - activity: report-escalation
+        needs: [sync-shared-copies, apply-shared-copies]
+  pr-unblock-fix-test-scope:
+    stage: fix
+    max-open: 10
+    open-label: needs-human
+    open-kind: all
+    slots:
+      - activity: fix-test-scope
+      - activity: apply-test-scope
+        needs: [fix-test-scope]
+      - activity: report-escalation
+        needs: [fix-test-scope, apply-test-scope]
   pr-merge:
     stage: merge
     slots:
@@ -841,6 +913,10 @@ merge:
   verify-authors: lane-or-owner
   pin-hold: false
   verify-approval-lift: false
+  lane-source-hold: true
+  escalation-freeze-on-comment: false
+  escalation-trusted-push: false
+  vouch-provenance-hold: false
   dependabot:
     mode: enforce
     majors: review
@@ -1207,9 +1283,21 @@ merge:
         class: gate
       - glob: ".github/workflows/pr-run-plugin-evals.yml"
         class: gate
+      - glob: ".github/workflows/pr-unblock-address-feedback.yml"
+        class: gate
       - glob: ".github/workflows/pr-unblock-dispatch.yml"
         class: gate
+      - glob: ".github/workflows/pr-unblock-fix-ci.yml"
+        class: gate
+      - glob: ".github/workflows/pr-unblock-fix-test-scope.yml"
+        class: gate
       - glob: ".github/workflows/pr-unblock-handoff.yml"
+        class: gate
+      - glob: ".github/workflows/pr-unblock-resolve-conflicts.yml"
+        class: gate
+      - glob: ".github/workflows/pr-unblock-review-dependency.yml"
+        class: gate
+      - glob: ".github/workflows/pr-unblock-sync-shared-copies.yml"
         class: gate
       - glob: ".github/workflows/pr-unblock.yml"
         class: gate

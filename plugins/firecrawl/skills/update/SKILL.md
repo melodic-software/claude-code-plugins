@@ -7,6 +7,8 @@ allowed-tools: Bash(grep -m1 *upstream.md*)
 shell: bash
 ---
 
+# Update
+
 ## Pre-computed context
 
 Last upstream sync: !`grep -m1 '^- Last sync:' "${CLAUDE_SKILL_DIR}/upstream.md" >/dev/null 2>&1 && grep -m1 -o 'Last sync:.*' "${CLAUDE_SKILL_DIR}/upstream.md" 2>/dev/null || echo "never — run this skill with --check"`

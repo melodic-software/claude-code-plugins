@@ -8,6 +8,8 @@ metadata:
   summary: In-flight retro checkpoint appended to a running ledger
 ---
 
+# Running retro
+
 **Arguments.** `[topic]`. e.g., /running-retro, /running-retro phase-3
 
 ## Context. Gather first

@@ -844,7 +844,7 @@ test("an unread outcome withdraws no failing pr-merge/unarmed status", async () 
   const late = () => (calls++ === 0 ? at : at + VERIFY_BUDGET_MS + 1);
   const cases = [
     ["no time left to read the verdict", await run([stood()], {}, { now: late })],
-    ["the hold paths did not read", await run([stood()], { RESOLVED_CONFIG: "/nonexistent/resolved-config.json" }, { now: () => at })],
+    ["the hold paths did not read", await run([stood()], holdPathsUnread(true), { now: () => at })],
     ["the verdict read threw", await run([stood({ verdict: new Error("boom") })], {}, { now: () => at })],
   ];
   for (const [name, result] of cases) {
@@ -1355,6 +1355,24 @@ test("an armed pull request whose head moved off its newest pin is disarmed befo
   assert.deepEqual(verified, []);
   assert.deepEqual(pins, []);
   assert.ok(lines.some((line) => line === `enable-auto-merge: #1 disarmed: its head moved from ${"c".repeat(40)}, the head its arm judged, to ${HEAD}`));
+});
+
+test("with merge.pin-hold false, a moved or edited pin disarms nothing and the run logs each", async () => {
+  const dir = tempDir("enable-auto-merge-");
+  const config = JSON.parse(readFileSync(ENV.RESOLVED_CONFIG, "utf8"));
+  config.merge["pin-hold"] = false;
+  writeFileSync(join(dir, "resolved.json"), JSON.stringify(config));
+  const armed = { enabledAt: "2026-10-23T10:00:00Z" };
+  const moved = { ...lanesSaid(`<!-- babysit-merge-pin sha=${"c".repeat(40)} rung=C2 -->\nArmed.`), createdAt: "2026-10-23T12:00:00Z", lastEditedAt: null };
+  const edited = { ...lanesSaid(`${pinLine("C2")}\nArmed.`), lastEditedAt: "2026-10-23T11:00:00Z" };
+  const { code, writes, lines } = await run(
+    [pull(1, { autoMergeRequest: armed, discussion: { comments: [moved] } }), pull(2, { autoMergeRequest: armed, discussion: { comments: [edited] } })],
+    { RESOLVED_CONFIG: join(dir, "resolved.json") },
+  );
+  assert.equal(code, 0);
+  assert.deepEqual(writes, []);
+  assert.ok(lines.includes(`enable-auto-merge: #1 pin holds are off (merge.pin-hold), so this does not disarm it: its head moved from ${"c".repeat(40)}, the head its arm judged, to ${HEAD}`), lines.join("\n"));
+  assert.ok(lines.some((line) => line.startsWith("enable-auto-merge: #2 pin holds are off (merge.pin-hold), so this does not disarm it: its newest pin comment was edited")));
 });
 
 test("an armed pull request whose newest pin names its head, or that no pin names, stays armed", async () => {
@@ -2029,11 +2047,26 @@ test("merge-holds.mjs holds a changed or renamed-from hold path from the command
   assert.equal(cli([["docs/a.md"]], "docs/held.md", [approve(5, head)]).status, 1);
 });
 
-test("hold paths that cannot be read arm nothing and label nothing", async () => {
-  const { writes, notes, lines } = await run([pull(1), pull(2, { autoMergeRequest: {} })], { RESOLVED_CONFIG: "/nonexistent/resolved-config.json" });
+function holdPathsUnread(pathHolds) {
+  const dir = tempDir("enable-auto-merge-");
+  writeFileSync(join(dir, "resolved.json"), JSON.stringify({ merge: { "diff-check": { "denied-paths": "docs/held.md", "path-holds": pathHolds } } }));
+  return { RESOLVED_CONFIG: join(dir, "resolved.json") };
+}
+
+test("with path holds on, hold paths that cannot be read arm nothing and label nothing", async () => {
+  const { writes, notes, lines } = await run([pull(1), pull(2, { autoMergeRequest: {} })], holdPathsUnread(true));
   assert.deepEqual(writes, [{ mutation: "disarm", id: "PR_2" }]);
   assert.deepEqual(notes, []);
   assert.ok(lines.some((line) => line.startsWith("::warning title=enable-auto-merge::the resolved config's hold paths did not read")));
+});
+
+test("with path holds off, or a config that does not read, hold paths that cannot be read hold nothing, and the run says so", async () => {
+  for (const env of [holdPathsUnread(false), { RESOLVED_CONFIG: "/nonexistent/resolved-config.json" }]) {
+    const { writes, lines } = await run([pull(1), pull(2, { autoMergeRequest: {} })], env);
+    assert.deepEqual(writes, [{ mutation: "arm", id: "PR_1", head: HEAD }]);
+    assert.ok(!lines.some((line) => line.includes("hold paths did not read, so nothing is armed")));
+    assert.ok(lines.includes("enable-auto-merge: the hold paths did not read, but path holds are off (merge.diff-check.path-holds), so that holds nothing"));
+  }
 });
 
 test("a label list the listing cut is read whole", async () => {
@@ -3473,6 +3506,22 @@ test("an approved hold-path escalation keeps its label while anything else stand
   const edited = { ...note, updated_at: after };
   const lifted = await run([held({ timeline: [edited, label, approval, restSaid(claude, "Review done, no findings.", after)], restReviews: [{ user: KYLE, state: "APPROVED", submitted_at: after }] })], trustedKyle());
   assert.deepEqual(lifted.notes, [{ method: "DELETE", path: `${ISSUES}/2/labels/needs-human` }, SUPERSEDED]);
+});
+
+test("with merge.escalation-freeze-on-comment false, a person's comment or label since an approved hold-path escalation keeps nothing, and the run logs it", async () => {
+  const dir = tempDir("enable-auto-merge-");
+  const config = JSON.parse(readFileSync(ENV.RESOLVED_CONFIG, "utf8"));
+  config.merge["escalation-freeze-on-comment"] = false;
+  writeFileSync(join(dir, "resolved.json"), JSON.stringify(config));
+  const off = { ...trustedKyle(), RESOLVED_CONFIG: join(dir, "resolved.json") };
+  const [note, label, approval] = liftTimeline();
+  const after = "2026-10-24T09:00:00Z";
+  const held = (overrides) => pull(2, { files: HELD, labels: labels("needs-human"), verdict: PASSED, discussion: { reviews: [reviewed("APPROVED")], comments: [lanesSaid(personNote(HOLD_PATH_REASON))] }, timeline: liftTimeline(), ...overrides });
+  for (const overrides of [{ timeline: [note, label, restSaid(KYLE, "Wait for the design call.", after), approval] }, { restReviews: [{ user: KYLE, state: "COMMENTED", submitted_at: after }] }]) {
+    const result = await run([held(overrides)], off);
+    assert.deepEqual(result.notes[0], { method: "DELETE", path: `${ISSUES}/2/labels/needs-human` }, result.lines.join("\n"));
+    assert.ok(result.lines.includes("enable-auto-merge: #2 kyle-sexton spoke or labeled after needs-human went on, but merge.escalation-freeze-on-comment is off, so that keeps nothing"), result.lines.join("\n"));
+  }
 });
 
 test("pythonClose runs the reader's capped-close at the base with the hold labels, and throws on a failed exit", () => {

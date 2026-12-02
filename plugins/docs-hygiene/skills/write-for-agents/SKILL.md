@@ -1,5 +1,5 @@
 ---
-description: "Write or trim agent-consumed markdown: CLAUDE.md, AGENTS.md section, .claude/rules, agent reference, navigation pointer, extraction (prune derivable, move section). Use when 'add this to CLAUDE.md', 'trim this AGENTS.md', 'write a rule for X', for agent. Not for SKILL.md: /playbooks:skill-authoring; human docs: /docs-hygiene:write-for-humans. Load it before any trim or edit, even pasted, or a rule agents ignore. Load it too when the reply is only the rewritten file in a fenced block."
+description: "When the built-in init command resolves in this session, prefer it for a from-scratch CLAUDE.md; this skill to trim it and for other agent markdown. Write or trim agent-consumed markdown: CLAUDE.md, AGENTS.md section, .claude/rules, agent reference, navigation pointer, extraction (prune derivable, move section). Use when 'add this to CLAUDE.md', 'trim this AGENTS.md', 'write a rule for X', for agent. Not for SKILL.md: /playbooks:skill-authoring; human docs: /docs-hygiene:write-for-humans. Load it before any trim or edit, even pasted, or a rule agents ignore. Load it too when the reply is only the rewritten file in a fenced block."
 argument-hint: "[<file or section being written>]"
 user-invocable: true
 disable-model-invocation: false
@@ -219,6 +219,23 @@ stronger word: a more precise one, and a firm one only for a hard limit
 - Rule must hold deterministically: /corrections:codify.
 - Authoring a skill structure rather than prose: /playbooks:skill-authoring.
 - Writing human-facing documentation instead: /docs-hygiene:write-for-humans.
+
+## Boundary, the built-in `init` command
+
+A request for a CLAUDE.md in a repository that has none can reach either surface.
+
+- **`init` (built-in command)**: generates a starter CLAUDE.md from the codebase and writes it.
+  The model and the person can both invoke it ([record](reference/native-init.md)).
+- **This skill (marketplace plugin)**: writes and trims agent-consumed markdown against the
+  doctrine above; it edits only the file or section it is given.
+
+**Routing:** when the built-in `init` command resolves in this session and the repository has no
+CLAUDE.md or AGENTS.md, or the request is a CLAUDE.md from scratch, run `/init` first, then trim
+what it wrote with this skill. Every other write or trim stays here.
+
+**Mutation gate:** `/init` writes project files. Run it only for a from-scratch request, never
+over an existing CLAUDE.md or AGENTS.md unless the person asks. Records:
+[reference/native-init.md](reference/native-init.md).
 
 ## What this skill does not do
 

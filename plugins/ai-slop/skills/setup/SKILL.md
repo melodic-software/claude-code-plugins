@@ -6,6 +6,8 @@ disable-model-invocation: true
 shell: bash
 ---
 
+# Setup
+
 ## Pre-computed context
 
 `check`'s config resolve ran at load time. The detector's `--show-config` output below names the

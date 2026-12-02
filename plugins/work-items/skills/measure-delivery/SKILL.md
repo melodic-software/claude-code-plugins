@@ -8,6 +8,8 @@ metadata:
   summary: Report the five DORA delivery metrics as a team trend from default-branch history
 ---
 
+# Measure delivery
+
 ## Variables
 
 Arguments: `$ARGUMENTS`, the window and period flags below, passed through to the script.

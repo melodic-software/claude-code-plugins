@@ -5165,8 +5165,8 @@ const fieldRow = (field, option) => ({ issue_field_id: field, single_select_opti
 const SMALL_LOW_KNOWN = [fieldRow(15462270, 27053568), fieldRow(48625720, 85127651), fieldRow(48625721, 85127654)];
 const LARGE_LOW_KNOWN = [fieldRow(15462270, 27053566), fieldRow(48625720, 85127651), fieldRow(48625721, 85127654)];
 const RULES_PATH = join(HERE, "../../actions/resolve-config/admission-rules.json");
-const admissionFor = (setter = OWNER.id) => async () => ({
-  rules: loadRules(RULES_PATH),
+const admissionFor = (setter = OWNER.id, holds = {}) => async () => ({
+  rules: { ...loadRules(RULES_PATH), "own-actor-holds": holds },
   dimensionsConfig: DIMS,
   webHosts: [],
   fieldSetters: async () => ({ 15462270: setter, 48625720: setter, 48625721: setter }),
@@ -5247,8 +5247,14 @@ test("an issue admitted on the lanes App's agent-decision opener gets agent-deci
   assert.equal(await sweep({ github: again.github, admission: admissionFor() }, PAUSING), 0);
   assert.deepEqual(writes(again.calls), [labeled(25)], "already labeled: no second label write");
   const stale = markedWorld({ body, specs: { 25: spec(agentDecisionBody(settled, "an older body")) } });
-  assert.equal(await sweep({ github: stale.github, admission: admissionFor() }, PAUSING), 0);
+  assert.equal(await sweep({ github: stale.github, admission: admissionFor(OWNER.id, { "agent-decision-record": true }) }, PAUSING), 0);
   assert.ok(!writes(stale.calls).includes(ADD) && !writes(stale.calls).includes(labeled(25)), writes(stale.calls).join("\n"));
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(line));
+  const loose = markedWorld({ body, specs: { 25: spec(agentDecisionBody(settled, "an older body")) } });
+  assert.equal(await sweep({ github: loose.github, admission: admissionFor() }, PAUSING), 0);
+  assert.deepEqual(writes(loose.calls), [ADD, labeled(25)], "agent-decision-record off: the agent answers admit it");
+  assert.ok(lines.some((line) => line.startsWith("label-unblocked: #25: own-actor-holds.agent-decision-record is off: ")), lines.join("\n"));
 });
 
 test("a person's mark admitted with a parked status: confirmed beside status: ready lifts it", async (t) => {

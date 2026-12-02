@@ -8,6 +8,8 @@ metadata:
   summary: Backlog CRUD through the bound tracker. Add, list, close, stats
 ---
 
+# Track
+
 ## Variables
 
 Arguments: `$ARGUMENTS`. `[stats|list|add|start|done|due|recheck|search|audit|publish-plan|link|view|edit|changes|labels|wayfind-labels|dossier-branches|help] [args]`. The default action is stats.

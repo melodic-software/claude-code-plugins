@@ -43,6 +43,10 @@ what a scan does at
 and its output at
 [claude-security: read the scan results](https://code.claude.com/docs/en/claude-security#read-the-scan-results).
 
+To reduce what an attacker can reach, or audit pre-auth reachability:
+/claude-security:attack-surface-analysis (if enabled). Pointer:
+[claude-security: analyze your attack surface](https://code.claude.com/docs/en/claude-security#analyze-your-attack-surface).
+
 ## After the review
 
 - **CRITICAL findings**: fix immediately, no exceptions

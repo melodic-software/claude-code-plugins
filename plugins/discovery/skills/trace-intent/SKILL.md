@@ -8,6 +8,8 @@ metadata:
   summary: Reconstruct why a thing was built this way, from evidence outside the code
 ---
 
+# Trace intent
+
 **Arguments.** `<target>`. e.g., /discovery:trace-intent the retry backoff in api/client.ts, /discovery:trace-intent why we chose the local-markdown adapter
 
 ## Purpose

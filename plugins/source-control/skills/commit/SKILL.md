@@ -9,6 +9,8 @@ metadata:
   summary: Commit with the resolved convention and surgical staging
 ---
 
+# Commit
+
 ## Pre-computed context
 
 Exec-bit backstop: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/exec-bit-check.sh" --probe 2>/dev/null || echo "unavailable — run the check manually"`

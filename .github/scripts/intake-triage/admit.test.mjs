@@ -6,7 +6,7 @@ import { renderSplitRecord, SIZE_SPLIT_MARKER, splitChildBody, splitChildHeader,
 import { heldRefusalText, HOLD_ORDER, strongestReason } from "./admit.mjs";
 import { WRITTEN_STATUS_REREADS, WRITTEN_STATUS_WAIT_MS } from "./admit.mjs";
 import { driftSpecText, trustedSpecTexts } from "./admit.mjs";
-import { ACTIONS_BOT_ID, ownAgentIds } from "./admit.mjs";
+import { ACTIONS_BOT_ID, holdOff, OWN_ACTOR_HOLDS, ownActorHolds, ownAgentIds } from "./admit.mjs";
 import { runCode, stopRoute } from "../work-resolve-issue/stop-routes.mjs";
 import { parseReason, PERSON_REASONS } from "../lib/stop-reason.mjs";
 import { recordBody } from "../lib/admission-record.mjs";
@@ -32,6 +32,7 @@ import { standardsAt, standardsCheckout } from "../lib/trusted-actors.fixtures.m
 
 const VECTORS = JSON.parse(readFileSync(new URL("./split-child.vectors.json", import.meta.url), "utf8"));
 const RULES = loadRules(fileURLToPath(new URL("../../actions/resolve-config/admission-rules.json", import.meta.url)));
+const STRICT = { ...RULES, "own-actor-holds": Object.fromEntries(Object.keys(OWN_ACTOR_HOLDS).map((key) => [key, true])) };
 const HUMAN = 153232337;
 const OUTSIDER = 4242;
 const APP = 337595936;
@@ -74,7 +75,7 @@ const VERDICT = {
 const facts = (overrides = {}) => ({
   issue: issueOf(),
   verdict: VERDICT,
-  rules: RULES,
+  rules: STRICT,
   parent: null,
   blockers: [],
   trustedCloses: new Set(),
@@ -86,6 +87,21 @@ const facts = (overrides = {}) => ({
   repository: "o/r",
   spec: humanSpec(overrides.issue ?? issueOf()),
   ...overrides,
+});
+
+describe("ownActorHolds", () => {
+  test("every own-actor hold is off unless admission-rules.json sets it true, as merge-holds.mjs switchOn reads a value", () => {
+    const keys = Object.keys(OWN_ACTOR_HOLDS);
+    assert.deepEqual(Object.values(OWN_ACTOR_HOLDS), keys.map(() => false), "each defaults off");
+    assert.deepEqual(ownActorHolds(RULES), OWN_ACTOR_HOLDS, "the checked-in file keeps them off");
+    assert.deepEqual(Object.keys(RULES["own-actor-holds"]).sort(), [...keys].sort(), "the checked-in file names every switch");
+    for (const [value, expected] of [[true, true], ["True", true], ["TRUE", true], [false, false], ["false", false], [undefined, false], ["yes", false], ["tRuE", false], [1, false]]) {
+      const rules = { "own-actor-holds": Object.fromEntries(keys.map((key) => [key, value])) };
+      assert.deepEqual(Object.values(ownActorHolds(rules)), keys.map(() => expected), String(value));
+    }
+    assert.deepEqual(ownActorHolds({ "own-actor-holds": null }), OWN_ACTOR_HOLDS, "an unreadable object reads as the defaults");
+    assert.deepEqual(ownActorHolds(undefined), OWN_ACTOR_HOLDS);
+  });
 });
 
 describe("decide", () => {
@@ -241,6 +257,56 @@ describe("decide", () => {
       for (const editor of [USER(HUMAN), USER(OUTSIDER), { __typename: "Bot", databaseId: ACTIONS_BOT }]) {
         assert.deepEqual(decide(own({ spec: ownSpec({ editor }) })), { verdict: "refuse", reasons: [EDITED, NO_SPEC], hold: true, reason: "security" }, JSON.stringify(editor));
       }
+    });
+
+    describe("with the own-actor holds off (admission-rules.json defaults)", () => {
+      const loose = (overrides = {}) => own({ rules: RULES, ...overrides });
+      const SIZE_OFF = holdOff("own-agent-size", "an own-agent filing over the size it may take is refused without a hold for a person");
+
+      test("a large own-agent filing, or one over the scan cap, is refused with no hold for a person, and the skip is logged", () => {
+        assert.deepEqual(decide(loose({ verdict: sized("large") })), {
+          verdict: "refuse",
+          reasons: ["an own-agent filing is admitted only at Size small or medium, and it is Size large, which is never split automatically, so a listed human decides it"],
+          off: [SIZE_OFF],
+        });
+        const stop = {
+          user: { id: APP },
+          created_at: "2026-10-21T10:00:00Z",
+          body: "<!-- work-resolve-issue outcome=intake run=555 -->\nThe work-resolve-issue lane stopped on this issue (`scan-refused-patch`): the scan job refused the run's patch for its size.",
+        };
+        const events = [{ event: "labeled", label: { name: READY }, actor: { id: APP }, created_at: "2026-10-21T11:00:00Z" }];
+        const capped = decide(loose({ verdict: sized("medium"), comments: [stop], events }));
+        assert.equal(capped.hold, undefined);
+        assert.deepEqual(capped.off, [SIZE_OFF]);
+      });
+
+      test("a filing with no single source label is admitted with no producer cap, and the skip is logged", () => {
+        for (const labels of [[{ name: READY }], [{ name: READY }, { name: SOURCE }, { name: "source: tidy" }]]) {
+          assert.deepEqual(
+            decide(loose({ issue: ownIssue(labels), sourceOpen: undefined })),
+            { verdict: "admit", reasons: [], off: [holdOff("own-agent-source", "it carries no single `source: <producer>` label, so no producer cap applies")] },
+            JSON.stringify(labels),
+          );
+        }
+      });
+
+      test("a body a listed human edited holds for no person, but an outsider's or github-actions[bot]'s edit still holds for security", () => {
+        const skipped = holdOff("own-agent-edit", "its body was last edited by a listed human or another own agent, not the one that filed it");
+        assert.deepEqual(decide(loose({ spec: ownSpec({ editor: USER(HUMAN) }) })), { verdict: "refuse", reasons: [NO_SPEC], off: [skipped] });
+        for (const editor of [USER(OUTSIDER), { __typename: "Bot", databaseId: ACTIONS_BOT }]) {
+          const outside = decide(loose({ spec: ownSpec({ editor }), issue: ownIssue(), comments: [] }));
+          assert.deepEqual(outside, { verdict: "refuse", reasons: [EDITED, NO_SPEC], hold: true, reason: "security" }, JSON.stringify(editor));
+          const criteria = { ...ownSpec({ editor }), comments: [written(USER(HUMAN))] };
+          assert.equal(decide(loose({ spec: criteria })).hold, true, `a listed human's criteria comment does not admit a body ${JSON.stringify(editor)} edited`);
+        }
+      });
+
+      test("an outside author's filing still holds for security, whatever the switches", () => {
+        const issue = issueOf({ user: { id: OUTSIDER }, labels: [{ name: READY }, { name: SOURCE }] });
+        const result = decide(facts({ rules: RULES, issue, spec: { ...written(USER(OUTSIDER)), comments: [] } }));
+        assert.equal(result.hold, true);
+        assert.equal(result.reason, "security");
+      });
     });
 
     test("only the filing's body and a listed human's comments become spec, never an outsider's comment", () => {
@@ -781,6 +847,18 @@ describe("decide", () => {
         assert.equal(result.verdict, "refuse");
         assert.match(result.reasons.join(), PARENT_HELD);
       }
+    });
+
+    test("with parent-filer off, a container the lanes App filed counts and the skip is logged; an outsider's still refuses", () => {
+      const appFiled = { ...parent(["spec-container", "needs-human"]), number: 3, user: { id: APP } };
+      assert.deepEqual(decide(facts({ rules: RULES, issue: feature, parent: appFiled })), {
+        verdict: "admit",
+        reasons: [],
+        off: [holdOff("parent-filer", "its parent #3 was filed by an own agent")],
+      });
+      assert.equal(decide(facts({ issue: feature, parent: appFiled })).verdict, "refuse", "on, it refuses as before");
+      const outsider = decide(facts({ rules: RULES, issue: feature, parent: { ...appFiled, user: { id: OUTSIDER } } }));
+      assert.deepEqual(outsider.reasons, ["a Feature needs an open parent issue a listed human or an own agent filed that awaits no decision"]);
     });
 
     test("knows the container by the rules' parent-container-labels", () => {
@@ -2016,19 +2094,19 @@ const open = {
   admission_room: 3,
   admission_reason: null,
 };
-const goArgs = (fake, { status = open } = {}) => ({
+const goArgs = (fake, { status = open, rules = RULES, log = () => {} } = {}) => ({
   github: fake.github,
   repository: "o/r",
   number: 7,
   verdict: VERDICT,
-  rules: RULES,
+  rules,
   humans,
   appId: APP,
   webHosts: HOSTS,
   status: async () => status,
   setStatus: fake.setStatus,
   listing: fake.listing,
-  log: () => {},
+  log,
 });
 const go = (fake, options) => admit(goArgs(fake, options));
 const writes = (calls) => calls.filter((call) => call.method !== "GET" && call.path !== "/graphql").map(({ method, path, body }) => `${method} ${path} ${JSON.stringify(body)}`);
@@ -2716,7 +2794,7 @@ describe("admit", () => {
 });
 
 describe("admit() with the Work status field", () => {
-  const PARENT_HELD = "a Feature needs an open parent issue a listed human filed that awaits no decision";
+  const PARENT_HELD = "a Feature needs an open parent issue a listed human or an own agent filed that awaits no decision";
   const OWNER_HELD = "it carries needs-owner-decision";
   const feature = issueOf({ type: { name: "Feature" } });
   const parentOf = (labels = []) => ({ number: 3, repository_url: "https://api.github.com/repos/o/r", state: "open", user: { id: HUMAN }, labels });
@@ -4065,6 +4143,16 @@ describe("attended", () => {
     assert.deepEqual(decide(facts({ events: [label("labeled", APP, "2026-10-20T10:00:00Z"), label("unlabeled", HUMAN)] })), { verdict: "admit", reasons: [] });
   });
 
+  test("with attended-remover off, any account's removal lifts the hold and the skip is logged", () => {
+    for (const actor of [APP, OUTSIDER]) {
+      assert.deepEqual(decide(facts({ rules: RULES, events: [label("labeled", APP, "2026-10-20T10:00:00Z"), label("unlabeled", actor)] })), {
+        verdict: "admit",
+        reasons: [],
+        off: [holdOff("attended-remover", "the newest removal of attended was not a listed human's, and it counts")],
+      }, String(actor));
+    }
+  });
+
   test("a listed human's removal after the elaboration settles its manual step; one before it does not", () => {
     const after = decide(facts({ issue: thin, spec: humanSpec(thin, [manual]), events: [label("labeled", APP, "2026-10-20T10:00:00Z"), label("unlabeled", HUMAN, "2026-10-21T00:00:00Z")] }));
     assert.deepEqual(after, { verdict: "admit", reasons: [] });
@@ -4482,10 +4570,23 @@ describe("agent decision", () => {
 
   test("admission adds no agent-decided when it refuses the opener or admits on a person's criteria", async () => {
     const stale = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR, "older body"), elaboration]) });
-    assert.equal((await go(stale)).outcome, "refused");
+    assert.equal((await go(stale, { rules: STRICT })).outcome, "refused");
     assert.ok(!writes(stale.calls).includes(ADD), "refused: no label");
     const plain = fakeGitHub();
     assert.equal((await go(plain)).outcome, "admitted");
     assert.ok(!writes(plain.calls).includes(ADD), "a person's criteria: no label");
+  });
+
+  test("with agent-decision-record off, agent answers admit with no App record, and admission logs the hold it skipped", async () => {
+    const skipped = holdOff("agent-decision-record", "its elaboration's agent answers count with no lanes App `**Agent decision recorded.**` comment");
+    for (const [name, opener] of [["no opener", []], ["a stale opener", [openerBy(APP_ACTOR, "older body")]], ["another bot's opener", [openerBy({ __typename: "Bot", databaseId: 999 })]]]) {
+      assert.deepEqual(decide(facts({ rules: RULES, issue: thin, spec: specWith([...opener, elaboration]) })), { verdict: "admit", reasons: [], agentDecided: true, off: [skipped] }, name);
+    }
+    assert.deepEqual(decide(facts({ rules: RULES, issue: thin, spec: specWith([openerBy(APP_ACTOR), elaboration]) })), { verdict: "admit", reasons: [], agentDecided: true }, "a standing record skips nothing");
+    const lines = [];
+    const stale = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR, "older body"), elaboration]) });
+    assert.equal((await go(stale, { log: (line) => lines.push(line) })).outcome, "admitted");
+    assert.ok(writes(stale.calls).includes(ADD), "agent-decided travels with the admission");
+    assert.ok(lines.includes(`admit: #7: ${skipped}`), lines.join("\n"));
   });
 });

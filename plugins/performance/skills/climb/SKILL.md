@@ -8,6 +8,8 @@ metadata:
   summary: Keep or revert one measured change at a time until the goal is met
 ---
 
+# Climb
+
 **Arguments.** `[<goal-slug>]`. e.g. /performance:climb site-build-template-parses
 
 ## Purpose

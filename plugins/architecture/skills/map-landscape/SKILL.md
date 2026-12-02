@@ -9,6 +9,8 @@ metadata:
   summary: Chart a repository and the systems it references as a C4 system landscape and portfolio table
 ---
 
+# Map landscape
+
 ## Repository context
 
 The current repository is both the consumer, whose convention home declares where artifacts land,

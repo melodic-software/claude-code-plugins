@@ -13,6 +13,9 @@ import { PREDICATES } from "./predicates.mjs";
 import { stage } from "../../actions/collect-base-activity/stage-closure.mjs";
 import { cdnRequest } from "../pr-unblock/cdn-pins-sync.mjs";
 import { cdnSyncMessageRefusal } from "../pr-unblock/dependency-classify.mjs";
+import { TRAILER as TEST_SCOPE_TRAILER } from "../pr-unblock/declare-test-scope.mjs";
+import { countFixRounds, lastFeedbackCommit } from "../pr-unblock/fix-ci-context.mjs";
+import { FIX_TRAILER as FEEDBACK_TRAILER } from "../pr-unblock/publish-feedback.mjs";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { CREDENTIAL_SHAPES as GATE_SHAPES, findSecret, scanLeak } from "../../../lib/publish-gate.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -3970,4 +3973,34 @@ test("test-scope: a declaration that also sets the executable bit is refused", a
   const api = apiOnlyApi(fix.repo, fix.head);
   assert.equal((await scopePush(t, fix, api)).escalationReason, "test-scope-protected-path");
   assert.deepEqual(writes(api), []);
+});
+
+test("an activity lane of the pr-unblock family commits the family's Lane-Activity trailer, which each reader counts as before", async (t) => {
+  const APP = 7;
+  const commitOf = (message) => ({ author: { id: APP }, commit: { message } });
+  const pushedMessage = async (lane, activity, rowName) => {
+    const fix = repoWithPatch(t, (repo) => writeFileSync(join(repo, "scripts/x.sh"), "#!/bin/sh\necho ok\n"));
+    const api = fakeApi(fix.repo, fix.head);
+    assert.equal((await pushWith(fix, api, { row: row(rowName), lane, activity })).outcome, "pushed", `${lane}/${activity}`);
+    return api.calls.find((call) => call.createCommit).createCommit.message;
+  };
+  for (const lane of ["pr-unblock", "pr-unblock-fix-ci"]) {
+    const message = await pushedMessage(lane, "fix-ci", "ci-context");
+    assert.equal(message, "Fix failing CI checks on feat/x\n\nLane-Activity: pr-unblock/fix-ci\n", lane);
+    assert.equal(countFixRounds([commitOf(message)], APP), 1, `${lane}: the fix-ci round cap counts the commit`);
+  }
+  for (const lane of ["pr-unblock", "pr-unblock-address-feedback"]) {
+    const message = await pushedMessage(lane, "address-feedback", "default");
+    assert.ok(message.split("\n").includes(FEEDBACK_TRAILER), `${lane}: ${message}`);
+    assert.ok(lastFeedbackCommit([commitOf(message)], APP), `${lane}: the feedback reader finds the commit`);
+  }
+  for (const lane of ["pr-unblock", "pr-unblock-fix-test-scope"]) {
+    const fix = scopeFixture(t, declare);
+    const api = apiOnlyApi(fix.repo, fix.head);
+    assert.equal((await scopePush(t, fix, api, { lane })).outcome, "pushed", lane);
+    const { message } = api.calls.find((call) => call.createCommit).createCommit;
+    assert.ok(message.split("\n").includes(TEST_SCOPE_TRAILER), `${lane}: ${message}`);
+  }
+  const other = await pushedMessage("pr-refine", "fix-docs", "default");
+  assert.ok(other.split("\n").includes("Lane-Activity: pr-refine/fix-docs"), "a lane outside the family keeps its own name");
 });

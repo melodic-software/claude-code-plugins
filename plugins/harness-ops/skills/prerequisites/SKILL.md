@@ -8,6 +8,8 @@ metadata:
   cadence: weekly
 ---
 
+# Prerequisites
+
 ## Purpose
 
 Answer "does this host have what the enabled plugins need?" Read `prerequisites.json` in each enabled plugin, resolve each declared dependency with the shared Node checker, and print one table. Do not install, download, or run `npx`.

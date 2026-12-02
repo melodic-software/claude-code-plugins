@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
+# Meter prosody
+
 **Arguments.** `[meter|prosody|phrasing|stability|align-melody] [args]`. e.g.,
 /songwriting:meter-prosody meter "...", /songwriting:meter-prosody stability chorus. Full actions in
 body.

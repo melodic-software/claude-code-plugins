@@ -1,5 +1,17 @@
 # Changelog: discovery plugin
 
+## [4.1.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [4.1.1] - 2026-12-02
+
+### Changed
+
+- `/discovery:read-docs` routes a platform.claude.com page to the built-in `claude-platform` tools when they resolve in the session, keeping itself for raw-byte checks and marked silences, and routes plain Claude Code "how do I" questions with no citation need to the built-in `claude-code-guide` agent when it resolves.
+
 ## [4.1.0] - 2026-12-01
 
 ### Changed

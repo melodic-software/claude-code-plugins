@@ -27,8 +27,8 @@ claude plugin eval . \
 - `--trust-plugin` is mandatory in practice. Without it a job whose checkout is untrusted is refused
   with exit 1 where there is no terminal, and waits at the prompt where the runner allocates one.
 - Pin **both** models so a model rollout is not read as a plugin regression and rubric verdicts stay
-  comparable. Pin each by its full model ID, never an alias, per the record in the
-  [hub's CI section](../SKILL.md#ci). The pinned values are the operator's choice and carry their
+  comparable. Pin each by its full model ID, never an alias, per the CI pins row under the
+  hub's [Sources](../SKILL.md#sources). The pinned values are the operator's choice and carry their
   own refresh cadence: review them whenever the provider retires or renames a model, and record the swap alongside the
   trend so a step change in scores has a cause.
 - `--threshold 0.8` rather than the default (read it at the Command options pointer under

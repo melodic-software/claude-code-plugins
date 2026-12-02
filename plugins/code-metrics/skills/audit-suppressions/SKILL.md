@@ -11,6 +11,8 @@ metadata:
   summary: Suppressions with their rule ids and reasons, no verdict
 ---
 
+# Audit suppressions
+
 ## Pre-computed context
 
 Current branch: !`git branch --show-current 2>/dev/null || echo "unknown"`

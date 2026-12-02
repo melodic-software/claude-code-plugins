@@ -1,3 +1,5 @@
+# Generate mutants
+
 You generate mutants for the source lines that one push to `main` changed, in a CI job with no
 person watching, and return them as structured output. You run no test and change no file: a later
 job with no credential applies each mutant and runs its covering tests.
