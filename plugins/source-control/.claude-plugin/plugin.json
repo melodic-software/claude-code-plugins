@@ -145,13 +145,13 @@
     "worktree_review_publish_owners": {
       "type": "string",
       "title": "Review lane publish owners",
-      "description": "GitHub owners (users or orgs) whose repositories the review lane may push a worktree's unlanded commits to and open a held draft PR in, after a clean secret scan. Empty (default): publishing is off and such worktrees are kept with reason publish-disabled.",
+      "description": "GitHub owners whose repositories the review lane may push a worktree's unlanded commits to and open a PR in (held draft or ready, per the repository's worktree_review_publish_mode), after a clean secret scan. Empty (default): publishing is off; such worktrees keep reason publish-disabled.",
       "multiple": true
     },
     "worktree_review_publish_cap": {
       "type": "number",
       "title": "Review lane publishes per night",
-      "description": "Most branches the review lane pushes for a draft PR in 20 hours, failed PR creations included; a further publish answer leaves the worktree unjudged for the next run. Default 2.",
+      "description": "Most branches the review lane pushes for a PR in 20 hours, failed PR creations included; a further publish answer leaves the worktree unjudged for the next run. Default 2.",
       "default": 2,
       "min": 1
     },

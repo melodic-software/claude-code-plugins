@@ -26,7 +26,7 @@
         {
           "kind": "userConfig",
           "name": "block_dangerous_git_allow",
-          "effect": "a comma list of form tokens the guard permits (push-force, push-lease-unsafe, reset-hard, clean-force, checkout-dot, restore-dot, checkout-force)"
+          "effect": "a comma list of form tokens the guard permits (push-force, push-lease-unsafe, push-delete, reset-hard, clean-force, checkout-dot, restore-dot, checkout-force)"
         }
       ]
     },
