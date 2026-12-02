@@ -5,6 +5,36 @@ Each row is a four-part record: the claim, the basis it rests on, the date it wa
 event that makes it worth checking again; a pointer-only row leaves the last two cells empty. "The extraction" below is the `/harness-ops:inventory`
 extraction of the installed 2.1.284 binary, 2026-09-29.
 
+## Boundary
+
+Three native surfaces cover parts of this lifecycle and get conflated with it when a PR is opened
+or watched.
+
+- **`pr` (bundled skill)**: creates one pull request generically; it gathers branch
+  context and applies Claude Code's own title, body, and attribution. The model and
+  the person can both invoke it.
+- **`/commit-push-pr` (built-in command)**: commits, pushes, and opens a PR in one prompt-driven
+  step. The model and the person can both invoke it.
+- **`/autofix-pr` (built-in command)**: spawns a cloud session that watches the current branch's
+  PR and pushes fixes when CI fails or reviewers comment. Reserved for the
+  person to run; the model does not invoke it.
+- **This skill (marketplace plugin).** The whole lifecycle: prep with verified findings, a draft
+  under this repository's PR title and body contract, the ready flip after updating the branch from its base,
+  research-gated local monitoring with per-finding classification and replies, and merge.
+
+**Routing.** Where no draft discipline, body contract, or later lifecycle step applies: when the
+bundled `pr` skill resolves in this session, prefer it to open a PR from work already committed;
+when `/commit-push-pr` resolves, prefer it only when the whole working tree belongs in the commit,
+since it commits, pushes and opens the PR in one step. With unrelated uncommitted changes, `pr`
+is the native route, never `/commit-push-pr`. Prefer
+this skill whenever the repository declares a PR convention or the work continues into ready,
+monitor, or merge.
+
+**Availability is never assumed.** `pr` and `/autofix-pr` register gated, and `/autofix-pr` also
+needs forge CLI and cloud-session access; this section states what to do when a surface resolves, never
+that it is present. The four-part records live in
+[native-surfaces.md](native-surfaces.md).
+
 | Claim | Basis | As of | Recheck when |
 |---|---|---|---|
 | `pr` is a bundled skill that opens a GitHub pull request through Claude Code's own generic PR workflow. Model-invocable, user-invocable, gated | The extraction | 2026-09-29 | A release renames or removes it, or changes its invocability or gate |
