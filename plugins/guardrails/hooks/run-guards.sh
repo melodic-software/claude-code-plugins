@@ -27,6 +27,7 @@ guard::abort_boundary run-guards PreToolUse open 0 2
 # shellcheck source=hook-utils.sh
 source "$_RG_DIR/hook-utils.sh" || exit 70
 HOOK_BPS_MEMO=1
+hash jq 2>/dev/null
 
 case "$_RG_DIR" in
   /* | ?:[/\\]*) HOOK_DIR="$_RG_DIR" ;;
