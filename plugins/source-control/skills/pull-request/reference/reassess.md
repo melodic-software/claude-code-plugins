@@ -17,6 +17,12 @@ for.
 
 `--unattended` with `--act` is refused: a person drives every action this phase takes.
 
+## Action contract
+
+| Action | Entry point | Use case |
+|--------|-------------|----------|
+| `reassess [<pr>] [--act] [--state-dir <dir>]` | Reassess | Judge whether one open PR should still land, even when green and mergeable, and return `continue`, `rework` or `close` with its evidence: report-only unless `--act` carries out the verdict. Runs on one PR and is no merge prerequisite. See [reassess.md](reassess.md) |
+
 ## 1. Read the limits
 
 Run [the limits read](../../../reference/providers/github/pull-request/reassess.md#read-the-limits).

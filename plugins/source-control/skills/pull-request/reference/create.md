@@ -2,6 +2,9 @@
 
 ## Contents
 
+- [Action contract](#action-contract)
+- [Operating rules](#operating-rules)
+- [Gotchas](#gotchas)
 - [2.1 Pre-flight](#21-pre-flight)
 - [2.2 Bring the branch current with the default branch](#22-bring-the-branch-current-with-the-default-branch)
 - [2.3 Stage and commit](#23-stage-and-commit)
@@ -9,6 +12,24 @@
 - [2.5 Record expected CI workflows](#25-record-expected-ci-workflows)
 - [2.6 Report and arm event delivery](#26-report-and-arm-event-delivery)
 - [2.7 `create --pushed`: PR-only entry for an orchestrated flow](#27-create---pushed-pr-only-entry-for-an-orchestrated-flow)
+
+## Action contract
+
+| Action | Entry point | Use case |
+|--------|-------------|----------|
+| `create [--draft '<reason>']` | Phase 2 | Branch-name check + commit + changelog fragments where the repo releases from them ([create.md](create.md) §2.3.3) + push + open the PR as a draft, its body carrying the plan Brief's acceptance criteria when the branch implements a plan and `Closes` only for an issue whose done-when items the diff delivers, else `Refs:` with a `## Remaining` section ([create.md](create.md) §2.4.0, §2.4.1), then run `ready` on it when the resolved PR open state is `ready`; `--draft` requests a draft whose `Draft:` line names the reason. Reports the PR URL, its open state and the level that set it, then arms event delivery ([create.md](create.md) §2.6) when the session keeps acting on the PR, else stops |
+| `create --pushed --worktree <path> [--draft '<reason>'] [--hold]` | Phase 2 (PR-only) | **PR-only entry for an orchestrated flow**, the branch is already committed and pushed (by a dispatched worker), so this skips commit / push / branch update, re-resolves branch and diff from the given target worktree (not the session cwd), and runs body assembly + gates + opens the PR for `<branch>`, then follows the resolved open state like an attended run (the repository level is read at the base branch, never from the worktree). `--draft` requests a draft whose `Draft:` line names the reason; `--hold` opens the PR with the `do-not-merge` label. Used by the orchestrator of `/work-items:work` (if enabled) after its pre-PR gate. See [create.md](create.md) §2.7 |
+
+## Operating rules
+
+- **Stack or separate:** before `create` opens a PR that builds on another open PR, decide stack versus sequential PRs off the trunk by "When to stack" in [stacked-prs.md](../../../reference/stacked-prs.md).
+- **Required reviewers:** `create` requests no reviewers when it opens the PR. See [create.md](create.md) §2.4.3.
+
+**PR-body attribution** (the `🤖 Generated with [Claude Code]…` line) resolves from the `pr_body_attribution` key across the same layers (team YAML first, [../../../reference/config-resolution.md](../../../reference/config-resolution.md)). Absent → the default line, `none` → omitted, any other value → that line. It is the PR-body analogue of `/source-control:commit`'s `trailer_policy` and gated separately; see [create.md](create.md) §2.4.1 for the assembly.
+
+## Gotchas
+
+- **`git add -A` and `git add .` are banned.** They risk committing secrets, build artifacts, or unrelated changes. Always `git add <specific-files>`
 
 ## 2.1 Pre-flight
 
