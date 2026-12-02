@@ -178,14 +178,17 @@ own key. Each rule is a migration line, like an earlier name.
 A plugin that dropped an entry with no successor adds an optional top-level `retiredEntries` array
 (`"retiredEntries": [{"name": "lint", "event": "pre-commit", "script": "lint.sh", "assets": [...]}]`),
 never naming a current entry or an `earlierEntries` `from`; `assets` are the retired entry's own, so
-its stamp can be checked. The installer reports what an install of it left, under the plugin's own
+its stamp can be checked. An optional `carriedBy` names the current entry that now runs the retired
+check; the report then says the check runs only through that entry, and that it no longer runs at
+commit while that entry is declined. The installer reports what an install of it left, under the plugin's own
 name, on its own row: a copy carrying its stamp (`modified` when edited after install), its
 `<event>.d` marker, a lefthook job `<plugin>-<name>` that runs its copy, a husky line running its
 copy, a git config hook, a copy under the global config-hook directory. `copy` deletes the marker and the stamped
 copy, or, while a reported job, line or config hook still runs the copy, replaces it with a stub that
-exits 0 and deletes the stub on a later run once that wiring is gone. It replaces an edited copy only
-with `--force`, and leaves the config-hook directory to `config-hook`, which deletes the retired copy
-there.
+exits 0 (status `stubbed`) and deletes the stub on a later run once that wiring is gone. It replaces
+an edited copy only with `--force`, and leaves the config-hook directory to `config-hook`, which
+deletes the retired copy there, keeps an edited one until `--force`, and does so even when the plugin
+has no config-hook entry left.
 The hook-manager lines are listed for the setup skill to remove. The installer carries its decline
 key to no current entry, though the plugin's own scripts may still read it. Each item is a migration
 line, like an earlier name.

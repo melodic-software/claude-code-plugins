@@ -6,7 +6,7 @@
     "aggregate": "lefthook-remote.yml"
   },
   "earlierEntries": [{ "from": "powershell-check", "to": ["format"] }],
-  "retiredEntries": [{ "name": "lint", "event": "pre-commit", "script": "lint.sh", "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/psscriptanalyzer.ps1"] }],
+  "retiredEntries": [{ "name": "lint", "event": "pre-commit", "script": "lint.sh", "carriedBy": "format", "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/psscriptanalyzer.ps1"] }],
   "ecosystems": ["powershell"],
   "entries": [
     {

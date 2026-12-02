@@ -247,9 +247,15 @@ function earlierEntryErrors(rules, entries) {
 function retiredErrors(retired, manifest) {
   if (retired === undefined) return [];
   const taken = new Set([...manifest.entries.map((e) => e?.name), ...(manifest.earlierEntries ?? []).map((r) => r?.from)]);
-  const shape = (r) => NAME_RE.test(r?.name ?? "") && EVENTS.includes(r.event) && SCRIPT_RE.test(r.script ?? "") && !taken.has(r.name);
+  const current = new Set(manifest.entries.map((e) => e?.name));
+  const shape = (r) =>
+    NAME_RE.test(r?.name ?? "") &&
+    EVENTS.includes(r.event) &&
+    SCRIPT_RE.test(r.script ?? "") &&
+    !taken.has(r.name) &&
+    (r.carriedBy === undefined || current.has(r.carriedBy));
   if (!Array.isArray(retired) || !retired.every(shape) || new Set(retired.map((r) => r.name)).size !== retired.length) {
-    return ["entries.json retiredEntries must be a list of { name, event, script, assets? } for entries this manifest no longer lists or renames"];
+    return ["entries.json retiredEntries must be a list of { name, event, script, assets?, carriedBy? } for entries this manifest no longer lists or renames"];
   }
   return retired.flatMap((r, i) => assetErrors(r.assets, `retiredEntries[${i}]`));
 }
@@ -1122,11 +1128,17 @@ function includeText(plugin, entries, dir) {
 
 export function configHook(info, plugin, condition, force = false) {
   const entries = plugin.entries.filter((e) => CONFIG_HOOK_EVENTS.includes(e.event));
-  if (!entries.length) throw new UsageError(`${plugin.name} has no ${CONFIG_HOOK_EVENTS.join(" or ")} entry`);
+  const dir = configHookDir(plugin);
+  const include = path.join(dir, INCLUDE_FILE);
+  if (!entries.length) {
+    if (readText(include) === null) throw new UsageError(`${plugin.name} has no ${CONFIG_HOOK_EVENTS.join(" or ")} entry`);
+    writeIfChanged(include, includeText(plugin, [], dir));
+    const kept = dropRetiredConfigHookCopies(plugin, dir, force);
+    return { dir, include, installed: kept.installed, decisions: kept.decisions };
+  }
   if (/^worktree(?:\/i)?:/.test(condition) && !gitAtLeast(info, WORKTREE_INCLUDE_FLOOR)) {
     throw new UsageError(`this git does not support the ${condition.split(":")[0]} includeIf keyword; use gitdir`);
   }
-  const dir = configHookDir(plugin);
   if (/["$`\\\n]/.test(posix(dir))) throw new UsageError(`${dir} holds a character a hook command cannot quote`);
   const decisions = [];
   const installed = entries.map((entry) => {
@@ -1144,9 +1156,10 @@ export function configHook(info, plugin, condition, force = false) {
     changed = writeIfChanged(script, renderCopy(plugin, entry, sourceScript(plugin, entry)), 0o755) || changed;
     return { ...row, status: before === "missing" ? "installed" : changed ? "refreshed" : "unchanged" };
   });
-  const include = path.join(dir, INCLUDE_FILE);
   writeIfChanged(include, includeText(plugin, entries, dir));
-  dropRetiredConfigHookCopies(plugin, dir);
+  const kept = dropRetiredConfigHookCopies(plugin, dir, force);
+  installed.push(...kept.installed);
+  decisions.push(...kept.decisions);
   const key = `includeIf.${condition}.path`;
   const value = posix(include);
   if (!git(info.top, ["config", "--global", "--get-all", key]).out.split("\n").includes(value)) {
@@ -1245,12 +1258,21 @@ function leftoverRoots(info, plugin) {
 }
 
 const retiredStub = (plugin, r) => `#!/bin/sh\n# ${plugin.name} ${r.name} retired\nexit 0\n`;
+const isRetiredStub = (text, plugin, r) => text !== null && lf(text) === retiredStub(plugin, r);
 const indentOf = (line) => line.length - line.trimStart().length;
 
-function lefthookJobBlock(text, name) {
+function retiredCopyIntact(script, stamp, r) {
+  const dir = path.dirname(script);
+  const lib = readText(path.join(dir, LIB_NAME));
+  const assets = (r.assets ?? []).map((a) => readText(path.join(dir, assetName(a)))).filter((t) => t !== null);
+  return lib !== null && stampHash(stamp.body, lib, assets) === stamp.hash;
+}
+
+function lefthookJobBlocks(text, name) {
   const lines = text.split(/\r?\n/);
   const named = new RegExp(`^([ \\t]*)(?:- )?name:[ \\t]*(["']?)${escapeRe(name)}\\2[ \\t]*$`);
   const keyed = new RegExp(`^([ \\t]+)${escapeRe(name)}:[ \\t]*$`);
+  const blocks = [];
   for (let i = 0; i < lines.length; i++) {
     let first = -1;
     let floor = -1;
@@ -1268,9 +1290,9 @@ function lefthookJobBlock(text, name) {
     if (first < 0) continue;
     let last = i + 1;
     while (last < lines.length && (!lines[last].trim() || indentOf(lines[last]) > floor)) last++;
-    return lines.slice(first, last).join("\n");
+    blocks.push(lines.slice(first, last).join("\n"));
   }
-  return null;
+  return blocks;
 }
 
 function retiredLeftovers(info, plugin) {
@@ -1278,30 +1300,27 @@ function retiredLeftovers(info, plugin) {
   const checksRoot = path.dirname(configHookDir(plugin));
   const under = (file, dir) => posix(file).startsWith(`${posix(dir)}/`);
   for (const r of plugin.retiredEntries) {
-    const l = { entry: r.name, retired: true, jobs: [], lines: [], config: [], files: [], stubs: [], modified: [], configHook: [], markers: [] };
+    const l = { entry: r.name, retired: true, jobs: [], lines: [], config: [], files: [], stubs: [], modified: [], configHook: [], configHookModified: [], markers: [] };
     const scripts = [];
     for (const root of leftoverRoots(info, plugin)) {
       const script = path.join(root, plugin.name, r.script);
       scripts.push(script);
       const text = readText(script);
       const stamp = readStamp(text ?? "");
-      const ours = text === retiredStub(plugin, r) || (stamp && stamp.plugin === plugin.name && stamp.name === r.name);
-      if (ours && root === checksRoot) l.configHook.push(configPath(info, script));
-      else if (text === retiredStub(plugin, r)) l.stubs.push(configPath(info, script));
-      else if (ours) {
-        const dir = path.dirname(script);
-        const lib = readText(path.join(dir, LIB_NAME));
-        const assets = (r.assets ?? []).map((a) => readText(path.join(dir, assetName(a)))).filter((t) => t !== null);
-        const intact = lib !== null && stampHash(stamp.body, lib, assets) === stamp.hash;
-        (intact ? l.files : l.modified).push(configPath(info, script));
+      const stub = isRetiredStub(text, plugin, r);
+      if (stub || (stamp && stamp.plugin === plugin.name && stamp.name === r.name)) {
+        const intact = stub || retiredCopyIntact(script, stamp, r);
+        const at = configPath(info, script);
+        if (root === checksRoot) (intact ? l.configHook : l.configHookModified).push(at);
+        else (stub ? l.stubs : intact ? l.files : l.modified).push(at);
       }
       const marker = path.join(root, `${r.event}.d`, `${plugin.name}.${r.name}`);
       if (root !== checksRoot && existsSync(marker)) l.markers.push(configPath(info, marker));
     }
     const jobName = `${plugin.name}-${r.name}`;
     for (const file of new Set([lefthookFile(info, "shared"), lefthookFile(info, "local")])) {
-      const block = lefthookJobBlock(readText(path.join(info.top, file)) ?? "", jobName);
-      if (block?.includes(`${plugin.name}/${r.script}`)) l.jobs.push({ name: jobName, file });
+      const blocks = lefthookJobBlocks(readText(path.join(info.top, file)) ?? "", jobName);
+      if (blocks.some((b) => b.includes(`${plugin.name}/${r.script}`))) l.jobs.push({ name: jobName, file });
     }
     const husky = `.husky/${r.event}`;
     const huskyText = readText(path.join(info.top, husky)) ?? "";
@@ -1314,14 +1333,14 @@ function retiredLeftovers(info, plugin) {
         l.config.push({ key: c.key, scope: c.scope, file: c.file });
       }
     }
-    if ([l.jobs, l.lines, l.config, l.files, l.stubs, l.modified, l.configHook, l.markers].some((list) => list.length)) out.push(l);
+    if ([l.jobs, l.lines, l.config, l.files, l.stubs, l.modified, l.configHook, l.configHookModified, l.markers].some((list) => list.length)) out.push(l);
   }
   return out;
 }
 
 const retiredWired = (l) => Boolean(l.jobs.length || l.lines.length || l.config.length);
 
-function retiredDetail(l) {
+function retiredDetail(info, plugin, l) {
   const parts = [];
   for (const j of l.jobs) parts.push(`remove the lefthook job ${j.name} from ${j.file}`);
   for (const h of l.lines) parts.push(`remove the line that runs ${h.runs} from ${h.file}`);
@@ -1330,6 +1349,15 @@ function retiredDetail(l) {
   if (remove.length) parts.push(`remove ${remove.join(" and ")}`);
   for (const f of l.modified) parts.push(`${f} was edited after it was installed: remove it by hand, or rerun copy with --force`);
   for (const f of l.configHook) parts.push(`rerun install.mjs config-hook, which drops ${f} from the global config hook`);
+  for (const f of l.configHookModified) parts.push(`${f} was edited after it was installed: remove it by hand, or rerun install.mjs config-hook with --force`);
+  const carrier = plugin.entries.find((e) => e.name === plugin.retiredEntries.find((r) => r.name === l.entry).carriedBy);
+  if (carrier) {
+    parts.push(
+      isDeclined(info, plugin, carrier)
+        ? `the ${carrier.name} entry is declined, so the ${l.entry} check no longer runs at commit`
+        : `the ${l.entry} check now runs only through the ${carrier.name} entry`,
+    );
+  }
   return parts.join("; ");
 }
 
@@ -1361,20 +1389,32 @@ function removeRetired(info, plugin, force = false) {
     if (rel(dropped).length) git(info.top, ["rm", "-q", "--cached", "--ignore-unmatch", "--", ...rel(dropped)]);
     const tracked = rel(staged).filter((f) => git(info.top, ["ls-files", "--error-unmatch", "--", f]).ok);
     if (tracked.length) git(info.top, ["add", "--chmod=+x", "--", ...tracked]);
-    const status = l.modified.length && !force ? "refused" : "retired";
+    const status = l.modified.length && !force ? "refused" : wired && copies.length ? "stubbed" : "retired";
     if (copies.length || l.markers.length || status !== "retired") results.push({ entry: l.entry, status });
   }
   return results;
 }
 
-function dropRetiredConfigHookCopies(plugin, dir) {
+function dropRetiredConfigHookCopies(plugin, dir, force) {
+  const kept = { installed: [], decisions: [] };
   for (const r of plugin.retiredEntries) {
     const file = path.join(dir, r.script);
     const text = readText(file);
     if (text === null) continue;
     const stamp = readStamp(text);
-    if (text === retiredStub(plugin, r) || (stamp && stamp.plugin === plugin.name && stamp.name === r.name)) rmSync(file, { force: true });
+    if (isRetiredStub(text, plugin, r)) {
+      rmSync(file, { force: true });
+      continue;
+    }
+    if (!stamp || stamp.plugin !== plugin.name || stamp.name !== r.name) continue;
+    if (!force && !retiredCopyIntact(file, stamp, r)) {
+      kept.installed.push({ entry: r.name, name: hookName(plugin, r), status: "refused" });
+      kept.decisions.push({ kind: "modified", entry: r.name, file });
+      continue;
+    }
+    rmSync(file, { force: true });
   }
+  return kept;
 }
 
 function leftovers(info, plugin) {
@@ -1510,8 +1550,8 @@ export function verify(info, plugin, { tools = true } = {}) {
     }
   }
   for (const l of retiredLeftovers(info, plugin)) {
-    const state = l.modified.length ? "modified" : "superseded";
-    superseded.push({ entry: l.entry, state, detail: retiredDetail(l), retired: true, missingTools: [] });
+    const state = l.modified.length || l.configHookModified.length ? "modified" : "superseded";
+    superseded.push({ entry: l.entry, state, detail: retiredDetail(info, plugin, l), retired: true, missingTools: [] });
   }
   return [...rows, ...superseded];
 }
