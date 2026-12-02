@@ -53,7 +53,7 @@ new trust surface re-triggers this review.
 - **Data egress (5).** Three channels, all consumer-initiated, no telemetry:
   - `api.github.com` via the consumer's **own** `gh` auth. Bare invocations are read-only by
     written contract (write-capability guard: no field/input flags, no non-GET method, no GraphQL
-    `mutation`); writes exist only behind `--apply` → consumer-declared routing → per-step user
+    `mutation`); writes exist only behind `--apply`, then consumer-declared routing, then a per-step user
     confirm naming the exact command and its doc provenance.
   - Official GitHub docs (`docs.github.com` et al.) runtime fetches for grounding, the D4
     zero-vendored-knowledge posture; read-only, with a fetch-integrity rung and a
@@ -117,9 +117,10 @@ Reviewed at `0.1.0`; a version bump adding a new trust surface re-triggers this 
   third-party delegation.
 - **Main-thread / PATH (7).** None; no `settings.json` `agent`, no `bin/`.
 
-**Verdict: ACCEPT.** Surfaces 2/5/6/7 absent; 1 bounded to operator-wired transparent scripts
-with sanitized untrusted input; 3 empty; 4 conforms under the documented operator-home
-carve-out.
+**Verdict: ACCEPT.** MCP servers (2), data egress (5), third-party trust (6) and main-thread/PATH
+(7) are absent. Code execution (1) is bounded to operator-wired transparent scripts with sanitized
+untrusted input. Consumer config (3) is empty, and cache isolation (4) conforms under the
+documented operator-home carve-out.
 
 ## Delta review: statusline shim (`context-usage` 0.2.0, `rate-limits` 0.2.0, ACCEPT, 2026-07-24)
 
@@ -237,9 +238,11 @@ surfaces named exhaustively, because this plugin READS more than most, and that 
   itself, which the draft+confirm gate puts in front of the user before it leaves the machine.
 - **Main-thread / PATH (7).** None; no `settings.json` `agent`, no `bin/`.
 
-**Verdict: ACCEPT.** Surfaces 2/7 absent; 1 bounded to an honestly-named agent Bash grant under
-standing instructions; 3/4 conform with every cross-boundary read justified where it crosses; 5 is a
-single confirm-gated egress plus docs-only WebFetch; 6 first-party with the split as containment.
+**Verdict: ACCEPT.** MCP servers (2) and main-thread/PATH (7) are absent. Code execution (1) is
+bounded to an honestly-named agent Bash grant under standing instructions. Consumer config (3) and
+cache isolation (4) conform, with every cross-boundary read justified where it crosses. Data egress
+(5) is a single confirm-gated egress plus docs-only WebFetch. Provenance (6) is first-party, with
+the split as containment.
 
 ## Review record: `x` (ACCEPT, 2026-07-24)
 
@@ -291,8 +294,8 @@ operated by others, so surfaces 5 and 6 carry the weight here.
   Resolved by **declaring a narrower platform boundary rather than keeping an uninspectable path**:
   the skill ships one bash invocation, requiring Git Bash on Windows, with no PowerShell variant. Every
   PowerShell-portable form either breaks across `$PSNativeCommandArgumentPassing` modes or moves
-  request detail out of the prompt. A stated prerequisite is the honest cost; an approval the operator
-  cannot read is not. This is the cross-platform contract's declared-narrower-scope allowance, taken
+  request detail out of the prompt. Requiring Git Bash costs the consumer a stated prerequisite, which
+  is acceptable; an approval prompt the operator cannot read is not. This is the cross-platform contract's declared-narrower-scope allowance, taken
   deliberately and recorded at the coupling site.
 
   `allowed-tools` retains only `WebFetch(domain:threadreaderapp.com)`, which involves no shell. A
@@ -406,8 +409,8 @@ nature is stated rather than glossed, and backed by the deliberate absence of an
 pre-approval so the call prompts. Criterion 4 is one write bounded to `${CLAUDE_PLUGIN_DATA}`.
 Criteria 5 and 6 are the substance: egress is a single rebuilt, query-stripped, already-public URL
 with no credential, and the trust delegation buys a capability with no unauthenticated first-party
-alternative. Both vendors are unidentified operators with unstated retention, recorded as a known
-unknown rather than waved through, and the untrusted-content risk is contained by advisory instruction
+alternative. Both vendors are unidentified operators with unstated retention, recorded as an open
+unknown instead of ignored, and the untrusted-content risk is contained by advisory instruction
 that is labeled advisory.
 
 **Recheck trigger:** a named trigger on an in-repo decision
