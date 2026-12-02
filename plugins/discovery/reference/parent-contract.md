@@ -48,7 +48,7 @@ Adding a second copy is the defect this file removes.
 
 Six shared fields. The agent refuses to guess any of them (a missing `Memory root:` or
 `Turn budget:` line degrades as described below), which is what makes the envelope safe to
-mandate: an unresolved field surfaces as a failed dispatch instead of a confident answer to a
+mandate, because an unresolved field surfaces as a failed dispatch instead of a confident answer to a
 question nobody asked.
 
 Write them as **labeled lines in the dispatch prompt**, not as prose the agent has to parse a
@@ -332,7 +332,7 @@ of the [manifest reference, archived 2026-10-30](https://web.archive.org/web/202
 ## Read each file once, stated once
 
 A re-read spends a turn of the agent's limit on content already in its context, and issue #4258
-measured 8 redundant full reads in one explorer run. The rule for all three agents and for
+measured 8 redundant full reads in one explorer run. The rule for the explorer, intent-tracer and researcher agents and for
 `discovery:research-verifier`:
 
 > **Read each file once.** A file you have already read in this run is still in your context; read

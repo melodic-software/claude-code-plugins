@@ -15,9 +15,28 @@ CSS illustrations show the behavior; in another stack keep the behavior and look
 form. A rule that ends in **Audit:** gives the severity `/user-interface:audit` uses for a finding
 against it.
 
-Contents: `press`, `popover`, `tooltip`, `modal`, `drawer`, `toast`, `accordion`, `group-entrance`,
-`section-entrance`, `exit`, `icon-swap`, `first-paint`, `group-exit`, `view-swap`, `looping`,
-`hold-to-confirm`, `tab-indicator`, `scroll-reveal`, `drag-to-dismiss`, `crossfade-mask`.
+## Contents
+
+- [Button press: `press`](#button-press-press)
+- [Dropdown, popover, menu, select: `popover`](#dropdown-popover-menu-select-popover)
+- [Tooltip: `tooltip`](#tooltip-tooltip)
+- [Modal and dialog: `modal`](#modal-and-dialog-modal)
+- [Drawer and sheet: `drawer`](#drawer-and-sheet-drawer)
+- [Toast: `toast`](#toast-toast)
+- [Accordion and collapse: `accordion`](#accordion-and-collapse-accordion)
+- [Group entrance: `group-entrance`](#group-entrance-group-entrance)
+- [Section entrance, split then stagger: `section-entrance`](#section-entrance-split-then-stagger-section-entrance)
+- [Exit: `exit`](#exit-exit)
+- [Contextual icon swap: `icon-swap`](#contextual-icon-swap-icon-swap)
+- [First paint: `first-paint`](#first-paint-first-paint)
+- [Group exit: `group-exit`](#group-exit-group-exit)
+- [View swap in one container: `view-swap`](#view-swap-in-one-container-view-swap)
+- [Looping animation: `looping`](#looping-animation-looping)
+- [Hold to confirm: `hold-to-confirm`](#hold-to-confirm-hold-to-confirm)
+- [Tab indicator: `tab-indicator`](#tab-indicator-tab-indicator)
+- [Scroll reveal: `scroll-reveal`](#scroll-reveal-scroll-reveal)
+- [Drag to dismiss: `drag-to-dismiss`](#drag-to-dismiss-drag-to-dismiss)
+- [Crossfade mask: `crossfade-mask`](#crossfade-mask-crossfade-mask)
 
 ## Button press: `press`
 
@@ -300,8 +319,8 @@ the `web-performance` concern.
   toast; a drawer or sheet needs a higher threshold (`gestures.md`, "Drag details"). For
   drag-to-dismiss, compare velocity (`swipeAmount / timeTaken`) with
   `animation.gesture.velocity_threshold`, not only distance.
-- Otherwise it springs back fast with the release velocity; a slow return reads as the interface
-  disagreeing with the user.
+- Otherwise it springs back fast with the release velocity; a slow return feels out of sync
+  with the user's gesture.
 - Pointer capture, multi-touch protection, resistance past the edge: `gestures.md`.
 
 ## Crossfade mask: `crossfade-mask`

@@ -22,6 +22,20 @@ diagnosing rhyme, meter, form, or melody in isolation.
 > *Writing Better Lyrics* (2009), Chapter 18
 <!-- ai-slop-ignore-end -->
 
+## Contents
+
+- [Core idea](#core-idea)
+- [The five elements of structure](#the-five-elements-of-structure)
+- [Lyric stability levers](#lyric-stability-levers)
+- [How to diagnose](#how-to-diagnose)
+- [Matching, mismatching, and deliberately mismatching](#matching-mismatching-and-deliberately-mismatching)
+- [Stability as section design](#stability-as-section-design)
+- [Worked diagnostic](#worked-diagnostic)
+- [Coaching prompts](#coaching-prompts)
+- [Anti-patterns](#anti-patterns)
+- [Provenance of this file](#provenance-of-this-file)
+- [Cross-references](#cross-references)
+
 ## Core idea
 
 Stability and instability are the practical lens Pat puts over prosody. In his

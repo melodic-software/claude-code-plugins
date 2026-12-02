@@ -235,7 +235,7 @@ The tests retired with the statusline tee, and what holds their property now:
 | The tee suite: atomic write, windowless preservation, locks | `lib/write-snapshot.test.mjs` |
 | The tee suite: the zero-fork render trace | the `budget:` test, at the budget above |
 | The bench lanes and their recorded process counts | the `budget:` test, at the budget above |
-| The tee suite: transparency, spool and drain, async writes, the disabled marker | none: the plugin no longer wraps a status line or spools |
+| The tee suite: transparency, spool and drain, async writes, the disabled marker | none: the plugin wraps no status line and keeps no spool |
 | The shim and compose-script suites | none: no shim ships; the setup skill's evals cover removing an old one |
 
 ## Install
@@ -265,7 +265,7 @@ older records first, and removes the directory.
   `prerequisites.json` holds the same floor in `detect.version.min` of the entry with
   `"id": "claude"`, which `scripts/check-mod-load.sh` compares against; the pointer below is where
   to re-derive it.
-- [Node.js](https://nodejs.org/en/download) on `PATH`, installed on its own: the `StopFailure` hook
+- [Node.js](https://nodejs.org/en/download) on `PATH`, installed on its own, because the `StopFailure` hook
   launches through `node hooks/exec-bash.mjs`, and the module writes the file by running `node`,
   and we never count on Claude Code's install to provide it. Without it the hook records nothing
   and the module writes nothing, while its lines and band row still work.
@@ -339,7 +339,7 @@ command prints and writes for an installed plugin; its verified-version record l
   for what an uninstall removes, read
   [what an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).
 
-The file path and the 95% pause threshold an opted-in lane applies are deliberately **not** configurable: they are contract
+The file path and the 95% pause threshold an opted-in lane applies are deliberately **not** configurable, because they are contract
 constants that cross-plugin consumers inline from the
 [reader contract](reference/reader-contract.md); a per-user override would silently split the
 writer from its readers. The kill switch stops this plugin's writes and records; turning the

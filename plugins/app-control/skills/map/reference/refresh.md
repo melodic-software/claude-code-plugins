@@ -5,17 +5,17 @@ cap; this page holds the rest of each step.
 
 ## Contents
 
-- Outcomes
-- What a pass may edit
-- 1\. Find the control skill
-- 2\. Decide whether to run
-- 3\. Refuse an attended-only skill when unattended
-- Upkeep branch
-- 4\. Source wave
-- 5\. Live pass
-- 6\. Triage, then act
-- Converting a legacy map
-- Report
+- [Outcomes](#outcomes)
+- [What a pass may edit](#what-a-pass-may-edit)
+- [1. Find the control skill](#1-find-the-control-skill)
+- [2. Decide whether to run](#2-decide-whether-to-run)
+- [3. Refuse an attended-only skill when unattended](#3-refuse-an-attended-only-skill-when-unattended)
+- [Upkeep branch](#upkeep-branch)
+- [4. Source wave](#4-source-wave)
+- [5. Live pass](#5-live-pass)
+- [6. Triage, then act](#6-triage-then-act)
+- [Converting a legacy map](#converting-a-legacy-map)
+- [Report](#report)
 
 ## Outcomes
 

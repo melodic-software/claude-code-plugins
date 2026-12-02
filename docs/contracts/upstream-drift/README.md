@@ -185,7 +185,7 @@ decide from evidence: a
 release or changelog entry touching a named surface, an upstream issue changing state, a capability
 shipping or leaving an experimental key, a second consumer appearing, a recurring occasion such as
 each fleet audit. "Periodically", "when things change", or an unstated intention to revisit do not
-qualify: a trigger whose firing cannot be checked is only a date.
+qualify, because a trigger whose firing cannot be checked is only a date.
 
 ## When a trigger fires
 
@@ -649,8 +649,8 @@ upstream-owned specific, as against an in-repo fact, a description of the surfac
 or ordinary prose, is a judgment about meaning, which is **reasoning-only** under the tiers doc. A
 grep for harness vocabulary (`PostToolUse`, `${CLAUDE_*}`, `settings.json`, and so on) fires on
 every correct citation and every in-repo mention alike, and a gate whose false-positive rate forces
-routine suppression trains authors to bypass it. That is worse than no gate, because it converts a
-real signal into noise with an approved silencer.
+routine suppression trains authors to bypass it. That is worse than no gate, because the
+suppression list that quiets the false positives also hides the true ones.
 
 - **Pointer**: for the reasoning-only tier and the worth-mechanizing routing rule, see
   `melodic-software/standards` `standards/engineering/enforceability-tiers.md`; the worked
@@ -709,9 +709,7 @@ exceptions.
 
 At 2.0.0 the required parts changed from a restated claim plus its basis to our decision plus a
 pointer. The rows below were converted with that release. Records elsewhere still in the 1.x
-four-part shape are tracked in
-[#5684](https://github.com/melodic-software/claude-code-plugins/issues/5684) and adopt the new shape
-on touch.
+four-part shape adopt the new shape on touch.
 
 At 5.0.0 a pointer record stopped carrying an as-of date and recheck trigger; only a stored value
 keeps them. A row below that names an as-of date or a divergence trigger on a pointer still
@@ -727,7 +725,7 @@ a pointer and loses its stamp the same way.
 | [plugin-philosophy](../../plugin-philosophy.md) component-stances staleness disclaimer | unlabeled discipline | Conforming records: per-row decision, linked section, and as-of date; the re-read-before-acting rule is [read-time validation](#read-time-validation-is-not-a-firing), and every row's stated trigger is a read diverging from the row. |
 | [plugin-philosophy](../../plugin-philosophy.md#recorded-gate-runs) recorded gate runs | new with this table | Conforming records of the second kind: **recorded decisions**, one per platform surface the Native-first adoption gate has been run against, carrying an adopt/defer/decline verdict, a pointer to the upstream section it rests on, and a trigger written per row rather than the generic divergence-at-read. A verdict is re-derived when its own trigger fires, not on any read that differs. |
 | [official-docs](../../official-docs.md) evaluation-guidance rows | unlabeled discipline | Conforming records: same shape as the component-stances table: link + date, divergence-at-read as the stated trigger. |
-| [migration-playbook](../../migration-playbook.md) decision records | "Revisit trigger", and "Re-trigger" on the plugin-acceptance review records ([security-review log](../../plugin-acceptance-security-reviews.md)) | Named triggers only: the org-internal records (e.g. the ratification and plugin-acceptance review records) are named triggers; the skill-quality retrofit record states "no recheck trigger" by design, decided out, so nothing fires. The dated component-decision records keep the 1.x shape and are tracked in #5684. |
+| [migration-playbook](../../migration-playbook.md) decision records | "Revisit trigger", and "Re-trigger" on the plugin-acceptance review records ([security-review log](../../plugin-acceptance-security-reviews.md)) | Named triggers only: the org-internal records (e.g. the ratification and plugin-acceptance review records) are named triggers; the skill-quality retrofit record states "no recheck trigger" by design, decided out, so nothing fires. The dated component-decision records keep the 1.x shape. |
 | [ecosystem-commands](../ecosystem-commands/README.md) task-runner deferral | "Revisit triggers" | Named triggers only: an undated in-repo deferral with no upstream pointer. |
 | `/ai-slop:audit`, the tell catalog it loads, §Upstream-drift record | new with 1.5.0 | Conforming record: a revision-pinned pointer to the Wikipedia source page (`oldid`), as-of date, and a recurring recheck trigger: each `ai-slop` release and each fleet audit, chosen over per-revision after measuring the page at 50+ edits/week. |
 | `/docs-hygiene:write-for-humans`, the source records it loads | new with docs-hygiene 0.18.0 | Conforming records: one pointer record per external writing standard the skill falls back to, each carrying the pointer, as-of date, and an observable recheck trigger: a publication event for an edition-pinned standard, a page-content divergence for a continuously edited one. The record names which. |

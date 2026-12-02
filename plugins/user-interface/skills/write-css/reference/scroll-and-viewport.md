@@ -6,12 +6,19 @@ examples illustrate the technique.
 
 Each `Baseline:` line links the live compat entry; never copy version numbers from it.
 
-Contents: `carousel-on-native-scroll`, `scroll-area-between-a-fixed-header-and-footer`,
-`styles-that-apply-only-when-a-scroller-overflows`, `anchor-targets-that-clear-a-sticky-header`,
-`no-rubber-band-bounce-on-desktop`, `content-clear-of-the-notch`,
-`full-height-that-browser-chrome-cannot-cover`, `gesture-surface-that-claims-only-its-axis`,
-`nothing-wider-than-the-viewport`, `scrollbars-styled-only-inside-small-scrollers`,
-`menu-items-that-fade-at-the-container-edge`.
+## Contents
+
+- [Carousel on native scroll: `carousel-on-native-scroll`](#carousel-on-native-scroll-carousel-on-native-scroll)
+- [Scroll area between a fixed header and footer: `scroll-area-between-a-fixed-header-and-footer`](#scroll-area-between-a-fixed-header-and-footer-scroll-area-between-a-fixed-header-and-footer)
+- [Styles that apply only when a scroller overflows: `styles-that-apply-only-when-a-scroller-overflows`](#styles-that-apply-only-when-a-scroller-overflows-styles-that-apply-only-when-a-scroller-overflows)
+- [Anchor targets that clear a sticky header: `anchor-targets-that-clear-a-sticky-header`](#anchor-targets-that-clear-a-sticky-header-anchor-targets-that-clear-a-sticky-header)
+- [No rubber-band bounce on desktop: `no-rubber-band-bounce-on-desktop`](#no-rubber-band-bounce-on-desktop-no-rubber-band-bounce-on-desktop)
+- [Content clear of the notch: `content-clear-of-the-notch`](#content-clear-of-the-notch-content-clear-of-the-notch)
+- [Full height that browser chrome cannot cover: `full-height-that-browser-chrome-cannot-cover`](#full-height-that-browser-chrome-cannot-cover-full-height-that-browser-chrome-cannot-cover)
+- [Gesture surface that claims only its axis: `gesture-surface-that-claims-only-its-axis`](#gesture-surface-that-claims-only-its-axis-gesture-surface-that-claims-only-its-axis)
+- [Nothing wider than the viewport: `nothing-wider-than-the-viewport`](#nothing-wider-than-the-viewport-nothing-wider-than-the-viewport)
+- [Scrollbars styled only inside small scrollers: `scrollbars-styled-only-inside-small-scrollers`](#scrollbars-styled-only-inside-small-scrollers-scrollbars-styled-only-inside-small-scrollers)
+- [Menu items that fade at the container edge: `menu-items-that-fade-at-the-container-edge`](#menu-items-that-fade-at-the-container-edge-menu-items-that-fade-at-the-container-edge)
 
 ## Carousel on native scroll: `carousel-on-native-scroll`
 
