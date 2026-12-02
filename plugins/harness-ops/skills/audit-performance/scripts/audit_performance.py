@@ -83,7 +83,10 @@ ALLOWLISTED_READS = (
 )
 
 PROC_TEXT_READS = frozenset({"status", "stat"})
+PROC_LINK_READS = frozenset({"exe"})
 PROC_ROOT = Path("/proc")
+RUNTIME_IMAGE_NAMES = frozenset({"node", "node.exe", "bun", "bun.exe"})
+SESSION_IMAGE_NAMES = frozenset({"claude", "claude.exe"})
 PF_KTHREAD = 0x00200000
 KTHREAD_CLASSIFY_CAP = 50
 SHORTLIST_SIZE = 10
@@ -830,7 +833,11 @@ def _windows_process_table() -> list[dict]:
 
 
 def _posix_process_table() -> list[dict]:
-    """Snapshot pid, ppid, name, and start time via `ps` elapsed time."""
+    """Snapshot pid, ppid, name, and start time via `ps` elapsed time.
+
+    Where `/proc` exists, each row also carries `exe`, the executable path: Linux comm is
+    the thread or process title (Node 24 reports `MainThread`), not the program.
+    """
     out = subprocess.run(
         ["ps", "-eo", "pid=,ppid=,etime=,comm="],
         capture_output=True,
@@ -838,6 +845,7 @@ def _posix_process_table() -> list[dict]:
         timeout=SUBPROCESS_TIMEOUT_S,
     )
     now = utc_now().timestamp()
+    has_proc = PROC_ROOT.is_dir()
     rows: list[dict] = []
     for line in out.stdout.splitlines():
         parts = line.split(None, 3)
@@ -845,16 +853,17 @@ def _posix_process_table() -> list[dict]:
             continue
         pid, ppid, etime, name = parts
         try:
-            rows.append(
-                {
-                    "pid": int(pid),
-                    "ppid": int(ppid),
-                    "name": name.strip(),
-                    "started_epoch": now - parse_etime(etime),
-                }
-            )
+            row = {
+                "pid": int(pid),
+                "ppid": int(ppid),
+                "name": name.strip(),
+                "started_epoch": now - parse_etime(etime),
+            }
         except ValueError:
             continue
+        if has_proc:
+            row["exe"] = read_proc_link(row["pid"], "exe")
+        rows.append(row)
     return rows
 
 
@@ -891,9 +900,23 @@ def process_table() -> tuple[list[dict], str | None]:
     return rows, None
 
 
-def is_claude_process(name: str) -> bool:
-    lowered = name.lower()
-    return "claude" in lowered or lowered in ("node.exe", "node", "bun.exe", "bun")
+def image_name(record: dict) -> str:
+    """Lowercased file name of the process image: the executable link when read, else the
+    table name (a Windows image name, or the full path macOS `ps` reports as comm)."""
+    return re.split(r"[\\/]", record.get("exe") or record["name"])[-1].lower()
+
+
+def is_runtime_process(record: dict) -> bool:
+    return image_name(record) in RUNTIME_IMAGE_NAMES
+
+
+def is_claude_session(record: dict) -> bool:
+    """A Claude Code process: named `claude`, or a binary in a `claude/versions/` directory,
+    whose file name is the version. Tools that merely contain `claude` in their name are not."""
+    if image_name(record) in SESSION_IMAGE_NAMES:
+        return True
+    parts = re.split(r"[\\/]", (record.get("exe") or "").lower())
+    return parts[-3:-1] == ["claude", "versions"]
 
 
 def _parent_state(record: dict, by_pid: dict[int, dict], started: float) -> str:
@@ -996,7 +1019,7 @@ def attribute_orphans(
         else frozenset()
     )
     for record in records:
-        lowered = record["name"].lower()
+        lowered = image_name(record)
         in_verdict = lowered in candidate_names
         in_census = lowered in census_names
         if not in_verdict and not in_census:
@@ -1144,6 +1167,22 @@ def read_proc_text(pid: int, name: str, proc_root: Path | None = None) -> str:
         raise AssertionError(f"proc read outside the allowlist: {name}")
     root = proc_root or PROC_ROOT
     return (root / str(pid) / name).read_text(encoding="utf-8", errors="replace")
+
+
+def read_proc_link(pid: int, name: str, proc_root: Path | None = None) -> str | None:
+    """Read one allowlisted `/proc/<pid>/` link target, None when unreadable.
+
+    The target is a path the kernel records, not text the process supplies, unlike
+    `cmdline`, which a process can rewrite and which can carry secrets.
+    """
+    if name not in PROC_LINK_READS:
+        raise AssertionError(f"proc link read outside the allowlist: {name}")
+    root = proc_root or PROC_ROOT
+    try:
+        target = os.readlink(root / str(pid) / name)
+    except OSError:
+        return None
+    return target.removesuffix(" (deleted)")
 
 
 def is_kernel_thread(pid: int, proc_root: Path | None = None) -> bool | None:
@@ -1310,8 +1349,8 @@ def process_census(records: list[dict] | None = None, error: str | None = None) 
         records, error = process_table()
     if error:
         return {"error": error}
-    claude = [r for r in records if "claude" in r["name"].lower()]
-    runtime = [r for r in records if is_claude_process(r["name"]) and r not in claude]
+    claude = [r for r in records if is_claude_session(r)]
+    runtime = [r for r in records if is_runtime_process(r)]
     census: dict = {
         "total_processes": len(records),
         "claude_processes": len(claude),
@@ -1587,7 +1626,8 @@ def project_fan_out(entries: list[dict]) -> dict:
         if gate["kind"] == "unclassified":
             unclassified_rows.append({**row, "reason": gate["reason"]})
         elif gate_is_uncertain(gate, None) or any(
-            gate_is_uncertain(gate, tool) and matcher_matches(entry.get("matcher"), tool)
+            gate_is_uncertain(gate, tool)
+            and matcher_matches(entry.get("matcher"), tool)
             for tool in FILE_WRITING_TOOLS
         ):
             reason = (
@@ -1692,7 +1732,9 @@ def shell_basename(token: str) -> str:
     return basename[: -len(".exe")] if basename.endswith(".exe") else basename
 
 
-def tokenize_honouring_quotes(lowered: str) -> list[str]:  # identifier, not prose # spellchecker:disable-line
+def tokenize_honoring_quotes(
+    lowered: str,
+) -> list[str]:
     """Split a command line into tokens with quoted runs kept whole.
 
     One walk of the string tracking the active quote character. Inside a quoted run a space
@@ -1744,7 +1786,7 @@ def names_a_shell_in_command_position(lowered: str) -> bool:
     `exec` grants command position without knowing whose subcommand it is. Confirm a row
     against its own manifest before acting on it.
     """
-    tokens = tokenize_honouring_quotes(lowered)  # identifier, not prose # spellchecker:disable-line
+    tokens = tokenize_honoring_quotes(lowered)
     for index, token in enumerate(tokens):
         if shell_basename(restore_sentinels(token)) not in SHELL_TOKENS:
             continue
@@ -2141,7 +2183,7 @@ def config_liveness(root: Path, records: list[dict]) -> dict:
     sessions = [
         r
         for r in records
-        if is_claude_process(r["name"]) and r.get("started_epoch") is not None
+        if is_claude_session(r) and r.get("started_epoch") is not None
     ]
     stale = [r for r in sessions if r["started_epoch"] < mtime]
     result = {
@@ -2149,7 +2191,10 @@ def config_liveness(root: Path, records: list[dict]) -> dict:
         "settings_mtime": iso_utc(mtime),
         "candidate_sessions": len(sessions),
         "sessions_predating_settings": len(stale),
-        "session_identification": "process-name heuristic (claude, node, bun); not a session id",
+        "session_identification": (
+            "executable-name heuristic (claude, or a claude/versions/ binary); not a session id, "
+            "and a Claude Code run under node is not counted"
+        ),
         "stale_sample": [
             {
                 "name": r["name"],
@@ -2303,12 +2348,18 @@ def main() -> int:
     args = build_parser().parse_args()
     try:
         lookup = transcript_sources.lookup_report(
-            args.sources_file, transcript_sources.retry_argv(__file__, sys.argv[1:]), args.diagnostics_dir,
+            args.sources_file,
+            transcript_sources.retry_argv(__file__, sys.argv[1:]),
+            args.diagnostics_dir,
         )
     except transcript_sources.SourcesError as exc:
         print(json.dumps({"errors": [f"sources-file: {exc}"]}, indent=2))
         return 2
-    root = (args.root.expanduser() if args.root else transcript_sources.first_local_config_dir(lookup.sources)).resolve()
+    root = (
+        args.root.expanduser()
+        if args.root
+        else transcript_sources.first_local_config_dir(lookup.sources)
+    ).resolve()
     report: dict = {
         "header": lookup.header,
         "generated_at": utc_now().isoformat(timespec="seconds"),

@@ -71,7 +71,8 @@ non-secret config files: `settings.json`, `.last-cleanup`, a plugin's `hooks/hoo
 is enforced in `read_json`, which raises rather than reading a file it does not name, so the
 prose and the code cannot drift apart. On Linux the engine also reads `/proc/<pid>/status` and
 `/proc/<pid>/stat`, kernel-generated text with no user content, to tell kernel threads from user
-processes, enforced the same way in `read_proc_text`.
+processes, enforced the same way in `read_proc_text`, and the `/proc/<pid>/exe` link target, the
+executable path, to name runtimes whose comm is a thread name, enforced in `read_proc_link`.
 
 The last two entries are what makes hook enumeration possible: a hook manifest holds an event, a
 matcher, and a command string, and the installed-plugins manifest holds install paths. Neither
