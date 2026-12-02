@@ -1,6 +1,6 @@
 ---
 description: "Reshape prose for scanning readers (bottom line first, concise, factual): bare sets posture; target gives word counts, keeps decisions/numbers/asks/errors/warnings, never edits posted records unasked. Use when 'shorten this ticket', 'make this scannable', 'bottom line first'. Not for chat: /discipline:tighten-your-output; .md: /docs-hygiene:compress; restructure: /adhd:clarify; genre: /docs-hygiene:write-for-humans."
-argument-hint: "[target]"
+argument-hint: "[--unattended] [target]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -11,6 +11,10 @@ metadata:
 # Be concise
 
 ## Two modes
+
+Take out `--unattended` first, wherever it appears: it is the caller declaring that nobody is
+present, which governs the `/output-style` offer under "Boundary". What remains, if anything, is
+the target.
 
 **Bare invocation sets a standing posture.** Apply the four properties to all
 reader-facing prose you write for the rest of the session. Say once that the
