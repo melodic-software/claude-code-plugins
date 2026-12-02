@@ -1053,6 +1053,22 @@ jq -n '{permissions:{allow:["mcp__claude-code-remote__add_repo","mcp__my-server"
 assert_exit "a bare hyphenated MCP tool rule passes --check" 0 "$(gate_args_rc "$D_MCP" --check)"
 assert_not_contains "a bare hyphenated MCP tool rule is not P5" "$(run_args "$D_MCP")" "[P5]"
 
+D_MCP_GLOB="$TEST_TMPDIR/p5-mcp-tool-glob"
+mkdir -p "$D_MCP_GLOB/.claude"
+jq -n '{permissions:{allow:[
+  "mcp__srv__Get-*", "mcp__srv__List-*", "mcp__github__get_*", "mcp__srv__*",
+  "mcp__srv__Run-Query", "mcp__plugin_atlassian_atlassian__getGraphObject",
+  "mcp__*", "mcp__a*__b", "Bash ls", "mcp__x__y z", "*", "mcp__x__y(z)"
+]}}' >"$D_MCP_GLOB/.claude/settings.json"
+OUT_MCP_GLOB=$(run_args "$D_MCP_GLOB") || true
+for rule in 'mcp__srv__Get-*' 'mcp__srv__List-*' 'mcp__github__get_*' 'mcp__srv__*' \
+  'mcp__srv__Run-Query' 'mcp__plugin_atlassian_atlassian__getGraphObject' 'mcp__x__y(z)'; do
+  assert_not_contains "'$rule' is not P5" "$OUT_MCP_GLOB" "malformed Tool(content) rule '$rule'"
+done
+for rule in 'mcp__*' 'mcp__a*__b' 'Bash ls' 'mcp__x__y z' '*'; do
+  assert_contains "'$rule' is still P5" "$OUT_MCP_GLOB" "malformed Tool(content) rule '$rule'"
+done
+
 real_bash=$(command -v bash)
 empty_path_dir="$TEST_TMPDIR/empty-path"
 mkdir -p "$empty_path_dir"
