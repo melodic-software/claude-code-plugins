@@ -198,7 +198,10 @@ export function createSession(binding, { registry, driver, identity, clock, role
       const what = timerMs === settings.limits.requestTimeoutMs ? `${timerMs} ms request timeout` : `${timerMs} ms left of its time budget`;
       return new OutcomeError(`the call ran past the ${what} and was cancelled`, { code: 'timeout', phase: 'execute', environment, sent, timedOut: sent });
     }
-    if (error?.kind === 'server' && (error.number === EXPECT_MISMATCH || error.number === IDENTITY_DRIFT)) {
+    if (error?.kind === 'server' && error.number === IDENTITY_DRIFT) {
+      return new OutcomeError(`${environment}: the connection is not signed in as its own login, so nothing was sent`, { code: 'identity-drift', environment });
+    }
+    if (error?.kind === 'server' && error.number === EXPECT_MISMATCH) {
       return new OutcomeError(`${environment}: the server is not the one the environment's expect block names, so nothing was sent`, {
         code: 'refused-identity',
         environment,
@@ -416,9 +419,16 @@ export function createSession(binding, { registry, driver, identity, clock, role
       signal?.removeEventListener('abort', onAbort);
       return held.release({ reusable: false, reason: 'lease-ended' });
     };
+    const cancel = () => {
+      try {
+        connection.cancel();
+      } catch (error) {
+        emit({ event: 'cancel-failed', environment, role, error });
+      }
+    };
     const onAbort = () => {
       if (ended) return;
-      connection.cancel();
+      cancel();
       end();
     };
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -459,7 +469,7 @@ export function createSession(binding, { registry, driver, identity, clock, role
         return { trancount: await probe() };
       },
       abort() {
-        connection.cancel();
+        cancel();
         return end();
       },
       release: end,

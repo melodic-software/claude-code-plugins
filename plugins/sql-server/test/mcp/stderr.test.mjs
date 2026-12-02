@@ -33,7 +33,7 @@ writeFileSync(
         server: 'alpha-db.example.test',
         port: 1433,
         databases: ['app'],
-        auth: { type: 'sql-login', user: { env: 'S86_USER' }, password: { env: 'S86_PASSWORD' } },
+        auth: { type: 'sql-login', user: { env: 'TEST_USER' }, password: { env: 'TEST_PASSWORD' } },
         limits: { requestTimeoutMs: 200, lockTimeoutMs: 100 },
         retry: { baseDelayMs: 5, maxDelayMs: 5 },
       },
@@ -74,7 +74,7 @@ describe('what the server writes to stderr', () => {
     const running = main({
       argv: ['--config', configPath, '--environment', 'alpha'],
       driver,
-      env: { S86_USER: 'reader', S86_PASSWORD: SECRET_SENTINEL },
+      env: { TEST_USER: 'reader', TEST_PASSWORD: SECRET_SENTINEL },
       input,
       output,
       stderr,

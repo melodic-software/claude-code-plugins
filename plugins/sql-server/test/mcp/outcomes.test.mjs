@@ -15,8 +15,10 @@ async function toolResult(s, name, args) {
   return response.result;
 }
 
-/** How each code a Phase 6 path raises is raised, through tools/call. */
+/** How each code a shipped path raises is raised, through tools/call. */
 const RAISED = {
+  'identity-drift': () =>
+    toolResult(stack({ driver: { answer: (sql, { batch }) => (batch && /THROW 51000/.test(sql) ? serverError(51000, 'not signed in as its own login') : undefined) } }), 'query', { sql: 'SELECT 1 AS n' }),
   'auth-failed': () => toolResult(stack({ driver: { connectError: { kind: 'login', number: 18456, message: 'Login failed.' } } }), 'query', { sql: 'SELECT 1 AS n' }),
   busy: async () => {
     const s = stack({ driver: onStatement(() => 'hang'), environments: { alpha: { connection: { poolMax: 1 }, limits: { maxQueue: 0, requestTimeoutMs: 300, lockTimeoutMs: 100 } } } });
@@ -63,10 +65,10 @@ const RAISED = {
 const WITHOUT_ENVIRONMENT = new Set(['config-invalid', 'environment-required', 'environment-not-allowed', 'write-not-opted-in', 'invalid-arguments', 'policy-error']);
 
 describe('the outcome and refusal catalog', () => {
-  it('S97 (a) every code has a raising row below or a pending entry naming the phase that adds one', () => {
+  it('S97 (a) every code has a raising row below or a pending entry naming the feature that will raise it', () => {
     for (const code of Object.keys(CATALOG)) {
       assert.ok(Object.hasOwn(RAISED, code) !== Object.hasOwn(PENDING, code), `${code} needs exactly one of a raising row and a pending entry`);
-      if (Object.hasOwn(PENDING, code)) assert.match(PENDING[code], /^phase \d+$/);
+      if (Object.hasOwn(PENDING, code)) assert.match(PENDING[code], /^[a-z]+( [a-z]+)*$/, `${code} names its feature in words`);
     }
     assert.deepEqual(Object.keys(CATALOG).sort(), [...new Set([...Object.keys(OUTCOMES), ...Object.keys(REFUSALS)])].sort());
     assert.ok(Object.keys(CATALOG).every((code) => /^[a-z]+(-[a-z]+)*$/.test(code)), 'every code is kebab-case');

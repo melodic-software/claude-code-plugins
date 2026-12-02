@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
 import { createServer, createTediousExecutor } from '../../../src/main.mjs';
 
-const SNAPSHOT = JSON.parse(readFileSync(new URL('../../fixtures/s135-b5-read-result.json', import.meta.url), 'utf8'));
+const SNAPSHOT = JSON.parse(readFileSync(new URL('../../fixtures/read-result-before-bound.json', import.meta.url), 'utf8'));
 
 const decode = (value) => {
   if (value && typeof value === 'object' && 'bigint' in value) return BigInt(value.bigint);
@@ -74,7 +74,7 @@ function snapshotTedious({ columns, rows }) {
 async function callQuery(config, input, sql) {
   const binding = bindRegistration(config, 'alpha');
   const fake = snapshotTedious(input);
-  const executor = createTediousExecutor(binding, { driver: fake.module, env: { S135_USER: 'u', S135_PASSWORD: 'p' } });
+  const executor = createTediousExecutor(binding, { driver: fake.module, env: { TEST_USER: 'u', TEST_PASSWORD: 'p' } });
   const server = createServer({ state: { environments: new Map([['alpha', { binding, executor }]]) } });
   const response = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'query', arguments: { sql } } });
   await executor.close();
@@ -141,7 +141,7 @@ describe('the query hints', () => {
       { schemaVersion: 1, environments: { alpha: { ...SNAPSHOT.config.environments.alpha, limits, ...(validate ? {} : { read: { validate: false } }) } } },
       'alpha',
     );
-    const executor = createTediousExecutor(binding, { driver: { ...fake.module, Connection }, env: { S135_USER: 'u', S135_PASSWORD: 'p' } });
+    const executor = createTediousExecutor(binding, { driver: { ...fake.module, Connection }, env: { TEST_USER: 'u', TEST_PASSWORD: 'p' } });
     const server = createServer({ state: { environments: new Map([['alpha', { binding, executor }]]) } });
     const response = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'query', arguments: { sql } } });
     await executor.close();

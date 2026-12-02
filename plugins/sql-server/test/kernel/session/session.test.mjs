@@ -20,7 +20,23 @@ describe('the guard batch', () => {
   it('a server that is not the expected one is refused-identity, its connection discarded, and nothing else sent', async () => {
     const h = harness({ driver: { answer: (sql, { batch }) => (batch && /THROW 51001/.test(sql) ? new DriverError('the server is not the one expect names', { kind: 'server', number: 51001 }) : undefined) } });
     const alpha = bind('alpha', { expect: { serverName: 'ALPHA' } });
-    await assert.rejects(h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]), { code: 'refused-identity', environment: 'alpha' });
+    await assert.rejects(h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]), {
+      code: 'refused-identity',
+      environment: 'alpha',
+      message: "alpha: the server is not the one the environment's expect block names, so nothing was sent",
+    });
+    assert.equal(h.driver.sends(), 0);
+    await flush();
+    assert.deepEqual(closed(h.driver), [1]);
+  });
+
+  it('a connection not signed in as its own login is identity-drift, with its own message, its connection discarded, and nothing else sent', async () => {
+    const h = harness({ driver: { answer: (sql, { batch }) => (batch && /THROW 51000/.test(sql) ? new DriverError('the connection is not signed in as its own login', { kind: 'server', number: 51000 }) : undefined) } });
+    await assert.rejects(h.session(bind('alpha')).run('app', [{ sql: 'SELECT 1 AS n' }]), {
+      code: 'identity-drift',
+      environment: 'alpha',
+      message: 'alpha: the connection is not signed in as its own login, so nothing was sent',
+    });
     assert.equal(h.driver.sends(), 0);
     await flush();
     assert.deepEqual(closed(h.driver), [1]);
@@ -78,6 +94,22 @@ describe('the session lease', () => {
     assert.deepEqual(closed(h.driver), [1]);
     void running;
   });
+
+  for (const how of ['the signal', 'abort()']) {
+    it(`LEASE a driver cancel that throws on ${how} is logged, and the connection is still discarded`, async () => {
+      const h = harness();
+      const controller = new AbortController();
+      const lease = await h.session(bind('alpha')).lease('app', { signal: controller.signal });
+      h.driver.state.connections[0].cancel = () => {
+        throw new Error('cancel exploded');
+      };
+      if (how === 'the signal') controller.abort();
+      else await lease.abort();
+      await flush();
+      assert.equal(h.lines.filter((line) => /event=cancel-failed environment=alpha role=read /.test(line)).length, 1);
+      assert.deepEqual(closed(h.driver), [1]);
+    });
+  }
 });
 
 describe('impersonated reads', () => {

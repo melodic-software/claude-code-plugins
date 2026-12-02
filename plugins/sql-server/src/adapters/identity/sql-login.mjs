@@ -7,14 +7,15 @@ const FIELDS = ['user', 'password'];
 /** The config pointer of one secret reference; it also keys the provider's memo and single flight. */
 const pointer = (environment, role, field) => `environments.${environment}.${role === 'write' ? 'write.auth' : 'auth'}.${field}`;
 
-/** A secret command failure as a call outcome: a helper timeout is a timeout, any other failure a failed sign-in. */
+/** A secret command failure as a call outcome: a helper timeout, clean or not, is a timeout, any other failure a failed sign-in. */
 function outcomeOf(error, environment) {
   if (error?.name !== 'SecretCommandError') return error;
+  const timedOut = error.timedOut === true;
   return new OutcomeError(`${environment}: ${error.message}`, {
-    code: error.code === 'secret-command-timeout' ? 'timeout' : 'auth-failed',
+    code: timedOut ? 'timeout' : 'auth-failed',
     phase: 'secret',
     environment,
-    timedOut: error.timedOut === true,
+    timedOut,
   });
 }
 

@@ -9,7 +9,7 @@ import { ConfigError } from '../../../src/kernel/config/model.mjs';
 import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url));
-const snapshot = JSON.parse(readFileSync(fixture('s109-bind-snapshot.json'), 'utf8'));
+const snapshot = JSON.parse(readFileSync(fixture('fixture-config-bindings.json'), 'utf8'));
 const projectDir = mkdtempSync(join(tmpdir(), 'sql-server-project-'));
 after(() => rmSync(projectDir, { recursive: true, force: true }));
 

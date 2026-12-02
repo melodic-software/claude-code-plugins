@@ -23,8 +23,8 @@ after(() => {
 
 /** A helper that prints the value to stderr and stdout, then ends as the script says. */
 const helper = (tail = '') => ({
-  command: [process.execPath, '-e', `process.stderr.write(process.env.S7_SECRET);process.stdout.write(process.env.S7_SECRET);${tail}`],
-  allowedEnv: ['S7_SECRET'],
+  command: [process.execPath, '-e', `process.stderr.write(process.env.TEST_SECRET);process.stdout.write(process.env.TEST_SECRET);${tail}`],
+  allowedEnv: ['TEST_SECRET'],
 });
 
 const HELPERS = {
@@ -39,7 +39,7 @@ function configFile() {
   const environments = Object.fromEntries(
     Object.entries(HELPERS).map(([name, password]) => [
       name,
-      { server: `${name}.example.test`, databases: ['app'], auth: { type: 'sql-login', user: { env: 'S7_USER' }, password } },
+      { server: `${name}.example.test`, databases: ['app'], auth: { type: 'sql-login', user: { env: 'TEST_USER' }, password } },
     ]),
   );
   const path = join(dir, 'config.json');
@@ -56,7 +56,7 @@ async function serve(driver, messages) {
   output.on('data', (chunk) => (out += chunk));
   stderr.on('data', (chunk) => (err += chunk));
   const argv = ['--config', configFile(), ...Object.keys(HELPERS).flatMap((name) => ['--environment', name])];
-  const running = main({ argv, input, output, stderr, projectDir, driver, clock: systemClock, env: { ...process.env, S7_USER: 'reader', S7_SECRET: SENTINEL } });
+  const running = main({ argv, input, output, stderr, projectDir, driver, clock: systemClock, env: { ...process.env, TEST_USER: 'reader', TEST_SECRET: SENTINEL } });
   input.write(messages.map((message) => `${JSON.stringify(message)}\n`).join(''));
   await until(() => out.split('\n').length > messages.length, 'every call to answer', 20_000);
   input.end();
@@ -135,7 +135,7 @@ describe('S85 no resolved secret reaches any server output', () => {
   it('REDACT-SHORT a password under four characters gets one stderr warning at sign-in, naming its pointer and never the value', async () => {
     const SHORT = 'q7z';
     const path = join(dir, 'short.json');
-    const auth = { type: 'sql-login', user: { env: 'S7_USER' }, password: { env: 'S7_SHORT' } };
+    const auth = { type: 'sql-login', user: { env: 'TEST_USER' }, password: { env: 'TEST_SHORT' } };
     writeFileSync(path, JSON.stringify({ schemaVersion: 1, environments: { short: { server: 'short.example.test', databases: ['app'], auth } } }));
     const input = new PassThrough();
     const output = new PassThrough();
@@ -147,7 +147,7 @@ describe('S85 no resolved secret reaches any server output', () => {
     const running = main({
       argv: ['--config', path, '--environment', 'short'],
       input, output, stderr, projectDir, driver: createFakeDriver(), clock: systemClock,
-      env: { ...process.env, S7_USER: 'reader', S7_SHORT: SHORT },
+      env: { ...process.env, TEST_USER: 'reader', TEST_SHORT: SHORT },
     });
     input.write(`${JSON.stringify(query(1, 'short'))}\n${JSON.stringify(query(2, 'short'))}\n`);
     await until(() => out.split('\n').length > 2, 'both calls to answer', 20_000);

@@ -6,6 +6,7 @@ export const OUTCOMES = Object.freeze({
   busy: "every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs",
   committed: 'nothing to do: the write committed',
   'failed-before-send': 'nothing reached the database; fix the cause the message names and retry',
+  'identity-drift': 'the connection runs as a login other than the one it signed in with, so it was discarded and nothing was sent; retry, and if it repeats, report the message and the server log',
   internal: 'the server hit an unexpected error; retry once, then report the message and the server log',
   'lock-timeout': 'another session held a lock past limits.lockTimeoutMs; retry later or read less',
   refused: 'the call was refused before it reached the database; read the message for the rule',
@@ -23,15 +24,15 @@ export const OUTCOMES = Object.freeze({
 /** Every code a tool error can carry: the outcomes and the refusals. */
 export const CATALOG = Object.freeze(Object.fromEntries(Object.entries({ ...OUTCOMES, ...REFUSALS }).sort(([a], [b]) => a.localeCompare(b))));
 
-/** Codes no path raises yet, each with the phase that adds its raising path; that phase removes its rows. */
+/** Codes no path raises yet, each with the feature that will raise it. */
 export const PENDING = Object.freeze({
-  committed: 'phase 9',
-  'failed-before-send': 'phase 9',
-  refused: 'phase 9',
-  'rolled-back': 'phase 9',
-  'rolled-back-count-mismatch': 'phase 9',
-  'rolled-back-signature-mismatch': 'phase 10',
-  unknown: 'phase 9',
+  committed: 'audited writes',
+  'failed-before-send': 'audited writes',
+  refused: 'audited writes',
+  'rolled-back': 'audited writes',
+  'rolled-back-count-mismatch': 'audited writes',
+  'rolled-back-signature-mismatch': 'scripts',
+  unknown: 'audited writes',
 });
 
 /** Where in a call's budget it stopped. */

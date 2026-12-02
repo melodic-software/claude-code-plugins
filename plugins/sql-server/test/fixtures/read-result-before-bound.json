@@ -67,10 +67,10 @@
         "auth": {
           "type": "sql-login",
           "user": {
-            "env": "S135_USER"
+            "env": "TEST_USER"
           },
           "password": {
-            "env": "S135_PASSWORD"
+            "env": "TEST_PASSWORD"
           }
         },
         "limits": {

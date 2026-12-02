@@ -324,13 +324,13 @@ describe('concurrent cache writers', () => {
 
 describe('the last-known-good key and the listed environment', () => {
   const TOKEN = 'p7-token-4b2e91';
-  const listing = (script) => ({ command: [process.execPath, '-e', script], cacheLastKnownGood: true, allowedEnv: ['P7_TOKEN'] });
+  const listing = (script) => ({ command: [process.execPath, '-e', script], cacheLastKnownGood: true, allowedEnv: ['TEST_TOKEN'] });
   const PRINTS = listing('process.stdout.write("sentinel-7c-live")');
   const SOFT = listing(`process.exit(${SOFT_EXIT_CODE})`);
   // One cacheKey stands for one server, port, principal, argv and field, as sql-login builds it.
   const OPTIONS = { key: 'alpha', label: LABEL, cacheKey: JSON.stringify(['db.example.test', 1433, 'principal', ['/opt/helper'], 'password']) };
   const providersFor = (base, token) =>
-    createSecretProviders({ env: { ...process.env, P7_TOKEN: token }, clock: systemClock, dataDir: base, acl: WIN ? passingAcl : undefined });
+    createSecretProviders({ env: { ...process.env, TEST_TOKEN: token }, clock: systemClock, dataDir: base, acl: WIN ? passingAcl : undefined });
 
   it('CACHE-KEY two references alike but for a listed env value miss each other\'s entry, and no value reaches the file name or file', async () => {
     const base = mkdtempSync(join(tmpdir(), 'sql-server-cache-env-'));
@@ -361,7 +361,7 @@ describe('the last-known-good key and the listed environment', () => {
     dirs.push(base);
     const events = [];
     const secrets = createSecretProviders({
-      env: { ...process.env, P7_TOKEN: TOKEN },
+      env: { ...process.env, TEST_TOKEN: TOKEN },
       clock: systemClock,
       dataDir: base,
       acl: WIN ? passingAcl : undefined,
@@ -376,7 +376,7 @@ describe('the last-known-good key and the listed environment', () => {
     mkdirSync(join(dir, file));
     writeFileSync(join(dir, file, 'keep'), '');
     const again = createSecretProviders({
-      env: { ...process.env, P7_TOKEN: TOKEN },
+      env: { ...process.env, TEST_TOKEN: TOKEN },
       clock: systemClock,
       dataDir: base,
       acl: WIN ? passingAcl : undefined,

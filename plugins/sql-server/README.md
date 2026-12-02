@@ -94,6 +94,7 @@ and `unreachable`, and a `next` step. `structuredContent` holds the same fields 
 | `environment-required` | name one of the allowed environments in the environment argument; describe_environments lists them |
 | `expected-rows-above-max` | split the write so each call expects no more rows than the environment's write.maxRows |
 | `failed-before-send` | nothing reached the database; fix the cause the message names and retry |
+| `identity-drift` | the connection runs as a login other than the one it signed in with, so it was discarded and nothing was sent; retry, and if it repeats, report the message and the server log |
 | `internal` | the server hit an unexpected error; retry once, then report the message and the server log |
 | `invalid-arguments` | match the tool's input schema |
 | `lock-timeout` | another session held a lock past limits.lockTimeoutMs; retry later or read less |
@@ -223,10 +224,10 @@ Each call takes a connection from the process's pools and runs, in order:
 1. One batch: `IF @@TRANCOUNT > 0 ROLLBACK`, `SET IMPLICIT_TRANSACTIONS OFF`, `SET XACT_ABORT ON`,
    `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`, `SET LOCK_TIMEOUT <lockTimeoutMs>` and
    `SET DEADLOCK_PRIORITY <deadlockPriority>`, a check that the session is signed in as its own
-   login, and, when the environment sets `expect`, a check of `@@SERVERNAME` and
-   `SERVERPROPERTY('EngineEdition')` that refuses a different server with `refused-identity`
-   before the statement is sent. It runs as a plain batch, because SQL Server restores a `SET`
-   made inside `sp_executesql` when that batch returns.
+   login that refuses one that is not with `identity-drift`, and, when the environment sets
+   `expect`, a check of `@@SERVERNAME` and `SERVERPROPERTY('EngineEdition')` that refuses a
+   different server with `refused-identity` before the statement is sent. It runs as a plain
+   batch, because SQL Server restores a `SET` made inside `sp_executesql` when that batch returns.
 2. The statement, in autocommit: no transaction is opened around it. On `query`, when the
    environment sets `limits.maxDop` or `limits.maxGrantPercent`, the server appends
    `OPTION (MAXDOP n, MAX_GRANT_PERCENT = p)` on a line of its own, after any trailing semicolon

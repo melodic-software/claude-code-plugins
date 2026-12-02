@@ -24,7 +24,7 @@ const MODE_FILE = join(dir, 'mode');
 const HELPER = [
   process.execPath,
   '-e',
-  "const m=require('fs').readFileSync(process.argv[1],'utf8');if(m==='soft')process.exitCode=75;else if(m==='hard')process.exitCode=1;else process.stdout.write(process.env.S7_SECRET)",
+  "const m=require('fs').readFileSync(process.argv[1],'utf8');if(m==='soft')process.exitCode=75;else if(m==='hard')process.exitCode=1;else process.stdout.write(process.env.TEST_SECRET)",
   MODE_FILE,
 ];
 
@@ -32,7 +32,7 @@ function configFile(password, server) {
   const path = join(dir, 'config.json');
   writeFileSync(path, JSON.stringify({
     schemaVersion: 1,
-    environments: { alpha: { server, databases: ['app'], auth: { type: 'sql-login', user: { env: 'S7_USER' }, password } } },
+    environments: { alpha: { server, databases: ['app'], auth: { type: 'sql-login', user: { env: 'TEST_USER' }, password } } },
   }));
   return path;
 }
@@ -50,7 +50,7 @@ async function run(mode, { data = dataDir, cache = true, argDir, method = 'tools
   output.on('data', (chunk) => (out += chunk));
   stderr.on('data', (chunk) => (err += chunk));
   writeFileSync(MODE_FILE, mode);
-  const password = { command: HELPER, allowedEnv: ['S7_SECRET'], ...(cache ? { cacheLastKnownGood: true } : {}) };
+  const password = { command: HELPER, allowedEnv: ['TEST_SECRET'], ...(cache ? { cacheLastKnownGood: true } : {}) };
   const signedIn = [];
   const driver = createFakeDriver({
     connectError: (attempt, target) => {
@@ -58,7 +58,7 @@ async function run(mode, { data = dataDir, cache = true, argDir, method = 'tools
       return refuse ? REFUSED : undefined;
     },
   });
-  const env = { ...process.env, S7_USER: 'reader', S7_SECRET: secret, CLAUDE_PLUGIN_DATA: data };
+  const env = { ...process.env, TEST_USER: 'reader', TEST_SECRET: secret, CLAUDE_PLUGIN_DATA: data };
   if (data === null) delete env.CLAUDE_PLUGIN_DATA;
   const argv = ['--config', configFile(password, server), '--environment', 'alpha', ...(argDir === undefined ? [] : ['--data-dir', argDir])];
   const running = main({ argv, input, output, stderr, projectDir, driver, clock: systemClock, env });
