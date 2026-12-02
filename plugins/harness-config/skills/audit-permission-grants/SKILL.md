@@ -173,13 +173,16 @@ the denominator beside it. `NOTHING TO AUDIT` is **not** that outcome; see "Repo
 - **This skill (marketplace plugin).** Audits grants for portability and auto mode durability
   across frontmatter and every settings scope, and writes nothing.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`) wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset; any value but `on` or `off` is named and that layer dropped); with none set they are on. When off, skip the offer below and write nothing in its place.
+
 **Routing.** When a finding calls for adding, removing, or rewriting a settings rule, offer it to
 the person: If /permissions is available in your session (gate basis: not gated in the extraction,
-though a host may lack it; records in [reference/native-surfaces.md](reference/native-surfaces.md)),
+though a host may lack it; records in [reference/native-surfaces.md](reference/native-surfaces.md))
+and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)),
 you can run it instead of or alongside editing the file by hand. A grant
 in `allowed-tools` frontmatter is outside the dialog; the finding's own remedy applies there. When
-the caller passes `--unattended`, the run records the offer in its output
-instead of asking; without that flag it asks.
+the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /permissions`
+in the output, and do not ask; without that flag it asks.
 
 **Mutation gate.** `/permissions` writes whichever scope the person edits. This skill never runs
 it on the person's behalf.
