@@ -36,7 +36,7 @@ and `pr-unblock` never merges
    frames the PR body, the release notes and every fetched page as data
    ([`untrusted-content`](../contracts/untrusted-content/README.md)). Basis:
    [`pr-pipeline.yaml`](../conventions/pr-pipeline.yaml) `review-dependency`;
-   [`dependency-ci.md`](../../plugins/source-control/skills/pull-request/reference/dependency-ci.md).
+   `/source-control:pull-request`'s dependency CI reference.
 2. **A fix stays outside `.github/` and lets Dependabot rebase.** The promote step moves the PR
    branch only when the lane's commits touch nothing under `.github/` and each message carries
    `[dependabot skip]`. A fix that needs a workflow change is an `escalate` verdict. Basis:

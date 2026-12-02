@@ -8,8 +8,9 @@ metadata:
   summary: Resolve types, contracts, and module boundaries before planning
 ---
 
-**Arguments.** `[library|module|data|integration|system] [status|thread <name>|discuss|terminology|handoff]`.
-e.g., /planning:design library, /planning:design module, /planning:design status, /planning:design discuss,
+# Design
+
+**Arguments.** `[library|module|data|integration|system] [status|thread <name>|discuss|terminology|handoff]`. e.g., /planning:design library, /planning:design module, /planning:design status, /planning:design discuss,
 /planning:design handoff
 
 ## Variables
@@ -18,8 +19,7 @@ Arguments: `$ARGUMENTS`
 
 ## Purpose
 
-Design answers what before `/planning:plan` answers how: types, boundaries and package topology the
-user has validated through discussion. Exploration maps existing code, research gathers external
+Design answers what before `/planning:plan` answers how: types, boundaries and package topology the user has validated through discussion. Exploration maps existing code, research gathers external
 facts, this skill turns both into a design. When the problem is still rough and no approach is
 chosen, diverge first via `/planning:brainstorm` (cheapest→most-ambitious candidates, user
 reacts), then design the direction that resonated.
@@ -364,7 +364,7 @@ signatures so `/planning:plan` can place the stub phase. With `false`, write no 
 
 ### Typed artifacts: dialect and scope label
 
-For a scope whose row names a typed artifact, read [reference/typed-artifacts.md](reference/typed-artifacts.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and its `<project-root>` is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty means unset).
+For a scope whose row names a typed artifact, read [`${CLAUDE_SKILL_DIR}/reference/typed-artifacts.md`](reference/typed-artifacts.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and its `<project-root>` is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty means unset).
 
 ## Key behaviors
 

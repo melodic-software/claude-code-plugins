@@ -354,7 +354,7 @@ Read the noise report's lines this way:
   changes only this line, the count of cases at or above the threshold. Every score interval, the
   delta line included, uses the normal method paired over cases whatever the setting, because a
   case score is not a proportion of trials. So a normal delta interval under `wilson` is the
-  setting working as designed, and nothing needs checking ([local-decisions.md, Interval method](../methodology/reference/local-decisions.md#interval-method)).
+  setting working as designed, and nothing needs checking ([local-decisions.md](../methodology/reference/local-decisions.md), "Interval method").
 
 Spot-read outputs against verdicts before trusting any delta. For each case whose delta you
 report, open a few runs from each arm (the grader explanations in `results.json`, and the kept
@@ -393,7 +393,7 @@ every other cut keeps the detection control.
 
 ## Calibrating a judge
 
-Trust an `llm` grader's scores only after its judge, the model the suite uses, agrees with labeled answers on at least 90% of runs, and report any judge grader that is not calibrated as uncalibrated, never trusted silently. Before the first full run of a suite with a judge grader (`llm` or `baseline`), read [reference/calibrating-a-judge.md](reference/calibrating-a-judge.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+Trust an `llm` grader's scores only after its judge, the model the suite uses, agrees with labeled answers on at least 90% of runs, and report any judge grader that is not calibrated as uncalibrated, never trusted silently. Before the first full run of a suite with a judge grader (`llm` or `baseline`), read [`${CLAUDE_SKILL_DIR}/reference/calibrating-a-judge.md`](reference/calibrating-a-judge.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## CI
 

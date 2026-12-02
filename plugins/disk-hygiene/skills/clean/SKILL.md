@@ -25,9 +25,9 @@ metadata:
   summary: Audit a directory tree for stale leftovers and remove validated paths
 ---
 
-**Arguments.** `[--execute] [--deep] [--max-depth <N>] [--sizes-only] [--policy <file>] [--quiet] <target-directory>`. Full form: `[--execute] [--deep] [--policy <policy.json>] [--max-depth <N>] [--confirmed-large-scan] [--sizes-only] [--quiet] [--root-children [--root-child <name>]...] <target-directory>`
-
 # Disk hygiene
+
+**Arguments.** `[--execute] [--deep] [--max-depth <N>] [--sizes-only] [--policy <file>] [--quiet] <target-directory>`. Full form: `[--execute] [--deep] [--policy <policy.json>] [--max-depth <N>] [--confirmed-large-scan] [--sizes-only] [--quiet] [--root-children [--root-child <name>]...] <target-directory>`
 
 Audit first; mutate only after a fresh deterministic preview and explicit approval of one tier. A
 filename pattern is a discovery hint, never proof that an entry is junk. **Safe tidiness is the

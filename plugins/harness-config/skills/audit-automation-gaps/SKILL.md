@@ -9,6 +9,8 @@ metadata:
   summary: Audit the repo's automation landscape for hook, MCP, skill, and subagent gaps worth adding
 ---
 
+# Audit automation gaps
+
 **Arguments.** `[--recommend-only] [--implement] [hooks|mcp|skills|subagents|scheduled|all]`. default: all
 
 ## Pre-computed context
@@ -44,7 +46,7 @@ This skill ships no hook-enumeration mode, by decision. The native `/hooks` menu
 
 ## Boundary, the bundled `update-config` skill
 
-[`audit`'s Boundary](../audit/SKILL.md#boundary-the-bundled-update-config-skill) owns the surfaces and mutation gate.
+[`audit`'s Boundary](../audit/SKILL.md), "Boundary, the bundled `update-config` skill" owns the surfaces and mutation gate.
 Phase 4 makes each approved settings-file edit through `update-config` when it resolves; other files it writes directly.
 
 ## Boundary, the `claude-code-setup` marketplace plugin
@@ -383,7 +385,7 @@ only durable copy, and an uninstall can delete it.
 
 ## Phase 4: Implement (if `--implement` or user requests)
 
-Runs only with `--implement` or when the user picks items: read [context/implement.md](context/implement.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and its `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`.
+Runs only with `--implement` or when the user picks items: read [`${CLAUDE_SKILL_DIR}/context/implement.md`](context/implement.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and its `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`.
 
 ## Quality Principles
 

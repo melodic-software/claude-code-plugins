@@ -9,6 +9,8 @@ metadata:
   summary: Execute accepted audit findings down the rollback ladder behind a per-item human gate
 ---
 
+# Realign
+
 **Arguments.** `[finding-id ...] [layer ...]`. Default: every finding awaiting a decision, in the artifact's order
 
 ## Repository context. Gather first

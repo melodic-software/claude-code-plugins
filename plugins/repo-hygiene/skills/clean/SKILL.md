@@ -54,6 +54,8 @@ metadata:
   summary: Clean caches, build artifacts, stale branches, and stashes per repo
 ---
 
+# Clean
+
 **Arguments.** `[scan|caches|build|git|stash|tree|all|<tier>-batch|aliases…] [--repo <repo> ...]`. Bare → menu or auto-detect. The action list is [context/action-router.md](context/action-router.md) "Canonical actions". Repository-selection flags after the action pick a batch form's repos: `--repo`, `--repos-from` and `--skip` for every batch form and audit, `--owner` and `--fleet` for the §8 forms only.
 
 ## Purpose

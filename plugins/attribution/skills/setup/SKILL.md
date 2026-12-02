@@ -6,6 +6,8 @@ disable-model-invocation: true
 allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/list-corpus.sh:*)", "Bash(${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/check-stamps.sh:*)", "Bash(bash ${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh:*)", "Bash(bash ${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh:*)", "Bash(git:*)", "Bash(jq:*)", "Bash(grep:*)", "Bash(test:*)"]
 ---
 
+# Setup
+
 ## Repository context. Resolve in order
 
 Run these in order, each as its own Bash call: each later call takes the literal value an earlier

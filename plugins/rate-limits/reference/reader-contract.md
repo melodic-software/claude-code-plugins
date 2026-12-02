@@ -33,6 +33,16 @@ when [Settings](https://code.claude.com/docs/en/settings) or
 [Authentication](https://code.claude.com/docs/en/authentication) documents the account fields of
 `~/.claude.json`.
 
+## Contents
+
+- [Operable floor (consumers inline these values verbatim)](#operable-floor-consumers-inline-these-values-verbatim)
+- [Snapshot file shape](#snapshot-file-shape)
+- [Capability detection (fail-open)](#capability-detection-fail-open)
+- [Cloud / remote sessions (expected degraded mode)](#cloud--remote-sessions-expected-degraded-mode)
+- [Detection records (reactive fallback)](#detection-records-reactive-fallback)
+- [Invariants and boundaries](#invariants-and-boundaries)
+- [Consumers](#consumers)
+
 ## Operable floor (consumers inline these values verbatim)
 
 - **Snapshot file (fixed path):** `~/.claude/rate-limits/rate-limits.json`

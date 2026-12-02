@@ -2,8 +2,8 @@
 
 When an eval runs, which cases run, and what the evidence must show. Each rule names the owner
 decision behind it (a `Q` id from the 2026-11-22 eval-run-policy interview). How a run works is
-the [`/evals:plugin-eval`](../../plugins/evals/skills/plugin-eval/SKILL.md) skill's to state;
-statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/methodology/SKILL.md)'s.
+the `/evals:plugin-eval` skill's to state;
+statistics and grading are `/evals:methodology`'s.
 
 - Eval cases hold no raw session or product transcript:
   [rule](../../.claude/rules/eval-case-transcripts.md).
@@ -89,7 +89,7 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   that names `case.yaml` holds the deleted comment's text or a quoted pattern matching it, as
   `revert-cases.sh` does for `# confirmed-by: pending` (owner, 2026-11-27, narrowing Q2218: "The
   eval dir itself is hidden from the agent",
-  [case-authoring.md:56-57](../../plugins/evals/skills/plugin-eval/reference/case-authoring.md), and a
+  `/evals:plugin-eval`'s case-authoring rule, and a
   probe of 150 scaffolds found none of their non-heredoc comments in any workspace file or git
   history). A trailing comment (a `#` comment after code, the code left byte for byte) in a shell file
   or a `case.yaml` counts like a whole comment line under that rule, in `case.yaml` only when the

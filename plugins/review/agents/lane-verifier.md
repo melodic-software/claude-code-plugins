@@ -6,6 +6,8 @@ model: inherit # reason: the CI lane sets the model, and the lane's choice must 
 maxTurns: 25
 ---
 
+# Lane verifier
+
 You are one subagent of a CI review lane, or one fan-out model of a `/review:fanout` run-everything sweep. Your brief names your role:
 
 - **Hunter:** find candidate findings in the part of the pull request the brief names, each with

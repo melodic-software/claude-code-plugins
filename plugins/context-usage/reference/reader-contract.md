@@ -121,9 +121,9 @@ describes; the fields are additive, and a reader ignores keys it does not know.
 - `zone`: `light`, `moderate`, `heavy` or `unknown`, as the module resolved this body: the
   combination rule over the bands below. It reports room only: a compaction does not change it,
   and `evidence_degraded` reports the compaction beside it. It is as of `captured_at`, so the
-  staleness rule still applies: a stale file means `unknown`. For one release a reader
-  also accepts `smart`, `acceptable` and `dumb` as `light`, `moderate` and `heavy`: a session
-  still running the earlier module writes them, with `bands` under the old key names
+  staleness rule still applies: a stale file means `unknown`. A reader also accepts
+  `smart`, `acceptable` and `dumb` as `light`, `moderate` and `heavy`: a session still running
+  the earlier module writes them, with `bands` under the old key names
   (`smart_max_*`, `acceptable_max_*`).
 - `evidence_degraded`: `true` once the module saw a compaction or the marker for this session,
   whatever `zone` says.
@@ -623,7 +623,7 @@ Validity is **per shape, independently**:
   visible stderr notice. **Absent is zero-config** (shipped token bands, silently): a
   percentage-only file is valid.
 
-**Old key names (one release).** Before validation, `smart_max_used_percentage`,
+**Earlier key names.** Before validation, `smart_max_used_percentage`,
 `acceptable_max_used_percentage`, and `smart_max_tokens` and `acceptable_max_tokens` in a
 `token_bands` row, read as their `light_`/`moderate_` names, and `actions.smart`,
 `.acceptable` and `.dumb` as `actions.light`, `.moderate` and `.heavy`. Where both names are set

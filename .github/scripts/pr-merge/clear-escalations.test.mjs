@@ -1,6 +1,7 @@
 // test-scope: .github/workflows/*.yml
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { workflowText } from "../lib/workflow-text.mjs";
 import { main, MENDED_OUTPUT, NATIVE_READS_PER_RUN, REQUIRED_SUITE_MARKER, SESSION_CHECKS_PER_RUN } from "./clear-escalations.mjs";
@@ -18,7 +19,8 @@ const ACTIONS_BOT = { login: "github-actions[bot]", type: "Bot" };
 const MAIN = "a".repeat(40);
 const HEAD = "b".repeat(40);
 const KEY = "c".repeat(40);
-const ENV = { GITHUB_REPOSITORY: REPO, KILL_SWITCH: "proceed", TRACKER_CONFIG: "/nonexistent/work-items.yaml" };
+const STRICT = fileURLToPath(new URL("./fixtures/escalation-holds-on.json", import.meta.url));
+const ENV = { GITHUB_REPOSITORY: REPO, KILL_SWITCH: "proceed", TRACKER_CONFIG: "/nonexistent/work-items.yaml", RESOLVED_CONFIG: STRICT };
 
 const escalationBody = (reason, codeLabel = "Lane code") =>
   `<!-- work-items:escalation lane=pr-unblock kind=escalated -->\n<!-- pr-unblock resume-key=${KEY} -->\n### pr-unblock / report-escalation\nHeld for a person: why.\n\n- ${codeLabel}: \`${reason}\`\n- Resume key: \`${KEY}\` (the head the lane stopped on)\n- To resume: deal with the reason above.\n`;
@@ -229,6 +231,21 @@ test("a person's comment, review, or review comment after the label keeps it", a
     const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated(), spoke] });
     await run(w);
     assert.deepEqual(w.writes(), [], spoke.event);
+  }
+});
+
+function switchesOff() {
+  const file = join(TRUSTED_DIR, "resolved-off.json");
+  writeFileSync(file, JSON.stringify({ merge: { "escalation-freeze-on-comment": false, "escalation-trusted-push": false } }));
+  return { RESOLVED_CONFIG: file };
+}
+
+test("with merge.escalation-freeze-on-comment false, a person's comment, review or reply after the label keeps nothing, and the run logs it", async () => {
+  for (const spoke of [commented(OWNER, "Leave this for a person.", "2026-10-18T12:00:00Z"), reviewed(OWNER, "2026-10-18T12:00:00Z")]) {
+    const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated(), spoke] });
+    const { logs } = await run(w, switchesOff());
+    assert.equal(w.writes().length, 2, spoke.event);
+    assert.ok(logs.some((line) => line === "clear-escalations: #7 kyle-sexton commented or reviewed after needs-human went on, but merge.escalation-freeze-on-comment is off, so that keeps nothing"), logs.join("\n"));
   }
 });
 
@@ -1339,6 +1356,34 @@ test("workflow-staged stays when any push since the label is by an account off t
     await run(w, TRUST_ENV);
     assert.deepEqual(w.writes(), [], JSON.stringify(pushes));
   }
+});
+
+test("with merge.escalation-trusted-push false, a push by one of our own actors off the human list (the lanes App, a listed bot) moves the head, and the run logs each pusher", async () => {
+  for (const [pushes, logins] of [
+    [[pushedBy(APP_ACTOR)], BOT.login],
+    [[pushedBy({ login: BOT.login, id: 1, type: "Bot" })], BOT.login],
+    [[pushedBy({ login: "claude[bot]", id: 209825114, type: "Bot" })], "claude[bot]"],
+  ]) {
+    const w = world({ timeline: stagedTimeline(), mainFiles: WORKFLOW_MAIN, reader: readerFor({ pushes }) });
+    const { logs } = await run(w, { ...TRUST_ENV, ...switchesOff() });
+    assert.equal(w.writes().length, 2, JSON.stringify(pushes));
+    assert.equal(w.writes()[1].method, "DELETE");
+    assert.ok(logs.includes(`clear-escalations: #7 ${logins} is one of our actors but not a listed human, and merge.escalation-trusted-push is off, so that push counts`), logs.join("\n"));
+  }
+});
+
+test("with merge.escalation-trusted-push false, a push by an account that is not one of our actors still keeps the label", async () => {
+  for (const pushes of [[pushedBy(STRANGER)], [pushedBy(STRANGER, "e".repeat(40), "2026-10-18T10:30:00Z"), pushedBy(APP_ACTOR)]]) {
+    const w = world({ timeline: stagedTimeline(), mainFiles: WORKFLOW_MAIN, reader: readerFor({ pushes }) });
+    await run(w, { ...TRUST_ENV, ...switchesOff() });
+    assert.deepEqual(w.writes(), [], JSON.stringify(pushes));
+  }
+});
+
+test("with merge.escalation-trusted-push false and a trusted-actor list that does not read, even the lanes App's push keeps the label", async () => {
+  const w = world({ timeline: stagedTimeline(), mainFiles: WORKFLOW_MAIN, reader: readerFor({ pushes: [pushedBy(APP_ACTOR)] }) });
+  await run(w, { ...TRUST_ENV, TRUSTED_ACTORS_PATH: join(TRUSTED_DIR, "absent.json"), ...switchesOff() });
+  assert.deepEqual(w.writes(), []);
 });
 
 test("workflow-staged stays when the head does not contain main as it was at the escalation", async () => {

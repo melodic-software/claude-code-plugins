@@ -10,9 +10,9 @@ metadata:
   summary: Audit for copied content and correct by pointing at the living source
 ---
 
-**Arguments.** `[target] [--repo <repo> ...]`. e.g., /discipline:point-dont-copy the new setup guide, or empty to audit the work in flight. A target form (`--repo <repo>` and the others) audits those repositories instead; see [Several repositories](#several-repositories).
-
 # Point, don't copy
+
+**Arguments.** `[target] [--repo <repo> ...]`. e.g., /discipline:point-dont-copy the new setup guide, or empty to audit the work in flight. A target form (`--repo <repo>` and the others) audits those repositories instead; see [Several repositories](#several-repositories).
 
 A drift corrector for pointer-over-copy discipline. The shared method
 (re-anchor, audit the work in flight, correct forward, report) lives in
@@ -97,7 +97,7 @@ constraint, a dated research deliverable), say so and leave it.
 Resolve the verification level once with
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill point-dont-copy --file docs/conventions/discipline.yaml`
 and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
-`light` and `off` skip the method doc's step 2 and step 3 subagents, as it says, and the final reply then carries the line `verification: skipped (<level>)` verbatim, such as `verification: skipped (light)`.
+The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries.
 
 ## Several repositories
 

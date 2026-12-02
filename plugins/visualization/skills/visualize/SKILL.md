@@ -156,9 +156,9 @@ degrade **visibly** to the best terminal form with a one-line notice. Never assu
 the Artifact surface exists. A medium that does not publish keeps the page on the
 machine; a publishing one prefers publishing but degrades the same way.
 
-When a canvas server is connected, read [context/collaborative-canvas.md](context/collaborative-canvas.md) "Canvas server"; its `hosted_canvas` option value is `${user_config.hosted_canvas}`.
+When a canvas server is connected, read [`${CLAUDE_SKILL_DIR}/context/collaborative-canvas.md`](context/collaborative-canvas.md) "Canvas server"; its `hosted_canvas` option value is `${user_config.hosted_canvas}`.
 
-When the form is a diagram, read [context/diagram-target.md](context/diagram-target.md) to resolve `diagram_target`; its option value is `${user_config.diagram_target}`, and its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+When the form is a diagram, read [`${CLAUDE_SKILL_DIR}/context/diagram-target.md`](context/diagram-target.md) to resolve `diagram_target`; its option value is `${user_config.diagram_target}`, and its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 **Code-shape sketches take these same layers** (under auto they build no page, per
 layer 3; an argument or resolved medium is honored for them as for any form), with
@@ -167,7 +167,7 @@ are never rendered to HTML until this skill is wired through the rendered-views 
 never written to a diagram file. That exception overrides layer 1, the preference and
 `diagram_target`; when a page or file was asked for, say in one line why it was not produced.
 
-When the medium is a rich page or a local file, read [context/rich-page.md](context/rich-page.md) before authoring; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+When the medium is a rich page or a local file, read [`${CLAUDE_SKILL_DIR}/context/rich-page.md`](context/rich-page.md) before authoring; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 Parse every mermaid block before it is emitted, whatever the medium. Write each diagram to a
 `.mmd` file (or use the markdown file holding the ` ```mermaid ` fence) and run:
@@ -347,12 +347,11 @@ an approval or refuses a write, report it and never retry around it. The approva
 cases are probed behavior recorded in
 [context/claude-design-tool.md](context/claude-design-tool.md#the-built-in-claudedesign-tool-verification-record).
 
-The **charts mod**, built-in `cc-plugin-easel`, overlaps this skill on one form: a chart in the
-transcript. Where it loads and how it is turned off live on the upstream pages that
-[context/easel-mod.md](context/easel-mod.md) points to, beside the records behind this routing.
-**Routing:** when a transcript chart of quantities is asked for and the mod's chart tool resolves
-in this session, use that tool; this skill keeps every other form and medium, and draws its own
-chart wherever the mod is absent. It never switches the mod on or off.
+The **charts mod**, built-in `cc-plugin-easel`, overlaps this skill on one form: a chart in the transcript. Where it loads and how it is turned off live on the upstream pages that [context/easel-mod.md](context/easel-mod.md) points to, beside the records behind this routing.
+**Routing:** when a transcript chart of quantities is asked for and the mod's chart tool resolves in this session, use that tool; this skill keeps every other form and medium, and draws its own chart wherever the mod is absent. It never switches the mod on or off.
+
+- **`figma-generate-diagram` (marketplace plugin)**: draws a diagram in a FigJam file; the model or the person invokes it ([records: `${CLAUDE_SKILL_DIR}/context/figma-generate-diagram.md`](context/figma-generate-diagram.md)). **Routing:** when the person asks for FigJam as the medium, resolve `hosted_canvas` and print its line as [`${CLAUDE_SKILL_DIR}/context/collaborative-canvas.md`](context/collaborative-canvas.md) "Canvas server" says, then route to `/figma:figma-generate-diagram` (if enabled); this skill keeps every other medium. **Mutation gate:** we treat FigJam as a hosted canvas, so route only on the person's own FigJam request, and never when `hosted_canvas` is `deny` or the resolved medium keeps delivery on the machine (`publishes` false); then, or when the skill is not enabled, say why in one line and render here.
+- **`SendUserFile` (built-in tool)**: sends a session file to the person; the model calls it ([records](context/send-user-file.md)). **Routing:** when `SendUserFile` resolves in this session, send a page this skill wrote as a local HTML file (Step 3) with it, rendered, as well as reporting its path. **Mutation gate:** when the resolved medium keeps delivery on the machine (`publishes` false), do not send it.
 
 ## What this skill does NOT do
 

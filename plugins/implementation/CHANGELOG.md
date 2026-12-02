@@ -3,6 +3,14 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+- `/implementation:implement` names its phase-boundary and phase-review spokes by their full skill-folder path, so they are read from the skill's own `context/` folder instead of a `context/` folder under the plugin root, which does not exist.
+
 ## [1.1.0] - 2026-12-02
 
 ### Added

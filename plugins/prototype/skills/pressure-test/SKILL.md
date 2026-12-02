@@ -10,6 +10,8 @@ metadata:
   summary: Throwaway terminal app or shareable HTML demo pressure-testing logic or a data model
 ---
 
+# Pressure test
+
 **Arguments.** `[observe|vendor-fit] [--medium <value>] [scope]`. e.g., /prototype:pressure-test scheduling state machine,
 /prototype:pressure-test observe reservation check in renew or in a guard, or
 /prototype:pressure-test vendor-fit can the SMS service send due-date reminders. A leading `observe`

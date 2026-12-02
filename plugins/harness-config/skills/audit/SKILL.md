@@ -9,6 +9,8 @@ metadata:
   summary: Audit settings, hooks, permissions, and MCP config for drift against current official docs
 ---
 
+# Audit
+
 **Arguments.** `[--fix] [permissions|mcp|hooks|plugins|issues|effort-pins|all]`. default: all
 
 ## Pre-computed context

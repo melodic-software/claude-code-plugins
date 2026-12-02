@@ -9,6 +9,8 @@ metadata:
   summary: Find posture guidance the prompting guide says a component needs but does not carry
 ---
 
+# Audit prompting postures
+
 **Arguments.** `[skills|agents|hooks|output-styles|claude-md|rules|all]`. default: all
 
 ## Purpose

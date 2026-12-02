@@ -8,6 +8,8 @@ metadata:
   summary: Report surviving mutants on the diff or with --exercised, restoration verified, survivors classified
 ---
 
+# Audit
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
@@ -77,11 +79,11 @@ moves. Phase 4 survivor classification still runs in fresh context on every surv
 
 ## The exercised scope (`--exercised`)
 
-With `--exercised`, `--record-mutants` or `--replay-mutants`, read [context/exercised-scope.md](context/exercised-scope.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+With `--exercised`, `--record-mutants` or `--replay-mutants`, read [`${CLAUDE_SKILL_DIR}/context/exercised-scope.md`](context/exercised-scope.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## Record and replay
 
-With `--record-mutants` or `--replay-mutants`, read [context/exercised-scope.md](context/exercised-scope.md) "Record and replay"; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+With `--record-mutants` or `--replay-mutants`, read [`${CLAUDE_SKILL_DIR}/context/exercised-scope.md`](context/exercised-scope.md) "Record and replay"; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## The contract this skill holds
 
@@ -110,7 +112,7 @@ Three properties, stated first because everything below depends on them:
 Resolve the config first, then refuse, with the specific remediation, when any later check fails.
 Under `--exercised`, run them in the order [The exercised scope](#the-exercised-scope---exercised) gives.
 
-- **Config.** Read and merge every layer the setup skill's [config merge model](../setup/SKILL.md#the-config-merge-model)
+- **Config.** Read and merge every layer the setup skill's [config merge model](../setup/SKILL.md), "The config merge model"
   names, printing its warning line when the old personal file exists. **No config at any layer** →
   fall back to defaults, never refuse. **Tool with no shipped
   adapter** (checked first, installed or not) → keep the layer, name the id as having no shipped

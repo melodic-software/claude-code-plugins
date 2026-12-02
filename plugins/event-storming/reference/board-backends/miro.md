@@ -6,6 +6,17 @@ and coordinates. Skill bodies name operations only.
 
 ---
 
+## Contents
+
+- [Miro board access via the `miro` plugin](#miro-board-access-via-the-miro-plugin)
+- [Operations on this backend](#operations-on-this-backend)
+- [EventStorming Color Mapping](#eventstorming-color-mapping)
+- [Board Setup for EventStorming](#board-setup-for-eventstorming)
+- [Agentic Integration](#agentic-integration)
+- [Limitations](#limitations)
+- [Gotchas](#gotchas)
+- [Sources](#sources)
+
 ## Miro board access via the `miro` plugin
 
 The live-board path uses the first-party **`miro` plugin**, a bundled local-stdio MCP server that
@@ -283,7 +294,7 @@ Next Event       x=1600    row: Domain Events
 - Process Modeling legend (7 types): `500w x 1600h`
 - Design-Level legend (8+ types): `500w x 1800h`
 - Legend stickies inside: stack vertically with 200px spacing, starting at the frame's top y + 100px offset
-- **Visual check required:** After placing legend stickies, verify via screenshot that all stickies are visible within the frame bounds. Frame overflow = stickies hidden behind the white frame background
+- **Visual check required:** After placing legend stickies, verify via screenshot that all stickies are visible within the frame bounds. Frame overflow means stickies are hidden behind the white frame background
 - **Place legend stickies at absolute coordinates, not with `parent_id`**, so each lands at the
   coordinate computed against the y-coordinate tables above. Keeping the legend stickies parentless
   also means they survive deletion of the legend frame. For how a parent changes an item's

@@ -8,6 +8,8 @@ metadata:
   summary: Stress-test a plan or the incumbent approach adversarially
 ---
 
+# Devils advocate
+
 **Arguments.** `[deep|shallow] [incumbent [target]|<plan text or file path>]`. An optional leading
 deep/shallow sets research depth; with no argument, work from conversation context.
 

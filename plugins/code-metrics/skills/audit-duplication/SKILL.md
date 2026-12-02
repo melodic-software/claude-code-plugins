@@ -10,6 +10,8 @@ metadata:
   summary: Clone groups minus the replication the repo declares, no verdict
 ---
 
+# Audit duplication
+
 ## Pre-computed context
 
 Current branch: !`git branch --show-current 2>/dev/null || echo "unknown"`
@@ -121,11 +123,10 @@ your notes and compare by hand.
 
 Everything tunable resolves through the code-metrics layers (team
 `docs/conventions/code-metrics.yaml`, personal override `docs/conventions/code-metrics.local.yaml`; per-key override; keys in `${CLAUDE_PLUGIN_ROOT}/reference/config.md`):
-`duplication.min_tokens` (default 50), `duplication.min_lines` (default 5),
+`duplication.min_tokens`, `duplication.min_lines`,
 `duplication.ignore` (globs handed to the detector's own ignore option), `duplication.max_size`
-(default `1mb`, binary units; a larger file is left out of the scan and reported), `duplication.max_lines`
-(default `null`, no line cap), `duplication.rollup_depth` (default 2, how deep the markdown
-per-directory rollup lists), and `scope.registries` (sanctioned-replication registries, each path
+(binary units; a larger file is left out of the scan and reported), `duplication.max_lines`
+(a line cap), `duplication.rollup_depth` (how deep the markdown per-directory rollup lists), and `scope.registries` (sanctioned-replication registries, each path
 relative to the repository root, each also nameable on the command line with `--registry`, and
 read by every audit in this plugin; `duplication.registries` is the older name and still resolves
 when the scope-level list is empty). A cap of `null` or `0` means no cap. `/code-metrics:setup`

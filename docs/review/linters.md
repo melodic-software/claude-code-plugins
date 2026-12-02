@@ -4,7 +4,7 @@
   configuration fixes every finding it raises across the whole tree, so the default branch stays
   clean when it merges. A finding it cannot fix gets a suppression with its reason, in the same PR.
 - When a new rule's findings are too many to fix in one reviewable PR, the PR follows
-  [`/toolchain:ratchet`'s lint rollout rule](../../plugins/toolchain/skills/ratchet/SKILL.md#2-the-lint-rollout-rule)
+  `/toolchain:ratchet`'s lint rollout rule
   instead, which makes it a **baselined rule**. Its baseline is the record that it is one; this page
   keeps no list.
 - A baselined rule's violations go down three ways at once: a whole-tree fix PR at any time, a

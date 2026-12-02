@@ -88,8 +88,8 @@ evaluated on 2026-09-25 and not adopted: the contract keeps the Pillar 2 attribu
 join, because native joining does not cover every session kind the contract serves.
 
 - **Pointer**: when re-deciding, read the setup skill's agent-session wiring records
-  [Inbound trace context in headless sessions](../skills/setup/context/agent-session-telemetry.md#inbound-trace-context-in-headless-sessions)
-  and [Traces stay beta](../skills/setup/context/agent-session-telemetry.md#traces-stay-beta), and
+  [agent-session-telemetry](../skills/setup/context/agent-session-telemetry.md), "Inbound trace context in headless sessions"
+  and [agent-session-telemetry](../skills/setup/context/agent-session-telemetry.md), "Traces stay beta", and
   fetch the sections they name live.
 
 ## Sink binding: out of contract

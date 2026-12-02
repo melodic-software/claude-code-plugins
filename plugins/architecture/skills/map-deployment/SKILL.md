@@ -9,6 +9,8 @@ metadata:
   summary: Chart IaC deployment topology per environment, with a diff
 ---
 
+# Map deployment
+
 ## Repository context
 
 The current repository is both the consumer, whose convention home declares where artifacts land,
@@ -32,13 +34,9 @@ It does not read `landscape_dialect` and adds no dialect key: the diagram dialec
 `diagram_dialect.system` from the authoring-formats topic doc. `likec4` writes `deployment.md` with
 one fenced `likec4` block, `c4-plantuml` with one fenced `plantuml` block. Mermaid is not offered.
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"` and
-follow the exit code; never parse the root instruction file yourself. Exit 0: read
-`<home>/architecture/README.md` for `architecture_dir`. Exit 1, 2, or 3: no declared home.
-
-Per key, in order: `--out <dir>` wins for this run alone, then a declared `architecture_dir`, then
-one question. `architecture_dir` has no default. An undeclared and unconfirmed home, including
-every non-interactive run, stops and points at `/architecture:setup`. Do not invent a directory.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
+"Resolution order, per key"; never parse the root instruction file yourself.
 
 Resolve `diagram_dialect.system` by restating this ladder, then running the resolver rather than
 parsing the topic doc yourself. The ladder is a resolution order, not a task list:

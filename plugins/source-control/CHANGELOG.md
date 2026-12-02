@@ -3,6 +3,19 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.2.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [18.2.1] - 2026-12-02
+
+### Changed
+
+- `/source-control:pull-request` loads less on every invocation: `SKILL.md` drops from 42,441 to 25,445 bytes. Each action's full contract, the phase-specific operating rules and gotchas, the native-surface boundary and routing, the watch choice and the `fetch-logs` tiers move verbatim into the phase files under `reference/` (new: `reference/fetch-logs.md`), each read at a fixed point: before a phase's first step, before Phase 2, at the end of `ready` or at `monitor` entry, or on `fetch-logs`.
+
 ## [18.2.0] - 2026-12-02
 
 ### Added

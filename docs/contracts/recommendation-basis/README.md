@@ -30,8 +30,7 @@ re-statement. It does not own:
 
 - **What makes a source authoritative.** The source-tier, corroboration, and recency vocabulary is
   defined once in `/discipline:do-your-research`, section `"An authoritative source" is a bar with
-  three dimensions` ([`SKILL.md`](../../../plugins/discipline/skills/do-your-research/SKILL.md)),
-  which in turn defers to the contract `/discovery:research` states. This doc uses those terms and
+  three dimensions`, which in turn defers to the contract `/discovery:research` states. This doc uses those terms and
   does not redefine them.
 - **Durable records of upstream-derived facts.** A recommendation written into a committed file as
   a standing decision carries the record the
@@ -103,9 +102,8 @@ the user, [async-round-presentation](../async-round-presentation/README.md) gove
 moved item alone is re-sent in full, marked changed, and the rest are not re-sent. A pending recommendation the
 session has disproved is worse than none, because the user decides against it.
 
-The shape is adopted from `/planning:interview`'s out-of-band drift rule, outcome 2, in
-[`plugins/planning/skills/interview/context/loop.md`](../../../plugins/planning/skills/interview/context/loop.md).
-That file owns the wording; this doc generalizes it beyond an interview round.
+The shape is adopted from `/planning:interview`'s "Out-of-band drift" rule, outcome 2.
+That skill owns the wording; this doc generalizes it beyond an interview round.
 
 ## Routing
 
@@ -137,10 +135,10 @@ Prior art, each practicing part of this contract under its own wording:
 
 | Surface | What it practices |
 |---|---|
-| `/improvement:find`, "Evidence ladder" ([`SKILL.md`](../../../plugins/improvement/skills/find/SKILL.md)) | Model judgment is the weakest rung, "always labeled as such": the `judgment` label. |
-| `/overengineering:audit`, "Custody is detected, never assumed" ([`SKILL.md`](../../../plugins/overengineering/skills/audit/SKILL.md)) | Nothing is assumed about the consumer; every discovery probe resolves what the consumer actually declares: the local side of the bar. |
-| `/github:advise`, "Ground every recommendation" ([`SKILL.md`](../../../plugins/github/skills/advise/SKILL.md)) | Fetch integrity and a refusal branch that labels unavoidable recall as unverified: the external side and the label. |
-| `/planning:interview`, "Out-of-band drift" ([`loop.md`](../../../plugins/planning/skills/interview/context/loop.md)) | The old → new → why re-statement this doc adopts. |
+| `/improvement:find`, "Evidence ladder" | Model judgment is the weakest rung, "always labeled as such": the `judgment` label. |
+| `/overengineering:audit`, "Custody is detected, never assumed" | Nothing is assumed about the consumer; every discovery probe resolves what the consumer actually declares: the local side of the bar. |
+| `/github:advise`, "Ground every recommendation" | Fetch integrity and a refusal branch that labels unavoidable recall as unverified: the external side and the label. |
+| `/planning:interview`, "Out-of-band drift" | The old → new → why re-statement this doc adopts. |
 
 Conforming with this contract's 1.0.0:
 

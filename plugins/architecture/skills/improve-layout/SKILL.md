@@ -8,6 +8,8 @@ metadata:
   summary: Check whether files that change together live together, then propose a target layout
 ---
 
+# Improve layout
+
 **Arguments.** `[--path <dir> ...] [--<setting> <value> ...] [--repo <repo> ...]`. e.g.,
 `--path src --min-revs 3`. `--path <dir>` (repeatable, relative to the repository root) scopes the
 history to those folders, and a `layout` setting given as `--<key-with-dashes> <value>` (for

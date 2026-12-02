@@ -8,6 +8,8 @@ metadata:
   summary: Debug broken behavior. Reproduce, hypothesize, instrument, fix with regression test
 ---
 
+# Debug
+
 **Arguments.** `[diagnose] [--unattended] [bug description or observation]`. e.g., /debugging:debug photo uploads over 20 MB fail with a 502, or /debugging:debug diagnose photo uploads over 20 MB fail with a 502
 
 ## Variables

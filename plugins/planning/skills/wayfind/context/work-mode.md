@@ -73,7 +73,7 @@
    Decisions-so-far pointer. Fog stays in Not-yet-specified and never moves into Out-of-scope for
    being unphrasable, only by an explicit scope ruling from the user, here or at closure (step 8).
    If the resolution sharpened previously-foggy uncertainty, chart the new sharp
-   items now (create, then wire, as chart step 4) and delete that bullet from Not-yet-specified.
+   items now (create, then wire, as [chart-mode.md](chart-mode.md) step 4) and delete that bullet from Not-yet-specified.
    Each question the resolution defers becomes, in the same step, a decision item (sharp) or a
    Not-yet-specified bullet (foggy), so the map cannot close while it is open.
    **Provisional confirmed.** When a prototype's verdict confirms a provisional decision, offer
@@ -87,7 +87,7 @@
 7. **Sweep the map after every resolution.** Reread the open items and closed decisions against
    what was just decided:
    - An open item whose premise the resolution invalidated: rewrite its question if one still
-     stands, then reset its type label, mode label and blocked-by edges as chart steps 4-5
+     stands, then reset its type label, mode label and blocked-by edges as [chart-mode.md](chart-mode.md) steps 4-5
      require; otherwise close it as not planned with a comment linking the resolution that made
      it moot. A moot item gets no line in either index.
    - A closed decision the resolution shows was wrong: open a new decision item that links the

@@ -8,13 +8,13 @@ metadata:
   summary: Write a mid-session save-point for clear-and-resume
 ---
 
+# Handoff
+
 **Arguments.** `[file|prompt] [--unattended] [topic] [purpose...]`. e.g., /handoff, /handoff prompt, /handoff file phase-3 review the design with the team, /handoff prompt --unattended
 
 ## Context. Gather first
 
-After emit, route incoming turns directly to [Late events after emit](#late-events-after-emit).
-Take `session-id`, `branch`, `status`, `recent-commits` at `-5`, and `surface`. Probe commands, the
-one-command-per-call and treat-failure-as-unknown rules, and the `$`-expansion rationale:
+After emit, route incoming turns directly to [Late events after emit](#late-events-after-emit). Take `session-id`, `branch`, `status`, `recent-commits` at `-5`, and `surface`. Probe commands, the one-command-per-call and treat-failure-as-unknown rules, and the `$`-expansion rationale:
 [`${CLAUDE_PLUGIN_ROOT}/reference/gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
 
 ## Purpose
@@ -154,7 +154,7 @@ skill needs the user's explicit request for a handoff.
 
 Before choosing a handoff method or waiting on work, read `zone` once this turn from
 `mcp__context-usage__status` (if enabled). Use ToolSearch if deferred and interpret
-[legacy zone names as the router does](../workflow/context/continuation.md#zone-input-presence-gated-conservative).
+[legacy zone names as the router does](../workflow/context/continuation.md), "Zone input (presence-gated, conservative)".
 If the user says urgent or the zone is `heavy`, follow the [urgent handoff procedure](../../reference/save-point.md#urgent-handoff).
 Write and validate the full file and skip the position panel and checklist echo. Otherwise use
 the normal path, including for a missing tool, `unknown`, or `evidence_degraded` alone.
@@ -339,7 +339,7 @@ to wait for dependent work ("Settle in-flight work before writing") wrote no sav
 surface other than the terminal (`surface` probe), read `reference/surface/<surface>.md` and draw
 the panel, the checklist and the prompt as it says, in this same order.
 
-**Full path:** tick every item of [reference/full-path-checklist.md](reference/full-path-checklist.md), read this turn.
+**Full path:** tick every item of [`${CLAUDE_SKILL_DIR}/reference/full-path-checklist.md`](reference/full-path-checklist.md), read this turn; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 **Prompt-only path:** tick every item of [reference/prompt-only-checklist.md](reference/prompt-only-checklist.md), read this turn, and this one:
 

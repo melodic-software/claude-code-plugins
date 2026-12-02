@@ -11,8 +11,7 @@
 
 ## Context
 
-Fleet inventory (2026-08-31, `.work/customization-consistency-inventory/INVENTORY.md`, memory
-tier) found ~20 consumer-facing configuration surfaces across 51 setup skills, twelve verified
+Fleet inventory (2026-08-31, not committed) found ~20 consumer-facing configuration surfaces across 51 setup skills, twelve verified
 cross-plugin drift classes, and eight bespoke, mutually drifting implementations of "detect the
 old convention and clean it up". Several surfaces are prose the model reads: a repo map, audit
 targets, lane descriptions, carried in dedicated `.claude/<name>.md` files with a three-layer

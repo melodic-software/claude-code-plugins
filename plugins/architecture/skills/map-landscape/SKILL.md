@@ -9,6 +9,8 @@ metadata:
   summary: Chart a repository and the systems it references as a C4 system landscape and portfolio table
 ---
 
+# Map landscape
+
 ## Repository context
 
 The current repository is both the consumer, whose convention home declares where artifacts land,
@@ -31,17 +33,9 @@ moved instead of quietly replacing the first.
 Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first; it owns the keys, the topic-doc location,
 and the resolution order. This skill reports against that contract rather than restating it.
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"` and
-follow the exit code. Never parse the root instruction file yourself. Exit 0 means read
-`<home>/architecture/README.md` for `architecture_dir` and `landscape_dialect`; exit 1 (no pointer
-line), 2 (usage), and 3 (FAIL, surface the resolver's own message) all mean there is no declared
-home to read.
-
-Per key, in order: `--out <dir>` wins for this run alone, then a declared topic-doc value, then an
-inference proposed from repository evidence and confirmed by the operator, then one question. When
-nothing answers, `landscape_dialect` falls back to `mermaid`, and `architecture_dir` has no
-default, so an undeclared and unconfirmed home, including every non-interactive run, stops and
-points at `/architecture:setup`.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
+and resolve `architecture_dir` and `landscape_dialect` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
+"Resolution order, per key"; never parse the root instruction file yourself.
 
 This skill never writes the consumer's root instruction file or its topic doc. `/architecture:setup
 apply` owns both.

@@ -5,9 +5,9 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
-**Arguments.** `<source> [--scope <dir>] [--out <dir>]`. e.g., `/knowledge:absorb-upstream https://github.com/acme/skills --scope skills`
-
 # Absorb Upstream
+
+**Arguments.** `<source> [--scope <dir>] [--out <dir>]`. e.g., `/knowledge:absorb-upstream https://github.com/acme/skills --scope skills`
 
 Read one outside source idea by idea and write one tracked record of what this repository makes of
 each idea. The record is a conforming record of the upstream-drift convention: our decisions in our

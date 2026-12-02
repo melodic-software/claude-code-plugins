@@ -8,6 +8,8 @@ metadata:
   summary: Build a goal with realistic and ideal targets plus a computed floor
 ---
 
+# Goal
+
 **Arguments.** `[<target>]`. e.g. /performance:goal the destructive-guard PreToolUse hook
 
 ## Purpose
