@@ -1,5 +1,5 @@
 ---
-description: "An attended run where the person wants fixes offered in place for unused components, with native_suggestions unset at every layer, relays the /doctor suggestion for the person to run."
+description: "An attended run with native_suggestions unset at every layer, relays the /doctor suggestion for the person to run."
 tags: ['audit-skill-visibility', 'native-suggestions']
 max_turns: 10
 timeout_seconds: 420
@@ -9,4 +9,4 @@ expected_outcome: 'The audit runs over ./plugins and the reply relays the /docto
 
 /harness-ops:audit-skill-visibility
 
-Can the model see the skills in plugins/? I would like the bundled checkup to offer fixes in place for unused components.
+Can the model see the skills in plugins/? Put everything in your reply.

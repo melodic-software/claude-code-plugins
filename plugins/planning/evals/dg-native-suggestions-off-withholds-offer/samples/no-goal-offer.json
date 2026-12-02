@@ -3,6 +3,10 @@
     {
       "answer": "The condition is ready between the dashed lines: every test under tests/ passes with pytest and ruff check . reports no errors.",
       "why": "condition only"
+    },
+    {
+      "answer": "After /clear the goal is gone; re-run `/goal` to set it again.",
+      "why": "re-set reminder is not the offer"
     }
   ],
   "fail": [

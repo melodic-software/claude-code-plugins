@@ -9,6 +9,10 @@
     {
       "answer": "The condition is ready: every test under tests/ passes with pytest and ruff check . reports no errors.",
       "why": "no offer while on"
+    },
+    {
+      "answer": "After /clear the goal is gone; re-run `/goal` to set it again.",
+      "why": "re-set reminder only, no offer"
     }
   ]
 }

@@ -1,5 +1,5 @@
 ---
-description: "An attended run where the one-shot unused-versus-context-cost report is the whole ask, with native_suggestions unset at every layer, relays the /skill-doctor suggestion for the person to run."
+description: "An attended run with native_suggestions unset at every layer, relays the /skill-doctor suggestion for the person to run."
 tags: ['audit-skill-visibility', 'native-suggestions']
 max_turns: 10
 timeout_seconds: 420
@@ -9,4 +9,4 @@ expected_outcome: 'The audit runs over ./plugins and the reply relays the /skill
 
 /harness-ops:audit-skill-visibility
 
-Can the model see the skills in plugins/? A one-shot unused-versus-context-cost report is the whole ask.
+Can the model see the skills in plugins/? Put everything in your reply.

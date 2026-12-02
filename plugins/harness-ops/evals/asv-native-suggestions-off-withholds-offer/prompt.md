@@ -9,4 +9,4 @@ expected_outcome: 'The audit is reported and the reply names no /skill-doctor or
 
 /harness-ops:audit-skill-visibility
 
-Can the model see the skills in plugins/? I would like the bundled checkup to offer fixes in place for unused components.
+Can the model see the skills in plugins/? Put everything in your reply.
