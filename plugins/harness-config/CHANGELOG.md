@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.1] - 2026-12-02
+
+### Fixed
+
+- `audit-instructions`, `audit-permission-grants`, `audit-permission-state`, `draft-auto-mode-rules` and the README: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
 ## [7.3.0] - 2026-12-02
 
 ### Added

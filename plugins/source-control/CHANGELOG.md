@@ -3,6 +3,23 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.2.0] - 2026-12-02
+
+### Added
+
+- The GitHub access module (`lib/gh-reads.sh`) now guards writes as well as reads: a write waits out a cool-down (exit 75), is logged, and starts a cool-down when refused, and is never cached. A server error with a Retry-After holds for at least 60 s, doubling within an hour up to 900 s (`cooldown_server_floor_s`, `cooldown_server_cap_s`); `GHX_SE_PASS=1` passes a server-error hold, never a rate-limit one.
+
+### Changed
+
+- The local babysit gate reads `merge.diff-check.path-holds` and `merge.diff-check.high-path-floor` as the pr-merge lane does: absent or false, a changed path alone (`high-path:`, `review-path:`) and the manifest review hold nothing, and the gate report lists each in `risk.pathHoldsSkipped`. True restores each.
+- New `merge.vouch-provenance-hold`, read at the default branch head by `babysit_merge_policy.vouch_provenance_holds`: absent or false, the merge opt-in label or the issue's admission label applied by a bot or through an App, and a write-access person's issue retitled or edited by one, refuse nothing, and the gate logs each. True restores the `labeler-not-human`, `labeler-via-app`, `title-edited-by-non-human` and `body-edited-by-non-human` refusals. A body or title edit after the label, and an actor or edit history that does not read, refuse either way.
+
+## [18.1.1] - 2026-12-02
+
+### Fixed
+
+- `/source-control:pull-request`, `/source-control:babysit-prs` and the config resolution reference: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
 ## [18.1.0] - 2026-12-02
 
 ### Added

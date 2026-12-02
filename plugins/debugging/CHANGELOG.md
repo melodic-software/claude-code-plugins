@@ -3,6 +3,12 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.1] - 2026-12-02
+
+### Fixed
+
+- `/debugging:debug` reads `native_suggestions` from `<home>/debugging.yaml` and `<home>/debugging.local.yaml`, the convention home `always_on_signal` uses, and skips both files where that key does; a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
 ## [3.3.0] - 2026-12-02
 
 ### Added

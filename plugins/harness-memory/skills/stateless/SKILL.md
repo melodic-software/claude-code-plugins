@@ -88,7 +88,7 @@ carrying `CLAUDE_PLUGIN_ROOT`.
 - **Pointer**: for where each `${…}` reference resolves, see
   [Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves).
 
-## Boundary, the built-in `/memory` command
+## Boundary, the built-in `/memory` and `/pause-memory` commands
 
 "Turn off auto memory" and "what has Claude saved" can land on either.
 
@@ -96,26 +96,29 @@ carrying `CLAUDE_PLUGIN_ROOT`.
   it.
   - **Pointer**: for what it opens and toggles, read
     [View and edit with `/memory`](https://code.claude.com/docs/en/memory#view-and-edit-with-/memory).
+- **`/pause-memory` (built-in command, hidden and gated)**: the person's own command; pauses auto
+  memory for the current session only. This skill never runs it.
 - **This skill (marketplace plugin).** Reports the effective auto-memory state across every
   settings scope and the env var that overrides them, disables it durably through both levers,
   and purges the store behind a manifest and a confirmation gate.
 
-**Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and dropped); with none set they are on. When off, skip the offer below and write nothing in its place.
+**Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and dropped); with none set they are on. When off, skip the offers below and write nothing in their place.
 
 **Routing.** When the person wants a quick interactive toggle or a look at the saved entries,
 offer it to the person: If /memory is available in your session (gate basis: the records in
 [reference/native-memory.md](reference/native-memory.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside
 this skill. Prefer this skill
 when precedence across scopes matters, when the env var is set, or for a durable disable or a
-purge. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /memory` in the output, and do not ask; without that flag it asks.
+purge. When the person wants auto memory off for this session only, offer it to the person: If /pause-memory is available in your session (gate basis: it registers hidden and gated; records in [reference/native-pause-memory.md](reference/native-pause-memory.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a one-session pause instead of `disable`. When the caller passes `--unattended`, omit both offers, write `Withheld suggestion (unattended): /memory` and `Withheld suggestion (unattended): /pause-memory` in the output, and do not ask; without that flag it asks.
 
-**Mutation gate.** `/memory` writes whatever the person changes in its dialog; this skill never
-runs it on the person's behalf. A `/memory` toggle can be overridden by `CLAUDE_CODE_DISABLE_AUTO_MEMORY`,
+**Mutation gate.** `/memory` writes whatever the person changes in its dialog, and
+`/pause-memory` pauses this session's auto memory; this skill runs neither on the person's behalf. A `/memory` toggle can be overridden by `CLAUDE_CODE_DISABLE_AUTO_MEMORY`,
 which `status` reports.
 
 **Availability is never assumed.** This section states what to do when the person can run
-`/memory`, never that it is present in their host. The four-part records live in
-[reference/native-memory.md](reference/native-memory.md).
+`/memory` or `/pause-memory`, never that either is present in their host. The four-part records
+live in [reference/native-memory.md](reference/native-memory.md) and
+[reference/native-pause-memory.md](reference/native-pause-memory.md).
 
 ## Next
 

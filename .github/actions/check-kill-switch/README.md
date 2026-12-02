@@ -88,7 +88,10 @@ can stop a lane but never start one a switch, or a per-lane variable such as
 the budget or `at-cap`. The gate then also writes `enabled`, `every-days`, `max-open`, `open` and
 `last-run` for a later step, such as the architecture scan's own `no-merges` check. Each lane stop
 logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are the read runner's
-`check-broker` (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), the
+`check-broker` (`pr-refine`, `pr-unblock`, `pr-unblock-resolve-conflicts`,
+`pr-unblock-address-feedback`, `pr-unblock-review-dependency`, `pr-unblock-fix-ci`,
+`intake-triage`, `work-resolve-issue`; the pr-unblock lanes' switches are in
+[the pr-unblock activity workflows](../../../docs/conventions/pr-pipeline/README.md#the-pr-unblock-activity-workflows)), the
 `pr-review-hosted` and `pr-review-security-hosted` gates (beside their `CLAUDE_REVIEW_DISABLED` and
 `CLAUDE_SECURITY_REVIEW_DISABLED` checks, so either one stops the review), the first gates of
 `pr-review-main`, `pr-verify`, `pr-rate-merge-risk` and `maintenance-measure-skill-edit`, and
