@@ -74,6 +74,14 @@ const CASES = [
     },
   ],
   [
+    'database removed while defaultDatabase moves is widening on both pointers',
+    alphaWith({ databases: ['app', 'reporting', 'sales'], defaultDatabase: 'app' }),
+    alphaWith({ databases: ['app', 'reporting'], defaultDatabase: 'reporting' }),
+    {
+      widening: [W(`${A}/databases`, 'changed', 'default-database-changed'), W(`${A}/defaultDatabase`, 'changed', 'widening-default')],
+    },
+  ],
+  [
     'collapsing two names to one lets a write omit the database, so it is widening',
     alphaWith({ write: { auth: WRITER } }),
     alphaWith({ databases: ['app'], write: { auth: WRITER } }),
