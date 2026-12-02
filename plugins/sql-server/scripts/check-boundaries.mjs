@@ -15,7 +15,7 @@ if (typeof vm.SourceTextModule !== 'function') {
   process.exit(2);
 }
 
-const PURE = [/^kernel\/(policy|config|ports)\//, /^features\/[^/]+\/statement\.mjs$/];
+const PURE = [/^kernel\/(policy|config|ports)\//, /^features\/[^/]+\/(statement|signature)\.mjs$/];
 const isPure = (file) => PURE.some((pattern) => pattern.test(file));
 
 function layerOf(file) {

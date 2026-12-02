@@ -12,6 +12,7 @@ import { createFakeAuditSink } from '../../src/adapters/audit/fake.mjs';
 import { createFakeClock } from '../../src/adapters/clock/fake.mjs';
 import { createFakeConfigSource } from '../../src/adapters/config/fake.mjs';
 import { loadConfig, parseConfigBytes } from '../../src/adapters/config/file.mjs';
+import { SCRIPT_TOKEN_LIFETIME_MS } from '../../src/kernel/config/defaults.mjs';
 import { ConfigError } from '../../src/kernel/config/model.mjs';
 import { bindRegistration } from '../../src/kernel/config/registration.mjs';
 import { OutcomeError } from '../../src/kernel/policy/outcomes.mjs';
@@ -21,8 +22,9 @@ import { createConfigGenerations } from '../../src/kernel/session/config-generat
 import { createServer, main } from '../../src/main.mjs';
 import { UsageError, parseRegistrationArgs } from '../../src/mcp/launch-args.mjs';
 import { ERROR_CODES, LEGACY_PROTOCOL_VERSION, PROTOCOL_VERSION, serveStdio } from '../../src/mcp/server.mjs';
+import { scriptStack } from './stack.mjs';
 
-const FIXED_TOOLS = ['describe_environments', 'query', 'list_objects', 'describe_object', 'preview_write', 'write', 'apply_config'];
+const FIXED_TOOLS = ['describe_environments', 'query', 'list_objects', 'describe_object', 'preview_write', 'write', 'script_dry_run', 'script_commit', 'apply_config'];
 const DATA_TOOLS = FIXED_TOOLS.filter((name) => name !== 'describe_environments' && name !== 'apply_config');
 const DATABASES = ['app', 'reporting'];
 const READER = { type: 'sql-login', user: { env: 'SQL_READER_USER' }, password: { env: 'SQL_READER_PASSWORD' } };
@@ -122,7 +124,7 @@ function setup({ writeExecutor } = {}) {
 
 describe('tools/list', () => {
   for (const modern of [true, false]) {
-    it(`returns exactly the seven fixed tools (${modern ? PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION})`, async () => {
+    it(`returns exactly the nine fixed tools (${modern ? PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION})`, async () => {
       const { request } = setup();
       const { result } = await request('tools/list', {}, { modern });
       assert.deepEqual(
@@ -835,6 +837,22 @@ describe('the refusal text', () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     return { state, args: { ...DELETE_ONE, previewToken: JSON.parse(result.content[0].text).previewToken } };
   };
+  const SCRIPT = { scriptText: 'UPDATE orders SET n = 1;', environment: 'alpha', database: 'app' };
+  /**
+   * The state of a script-capable stack and the arguments of one script call; with commits, a dry
+   * run issues the token first and that many commits present it, and expire runs its lifetime out.
+   */
+  const scripted = async (options = {}, args = {}, { commits, expire = false } = {}) => {
+    const s = scriptStack(options);
+    const state = { write: true, environments: s.served };
+    if (commits === undefined) return { state, args: { ...SCRIPT, ...args } };
+    const server = createServer({ state, clock: options.clock });
+    const dry = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'script_dry_run', arguments: SCRIPT } });
+    const { token } = JSON.parse(dry.result.content[0].text);
+    for (let i = 0; i < commits; i += 1) await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'script_commit', arguments: { ...SCRIPT, token } } });
+    if (expire) options.clock.advance(SCRIPT_TOKEN_LIFETIME_MS);
+    return { state, clock: options.clock, args: { ...SCRIPT, token, ...args } };
+  };
   const CASES = [
     ['audit-unavailable', twoEnvironments(true), 'write', DELETE_ONE],
     ['client-not-accepted', alphaWith((binding) => ({ ...binding, acceptedClients: ['listed-client'] })), 'write', DELETE_ONE],
@@ -853,6 +871,12 @@ describe('the refusal text', () => {
     ['invalid-arguments', twoEnvironments(false), 'describe_object', { environment: 'beta', server: 'other-host', name: 'orders' }],
     ['policy-error', brokenMatcher, 'preview_write', { name: 'orders', database: 'app' }],
     ['config-fingerprint-mismatch', fromFakeFile(FILE_CONFIG), 'apply_config', { configText: JSON.stringify(FILE_CONFIG), expectedFingerprint: 'sha256:not-the-file' }],
+    ['scripts-not-opted-in', undefined, 'script_dry_run', () => scripted({ environments: { alpha: { local: true } } })],
+    ['script-refused', undefined, 'script_dry_run', () => scripted({}, { scriptText: 'USE shop_west' })],
+    ['script-token-unknown', undefined, 'script_commit', () => scripted({}, { token: 'never-issued' })],
+    ['script-token-reused', undefined, 'script_commit', () => scripted({}, {}, { commits: 1 })],
+    ['script-token-mismatch', undefined, 'script_commit', () => scripted({}, { scriptText: 'UPDATE orders SET n = 9;' }, { commits: 0 })],
+    ['script-token-expired', undefined, 'script_commit', () => scripted({ clock: createFakeClock() }, {}, { commits: 0, expire: true })],
   ];
 
   it('covers every refusal code', () => {
@@ -862,8 +886,8 @@ describe('the refusal text', () => {
   for (const [code, given, tool, made] of CASES) {
     for (const modern of [true, false]) {
       it(`ends the refusal text with its fields as one JSON line: ${code} from ${tool} (${modern ? PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION})`, async () => {
-        const { state, args } = typeof made === 'function' ? await made() : { state: given, args: made };
-        const server = createServer({ state });
+        const { state, args, clock } = typeof made === 'function' ? await made() : { state: given, args: made };
+        const server = createServer({ state, ...(clock === undefined ? {} : { clock }) });
         const { result } = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args, ...(modern ? { _meta: modernMeta } : {}) } });
         assert.equal(result.isError, true);
         const { message, ...fields } = result.structuredContent;

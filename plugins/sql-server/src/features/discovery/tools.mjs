@@ -1,4 +1,4 @@
-import { effectiveSettings } from '../../kernel/config/defaults.mjs';
+import { effectiveSettings, scriptSettings } from '../../kernel/config/defaults.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
 import { DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_OBJECTS, LIST_SCHEMAS } from './sql.mjs';
 
@@ -18,9 +18,15 @@ const describeEnvironment = (binding) => ({
     mode: binding.write?.mode ?? null,
     maxRows: binding.write?.maxRows ?? null,
   },
-  scripts: { mode: 'off' },
+  scripts: describeScripts(binding),
   ...describeSettings(effectiveSettings(binding)),
 });
+
+/** The script mode in force, with the size cap and limits a script run gets when it is on. */
+function describeScripts(binding) {
+  const { mode, maxBytes, limits } = scriptSettings(binding);
+  return mode === 'approve' ? { mode, maxBytes, limits: { ...limits } } : { mode };
+}
 
 /** The limits and connection settings in force; caFile is reported as set or not, never as a path. */
 function describeSettings({ limits, connection }) {

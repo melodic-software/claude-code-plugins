@@ -458,8 +458,10 @@ fired: the MCP revision changed.
   declares `destructiveHint`; every write-class tool must declare `destructiveHint` true and set
   `_meta["anthropic/requiresUserInteraction"]` true, no write-class tool may declare `readOnlyHint`
   or `idempotentHint`, and the tool registry refuses an entry that breaks this at load, except
-  that a valid `--no-approval` (amendment E) lets `write` (and later the script tools) load without
-  the flag; `apply_config` never. Clients
+  that a valid `--no-approval` (amendment E) lets `write`, `script_dry_run` and `script_commit` load
+  without the flag; `apply_config` never. The script tools are write-class: each declares
+  `destructiveHint` and the flag, since a dry run runs DML, fires triggers and consumes identity
+  values (amendment G). Clients
   treat annotations as untrusted, so the approval flag on write-class tools stays the control.
   `apply_config` is config-class: it declares `destructiveHint` and keeps the approval flag on every
   registration, and the registry holds a config-class tool to the same rule with no opt-out.
@@ -557,3 +559,69 @@ Amends the 2026-11-01 amendment and amendment E.
 
 Sources read on 2026-12-02:
 [sys.trigger_events](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-trigger-events-transact-sql).
+
+## Amendment G (2026-12-02): the script tier
+
+Amends amendment E and the 2026-11-01 amendment.
+
+- **Two write-class tools.** `script_dry_run { scriptText }` and `script_commit { scriptText, token }`
+  run on an environment only when it sets `scripts.mode: "approve"`, `expect` and a write block, on a
+  registration started with `--write`, as the write login: `--write` is the ceiling for scripts as
+  for writes. A remote script environment needs an audit sink; each run writes a pending line before
+  its first batch and an outcome after, and a commit's line names its dry run's.
+- **One connection, nested levels, one request per batch.** The server splits the script on `GO`
+  lines, opens two transaction levels plus one per `COMMIT` word in the script, so no `COMMIT` it
+  runs can end the outermost level whichever `BEGIN TRAN` it skipped, and sends each batch as its
+  own request. A probe before the first batch and after each one sets `XACT_ABORT ON`,
+  `IMPLICIT_TRANSACTIONS OFF` and the script lock timeout again and reads `@@TRANCOUNT`; a batch
+  that leaves it below the runner's levels ends the run before the next batch is sent, which keeps
+  a batch after a script's `ROLLBACK` from running outside the transaction. Before any transaction
+  opens, the server reads every trigger in the database and every server-level trigger (disabled
+  ones included), every procedure the script calls by name and every procedure those call, at any
+  depth, and refuses the script when any holds its own transaction control, dynamic SQL or a call
+  named with a database part, when a name it reaches is a synonym, a CLR or extended procedure or
+  no module in the database (unless the script creates it), and when the write login lacks `VIEW
+  DEFINITION` on the database, `VIEW ANY DEFINITION` on a server with server-level triggers (every
+  engine but Azure SQL Database; it lets the login read module definitions in every database), or
+  a definition cannot be read (an encrypted or CLR module). Each batch has
+  a timeout and the run a total bound; nothing is retried, and the connection is discarded at the end.
+- **Outcomes.** A refusal before the first script batch changes nothing. Once a batch is sent,
+  every failure is `unknown`, a dry run's included, matching amendment F. A dry run that finishes
+  returns `rolled-back` and a token.
+- **The token.** It binds SHA-256 of the exact script, the environment, the database, the server
+  `expect` names, the write login and the environment's config; single use, memory only, and
+  expiring on a monotonic clock.
+- **The signature.** Per batch: the log records each user database gained, from
+  `sys.dm_tran_database_transactions` joined to this session's transactions (tempdb left out),
+  error-free completion, and each result set's column names and row count. A commit sends `COMMIT`
+  as its own round trip only when every count and shape equals the dry run's; otherwise it rolls
+  back with `rolled-back-signature-mismatch` and both signatures. Log bytes are advisory. The match
+  cannot see a change of values that writes the same number of records. Reading the view needs
+  `VIEW SERVER PERFORMANCE STATE` on SQL Server 2022 and later, `VIEW SERVER STATE` before, a
+  server-level grant that widens the write login: it can read every session's SQL text, and a
+  script can carry what it reads out through an error message or the counts a dry run returns.
+  Measured exclusion: an update writing a large
+  `nvarchar(max)` value logged a different record count on commit, so such a commit rolls back;
+  triggers, cascades, a minimally logged `SELECT ... INTO` and result sets beside writes matched.
+- **Static refusals.** Before connecting: Unicode bidirectional control characters, four-part names, the `OPENROWSET` family, external REST,
+  `EXECUTE` of system or extended procedures or of a name in a variable, synonyms for them, a call
+  to a procedure named with a database part (the module check reads the target database only), `USE`,
+  dynamic SQL, `WHILE` and `GOTO`, statements that cannot run in a transaction, distributed
+  transactions, a `COMMIT` beyond the script's `BEGIN TRAN` count, transaction control in a module
+  body, implicit transactions turned on, login and user impersonation outside a module body,
+  server operations, and DBCC outside a read-and-check list or with `CLEAR` or `REPAIR_` options. In
+  a batch, after its first `COMMIT` or `ROLLBACK` outside a module body, only `RAISERROR`, `THROW`,
+  `PRINT`, `COMMIT` and `ROLLBACK` may follow until the batch ends, an allow-list. It is widened only
+  by structure read around those statements: `BEGIN` and `END` bare or with `TRY` or `CATCH`,
+  `ELSE`, and `IF` whose condition holds no statement and no `NEXT VALUE FOR`. Later batches rest on
+  the runner instead: the extra level per `COMMIT` word keeps them inside its transaction, and the
+  per-batch `@@TRANCOUNT` probe ends the run before the next batch when one falls below its levels.
+
+Sources read on 2026-12-02:
+[sys.dm_tran_database_transactions](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-tran-database-transactions-transact-sql),
+[GRANT Server Permissions](https://learn.microsoft.com/en-us/sql/t-sql/statements/grant-server-permissions-transact-sql),
+[sys.dm_exec_sql_text](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-exec-sql-text-transact-sql),
+[ROLLBACK TRANSACTION](https://learn.microsoft.com/en-us/sql/t-sql/language-elements/rollback-transaction-transact-sql),
+[DBCC SQLPERF](https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-sqlperf-transact-sql),
+[sys.server_triggers](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-server-triggers-transact-sql),
+[Metadata visibility configuration](https://learn.microsoft.com/en-us/sql/relational-databases/security/metadata-visibility-configuration).

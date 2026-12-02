@@ -74,7 +74,8 @@ function resolveDatabase(binding, statementClass, requested) {
  *
  * @param {PolicyState} state
  * @param {'read' | 'write'} statementClass
- * @param {{ environment?: string, database?: string, expectedRows?: number }} args Arguments the tool schema accepted.
+ * @param {{ environment?: string, database?: string, expectedRows?: number, scriptText?: string }} args Arguments the tool
+ *   schema accepted; a write-class call with scriptText is a script, which also needs scripts.mode approve.
  * @returns {{ environment: string, database: string }}
  * @throws {ToolInputError} the refusal, when the call may not run.
  */
@@ -90,6 +91,9 @@ export function decide(state, statementClass, args) {
   }
   if (statementClass === 'write' && binding.write.mode === 'off') {
     throw new ToolInputError(`environment ${environment} has write.mode off, so it takes no writes`, { code: 'write-not-opted-in', environment });
+  }
+  if (statementClass === 'write' && args.scriptText !== undefined && binding.scripts?.mode !== 'approve') {
+    throw new ToolInputError(`environment ${environment} does not set scripts.mode approve, so it takes no scripts`, { code: 'scripts-not-opted-in', environment });
   }
   const { maxRows } = binding.write ?? {};
   if (statementClass === 'write' && maxRows !== undefined && args.expectedRows > maxRows) {

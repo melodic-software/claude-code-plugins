@@ -407,9 +407,9 @@ export function createSession(binding, { registry, driver, identity, clock, role
   }
 
   /**
-   * One connection across several batches, for a caller that runs its own transaction:
-   * a @@TRANCOUNT probe after each batch, COMMIT as its own round trip, and the connection
-   * discarded at the end whatever happened.
+   * One connection across several requests, for a caller that runs its own transaction: each
+   * request is one round trip with its own timer, which cancels it when it runs out, and the
+   * connection is discarded at the end whatever happened. No request is ever retried.
    */
   async function lease(database, { signal, startedAt } = {}) {
     const { lease: pending } = checkout(database, { signal, startedAt });
@@ -442,35 +442,34 @@ export function createSession(binding, { registry, driver, identity, clock, role
       await end();
       throw classify(error, { timedOut: false, sent: false });
     }
-    const probe = async () => {
-      let trancount;
-      await send(connection, TRANCOUNT_CHECK, {
-        onRow: (values) => {
-          trancount = values[0];
-        },
-      });
-      return trancount;
-    };
     return {
       sent: () => sent,
-      /** One batch, then the @@TRANCOUNT probe; onDone hears each batch's end. */
-      async runBatch(sql, { onDone } = {}) {
-        if (ended) throw new Error('the lease has ended');
-        const resultSets = [];
-        sent = true;
-        await send(connection, sql, {
-          onColumns: (columns) => resultSets.push({ columns, rows: [] }),
-          onRow: (values) => resultSets.at(-1)?.rows.push(values.map(toJson)),
-        });
-        const trancount = await probe();
-        onDone?.({ trancount });
-        return { resultSets, trancount };
-      },
-      async commit() {
+      /**
+       * One round trip. With timeoutMs, a timer cancels the request when it runs out, and the
+       * rejection carries timedOut: true.
+       * @param {string} sql
+       * @param {{ onColumns?: (columns: string[]) => void, onRow?: (values: unknown[]) => void, statement?: boolean,
+       *   params?: Record<string, string | undefined>, timeoutMs?: number }} [options]
+       */
+      async request(sql, { onColumns, onRow, statement, params, timeoutMs } = {}) {
         if (ended) throw new Error('the lease has ended');
         sent = true;
-        await send(connection, 'COMMIT TRANSACTION;');
-        return { trancount: await probe() };
+        let timedOut = false;
+        const timer =
+          timeoutMs === undefined
+            ? undefined
+            : clock.setTimeout(() => {
+                timedOut = true;
+                cancel();
+              }, Math.max(0, timeoutMs));
+        try {
+          await send(connection, sql, { onColumns, onRow: onRow && ((values) => onRow(values.map(toJson))), statement, params });
+        } catch (error) {
+          throw timedOut ? Object.assign(error instanceof Error ? error : new Error(String(error)), { timedOut: true }) : error;
+        } finally {
+          if (timer !== undefined) clock.clearTimeout(timer);
+        }
+        if (timedOut) throw Object.assign(new Error('the request ran past its time limit and was cancelled'), { timedOut: true });
       },
       abort() {
         cancel();

@@ -90,6 +90,14 @@ export function validateSemantics(config) {
     if (write?.maxRows !== undefined && write.maxRows > WRITE_MAX_ROWS_CEILING) {
       errors.push(`${at}/write/maxRows: must be at most ${WRITE_MAX_ROWS_CEILING}`);
     }
+    if (entry.scripts?.mode === 'approve') {
+      if (entry.expect === undefined) errors.push(`${at}/scripts/mode: turning it on requires expect`);
+      if (write === undefined || write.mode === 'off') errors.push(`${at}/scripts/mode: turning it on requires a write block whose mode is not off`);
+    }
+    const scriptLimits = entry.scripts?.limits;
+    if (scriptLimits?.batchTimeoutMs !== undefined && scriptLimits.totalMs !== undefined && scriptLimits.batchTimeoutMs > scriptLimits.totalMs) {
+      errors.push(`${at}/scripts/limits/batchTimeoutMs: must be at most totalMs`);
+    }
   }
   return errors;
 }

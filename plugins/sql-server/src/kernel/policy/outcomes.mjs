@@ -27,7 +27,6 @@ export const CATALOG = Object.freeze(Object.fromEntries(Object.entries({ ...OUTC
 /** Codes no path raises yet, each with the feature that will raise it. */
 export const PENDING = Object.freeze({
   'rolled-back': 'write rollback check',
-  'rolled-back-signature-mismatch': 'scripts',
 });
 
 /** Where in a call's budget it stopped. */

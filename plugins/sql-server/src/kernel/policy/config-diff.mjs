@@ -1,4 +1,11 @@
-import { PREVIEW_TOKEN_LIFETIME_MS, effectiveSettings } from '../config/defaults.mjs';
+import {
+  PREVIEW_TOKEN_LIFETIME_MS,
+  SCRIPT_BATCH_TIMEOUT_MS,
+  SCRIPT_LOCK_TIMEOUT_MS,
+  SCRIPT_MAX_BYTES,
+  SCRIPT_TOTAL_MS,
+  effectiveSettings,
+} from '../config/defaults.mjs';
 import { mergeDefaults } from '../config/merge.mjs';
 import { compileAllowList, isPattern } from './patterns.mjs';
 
@@ -135,6 +142,12 @@ const confirmAbove = (before, after) => (ceiling(after) < ceiling(before) ? [NAR
 const tokenLifetime = (before, after) =>
   (after ?? PREVIEW_TOKEN_LIFETIME_MS) < (before ?? PREVIEW_TOKEN_LIFETIME_MS) ? [NARROWING, 'token-lifetime-lowered'] : [WIDENING, 'token-lifetime-raised'];
 
+/** An absent scripts.mode is off. @type {DirectionRule} */
+const scriptsMode = (_before, after) => ((after ?? 'off') === 'off' ? [NARROWING, 'scripts-mode-off'] : [WIDENING, 'scripts-mode-on']);
+
+/** A bound whose absent value is the server default; only a lower value narrows. @returns {DirectionRule} */
+const lowerNarrows = (fallback, name) => (before, after) => ((after ?? fallback) < (before ?? fallback) ? [NARROWING, `${name}-lowered`] : [WIDENING, `${name}-raised`]);
+
 /** An absent list takes every client; a list narrows only by dropping names. @type {DirectionRule} */
 function acceptedClients(before, after) {
   if (after === undefined) return [WIDENING, 'accepted-clients-removed'];
@@ -217,6 +230,15 @@ export const CONFIG_KEY_CLASSES = Object.freeze({
   [`${ENVIRONMENT}/acceptedClients`]: acceptedClients,
   [`${ENVIRONMENT}/audit`]: LEAVES,
   [`${ENVIRONMENT}/audit/keepText`]: widening('audit-text-changed'),
+  [`${ENVIRONMENT}/audit/scripts`]: LEAVES,
+  [`${ENVIRONMENT}/audit/scripts/keepText`]: widening('audit-text-changed'),
+  [`${ENVIRONMENT}/scripts`]: LEAVES,
+  [`${ENVIRONMENT}/scripts/mode`]: scriptsMode,
+  [`${ENVIRONMENT}/scripts/maxBytes`]: lowerNarrows(SCRIPT_MAX_BYTES, 'script-max-bytes'),
+  [`${ENVIRONMENT}/scripts/limits`]: LEAVES,
+  [`${ENVIRONMENT}/scripts/limits/batchTimeoutMs`]: lowerNarrows(SCRIPT_BATCH_TIMEOUT_MS, 'script-batch-timeout'),
+  [`${ENVIRONMENT}/scripts/limits/totalMs`]: lowerNarrows(SCRIPT_TOTAL_MS, 'script-total'),
+  [`${ENVIRONMENT}/scripts/limits/lockTimeoutMs`]: lowerNarrows(SCRIPT_LOCK_TIMEOUT_MS, 'script-lock-timeout'),
 });
 
 function deepEqual(a, b) {

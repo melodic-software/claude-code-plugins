@@ -117,6 +117,12 @@ and `auditFailed: true` when the audit sink could not record that outcome.
 | `rolled-back` | the write rolled back and changed nothing; read the message, then retry |
 | `rolled-back-count-mismatch` | the write affected a different row count than expected and rolled back; check the WHERE clause |
 | `rolled-back-signature-mismatch` | the script changed something its approval did not cover and rolled back; preview it again |
+| `script-refused` | rewrite the script so the rule the message names accepts it; nothing was sent |
+| `script-token-expired` | the script token is past its lifetime; run script_dry_run again |
+| `script-token-mismatch` | a script token is good only for the script, environment, database, server, login and config of its dry run; run script_dry_run again |
+| `script-token-reused` | a script token is good once; run script_dry_run again |
+| `script-token-unknown` | run script_dry_run for this script and pass the token it returns |
+| `scripts-not-opted-in` | run scripts on an environment that sets scripts.mode approve, from a registration started with --write |
 | `server-error` | the server answered with an error; read the message, fix the statement or the name it gives, and retry |
 | `statement-refused` | rewrite the statement so the reject list accepts it |
 | `timeout` | the call ran past its time budget in the phase it names; retry, or raise the limit for that phase |
@@ -130,8 +136,7 @@ credentials), `connect`, `execute`, or `breaker` (the environment's breaker held
 `command` secret helper that runs past its timeout ends the call with `timeout` in the `secret`
 phase; any other helper failure is `auth-failed` there, and its message names the reference's
 config pointer and the provider's error code (see [Secret references](#secret-references)).
-`rolled-back-signature-mismatch` is reserved for the script outcomes; no call returns it yet.
-No call returns `rolled-back` yet either: a write whose batch the server answers with an error
+No call returns `rolled-back` as an error: a dry run's normal result is `rolled-back`, and a write whose batch the server answers with an error
 reports `unknown`, since a trigger can commit before the error.
 
 ### Cancellation
@@ -352,6 +357,101 @@ identity needs no extra `--env` entry: its `clientId` comes from the config.
   trigger or a cascading foreign key changes. Call `preview_write` on the target table before
   `write`. It runs as the read principal and lists only what that principal can see, so a trigger
   or foreign key on a table it cannot see is missing from the preview.
+
+## Scripts
+
+`script_dry_run { scriptText, environment?, database? }` runs a T-SQL deployment script and rolls
+it back; `script_commit { scriptText, token, environment?, database? }` runs it again and commits only
+when it did the same thing. Both are write-class tools: they need `--write`, a write block whose mode
+is not `off`, `scripts.mode: "approve"` and `expect` on the environment, and they run as the write
+login. Both carry the approval flag and `destructiveHint`; a valid `--no-approval` drops the flag on
+both, as on `write`, and a script that runs without approval is refused while the server has a
+linked server.
+
+**A dry run is not free.** It runs every statement for real inside a transaction it always rolls
+back: it takes and holds locks while it runs, fires triggers, and consumes identity and sequence
+values, which stay consumed. It cannot undo anything outside the transaction.
+
+**How a run goes.** The server splits the script on `GO` lines and checks every batch before it
+connects (the static rules below). It then reads the definitions of every trigger in the database
+and every server-level trigger, disabled ones included, of every procedure the script calls by
+name, and of every procedure those call, at any depth. It refuses the script if any holds its own
+`COMMIT`, `ROLLBACK`, `BEGIN TRAN` or `SAVE TRAN`, dynamic SQL (`EXEC (...)` or `EXEC @name`), or a
+call to a procedure named with a database part, and when a name it reaches is a synonym, a CLR or
+extended procedure, or no module in the database at all (a missing, system or temporary name)
+unless the script creates that procedure. A call the script itself makes to a procedure named with
+a database part is refused before connecting, since the check reads the target database only. It opens two
+transaction levels plus one for each `COMMIT` word in the script, so no `COMMIT` the script runs,
+whichever `BEGIN TRAN` an `IF`, an error or a `RETURN` skipped, can commit the runner's outermost
+transaction, and sends each batch as its own request. Before the
+first batch and after each one, a probe request sets `XACT_ABORT ON`, `IMPLICIT_TRANSACTIONS OFF`
+and the script lock timeout again, and reads `@@TRANCOUNT` and this session's log record count per
+database from `sys.dm_tran_session_transactions` and `sys.dm_tran_database_transactions`. A batch
+that leaves `@@TRANCOUNT` below the runner's levels ends the run. The connection is discarded when
+the call ends, so no transaction stays open while a person decides whether to commit.
+
+**Outcomes.** A refusal before the first batch is sent changes nothing (`script-refused`,
+`scripts-not-opted-in`, a token code, or `refused` for the module check and the linked-server
+guard). Once any batch is sent, every failure is `unknown`, a dry run's included: read the database
+before running the script again. A dry run that finishes returns `rolled-back` and a token; a commit
+returns `committed`, or `rolled-back-signature-mismatch` with both signatures.
+
+**The token.** It binds SHA-256 of the exact script, the environment, the database, the server
+`expect` names, the write login and the environment's config in force. It is good once, consumed
+when presented whatever the result, held in memory only (a restart voids it), and expires after a
+fixed lifetime. A reload that changes only another environment leaves it good.
+
+**The signature.** Per batch: the log records each database gained (tempdb left out), whether the
+batch finished without an error, and the column names and row count of each result set. A commit
+matches only when every record count and shape equals the dry run's; log bytes are reported as
+advisory and never decide. A dry run returns these counts and shapes, never rows. The signature
+cannot see a change of values that writes the same number of log records, nor anything outside the
+transaction log. The container suite checks a dry run and its commit match for a trigger, a cascade,
+a minimally logged `SELECT ... INTO` and a result set beside a write. One exclusion: an update that
+writes a large `nvarchar(max)` value can log a different number of records each time, so its
+commit rolls back with `rolled-back-signature-mismatch`; run such a change with `write` instead.
+
+**Permission.** Reading the transaction views needs `VIEW SERVER PERFORMANCE STATE` (SQL Server 2022
+and later) or `VIEW SERVER STATE` (SQL Server 2019) for the write login. Without it the probe fails
+before the first batch, so the run ends `failed-before-send`. Either is a server-level grant: it also
+lets the write login read every session's requests and SQL text on the server
+(`sys.dm_exec_requests`, `sys.dm_exec_sql_text`), and a script can carry what it reads out in an
+error message or in the row counts and log records a dry run returns. Grant it only where the write
+login may see the other applications' queries on that server. The module check needs `VIEW
+DEFINITION` on the database and, except on Azure SQL Database, which has no server-level triggers,
+`VIEW ANY DEFINITION` on the server, which lets the write login read the definitions of modules in
+every database: without them, or when a trigger or called procedure is encrypted so its definition
+cannot be read, the script is refused before it runs.
+
+**Static rules.** Refused before anything is sent: a byte order mark or text with no UTF-8 form, a
+Unicode bidirectional control character anywhere (it can make the text an approver reads differ
+from the text that runs), a script over `scripts.maxBytes`, `GO` with a count, sqlcmd commands and `$(variables)`, text the
+strict lexer cannot read, four-part names, `OPENROWSET`, `OPENQUERY` and `OPENDATASOURCE`, the
+external REST procedure, `EXECUTE` of a system or extended procedure or of a name in a variable, a
+synonym for one, a call to a procedure named with a database part (`db.dbo.p` or `db..p`, the
+target database's own name included), statements that cannot run in a transaction (`BACKUP`, `RESTORE`, `RECONFIGURE`,
+database DDL), `USE`, dynamic SQL, `WHILE` and `GOTO`, `BEGIN DISTRIBUTED TRANSACTION`, a `COMMIT`
+beyond the script's `BEGIN TRAN` count, transaction control in a module body, `SET
+IMPLICIT_TRANSACTIONS ON` and `SET ANSI_DEFAULTS ON`, `EXECUTE AS LOGIN` or `USER` and `SETUSER`
+outside a module body, `SHUTDOWN`, `KILL`, `BULK INSERT`, external data sources, tables and file
+formats, and DBCC commands outside a read-and-check list or with the `CLEAR` or `REPAIR_` options.
+
+In a batch, after its first `COMMIT` or `ROLLBACK` outside a module body, a statement may only be
+`RAISERROR`, `THROW`, `PRINT`, `COMMIT` or `ROLLBACK` until the batch ends. Around those the server
+reads `BEGIN` and `END` (bare, or with `TRY` or `CATCH`), `ELSE`, and `IF` with a condition that
+holds no statement, so `BEGIN TRY ... COMMIT END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; THROW
+END CATCH` passes. `END CONVERSATION`, `BEGIN DIALOG`, `BEGIN TRAN` and any other statement there are
+refused, and no expression there may draw `NEXT VALUE FOR`. A later batch takes any statement the
+other rules allow: no `COMMIT` can end the runner's outermost level, so a later batch runs inside
+the runner's transaction, and a batch that leaves `@@TRANCOUNT` below the runner's levels, as a
+`ROLLBACK` does, ends the run before the next batch is sent.
+
+**Config.** Per environment: `scripts { mode, maxBytes, limits { batchTimeoutMs, totalMs,
+lockTimeoutMs } }` and `audit.scripts.keepText`, which keeps each script's whole text in its audit
+line, credential literals such as a `CREATE LOGIN ... PASSWORD` included. A remote script environment needs `audit.dir`:
+each run writes a pending line before the first batch and an outcome after, and a commit's line
+names its dry run's. `describe_environments` reports each environment's script mode, and, when it
+is on, the size cap and limits in force.
 
 ## What keeps a registration read-only
 

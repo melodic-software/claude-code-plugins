@@ -17,6 +17,8 @@ import { createJsonlStatsSink } from './adapters/stats/jsonl.mjs';
 import { APPLY_CONFIG } from './features/config/tools.mjs';
 import { DESCRIBE_ENVIRONMENTS, DISCOVERY_TOOLS, discoveryOperations } from './features/discovery/tools.mjs';
 import { READ_TOOLS, readOperations } from './features/read/tools.mjs';
+import { scriptOperations } from './features/scripts/runner.mjs';
+import { SCRIPT_TOOLS } from './features/scripts/tools.mjs';
 import { loadSkillCatalog } from './features/skills/catalog.mjs';
 import { WRITE_TOOLS, previewOperations, writeOperations } from './features/write/tools.mjs';
 import { SECRET_CACHE_ACL_TIMEOUT_MS, SECRET_COMMAND_MAX_STDOUT_BYTES, SECRET_COMMAND_TIMEOUT_MS } from './kernel/config/defaults.mjs';
@@ -201,7 +203,7 @@ export const createIdentityProviders = ({ secrets, createCredential, register, w
 /** The process's one redactor: every password any main() resolves, for every sink, fatal lines included. */
 const REDACTOR = createRedactor();
 
-const TOOL_ENTRIES = Object.freeze([DESCRIBE_ENVIRONMENTS, ...READ_TOOLS, ...DISCOVERY_TOOLS, ...WRITE_TOOLS, APPLY_CONFIG]);
+const TOOL_ENTRIES = Object.freeze([DESCRIBE_ENVIRONMENTS, ...READ_TOOLS, ...DISCOVERY_TOOLS, ...WRITE_TOOLS, ...SCRIPT_TOOLS, APPLY_CONFIG]);
 const TOOL_REGISTRY = createToolRegistry(TOOL_ENTRIES);
 
 /**
@@ -257,6 +259,7 @@ export function createTediousExecutor(
     ...discoveryOperations(session),
     ...previewOperations(session),
     ...writeOperations(session),
+    ...scriptOperations(session),
     close: registry === undefined ? () => pools.close() : async () => {},
   };
 }

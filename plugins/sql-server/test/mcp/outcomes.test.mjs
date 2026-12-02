@@ -11,7 +11,8 @@ import { REFUSALS } from '../../src/kernel/policy/refusals.mjs';
 import { createConfigGenerations } from '../../src/kernel/session/config-generation.mjs';
 import { DriverError } from '../../src/kernel/session/driver-error.mjs';
 import { createServer } from '../../src/main.mjs';
-import { call, stack, until } from './stack.mjs';
+import { SCRIPT_TOKEN_LIFETIME_MS } from '../../src/kernel/config/defaults.mjs';
+import { call, scriptStack, stack, until } from './stack.mjs';
 
 const serverError = (number, message) => new DriverError(message, { kind: 'server', number });
 const onStatement = (reply) => ({ answer: (sql, { batch }) => (batch ? undefined : reply(sql)) });
@@ -44,6 +45,9 @@ async function expiredToken() {
   await new Promise((resolve) => setTimeout(resolve, 5));
   return toolResult(s, 'write', { ...WRITE, previewToken: JSON.parse(preview.content[0].text).previewToken });
 }
+
+const SCRIPT = { scriptText: 'UPDATE dbo.t SET a = 1;', database: 'app' };
+const dryRunToken = async (s) => JSON.parse((await toolResult(s, 'script_dry_run', SCRIPT)).content[0].text).token;
 
 /** How each code a shipped path raises is raised, through tools/call. */
 const RAISED = {
@@ -113,6 +117,33 @@ const RAISED = {
   'preview-token-required': () => writeResult({}, confirming()),
   'preview-token-mismatch': () => writeResult({}, confirming(), { ...WRITE, previewToken: 'never-issued' }),
   'preview-token-expired': expiredToken,
+  'scripts-not-opted-in': () => toolResult(scriptStack({ environments: { alpha: { local: true } } }), 'script_dry_run', SCRIPT),
+  'script-refused': () => toolResult(scriptStack(), 'script_dry_run', { ...SCRIPT, scriptText: 'USE shop_west' }),
+  'script-token-unknown': () => toolResult(scriptStack(), 'script_commit', { ...SCRIPT, token: 'never-issued' }),
+  'script-token-reused': async () => {
+    const s = scriptStack();
+    const token = await dryRunToken(s);
+    await toolResult(s, 'script_commit', { ...SCRIPT, token });
+    return toolResult(s, 'script_commit', { ...SCRIPT, token });
+  },
+  'script-token-expired': async () => {
+    const clock = createFakeClock();
+    const s = scriptStack({ clock });
+    const token = await dryRunToken(s);
+    clock.advance(SCRIPT_TOKEN_LIFETIME_MS);
+    return toolResult(s, 'script_commit', { ...SCRIPT, token });
+  },
+  'script-token-mismatch': async () => {
+    const s = scriptStack();
+    return toolResult(s, 'script_commit', { ...SCRIPT, scriptText: 'UPDATE dbo.t SET a = 9;', token: await dryRunToken(s) });
+  },
+  'rolled-back-signature-mismatch': async () => {
+    let extra = 0;
+    const s = scriptStack({ onBatch: (text, server) => void (server.records += 3 + extra) });
+    const token = await dryRunToken(s);
+    extra = 1;
+    return toolResult(s, 'script_commit', { ...SCRIPT, token });
+  },
   'invalid-arguments': () => toolResult(stack(), 'query', { sql: 5 }),
   'policy-error': async () => {
     const s = stack();

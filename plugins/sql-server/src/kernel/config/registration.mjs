@@ -27,7 +27,8 @@ import { ConfigError } from './model.mjs';
  * @property {{ auth: object, mode?: string, maxRows?: number, confirmAbove?: number, previewTokenLifetimeMs?: number }} [write]
  *   Present only when bound with --write.
  * @property {readonly string[]} [acceptedClients] The client names a write is taken from; a heuristic.
- * @property {{ keepText: boolean }} [audit] Present only when the environment sets its audit block.
+ * @property {{ keepText: boolean, scripts?: { keepText: boolean } }} [audit] Present only when the environment sets its audit block.
+ * @property {{ mode?: string, maxBytes?: number, limits?: object }} [scripts] Present only when bound with --write and set.
  */
 
 /**
@@ -73,10 +74,15 @@ export function bindRegistration(config, environment, { write = false } = {}) {
     ...(retry === undefined ? {} : { retry: Object.freeze(retry) }),
     ...(breaker === undefined ? {} : { breaker: Object.freeze(breaker) }),
     ...(entry.acceptedClients === undefined ? {} : { acceptedClients: Object.freeze([...entry.acceptedClients]) }),
-    ...(entry.audit === undefined ? {} : { audit: Object.freeze({ keepText: entry.audit.keepText === true }) }),
+    ...(entry.audit === undefined
+      ? {}
+      : { audit: Object.freeze({ keepText: entry.audit.keepText === true, ...(entry.audit.scripts === undefined ? {} : { scripts: Object.freeze({ keepText: entry.audit.scripts.keepText === true }) }) }) }),
     ...(write ? { write: Object.freeze(boundWrite(entry.write)) } : {}),
+    ...(write && entry.scripts !== undefined ? { scripts: deepFrozen(entry.scripts) } : {}),
   });
 }
+
+const deepFrozen = ({ limits, ...rest }) => Object.freeze({ ...rest, ...(limits === undefined ? {} : { limits: Object.freeze({ ...limits }) }) });
 
 const boundWrite = ({ auth, mode, maxRows, confirmAbove, previewTokenLifetimeMs }) => ({
   auth,

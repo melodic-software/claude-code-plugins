@@ -270,6 +270,43 @@
             "keepText": {
               "description": "true keeps each write's statement text in its audit line beside the digest; the text can hold row values. Off by default.",
               "type": "boolean"
+            },
+            "scripts": {
+              "description": "How this environment's script runs are recorded.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "keepText": {
+                  "description": "true keeps each script's text in its audit line beside the digest; the text can hold row values and credential literals such as a CREATE LOGIN password. Off by default.",
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "scripts": {
+          "description": "The script tier: script_dry_run and script_commit run here only when mode is approve, on a registration started with --write, as the write block's login.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "description": "off refuses every script; approve requires expect and a write block. Left out, scripts are off.",
+              "enum": ["off", "approve"]
+            },
+            "maxBytes": {
+              "description": "The largest script, in UTF-8 bytes; left out, the server's default.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "limits": {
+              "description": "Bounds on one script run; each left out takes the server's default.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "batchTimeoutMs": { "description": "How long one batch may run before it is cancelled.", "type": "integer", "minimum": 1 },
+                "totalMs": { "description": "How long the whole run may take.", "type": "integer", "minimum": 1 },
+                "lockTimeoutMs": { "description": "How long a statement waits for a lock before error 1222; set before every batch.", "type": "integer", "minimum": 0 }
+              }
             }
           }
         },
