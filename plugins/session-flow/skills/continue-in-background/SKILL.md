@@ -455,17 +455,9 @@ can mean any of them.
 
 **Routing.** At the start of the run, offer them to the person, each instead of or alongside this
 skill. If /background is available in your session (gate basis: gated, per **Availability is
-never assumed** below; records in
-[native-surfaces § verification record](reference/native-surfaces.md#native-background-surfaces-verification-record))
-and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)),
-you can run it to detach this session as it is. If /fork is available in your session (gate basis:
-gated, per the same paragraph and records) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it to copy this session into a background
-session. If /subtask is available in your session (gate basis: gated, per the same paragraph and
-records) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it for a side task whose result should come back here. Prefer this skill
+never assumed** below; records in [native-surfaces § verification record](reference/native-surfaces.md#native-background-surfaces-verification-record)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it to detach this session as it is. If /fork is available in your session (gate basis: gated, per the same paragraph and records) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it to copy this session into a background session. If /subtask is available in your session (gate basis: gated, per the same paragraph and records) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it for a side task whose result should come back here. Prefer this skill
 when the continuation should start clean from a durable save-point. When the caller passes
-`--unattended`, the run makes no offer and writes `Withheld suggestion (unattended): /background`,
-`Withheld suggestion (unattended): /fork` and `Withheld suggestion (unattended): /subtask` in the output;
-without that flag it asks.
+`--unattended`, the run makes no offer and writes `Withheld suggestion (unattended): /background`, `Withheld suggestion (unattended): /fork` and `Withheld suggestion (unattended): /subtask` in the output; without that flag it asks.
 
 **Mutation gate.** This skill writes the save-point and launches one session, only on explicit
 request. It never runs a native command on the person's behalf.
