@@ -319,7 +319,7 @@ ANCHOR_PATTERN='((\.\./)+|plugins/[A-Za-z0-9_.-]+/|\.claude/)?([A-Za-z0-9_.-]+/)
 while IFS= read -r line; do
   [[ -z "$line" ]] && continue
   split_hit "$line"
-  grep -qF -- "${file}:${line_no}:" "$HITS_FILE" && continue
+  awk -v p="${file}:${line_no}:" 'index($0, p) == 1 { found = 1; exit } END { exit !found }' "$HITS_FILE" && continue
   target="${text%%#*}"
   if [[ "$target" != plugins/* && "$target" != .claude/* ]]; then
     # shellcheck disable=SC2310  # lex_resolve miss → unplaceable, skip

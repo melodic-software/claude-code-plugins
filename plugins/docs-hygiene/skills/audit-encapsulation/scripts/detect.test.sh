@@ -250,6 +250,12 @@ out="$(cd "$scripts_anchor_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "README anchor into a skill scripts/ file → exit 1" 1 "$?"
 assert_contains "scripts/ anchor emitted" "$out" "skills/a/scripts/notes.md#usage"
 
+suffix_path_repo="$(fixture_repo "plugins/demo/README.md" "see skills/clean/reference/x.md")"
+printf '%s\n' "see [n](plugins/demo/skills/a/scripts/notes.md#usage)" >"$suffix_path_repo/README.md"
+out="$(cd "$suffix_path_repo" && bash "$SCRIPT" 2>/dev/null)"
+assert_contains "a hit in plugins/demo/README.md:1 does not hide root README.md:1" "$out" \
+  $'README.md\t1\tplugins/demo/skills/a/scripts/notes.md#usage'
+
 same_skill_anchor_repo="$(fixture_repo "plugins/demo/skills/a/reference/x.md" \
   "see [y](../SKILL.md#y) and plugins/demo/skills/a/scripts/notes.md#usage")"
 mkdir -p "$same_skill_anchor_repo/.claude/rules"
