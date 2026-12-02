@@ -5,7 +5,7 @@ set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT CLAUDE_PLUGIN_DATA
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CHECK="$HERE/lint.sh"
+CHECK="$HERE/markdown-lint.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
 REAL_MD="$(command -v markdownlint-cli2 || true)"
 [[ -n "$REAL_MD" ]] || REAL_MD="$(cd "$PLUGIN/../.." && pwd)/node_modules/.bin/markdownlint-cli2"
@@ -99,7 +99,7 @@ chmod +x "$WORK/fail-sed/sed"
 out="$(cd "$REPO" && PATH="$WORK/fail-sed:$PATH" bash "$CHECK" 2>&1)"
 expect "a sed that fails while reading the markdownlint findings fails the commit" \
   "1|sed: fatal error: internal error
-lint.sh: sed exited 2 while reading the markdownlint findings, so this change was not fully checked; fix that failure, then commit again" "$?|$out"
+markdown-lint.sh: sed exited 2 while reading the markdownlint findings, so this change was not fully checked; fix that failure, then commit again" "$?|$out"
 
 new_repo
 printf '# T\n\n<b>x</b>\n' >"$REPO/a.md"
