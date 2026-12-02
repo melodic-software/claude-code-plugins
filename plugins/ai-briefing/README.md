@@ -30,13 +30,17 @@ and presents the result as markdown or an optional HTML/PPTX deck.
 
 ## Optional build prerequisites
 
-The presentation pipeline follows Playwright's current supported environment matrix. The matrix
-moves with Playwright releases, so re-check
-[Playwright system requirements](https://playwright.dev/docs/intro#system-requirements)
-before installing. As verified on 2026-07-18, the pipeline requires:
+The pipeline needs npm and a Node.js version that meets `engines.node` in the build's
+`package.json` (currently `>=24`, because unpdf 2.x needs Node.js 24 or later). Setup reads the
+minimum major version from that field, which it expects in the `>=<major>` form, so it accepts
+every Node.js major version the build accepts.
 
-- the latest Node.js 24.x or 26.x release, with npm (unpdf 2.x needs Node.js 24 or later);
-- Windows 11+ or Windows Server 2019+;
+The OS targets follow Playwright's current supported environment matrix. The matrix moves with
+Playwright releases, so re-check
+[Playwright system requirements](https://playwright.dev/docs/intro#system-requirements)
+before installing. As verified on 2026-12-02, the pipeline supports:
+
+- Windows 11+, Windows Server 2019+, or Windows Subsystem for Linux (WSL);
 - macOS 14 Sonoma or later; or
 - Debian 12/13 or Ubuntu 22.04/24.04/26.04 on x86-64 or arm64.
 
