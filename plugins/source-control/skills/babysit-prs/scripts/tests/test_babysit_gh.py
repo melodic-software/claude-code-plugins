@@ -624,7 +624,11 @@ class ViewPrRestFallbackTests(unittest.TestCase):
         if endpoint == "repos/owner/repo/pulls/7":
             return dict(self.REST_PULL)
         if endpoint.startswith("repos/owner/repo/actions/runs"):
-            return {"workflow_runs": [{"check_suite_id": 11, "name": "ci"}]}
+            return {
+                "workflow_runs": [
+                    {"check_suite_id": 11, "name": "ci", "event": "pull_request"}
+                ]
+            }
         if endpoint.endswith("/check-runs?per_page=100"):
             return [
                 {
@@ -656,8 +660,10 @@ class ViewPrRestFallbackTests(unittest.TestCase):
                     ],
                 },
             ]
-        if endpoint.endswith("/status"):
-            return {
+        if "/status" in endpoint:
+            # The combined status pages its statuses, 30 by default and at most 100:
+            # https://docs.github.com/en/rest/commits/statuses
+            first = {
                 "statuses": [
                     {
                         "context": "legacy/status",
@@ -667,6 +673,19 @@ class ViewPrRestFallbackTests(unittest.TestCase):
                     }
                 ]
             }
+            if "--paginate" not in args:
+                return first
+            second = {
+                "statuses": [
+                    {
+                        "context": "late/status",
+                        "state": "failure",
+                        "target_url": "https://example/late",
+                        "created_at": "2026-01-02T00:00:00Z",
+                    }
+                ]
+            }
+            return [first, second]
         if endpoint.endswith("/reviews?per_page=100"):
             return [
                 [
@@ -723,11 +742,21 @@ class ViewPrRestFallbackTests(unittest.TestCase):
     def test_the_rollup_carries_both_node_types_and_classifies(self) -> None:
         bundle, _ = self._view(["statusCheckRollup"])
         classified = checks.classify_checks(bundle["statusCheckRollup"])
-        self.assertEqual(classified["failing"], ["build"])
+        self.assertEqual(classified["failing"], ["build", "late/status"])
         self.assertEqual(classified["success"], 2)
         rollup = {entry["__typename"] for entry in bundle["statusCheckRollup"]}
         self.assertEqual(rollup, {"CheckRun", "StatusContext"})
         self.assertEqual(bundle["statusCheckRollup"][0]["workflowName"], "ci")
+        self.assertEqual(bundle["statusCheckRollup"][0]["event"], "pull_request")
+
+    def test_every_page_of_commit_statuses_is_read(self) -> None:
+        bundle, _ = self._view(["statusCheckRollup"])
+        contexts = [
+            entry["context"]
+            for entry in bundle["statusCheckRollup"]
+            if entry["__typename"] == "StatusContext"
+        ]
+        self.assertEqual(contexts, ["legacy/status", "late/status"])
 
     def test_every_page_of_check_runs_is_unwrapped_not_counted_as_one(self) -> None:
         bundle, _ = self._view(["statusCheckRollup"])

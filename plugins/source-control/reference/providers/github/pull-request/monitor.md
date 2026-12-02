@@ -103,7 +103,10 @@ same check later refused the inline script with no `rm` in it (issue #16353), so
 from the file, and the REST read of a PR's checks lives only there. For a one-off read, run the
 script once with `--snapshot <file>` and read the lines after the file's marker line: one
 `name: bucket` line per finished check, none for a pending one. The bucket mapping and the
-latest-per-name/workflow/event dedupe follow gh's `pkg/cmd/pr/checks/aggregate.go`.
+latest-per-name/workflow/event dedupe follow gh's `pkg/cmd/pr/checks/aggregate.go`, except that
+the terminal `stale` and `startup_failure` conclusions read as `fail`, since a required check
+passes only on success, skipped or neutral
+([about protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)).
 
 ## Why polling uses REST
 
