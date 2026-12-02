@@ -280,8 +280,8 @@ def _glob_samples(glob: str) -> list[str]:
     return found
 
 
-@needs_node
 @unittest.skipUnless(BASH, "bash not installed")
+@needs_node
 class TheThreeMatchersHoldTheSamePaths(unittest.TestCase):
     """merge-holds.mjs's matchesHoldPath and ci-status's bash `hold_patterns`
     judge each sample path alike (bash's `*` crosses `/`, Node's does not),

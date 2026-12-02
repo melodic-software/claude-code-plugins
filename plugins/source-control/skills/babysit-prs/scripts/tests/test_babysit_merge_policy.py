@@ -3689,8 +3689,8 @@ def _host_configures_promotion() -> bool:
     return False
 
 
-@needs_node
 @unittest.skipIf(_host_configures_promotion(), "host managed settings set the options")
+@needs_node
 class RealResolver(unittest.TestCase):
     """`read_promotion` runs the real `resolve-promotion-evidence.mjs`, copied
     into a marketplace install layout so it finds its user settings there. The

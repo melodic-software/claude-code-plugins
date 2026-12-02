@@ -1,4 +1,6 @@
 # test-scope: .github/workflows/pr-require-checks.yml .github/workflows/maintenance-audit-test-selection.yml
+# test-scope: lib/ui-feedback/node_gate.py plugins/evals/skills/plugin-eval/scripts/node_gate.py plugins/evals/skills/validate/scripts/node_gate.py
+# test-scope: plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py plugins/harness-ops/skills/inventory/scripts/node_gate.py
 import os
 import pathlib
 import shutil
@@ -11,6 +13,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[6]
 REQUIRE_WORKFLOWS = (
     ".github/workflows/pr-require-checks.yml",
     ".github/workflows/maintenance-audit-test-selection.yml",
+)
+NODE_GATE_COPIES = (
+    "lib/ui-feedback/node_gate.py",
+    "plugins/evals/skills/plugin-eval/scripts/node_gate.py",
+    "plugins/evals/skills/validate/scripts/node_gate.py",
+    "plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py",
+    "plugins/harness-ops/skills/inventory/scripts/node_gate.py",
 )
 
 
@@ -86,6 +95,14 @@ class NeedsNode(unittest.TestCase):
 
         result = run(Sample)
         self.assertEqual((result.testsRun, len(result.failures)), (1, 1))
+
+
+class EveryCopyIsTheTestedGate(unittest.TestCase):
+    def test_each_node_gate_copy_matches_the_tested_one(self):
+        tested = (pathlib.Path(__file__).parent / "node_gate.py").read_bytes()
+        for rel in NODE_GATE_COPIES:
+            with self.subTest(copy=rel):
+                self.assertEqual((ROOT / rel).read_bytes(), tested)
 
 
 def indent(line):
