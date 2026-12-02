@@ -27,7 +27,6 @@ below are not that: they are three genuinely different *assertion-primitive* sha
   [`guardrails/hooks/guardrails-test-helpers.sh`](../../../plugins/guardrails/hooks/guardrails-test-helpers.sh),
   and [`lib/hook-test-helpers.sh`](../../../lib/hook-test-helpers.sh), which
   `scripts/sync-shared-copies.sh` generates into
-  `session-telemetry/hooks/session-telemetry-test-helpers.sh` and
   `plugin-diagnostics/hooks/plugin-diagnostics-test-helpers.sh`.
 - **Skill-script shape** (`pass`/`fail`, `FAILED`/`CASE_NUM` counters, file-existence assertions):
   [`source-control/scripts/test-helpers.sh`](../../../plugins/source-control/scripts/test-helpers.sh),
@@ -84,7 +83,7 @@ the canonical through [`scripts/shared-copies.txt`](../../../scripts/shared-copi
 
 - `guardrails`' test helper and `lib/hook-test-helpers.sh` each define a `make_sink` outside the
   vendored sink helper: guardrails' takes a stub body, the other takes a capture file.
-- The `ok` / `bad` counters are vendored only for session-telemetry and plugin-diagnostics, through
+- The `ok` / `bad` counters are vendored only for plugin-diagnostics, through
   `lib/hook-test-helpers.sh` and its contract suite
   [`lib/hook-test-helpers.test.sh`](../../../lib/hook-test-helpers.test.sh); every other plugin keeps
   its own.
@@ -114,16 +113,16 @@ that calls an awk by absolute path or implementation name bypasses that shim.
 
 ## Deferred, not rejected
 
-The session-telemetry and plugin-diagnostics helpers converged and are now vendored from
-`lib/hook-test-helpers.sh`, the pattern `hook-utils.sh` and `hook-test-sink.sh` use.
-`guardrails-test-helpers.sh` shares the hook-contract shape but still differs widely; if it
-converges, it joins as a third copy rather than prompting a unified API across all plugins.
+plugin-diagnostics' helper is vendored from `lib/hook-test-helpers.sh`, the pattern
+`hook-utils.sh` and `hook-test-sink.sh` use. `guardrails-test-helpers.sh` shares the hook-contract
+shape but still differs widely; if it converges, it joins as a second copy rather than prompting a
+unified API across all plugins.
 
 ## Conformance
 
 Each hand-kept assertion helper above (guardrails, source-control, repo-hygiene and
 work-item-tracker) carries a one-line pointer back to this doc. The vendored copies (the sink helper,
-and the session-telemetry and plugin-diagnostics hook-contract helpers) are generated from their
+and the plugin-diagnostics hook-contract helper) are generated from their
 canonical files and governed by `scripts/sync-shared-copies.sh --check`. A new plugin adding
 its own `*.test.sh` assertion helper is not required to register anything here. Duplication of this
 shape is the accepted default, not an opt-in.

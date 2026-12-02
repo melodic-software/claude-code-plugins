@@ -682,7 +682,8 @@ def _ingest(
                 counts["skipped_expired"] += 1
                 continue
             subagents = list(transcript_reader.iter_subagents(main))
-            fp = session_record.fingerprint(main, [s.path for s in subagents])
+            workflow_agents = list(transcript_reader.iter_workflow_agents(main))
+            fp = session_record.fingerprint(main, [s.path for s in subagents], [w.path for w in workflow_agents])
             if not force and session_record.is_unchanged(known.get((segment, main.stem)), fp, policy):
                 counts["skipped_unchanged"] += 1
                 continue
@@ -690,6 +691,7 @@ def _ingest(
                 main,
                 subagents,
                 fp,
+                workflow_agents=workflow_agents,
                 version=str(args.get("collector_version", "unknown")),
                 digest=digest,
                 redactor=redactor,
@@ -903,7 +905,7 @@ def _count(counts: dict, fp: dict, record: dict) -> None:
     parse = record.get("parse") or {}
     counts["ingested"] += 1
     counts["files"] += int(parse.get("files", 0))
-    counts["bytes"] += int(fp.get("main_size", 0)) + int(fp.get("sub_size", 0))
+    counts["bytes"] += sum(int(fp.get(key, 0)) for key in ("main_size", "sub_size", "wf_size"))
     for key in DRIFT_KEYS:
         counts["drift"][key] += int(parse.get(key, 0))
 

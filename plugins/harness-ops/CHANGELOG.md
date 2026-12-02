@@ -3,6 +3,170 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [12.2.1] - 2026-12-02
+
+### Fixed
+
+- `audit-install-state`, `audit-performance` and `audit-skill-visibility` read `native_suggestions` from `<home>/harness-ops.yaml` and `<home>/harness-ops.local.yaml` in the bound convention home, skipping both files when the repository declines one, as `registry_dir` does; a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [12.2.0] - 2026-12-02
+
+### Changed
+
+- `/harness-ops:audit-native-overlap`'s self-check now fails (exit 1), instead of reporting an advisory, on a skill that carries a suggest sentence without `${user_config.native_suggestions}` and on a plugin carrying one whose `plugin.json` declares no `native_suggestions` option. Every marketplace plugin with a suggest sentence now declares it (native-references contract 4.0.0).
+
+### Fixed
+
+- `known-issues` no longer puts an issue title on a shell command line when it registers or files an issue. `registry_manager.py add` takes the title only from `--title-from <check-all-results.tsv>`, which `check-all.sh` fills, and `--title` is gone. `scan --add`, `search`, `create` and the `check-all` duplicate branch register through that one procedure, and `create` files through `gh api --input` with a request file the Write tool writes. Before, a title holding `"$(...)` or a backtick ran as a command.
+
+## [12.1.3] - 2026-12-02
+
+### Fixed
+
+- `observability` probes the collector on the OTLP endpoint Claude Code exports to (`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`, else `OTEL_EXPORTER_OTLP_ENDPOINT`, else the protocol's default port on loopback), read from the settings files' `env` blocks first (managed settings at the platform's location from `lib/managed-scope.sh`, Windows included), then the shell environment. Before, it always probed port 4318 and reported a collector reached through another port, such as one forwarded into WSL, as `free` while the store kept receiving rows.
+- The reject-rate query in `context/otel-queries.md` divides each source's rejects by every decision on the tool. Before, it grouped by tool and source, so a source that only ever rejects, such as `hook`, scored a rate of 1.0 even when most of the tool's calls were accepted.
+- The drift-candidates check is now `scripts/rule-drift.sh` and no longer reports a path a rule places elsewhere: "a plugin's `hooks/hooks.json`" or "`path` in `owner/repo`" for a file in another repository. Rule files with CRLF line endings split into paragraphs the same way.
+
+- known-issues `quality`: the community-reports search now returns results; the OR-joined terms are passed unquoted instead of as one literal phrase.
+
+## [12.1.2] - 2026-12-02
+
+### Fixed
+
+- `known-issues check-all` treats only a `COMPLETED` close as fixed. A duplicate close now moves tracking to the canonical issue, and a not-planned close keeps the workaround. Before, every closed issue was re-categorized `fixed` with a proposal to remove its workaround.
+- `known-issues check-all.sh` falls back to the marketplace-qualified data directory (`harness-ops-<marketplace>`, or `harness-ops-inline` outside the plugin cache) when `CLAUDE_PLUGIN_DATA` does not name harness-ops, matching `registry_manager.py`. Before, it wrote scratch to an unqualified `harness-ops` directory.
+- `known-issues check-all` corrects a tracked title that drifted from GitHub. `check-all.sh` records each issue's title in a new `current_title` column of `check-all-results.tsv`, and `registry_manager.py update --title-from <results-file>` reads the title from there, so an issue title never passes through a shell command.
+
+- `audit-native-overlap` no longer seeds the `cc-plugin-claude-test` pairs. Claude Code removed that built-in plugin, so the two seeds proposed rows for a surface no extraction can observe.
+
+- The `plugins` sync and `plugins-audit` report no longer buries its findings under every catalog plugin that is not installed. Under `Action needed`, those candidates now come after every other item, and past three a marketplace's candidates print as one count line with an `ids:` line naming the digest field that lists them (in `sync`, a `jq` command over the run's `digest.json`). Before, an audit with `install_new` set to `ask` printed one line per uninstalled catalog plugin, thousands of lines, ahead of the predicted updates and scope divergences.
+
+- `audit-skill-visibility` reads a listing capture that holds an aliased entry, rendered as `- name (alias)` with or without a description. Before, such an entry made the whole capture unreadable ("entry ... is malformed"), so no fit or overflow could be confirmed. An aliased entry whose description was cut counts as name-only. The `(alias)` text counts toward the listing total and toward the length the capture is checked against, so an aliased skill is no longer reported as longer in the capture than in the fleet.
+- The `audit-skill-visibility` skill documents the `band-dependent` starvation verdict, the per-row verdicts under `by_band`, and how pinning the window and bytes per token collapses the band.
+
+## [12.1.1] - 2026-12-02
+
+### Fixed
+
+- `/harness-ops:inventory` reads the 2.1.333 workflow registrar, which spreads its options argument (`push({...meta,script,...opts})`). `deep-research` now reads `model_invocable: null` with `disable_model_invocation` flag-driven, instead of a default `true` the build does not support.
+- The built-in plugin lane finds the `defaultEnabled??!0` rule in a helper the registry walk calls, so 15 plugins on 2.1.333 report `default_enabled` again instead of `unresolved`.
+- A plugin command whose description is a field of a module object (`description:r.description`) resolves, and a wrapper that registers `{...c,name:"diff"}` from its own parameter is skipped as a pass-through. `cc-plugin-promos` and `cc-plugin-diff` no longer read `partial`.
+- `disk.installed_plugins` and `--skills-index` skip the `temp_git_*` directories a failed marketplace clone leaves in the plugin cache; they were counted as installed marketplaces.
+- `VALIDATED_AGAINST` is now 2.1.333. Every lane reads `ok` except `builtin_plugins`, which stays degraded on two accepted floors: `cc-plugin-hipaa-default`'s gate and `claude-platform`'s gate and skills.
+
+- `machine-profile` gives the same profile on Windows Git Bash as on Linux when jq writes CRLF line endings, as the winget jq build does. Before, the trailing carriage return reached every value read from jq output: the git include path carried it, so the include file read as absent; a package prerequisite lost its plugin data directory source; and `apply` reported every machine option as a per-domain conflict.
+- `machine-profile` records `worktree_root` from the global `worktreeroot.path` git config key when it is set, instead of always leaving it unexamined.
+
+- `audit-performance` identifies processes by their executable on Linux, not by their comm name. Node 24 names its processes `MainThread`, Node 26 `node-MainThread`, and `npm exec` rewrites its title, so `processes.node_or_bun` read 0 while dozens of Node MCP and language servers ran, and the orphan verdict could not see a Node orphan. The engine now reads the `/proc/<pid>/exe` link target (a kernel-recorded path, never `cmdline`) and matches its file name.
+- `fan_out.config_liveness` and `processes.claude_processes` count only Claude Code processes: a `claude` or `claude.exe` image, or a binary in a `claude/versions/` directory. Before, every `node` and `bun` process counted as a session, so a Windows run reported 25 of 45 "sessions" predating a settings write when most were MCP servers, and any tool with `claude` in its name counted too.
+
+- `audit-install-state` reports the `plugins/cache/temp_git_*` staging clones that failed or abandoned plugin fetches leave behind. A new `temp_git_clones` block gives their total, bytes and the 25 largest, each with its file count, newest mtime, the creation time embedded in its name and whether it carries an `.orphaned_at` marker (by stat; the marker is never read). Its reading is `unclassified-report-only` with `no-upstream-row`, never a deletion list. Before, these directories were excluded from `unreferenced_versions` but reported nowhere, so an install holding dozens of them showed none. The report schema is now `claude-install-state/5`.
+
+## [12.1.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `harness-ops.yaml` key, turns off the lines in `/harness-ops:audit-performance`, `/harness-ops:audit-install-state` and `/harness-ops:audit-skill-visibility` that suggest running `/doctor` or `/skill-doctor`. A run called with `--unattended` writes `Withheld suggestion (unattended): /<name>` instead of the suggestion.
+- `/harness-ops:audit-native-overlap`'s self-check reports, as an advisory, each plugin whose skills carry a suggest sentence but whose `plugin.json` declares no `native_suggestions` option.
+
+## [12.0.0] - 2026-12-01
+
+### Added
+
+- Retirement records for session-telemetry's leftovers, which nothing reads any more:
+  `harness-ops-r006` (`.claude/observability/hook-events.jsonl`), `harness-ops-r007` (the
+  `.observability/claude` directory), `harness-ops-r008` and `harness-ops-r009`
+  (`.claude/observability/skill-usage.jsonl` and its `.1`). `/harness-ops:setup check` reports
+  them as WARN and `apply` deletes each after you confirm it. `harness-ops-r001` is now
+  report-only, superseded by `harness-ops-r006`. The OTEL store under
+  `.claude/observability/otel` is not touched.
+
+### Changed
+
+- **Breaking: harness-ops no longer reads session-telemetry's records.** The readers now use
+  Claude Code's own OTEL export, and session transcripts where a lane exports no OTEL:
+  - `/harness-ops:audit-skill-visibility` reads skill use from OTEL `skill_activated` events, hot and cold tiers (with
+    `invocation_trigger`), else from Skill tool calls and typed slash commands in session
+    transcripts, through the new `scripts/skill-events.sh`. `audit_skill_visibility.py
+    --skill-usage <store>` is replaced by `--skill-events <file|->`, and
+    `skill-pair-cooccurrence.sh` takes `--events <file|->` and groups by session instead of by
+    project and branch; its `--store`, `--scope`, `--dir`, `--data-root` and `--print-store` flags
+    are gone. OTEL skill names are real names only where `OTEL_LOG_TOOL_DETAILS=1` is set.
+  - `/harness-ops:observability` `session` and `session:<id>` read the OTEL store for that session
+    id through the new `otel/session-report.sql` (hook totals per event, refused and failed tool
+    calls, skills, API errors), with per-hook timing from the session's transcript. Per-hook
+    duration comes from the `hooks` action over transcripts: complete for Stop, sampled for other
+    events. The hook log root, `--hook-root` and the "Toggles and retention in effect" section are
+    gone; reports end with the OTEL store lines.
+  - `/harness-ops:observability clean` prunes the OTEL store only. `--keep-days`, `--hook-root`,
+    `--skill-usage-scope`, `--skill-usage-dir`, `--skill-usage-data-root` and
+    `--keep-skill-usage-days` are removed and now exit 2.
+  - `probe-observability-state.sh` keeps `--otel-store` only; `--hook-events` and `--pipeline`
+    are removed.
+  - `/harness-ops:setup` no longer reports skill-usage or hook-log destinations, the hook log
+    root's guard, or the `sec-default` guard for the session event log, and `apply` no longer
+    writes the guard.
+
+### Removed
+
+- `scripts/session-telemetry-state.mjs`, and the `hooks/session-log-lib.sh` and
+  `hooks/harness-ops-paths.sh` copies of session-telemetry's libraries.
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+## [11.10.0] - 2026-12-01
+
+### Changed
+
+- **The OTEL prune now deletes cold files older than 30 days.** `prune-otel-store.sh` deletes each
+  `cold/*.parquet` file compacted more than `CC_OTEL_COLD_RETENTION_DAYS` ago (default `30`; `0` keeps
+  cold files forever), judged by the
+  UTC stamp in the file name, or the file's mtime when a name has none. Cold files kept tool inputs
+  with no end date; on the first prune after this update, every cold file older than 30 days is
+  deleted. To keep them, set `CC_OTEL_COLD_RETENTION_DAYS` higher, or to `0`, before that run (on
+  Windows with `setx`, so the scheduled prune sees it). `--dry-run` lists the files that would
+  expire, and the deletion runs under the prune sentinel.
+
+## [11.9.7] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [11.9.6] - 2026-12-01
+
+### Changed
+
+- Observability read routing sends cost totals only to ccusage; OTEL cost stays for per-session attribution.
+
+### Fixed
+
+- `/harness-ops:inventory` now lists the bundled skills that register through a wrapper or a factory: a helper called once per skill (`slides`, `motion`, `whiteboard`), a helper taking a destructured name (`ship-local`, `steward`), and a registrar call on a factory's result (`claude-api`). On 2.1.333 the bundled-skill lane goes from 29 resolved of 31 seen, `degraded`, to 32 of 32, `ok`.
+- Built-in tools made by a builder that adds the result cap itself (`SearchPlugins`, `SearchSkills`, `ListPlugins`, `ListSkills`, `ArtifactCheck`, `ArtifactComments`, `ArtifactData`) are now found by their `registryToolId`, and MCP-style tool names (`enable__mcp__claude-in-chrome`) resolve. The tools docs cross-check no longer reports the four plugin and skill tools as `docs_only`.
+- The registrar sweep no longer flags `registeredCommandOf`, and knows the approvals, motion, ship-local, whiteboard and worktree-hook registrars, so a clean run raises no "unrecognized registrar" advisory.
+- A test in the parser reader's findings suite now skips when the parser is not installed, like the rest of that suite, instead of failing.
+
+## [11.9.5] - 2026-12-01
+
+### Fixed
+
+- `audit-skill-visibility` cites the threshold that applied when it withholds a usage verdict. When a skill was last used more than 30 days ago and the usage store spans less than 90 days, the withheld reason now names the 90-day dormant window, the skill, its use count and its last use, so the markdown report lists each such skill on its own line. Before, the reason cited the 30-day exposure floor even when the span was longer than 30 days, and read as if the skill was never used.
+
+## [11.9.4] - 2026-11-30
+
+### Fixed
+
+- The plugin sync report points every stale project or local-scope record at `/source-control:worktree audit (if enabled)`, which offers a gated reap for each path whose folder is gone, instead of saying nothing reaps local-scope records.
+- `converge`'s uninstall command for a linked worktree restores that worktree's tracked `.claude/settings.json` afterwards, so the uninstall no longer leaves the checkout dirty.
+
+## [11.9.3] - 2026-11-30
+
+### Changed
+
+- Shared `gh-reads.sh` synced where this plugin carries it: `gh api -i` reads are answered from its conditional-request cache too, with the 304's current rate-limit headers; no other change to this plugin.
+
 ## [11.9.2] - 2026-11-30
 
 ### Changed

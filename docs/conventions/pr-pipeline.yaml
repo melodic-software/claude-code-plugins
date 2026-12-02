@@ -311,7 +311,7 @@ activities:
     inputs: [issue]
   apply-changelog:
     skill: harness-ops:changelog
-    args: apply --ci
+    args: apply --ci --unattended
     effect: read
     gating: advisory
     reads-untrusted: true
@@ -917,6 +917,8 @@ merge:
       - glob: ".github/scripts/pr-merge/rate-stop.bash"
         class: gate
       - glob: ".github/scripts/pr-merge/retry-call.bash"
+        class: gate
+      - glob: ".github/scripts/pr-merge/wake-pr-merge.bash"
         class: gate
       - glob: ".github/scripts/pr-merge/refire-refused.mjs"
         class: gate

@@ -31,15 +31,12 @@ three boundaries hold:
   directly is outside this skill's boundary, the same rule the rest of this skill follows. So this
   section names the condition and stops. If the records came from a tool that owns those directories'
   lifecycle, that tool is where they should be dropped at teardown; this skill does not reach into
-  another plugin's configuration to find out. When `stale_project_records.project`, the count of
-  project-scope records among them, is above 0, the section counts them on a line of their own and
-  names one such tool in a `remedy:` line under it, `/source-control:worktree audit (if installed)`,
-  saying what that audit handles: project-scope records whose path was a worktree under the
-  source-control worktree root. It does not handle local-scope records or other paths, so the
-  local-scope count gets its own line saying nothing reaps them yet. With only local-scope records
-  the remedy is omitted, because that audit reads project-scope records alone. The remedy is a
-  pointer only: this skill does not check whether that plugin is installed, which paths are
-  worktrees, or what the audit would decide.
+  another plugin's configuration to find out. The section counts the project-scope and local-scope
+  records on a line each and names one tool in a `remedy:` line under them,
+  `/source-control:worktree audit (if enabled)`, which offers a gated reap for each path whose
+  folder is gone, after the person confirms that path. The remedy is a pointer only: this skill
+  does not check whether that plugin is enabled, which paths are worktrees, or what the audit
+  would decide.
 
 The render states none of these boundaries itself. It prints the counts, the paths and the remedy.
 This file holds why the records are not divergences and why an absent path is not proof the

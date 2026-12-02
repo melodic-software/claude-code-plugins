@@ -25,8 +25,11 @@ Fetch and extract:
 **Source 3: GitHub degradation reports.** Search recent community-reported quality issues:
 
 ```bash
-gh search issues "degraded OR degradation OR quality OR nerfed OR slower" --repo anthropics/claude-code --state open --sort updated --limit 10 --json number,title,updatedAt
+gh search issues degraded OR degradation OR quality OR nerfed OR slower --repo anthropics/claude-code --state open --sort updated --limit 10 --json number,title,updatedAt
 ```
+
+We pass the terms and each `OR` as separate, unquoted arguments. **Pointer**: for how `gh` reads
+boolean operators and quoted strings, see the [`gh search issues` manual](https://cli.github.com/manual/gh_search_issues).
 
 ## Output format
 

@@ -16,11 +16,13 @@ import {
   withProvenance,
 } from "./dependency-classify.mjs";
 import { cdnRequest } from "./cdn-pins-sync.mjs";
+import { unblockCheckNames } from "./gate-source.mjs";
 import { parseGroups, relockRequest, relockTarget } from "./dependency-relock.mjs";
 import { movePin, PACKAGE, unifiedDiff } from "./install-script-pin.mjs";
 
 export const DEFAULT_MAX_ROUNDS = 2;
-export const MODEL_CHECK = "pr-unblock / review-dependency";
+const MODEL_CHECKS = unblockCheckNames("review-dependency", "review-dependency");
+export const [MODEL_CHECK, EARLIER_MODEL_CHECK] = MODEL_CHECKS;
 export const VERDICTS = Object.freeze(["merge", "fix", "close", "escalate"]);
 const ROUND_PREFIX = "<!-- pr-unblock:review-dependency-round ";
 const ROUND_HEAD = /\shead=([0-9a-f]{40})\s/;
@@ -57,7 +59,7 @@ export function countRounds(issueComments, appId, shas = null) {
 export function countCheckRounds(checkRunsByCommit) {
   return checkRunsByCommit.filter((runs) =>
     runs.some(
-      (run) => run.name === MODEL_CHECK && run.app?.slug === "github-actions" && ["success", "failure"].includes(run.conclusion),
+      (run) => MODEL_CHECKS.includes(run.name) && run.app?.slug === "github-actions" && ["success", "failure"].includes(run.conclusion),
     ),
   ).length;
 }
@@ -256,7 +258,11 @@ export async function select({
   const comments = await api.listIssueComments(pr);
   const checkRuns = [];
   for (const commit of commits) {
-    checkRuns.push(await api.listCheckRuns(commit.sha, MODEL_CHECK));
+    const runs = [];
+    for (const name of MODEL_CHECKS) {
+      runs.push(...(await api.listCheckRuns(commit.sha, name)));
+    }
+    checkRuns.push(runs);
   }
   const whole = commits.length === pull.commits && commits.at(-1)?.sha === headSha;
   const shas = whole ? commits.map((commit) => commit.sha) : null;

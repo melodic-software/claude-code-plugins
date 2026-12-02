@@ -105,8 +105,8 @@ percentiles, and `lastModelUsage` broken down per model id.
 **The decisive fact for per-project usage questions:** `skillUsage` and
 `pluginUsage` are top level only. Nothing under `projects` carries them, so this
 file structurally cannot answer "which skills does this project use". That
-question needs the plugin's own `skill-usage.jsonl` store, whose rows carry
-`project`, `project_id`, and `branch`, or OTEL.
+question needs OTEL's `skill_activated` events or the session transcripts, which
+`scripts/skill-events.sh` reads, each row carrying its session id.
 
 ## Growth, and the one supported shrink lever
 

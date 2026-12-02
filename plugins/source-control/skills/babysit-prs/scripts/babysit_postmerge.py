@@ -2008,6 +2008,8 @@ class _Context:
         args = [
             "api",
             f"repos/{self.owner}/{self.name}/check-runs/{job_id}/annotations?per_page=100",
+            "--paginate",
+            "--slurp",
         ]
         try:
             proc = gh_capture(args)
@@ -2020,8 +2022,10 @@ class _Context:
                 f"job {job_id} annotations: {(proc.stderr or '').strip()}"
             )
         try:
-            items = json_array(json.loads(proc.stdout or "[]"))
-        except ValueError as exc:
+            items = flatten_paginated_items(
+                json.loads(proc.stdout or "[]"), f"job {job_id} annotations"
+            )
+        except (RuntimeError, ValueError) as exc:
             raise PostMergeReadError(f"job {job_id} annotations: {exc}") from exc
         return frozenset(
             str(a.get("title")).strip()

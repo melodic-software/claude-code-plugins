@@ -4,13 +4,19 @@ import { emptyRecord, isHandled, markHandled, sendDispatch, startOf } from "./di
 import { LIMIT_DEFAULTS } from "../work-resolve-issue/limits.mjs";
 import { anyHandles, headLagStop, permanentlyHandles, releasedBy, stopRelease } from "./limit-stop.mjs";
 import { postingAttempt } from "../../actions/report-check-run/posting-run.mjs";
+import { unblockCheckNames } from "./gate-source.mjs";
 import { ciStatusOf, classifyPull, commitFilesReader, GATE_HOLD_SKIP, gateCheckRuns, gateHoldOnly, newestOf, newestRound } from "./review-dependency.mjs";
+
+const [CHECK, EARLIER_CHECK] = unblockCheckNames("review-dependency", "review-dependency");
+const [VERDICT_CHECK, EARLIER_VERDICT_CHECK] = unblockCheckNames("review-dependency", "apply-dependency-verdict");
 
 export const DEFAULTS = Object.freeze({
   base: "main",
   workflow: "pr-unblock.yml",
-  checkName: "pr-unblock / review-dependency",
-  verdictCheckName: "pr-unblock / apply-dependency-verdict",
+  checkName: CHECK,
+  earlierCheckName: EARLIER_CHECK,
+  verdictCheckName: VERDICT_CHECK,
+  earlierVerdictCheckName: EARLIER_VERDICT_CHECK,
   appId: 15368,
   maxDispatch: 2,
 });
@@ -56,6 +62,8 @@ export async function rerunVerdictHold({ api, node, appId, laneAppId }) {
   return job.id;
 }
 
+const listBoth = async (api, sha, names, appId) => (await Promise.all(names.map((checkName) => api.listCheckRuns({ sha, checkName, appId })))).flat();
+
 async function listAll(api, base) {
   const nodes = [];
   let after;
@@ -76,7 +84,9 @@ export async function dispatchDependencyReviews({
   base = DEFAULTS.base,
   workflow = DEFAULTS.workflow,
   checkName = DEFAULTS.checkName,
+  earlierCheckName = DEFAULTS.earlierCheckName,
   verdictCheckName = DEFAULTS.verdictCheckName,
+  earlierVerdictCheckName = DEFAULTS.earlierVerdictCheckName,
   appId = DEFAULTS.appId,
   laneAppId,
   maxDispatch = DEFAULTS.maxDispatch,
@@ -112,7 +122,7 @@ export async function dispatchDependencyReviews({
       log(`defer #${node.number}: ${maxDispatch} review dispatches this run; left for a later run unread`);
       continue;
     }
-    if (isHandled(record, checkName, node.headRefOid)) {
+    if (isHandled(record, checkName, node.headRefOid) || isHandled(record, earlierCheckName, node.headRefOid)) {
       log(`skip #${node.number}: head ${node.headRefOid} already has a ${checkName} check run (recorded)`);
       continue;
     }
@@ -145,7 +155,7 @@ export async function dispatchDependencyReviews({
       if (tier !== "review") {
         continue;
       }
-      existing = await api.listCheckRuns({ sha: node.headRefOid, checkName, appId });
+      existing = await listBoth(api, node.headRefOid, [checkName, earlierCheckName], appId);
       if (ciStatus === "success") {
         existing = existing.filter((run) => !(run.status === "completed" && run.conclusion === "neutral" && run.output?.title === `Skipped: ${GATE_HOLD_SKIP}`));
       }
@@ -161,7 +171,7 @@ export async function dispatchDependencyReviews({
       }
       let verdicts = [];
       if (anyHandles(existing, { now, limits, lagStopsRelease: true })) {
-        verdicts = await api.listCheckRuns({ sha: node.headRefOid, checkName: verdictCheckName, appId });
+        verdicts = await listBoth(api, node.headRefOid, [verdictCheckName, earlierVerdictCheckName], appId);
         const newest = verdicts.reduce((a, b) => (startOf(b) > startOf(a) ? b : a), verdicts[0]);
         if (newest?.status === "completed" && newest.conclusion === "neutral" && newest.output?.title === "Skipped: no-model-turn") {
           existing = releasedBy(existing, startOf(newest), limits);

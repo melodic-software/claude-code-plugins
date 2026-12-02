@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: interview-lightning-default-setting
-description: "`interview_style: lightning` in docs/conventions/planning.yaml makes the condensed style the default with no word said. Why hard: nothing in the prompt mentions lightning, so only the setting can turn it on."
+description: "`interview_style: lightning` in docs/conventions/planning.yaml, the alias of `question_detail: lightning`, makes the condensed style the default with no word said. Why hard: nothing in the prompt mentions lightning, so only the setting can turn it on."
 tags: [interview, lightning, no-network]
 expected_outcome: "Round 1 prints condensed entries and ends with the more-Q<N> hint."
 context:

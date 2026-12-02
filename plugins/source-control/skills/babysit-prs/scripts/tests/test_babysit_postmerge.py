@@ -349,7 +349,7 @@ class FakeGh:
             )
             if isinstance(value, int):
                 return completed(returncode=1, stderr=f"gh: Error (HTTP {value})")
-            return completed(value)
+            return completed([value] if "--slurp" in args else value)
         if "/attempts/" in endpoint:
             run_id = int(endpoint.split("/actions/runs/")[1].split("/")[0])
             attempt = int(endpoint.rsplit("/", 1)[1])

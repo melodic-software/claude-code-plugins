@@ -4,6 +4,14 @@ Notable changes to the recommendation-basis contract (SemVer). Changing the grou
 label's values, or the re-emit shape is a major bump; additive guidance is a minor bump; docs-only
 clarification is a patch.
 
+## [4.0.0] - 2026-12-01
+
+Major: when dispatched work moves a recommendation while open items wait on the user, only the
+moved item is re-sent, in full and marked changed; the other open items are not re-sent until the
+user replies (async-round-presentation). The canonical shipped text moves to
+`lib/recommendation-basis.md`, and `scripts/sync-shared-copies.sh` writes each plugin's
+`context/recommendation-basis.md` from it.
+
 ## [3.0.0] - 2026-11-01
 
 Major: the re-emit section defers to the async-round-presentation contract when the changed

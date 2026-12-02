@@ -38,7 +38,7 @@ Decide the kind from the repository before Phase 1, then name the route:
 
 | Repository | Route |
 |---|---|
-| A Claude API app (its code calls Claude through the Anthropic SDK or API) | The first step is `/claude-api build-eval`, which the user types; this skill never starts it. Lead the answer with it, do not run the phases below by hand before it, and stop. The `app` target below is for an LLM app that does not call Claude, or for when `/claude-api` does not resolve |
+| A Claude API app (its code calls Claude through the Anthropic SDK or API) | The first step is `/claude-api build-eval`; this skill never runs its phases itself. Lead the answer with it, do not run the phases below by hand before it, and stop. The `app` target below is for an LLM app that does not call Claude, or for when `/claude-api` does not resolve |
 | A skill or plugin repository (a `.claude-plugin/plugin.json` or `SKILL.md` files) | Continue here with the `skill` or `plugin` target; `/evals:plugin-eval` runs a plugin suite |
 | Both | Report both routes, each for its own part of the repository |
 | No model in the loop | Say that LLM eval design does not apply, and stop |

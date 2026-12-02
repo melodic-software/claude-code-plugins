@@ -33,6 +33,11 @@
       "deprecated": true,
       "description": "Deprecated: set filing_posture in docs/conventions/work-items.yaml instead (plugins/work-items/schemas/work-items.schema.json). /bugs:scan reads this key for one more release, with a notice, only when the work-items file does not set it. manual-only files nothing; allowed permits --track to file."
     },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them."
+    },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",

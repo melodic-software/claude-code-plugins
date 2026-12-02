@@ -8,6 +8,7 @@ import base64
 import ctypes
 import datetime as dt
 import fnmatch
+import functools
 import hashlib
 import json
 import os
@@ -601,6 +602,77 @@ def has_protected_name(path: Path, exact_names: Iterable[str]) -> bool:
     )
 
 
+SHELL_FOLDER_NAMES = frozenset(
+    ("desktop", "documents", "downloads", "music", "pictures", "videos")
+)
+
+
+def _same_directory(left: Path, right: Path | None) -> bool:
+    """Filesystem identity, so a symlinked, short or differently cased spelling still matches."""
+    if right is None:
+        return False
+    try:
+        return os.path.samefile(left, right)
+    except OSError:
+        return os.path.normcase(os.path.realpath(left)) == os.path.normcase(
+            os.path.realpath(right)
+        )
+
+
+_WINDOWS_SHELL_FOLDER_VALUES = (
+    "Desktop",
+    "Personal",
+    "{374DE290-123F-4565-9164-39C4925E467B}",
+    "My Music",
+    "My Pictures",
+    "My Video",
+)
+
+
+@functools.cache
+def known_shell_folder_paths() -> frozenset[Path]:
+    """Where Windows records the user's shell folders, wherever they were moved."""
+    if sys.platform != "win32":
+        return frozenset()
+    import winreg
+
+    key_path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+    found: set[Path] = set()
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+            for name in _WINDOWS_SHELL_FOLDER_VALUES:
+                try:
+                    value = winreg.QueryValueEx(key, name)[0]
+                except OSError:
+                    continue
+                if isinstance(value, str) and value:
+                    expanded = Path(os.path.expandvars(value))
+                    found.add(expanded)
+                    found.add(Path(os.path.realpath(expanded)))
+    except OSError:
+        return frozenset()
+    return frozenset(found)
+
+
+def has_placed_protected_name(
+    path: Path, exact_names: Iterable[str], target: Path
+) -> bool:
+    """`has_protected_name`, with shell-folder names protected only where one can live."""
+    name = path.name.casefold()
+    if any(
+        name == known.name.casefold() and _same_directory(path, known)
+        for known in known_shell_folder_paths()
+    ):
+        return True
+    if not has_protected_name(path, exact_names):
+        return False
+    if path.name.casefold() not in SHELL_FOLDER_NAMES:
+        return True
+    return _same_directory(path.parent, target) or _same_directory(
+        path.parent, user_home()
+    )
+
+
 def has_protected_path_component(path: Path, exact_names: Iterable[str]) -> bool:
     folded = _casefold_names(exact_names)
     return any(
@@ -825,6 +897,35 @@ def virtual_disk_attachment(path: Path) -> list[str] | None:
     raise OSError("no virtual-disk attach probe on this platform")
 
 
+def _node_protection(
+    current: Path,
+    target: Path,
+    folded_names: _CasefoldedNames,
+    known_linux_mounts: set[Path] | None,
+    path_is_target: bool,
+) -> tuple[str, ...]:
+    reasons: list[str] = []
+    linkish, cloud_placeholder = link_and_cloud_state(current)
+    if linkish:
+        reasons.append("symlink-junction-or-reparse-point")
+    if cloud_placeholder and (current != target or path_is_target):
+        reasons.append("cloud-placeholder")
+    mounted, mount_error = mount_state(current, known_linux_mounts)
+    if mount_error:
+        reasons.append("mount-state-unverified")
+    elif mounted:
+        if current != target:
+            reasons.append("nested-mount-point")
+        elif not is_volume_root(target):
+            reasons.append("target-is-mount-point")
+    if current != target:
+        if has_placed_protected_name(current, folded_names, target):
+            reasons.append("baseline-protected-name")
+        if current.name.casefold() in VCS_NAMES:
+            reasons.append("vcs-metadata")
+    return tuple(reasons)
+
+
 def hard_protection(
     path: Path,
     target: Path,
@@ -832,7 +933,14 @@ def hard_protection(
     known_linux_mounts: set[Path] | None = None,
     *,
     known_system_roots: tuple[Path, ...] | list[Path] | None = None,
+    node_cache: dict[tuple[Path, bool | None], tuple[str, ...]] | None = None,
 ) -> list[str]:
+    """Hard protections of ``path`` and of each ancestor up to ``target``.
+
+    ``node_cache`` lets one walk or one verification pass check each ancestor
+    once instead of once per descendant; pass a fresh dict per pass so every
+    pass reads live filesystem state.
+    """
     folded_names = _casefold_names(exact_names)
     reasons: list[str] = []
     if path == target:
@@ -853,25 +961,17 @@ def hard_protection(
                 )
     current = path
     while is_within(current, target):
-        linkish, cloud_placeholder = link_and_cloud_state(current)
-        if linkish:
-            reasons.append("symlink-junction-or-reparse-point")
-        if cloud_placeholder and (current != target or path == target):
-            reasons.append("cloud-placeholder")
-        mounted, mount_error = mount_state(current, known_linux_mounts)
-        if mount_error:
-            reasons.append("mount-state-unverified")
-        elif mounted:
-            if current != target:
-                reasons.append("nested-mount-point")
-            elif not is_volume_root(target):
-                reasons.append("target-is-mount-point")
+        key = (current, path == target if current == target else None)
+        node = None if node_cache is None else node_cache.get(key)
+        if node is None:
+            node = _node_protection(
+                current, target, folded_names, known_linux_mounts, path == target
+            )
+            if node_cache is not None:
+                node_cache[key] = node
+        reasons.extend(node)
         if current == target:
             break
-        if has_protected_name(current, folded_names):
-            reasons.append("baseline-protected-name")
-        if current.name.casefold() in VCS_NAMES:
-            reasons.append("vcs-metadata")
         current = current.parent
     roots = known_system_roots if known_system_roots is not None else system_roots()
     path_abs = path.absolute()
@@ -1185,10 +1285,17 @@ def validate_hint(hint: Any) -> None:
 def matching_hints(
     relative: str, name: str, policy: dict[str, Any], kind: str | None = None
 ) -> list[dict[str, str]]:
-    matches = []
-    current_os = os_key()
     for hint in policy["hints"]:
         validate_hint(hint)
+    return _matching_validated_hints(relative, name, policy["hints"], kind)
+
+
+def _matching_validated_hints(
+    relative: str, name: str, hints: list[dict[str, Any]], kind: str | None
+) -> list[dict[str, str]]:
+    matches = []
+    current_os = os_key()
+    for hint in hints:
         if "all" not in hint["os"] and current_os not in hint["os"]:
             continue
         entry_types = hint.get("entry_types")
@@ -2139,6 +2246,10 @@ def scan_tree(
     unwalked_reasons: dict[str, str] = {}
     repositories, repo_errors = discover_enclosing_git(target)
     exact_names = _casefold_names(policy["protected_exact_names"])
+    hints = list(policy["hints"])
+    for hint in hints:
+        validate_hint(hint)
+    node_cache: dict[tuple[Path, bool | None], tuple[str, ...]] = {}
     known_system_roots = tuple(root.absolute() for root in system_roots())
     known_mounts, mount_error = linux_mount_points()
     if mount_error:
@@ -2180,6 +2291,7 @@ def scan_tree(
                 exact_names,
                 known_mounts,
                 known_system_roots=known_system_roots,
+                node_cache=node_cache,
             )
             if path.name.casefold() in VCS_NAMES:
                 repositories.append(path.parent.resolve())
@@ -2271,7 +2383,9 @@ def scan_tree(
                     {
                         "path": relative,
                         **data,
-                        "hints": matching_hints(relative, path.name, policy, kind),
+                        "hints": _matching_validated_hints(
+                            relative, path.name, hints, kind
+                        ),
                         "protected_reasons": sorted(set(protections)),
                         **protection_matches_field(consumer_matches),
                     }
@@ -3400,8 +3514,8 @@ def evidence_adjusted_protections(
     current = path
     non_git_protected_name = False
     while is_within(current, target):
-        if current.name.casefold() != GIT_METADATA_NAME and has_protected_name(
-            current, exact_names
+        if current.name.casefold() != GIT_METADATA_NAME and has_placed_protected_name(
+            current, exact_names, target
         ):
             non_git_protected_name = True
             break
@@ -3902,6 +4016,7 @@ def handoff_verify(
     containers: list[dict[str, Any]] = []
     for _ in range(2):
         verdicts = []
+        node_cache: dict[tuple[Path, bool | None], tuple[str, ...]] = {}
         for relative in approved:
             path = target.joinpath(*PurePosixPath(relative).parts)
             drifted: set[str] = set()
@@ -3928,6 +4043,7 @@ def handoff_verify(
                 exact_names,
                 known_mounts,
                 known_system_roots=known_system_roots,
+                node_cache=node_cache,
             )
             truncated = overlaps_truncated(relative, truncated_paths)
             overlapping_truncations = {
@@ -4036,6 +4152,7 @@ def handoff_verify(
                         exact_names,
                         known_mounts,
                         known_system_roots=known_system_roots,
+                        node_cache=node_cache,
                     )
                     if evidence_verified:
                         current_protections = evidence_adjusted_protections(

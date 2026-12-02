@@ -35,6 +35,7 @@ $script:StartupApprovedKey = @{
 $script:StartupApprovedState = @{
     2 = 'enabled'
     3 = 'disabled'
+    4 = 'enabled'
 }
 
 $script:StartupApprovedTimeOffset = 4

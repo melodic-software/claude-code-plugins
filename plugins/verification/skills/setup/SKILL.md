@@ -1,6 +1,6 @@
 ---
-description: "Check or configure docs/conventions/verification.yaml (proof_level, live_workers) and report where verification artifacts land."
-argument-hint: "[check|apply] [proof_level=<path|live|strict>] [live_workers=<n>]"
+description: "Check or configure docs/conventions/verification.yaml (proof_level, live_workers, native_suggestions) and report where verification artifacts land."
+argument-hint: "[check|apply] [proof_level=<path|live|strict>] [live_workers=<n>] [native_suggestions=<on|off>]"
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -14,7 +14,7 @@ raw captures into the memory slice `<memory_dir>/<slug>/`, never committed. `<me
 unless the project's own instructions declare another root. Nothing about placement is configured.
 
 The plugin owns one tracked settings file, `docs/conventions/verification.yaml`, the repository
-layer of its settings, `proof_level` and `live_workers=<n>` (values, layers and the level rules:
+layer of its settings, `proof_level`, `live_workers=<n>` and `native_suggestions` (values, layers and the level rules:
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md); schema:
 `${CLAUDE_PLUGIN_ROOT}/schemas/verification.schema.json`). `check` reports it; `apply` writes it
 only when the operator names the key or asks to set the proof level. Idempotent: re-running reads
@@ -32,21 +32,21 @@ Report a PASS/INFO/WARN table. Do not write anything.
    write, announced, so an absent guard before any run is expected.
 3. **Settings file.** Run `node "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --check` from the
    project root and add each line it prints with its own prefix: INFO when the file is absent
-   (`proof_level` and `live_workers` come from `userConfig` or their defaults), PASS with each
+   (`proof_level`, `live_workers` and `native_suggestions` come from `userConfig` or their defaults), PASS with each
    key's value when it validates, WARN when it does not (a `proof_level` outside `path`, `live`,
-   `strict`, a `live_workers` that is not a whole number of at least 1, a key set twice, an empty
+   `strict`, a `live_workers` that is not a whole number of at least 1, a `native_suggestions` outside `on`, `off`, a key set twice, an empty
    value, null, a key the schema does not list, a file that does not parse, a list or map, a
    symlink or hard link), quoting the file, key and value. A key the schema does not list is
    ignored: the other keys keep their PASS lines, so a valid `proof_level` floor beside it counts.
    A WARN never stops `/verification:confirm`: it names the value and
-   drops the layer; `proof_level` then takes the user option, else `path`, and `live_workers`
-   resolves `1` ([config.md](${CLAUDE_PLUGIN_ROOT}/reference/config.md)). `apply` is the fix. `/verification:confirm` reads the default
+   drops the layer; `proof_level` then takes the user option, else `path`, `live_workers`
+   resolves `1`, and `native_suggestions` resolves `on` ([config.md](${CLAUDE_PLUGIN_ROOT}/reference/config.md)). `apply` is the fix. `/verification:confirm` reads the default
    branch's committed copy, so say that a working-tree value takes effect once it is merged there.
 
 ## `apply`
 
-1. **Resolve the values.** Take each key the arguments name, `proof_level`, `live_workers` or
-   both, and use a complete `<key>=<value>` as given. For each named key without a value, ask once,
+1. **Resolve the values.** Take each key the arguments name, `proof_level`, `live_workers`, `native_suggestions` or
+   any combination, and use a complete `<key>=<value>` as given. For each named key without a value, ask once,
    recommendation first:
    - `proof_level`: `path`, the default, unless the team wants every runnable change driven live
      (`live`) or per-phase unit, live and performance proof (`strict`). Before recommending `live`
@@ -54,6 +54,8 @@ Report a PASS/INFO/WARN table. Do not write anything.
      the level only holds once every member has upgraded.
    - `live_workers`: `1`, the default, unless the team wants the live drive split across workers
      by feature-map entry point.
+   - `native_suggestions`: `on`, the default, unless the team wants no line suggesting a Claude Code
+     command only the person can run.
 
    Never invent a key the schema does not list, and never adjust a value: the script decides
    whether it is allowed.
@@ -127,5 +129,5 @@ for each key written, and whether the file is tracked.
 - Write any settings file other than `docs/conventions/verification.yaml`, edit any ignore file
   beyond the personal override line the operator confirms in the convention-home offer, or write the plugin directory or the plugin data directory (`${CLAUDE_PLUGIN_DATA}` is for caches
   and generated state only).
-- Write Claude Code user settings or `pluginConfigs`. The per-user `proof_level` and
-  `live_workers` options are set through `/plugin configure`, not here.
+- Write Claude Code user settings or `pluginConfigs`. The per-user `proof_level`,
+  `live_workers` and `native_suggestions` options are set through `/plugin configure`, not here.

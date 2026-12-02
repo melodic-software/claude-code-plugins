@@ -23,6 +23,15 @@ def listed($head; $items):
   if ($items | length) <= 3 then ["\($head): \($items | join(", "))"]
   else ["\($head):"] + ($items | map("- \(.)")) end;
 def item($kind): {kind: $kind, lines: .};
+# Catalog plugins not installed: a whole catalog can be thousands of ids, so
+# past three the item is one count line and a pointer to the digest field that
+# holds them ($field, a jq path under the marketplace block).
+def gap_listed($head; $items; $field; $d):
+  if ($items | length) <= 3 then listed($head; $items)
+  else [$head,
+        if $d.mode == "audit" then "ids: \($field | ltrimstr(".")) of marketplace \(.name) in the digest printed above this report"
+        else "ids: jq -r '.marketplaces[] | select(.name == \(.name | @json)) | \($field)[]' \("\($d.run_dir)/digest.json" | @sh)" end]
+  end;
 
 # One marketplace block's facts: its status, the pending actions and their
 # kinds, whether the run changed (in audit, would change) anything, the install
@@ -58,17 +67,17 @@ def classify_block($d):
   # deferred by a failed refresh is refresh state instead, so it is not among them.
   | (.install_held == "all-target") as $held
   | [if .stopped_before_install == true and $held then
-       listed("\(.install_gap | length) catalog plugin(s) not installed at user scope (install held: policy all across every marketplace would install every catalog, so a person picks)"; .install_gap)
+       gap_listed("\(.install_gap | length) catalog plugin(s) not installed at user scope (install held: policy all across every marketplace would install every catalog, so a person picks)"; .install_gap; ".install_gap"; $d)
        + (if $audit then ["sync would stop before Step 4 and offer them through the ask prompt"]
           else ["remedy: pick from the ask offer, then rerun with --only-install <picked ids> --run-dir <run journal>"] end)
      elif .stopped_before_install == true then
-       listed("\(.install_gap | length) catalog plugin(s) not installed at user scope (policy ask, stopped before Step 4 pending the batched prompt)"; .install_gap)
+       gap_listed("\(.install_gap | length) catalog plugin(s) not installed at user scope (policy ask, stopped before Step 4 pending the batched prompt)"; .install_gap; ".install_gap"; $d)
      elif $install_deferred then empty
      elif ($audit | not) and ($d.install_new == "ask" or $held) and ($install_left | length) > 0 then
-       listed("\($install_left | length) catalog plugin(s) offered and not installed (\(if $held then "install held for the all-marketplaces target" else "policy ask" end))"; $install_left)
+       gap_listed("\($install_left | length) catalog plugin(s) offered and not installed (\(if $held then "install held for the all-marketplaces target" else "policy ask" end))"; $install_left; ".verdict.installed.left"; $d)
        + ["remedy: disable any you never want with enabledPlugins: false, or ask offers it again on every sync"]
      elif ($d.install_new == "none" or ($audit and $d.install_new == "ask")) and (.install_gap | length) > 0 then
-       listed("\(.install_gap | length) catalog plugin(s) not installed at user scope (policy \($d.install_new))"; .install_gap)
+       gap_listed("\(.install_gap | length) catalog plugin(s) not installed at user scope (policy \($d.install_new))"; .install_gap; ".install_gap"; $d)
      else empty end | item("install")] as $install_pending
   | [(if ($enable_deferred | not) and ($enable_unfilled | length) > 0 then
         listed("missing_from_enabled, not enabled this run"; $enable_unfilled)
@@ -161,7 +170,7 @@ def classify_block($d):
          | item("pull_failed")
        else empty end),
       (if $install_deferred then
-         listed("install gap deferred (marketplace refresh failed)"; .install_gap) | item("install_deferred")
+         gap_listed("install gap deferred (marketplace refresh failed), \(.install_gap | length) catalog plugin(s)"; .install_gap; ".install_gap"; $d) | item("install_deferred")
        else empty end),
       $install_pending[],
       (if $enable_deferred then

@@ -7,6 +7,7 @@ SCRIPT="$SCRIPT_DIR/read-review-comments.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export SOURCE_CONTROL_GH=gh
+unset GHX_READ_WRAPPER
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed" >&2

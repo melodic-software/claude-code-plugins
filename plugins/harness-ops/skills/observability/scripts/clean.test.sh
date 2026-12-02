@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/clean.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 unset CC_OTEL_STORE CLAUDE_PROJECT_DIR
-export CC_OTEL_TEST_ROOT="$TEST_TMPDIR"
+export CC_OTEL_TEST_ROOT="$TEST_TMPDIR" CC_OTEL_STOP_CMD=true CC_OTEL_START_CMD=true CC_OTEL_RUNNING_CMD=false
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed"
@@ -22,64 +23,28 @@ fail() {
   FAILED=$((FAILED + 1))
 }
 
-ROOT_REL=".observability/claude"
-OLD='{"ts":"2020-01-01T00:00:00Z","n":1}'
-NEW='{"ts":"2999-01-01T00:00:00Z","n":2}'
+PROJECT="$TEST_TMPDIR/project"
+STORE="$PROJECT/.claude/observability/otel"
+mkdir -p "$STORE"
+now=$EPOCHSECONDS
+printf '{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"timeUnixNano":"%s"}]}]}]}\n' "$((now - 3600))000000000" >"$STORE/cc-logs.json"
+printf '{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"timeUnixNano":"%s"}]}]}]}\n' "$((now - 30 * 86400))000000000" >>"$STORE/cc-logs.json"
 
-make_project() {
-  local dir="$TEST_TMPDIR/$1"
-  mkdir -p "$dir/$ROOT_REL" "$dir/otel"
-  printf '%s\n%s\n' "$OLD" "$NEW" >"$dir/$ROOT_REL/hook-events.jsonl"
-  printf '%s\n%s\n' "$OLD" "$NEW" >"$dir/$ROOT_REL/hook-events.jsonl.1"
-  printf '%s' "$dir"
-}
+OUT=$(env CLAUDE_PROJECT_DIR="$PROJECT" bash "$SCRIPT" --dry-run 2>&1)
+assert_eq "dry run exits 0" 0 "$?"
+assert_contains "the default store is the project's .claude/observability/otel" "$OUT" "cc-logs.json: kept=1 dropped=1"
+assert_eq "dry run leaves the store unchanged" 2 "$(wc -l <"$STORE/cc-logs.json" | tr -d ' ')"
 
-run_clean() {
-  local dir="$1"
-  shift
-  OUT=$(env CLAUDE_PROJECT_DIR="$dir" CC_OTEL_STORE="$dir/otel" CC_OTEL_STOP_CMD=true CC_OTEL_START_CMD=true \
-    CC_OTEL_RUNNING_CMD=false bash "$SCRIPT" --keep-days 30 "$@" 2>&1)
-  RC=$?
-}
+OUT=$(env CLAUDE_PROJECT_DIR="$PROJECT" CC_OTEL_STORE="$TEST_TMPDIR/elsewhere" bash "$SCRIPT" --dry-run 2>&1)
+assert_not_contains "CC_OTEL_STORE overrides the project default" "$OUT" "kept=1 dropped=1"
 
-P1="$(make_project p1)"
-run_clean "$P1" --dry-run
-assert_eq "dry run exits 0" 0 "$RC"
-assert_contains "dry run reports the rotated file" "$OUT" "hook-events.jsonl.1: 2 lines"
-assert_contains "dry run says it would prune one row" "$OUT" "would keep 1, prune 1"
-assert_eq "dry run leaves the rotated file untouched" 2 "$(wc -l <"$P1/$ROOT_REL/hook-events.jsonl.1" | tr -d ' ')"
+OUT=$(env CLAUDE_PROJECT_DIR="$PROJECT" bash "$SCRIPT" --keep-days 30 2>&1)
+assert_eq "a removed flag exits 2" 2 "$?"
+assert_contains "…and names --help" "$OUT" "unknown flag: --keep-days (see --help)"
 
-run_clean "$P1" --quiet
-assert_eq "real run exits 0" 0 "$RC"
-assert_eq "rotated file keeps only the in-window row" "$NEW" "$(cat "$P1/$ROOT_REL/hook-events.jsonl.1")"
-assert_eq "live file is pruned the same way" "$NEW" "$(cat "$P1/$ROOT_REL/hook-events.jsonl")"
-
-P2="$(make_project p2)"
-printf '%s\nnot json\n' "$OLD" >"$P2/$ROOT_REL/hook-events.jsonl.1"
-run_clean "$P2" --quiet
-assert_eq "an unparsable rotated file exits 1" 1 "$RC"
-assert_eq "an unparsable rotated file is left intact" 2 "$(wc -l <"$P2/$ROOT_REL/hook-events.jsonl.1" | tr -d ' ')"
-
-P3="$(make_project p3)"
-rm -f "$P3/$ROOT_REL/hook-events.jsonl.1"
-run_clean "$P3"
-assert_eq "a missing rotated file exits 0" 0 "$RC"
-assert_contains "a missing rotated file is skipped" "$OUT" "hook-events.jsonl.1: missing"
-
-if command -v flock >/dev/null 2>&1; then
-  P4="$(make_project p4)"
-  (
-    flock -x 9
-    sleep 14
-  ) 9>"$P4/$ROOT_REL/hook-events.jsonl.lock" &
-  HOLDER=$!
-  sleep 1
-  run_clean "$P4" --quiet
-  kill "$HOLDER" 2>/dev/null
-  wait "$HOLDER" 2>/dev/null
-  assert_contains "the rotated file waits on the live file's lock" "$OUT" "hook-events.jsonl.1: flock timeout"
-  assert_eq "a locked rotated file is left intact" 2 "$(wc -l <"$P4/$ROOT_REL/hook-events.jsonl.1" | tr -d ' ')"
-fi
+OUT=$(cd "$TEST_TMPDIR" && bash "$SCRIPT" --dry-run 2>&1)
+assert_eq "no repository root exits 2" 2 "$?"
+assert_contains "…and says why" "$OUT" "not in a git repo"
 
 if ((FAILED > 0)); then
   printf '%d of %d checks failed\n' "$FAILED" "$CASE_NUM" >&2

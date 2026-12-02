@@ -3,6 +3,32 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.1] - 2026-12-02
+
+### Fixed
+
+- The git hooks' binary-content test reads blobs in binary mode (`awk -v BINMODE=rw`), so a commit or push of a file with CRLF line endings, such as one marked `-text`, goes through on Git for Windows. Before, that build's gawk dropped the CR before each LF, the byte offsets fell short, and the hook blocked the commit or push.
+
+## [6.0.0] - 2026-12-01
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+## [5.6.12] - 2026-12-01
+
+### Fixed
+
+- `block-pr-poller` blocks a `gh event listen` on a pull request whose `--event` list is not the full set the PR monitor uses (review submitted, state changed, head changed, merge conflict, check suite status changed). A smaller set sleeps through a check finishing, a hold label clearing or a new push. Both of its reasons now print that full command.
+
+## [5.6.11] - 2026-11-30
+
+### Changed
+
+- The merge guard reads `merge.verify-approval-lift` by the hold-switch rule CI uses: only true is on and only false is off, and YAML's `True` and `TRUE` read as true.
+
 ## [5.6.10] - 2026-11-30
 
 ### Fixed

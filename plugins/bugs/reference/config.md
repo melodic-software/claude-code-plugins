@@ -3,7 +3,7 @@
 The single home for the `bugs` plugin's config-key contract. The team layer is
 `docs/conventions/bugs.yaml`, validated by [`schemas/bugs.schema.json`](../schemas/bugs.schema.json),
 layered per the marketplace's config-cascade convention. It is read by `/bugs:scan` for focus area
-selection and rotation, and verified/written by `/bugs:setup`. Filing posture is a work-items key
+selection and rotation, by `/bugs:write` for `native_suggestions`, and verified/written by `/bugs:setup`. Filing posture is a work-items key
 ([Filing posture](#filing-posture)). All layers are
 optional: **zero config is a fully working state**, because rotation falls through to the bundled
 generic default focus areas.
@@ -42,6 +42,10 @@ Declared here per the cascade convention, beside the keys they govern:
 - **`filing_posture`** (deprecated here, see [Filing posture](#filing-posture)) is a scalar, resolved
   **nearest-wins**: the last layer that declares it supplies the value; a layer that omits it keeps
   the earlier value.
+- **`native_suggestions`** is a scalar, resolved **nearest-wins** over the `native_suggestions`
+  option, the team file and the personal override; a value other than `on` or `off` is named (file,
+  key, value) and that layer is skipped: a valid higher layer still wins, otherwise `on`, never a
+  lower layer's value.
 
 Wholesale replacement of an earlier layer is forbidden.
 
@@ -108,6 +112,7 @@ skipped.
 |---|---|---|---|
 | `areas` | list of focus area entries (sub-keys below) | bundled generic default focus areas | The rotation set `/bugs:scan` walks on a bare invocation, in declaration order. Concatenating merge with an empty-list opt-out (above). |
 | `filing_posture` | `manual-only` \| `allowed` | none | Deprecated: read only as the fallback in [Filing posture](#filing-posture), for one release. Nearest-wins scalar merge. |
+| `native_suggestions` | `on` \| `off` | `on` | Whether `/bugs:write` suggests `/bug`, a Claude Code command only the person can run. Beats the `native_suggestions` option; the personal override beats it. A run called with `--unattended` never suggests it and writes `Withheld suggestion (unattended): /bug` instead. |
 | `verification`, `verification_skills.<skill>` | `off` \| `light` \| `standard` \| `strict` | `light` | How much independent checking `/bugs:scan` runs: `light` and `off` skip the Step 4 gate and report candidates as `unverified`. Read from `docs/conventions/bugs.yaml` on the default branch only, through `lib/read-verification.sh`; no other layer sets it, and a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)). |
 
 ### `areas[]` sub-keys

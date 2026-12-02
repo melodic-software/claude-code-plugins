@@ -60,7 +60,7 @@ carries nothing.
 
 The token lives in the working tree and never in a commit, so the order is: commit the migration,
 add the token, run the canaries, remove the token. Afterwards `git status --porcelain` is clean and
-`git grep -c <your token>` **prints nothing and exits 1**. That exit is the success signal for a
+`git grep --count <your token>` **prints nothing and exits 1**. That exit is the success signal for a
 no-match grep, not a failure, and a caller gating on exit codes has to know it. Grep the token you
 chose, never the bare word `CANARY`: a repository can legitimately contain it (`medley` ships a
 drift-canary feature), and grepping the word turns a clean tree into a false positive. Checking for a

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { escalationActivity, escalationRoute, gateSource, laneEscalationAllows, listLabelEvents, prHold, reviewReader, ROUTES, CREDENTIAL_HOLD, SIGNED_COMMITS_HOLD } from "./gate-source.mjs";
+import { escalationActivity, escalationRoute, gateSource, laneEscalationAllows, listLabelEvents, prHold, reviewReader, ROUTES, CREDENTIAL_HOLD, SIGNED_COMMITS_HOLD, unblockCheckNames } from "./gate-source.mjs";
 import { stopSkip } from "./escalation-routes.mjs";
 import { PERSON_REASONS, personReasonLines } from "../lib/stop-reason.mjs";
 import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
@@ -500,4 +500,9 @@ test("sync-shared-copies stays held by a review-lane, signed-commits or credenti
   ]) {
     assert.equal(allows([...refused(), comment], "sync-shared-copies"), false, why);
   }
+});
+
+test("a check-name read covers the per-activity workflow's name first, then the pr-unblock.yml name it replaces", () => {
+  assert.deepEqual(unblockCheckNames("fix-ci", "apply-patch"), ["pr-unblock-fix-ci / apply-patch", "pr-unblock / apply-patch"]);
+  assert.deepEqual(unblockCheckNames("address-feedback", "address-feedback"), ["pr-unblock-address-feedback / address-feedback", "pr-unblock / address-feedback"]);
 });

@@ -19,17 +19,22 @@ import { DEFAULTS as DOCS_FIX_DEFAULTS } from "./fix-docs-dispatch.mjs";
 import { failingChecks } from "./fix-ci-context.mjs";
 import { traceOnlyFailure } from "./declare-test-scope.mjs";
 import { DEPENDABOT_ID } from "./dependency-classify.mjs";
-import { prHold, reviewReader } from "./gate-source.mjs";
+import { prHold, reviewReader, unblockCheckNames } from "./gate-source.mjs";
 import { HEAD_LAG_STOP, KILL_SWITCH_STOP, killSwitchStop, laneStop, releasesHead, staleStopHold } from "./limit-stop.mjs";
 import { serverFailure } from "./request-budget.mjs";
 import { deadlineWarning } from "./verify-cap.mjs";
+
+const [CHECK, EARLIER_CHECK] = unblockCheckNames("fix-ci", "fix-ci");
+const [STOP_CHECK, EARLIER_STOP_CHECK] = unblockCheckNames("fix-ci", "apply-patch");
 
 export const DEFAULTS = Object.freeze({
   base: "main",
   workflow: "pr-unblock.yml",
   activity: "fix-ci",
-  checkName: "pr-unblock / fix-ci",
-  stopCheckName: "pr-unblock / apply-patch",
+  checkName: CHECK,
+  earlierCheckName: EARLIER_CHECK,
+  stopCheckName: STOP_CHECK,
+  earlierStopCheckName: EARLIER_STOP_CHECK,
   requiredWorkflow: ".github/workflows/pr-require-checks.yml",
   advisoryWorkflow: ".github/workflows/pr-test-platforms.yml",
   actionsAppId: 15368,
@@ -173,9 +178,11 @@ const failedState = (state) => ["FAILURE", "ERROR"].includes(state);
 const lanesFailed = (node) => failedState(lanesState(node));
 const cancelled = (required) => required?.run?.status === "completed" && required.run.conclusion === "cancelled";
 
-const advisoryFailed = (node, checks, checkName) =>
+const listNamed = async (api, { sha, names, appId }) => (await Promise.all(names.map((checkName) => api.listCheckRuns({ sha, checkName, appId })))).flat();
+
+const advisoryFailed = (node, checks, names) =>
   lanesState(node) === "SUCCESS" &&
-  checks.some((run) => run.name !== checkName && !AGGREGATE_JOBS.has(run.name) && run.status === "COMPLETED" && run.conclusion === "FAILURE");
+  checks.some((run) => !names.includes(run.name) && !AGGREGATE_JOBS.has(run.name) && run.status === "COMPLETED" && run.conclusion === "FAILURE");
 
 const logName = (name) => String(name ?? "").replace(/[\x00-\x1f\x7f]+/g, " ").slice(0, 80);
 
@@ -226,7 +233,9 @@ export function skipReason(
     appSenderId,
     actionsAppId,
     checkName,
+    earlierCheckName = DEFAULTS.earlierCheckName,
     stopCheckName = DEFAULTS.stopCheckName,
+    earlierStopCheckName = DEFAULTS.earlierStopCheckName,
     holdLabels,
     gateLabel = null,
     restarts,
@@ -264,7 +273,8 @@ export function skipReason(
   if (!checks) {
     return "head commit or its checks not listed whole";
   }
-  const advisory = advisoryFailed(node, checks, checkName);
+  const names = [checkName, earlierCheckName];
+  const advisory = advisoryFailed(node, checks, names);
   if (!lanesFailed(node) && !advisory) {
     return failedState(lanesStatus(node)?.state) ? "ci-lanes failed but the GitHub Actions bot did not set it" : "ci-lanes has not failed";
   }
@@ -281,11 +291,11 @@ export function skipReason(
       return `tested run ${required.run.id} attempt ${required.run.run_attempt} ended cancelled and no check failed for fix-ci to fix`;
     }
   }
-  const runs = counted(node.fixCiRuns ?? checks.filter((run) => run.name === checkName));
+  const runs = counted(node.fixCiRuns ?? checks.filter((run) => names.includes(run.name)));
   if (runs.length === 0) {
     return "";
   }
-  if (node.fixCiRuns === undefined && runs.every((run) => run.status === "COMPLETED") && checks.some((run) => run.name === stopCheckName && (run.conclusion === "FAILURE" || releasesHead(asRest(run))))) {
+  if (node.fixCiRuns === undefined && runs.every((run) => run.status === "COMPLETED") && checks.some((run) => [stopCheckName, earlierStopCheckName].includes(run.name) && (run.conclusion === "FAILURE" || releasesHead(asRest(run))))) {
     return "";
   }
   if (!runs.every(retryable)) {
@@ -314,7 +324,9 @@ export async function dispatchCiFixes({
   workflow = DEFAULTS.workflow,
   activity = DEFAULTS.activity,
   checkName = DEFAULTS.checkName,
+  earlierCheckName = DEFAULTS.earlierCheckName,
   stopCheckName = DEFAULTS.stopCheckName,
+  earlierStopCheckName = DEFAULTS.earlierStopCheckName,
   actionsAppId = DEFAULTS.actionsAppId,
   holdLabels = DEFAULTS.holdLabels,
   gateLabel = null,
@@ -327,6 +339,9 @@ export async function dispatchCiFixes({
   if (!Number.isSafeInteger(appSenderId) || appSenderId < 1) {
     throw new Error("the lanes App sender id is not a user id");
   }
+  const names = [checkName, earlierCheckName];
+  const stopNames = [stopCheckName, earlierStopCheckName];
+  const nameOptions = { checkName, earlierCheckName, stopCheckName, earlierStopCheckName };
   const candidates = [];
   const stale = [];
   let after;
@@ -336,13 +351,13 @@ export async function dispatchCiFixes({
     log(`fix-ci listing page ${page}: rateLimit.cost=${rateLimit?.cost} remaining=${rateLimit?.remaining}`);
     baseAt ??= Date.parse(baseCommittedAt ?? "");
     for (const node of pullRequests.nodes) {
-      if (isHandled(record, checkName, node.headRefOid)) {
+      if (names.some((name) => isHandled(record, name, node.headRefOid))) {
         if (failedState(lanesStatus(node)?.state)) {
           log(`skip fix-ci #${node.number}: head ${node.headRefOid} reached the per-head cap (recorded)`);
         }
         continue;
       }
-      const reason = skipReason(node, { base, appSenderId, actionsAppId, checkName, stopCheckName, holdLabels, gateLabel, restarts, maxRunsPerHead, baseAt, adoption, ownedBranches, now });
+      const reason = skipReason(node, { base, appSenderId, actionsAppId, ...nameOptions, holdLabels, gateLabel, restarts, maxRunsPerHead, baseAt, adoption, ownedBranches, now });
       if (reason === "") {
         candidates.push(node);
       } else if (staleStop(node, { base, appSenderId, holdLabels, gateLabel })) {
@@ -438,17 +453,17 @@ export async function dispatchCiFixes({
     }
     const early = skipReason(
       { ...node, requiredRun, laneGate, fixCiRuns: [] },
-      { base, appSenderId, actionsAppId, checkName, stopCheckName, holdLabels, gateLabel, restarts, maxRunsPerHead, baseAt, adoption, ownedBranches, now },
+      { base, appSenderId, actionsAppId, ...nameOptions, holdLabels, gateLabel, restarts, maxRunsPerHead, baseAt, adoption, ownedBranches, now },
     );
-    if (early !== "" && !headChecks(node, actionsAppId)?.some((run) => run.name === checkName)) {
+    if (early !== "" && !headChecks(node, actionsAppId)?.some((run) => names.includes(run.name))) {
       log(`skip fix-ci #${node.number}: ${early}`);
       continue;
     }
     let fixCiRuns;
     try {
       fixCiRuns = withStops(
-        await api.listCheckRuns({ sha: node.headRefOid, checkName, appId: actionsAppId }),
-        await api.listCheckRuns({ sha: node.headRefOid, checkName: stopCheckName, appId: actionsAppId }),
+        await listNamed(api, { sha: node.headRefOid, names, appId: actionsAppId }),
+        await listNamed(api, { sha: node.headRefOid, names: stopNames, appId: actionsAppId }),
       );
     } catch (error) {
       if (error.rateLimited) {
@@ -499,7 +514,7 @@ export async function dispatchCiFixes({
     }
     const reason = skipReason(
       { ...node, requiredRun, laneGate, fixCiRuns, headFailing, timeLimited },
-      { base, appSenderId, actionsAppId, checkName, stopCheckName, holdLabels, gateLabel, restarts, maxRunsPerHead, baseAt, adoption, ownedBranches, now },
+      { base, appSenderId, actionsAppId, ...nameOptions, holdLabels, gateLabel, restarts, maxRunsPerHead, baseAt, adoption, ownedBranches, now },
     );
     if (reason !== "") {
       log(`skip fix-ci #${node.number}: ${reason}`);
@@ -540,9 +555,12 @@ export async function dispatchCiFixes({
   return { dispatched, failed };
 }
 
+const [TEST_SCOPE_CHECK, EARLIER_TEST_SCOPE_CHECK] = unblockCheckNames("fix-test-scope", "fix-test-scope");
+
 export const TEST_SCOPE_DEFAULTS = Object.freeze({
   activity: "fix-test-scope",
-  checkName: "pr-unblock / fix-test-scope",
+  checkName: TEST_SCOPE_CHECK,
+  earlierCheckName: EARLIER_TEST_SCOPE_CHECK,
   holdLabels: Object.freeze(["do-not-merge", "needs-session"]),
   maxDispatch: 2,
 });
@@ -564,7 +582,8 @@ export function testScopeSkip(node, { base = DEFAULTS.base, actionsAppId = DEFAU
   if (!lanesFailed(node)) {
     return "ci-lanes has not failed";
   }
-  return checks.some((run) => run.name === TEST_SCOPE_DEFAULTS.checkName) ? `head already has a ${TEST_SCOPE_DEFAULTS.checkName} check run` : "";
+  const names = [TEST_SCOPE_DEFAULTS.checkName, TEST_SCOPE_DEFAULTS.earlierCheckName];
+  return checks.some((run) => names.includes(run.name)) ? `head already has a ${TEST_SCOPE_DEFAULTS.checkName} check run` : "";
 }
 
 export async function dispatchTestScope({
@@ -578,10 +597,11 @@ export async function dispatchTestScope({
   actionsAppId = DEFAULTS.actionsAppId,
   maxDispatch = TEST_SCOPE_DEFAULTS.maxDispatch,
 }) {
-  const { activity, checkName } = TEST_SCOPE_DEFAULTS;
+  const { activity, checkName, earlierCheckName } = TEST_SCOPE_DEFAULTS;
+  const names = [checkName, earlierCheckName];
   const dispatched = [];
   let failed = 0;
-  const candidates = listed.filter((node) => !isHandled(record, checkName, node.headRefOid) && testScopeSkip(node, { base, actionsAppId }) === "").sort((a, b) => a.number - b.number);
+  const candidates = listed.filter((node) => !names.some((name) => isHandled(record, name, node.headRefOid)) && testScopeSkip(node, { base, actionsAppId }) === "").sort((a, b) => a.number - b.number);
   let active = null;
   let sent = 0;
   for (const node of candidates) {
@@ -593,7 +613,7 @@ export async function dispatchTestScope({
       if (!traceOnlyFailure(await api.readRequiredRun(node.headRefOid, DEFAULTS.requiredWorkflow))) {
         continue;
       }
-      if ((await api.listCheckRuns({ sha: node.headRefOid, checkName, appId: actionsAppId })).length > 0) {
+      if ((await listNamed(api, { sha: node.headRefOid, names, appId: actionsAppId })).length > 0) {
         markHandled(record, checkName, node.headRefOid);
         continue;
       }

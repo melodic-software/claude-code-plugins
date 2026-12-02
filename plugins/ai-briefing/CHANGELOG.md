@@ -3,6 +3,12 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.8] - 2026-12-01
+
+### Changed
+
+- **Bump minimatch from 11.0.3 to 11.0.10 in /plugins/ai-briefing/skills/generate/output/build** (#20379).
+
 ## [2.0.7] - 2026-11-30
 
 ### Fixed

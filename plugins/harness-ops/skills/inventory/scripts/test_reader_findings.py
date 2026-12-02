@@ -918,8 +918,9 @@ class TestOpenFindings(unittest.TestCase):
             with self.subTest(modules=modules):
                 self.assert_across_modules(True, *modules, self.SPREAD)
         evals = 'import{Fe}from"/b.js";Fe("/a.js");function z(){eval("")}'
+        if type(self).reader is None:
+            type(self).reader = pr.ParserReader(_require_live(self))
         reader = type(self).reader
-        assert reader is not None
         self.assertEqual(reader.loads(evals, 0, len(evals), ("Fe",)), ["*"])
 
     def test_a_namespace_load_of_the_alias_module_stays_partial(self) -> None:

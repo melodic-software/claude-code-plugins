@@ -506,45 +506,26 @@ test("a PR-scoped dispatch runs only enable-auto-merge", () => {
   assert.match(job("report-unarmed-status"), /\n {4}if: \$\{\{ !cancelled\(\) && !inputs\.pr && /);
 });
 
-function runEvalWake(released, { appId = "", answers = {}, trusted } = {}) {
+function runEvalWake(released, { appId = "5", answers = {} } = {}) {
   const block = job("wake-eval-released").split("\n      - name: Wake pr-merge for each released pull request\n")[1].split("\n      - name: ")[0];
   const dir = tempDir("pr-merge-eval-wake-");
-  mkdirSync(join(dir, "bin"));
   mkdirSync(join(dir, "pulls"));
-  const list = join(dir, "trusted-actors.json");
-  writeFileSync(list, JSON.stringify({ version: 1, actors: [{ id: 153232337, login: "kyle-sexton", kind: "human" }, { id: 6, login: "helper[bot]", kind: "bot" }] }));
+  mkdirSync(join(dir, ".base/.github/scripts/pr-merge"), { recursive: true });
   for (const [pr, answer] of Object.entries(answers)) {
-    writeFileSync(join(dir, "pulls", `${pr}.json`), JSON.stringify(answer));
+    writeFileSync(join(dir, "pulls", pr), answer);
   }
   writeFileSync(
-    join(dir, "bin", "gh"),
+    join(dir, ".base/.github/scripts/pr-merge/wake-pr-merge.bash"),
     [
-      "#!/usr/bin/env bash",
-      `printf '%s\\n' "$*" >>"${dir}/log"`,
-      'if [ "$1" = api ]; then',
-      `  file="${dir}/pulls/\${2##*/}.json"`,
-      '  [ -f "$file" ] || exit 1',
-      '  while [ "$#" -gt 0 ]; do',
-      '    if [ "$1" = --jq ]; then exec jq -r "$2" "$file"; fi',
-      "    shift",
-      "  done",
-      "fi",
+      `wake_pr_read() { printf 'read %s\\n' "$1" >>"${dir}/log"; [ -f "${dir}/pulls/$1" ] || return 1; cat "${dir}/pulls/$1"; }`,
+      `wake_pr_merge() { printf 'wake %s|%s\\n' "$@" >>"${dir}/log"; [ "$2" != skip ]; }`,
       "",
     ].join("\n"),
-    { mode: 0o755 },
   );
   writeFileSync(join(dir, "body.sh"), runBody(block));
   const result = spawnSync("bash", ["-e", join(dir, "body.sh")], {
-    env: {
-      ...process.env,
-      PATH: `${join(dir, "bin")}:${process.env.PATH}`,
-      GH_TOKEN: "x",
-      GITHUB_REPOSITORY: "o/r",
-      LANES_APP_ID: appId,
-      TRUSTED_ACTORS_PATH: trusted ?? list,
-      RELEASED: released,
-      MAX_WAKES: /\n {10}MAX_WAKES: (\d+)\n/.exec(block)[1],
-    },
+    cwd: dir,
+    env: { ...process.env, LANES_APP_ID: appId, RELEASED: released, MAX_WAKES: /\n {10}MAX_WAKES: (\d+)\n/.exec(block)[1] },
     encoding: "utf8",
   });
   const log = existsSync(join(dir, "log")) ? readFileSync(join(dir, "log"), "utf8") : "";
@@ -552,69 +533,40 @@ function runEvalWake(released, { appId = "", answers = {}, trusted } = {}) {
   return { status: result.status, stdout: result.stdout, calls: log.split("\n").filter(Boolean) };
 }
 
-const PULL_SAMPLE = JSON.parse(readFileSync(new URL("./fixtures/pull-read-sample.json", import.meta.url), "utf8"));
+test("the eval-release wake leaves the read and the wake decision to wake-pr-merge.bash", () => {
+  const wake = job("wake-eval-released");
+  const body = runBody(wake.split("\n      - name: Wake pr-merge for each released pull request\n")[1].split("\n      - name: ")[0]);
+  assert.match(wake, /\n {10}sparse-checkout: \|\n {12}\/\.github\/actions\/log-api-budget\/\n {12}\/\.github\/scripts\/pr-merge\/wake-pr-merge\.bash\n/);
+  assert.match(wake, /\n {10}WAKE_TITLE: eval-release wake\n {10}WAKE_JOB: wake-eval-released\n/);
+  assert.match(body, /^\. \.base\/\.github\/scripts\/pr-merge\/wake-pr-merge\.bash$/m);
+  assert.match(body, /^ {2}answer=\$\(wake_pr_read "\$pr"\) \|\| answer=\n {2}if wake_pr_merge "\$pr" "\$answer"; then$/m);
+  assert.doesNotMatch(wake, /--jq|\.actors\[\]|gh workflow run|Kept in step/);
+});
 
-test("the eval-release wake dispatches only an unarmed, unheld lanes App or trusted person pull request and fails closed otherwise", () => {
-  const pull = ({ id = PULL_SAMPLE.user.id, type = PULL_SAMPLE.user.type, armed = false, held = false, draft = PULL_SAMPLE.draft, body = PULL_SAMPLE.body } = {}) => ({
-    ...PULL_SAMPLE,
-    user: { ...PULL_SAMPLE.user, id, type },
-    auto_merge: armed ? { merge_method: "squash" } : PULL_SAMPLE.auto_merge,
-    labels: held ? [{ name: "do-not-merge" }] : PULL_SAMPLE.labels,
-    draft,
-    body,
-  });
-  const bot = (flags) => pull({ id: 5, type: "Bot", ...flags });
-  const read = (pr) => `api repos/o/r/pulls/${pr}`;
-  const dispatch = (pr) => `workflow run pr-merge.yml -R o/r --ref main -f pr=${pr}`;
-  const answers = {
-    7: bot(),
-    8: pull(),
-    9: bot({ armed: true }),
-    10: bot({ held: true }),
-    11: pull({ id: 5, type: "User" }),
-    13: pull({ id: 6, type: "User" }),
-    14: pull({ draft: true }),
-    15: pull({ body: "Closes #1\n\nHold: wait" }),
-    16: bot({ draft: true, body: "Hold: x" }),
-    17: pull({ id: 153232337, type: "Bot" }),
-  };
-  const run = runEvalWake("7 8 9 10 11 12 13 14 15 16 17", { appId: "5", answers });
-  assert.equal(run.status, 0);
-  assert.deepEqual(
-    run.calls.map((call) => call.replace(/ --jq .*$/, "")),
-    [read(7), dispatch(7), read(8), dispatch(8), read(9), read(10), read(11), read(12), read(13), read(14), read(15), dispatch(15), read(16), dispatch(16), read(17)],
-    "the trusted person's 8 and 15, whose body text holds nothing, and a lanes App draft wake; 12's failed read fails closed with no dispatch",
-  );
-  assert.match(run.stdout, /::warning::wake-eval-released: pr=12 pull request could not be read; nothing woken/);
-  assert.match(run.stdout, /::notice title=eval-release wake::pr=9 already armed; nothing woken/);
-  assert.match(run.stdout, /::notice title=eval-release wake::pr=10 held \(do-not-merge\); nothing woken/);
-  for (const pr of [11, 13, 17]) assert.match(run.stdout, new RegExp(`::notice title=eval-release wake::pr=${pr} not a lanes App or trusted person pull request; nothing woken`), String(pr));
-  assert.match(run.stdout, /::notice title=eval-release wake::pr=14 a draft; nothing woken/);
-  const unread = runEvalWake("7 8 13 11", { appId: "5", answers, trusted: "/nonexistent/trusted-actors.json" });
-  assert.deepEqual(unread.calls.filter((call) => call.startsWith("workflow")), [dispatch(7)], "when the trusted-actor list does not read, User pull requests fail closed while lanes App still wakes");
-  for (const pr of [8, 13, 11]) assert.match(unread.stdout, new RegExp(`::warning::wake-eval-released: pr=${pr} trusted-actor list could not be read; nothing woken`), String(pr));
-  const skipped = runEvalWake("21 22 23 24 25 26 27", { appId: "5", answers: { 21: pull({ id: 2 }), 22: bot(), 23: bot(), 24: bot(), 25: bot(), 26: bot(), 27: bot() } });
-  assert.deepEqual(skipped.calls.filter((call) => call.startsWith("workflow")), ["22", "23", "24", "25", "26"].map(dispatch), "a skipped pull request spends none of the five wakes");
+test("each released pull request the eval-release wake reads goes to the wake, an unread one empty", () => {
+  const run = runEvalWake("7 12", { answers: { 7: "5 Bot false false false" } });
+  assert.equal(run.status, 0, run.stdout);
+  assert.deepEqual(run.calls, ["read 7", "wake 7|5 Bot false false false", "read 12", "wake 12|"]);
   for (const appId of ["", "x"]) {
-    const noApp = runEvalWake("7", { appId, answers });
+    const noApp = runEvalWake("7", { appId, answers: { 7: "5 Bot false false false" } });
     assert.equal(noApp.status, 0, appId);
-    assert.deepEqual(noApp.calls, [], "no lanes App id: fails closed with no read and no dispatch");
+    assert.deepEqual(noApp.calls, [], "no lanes App id: no read and no wake");
     assert.match(noApp.stdout, /::warning::wake-eval-released: AUTOMATION_LANES_APP_SENDER_ID is unset or invalid; nothing woken/, appId);
   }
 });
 
-test("each pull request the eval-hold release freed gets one PR-scoped pr-merge dispatch, at most five", () => {
-  const bot = { ...PULL_SAMPLE, user: { ...PULL_SAMPLE.user, id: 5, type: "Bot" } };
-  const answers = Object.fromEntries([7, 8, 9, 11, 12, 13, 14, 15, 16].map((n) => [n, bot]));
-  const dispatch = (pr) => `workflow run pr-merge.yml -R o/r --ref main -f pr=${pr}`;
-  const wake = (released) => {
-    const { status, calls } = runEvalWake(released, { appId: "5", answers });
-    return { status, calls: calls.filter((call) => call.startsWith("workflow")) };
+test("each pull request the eval-hold release freed gets at most five dispatched wakes, and one woke nothing spends none", () => {
+  const woken = (released, answers) => {
+    const { status, calls } = runEvalWake(released, { answers });
+    return { status, calls: calls.filter((call) => call.startsWith("wake")).map((call) => call.split(/[ |]/)[1]) };
   };
-  assert.deepEqual(wake("7 9"), { status: 0, calls: [dispatch(7), dispatch(9)] });
-  assert.deepEqual(wake("11 12 13 14 15 16"), { status: 0, calls: ["11", "12", "13", "14", "15"].map(dispatch) });
-  assert.deepEqual(wake(""), { status: 0, calls: [] });
-  assert.deepEqual(wake("0 x7 8"), { status: 0, calls: [dispatch(8)] });
+  const dispatched = Object.fromEntries([7, 8, 9, 11, 12, 13, 14, 15, 16].map((n) => [n, "5 Bot false false false"]));
+  assert.deepEqual(woken("7 9", dispatched), { status: 0, calls: ["7", "9"] });
+  assert.deepEqual(woken("11 12 13 14 15 16", dispatched), { status: 0, calls: ["11", "12", "13", "14", "15"] });
+  assert.deepEqual(woken("", dispatched), { status: 0, calls: [] });
+  assert.deepEqual(woken("0 x7 8", dispatched), { status: 0, calls: ["8"] });
+  const skipFirst = { ...dispatched, 21: "skip", 22: "skip" };
+  assert.deepEqual(woken("21 22 11 12 13 14 15 16", skipFirst), { status: 0, calls: ["21", "22", "11", "12", "13", "14", "15"] });
 });
 
 test("the eval-release wake runs on what the merge job released, whatever its result, with only actions: write and pull-requests: read", () => {

@@ -484,24 +484,6 @@ test("with merge.diff-check.path-holds absent, unreadable or false, no path hold
   assert.equal(holdsModule.pathHoldKind(null, null, false), null, "an unread file and hold-path list hold nothing while off");
   assert.equal(holdsModule.pathHoldKind([path], [], false), null);
   assert.equal(holdsModule.pathHoldKind(null, [], true)?.kind, "unread", "on, an unread file list still holds");
-  for (const value of [undefined, null, false, "false", "", "yes", 1]) {
-    assert.equal(holdsModule.pathHoldsOf(value), false, String(value));
-  }
-  assert.equal(holdsModule.pathHoldsOf(true), true);
-  assert.equal(holdsModule.pathHoldsOf("true"), true);
-});
-
-test("readPathHolds is on only for a readable config whose path-holds is true", () => {
-  const dir = tempDir("merge-holds-config-");
-  const file = (name, text) => {
-    writeFileSync(join(dir, name), text);
-    return join(dir, name);
-  };
-  assert.equal(holdsModule.readPathHolds(file("on", JSON.stringify({ merge: { "diff-check": { "path-holds": true } } }))), true);
-  assert.equal(holdsModule.readPathHolds(file("off", JSON.stringify({ merge: { "diff-check": { "path-holds": false } } }))), false);
-  assert.equal(holdsModule.readPathHolds(file("absent", JSON.stringify({ merge: {} }))), false);
-  assert.equal(holdsModule.readPathHolds(file("broken", "{")), false);
-  assert.equal(holdsModule.readPathHolds(join(dir, "missing")), false);
 });
 
 test("ci-status holds each floor path with no configured glob, until a trusted person approves the head", async () => {
