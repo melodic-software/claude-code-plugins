@@ -31,6 +31,8 @@ const SUITE = {
   "evals/overridden/case.yaml": caseYaml("overridden", "codify", "Bash"),
   "evals/overridden/prompt.md": "---\nallowed_tools: [Read, WebFetch]\n---\nFetch it.\n",
   "evals/undeclared/case.yaml": caseYaml("undeclared", "codify", null),
+  "evals/both-tags/case.yaml": caseYaml("both-tags", "joined", null),
+  "evals/both-tags/prompt.md": "---\ntags: [narration]\nallowed_tools: [Bash, NotebookEdit]\n---\nNarrate it.\n",
   "evals/scoped/case.yaml": caseYaml("scoped", "scoped", '"Bash(git:*)", mcp__plugin_p_s__tool'),
 };
 
@@ -57,6 +59,13 @@ test("a tag selects the cases whose tools are unioned, and prompt.md overrides c
   withPlugin(SUITE, (dir) => {
     assert.equal(run(dir, ["--tags", "codify"]).out, "Bash,Edit,WebFetch,Write");
     assert.equal(run(dir, ["--case", "overridden"]).out, "WebFetch");
+  });
+});
+
+test("a tag from either case.yaml or prompt.md selects a case that sets tags in both", () => {
+  withPlugin(SUITE, (dir) => {
+    assert.equal(run(dir, ["--tags", "joined"]).out, "Bash,NotebookEdit");
+    assert.equal(run(dir, ["--tags", "narration"]).out, "Bash,NotebookEdit");
   });
 });
 

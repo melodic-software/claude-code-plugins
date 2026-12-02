@@ -27,7 +27,9 @@ def declared(case_dir):
         block = module.split_frontmatter(module.read_text(path))
         data = module.parse_yaml(block) if block is not None else None
         if isinstance(data, dict):
-            fields.update({key: data[key] for key in ("name", "tags", "allowed_tools") if key in data})
+            fields.update({key: data[key] for key in ("name", "allowed_tools") if key in data})
+            if isinstance(data.get("tags"), list):
+                fields["tags"] = data["tags"] + (fields["tags"] if isinstance(fields.get("tags"), list) else [])
     return fields
 dirs = json.load(sys.stdin)
 print(json.dumps({"readOnly": sorted(module.READ_ONLY_TOOLS), "cases": [declared(d) for d in dirs]}))
@@ -37,7 +39,8 @@ const strings = (value) => (Array.isArray(value) ? value.map(String) : []);
 
 /**
  * Each case dir's name, tags and declared allowed_tools, with prompt.md frontmatter overriding
- * case.yaml as `claude plugin eval` merges them, plus the validator's READ_ONLY_TOOLS.
+ * case.yaml's name and allowed_tools and joining its tags, as the validator does, plus the
+ * validator's READ_ONLY_TOOLS.
  */
 export function declaredCases(caseDirs) {
   const { readOnly, cases } = runValidator(DECLARED, caseDirs);
