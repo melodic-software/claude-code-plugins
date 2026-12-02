@@ -1,3 +1,4 @@
+// test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -83,9 +84,11 @@ describe('S85 no resolved secret reaches any server output', () => {
     const byId = Object.fromEntries(responses.map((response) => [response.id, response.result]));
     assert.deepEqual(Object.keys(byId).sort(), ['1', '2', '3', '4', '5', '6']);
     assert.equal(byId[1].structuredContent.code, 'auth-failed');
+    const { message: refusalMessage, ...refusalFields } = byId[1].structuredContent;
+    assert.equal(byId[1].content[0].text, `${refusalMessage}\n${JSON.stringify(refusalFields)}`, 'the scrubbed refusal text is its scrubbed message and fields');
     assert.equal(byId[2].isError, false);
-    assert.deepEqual(byId[2].structuredContent.rows, [['[redacted]', 'Password=[redacted];', 'password: [redacted]']]);
-    assert.deepEqual(JSON.parse(byId[2].content[0].text), byId[2].structuredContent, 'the text block is the scrubbed result, still valid JSON');
+    assert.deepEqual(JSON.parse(byId[2].content[0].text).rows, [['[redacted]', 'Password=[redacted];', 'password: [redacted]']], 'the text block is the scrubbed result, still valid JSON');
+    assert.equal(Object.hasOwn(byId[2], 'structuredContent'), false, 'a success result is its text only');
     assert.match(byId[3].content[0].text, /secret-command-exit \(exit code 1,/);
     assert.match(byId[4].content[0].text, /secret-command-soft-exit \(exit code 75,/);
     assert.deepEqual([byId[5].structuredContent.code, byId[5].structuredContent.phase], ['timeout', 'secret']);

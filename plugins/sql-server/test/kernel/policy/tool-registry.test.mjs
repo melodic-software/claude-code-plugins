@@ -6,11 +6,12 @@ import { after, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
 import { ToolInputError } from '../../../src/kernel/policy/refusals.mjs';
-import { createToolRegistry } from '../../../src/kernel/policy/tool-registry.mjs';
+import { WRITE_TOOLS } from '../../../src/features/write/tools.mjs';
+import { createToolRegistry, REQUIRES_USER_INTERACTION } from '../../../src/kernel/policy/tool-registry.mjs';
 
 const REGISTRY_MODULE = new URL('../../../src/kernel/policy/tool-registry.mjs', import.meta.url).href;
 const schema = { type: 'object', additionalProperties: false, properties: { database: { type: 'string' } } };
-const entry = (name, handler) => ({ definition: { name, inputSchema: schema }, statementClass: 'read', handler });
+const entry = (name, handler) => ({ definition: { name, inputSchema: schema, annotations: { readOnlyHint: true } }, statementClass: 'read', handler });
 
 const auth = { type: 'entra-default' };
 const oneEnvironment = (databases) => ({
@@ -60,6 +61,82 @@ describe('the tool registry', () => {
     assert.throws(
       () => createToolRegistry([{ definition: { name: 'unclassed', inputSchema: schema }, handler: async () => {} }]),
       /the tool unclassed has no statement class/,
+    );
+  });
+});
+
+describe('the annotation rule', () => {
+  const tool = (statementClass, annotations, name = 'probe', _meta) => ({
+    definition: { name, inputSchema: schema, ...(annotations === undefined ? {} : { annotations }), ...(_meta === undefined ? {} : { _meta }) },
+    statementClass,
+    handler: async () => {},
+  });
+  const approved = { [REQUIRES_USER_INTERACTION]: true };
+
+  it('refuses an entry whose annotations are missing or not an object', () => {
+    for (const annotations of [undefined, null, [], 'readOnlyHint']) {
+      assert.throws(() => createToolRegistry([tool('read', annotations)]), { name: 'TypeError', message: 'the tool probe declares no annotations object' }, JSON.stringify(annotations));
+    }
+  });
+
+  it('refuses a read or registration annotation set without readOnlyHint true', () => {
+    for (const statementClass of ['read', 'registration']) {
+      for (const annotations of [{}, { readOnlyHint: false }, { readOnlyHint: 'true' }, { destructiveHint: false }]) {
+        assert.throws(
+          () => createToolRegistry([tool(statementClass, annotations)]),
+          { name: 'TypeError', message: 'the tool probe reaches no write, so its annotations must declare readOnlyHint true' },
+          `${statementClass} ${JSON.stringify(annotations)}`,
+        );
+      }
+    }
+  });
+
+  it('refuses a write annotation set with readOnlyHint or idempotentHint true', () => {
+    for (const annotations of [{ readOnlyHint: true }, { idempotentHint: true }, { destructiveHint: true, idempotentHint: true }]) {
+      assert.throws(
+        () => createToolRegistry([tool('write', annotations)]),
+        { name: 'TypeError', message: 'the tool probe writes, so its annotations must not declare readOnlyHint or idempotentHint true' },
+        JSON.stringify(annotations),
+      );
+    }
+  });
+
+  it('refuses a write entry missing destructiveHint true or the approval flag', () => {
+    const noDestructive = 'the tool probe writes, so its annotations must declare destructiveHint true';
+    const noApproval = `the tool probe writes, so its _meta must set ${REQUIRES_USER_INTERACTION} true`;
+    const cases = [
+      [{}, approved, noDestructive],
+      [{ destructiveHint: false }, approved, noDestructive],
+      [{ destructiveHint: true }, undefined, noApproval],
+      [{ destructiveHint: true }, { [REQUIRES_USER_INTERACTION]: false }, noApproval],
+      [{ destructiveHint: true }, { [REQUIRES_USER_INTERACTION]: 'true' }, noApproval],
+    ];
+    for (const [annotations, meta, message] of cases) {
+      assert.throws(() => createToolRegistry([tool('write', annotations, 'probe', meta)]), { name: 'TypeError', message }, JSON.stringify([annotations, meta]));
+    }
+  });
+
+  it('registers every write tool the server ships', () => {
+    const registry = createToolRegistry(WRITE_TOOLS);
+    assert.deepEqual(
+      registry.tools.map((definition) => definition.name),
+      WRITE_TOOLS.map((entry) => entry.definition.name),
+    );
+  });
+
+  it('accepts annotations that follow the rule for each statement class', () => {
+    const registry = createToolRegistry([
+      tool('read', { readOnlyHint: true }, 'reads'),
+      tool('registration', { readOnlyHint: true }, 'describes'),
+      tool('write', { destructiveHint: true }, 'writes', approved),
+    ]);
+    assert.deepEqual(
+      registry.tools.map((definition) => [definition.name, definition.annotations, definition._meta]),
+      [
+        ['reads', { readOnlyHint: true }, undefined],
+        ['describes', { readOnlyHint: true }, undefined],
+        ['writes', { destructiveHint: true }, approved],
+      ],
     );
   });
 });

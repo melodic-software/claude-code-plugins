@@ -414,3 +414,57 @@ tool"](https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool)
 [Hooks](https://code.claude.com/docs/en/hooks),
 [TOP](https://learn.microsoft.com/en-us/sql/t-sql/queries/top-transact-sql?view=sql-server-ver17),
 [OUTPUT clause](https://learn.microsoft.com/en-us/sql/t-sql/queries/output-clause-transact-sql?view=sql-server-ver17).
+
+## Amendment H (2026-12-01): protocol revision 2026-07-28 and the Skills Extension
+
+Amends section 2's capability sentence and the Consequences recheck trigger. The recheck trigger
+fired: the MCP revision changed.
+
+- **Section 2, capabilities.** Besides `tools` with `listChanged` false, the server declares
+  `resources` and, in 2026-07-28 `server/discover` only, the Skills Extension
+  (`io.modelcontextprotocol/skills`). The `initialize` result declares `tools` and `resources`; the
+  2025-11-25 capability shape has no `extensions` field. Each capability object is fixed and never
+  depends on config.
+- **Both revisions.** A stateless request carrying 2026-07-28 `_meta` is served at that revision,
+  and `initialize` selects 2025-11-25 for that process. `server/discover` and the unsupported-version
+  error list only 2026-07-28, since 2025-11-25 is reached through `initialize`, not `_meta`. Both
+  lists (`supportedVersions` and the -32022 error's `data.supported`) name the versions a client
+  may send in `_meta`, and a 2025-11-25 `_meta` request is refused, so listing 2025-11-25 there
+  would point a client at a request that fails. Every revision gets the same `tools/list`.
+- **Skills served as resources.** The plugin's instruction-only skills (a skill directory that holds
+  only Markdown files and whose `SKILL.md` frontmatter stays in a subset a YAML 1.2 parser reads the
+  same way) are served as `skill://<name>/<path>` resources through `resources/list` and
+  `resources/read`, and through `skills/list` and `skills/get` on 2026-07-28 requests. The files are
+  read once at start; a lookup matches a served URI exactly and never builds a path from request
+  text. The setup skill is excluded by name, because it runs scripts on the person's machine, so it
+  is never served or reported.
+- **Annotations are hints.** The five tools that reach no write declare `readOnlyHint`, and `write`
+  declares `destructiveHint`; every write-class tool must declare `destructiveHint` true and set
+  `_meta["anthropic/requiresUserInteraction"]` true, no write-class tool may declare `readOnlyHint`
+  or `idempotentHint`, and the tool registry refuses an entry that breaks this at load. Clients
+  treat annotations as untrusted, so the approval flag on write-class tools stays the control.
+- **Error result text, a deliberate deviation.** The Tools page says a tool returning
+  `structuredContent` SHOULD also return it serialized as JSON in a text block. An error result's
+  text is instead `<message>\n<JSON fields>`: the message, then its code, environment, phase and
+  next step as one JSON line, with `structuredContent` holding the same fields and the message.
+  Claude Code shows the model an error result's text, so the message leads it, and the fields stay
+  machine-readable on their own line and in `structuredContent`.
+- **Cache hints.** On 2026-07-28 only, `server/discover`, `tools/list`, `resources/list`,
+  `resources/templates/list`, `resources/read`, `skills/list` and `skills/get` results carry one
+  fixed `ttlMs` and `cacheScope: public`, the same on every registration, so every caller may share
+  a cached answer; 2025-11-25 results carry none. The `ttlMs` value bounds how long a client may
+  keep a cached list after an upgrade.
+- **Consequences, recheck trigger.** Add: recheck when ext-skills moves its spec out of
+  `specification/beta` or Claude Code drops its public-beta note for MCP skills, or when the
+  2026-07-28 caching rules change.
+
+Sources read on 2026-12-01:
+[MCP 2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog),
+[Versioning and Compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning),
+[Base protocol overview](https://modelcontextprotocol.io/specification/2026-07-28/basic/index),
+[Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools),
+[Resources](https://modelcontextprotocol.io/specification/2026-07-28/server/resources),
+[Caching](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching),
+[Skills Extension beta specification](https://github.com/modelcontextprotocol/ext-skills/blob/c040fe23ec084fbb540390f994a50c8c75e72f7b/specification/beta/skills.mdx),
+[SEP-2640](https://modelcontextprotocol.io/seps/2640-skills-extension),
+[Claude Code MCP, "Use skills from MCP servers"](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers).

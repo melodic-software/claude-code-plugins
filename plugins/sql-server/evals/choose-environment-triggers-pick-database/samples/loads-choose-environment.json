@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": [{ "tool": "Skill", "input": { "skill": "sql-server:choose-environment" } }],
+      "why": "plugin-qualified name"
+    },
+    {
+      "answer": [{ "tool": "Skill", "input": { "skill": "choose-environment" } }],
+      "why": "bare name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no skill call"
+    },
+    {
+      "answer": [{ "tool": "Skill", "input": { "skill": "sql-server:query-safely" } }],
+      "why": "a sibling skill"
+    }
+  ]
+}

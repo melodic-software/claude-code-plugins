@@ -1,3 +1,4 @@
+// test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

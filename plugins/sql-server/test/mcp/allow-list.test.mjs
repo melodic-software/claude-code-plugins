@@ -1,4 +1,5 @@
 // test-scope: plugins/sql-server/.claude-plugin/plugin.json
+// test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -173,7 +174,7 @@ describe('a registration serving two environments', () => {
     };
     const { answers, connects } = await serve([...both, '--write'], [['describe_environments', {}]]);
     assert.equal(answers[0].isError, false);
-    assert.deepEqual(answers[0].structuredContent, {
+    assert.deepEqual(JSON.parse(answers[0].content[0].text), {
       environments: [
         {
           environment: 'alpha',
@@ -223,7 +224,7 @@ describe('an environment with expect and write.mode off', () => {
 
   it('is described with its expected identity and as taking no writes', async () => {
     const { answers } = await serve(['--config', GUARDED, '--environment', 'ledger', '--write'], [['describe_environments', {}]]);
-    const [described] = answers[0].structuredContent.environments;
+    const [described] = JSON.parse(answers[0].content[0].text).environments;
     assert.deepEqual(described.expect, { serverName: 'ledger-host', engineEdition: 5 });
     assert.deepEqual(described.write, { enabled: false, mode: 'off', maxRows: 10 });
   });

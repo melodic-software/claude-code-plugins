@@ -1,3 +1,4 @@
+import { MAX_RESULT_CHARS } from '../config/defaults.mjs';
 import { decide } from './engine.mjs';
 import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
 
@@ -57,7 +58,36 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
 
 export const REQUIRES_USER_INTERACTION = 'anthropic/requiresUserInteraction';
 
+/** Raises the result size Claude Code keeps inline: https://code.claude.com/docs/en/mcp#raise-the-limit-for-a-specific-tool */
+export const MAX_RESULT_SIZE_CHARS = 'anthropic/maxResultSizeChars';
+/** The default bound on a query result's JSON text, so a result within it stays inline; fixed, never from config. */
+export const RESULT_SIZE_CHARS_LIMIT = MAX_RESULT_CHARS;
+
 const STATEMENT_CLASSES = Object.freeze(['read', 'write', 'registration']);
+
+/**
+ * Annotations are hints a client may ignore, so the approval flag stays the write control. A tool
+ * that reaches no write says so, and a write tool declares itself destructive, never claims to be
+ * read-only or safe to repeat, and carries the approval flag.
+ */
+function checkAnnotations(name, statementClass, { annotations, _meta }) {
+  if (typeof annotations !== 'object' || annotations === null || Array.isArray(annotations)) {
+    throw new TypeError(`the tool ${name} declares no annotations object`);
+  }
+  if (statementClass === 'write') {
+    if (annotations.readOnlyHint === true || annotations.idempotentHint === true) {
+      throw new TypeError(`the tool ${name} writes, so its annotations must not declare readOnlyHint or idempotentHint true`);
+    }
+    if (annotations.destructiveHint !== true) {
+      throw new TypeError(`the tool ${name} writes, so its annotations must declare destructiveHint true`);
+    }
+    if (_meta?.[REQUIRES_USER_INTERACTION] !== true) {
+      throw new TypeError(`the tool ${name} writes, so its _meta must set ${REQUIRES_USER_INTERACTION} true`);
+    }
+  } else if (annotations.readOnlyHint !== true) {
+    throw new TypeError(`the tool ${name} reaches no write, so its annotations must declare readOnlyHint true`);
+  }
+}
 
 function deepFreeze(value) {
   if (typeof value === 'object' && value !== null) {
@@ -117,6 +147,7 @@ export function createToolRegistry(entries) {
     if (byName.has(name)) throw new TypeError(`the tool ${name} has two entries`);
     if (!STATEMENT_CLASSES.includes(statementClass)) throw new TypeError(`the tool ${name} has no statement class`);
     if (typeof handler !== 'function') throw new TypeError(`the tool ${name} has no handler`);
+    checkAnnotations(name, statementClass, definition);
     byName.set(name, Object.freeze({ definition: deepFreeze(definition), statementClass, handler }));
   }
   const tools = Object.freeze([...byName.values()].map((entry) => entry.definition));

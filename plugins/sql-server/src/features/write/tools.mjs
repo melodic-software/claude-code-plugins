@@ -33,6 +33,7 @@ export const WRITE_TOOLS = [
           database: databaseProperty,
         },
       },
+      annotations: { destructiveHint: true },
       _meta: { [REQUIRES_USER_INTERACTION]: true },
     },
     statementClass: 'write',

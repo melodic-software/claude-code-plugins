@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { systemClock } from './adapters/clock/system.mjs';
 import { loadConfig } from './adapters/config/file.mjs';
 import { createTediousDriver, tediousDriver } from './adapters/driver/tedious.mjs';
@@ -13,6 +14,7 @@ import { createEnvSecretProvider } from './adapters/secret/env.mjs';
 import { createWindowsAcl } from './adapters/secret/windows-acl.mjs';
 import { DESCRIBE_ENVIRONMENTS, DISCOVERY_TOOLS, discoveryOperations } from './features/discovery/tools.mjs';
 import { READ_TOOLS, readOperations } from './features/read/tools.mjs';
+import { loadSkillCatalog } from './features/skills/catalog.mjs';
 import { WRITE_TOOLS, writeOperations } from './features/write/tools.mjs';
 import { SECRET_CACHE_ACL_TIMEOUT_MS, SECRET_COMMAND_MAX_STDOUT_BYTES, SECRET_COMMAND_TIMEOUT_MS } from './kernel/config/defaults.mjs';
 import { ConfigError } from './kernel/config/model.mjs';
@@ -300,7 +302,8 @@ export async function main({
     },
   });
   if (state.failure !== undefined) writeLine(`sql-server: ${state.failure}`);
-  const server = createServer({ state, serverInfo: { name: 'sql-server', version }, log: writeLine, clock });
+  const skills = loadSkillCatalog(fileURLToPath(new URL('../skills/', import.meta.url)), { log: writeLine });
+  const server = createServer({ state, serverInfo: { name: 'sql-server', version }, log: writeLine, clock, skills });
   try {
     await serveStdio(server, { input, output, redact: redactor.redact });
   } finally {

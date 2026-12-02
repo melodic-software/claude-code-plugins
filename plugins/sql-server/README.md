@@ -5,9 +5,10 @@ for agents. The design is [ADR 0086](../../docs/adr/0086-bound-the-sql-server-re
 
 This release ships the versioned config schema, its loader, the single-statement reject list, the
 stdio MCP server with its six tools, the executor that runs each call on SQL Server through
-`tedious`, and the `setup` skill that checks a config and registers its environments. A
-registration is read-only unless it opts in to [writes](#writes), which a person approves on
-every call. The plugin is off by default.
+`tedious`, the `setup` skill that checks a config and registers its environments, and four
+usage skills (`choose-environment`, `query-safely`, `write-rows` and `run-scripts`), which the
+server also serves over MCP as `skill://` resources. A registration is read-only unless it opts in
+to [writes](#writes), which a person approves on every call. The plugin is off by default.
 
 ## Install
 
@@ -74,10 +75,10 @@ names where it runs. `database` is optional for reads, which run in the environm
 database; `write` must name it when the environment allows more than one database (a pattern
 counts as more than one). An environment or database outside the allow-list is refused before
 any connection opens, and a call cannot name a server. A refusal or a failed call comes back as a
-tool error (`isError: true`) with the reason as text and `structuredContent` holding a stable
-`code` from the table below, the `environment` when one was resolved, the `phase` for `busy`,
-`timeout` and `unreachable`, and a `next` step. An error a `write` hits after its batch was sent
-keeps its text and carries no code yet.
+tool error (`isError: true`) whose text is the reason, then one JSON line holding a stable `code`
+from the table below, the `environment` when one was resolved, the `phase` for `busy`, `timeout`
+and `unreachable`, and a `next` step. `structuredContent` holds the same fields and the reason as
+`message`. An error a `write` hits after its batch was sent keeps its text and carries no code yet.
 
 ### Outcome and refusal codes
 
@@ -135,7 +136,26 @@ with `config-invalid`, naming the file and the first problem. A bad launch line 
 `--config` or `--environment`, an unknown argument) exits 2.
 
 The server answers the stateless 2026-07-28 MCP protocol (`server/discover` and per-request
-`_meta`) and the `initialize`-based 2025-11-25 protocol.
+`_meta`) and the `initialize`-based 2025-11-25 protocol, with the same `tools/list` in both. A
+successful call returns its result as JSON text only, with no `structuredContent`. Annotations mark
+the five tools that reach no write `readOnlyHint` and `write` `destructiveHint`; they are hints a
+client may ignore, and the approval flag on `write` stays the control. `query`, `list_objects` and
+`describe_object` declare `anthropic/maxResultSizeChars` at the default `limits.maxResultChars`
+(50000), which exempts them from `MAX_MCP_OUTPUT_TOKENS`, so a `query` result within that default
+bound stays inline; `list_objects` and `describe_object` have no character bound of their own.
+
+The server also serves the plugin's instruction-only skills as `skill://<name>/<path>` resources
+through `resources/list` and `resources/read` in both revisions, and through `skills/list` and
+`skills/get` under the MCP Skills Extension, which it declares in 2026-07-28 discovery. A skill
+directory is served when it holds only Markdown files and its `SKILL.md` frontmatter stays in the
+served subset. The setup skill is excluded by name, because it runs scripts on the person's
+machine, so it is never served or reported. Any other directory that breaks a rule is skipped with
+one stderr line naming it and the rule. Over MCP a served skill is named
+`<registration>:<skill>`, and each registration serves its own copy beside the plugin skill, so the
+skills name each other by bare skill name. On 2026-07-28, `server/discover`, `tools/list`,
+`resources/list`, `resources/templates/list`, `resources/read`, `skills/list` and `skills/get`
+results carry fixed `ttlMs` and `cacheScope` cache hints, the same on every registration;
+2025-11-25 results carry none.
 
 ## Writes
 

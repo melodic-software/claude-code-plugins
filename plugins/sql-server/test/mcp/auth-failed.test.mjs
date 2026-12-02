@@ -1,3 +1,4 @@
+// test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -43,7 +44,7 @@ describe('S87 (3) an expired sign-in', () => {
     const { result } = JSON.parse(out);
     const message = "the query call failed: alpha: Login failed for user '<token-identified principal>'.";
     assert.deepEqual(result, {
-      content: [{ type: 'text', text: message }],
+      content: [{ type: 'text', text: `${message}\n${JSON.stringify({ code: 'auth-failed', environment: 'alpha', phase: 'connect', next: RE_SIGN_IN })}` }],
       structuredContent: { code: 'auth-failed', environment: 'alpha', phase: 'connect', next: RE_SIGN_IN, message },
       isError: true,
     });

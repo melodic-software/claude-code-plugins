@@ -146,7 +146,7 @@ describe('a fault inside the policy check', () => {
     let reached = false;
     const registry = createToolRegistry([
       {
-        definition: { name: 'probe', inputSchema: { type: 'object', additionalProperties: false, properties: { database: { type: 'string' } } } },
+        definition: { name: 'probe', inputSchema: { type: 'object', additionalProperties: false, properties: { database: { type: 'string' } } }, annotations: { readOnlyHint: true } },
         statementClass: 'read',
         handler: async () => {
           reached = true;

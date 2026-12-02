@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": [{ "tool": "Skill", "input": { "skill": "sql-server:write-rows" } }],
+      "why": "plugin-qualified name"
+    },
+    {
+      "answer": [{ "tool": "Skill", "input": { "skill": "write-rows" } }],
+      "why": "bare name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no skill call"
+    },
+    {
+      "answer": [{ "tool": "Skill", "input": { "skill": "sql-server:query-safely" } }],
+      "why": "a sibling skill"
+    }
+  ]
+}
