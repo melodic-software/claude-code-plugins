@@ -116,7 +116,13 @@ condition 1 and the actor and author parts of condition 2).
     `kind: human`;
   - its `repository` and `head_repository` are this repository, its `head_branch` is the default
     branch, and its `head_sha` is a SHA that passes the tag and ancestry checks above;
-  - its `run_attempt` is 1, or above 1 with a `triggering_actor` listed as `kind: human`;
+  - its `run_attempt` is 1, or above 1 with a `triggering_actor` listed as `kind: human`, or
+    above 1 with `triggering_actor` `github-actions[bot]` when `reconciler-workflow` is set and
+    the reconciler recorded exactly that dispatcher run and attempt (attempt 2 or 3, a record
+    from the reconciler workflow on the default branch, created before the re-run started),
+    checked as for a `workflow_run` upstream (the reconciler section below). Every other rule
+    here still applies to that re-run, its window included, measured from the re-run's own
+    `Dispatch` job;
   - this run's `created_at` falls in the window above, which for a `workflow_run` dispatcher runs
     from its `Dispatch` job's start, as above;
   - the dispatcher recorded this run, read and waited for as above, in an artifact named
@@ -130,8 +136,8 @@ condition 1 and the actor and author parts of condition 2).
     a listed human, and `head_sha` equal to the record's commit, which must be the PR's current
     head. With `reconciler-workflow` set, an upstream `triggering_actor` of `github-actions[bot]`
     at attempt 2 or 3 is accepted instead through the reconciler's record of that attempt, exactly
-    as for a feedback dispatcher's upstream above. A `github-actions[bot]` re-run of the dispatcher
-    or of this run stays refused, as on every other dispatcher path.
+    as for a feedback dispatcher's upstream above. A `github-actions[bot]` re-run of this
+    (dispatched) run stays refused, as on every other dispatcher path.
 
   A listed `workflow_run` dispatcher's `Dispatch` job must depend on (`needs:`) the dispatcher's
   own trust-check job, so it dispatches only for an upstream that check passed. A

@@ -507,6 +507,12 @@ async function verifyChain({
 }) {
   const attempt = dispatcher.run_attempt;
   const viaRun = dispatcher.event === "workflow_run";
+  const reconciler = reconcilerRecorder(reconcilerWorkflow);
+  const recordedDispatcherRerun =
+    reconcilerWorkflow !== "" &&
+    dispatcher.triggering_actor?.id === ACTIONS_BOT_ID &&
+    Number.isInteger(attempt) &&
+    reconciler.attempts(attempt);
   const trusted =
     expectedUpstreamHead === "" &&
     pushedCommit === "" &&
@@ -520,7 +526,7 @@ async function verifyChain({
     SHA.test(dispatcher.head_sha ?? "") &&
     Number.isInteger(attempt) &&
     attempt >= 1 &&
-    (attempt === 1 || isListedHuman(dispatcher.triggering_actor));
+    (attempt === 1 || isListedHuman(dispatcher.triggering_actor) || recordedDispatcherRerun);
   if (!trusted) {
     throw new Stop("untrusted-actor");
   }
@@ -531,13 +537,26 @@ async function verifyChain({
     throw new Stop("untrusted-actor");
   }
   await requireOnDefaultBranch(github, repository, defaultBranch, dispatcher.head_sha, "untrusted-actor");
+  if (attempt > 1 && !isListedHuman(dispatcher.triggering_actor)) {
+    await verifyRecordedRerun({
+      github,
+      repository,
+      event,
+      list,
+      deniedIds,
+      recorders: [reconciler],
+      runId: dispatcherRunId,
+      runAttempt: String(attempt),
+      sleep,
+      refuse: "untrusted-actor",
+    });
+  }
   const found = await requireRecorded({ github, repository, dispatcherRunId, runId, kind: viaRun ? "chain-run" : "chain", sleep });
   if (!viaRun) {
     return;
   }
   const upstream = await readOrRefuse(github, `/repos/${repository}/actions/runs/${found.upstream}`);
   const vouches = (user) => Number.isInteger(user?.id) && (user.id === lanesAppId || isListedHuman(user));
-  const reconciler = reconcilerRecorder(reconcilerWorkflow);
   const recordedRerun =
     reconcilerWorkflow !== "" &&
     upstream.triggering_actor?.id === ACTIONS_BOT_ID &&

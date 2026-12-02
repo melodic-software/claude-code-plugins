@@ -4407,12 +4407,83 @@ for (const [label, routes, options = {}] of [
   });
 }
 
-test("chain dispatcher: a github-actions[bot] re-run of the dispatcher stays refused under a reconciler record, as on the old path", async () => {
-  const github = fakeGitHub(
-    chainRerunRoutes({ dispatcher: { run_attempt: 2, triggering_actor: ACTIONS_BOT }, jobs: jobsListing(dispatchJob({ run_attempt: 2 })) }),
-  );
-  assert.deepEqual(await chainRerunDispatched({ github }), STOPPED("untrusted-actor"));
+const dispatcherAttemptRouteAt = (n) => `GET /repos/${REPOSITORY}/actions/runs/${DISPATCHER_RUN_ID}/attempts/${n}`;
+const dispatcherRerunRecordAt = (n, runId = DISPATCHER_RUN_ID, sha = DISPATCHER_HEAD) => `reconcile-rerun-${runId}-${n}-${sha}`;
+const dispatcherRerunRecordRouteAt = (n) =>
+  `GET /repos/${REPOSITORY}/actions/artifacts?name=${dispatcherRerunRecordAt(n)}&per_page=100&page=1`;
+
+function dispatcherRerunRoutes({ at = 2, rerunner = ACTIONS_BOT, attemptRun = {}, recordListing, recordAt = {}, reconciler = {}, ...rest } = {}) {
+  return {
+    ...chainRoutes({
+      dispatcher: { run_attempt: at, triggering_actor: rerunner },
+      jobs: jobsListing(dispatchJob({ run_attempt: at })),
+      ...rest,
+    }),
+    [dispatcherAttemptRouteAt(at)]: {
+      ...CHAIN_DISPATCHER,
+      id: Number(DISPATCHER_RUN_ID),
+      run_attempt: at,
+      triggering_actor: rerunner,
+      head_branch: "main",
+      head_sha: DISPATCHER_HEAD,
+      repository: { id: 1, full_name: REPOSITORY },
+      run_started_at: "2026-10-19T19:04:45Z",
+      ...attemptRun,
+    },
+    [dispatcherRerunRecordRouteAt(at)]: recordListing ?? listing(rerunRecord({ name: dispatcherRerunRecordAt(at), ...recordAt })),
+    [reconcilerRoute]: reconcilerRun(reconciler),
+    [reconcilerCompare]: { status: "ahead" },
+  };
+}
+
+test("chain dispatcher: a dispatcher re-run the reconciler recorded at attempt 2 proceeds", async () => {
+  const github = fakeGitHub(dispatcherRerunRoutes());
+  assert.deepEqual(await chainRerunDispatched({ github }), PROCEED);
+  assert.ok(github.calls.includes(dispatcherRerunRecordRouteAt(2)), "the reconciler's record of the dispatcher attempt is read");
+  assert.ok(github.calls.includes(reconcilerCompare), "the reconciler run's head is checked against main");
+  assert.ok(github.calls.includes(upstreamRoute), "the upstream binding still applies");
 });
+
+test("chain dispatcher: a dispatcher re-run the reconciler recorded at attempt 3 proceeds", async () => {
+  const github = fakeGitHub(dispatcherRerunRoutes({ at: 3 }));
+  assert.deepEqual(await chainRerunDispatched({ github }), PROCEED);
+});
+
+test("chain dispatcher: a listed human's dispatcher attempt 2 stays accepted with no reconciler record, as under the old rule", async () => {
+  const github = fakeGitHub(dispatcherRerunRoutes({ rerunner: KYLE, recordListing: listing() }));
+  assert.deepEqual(await chainRerunDispatched({ github }), PROCEED);
+  assert.ok(!github.calls.includes(dispatcherRerunRecordRouteAt(2)), "no reconciler record is read");
+});
+
+for (const [label, routes, options = {}] of [
+  ["it is unrecorded", { recordListing: listing() }],
+  ["its record is from a run of another workflow (forged)", { reconciler: { path: ".github/workflows/copy.yml" } }],
+  ["its record is from a reconciler run off main (forged)", { reconciler: { head_branch: "feat/forged" } }],
+  ["its record was created after the re-run started", { recordAt: { created_at: "2026-10-19T19:04:50Z" } }],
+  ["its record names a different run id", {
+    recordListing: listing(rerunRecord({ name: dispatcherRerunRecordAt(2, "38155572049") })),
+  }],
+  ["its record names a different attempt", { recordListing: listing(rerunRecord({ name: dispatcherRerunRecordAt(3) })) }],
+  ["its record names a different head than the re-run's", { attemptRun: { head_sha: OTHER_SHA } }],
+  ["its upstream and chain record name a head other than the PR's", {
+    upstream: { head_sha: OTHER_SHA },
+    artifacts: chainRunRecord(OTHER_SHA),
+  }],
+  ["its chain record names a head other than its upstream's", { artifacts: chainRunRecord(OTHER_SHA) }],
+  ["it is attempt 4, past the reconciler's cap", { at: 4 }],
+  ["an unlisted human re-ran it", { rerunner: STRANGER }],
+  ["a bot other than github-actions[bot] re-ran it", { rerunner: { login: "claude[bot]", id: 209825114, type: "Bot" } }],
+  ["the gate names no reconciler workflow", {}, { reconcilerWorkflow: "" }],
+  ["its Dispatch job listed is of the first attempt", { jobs: jobsListing(dispatchJob({ run_attempt: 1 })) }],
+]) {
+  test(`chain dispatcher: a dispatcher attempt > 1 is refused with untrusted-actor when ${label}`, async () => {
+    const github = fakeGitHub(dispatcherRerunRoutes(routes));
+    assert.deepEqual(await chainRerunDispatched({ github, ...options }), STOPPED("untrusted-actor"));
+    if (routes.rerunner !== undefined) {
+      assert.ok(!github.calls.includes(dispatcherAttemptRouteAt(2)), "a re-runner other than github-actions[bot] is refused before any record read");
+    }
+  });
+}
 
 test("chain dispatcher: a github-actions[bot] re-run of the dispatched run stays refused with a reconciler workflow named, as on the old path", async () => {
   const github = fakeGitHub(chainRoutes({ self: { run_attempt: 2, triggering_actor: ACTIONS_BOT } }));
