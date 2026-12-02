@@ -105,23 +105,34 @@ condition 1 and the actor and author parts of condition 2).
     ([ADR 0090](../../../docs/adr/0090-let-a-pull-request-target-dispatcher-start-pr-refine.md)).
 
   A dispatcher run whose `path` and this run's `path` form a pair in `DISPATCH_CHAINS`
-  (`check-trusted-trigger.mjs`, the one list of which main-branch workflow may start which) is
-  checked by its run facts alone, in place of every rule above; `dispatcher-workflow`,
-  `run-dispatcher-workflow` and the dispatcher's actor are not read. It proceeds only when:
+  (`check-trusted-trigger.mjs`, the one list of which main-branch workflow may start which, and
+  from which dispatcher events) is checked by the rules below in place of every rule above;
+  `dispatcher-workflow` and `run-dispatcher-workflow` are not read. It proceeds only when:
   - this run's `path` equals `dispatched-workflow`, its `event` is `workflow_dispatch`, and
     `expected-upstream-head` and `pushed-commit` are empty;
-  - the dispatcher's `event` is `push`, `schedule`, `workflow_dispatch` or `workflow_run` (never
-    `pull_request` or `pull_request_target`), its `repository` and `head_repository` are this
-    repository, its `head_branch` is the default branch, and its `head_sha` is a SHA that passes
-    the tag and ancestry checks above;
+  - the dispatcher's `event` is one its pair lists, and one of `push`, `schedule`,
+    `workflow_dispatch` or `workflow_run` whatever the pair lists (never `pull_request` or
+    `pull_request_target`); a `workflow_dispatch` dispatcher's `actor` is listed as
+    `kind: human`;
+  - its `repository` and `head_repository` are this repository, its `head_branch` is the default
+    branch, and its `head_sha` is a SHA that passes the tag and ancestry checks above;
   - its `run_attempt` is 1, or above 1 with a `triggering_actor` listed as `kind: human`;
   - this run's `created_at` falls in the window above, which for a `workflow_run` dispatcher runs
     from its `Dispatch` job's start, as above;
-  - the dispatcher recorded this run in an artifact named
-    `^chain-dispatched(-[1-9][0-9]{0,14})+$` whose ids include this run's id, read and waited for
-    as above.
+  - the dispatcher recorded this run, read and waited for as above, in an artifact named
+    `^chain-dispatched(-[1-9][0-9]{0,14})+$` whose ids include this run's id; a `workflow_run`
+    dispatcher instead names it `chain-run-dispatched-<40-hex PR head>-<upstream run id>-<this
+    run's id>`;
+  - for a `workflow_run` dispatcher, the upstream run that record names, read through
+    `GET /actions/runs/{upstream run id}`, has that `id`, a `path` listed in
+    `run-dispatcher-upstreams`, `event` `pull_request`, `repository` and `head_repository` this
+    repository, an `actor` and `triggering_actor` that are each the lanes App (`lanes-app-id`) or
+    a listed human (no reconciler re-run), and `head_sha` equal to the record's commit, which must
+    be the PR's current head.
 
-  A `workflow_dispatch` dispatcher's inputs can be set by any token with `actions: write`, so a
+  A listed `workflow_run` dispatcher's `Dispatch` job must depend on (`needs:`) the dispatcher's
+  own trust-check job, so it dispatches only for an upstream that check passed. A
+  `workflow_dispatch` dispatcher's inputs can be set by any token with `actions: write`, so a
   listed dispatcher must treat its own inputs as untrusted.
 
   Each record name is read only for its own dispatcher event.

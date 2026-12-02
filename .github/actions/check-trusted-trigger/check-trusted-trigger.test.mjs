@@ -10,7 +10,7 @@ import { readOutputs } from "../check-kill-switch/fixtures/read-outputs.mjs";
 import { createRateLimitLatch, RateLimitStop } from "../log-api-budget/rate-guard.mjs";
 import { commitPulls as readCommitPulls, createGitHub, GitHubError, readStore } from "../../scripts/lib/github-client.mjs";
 import { appCloseKind, isTrustedClose } from "./close-trust.mjs";
-import { loadTrustedActors, loadTrustedList, main, reconcilerRecordVouches } from "./check-trusted-trigger.mjs";
+import { listedChainEvents, loadTrustedActors, loadTrustedList, main, reconcilerRecordVouches } from "./check-trusted-trigger.mjs";
 import { main as recordMain } from "./reconciler-record.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
@@ -122,6 +122,7 @@ async function gate({
   faultReason,
   botSenderIds,
   issueAuthor,
+  chains,
 }) {
   const outputPath = writeJson("output", "");
   const ownRoute = `GET /repos/${REPOSITORY}/actions/runs/${runId}`;
@@ -176,6 +177,7 @@ async function gate({
     github: withOwnRun,
     sleep,
     attemptTimeoutMs,
+    ...(chains === undefined ? {} : { chains }),
   });
   return readOutputs(readFileSync(outputPath, "utf8"));
 }
@@ -4135,6 +4137,8 @@ test("fault-reason: action.yml passes the input as FAULT_REASON, empty by defaul
 
 const CHAIN_DISPATCHER_WORKFLOW = ".github/workflows/pr-verify.yml";
 const CHAIN_DISPATCHED_WORKFLOW = ".github/workflows/pr-dispatch-feedback.yml";
+const CHAIN_UPSTREAM_WORKFLOW = ".github/workflows/pr-require-checks.yml";
+const OTHER_SHA = "6666666666666666666666666666666666666666";
 const CHAIN_DISPATCHER = {
   path: CHAIN_DISPATCHER_WORKFLOW,
   name: "PR Verify",
@@ -4143,9 +4147,22 @@ const CHAIN_DISPATCHER = {
   actor: ACTIONS_BOT,
   triggering_actor: ACTIONS_BOT,
 };
+const CHAIN_UPSTREAM = { ...UPSTREAM, path: CHAIN_UPSTREAM_WORKFLOW, name: "PR Require Checks" };
 const chainRecord = (name = `chain-dispatched-${SELF_RUN_ID}`) => listing(record({ name }));
+const chainRunRecord = (sha = HEAD_SHA, upstream = UPSTREAM_RUN_ID, run = SELF_RUN_ID) =>
+  chainRecord(`chain-run-dispatched-${sha}-${upstream}-${run}`);
+const EVERY_EVENT_CHAINS = {
+  [CHAIN_DISPATCHER_WORKFLOW]: { [CHAIN_DISPATCHED_WORKFLOW]: ["push", "schedule", "workflow_dispatch", "workflow_run"] },
+};
 
-function chainRoutes({ dispatcher = {}, self = {}, artifacts = chainRecord(), jobs = jobsListing(dispatchJob()), ...rest } = {}) {
+function chainRoutes({
+  dispatcher = {},
+  self = {},
+  upstream = {},
+  artifacts = (dispatcher.event ?? CHAIN_DISPATCHER.event) === "workflow_run" ? chainRunRecord() : chainRecord(),
+  jobs = jobsListing(dispatchJob()),
+  ...rest
+} = {}) {
   return {
     ...dispatcherRoutes({
       dispatcher: { ...CHAIN_DISPATCHER, ...dispatcher },
@@ -4154,31 +4171,86 @@ function chainRoutes({ dispatcher = {}, self = {}, artifacts = chainRecord(), jo
       ...rest,
     }),
     [dispatcherJobsRoute]: jobs,
+    [upstreamRoute]: upstream instanceof GitHubError ? upstream : { ...CHAIN_UPSTREAM, ...upstream },
   };
 }
 
 const chainDispatched = (options) =>
-  dispatched({ dispatcherWorkflow: "", dispatchedWorkflow: CHAIN_DISPATCHED_WORKFLOW, ...options });
+  dispatched({
+    dispatcherWorkflow: "",
+    dispatchedWorkflow: CHAIN_DISPATCHED_WORKFLOW,
+    runDispatcherUpstreams: CHAIN_UPSTREAM_WORKFLOW,
+    lanesAppId: String(LANES_BOT.id),
+    ...options,
+  });
 
-test("chain dispatcher: a pr-verify.yml workflow_run run on main starts pr-dispatch-feedback.yml with no dispatcher input", async () => {
+test("chain dispatcher: the shipped list lets pr-verify.yml start pr-dispatch-feedback.yml from workflow_run only", () => {
+  assert.deepEqual([...listedChainEvents(CHAIN_DISPATCHER_WORKFLOW, CHAIN_DISPATCHED_WORKFLOW)], ["workflow_run"]);
+  assert.ok(Object.isFrozen(listedChainEvents(CHAIN_DISPATCHER_WORKFLOW, CHAIN_DISPATCHED_WORKFLOW)));
+  assert.deepEqual([...listedChainEvents(CHAIN_DISPATCHER_WORKFLOW, DISPATCHED_WORKFLOW)], []);
+  assert.deepEqual([...listedChainEvents("__proto__", "constructor")], []);
+});
+
+test("chain dispatcher: a pr-verify.yml workflow_run run on main, recorded for a reviewed PR head, starts pr-dispatch-feedback.yml", async () => {
   const github = fakeGitHub(chainRoutes());
   assert.deepEqual(await chainDispatched({ github }), PROCEED);
-  for (const route of [dispatcherJobsRoute, tagRoute, tipRoute, compareRoute, artifactsRoute]) {
+  for (const route of [dispatcherJobsRoute, tagRoute, tipRoute, compareRoute, artifactsRoute, upstreamRoute]) {
     assert.ok(github.calls.includes(route), `the chain check reads ${route}`);
   }
 });
 
-for (const event of ["push", "schedule", "workflow_dispatch"]) {
-  test(`chain dispatcher: a listed dispatcher's ${event} run on main proceeds, its window from run_started_at`, async () => {
-    const github = fakeGitHub(chainRoutes({ dispatcher: { event } }));
-    assert.deepEqual(await chainDispatched({ github }), PROCEED);
-    assert.ok(!github.calls.includes(dispatcherJobsRoute), "only a workflow_run dispatcher's window reads its jobs");
-  });
-}
+test("chain dispatcher: an upstream a listed human started vouches", async () => {
+  const github = fakeGitHub(chainRoutes({ upstream: { actor: KYLE, triggering_actor: KYLE } }));
+  assert.deepEqual(await chainDispatched({ github }), PROCEED);
+});
 
 test("chain dispatcher: a re-run attempt of the dispatcher by a listed human proceeds", async () => {
   const github = fakeGitHub(chainRoutes({ dispatcher: { run_attempt: 2, triggering_actor: KYLE }, jobs: jobsListing(dispatchJob({ run_attempt: 2 })) }));
   assert.deepEqual(await chainDispatched({ github }), PROCEED);
+});
+
+for (const event of ["push", "schedule"]) {
+  test(`chain dispatcher: a ${event} run proceeds where its pair allows ${event}, its window from run_started_at`, async () => {
+    const github = fakeGitHub(chainRoutes({ dispatcher: { event } }));
+    assert.deepEqual(await chainDispatched({ github, chains: EVERY_EVENT_CHAINS }), PROCEED);
+    assert.ok(!github.calls.includes(dispatcherJobsRoute), "only a workflow_run dispatcher's window reads its jobs");
+    assert.ok(!github.calls.includes(upstreamRoute), "only a workflow_run dispatcher reads an upstream run");
+  });
+}
+
+test("chain dispatcher: a workflow_dispatch run a listed human started proceeds where its pair allows workflow_dispatch", async () => {
+  const github = fakeGitHub(chainRoutes({ dispatcher: { event: "workflow_dispatch", actor: KYLE, triggering_actor: KYLE } }));
+  assert.deepEqual(await chainDispatched({ github, chains: EVERY_EVENT_CHAINS }), PROCEED);
+});
+
+for (const [label, dispatcher] of [
+  ["github-actions[bot] started", { event: "workflow_dispatch", actor: ACTIONS_BOT, triggering_actor: ACTIONS_BOT }],
+  ["an unlisted user started", { event: "workflow_dispatch", actor: STRANGER, triggering_actor: STRANGER }],
+  ["the lanes App started", { event: "workflow_dispatch", actor: LANES_BOT, triggering_actor: LANES_BOT }],
+]) {
+  test(`chain dispatcher: a workflow_dispatch run ${label} is refused even where its pair allows workflow_dispatch`, async () => {
+    const github = fakeGitHub(chainRoutes({ dispatcher }));
+    assert.deepEqual(await chainDispatched({ github, chains: EVERY_EVENT_CHAINS }), STOPPED("untrusted-actor"));
+  });
+}
+
+for (const [label, dispatcher] of [
+  ["a push run", { event: "push" }],
+  ["a schedule run", { event: "schedule" }],
+  ["a workflow_dispatch run a listed human started", { event: "workflow_dispatch", actor: KYLE, triggering_actor: KYLE }],
+]) {
+  test(`chain dispatcher: ${label} of pr-verify.yml is refused, since its pair allows workflow_run only`, async () => {
+    const github = fakeGitHub(chainRoutes({ dispatcher }));
+    assert.deepEqual(await chainDispatched({ github }), STOPPED("untrusted-actor"));
+  });
+}
+
+test("chain dispatcher: a pull_request event a pair lists is still refused", async () => {
+  const chains = { [CHAIN_DISPATCHER_WORKFLOW]: { [CHAIN_DISPATCHED_WORKFLOW]: ["pull_request", "pull_request_target"] } };
+  for (const event of ["pull_request", "pull_request_target"]) {
+    const github = fakeGitHub(chainRoutes({ dispatcher: { event }, artifacts: chainRecord() }));
+    assert.deepEqual(await chainDispatched({ github, chains }), STOPPED("untrusted-actor"), event);
+  }
 });
 
 for (const [label, overrides, options = {}] of [
@@ -4208,7 +4280,7 @@ for (const [label, overrides, options = {}] of [
   ["a push dispatcher's dispatch came 10m01s after its run started", {
     dispatcher: { event: "push", updated_at: "2026-10-11T12:30:00Z" },
     self: { created_at: "2026-10-11T12:10:06Z" },
-  }],
+  }, { chains: EVERY_EVENT_CHAINS }],
   ["a workflow_run dispatcher lists no Dispatch job", { jobs: jobsListing(otherJob({ started_at: "2026-10-11T12:00:06Z" })) }],
   ["the dispatcher re-run was triggered by github-actions[bot]", {
     dispatcher: { run_attempt: 2, triggering_actor: ACTIONS_BOT },
@@ -4218,15 +4290,39 @@ for (const [label, overrides, options = {}] of [
     dispatcher: { run_attempt: 2, triggering_actor: { login: "claude[bot]", id: 209825114, type: "Bot" } },
     jobs: jobsListing(dispatchJob({ run_attempt: 2 })),
   }],
-  ["a push dispatcher's re-run was triggered by github-actions[bot]", { dispatcher: { event: "push", run_attempt: 2, triggering_actor: ACTIONS_BOT } }],
+  ["a push dispatcher's re-run was triggered by github-actions[bot]", {
+    dispatcher: { event: "push", run_attempt: 2, triggering_actor: ACTIONS_BOT },
+  }, { chains: EVERY_EVENT_CHAINS }],
   ["the dispatcher has no run_attempt", { dispatcher: { run_attempt: null } }],
   ["the dispatcher recorded no run", { artifacts: listing() }],
-  ["the dispatcher's record names another run", { artifacts: chainRecord("chain-dispatched-38155580530") }],
+  ["the dispatcher's record names another run", { artifacts: chainRunRecord(HEAD_SHA, UPSTREAM_RUN_ID, "38155580530") }],
+  ["a workflow_run dispatcher's record has the push-form chain name", { artifacts: chainRecord() }],
+  ["a push dispatcher's record has the workflow_run chain name", {
+    dispatcher: { event: "push" },
+    artifacts: chainRunRecord(),
+  }, { chains: EVERY_EVENT_CHAINS }],
   ["the dispatcher's record has the push dispatcher's name", { artifacts: chainRecord(`pr-unblock-dispatched-${SELF_RUN_ID}`) }],
   ["the dispatcher's record has the workflow_run dispatcher's name", {
     artifacts: chainRecord(`pr-feedback-dispatched-${UPSTREAM_RUN_ID}-${SELF_RUN_ID}`),
   }],
   ["the gate names an expected upstream head", {}, { expectedUpstreamHead: HEAD_SHA }],
+  ["the upstream's path is not in run-dispatcher-upstreams", { upstream: { path: ".github/workflows/ci.yml" } }],
+  ["the gate names no upstream workflows", {}, { runDispatcherUpstreams: "" }],
+  ["the upstream is not a pull_request run", { upstream: { event: "push" } }],
+  ["the upstream is a pull_request_target run", { upstream: { event: "pull_request_target" } }],
+  ["an unlisted user started the upstream", { upstream: { actor: STRANGER } }],
+  ["an unlisted user re-ran the upstream", { upstream: { triggering_actor: STRANGER } }],
+  ["github-actions[bot] re-ran the upstream", { upstream: { run_attempt: 2, triggering_actor: ACTIONS_BOT } }],
+  ["the lanes App started the upstream but the gate names no lanes App", {}, { lanesAppId: undefined }],
+  ["the upstream ran in a fork", { upstream: { repository: { id: 2, full_name: "stranger/claude-code-plugins" } } }],
+  ["the upstream's head is a fork", { upstream: { head_repository: { id: 2, full_name: "stranger/claude-code-plugins" } } }],
+  ["the upstream read returns another run", { upstream: { id: 1 } }],
+  ["the upstream read fails", { upstream: new GitHubError(500, "upstream") }],
+  ["the upstream reviewed another head than the record names", { upstream: { head_sha: OTHER_SHA } }],
+  ["the record and upstream name a head the PR has moved off", {
+    upstream: { head_sha: OTHER_SHA },
+    artifacts: chainRunRecord(OTHER_SHA),
+  }],
 ]) {
   test(`chain dispatcher: refused with untrusted-actor when ${label}`, async () => {
     const { [tagRoute]: tag, ...rest } = overrides;
