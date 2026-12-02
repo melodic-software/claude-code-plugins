@@ -18,7 +18,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
-| Built-in CLI commands | 26 | 25 | route 4, suggest 22 | complementary 25, defer 1 |
+| Built-in CLI commands | 27 | 26 | route 4, suggest 23 | complementary 26, defer 1 |
 | Bundled skills | 31 | 27 | route 18, suggest 10, wrap 3 | complementary 28, defer 3 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 5 | 4 | route 4, wrap 1 | complementary 5 |
@@ -333,6 +333,24 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - docs cross-check (commands reference, 2026-09-29): documented
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
 - **Recheck trigger:** a Claude Code release renames or removes `/memory`, drops its auto-memory toggle, or makes it model-invocable (verified 2026-09-29)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `output-style` → `writing:be-concise`
+
+- **Verdict:** `complementary`: `/output-style` switches the session's output style and saves the choice, so its built-in Concise style is a standing terse baseline for replies; ours sets a one-session posture over all reader-facing prose, not only replies, and reshapes a target with a meaning guard. After a bare call ours offers `/output-style concise`. Ruled 2026-11-30 by operator direction on the orchestrator's recommendation (native-surface review row C31).
+- **Integration:** `suggest`
+- **Native surface:** `output-style` (built-in command; markers: hidden, gated, model-invocation-disabled)
+- **Our component:** `writing:be-concise` (skill)
+- **Evidence:**
+  - `output-style` present in the extraction as builtin-command
+  - markers: hidden, gated, model-invocation-disabled
+  - native description: List output styles or switch to one
+  - invocation mode (2026-11-30, Claude Code 2.1.333): user-invocable only, model invocation disabled (command type `local`)
+  - review rating (native-surface review, 2026-11-30): relation adjacent, invocable_by user-only, recommended integration suggest
+  - docs cross-check (commands reference and output styles page, 2026-11-30): documented, built-in Concise style named
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-11-30 (the /harness-ops:inventory extraction of the installed native build; its integrity advisory says counts are believed, not verified, since 2.1.333 differs from the last validated build 2.1.318) (2026-11-30)
+- **Recheck trigger:** a Claude Code release renames or removes `/output-style` or its Concise style, un-hides it, changes its gating, or makes it model-invocable (verified 2026-11-30)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
