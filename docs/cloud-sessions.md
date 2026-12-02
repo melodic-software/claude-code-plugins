@@ -408,10 +408,15 @@ from the two together (see
   against the settings file's `enabledPlugins` keys, reports a plugin with no key as NEW (report
   only), and checks no key order.
 - Entries are sorted alphabetically, one per line, so a single plugin can be flipped without
-  disturbing the rest. `playgrounds` is on for local sessions even though its dependency, the
-  first-party `playground` plugin on `claude-plugins-official`, is one the cloud bootstrap does not
-  install: in a cloud session it fails to load, and local sessions are where this repo is worked
-  on. An off-by-default
+  disturbing the rest. `playgrounds` is on, so the cloud bootstrap installs it like every key set
+  `true` here, but not its dependency, the first-party `playground` plugin on
+  `claude-plugins-official`, which the bootstrap does not register. The bootstrap lists a plugin as
+  failed in its summary when `claude plugin list` does not show it installed and enabled at user
+  scope; whether `playgrounds` passes that check without its dependency has not been checked in a
+  cloud session. A `failed` entry for it there is expected, since local sessions are where this repo
+  is worked on. Where the skill loads without its dependency, `/playgrounds:use` prints the install
+  commands (its "Step 3").
+  An off-by-default
   plugin with no key here stays off; an operator who wants one turns it on with `/plugin enable`.
   One off-by-default plugin bundles an MCP server that needs a `userConfig` credential this
   environment has no reason to hold: `miro` (`miro_api_token`, no key here), set with
