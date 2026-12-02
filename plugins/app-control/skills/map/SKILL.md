@@ -293,7 +293,7 @@ Both can record how to launch the app, so "set up how to run this app" can reach
 - **`run-skill-generator` (bundled skill)**: writes a project `run-<unit>` launch skill; the person types `/run-skill-generator` ([records](reference/naming.md#upstream-recipes)).
 - **This skill (marketplace plugin)**: writes the control skill, naming a launch recipe and never writing into one.
 
-**Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and dropped); with none set they are on. When off, skip the offer below and write nothing in its place.
+**Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and dropped); with none set they are on. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** When create's Launch falls back to the documented start command, offer it to the person in the report:
 If /run-skill-generator is available in your session (gate basis: `disableBundledSkills` or a `skillOverrides` entry can hide it, [records](reference/naming.md#upstream-recipes)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it to record a launch recipe the hub can name in place of the start command.

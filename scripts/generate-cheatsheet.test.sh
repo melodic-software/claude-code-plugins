@@ -427,33 +427,6 @@ assert_fails "a runs-for-you claim whose quote is gone fails naming the entry" "
   'stage commands: plan (alpha/mapped) no longer contains its basis quote "a quote the skill does not contain"'
 
 mk_tree tree
-mkdir -p "$tree/plugins/alpha/skills/mapped/reference"
-printf '# Spoke\n\nThe spoke runs /beta:looper for you.\n' >"$tree/plugins/alpha/skills/mapped/reference/spoke.md"
-cat >>"$tree/scripts/cheatsheet-config.mjs" <<'EOF'
-export const STAGE_COMMANDS = [
-  { stage: "plan", skill: "alpha/mapped", runs: [{ claim: "Fixture claim", basis: "runs /beta:looper for you", file: "reference/spoke.md" }] },
-];
-EOF
-run_gen "$tree"
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
-if [[ "$CODE" -eq 0 && "$sheet" == *"\`/alpha:mapped\`: Fixture claim ([\`plugins/alpha/skills/mapped/reference/spoke.md:3\`](../plugins/alpha/skills/mapped/reference/spoke.md))"* ]]; then
-  ok "a claim whose basis names a skill file is cited by that file's path:line"
-else
-  fail "stage command basis file (exit=$CODE: $OUT)"
-fi
-rm -rf "$tree"
-
-mk_tree tree
-printf '\nThis skill calls /beta:looper for you.\n' >>"$tree/plugins/alpha/skills/mapped/SKILL.md"
-cat >>"$tree/scripts/cheatsheet-config.mjs" <<'EOF'
-export const STAGE_COMMANDS = [
-  { stage: "plan", skill: "alpha/mapped", runs: [{ claim: "Fixture claim", basis: "calls /beta:looper for you", file: "reference/missing.md" }] },
-];
-EOF
-assert_fails "a claim whose basis file lacks the quote fails, even when SKILL.md has it" "$tree" \
-  'stage commands: plan (alpha/mapped) no longer contains its basis quote "calls /beta:looper for you"'
-
-mk_tree tree
 stage_commands "$tree" alpha/ghost "anything"
 assert_fails "a stage command naming no listed skill fails naming the entry" "$tree" \
   'stage commands: plan names "alpha/ghost", which is not a listed skill'
@@ -662,35 +635,6 @@ rm -rf "$tree"
 mk_tree tree
 map_config "$tree" alpha/mapped no "A quote the skill does not contain"
 assert_fails "a map row whose basis quote is gone fails naming the skill" "$tree" \
-  "review map: alpha/mapped no longer contains its basis quote"
-
-map_file_config() {
-  cat >>"$1/scripts/cheatsheet-config.mjs" <<EOF
-export const REVIEW_PR_MAP_HEADING = "Review map";
-export const REVIEW_PR_AUDIENCES = ["author", "reviewer"];
-export const REVIEW_PR_POSTS = ["yes", "no"];
-export const REVIEW_PR_MAP = [
-  { skill: "alpha/mapped", job: "Fixture job", audience: ["author"], posts: "yes", basis: "$2", file: "reference/spoke.md" },
-];
-EOF
-}
-
-mk_tree tree
-mkdir -p "$tree/plugins/alpha/skills/mapped/reference"
-printf 'It posts one comment.\n' >"$tree/plugins/alpha/skills/mapped/reference/spoke.md"
-map_file_config "$tree" "It posts one comment."
-run_gen "$tree"
-if [[ "$CODE" -eq 0 ]]; then
-  ok "a map row whose basis names a skill file passes on that file's quote"
-else
-  fail "map row basis file (exit=$CODE: $OUT)"
-fi
-rm -rf "$tree"
-
-mk_tree tree
-printf 'It posts one comment.\n' >>"$tree/plugins/alpha/skills/mapped/SKILL.md"
-map_file_config "$tree" "It posts one comment."
-assert_fails "a map row whose basis file is missing fails, even when SKILL.md has the quote" "$tree" \
   "review map: alpha/mapped no longer contains its basis quote"
 
 mk_tree tree

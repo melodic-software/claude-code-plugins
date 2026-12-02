@@ -5,6 +5,13 @@ All notable changes to the `writing` plugin are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-02
+
+### Added
+
+- A bare `/writing:be-concise` now ends by suggesting `/output-style` for a standing terse baseline, leaving the style to the person; the skill never runs the command itself. A run called with `--unattended` writes `Withheld suggestion (unattended): /output-style` instead.
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `writing.yaml` key, turns that suggestion off. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
 ## [0.4.11] - 2026-11-29
 
 ### Changed

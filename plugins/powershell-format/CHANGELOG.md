@@ -3,6 +3,20 @@
 All notable changes to the `powershell-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.0] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+- The pre-commit `format` entry runs `Invoke-Formatter` with only pwsh's own modules on `PSModulePath`, so a command name PSScriptAnalyzer cannot resolve no longer searches every installed module. A command from another installed module is no longer case-corrected or alias-expanded at commit; CI linting still reports it.
+
+## [3.1.2] - 2026-12-02
+
+### Changed
+
+- `/powershell-format:setup` `check inspect` and `apply install-git-hooks`: the shared install procedure now lives in `reference/git-hook-decisions.md` beside the decisions table, and the skill names only its own entries and notes.
+
 ## [3.1.1] - 2026-12-02
 
 ### Fixed

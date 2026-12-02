@@ -18,7 +18,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
-| Built-in CLI commands | 32 | 32 | route 4, suggest 28 | complementary 32 |
+| Built-in CLI commands | 33 | 33 | route 4, suggest 29 | complementary 33 |
 | Bundled skills | 32 | 29 | route 17, suggest 12, wrap 3 | complementary 30, defer 2 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 5 | route 5, wrap 1 | complementary 6 |
@@ -384,6 +384,24 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - docs cross-check (commands reference, 2026-11-30): documented, example `/output-style concise`
 - **Observation:** extraction: extracted from binary v2.1.333 on 2026-11-30 (the /harness-ops:inventory extraction of the installed native build; the builtin_commands lane ok, other lanes degraded) (2026-11-30)
 - **Recheck trigger:** a Claude Code release renames or removes `/output-style`, drops or renames the Concise style, stops saving the choice in settings, or makes it model-invocable (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `output-style` → `writing:be-concise`
+
+- **Verdict:** `complementary`: `/output-style` switches the session's output style and saves the choice, so its built-in Concise style is a standing terse baseline for replies; ours sets a one-session posture over all reader-facing prose, not only replies, and reshapes a target with a meaning guard. After a bare call ours offers `/output-style`, leaving the style to the person. Ruled 2026-11-30 by operator direction on the orchestrator's recommendation (native-surface review row C31).
+- **Integration:** `suggest`
+- **Native surface:** `output-style` (built-in command; markers: hidden, gated, model-invocation-disabled)
+- **Our component:** `writing:be-concise` (skill)
+- **Evidence:**
+  - `output-style` present in the extraction as builtin-command
+  - markers: hidden, gated, model-invocation-disabled
+  - native description: List output styles or switch to one
+  - invocation mode (2026-11-30, Claude Code 2.1.333): user-invocable only, model invocation disabled (command type `local`)
+  - review rating (native-surface review, 2026-11-30): relation adjacent, invocable_by user-only, recommended integration suggest
+  - docs cross-check (commands reference and output styles page, 2026-11-30): documented, built-in Concise style named
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-11-30 (the /harness-ops:inventory extraction of the installed native build; its integrity advisory says counts are believed, not verified, since 2.1.333 differs from the last validated build 2.1.318) (2026-11-30)
+- **Recheck trigger:** a Claude Code release renames or removes `/output-style` or its Concise style, un-hides it, changes its gating, or makes it model-invocable (verified 2026-11-30)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -1614,7 +1632,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Native surface:** `atlassian:spec-to-backlog` (first-party marketplace plugin; markers: none)
 - **Our component:** `work-items:decompose` (skill)
 - **Evidence:**
-  - plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
+  - `/work-items:setup` provider comparison, `jira` row: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
   - the Atlassian plugin's spec-to-backlog skill description: 'convert Confluence specification documents into structured Jira backlogs with Epics and implementation tickets' (skills/spec-to-backlog/SKILL.md, installed copy read 2026-12-02)
   - REPORT.md row C46 of the native-surface review: route decompose's Jira publish step to /atlassian:spec-to-backlog (if enabled)
 - **Observation:** upstream-source: atlassian/atlassian-mcp-server at commit b74220d41142fae52b4f680c805b2ab81050991a (the sha anthropics/claude-plugins-official's marketplace.json pins for the atlassian plugin, installed copy read 2026-12-02); skills/spec-to-backlog/SKILL.md (2026-12-02)
@@ -1628,7 +1646,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Native surface:** `atlassian:triage-issue` (first-party marketplace plugin; markers: none)
 - **Our component:** `work-items:triage` (skill)
 - **Evidence:**
-  - plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
+  - `/work-items:setup` provider comparison, `jira` row: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
   - the Atlassian plugin's triage-issue skill description: 'triage bug reports and error messages by searching for duplicates in Jira and offering to create new issues or add comments to existing ones' (skills/triage-issue/SKILL.md, installed copy read 2026-12-02)
   - REPORT.md row C47 of the native-surface review: in work-items:triage, route Jira ticket creation to /atlassian:triage-issue (if enabled)
 - **Observation:** upstream-source: atlassian/atlassian-mcp-server at commit b74220d41142fae52b4f680c805b2ab81050991a (the sha anthropics/claude-plugins-official's marketplace.json pins for the atlassian plugin, installed copy read 2026-12-02); skills/triage-issue/SKILL.md (2026-12-02)

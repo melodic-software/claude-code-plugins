@@ -17,7 +17,7 @@ metadata:
 
 Automation inventory: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-automation-gaps/scripts/inventory.sh" 2>/dev/null || echo "inventory unavailable"`
 
-That block counts files present separately from handlers registered, and marks a scope it could not read as `unreadable`, not zero. Treat it as a starting point, never a finding. Re-derive any count a verdict leans on; where your count disagrees with the block, report both and say which the verdict used. A partial inventory that reads as complete is this skill's recorded failure: see [context/gotchas.md](context/gotchas.md).
+That block counts files present separately from handlers registered, and marks a scope it could not read as `unreadable`, not zero. Treat it as a starting point, never a finding. Re-derive any count a verdict leans on; where your count disagrees with the block, report both and say which the verdict used. A partial inventory that reads as complete anchors every later verdict wrong: see [context/gotchas.md](context/gotchas.md).
 
 ## Purpose
 
@@ -408,7 +408,7 @@ Principles that govern every verdict:
 
 ## Gotchas
 
-Six failure modes this skill has produced, each with its evidence and dated upstream records: a partial inventory anchoring every later verdict, keyword counts read as
+Six failure modes to check for, each with its evidence and dated upstream records: a partial inventory anchoring every later verdict, keyword counts read as
 frequencies, `PostToolUse` candidates phrased as gates, an `exit 2` gate on `PermissionRequest` that
 is silently inert, an `exit 1` refusal counted as a gate before its event's semantics are read, and a candidate generator that reaches four of the
 [documented hook events](https://code.claude.com/docs/en/hooks#hook-events).

@@ -2411,6 +2411,49 @@
     },
     {
       "native": {
+        "name": "output-style",
+        "class": "builtin-command",
+        "markers": [
+          "hidden",
+          "gated",
+          "model-invocation-disabled"
+        ]
+      },
+      "component": {
+        "plugin": "writing",
+        "skill": "be-concise",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "`/output-style` switches the session's output style and saves the choice, so its built-in Concise style is a standing terse baseline for replies; ours sets a one-session posture over all reader-facing prose, not only replies, and reshapes a target with a meaning guard. After a bare call ours offers `/output-style`, leaving the style to the person. Ruled 2026-11-30 by operator direction on the orchestrator's recommendation (native-surface review row C31).",
+      "evidence": [
+        "`output-style` present in the extraction as builtin-command",
+        "markers: hidden, gated, model-invocation-disabled",
+        "native description: List output styles or switch to one",
+        "invocation mode (2026-11-30, Claude Code 2.1.333): user-invocable only, model invocation disabled (command type `local`)",
+        "review rating (native-surface review, 2026-11-30): relation adjacent, invocable_by user-only, recommended integration suggest",
+        "docs cross-check (commands reference and output styles page, 2026-11-30): documented, built-in Concise style named"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-11-30 (the /harness-ops:inventory extraction of the installed native build; its integrity advisory says counts are believed, not verified, since 2.1.333 differs from the last validated build 2.1.318)",
+        "date": "2026-11-30"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes `/output-style` or its Concise style, un-hides it, changes its gating, or makes it model-invocable",
+        "verified": "2026-11-30"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": true
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
         "name": "memory",
         "class": "builtin-command",
         "markers": [
@@ -3419,7 +3462,7 @@
       "integration": "route",
       "reason": "Both turn a spec into a backlog. Our jira adapter is consume-only and creates no items, so decompose cannot publish to Jira. With a jira binding, decompose keeps slicing, classification and approval; when the source is a Confluence page, the one input that skill's workflow starts from, it routes the publish step to /atlassian:spec-to-backlog (if enabled) with the approved slices as the breakdown to keep, and any other source is reported for manual entry. Every other tracker publishes through the seam.",
       "evidence": [
-        "plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'",
+        "`/work-items:setup` provider comparison, `jira` row: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'",
         "the Atlassian plugin's spec-to-backlog skill description: 'convert Confluence specification documents into structured Jira backlogs with Epics and implementation tickets' (skills/spec-to-backlog/SKILL.md, installed copy read 2026-12-02)",
         "REPORT.md row C46 of the native-surface review: route decompose's Jira publish step to /atlassian:spec-to-backlog (if enabled)"
       ],
@@ -3455,7 +3498,7 @@
       "integration": "route",
       "reason": "Both triage bug reports. work-items:triage moves existing raw intake through its triage states; our jira adapter is consume-only and creates no items. With a jira binding, a request to create a ticket routes to /atlassian:triage-issue (if enabled), which searches Jira for duplicates and files or comments; triaging existing items stays in work-items:triage.",
       "evidence": [
-        "plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'",
+        "`/work-items:setup` provider comparison, `jira` row: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'",
         "the Atlassian plugin's triage-issue skill description: 'triage bug reports and error messages by searching for duplicates in Jira and offering to create new issues or add comments to existing ones' (skills/triage-issue/SKILL.md, installed copy read 2026-12-02)",
         "REPORT.md row C47 of the native-surface review: in work-items:triage, route Jira ticket creation to /atlassian:triage-issue (if enabled)"
       ],

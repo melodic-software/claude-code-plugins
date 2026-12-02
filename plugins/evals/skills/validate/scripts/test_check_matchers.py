@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from node_gate import needs_node
+
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "check-matchers.py"
 REPO = HERE.parents[4]
@@ -20,8 +22,6 @@ REPO = HERE.parents[4]
 spec = importlib.util.spec_from_file_location("check_matchers", SCRIPT)
 cm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cm)
-
-HAS_NODE = shutil.which("node") is not None
 
 ANYWHERE = '"command":"(?:[^"\\\\]|\\\\.)*?'
 
@@ -89,7 +89,7 @@ class RenderTests(unittest.TestCase):
             cm.render([{"use": "a"}], self.FRAGMENTS)
 
 
-@unittest.skipUnless(HAS_NODE, "node is not installed")
+@needs_node
 class HarnessTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="check-matchers-"))
@@ -234,7 +234,7 @@ class HarnessTests(unittest.TestCase):
         self.assertIn("node is not on PATH", result.stderr)
 
 
-@unittest.skipUnless(HAS_NODE, "node is not installed")
+@needs_node
 class LiveRepository(unittest.TestCase):
     def test_every_fragment_and_every_matchers_case_in_the_repo_passes(self):
         eval_dirs = sorted(
