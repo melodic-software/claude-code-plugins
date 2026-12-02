@@ -23,7 +23,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 5 | 4 | route 4, wrap 1 | complementary 5 |
 | Built-in subagents | 3 | 2 | route 3 | complementary 3 |
-| Built-in tools | 7 | 7 | route 7 | complementary 7 |
+| Built-in tools | 10 | 10 | route 10 | complementary 10 |
 | Session-provided skills (observation-only) | 1 | 0 | route 1 | defer 1 |
 | First-party marketplace plugins | 3 | 3 | route 3 | complementary 3 |
 
@@ -1273,6 +1273,51 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Observation:** extraction: extracted from binary v2.1.285 on 2026-10-01 (the /harness-ops:inventory extraction of the installed native build; builtin_tools lane integrity ok, degraded overall only because 2.1.285 is past the extractor's last validated build, so counts are floors) (2026-10-01)
 - **Recheck trigger:** a Claude Code release renames or removes the built-in `ExitWorktree` tool, changes its `action` values or what `remove` deletes, lets `remove` delete a worktree entered by `path` or one another running Claude Code session is working in, changes when `remove` asks or is refused, or the tools reference stops documenting it or documents the removal ask or that other-session exception (verified 2026-10-01)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `SendUserFile` → `education:illustrate`
+
+- **Verdict:** `complementary`: The built-in tool sends a file to the person's device; ours builds the record and the page and gives their paths (or publishes the page when the medium resolver says so). When a page was built and not published and the tool resolves in this session, ours also sends the page with it (display render). Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).
+- **Integration:** `route`
+- **Native surface:** `SendUserFile` (built-in tool; markers: gated)
+- **Our component:** `education:illustrate` (skill)
+- **Evidence:**
+  - `SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'
+  - docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry
+  - our route: SKILL.md Step 4 and its Boundary section
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02 (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `SendUserFile` → `education:quiz-me`
+
+- **Verdict:** `complementary`: The built-in tool sends a file to the person's device; ours writes the report to the retained library and gives its path. When the tool resolves in this session, ours also sends the report with it (display render); the library copy stays the one recall reads. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).
+- **Integration:** `route`
+- **Native surface:** `SendUserFile` (built-in tool; markers: gated)
+- **Our component:** `education:quiz-me` (skill)
+- **Evidence:**
+  - `SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'
+  - docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry
+  - our route: SKILL.md 'Retention mechanics' Delivery bullet and its Boundary section
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02 (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `SendUserFile` → `education:teach`
+
+- **Verdict:** `complementary`: The built-in tool sends a file to the person's device; ours writes the lesson file or primer page, hands back its path, and offers a local open command only on a host with a display. When the tool resolves in this session, ours also sends the lesson file or primer page with it (display render), on any host, so a learner on Remote Control or in a cloud session gets the page instead of a path they cannot open. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).
+- **Integration:** `route`
+- **Native surface:** `SendUserFile` (built-in tool; markers: gated)
+- **Our component:** `education:teach` (skill)
+- **Evidence:**
+  - `SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'
+  - docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry
+  - our route: context/lessons.md 'Open-lesson affordance' and the primer bullet, plus the SKILL.md Boundary section
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02 (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
 ### `SetGoal` → `planning:draft-goal-condition`

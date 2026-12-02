@@ -370,6 +370,23 @@ substituted or expanded on the way to the Bash tool.
 - **Pointer**: when deciding whether a `${…}` token in a Read-delivered file resolves, fetch
   <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves> live.
 
+## Boundary, the built-in `SendUserFile` tool
+
+Both surfaces put a written lesson in front of the learner, so they get conflated after a lesson
+or primer page is written:
+
+- **`SendUserFile` (built-in tool)**: sends a file from the session to the person's device. The
+  model invokes it. Record: [reference/native-senduserfile.md](reference/native-senduserfile.md).
+- **This skill (marketplace plugin)**: writes the lesson file or primer page, hands back its path,
+  and offers a local open command (context/lessons.md "Open-lesson affordance").
+
+**Routing:** when `SendUserFile` resolves in this session, send the lesson file or primer page
+with it as well as handing back the path; otherwise hand back the path and make the open offer
+only. The workspace file stays the source of truth either way.
+
+**Mutation gate:** sending changes no file on this host; it delivers a copy to the person's
+device, so send only the lesson file or primer page, never a learning record or other workspace file.
+
 ## Next
 
 - A codebase lesson covered a change the user just made: /education:quiz-me.
