@@ -4228,11 +4228,6 @@ rdt_lit_shape() {
     c="${c#"$stmt"}"
   done
 }
-# Reads each top-level ${NAME<op>w} unit as it expands when every name is set and non-empty (mode
-# `set`: ${NAME} for :? ? :- - := =, w for :+ +) or when every name is unset (mode `unset`: w for
-# :- - := =, nothing for :+ +, the unit kept for :? ?). A used w loses its quotes and backslashes.
-# Returns 0 when it read a unit, 1 when none, 2 when `strict` (arg 4) meets a w the brace count
-# cannot bound, and 3 when a used w holds $'...' or $"...", which it cannot decode.
 # shellcheck disable=SC2016  # literal `${` patterns
 rdt_reading_to() {
   local __ua_s="$2" __ua_o="" __ua_in __ua_w __ua_i __ua_d __ua_n __ua_hit=1
@@ -4264,7 +4259,6 @@ rdt_reading_to() {
     __ua_in="${__ua_s:0:__ua_i}"
     if [[ "$__ua_in" =~ $__ua_re ]] && [[ "$3" == set || "${BASH_REMATCH[2]}" != '?' ]]; then
       __ua_w="${__ua_in:${#BASH_REMATCH[0]}}"
-      # Quotes, escapes and substitutions can close the expansion before this brace count does.
       if [[ -n "${4:-}" ]]; then
         [[ "$__ua_w" == *[\'\"\\\`]* || "$__ua_w" == *'$('* ]] && return 2
       fi
@@ -4286,7 +4280,6 @@ rdt_reading_to() {
   return "$__ua_hit"
 }
 
-# Rewrites "$NAME"/x and "${NAME}"/x as "$NAME/x", which the shell reads the same.
 rdt_join_split_to() {
   local __js_s="$2" __js_o="" __js_m __js_hit=1
   local __js_re='"(\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\})"(/'"$RDT_LIT_CH"'*)'
@@ -4301,8 +4294,6 @@ rdt_join_split_to() {
 }
 
 MAX_READING_PASSES=8
-# Binds a literal for one case (`set` or `unset`) from the command read that way, leaving the
-# primary binding to judge every operand as before.
 rdt_lit_case_bind() {
   local c="$COMMAND" k rc hit=1
   RDT_LIT_NAME=""
@@ -4344,8 +4335,6 @@ rdt_check_operand() {
   return 0
 }
 
-# A unit nested deeper than MAX_READING_PASSES stays as written and is judged as the first
-# reading judges it.
 rdt_check_case() {
   local w="$1" k rc hit=1
   for ((k = 0; k < MAX_READING_PASSES; k++)); do
