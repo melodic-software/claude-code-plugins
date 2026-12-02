@@ -6,7 +6,7 @@
   [rule](../../.claude/rules/skill-bodies-state-current-rules.md).
 - Skill and agent text meets the skill standard, and a cut to an existing skill ships only with
   eval evidence of no loss, except a restated upstream fact swapped for a pointer:
-  [skill criteria](../../plugins/playbooks/skills/skill-authoring/reference/skill-criteria.md). A PR
+  `/playbooks:skill-authoring`'s skill criteria. A PR
   held for that evidence is released by its record:
   [Cross-lane PR hold](../contracts/loop-lane/README.md#cross-lane-pr-hold).
 - A generic skill names no `gh` command or GitHub grammar unless it sits behind the operation's
@@ -18,7 +18,7 @@
   new skill copies. Forge work goes to `/source-control:pull-request`, tracker work to the
   work-item-tracker seam, and the bound tracker adapter owns the change-to-item link text and the
   branch item-ID pattern; a full forge seam waits for a named consumer on a second forge, since a
-  contract shaped by GitHub alone would freeze while the PR surface still changes.
+  contract shaped by GitHub alone would freeze while the PR feature set still changes.
 - A generic skill or agent ships no model-read language, framework, tool or library choice outside
   the named exceptions; it resolves the choice from the consumer repository:
   [ADR 0101](../adr/0101-resolve-ecosystem-specifics-from-the-consumer-repository.md). Nor does it

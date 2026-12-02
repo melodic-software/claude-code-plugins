@@ -10,6 +10,8 @@ metadata:
   summary: Proactively hunt one focus area for safe structural tidyings and ship a structure-only PR
 ---
 
+# Tidy
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

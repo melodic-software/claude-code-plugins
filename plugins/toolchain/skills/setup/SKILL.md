@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Inspect and configure the consuming repo's tracked ecosystem command surface per the uniform setup

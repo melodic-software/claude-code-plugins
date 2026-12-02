@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: false
 ---
 
+# Workflow
+
 **Arguments.** `[workflow|coach|brainstorm|idea|fragment|filter|beyond-books] [args]`. e.g., /songwriting:workflow, /songwriting:workflow coach, /songwriting:workflow brainstorm Full actions in body
 
 ## Mandatory pre-flight. Response Filter

@@ -22,6 +22,8 @@ metadata:
   summary: Apply accepted placement findings behind a per-item human gate
 ---
 
+# Realign
+
 **Arguments.** `[finding-id ...] [--repo <repo> ...]`. Default: every finding awaiting a decision,
 in ranked order, in this checkout. `--repo` and the other target forms: "Over several
 repositories" below

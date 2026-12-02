@@ -8,6 +8,8 @@ metadata:
   summary: Verify an improvement claim against a pre-change baseline
 ---
 
+# Measure
+
 **Arguments.** `[performance|metrics] [baseline|compare]`. e.g., /verification:measure performance, /verification:measure metrics baseline
 
 ## Purpose

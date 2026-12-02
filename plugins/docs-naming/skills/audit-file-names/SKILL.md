@@ -10,6 +10,8 @@ metadata:
   summary: Inventory a doc tree's file names and plan the renames with their references
 ---
 
+# Audit file names
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

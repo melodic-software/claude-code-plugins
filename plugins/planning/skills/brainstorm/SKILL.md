@@ -8,6 +8,8 @@ metadata:
   summary: Diverge into codebase-grounded candidate approaches before scoping
 ---
 
+# Brainstorm
+
 **Arguments.** `<rough-problem>`. e.g., /planning:brainstorm users churn after onboarding
 
 ## Purpose

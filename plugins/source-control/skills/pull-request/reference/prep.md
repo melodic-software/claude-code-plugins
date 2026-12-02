@@ -2,6 +2,14 @@
 
 Pre-PR quality phase: review, verify, and simplify changes before creating the PR.
 
+## Operating rules
+
+- **Prep skips the review/simplify work when no `code` class is detected**, and the pre-PR check reduces to lint. `ready` still reviews a diff that touches an instruction surface ([definition](ready-for-review.md#docs-only-and-instruction-surfaces)). Extra project-specific prep-evidence requirements come from the consuming project's own hooks
+
+## Gotchas
+
+- **Verify every agent review finding before presenting it.** Automated reviewers produce incorrect findings often enough that an unverified finding is not evidence; check each against current docs and actual code (step 1.3) before it reaches the user
+
 ## 1.1 Detect changed files and classify them
 
 ```bash
@@ -55,7 +63,7 @@ Each class line reads `default` (run the audit below), `off` (run none), or `rep
 - **`renames`**: `/docs-hygiene:rename-references audit` when `docs-hygiene` is enabled, otherwise grep the old path and the old name for every surviving reference. The class fires only when the diff reports a rename
 - **`skills`**: `/skill-quality:check` when the `skill-quality` plugin is enabled, otherwise run the project's own skill lint, or read each changed skill's frontmatter against the contract the project documents
 - **`rules`**: `/instruction-placement:check` when the `instruction-placement` plugin is enabled, otherwise confirm each changed rule's `paths:` glob still matches a tracked file
-- **`tests`**: `/testing:audit --judge <remote>/<base-branch>` when the `testing` plugin is enabled; it asks a separate model where each changed test's expected value came from, and its FLAG verdicts are findings for 1.3. Otherwise put `judge pass not run: testing plugin not installed or not enabled` in the 1.6 report; there is no inline fallback, because the writer cannot judge its own tests. With or without the plugin, list in the 1.6 report each test or assertion the diff deletes, skips or widens (an expected value or matcher made to accept more), with its file and line. Restore each, or name it and why the change needs it under a `## Loosened checks` section of the pull request body, the section the CI review lane reads as the author's reason ([loosened-check criterion](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/review/skills/quality-gate/context/loosened-check.md#whose-reason-counts)). The list is advisory: it never blocks pull request creation
+- **`tests`**: `/testing:audit --judge <remote>/<base-branch>` when the `testing` plugin is enabled; it asks a separate model where each changed test's expected value came from, and its FLAG verdicts are findings for 1.3. Otherwise put `judge pass not run: testing plugin not installed or not enabled` in the 1.6 report; there is no inline fallback, because the writer cannot judge its own tests. With or without the plugin, list in the 1.6 report each test or assertion the diff deletes, skips or widens (an expected value or matcher made to accept more), with its file and line. Restore each, or name it and why the change needs it under a `## Loosened checks` section of the pull request body, the section the CI review lane reads as the author's reason (the loosened-check criterion of `/review:quality-gate` (if enabled)). The list is advisory: it never blocks pull request creation
 - **`security`**: not here. It reviews the pull request's own diff, so it runs in the ready step
 
 **Added suppressions (any diff that is not docs-only by file type; the instruction-surface definition in [ready-for-review.md](ready-for-review.md#docs-only-and-instruction-surfaces) does not widen it).** When `/code-metrics:audit-suppressions` is among the available skills, run it in its change scope against the pull request's base (`--base <remote>/<base-branch>`), and list in the 1.6 report every suppression the change adds, with its file, line, rule ids and reason. The list is advisory: it never blocks pull request creation, and no suppression is removed or rewritten on its account without the user. When the skill is not available, or the scan exits non-zero, put `suppression check not run: <reason>` in the report (for example `suppression check not run: /code-metrics:audit-suppressions is not available`) and continue.

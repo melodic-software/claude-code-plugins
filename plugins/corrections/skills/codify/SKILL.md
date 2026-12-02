@@ -10,6 +10,8 @@ metadata:
   summary: Count a recurring mistake, pick the strongest rung and prove the check
 ---
 
+# Codify
+
 ## Purpose
 
 This skill takes one described

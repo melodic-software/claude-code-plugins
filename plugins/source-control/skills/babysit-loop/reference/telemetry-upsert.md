@@ -71,7 +71,7 @@ the operator retires the old comment.
 
 **What the script checks, in order.** The pre-write gate rejects a body that is empty, opens with a
 literal `@`, or carries under 16 bytes below the sentinel: the mechanical form of the `@path`-as-body
-rule owned by `/harness-ops:lanes` ("Never pass a body as an `@path` string"). The lookup reads every
+rule owned by `/harness-ops:lanes` ("Never pass a body as an `@path` string", in its `context/per-cycle-scripts.md`). The lookup reads every
 comment page; a failed lookup writes nothing. The write's own exit status is checked. Then the
 comment is read back and **byte-compared with the body sent** (CR and trailing newlines stripped
 from both sides, nothing else), so a write that reported success but stored something else (an

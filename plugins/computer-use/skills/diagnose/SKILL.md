@@ -8,6 +8,8 @@ metadata:
   summary: Resolve computer-use capture, input, and screenshot symptoms to a cause
 ---
 
+# Diagnose
+
 ## Purpose
 
 The mechanics of computer use (actions, the allowlist gate, permission tiers, which tool Claude

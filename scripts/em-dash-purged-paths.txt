@@ -458,9 +458,7 @@ plugins/source-control/reference/*.md
 plugins/source-control/skills/*/SKILL.md
 plugins/source-control/skills/babysit-loop/reference/*.md
 plugins/source-control/skills/babysit-prs/reference/*.md
-plugins/source-control/skills/commit/.claude/*.md
 plugins/source-control/skills/commit/reference/*.md
-plugins/source-control/skills/pull-request/.claude/*.md
 plugins/source-control/skills/pull-request/reference/*.md
 plugins/source-control/skills/pull-request/templates/*.md
 plugins/source-control/skills/setup/.claude/*.md

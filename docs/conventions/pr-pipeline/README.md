@@ -452,8 +452,7 @@ review-thread tool; and `publish-feedback` puts it in place of an offered sectio
 leaving every other byte, or drops the refresh alone, naming why in its log and round marker, when
 any text holds a line a gate reads or the body's gate-read lines would change. Its body writes are
 those sections and its `## Follow-ups` entries. `fix-ci` rewrites no body section; an attended
-session does ([`monitor.md`](../../../plugins/source-control/skills/pull-request/reference/monitor.md)
-§3.3.2 step 5).
+session does (`/source-control:pull-request monitor`, §3.3.2 step 5).
 
 ### The pr-unblock activity workflows
 
@@ -1252,13 +1251,19 @@ head:
 
 It removes only a label whose newest `labeled` event has the lanes App, or for `stale-review-hold` a
 review lane, as its actor, and keeps it
-when a person commented, reviewed or left a review comment since that event (a bot account, such
-as an AI review or another lane, does not count), or when an App comment
+when an App comment
 written or edited since then carries any marker other than the escalation being judged (another
-`babysit-merge-*` marker, another lane's). A trusted move is read with the job's own token, never
-from comment text: the PR head is in this repository, every push on its branch since the label went
-on is by a `human` of the base `trusted-actors.json` (matched by id; never the lanes App, so its
-own push never lifts its own stop), the newest one landed the current head, and the head is none of the recorded resume keys. A
+`babysit-merge-*` marker, another lane's). With `merge.escalation-freeze-on-comment` true it also
+keeps it when a person commented, reviewed or left a review comment since that event (a bot
+account, such as an AI review or another lane, does not count); false, it logs that and keeps
+nothing for it (`stale-review-hold` keeps it either way). A trusted move is read with the job's own
+token, never from comment text: the PR head is in this repository, the newest push on its branch
+since the label went on landed the current head, and the head is none of the recorded resume keys.
+With `merge.escalation-trusted-push` true, every such push must also be by a `human` of the base
+`trusted-actors.json` (matched by id; never the lanes App, so its own push never lifts its own
+stop); false, a push by any of our own actors counts (an id anywhere on that list, or the lanes App),
+each such pusher who is not a listed human is logged, and a push by any other account still keeps the
+label (`stale-review-hold` keeps the listed-human rule). A
 read that fails keeps the label. Every other reason waits for a person: the security, intent and
 decision stops (`feedback-uncertain`, `feedback-disputed`, `feedback-unadjudicated`,
 `feedback-question-*`, `feedback-round-cap`, `feedback-not-converging`, `dependency-security-close`,
@@ -2197,18 +2202,26 @@ except six:
   and `review-path:` in the gate, enable-auto-merge's and ci-status's hold paths; absent or false
   holds none and the gate report lists each skipped hold as `risk.pathHoldsSkipped`),
   `max-changed-files` and `max-changed-lines` (absent is no cap). Path holds off leave an
-  unreadable hold-path or file list holding nothing too. Two `merge` switches beside them are off
-  when absent: `pin-hold` (true holds a pull request whose lanes App pin names another head) and
-  `verify-approval-lift` (true lets a trusted approval of the head lift a pr-verify hold or FAIL);
-  ci-status logs each hold or lift a switch turned off. A third, `vouch-provenance-hold`, read by
-  the babysit gate at the default branch head, makes a bot's or App's act undo a person's vouch
-  when true: applying the merge opt-in label or the issue's admission label, or retitling or
-  editing a write-access person's issue; absent or false, the gate logs each such act and refuses
-  on none. Every gate reads these hold switches and
-  `untrusted-removal-bot-hold` by merge-holds.mjs `HOLD_SWITCHES`: only true is on and only false
+  unreadable hold-path or file list holding nothing too. These `merge` switches beside them are off
+  when absent: `pin-hold` (true holds a pull request whose lanes App pin names another head, and
+  enable-auto-merge disarms one it armed), `verify-approval-lift` (true lets a trusted approval of
+  the head lift a pr-verify hold or FAIL), `escalation-freeze-on-comment` (true keeps a lanes App needs-human label anyone commented,
+  reviewed or labeled after) and `escalation-trusted-push` (true counts a moved head toward
+  clearing a `workflow-staged`, CI-fix or `feedback-not-landed` escalation only when trusted people
+  made every push; false also counts a push by our own bots, never one by an account off the
+  trusted-actor list);
+  ci-status, enable-auto-merge and clear-escalations log each hold or lift a switch turned off.
+  `lane-source-hold` is on when absent (true leaves a trusted person's pull request that changes a
+  lane source pr-review-main reviews for a person to merge; this repository sets it true, because
+  pr-review-main is the only review of a lane source and no reader gates its findings).
+  `vouch-provenance-hold`, read by the babysit gate at the default branch head, makes a bot's or
+  App's act undo a person's vouch when true: applying the merge opt-in label or the issue's
+  admission label, or retitling or editing a write-access person's issue; absent or false, the
+  gate logs each such act and refuses on none. Every gate
+  reads these hold switches and `untrusted-removal-bot-hold` by merge-holds.mjs `HOLD_SWITCHES`: only true is on and only false
   is off, each written all lowercase, capitalized or all uppercase, quoted or not; absent,
   unreadable or any other value takes the switch's default (true for
-  `untrusted-removal-bot-hold`, false for the rest). This repository sets
+  `untrusted-removal-bot-hold` and `lane-source-hold`, false for the rest). This repository sets
   `high-path-floor: false` (owner direction 2026-10-24) and `path-holds: false` (owner decision
   Q15, 2026-10-29, until open issues and pull requests reach zero); the non-author verifier verdict, both AI review lanes, `ci-status` and the post-merge revert breaker gate the rest. It
   leaves the rest off (owner decision,
@@ -2482,14 +2495,16 @@ not a stack layer; carries none of the gate's hold labels (`do-not-merge`, `pr-v
 `security: outside-actor`), `needs-human` or the human-gated label, judged over its whole label
 list (`allLabels` reads it again past the first 100, as for a lanes App pull request, and a list
 that still does not read whole refuses); changes no cost path (`costHold`) unless its body links a recorded cost decision
-(`costDecision`), as for a lanes App pull request; changes no lane source pr-review-main reviews
-(`babysit_review_evidence.lane_source` over its whole file list, which must read and stay under
-GitHub's 3000-file cap); `babysit_verify_evidence.py evidence`, with no lane flag, refuses nothing
+(`costDecision`), as for a lanes App pull request; while `merge.lane-source-hold` is true, changes
+no lane source pr-review-main reviews (`babysit_review_evidence.lane_source` over its whole file
+list, which must read and stay under GitHub's 3000-file cap); `babysit_verify_evidence.py evidence`, with no lane flag, refuses nothing
 at the head and counts a PASS or PASS-NOTES there. With the lanes
 kill switch on, the run reads and arms nothing and disarms nothing; the merge queue's `ci-status`
-then holds every trusted person's pull request the lanes App armed (below). The arm skips every lane-source pull request until a reader exists that
-decides whether pr-review-main's findings at a head are settled: none does today (the gate's risk
-score holds only a CRITICAL security finding, `diff_risk.py`), so a person merges it. Any read that
+then holds every trusted person's pull request the lanes App armed (below). With
+`merge.lane-source-hold` true, the arm skips every lane-source pull request, because no reader
+decides whether pr-review-main's findings at a head are settled (the gate's risk score holds only a
+CRITICAL security finding, `diff_risk.py`), so a person merges it; false, it logs the lane sources
+and arms. Any read that
 fails refuses, with the reason on the run's `left:` line, with one exception: an armed pull request
 whose comments do not read stays armed, its pin unchecked this run, and the merge queue's `pinHold`
 still holds it if its pin went stale. Each arm counts against the lane room the lanes path reads
@@ -2505,9 +2520,15 @@ names it, and posts no label or status. GitHub keeps the arm through a push by
 someone with write access, so the merge queue's `ci-status` holds any pull request whose newest
 lanes App pin names another head, or was edited, or whose edit time does not read, whoever opened it
 (`merge-holds.mjs` `pinHold`, run on every queued pull request that is not the lanes App's); a
-trusted person's approval of the live head lifts it, as for a lanes App pull request. The next
-scheduled run also disarms an armed trusted person's pull request out of the merge queue whose
-newest lanes App pin record names another head or was edited (`pinMoved`), and right after the
+trusted person's approval of the live head lifts it, as for a lanes App pull request. While
+`merge.pin-hold` is true, the next scheduled run also disarms an armed trusted person's pull
+request (or a lanes App one) out of the merge queue whose newest lanes App pin record names another
+head or was edited (`pinMoved`); false, it logs the moved pin and judges the armed pull request again
+as it would a fresh head (hold labels, changed files, cost paths, lane sources while
+`merge.lane-source-hold` is true, and the verdict), disarming it on any hold and posting the lanes
+App pin for the new head when it holds nothing, so the next run sees an unmoved pin. A run that cannot
+finish that judgment (no verdict reads on an unlabel event, a rate-limit stop, no time left)
+disarms it instead; a run that reads no verdict still reads its comments, one call, to see the move. Right after the
 disarm posts the lanes App's `<!-- babysit-merge-unpin sha=<head> -->` record. It disarms and
 unpins the same way an arm whose newest lanes App pin names the live head once a hold that refuses
 the arm stands: a hold label, `needs-human` or the human-gated label, or a verdict that no longer counts a PASS or PASS-NOTES at the head
@@ -3010,7 +3031,7 @@ failure signals.
   for the pin. Nothing in the pipeline reads the record back: no gate, hold or rung. Not while
   `merge.report-only` is true. A session that merges a lanes App pull request does read it,
   or the rating artifact for that head when the pull request was never armed
-  (`plugins/source-control/skills/pull-request/reference/merge.md` §4.2.1).
+  (`/source-control:pull-request merge`).
 - **Telemetry.** The rating run writes one `pr-merge-risk` lane-outcome record (outcome, class,
   `durationMs`, `costUsd`, models), and each arm logs a `merge-risk` notice
   (`pr=<n> head=<sha> merge-risk=<rated|unrated:reason> read-ms=<n>`, plus

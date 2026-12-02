@@ -18,14 +18,14 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
-| Built-in CLI commands | 28 | 28 | route 3, suggest 25 | complementary 28 |
-| Bundled skills | 31 | 28 | route 17, suggest 11, wrap 3 | complementary 29, defer 2 |
+| Built-in CLI commands | 32 | 32 | route 4, suggest 28 | complementary 32 |
+| Bundled skills | 32 | 29 | route 17, suggest 12, wrap 3 | complementary 30, defer 2 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 5 | route 5, wrap 1 | complementary 6 |
 | Built-in subagents | 4 | 3 | route 4 | complementary 4 |
-| Built-in tools | 9 | 9 | route 9 | complementary 9 |
+| Built-in tools | 14 | 14 | route 14 | complementary 14 |
 | Session-provided skills (observation-only) | 1 | 0 | route 1 | defer 1 |
-| First-party marketplace plugins | 8 | 5 | route 8 | complementary 8 |
+| First-party marketplace plugins | 13 | 9 | route 13 | complementary 13 |
 
 ## Built-in CLI commands
 
@@ -279,6 +279,23 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
+### `init` → `docs-hygiene:write-for-agents`
+
+- **Verdict:** `complementary`: `/init` generates a starter CLAUDE.md from the codebase; ours writes and trims agent-consumed markdown and does not generate a starter file. A repository with no CLAUDE.md or AGENTS.md, or a from-scratch CLAUDE.md request, goes to `/init` first and this skill trims the result; every other write stays with ours. Ruled 2026-12-01 by the owner's direction ("go with recommendations") on the native-surface review rows D1 and D13.
+- **Integration:** `route`
+- **Native surface:** `init` (built-in command; markers: none)
+- **Our component:** `docs-hygiene:write-for-agents` (skill)
+- **Evidence:**
+  - `init` present in the extraction as builtin-command
+  - native description: Initialize a new CLAUDE.md file with codebase documentation
+  - invocation mode (2026-12-01, Claude Code 2.1.333): model-invocable and user-invocable (command type `prompt`), not gated, not hidden
+  - our description (abridged): Write or trim agent-consumed markdown (CLAUDE.md, AGENTS.md sections, rules, agent references); model-invocable
+  - docs cross-check (commands reference, All commands, 2026-12-01): `/init` row present
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction behind the native-surface review; advisories note 2.1.333 differs from the last validated build, so counts are believed, not verified) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes `/init`, changes its invocability, or widens it to trim or audit existing instruction files (verified 2026-12-01)
+- **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
 ### `insights` → `session-flow:audit-sessions`
 
 - **Verdict:** `complementary`: The built-in command generates an HTML report across recent sessions; ours keeps a durable store of every session on the machine, flags sessions over measured thresholds and routes each finding to a skill. User-only, so ours suggests it. Ruled 2026-10-02 by the user at plan approval.
@@ -348,6 +365,25 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - docs cross-check (commands reference, 2026-09-29): documented
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
 - **Recheck trigger:** a Claude Code release renames or removes `/memory`, drops its auto-memory toggle, or makes it model-invocable (verified 2026-09-29)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `output-style` → `adhd:shape`
+
+- **Verdict:** `complementary`: `/output-style` switches the response style and saves the choice in settings, so a terse built-in style such as Concise stays on across sessions; ours is a per-session posture with ADHD-specific rules (numbered steps, restated state, capped lists, concrete sizing) no built-in style carries. User-only, so ours suggests it for a standing terse baseline. Ruled 2026-12-02 by operator direction on the orchestrator's recommendation.
+- **Integration:** `suggest`
+- **Native surface:** `output-style` (built-in command; markers: hidden, gated, model-invocation-disabled)
+- **Our component:** `adhd:shape` (skill)
+- **Evidence:**
+  - `output-style` present in the extraction as builtin-command
+  - markers: hidden, gated, model-invocation-disabled
+  - native description: List output styles or switch to one
+  - argument hint: [style]
+  - invocation mode (2026-11-30, Claude Code 2.1.333): user-invocable only, model invocation disabled (command type `local`)
+  - detect: no candidate for this pair; paired by the 2026-11-30 native-surface review, invocable_by user-only, recommended integration suggest
+  - docs cross-check (commands reference, 2026-11-30): documented, example `/output-style concise`
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-11-30 (the /harness-ops:inventory extraction of the installed native build; the builtin_commands lane ok, other lanes degraded) (2026-11-30)
+- **Recheck trigger:** a Claude Code release renames or removes `/output-style`, drops or renames the Concise style, stops saving the choice in settings, or makes it model-invocable (verified 2026-12-02)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -534,6 +570,40 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - docs cross-check (commands reference, 2026-09-29): documented
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
 - **Recheck trigger:** a Claude Code release renames or removes `/subtask`, changes its gating, or makes it model-invocable (verified 2026-09-29)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `ultrareview` → `review:council`
+
+- **Verdict:** `complementary`: The council is a local multi-model panel over the change with optional fix rounds; ultrareview is a deeper multi-agent bug review in a cloud session that only the person starts and that draws on the plan's limited ultra runs. Neither replaces the other, so an attended council run ends by suggesting `/code-review ultra` for a deep cloud bug review of the branch, and an unattended run withholds it. Ruled 2026-12-02 by owner direction (native-surface review U15, row C9).
+- **Integration:** `suggest`
+- **Native surface:** `ultrareview` (built-in command; markers: gated, model-invocation-disabled)
+- **Our component:** `review:council` (skill)
+- **Evidence:**
+  - `ultrareview` present in the extraction as builtin-command (gated, not hidden)
+  - invocation mode (2026-12-01, Claude Code 2.1.333): user-invocable only, model invocation disabled (command type `local-jsx`)
+  - docs: the command is `/code-review ultra` and `/ultrareview` is an alias; Claude does not start an ultrareview on its own (ultrareview#run-ultrareview-from-the-cli, read 2026-12-02)
+  - docs: the plan includes a limited allotment of ultra runs (ultrareview#pricing-and-free-runs, read 2026-12-02); owner, 2026-12-02: extra usage is off on the account, so a run past the allotment fails rather than bills
+  - the bundled code-review skill's description reserves the ultra level for an explicit request; owner rule: ultra is run by hand only, within free runs, never routine or unattended (REPORT.md row C9 of the native-surface review)
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the builtin_plugins lane is a floor, builtin_commands and builtin_tools ok) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes `/ultrareview` or the `ultra` level of `/code-review`, makes it model-invocable, or the pricing section changes the plan's ultra-run allotment (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `ultrareview` → `review:quality-gate`
+
+- **Verdict:** `complementary`: quality-gate's `pr` mode is a single standards-grounded lens over the pull request; ultrareview is a deeper multi-agent bug review in a cloud session that only the person starts and that draws on the plan's limited ultra runs. An attended `pr` run ends by suggesting `/code-review ultra`; an unattended run withholds it, and the gate never starts it. Ruled 2026-12-02 by owner direction (native-surface review U15, row C9).
+- **Integration:** `suggest`
+- **Native surface:** `ultrareview` (built-in command; markers: gated, model-invocation-disabled)
+- **Our component:** `review:quality-gate` (skill)
+- **Evidence:**
+  - `ultrareview` present in the extraction as builtin-command (gated, not hidden)
+  - invocation mode (2026-12-01, Claude Code 2.1.333): user-invocable only, model invocation disabled (command type `local-jsx`)
+  - docs: the command is `/code-review ultra` and `/ultrareview` is an alias; Claude does not start an ultrareview on its own (ultrareview#run-ultrareview-from-the-cli, read 2026-12-02)
+  - docs: the plan includes a limited allotment of ultra runs (ultrareview#pricing-and-free-runs, read 2026-12-02); owner, 2026-12-02: extra usage is off on the account, so a run past the allotment fails rather than bills
+  - the bundled code-review skill's description reserves the ultra level for an explicit request; owner rule: ultra is run by hand only, within free runs, never routine or unattended (REPORT.md row C9 of the native-surface review)
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the builtin_plugins lane is a floor, builtin_commands and builtin_tools ok) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes `/ultrareview` or the `ultra` level of `/code-review`, makes it model-invocable, or the pricing section changes the plan's ultra-run allotment (verified 2026-12-01)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -947,6 +1017,24 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase yes · Boundary section yes · Native step yes · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
+### `run-skill-generator` → `app-control:map`
+
+- **Verdict:** `complementary`: The bundled skill writes a project `run-<unit>` skill that records how to build, launch and drive the app; map writes the control skill, whose hub names a launch recipe and never copies or writes into one. When create finds no recipe and Launch falls back to the documented start command, map offers /run-skill-generator to the person in its report and never runs it (REPORT.md row C43 of the native-surface review, owner ruling "go with recommendations").
+- **Integration:** `suggest`
+- **Native surface:** `run-skill-generator` (bundled skill; markers: model-invocation-disabled)
+- **Our component:** `app-control:map` (skill)
+- **Evidence:**
+  - `run-skill-generator` present in the v2.1.333 extraction as bundled-skill
+  - markers: model-invocation-disabled
+  - native description: Author or improve the `run-<unit>` skill - a per-project skill that tells agents how to build, launch, and drive this project's app. Use when the user asks to set up the project, get it running, write run instructions, or verify build/run steps work from a clean environment.
+  - invocation mode (2026-12-01, Claude Code 2.1.333): user-invocable only, model invocation disabled (`invocable_by` user-only, `model_invocable` false)
+  - docs cross-check (commands reference, v2.1.333 inventory): documented
+  - app-control:map already offered /run-skill-generator for the person to type when Launch had no recipe (plugins/app-control/skills/map/SKILL.md, create step 4 Hub)
+  - REPORT.md row C43 of the native-surface review
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the bundled `run-skill-generator` skill, changes where it writes, or makes it model-invocable (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
+
 ### `ship-local` → `source-control:pull-request`
 
 - **Verdict:** `defer`: Undetermined until the owner trials it on a pull request: opening, reviewing and watching a pull request overlaps the pull-request skill's monitor and watch-handoff routing; the ship command now has a docs page, but the five ordered tests of ADR 0137 still need that trial, and the surface registers only behind a feature gate. Its alias is `ship`.
@@ -1343,6 +1431,21 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
+### `ReportFindings` → `review:quality-gate`
+
+- **Verdict:** `complementary`: ReportFindings renders a typed findings list in the host UI; quality-gate's Step 3 report is the gate's record. In an attended single-lens run, when the tool resolves in this session, the gate also emits its verified findings through it and keeps its own report as the source of truth; unattended and CI runs never call it. Ruled 2026-12-02 by owner direction (native-surface review U15, row D30).
+- **Integration:** `route`
+- **Native surface:** `ReportFindings` (built-in tool; markers: none)
+- **Our component:** `review:quality-gate` (skill)
+- **Evidence:**
+  - `ReportFindings` present in the extraction as builtin-tool (model-invocable, not user-invocable)
+  - native description: Report code-review findings as a typed list so the host UI can render them. Use this only when the active code-review instructions tell you to report findings with this tool
+  - docs: the tools reference lists ReportFindings as the tool that reports code-review findings as a structured list (tools-reference, read 2026-12-02)
+  - REPORT.md row D30 of the native-surface review
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the builtin_plugins lane is a floor, builtin_commands and builtin_tools ok) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes `ReportFindings`, changes its input shape, or makes it user-invocable (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+
 ### `SendFeedback` → `harness-ops:known-issues`
 
 - **Verdict:** `complementary`: The built-in tool drafts a feedback report about Claude Code and queues it locally; nothing is sent until the person reviews and sends it. known-issues files a public GitHub issue through create. When the tool resolves in this session, known-issues offers it first as the report route for a newly found Claude Code defect, since it files no public issue, and keeps create and the registry entry for every GitHub issue. Ruled 2026-12-02 by owner direction ('go with recommendations') on native-surface review row D32.
@@ -1358,6 +1461,51 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
+### `SendUserFile` → `education:illustrate`
+
+- **Verdict:** `complementary`: The built-in tool sends a file to the person's device; ours builds the record and the page and gives their paths (or publishes the page when the medium resolver says so). When a page was built, the resolver decided no medium, and the tool resolves in this session, ours also sends the page with it (display render); a resolved medium whose publishes is false keeps the page on the machine, and a published page is not sent again. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).
+- **Integration:** `route`
+- **Native surface:** `SendUserFile` (built-in tool; markers: gated)
+- **Our component:** `education:illustrate` (skill)
+- **Evidence:**
+  - `SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'
+  - docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry
+  - our route: SKILL.md Step 4 and its Boundary section
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02 (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `SendUserFile` → `education:quiz-me`
+
+- **Verdict:** `complementary`: The built-in tool sends a file to the person's device; ours writes the report to the retained library and gives its path. When the tool resolves in this session, ours also sends the report with it (display render); the library copy stays the one recall reads. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).
+- **Integration:** `route`
+- **Native surface:** `SendUserFile` (built-in tool; markers: gated)
+- **Our component:** `education:quiz-me` (skill)
+- **Evidence:**
+  - `SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'
+  - docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry
+  - our route: SKILL.md 'Retention mechanics' Delivery bullet and its Boundary section
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02 (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `SendUserFile` → `education:teach`
+
+- **Verdict:** `complementary`: The built-in tool sends a file to the person's device; ours writes the lesson file or primer page, hands back its path, and offers a local open command only on a host with a display. When the tool resolves in this session, ours also sends the lesson file or primer page with it (display render), on any host, so a learner on Remote Control or in a cloud session gets the page instead of a path they cannot open; a resolved medium whose publishes is false keeps the lesson on the machine. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).
+- **Integration:** `route`
+- **Native surface:** `SendUserFile` (built-in tool; markers: gated)
+- **Our component:** `education:teach` (skill)
+- **Evidence:**
+  - `SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'
+  - docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry
+  - our route: context/lessons.md 'Open-lesson affordance' and the primer bullet, plus the SKILL.md Boundary section
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02 (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
 ### `SendUserFile` → `playbooks:repo-sweep`
 
 - **Verdict:** `complementary`: The built-in tool sends session files to the person's device (rendered or as a download) when a Remote Control client is connected or in a cloud session; playbooks:repo-sweep plan writes its HTML selection page on this machine, opens it and prints its path. When the tool resolves in this session, plan also sends the selection page with it, rendered; the selection still comes back as the pasted repo-sweep-selection line. Owner-approved row D34 of the 2.1.333 native surface review ('go with recommendations', interview Q10); its visualization:visualize and education:teach pairs ship in their own plugins' changes.
@@ -1368,6 +1516,20 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'
   - docs: https://code.claude.com/docs/en/tools-reference.md, the SendUserFile row of the tools table, read 2026-12-02: a `display` input (`render` or `attach`), available with a Remote Control client or in a cloud session, delivery through Anthropic-hosted infrastructure
   - our plan procedure, step 3.2: writes W/plan-page.html from render.sh --page, gives the absolute path and opens it with wslview, xdg-open or open
+- **Observation:** extraction: extracted from binary v2.1.333 (the /harness-ops:inventory extraction of the installed native build; builtin_tools lane) for the 2.1.333 native surface review (2026-12-02)
+- **Recheck trigger:** a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it user-only, or the tools reference changes where it is available, its display options, or where delivery runs (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+
+### `SendUserFile` → `visualization:visualize`
+
+- **Verdict:** `complementary`: The built-in tool sends session files to the person's device (rendered or as a download) when a Remote Control client is connected or in a cloud session; visualization:visualize writes a local HTML page and opens it on this machine. When the tool resolves in this session, send the local page with it, rendered, as well as reporting the path; a resolved medium whose publishes is false keeps the page on the machine. Owner-approved row D34 of the 2.1.333 native surface review ('go with recommendations', interview Q10); its education:teach and playbooks:repo-sweep pairs ship in their own plugins' changes.
+- **Integration:** `route`
+- **Native surface:** `SendUserFile` (built-in tool; markers: gated)
+- **Our component:** `visualization:visualize` (skill)
+- **Evidence:**
+  - `SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'
+  - docs: https://code.claude.com/docs/en/tools-reference.md, the SendUserFile row of the tools table, read 2026-12-02: a `display` input (`render` or `attach`), available with a Remote Control client or in a cloud session, delivery through Anthropic-hosted infrastructure
+  - our Local-file placement step writes the page to a private temp directory, opens it with the platform opener and reports the absolute path
 - **Observation:** extraction: extracted from binary v2.1.333 (the /harness-ops:inventory extraction of the installed native build; builtin_tools lane) for the 2.1.333 native surface review (2026-12-02)
 - **Recheck trigger:** a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it user-only, or the tools reference changes where it is available, its display options, or where delivery runs (verified 2026-12-02)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
@@ -1473,6 +1635,20 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Recheck trigger:** the official marketplace moves the atlassian plugin past the pinned commit with changes to skills/triage-issue, renames or removes that skill, or the work-items jira adapter gains create-item (verified 2026-12-02)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 
+### `claude-code-setup` → `harness-config:audit-automation-gaps`
+
+- **Verdict:** `complementary`: Both recommend Claude Code automations for a repository. The official claude-code-setup plugin's claude-automation-recommender skill reads the codebase and suggests the top one or two automations per type, read-only, which suits a repository with no Claude Code setup yet. audit-automation-gaps proves each gap against the enforcement hierarchy with REJECT-default gated verdicts and implements approved items with --implement. Its Boundary section routes a first pass on an unconfigured repository to /claude-code-setup:claude-automation-recommender (if enabled) and keeps the gated verdicts and --implement. It never starts the plugin itself.
+- **Integration:** `route`
+- **Native surface:** `claude-code-setup` (first-party marketplace plugin; markers: none)
+- **Our component:** `harness-config:audit-automation-gaps` (skill)
+- **Evidence:**
+  - upstream SKILL.md description: 'Analyze a codebase and recommend Claude Code automations (hooks, subagents, skills, plugins, MCP servers). Use when ... asks how to first set up Claude Code for a project'; body: 'This skill is read-only' and 'Recommend 1-2 of each type'
+  - our description: Audit a repo's Claude Code automation vs enforcement hierarchy with PASS/REJECT/CONDITIONAL verdicts (REJECT default); --implement applies
+  - REPORT.md row C48 of the native-surface review: route a first pass on a repository with no Claude Code setup to the recommender (if enabled); ours keeps the REJECT-default verdicts and --implement
+- **Observation:** upstream-source: anthropics/claude-plugins-official plugins/claude-code-setup at commit 9555ab2ea7f859f614e6302923fc9a4b559c3f99 (HEAD of main, 2026-12-02; last change under the plugin fc49e6815f5562bbfd692e65ab6a9b4d7edb0a5f), skills/claude-automation-recommender/SKILL.md blob 07712a231e19c498391dd819417136c89e142b81, matching the installed 1.0.0 copy (2026-12-02)
+- **Recheck trigger:** the upstream repository's default branch moves past the pinned commit with changes under plugins/claude-code-setup, or the plugin is renamed, removed or absorbed into the CLI as a bundled surface (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+
 ### `claude-security` → `bugs:scan`
 
 - **Verdict:** `complementary`: Both hunt resting code, but for different defects. bugs:scan is a read-only hunt for general defects filed as intake; the official Claude Security plugin is the on-demand deep security scan of a repository, path or diff. bugs:scan keeps general defects and, for a verified security-relevant finding in resting code, recommends /claude-security:claude-security (if enabled) for that path, since /review:security-review is a pull request lane. It never starts the plugin itself.
@@ -1486,6 +1662,61 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - the plugin's scan workflow refuses a bare call and points at /claude-security (its skill listing in a Claude Code 2.1.333 session, 2026-12-01)
 - **Observation:** upstream-source: anthropics/claude-plugins-official plugins/claude-security at commit 0fbfda5a91f4adc311daca25acc99132f40f0b6e (version 0.13.1, the installed copy read 2026-12-01); skills/claude-security/SKILL.md description: 'scan the codebase (the whole repository or a scoped part of it), scan changes ...' (2026-12-01)
 - **Recheck trigger:** the plugin moves past the pinned commit with changes to skills/claude-security, is renamed, removed or absorbed into the CLI as a bundled surface, or review:security-review gains a resting-code mode (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+
+### `claude-security` → `review:quality-gate`
+
+- **Verdict:** `complementary`: quality-gate's `security` mode is a diff-scoped review; reducing what an attacker can reach, or auditing what is reachable before login, is the Claude Security plugin's attack surface analysis. The mode names `/claude-security:attack-surface-analysis` (if enabled) beside its existing deep-scan escalation and never starts it. Ruled 2026-12-02 by owner direction (native-surface review U15, row C11).
+- **Integration:** `route`
+- **Native surface:** `claude-security` (first-party marketplace plugin; markers: none)
+- **Our component:** `review:quality-gate` (skill)
+- **Evidence:**
+  - docs: an attack surface analysis examines what an attacker can reach and proposes changes to shrink it (claude-security#analyze-your-attack-surface, read 2026-12-02)
+  - the attack-surface-analysis skill's description says to use it only when the user asks for such an analysis
+  - REPORT.md row C11 of the native-surface review
+- **Observation:** upstream-source: anthropics/claude-plugins-official plugins/claude-security at commit 0fbfda5a91f4adc311daca25acc99132f40f0b6e (version 0.13.1, the installed copy read 2026-12-02): skills/attack-surface-analysis, skills/threat-model (writes .claude-security/threat-model.md) and the claude-security skill's triage job (2026-12-02)
+- **Recheck trigger:** the plugin moves past the pinned commit with changes to skills/attack-surface-analysis, skills/threat-model or the claude-security skill's triage job, or is renamed, removed or absorbed into the CLI as a bundled surface (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+
+### `claude-security` → `review:security-review`
+
+- **Verdict:** `complementary`: The CI lane reviews one pull request's diff. The Claude Security plugin owns two jobs the lane never does: an attack surface analysis that proposes changes to shrink what an attacker can reach (`/claude-security:attack-surface-analysis`), and triage of another scanner's SARIF findings against the code (`/claude-security:claude-security`). The lane names both in Related (if enabled) and starts neither. Ruled 2026-12-02 by owner direction (native-surface review U15, rows C11 and C13).
+- **Integration:** `route`
+- **Native surface:** `claude-security` (first-party marketplace plugin; markers: none)
+- **Our component:** `review:security-review` (skill)
+- **Evidence:**
+  - docs list the attack surface analysis and the triage of an existing findings list as separate plugin jobs (claude-security#analyze-your-attack-surface and #triage-findings-you-already-have, read 2026-12-02)
+  - the attack-surface-analysis skill's description says to use it only when the user asks for such an analysis
+  - REPORT.md rows C11 and C13 of the native-surface review
+- **Observation:** upstream-source: anthropics/claude-plugins-official plugins/claude-security at commit 0fbfda5a91f4adc311daca25acc99132f40f0b6e (version 0.13.1, the installed copy read 2026-12-02): skills/attack-surface-analysis, skills/threat-model (writes .claude-security/threat-model.md) and the claude-security skill's triage job (2026-12-02)
+- **Recheck trigger:** the plugin moves past the pinned commit with changes to skills/attack-surface-analysis, skills/threat-model or the claude-security skill's triage job, or is renamed, removed or absorbed into the CLI as a bundled surface (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+
+### `claude-security` → `review:security-reviewer`
+
+- **Verdict:** `complementary`: The security-reviewer agent reads a project's threat-model doc when present. The Claude Security plugin's threat-model command writes `.claude-security/threat-model.md`, so the agent names that file among the ones it looks for and a model drafted there shapes our reviews too. Registry-only: an agent row is never baked. Ruled 2026-12-02 by owner direction (native-surface review U15, row C12).
+- **Integration:** `route`
+- **Native surface:** `claude-security` (first-party marketplace plugin; markers: none)
+- **Our component:** `review:security-reviewer` (agent)
+- **Evidence:**
+  - docs: the threat-model command saves its draft as `.claude-security/threat-model.md` (claude-security#create-a-threat-model, read 2026-12-02)
+  - REPORT.md row C12 of the native-surface review
+- **Observation:** upstream-source: anthropics/claude-plugins-official plugins/claude-security at commit 0fbfda5a91f4adc311daca25acc99132f40f0b6e (version 0.13.1, the installed copy read 2026-12-02): skills/attack-surface-analysis, skills/threat-model (writes .claude-security/threat-model.md) and the claude-security skill's triage job (2026-12-02)
+- **Recheck trigger:** the plugin moves past the pinned commit with changes to skills/attack-surface-analysis, skills/threat-model or the claude-security skill's triage job, or is renamed, removed or absorbed into the CLI as a bundled surface (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
+
+### `figma:figma-generate-diagram` → `visualization:visualize`
+
+- **Verdict:** `complementary`: The official figma plugin's skill turns Mermaid into an editable FigJam diagram through the Figma MCP server; visualization:visualize picks a form and medium and renders inline, to a local page, a published Artifact or a diagram file, and has no FigJam medium. They meet only when the person asks for a diagram in FigJam: route that request to /figma:figma-generate-diagram (if enabled) and keep every other medium here. FigJam is treated as a hosted canvas, so `hosted_canvas: deny` or a medium whose publishes is false holds the route. Route, not suggest, because the skill is model-invocable. Owner-approved row C49 of the 2.1.333 native surface review ('go with recommendations', interview Q10), with the owner's integration ruling of route over the report's suggest.
+- **Integration:** `route`
+- **Native surface:** `figma:figma-generate-diagram` (first-party marketplace plugin; markers: none)
+- **Our component:** `visualization:visualize` (skill)
+- **Evidence:**
+  - upstream SKILL.md (skills/figma-generate-diagram/SKILL.md) at figma/mcp-server-guide commit 43a06ff1738935ad5c3d9b0437b5373aaf45cdc3, the source the claude-plugins-official marketplace entry pins: '`generate_diagram` takes Mermaid.js syntax and produces an editable FigJam diagram'
+  - invoked by the user or the model: the upstream frontmatter sets no disable-model-invocation, and its description triggers on diagram requests visualized in FigJam
+  - our description: Decide the best visual form (mermaid, table, chart, sketch, page) and medium, then render
+- **Observation:** upstream-source: figma/mcp-server-guide at commit 43a06ff1738935ad5c3d9b0437b5373aaf45cdc3 (pinned by the claude-plugins-official marketplace's figma entry, installed as figma 2.2.211; path confirmed by the GitHub contents API 2026-12-02) (2026-12-02)
+- **Recheck trigger:** the claude-plugins-official marketplace's figma entry pins a commit with changes under skills/figma-generate-diagram, or the skill is renamed, removed, made user-only, or stops writing to FigJam (verified 2026-12-02)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 
 ### `frontend-design` → `user-interface:design`

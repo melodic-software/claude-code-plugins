@@ -22,6 +22,8 @@ metadata:
   summary: Find instruction content on the wrong surface and propose validated destinations
 ---
 
+# Audit
+
 **Arguments.** `[core|expanded] [path ...] [--repo <repo> ...]`. Default: core+expanded over the
 whole repository. `--repo` and the other target forms: "Over several repositories" below
 

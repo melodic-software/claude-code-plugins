@@ -64,6 +64,11 @@
       "type": "string",
       "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/(?!.*(^|/)\\.{1,2}/)([A-Za-z0-9._~%+-]+/)*$"
     },
+    "native_suggestions": {
+      "description": "Whether /review:council and /review:quality-gate suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option. Unattended runs never suggest them.",
+      "enum": ["on", "off"],
+      "default": "on"
+    },
     "council_lanes": {
       "description": "The council's lane switch. on: an unattended run (a lane, claude -p, an autonomous loop) may start /review:council in this repository. off: an unattended run stops with success and says the switch is off. An attended run never reads it. Repository only: no user option sets it.",
       "enum": ["on", "off"],

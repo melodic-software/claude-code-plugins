@@ -111,6 +111,7 @@ export const REVIEW_PR_MAP = [
     audience: ["author"],
     posts: "yes",
     basis: "post one evidence comment, or update",
+    file: "reference/evidence.md",
   },
   {
     skill: "source-control/babysit-prs",
@@ -186,6 +187,7 @@ export const STAGE_COMMANDS = [
       {
         claim: "`ready` runs the code and security reviews in fresh-context subagents and the verify gate before marking the PR ready",
         basis: "run the code and security reviews over the PR diff in fresh-context subagents",
+        file: "reference/ready-for-review.md",
       },
     ],
   },

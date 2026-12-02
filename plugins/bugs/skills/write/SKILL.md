@@ -9,6 +9,8 @@ metadata:
   summary: Turn an informal bug description into a structured 5-field report, read-only
 ---
 
+# Write
+
 ## Pre-computed context
 
 Consumer gotchas:

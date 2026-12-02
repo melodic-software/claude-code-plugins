@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Bring the knowledge plugin to a working state: confirm the effective `library_dir` against this

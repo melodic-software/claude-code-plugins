@@ -10,5 +10,14 @@
       ],
       "table_allowed_elements": ["br"]
     }
-  }
+  },
+  "overrides": [
+    {
+      // reader: the evidence comment is found by the marker on its first line:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/pull-request/reference/evidence.md#L213
+      "filter": ["evidence-comment.md"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    }
+  ]
 }

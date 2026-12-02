@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.1.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
 ## [4.1.1] - 2026-12-02
 
 ### Changed

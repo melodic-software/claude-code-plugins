@@ -11,7 +11,20 @@ document also owns, under "The baseline-capture obligation". Operator decisions 
 the tracked finding-suppression surface, whose keys are the marketplace's and whose constituents are
 this document's, under "Finding ids and their constituents".
 
-All three skills that touch the artifact read this document; none restates it.
+Every skill that touches the artifact reads this document; none restates it.
+
+## Contents
+
+- [Deliberately not `type: review-findings`](#deliberately-not-type-review-findings)
+- [Where it lives](#where-it-lives)
+- [Frontmatter](#frontmatter)
+- [Finding record](#finding-record)
+- [Held-back section](#held-back-section)
+- [Advisory section](#advisory-section)
+- [Re-run merge semantics](#re-run-merge-semantics)
+- [Finding ids and their constituents](#finding-ids-and-their-constituents)
+- [The baseline-capture obligation](#the-baseline-capture-obligation)
+- [Stability, and what promotion to a shared convention would require](#stability-and-what-promotion-to-a-shared-convention-would-require)
 
 ## Deliberately not `type: review-findings`
 
@@ -21,7 +34,7 @@ This artifact declares `type: instruction-placement-findings` and must never dec
 The reasoning is structural. A findings file of that type is located by frontmatter alone, with
 nothing authenticating the writer, and is therefore **auto-applicable by construction**. Every move
 this plugin proposes is consent-gated per item, and every one of them edits a file that steers the
-agent's own behavior. Routing these through an auto-apply relay would launder exactly the human gate
+agent's own behavior. Routing these through an auto-apply relay would bypass exactly the human gate
 that makes the plugin safe to point at a repository nobody has reviewed.
 
 Consequences, so the boundary is not re-litigated field by field: this artifact owes no
@@ -161,8 +174,8 @@ changed.** An acceptance is scoped to the text the operator read and to the line
 shown. When that text moves on before the move is applied, carrying the acceptance forward hands
 `realign` an authorization for content nobody approved, and `realign` excises by range, so the
 damage is silent and in a file that steers the agent. The finding returns to `pending` and is
-re-presented, noting that it was re-derived. Re-asking costs one question; not asking costs an
-unreviewed edit.
+re-presented, noting that it was re-derived. Re-asking costs one question; skipping it lets an
+unreviewed edit through.
 
 The other three do not move, for reasons that are not symmetric with that one:
 

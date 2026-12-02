@@ -8,6 +8,8 @@ metadata:
   summary: Rewrite, quarantine or delete low-value tests behind a mutation gate, or delete cannot-fail ones
 ---
 
+# Cleanup
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

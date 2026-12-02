@@ -26,8 +26,7 @@ One native Claude Code surface shares this lane's name, and the two get conflate
 request:
 
 - **`security-review` (native command)**: a developer runs it in their session for a single security
-  pass over the current branch, with no PR target this lane could hand it. Pointer: the first row
-  of
+  pass over the current branch, with no PR target this lane could hand it. Pointer: the first row of
   [reference/bundled-security-review.md](reference/bundled-security-review.md#the-native-security-review-command-verification-record)
   carries that record. It cannot run under the Actions checkout (the opening paragraph carries that
   record).
@@ -41,7 +40,7 @@ and seat-run mode, where the pull-request skill's ready step or the operator inv
 pass before a pull request exists; the run a repository's mandatory-skill map asks for by name
 is this skill, not that command, because the two stamp different names into the skill-usage
 ledger a map reads. A deep multi-agent scan or repository monitoring is neither surface: those
-are the Claude Security plugin and product.
+are the Claude Security plugin and product (`claude-security`; Related names two of its jobs).
 
 **Mutation gate.** In the CI lane this skill posts only through its wrapper's mechanics; in
 seat-run mode it posts nothing at all. It edits nothing in either mode, so never invoke the
@@ -73,6 +72,7 @@ CI lane alone gets, so it is not used here; on the seat the transcript is the re
 - Correctness and maintainability PR review lane: /review:code-review.
 - Codify uncovered rules from review summary: /corrections:codify.
 - Local single-lens security review: /review:quality-gate.
+- Reduce what an attacker can reach, or audit pre-auth reachability: /claude-security:attack-surface-analysis (if enabled); validate another scanner's SARIF findings: /claude-security:claude-security (if enabled).
 
 ## Gotchas
 

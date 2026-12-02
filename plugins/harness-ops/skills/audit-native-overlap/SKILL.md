@@ -9,6 +9,8 @@ metadata:
   cadence: weekly
 ---
 
+# Audit native overlap
+
 ## Purpose
 
 Answers one question: **which of this repository's components now overlap something Claude Code

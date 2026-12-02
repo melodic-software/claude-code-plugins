@@ -20,6 +20,14 @@ A record holds text the session read: repository files, issue text, logs, fetche
 attacker-controllable, so a view is a checked-in template plus the record as escaped data, never markup or
 script written in the session.
 
+## Contents
+
+- [Procedure](#procedure)
+- [Planning](#planning)
+- [Architecture](#architecture)
+- [Discovery: blindspot](#discovery-blindspot)
+- [Debugging: post-mortem](#debugging-post-mortem)
+
 ## Procedure
 
 1. **Write the record first.** The view is built from the record's content, not the other way around.

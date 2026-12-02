@@ -9,6 +9,8 @@ metadata:
   summary: Chart one software system's C4 system context from tracked configuration
 ---
 
+# Map context
+
 ## Repository context
 
 The current repository is both the consumer, whose convention home declares where artifacts land,
@@ -31,14 +33,9 @@ Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. This skill writes into `
 It does not read `landscape_dialect` and it does not add a dialect key. The diagram dialect is
 `diagram_dialect.system` from the authoring-formats topic doc.
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"` and
-follow the exit code. Never parse the root instruction file yourself. Exit 0 means read
-`<home>/architecture/README.md` for `architecture_dir`. Exit 1, 2, and 3 mean there is no declared
-home to read.
-
-In order: `--out <dir>` wins for this run alone, then a declared `architecture_dir`, then one
-question. `architecture_dir` has no default. An undeclared and unconfirmed home, including every
-non-interactive run, stops and points at `/architecture:setup`.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
+"Resolution order, per key"; never parse the root instruction file yourself.
 
 Resolve `diagram_dialect.system` by restating this ladder, then running the resolver rather than
 parsing the topic doc yourself. The ladder is a resolution order, not a task list:

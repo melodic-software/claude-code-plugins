@@ -171,7 +171,7 @@ reads the file itself, through a script where the key names one below.
   `ready` or `draft`. Create always opens a draft; with `ready` it then runs
   `/source-control:pull-request ready`, which updates the branch from its base, runs the reviews and the verify
   gate, and flips it, while `draft` leaves that flip for later. The state meanings are in
-  [create.md](../skills/pull-request/reference/create.md#243-create-pr) §2.4.3. Resolution, lowest first, where a later level wins:
+  [create.md](../skills/pull-request/reference/create.md), "2.4.3 Create PR" §2.4.3. Resolution, lowest first, where a later level wins:
   1. the default, `ready` (a consumer opts into `draft`);
   2. the `pr_open_state` `userConfig` value (the per-user level);
   3. `pr_open_state` in `docs/conventions/source-control.yaml` (the repository level);
@@ -192,7 +192,7 @@ reads the file itself, through a script where the key names one below.
   the `userConfig` level.
 - `review_venue`: which venue reviews a pull request, `auto`, `local`, `ci` or `both`; the
   meaning of each is in
-  [review-venue.md](../skills/pull-request/reference/review-venue.md#read-the-setting). Resolved
+  [review-venue.md](../skills/pull-request/reference/review-venue.md), "Read the setting". Resolved
   like `pr_open_state`, lowest first: the default, `auto`; the `review_venue` `userConfig` value;
   `review_venue` in `docs/conventions/source-control.yaml`, read at the pull request's base
   branch and honored only when that base is the base repository's default branch, since `ci`
@@ -201,14 +201,14 @@ reads the file itself, through a script where the key names one below.
   level. A repository level the reader cannot read or trust is skipped with a notice.
 - `pr_body_preview`: `post` or `preview`, what `/source-control:pull-request` does with a body it
   is about to post, at create or when it edits one
-  ([create.md](../skills/pull-request/reference/create.md#243-create-pr) §2.4.3, "Preview the
+  ([create.md](../skills/pull-request/reference/create.md), "2.4.3 Create PR" §2.4.3, "Preview the
   body"). `preview` applies to attended runs only; an unattended run always posts.
 - `pr_body_refresh`: `true` or `false`, whether a run that pushes to an open pull request rewrites
   the body sections the push made stale
-  ([monitor.md](../skills/pull-request/reference/monitor.md#332-phase-b-fix-all-valid-findings-batch-then-single-push)
+  ([monitor.md](../skills/pull-request/reference/monitor.md), "3.3.2 Phase B: Fix all valid findings (batch, then single push)"
   §3.3.2). The pr-unblock lane's `address-feedback` rounds read only the key in the base's
   `docs/conventions/source-control.yaml`, where unset is `true`
-  ([comments-ci.md](../skills/pull-request/reference/comments-ci.md#body-sections)).
+  ([comments-ci.md](../skills/pull-request/reference/comments-ci.md), "Body sections").
 
   Both resolve lowest first: the default (`post`; `true`), the `userConfig` value of the same
   name, then the key in `docs/conventions/source-control.yaml`, read with `lib/convention-key.sh`
@@ -288,7 +288,7 @@ reads the file itself, through a script where the key names one below.
   head, by `skills/pull-request/scripts/read-pre-ready.sh`, and honored only when that base is
   the base repository's default branch. The reader runs every step when the key is missing, the
   base is another branch, or the list cannot be trusted. Semantics and the report:
-  [ready-for-review.md](../skills/pull-request/reference/ready-for-review.md#read-which-pre-flip-steps-run).
+  [ready-for-review.md](../skills/pull-request/reference/ready-for-review.md), "Read which pre-flip steps run".
 - `prep_audits`: which audit `/source-control:pull-request prep` runs for each change class, a
   list of `{class, enabled, skill}` mappings over `markdown`, `renames`, `skills`, `rules` and
   `tests`; a class the list leaves out runs its default audit. `enabled: false` runs no audit for
@@ -310,7 +310,7 @@ reads the file itself, through a script where the key names one below.
     step already governs it.
 
   A quoted `enabled` anywhere in the file also makes `pre_ready` fail closed. Semantics and the
-  report: [prep.md](../skills/pull-request/reference/prep.md#121-the-other-classes-audits).
+  report: [prep.md](../skills/pull-request/reference/prep.md), "1.2.1 The other classes' audits".
 - `dossier_branch_prefix`: the prefix of a dossier branch, default `dossier/`. A dossier branch
   holds an owning work item's docs, exploration notes and draft plan. Its shape is
   `dossier/<key>-<slug>`: `<key>` is the bound tracker adapter's `branch_ref` for the item (`42` on
@@ -353,7 +353,7 @@ reads the file itself, through a script where the key names one below.
   checked out in a worktree the other exits 4, naming that worktree.
 - `leave_merged_worktree_to_reaper`: `true` or `false`, default `false`, whether
   `/source-control:pull-request merge` step 4.3
-  ([merge.md](../skills/pull-request/reference/merge.md#43-worktree-transition-and-next-task-setup))
+  ([merge.md](../skills/pull-request/reference/merge.md), "4.3 Worktree transition and next-task setup")
   leaves a merged branch that is checked out in a linked worktree, worktree and all, for
   [`scripts/worktree-reap.sh`](../scripts/worktree-reap.sh) instead of deleting the branch, and
   reports that it did. `userConfig` only, with no key in either YAML layer: whether a reaper runs
@@ -377,7 +377,7 @@ reads the file itself, through a script where the key names one below.
   same read as the [babysit-prs repository-policy keys](#babysit-prs-repository-policy-keys).
   Unset, the routing names the repository's own CI docs, the setting and its owner, or the
   repository's own caller workflows, as
-  [stuck-checks.md](../skills/babysit-prs/reference/stuck-checks.md#routing-never-auto-fix) and
+  [stuck-checks.md](../skills/babysit-prs/reference/stuck-checks.md), "Routing: Never Auto-Fix" and
   [safety.md](../skills/babysit-prs/reference/safety.md) say.
 - `trusted_actors_source` and `standards_repository`: where `/source-control:babysit-prs`, the pr-merge lane gate
   (`babysit_merge_policy.py`, `babysit_verify_evidence.py`, `babysit_merge_skip.py`) read the

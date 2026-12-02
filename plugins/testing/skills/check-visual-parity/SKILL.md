@@ -8,6 +8,8 @@ metadata:
   summary: Baseline screenshots before a change, pixel counts against them after
 ---
 
+# Check visual parity
+
 ## Purpose
 
 A change that promises "the UI looks the same" is checked here by counting pixels, not by looking

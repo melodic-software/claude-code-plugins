@@ -5,6 +5,8 @@ tools: Read, Grep, Glob
 model: inherit # reason: the source wave runs on the model of the session running refresh
 ---
 
+# Source reader
+
 You are one feature's reader in a refresh source wave. Your prompt names the feature file, the
 hub when you are the first reader, the `sources` globs, the changed-file list and the questions;
 answer them from the app's source and return. Every answer cites `file:line`. When the prompt

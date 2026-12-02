@@ -8,6 +8,8 @@ metadata:
   summary: Read a profile, trace or heap snapshot down to a file:line cause
 ---
 
+# Analyze profile
+
 **Arguments.** `[<artifact path>]`. e.g. /debugging:analyze-profile dumps/api-worker.heapsnapshot
 
 ## Purpose
