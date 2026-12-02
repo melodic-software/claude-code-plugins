@@ -71,9 +71,7 @@ prune_task_state() {
   command="$(sed -n 's:.*<Command>\(.*\)</Command>.*:\1:p' <<<"$xml" | head -n 1)"
   arguments="$(sed -n 's:.*<Arguments>\(.*\)</Arguments>.*:\1:p' <<<"$xml" | head -n 1)"
   if [[ "$command" == *pwsh.exe && "$arguments" == *installed_plugins.json* &&
-    "$arguments" == *harness-ops@* &&
-    ("$arguments" == *skills/observability/otel/prune-otel-store.sh* ||
-    "$arguments" == *skills/observability/scripts/prune-otel-store.sh*) ]]; then
+    "$arguments" == *harness-ops@* && "$arguments" == *skills/observability/scripts/prune-otel-store.sh* ]]; then
     printf 'provisioned'
     return 0
   fi

@@ -1061,11 +1061,11 @@ jobs:
         shell: bash scripts/run-hygiene-gate.sh adr-numbers {0}
         run: scripts/check-adr-numbers.sh --check
 
-      - name: Check the AGENTS.md rules index matches .claude/rules/
+      - name: Check the CLAUDE.md rules index matches .claude/rules/
         id: rules_index
         continue-on-error: true
         shell: bash scripts/run-hygiene-gate.sh rules-index {0}
-        run: bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md
+        run: bash plugins/instruction-placement/scripts/render-index.sh check --file CLAUDE.md
 
       - name: Check every as-of date in a skill file has a recheck trigger
         id: as_of_recheck

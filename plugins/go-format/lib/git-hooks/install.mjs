@@ -555,15 +555,40 @@ const isDeclined = (info, plugin, entry, prior = true) =>
     (prior ? priorDecline(info, plugin, entry) : "") ||
     configBool(info, MASTER_DECLINE_KEY)) === "true";
 
+const SUBSET_ASSET_CAP = 8;
+
+function mtimeMs(file) {
+  try {
+    return statSync(file).mtimeMs;
+  } catch {
+    return Number.NaN;
+  }
+}
+
+function stampedOverFewerAssets(file, stamp, lib, assets) {
+  if (assets.length > SUBSET_ASSET_CAP) return false;
+  const scriptTime = mtimeMs(file);
+  const kept = (mask) => assets.filter((_, i) => mask & (1 << i));
+  for (let mask = 0; mask < (1 << assets.length) - 1; mask++) {
+    if (stampHash(stamp.body, lib, kept(mask).map((a) => a.text)) !== stamp.hash) continue;
+    if (assets.every((a, i) => mask & (1 << i) || mtimeMs(a.file) <= scriptTime)) return true;
+  }
+  return false;
+}
+
 function copyState(file, entry, currentHash) {
   const text = readText(file);
   if (text === null) return "missing";
   const stamp = readStamp(text);
   const dir = path.dirname(file);
   const lib = readText(path.join(dir, LIB_NAME));
-  const assets = (entry.assets ?? []).map((a) => readText(path.join(dir, assetName(a)))).filter((t) => t !== null);
-  if (!stamp || lib === null || stampHash(stamp.body, lib, assets) !== stamp.hash) {
-    return "modified";
+  const assets = (entry.assets ?? [])
+    .map((a) => path.join(dir, assetName(a)))
+    .map((f) => ({ file: f, text: readText(f) }))
+    .filter((a) => a.text !== null);
+  if (!stamp || lib === null) return "modified";
+  if (stampHash(stamp.body, lib, assets.map((a) => a.text)) !== stamp.hash) {
+    return stampedOverFewerAssets(file, stamp, lib, assets) ? "stale" : "modified";
   }
   return stamp.hash === currentHash ? "ok" : "stale";
 }
@@ -1032,13 +1057,13 @@ function stage(info, files, executable) {
   return git(info.top, ["add", `--chmod=${executable ? "+x" : "-x"}`, "--", ...rel]).ok;
 }
 
-export function copy(info, plugin, entry, scope, manager, force = false) {
+export function copy(info, plugin, entry, scope, manager, force = false, judged = null) {
   if (manager === "husky" && scope === "local") throw new UsageError("husky has no local scope; use --scope shared");
   if (hooksDirOwned(info, scope, manager)) return "blocked";
   if (unsafeTarget(info, plugin, entry, scope, manager)) return "unsafe-path";
   const p = entryPaths(info, plugin, entry, scope, manager);
   const source = sourceScript(plugin, entry);
-  const before = copyState(p.script, entry, sourceHash(plugin, entry));
+  const before = judged ?? copyState(p.script, entry, sourceHash(plugin, entry));
   const hook = manager === "plain" ? dispatcherState(p.dispatcher) : null;
   if ((before === "modified" || hook === "modified") && !force) return "refused";
   const exec = [];
@@ -1144,10 +1169,11 @@ export function configHook(info, plugin, condition, force = false) {
   }
   if (/["$`\\\n]/.test(posix(dir))) throw new UsageError(`${dir} holds a character a hook command cannot quote`);
   const decisions = [];
-  const installed = entries.map((entry) => {
+  const judged = entries.map((entry) => copyState(path.join(dir, entry.script), entry, sourceHash(plugin, entry)));
+  const installed = entries.map((entry, i) => {
     const row = { entry: entry.name, name: hookName(plugin, entry) };
     const script = path.join(dir, entry.script);
-    const before = copyState(script, entry, sourceHash(plugin, entry));
+    const before = judged[i];
     if (before === "modified" && !force) {
       decisions.push({ kind: "modified", entry: entry.name, file: script });
       return { ...row, status: "refused" };
@@ -1980,9 +2006,15 @@ function runCopy(info, plugin, opts, io) {
     return 1;
   }
   const retired = removeRetired(info, plugin, opts.force);
-  const results = pickEntries(plugin, opts.entries).map((entry) => ({
+  const entries = pickEntries(plugin, opts.entries);
+  const judged = entries.map((entry) =>
+    unsafeTarget(info, plugin, entry, opts.scope, manager)
+      ? null
+      : copyState(entryPaths(info, plugin, entry, opts.scope, manager).script, entry, sourceHash(plugin, entry)),
+  );
+  const results = entries.map((entry, i) => ({
     entry: entry.name,
-    status: copy(info, plugin, entry, opts.scope, manager, opts.force),
+    status: copy(info, plugin, entry, opts.scope, manager, opts.force, judged[i]),
   }));
   results.push(...retired);
   io.stdout(JSON.stringify(results));

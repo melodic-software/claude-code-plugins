@@ -69,6 +69,9 @@ The common case: content keyed to a file kind moves to `.claude/rules/<topic>.md
    "<plugin-root>/scripts/render-index.sh" write --file <index-file>
    ```
 
+   `<index-file>` is the file `/instruction-placement:check` resolves (its precedence table), so
+   the write updates the existing block instead of adding a second one.
+
 6. **Verify.** The glob still resolves, the index reports `IN-SYNC`, and the source no longer
    contains the moved text.
 

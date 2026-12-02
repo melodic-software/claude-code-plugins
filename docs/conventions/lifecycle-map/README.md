@@ -199,7 +199,7 @@ on their own change, which runs the `bash-format`, `code-metrics`, `code-tidying
 | `harness-ops` | Apply a Claude Code release loads `harness-ops:changelog` and runs its changelog status and inventory scripts |
 | `implementation` | Apply a Claude Code release loads it; the changelog skill's CI mode runs `/implementation:implement` |
 | `improvement` | Scan the architecture loads `improvement:find` unattended |
-| `instruction-placement` | Required CI runs its `render-index.sh check` on `AGENTS.md` |
+| `instruction-placement` | Required CI runs its `render-index.sh check` on `CLAUDE.md` |
 | `knowledge` | Resolve an issue loads it for page digests |
 | `multi-agent` | The model profiles of Resolve an issue, Resolve merge conflicts, Address review feedback, Fix failing CI, Fix docs, Tidy code by area, Scan the architecture, Measure a skill edit and Apply a Claude Code release resolve through its role map, `reference/defaults.yaml` |
 | `mutation-testing` | Mutation test the change loads `mutation-testing:audit` |
