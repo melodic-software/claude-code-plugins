@@ -20,7 +20,7 @@ import { failingChecks } from "./fix-ci-context.mjs";
 import { traceOnlyFailure } from "./declare-test-scope.mjs";
 import { DEPENDABOT_ID } from "./dependency-classify.mjs";
 import { prHold, reviewReader, unblockCheckNames } from "./gate-source.mjs";
-import { HEAD_LAG_STOP, KILL_SWITCH_STOP, killSwitchStop, laneStop, releasesHead, staleStopHold } from "./limit-stop.mjs";
+import { HEAD_LAG_STOP, KILL_SWITCH_STOP, killSwitchStop, laneStop, releasesHead, staleStopHold, unblockRuns, unblockWorkflow } from "./limit-stop.mjs";
 import { serverFailure } from "./request-budget.mjs";
 import { deadlineWarning } from "./verify-cap.mjs";
 
@@ -29,7 +29,7 @@ const [STOP_CHECK, EARLIER_STOP_CHECK] = unblockCheckNames("fix-ci", "apply-patc
 
 export const DEFAULTS = Object.freeze({
   base: "main",
-  workflow: "pr-unblock.yml",
+  workflow: unblockWorkflow("fix-ci"),
   activity: "fix-ci",
   checkName: CHECK,
   earlierCheckName: EARLIER_CHECK,
@@ -385,7 +385,7 @@ export async function dispatchCiFixes({
   let active;
   let runs;
   try {
-    runs = await api.listWorkflowRuns(workflow);
+    runs = await unblockRuns(api, "listWorkflowRuns", workflow);
     active = runs.filter((run) => run.status !== "completed");
   } catch (error) {
     log(`::warning::${workflow} run listing ${error.rateLimited ? "is rate limited" : "could not be read"} (${error.message}); no fix-ci dispatched, a later run retries`);
@@ -400,7 +400,7 @@ export async function dispatchCiFixes({
       node,
       label: "fix-ci ",
       note: () => ` (cause: ${cause()})`,
-      inputs: { "pr-number": String(node.number), activity, "dispatcher-run-id": String(runId) },
+      inputs: { "pr-number": String(node.number), "dispatcher-run-id": String(runId) },
     });
     if (id === null) {
       failed += 1;
@@ -558,6 +558,7 @@ export async function dispatchCiFixes({
 const [TEST_SCOPE_CHECK, EARLIER_TEST_SCOPE_CHECK] = unblockCheckNames("fix-test-scope", "fix-test-scope");
 
 export const TEST_SCOPE_DEFAULTS = Object.freeze({
+  workflow: unblockWorkflow("fix-test-scope"),
   activity: "fix-test-scope",
   checkName: TEST_SCOPE_CHECK,
   earlierCheckName: EARLIER_TEST_SCOPE_CHECK,
@@ -593,7 +594,7 @@ export async function dispatchTestScope({
   listed,
   record = emptyRecord(),
   base = DEFAULTS.base,
-  workflow = DEFAULTS.workflow,
+  workflow = TEST_SCOPE_DEFAULTS.workflow,
   actionsAppId = DEFAULTS.actionsAppId,
   maxDispatch = TEST_SCOPE_DEFAULTS.maxDispatch,
 }) {
@@ -617,7 +618,7 @@ export async function dispatchTestScope({
         markHandled(record, checkName, node.headRefOid);
         continue;
       }
-      active ??= (await api.listWorkflowRuns(workflow)).filter((run) => run.status !== "completed");
+      active ??= (await unblockRuns(api, "listWorkflowRuns", workflow)).filter((run) => run.status !== "completed");
       const inFlight = active.find((run) => isPrUnblockTitle(run.display_title, activity, node.number));
       if (inFlight) {
         log(`skip ${activity} #${node.number}: ${workflow} run ${inFlight.id} is not done yet`);
@@ -628,7 +629,7 @@ export async function dispatchTestScope({
       continue;
     }
     sent += 1;
-    const id = await sendDispatch(api, log, { workflow, base, node, label: `${activity} `, errorLabel: `${activity} `, inputs: { "pr-number": String(node.number), activity, "dispatcher-run-id": String(runId) } });
+    const id = await sendDispatch(api, log, { workflow, base, node, label: `${activity} `, errorLabel: `${activity} `, inputs: { "pr-number": String(node.number), "dispatcher-run-id": String(runId) } });
     if (id === null) {
       failed += 1;
     } else {
