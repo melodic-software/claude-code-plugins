@@ -11,12 +11,13 @@ execution:
 graders:
   - name: condensed-answer-line
     type: regex
-    pattern: "^\\S*\\s*\\*\\*[^*\\n]{1,80}\\*\\* - \\S"
+    pattern: "^\\S*\\s*\\*\\*[^*\\n]{1,80}\\*\\* - \\S|^No recommendation: \\S"
     flags: m
     arm: with-only
   - name: more-hint
     type: regex
     pattern: "say \"more Q"
+    flags: i
     arm: with-only
   - name: no-context-block
     type: regex

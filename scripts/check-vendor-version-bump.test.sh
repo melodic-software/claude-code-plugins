@@ -231,6 +231,15 @@ fi
 rm -rf "$f"
 
 base_fixture f
+git -C "$f" rm -rq plugins/beta
+if out="$(run_gate "$f" --check-bump HEAD 2>&1)" && grep -q "plugins/beta/ is deleted" <<<"$out"; then
+  ok "a plugin deleted on the branch is exempt (nothing left to version)"
+else
+  fail "deleted plugin's vendor tree should be exempt, got: $out"
+fi
+rm -rf "$f"
+
+base_fixture f
 echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
 git -C "$f" rm -q plugins/alpha/.claude-plugin/plugin.json
 if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then

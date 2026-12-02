@@ -1249,7 +1249,7 @@ async function didNoWork(jobsOf, refusalOf, runs) {
     }
     const named = (name) => namedJobs(jobs, name);
     const calls = RESOLVE_CALLS.flatMap(named);
-    const budgetSteps = calls.flatMap((job) => (job?.steps ?? []).filter((step) => step?.conclusion === "success" && BUDGET_STEP.test(String(step?.name))));
+    const budgetSteps = [...ADMIT.flatMap(named), ...calls].flatMap((job) => (job?.steps ?? []).filter((step) => step?.conclusion === "success" && BUDGET_STEP.test(String(step?.name))));
     const budget = budgetSteps.length > 0;
     for (const step of budgetSteps) {
       const until = BUDGET_STEP.exec(step.name)[1] ?? "";
