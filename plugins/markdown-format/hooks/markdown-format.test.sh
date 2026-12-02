@@ -82,7 +82,7 @@ fi
 
 if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
   # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
-  EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","MARKDOWN_FORMAT_ENABLED","--skip-unless-stdin-contains",".md","${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh"]'
+  EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","MARKDOWN_FORMAT_ENABLED","--skip-unless-batch-writes","\\.(md|mdc)$","${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh"]'
   expect "hooks.json: no PostToolUse row" "0" "$(jq '[.hooks.PostToolUse // [] | .[]] | length' "$HOOKS_JSON")"
   expect "hooks.json: one PostToolBatch group with one handler" "1 1" "$(jq -r '.hooks.PostToolBatch | "\(length) \(.[0].hooks | length)"' "$HOOKS_JSON")"
   expect "hooks.json: the batch handler has no matcher, no if, and runs the script behind the .md prefilter" \
@@ -407,9 +407,9 @@ expect "the record command was not called" "no" "$([[ -e "$WORK/record-ran" ]] &
 CENSUS="$REPO_ROOT/scripts/hook-census.sh"
 if [[ -f "$CENSUS" ]] && command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve true 2>/dev/null; then
   out="$(bash "$CENSUS" markdown-format PostToolBatch markdown-format.sh \
-    '{"session_id":"census","hook_event_name":"PostToolBatch","cwd":"@DIR@","tool_calls":[{"tool_name":"Read","tool_input":{"file_path":"@DIR@/main.py"},"tool_use_id":"toolu_census","tool_response":"import os"}]}' \
+    '{"session_id":"census","hook_event_name":"PostToolBatch","cwd":"@DIR@","tool_calls":[{"tool_name":"Read","tool_input":{"file_path":"@DIR@/README.md"},"tool_use_id":"toolu_census","tool_response":"1\t# readme"}]}' \
     --check 'test ! -s "$HOOK_STDOUT"')"
-  expect "spawn budget: a batch with no Markdown costs only the node launcher" "spawns=1" "${out%% *}"
+  expect "spawn budget: a batch that only reads a .md file costs only the node launcher" "spawns=1" "${out%% *}"
 else
   echo "NOTE: a working strace or scripts/hook-census.sh is absent; the spawn budget case did not run."
 fi

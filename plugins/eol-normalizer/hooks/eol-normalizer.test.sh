@@ -36,7 +36,7 @@ if ! command -v jq >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
 fi
 
 # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
-EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","EOL_NORMALIZER_ENABLED","--skip-unless-stdin-contains","file_path","${CLAUDE_PLUGIN_ROOT}/hooks/eol-normalizer.sh"]'
+EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","EOL_NORMALIZER_ENABLED","--skip-unless-batch-writes","^","${CLAUDE_PLUGIN_ROOT}/hooks/eol-normalizer.sh"]'
 expect "hooks.json: no PostToolUse row" "0" "$(jq '[.hooks.PostToolUse // [] | .[]] | length' "$HOOKS_JSON")"
 expect "hooks.json: no Stop row (the entry reports nothing, so there is no end-of-turn mode)" "0" "$(jq '[.hooks.Stop // [] | .[]] | length' "$HOOKS_JSON")"
 expect "hooks.json: one hook command outside SessionStart" "1" "$(jq '[.hooks | del(.SessionStart)[][].hooks[]] | length' "$HOOKS_JSON")"
@@ -142,6 +142,16 @@ if [[ ! -e "$case_dir/started" && $? -eq 0 && -z "$row_out" ]]; then
   ok "row-gate: a batch with no file_path never starts the script"
 else
   fail "row-gate: a batch with no file_path started the script or printed output ($row_out)"
+fi
+
+case_dir="$ROWGATE/read-only"
+mkdir -p "$case_dir"
+row_out=$(run_opt "$case_dir" true node "${ROW_ARGS_RUN[@]}" <<<'{"session_id":"row-3","hook_event_name":"PostToolBatch","tool_calls":[{"tool_name":"Read","tool_input":{"file_path":"a.py"}},{"tool_name":"Grep","tool_input":{"pattern":"x","path":"b.ts"}},{"tool_name":"Glob","tool_input":{"pattern":"*.md"}}]}')
+row_rc=$?
+if [[ ! -e "$case_dir/started" && $row_rc -eq 0 && -z "$row_out" ]]; then
+  ok "row-gate: a Read, Grep and Glob batch never starts bash"
+else
+  fail "row-gate: a Read, Grep and Glob batch started bash or printed output (rc=$row_rc out=$row_out)"
 fi
 
 if ! command -v git >/dev/null 2>&1; then

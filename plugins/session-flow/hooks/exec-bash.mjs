@@ -55,6 +55,31 @@ function directory(value) {
   return value === undefined || value.startsWith("-") ? null : value;
 }
 
+function pattern(value) {
+  if (!value || value.startsWith("-")) return null;
+  try {
+    return new RegExp(value, "m");
+  } catch {
+    return null;
+  }
+}
+
+const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit"]);
+
+export function batchWrites(re, input) {
+  let calls;
+  try {
+    calls = JSON.parse(input.toString("utf8"))?.tool_calls;
+  } catch {
+    return true;
+  }
+  const list = Array.isArray(calls) ? calls : calls && typeof calls === "object" ? Object.values(calls) : [];
+  return list.some((call) => {
+    const file = WRITE_TOOLS.has(call?.tool_name) ? call.tool_input?.file_path : undefined;
+    return typeof file === "string" && re.test(file);
+  });
+}
+
 const optionValues = (names, env) => names.map((name) => env[`CLAUDE_PLUGIN_OPTION_${name}`]);
 const unsetOrTrue = (v) => v === undefined || v === "" || v === "true";
 
@@ -89,6 +114,13 @@ const FLAGS = {
     problem: "needs non-empty text to look for in stdin",
     onStall: false,
     open: (text, input) => input.includes(text),
+  },
+  "--skip-unless-batch-writes": {
+    phase: "stdin",
+    parse: pattern,
+    problem: "needs a regular expression for the written file paths",
+    onStall: false,
+    open: (re, input) => batchWrites(re, input),
   },
   "--skip-unless-marker": {
     phase: "stdin",
