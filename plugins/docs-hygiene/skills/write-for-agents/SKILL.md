@@ -10,7 +10,7 @@ metadata:
 
 # Write For Agents
 
-## Why this skill exists
+## Scope
 
 The docs-hygiene siblings audit docs that already exist. This skill is the write-side complement:
 it fires while the doc is written, so the problems the audits catch are never created. Its scope

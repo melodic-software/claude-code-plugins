@@ -83,8 +83,8 @@ Pick the jobs the question needs and invoke each via the Skill tool, in this ord
   skip new research; an existing synthesis skips synthesize.
 - **Args for each skill**: the stage with its signals, the audience, the evidence list, the team
   settings (`jtbd_school`, `research_paths`, `persona_paths`, `output_home`, and `loaded` or the
-  skipped reason), the usable routes for that skill's `job` values in the table (rows with `present: true`, a `status` other than
-  `deferred` and `reachable` not `false`, in rank order, or "none usable"), the user's question, and
+  skipped reason), the usable routes for that skill's `job` values in the table (the rows
+  `${CLAUDE_PLUGIN_ROOT}/reference/context-and-route.md` "Route" would use, in rank order, or "none usable"), the user's question, and
   the previous step's deliverable path when there is one. The skill then states none of it again.
 - **Multi-job cases**: "who is it for" at `idea` runs plan-user-research for the research
   questions and the assumptions to test, then synthesize for proto-personas labeled

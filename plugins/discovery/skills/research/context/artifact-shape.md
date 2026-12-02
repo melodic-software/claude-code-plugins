@@ -4,6 +4,15 @@ The on-disk shape of a `/discovery:research` run's output. `SKILL.md` carries th
 an index"); this file carries the schema and the reasoning. `EXPLORE.md` follows the same shape with
 `EXPLORE-<section>.md` sidecars.
 
+## Contents
+
+- [Why an index at every size, not past a threshold](#why-an-index-at-every-size-not-past-a-threshold)
+- [The index: `RESEARCH.md`](#the-index-researchmd)
+- [The sidecars: `RESEARCH-<section>.md`](#the-sidecars-research-sectionmd)
+- [The fetch log: the written record criteria 6 and 9 are graded against](#the-fetch-log-the-written-record-criteria-6-and-9-are-graded-against)
+- [Two placement rules, both required](#two-placement-rules-both-required)
+- [The `EXPLORE.md` sidecar header: a different evidence kind](#the-exploremd-sidecar-header-a-different-evidence-kind)
+
 ## Why an index at every size, not past a threshold
 
 A size threshold makes the artifact's shape depend on how much the run happened to write, so a

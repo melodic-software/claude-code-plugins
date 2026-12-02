@@ -2,6 +2,7 @@
 // GENERATED from lib/exec-bash.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -382,6 +383,178 @@ const BPS_SEED_MAX_LIST = 24576;
 const BPS_SEED_TIMEOUT_MS = 5000;
 export const bpsSeedPlatform = (platform) => platform === "win32";
 
+/** The sha256 of the HOOK_BPS_JQ program bpsTree reproduces; a library whose program differs seeds nothing. */
+export const BPS_JQ_SHA256 = "299dc308b553251ea02ca14ae1ea0711a3c21c543716e7fcdbef820794a36e89";
+
+const bpsShape = (ok, what) => {
+  if (!ok) throw new Error(`bps tree: unexpected ${what}`);
+};
+const bpsNum = (v) => {
+  bpsShape(typeof v === "number" && Number.isFinite(v), "offset");
+  return v;
+};
+const bpsStr = (v) => {
+  bpsShape(typeof v === "string", "value");
+  return v;
+};
+const jqAlt = (v, d) => (v === null || v === undefined || v === false ? d : v);
+const bpsList = (v) => {
+  const a = jqAlt(v, []);
+  bpsShape(Array.isArray(a), "list");
+  return a;
+};
+const bpsParts = (w) => (w === null || w === undefined ? [] : bpsList(w.Parts));
+const bpsOff = (o, k) => bpsNum(o?.[k]?.Offset);
+const stableBy = (items, key) =>
+  items
+    .map((it, i) => ({ it, i, k: key(it) }))
+    .sort((a, b) => {
+      for (let j = 0; j < a.k.length; j++) if (a.k[j] !== b.k[j]) return a.k[j] - b.k[j];
+      return a.i - b.i;
+    })
+    .map((e) => e.it);
+
+const litText = (s) => bpsStr(s).replace(/\\\n/g, "").replace(/\\([\s\S])/g, "$1");
+const dqText = (s) => bpsStr(s).replace(/\\\n/g, "").replace(/\\(["\\$`])/g, "$1");
+const bpsSpan = (o) => ["S", `${bpsOff(o, "Pos")}:${bpsOff(o, "End")}`];
+
+function bpsPieces(w) {
+  const out = [];
+  for (const p of bpsParts(w)) {
+    if (p.Type === "Lit") out.push(["L", litText(p.Value)]);
+    else if (p.Type === "SglQuoted") out.push([p.Dollar ? "A" : "L", bpsStr(jqAlt(p.Value, ""))]);
+    else if (p.Type === "DblQuoted") for (const d of bpsParts(p)) out.push(d.Type === "Lit" ? ["L", dqText(d.Value)] : bpsSpan(d));
+    else out.push(bpsSpan(p));
+  }
+  return out;
+}
+const isQuotedPart = (p) => p.Type === "SglQuoted" || p.Type === "DblQuoted";
+const hasQuoted = (w) => bpsParts(w).some(isQuotedPart);
+const hasPlain = (w) => bpsParts(w).some((p) => !isQuotedPart(p));
+const hasEsc = (w) =>
+  bpsParts(w).some(
+    (p) =>
+      p.Type === "Lit" &&
+      (bpsStr(p.Value).includes("\\") || bpsOff(p, "End") - bpsOff(p, "Pos") !== Buffer.byteLength(p.Value, "utf8")),
+  );
+const prov = (w) => (hasQuoted(w) || hasEsc(w) ? (hasQuoted(w) && !hasPlain(w) ? 2 : 1) : 0);
+const emitWord = (q, ps) => [q, ps.length, ...ps.flat()];
+const bpsWord = (w) => emitWord(prov(w), bpsPieces(w));
+const textWord = (s) => emitWord(0, [["L", s]]);
+const spanWord = (o) => emitWord(0, [bpsSpan(o)]);
+
+function bpsAssign(a) {
+  if (a.Array !== null && a.Array !== undefined) return spanWord(a);
+  if (a.Naked) {
+    if (a.Name) return textWord(bpsStr(a.Name.Value));
+    if (a.Value) return bpsWord(a.Value);
+    return spanWord(a);
+  }
+  const v = jqAlt(a.Value, { Parts: [] });
+  const end = a.Value === null || a.Value === undefined ? bpsOff(a, "End") : bpsNum(jqAlt(a.Value?.Pos?.Offset, bpsOff(a, "End")));
+  return emitWord(prov(v), [["S", `${bpsOff(a, "Pos")}:${end}`], ...bpsPieces(v)]);
+}
+
+const CLOSERS = { Block: "}", Subshell: ")", IfClause: "fi", WhileClause: "done", ForClause: "done", CaseClause: "esac" };
+
+function bpsArgv(c) {
+  if (c === null || c === undefined) return [];
+  switch (c.Type) {
+    case "CallExpr":
+      return stableBy(
+        [
+          ...bpsList(c.Assigns).map((a) => ({ o: bpsOff(a, "Pos"), w: bpsAssign(a) })),
+          ...bpsList(c.Args).map((w) => ({ o: bpsOff(w, "Pos"), w: bpsWord(w) })),
+        ],
+        (e) => [e.o],
+      ).map((e) => e.w);
+    case "DeclClause":
+      return [textWord(bpsStr(c.Variant?.Value)), ...bpsList(c.Args).map(bpsAssign)];
+    case "LetClause":
+      return [textWord("let"), ...bpsList(c.Exprs).map(spanWord)];
+    case "TestClause":
+      return [textWord("[["), spanWord(c.X), textWord("]]")];
+    case "ForClause":
+      if (c.Loop?.Type !== "WordIter") return [];
+      return [textWord("for"), textWord(bpsStr(c.Loop.Name?.Value)), textWord("in"), ...bpsList(c.Loop.Items).map(bpsWord)];
+    case "CaseClause":
+      return [textWord("case"), bpsWord(c.Word), textWord("in")];
+    default:
+      return [];
+  }
+}
+
+const redirOp = (o) => (o === "&>" ? ">" : o === "&>>" ? ">>" : bpsStr(o));
+const opaque = (w) => (bpsParts(w).length === 1 && bpsParts(w)[0].Type === "ProcSubst" ? 1 : 0);
+const bpsRedir = (r) => [redirOp(r.Op), jqAlt(r.N?.Value, ""), prov(r.Word), opaque(r.Word), ...bpsWord(r.Word)];
+
+function bpsStmt(s) {
+  const a = bpsArgv(s.Cmd);
+  const r = bpsList(s.Redirs);
+  const closer = () => CLOSERS[bpsStr(s.Cmd.Type)] ?? ")";
+  const w = a.length > 0 ? a : s.Cmd !== null && s.Cmd !== undefined && r.length > 0 ? [textWord(closer())] : [];
+  if (w.length === 0) return null;
+  return { o: bpsOff(s, "Pos"), t: ["G", w.length, r.length, ...w.flat(), ...r.flatMap(bpsRedir)] };
+}
+
+const stripQuotes = (w) =>
+  bpsParts(w)
+    .map((p) => (p.Type === "Lit" ? litText(p.Value) : jqAlt(p.Value, bpsList(p.Parts).map((x) => jqAlt(x.Value, "")).join(""))))
+    .map(bpsStr)
+    .join("");
+
+function jqObjects(node, out = []) {
+  if (Array.isArray(node)) for (const v of node) jqObjects(v, out);
+  else if (node !== null && typeof node === "object") {
+    out.push(node);
+    for (const v of Object.values(node)) jqObjects(v, out);
+  }
+  return out;
+}
+
+const isHeredocOp = (o) => o.Op === "<<" || o.Op === "<<-";
+
+function shellQuote(v) {
+  bpsShape(typeof v === "string" || Number.isInteger(v), "scalar");
+  return `'${String(v).replaceAll("'", "'\\''")}'`.replaceAll("\n", () => "'$'\\n''").replaceAll("\r", () => "'$'\\r''");
+}
+
+/** HOOK_BPS_JQ (lib/hook-utils.sh) over a tree shfmt --to-json emits; a tree whose shape it checks and does not expect throws, and bpsSeed then seeds nothing. */
+export function bpsTree(tree) {
+  const all = jqObjects(tree);
+  const bodies = all
+    .filter((o) => o.Hdoc?.Pos !== null && o.Hdoc?.Pos !== undefined)
+    .map((o) => [bpsOff(o.Hdoc, "Pos"), bpsOff(o.Hdoc, "End")]);
+  const segs = all
+    .filter((o) => (Object.hasOwn(o, "Cmd") || Object.hasOwn(o, "Redirs")) && !Object.hasOwn(o, "Type"))
+    .map(bpsStmt)
+    .filter(Boolean)
+    .map((s) => ({ ...s, k: bodies.some(([a, b]) => s.o >= a && s.o < b) ? 1 : 0 }));
+  const heredocs = all.filter(isHeredocOp).map((o) => ({
+    o: bpsOff(o, "OpPos"),
+    t: [
+      "H",
+      bpsNum(jqAlt(o.Hdoc?.Pos?.Offset, -1)),
+      bpsOff(o, "OpPos"),
+      hasQuoted(o.Word) || hasEsc(o.Word) ? 1 : 0,
+      o.Op === "<<-" ? 1 : 0,
+      stripQuotes(o.Word),
+    ],
+  }));
+  const arrays = all.filter((o) => o.Array !== null && o.Array !== undefined).map((o) => ["Y", bpsOff(o, "End")]);
+  return [
+    ...stableBy(segs, (s) => [s.k, s.o]).flatMap((s) => s.t),
+    ...stableBy(heredocs, (h) => [h.o]).flatMap((h) => h.t),
+    ...(all.some((o) => o.Type === "ExtGlob") ? ["E"] : []),
+    ...stableBy(arrays, (y) => [y[1]]).flat(),
+    ...all
+      .filter((o) => o.Type === "CmdSubst" && o.Backquotes)
+      .flatMap((o) => ["B", bpsOff(o, "Pos"), bpsOff(o, "End"), jqObjects(o).some(isHeredocOp) ? 1 : 0]),
+  ]
+    .map(shellQuote)
+    .join(" ");
+}
+
 export function bpsSeed(input, libPath, run = spawnSync, resolve = (name) => resolveTool(name, process.env, process.platform, isFile)) {
   let command;
   try {
@@ -398,16 +571,17 @@ export function bpsSeed(input, libPath, run = spawnSync, resolve = (name) => res
   } catch {
     return null;
   }
-  if (!program) return null;
+  if (!program || createHash("sha256").update(program).digest("hex") !== BPS_JQ_SHA256) return null;
   const shfmt = resolve("shfmt");
-  const jq = resolve("jq");
-  if (!shfmt || !jq) return null;
-  const opts = { timeout: BPS_SEED_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 << 20 };
-  const json = run(shfmt, ["-ln", "bash", "--to-json"], { ...opts, input: command });
+  if (!shfmt || !resolve("jq")) return null;
+  const json = run(shfmt, ["-ln", "bash", "--to-json"], { timeout: BPS_SEED_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 << 20, input: command });
   if (json.error || json.status !== 0) return null;
-  const list = run(jq, ["-j", program], { ...opts, input: json.stdout });
-  if (list.error || list.status !== 0) return null;
-  const value = list.stdout.toString("utf8").replace(/\n+$/, "").replace(/\r$/, "");
+  let value;
+  try {
+    value = bpsTree(JSON.parse(json.stdout.toString("utf8")));
+  } catch {
+    return null;
+  }
   if (value.length > BPS_SEED_MAX_LIST || value.includes("\0")) return null;
   return { key: command, value };
 }

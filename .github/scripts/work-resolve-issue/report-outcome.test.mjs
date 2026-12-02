@@ -28,6 +28,7 @@ import {
   parseOutcomeMarker,
   pruneBranches,
   heldPaths,
+  pathHoldsOn,
   readHoldPaths,
   readFunding,
   readChecks,
@@ -73,7 +74,7 @@ const fieldReader = (fields) => {
   }, fields);
   return statusReader({ github, repository: "o/r", config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {} });
 };
-import { isPersonReason, parseReason } from "../lib/stop-reason.mjs";
+import { isPersonReason, parseHoldReason, parseReason } from "../lib/stop-reason.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { chain, DIFF_TEXT, LISTED } from "../pr-merge/capped-compare.fixture.mjs";
 import { ADMISSION_RECORD_MARKER, recordBody } from "../lib/admission-record.mjs";
@@ -436,7 +437,19 @@ test("with path holds off a denied path holds nothing, and on it holds the PR", 
     assert.deepEqual(holdPaths, ["a/**"]);
     assert.ok(decideDone({ holdPaths, changedFiles: ["a/x.md"] }).hold);
   });
-  withDir({ "resolved-config.json": "{" }, (dir) => assert.equal(heldPaths(join(dir, "resolved-config.json")), null));
+  withDir({ "resolved-config.json": "{" }, (dir) => assert.deepEqual(heldPaths(join(dir, "resolved-config.json")), [], "an unreadable config reads path holds off"));
+  withDir({ "resolved-config.json": JSON.stringify({ merge: { "diff-check": { "path-holds": true } } }) }, (dir) =>
+    assert.equal(heldPaths(join(dir, "resolved-config.json")), null, "with path holds on, a missing denied-path list holds"),
+  );
+});
+
+test("pathHoldsOn reads merge.diff-check.path-holds, and an unreadable config reads it off", () => {
+  for (const [value, expected] of [[true, true], [false, false], [undefined, false]]) {
+    withDir({ "resolved-config.json": JSON.stringify({ merge: { "diff-check": value === undefined ? {} : { "path-holds": value } } }) }, (dir) =>
+      assert.equal(pathHoldsOn(join(dir, "resolved-config.json")), expected, String(value)),
+    );
+  }
+  withDir({ "resolved-config.json": "{" }, (dir) => assert.equal(pathHoldsOn(join(dir, "resolved-config.json")), false));
 });
 
 test("an unreadable resolved config reads as no denied-path list and holds the PR", () => {
@@ -925,6 +938,7 @@ test("a pushback holds only for an explicit hold code, never for a security word
     assert.equal(plan.action, "hand-back", `${cause} ${reason}`);
     assert.equal(plan.stop, stop, `${cause} ${reason}`);
     assert.equal(parseReason(plan.comment).reason, code, plan.comment);
+    assert.deepEqual(parseHoldReason(plan.comment), { lane: "work-resolve-issue", reason: code }, `the needs-human marker carries the person reason, never workflow: ${plan.comment}`);
   }
   for (const cause of ["cost", "host-only", "stopped", "pushback-means"]) {
     assert.equal(run("Which helper should change?", cause).stop, "pushback-means", cause);
@@ -1092,6 +1106,9 @@ function fakeFetch(routes) {
 }
 
 const jsonResponse = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+const PATH_HOLDS_ON = { "resolved-config.json": JSON.stringify({ merge: { "diff-check": { "path-holds": true } } }) };
+const pathHoldsEnv = (dir) => ({ ...env(dir), RESOLVED_CONFIG: join(dir, "resolved-config.json") });
 
 function env(dir) {
   return {
@@ -1696,8 +1713,8 @@ test("main refuses an escalation reason it does not know and writes nothing", as
 });
 
 test("main on done opens a ready PR from the branch, labels it do-not-merge when it holds, and writes nothing to the issue", async () => {
-  await withDir(
-    { "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() },
+  await withAsyncDir(
+    { "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile(), ...PATH_HOLDS_ON },
     async (dir) => {
       const { fetch, calls } = fakeFetch([
         ["GET", /\/issues\/77$/, ...ISSUE.slice(1)],
@@ -1708,7 +1725,7 @@ test("main on done opens a ready PR from the branch, labels it do-not-merge when
         ["POST", /\/pulls$/, 201, { number: 90, html_url: "https://example/o/r/pull/90" }],
         ["POST", /\/issues\/90\/labels$/, 200, []],
       ]);
-      assert.equal(await main({ env: env(dir), fetch }), 0);
+      assert.equal(await main({ env: pathHoldsEnv(dir), fetch }), 0);
       const pull = calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls")).body;
       assert.equal(pull.draft, false);
       assert.equal(pull.head, BRANCH);
@@ -1735,6 +1752,29 @@ const evalRoutes = (comments) => [
   ["POST", /\/issues\/90\/comments$/, 201, {}],
 ];
 
+
+test("main with path holds off opens the PR unheld when the hold-path list does not read, and logs the hold it skipped", async () => {
+  await withAsyncDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() }, async (dir) => {
+    const { fetch, calls } = fakeFetch([
+      ["GET", /\/issues\/77$/, ...ISSUE.slice(1)],
+      branchTip(),
+      ["GET", /\/repos\/o\/r$/, 200, { default_branch: "main" }],
+      ["GET", /\/compare\//, 200, { files: [{ filename: "README.md" }] }],
+      ["GET", /\/pulls$/, 200, []],
+      ["POST", /\/pulls$/, 201, { number: 90, html_url: "https://example/o/r/pull/90" }],
+    ]);
+    const logged = [];
+    const log = console.log;
+    console.log = (line) => logged.push(String(line));
+    try {
+      assert.equal(await main({ env: env(dir), fetch }), 0);
+    } finally {
+      console.log = log;
+    }
+    assert.ok(!calls.some((c) => c.path.endsWith("/issues/90/labels")), "no do-not-merge");
+    assert.ok(logged.some((line) => line.startsWith("report-outcome: merge.diff-check.path-holds is off")), logged.join("\n"));
+  });
+});
 test("main holds a PR whose issue is eval-gated: do-not-merge, then the eval reason comment", async () => {
   assert.equal(
     evalHoldComment(16803),
@@ -1755,9 +1795,9 @@ test("main holds a PR whose issue is eval-gated: do-not-merge, then the eval rea
 test("main holds an eval-gated PR that a person must also merge with both reasons, each on its own line", async () => {
   const both = evalHoldComment(77, true).split("\n");
   assert.ok(both.includes("<!-- pr-hold reason=eval -->") && both.includes("<!-- pr-hold reason=person -->"), both.join("\n"));
-  await withDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() }, async (dir) => {
+  await withAsyncDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile(), ...PATH_HOLDS_ON }, async (dir) => {
     const { fetch, calls } = fakeFetch(evalRoutes([]));
-    assert.equal(await main({ env: env(dir), fetch }), 0);
+    assert.equal(await main({ env: pathHoldsEnv(dir), fetch }), 0);
     const writes = calls.filter((c) => c.method === "POST" && c.path.startsWith("/repos/o/r/issues/90/"));
     assert.deepEqual(writes.map((c) => [c.path, c.body]), [
       ["/repos/o/r/issues/90/labels", { labels: ["do-not-merge"] }],
@@ -1767,12 +1807,12 @@ test("main holds an eval-gated PR that a person must also merge with both reason
 });
 
 test("main posts the eval hold comment once: a rerun finds the lanes App's", async () => {
-  await withDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() }, async (dir) => {
+  await withAsyncDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile(), ...PATH_HOLDS_ON }, async (dir) => {
     const prior = [{ user: { login: "melodic-automation-lanes[bot]" }, body: evalHoldComment(77, true) }];
     const routes = evalRoutes(prior);
     routes[4] = ["GET", /\/pulls$/, 200, [{ number: 90, user: { login: "melodic-automation-lanes[bot]" }, head: { sha: "c".repeat(40) }, labels: [{ name: HOLD_LABEL }] }]];
     const { fetch, calls } = fakeFetch(routes);
-    assert.equal(await main({ env: env(dir), fetch }), 0);
+    assert.equal(await main({ env: pathHoldsEnv(dir), fetch }), 0);
     assert.ok(!calls.some((c) => c.method === "POST" && c.path.endsWith("/issues/90/comments")));
   });
 });
@@ -1868,8 +1908,8 @@ test("main on done writes the runner's check results into the PR body", async ()
 });
 
 test("main on done with Refs opens the PR and writes nothing to the issue", async () => {
-  await withDir(
-    { "work-outcome.json": JSON.stringify({ ...done, remaining: ["Part B"] }), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() },
+  await withAsyncDir(
+    { "work-outcome.json": JSON.stringify({ ...done, remaining: ["Part B"] }), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile(), ...PATH_HOLDS_ON },
     async (dir) => {
       const { fetch, calls } = fakeFetch([
         ["GET", /\/issues\/77$/, ...ISSUE.slice(1)],
@@ -1879,7 +1919,7 @@ test("main on done with Refs opens the PR and writes nothing to the issue", asyn
         ["GET", /\/pulls$/, 200, []],
         ["POST", /\/pulls$/, 201, { number: 90 }],
       ]);
-      assert.equal(await main({ env: env(dir), fetch }), 0);
+      assert.equal(await main({ env: pathHoldsEnv(dir), fetch }), 0);
       const writes = calls.filter((c) => c.method !== "GET" && c.path !== "/graphql").map((c) => `${c.method} ${c.path}`);
       assert.deepEqual(writes, ["POST /repos/o/r/pulls", "POST /repos/o/r/issues/90/labels", "POST /repos/o/r/issues/90/comments"]);
       assert.ok(calls.find((c) => c.path.endsWith("/pulls") && c.method === "POST").body.body.startsWith("Refs: #77\n"));
@@ -1932,8 +1972,8 @@ test("main after a dropped PR create reads the PR back, and never creates it aga
 });
 
 test("main on a rerun reuses the open PR from the branch", async () => {
-  await withDir(
-    { "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() },
+  await withAsyncDir(
+    { "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile(), ...PATH_HOLDS_ON },
     async (dir) => {
       const { fetch, calls } = fakeFetch([
         ["GET", /\/issues\/77$/, ...ISSUE.slice(1)],
@@ -1943,7 +1983,7 @@ test("main on a rerun reuses the open PR from the branch", async () => {
         ["GET", /\/pulls$/, 200, [{ number: 90, user: { login: "melodic-automation-lanes[bot]" } }]],
         ["POST", /\/issues\/90\/labels$/, 200, []],
       ]);
-      assert.equal(await main({ env: env(dir), fetch }), 0);
+      assert.equal(await main({ env: pathHoldsEnv(dir), fetch }), 0);
       assert.ok(!calls.some((c) => c.method === "POST" && c.path.endsWith("/pulls")));
       assert.deepEqual(calls.filter((c) => c.path.endsWith("/issues/90/labels")).map((c) => c.body), [{ labels: ["do-not-merge"] }]);
     },
@@ -4158,7 +4198,7 @@ test("a matched word cannot mention, link, close, or add markup to the comment",
     const plan = wordsPlan(reason);
     assert.equal(plan.stop, "security-risk", reason);
     assert.ok(wordLine(plan.comment)?.startsWith(`${WORD_LINE}\`${word}\`.`), plan.comment);
-    assert.equal(plan.comment.split("\n").filter((line) => line.startsWith("<!--")).length, 3, plan.comment);
+    assert.equal(plan.comment.split("\n").filter((line) => line.startsWith("<!--")).length, 4, plan.comment);
   }
 });
 
@@ -5910,4 +5950,24 @@ test("the required sections come from pr_body_required_sections, and nothing usa
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("with path holds off an unread hold-path or changed-file list holds nothing, and on it holds the PR", () => {
+  const facts = { issueLabels: ["agent-ready"], humanMerge: false, checks: NO_CHECKS };
+  for (const [name, inputs] of [
+    ["an unread hold-path list", { holdPaths: null, changedFiles: ["a/x.md"] }],
+    ["an unread changed-file list", { holdPaths: [], changedFiles: null }],
+    ["a denied path", { holdPaths: ["a/**"], changedFiles: ["a/x.md"] }],
+  ]) {
+    assert.equal(mustHold({ ...facts, ...inputs, pathHolds: false }), false, `off: ${name}`);
+    assert.equal(mustHold({ ...facts, ...inputs, pathHolds: true }), true, `on: ${name}`);
+    assert.equal(mustHold({ ...facts, ...inputs }), true, `unset reads on: ${name}`);
+    assert.equal(decideDone({ ...inputs, pathHolds: false }).hold, false, `decide off: ${name}`);
+    assert.equal(decideDone({ ...inputs, pathHolds: true }).hold, true, `decide on: ${name}`);
+    assert.equal(reusePlan({ ...CLEAN_REUSE, ...inputs, pathHolds: false }).hold, false, `reuse off: ${name}`);
+    assert.equal(reusePlan({ ...CLEAN_REUSE, ...inputs, pathHolds: true }).hold, true, `reuse on: ${name}`);
+  }
+  assert.equal(mustHold({ ...facts, holdPaths: [], changedFiles: [], humanMerge: true, pathHolds: false }), true, "a trusted merge: human label still holds");
+  assert.equal(mustHold({ ...facts, holdPaths: [], changedFiles: [], issueLabels: ["provenance: untrusted"], pathHolds: false }), true, "an untrusted label still holds");
+  assert.equal(mustHold({ ...facts, holdPaths: [], changedFiles: [], reused: true, checks: { ...CLEAN_CHECKS, scan: "found" }, pathHolds: false }), true, "a reuse scan finding still holds");
 });

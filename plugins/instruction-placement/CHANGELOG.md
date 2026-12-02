@@ -3,6 +3,14 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.14] - 2026-12-02
+
+### Changed
+
+- The findings-artifact contract stops counting the plugin's skills.
+- `/instruction-placement:setup` `check inspect` and `apply install-git-hooks`: the shared install procedure now lives in `reference/git-hook-decisions.md` beside the decisions table, and the skill names only its own entries and notes.
+- Long reference files gain a `## Contents` block linking each section.
+
 ## [3.0.13] - 2026-12-02
 
 ### Fixed

@@ -7,6 +7,14 @@ what those preconditions are and how the loop-start check reports them. It is co
 `work` (wired at loop start) and applies verbatim to `source-control:babysit-prs`, which shares the
 same grant and worktree-root needs.
 
+## Contents
+
+- [Why a preflight, not a fixer](#why-a-preflight-not-a-fixer)
+- [A denial this preflight cannot catch: the Step 0 `reclaim` asymmetry](#a-denial-this-preflight-cannot-catch-the-step-0-reclaim-asymmetry)
+- [The allow floor: point at the configured floor](#the-allow-floor-point-at-the-configured-floor)
+- [The trusted worktree root: `additionalDirectories`](#the-trusted-worktree-root-additionaldirectories)
+- [Running the check](#running-the-check)
+
 ## Why a preflight, not a fixer
 
 The assistant **cannot self-apply** the remediation, for two independent reasons the repo's

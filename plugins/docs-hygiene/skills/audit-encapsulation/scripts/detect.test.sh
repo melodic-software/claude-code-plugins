@@ -238,6 +238,32 @@ out="$(cd "$bare_anchor_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "bare skills/ SKILL.md#anchor cite → exit 1" 1 "$?"
 assert_contains "bare skills/ anchor emitted" "$out" "skills/clean/SKILL.md#"
 
+ref_anchor_repo="$(fixture_repo "plugins/demo/README.md" \
+  "see [x](skills/a/reference/x.md#y)")"
+out="$(cd "$ref_anchor_repo" && bash "$SCRIPT" 2>/dev/null)"
+assert_exit "README anchor into a skill reference file → exit 1" 1 "$?"
+assert_contains "README reference anchor emitted" "$out" "skills/a/reference/"
+
+scripts_anchor_repo="$(fixture_repo "plugins/demo/README.md" \
+  "see [notes](skills/a/scripts/notes.md#usage)")"
+out="$(cd "$scripts_anchor_repo" && bash "$SCRIPT" 2>/dev/null)"
+assert_exit "README anchor into a skill scripts/ file → exit 1" 1 "$?"
+assert_contains "scripts/ anchor emitted" "$out" "skills/a/scripts/notes.md#usage"
+
+suffix_path_repo="$(fixture_repo "plugins/demo/README.md" "see skills/clean/reference/x.md")"
+printf '%s\n' "see [n](plugins/demo/skills/a/scripts/notes.md#usage)" >"$suffix_path_repo/README.md"
+out="$(cd "$suffix_path_repo" && bash "$SCRIPT" 2>/dev/null)"
+assert_contains "a hit in plugins/demo/README.md:1 does not hide root README.md:1" "$out" \
+  $'README.md\t1\tplugins/demo/skills/a/scripts/notes.md#usage'
+
+same_skill_anchor_repo="$(fixture_repo "plugins/demo/skills/a/reference/x.md" \
+  "see [y](../SKILL.md#y) and plugins/demo/skills/a/scripts/notes.md#usage")"
+mkdir -p "$same_skill_anchor_repo/.claude/rules"
+printf 'clean\n' >"$same_skill_anchor_repo/.claude/rules/clean.md"
+out="$(cd "$same_skill_anchor_repo" && bash "$SCRIPT" 2>/dev/null)"
+assert_exit "same-skill anchors → exit 0" 0 "$?"
+assert_silent "same-skill anchors emit nothing" "$out"
+
 dotdot_skills_repo="$(fixture_repo "plugins/harness-config/skills/audit/SKILL.md" \
   "see ../../../../harness-memory/skills/audit/reference/criteria.md")"
 mkdir -p "$dotdot_skills_repo/.claude/rules"

@@ -13,7 +13,7 @@ document names substrate classes as marked examples only, never an instance list
   tools, hooks, and protocol-connected tool surfaces still execute on the host. An attended
   ergonomics tier, not an autonomy tier. Which level a harness's own sandbox reaches is read live:
   see the guardrail slice's
-  [sandbox rating record](../../skills/setup/context/guardrail-slice.md#harness-records-for-the-vendor-neutral-leaves).
+  [sandbox rating record](../../skills/setup/context/guardrail-slice.md), "Harness records for the vendor-neutral leaves".
 - **`L2`: whole-process OS-enforced boundary with default-deny egress, credential
   protection, contained workspace host-writes, and policy nothing the run can install may
   widen.** The minimum for any unattended run, except on the
@@ -34,7 +34,7 @@ document names substrate classes as marked examples only, never an instance list
   permissions, admission control, or any engine that composes its rules from parts, meets `L2`
   only where a component's rules can subtract reachability and never add it. A surface where an
   installed component can add an allow rule the base policy denies is not `L2` however strict that
-  base policy reads, because the run manufactures its own exception at install time: a component
+  base policy reads, because the install itself adds the exception: a component
   installed while the environment is being created can carry egress past a global default-deny.
   Until governance is configured so component rules can only narrow, the surface is not
   `L2`-capable.
@@ -127,7 +127,7 @@ required.
   and [Interop settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#interop-settings).
 
 The instance records a WSL2 binding depends on are in the guardrail slice's
-[Windows surfaces](../../skills/setup/context/windows-surfaces.md#wsl2-distribution) file.
+[Windows surfaces](../../skills/setup/context/windows-surfaces.md), "WSL2 distribution" file.
 
 ## Windows-only machines
 
@@ -136,8 +136,8 @@ run on native Windows, so attended use there is `L0`, and an unattended run need
 boundary that passes the probe: in practice a VM or microVM on the host, created and removed per
 run, which can reach `L3`. Without one the surface stays human-gated under the fail-closed rule
 below. The instance facts and conditions for that path are in
-[Windows surfaces](../../skills/setup/context/windows-surfaces.md#l3-microvm-on-a-windows-host) and
-its [Fail-closed](../../skills/setup/context/windows-surfaces.md#fail-closed) section.
+[Windows surfaces](../../skills/setup/context/windows-surfaces.md), "L3 microVM on a Windows host" and
+its [windows-surfaces](../../skills/setup/context/windows-surfaces.md), "Fail-closed" section.
 
 ## Fail-closed where L2 is unavailable
 

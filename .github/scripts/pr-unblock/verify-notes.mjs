@@ -2,7 +2,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 
 import { runAsScript } from "../lib/run-main.mjs";
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { personReasonLines } from "../lib/stop-reason.mjs";
+import { holdReasonMarker, personReasonLines } from "../lib/stop-reason.mjs";
 import { headRefDigest, isVerdictName, NAME } from "../pr-verify/write-verdict.mjs";
 import { createGitHubApi, humanGatedLabelFrom, MARKER_AUTHOR_ID, need, quote, staleVerifyNotes, VERIFY_NOTE_MARKER } from "./address-feedback.mjs";
 
@@ -128,13 +128,25 @@ async function holdForCredential({ api, pull, verdict: { pr, head }, humanGatedL
       }
     },
     async () => {
+      const hold = holdReasonMarker("pr-verify", "security");
       const reason = personReasonLines("pr-verify", "security");
       const said = `pr-verify withheld its fail at head \`${head}\``;
       const posted = (await api.listIssueComments(pr)).some((comment) => markedBy(comment, reason[0]) && comment.body.includes(said));
       if (!posted) {
         await api.createIssueComment(
           pr,
-          [...reason, "", `${said}: its text was shaped like a credential, or its step stopped on the credential scan. Check this pull request's commits for a credential and rotate any that is real; removing it from the head does not. A person removing the human-gated label lifts this hold.`].join("\n"),
+          [
+            reason[0],
+            hold,
+            reason[1],
+            "",
+            "### pr-verify / credential hold",
+            "",
+            `Stopped: ${said}, so a person checks it for a credential.`,
+            "- Its text was shaped like a credential, or its step stopped on the credential scan.",
+            "- Check this pull request's commits for a credential and rotate any that is real; removing it from the head does not.",
+            "- A person removing the human-gated label lifts this hold.",
+          ].join("\n"),
         );
       }
     },

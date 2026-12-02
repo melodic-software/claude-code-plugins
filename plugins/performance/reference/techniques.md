@@ -702,8 +702,8 @@ Used by: `/performance:verify` Next.
 
 ## I. Steer and orchestrate
 
-Running many workstreams at once is the subject of the playbooks
-[orchestration chapter](../../playbooks/skills/fable-5/context/orchestration.md). Used by: the
+Running many workstreams at once is the subject of the orchestration chapter of
+`/playbooks:fable-5` (if enabled). Used by: the
 human steering a push; no performance skill step points here. What stays here:
 
 **Standing role brief.** A standing brief lists the surfaces owned, the duties as verbs, and an
