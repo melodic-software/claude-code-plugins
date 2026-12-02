@@ -175,7 +175,7 @@
     "block_pr_poller_enabled": {
       "type": "boolean",
       "title": "Block-pr-poller guard",
-      "description": "Denies a Monitor or background Bash command that loops, sleeps and polls a pull request with gh pr view, checks or status, or gh api, with the reason to use /source-control:pull-request monitor or gh event listen with one fixed event list. The monitor skill's monitor-poll.sh passes. On by default.",
+      "description": "Denies a Monitor or background Bash loop that sleeps and polls a pull request, and a gh event listen on a pull request without the monitor's full event set, pointing at /source-control:pull-request monitor or that event set. The monitor skill's monitor-poll.sh passes. On by default.",
       "default": true
     },
     "block_root_delete_target_enabled": {
@@ -258,5 +258,5 @@
       "default": ""
     }
   },
-  "version": "5.6.9"
+  "version": "6.0.1"
 }

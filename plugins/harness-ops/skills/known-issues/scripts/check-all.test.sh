@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/check-all.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
-unset SOURCE_CONTROL_GH GH_TOKEN GITHUB_TOKEN GH_HOST
+unset SOURCE_CONTROL_GH GHX_READ_WRAPPER GHX_COOLDOWN_FILE GH_TOKEN GITHUB_TOKEN GH_HOST
 export XDG_STATE_HOME="$TEST_TMPDIR/state"
 
 # shellcheck source=../../../lib/test-helpers.sh
@@ -60,6 +60,15 @@ STUB
 echo '{"state":"CLOSED","stateReason":"completed","closedAt":"2026-01-01T00:00:00Z"}'
 STUB
       ;;
+    titled)
+      cat >"$case_dir/path-stub/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  *--json*title*) echo '{"state":"OPEN","stateReason":"","closedAt":"","title":"Bug $(touch pwned)\tin\r\nhooks"}' ;;
+  *) echo '{"state":"OPEN","stateReason":"","closedAt":""}' ;;
+esac
+STUB
+      ;;
     open)
       cat >"$case_dir/path-stub/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -94,7 +103,7 @@ assert_exit "stops-on-limit: rate limit → exit 3" 3 "$RC"
 assert_eq "stops-on-limit: gh is called once for three rows" 1 "$(grep -c '' "$CASE_RL/gh-calls")"
 RL_FILE="$CASE_RL/check-all-output/check-all-results.tsv"
 assert_eq "stops-on-limit: every row is RATE_LIMITED" 3 "$(grep -c $'\tRATE_LIMITED$' "$RL_FILE")"
-assert_eq "rate limit → rows keep seven columns" "7" "$(tail -n +2 "$RL_FILE" | awk -F'\t' '{print NF}' | sort -u)"
+assert_eq "rate limit → rows keep eight columns" "8" "$(tail -n +2 "$RL_FILE" | awk -F'\t' '{print NF}' | sort -u)"
 assert_not_contains "rate limit → no FETCH_FAILED row" "$(cat "$RL_FILE")" "FETCH_FAILED"
 assert_contains "rate limit → log notes the stop" "$(cat "$CASE_RL/check-all-output/check-all.log")" "STOPPED: rate limited at row 1 of 3"
 
@@ -117,17 +126,17 @@ assert_contains "rate limit on row 2 → row 1 keeps its real state" "$(sed -n 2
 assert_eq "rate limit on row 2 → rows 2 and 3 are RATE_LIMITED" 2 "$(grep -c $'\tRATE_LIMITED$' "$RL2_FILE")"
 assert_contains "rate limit on row 2 → log names the row" "$(cat "$CASE_RL2/check-all-output/check-all.log")" "STOPPED: rate limited at row 2 of 3"
 
-CASE_HOLD="$TEST_TMPDIR/case-hold"
-make_case "$CASE_HOLD" $'1\texample-org/example-repo\topen\n2\texample-org/example-repo\topen\n3\texample-org/example-repo\topen\n' open
-mkdir -p "$CASE_HOLD/state/source-control"
-printf '%s test\n' "$(($(date -u +%s) + 600))" >"$CASE_HOLD/state/source-control/cooldown"
-(cd "$CASE_HOLD" && SOURCE_CONTROL_GH=reads XDG_STATE_HOME="$CASE_HOLD/state" CHECK_ALL_OUTPUT_DIR="$CASE_HOLD/check-all-output" \
-  PATH="$CASE_HOLD/path-stub:$PATH" bash "$SCRIPT") >/dev/null 2>&1
+CASE_COOL="$TEST_TMPDIR/case-cool-down"
+make_case "$CASE_COOL" $'1\texample-org/example-repo\topen\n2\texample-org/example-repo\topen\n3\texample-org/example-repo\topen\n' open
+mkdir -p "$CASE_COOL/state/source-control"
+printf '%s test\n' "$(($(date -u +%s) + 600))" >"$CASE_COOL/state/source-control/cooldown"
+(cd "$CASE_COOL" && SOURCE_CONTROL_GH=reads XDG_STATE_HOME="$CASE_COOL/state" CHECK_ALL_OUTPUT_DIR="$CASE_COOL/check-all-output" \
+  PATH="$CASE_COOL/path-stub:$PATH" bash "$SCRIPT") >/dev/null 2>&1
 RC=$?
-assert_exit "honors-hold: a held cool-down → exit 3" 3 "$RC"
-assert_eq "honors-hold: gh is called zero times" "absent" "$([[ -e "$CASE_HOLD/gh-calls" ]] && echo present || echo absent)"
-assert_eq "honors-hold: every row is RATE_LIMITED" 3 "$(grep -c $'\tRATE_LIMITED$' "$CASE_HOLD/check-all-output/check-all-results.tsv")"
-assert_contains "honors-hold: the seam's hold message reaches the log" "$(cat "$CASE_HOLD/check-all-output/check-all.log")" "gh-reads: GitHub rate limit cool-down"
+assert_exit "honors-cool-down: an active cool-down → exit 3" 3 "$RC"
+assert_eq "honors-cool-down: gh is called zero times" "absent" "$([[ -e "$CASE_COOL/gh-calls" ]] && echo present || echo absent)"
+assert_eq "honors-cool-down: every row is RATE_LIMITED" 3 "$(grep -c $'\tRATE_LIMITED$' "$CASE_COOL/check-all-output/check-all-results.tsv")"
+assert_contains "honors-cool-down: the seam's cool-down message reaches the log" "$(cat "$CASE_COOL/check-all-output/check-all.log")" "gh-reads: GitHub rate limit cool-down"
 
 CASE_B="$TEST_TMPDIR/case-b"
 make_case "$CASE_B" $'42\texample-org/example-repo\topen\n' closed
@@ -153,6 +162,15 @@ assert_exit "unchanged → exit 0" 0 "$RC"
 RESULTS=$(cat "$CASE_D/check-all-output/check-all-results.tsv")
 assert_contains "UNCHANGED transition" "$RESULTS" "UNCHANGED"
 
+CASE_T="$TEST_TMPDIR/case-title"
+make_case "$CASE_T" $'5\texample-org/example-repo\topen\n' titled
+run_case "$CASE_T"
+T_FILE="$CASE_T/check-all-output/check-all-results.tsv"
+assert_eq "header names current_title before transition" "current_title" "$(head -n 1 "$T_FILE" | cut -f7)"
+# shellcheck disable=SC2016 # the expected title is literal text
+assert_eq "title → current_title holds it on one line, tabs as spaces" 'Bug $(touch pwned) in  hooks' "$(sed -n 2p "$T_FILE" | cut -f7)"
+assert_eq "title → the row keeps eight columns" "8" "$(tail -n +2 "$T_FILE" | awk -F'\t' '{print NF}' | sort -u)"
+assert_eq "title → the results file has one data row" 1 "$(($(wc -l <"$T_FILE") - 1))"
 CASE_E="$TEST_TMPDIR/case-e"
 mkdir -p "$CASE_E/check-all-output"
 printf '' >"$CASE_E/check-all-output/registry-snapshot.tsv"
@@ -290,8 +308,15 @@ assert_eq "an uncreatable output directory prints no path" "" "$BLOCKED_OUT"
 
 FOREIGN="$TEST_TMPDIR/codex-openai-codex"
 FOREIGN_OUT=$(cd "$REPO_A" && HOME="$TEST_TMPDIR/home" CLAUDE_PLUGIN_DATA="$FOREIGN" bash "$SCRIPT" --print-output-dir 2>/dev/null)
-assert_contains "a foreign CLAUDE_PLUGIN_DATA falls back to the home data dir" "$FOREIGN_OUT" "$TEST_TMPDIR/home/.claude/plugins/data/harness-ops/check-all-output/"
+assert_contains "a foreign CLAUDE_PLUGIN_DATA falls back to the inline data dir outside the plugin cache" "$FOREIGN_OUT" "$TEST_TMPDIR/home/.claude/plugins/data/harness-ops-inline/check-all-output/"
 assert_eq "a foreign CLAUDE_PLUGIN_DATA gets no directory" "absent" "$([[ -e "$FOREIGN" ]] && echo present || echo absent)"
+
+CACHED="$TEST_TMPDIR/cfg/plugins/cache/my.market/harness-ops/1.2.3"
+mkdir -p "$CACHED/lib" "$CACHED/skills/known-issues/scripts"
+cp "$SCRIPT" "$CACHED/skills/known-issues/scripts/check-all.sh"
+printf '#!/usr/bin/env bash\necho key/1\n' >"$CACHED/lib/state-key.sh"
+CACHED_OUT=$(cd "$REPO_A" && HOME="$TEST_TMPDIR/home" env -u CLAUDE_PLUGIN_DATA bash "$CACHED/skills/known-issues/scripts/check-all.sh" --print-output-dir 2>/dev/null)
+assert_eq "an installed copy falls back to its marketplace-qualified data dir" "$TEST_TMPDIR/home/.claude/plugins/data/harness-ops-my-market/check-all-output/key/1" "$CACHED_OUT"
 
 NOHOME_OUT=$(cd "$REPO_A" && env -u HOME CLAUDE_PLUGIN_DATA="$KEY_DATA" bash "$SCRIPT" --print-output-dir 2>/dev/null)
 assert_contains "an unset HOME still uses a harness-ops CLAUDE_PLUGIN_DATA" "$NOHOME_OUT" "$KEY_DATA/check-all-output/"

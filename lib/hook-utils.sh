@@ -1682,27 +1682,6 @@ hook::telemetry_enabled() {
   [[ -n "${HOOK_TELEMETRY_SINK:-}" ]]
 }
 
-hook::session_telemetry_sink_to() {
-  local __hu_hos_data="${CLAUDE_PLUGIN_DATA:-}" __hu_hos_cfg __hu_hos_root __hu_hos_c __hu_hos_best=""
-  local -a __hu_hos_roots=()
-  __hu_hos_data="${__hu_hos_data//\\//}"
-  __hu_hos_data="${__hu_hos_data%/}"
-  [[ -n "$__hu_hos_data" ]] && __hu_hos_roots+=("${__hu_hos_data%/*}")
-  __hu_hos_cfg="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}"
-  __hu_hos_cfg="${__hu_hos_cfg//\\//}"
-  # Plugin data directories sit at <config dir>/plugins/data/<id>:
-  # https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables
-  __hu_hos_roots+=("${__hu_hos_cfg%/}/plugins/data")
-  for __hu_hos_root in "${__hu_hos_roots[@]}"; do
-    for __hu_hos_c in "$__hu_hos_root"/session-telemetry-*/hook-telemetry-sink.sh; do
-      [[ -x "$__hu_hos_c" ]] || continue
-      [[ -z "$__hu_hos_best" || "$__hu_hos_c" -nt "$__hu_hos_best" ]] && __hu_hos_best="$__hu_hos_c"
-    done
-  done
-  [[ -n "$__hu_hos_best" ]] || return 1
-  printf -v "$1" '%s' "$__hu_hos_best"
-}
-
 hook::emit_telemetry() {
   [[ -n "${HOOK_TELEMETRY_SINK:-}" ]] || return 0
 
@@ -1806,9 +1785,6 @@ hook::emit_telemetry() {
 
   local sink="$HOOK_TELEMETRY_SINK"
   case "$sink" in
-    @session-telemetry | @harness-ops)
-      hook::session_telemetry_sink_to sink || return 0
-      ;;
     @*) return 0 ;;
     /* | [A-Za-z]:[/\\]*) ;;
     *)

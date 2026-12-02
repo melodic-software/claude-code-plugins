@@ -3,6 +3,10 @@ name: PR Unblock Select
 on:
   workflow_call:
     inputs:
+      lane:
+        required: false
+        type: string
+        default: pr-unblock
       activity:
         required: true
         type: string
@@ -103,6 +107,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         uses: ./.base/.github/actions/select-pr-unblock-activity # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
+          lane: ${{ inputs.lane }}
           activity: ${{ inputs.activity }}
           pr-number: ${{ inputs.pr-number }}
           dispatcher-run-id: ${{ inputs.dispatcher-run-id }}

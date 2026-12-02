@@ -32,13 +32,52 @@ test("a workflow's row holds the hand-computed metrics of the captured four-run 
     sample: 4,
     window_used: "2026-11-30T02:50:45Z..2026-11-30T09:23:30Z",
     failure_ratio: 0.5,
+    conclusions: { failure: 2, success: 2 },
     median_seconds: 753,
     trend: { older_median_seconds: 779.5, newer_median_seconds: 391.5 },
     retried: 0,
+    deliberate_stops: "unknown",
+    by_event: {
+      schedule: {
+        sample: 1,
+        window_used: "2026-11-30T07:43:44Z..2026-11-30T07:43:44Z",
+        failure_ratio: 0,
+        conclusions: { success: 1 },
+        median_seconds: 26,
+        trend: null,
+        retried: 0,
+      },
+      workflow_dispatch: {
+        sample: 3,
+        window_used: "2026-11-30T02:50:45Z..2026-11-30T09:23:30Z",
+        failure_ratio: 2 / 3,
+        conclusions: { failure: 2, success: 1 },
+        median_seconds: 757,
+        trend: { older_median_seconds: 749, newer_median_seconds: 757 },
+        retried: 0,
+      },
+    },
   });
   const retried = structuredClone(WINDOW);
   retried.workflow_runs[1].run_attempt = 2;
   assert.equal(healthOf(SCAN, retried).retried, 1, "a run on its second attempt counts as retried");
+  assert.equal(healthOf(SCAN, retried).by_event.schedule.retried, 1, "the retry counts under its own event");
+});
+
+test("a shift in run mix moves the whole-sample trend while each event's own median holds", () => {
+  const at = (minute, event, durationSeconds, conclusion = "success") => {
+    const start = Date.parse("2026-11-30T00:00:00Z") + minute * 60_000;
+    const iso = new Date(start).toISOString();
+    return { conclusion, created_at: iso, event, run_attempt: 1, run_started_at: iso, updated_at: new Date(start + durationSeconds * 1000).toISOString() };
+  };
+  const runs = [at(0, "issues", 40), at(1, "issues", 50, "cancelled"), at(2, "issues", 45), at(3, "workflow_dispatch", 460, "failure"), at(4, "issues", 55), at(5, "workflow_dispatch", 470), at(6, "workflow_dispatch", 480)];
+  const row = healthOf(SCAN, { total_count: runs.length, workflow_runs: runs });
+  assert.deepEqual(row.trend, { older_median_seconds: 45, newer_median_seconds: 470 }, "the mixed sample looks like a slowdown");
+  assert.deepEqual(row.by_event.issues.trend, { older_median_seconds: 45, newer_median_seconds: 50 });
+  assert.deepEqual(row.by_event.workflow_dispatch.trend, { older_median_seconds: 460, newer_median_seconds: 480 });
+  assert.deepEqual(row.conclusions, { success: 5, cancelled: 1, failure: 1 }, "a cancelled run is its own class, apart from a failure");
+  assert.equal(row.by_event.issues.failure_ratio, 0);
+  assert.equal(row.by_event.workflow_dispatch.failure_ratio, 1 / 3);
 });
 
 test("a workflow with no run in the window is a gap row, never a healthy one", () => {

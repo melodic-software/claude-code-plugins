@@ -1,5 +1,23 @@
 # Changelog: evals
 
+## [0.31.3] - 2026-12-02
+
+### Fixed
+
+- plugin-eval sandboxes reference: cite only anthropics/claude-code#104631 for the default temp directory; #104797 was closed as its duplicate.
+
+## [0.31.2] - 2026-12-01
+
+### Fixed
+
+- `design` no longer states who starts `/claude-api build-eval`; it only hands the step to that bundled skill.
+
+## [0.31.1] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
 ## [0.31.0] - 2026-11-30
 
 ### Added

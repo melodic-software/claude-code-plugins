@@ -6,7 +6,7 @@ back to back under the same instantaneous load. The median of the per-pair
 ratios is reported alongside the ratio of medians, because a single drift spike
 moves the latter and not the former.
 
-Two refusals are ENFORCED here, in this file, rather than left to the caller:
+These rules are ENFORCED here, in this file, rather than left to the caller:
 
 1. Under concurrency the paired ratio is SUPPRESSED. Once the arms overlap they
    interleave arbitrarily, so pairing by index compares samples that never

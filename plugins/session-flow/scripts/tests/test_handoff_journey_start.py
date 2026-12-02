@@ -1,4 +1,5 @@
-# test-scope: plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/tests/fixtures/*
+# test-scope: plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json
+# test-scope: plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py
 """A journey read from a mid-chain handoff file, or from one branch of a fork, holds
 that file and its older hops only. Expected values are the session ids and hop
 numbers each test writes: hop k of a chain is session `SIDS[k - 1]`."""

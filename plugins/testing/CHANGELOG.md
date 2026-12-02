@@ -3,6 +3,22 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.0] - 2026-12-01
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+- **Breaking:** `/testing:write` Handoff no longer calls the `advisor` tool as a checkpoint for HIGH or CRITICAL suites, and `/testing:plan` no longer points at it. A repository that set `verification: standard` or `strict`, or `verification_skills.write`, in `docs/conventions/testing.yaml` to keep that checkpoint now gets no checkpoint from that setting; use the blind test author mode (`/testing:write`, `context/blind-author.md`) for HIGH-risk or unattended work with written acceptance criteria. The `verification` level no longer governs `/testing:write`, and the `wr-light-skips-advisor-checkpoint` eval case is removed with the rule it tested.
+
+## [7.1.6] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
 ## [7.1.5] - 2026-11-30
 
 ### Fixed

@@ -1,5 +1,25 @@
 # Changelog: discovery plugin
 
+## [4.1.0] - 2026-12-01
+
+### Changed
+
+- `/discovery:research` deep tier now launches the bundled `deep-research` workflow for a single question whose reader is the person, when the workflow is observed in the session's Workflow tool, the Workflow tool's opt-in rules allow it, and the run is not `--unattended`. Multi-topic asks, asks whose `RESEARCH.md` feeds a later stage, and unattended runs keep the skill's own deep tier. That path names `/deep-research` as the person's own line to run before dispatching and again in the report, and no longer stops to ask first in an attended run; `--unattended` now only rules out the route.
+
+## [4.0.12] - 2026-12-01
+
+### Changed
+
+- Shared `transcript_reader.py` synced where this plugin carries it ([#20346](https://github.com/melodic-software/claude-code-plugins/pull/20346)); no other change to this plugin.
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [4.0.11] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
 ## [4.0.10] - 2026-11-30
 
 ### Fixed

@@ -113,7 +113,7 @@ Routing table:
 4. **Invoke the OS orchestrator** as a background command, and wait for its completion notice: a full run is too long to hold in the foreground. Run through the PowerShell tool the [roots block](#resolving-output-locations-do-this-first) with the command below appended, `weekly` replaced by the run mode, adding `-DryRun` for `--dry-run`:
 
    ```powershell
-   & (Join-Path $skillRoot 'scripts/windows/Invoke-MachineHealthCheck.ps1') -OutputBase $reportRoot -StateBase $stateRoot -RunMode weekly
+   $run = Join-Path $skillRoot 'scripts/windows/Invoke-MachineHealthCheck.ps1'; & $run -OutputBase $reportRoot -StateBase $stateRoot -RunMode weekly
    ```
 
    Under `--scheduled`, append `-Scheduled -SampleSeconds 60 -SkipBanner` to that command.
@@ -129,7 +129,7 @@ Routing table:
    [roots block](#resolving-output-locations-do-this-first) with this command appended:
 
    ```powershell
-   & (Join-Path $skillRoot 'scripts/windows/Get-ResearchCandidate.ps1') -LatestPath (Join-Path $stateRoot 'state/latest.json')
+   $run = Join-Path $skillRoot 'scripts/windows/Get-ResearchCandidate.ps1'; & $run -LatestPath (Join-Path $stateRoot 'state/latest.json')
    ```
 
    It prints up to 5 `candidates` (new startup entries, logon tasks, browser extensions,
@@ -157,7 +157,7 @@ Routing table:
    [roots block](#resolving-output-locations-do-this-first) with this command appended:
 
    ```powershell
-   & (Join-Path $skillRoot 'scripts/windows/Format-ShortReport.ps1') -LatestPath (Join-Path $stateRoot 'state/latest.json')
+   $run = Join-Path $skillRoot 'scripts/windows/Format-ShortReport.ps1'; & $run -LatestPath (Join-Path $stateRoot 'state/latest.json')
    ```
 
    Relay its output verbatim, at most 12 lines: host and run id, elevation, severity counts
@@ -195,7 +195,7 @@ functions take the record and rebuild it from the state root and the hash.
 2. **Prepare.** On interest, run:
 
    ```powershell
-   . (Join-Path $skillRoot 'scripts/windows/lib/New-ElevatedLaunch.ps1'); $l = New-ElevatedLaunch -OutputBase $reportRoot -StateBase $stateRoot; $l | Format-List; Get-Content -Raw -LiteralPath $l.ScriptPath
+   $lib = Join-Path $skillRoot 'scripts/windows/lib/New-ElevatedLaunch.ps1'; . $lib; $l = New-ElevatedLaunch -OutputBase $reportRoot -StateBase $stateRoot; $l | Format-List; Get-Content -Raw -LiteralPath $l.ScriptPath
    ```
 
    It refuses a root holding a control character or a single quote, since the elevated script
@@ -214,7 +214,7 @@ functions take the record and rebuild it from the state root and the hash.
 4. **Launch.** On yes, run as a background command, with `<ScriptSha256>` replaced by the shown hash:
 
    ```powershell
-   . (Join-Path $skillRoot 'scripts/windows/lib/New-ElevatedLaunch.ps1'); Start-ElevatedLaunch -Launch (Get-ElevatedLaunch -StateBase $stateRoot -ScriptSha256 <ScriptSha256>)
+   $lib = Join-Path $skillRoot 'scripts/windows/lib/New-ElevatedLaunch.ps1'; . $lib; Start-ElevatedLaunch -Launch (Get-ElevatedLaunch -StateBase $stateRoot -ScriptSha256 <ScriptSha256>)
    ```
 
    and wait for its completion notice, which comes after the owner's UAC answer and every
@@ -225,7 +225,7 @@ functions take the record and rebuild it from the state root and the hash.
    remediation the original run held back:
 
    ```powershell
-   . (Join-Path $skillRoot 'scripts/windows/lib/New-ElevatedLaunch.ps1'); $l = Get-ElevatedLaunch -StateBase $stateRoot -ScriptSha256 <ScriptSha256>; & (Join-Path $skillRoot 'scripts/windows/Invoke-MachineHealthCheck.ps1') -OutputBase $reportRoot -StateBase $stateRoot -RunMode on-demand -ElevatedResultPath $l.ResultPath
+   $lib = Join-Path $skillRoot 'scripts/windows/lib/New-ElevatedLaunch.ps1'; . $lib; $l = Get-ElevatedLaunch -StateBase $stateRoot -ScriptSha256 <ScriptSha256>; $run = Join-Path $skillRoot 'scripts/windows/Invoke-MachineHealthCheck.ps1'; & $run -OutputBase $reportRoot -StateBase $stateRoot -RunMode on-demand -ElevatedResultPath $l.ResultPath
    ```
 
    then summarize as in step 8, naming the checks listed in `latest.json`'s `elevated_checks`, or
@@ -268,7 +268,7 @@ owner and from this skill's rules.
 - **No retry loops on failure.** One attempt per check, one attempt per remediation. `reference/shared/remediation-philosophy.md` carries the one-attempt rationale for remediations; checks stay one-attempt for the same reason. A flaky check should read as flaky, not as eventually-fine.
 - **First-run dry mode.** The first ever run (RunMode `first-run`) forces `DryRun = true`. Seeds state, produces the first report, and queues any first-run proposal (such as installing the `Microsoft.WinGet.Client` module) in `<StateBase>/TODO.md`. Remediation approval is never queued there: it goes through `/machine-health:setup`.
 - **Idempotency.** Two runs back-to-back produce two valid reports and two history entries with no partial state.
-- **Egress allowlist.** The allowlist governs outbound calls routed through `scripts/windows/lib/Invoke-AllowlistedWeb.ps1`. That wrapper permits only Microsoft Update endpoints, winget sources, and the CISA KEV feed, throws on any other host, and logs each `GET`, `FAIL`, and `DENY` line to `<StateBase>/logs/run-YYYY-MM-DD.log`. A check or remediation that reaches the network without the wrapper is outside this enforcement and its calls are not logged, so route every outbound call through it.
+- **Egress allowlist.** The allowlist governs outbound calls routed through `scripts/windows/lib/Invoke-AllowlistedWeb.ps1`. That wrapper permits only Microsoft Update endpoints, winget sources, the CISA KEV feed, and the Edge Add-ons and Chrome Web Store update services (the `browser-extensions` store-listing lookup), throws on any other host, and logs each `GET`, `FAIL`, and `DENY` line to `<StateBase>/logs/run-YYYY-MM-DD.log`. A check or remediation that reaches the network without the wrapper is outside this enforcement and its calls are not logged, so route every outbound call through it.
 - **No `Invoke-Expression`** on any data the skill did not author itself in this session. No "run whatever came back" patterns.
 - **Admin is not assumed.** Any check requiring elevation self-checks and returns `UNKNOWN` with `needs_admin: true` rather than prompting UAC.
 - **Defer remediations under user load.** If the interactive session has had input in the last 60 seconds, log a note and run read-only checks only. Defer remediations to next run.

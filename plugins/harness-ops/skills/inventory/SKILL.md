@@ -255,7 +255,8 @@ running session uses: say "cached", never "live".
 
 **A marketplace checkout is not an installation, and neither is enablement.** Three different sets:
 a cached marketplace is a catalog of what is *available*, `disk.installed_plugins` is what is
-*present locally*, and `enabledPlugins` governs what *loads*. They routinely disagree. Report the
+*present locally* (a `temp_git_*` clone the CLI left in the cache is not counted), and
+`enabledPlugins` governs what *loads*. They routinely disagree. Report the
 one the question is actually about, and say which you used.
 
 **A hook script on disk is not a wired hook.** Project scope reports hook *events* declared in

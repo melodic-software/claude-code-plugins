@@ -12,7 +12,10 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=hook-test-helpers.sh
 source "$SCRIPT_DIR/hook-test-helpers.sh"
 unset GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST
+for v in $(compgen -e GHX_); do unset "$v"; done
 export SOURCE_CONTROL_GH=reads
+export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/project"
+mkdir -p "$CLAUDE_PROJECT_DIR"
 
 export FIXTURES="$SCRIPT_DIR/fixtures/gh-reads"
 ETAG='"5dfee4eed6239018443890216b3bc9752b7a3728d0a16119a629a5875e3fb291"'
@@ -133,6 +136,24 @@ out=$(GHX_ETAG=0 probe api repos/acme/app/pulls/7 2>&1)
 assert_eq "GHX_ETAG=0: no conditional header" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
 
 fresh
+first=$(probe api -i repos/acme/app/pulls/7 2>/dev/null)
+assert_eq "etag-with-include: an -i read goes out once, unchanged" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+assert_eq "etag-with-include: the first answer is stored" store "$(log_field 1 6)"
+: >"$STUB/calls"
+out=$(probe api -i repos/acme/app/pulls/7 2>&1)
+assert_exit "etag-with-include: a 304 is a success for an -i caller" 0 "$?"
+assert_eq "etag-with-include: the repeat carries the stored ETag" "api -H If-None-Match: $ETAG -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+assert_eq "etag-with-include: the caller gets the stored status line" "HTTP/2.0 200 OK" "$(head -1 <<<"$out")"
+assert_contains "etag-with-include: rate-limit headers come from the 304" "$out" "X-Ratelimit-Remaining: 3272"
+assert_eq "etag-with-include: no stale rate-limit header survives" 0 "$(grep -c 'X-Ratelimit-Remaining: 3278' <<<"$out")"
+assert_eq "etag-with-include: the stored body follows the headers" "$BODY" "$(tail -1 <<<"$out")"
+assert_eq "etag-with-include: the answer differs from the first only in rate-limit headers" \
+  "$(grep -v -i '^x-ratelimit' <<<"$first")" "$(grep -v -i '^x-ratelimit' <<<"$out")"
+assert_eq "etag-with-include: the repeat is logged as a hit" hit "$(log_field 2 6)"
+probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "etag-with-include: a read without -i keeps its own entry" "api -i repos/acme/app/pulls/7" "$(tail -1 "$STUB/calls")"
+
+fresh
 PARENT="$TEST_TMPDIR/parent.sh"
 cat >"$PARENT" <<'EOF'
 source "$1"
@@ -226,8 +247,8 @@ read -r until _ <"$ST/cooldown-core"
 if ((until == now + 120)); then ok "primary-reset: the cool-down runs to the answer's reset"; else
   bad "primary-reset: the cool-down runs to the answer's reset: expected $((now + 120)), got $until"
 fi
-assert_file_absent "primary-reset: a primary limit holds its own pool only" "$ST/cooldown-graphql"
-assert_eq "legacy-file: a new hold is also written to the single file older copies read, naming its pool" \
+assert_file_absent "primary-reset: a primary limit cools down its own pool only" "$ST/cooldown-graphql"
+assert_eq "legacy-file: a new cool-down is also written to the single file older copies read, naming its pool" \
   "$until probe.sh core" "$(cat "$ST/cooldown")"
 assert_eq "primary rate limit: logged as rate limited" 403-ratelimited "$(log_field 1 5)"
 : >"$STUB/calls"
@@ -237,7 +258,7 @@ assert_exit "during the cool-down: a read exits 75" 75 "$?"
 assert_eq "during the cool-down: gh is not called" "" "$(cat "$STUB/calls")"
 assert_eq "during the cool-down: the skip is logged" cooldown-skip "$(log_field 2 5)"
 GH_TOKEN=other-token probe api repos/acme/app/pulls/8 >/dev/null 2>&1
-assert_eq "another token's read is not held by this token's cool-down" "api -i repos/acme/app/pulls/8" "$(cat "$STUB/calls")"
+assert_eq "this token's cool-down does not stop another token's read" "api -i repos/acme/app/pulls/8" "$(cat "$STUB/calls")"
 : >"$STUB/calls"
 probe api -X POST repos/acme/app/issues/7/comments -f body=hi >/dev/null 2>&1
 assert_exit "during the cool-down: a write still runs" 0 "$?"
@@ -247,13 +268,13 @@ probe api --hostname ghe.example.com repos/acme/app/pulls/8 >/dev/null 2>&1
 probe auth status --hostname=GHE.example.com >/dev/null 2>&1
 probe pr view 8 -R ghe.example.com/acme/app >/dev/null 2>&1
 GH_HOST=ghe.example.com probe api repos/acme/app/pulls/8 >/dev/null 2>&1
-assert_eq "github.com's cool-down holds no read to another host" "api -i --hostname ghe.example.com repos/acme/app/pulls/8
+assert_eq "github.com's cool-down stops no read to another host" "api -i --hostname ghe.example.com repos/acme/app/pulls/8
 auth status --hostname=GHE.example.com
 pr view 8 -R ghe.example.com/acme/app
 api -i repos/acme/app/pulls/8" "$(cat "$STUB/calls")"
 : >"$STUB/calls"
 probe pr view 8 -R acme/app >/dev/null 2>&1
-assert_eq "an OWNER/REPO -R is github.com's, so the cool-down holds it" "" "$(cat "$STUB/calls")"
+assert_eq "an OWNER/REPO -R is github.com's, so the cool-down stops it" "" "$(cat "$STUB/calls")"
 printf ratelimit >"$STUB/mode"
 RESET=$((now + 120)) probe api --hostname ghe.example.com repos/acme/app/pulls/9 >/dev/null 2>&1
 if [[ -e "$ST/cooldown-core-ghe.example.com" ]]; then ok "a limit on another host: its own cool-down file"; else bad "a limit on another host: its own cool-down file: missing $ST/cooldown-core-ghe.example.com"; fi
@@ -266,7 +287,7 @@ read -r until _ <"$ST/cooldown-core"
 if ((until >= now + 30 && until <= now + 31)); then ok "retry-after: the cool-down lasts the Retry-After"; else
   bad "retry-after: the cool-down lasts the Retry-After: expected $((now + 30)), got $until"
 fi
-assert_eq "secondary-holds-all: a secondary limit holds every pool with one epoch" "$until $until $until $until" \
+assert_eq "secondary-cools-all: a secondary limit cools down every pool with one epoch" "$until $until $until $until" \
   "$(for p in core graphql search code_search; do read -r u _ <"$ST/cooldown-$p" && printf '%s ' "$u"; done | sed 's/ $//')"
 
 within() {
@@ -280,20 +301,20 @@ fresh
 now=$(date -u +%s)
 printf bare >"$STUB/mode"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-within "default-900: a refusal with no rate-limit headers holds 900 s" "$ST/cooldown-core" $((now + 900)) $((now + 901))
-within "default-900: with no headers to name its pool, it holds every pool" "$ST/cooldown-graphql" $((now + 900)) $((now + 901))
+within "default-900: a refusal with no rate-limit headers cools down 900 s" "$ST/cooldown-core" $((now + 900)) $((now + 901))
+within "default-900: with no headers to name its pool, it cools down every pool" "$ST/cooldown-graphql" $((now + 900)) $((now + 901))
 
 fresh
 now=$(date -u +%s)
 printf ratelimit >"$STUB/mode"
 RESOURCE=search RESET=$((now - 10)) probe api 'search/issues?q=x' >/dev/null 2>&1
-within "search-61: a search limit past its reset holds 61 s" "$ST/cooldown-search" $((now + 61)) $((now + 62))
+within "search-61: a search limit past its reset cools down 61 s" "$ST/cooldown-search" $((now + 61)) $((now + 62))
 : >"$STUB/mode"
 : >"$STUB/calls"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-assert_exit "pool-isolation: a search hold leaves core reads running" 0 "$?"
+assert_exit "pool-isolation: a search cool-down leaves core reads running" 0 "$?"
 probe api 'search/issues?q=y' >/dev/null 2>&1
-assert_exit "pool-isolation: the search hold stops search reads" 75 "$?"
+assert_exit "pool-isolation: the search cool-down stops search reads" 75 "$?"
 assert_eq "pool-isolation: only the core read reached gh" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
 
 fresh
@@ -302,8 +323,8 @@ mkdir -p "$ST"
 printf '%s 300\n' $((now - 400)) >"$ST/secondary-last"
 printf secondary >"$STUB/mode"
 RESET=$((now - 10)) RETRY=30 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-within "secondary-doubling: a repeat after the last 300 s hold ended holds 600 s" "$ST/cooldown-core" $((now + 600)) $((now + 601))
-within "secondary-doubling: the repeat is stored as the last hold" "$ST/secondary-last" "$now" $((now + 1))
+within "secondary-doubling: a repeat after the last 300 s cool-down ended cools down 600 s" "$ST/cooldown-core" $((now + 600)) $((now + 601))
+within "secondary-doubling: the repeat is stored as the last cool-down" "$ST/secondary-last" "$now" $((now + 1))
 
 fresh
 now=$(date -u +%s)
@@ -311,20 +332,20 @@ mkdir -p "$ST"
 printf '%s 300\n' $((now - 10)) >"$ST/secondary-last"
 printf secondary >"$STUB/mode"
 RESET=$((now - 10)) RETRY=30 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-within "secondary-concurrent: a refusal during the last hold does not double it" "$ST/cooldown-core" $((now + 30)) $((now + 31))
-assert_eq "secondary-concurrent: the last hold stays as stored" "$((now - 10)) 300" "$(cat "$ST/secondary-last")"
+within "secondary-concurrent: a refusal during the last cool-down does not double it" "$ST/cooldown-core" $((now + 30)) $((now + 31))
+assert_eq "secondary-concurrent: the last cool-down stays as stored" "$((now - 10)) 300" "$(cat "$ST/secondary-last")"
 
 fresh
 now=$(date -u +%s)
 printf server >"$STUB/mode"
 REMAINING=3000 RETRY=20 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-within "server-error: a 503 with Retry-After holds for the Retry-After" "$ST/cooldown-core" $((now + 20)) $((now + 21))
-assert_contains "server-error: the hold's tag says server error" "$(cat "$ST/cooldown-core")" probe.sh_server-error
+within "server-error: a 503 with Retry-After cools down for the Retry-After" "$ST/cooldown-core" $((now + 20)) $((now + 21))
+assert_contains "server-error: the cool-down's tag says server error" "$(cat "$ST/cooldown-core")" probe.sh_server-error
 assert_eq "server-error: logged as a server error" 503-server-error "$(log_field 1 5)"
 fresh
 printf server >"$STUB/mode"
 REMAINING=3000 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-assert_file_absent "server-error: a 503 without Retry-After sets no hold" "$ST/cooldown-core"
+assert_file_absent "server-error: a 503 without Retry-After sets no cool-down" "$ST/cooldown-core"
 
 VECTORS="$SCRIPT_DIR/../.github/actions/log-api-budget/rate-guard.vectors.json"
 vector_body() { jq -j --arg n "$1" '.vectors[] | select(.name == $n) | .input.body | if type == "string" then . else tojson end' "$VECTORS"; }
@@ -335,18 +356,18 @@ now=$(date -u +%s)
 printf gqlbody >"$STUB/mode"
 BODYTEXT=$GQL_REFUSAL \
   probe api graphql -f 'query=query Q { viewer { login } }' >/dev/null 2>&1
-within "graphql-body: a 200 whose body says RATE_LIMITED holds the graphql pool" "$ST/cooldown-graphql" $((now + 900)) $((now + 901))
+within "graphql-body: a 200 whose body says RATE_LIMITED cools down the graphql pool" "$ST/cooldown-graphql" $((now + 900)) $((now + 901))
 assert_file_absent "graphql-body: core keeps running" "$ST/cooldown-core"
 fresh
 printf gqlbody >"$STUB/mode"
 BODYTEXT='{"data":{"repository":{"issue":{"title":"API rate limit exceeded: abuse detection"}}}}' \
   probe api graphql -f 'query=query Q { viewer { login } }' >/dev/null 2>&1
-assert_file_absent "graphql-body: rate-limit words in the data set no hold" "$ST/cooldown-graphql"
+assert_file_absent "graphql-body: rate-limit words in the data set no cool-down" "$ST/cooldown-graphql"
 fresh
 printf gqlbody >"$STUB/mode"
 BODYTEXT='# a script that greps for RATE_LIMITED and "API rate limit exceeded"' \
   probe api -H 'Accept: application/vnd.github.raw' repos/acme/app/contents/x.sh >/dev/null 2>&1
-assert_file_absent "raw-body: a body that is not JSON sets no hold, whatever words it holds" "$ST/cooldown-core"
+assert_file_absent "raw-body: a body that is not JSON sets no cool-down, whatever words it carries" "$ST/cooldown-core"
 
 fresh
 mkdir -p "$ST"
@@ -367,21 +388,21 @@ now=$(date -u +%s)
 mkdir -p "$ST"
 printf '%s tag\r\n' $((now + 100)) >"$ST/cooldown-core"
 probe api repos/acme/app/pulls/7 >/dev/null 2>"$TEST_TMPDIR/err"
-assert_exit "malformed-crlf: a CRLF hold still holds" 75 "$?"
-assert_contains "malformed-crlf: read as a hold, not as malformed" "$(cat "$TEST_TMPDIR/err")" "cool-down for"
+assert_exit "malformed-crlf: a CRLF cool-down still stops reads" 75 "$?"
+assert_contains "malformed-crlf: read as a cool-down, not as malformed" "$(cat "$TEST_TMPDIR/err")" "cool-down for"
 printf '%s tag\r\n' $((now - 100)) >"$ST/cooldown-core"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-assert_exit "malformed-crlf: a CRLF hold that has ended lets reads through" 0 "$?"
+assert_exit "malformed-crlf: a CRLF cool-down that has ended lets reads through" 0 "$?"
 
 fresh
 now=$(date -u +%s)
 mkdir -p "$ST"
 printf '%s old-copy\n' $((now + 100)) >"$ST/cooldown"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-assert_exit "legacy-file: the single file older copies write still holds" 75 "$?"
+assert_exit "legacy-file: the single file older copies write still stops reads" 75 "$?"
 printf '%s probe.sh core\n' $((now + 100)) >"$ST/cooldown"
 probe api graphql -f 'query=query Q { viewer { login } }' >/dev/null 2>&1
-assert_exit "legacy-file: a line naming its pool is skipped, since its pool file holds it" 0 "$?"
+assert_exit "legacy-file: a line naming its pool is skipped, since its pool file records it" 0 "$?"
 
 fresh
 now=$(date -u +%s)
@@ -390,22 +411,22 @@ printf '%s seed\n' $((now - 100)) >"$ST/shared"
 for p in core graphql search code_search; do ln -s "$ST/shared" "$ST/cooldown-$p"; done
 printf secondary >"$STUB/mode"
 RESET=$((now - 10)) RETRY=30 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-assert_eq "one-epoch-per-event: every pool pointing at one file sees one hold line" 1 "$(wc -l <"$ST/shared" | tr -d ' ')"
+assert_eq "one-epoch-per-event: every pool pointing at one file sees one cool-down line" 1 "$(wc -l <"$ST/shared" | tr -d ' ')"
 within "one-epoch-per-event: that line is the event's epoch" "$ST/shared" $((now + 30)) $((now + 31))
 assert_eq "one-epoch-per-event: the pool files stay links" 4 "$(find "$ST" -maxdepth 1 -type l -name 'cooldown-*' | wc -l | tr -d ' ')"
 
 fresh
 now=$(date -u +%s)
 reads --gate -- api repos/acme/app/pulls/7
-assert_exit "gate: no hold, exit 0" 0 "$?"
+assert_exit "gate: no cool-down, exit 0" 0 "$?"
 mkdir -p "$ST"
 printf '%s ghx\n' $((now + 100)) >"$ST/cooldown-core"
 reads --gate -- api repos/acme/app/pulls/7 2>/dev/null
-assert_exit "gate: a core hold stops a core read" 75 "$?"
+assert_exit "gate: a core cool-down stops a core read" 75 "$?"
 reads --gate -- issue edit 7 --add-label x 2>/dev/null
-assert_exit "gate: a hold also stops a write ghx asks about" 75 "$?"
+assert_exit "gate: a cool-down also stops a write ghx asks about" 75 "$?"
 reads --gate -- api graphql -f 'query=query Q { viewer { login } }' 2>/dev/null
-assert_exit "gate: a core hold leaves graphql running" 0 "$?"
+assert_exit "gate: a core cool-down leaves graphql running" 0 "$?"
 assert_eq "gate: gh is never called" "" "$(cat "$STUB/calls")"
 reads --gate api x 2>/dev/null
 assert_exit "gate: argv without -- is a usage error" 2 "$?"
@@ -416,7 +437,7 @@ printf 'HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset:
 printf 'gh: API rate limit exceeded (HTTP 403)\n' >"$TEST_TMPDIR/e"
 GHX_TAG=ghx reads --record 1 "$TEST_TMPDIR/e" "$TEST_TMPDIR/h" -- api --hostname ghe.example.com 'search/issues?q=x' 2>/dev/null
 assert_exit "record-argv: recording exits 0" 0 "$?"
-within "record-argv: the hold is the argv's host and the headers' pool" "$ST/cooldown-search-ghe.example.com" $((now + 50)) $((now + 50))
+within "record-argv: the cool-down is the argv's host and the headers' pool" "$ST/cooldown-search-ghe.example.com" $((now + 50)) $((now + 50))
 assert_eq "record-argv: gh is not called" "" "$(cat "$STUB/calls")"
 assert_eq "record-argv: logged under ghx's tag" "ghx 403-ratelimited" "$(log_field 1 2) $(log_field 1 5)"
 
@@ -425,7 +446,7 @@ now=$(date -u +%s)
 printf 'HTTP/2.0 200 OK\r\n\r\n' >"$TEST_TMPDIR/h"
 printf '%s' "$GQL_REFUSAL" >"$TEST_TMPDIR/b"
 reads --record 0 /dev/null "$TEST_TMPDIR/h" "$TEST_TMPDIR/b" -- api graphql -f 'query=query Q { viewer { login } }' 2>/dev/null
-within "record-body: a GraphQL body refusal holds the graphql pool" "$ST/cooldown-graphql" $((now + 900)) $((now + 901))
+within "record-body: a GraphQL body refusal cools down the graphql pool" "$ST/cooldown-graphql" $((now + 900)) $((now + 901))
 fresh
 reads --record 0 /dev/null -- pr view 7 2>/dev/null
 assert_exit "record-argv: a success recorded with no headers exits 0" 0 "$?"
@@ -540,6 +561,10 @@ assert_file_absent "upkeep: a cached answer unused for 24 h is removed" "$ST/gh-
 if [[ -e "$ST/gh-etag/recent" ]]; then ok "upkeep: a recent cached answer stays"; else bad "upkeep: a recent cached answer stays: missing $ST/gh-etag/recent"; fi
 assert_eq "upkeep: a log past 20000 lines keeps its newest 10000, then this call's line" 10001 "$(wc -l <"$LOG" | tr -d ' ')"
 assert_eq "upkeep: the kept lines are the newest" 10002 "$(head -1 "$LOG")"
+rm -f "$ST/.upkeep"
+seq 150 >"$LOG"
+GHX_LOG_MAX_LINES=100 GHX_LOG_KEEP_LINES=500 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "upkeep-keep-clamp: log_keep_lines above log_max_lines keeps log_max_lines, then this call's line" 101 "$(wc -l <"$LOG" | tr -d ' ')"
 
 REST_URL='repos/octocat/Hello-World/branches?per_page=2'
 REST_P2='https://api.github.com/repositories/1296269/branches?per_page=2&page=2'
@@ -601,7 +626,7 @@ assert_eq "page-cap-fails: no page past the cap is fetched" 1 "$(wc -l <"$STUB/c
 pages
 mkdir -p "$ST"
 out=$(HOLD_AFTER_P1="$ST/cooldown-core" probe api "$REST_URL" --paginate 2>"$TEST_TMPDIR/err")
-assert_exit "between-pages-cooldown: a hold set after page 1 stops page 2 with 75" 75 "$?"
+assert_exit "between-pages-cooldown: a cool-down set after page 1 stops page 2 with 75" 75 "$?"
 assert_eq "between-pages-cooldown: page 2 is not fetched" 1 "$(wc -l <"$STUB/calls" | tr -d ' ')"
 assert_eq "between-pages-cooldown: nothing printed" "" "$out"
 
@@ -628,5 +653,132 @@ if dash_bin=$(type -P dash); then
 else
   echo "skip: fallback, a shell older than bash 4 (dash is not installed)"
 fi
+
+PROJ="$TEST_TMPDIR/cfg-project"
+CONV="$PROJ/docs/conventions"
+mkdir -p "$CONV"
+git -C "$PROJ" init -q
+cfg() { SOURCE_CONTROL_GH='' XDG_STATE_HOME="$STATE_HOME" CLAUDE_PROJECT_DIR="$PROJ" "$BASH" "$READS" --config "$@"; }
+cfg_reset() {
+  rm -rf "${STATE_HOME:?}" "${CONV:?}"/github-access.*
+}
+
+cfg_reset
+printf 'page_cap: 7\nbin: %s\nread_wrapper: ./x.sh\nstate_dir: /tmp/team-state\n' "$BASH" >"$CONV/github-access.yaml"
+out=$(cfg page_cap 2>"$TEST_TMPDIR/err")
+err=$(cat "$TEST_TMPDIR/err")
+assert_eq "config-team-layer: the team file sets page_cap" "page_cap	7	team	$CONV/github-access.yaml" "$out"
+assert_eq "config-team-layer: a committed file never picks an executable or the state folder" \
+  "gh default|gh default|$STATE_HOME/source-control default" \
+  "$(cfg bin read_wrapper state_dir 2>/dev/null | awk -F'\t' '{printf "%s%s %s", s, $2, $3; s = "|"}')"
+assert_contains "config-team-layer: each ignored file key is named" "$err" "bin names a path or command"
+assert_contains "config-team-layer: each ignored file key is named (state_dir)" "$err" "state_dir names a path or command"
+assert_contains "config-cached: a cached run names the ignored key again" "$(cfg page_cap 2>&1 >/dev/null)" "read_wrapper names a path or command"
+
+cfg_reset
+printf 'read_wrapper: ./x.sh\nbin: %s\ncooldown_file: %s/.bashrc\n' "$BASH" "$TEST_TMPDIR" >"$CONV/github-access.local.yaml"
+assert_eq "config-env-only-paths: no file in the checkout, personal one included, picks a command or a path" \
+  "gh default|gh default| default" \
+  "$(cfg read_wrapper bin cooldown_file 2>/dev/null | awk -F'\t' '{printf "%s%s %s", s, $2, $3; s = "|"}')"
+assert_eq "config-env-only-paths: GHX_READ_WRAPPER sets it" "reads env GHX_READ_WRAPPER" \
+  "$(GHX_READ_WRAPPER=reads cfg read_wrapper 2>/dev/null | cut -f2-4 | tr '\t' ' ')"
+
+cfg_reset
+printf 'cooldown_default_s: 1\ncooldown_search_s: 5\ncooldown_cap_s: 60\npage_cap: 9999999\n' >"$CONV/github-access.yaml"
+assert_eq "config-safety-floors: a settings file can lengthen cool-downs, never shorten them, and keeps page_cap to 6 digits" \
+  "900 default|61 default|3600 default|100 default" \
+  "$(cfg cooldown_default_s cooldown_search_s cooldown_cap_s page_cap 2>/dev/null | awk -F'\t' '{printf "%s%s %s", s, $2, $3; s = "|"}')"
+assert_eq "config-safety-floors: the environment may still shorten one" "30 env" \
+  "$(GHX_COOLDOWN_DEFAULT_S=30 cfg cooldown_default_s 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
+
+cfg_reset
+assert_eq "config-invalid-dropped: a bin that cannot run drops to gh" "gh default" "$(GHX_BIN=/no/such/gh cfg bin 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
+
+cfg_reset
+printf 'page_cap: 7\n' >"$CONV/github-access.yaml"
+printf '# x\n\n<!-- BEGIN GENERATED: convention-home -->\ndeclined\n<!-- END GENERATED: convention-home -->\n' >"$PROJ/AGENTS.md"
+assert_eq "config-declined: a repository that declined a convention home reads no layer file" "100 default" \
+  "$(cfg page_cap 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
+rm -f "$PROJ/AGENTS.md"
+
+cfg_reset
+printf 'page_cap: 7\ncooldown_default_s: 1200\n' >"$CONV/github-access.yaml"
+printf 'page_cap: 9\ncooldown_search_s: 120\n' >"$CONV/github-access.local.yaml"
+assert_eq "config-personal-wins: personal over team, key by key" \
+  "page_cap 9 personal
+cooldown_default_s 1200 team
+cooldown_search_s 120 personal" "$(cfg page_cap cooldown_default_s cooldown_search_s | cut -f1-3 | tr '\t' ' ')"
+assert_eq "config-personal-wins: the environment beats both" "page_cap 3 env GHX_PAGE_CAP" \
+  "$(GHX_PAGE_CAP=3 cfg page_cap | tr '\t' ' ')"
+
+cfg_reset
+printf 'page_cap: 7\n' >"$CONV/github-access.yaml"
+printf 'page_cap: lots\n' >"$CONV/github-access.local.yaml"
+err=$(cfg page_cap 2>&1 >/dev/null)
+assert_eq "config-invalid-dropped: an invalid personal value drops to the default, never the team value" \
+  "page_cap 100 default" "$(cfg page_cap 2>/dev/null | cut -f1-3 | tr '\t' ' ')"
+assert_contains "config-invalid-dropped: the file, key and value are named" "$err" \
+  "$CONV/github-access.local.yaml: page_cap: lots is not valid"
+err=$(GHX_COOLDOWN_CAP_S=-1 cfg cooldown_cap_s 2>&1 >/dev/null)
+assert_contains "config-invalid-dropped: an invalid environment value is named too" "$err" "GHX_COOLDOWN_CAP_S=-1 is not a valid cooldown_cap_s"
+
+cfg_reset
+printf 'cooldown_search_s: 120\n' >"$CONV/github-access.local.yaml"
+out=$(GHX_COOLDOWN_FILE="$TEST_TMPDIR/hub-stop" cfg)
+assert_eq "config-provenance: every key is listed" 12 "$(wc -l <<<"$out" | tr -d ' ')"
+assert_eq "config-provenance: each line names its layer" \
+  "cooldown_file env GHX_COOLDOWN_FILE|cooldown_search_s personal $CONV/github-access.local.yaml" \
+  "$(awk -F'\t' '$1 == "cooldown_file" || $1 == "cooldown_search_s" {printf "%s%s %s %s", s, $1, $3, $4; s = "|"}' <<<"$out")"
+assert_exit "config-provenance: an unknown key is a usage error" 2 "$(
+  cfg no_such_key >/dev/null 2>&1
+  echo $?
+)"
+
+cfg_reset
+printf 'page_cap: 7\n' >"$CONV/github-access.yaml"
+cfg page_cap >/dev/null
+printf 'page_cap: 8\n' >"$CONV/github-access.yaml"
+touch -d '1 hour ago' "$CONV/github-access.yaml"
+assert_eq "config-cached: an unchanged mtime answers from the cache" 7 "$(cfg page_cap | cut -f2)"
+touch -d "@$(($(date +%s) + 60))" "$CONV/github-access.yaml"
+assert_eq "config-cached: a newer layer file is read again" 8 "$(cfg page_cap | cut -f2)"
+printf 'page_cap: 9\n' >"$CONV/github-access.local.yaml"
+touch -d '1 hour ago' "$CONV/github-access.local.yaml"
+assert_eq "config-cached: a layer file that appears is read, whatever its mtime" 9 "$(cfg page_cap | cut -f2)"
+
+HUB_CAPTURED_LINE='1795951520 token-headroom'
+HUB="$TEST_TMPDIR/owner-token-stop"
+hubq() { XDG_STATE_HOME="$STATE_HOME" GHX_COOLDOWN_FILE="$HUB" PATH="$STUB_PATH" "$BASH" "$PROBE" "$SEAM" "$@"; }
+
+fresh
+now=$(date -u +%s)
+printf '%s\n' "$HUB_CAPTURED_LINE" >"$HUB"
+hubq api repos/acme/app/pulls/7 >/dev/null 2>"$TEST_TMPDIR/err"
+assert_eq "hub-line-cools-down: the captured hub line parses as an epoch, not a malformed file" 0 "$(grep -c 'does not read' "$TEST_TMPDIR/err")"
+printf '%s %s\n' $((now + 300)) "${HUB_CAPTURED_LINE#* }" >"$HUB"
+: >"$STUB/calls"
+hubq api repos/acme/app/pulls/7 >/dev/null 2>"$TEST_TMPDIR/err"
+assert_exit "hub-line-cools-down: the hub's line format with a later epoch cools down every pool" 75 "$?"
+assert_eq "hub-line-cools-down: no call during the cool-down" "" "$(cat "$STUB/calls")"
+
+fresh
+rm -f "$HUB"
+printf ratelimit >"$STUB/mode"
+RESET=$((now + 500)) hubq api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "hub-line-no-pool: a cool-down writes '<epoch> <tag>' with no pool name in field 2" \
+  "$((now + 500)) probe.sh" "$(cat "$HUB")"
+assert_file_absent "hub-line-no-pool: no per-pool file beside the hub file" "$ST/cooldown-core"
+
+fresh
+printf '%s token-headroom\n' $((now + 300)) >"$HUB"
+GH_TOKEN=lane-token hubq api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_exit "hub-line-own-token: a call under another token is not stopped by the hub file" 0 "$?"
+
+fresh
+printf '%s token-headroom\n' $((now + 3000)) >"$HUB"
+printf 'HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: %s\r\nX-Ratelimit-Resource: core\r\n\r\n' $((now + 500)) >"$TEST_TMPDIR/rl-headers"
+XDG_STATE_HOME="$STATE_HOME" GHX_COOLDOWN_FILE="$HUB" "$BASH" "$READS" --record 1 /dev/null "$TEST_TMPDIR/rl-headers" -- api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "hub-line-keeps-later: a write never shortens a later epoch already there" \
+  "$((now + 3000)) token-headroom" "$(cat "$HUB")"
 
 [[ $FAIL -eq 0 ]] || exit 1

@@ -30,7 +30,21 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from repo_config_fake import RepoConfigFake
+import babysit_gh
 import babysit_merge as merge
+
+
+def _slurped(read: Any) -> Any:
+    """A `babysit_gh.gh_json` that answers a `--paginate --slurp` read with
+    `read(endpoint)` as its one page."""
+
+    def gh_json(args: list[str], env_overrides: Any = None) -> Any:
+        if args[2:] != ["--paginate", "--slurp"]:
+            raise AssertionError(f"unexpected gh_json call: {args}")
+        return [read(args[1])]
+
+    return gh_json
+
 
 HEAD = "c" * 40
 UP_TO_DATE = {"status": "ahead", "ahead_by": 1, "behind_by": 0}
@@ -1183,6 +1197,7 @@ class RateLimitedQueueRemovalsAreNotCounted(unittest.TestCase):
         count = len(removals) if ejections is None else ejections
         with (
             mock.patch.object(merge, "_verdict_read", side_effect=self._read),
+            mock.patch.object(babysit_gh, "gh_json", side_effect=_slurped(self._read)),
             mock.patch.object(merge, "_now", return_value=self.now),
         ):
             return merge.queue_ejection_hold(
@@ -1444,6 +1459,7 @@ class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
         excluded: list[dict[str, Any]] = []
         with (
             mock.patch.object(merge, "_verdict_read", side_effect=self._read),
+            mock.patch.object(babysit_gh, "gh_json", side_effect=_slurped(self._read)),
             mock.patch.object(merge, "_now", return_value=self.now),
         ):
             gate = merge.queue_ejection_hold(
@@ -1717,6 +1733,7 @@ class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
         excluded: list[dict[str, Any]] = []
         with (
             mock.patch.object(merge, "_verdict_read", side_effect=read),
+            mock.patch.object(babysit_gh, "gh_json", side_effect=_slurped(read)),
             mock.patch.object(merge, "_now", return_value=self.now),
         ):
             gate = merge.queue_ejection_hold(

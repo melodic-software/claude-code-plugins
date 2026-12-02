@@ -3,7 +3,7 @@
 Operator setup (install, env, retention): [operator-setup.md](operator-setup.md). Pipeline:
 [otel-pipeline.md](otel-pipeline.md). Queries: [otel-queries.md](otel-queries.md).
 
-Batch reports and JSONL jq: this skill's scope actions. Product bugs: `/harness-ops:known-issues`.
+Batch reports: this skill's scope actions. Product bugs: `/harness-ops:known-issues`.
 
 **CC** = Claude Code CLI (not .NET app OTEL). Full naming table: [operator-setup.md](operator-setup.md) <!-- portability-ok: R6 mechanism disambiguation - Claude Code CLI vs app OTEL -->
 "Naming".
@@ -14,45 +14,33 @@ Batch reports and JSONL jq: this skill's scope actions. Product bugs: `/harness-
 |---|---|---|
 | **OTEL → DuckDB store** | CC CLI logs, metrics, traces (spans) | Yes, hot NDJSON + cold Parquet |
 | **OTEL → Aspire dashboard** | CC logs, metrics, traces (live in-memory) | **No**, restart drops history |
-| **JSONL observability** | Hook timing, per-session hook event log | Yes, the hook log root (`.observability/claude/` by default): `sessions/<session_id>.jsonl` and the shared `hook-events.jsonl` plus its rotated `hook-events.jsonl.1` |
+| **Session transcripts** | Per-hook timing (complete for Stop, sampled for other events), Skill tool calls, typed slash commands | Yes, `<config dir>/projects/<project>/<session_id>.jsonl`, under Claude Code's own transcript retention |
 
 ```text
 CC CLI ── OTLP :4318 ──▶ Collector ──┬── file ──▶ DuckDB (cc_logs, cc_metrics, cc_spans)  ← SSOT
                                      └── gRPC ──▶ Aspire :18888 (all 3 signals, optional UI)
 
-Hooks ──▶ envelope ──▶ sink ──┬── data.session_id ──▶ <root>/sessions/<session_id>.jsonl  (source: envelope)
-                              └── no session id  ──▶ <root>/hook-events.jsonl[.1]         (legacy shape)
-Every event ──▶ hooks module (opt-in, mods on) ──▶ session-event-log.sh ──▶ <root>/sessions/<session_id>.jsonl  (source: event-log)
+CC CLI ──▶ <config dir>/projects/<project>/<session_id>.jsonl  (every session, every lane)
 ```
 
-The root is the plugin's `session_event_log_dir` option (project-relative, self-ignoring
-`.gitignore` inside). The per-session event log is written by the plugin's hooks module, so a
-session the module did not run in has `source: envelope` rows at most, never `event-log` rows:
-read a session with the log on and no `event-log` rows as the module not running there, not as a
-quiet session. The skill-usage store and the OTEL store stay under `.claude/observability/`.
+Transcripts are the fallback on a lane that exports no OTEL: every session writes one, with nothing
+turned on beforehand.
 
-- **Pointer**: when a session with the log on has no `event-log` rows, fetch
-  [overview: turn mods on or off](https://code.claude.com/docs/en/plugins/mods/overview#turn-mods-on-or-off)
-  and [admin: know what happens by default](https://code.claude.com/docs/en/plugins/mods/admin#know-what-happens-by-default)
-  live for when mods load, and "The rows" in
-  [`mods/sec-default/README.md`](https://github.com/anthropics/claude-code/blob/main/mods/sec-default/README.md#the-rows)
-  for which events the built-in guard keeps from a user's mod.
-- **As of**: 2026-10-09, Claude Code 2.1.288
-- **Recheck trigger**: a pin bump whose release notes change where mods load or which events the
-  built-in guard holds, or the session-telemetry README's list of differences from the settings
-  rows changes.
+- **Pointer**: for how long transcripts are kept, fetch
+  [settings: cleanupPeriodDays](https://code.claude.com/docs/en/settings-reference#cleanupperioddays)
+  live.
 
 ## Quick routing: "I need to know X"
 
 | Question | Best path | Detail |
 |---|---|---|
 | Token/cost totals, per-model split, billing blocks | ccusage MCP or CLI | [data-sources.md](data-sources.md) §1 |
-| Hook p95 latency, hook errors, recurring hook sequences | the hook log root (`sessions/*.jsonl` + `hook-events.jsonl` + `hook-events.jsonl.1`) | [data-sources.md](data-sources.md) §2 |
-| What one session did: hooks fired, blocked, rewrote, per-hook duration, the event timeline | `sessions/<session_id>.jsonl` (`session` / `session:<id>` scope) | [data-sources.md](data-sources.md) §2.5 |
-| Which hook-logging toggles and retention are in effect, guard state, stale prune sets | `probe-observability-state.sh --pipeline` | [data-sources.md](data-sources.md) §2.6 |
-| Why most installed skills never get used, whether starved by the listing budget, unreachable, or simply unobserved | `/harness-ops:audit-skill-visibility` | That skill owns interpretation of skill-usage data; this skill owns the store, the OTEL pipeline, and retention |
+| Hook p95 latency per event | DuckDB `hook_execution_complete` (`latency` action) | [data-sources.md](data-sources.md) §2 |
+| Per-hook duration | session transcripts (`hooks` action), complete for Stop, sampled otherwise | [data-sources.md](data-sources.md) §2 |
+| What one session did: hook totals, refusals, failures, skills, API errors | DuckDB `cc_logs` filtered to `session_id` (`session` / `session:<id>` scope); its transcript where no OTEL is exported | [data-sources.md](data-sources.md) §2.5 |
+| Why most installed skills never get used, whether starved by the listing budget, unreachable, or simply unobserved | `/harness-ops:audit-skill-visibility` | That skill owns interpretation of skill usage (OTEL `skill_activated`, else transcripts); this skill owns the OTEL pipeline and retention |
 | Tool latency, API errors (historical) | DuckDB `cc_logs` | [otel-queries.md](otel-queries.md) |
-| Token/cost metrics (historical) | DuckDB `cc_metrics` | [otel-queries.md](otel-queries.md) |
+| Token metrics (historical); token and cost attribution per session (`compare`) and work item (`items`, tokens only); CI lane leg cost is the `lane_runs` row below. Never cost totals: those are ccusage's (row above) | DuckDB `cc_metrics` | [otel-queries.md](otel-queries.md) |
 | Cache health, is prompt caching working | DuckDB `cc_metrics`, `cacheRead` vs `cacheCreation` per model, for history | [otel-queries.md](otel-queries.md) |
 | Likely cause of the latest prompt-cache miss in this Claude Code session | `/usage` (the Prompt cache line names a likely cause) and the status line `prompt_cache.last_miss_cause`. Its version floor, cause names and null cases are read live. **Pointer:** [statusline: last miss cause](https://code.claude.com/docs/en/statusline#last-miss-cause) and [prompt caching](https://code.claude.com/docs/en/prompt-caching). **As of:** 2026-11-10. **Recheck:** either page drops `last_miss_cause` | This row. DuckDB ratios do not name a cause |
 | Cache health for an API application's own traffic (not a Claude Code session) | Out of scope here: the platform's cache diagnostics API (beta) reports per-request miss reasons (`messages_changed`, `system_changed`, `tools_changed`, `model_changed`); resolve it from `platform.claude.com/docs/en/build-with-claude/cache-diagnostics` (verified 2026-09-09; recheck on that page changing) | This skill reads local Claude Code telemetry only |

@@ -287,6 +287,20 @@ push_ask="$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(g
 assert_contains "case 3b: the live-hook row is used" "$push_ask" "a live PreToolUse hook already blocks it"
 assert_contains "case 3b: the live-hook row says an ask rule blocks unattended lanes" "$push_ask" "auto-denied under dontAsk"
 
+m="$(make_machine manifest-exec)"
+mkdir -p "$m/mkt/.claude-plugin" "$m/mkt/plugins/guard/hooks"
+printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)"],"ask":["Bash(git push *)"]},"enabledPlugins":{"guard@mkt":true},"extraKnownMarketplaces":{"mkt":{"source":{"source":"directory","path":"../mkt"}}}}' >"$m/project/.claude/settings.json"
+printf '%s\n' '{"name":"mkt","plugins":[{"name":"guard","source":"./plugins/guard"}]}' >"$m/mkt/.claude-plugin/marketplace.json"
+printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/git.mjs"]}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
+printf '%s\n' '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.mjs","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)"],"levers":[]}]}' >"$m/mkt/plugins/guard/hooks/coverage.json"
+printf 'process.exit(0)\n' >"$m/mkt/plugins/guard/hooks/git.mjs"
+rc=0
+out=$(run "$m" --json 2>&1) || rc=$?
+assert_exit "case 3c: an exec-form hook's coverage leaves no error" 0 "$rc"
+assert_eq "case 3c: the script in args matches the manifest entry" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("manifest-hook-not-inventoried:"))] | length' <<<"$out")"
+assert_eq "case 3c: force push demoted to info" "info" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$out")"
+assert_contains "case 3c: the live-hook row is used" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .detail' <<<"$out")" "a live PreToolUse hook already blocks it"
+
 m="$(make_machine lever)"
 mkdir -p "$m/mkt/.claude-plugin" "$m/mkt/plugins/guard/hooks"
 printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","disableAllHooks":true,"permissions":{"deny":["Read(./.env)","Read(**/*.pem)"],"ask":["Bash(git push *)"]},"enabledPlugins":{"guard@mkt":true},"extraKnownMarketplaces":{"mkt":{"source":{"source":"directory","path":"../mkt"}}}}' >"$m/project/.claude/settings.json"
@@ -585,6 +599,13 @@ assert_eq "case 8: duplicate flagged once" "1" "$(jq '[.findings[] | select(.ide
 assert_eq "case 8: existing path is ok" "ok" "$(jq -r '[.rows[] | select(.claim | startswith("hook-path-resolves:PostToolUse"))] | .[0].status' <<<"$out")"
 assert_eq "case 8: missing path is an error" "error" "$(jq -r '.findings[] | select(.identity.claim | startswith("hook-path-missing:PreToolUse")) | .severity' <<<"$out")"
 assert_eq "case 8: quoted placeholder is not flagged" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("unquoted-placeholder:PreToolUse"))] | length' <<<"$out")"
+
+m="$(make_machine exec-hooks)"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"node","args":["away.mjs"]},{"type":"command","command":"node","args":["focus.mjs"]},{"type":"command","command":"node","args":["resume.mjs"]}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["gate.mjs"]},{"type":"command","command":"node","args":["gate.mjs"]}]}]}}' >"$m/project/.claude/settings.json"
+rc=0
+out=$(run "$m" --json 2>&1) || rc=$?
+assert_eq "case 8b: exec-form hooks with distinct args are not duplicates" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("duplicate-hook:UserPromptSubmit:"))] | length' <<<"$out")"
+assert_eq "case 8b: exec-form hooks with identical args are flagged once" "1" "$(jq '[.findings[] | select(.identity.claim | startswith("duplicate-hook:"))] | length' <<<"$out")"
 
 m="$(make_machine listing)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"

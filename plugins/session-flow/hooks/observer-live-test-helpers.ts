@@ -39,6 +39,8 @@ export type World = {
   team?: object
   offsets: number[]
   readError?: string
+  toolUses?: { name: string; input: unknown }[]
+  toolResult?: (e: any) => Promise<object> | object | undefined
 }
 
 export const world = (on: any, env: Record<string, string> = {}, hasProcess = true) => {
@@ -98,7 +100,7 @@ export const world = (on: any, env: Record<string, string> = {}, hasProcess = tr
   on('session.end', ($: unknown, e: object) => e)
   on('turn.start', ($: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: 'done' }))
-  on('tool.call', () => ({ result: { stdout: 'ok' }, text: 'ok' }))
+  on('tool.call', async ($: unknown, e: object) => (await w.toolResult?.(e)) ?? { result: { stdout: 'ok' }, text: 'ok' })
   on('prompt.submit', ($: unknown, e: { text: string; origin?: { kind: string } }) => {
     if (e.origin?.kind === 'plugin') w.submits.push(e.text)
     return { text: e.text }
@@ -110,7 +112,7 @@ export const world = (on: any, env: Record<string, string> = {}, hasProcess = tr
     return next(e)
   })
   on('turn.step', async function* ($: unknown, e: { turnId: string; index: number }) {
-    return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: null }
+    return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: w.toolUses ?? [], stopReason: 'end_turn', usage: null }
   })
   on('ui.render', () => ({ type: 'Text', props: {}, children: ['beneath'] }))
   return w

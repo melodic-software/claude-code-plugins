@@ -37,10 +37,14 @@ which fits, a backend/logic question routes to `pressure-test` and a page/compon
 
 ## Configuration
 
-One setting, `level`, sets how large an `explore-directions` run is: `sketch`, `standard` (the
+The `level` setting sets how large an `explore-directions` run is: `sketch`, `standard` (the
 default) or `full`, or a level your repository adds. Set it per user in the plugin's `userConfig`,
 per repository in `docs/conventions/prototype.yaml`, or per run by asking ("the full package") or
-with `--level <name>`. Every key, layer and value is in
+with `--level <name>`. A second setting, `native_suggestions` (`on` or `off`, default `on`), hides
+the line in `explore-directions` that suggests `/design`, a Claude Code command only you can run;
+set it in the `userConfig` option or `docs/conventions/prototype.yaml`, and a personal
+`docs/conventions/prototype.local.yaml` beats both. An `--unattended` run never suggests it and
+writes `Withheld suggestion (unattended): /design` instead. Every key, layer and value is in
 [`reference/config.md`](reference/config.md). The other inputs are conversational: the scope you
 pass, the `observe` option for `pressure-test`, and a variant count you ask for. It reads your
 project's own stack and
@@ -70,6 +74,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `level` | string | *(none)* | The level a /prototype:explore-directions run takes when the request names none: sketch, standard or full, or a level your repository's docs/conventions/prototype.yaml adds. Unset is standard. A repository's prototype.yaml wins over this option; see the plugin's reference/config.md. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /design. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in prototype.yaml beats this option. |
 
 ### How to set these
 

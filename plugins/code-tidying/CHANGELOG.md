@@ -3,6 +3,36 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.7.5] - 2026-12-02
+
+### Fixed
+
+- The git hooks' binary-content test reads blobs in binary mode (`awk -v BINMODE=rw`), so a commit or push of a file with CRLF line endings, such as one marked `-text`, goes through on Git for Windows. Before, that build's gawk dropped the CR before each LF, the byte offsets fell short, and the hook blocked the commit or push.
+
+## [2.7.4] - 2026-12-01
+
+### Changed
+
+- `/code-tidying:batch-simplify`'s description and `## Boundary` routing now name a single path alongside a single file as the bundled `simplify` skill's job. A path passed to this skill still runs the `48h` sweep over it and is never handed to `simplify`, because what `simplify` reviews under a path target is not documented; the pointer record says why.
+
+## [2.7.3] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [2.7.2] - 2026-12-01
+
+### Fixed
+
+- `tidy` waits for a PR's checks through `/source-control:pull-request monitor`, or a background poll of `gh pr checks` at 90 s or longer, instead of `gh pr checks --watch`, which blocks the foreground.
+
+## [2.7.1] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
 ## [2.7.0] - 2026-11-30
 
 ### Added

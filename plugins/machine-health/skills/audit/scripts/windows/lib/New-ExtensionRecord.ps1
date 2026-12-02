@@ -42,7 +42,8 @@ function New-ExtensionRecord {
         [AllowNull()] [Nullable[bool]] $PathIsAbsolute,
         [AllowNull()] [Nullable[bool]] $UnderBrowserInstall,
         [AllowNull()] [Nullable[bool]] $Signed,
-        [AllowNull()] [Nullable[bool]] $ForeignInstall
+        [AllowNull()] [Nullable[bool]] $ForeignInstall,
+        [AllowNull()] [AllowEmptyString()] [string] $StoreUpdateUrl
     )
 
     if ($LocationKind -cnotin $script:ExtensionLocationKinds) {
@@ -64,6 +65,7 @@ function New-ExtensionRecord {
         UnderBrowserInstall = $UnderBrowserInstall
         Signed              = $Signed
         ForeignInstall      = $ForeignInstall
+        StoreUpdateUrl      = if ($StoreUpdateUrl) { $StoreUpdateUrl } else { $null }
     }
 }
 

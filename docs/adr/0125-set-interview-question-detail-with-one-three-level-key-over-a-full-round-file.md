@@ -1,6 +1,7 @@
 # Set interview question detail with one three-level key over a full round file
 
-- Status: accepted
+- Status: accepted; decision 4's `Second view:` item superseded in part by
+  [ADR 0145](0145-check-interview-recommendations-in-the-main-session-and-drop-the-second-view-line.md)
 - Date: 2026-11-22
 - Related: [#17965](https://github.com/melodic-software/claude-code-plugins/pull/17965) (the
   change), [#17964](https://github.com/melodic-software/claude-code-plugins/issues/17964) (the

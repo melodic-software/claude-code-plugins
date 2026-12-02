@@ -65,6 +65,7 @@ test("pr-refine.yml: the title matches its activity and PR, and nothing else", (
 test("pr-unblock.yml: the title matches and parses to the activity and PR, and a near miss does neither", () => {
   const title = "PR Unblock resolve-conflicts #9";
   assert.ok(isPrUnblockTitle(title, "resolve-conflicts", 9));
+  assert.ok(isPrUnblockTitle("PR Unblock fix-ci #5", "fix-ci", 5));
   assert.deepEqual(PR_UNBLOCK_TITLE.exec(title)?.slice(1), ["resolve-conflicts", "9"]);
   const [, activity, number] = PR_UNBLOCK_TITLE.exec(prUnblockTitle("address-feedback", 42));
   assert.equal(prUnblockTitle(activity, number), prUnblockTitle("address-feedback", 42));

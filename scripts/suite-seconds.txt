@@ -58,7 +58,6 @@
 # TIME lines of the split's own PR run 46180580516, 2026-11-28.
 .claude/hooks/cloud-bootstrap-author.test.sh 1
 .claude/hooks/cloud-bootstrap-plugins.test.sh 4
-.claude/hooks/hook-telemetry-sink.test.sh 1
 lib/docs-cache.test.sh 32
 lib/exec-bash.resolver.test.sh 1
 lib/fetch-docs.test.sh 25
@@ -346,15 +345,7 @@ plugins/harness-memory/skills/audit/scripts/nested-agents-check.test.sh 2
 plugins/harness-memory/skills/audit/scripts/orphan-rule-check.test.sh 1
 plugins/harness-memory/skills/stateless/scripts/enumerate-all-projects.test.sh 1
 plugins/harness-memory/skills/stateless/scripts/scope-report.test.sh 1
-plugins/session-telemetry/hooks/audit-event-emitter.test.sh 13
-plugins/session-telemetry/hooks/audit-session-id.test.sh 2
-plugins/session-telemetry/hooks/harness-ops-paths.test.sh 1
 plugins/plugin-diagnostics/hooks/hook-failure-audit.test.sh 2
-plugins/session-telemetry/hooks/hook-telemetry-sink.test.sh 1
-plugins/session-telemetry/hooks/measure-hook-log-budget.test.sh 6
-plugins/session-telemetry/hooks/session-event-log.test.sh 16
-plugins/session-telemetry/hooks/session-retention.test.sh 4
-plugins/session-telemetry/hooks/skill-usage-audit.test.sh 1
 plugins/harness-ops/lib/spawn_noise.test.sh 1
 plugins/harness-ops/lib/test_spawn_noise.py 1
 plugins/harness-ops/skills/audit-install-state/scripts/install_state.test.sh 1
@@ -386,7 +377,6 @@ plugins/harness-ops/skills/lanes/scripts/probe-lane-config.test.sh 1
 plugins/harness-ops/skills/lanes/scripts/restart-consumer.test.sh 17
 plugins/harness-ops/skills/lanes/scripts/telemetry-upsert.test.sh 7
 plugins/harness-ops/skills/machine-profile/scripts/profile.test.sh 9
-plugins/harness-ops/skills/observability/claude-observability.test.sh 2
 plugins/harness-ops/skills/observability/otel/cc-otel.test.sh 3
 plugins/harness-ops/skills/observability/otel/net-probe.test.sh 1
 plugins/harness-ops/skills/observability/otel/prune-otel-store.test.sh 21
@@ -599,6 +589,7 @@ plugins/songwriting/context/pat-pattison/scripts/datamuse.test.sh 1
 plugins/source-control/hooks/pr-body-linkage-gate.test.sh 10
 plugins/source-control/hooks/pr-linkage-mcp-gate.test.sh 2
 plugins/source-control/hooks/pr-linkage-spawn-budget.test.sh 1
+plugins/source-control/hooks/session-end-release-claims.test.sh 1
 plugins/source-control/hooks/worktree-add-claim.test.sh 1
 plugins/source-control/hooks/worktree-add-containment-gate.test.sh 1
 plugins/source-control/hooks/worktree-create-gate.test.sh 1
@@ -832,7 +823,6 @@ scripts/ci-lanes-pr-hold.test.sh 95
 scripts/ci-review-lanes.test.sh 35
 scripts/credential-sweep.test.sh 61
 scripts/emit-windows-path.test.sh 1
-scripts/gen-hook-event-registry.test.sh 1
 scripts/generate-cheatsheet.test.sh 2
 scripts/hook-census.test.sh 1
 scripts/lib/changed-files.test.sh 1

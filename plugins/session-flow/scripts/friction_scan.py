@@ -3,8 +3,8 @@
 # -*- coding: utf-8 -*-
 """Per-event friction records for one session, built while session_record.py scans it.
 
-`FrictionScan` sees every record session_record.py reads, main transcript first, then each subagent, and
-keeps one event per friction moment:
+`FrictionScan` sees every record session_record.py reads, main transcript first, then each subagent,
+then each Workflow agent, and keeps one event per friction moment:
 
 - `denied`: a tool call refused by the classifier, a hook, a permission rule, the session-flow
   observer, or the person (`cause`); a stream-json `result` record's `permission_denials` count
@@ -19,12 +19,21 @@ keeps one event per friction moment:
 - `correction` and `approve-reply`: a short typed turn of that class that answered no detected ask.
 - `interrupt`: the person interrupted a turn.
 
+A Workflow agent's events carry side `sub` and `workflow`, its `wf_*` directory name.
 A `denied` or `prompt-approved` event carries the call's `tool_use_id`, and a session keeps one such
 event per call and kind: a repeated result record is skipped and counted in `duplicates_dropped`.
 
 The ask, hand-off and approve patterns are English heuristics: high precision, low recall. Events
 past `EVENT_CAP` per session are counted in `events_dropped`; `counts` always covers every event.
-Secondary performance signals are counts in `perf`. Stdlib only; Python 3.10+.
+Secondary performance signals are counts in `perf`.
+
+`permission_log(scrub, input_chars)` is every `denied` and `prompt-approved` event, uncapped, as
+one condensed row each: `ts`, `side` (`main`, `subagent` or `workflow`), `kind`, `cause`, `tool`,
+`input` (the call's command line or path, redacted and cut to `input_chars`; None at 0), the
+decision's `source`, `reason_type` and `reason_code`, `denial_kind`, and `category` (the
+classifier's bracketed category); a field with no value is left out. It holds no typed text.
+`block` carries it as `permission_log`, each input cut to at most `PERMISSION_INPUT_CHARS`, for a
+collector to store apart from the record under a longer retention. Stdlib only; Python 3.10+.
 """
 
 from __future__ import annotations
@@ -38,6 +47,7 @@ import transcript_reader
 from transcript_values import AUTOMATED_ENTRYPOINTS, epoch
 
 EVENT_CAP = 200
+PERMISSION_INPUT_CHARS = 80
 TOOL_WAIT_S = 300
 ASK_TAIL_CHARS = 600
 
@@ -211,14 +221,18 @@ class FrictionScan:
         self.next_calls: dict[str, list[dict]] = {}
         self.side = "main"
         self.agent: str | None = None
+        self.workflow: str | None = None
         self.headless = False
         self.cwd = cwd_hint
         self.last_text: str | None = None
         self.perf = Counter(dict.fromkeys(PERF_COUNTS, 0))
         self.max_tool_wait_s = 0.0
+        self.logged: list[tuple[dict, dict]] = []
 
-    def start_file(self, side: str, agent: str | None) -> None:
-        self.side, self.agent = side, agent
+    def start_file(
+        self, side: str, agent: str | None, workflow: str | None = None
+    ) -> None:
+        self.side, self.agent, self.workflow = side, agent, workflow
         self.awaiting_next = []
 
     def _event(self, kind: str, ts: float | None, **fields) -> dict:
@@ -232,6 +246,7 @@ class FrictionScan:
             "agent": self.agent,
             "kind": kind,
             "no_prompt_host": self.headless,
+            **({"workflow": self.workflow} if self.workflow else {}),
             **fields,
         }
         self.counts[(self.side, event_key(event))] += 1
@@ -277,7 +292,7 @@ class FrictionScan:
                 shape, flags, target = tool_shape(
                     denial["tool_name"] or "?", denial["tool_input"], self.cwd
                 )
-                self._event(
+                event = self._event(
                     "denied",
                     ts,
                     tool_use_id=denial["tool_use_id"],
@@ -289,6 +304,16 @@ class FrictionScan:
                     reason=denial["reason_type"],
                     hook=None,
                     source="result",
+                )
+                self.logged.append(
+                    (
+                        event,
+                        {
+                            "reason_type": denial["reason_type"],
+                            "reason_code": None,
+                            "denial_kind": None,
+                        },
+                    )
                 )
 
     def _assistant(self, record: dict, ts: float | None) -> None:
@@ -406,6 +431,13 @@ class FrictionScan:
         if permission is None:
             return
         shape, flags, target = tool_shape(name, tool_input, self.cwd)
+        decision = record.get("permissionDecision")
+        code = decision.get("reasonCode") if isinstance(decision, dict) else None
+        extras = {
+            "reason_type": permission["reason_type"],
+            "reason_code": code if isinstance(code, str) else None,
+            "denial_kind": permission["denial_kind"],
+        }
         if denied:
             if not self._first(use_id, "denied"):
                 return
@@ -426,6 +458,7 @@ class FrictionScan:
                 source=permission["source"],
                 reason_type=permission["reason_type"],
             )
+            self.logged.append((event, extras))
             if permission["cause"] == "hook":
                 event["next_tool"] = event["next_ok"] = None
                 self.awaiting_next.append(event)
@@ -434,7 +467,7 @@ class FrictionScan:
             and permission["reason_type"] != "rule"
             and self._first(use_id, "prompt-approved")
         ):
-            self._event(
+            event = self._event(
                 "prompt-approved",
                 ts,
                 tool_use_id=use_id,
@@ -444,6 +477,40 @@ class FrictionScan:
                 target=target,
                 source=permission["source"],
             )
+            self.logged.append((event, extras))
+
+    def permission_log(self, scrub, input_chars: int) -> list[dict]:
+        """Every `denied` and `prompt-approved` event as a condensed row, strings through `scrub`."""
+        rows = []
+        for event, extras in self.logged:
+            fields = {
+                "tool": event.get("tool"),
+                "source": event.get("source"),
+                "category": event.get("reason")
+                if event.get("cause") == "classifier"
+                else None,
+                **extras,
+            }
+            target = event.get("target")
+            row = {
+                "ts": event["ts"],
+                "side": "workflow"
+                if event.get("workflow")
+                else "subagent"
+                if event["side"] == "sub"
+                else "main",
+                "kind": event["kind"],
+                "cause": event.get("cause"),
+                "input": scrub.excerpt(target, input_chars)
+                if input_chars and target
+                else None,
+                **{
+                    k: scrub.key(v) if isinstance(v, str) else v
+                    for k, v in fields.items()
+                },
+            }
+            rows.append({k: v for k, v in row.items() if v is not None})
+        return rows
 
     def block(self, scrub, excerpt_chars: int) -> dict:
         """The record's `friction` block; every transcript string goes through `scrub` (session_record.Scrubber)."""
@@ -478,4 +545,7 @@ class FrictionScan:
                 **{k: int(v) for k, v in self.perf.items()},
                 "max_tool_wait_s": round(self.max_tool_wait_s),
             },
+            "permission_log": self.permission_log(
+                scrub, min(excerpt_chars, PERMISSION_INPUT_CHARS)
+            ),
         }

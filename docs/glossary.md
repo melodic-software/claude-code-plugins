@@ -641,6 +641,73 @@ A skill moved onto the ingest or the source resolver.
 
 The process that reads one host's sources.
 
+### GitHub access
+
+**pool**
+
+One GitHub rate-limit budget a request draws on: `core`, `graphql`, `search` or `code_search`
+([ADR 0143](adr/0143-share-one-cool-down-rule-and-file-contract-for-agent-side-github-reads.md)).
+
+Also called: resource
+
+**cool-down**
+
+The period after a rate-limit refusal during which agent-side reads to a **pool** are not sent,
+ending at the epoch recorded in that pool's cool-down file.
+
+Also called: cooldown
+
+Avoid: hold (a **PR hold** is a different thing), backoff
+
+**page cap**
+
+The most pages one guarded paginated read fetches before it fails rather than return part of the
+answer (`page_cap` in the `github-access` settings).
+
+### Worktree reap
+
+**review row**
+
+A worktree line in a reap run file whose verdict is `review`: the reap could not prove it safe to
+remove and keeps it until a rule or a **lane verdict** settles it
+([review action](../plugins/source-control/skills/worktree/context/review.md)).
+
+**review lane**
+
+The unattended run after each nightly reap that judges `stranded` and `carried-edited` **review
+rows** one worktree at a time with a read-only judge, up to a nightly cap, and never removes
+anything (`plugins/source-control/scripts/worktree-review-lane.sh`).
+
+**lane verdict**
+
+The **review lane**'s answer for one worktree, `release`, `keep` with a reason, or `publish` (its
+unlanded commits pushed to a held draft pull request), stored with the worktree's state key; only a
+`release` whose key still matches lets the reap remove the worktree
+([Lane verdicts](../plugins/source-control/skills/worktree/context/review.md#lane-verdicts)).
+
+Avoid: review verdict (the reap's own `verdict` field)
+
+**held files**
+
+A worktree's untracked or ignored files changed after its creation, outside **regenerable
+folders**; any one keeps the worktree in review until the age rule or a **lane verdict** releases
+it (`plugins/source-control/scripts/worktree-held-files.sh`).
+
+**regenerable folder**
+
+A folder a tool recreates on demand, such as `node_modules` or a cache; its files never count as
+**held files**. A repository adds its own names with `worktree_regenerable_folders`.
+
+**recovery ref**
+
+`refs/reaped/<utc>/<branch>`, written at the analyzed commit before every reap removal and kept
+90 days, so the removed branch's commits stay restorable.
+
+**recovery archive**
+
+The `.tar.gz` of a removed worktree's untracked and ignored files with a `MANIFEST.txt`, written
+before every reap removal and kept 30 days.
+
 ## Rejected terms
 
 Names considered for a concept this project already owns, recorded so they are not reintroduced.

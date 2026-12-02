@@ -218,12 +218,13 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 | `/testing:run-e2e` | description phrase, `## Boundary` section and `## Native step` for the bundled `run` skill (verdict `complementary`, integration `wrap`; a look versus evidenced verification); detail in the skill's context file |
 | `/harness-ops:audit-performance`, `/harness-ops:audit-skill-visibility` | `## Boundary` sections for the bundled `doctor` skill (and `/skill-doctor` for the second), verdict `complementary`; the second also carries the description phrase for `/skill-doctor`; detail in each skill's `reference/` file |
 | `/visualization:visualize` | `## Boundary` section with a suggest sentence for the model-disabled bundled `design` skill (integration `suggest`, verdict `complementary`, user-run canvas versus a chosen form and medium); no description phrase for it; detail in the catalog spoke. The same section covers the built-in `ClaudeDesign` tool (integration `route`, verdict `complementary`, an existing claude.ai/design project versus this skill's own render), with a description phrase and detail in the skill's `context/` file |
+| `/visualization:present` | `## Boundary` section with a suggest sentence for the model-disabled bundled `slides` skill (integration `suggest`, verdict `complementary`, a brief published straight to a Slides Artifact versus an outline record and a gated deck); offered only after the skill's own publish gate passes a K0 or K1 deck; no description phrase |
 | `/prototype:explore-directions` | One `## Boundary` section covering three surfaces: the model-disabled bundled `design` skill with a suggest sentence (integration `suggest`, verdict `complementary`, user-run canvas versus throwaway mockup; no description phrase for it), the built-in `ClaudeDesign` tool (integration `route`, verdict `complementary`, an existing claude.ai/design project versus throwaway variants) with a description phrase, and the marketplace `playground` plugin; detail in the skill's `reference/boundaries.md` and its other `reference/` files |
 | `/source-control:commit`, `/source-control:pull-request`, `/source-control:babysit-prs` | `## Boundary` sections for the bundled `commit` and `pr` skills and `/commit-push-pr` (integration `route`, in both `commit` and `pull-request`), and `/autofix-pr` (`suggest`, in both `pull-request` and `babysit-prs`); verdict `complementary`, detail in each skill's `reference/` file; `commit` and `pull-request` carry one description phrase each for their `route` rows |
 | `/harness-config:draft-auto-mode-rules`, `/harness-config:audit-permission-state`, `/harness-config:audit-permission-grants`, `/harness-config:audit` | `## Boundary` sections for `/auto-mode-setup` (`suggest`), the bundled `fewer-permission-prompts` skill (`route`) with `/permissions` (`suggest`, in both permission audits), and the bundled `update-config` skill (`route`); verdict `complementary`; `audit-permission-state` and `audit` carry one description phrase each for their `route` rows |
 | `/bugs:write`, `/github:advise`, `/harness-memory:stateless` | `## Boundary` sections for `/bug`, `/install-github-app`, and `/memory` (integration `suggest`, verdict `complementary`); detail in each skill's `context/` or `reference/` file; no description phrase |
 | `/verification:confirm`, `/implementation:implement-dispatch`, `/debugging:debug` | `## Boundary` sections for the model-disabled bundled `verify`, `batch`, and `debug` skills (integration `suggest`, verdict `complementary`); no description phrase |
-| `/discovery:research` | `## Boundary` section for the bundled `deep-research` workflow (integration `suggest`, verdict `complementary`); no description phrase |
+| `/discovery:research` | `## Boundary` section for the bundled `deep-research` workflow (integration `route`, verdict `complementary`: one question for the person versus a graded artifact a later stage reads); detail in the skill's `reference/` file; no description phrase |
 | `/harness-ops:observability`, `/context-budget:audit` | `## Boundary` sections for the bundled `explain-usage` skill (integration `route`, verdict `complementary`); each carries a description phrase for its `route` row; `/context-budget:audit` also carries a `## Boundary` section for `/context` (integration `suggest`, no description phrase) |
 | `/session-flow:orient`, `/session-flow:continue-in-background`, `/session-flow:retro` | `## Boundary` sections for `/recap`, for `/subtask`, `/fork` and `/background`, and for `/insights` (integration `suggest`, verdict `complementary`); no description phrase |
 | `/planning:draft-goal-condition`, `/planning:plan` | `## Boundary` sections for `/goal` and `/plan` (integration `suggest`, verdict `complementary`); no description phrase |
@@ -303,7 +304,7 @@ In order, the section carries:
 A `suggest` row addresses the person, not the model. The sentence shape is:
 
 ```text
-If /<name> is available in your session (<basis>), run it for <job>.
+If /<name> is available in your session (<basis>) and native suggestions are on (<config pointer>), run it for <job>.
 ```
 
 `<basis>` names the surface's own gate and links a same-file upstream-drift record for it (our
@@ -312,9 +313,27 @@ decision and a pointer to the section defining the gate). For
 `disableBundledSkills`; for every other bundled skill it names `disableBundledSkills` as well. Place the sentence at the start of the run when the
 surface covers everything the skill does, and at the end when coverage is partial. A
 model-disabled bundled skill is suggested as `/<name>` exactly as a built-in command is. The
-wording is "reserved for the person to run", never "cannot be invoked" as an absolute. An
-unattended run neither suggests nor attempts a surface reserved for the person: it drops the
-sentence.
+wording is "reserved for the person to run", never "cannot be invoked" as an absolute.
+
+**Who sees it.** A plugin that carries a suggest sentence declares a `native_suggestions` setting,
+`on` (the default) or `off`, resolved per key through the
+[config cascade](../config-cascade/README.md): the plugin's `userConfig` option, then the team
+`<home>/<plugin>.yaml`, then the personal `<home>/<plugin>.local.yaml`, the later layer winning,
+with `<home>` and the file layers resolved as the plugin's config doc resolves its other keys (a
+plugin whose doc rules out a personal layer names none). An invalid value is named with its file,
+key and value and that layer is dropped: a valid higher layer still wins, otherwise `on`; a lower
+layer's value is never used
+([ADR 0064](../../adr/0064-home-plugin-customization-in-docs-conventions-yaml.md), Decision 7).
+`<config pointer>` links where the plugin documents the key. The skill body carrying the
+sentence states that resolution with the literal token `${user_config.native_suggestions}`: Claude
+Code substitutes a plugin option's value into skill content only where that token appears
+([plugins reference](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)),
+so without it the model never sees the per-user value. `off` shows nothing. A run
+called with `--unattended` neither suggests nor attempts a surface reserved for the person: it
+writes one line in its output instead, `Withheld suggestion (unattended): /<name>`, and never asks.
+The setting covers suggest sentences only: route phrases and Native steps are unaffected. The
+overlap self-check fails (exit 1) a skill that carries a suggest sentence without the token, and a
+plugin carrying one whose `plugin.json` declares no `native_suggestions` option.
 
 The suggest token `is available in your session (` differs from the route token `resolves in
 this session` by design: the route token is a condition the model observes in its listing, and

@@ -6,7 +6,8 @@ import { LIMIT_DEFAULTS } from "../work-resolve-issue/limits.mjs";
 import { dispatchDependencyReviews } from "./dependency-dispatch.mjs";
 import { emptyRecord, markHandled, parseRecord, serializeRecord } from "./dispatch-record.mjs";
 
-const CHECK = "pr-unblock / review-dependency";
+const CHECK = "pr-unblock-review-dependency / review-dependency";
+const EARLIER_CHECK = "pr-unblock / review-dependency";
 
 function pr(number, overrides = {}) {
   return {
@@ -69,7 +70,7 @@ function fakeApi({ nodes = [], checks = new Map(), ci = new Map(), files = new M
       if (checkName === "ci-status") {
         return ci.get(sha) ?? [];
       }
-      return (checks.get(sha) ?? []).filter((run) => (run.name ?? CHECK) === checkName);
+      return (checks.get(sha) ?? []).filter((run) => (run.name ?? EARLIER_CHECK) === checkName);
     },
     async dispatchWorkflow({ workflow, ref, inputs }) {
       calls.dispatch.push({ workflow, ref, inputs });
@@ -411,7 +412,7 @@ test("a round that answered, or a newer review-dependency check, still holds the
     const api = fakeApi({ nodes: [node], checks: headOf(node, runs) });
     assert.deepEqual((await run(api, { log: (line) => lines.push(line) })).dispatched, [], label);
     assert.deepEqual(api.calls.dispatch, [], label);
-    assert.match(lines.at(-1), /already has a pr-unblock \/ review-dependency check run/, label);
+    assert.match(lines.at(-1), /already has a pr-unblock-review-dependency \/ review-dependency check run/, label);
   }
 });
 
@@ -518,7 +519,7 @@ const VERSION_7_WRITER_OUTPUT = '{"version":7,"handled":{"pr-unblock / review-de
 test("a version 7 record that holds a head a not-applicable skip left is read as empty, and the version 8 writer's record reads back", async () => {
   const node = pr(74);
   const record = parseRecord(VERSION_7_WRITER_OUTPUT);
-  assert.equal(record.handled.get(CHECK), undefined, "read as empty");
+  assert.equal(record.handled.get(EARLIER_CHECK), undefined, "read as empty");
   const checks = headOf(node, [ciStatusRun("failure", "2026-11-24T04:30:55Z", 2), notApplicable("2026-11-24T04:24:53Z")]);
   assert.deepEqual((await run(fakeApi({ nodes: [node], checks, jobs: capturedRun() }), { record })).dispatched, [{ number: 74, workflowRunId: "7074" }]);
   markHandled(record, CHECK, node.headRefOid);
@@ -529,15 +530,16 @@ test("a version 7 record that holds a head a not-applicable skip left is read as
 
 test("a version 1 record that holds a no-model-turn head is ignored, and the head dispatches again", async () => {
   const node = pr(66);
-  const record = parseRecord(JSON.stringify({ version: 1, handled: { [CHECK]: [node.headRefOid] }, dispatched: {} }));
+  const record = parseRecord(JSON.stringify({ version: 1, handled: { [EARLIER_CHECK]: [node.headRefOid] }, dispatched: {} }));
+  assert.deepEqual([record.handled.get(EARLIER_CHECK), record.handled.get(CHECK)], [undefined, undefined], "read as empty");
   const checks = headOf(node, [roundRun("review-dependency", "failure", "Failed", "2026-10-17T10:00:00Z"), noModelTurn()]);
   assert.deepEqual((await run(fakeApi({ nodes: [node], checks }), { record })).dispatched, [{ number: 66, workflowRunId: "7066" }]);
 });
 
 test("a version 2 record that holds a limit-stopped head is ignored, and the head dispatches after the reset", async () => {
   const node = pr(67);
-  const record = parseRecord(JSON.stringify({ version: 2, handled: { [CHECK]: [node.headRefOid] }, dispatched: {} }));
-  assert.equal(record.handled.get(CHECK), undefined, "read as empty");
+  const record = parseRecord(JSON.stringify({ version: 2, handled: { [EARLIER_CHECK]: [node.headRefOid] }, dispatched: {} }));
+  assert.deepEqual([record.handled.get(EARLIER_CHECK), record.handled.get(CHECK)], [undefined, undefined], "read as empty");
   const checks = headOf(node, [limitStop("2026-10-17T10:00:00Z"), noModelTurn()]);
   const { dispatched } = await run(fakeApi({ nodes: [node], checks }), { record, now: Date.parse("2026-10-17T12:00:00Z") });
   assert.deepEqual(dispatched, [{ number: 67, workflowRunId: "7067" }]);
@@ -545,8 +547,8 @@ test("a version 2 record that holds a limit-stopped head is ignored, and the hea
 
 test("a version 5 record that holds a head-lag-stopped head is ignored, and the head dispatches again", async () => {
   const node = pr(68);
-  const record = parseRecord(JSON.stringify({ version: 5, handled: { [CHECK]: [node.headRefOid] }, dispatched: {} }));
-  assert.equal(record.handled.get(CHECK), undefined, "read as empty");
+  const record = parseRecord(JSON.stringify({ version: 5, handled: { [EARLIER_CHECK]: [node.headRefOid] }, dispatched: {} }));
+  assert.deepEqual([record.handled.get(EARLIER_CHECK), record.handled.get(CHECK)], [undefined, undefined], "read as empty");
   const checks = headOf(node, [roundRun("review-dependency", "neutral", "Skipped: superseded-sha", "2026-10-17T10:00:00Z")]);
   assert.deepEqual((await run(fakeApi({ nodes: [node], checks }), { record })).dispatched, [{ number: 68, workflowRunId: "7068" }]);
 });
@@ -587,7 +589,7 @@ test("once the cap is reached the rest are left unread", async () => {
   const lines = [];
   const { dispatched } = await run(api, { maxDispatch: 2, log: (line) => lines.push(line) });
   assert.deepEqual(dispatched.map((d) => d.number), [21, 22]);
-  assert.equal(api.calls.checks.length, 6);
+  assert.equal(api.calls.checks.length, 8);
   assert.deepEqual(api.calls.commits, [21, 22]);
   assert.ok(lines.includes("defer #23: 2 review dispatches this run; left for a later run unread"));
 });
@@ -599,7 +601,7 @@ test("a reviewed head is recorded, and the next run reads nothing for it", async
   const record = emptyRecord();
   const first = fakeApi({ nodes: [node], checks });
   assert.deepEqual((await run(first, { record })).dispatched, []);
-  assert.equal(first.calls.checks.length, 4);
+  assert.equal(first.calls.checks.length, 6);
   assert.ok(record.handled.get(CHECK).has(node.headRefOid));
   const second = fakeApi({ nodes: [node], checks });
   assert.deepEqual((await run(second, { record })).dispatched, []);
@@ -710,4 +712,38 @@ test("a CI Status check run whose job its run does not list warns and re-runs no
   await run(api, { record, laneAppId: LANE_APP, log: (line) => lines.push(line) });
   assert.deepEqual(api.calls.reruns, []);
   assert.ok(lines.some((line) => line.startsWith("::warning::#83: could not re-run CI Status") && line.includes("names no job")), lines.join("\n"));
+});
+
+const splitRun = (name, conclusion, title, started) => ({ ...roundRun(name, conclusion, title, started), name: `pr-unblock-review-dependency / ${name}` });
+
+test("verdict stops split across the pr-unblock and pr-unblock-review-dependency check names reach the per-head cap together", async () => {
+  const limits = { ...LIMIT_DEFAULTS, "limit-stops-per-head": 2 };
+  const node = pr(90);
+  const runs = [
+    roundRun("review-dependency", "success", "Passed", "2026-10-17T10:00:00Z"),
+    laneStopped("2026-10-17T10:05:00Z"),
+    splitRun("review-dependency", "success", "Passed", "2026-10-17T11:00:00Z"),
+    splitRun("apply-dependency-verdict", "neutral", "Skipped: lane-stopped", "2026-10-17T11:05:00Z"),
+  ];
+  const lines = [];
+  const record = emptyRecord();
+  const api = fakeApi({ nodes: [node], checks: headOf(node, runs) });
+  assert.deepEqual((await run(api, { record, limits, log: (line) => lines.push(line) })).dispatched, [], "one stop under each name is 2 stops of a cap of 2");
+  assert.ok(lines.some((line) => line.startsWith("::warning::#90:") && line.includes("stopped 2 time(s)")), lines.join("\n"));
+  assert.ok(record.handled.get("pr-unblock-review-dependency / review-dependency")?.has(node.headRefOid), "the capped head is recorded under the new name");
+});
+
+test("a head reviewed only under the pr-unblock-review-dependency name is held, and a head recorded under the pr-unblock name reads nothing", async () => {
+  const fresh = pr(91);
+  const runs = [splitRun("review-dependency", "success", "Passed", "2026-10-17T10:00:00Z"), splitRun("apply-dependency-verdict", "success", "Passed", "2026-10-17T10:05:00Z")];
+  const lines = [];
+  assert.deepEqual((await run(fakeApi({ nodes: [fresh], checks: headOf(fresh, runs) }), { log: (line) => lines.push(line) })).dispatched, []);
+  assert.ok(lines.includes(`skip #91: head ${fresh.headRefOid} already has a pr-unblock-review-dependency / review-dependency check run`), lines.join("\n"));
+
+  const recorded = pr(92);
+  const record = emptyRecord();
+  markHandled(record, "pr-unblock / review-dependency", recorded.headRefOid);
+  const api = fakeApi({ nodes: [recorded] });
+  assert.deepEqual((await run(api, { record })).dispatched, []);
+  assert.deepEqual([api.calls.checks, api.calls.commits], [[], []]);
 });

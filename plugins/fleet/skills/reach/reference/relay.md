@@ -346,6 +346,7 @@ also rests on documented flag behavior.
 
 - It does not merge accounts. The relay turn sees the target's sessions because it runs on the
   target platform, under that platform's account. Nothing lets this platform's account see them.
-- It does not bypass permissions. It starts an agent on another platform, so it prompts under auto
-  mode, and neither side runs `bypassPermissions`.
+- It does not bypass permissions. It starts an agent on another platform, which may prompt under
+  auto mode (see the skill's permission and safety posture), and neither side runs
+  `bypassPermissions`.
 - It does not make port 22 an agent hop.

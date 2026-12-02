@@ -189,7 +189,15 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   the merge's parent: a compare record's before arm, or a suite run whose score the issue or PR it
   governs quotes with its run link, taken with the same graders. A case the PR adds or whose
   graders it changes has no comparable before-score and is judged against the no-plugin arm alone;
-  any other case with no before-score counts a FAIL as a loss. Any other FAIL is a gain that
+  any other case with no before-score counts a FAIL as a loss. A PR that changes only a case's
+  graders, samples, fixtures or scaffold, and no other plugin file, cannot make the skill worse.
+  When the failing replies and grader explanations show the skill's own behavior is the cause, a
+  FAIL at or below the no-plugin arm in such a case is a defect already on main that the case now
+  shows: it keeps the PR and is fixed forward with an issue filed (owner decision; Basis:
+  [#20228](https://github.com/melodic-software/claude-code-plugins/pull/20228)). When the PR's own
+  case change is the cause, such as a grader that rejects correct behavior, the PR is reverted or
+  its case fixed, and its score is never a before-score.
+  Any other FAIL is a gain that
   misses the threshold: it keeps the PR and is fixed forward, with an issue filed, since a revert
   would throw the gain away (owner standing direction; Basis:
   [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67). With no live session, the next session that takes up the PR's

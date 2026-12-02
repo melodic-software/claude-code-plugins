@@ -6,7 +6,7 @@ const Q1T = "Should the retry count have a cap?";
 const Q1 = {
   id: "Q1", text: Q1T, major: true, context: "Retries run until the job succeeds today.",
   recommendation: "Cap retries at five. Past five a stuck job only burns time.",
-  basis: "Checked against: the retry budget.\nFive covers every recovery the logs show.\nFlips if: a job needs more than five tries to recover.",
+  basis: "Checked against: the retry budget.\nFive covers every recovery the logs show.\nFlips if: a job needs more than five tries to recover.\nsecond view: cap retries at three.",
   alternatives: [{ key: "a", text: "Reuse the queue's cap. It already exists." }, { key: "b", text: "No cap at all." }],
   dependsOn: [], purpose: "decide", format: { kind: "text" },
 };
@@ -50,7 +50,7 @@ async function main() {
     ok("the short card tags a major question and bolds the answer in a few words", !!c && c.shown && c.bold === "Cap retries at five", JSON.stringify(c));
     ok("  then its basis after a dash and each other option's letter and short label",
       !!c && c.rec === "(major) Cap retries at five - Five covers every recovery the logs show (or: a Reuse the queue's cap, b No cap at all)", c && c.rec);
-    ok("  and the Flips if line on its own", !!c && JSON.stringify(c.lines) === JSON.stringify(["Flips if: a job needs more than five tries to recover."]), JSON.stringify(c && c.lines));
+    ok("  and the Flips if line on its own, with no second view line", !!c && JSON.stringify(c.lines) === JSON.stringify(["Flips if: a job needs more than five tries to recover."]), JSON.stringify(c && c.lines));
     ok("  the full question's background is folded away", !!c && !c.context);
     ok("  with one control that opens all of Q1", !!c && c.toggle === "Show all of Q1" && c.expanded === "false", JSON.stringify(c));
 
