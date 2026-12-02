@@ -8,7 +8,7 @@ Diff/PR review judges a change. This plugin instead verifies whether the repo's 
 about itself are true.
 
 Other kinds of drift belong to other skills. The audit skill's
-[Boundary](skills/audit/SKILL.md#boundary-the-adjacent-drift-skills) section names seven of them
+[Boundary](skills/audit/SKILL.md), "Boundary, the adjacent drift skills" section names seven of them
 (whether a page deserves to exist or is fresh in a change under review, stale session assumptions,
 currency against upstream docs, prose copied from an external source, Claude Code's own
 configuration and instruction surfaces, and the placement and enforcement delta skills) with the

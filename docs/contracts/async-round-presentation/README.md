@@ -37,13 +37,10 @@ Any skill that presents open items for the user's answer while its own dispatche
 return. A bound skill cites this file by its repository path, `docs/contracts/async-round-presentation/README.md`
 in the marketplace, rather than restating a narrower rule. Adopters:
 
-- `/planning:interview`: `plugins/planning/skills/interview/context/loop.md` "Out-of-band drift",
-  with its pointer in the skill's `SKILL.md`.
-- `/discovery:research`: `plugins/discovery/skills/research/SKILL.md` "Outcome gate (run before
-  presenting)".
-- `/discovery:explore`: `plugins/discovery/skills/explore/SKILL.md` "Outcome gate (before
-  EXPLORE.md handoff)".
-- `/review:fanout`: `plugins/review/skills/fanout/SKILL.md` "Step 2: Normalize".
+- `/planning:interview`: "Out-of-band drift".
+- `/discovery:research`: "Outcome gate (run before presenting)".
+- `/discovery:explore`: "Outcome gate (before EXPLORE.md handoff)".
+- `/review:fanout`: "Step 2: Normalize".
 - The [recommendation-basis](../recommendation-basis/README.md) re-emit shape defers to this
   contract when dispatched work moved a recommendation.
 

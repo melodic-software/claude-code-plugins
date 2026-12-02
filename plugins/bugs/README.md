@@ -78,13 +78,13 @@ or as a daily routine. Four properties matter before you rely on it:
   and labels every finding `verified-by-reading`. The rule is shared with the review plugin:
   [`reference/run-reviewed-code.md`](reference/run-reviewed-code.md).
 - **A bare run is read-only toward your repository and stays within a budget**. It stops at
-  the verified-finding count the [skill's Effort table](skills/scan/SKILL.md#effort) sets for the
+  the verified-finding count the [skill's Effort table](skills/scan/SKILL.md), "Effort" sets for the
   session's effort level, or at a complete focus area sample. Filing happens only when you pass
   `--track`, and a complete focus area sample is never reported as the focus area being bug-free.
 - **Cost follows the scope, never the precision.** Hunters and gates take their models from the
   multi-agent role map (the skill's sizing table names the roles); hunters pass no effort and gates
   always pass one, the map's verifier effort or the session's level when higher, and the
-  [skill's sizing section](skills/scan/SKILL.md#sizing-model-by-stage-breadth-by-scope-effort-as-the-ceiling)
+  [skill's sizing section](skills/scan/SKILL.md), "Sizing. Model by stage, breadth by scope, effort as the ceiling"
   owns what level each then runs at. A gate never runs on a weaker model than the hunters it checks,
   or below the session's effort; the scope's
   size picks how many lenses run and how many candidates reach a gate, and the session's effort

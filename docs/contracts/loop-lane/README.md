@@ -1195,7 +1195,7 @@ conditions hold for that lane's session:
 The deny rule itself is an `Edit` deny on the file, which the sandbox merges into its own write
 boundary; a sandbox `denyWrite` entry names the same path explicitly. The other escape surfaces,
 such as `failIfUnavailable` and `filesystem.disabled`, are in the
-[harness-config audit's escape-surface table](../../../plugins/harness-config/skills/audit/reference/required-permissions.md),
+`/harness-config:audit`'s escape-surface table,
 which owns the full sandbox-boundary check. No tracked settings file or launch surface in this
 repository sets these for a local lane. The `lanes` launcher starts each lane with
 `--permission-mode auto` plus any per-lane `--settings` the operator adds. So treat each of these
@@ -1347,7 +1347,7 @@ hook `ask` in a lane. This subsection holds which mode each lane runs in.
   [ADR 0049](../../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md),
   which also covers the untrusted-text risk for them.
 - **`--permission-prompts none`.** A host run on 2026-10-28 (Claude Code 2.1.312,
-  [probe record](../../../plugins/session-flow/skills/continue-in-background/reference/denial-probe.md))
+  the denial probe record of `/session-flow:continue-in-background`)
   launched `claude --bg --permission-mode auto` without that flag: one classifier denial came back
   to the session as a tool error and it went on to its next step. What a `--bg` lane does with the
   flag is UNVERIFIED.

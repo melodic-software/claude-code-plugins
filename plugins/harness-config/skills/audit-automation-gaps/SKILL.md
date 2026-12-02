@@ -53,7 +53,7 @@ call. This paragraph is a boundary, not a routing verdict.
 
 ## Boundary, the bundled `update-config` skill
 
-[`audit`'s Boundary](../audit/SKILL.md#boundary-the-bundled-update-config-skill) owns the surfaces and mutation gate.
+[`audit`'s Boundary](../audit/SKILL.md), "Boundary, the bundled `update-config` skill" owns the surfaces and mutation gate.
 Phase 4 makes each approved settings-file edit through `update-config` when it resolves; other files it writes directly.
 
 ## Adapting to your environment (graceful degrade)

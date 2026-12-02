@@ -30,7 +30,7 @@ The repository is resolved once, before the PR, and every read and write below t
 `GH_REPO` carries it to every other `gh` call, the scripts' included. A shell that runs a later
 block runs this block's first two lines first. A non-zero exit from `target-repo.sh` ends the phase with its stderr
 reported. `<checkout>` is the checkout of the PR's repository the session works on, as
-[2.5.3](../../../../skills/pull-request/reference/ready-for-review.md#253-review-and-verify-the-updated-head)
+[2.5.3](../../../../skills/pull-request/reference/ready-for-review.md), "2.5.3 Review and verify the updated head"
 defines it, so neither the repository nor the branch depends on the shell's directory.
 
 ```bash
@@ -105,7 +105,7 @@ The update names the decision's `head_sha` as `expected_head_sha`, pinning it to
 wait up to 60 seconds for the head to leave `head_sha` before fetching it; `UPDATED=0` after the
 block is a failed update. `DECISION` is the decision the phase read; a run that lost it reads it
 again. `<branch-checkout>` is the checkout holding the branch, as the phase's
-[update sequence](../../../../skills/pull-request/reference/ready-for-review.md#decide-and-carry-out-the-update)
+[update sequence](../../../../skills/pull-request/reference/ready-for-review.md), "Decide and carry out the update"
 defines it.
 
 ```bash
@@ -233,7 +233,7 @@ the flip block reads.
 finds the worktree that has the PR's head branch checked out with the PR's head commit in its
 history, whichever checkout the shell sits in, and exits non-zero when none has. `<checkout>` is
 the checkout the phase names
-([PR worktree](../../../../skills/pull-request/reference/ready-for-review.md#253-review-and-verify-the-updated-head)),
+([PR worktree](../../../../skills/pull-request/reference/ready-for-review.md), "2.5.3 Review and verify the updated head"),
 and the flip's `verify-gate.sh check` reads the record through `--dir "$PR_TREE"`. GitHub's
 `headRefOid` can lag a push by a read, so the block polls the PR's head until it equals
 `HEAD_SHA`, up to 60 seconds, instead of trusting the first read. A head that never matches (a peer push, a push that failed, local commits never

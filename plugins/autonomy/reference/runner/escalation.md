@@ -171,7 +171,7 @@ order already reflects:* the push leg's delivery depends on an operator opt-in a
 available everywhere the harness runs, a second reason it never substitutes for the channel leg.
 
 - **Pointer**: when binding either leg, read the guardrail slice's
-  [escalation transports record](../../skills/setup/context/guardrail-slice.md#harness-records-for-the-vendor-neutral-leaves)
+  [escalation transports record](../../skills/setup/context/guardrail-slice.md), "Harness records for the vendor-neutral leaves"
   and fetch the sections it names live.
 
 ### Contract-default severities
@@ -234,7 +234,7 @@ pause awaiting a human mid-run; resuming a completed or stopped run is a differe
 the two are not interchangeable.
 
 - **Pointer**: when adopting the interrupt shape, read the guardrail slice's
-  [pause and resume record](../../skills/setup/context/guardrail-slice.md#harness-records-for-the-vendor-neutral-leaves)
+  [pause and resume record](../../skills/setup/context/guardrail-slice.md), "Harness records for the vendor-neutral leaves"
   and fetch the sections it names live.
 
 ## Escalation telemetry

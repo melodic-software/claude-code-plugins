@@ -73,7 +73,7 @@ With `--apply-filters`, stderr summary keys are `raw` / `mech-filtered` / `candi
 Matched shapes:
 
 - Any path into a subdirectory under a skill (`<X>/<any-subdir>/...`, regardless of subdir name, including uppercase / single-char / digit-leading / underscore-leading segments) **except `scripts/`** (entry-surface carve-out, see below)
-- Heading-anchor cites into `SKILL.md` body structure (`<X>/SKILL.md#<anchor>`)
+- Heading-anchor cites into any file of a skill (`<X>/SKILL.md#<anchor>`, `<X>/<subdir>/<file>.md#<anchor>`)
 - Any `*.schema.json` file at any depth (`<X>/<file>.schema.json`)
 
 Matched path prefixes: `.claude/skills/<X>/...`, `plugins/<plugin>/skills/<X>/...`, and relative forms (`skills/<X>/...` plugin-README short cites, plus `../`-prefixed cites whose lexical resolution lands on a private skill surface, including sibling-skill links that never spell `skills/` in the cite text).
@@ -112,7 +112,7 @@ Or invoke the skill (the agent applies the filter taxonomy below):
 | Filter | Hit shape | Why legal |
 |--------|-----------|-----------|
 | **Self-citation** | A skill cites its own internals. Absolute (`.claude/skills/<X>/...` / `plugins/<plugin>/skills/<X>/...`), bare `skills/<X>/...`, or a `../` cite that resolves into the same skill | Intra-skill progressive disclosure (per `context/public-surface-contract.md`) |
-| **KIND-1 meta-prose** | A rule or doc describing the encapsulation contract itself, or documenting skill internals as a worked example / historical narrative / empirically-verified quirk | Self-referential explanatory prose, not citation |
+| **KIND-1 meta-prose** | A rule or doc describing the encapsulation contract itself, or documenting skill internals as a worked example / historical narrative / empirically-verified quirk; a `file:line` cited as evidence in a decision record (an ADR, a `docs/upstream/` record) of what the decision read (a markdown link the record uses as a live pointer is still a violation) | Self-referential explanatory prose, not citation |
 | **KIND-2 forced-cite** | Another tool's semantics structurally require a verbatim path (a path-scoped rule trigger, a watch-glob, a drift-gate comparing against a vendored copy) | Citation is the structural contract |
 | **KIND-3 self-test** | This skill's / a hook's own regression fixtures embed literal violation strings | Exercise the filter; not real citations |
 | **Mirror-automation** | A scheduled-automation prompt (e.g. `.claude/routines/<name>.md`) cites `.claude/skills/<name>/<private-path>` when its basename matches the skill name | Such prompts are cron arms of slash skills; mirror cites are part of the skill contract per the Public surface matrix |

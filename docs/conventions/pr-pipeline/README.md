@@ -448,8 +448,7 @@ review-thread tool; and `publish-feedback` puts it in place of an offered sectio
 leaving every other byte, or drops the refresh alone, naming why in its log and round marker, when
 any text holds a line a gate reads or the body's gate-read lines would change. Its body writes are
 those sections and its `## Follow-ups` entries. `fix-ci` rewrites no body section; an attended
-session does ([`monitor.md`](../../../plugins/source-control/skills/pull-request/reference/monitor.md)
-§3.3.2 step 5).
+session does (`/source-control:pull-request monitor`, §3.3.2 step 5).
 
 ### The work-unblock sweep
 
@@ -2966,7 +2965,7 @@ failure signals.
   for the pin. Nothing in the pipeline reads the record back: no gate, hold or rung. Not while
   `merge.report-only` is true. A session that merges a lanes App pull request does read it,
   or the rating artifact for that head when the pull request was never armed
-  (`plugins/source-control/skills/pull-request/reference/merge.md` §4.2.1).
+  (`/source-control:pull-request merge`).
 - **Telemetry.** The rating run writes one `pr-merge-risk` lane-outcome record (outcome, class,
   `durationMs`, `costUsd`, models), and each arm logs a `merge-risk` notice
   (`pr=<n> head=<sha> merge-risk=<rated|unrated:reason> read-ms=<n>`, plus

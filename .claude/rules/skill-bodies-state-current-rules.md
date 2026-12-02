@@ -59,7 +59,8 @@ either:
   the same every time; or
 - two or more bullets `<result>: <target>.`, each naming one target. A target is
   `/plugin:skill [args]` or `the <stage> stage (/plugin:skill)`, where the skill is that stage's
-  entry skill in `plugins/session-flow/skills/workflow/reference/stages.yaml`. No chain ("X, then
+  entry skill in the `/session-flow:workflow` stage map (`scripts/check-next-graph.py --fix` rewrites
+  a bullet to it). No chain ("X, then
   Y"), no bullet routing an unsure reader to `/session-flow:workflow`, no fixed maximum.
 
 At the end of a run the model offers the one bullet matching the result ("Next: /x:y, because

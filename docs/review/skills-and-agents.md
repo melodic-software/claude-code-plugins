@@ -6,7 +6,7 @@
   [rule](../../.claude/rules/skill-bodies-state-current-rules.md).
 - Skill and agent text meets the skill standard, and a cut to an existing skill ships only with
   eval evidence of no loss, except a restated upstream fact swapped for a pointer:
-  [skill criteria](../../plugins/playbooks/skills/skill-authoring/reference/skill-criteria.md). A PR
+  `/playbooks:skill-authoring`'s skill criteria. A PR
   held for that evidence is released by its record:
   [Cross-lane PR hold](../contracts/loop-lane/README.md#cross-lane-pr-hold).
 - A generic skill names no `gh` command or GitHub grammar unless it sits behind the operation's

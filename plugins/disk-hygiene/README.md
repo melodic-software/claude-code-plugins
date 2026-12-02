@@ -37,7 +37,7 @@ only the entries captured in the snapshot, except the Git metadata contents `han
   hint, siblings whose modification times cluster, files of identical size in sibling directories).
   Each ranked entry's `review_rank` names the signals that placed it, and an entry no signal reached
   is `unranked`, not given a middle position. The rank orders review only: no eligibility, tick or
-  blocker decision reads it. Detail: [review ranking](skills/clean/reference/safety-model.md#review-ranking).
+  blocker decision reads it. Detail: [safety-model](skills/clean/reference/safety-model.md), "Review ranking".
 - Filesystem roots, mount targets (a non-root mount such as a tmpfs `/tmp` can only have its
   immediate children listed, read-only, with `--root-children`), OS-managed roots on every Windows
   volume (unless addressed only via `--root-children` with an explicit child selection), user
@@ -67,7 +67,7 @@ only the entries captured in the snapshot, except the Git metadata contents `han
   directory non-empty and therefore skipped. The one exception is Linux `handoff-apply`, which
   empties a verified checkout's `.git` contents, entries the snapshot never inventoried, under the
   mount, consumer-glob, readability, device, and link checks in the
-  [safety model](skills/clean/reference/safety-model.md#standalone-git-checkout-evidence). Windows
+  [safety model](skills/clean/reference/safety-model.md), "Standalone Git checkout evidence". Windows
   `handoff-apply` walks nothing: it re-verifies each approved path, then sends it to the Recycle Bin
   whole, so the bin, not a bottom-up walk, keeps what it moves restorable. After
   captured children are removed, a directory is
@@ -381,7 +381,7 @@ repository file) lets the skill offer an operator-approved elevated re-check for
 that are contested only for `needs-elevation`; the default `never` keeps every elevation off. A native
 replica of the lane's elevated re-check passed a Windows UAC pilot on 2026-10-01, but the skill's
 shipped lane has not run end to end on Windows; see the
-[safety model](skills/clean/reference/safety-model.md#opt-in-elevation) for what was and was not
+[safety model](skills/clean/reference/safety-model.md), "Opt-in elevation" for what was and was not
 covered.
 
 Without `--policy`, standing policy files layer over the baseline when present, in this order:

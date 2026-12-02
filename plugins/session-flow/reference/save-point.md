@@ -87,7 +87,7 @@ pointer).
 
 ## Urgent handoff
 
-When the [handoff skill selects its urgent path](../skills/handoff/SKILL.md#urgent-path),
+When the [handoff skill selects its urgent path](../skills/handoff/SKILL.md), "Urgent path",
 use the full file path in the same turn. The normal file guards and refusal paths still apply.
 
 1. Apply the [redaction pass](#redaction-pass-mandatory-on-both-paths) before each write or emit.

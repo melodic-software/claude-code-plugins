@@ -6,6 +6,8 @@ bump: patch
 
 - `/source-control:babysit-loop`: `reference/paused-wait.md` is now a shared copy of one lane-neutral procedure, so it and `/work-items:work-loop` no longer drift; a resume now resumes the lane's normal work and schedule.
 - Long reference files gain a `## Contents` block linking each section.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+- `/source-control:pull-request` prep cites the loosened-check criterion of `/review:quality-gate` (if enabled) instead of a URL into its private files.
 
 ### Fixed
 

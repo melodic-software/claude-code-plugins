@@ -1235,3 +1235,5 @@ lib/recommendation-basis.md plugins/session-flow/context/recommendation-basis.md
 lib/recommendation-basis.md plugins/source-control/context/recommendation-basis.md
 lib/recommendation-basis.md plugins/user-experience/context/recommendation-basis.md
 lib/recommendation-basis.md plugins/work-items/context/recommendation-basis.md
+docs/contracts/comment-keep-list/README.md plugins/code-tidying/skills/remove-comments/reference/keep-list.md
+docs/contracts/link-dispositions/README.md plugins/attribution/skills/audit/reference/dispositions.md

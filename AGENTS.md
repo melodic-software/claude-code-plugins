@@ -85,7 +85,7 @@ Merging is a judgment, not a fixed stop: merge when the user or the task wants t
 `CI Status` is green on the current head, and no hold label applies (`do-not-merge`,
 `pr-verify-failed`, or another the gates read). Ask first when any of those is missing, or when the change lets agents do something new unattended that touches a secret,
 a permission setting or anything that can bill the owner, and the owner has not decided that change. A lanes App pull request also needs its merge-risk rating on
-the current head: `plugins/source-control/skills/pull-request/reference/merge.md` §4.2.1.
+the current head ([The Merge-Risk line](docs/conventions/pr-pipeline/README.md#the-merge-risk-line)).
 
 ### Review advisories while issue filing is paused
 
