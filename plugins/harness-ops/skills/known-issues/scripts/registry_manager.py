@@ -546,6 +546,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_up = sub.add_parser("update", help="Update existing issue")
     p_up.add_argument("number", type=int, help="Issue number to update")
     p_up.add_argument("--repo", help="owner/repo (disambiguates a bare number)")
+    p_up.add_argument("--title", help="Current GitHub title")
     p_up.add_argument("--category", choices=sorted(VALID_CATEGORIES))
     p_up.add_argument("--status", choices=sorted(VALID_STATUSES))
     p_up.add_argument("--stateReason", help="Reason for closure")
@@ -696,6 +697,7 @@ def main() -> None:
                 "last_checked": args.last_checked or date.today().isoformat(),
             }
             for key in (
+                "title",
                 "category",
                 "status",
                 "stateReason",

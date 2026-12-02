@@ -17,9 +17,10 @@ Env   : CHECK_ALL_OUTPUT_DIR  use this directory verbatim, unkeyed. An explicit
 
 Default output dir:
   <CLAUDE_PLUGIN_DATA>/check-all-output/<state-key>
-  (CLAUDE_PLUGIN_DATA falls back to ~/.claude/plugins/data/harness-ops when the
-  harness does not export it; <state-key> comes from lib/state-key.sh and is
-  <repo-identity>/<worktree-discriminator>).
+  (when CLAUDE_PLUGIN_DATA does not name harness-ops, the data directory is
+  ~/.claude/plugins/data/harness-ops-<marketplace> for an installed copy, or
+  harness-ops-inline outside the plugin cache; <state-key> comes from
+  lib/state-key.sh and is <repo-identity>/<worktree-discriminator>).
 
 Exit  : 0  every row was attempted; a row whose lookup failed is a FETCH_FAILED
            row in the results file, not a failure of the run
@@ -47,20 +48,33 @@ if [[ $# -gt 0 ]]; then
   exit 2
 fi
 
+PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+
+plugin_data_id() {
+  local parts n marketplace=inline id
+  IFS=/ read -ra parts <<<"${1//\\//}"
+  n=${#parts[@]}
+  if ((n > 4)) && [[ "${parts[n - 5]}" == plugins && "${parts[n - 4]}" == cache &&
+    -n "${parts[n - 3]}" && -n "${parts[n - 2]}" && -n "${parts[n - 1]}" ]]; then
+    marketplace="${parts[n - 3]}"
+  fi
+  id="harness-ops@$marketplace"
+  printf '%s\n' "${id//[^A-Za-z0-9_-]/-}"
+}
+
 seg="${CLAUDE_PLUGIN_DATA:-}"
 seg="${seg%[/\\]}"
 seg="${seg##*[/\\]}"
 if [[ "$seg" == harness-ops || "$seg" == harness-ops-* ]]; then
   DATA_DIR="$CLAUDE_PLUGIN_DATA"
 else
-  DATA_DIR="$HOME/.claude/plugins/data/harness-ops"
+  DATA_DIR="$HOME/.claude/plugins/data/$(plugin_data_id "$PLUGIN_ROOT")"
 fi
 COMPONENT_DIR="$DATA_DIR/check-all-output"
 
 if [[ -n "${CHECK_ALL_OUTPUT_DIR:-}" ]]; then
   OUT_DIR="$CHECK_ALL_OUTPUT_DIR"
 else
-  PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
   STATE_KEY="$(bash "$PLUGIN_ROOT/lib/state-key.sh")"
   if [[ -z "$STATE_KEY" ]]; then
     echo "ERROR: could not derive a state key ($PLUGIN_ROOT/lib/state-key.sh)" >&2

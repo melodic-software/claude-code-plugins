@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/check-all.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
-unset SOURCE_CONTROL_GH GH_TOKEN GITHUB_TOKEN GH_HOST
+unset SOURCE_CONTROL_GH GHX_READ_WRAPPER GHX_COOLDOWN_FILE GH_TOKEN GITHUB_TOKEN GH_HOST
 export XDG_STATE_HOME="$TEST_TMPDIR/state"
 
 # shellcheck source=../../../lib/test-helpers.sh
@@ -290,8 +290,15 @@ assert_eq "an uncreatable output directory prints no path" "" "$BLOCKED_OUT"
 
 FOREIGN="$TEST_TMPDIR/codex-openai-codex"
 FOREIGN_OUT=$(cd "$REPO_A" && HOME="$TEST_TMPDIR/home" CLAUDE_PLUGIN_DATA="$FOREIGN" bash "$SCRIPT" --print-output-dir 2>/dev/null)
-assert_contains "a foreign CLAUDE_PLUGIN_DATA falls back to the home data dir" "$FOREIGN_OUT" "$TEST_TMPDIR/home/.claude/plugins/data/harness-ops/check-all-output/"
+assert_contains "a foreign CLAUDE_PLUGIN_DATA falls back to the inline data dir outside the plugin cache" "$FOREIGN_OUT" "$TEST_TMPDIR/home/.claude/plugins/data/harness-ops-inline/check-all-output/"
 assert_eq "a foreign CLAUDE_PLUGIN_DATA gets no directory" "absent" "$([[ -e "$FOREIGN" ]] && echo present || echo absent)"
+
+CACHED="$TEST_TMPDIR/cfg/plugins/cache/my.market/harness-ops/1.2.3"
+mkdir -p "$CACHED/lib" "$CACHED/skills/known-issues/scripts"
+cp "$SCRIPT" "$CACHED/skills/known-issues/scripts/check-all.sh"
+printf '#!/usr/bin/env bash\necho key/1\n' >"$CACHED/lib/state-key.sh"
+CACHED_OUT=$(cd "$REPO_A" && HOME="$TEST_TMPDIR/home" env -u CLAUDE_PLUGIN_DATA bash "$CACHED/skills/known-issues/scripts/check-all.sh" --print-output-dir 2>/dev/null)
+assert_eq "an installed copy falls back to its marketplace-qualified data dir" "$TEST_TMPDIR/home/.claude/plugins/data/harness-ops-my-market/check-all-output/key/1" "$CACHED_OUT"
 
 NOHOME_OUT=$(cd "$REPO_A" && env -u HOME CLAUDE_PLUGIN_DATA="$KEY_DATA" bash "$SCRIPT" --print-output-dir 2>/dev/null)
 assert_contains "an unset HOME still uses a harness-ops CLAUDE_PLUGIN_DATA" "$NOHOME_OUT" "$KEY_DATA/check-all-output/"

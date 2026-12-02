@@ -83,6 +83,17 @@ class TestWriteGate(unittest.TestCase):
             self.assertIn("Error writing", err)
 
 
+class TestUpdate(unittest.TestCase):
+    def test_update_changes_a_drifted_title(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run(["--data-dir", tmp, *ADD])
+            rc, out, _ = run(["--data-dir", tmp, "update", "7", "--title", "t2"])
+            self.assertEqual(rc, 0)
+            self.assertIn("title", json.loads(out)["data"]["changed"])
+            saved = json.loads((Path(tmp) / "registry.json").read_text())
+            self.assertEqual(saved["issues"][0]["title"], "t2")
+
+
 class TestMalformedRegistry(unittest.TestCase):
     def test_non_object_registry_is_a_validation_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
