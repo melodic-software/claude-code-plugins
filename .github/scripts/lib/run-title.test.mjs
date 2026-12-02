@@ -18,10 +18,30 @@ import {
 const HEAD = "a".repeat(40);
 const runName = (workflow) => /^run-name: (.*)$/m.exec(readFileSync(new URL(`../../workflows/${workflow}`, import.meta.url), "utf8"))?.[1];
 
-test("each prefix is letters, spaces and dashes, so it reads as itself inside a pattern, and no two workflows share one", () => {
-  const all = Object.values(PREFIXES).flat();
-  for (const prefix of all) assert.match(prefix, /^[A-Za-z][A-Za-z -]*[A-Za-z]$/);
+const UNBLOCK_ACTIVITIES = ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"];
+const UNBLOCK_SPLIT = [
+  "pr-unblock-resolve-conflicts.yml",
+  "pr-unblock-address-feedback.yml",
+  "pr-unblock-review-dependency.yml",
+  "pr-unblock-fix-ci.yml",
+  "pr-unblock-sync-shared-copies.yml",
+  "pr-unblock-fix-test-scope.yml",
+];
+
+test("each prefix is letters, spaces and dashes, so it reads as itself inside a pattern, and no two workflows share one but pr-unblock.yml's six activity files", () => {
+  const all = Object.entries(PREFIXES)
+    .filter(([workflow]) => !UNBLOCK_SPLIT.includes(workflow))
+    .flatMap(([, prefixes]) => prefixes);
+  for (const prefix of Object.values(PREFIXES).flat()) assert.match(prefix, /^[A-Za-z][A-Za-z -]*[A-Za-z]$/);
   assert.equal(new Set(all).size, all.length);
+  for (const workflow of UNBLOCK_SPLIT) assert.deepEqual(PREFIXES[workflow], PREFIXES["pr-unblock.yml"], workflow);
+});
+
+test("each pr-unblock activity file's run-name is the title pr-unblock.yml writes for that activity", () => {
+  UNBLOCK_ACTIVITIES.forEach((activity, i) => {
+    assert.equal(runName(UNBLOCK_SPLIT[i]), `"${prUnblockTitle(activity, "${{ inputs.pr-number }}")}"`);
+    assert.deepEqual(PR_UNBLOCK_TITLE.exec(prUnblockTitle(activity, 7923))?.slice(1), [activity, "7923"]);
+  });
 });
 
 test("each workflow's run-name writes what its builder builds", () => {

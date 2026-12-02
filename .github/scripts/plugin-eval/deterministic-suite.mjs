@@ -78,7 +78,8 @@ export function findCases(evalDir) {
   return cases;
 }
 
-function runValidator(program, input) {
+/** Runs `program` under python3 with the validator's path as argv[1], JSON in and out. */
+export function runValidator(program, input) {
   const run = spawnSync("python3", ["-I", "-c", program, VALIDATOR], { input: JSON.stringify(input), encoding: "utf8" });
   if (run.error || run.status !== 0) {
     throw new Error(run.error?.message ?? (run.stderr.trim().split("\n").at(-1) || `python3 exit ${run.status}`));
