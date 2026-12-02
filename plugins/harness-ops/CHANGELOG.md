@@ -3,6 +3,24 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [12.1.1] - 2026-12-02
+
+### Fixed
+
+- `/harness-ops:inventory` reads the 2.1.333 workflow registrar, which spreads its options argument (`push({...meta,script,...opts})`). `deep-research` now reads `model_invocable: null` with `disable_model_invocation` flag-driven, instead of a default `true` the build does not support.
+- The built-in plugin lane finds the `defaultEnabled??!0` rule in a helper the registry walk calls, so 15 plugins on 2.1.333 report `default_enabled` again instead of `unresolved`.
+- A plugin command whose description is a field of a module object (`description:r.description`) resolves, and a wrapper that registers `{...c,name:"diff"}` from its own parameter is skipped as a pass-through. `cc-plugin-promos` and `cc-plugin-diff` no longer read `partial`.
+- `disk.installed_plugins` and `--skills-index` skip the `temp_git_*` directories a failed marketplace clone leaves in the plugin cache; they were counted as installed marketplaces.
+- `VALIDATED_AGAINST` is now 2.1.333. Every lane reads `ok` except `builtin_plugins`, which stays degraded on two accepted floors: `cc-plugin-hipaa-default`'s gate and `claude-platform`'s gate and skills.
+
+- `machine-profile` gives the same profile on Windows Git Bash as on Linux when jq writes CRLF line endings, as the winget jq build does. Before, the trailing carriage return reached every value read from jq output: the git include path carried it, so the include file read as absent; a package prerequisite lost its plugin data directory source; and `apply` reported every machine option as a per-domain conflict.
+- `machine-profile` records `worktree_root` from the global `worktreeroot.path` git config key when it is set, instead of always leaving it unexamined.
+
+- `audit-performance` identifies processes by their executable on Linux, not by their comm name. Node 24 names its processes `MainThread`, Node 26 `node-MainThread`, and `npm exec` rewrites its title, so `processes.node_or_bun` read 0 while dozens of Node MCP and language servers ran, and the orphan verdict could not see a Node orphan. The engine now reads the `/proc/<pid>/exe` link target (a kernel-recorded path, never `cmdline`) and matches its file name.
+- `fan_out.config_liveness` and `processes.claude_processes` count only Claude Code processes: a `claude` or `claude.exe` image, or a binary in a `claude/versions/` directory. Before, every `node` and `bun` process counted as a session, so a Windows run reported 25 of 45 "sessions" predating a settings write when most were MCP servers, and any tool with `claude` in its name counted too.
+
+- `audit-install-state` reports the `plugins/cache/temp_git_*` staging clones that failed or abandoned plugin fetches leave behind. A new `temp_git_clones` block gives their total, bytes and the 25 largest, each with its file count, newest mtime, the creation time embedded in its name and whether it carries an `.orphaned_at` marker (by stat; the marker is never read). Its reading is `unclassified-report-only` with `no-upstream-row`, never a deletion list. Before, these directories were excluded from `unreferenced_versions` but reported nowhere, so an install holding dozens of them showed none. The report schema is now `claude-install-state/5`.
+
 ## [12.1.0] - 2026-12-02
 
 ### Added
