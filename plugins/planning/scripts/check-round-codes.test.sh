@@ -112,7 +112,7 @@ if [[ "$(bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/bare.md" | grep -c '^fix=ba
 else
   fail "four bare codes print the bare fix hint once"
 fi
-if bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/named.md" | grep -q '^fix='; then
+if grep -q '^fix=' < <(bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/named.md"); then
   fail "a passing round prints no fix hint"
 else
   pass "a passing round prints no fix hint"

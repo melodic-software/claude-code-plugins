@@ -38,7 +38,7 @@ Shared-session tunnel for [`context/lane-shared.md`](context/lane-shared.md): `t
 
 ## Purpose
 
-Drive every unknown an underspecified task depends on to a decision or a named assumption, before exploration, planning or execution. **Level: behavior** (what the work does and how to tell it is done); contracts are `/planning:design`'s, files `/planning:plan`'s. **Supportive, not adversarial**, except the `product` action. **Domain-routed**: an engineering task locks a PLAN.md Brief; a general decision ends in a shared-understanding summary, and the engineering machinery (codebase grounding, Brief, ADR and glossary writes, handoff) stays off. **Two modes, one schema**: fuzzy intent runs the Q&A loop, clear intent is synthesized directly (Step 1.5).
+Drive every unknown an underspecified task depends on to a decision or a named assumption, before exploration, planning or execution. **Level: behavior** (what the work does and how to tell it is done); interface contracts are `/planning:design`'s, files `/planning:plan`'s. **Supportive, not adversarial**, except the `product` action. **Domain-routed**: an engineering task locks a PLAN.md Brief; a general decision ends in a shared-understanding summary, and the engineering machinery (codebase grounding, Brief, ADR and glossary writes, handoff) stays off. **Two modes, one schema**: fuzzy intent runs the Q&A loop, clear intent is synthesized directly (Step 1.5).
 
 ## Emit checklist
 
