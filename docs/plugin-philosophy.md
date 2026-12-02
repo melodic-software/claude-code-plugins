@@ -598,7 +598,8 @@ convention doc both plugins can cite. A third-party skill's URL, such as a route
 anything outside `plugins/`: `docs/**` and `.claude/rules/**` cite skills by slash invocation, never
 by path. An upstream record under `docs/upstream/` is exempt: it may cite our plugin files as
 provenance evidence for its mapping rows, because no agent loads it at runtime, by a permalink
-pinned to a commit, never a bare path and line. The pin records the tree as of its audit, and a
+pinned to a commit (`blob/<sha>/<path>#L<n>`, with `?plain=1` before the `#L` for a Markdown file),
+never a bare path and line. The pin records the tree as of its audit, and a
 re-audit moves it. The line-citation ratchet in `scripts/check-line-citations.py` covers these
 records, so a bare line number added to one fails.
 

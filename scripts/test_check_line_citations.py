@@ -254,6 +254,13 @@ class Ratchet(unittest.TestCase):
         )
         self.assertEqual(code, 0, out)
 
+    def test_plain_view_markdown_permalink_is_not_counted(self):
+        code, out = self.gate(
+            "[`plugins/x/SKILL.md`](https://github.com/o/r/blob/0123abc/plugins/x/SKILL.md?plain=1#L12)"
+            " and https://github.com/o/r/blob/0123abc/plugins/x/ref.md?plain=1#L3-L5.\n"
+        )
+        self.assertEqual(code, 0, out)
+
     def test_fenced_sample_is_not_counted(self):
         code, out = self.gate("```text\nsrc/app.cs:42: warning\n```\n")
         self.assertEqual(code, 0, out)
