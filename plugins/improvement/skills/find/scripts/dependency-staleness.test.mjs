@@ -1,0 +1,221 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
+
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
+const SCRIPT = fileURLToPath(new URL("./dependency-staleness.mjs", import.meta.url));
+
+function runCli(args) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], {
+    encoding: "utf8",
+    env: makeCleanEnv(),
+  });
+}
+
+test("dependency-staleness exits 0 with status=gap when no manifests, runtimes, or workflows exist", () => {
+  const fx = createFixtureDir("dep-stale-gap-");
+  try {
+    fx.write("README.md", "# empty\n");
+    const before = snapshotTree(fx.dir);
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    assert.equal(env.status, "gap");
+    assert.equal(env.candidates.length, 0);
+    assert.ok(env.gaps.some((g) => g.code === "manifests-missing"));
+    assert.equal(snapshotTree(fx.dir), before, "must be strictly read-only");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("dependency-staleness emits zero noise for minor/patch version differences and current runtimes", () => {
+  const fx = createFixtureDir("dep-stale-clean-");
+  try {
+    fx.write(".nvmrc", "22\n");
+    fx.write(
+      "package.json",
+      JSON.stringify(
+        {
+          name: "clean-app",
+          engines: { node: ">=22" },
+          dependencies: {
+            express: "^4.19.2",
+            zod: "^3.23.0",
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    fx.write(
+      "outdated.json",
+      JSON.stringify(
+        {
+          express: { current: "4.19.2", wanted: "4.21.1", latest: "4.21.1" },
+          zod: { current: "3.23.0", wanted: "3.24.2", latest: "3.24.2" },
+          oneMajorBehind: { current: "2.0.0", wanted: "2.5.0", latest: "3.1.0" },
+        },
+        null,
+        2,
+      ),
+    );
+    fx.write("npm-audit.json", JSON.stringify({ vulnerabilities: {} }));
+    fx.write(
+      "Dockerfile",
+      "FROM node:22-alpine\nWORKDIR /app\n",
+    );
+
+    const before = snapshotTree(fx.dir);
+    const res = runCli([
+      "--repo",
+      fx.dir,
+      "--json",
+      "--unattended",
+      "--now",
+      "2026-07-01T00:00:00Z",
+    ]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    assert.equal(env.status, "ok");
+    assert.equal(env.candidates.length, 0, "minor/patch differences and 1-major lag below default threshold must emit zero noise");
+    assert.equal(snapshotTree(fx.dir), before, "must be strictly read-only");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("dependency-staleness emits candidates for EOL runtimes, unpinned tags, active CVEs, and major-version lag", () => {
+  const fx = createFixtureDir("dep-stale-rot-");
+  try {
+    fx.write(".nvmrc", "18\n");
+    fx.write("go.mod", "module example.com/app\n\ngo 1.20\n");
+    fx.write("pyproject.toml", '[project]\nname = "svc"\nrequires-python = "==3.8.*"\n');
+    fx.write(
+      "package.json",
+      JSON.stringify(
+        {
+          name: "rot-app",
+          dependencies: {
+            floatingPkg: "latest",
+            wildcardPkg: "*",
+            cleanPkg: "^1.2.3",
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    fx.write(
+      ".github/workflows/ci.yml",
+      [
+        "name: CI",
+        "on: [push]",
+        "jobs:",
+        "  build:",
+        "    runs-on: ubuntu-20.04",
+        "    steps:",
+        "      - uses: actions/checkout@main",
+        "      - uses: actions/setup-node@v2",
+      ].join("\n"),
+    );
+    fx.write(
+      ".github/workflows/release.yml",
+      [
+        "name: Release",
+        "on: [push]",
+        "jobs:",
+        "  rel:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: actions/setup-node@v4",
+      ].join("\n"),
+    );
+    fx.write("Dockerfile", "FROM ubuntu:20.04\nFROM node:latest\n");
+    fx.write(
+      "outdated.json",
+      JSON.stringify(
+        {
+          ancientLib: { current: "1.4.0", latest: "4.0.0" },
+          minorOnlyLib: { current: "5.1.0", latest: "5.8.9" },
+        },
+        null,
+        2,
+      ),
+    );
+    fx.write(
+      "npm-audit.json",
+      JSON.stringify({
+        vulnerabilities: {
+          vulnPkg: {
+            severity: "critical",
+            via: [{ source: "GHSA-xxxx-yyyy-zzzz", title: "Remote code execution in vulnPkg" }],
+          },
+          lowPkg: {
+            severity: "low",
+            via: [{ source: "GHSA-low", title: "Low severity note" }],
+          },
+        },
+      }),
+    );
+
+    const before = snapshotTree(fx.dir);
+    const res = runCli([
+      "--repo",
+      fx.dir,
+      "--json",
+      "--unattended",
+      "--now",
+      "2026-07-01T00:00:00Z",
+    ]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    assert.equal(env.status, "ok");
+
+    const ids = new Set(env.candidates.map((c) => c.id));
+    assert.ok(ids.has("dependency-staleness:eol-runtime:node-18:.nvmrc"));
+    assert.ok(ids.has("dependency-staleness:eol-runtime:go-1.20:go.mod"));
+    assert.ok(ids.has("dependency-staleness:eol-runtime:python-3.8:pyproject.toml"));
+    assert.ok(ids.has("dependency-staleness:eol-runtime:ubuntu:20.04-20.04:Dockerfile"));
+    assert.ok(ids.has("dependency-staleness:eol-runtime:runner:ubuntu-20.04-ubuntu-20.04:.github/workflows/ci.yml"));
+
+    assert.ok(ids.has("dependency-staleness:unpinned:package.json"));
+    assert.ok(ids.has("dependency-staleness:unpinned:.github/workflows/ci.yml"));
+    assert.ok(ids.has("dependency-staleness:unpinned:Dockerfile"));
+
+    assert.ok(ids.has("dependency-staleness:advisory:vulnPkg:GHSA-xxxx-yyyy-zzzz"));
+    assert.ok(!ids.has("dependency-staleness:advisory:lowPkg:GHSA-low"));
+
+    assert.ok(ids.has("dependency-staleness:major-lag:ancientLib"));
+    assert.ok(!ids.has("dependency-staleness:major-lag:minorOnlyLib"));
+    assert.ok(ids.has("dependency-staleness:major-lag:actions/setup-node"));
+
+    assert.equal(snapshotTree(fx.dir), before, "must be strictly read-only");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("dependency-staleness reports partial with advisory-data-missing gap when manifests exist without local audit report", () => {
+  const fx = createFixtureDir("dep-stale-partial-");
+  try {
+    fx.write("package.json", JSON.stringify({ name: "app", dependencies: { a: "^1.0.0" } }));
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    assert.equal(env.status, "partial");
+    assert.equal(env.candidates.length, 0);
+    assert.ok(env.gaps.some((g) => g.code === "advisory-data-missing"));
+  } finally {
+    fx.cleanup();
+  }
+});

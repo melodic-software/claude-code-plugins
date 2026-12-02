@@ -1,0 +1,218 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
+
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
+const SCRIPT = fileURLToPath(new URL("./disconnected.mjs", import.meta.url));
+
+function runCli(args) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], {
+    encoding: "utf8",
+    env: makeCleanEnv(),
+  });
+}
+
+test("disconnected exits 0 with status=gap on empty directory or unrecognized language files", () => {
+  const fx = createFixtureDir("disconnected-gap-");
+  try {
+    fx.write("notes.unknownlang", "opaque content\n");
+    const before = snapshotTree(fx.dir);
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    assert.equal(env.status, "gap");
+    assert.equal(env.candidates.length, 0);
+    assert.ok(env.gaps.some((g) => g.code === "language-unresolved"));
+    assert.equal(snapshotTree(fx.dir), before, "must be strictly read-only");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("disconnected detects dark flags, permanently-on stale flags (excluding ops kill-switches), dead config/env keys, and leaks zero secret values", () => {
+  const fx = createFixtureDir("disconnected-flags-env-");
+  const SECRET_A = "FAKE_SECRET_VALUE_A_DO_NOT_LEAK_987654";
+  const SECRET_B = "FAKE_SECRET_VALUE_B_NEVER_EMIT_XYZ123";
+  try {
+    fx.write(
+      "config/flags.json",
+      JSON.stringify(
+        {
+          newCheckout: false,
+          legacyBannerRollout: { enabled: true, rollout: 100 },
+          alwaysOnFlag: true,
+          billingKillSwitch: { enabled: true, kill_switch: true },
+          paymentsCircuit: { enabled: true, type: "kill-switch" },
+          emergencyThrottle: { enabled: true, category: "ops" },
+        },
+        null,
+        2,
+      ),
+    );
+    fx.write(
+      "config/flags.yaml",
+      [
+        "# ops kill-switch for webhook ingestion",
+        "webhookIngestSafety: true",
+        "oldWizardV1: true",
+      ].join("\n"),
+    );
+    fx.write(
+      ".env.example",
+      [
+        "ACTIVE_DB_URL=postgres://localhost/app",
+        "DEAD_LEGACY_WEBHOOK_URL=https://example.invalid/hook",
+        "FEATURE_DARK_EXPORT=false",
+        "FEATURE_ROLLED_OUT_SEARCH=true",
+        "# kill-switch for search indexing",
+        "FEATURE_SEARCH_KILL_SWITCH=true",
+      ].join("\n"),
+    );
+    fx.write(
+      ".env",
+      [
+        `ACTIVE_DB_URL=${SECRET_A}`,
+        `DEAD_SECRET_TOKEN=${SECRET_B}`,
+      ].join("\n"),
+    );
+    fx.write(
+      "config.schema.json",
+      JSON.stringify(
+        {
+          type: "object",
+          properties: {
+            activeTimeoutMs: { type: "number" },
+            unusedLegacyRetryLimit: { type: "number" },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    fx.write(
+      "src/app.js",
+      [
+        'import { formatInvoicePdf } from "./pdf.js";',
+        'import { activeHelper } from "./helpers.js";',
+        "",
+        "export function startServer(flags, config) {",
+        "  const db = process.env.ACTIVE_DB_URL;",
+        "  const timeout = config.activeTimeoutMs;",
+        "  if (flags.newCheckout) return 'v2';",
+        "  if (flags.legacyBannerRollout) return 'banner';",
+        "  if (flags.billingKillSwitch) return 'safe';",
+        "  return activeHelper(db, timeout);",
+        "}",
+      ].join("\n"),
+    );
+    fx.write(
+      "src/pdf.js",
+      [
+        "export function formatInvoicePdf(id) { return id; }",
+        "export function orphanExporter(x) { return x * 2; }",
+      ].join("\n"),
+    );
+    fx.write(
+      "src/helpers.js",
+      [
+        "export function activeHelper(a, b) {",
+        '  db.exec("INSERT INTO audit_log (msg) VALUES (?)");',
+        '  db.exec("INSERT INTO active_events (msg) VALUES (?)");',
+        '  db.exec("SELECT * FROM active_events");',
+        "  return `${a}:${b}`;",
+        "}",
+        "export function testOnlyHelper() { return 42; }",
+      ].join("\n"),
+    );
+    fx.write(
+      "src/helpers.test.js",
+      [
+        'import { testOnlyHelper } from "./helpers.js";',
+        "testOnlyHelper();",
+      ].join("\n"),
+    );
+
+    const before = snapshotTree(fx.dir);
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    assert.equal(res.status, 0, res.stderr);
+
+    assert.ok(!res.stdout.includes(SECRET_A), "must never leak secret value A");
+    assert.ok(!res.stdout.includes(SECRET_B), "must never leak secret value B");
+    assert.ok(!res.stderr.includes(SECRET_A), "must never leak secret value A on stderr");
+    assert.ok(!res.stderr.includes(SECRET_B), "must never leak secret value B on stderr");
+
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    assert.equal(env.status, "ok");
+
+    const ids = new Set(env.candidates.map((c) => c.id));
+
+    assert.ok(ids.has("disconnected:unused-import:src/app.js:formatInvoicePdf"));
+    assert.ok(ids.has("disconnected:unreferenced-export:src/pdf.js:orphanExporter"));
+    assert.ok(ids.has("disconnected:unreferenced-export:src/helpers.js:testOnlyHelper"));
+    assert.ok(!ids.has("disconnected:unreferenced-export:src/helpers.js:activeHelper"));
+    const testOnlyCand = env.candidates.find((c) => c.id === "disconnected:unreferenced-export:src/helpers.js:testOnlyHelper");
+    assert.match(testOnlyCand.summary, /only referenced by tests/);
+
+    assert.ok(ids.has("disconnected:unread-table:audit_log"));
+    assert.ok(!ids.has("disconnected:unread-table:active_events"));
+
+    assert.ok(ids.has("disconnected:dark-flag:newCheckout"));
+    assert.ok(ids.has("disconnected:dark-flag:FEATURE_DARK_EXPORT"));
+
+    assert.ok(ids.has("disconnected:stale-on-flag:legacyBannerRollout"));
+    assert.ok(ids.has("disconnected:stale-on-flag:alwaysOnFlag"));
+    assert.ok(ids.has("disconnected:stale-on-flag:oldWizardV1"));
+    assert.ok(ids.has("disconnected:stale-on-flag:FEATURE_ROLLED_OUT_SEARCH"));
+
+    assert.ok(!ids.has("disconnected:stale-on-flag:billingKillSwitch"));
+    assert.ok(!ids.has("disconnected:stale-on-flag:paymentsCircuit"));
+    assert.ok(!ids.has("disconnected:stale-on-flag:emergencyThrottle"));
+    assert.ok(!ids.has("disconnected:stale-on-flag:webhookIngestSafety"));
+    assert.ok(!ids.has("disconnected:stale-on-flag:FEATURE_SEARCH_KILL_SWITCH"));
+
+    assert.ok(ids.has("disconnected:dead-config-key:DEAD_LEGACY_WEBHOOK_URL"));
+    assert.ok(ids.has("disconnected:dead-config-key:DEAD_SECRET_TOKEN"));
+    assert.ok(ids.has("disconnected:dead-config-key:unusedLegacyRetryLimit"));
+    assert.ok(!ids.has("disconnected:dead-config-key:ACTIVE_DB_URL"));
+    assert.ok(!ids.has("disconnected:dead-config-key:activeTimeoutMs"));
+
+    assert.equal(snapshotTree(fx.dir), before, "must be strictly read-only");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("disconnected skips generated files and resolves Python and Go exports", () => {
+  const fx = createFixtureDir("disconnected-polyglot-");
+  try {
+    fx.write(
+      "pkg/generated.py",
+      "# GENERATED from source.py. DO NOT EDIT.\ndef generated_unused_fn():\n    return 1\n",
+    );
+    fx.write(
+      "pkg/worker.py",
+      "def orphan_python_fn():\n    return 1\n\ndef used_python_fn():\n    return 2\n",
+    );
+    fx.write("pkg/main.py", "from pkg.worker import used_python_fn\nprint(used_python_fn())\n");
+    fx.write("internal/util.go", "package util\n\nfunc UnusedExportedGo() int { return 1 }\n");
+
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    const ids = new Set(env.candidates.map((c) => c.id));
+    assert.ok(!ids.has("disconnected:unreferenced-export:pkg/generated.py:generated_unused_fn"));
+    assert.ok(ids.has("disconnected:unreferenced-export:pkg/worker.py:orphan_python_fn"));
+    assert.ok(!ids.has("disconnected:unreferenced-export:pkg/worker.py:used_python_fn"));
+    assert.ok(ids.has("disconnected:unreferenced-export:internal/util.go:UnusedExportedGo"));
+  } finally {
+    fx.cleanup();
+  }
+});

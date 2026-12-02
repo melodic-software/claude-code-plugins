@@ -117,6 +117,12 @@ lib/docs-lookup-procedure.md plugins/performance/reference/docs-lookup-procedure
 lib/docs-lookup-procedure.md plugins/planning/reference/docs-lookup-procedure.md
 lib/docs-lookup-procedure.md plugins/playbooks/reference/docs-lookup-procedure.md
 lib/docs-lookup-procedure.md plugins/session-flow/reference/docs-lookup-procedure.md
+lib/fetch-docs.sh plugins/improvement/scripts/fetch-docs.sh
+lib/docs-cache.sh plugins/improvement/scripts/docs-cache.sh
+lib/html2md.py plugins/improvement/scripts/html2md.py
+lib/fetch-docs-generic.sh plugins/improvement/scripts/fetch-docs-generic.sh
+lib/docs-cache-notes.sh plugins/improvement/scripts/docs-cache-notes.sh
+lib/docs-lookup-procedure.md plugins/improvement/reference/docs-lookup-procedure.md
 lib/managed-scope.sh plugins/harness-config/lib/managed-scope.sh
 lib/managed-scope.sh plugins/harness-memory/lib/managed-scope.sh
 lib/managed-scope.sh plugins/harness-ops/lib/managed-scope.sh
