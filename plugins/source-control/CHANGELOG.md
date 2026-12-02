@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.0.1] - 2026-12-02
+
+### Fixed
+
+- `worktree-review-lane.sh` logs the judge's own error message beside its stderr when a judge call fails, so a failed nightly run says why instead of printing an empty reason.
+
 ## [18.0.0] - 2026-12-01
 
 ### Added
