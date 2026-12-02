@@ -1,5 +1,6 @@
 ---
 description: "Standing ADHD output shape for every later response: action-first, structured numbered steps, restated state, capped ranked lists, concrete sizing, no preamble/recap/closers (safety confirmations still apply). Use when: 'ADHD-friendly', 'lead with what to do', 'cut the preamble'. Not for one dense message: /adhd:clarify; not for full narratives."
+argument-hint: "[--unattended]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -13,6 +14,9 @@ Once invoked, this is a standing instruction: shape **every** response for the
 rest of this session in the form below, not just the next one. The reader has
 ADHD. The output is not merely short. It is arranged so an ADHD brain can act
 on it.
+
+**Arguments.** `[--unattended]`. Take out `--unattended` first, wherever it appears: it is the
+caller declaring that nobody is present, which governs the `/output-style` offer under "Boundary".
 
 ## Before applying: conflicting-shaper check
 
@@ -182,6 +186,28 @@ Before sending, delete:
 3. Any "by the way" sidebar.
 4. Any hedging adverb that adds no information ("perhaps," "might," "could
    possibly").
+
+## Boundary, the built-in `/output-style` command
+
+Both set a standing response style, so "cut the preamble" can land on either.
+
+- **`/output-style` (built-in command)**: switches the output style; the person types it, this
+  skill never runs it. Details: [reference/native-output-style.md](reference/native-output-style.md).
+- **This skill (marketplace plugin).** The ADHD rules above for one session: action first,
+  numbered steps, restated state, capped lists, concrete sizing.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/adhd.local.yaml` value wins over the team `docs/conventions/adhd.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); read both files under rule 6's repository-root guard. With none set they are on. A value other than `on` or `off` is named with its file or option, the key and the value, and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+
+**Routing.** Once, in the response that starts the posture, offer it to the person:
+
+If /output-style is available in your session (gate basis: the records in [reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing terse baseline.
+
+Keep this skill for the ADHD rules no built-in style carries; the two can run together. When the
+caller passes `--unattended`, make no offer and write
+`Withheld suggestion (unattended): /output-style` in the output.
+
+**Mutation gate.** `/output-style` writes the person's settings (where: the record above); this
+skill never runs it on the person's behalf.
 
 ## Gotchas
 

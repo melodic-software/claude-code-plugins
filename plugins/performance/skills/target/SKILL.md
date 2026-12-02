@@ -8,6 +8,8 @@ metadata:
   summary: Rank optimization candidates by evidence quality, not suspicion
 ---
 
+# Target
+
 **Arguments.** `[<path|component|'session'|'telemetry'>]`. e.g. /performance:target plugins/disk-hygiene/hooks
 
 ## Purpose

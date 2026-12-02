@@ -8,6 +8,8 @@ metadata:
   summary: Report surviving mutants on the diff or with --exercised, restoration verified, survivors classified
 ---
 
+# Audit
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
@@ -77,11 +79,11 @@ moves. Phase 4 survivor classification still runs in fresh context on every surv
 
 ## The exercised scope (`--exercised`)
 
-With `--exercised`, `--record-mutants` or `--replay-mutants`, read [context/exercised-scope.md](context/exercised-scope.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+With `--exercised`, `--record-mutants` or `--replay-mutants`, read [`${CLAUDE_SKILL_DIR}/context/exercised-scope.md`](context/exercised-scope.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## Record and replay
 
-With `--record-mutants` or `--replay-mutants`, read [context/exercised-scope.md](context/exercised-scope.md) "Record and replay"; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+With `--record-mutants` or `--replay-mutants`, read [`${CLAUDE_SKILL_DIR}/context/exercised-scope.md`](context/exercised-scope.md) "Record and replay"; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## The contract this skill holds
 

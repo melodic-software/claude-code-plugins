@@ -5,6 +5,9 @@ tools: "Read, Grep, Glob"
 model: inherit # reason: the drift-audit workflow passes model and effort per stage from the role map
 maxTurns: 20 # what a capped run returns: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, maxTurns row
 ---
+
+# Drift reader
+
 You run the read stage of the `multi-agent:drift-audit` workflow. The workflow prompt lists the
 files to read and the structure to return. Return exactly that structure and nothing else.
 

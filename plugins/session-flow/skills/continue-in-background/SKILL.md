@@ -8,6 +8,8 @@ metadata:
   summary: Delegate the task to a fresh background agent now
 ---
 
+# Continue in background
+
 **Arguments.** `[--unattended] [--cloud] [file|prompt] [topic] [purpose...]`. e.g., /continue-in-background, /continue-in-background prompt, /continue-in-background file phase-3 finish the migration unattended, /continue-in-background --cloud prompt fix-flaky-test
 
 ## Context. Gather first

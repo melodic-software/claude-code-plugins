@@ -8,6 +8,8 @@ metadata:
   summary: Set up a check for each recorded boundary rule and prove it on an injected violation
 ---
 
+# Enforce boundaries
+
 **Arguments.** `[boundaries findings file ...] [--repo <repo> ...]`. Optional path to a findings file
 the boundaries lens wrote, in `$ARGUMENTS`; its rules that `## Boundary rules` does not hold yet are
 offered for recording in Phase 1. `--repo` and the other target forms in

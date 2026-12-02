@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 **Arguments.** `[check|apply|picks|schedule] [disable=<check>|approve=<remediation>|exclude-service=<name>…]`; the full set: `[check|apply|picks|schedule] [disable=<check>|deprecate=<check>|demote=<check>|approve=<remediation>|revoke=<remediation>|review-check=<check>|unreview-check=<check>|unmute=<key>|exclude-service=<name>|include-service=<name>]`, `picks` followed by the pasted `checkup-picks` payload, or `schedule`.
 
 ## Purpose

@@ -3,6 +3,15 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [12.3.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+- `/harness-ops:inventory` and `/harness-ops:audit-skill-visibility` name their conditioned spokes by their full skill-folder path, so they are read from each skill's own `reference/` folder instead of a `reference/` folder under the plugin root, which does not exist.
+
 ## [12.3.0] - 2026-12-02
 
 ### Added

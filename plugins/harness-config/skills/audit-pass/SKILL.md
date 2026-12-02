@@ -9,11 +9,11 @@ metadata:
   summary: Run one coordinated, resumable audit pass over a repo with a single human gate
 ---
 
+# Audit pass
+
 ## Purpose
 
-One bounded, ordered pass over a target repository's Claude Code **instruction** surface, coordinated
-across three scopes and resumable mid-run. It **adds no criteria of its own**: every check is
-delegated to the plugin that owns it. What it contributes is what invoking those skills by hand
+One bounded, ordered pass over a target repository's Claude Code **instruction** surface, coordinated across three scopes and resumable mid-run. It **adds no criteria of its own**: every check is delegated to the plugin that owns it. What it contributes is what invoking those skills by hand
 yields none of: a three-scope inventory before any check runs, a run-time-derived exclusion set,
 stable finding identity, suppression memory, incremental persistence and resume, and one human gate
 for the pass. All of it is specified in [reference/run-contract.md](reference/run-contract.md).

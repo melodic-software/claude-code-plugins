@@ -8,6 +8,8 @@ allowed-tools:
 shell: bash
 ---
 
+# Setup
+
 ## Pre-computed context
 
 `check`'s `firecrawl` probe ran at load time. Read this row instead of re-issuing it; it shows

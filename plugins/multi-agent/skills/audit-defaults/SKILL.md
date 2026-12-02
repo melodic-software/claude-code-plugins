@@ -10,6 +10,8 @@ allowed-tools: ["Workflow(multi-agent:drift-audit)", "Workflow(multi-agent:regis
 shell: bash
 ---
 
+# Audit defaults
+
 ## Purpose
 
 Each default in

@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Setup for the `map-landscape` skill's team configuration, which lives as a convention doc at the

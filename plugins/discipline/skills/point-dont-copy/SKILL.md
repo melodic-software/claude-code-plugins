@@ -10,9 +10,9 @@ metadata:
   summary: Audit for copied content and correct by pointing at the living source
 ---
 
-**Arguments.** `[target] [--repo <repo> ...]`. e.g., /discipline:point-dont-copy the new setup guide, or empty to audit the work in flight. A target form (`--repo <repo>` and the others) audits those repositories instead; see [Several repositories](#several-repositories).
-
 # Point, don't copy
+
+**Arguments.** `[target] [--repo <repo> ...]`. e.g., /discipline:point-dont-copy the new setup guide, or empty to audit the work in flight. A target form (`--repo <repo>` and the others) audits those repositories instead; see [Several repositories](#several-repositories).
 
 A drift corrector for pointer-over-copy discipline. The shared method
 (re-anchor, audit the work in flight, correct forward, report) lives in

@@ -11,6 +11,8 @@ metadata:
   cadence: daily
 ---
 
+# Morning brief
+
 **Arguments.** `[precision] [--repo owner/name] [--queue-labels A,B,C] [--stale-hours N] [--stuck-days N]`. The `precision` action and its flags are under [Precision series](#precision-series). The brief's full form: [--repo owner/name] [--telemetry-issue N] [--queue-labels A,B,C] [--decision-label L] [--stale-hours N] [--stranded-days N] [--stuck-days N] [--stuck-limit N] [--landed-sample N] [--pr-limit N] [--lane-workflows A,B] [--lane-read-limit N] [--max-turns-hits N] [--touch-days N] [--owner-login L] [--lane-identity L] [--hold-label L] [--org ORG] [--subscription ID] [--actions-included-minutes N] [--actions-included-storage-gb N] [--usage-alert-percent N] [--log-cap-alert-percent N] [--forecast-alert N] [--required-budgets A,B] [--anomaly-alert NAME] [--expiry-days N] [--allowed-collaborators A,B] [--workflow-read-limit N] [--config-home DIR]. `--org` defaults to the repo's owner, `--subscription` to az's current subscription; the Cost section's other settings are described under "What each section reports". Read-only on GitHub and Azure; omit to view the current repo
 
 ## Pre-computed context

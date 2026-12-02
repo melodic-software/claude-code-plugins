@@ -8,6 +8,8 @@ metadata:
   summary: Explore code, history, tests, and config before changing anything
 ---
 
+# Explore
+
 **Arguments.** `[--output change-prep|explain] [scope]`. `--output` sets the reply shape for this run ([Reply shape](#reply-shape-explore_output)) and is not part of the scope. e.g., /discovery:explore payments module dependencies, /discovery:explore tests, /discovery:explore git, /discovery:explore config
 
 ## Repository context. Gather first
