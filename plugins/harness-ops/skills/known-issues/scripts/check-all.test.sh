@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/check-all.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
-unset GHX_BIN GHX_COOLDOWN_FILE GH_TOKEN GITHUB_TOKEN GH_HOST
+unset "${!GHX_@}" GH_TOKEN GITHUB_TOKEN GH_HOST
 export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 export XDG_STATE_HOME="$TEST_TMPDIR/state"
 
