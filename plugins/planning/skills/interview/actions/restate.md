@@ -18,7 +18,7 @@ One paragraph of plain prose, three parts in this order:
 2. **Problem**: what is wrong or missing today, in the user's words where they gave them.
 3. **Done**: the Goal's Finish line (when the whole effort is done and who checks it), then how everyone will know it worked, the acceptance criteria condensed to a clause.
 
-No list, no table, and no bare codes: name each item (SKILL.md "Name every code"). Example:
+No list, no table, and no bare codes: name each item ([`question-shape.md`](../context/question-shape.md) "Name every code; define every term where it is used"). Example:
 
 > We are adding a retry budget to the webhook sender, because partners lose events when their
 > endpoint blips. Today a failed delivery is dropped after one try and nobody is told. Done means a
@@ -34,7 +34,7 @@ shown again in full; a hedged reply ("yes?", "I think so") or a change of subjec
 and the request is repeated in one line. No setting, argument or caller turns this wait off in an
 interactive session.
 
-This yes confirms the paragraph only. It is never SKILL.md Step 3's confirmation gate, which still
+This yes confirms the paragraph only. It is never [`confirm.md`](../context/confirm.md) "Confirmation gate", which still
 runs before the contract locks. On the page surface, post the paragraph as a `note-reply` with
 `needsAnswer` and wait for the reply; never use the `restate` op, which is that gate's and feeds the
 Brief export ([`../context/surface.md`](../context/surface.md) "Confirmation gate").

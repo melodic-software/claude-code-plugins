@@ -99,7 +99,7 @@ answer names the question too ("Q12.S3: a").
   (`S1: a, reschedule; S2: b`, or `Q17.S1: a, reschedule; Q17.S2: b` once the sweep has rows), with
   no `|` in them. A scenario gets no register row of its own. A reply that answers only some scenarios leaves the
   row `open`; the unanswered ones are restated.
-- An agreed term goes to the glossary through SKILL.md's inline vocabulary update, under
+- An agreed term goes to the glossary through [`domain.md`](domain.md)'s inline vocabulary update, under
   `domain_docs` like any resolved term.
 - When `/visualization:visualize` is available, offer once per walk an opt-in diagram of the terms
   and their relationships; the glossary text stays the source of truth.
