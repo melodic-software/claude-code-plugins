@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// usage: node away-gate.mjs <launcher args...>
-// Exits 0 without starting bash when this session provably has no away state; otherwise runs
-// `node <launcher args...>` with the same stdin bytes. It skips only where away.py's hook_state
-// would read the same <data root>/away/<session>/state.json and find it missing, so every away
-// decision comes from the unchanged path.
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";

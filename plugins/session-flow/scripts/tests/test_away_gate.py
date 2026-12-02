@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/hooks/away-gate.mjs plugins/session-flow/hooks/hooks.json
+# test-scope: plugins/session-flow/hooks/away-gate.mjs plugins/session-flow/hooks/hooks.json plugins/session-flow/hooks/exec-bash.mjs plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh
 """The away hooks' node gate: no process after the gate for a session with no away state, and the
 unchanged away.py decisions for an away one. Every run uses test_away's temp HOME, config dir and
 plugin data root."""
@@ -144,7 +144,7 @@ def test_gate_forwards_every_root_where_away_py_finds_state(home):
         assert recorder_ran(ctx, SESSION, data), f"{case}: the gate passes the event on"
         if data is not None:
             assert not recorder_ran(ctx, OTHER_SESSION, data), (
-                f"{case}: the gate recognises the root and skips an unrelated session"
+                f"{case}: the gate recognizes the root and skips an unrelated session"
             )
 
 
