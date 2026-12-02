@@ -6,13 +6,15 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+SKILL="$SKILL_DIR/SKILL.md"
 REF="$SKILL_DIR/reference/ready-for-review.md"
 
 # shellcheck source=../../../scripts/test-helpers.sh
 source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
 
 ref=$(cat "$REF")
-contract=$(awk '/^## Action contract$/ {on=1; next} on && /^## / {exit} on' "$REF")
+contract="$(cat "$SKILL")
+$(awk '/^## Action contract$/ {on=1; next} on && /^## / {exit} on' "$REF")"
 
 assert_contains "the ready action contract names the --verify-local flag" "$contract" "ready --verify-local"
 assert_contains "the ready action contract names the skip line" "$contract" "skipped (CI covers it)"

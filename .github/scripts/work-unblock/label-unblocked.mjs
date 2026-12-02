@@ -808,6 +808,9 @@ async function admissionDecision({ github, repo, number, issue, names, events, h
   });
   const unset = untrustedReady(events, { bot, humans });
   const decision = unset === null ? decide({ ...facts, verdict, rules, humans, appId, repository: repo, webHosts }) : { verdict: "skip", reasons: [unset] };
+  for (const line of decision.off ?? []) {
+    console.log(`label-unblocked: #${number}: ${line}`);
+  }
   const trusted = (id) => humans.has(id) || (appId !== undefined && id === appId);
   if (decision.unsetOnly && notBornTriaged(issue, trusted) === null) {
     return { decision: { verdict: "wait", reasons: [`born triaged, ${decision.unsetOnly.join(" and ")} not set yet`], pulls: [], fields: true }, facts };
