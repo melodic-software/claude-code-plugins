@@ -8,12 +8,13 @@ if [[ "$_gh_seam_bin" != gh ]] && ! type -P "$_gh_seam_bin" >/dev/null 2>&1; the
   printf 'gh-reads: GHX_BIN=%s is not an executable command; using gh\n' "$_gh_seam_bin" >&2
   _gh_seam_bin=gh
 fi
+[[ "$_gh_seam_bin" == */* && "$_gh_seam_bin" != /* ]] && _gh_seam_bin="$PWD/$_gh_seam_bin"
 # One set for every PR event stream: reference/providers/github/pull-request/monitor.md
 # shellcheck disable=SC2034 # read by the scripts that source this file
 GH_PR_EVENT_TYPES="${SOURCE_CONTROL_PR_EVENT_TYPES:-com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1}"
 gh() {
   if [[ -n "$_gh_seam_reads" ]]; then
-    GHX_TAG="${GHX_TAG:-${0##*/}}" "$BASH" "$_gh_seam_reads" "$@"
+    GHX_BIN="$_gh_seam_bin" GHX_TAG="${GHX_TAG:-${0##*/}}" "$BASH" "$_gh_seam_reads" "$@"
     return
   fi
   command "$_gh_seam_bin" "$@"

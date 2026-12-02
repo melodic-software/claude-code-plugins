@@ -59,6 +59,12 @@ assert_exit "GHX_BIN: the call succeeds while the gh on PATH fails" 0 "$?"
 assert_silent "GHX_BIN: a command that exists prints no warning" "$out"
 assert_eq "GHX_BIN: the named command gets the arguments" "api repos/acme/app" "$(cat "$TEST_TMPDIR/calls")"
 
+: >"$TEST_TMPDIR/calls"
+out=$(cd "$TEST_TMPDIR" && GHX_BIN="./${NAMED##*/}" PATH="$FAILING_PATH" \
+  "$BASH" "$PROBE" "$SEAM" call-from "$EMPTY_PATH" api user 2>&1)
+assert_exit "a relative GHX_BIN still routes after the script changes directory" 0 "$?"
+assert_eq "a relative GHX_BIN: the named command gets the arguments" "api user" "$(cat "$TEST_TMPDIR/calls")"
+
 out=$(GHX_BIN="$NAMED" PATH="$EMPTY_PATH" probe require 5 2>&1)
 assert_exit "GHX_BIN: the presence check passes with no gh on PATH" 0 "$?"
 assert_eq "GHX_BIN: the script goes on past the presence check" "required-ok" "$out"
@@ -93,6 +99,10 @@ chmod +x "$TEST_TMPDIR/named2"
 : >"$TEST_TMPDIR/calls"
 env -u RUNNER_TEMP GHX_BIN="$TEST_TMPDIR/named2" PATH="$TEST_TMPDIR/recording:$PATH" "$BASH" "$PROBE" "$SEAM" call api user >/dev/null 2>&1
 assert_eq "default-routes-reads: gh-reads runs the CLI GHX_BIN names" "named api -i user" "$(cat "$TEST_TMPDIR/calls")"
+cp "$TEST_TMPDIR/named2" "$TEST_TMPDIR/named3"
+: >"$TEST_TMPDIR/calls"
+(cd "$TEST_TMPDIR" && env -u RUNNER_TEMP GHX_BIN=./named3 PATH="$TEST_TMPDIR/recording:$PATH" "$BASH" "$PROBE" "$SEAM" call-from "$EMPTY_PATH" api user >/dev/null 2>&1)
+assert_eq "default-routes-reads: a relative GHX_BIN reaches gh-reads after the script changes directory" "named api -i user" "$(cat "$TEST_TMPDIR/calls")"
 
 out=$(env -u SOURCE_CONTROL_PR_EVENT_TYPES "$BASH" "$PROBE" "$SEAM" event-types)
 assert_contains "unset SOURCE_CONTROL_PR_EVENT_TYPES: the default set holds the PR state-change type" \
