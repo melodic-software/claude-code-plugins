@@ -95,12 +95,20 @@ export const renderState = ({ runs, filed, runUrl, repoUrl, details = [], reache
   `<!-- claude-lane triage-sweep runs=${runs.map(runEntry(reached)).join(",")} filed=${filed ?? ""} -->\n` +
   (filed === HANDED
     ? [
-        `Intake triage did not triage this issue after ${runs.length} dispatches, ${HANDED_TEXT} and set its Work status to needs-triage for a maintainer. Triage it by hand, and read the runs for why intake did not:`,
+        "### Triage sweep / Hand off",
+        "",
+        `Handed to a maintainer: intake did not triage this issue after ${runs.length} dispatches, ${HANDED_TEXT} and set its Work status to needs-triage.`,
+        "",
+        "- Triage it by hand; the runs below show why intake did not.",
+        "",
+        `<details><summary>Dispatched runs (${runs.length})</summary>`,
         "",
         ...details.map(
           (r) =>
             `- ${repoUrl}/actions/runs/${r.id} (${r.reached === "~" ? "a transient stop: a GitHub 5xx or rate limit, a network error, a deferred triage or a kill switch" : `${r.conclusion ?? "unknown"}${r.reached === "-" ? ", intake did not run" : ""}`})`,
         ),
+        "",
+        "</details>",
       ].join("\n")
     : filed === FILING
     ? `Intake triage did not triage this issue after ${runs.length} dispatches; the sweep set its Work status to needs-triage for a maintainer.`
@@ -126,6 +134,7 @@ const transientNote = (message) => {
   const statuses = [...message.matchAll(STATUS)].map((m) => m[1]);
   return statuses.length > 0 ? statuses.every((code) => code.startsWith("5")) : TRANSIENT.test(message) || RATE_LIMITED.test(message);
 };
+const FOLLOW_ON = /^leak-scan: no finished scan \(HttpError\)/;
 const failureNotes = (notes) => notes.filter((a) => a?.annotation_level === "failure" && !EXIT_LINE.test(String(a.message ?? "")));
 async function everyFailedLegRateLimited(jobs, annotations) {
   const failed = jobs.filter((j) => j.conclusion === "failure");
@@ -136,7 +145,8 @@ async function everyFailedLegRateLimited(jobs, annotations) {
     const path = checkRunPath(job);
     if (!path) return false;
     const notes = failureNotes((await annotations(path)) ?? []);
-    if (!notes.some((a) => RATE_LIMITED.test(String(a.message ?? "")))) return false;
+    const messages = notes.map((a) => String(a.message ?? ""));
+    if (!messages.some((m) => RATE_LIMITED.test(m)) || !messages.every((m) => transientNote(m) || FOLLOW_ON.test(m))) return false;
   }
   return true;
 }

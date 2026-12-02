@@ -333,8 +333,9 @@ test("the hand-off comment names every dispatched run and asks a maintainer to t
       { id: 22, conclusion: "success" },
     ],
   });
-  assert.ok(body.startsWith("<!-- claude-lane triage-sweep runs=11,22 filed=handed -->\n"));
+  assert.ok(body.startsWith("<!-- claude-lane triage-sweep runs=11,22 filed=handed -->\n### Triage sweep / Hand off\n\nHanded to a maintainer: "));
   assert.ok(body.includes("after 2 dispatches"));
+  assert.ok(body.includes("<details><summary>Dispatched runs (2)</summary>"));
   assert.ok(body.includes("- https://github.com/o/r/actions/runs/11 (failure)"));
   assert.ok(body.includes("- https://github.com/o/r/actions/runs/22 (success)"));
   assert.ok(body.includes("Triage it by hand"));
@@ -1014,6 +1015,8 @@ test("a skipped apply still counts when a failed leg names no rate limit, alone 
   assert.deepEqual((await transientMark(postOnly, LIMITED)).result.handed, [1]);
   const unreadLeg = skippedApply(job("Intake Triage Handoff", "failure"), withUrl("Post Triage", "failure", POST_NO_VERDICT));
   assert.deepEqual((await transientMark(unreadLeg, LIMITED)).result.handed, [1]);
+  const oneLegBoth = skippedApply(withUrl("Intake Triage / Scan", "failure", 230), withUrl("Post Triage", "failure", POST_NO_VERDICT));
+  assert.deepEqual((await transientMark(oneLegBoth, { ...LIMITED, 230: [...LIMITED[SCAN_LIMITED], ...real] })).result.handed, [1]);
 });
 
 test("an apply that failed on GitHub's rate limit does not count, and one that also failed for another reason does", async () => {
