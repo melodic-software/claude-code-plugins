@@ -906,11 +906,15 @@ def collect_native(claude_json_path: str) -> tuple[list[dict], datetime | None]:
     return parse_native(blob.get("skillUsage") or {}, _parse_ts(first_start))
 
 
+_ENTRY_SUFFIX = re.compile(r"(?: \([^()\n]+\))?(?P<description>: .*)?", re.DOTALL)
+
+
 def parse_listing_capture(lines: list[str]) -> dict:
     """The last full skill listing in a transcript, split into entries.
 
     Only an initial listing (`isInitial` not false) is read: a later delta
-    names the skills added since, not the whole listing.
+    names the skills added since, not the whole listing. An entry renders as
+    `- name`, optionally followed by ` (alias)` and then `: description`.
     """
     listing = None
     model = None
@@ -951,10 +955,15 @@ def parse_listing_capture(lines: list[str]) -> dict:
         if end == -1:
             return {"status": "not-read", "reason": f"entry {index + 2} not found"}
         text = content[position:end]
-        if text != head and not text.startswith(head + ": "):
+        shape = _ENTRY_SUFFIX.fullmatch(text, len(head))
+        if shape is None:
             return {"status": "not-read", "reason": f"entry {head!r} is malformed"}
         entries.append(
-            {"name": name, "rendered_chars": len(text), "name_only": text == head}
+            {
+                "name": name,
+                "rendered_chars": len(text),
+                "name_only": shape["description"] is None,
+            }
         )
         position = end + 1
     return {

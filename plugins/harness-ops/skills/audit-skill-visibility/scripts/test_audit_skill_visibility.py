@@ -3573,6 +3573,42 @@ def _capture_of(*rendered):
     return engine.parse_listing_capture([json.dumps(record)])
 
 
+class AliasedCaptureEntryTest(unittest.TestCase):
+    """The product renders an aliased skill as `- name (alias)`."""
+
+    def _parse(self, *rendered, names):
+        record = {
+            "attachment": {
+                "type": "skill_listing",
+                "content": "\n".join(rendered),
+                "names": names,
+            }
+        }
+        return engine.parse_listing_capture([json.dumps(record)])
+
+    def test_an_aliased_entry_with_a_description_is_read(self):
+        capture = self._parse(
+            "- p:a: hello",
+            "- ship-local (ship): Commit and push",
+            names=["p:a", "ship-local"],
+        )
+        self.assertEqual(capture["status"], "read")
+        aliased = capture["entries"][1]
+        self.assertEqual(aliased["rendered_chars"], 36)
+        self.assertFalse(aliased["name_only"])
+
+    def test_an_aliased_entry_with_its_description_cut_is_name_only(self):
+        capture = self._parse(
+            "- ship-local (ship)", "- p:a: hello", names=["ship-local", "p:a"]
+        )
+        self.assertEqual(capture["status"], "read")
+        self.assertTrue(capture["entries"][0]["name_only"])
+
+    def test_a_suffix_that_is_not_an_alias_is_still_malformed(self):
+        capture = self._parse("- ship-local (ship", names=["ship-local"])
+        self.assertEqual(capture["status"], "not-read")
+
+
 class StaleCaptureEntryTest(unittest.TestCase):
     """A captured plugin entry the fleet no longer has is not a fixed cost."""
 

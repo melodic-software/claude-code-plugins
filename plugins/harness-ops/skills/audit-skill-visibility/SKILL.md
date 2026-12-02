@@ -352,7 +352,11 @@ shipped binary, and every row says so in its `provenance`. Do not present it to
 a user as documented.
 
 `starvation.verdict` values: `likely-starved` · `likely-retained` ·
-`listing-fits` · `fit-unconfirmed` · `withheld` · `not-assessable`. A listing that overflows with no
+`listing-fits` · `fit-unconfirmed` · `withheld` · `not-assessable` · `band-dependent`.
+Under `budget_basis: band`, a verdict the four rows disagree on is
+`band-dependent`, for a skill and for the listing; a competing skill carries
+each row's verdict under `by_band`. Pinning `--context-window` and
+`--bytes-per-token` collapses the band to one row and one verdict. A listing that overflows with no
 usage recorded for any competing skill reports `withheld` with
 `reason: "unscored"` on every competing row and no band, because at all-zero
 scores the product's ordering is the catalog-order tie its stable sort leaves,
