@@ -123,7 +123,7 @@ MCE_REPO="${MCE_ROOT##*/}"
 printf '%s\n' \
   "BLOCKED: $MCE_PATH is in the main checkout of $MCE_ROOT, on its default branch $MCE_BRANCH. Make this edit in a worktree instead, so the main checkout stays on $MCE_BRANCH for every session:" \
   "1. Read $MCE_ROOT/AGENTS.md (else CLAUDE.md) for this repository's worktree convention; where it differs from the steps below, it wins." \
-  "2. If someone can approve EnterWorktree, run \`/source-control:worktree create <short-name>\`. In a background or headless session, run \`git -C $MCE_ROOT worktree add <worktree root>/$MCE_REPO-<short-name> -b <type>/<short-name> origin/$MCE_BRANCH\` and do not enter it." \
+  "2. If someone can approve EnterWorktree, run \`/source-control:worktree create <short-name>\`. In a background or headless session, run \`git -C $MCE_ROOT worktree add --no-track <worktree root>/$MCE_REPO-<short-name> -b <type>/<short-name> origin/$MCE_BRANCH\` and do not enter it." \
   "3. Repeat this edit in the worktree by absolute path: <worktree>/$MCE_REL" \
   "$MCE_NOTE" >&2
 exit 2
