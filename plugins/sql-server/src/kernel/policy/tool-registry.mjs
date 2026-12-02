@@ -1,3 +1,4 @@
+import { decide } from './engine.mjs';
 import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
 
 /**
@@ -18,9 +19,26 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
  */
 
 /**
+ * One allowed environment as the server serves it.
+ *
+ * @typedef {object} ServedEnvironment
+ * @property {import('../config/registration.mjs').BoundEnvironment} binding
+ * @property {Executor} executor The read principal's executor.
+ * @property {Executor} [writeExecutor] The write principal's executor, only when the environment is bound with --write.
+ */
+
+/**
+ * @typedef {object} ServerState
+ * @property {string} [failure] Why no config is in force; every call refuses with it.
+ * @property {boolean} [write] Whether the registration was started with --write.
+ * @property {ReadonlyMap<string, ServedEnvironment>} environments
+ */
+
+/**
  * @typedef {object} ToolCall
  * @property {Executor} executor The read principal's executor.
- * @property {Executor} [writeExecutor] The write principal's executor, only on a registration that opted in to writes.
+ * @property {Executor} [writeExecutor] The write principal's executor, only on an environment bound with --write.
+ * @property {import('../config/registration.mjs').BoundEnvironment} binding The environment the call runs in.
  * @property {string} database The allow-listed database the call runs in.
  * @property {Record<string, unknown>} args The arguments, checked against the tool's input schema.
  */
@@ -28,13 +46,14 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
 /**
  * @typedef {object} ToolEntry
  * @property {object} definition What tools/list returns for the tool.
- * @property {'read' | 'write'} statementClass A write tool is refused before any other check unless the registration opted in to writes.
- * @property {(call: ToolCall) => Promise<object>} handler
+ * @property {'read' | 'write' | 'registration'} statementClass A write tool is refused before any other check unless
+ *   the registration opted in to writes; a registration tool reads the allow-list and reaches no database.
+ * @property {(call: ToolCall | { environments: ReadonlyMap<string, ServedEnvironment> }) => Promise<object>} handler
  */
 
 export const REQUIRES_USER_INTERACTION = 'anthropic/requiresUserInteraction';
 
-const STATEMENT_CLASSES = Object.freeze(['read', 'write']);
+const STATEMENT_CLASSES = Object.freeze(['read', 'write', 'registration']);
 
 function deepFreeze(value) {
   if (typeof value === 'object' && value !== null) {
@@ -46,7 +65,12 @@ function deepFreeze(value) {
 
 export const nonEmptyString = (description) => ({ type: 'string', minLength: 1, description });
 
-export const databaseProperty = nonEmptyString("A database from this registration's allow-list. Defaults to the first one.");
+export const environmentProperty = nonEmptyString(
+  "An environment from this registration's allow-list; describe_environments lists them. It may be left out only when the registration serves one environment.",
+);
+export const databaseProperty = nonEmptyString(
+  "A database the environment allows; describe_environments lists its names and patterns. A read that names none runs in the environment's default database; a write must name it when the environment allows more than one.",
+);
 export const schemaProperty = nonEmptyString('A schema name, such as dbo.');
 
 function checkArguments(tool, args) {
@@ -70,14 +94,14 @@ function checkArguments(tool, args) {
   return given;
 }
 
-function resolveDatabase(databases, requested) {
-  if (requested === undefined) return databases[0];
-  if (!databases.includes(requested)) {
-    throw new ToolInputError(
-      `database ${JSON.stringify(requested)} is not in this registration's allow-list: ${databases.join(', ')}`,
-    );
+function policyDecision(state, statementClass, args) {
+  const policy = { failure: state.failure, write: state.write, environments: new Map([...state.environments].map(([name, served]) => [name, served.binding])) };
+  try {
+    return decide(policy, statementClass, args);
+  } catch (error) {
+    if (error instanceof ToolInputError) throw error;
+    throw Object.assign(new ToolInputError('the policy check failed, so the call was refused', { code: 'policy-error' }), { cause: error });
   }
-  return requested;
 }
 
 /** @param {readonly ToolEntry[]} entries In tools/list order. */
@@ -96,14 +120,19 @@ export function createToolRegistry(entries) {
   return Object.freeze({
     tools,
     has: (name) => byName.has(name),
-    /** @param {{ databases: readonly string[], executor: Executor, writeExecutor?: Executor }} binding */
-    async call({ databases, executor, writeExecutor }, name, args) {
+    /** @param {ServerState} state */
+    async call(state, name, args) {
       const entry = byName.get(name);
       if (!entry) throw new ToolInputError(`unknown tool ${name}`);
-      if (entry.statementClass === 'write' && !writeExecutor) throw new ToolInputError(WRITE_NOT_OPTED_IN);
+      if (state.failure !== undefined) throw new ToolInputError(state.failure, { code: 'config-invalid' });
+      if (entry.statementClass === 'registration') return entry.handler({ environments: state.environments });
+      if (entry.statementClass === 'write' && !state.write) {
+        throw new ToolInputError(WRITE_NOT_OPTED_IN, { code: 'write-not-opted-in' });
+      }
       const checked = checkArguments(entry.definition, args);
-      const database = resolveDatabase(databases, checked.database);
-      return entry.handler({ executor, writeExecutor, database, args: checked });
+      const { environment, database } = policyDecision(state, entry.statementClass, checked);
+      const { binding, executor, writeExecutor } = state.environments.get(environment);
+      return entry.handler({ executor, writeExecutor, binding, database, args: checked });
     },
   });
 }

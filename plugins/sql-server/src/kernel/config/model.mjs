@@ -1,4 +1,5 @@
 import { compileSchema } from './schema-validate.mjs';
+import { validateSemantics } from './semantics.mjs';
 
 const SCHEMA_VERSION = 1;
 
@@ -50,13 +51,28 @@ export function createConfigParser(schema) {
     }
     if (!Object.hasOwn(config, 'schemaVersion')) throw new ConfigError('missing schemaVersion');
     if (config.schemaVersion !== SCHEMA_VERSION) {
-      throw new ConfigError(
-        `unknown schemaVersion ${JSON.stringify(config.schemaVersion)}; this plugin reads schemaVersion ${SCHEMA_VERSION}`,
-      );
+      throw new ConfigError(`unsupported schemaVersion; this plugin reads schemaVersion ${SCHEMA_VERSION}`);
     }
     refuseLiterals(config, '');
     const errors = validateV1(config);
     if (errors.length) throw new ConfigError(`the config does not match config.v1.schema.json:\n${errors.join('\n')}`);
+    const broken = validateSemantics(config);
+    if (broken.length) throw new ConfigError(`the config breaks a rule across its keys:\n${broken.join('\n')}`);
     return config;
   };
+}
+
+/**
+ * Config file text to a value: a leading UTF-8 byte order mark is dropped, and CRLF
+ * line ends parse as LF ones do. A parse failure never quotes the text.
+ *
+ * @param {string} text
+ * @param {string} source How the error names the file.
+ */
+export function parseConfigText(text, source) {
+  try {
+    return JSON.parse(text.startsWith('\uFEFF') ? text.slice(1) : text);
+  } catch {
+    throw new ConfigError(`cannot parse ${source}: it is not valid JSON`);
+  }
 }

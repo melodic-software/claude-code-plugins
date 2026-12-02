@@ -85,3 +85,42 @@ describe('the boundary check refuses', () => {
     });
   }
 });
+
+describe('the setup scripts', () => {
+  /** A plugin-shaped tree: src/ with a slice, a kernel module and an adapter, and one setup script. */
+  function plugin(setupScript) {
+    const root = tree({
+      'src/main.mjs': '',
+      'src/launch.mjs': "import './main.mjs';\n",
+      'src/mcp/launch-args.mjs': '',
+      'src/kernel/config/model.mjs': '',
+      'src/adapters/config/file.mjs': '',
+      'src/features/read/tools.mjs': '',
+      'skills/setup/scripts/helper.mjs': '',
+      'skills/setup/scripts/check.mjs': setupScript,
+    });
+    return check(join(root, 'src'));
+  }
+
+  it('are scanned with src/', () => {
+    const { report } = check(SRC);
+    assert.ok(report.edges.some(({ from, to }) => from === 'skills/setup/scripts/check-setup.mjs' && to === 'adapters/config/file.mjs'));
+  });
+
+  it('may import the kernel, the adapters, launch-args, launch.mjs and one another', () => {
+    const { status, report } = plugin(
+      "import '../../../src/kernel/config/model.mjs';\nimport '../../../src/adapters/config/file.mjs';\n" +
+        "import '../../../src/mcp/launch-args.mjs';\nimport '../../../src/launch.mjs';\nimport './helper.mjs';\n",
+    );
+    assert.deepEqual(report.violations, []);
+    assert.equal(status, 0);
+  });
+
+  it('may not import a feature slice', () => {
+    const { status, report } = plugin("import '../../../src/features/read/tools.mjs';\n");
+    assert.equal(status, 1);
+    assert.deepEqual(report.violations, [
+      'skills/setup/scripts/check.mjs imports ../../../src/features/read/tools.mjs: a setup script imports only the kernel, the adapters, mcp/launch-args.mjs and launch.mjs',
+    ]);
+  });
+});

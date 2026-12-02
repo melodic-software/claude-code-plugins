@@ -1,5 +1,5 @@
 import { ToolInputError } from '../../kernel/policy/refusals.mjs';
-import { databaseProperty, nonEmptyString } from '../../kernel/policy/tool-registry.mjs';
+import { databaseProperty, environmentProperty, nonEmptyString } from '../../kernel/policy/tool-registry.mjs';
 import { checkStatement } from './statement.mjs';
 
 /** @type {import('../../kernel/policy/tool-registry.mjs').ToolEntry[]} */
@@ -10,23 +10,34 @@ export const READ_TOOLS = [
       title: 'Run one read query',
       description:
         'Runs one read statement: a single SELECT, optionally led by WITH. Any other statement, a batch, ' +
-        'SELECT ... INTO, an OPTION clause, OPENROWSET, OPENQUERY, OPENDATASOURCE and lock-holding table hints are refused. ' +
-        'Returns columns, rows, rowCount and truncated: rows stop at the registration row cap (1,000 by default) with truncated true, ' +
-        'and a call that runs past the request timeout (30 seconds by default) is cancelled and returns an error.',
+        'SELECT ... INTO, an OPTION clause, OPENROWSET, OPENQUERY, OPENDATASOURCE, lock-holding table hints, ' +
+        'character-conversion calls (CHAR, NCHAR and ASCII outside a type), the HOST_NAME and USER_NAME calls, ' +
+        'and @@ globals other than @@SERVERNAME, @@VERSION and @@SPID are refused. ' +
+        "Returns columns, rows, rowCount and truncated: rows stop at the environment's row cap with truncated true, " +
+        "and a call that runs past the environment's request timeout is cancelled and returns an error. " +
+        'describe_environments gives the limits in force.',
       inputSchema: {
         type: 'object',
         additionalProperties: false,
         required: ['sql'],
         properties: {
           sql: nonEmptyString('The SELECT statement to run.'),
+          environment: environmentProperty,
           database: databaseProperty,
         },
       },
     },
     statementClass: 'read',
-    handler: async ({ executor, database, args }) => {
-      const verdict = checkStatement(args.sql);
-      if (!verdict.ok) throw new ToolInputError(`the reject list refused the statement: ${verdict.reason}`);
+    handler: async ({ executor, binding, database, args }) => {
+      if (binding.read.validate) {
+        const verdict = checkStatement(args.sql);
+        if (!verdict.ok) {
+          throw new ToolInputError(`the reject list refused the statement: ${verdict.reason}`, {
+            code: 'statement-refused',
+            environment: binding.environment,
+          });
+        }
+      }
       return executor.query({ database, sql: args.sql });
     },
   },

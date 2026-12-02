@@ -1,0 +1,157 @@
+{
+  "commit": "5f83930576",
+  "valid": {
+    "valid-entra.json": {
+      "shared-dev": {
+        "read": {
+          "server": "example-dev.database.windows.net",
+          "port": null,
+          "databases": [
+            "app"
+          ],
+          "auth": {
+            "type": "entra-default",
+            "clientId": "00000000-0000-0000-0000-000000000000"
+          },
+          "limits": {
+            "rowCap": 200
+          },
+          "writeAuth": null
+        },
+        "write": null
+      }
+    },
+    "valid-sql-login.json": {
+      "local": {
+        "read": {
+          "server": "localhost",
+          "port": 1433,
+          "databases": [
+            "app",
+            "app_reporting"
+          ],
+          "auth": {
+            "type": "sql-login",
+            "user": {
+              "env": "SQL_READER_USER"
+            },
+            "password": {
+              "env": "SQL_READER_PASSWORD"
+            }
+          },
+          "limits": {
+            "requestTimeoutMs": 30000,
+            "lockTimeoutMs": 5000,
+            "rowCap": 1000
+          },
+          "writeAuth": null
+        },
+        "write": null
+      }
+    },
+    "valid-write.json": {
+      "local": {
+        "read": {
+          "server": "localhost",
+          "port": 1433,
+          "databases": [
+            "app"
+          ],
+          "auth": {
+            "type": "sql-login",
+            "user": {
+              "env": "SQL_READER_USER"
+            },
+            "password": {
+              "env": "SQL_READER_PASSWORD"
+            }
+          },
+          "limits": {},
+          "writeAuth": null
+        },
+        "write": {
+          "server": "localhost",
+          "port": 1433,
+          "databases": [
+            "app"
+          ],
+          "auth": {
+            "type": "sql-login",
+            "user": {
+              "env": "SQL_READER_USER"
+            },
+            "password": {
+              "env": "SQL_READER_PASSWORD"
+            }
+          },
+          "limits": {},
+          "writeAuth": {
+            "type": "sql-login",
+            "user": {
+              "env": "SQL_WRITER_USER"
+            },
+            "password": {
+              "env": "SQL_WRITER_PASSWORD"
+            }
+          }
+        }
+      },
+      "read-only": {
+        "read": {
+          "server": "localhost",
+          "port": null,
+          "databases": [
+            "app"
+          ],
+          "auth": {
+            "type": "sql-login",
+            "user": {
+              "env": "SQL_READER_USER"
+            },
+            "password": {
+              "env": "SQL_READER_PASSWORD"
+            }
+          },
+          "limits": {},
+          "writeAuth": null
+        },
+        "write": null
+      },
+      "same-principal": {
+        "read": {
+          "server": "localhost",
+          "port": null,
+          "databases": [
+            "app"
+          ],
+          "auth": {
+            "type": "sql-login",
+            "user": {
+              "env": "SQL_READER_USER"
+            },
+            "password": {
+              "env": "SQL_READER_PASSWORD"
+            }
+          },
+          "limits": {},
+          "writeAuth": null
+        },
+        "write": null
+      }
+    }
+  },
+  "writeRefusals": {
+    "valid-entra.json#shared-dev": "--write needs a write principal: environments.shared-dev.write.auth is not in the config",
+    "valid-sql-login.json#local": "--write needs a write principal: environments.local.write.auth is not in the config",
+    "valid-write.json#read-only": "--write needs a write principal: environments.read-only.write.auth is not in the config",
+    "valid-write.json#same-principal": "environments.same-principal.write.auth names the read principal; the write principal must be a separate login"
+  },
+  "invalid": {
+    "connection-string-property.json": "/environments/local/connectionString: a literal connection string is not allowed; give server, port and databases as separate properties",
+    "literal-connection-string.json": "/environments/local/server: holds a literal connection string; give server, port and databases as separate properties",
+    "literal-password-pair.json": "/environments/local/server: holds a literal password; name an environment variable instead",
+    "literal-password.json": "/environments/local/auth/password: holds a literal password; use { \"env\": \"<VARIABLE>\" }",
+    "unknown-property.json": "the config does not match config.v1.schema.json:\n/environments/local/readOnly: unknown property",
+    "unknown-schema-version.json": "unknown schemaVersion 2; this plugin reads schemaVersion 1"
+  }
+}

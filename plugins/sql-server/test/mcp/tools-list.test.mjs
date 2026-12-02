@@ -7,7 +7,7 @@ const pinned = JSON.parse(readFileSync(new URL('../fixtures/tools-list.json', im
 
 describe('tools/list', () => {
   it('serializes byte for byte as the pinned tools list', async () => {
-    const server = createServer({ databases: ['app'], executor: {} });
+    const server = createServer({ state: { environments: new Map() } });
     const { result } = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     assert.equal(JSON.stringify(result.tools), JSON.stringify(pinned));
   });

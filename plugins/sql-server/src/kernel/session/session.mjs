@@ -74,6 +74,7 @@ export function createSession(registration, { driver, identity, clock, maxConnec
         abortTransactionOnError: true,
         rowCollectionOnRequestCompletion: false,
         useColumnNames: false,
+        ...(registration.connection?.trustServerCertificate === true ? { trustServerCertificate: true } : {}),
         ...endpoint,
       },
     };

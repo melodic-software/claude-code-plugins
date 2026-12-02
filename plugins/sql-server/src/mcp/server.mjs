@@ -41,19 +41,20 @@ function toolResult(data) {
   return result;
 }
 
-const toolError = (message) => ({ content: [{ type: 'text', text: message }], isError: true });
+const toolError = (message, refusal) => ({
+  content: [{ type: 'text', text: message }],
+  ...(refusal === undefined ? {} : { structuredContent: refusal }),
+  isError: true,
+});
 
 /**
  * @param {object} options
  * @param {ReturnType<typeof import('../kernel/policy/tool-registry.mjs').createToolRegistry>} options.registry
- * @param {readonly string[]} options.databases The registration's allow-list; the first is the default.
- * @param {import('../kernel/policy/tool-registry.mjs').Executor} options.executor
- * @param {import('../kernel/policy/tool-registry.mjs').Executor} [options.writeExecutor] The write principal's executor; only a registration that opted in to writes has one.
+ * @param {import('../kernel/policy/tool-registry.mjs').ServerState} options.state The allow-list the server serves, or why it serves none.
  * @param {{ name: string, version: string }} [options.serverInfo]
  * @param {(line: string) => void} [options.log] Where an unexpected error is reported; never stdout.
  */
-export function createServer({ registry, databases, executor, writeExecutor, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {} }) {
-  const binding = { databases: Object.freeze([...databases]), executor, writeExecutor };
+export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {} }) {
 
   async function dispatch(method, params) {
     if (method === 'initialize') {
@@ -94,9 +95,12 @@ export function createServer({ registry, databases, executor, writeExecutor, ser
           throw new RpcError(ERROR_CODES.invalidParams, `Unknown tool: ${String(name)}`);
         }
         try {
-          return complete(toolResult(await registry.call(binding, name, params.arguments)));
+          return complete(toolResult(await registry.call(state, name, params.arguments)));
         } catch (error) {
-          if (error instanceof ToolInputError) return complete(toolError(error.message));
+          if (error instanceof ToolInputError) {
+            if (error.cause !== undefined) log(`sql-server: the ${name} policy check failed: ${error.cause instanceof Error ? error.cause.stack : String(error.cause)}`);
+            return complete(toolError(error.message, { ...error.refusal, message: error.message }));
+          }
           return complete(toolError(`the ${name} call failed: ${error instanceof Error ? error.message : String(error)}`));
         }
       }

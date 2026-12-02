@@ -7,22 +7,25 @@ export class UsageError extends Error {
   }
 }
 
-const USAGE = 'usage: sql-server --config <path> --environment <name> [--write]';
+const USAGE = 'usage: sql-server --config <path> --environment <name> [--environment <name> ...] [--write]';
 
+/** @returns {{ configPath: string, environments: string[], write: boolean }} */
 export function parseRegistrationArgs(argv) {
   let values;
   try {
     ({ values } = parseArgs({
       args: argv,
-      options: { config: { type: 'string' }, environment: { type: 'string' }, write: { type: 'boolean' } },
+      options: { config: { type: 'string' }, environment: { type: 'string', multiple: true }, write: { type: 'boolean' } },
       strict: true,
       allowPositionals: false,
     }));
   } catch (error) {
     throw new UsageError(`${error.message}\n${USAGE}`);
   }
-  for (const name of ['config', 'environment']) {
-    if (typeof values[name] !== 'string' || values[name] === '') throw new UsageError(`--${name} is required\n${USAGE}`);
-  }
-  return { configPath: values.config, environment: values.environment, write: values.write === true };
+  if (typeof values.config !== 'string' || values.config === '') throw new UsageError(`--config is required\n${USAGE}`);
+  const environments = values.environment ?? [];
+  if (environments.length === 0 || environments.some((name) => name === '')) throw new UsageError(`--environment is required\n${USAGE}`);
+  const repeated = environments.find((name, i) => environments.indexOf(name) !== i);
+  if (repeated !== undefined) throw new UsageError(`--environment ${repeated} is given more than once\n${USAGE}`);
+  return { configPath: values.config, environments, write: values.write === true };
 }

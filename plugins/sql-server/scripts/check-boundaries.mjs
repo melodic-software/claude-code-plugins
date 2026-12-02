@@ -1,11 +1,14 @@
 // Run with --experimental-vm-modules: vm.SourceTextModule, which lists each module's static imports, needs it
 // (https://nodejs.org/api/vm.html#class-vmsourcetextmodule).
-import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { basename, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const root = resolve(process.argv[2] ?? fileURLToPath(new URL('../src/', import.meta.url)));
+const pluginRoot = resolve(root, '..');
+const srcPrefix = `${basename(root)}/`;
+const SETUP_IMPORTS = new Set(['mcp/launch-args.mjs', 'launch.mjs']);
 
 if (typeof vm.SourceTextModule !== 'function') {
   process.stderr.write('check-boundaries: vm.SourceTextModule is missing; run node with --experimental-vm-modules\n');
@@ -16,6 +19,7 @@ const PURE = [/^kernel\/(policy|config|ports)\//, /^features\/[^/]+\/statement\.
 const isPure = (file) => PURE.some((pattern) => pattern.test(file));
 
 function layerOf(file) {
+  if (/^skills\/[^/]+\/scripts\/[^/]+\.mjs$/.test(file)) return 'setup';
   if (file === 'main.mjs' || file === 'launch.mjs') return file.slice(0, -4);
   const [top, slice] = file.split('/');
   if (top === 'features') return `feature:${slice}`;
@@ -27,6 +31,11 @@ function edgeViolation(from, to) {
   const source = layerOf(from);
   const target = layerOf(to);
   if (source === 'main') return undefined;
+  if (source === 'setup') {
+    if (['setup', 'kernel', 'adapters'].includes(target) || SETUP_IMPORTS.has(to)) return undefined;
+    return 'a setup script imports only the kernel, the adapters, mcp/launch-args.mjs and launch.mjs';
+  }
+  if (target === 'setup') return 'only a setup script imports a setup script';
   if (source === 'launch') return target === 'main' ? undefined : 'launch.mjs imports only main.mjs';
   if (target === 'adapters') return 'only main.mjs imports an adapter';
   if (source === 'kernel' && target !== 'kernel') return 'the kernel imports a slice or an outer layer';
@@ -36,22 +45,39 @@ function edgeViolation(from, to) {
   return undefined;
 }
 
-const files = readdirSync(root, { recursive: true })
-  .map((path) => String(path).replaceAll('\\', '/'))
-  .filter((path) => path.endsWith('.mjs'))
-  .sort();
+const skillsRoot = join(pluginRoot, 'skills');
+const setupScripts = existsSync(skillsRoot)
+  ? readdirSync(skillsRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && existsSync(join(skillsRoot, entry.name, 'scripts')))
+      .flatMap((entry) =>
+        readdirSync(join(skillsRoot, entry.name, 'scripts'))
+          .filter((name) => name.endsWith('.mjs'))
+          .map((name) => `skills/${entry.name}/scripts/${name}`),
+      )
+  : [];
+
+const files = [
+  ...readdirSync(root, { recursive: true })
+    .map((path) => String(path).replaceAll('\\', '/'))
+    .filter((path) => path.endsWith('.mjs')),
+  ...setupScripts,
+].sort();
+
+// A module's key is its path under src/, or under the plugin root for a setup script.
+const pluginPath = (file) => (layerOf(file) === 'setup' ? file : `${srcPrefix}${file}`);
+const keyOf = (path) => (path.startsWith(srcPrefix) ? path.slice(srcPrefix.length) : path);
 
 const modules = new Map();
 const violations = [];
 for (const file of files) {
-  const text = readFileSync(join(root, file), 'utf8');
+  const text = readFileSync(join(pluginRoot, pluginPath(file)), 'utf8');
   const { moduleRequests } = new vm.SourceTextModule(text, { identifier: file });
   if (!Array.isArray(moduleRequests)) {
     process.stderr.write('check-boundaries: SourceTextModule has no moduleRequests on this Node.js\n');
     process.exit(2);
   }
   const imports = moduleRequests.map(({ specifier }) => {
-    if (specifier.startsWith('.')) return { specifier, file: join(dirname(file), specifier).replaceAll('\\', '/') };
+    if (specifier.startsWith('.')) return { specifier, file: keyOf(posix.join(posix.dirname(pluginPath(file)), specifier)) };
     return { specifier, kind: specifier.startsWith('node:') ? 'builtin' : 'package' };
   });
   modules.set(file, { text, imports });

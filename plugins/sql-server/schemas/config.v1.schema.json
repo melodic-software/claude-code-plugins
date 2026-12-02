@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/sql-server/schemas/config.v1.schema.json",
   "title": "sql-server plugin config, version 1",
-  "description": "One file names every environment a registration may bind. Credentials are named by reference, never written here.",
+  "description": "One file names every environment a registration may serve. Credentials are named by reference, never written here.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "environments"],
@@ -12,9 +12,22 @@
       "description": "1 for this release. An additive change keeps it; a breaking change raises it.",
       "const": 1
     },
-    "defaults": { "$ref": "#/$defs/limits" },
+    "defaults": {
+      "description": "Values every environment takes unless it sets its own: limits (at this level or under limits), readMode and read. An environment's own value wins.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestTimeoutMs": { "$ref": "#/$defs/limits/properties/requestTimeoutMs" },
+        "wallClockMs": { "$ref": "#/$defs/limits/properties/wallClockMs" },
+        "lockTimeoutMs": { "$ref": "#/$defs/limits/properties/lockTimeoutMs" },
+        "rowCap": { "$ref": "#/$defs/limits/properties/rowCap" },
+        "limits": { "$ref": "#/$defs/limits" },
+        "readMode": { "$ref": "#/$defs/readMode" },
+        "read": { "$ref": "#/$defs/read" }
+      }
+    },
     "environments": {
-      "description": "A consumer-chosen name for each environment, bound by the --environment launch argument.",
+      "description": "A consumer-chosen name for each environment. The --environment launch arguments pick the ones a registration serves.",
       "type": "object",
       "minProperties": 1,
       "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]*$" },
@@ -28,9 +41,35 @@
       "additionalProperties": false,
       "properties": {
         "requestTimeoutMs": { "type": "integer", "minimum": 1 },
-        "lockTimeoutMs": { "type": "integer", "minimum": 0 },
+        "wallClockMs": {
+          "description": "The whole call's time budget. When set it must be at least requestTimeoutMs.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "lockTimeoutMs": { "description": "Must be below requestTimeoutMs.", "type": "integer", "minimum": 0 },
         "rowCap": { "type": "integer", "minimum": 1 }
       }
+    },
+    "readMode": {
+      "description": "read-only-principal (the default): auth names a login with read grants only. filtered-admin: auth names a login with more than read grants, and the read reject list is the read control, so the environment is not read-only.",
+      "enum": ["read-only-principal", "filtered-admin"]
+    },
+    "read": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "validate": {
+          "description": "false sends reads without the read reject list. Allowed only on an environment with local true.",
+          "type": "boolean"
+        }
+      }
+    },
+    "databaseItem": {
+      "description": "A database name, or a pattern where * matches any run of characters and ? matches one. Matching is whole-name, case-sensitive and byte for byte. Control and format characters, line and paragraph separators, and brackets, quotes and semicolons (fullwidth forms included) are refused; a pattern holds only ASCII and at least one literal character.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\p{Cc}\\p{Cf}\\u2028\\u2029\\[\\]'\";\\uFF02\\uFF07\\uFF1B\\uFF3B\\uFF3D]+$"
     },
     "environment": {
       "type": "object",
@@ -44,21 +83,60 @@
         },
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "databases": {
-          "description": "The databases this environment may read. The first is the default.",
+          "description": "The databases this environment may reach, as names or patterns. Without defaultDatabase, the first item is the default when it is a name.",
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+          "items": { "$ref": "#/$defs/databaseItem" }
+        },
+        "defaultDatabase": {
+          "description": "The database a read runs in when the call names none. It must match an item of databases.",
+          "$ref": "#/$defs/databaseItem"
+        },
+        "readMode": { "$ref": "#/$defs/readMode" },
+        "local": {
+          "description": "true declares the database is on this machine. Allowed only on a loopback host with expect set. It is what allows read.validate false and connection.trustServerCertificate.",
+          "type": "boolean"
+        },
+        "read": { "$ref": "#/$defs/read" },
+        "expect": {
+          "description": "The identity the server must report.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["serverName"],
+          "properties": {
+            "serverName": { "description": "What @@SERVERNAME returns.", "type": "string", "minLength": 1, "maxLength": 256 },
+            "engineEdition": { "description": "What SERVERPROPERTY('EngineEdition') returns.", "type": "integer", "minimum": 1 }
+          }
+        },
+        "connection": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "trustServerCertificate": {
+              "description": "true accepts the server's certificate without checking it. Allowed only on an environment with local true.",
+              "type": "boolean"
+            }
+          }
         },
         "auth": { "$ref": "#/$defs/auth" },
         "limits": { "$ref": "#/$defs/limits" },
         "write": {
-          "description": "The write principal, a login separate from auth's read principal. The write tool connects as it only on a registration started with --write.",
+          "description": "The write principal, a login separate from auth's read principal under read-only-principal. The write tool connects as it only on a registration started with --write.",
           "type": "object",
           "additionalProperties": false,
           "required": ["auth"],
           "properties": {
-            "auth": { "$ref": "#/$defs/auth" }
+            "auth": { "$ref": "#/$defs/auth" },
+            "mode": {
+              "description": "off refuses every write to the environment; approve requires expect. Setting either turns on the write-mode checks; a write block without it keeps the behavior of configs written before it existed.",
+              "enum": ["off", "approve"]
+            },
+            "maxRows": {
+              "description": "The most rows one write may expect to affect.",
+              "type": "integer",
+              "minimum": 0
+            }
           }
         }
       }

@@ -4,12 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
 import { ToolInputError } from '../../../src/kernel/policy/refusals.mjs';
 import { createToolRegistry } from '../../../src/kernel/policy/tool-registry.mjs';
 
 const REGISTRY_MODULE = new URL('../../../src/kernel/policy/tool-registry.mjs', import.meta.url).href;
 const schema = { type: 'object', additionalProperties: false, properties: { database: { type: 'string' } } };
 const entry = (name, handler) => ({ definition: { name, inputSchema: schema }, statementClass: 'read', handler });
+
+const auth = { type: 'entra-default' };
+const oneEnvironment = (databases) => ({
+  environments: new Map([['local', { binding: bindRegistration({ environments: { local: { server: 'localhost', databases, auth } } }, 'local'), executor: {} }]]),
+});
 
 const dir = mkdtempSync(join(tmpdir(), 'sql-server-registry-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -35,14 +41,14 @@ describe('the tool registry', () => {
       registry.tools.map((tool) => tool.name),
       ['first', 'second'],
     );
-    await registry.call({ databases: ['app', 'other'], executor: {} }, 'second', { database: 'other' });
+    await registry.call(oneEnvironment(['app', 'other']), 'second', { database: 'other' });
     assert.deepEqual(called, [['second', 'other']]);
   });
 
   it('refuses a name it holds no entry for, with no fallback handler', async () => {
     const registry = createToolRegistry([entry('only', async () => assert.fail('the only handler ran'))]);
     assert.equal(registry.has('other'), false);
-    await assert.rejects(registry.call({ databases: ['app'], executor: {} }, 'other', {}), (error) => {
+    await assert.rejects(registry.call(oneEnvironment(['app']), 'other', {}), (error) => {
       assert.ok(error instanceof ToolInputError);
       assert.equal(error.message, 'unknown tool other');
       return true;

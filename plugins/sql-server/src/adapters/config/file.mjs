@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, sep } from 'node:path';
-import { ConfigError, createConfigParser } from '../../kernel/config/model.mjs';
+import { ConfigError, createConfigParser, parseConfigText } from '../../kernel/config/model.mjs';
 
 const parseConfig = createConfigParser(
   JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8')),
@@ -28,11 +28,5 @@ export function loadConfig(configPath, { projectDir = process.cwd() } = {}) {
       `--config ${configPath} is inside the project directory, which the agent can write; keep the config outside it`,
     );
   }
-  let config;
-  try {
-    config = JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    throw new ConfigError(`cannot parse --config ${configPath}: it is not valid JSON`);
-  }
-  return parseConfig(config);
+  return parseConfig(parseConfigText(readFileSync(file, 'utf8'), `--config ${configPath}`));
 }

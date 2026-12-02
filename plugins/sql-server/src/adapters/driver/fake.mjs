@@ -3,12 +3,13 @@ import { EventEmitter } from 'node:events';
 /**
  * A driver whose connections answer every statement with the given rows and
  * every batch with none. With hang, a statement waits until it is cancelled.
- * log holds each request in the order it ran.
+ * log holds each request in the order it ran; connects() counts the connections opened.
  *
  * @param {{ rows?: Record<string, unknown>[], hang?: boolean }} [options]
  */
 export function createFakeDriver({ rows = [], hang = false } = {}) {
   const log = [];
+  let connects = 0;
 
   class Request extends EventEmitter {
     constructor(sql, callback) {
@@ -30,6 +31,7 @@ export function createFakeDriver({ rows = [], hang = false } = {}) {
     }
 
     connect(callback) {
+      connects += 1;
       setImmediate(() => callback(null));
     }
 
@@ -65,5 +67,5 @@ export function createFakeDriver({ rows = [], hang = false } = {}) {
   }
 
   const driver = { Connection, Request, TYPES: { NVarChar: 'NVarChar' } };
-  return { log, load: async () => driver };
+  return { log, connects: () => connects, load: async () => driver };
 }

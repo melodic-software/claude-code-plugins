@@ -45,6 +45,25 @@ export function fixtureBatches(target, { reader, readerPassword, writer, writerP
   ];
 }
 
+/** A third database, readable by the reader, that a registration serves as a second environment. */
+export const SECOND_ENVIRONMENT_DATABASE = 'beta';
+
+export function secondEnvironmentBatches({ reader }) {
+  return [
+    `CREATE DATABASE [${SECOND_ENVIRONMENT_DATABASE}];`,
+    `USE [${SECOND_ENVIRONMENT_DATABASE}];`,
+    'CREATE TABLE dbo.notes (id int NOT NULL PRIMARY KEY, body nvarchar(50) NOT NULL);',
+    "INSERT INTO dbo.notes (id, body) VALUES (1, N'beta');",
+    `CREATE USER [${reader}] FOR LOGIN [${reader}];`,
+    `ALTER ROLE db_datareader ADD MEMBER [${reader}];`,
+    'USE [master];',
+  ];
+}
+
+/** Every login the server accepted since it started; the counter named Logins/sec is cumulative. */
+export const LOGIN_COUNT = `SELECT cntr_value FROM sys.dm_os_performance_counters
+WHERE counter_name = N'Logins/sec' AND object_name LIKE N'%General Statistics%';`;
+
 export function fingerprintQuery(target) {
   const app = [
     '(SELECT COUNT(*) FROM app.sys.objects WHERE is_ms_shipped = 0) AS appObjects',

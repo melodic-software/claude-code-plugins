@@ -4,7 +4,7 @@ Read-only access to SQL Server-family databases (a local SQL Server container, A
 for agents. The design is [ADR 0086](../../docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md).
 
 This release ships the versioned config schema, its loader, the single-statement reject list, the
-stdio MCP server with its five tools, the executor that runs each call on SQL Server through
+stdio MCP server with its six tools, the executor that runs each call on SQL Server through
 `tedious`, and the `setup` skill that checks a config and registers its environments. A
 registration is read-only unless it opts in to [writes](#writes), which a person approves on
 every call. The plugin is off by default.
@@ -45,27 +45,39 @@ literal password, and writes nothing.
 One process serves one registration over stdio:
 
 ```bash
-node plugins/sql-server/src/launch.mjs --config <path> --environment <name> [--write]
+node plugins/sql-server/src/launch.mjs --config <path> --environment <name> [--environment <name> ...] [--write]
 ```
 
-`--environment` picks one environment from the config: one server and its database allow-list.
-Every registration exposes the same five tools, whether or not it passes `--write`, and
-`tools/list` returns the same list every time. The `tools` capability declares `listChanged`
-false.
+The `--environment` values are the registration's allow-list: each names an environment of the
+config, one server and its database allow-list. A launch line with one `--environment` serves that
+one environment, as it always has. Every registration exposes the same six tools, whatever its
+allow-list and whether or not it passes `--write`, and `tools/list` returns the same list every
+time. The `tools` capability declares `listChanged` false.
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `query` | `sql` (one `SELECT`, optionally led by `WITH`), `database` | The rows |
-| `list_objects` | `database`, `schema` | Schemas, tables and views |
-| `describe_object` | `name`, `schema`, `database` | Columns, keys and indexes |
-| `preview_write` | `name`, `schema`, `database` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches |
-| `write` | `sql` (one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally led by `WITH`), `expectedRows`, `database` | The committed row count; refused without `--write` |
+| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force |
+| `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
+| `list_objects` | `environment`, `database`, `schema` | Schemas, tables and views |
+| `describe_object` | `name`, `schema`, `environment`, `database` | Columns, keys and indexes |
+| `preview_write` | `name`, `schema`, `environment`, `database` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches |
+| `write` | `sql` (one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally led by `WITH`), `expectedRows`, `environment`, `database` | The committed row count; refused without `--write` |
 
-`database` is optional and defaults to the first database in the allow-list. A name outside the
-list is refused before any connection opens. No argument names a server or an environment, so
-reaching another environment takes another registration. A refusal, whether it comes from the
-allow-list, an unknown argument or the reject list, comes back as a tool error (`isError: true`)
-with the reason.
+`environment` is optional on a registration that serves one environment. On one that serves more,
+every tool refuses a call that leaves it out, naming the allowed set, so what a person approves
+names where it runs. `database` is optional for reads, which run in the environment's default
+database; `write` must name it when the environment allows more than one database (a pattern
+counts as more than one). An environment or database outside the allow-list is refused before
+any connection opens, and a call cannot name a server. A refusal comes back as a tool error
+(`isError: true`) with the reason as text and `structuredContent` holding a stable `code`
+(`environment-required`, `environment-not-allowed`, `database-required`, `database-not-allowed`,
+`write-not-opted-in`, `statement-refused`, `invalid-arguments`, `config-invalid`,
+`policy-error`), the `environment` when one was resolved, and a `next` step.
+
+A config that is missing, cannot be parsed or breaks a rule when the server starts does not stop
+it: the server starts with no environment, keeps the same `tools/list`, and refuses every call
+with `config-invalid`, naming the file and the first problem. A bad launch line (a missing
+`--config` or `--environment`, an unknown argument) exits 2.
 
 The server answers the stateless 2026-07-28 MCP protocol (`server/discover` and per-request
 `_meta`) and the `initialize`-based 2025-11-25 protocol.
@@ -86,7 +98,7 @@ identity needs no extra `--env` entry: its `clientId` comes from the config.
 - **Approval on every call.** `write` carries `_meta["anthropic/requiresUserInteraction"]: true`,
   so Claude Code shows its permission prompt on every call in every permission mode, and no allow
   rule skips it. In `dontAsk` mode Claude Code denies the call, and a `--permission-prompt-tool`
-  cannot approve it. The other four tools stay unflagged.
+  cannot approve it. The other five tools stay unflagged.
 - **One guarded batch.** The server runs `BEGIN TRANSACTION`, the statement, a comparison of
   `@@ROWCOUNT` with `expectedRows`, and `COMMIT` or `ROLLBACK` as one batch, after the same
   per-call guards as a read and before the same `@@TRANCOUNT` check. A different count rolls back
@@ -140,13 +152,15 @@ A timer of `requestTimeoutMs` starts once the call has a connection, covers the 
 statement and the check, and cancels the running request when it fires.
 The row cap counts rows as they stream: the first row past `rowCap` cancels the request, and the
 call returns the rows it kept with `truncated: true`. After a timeout, a cancel, an error or a
-truncated result, the connection is closed. The defaults, `requestTimeoutMs` 30000,
-`lockTimeoutMs` 5000 and `rowCap` 1000, come from a measurement against a local container with a
-concurrent writer: [reference/read-safety-measurement.md](reference/read-safety-measurement.md)
-holds the results, the chosen row and how to rerun `scripts/measure-read-safety.mjs`.
+truncated result, the connection is closed. The defaults for `requestTimeoutMs`, `lockTimeoutMs`
+and `rowCap` come from a measurement against a local container with a concurrent writer:
+[reference/read-safety-measurement.md](reference/read-safety-measurement.md) holds the results,
+the chosen row and how to rerun `scripts/measure-read-safety.mjs`, and `describe_environments`
+returns the values in force.
 
-The pool holds at most two connections, each opened to one database of the allow-list, and closes
-a connection idle for 30 seconds. Every session carries the application name
+Each environment, and each principal in it, has its own pool. A pool holds at most the chosen
+row's `POOL_MAX` connections, each opened to one database of the allow-list, and closes a
+connection idle for the chosen row's `IDLE_TIMEOUT_MS`. Every session carries the application name
 `sql-server-plugin (agent session)`, so a server's session list shows which sessions an agent
 opened. `sql-login` reads the user and password from the environment variables the config names
 when a connection opens. `entra-default` passes one `DefaultAzureCredential` (with `clientId` as
@@ -163,7 +177,22 @@ tree when it copies the plugin into its cache, and `/sql-server:setup apply` ins
 `checkStatement(sql)` accepts one `SELECT`, optionally led by `WITH`, and refuses every other
 statement kind. Inside the query it refuses `INTO`, a user `OPTION (...)`, `OPENROWSET`,
 `OPENQUERY`, `OPENDATASOURCE` and the lock hints `HOLDLOCK`, `SERIALIZABLE`, `REPEATABLEREAD`,
-`UPDLOCK`, `XLOCK`, `PAGLOCK`, `TABLOCK` and `TABLOCKX`. It reads tokens, so a keyword inside a
+`UPDLOCK`, `XLOCK`, `PAGLOCK`, `TABLOCK` and `TABLOCKX`. It also refuses the character-conversion
+calls `CHAR(...)`, `NCHAR(...)` and `ASCII(...)` (a `CHAR(10)` type after `AS` or as the first
+argument of `CONVERT` or `TRY_CONVERT` stays accepted), the `HOST_NAME()` and `USER_NAME()` calls
+(`SUSER_NAME()` and `SUSER_SNAME()` stay accepted), and every `@@` global other than
+`@@SERVERNAME`, `@@VERSION` and `@@SPID`. It refuses a word that starts a second statement after a
+complete `SELECT`, a reserved keyword no `SELECT` uses, `NEXT VALUE FOR`, a four-part (linked
+server) name, the table-valued functions that read files or shares (`fn_get_audit_file`,
+`fn_trace_gettable`, `fn_xe_file_target_read_file`, `dm_os_enumerate_filesystem` and the like), a
+string holding a UNC path, a number joined to a word (`1.e0EXEC`), a parenthesized query after a
+complete term, a brace (an ODBC escape), a lone colon (a label), a bare `$` or `\`, a control
+character or a lone carriage return outside a string, any non-ASCII character outside a string
+literal or a comment, and a delimited name holding anything but printable ASCII. Names that
+compile text or reach a file, a share or another host (`sp_executesql`, `sp_describe_...`,
+`sp_OA...`, `fn_xe_...`, `fn_trace_...`, `dm_exec_describe_first_result_set...` and the like) and
+any `xp_` name are refused by prefix. A bracketed or quoted name of a refused
+function, lock hint or `OPEN...` function is refused like the bare word. It reads tokens, so a keyword inside a
 comment, a string literal or a bracketed or quoted identifier does not count. A column named like
 a refused word must be bracketed, as in `[TABLOCK]`.
 
@@ -189,8 +218,9 @@ What the list lets through, because it is a heuristic:
   request at the row past `rowCap`; the client receives one finished result and cannot pause the
   stream. The request timeout ends a read that runs longer.
 - **Load per registration.** Each registration runs one process per client session, and each
-  process holds at most two connections, so a session with three registrations can hold six. The
-  measurement's topology tables record, per process count, which sessions waited on which.
+  environment and principal it uses holds up to `POOL_MAX` connections, so a session's
+  connection count is the sum over the environments it reaches. The measurement's topology
+  tables record, per process count, which sessions waited on which.
 - **Locking reads on SQL Server.** `READ_COMMITTED_SNAPSHOT` is off by default on SQL Server, so a
   `READ COMMITTED` read takes shared locks, releasing each row lock before it reads the next row.
   The guarantee is bounded blocking, not none: the lock timeout ends the read's own lock waits,
@@ -237,11 +267,33 @@ environment variable:
 }
 ```
 
-`auth.type` is `sql-login` or `entra-default` (an optional `clientId`). `defaults` and each
-environment's `limits` take `requestTimeoutMs`, `lockTimeoutMs` and `rowCap`. An environment may
+`auth.type` is `sql-login` or `entra-default` (an optional `clientId`). Each environment's
+`limits` takes `requestTimeoutMs`, `lockTimeoutMs` (below `requestTimeoutMs`), `rowCap` and
+`wallClockMs` (at least `requestTimeoutMs`). `defaults` takes the same limits, at its top level or
+under `limits`, plus `readMode` and `read`; an environment's own value wins. An environment may
 add `"write": { "auth": { ... } }`, the write principal a `--write` registration's `write` tool
 connects as, in the same two shapes; the server refuses one that names the read principal's
-variables or Entra identity.
+variables or Entra identity unless the environment is `filtered-admin`.
+
+The rest of an environment's keys are optional:
+
+| Key | Meaning |
+|---|---|
+| `databases` | Names or patterns: `*` matches any run of characters and `?` one, over the whole name, case-sensitive and byte for byte. A pattern holds only ASCII and at least one literal character. Control and format characters (zero-width and bidi characters included), line and paragraph separators, and brackets, quotes and semicolons, fullwidth forms included, are refused, in the config and in a call. |
+| `defaultDatabase` | Where a read that names no database runs; it must match an item of `databases`. Without it, the first item is the default when it is a name. |
+| `readMode` | `read-only-principal` (the default): `auth` has read grants only. `filtered-admin`: `auth` has more, so the reject list is the read control and the environment **is not read-only**. |
+| `local` | `true` declares the database is on this machine. It needs a loopback `server` and `expect`, and it is what allows the two keys below. |
+| `read.validate` | `false` sends reads without the reject list; only with `local: true`. |
+| `connection.trustServerCertificate` | `true` accepts the server's certificate unchecked; only with `local: true`. |
+| `expect` | `{ "serverName": ..., "engineEdition": ... }`, the identity the server must report. |
+| `write.mode` | `off` refuses every write to the environment, even on a `--write` registration. `approve` requires `expect`. Either value, under `read-only-principal`, requires a write principal separate from `auth`. A `write` block without `mode` keeps the behavior it had before `mode` existed. |
+| `write.maxRows` | The most rows one write may expect to affect: a `write` whose `expectedRows` is larger is refused before connecting. At most `expectedRows`'s own ceiling. |
+
+`describe_environments` reports each environment's `expect`, `write.mode`, `write.maxRows` and
+`wallClockMs`. `expect` is not asserted yet: the server does not yet compare the identity a server
+reports with it. `wallClockMs` is not enforced yet either. A credential variable that is unset, empty
+or still holds its own `${NAME}` reference is refused before any login, naming the variable. A
+config saved with a byte order mark or CRLF line ends loads the same as one without.
 
 ## Tests
 
@@ -273,22 +325,24 @@ node plugins/sql-server/integration/read-path.mjs
 
 The script starts a `mcr.microsoft.com/mssql/server:2022-latest` container (Developer edition)
 on a random local port, with a self-signed certificate for `localhost` that only this run trusts.
-It creates two databases, `app` and `other`, a read-only login that can read `app` but not
-`other`, and a write login that can read and write `app`. It starts the server on a
-registration confined to `app`, first without `--write` and then with it, from a config whose
-environment names the variables that hold each login. Each password is generated for the run and reaches the plugin's
+It creates three databases, `app`, `other` and `beta`, a read-only login that can read `app` and
+`beta` but not `other`, and a write login that can read and write `app`. It starts the server on a
+registration confined to `app`, first without `--write` and then with it, then on one serving
+two environments, `local` (`app`) and `beta`, from a config whose environments name the variables
+that hold each login. Each password is generated for the run and reaches the plugin's
 server only through environment variables. It then checks the S1/S2, S4, S5, S6 and S7
 requirements of
-[#5940](https://github.com/melodic-software/claude-code-plugins/issues/5940) and prints one line
-per check:
+[#5940](https://github.com/melodic-software/claude-code-plugins/issues/5940), then the environment
+allow-list check B1/S140, and prints one line per check:
 
 | Check | What passes |
 |---|---|
-| S1/S2 | Every write, DDL and session-state statement sent through `query` is refused, in each of two rounds. A statement the reject list lets through, such as `SELECT NEXT VALUE FOR` on a sequence, must meet a permission refusal. Each write is also sent straight to the server as the read-only login, past the reject list, and must meet a permission refusal there. After each attempt, a probe call shows the per-call settings in force and no plugin session holds a transaction. The database, read as `sa`, is unchanged at the end. |
+| S1/S2 | Every write, DDL and session-state statement sent through `query` is refused, in each of two rounds. A statement the reject list lets through, such as `SELECT NEXT VALUE FOR` on a sequence, must meet a permission refusal. Each write is also sent straight to the server as the read-only login, past the reject list, and must meet a permission refusal there. After each attempt, a probe call shows the isolation level and lock timeout in force and no open transaction in its own session, and no plugin session holds a transaction. On the container, a fourth registration serves a `local` environment on `127.0.0.1` whose reads skip the reject list: each session-state statement is sent to the server there, and the next call must still run with `XACT_ABORT ON`, implicit transactions off, the pinned isolation and lock timeout, and `@@TRANCOUNT` 0. The database, read as `sa`, is unchanged at the end. |
 | S4 | `write` carries `_meta["anthropic/requiresUserInteraction"]: true` and the other tools do not. Without `--write`, the server refuses `write` for the missing opt-in even though the write login's variables are set, and the database stays unchanged. With `--write`, `query` still runs as the read-only login. A `write` that affects `expectedRows` rows commits. A `write` that affects 3 rows when `expectedRows` is 1 rolls back with a tool error and leaves the table unchanged. After either write, no plugin session holds a transaction. |
 | S5 | Each tool refuses `database: "other"` before connecting. A three-part name into `other` is refused because the login cannot access that database. `list_objects` shows only `app`. |
 | S6 | No password appears in the plugin's files, in the config and registration files the run wrote, or in the output of either server. |
-| S7 | `tools/list` returns the same list after every tool call of the run, with and without `--write`. The `tools` capability declares `listChanged` false. |
+| S7 | `tools/list` returns the same list after every tool call of the run, with and without `--write`, serving one environment or two. The `tools` capability declares `listChanged` false. |
+| B1/S140 | Serving two environments, the server refuses an environment outside its allow-list, a database outside the named environment's list and a call that names no environment, each with its refusal code, and the server's own session list and login counter, read as `sa`, show no new connection. Two consecutive reads, one in each environment, then succeed from the same process, and `describe_environments` lists both. Local container only. |
 
 It exits 0 when every check passes and 1 when a check or the setup fails. Without a reachable
 Docker daemon it prints `SKIP: docker not available` and exits 0. It removes the container and

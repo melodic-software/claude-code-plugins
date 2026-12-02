@@ -21,8 +21,9 @@ az sql server firewall-rule create --name AllowClientIp --server <server-name> -
 
 The second command lets your machine's public IP address through the logical server's firewall.
 A free database pauses after 15 minutes without activity, and an open connection keeps it awake.
-The server's pool closes a connection idle for 30 seconds, so a registration left running does not
-hold the database awake between calls.
+The server's pool closes an idle connection after `IDLE_TIMEOUT_MS` (the chosen row of
+[read-safety-measurement.md](read-safety-measurement.md#chosen-defaults)), well inside that pause,
+so a registration left running does not hold the database awake between calls.
 
 ## A read-only Entra principal
 

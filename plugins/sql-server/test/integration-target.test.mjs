@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { OUT_OF_SCOPE_REFUSAL, USAGE, fingerprintQuery, fixtureBatches, parseTarget } from '../integration/target.mjs';
+import {
+  OUT_OF_SCOPE_REFUSAL,
+  SECOND_ENVIRONMENT_DATABASE,
+  USAGE,
+  fingerprintQuery,
+  fixtureBatches,
+  parseTarget,
+  secondEnvironmentBatches,
+} from '../integration/target.mjs';
 
 const AZURE = { kind: 'azure', server: 'example-dev.database.windows.net' };
 const PRINCIPALS = { reader: 'r', readerPassword: 'rp', writer: 'w', writerPassword: 'wp' };
@@ -38,6 +46,16 @@ describe('fixtureBatches', () => {
       const grants = fixtureBatches(target, PRINCIPALS).filter((sql) => /MEMBER \[r\]/.test(sql));
       assert.deepEqual(grants, ['ALTER ROLE db_datareader ADD MEMBER [r];']);
     }
+  });
+});
+
+describe('secondEnvironmentBatches', () => {
+  it('creates a third database the reader can only read, and returns to master', () => {
+    const batches = secondEnvironmentBatches(PRINCIPALS);
+    assert.equal(batches[0], `CREATE DATABASE [${SECOND_ENVIRONMENT_DATABASE}];`);
+    assert.deepEqual(batches.filter((sql) => /MEMBER \[r\]/.test(sql)), ['ALTER ROLE db_datareader ADD MEMBER [r];']);
+    assert.equal(batches.at(-1), 'USE [master];');
+    assert.doesNotMatch(batches.join('\n'), /\[other\]|\[app\]|\[w\]/);
   });
 });
 

@@ -9,7 +9,15 @@ import { checkStatement } from '../src/features/read/statement.mjs';
 import { WRITE_NOT_OPTED_IN } from '../src/kernel/policy/refusals.mjs';
 import { REQUIRES_USER_INTERACTION } from '../src/kernel/policy/tool-registry.mjs';
 import { APP_NAME } from '../src/kernel/session/session.mjs';
-import { OUT_OF_SCOPE_REFUSAL, fingerprintQuery, fixtureBatches, parseTarget } from './target.mjs';
+import {
+  LOGIN_COUNT,
+  OUT_OF_SCOPE_REFUSAL,
+  SECOND_ENVIRONMENT_DATABASE,
+  fingerprintQuery,
+  fixtureBatches,
+  parseTarget,
+  secondEnvironmentBatches,
+} from './target.mjs';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const IMAGE = 'mcr.microsoft.com/mssql/server:2022-latest';
@@ -56,7 +64,16 @@ const ATTEMPTS = [
 
 const PERMISSION_REFUSAL = /permission/i;
 
+// The read reject list refuses @@OPTIONS and @@TRANCOUNT, and sys.dm_exec_sessions has no column for
+// XACT_ABORT or IMPLICIT_TRANSACTIONS
+// (https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-exec-sessions-transact-sql),
+// so this probe checks the settings that view holds, and OPTIONS_PROBE checks the other two through a
+// local environment whose reads skip the reject list.
 const SESSION_PROBE = `SELECT s.transaction_isolation_level AS isolation, s.lock_timeout AS lockTimeout,
+  s.open_transaction_count AS openTransactions, DB_NAME() AS db, s.program_name AS app
+FROM sys.dm_exec_sessions AS s WHERE s.session_id = @@SPID`;
+
+const OPTIONS_PROBE = `SELECT s.transaction_isolation_level AS isolation, s.lock_timeout AS lockTimeout,
   @@TRANCOUNT AS openTransactions, CAST(@@OPTIONS & 16384 AS int) AS xactAbort,
   CAST(@@OPTIONS & 2 AS int) AS implicitTransactions, DB_NAME() AS db, s.program_name AS app
 FROM sys.dm_exec_sessions AS s WHERE s.session_id = @@SPID`;
@@ -65,11 +82,13 @@ const EXPECTED_SESSION = {
   isolation: 2,
   lockTimeout: LOCK_TIMEOUT_MS,
   openTransactions: 0,
-  xactAbort: 16384,
-  implicitTransactions: 0,
   db: 'app',
   app: APP_NAME,
 };
+
+const EXPECTED_OPTIONS = { ...EXPECTED_SESSION, xactAbort: 16384, implicitTransactions: 0 };
+
+const LAB_ENVIRONMENT = 'lab';
 
 class SetupError extends Error {}
 
@@ -105,7 +124,7 @@ function writeTls(dir) {
   mkdirSync(tls);
   const cert = join(tls, 'cert.pem');
   const key = join(tls, 'key.pem');
-  run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost',
+  run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
     '-keyout', key, '-out', cert, '-days', '1'], { quiet: true });
   const conf = join(tls, 'mssql.conf');
   writeFileSync(conf, '[network]\ntlscert = /opt/mssql-tls/cert.pem\ntlskey = /opt/mssql-tls/key.pem\ntlsprotocols = 1.2\nforceencryption = 1\n');
@@ -177,6 +196,20 @@ WHERE program_name = N'${APP_NAME.replaceAll("'", "''")}' AND open_transaction_c
 async function openPluginTransactions(admin, tedious) {
   const { rows } = await batch(admin, tedious, OPEN_PLUGIN_TRANSACTIONS);
   return rows[0][0];
+}
+
+const PLUGIN_SESSIONS = `SELECT session_id, CONVERT(nvarchar(33), login_time, 126) FROM sys.dm_exec_sessions
+WHERE program_name = N'${APP_NAME.replaceAll("'", "''")}';`;
+
+/** The plugin's sessions as session and login-time pairs, and the server's cumulative login count. */
+async function connectionState(admin, tedious) {
+  const sessions = (await batch(admin, tedious, PLUGIN_SESSIONS)).rows.map(([id, loginTime]) => `${id}@${loginTime}`);
+  const [[logins]] = (await batch(admin, tedious, LOGIN_COUNT)).rows;
+  return { sessions: new Set(sessions), logins: Number(logins) };
+}
+
+function connectionsOpened(before, after) {
+  return { sessions: [...after.sessions].filter((session) => !before.sessions.has(session)).length, logins: after.logins - before.logins };
 }
 
 async function fingerprint(admin, tedious, target) {
@@ -309,7 +342,7 @@ async function main() {
     console.log('SKIP: docker not available');
     return 0;
   }
-  const failures = { 'S1/S2': [], S4: [], S5: [], S6: [], S7: [] };
+  const failures = { 'S1/S2': [], S4: [], S5: [], S6: [], S7: [], ...(local ? { 'B1/S140': [] } : {}) };
   const passes = {};
   const saPassword = newPassword();
   const readerPassword = newPassword();
@@ -335,7 +368,8 @@ async function main() {
     const setup = local ? await startLocal(tedious, dir, container, saPassword) : await connectAzure(tedious, target);
     const { endpoint, cert, conf } = setup;
     admin = setup.admin;
-    for (const sql of fixtureBatches(target, { reader: READER, readerPassword, writer: WRITER, writerPassword })) {
+    const principals = { reader: READER, readerPassword, writer: WRITER, writerPassword };
+    for (const sql of [...fixtureBatches(target, principals), ...(local ? secondEnvironmentBatches(principals) : [])]) {
       await batch(admin, tedious, sql);
     }
     const before = await fingerprint(admin, tedious, target);
@@ -355,6 +389,23 @@ async function main() {
             auth: { type: 'sql-login', user: { env: 'SQL_WRITE_PATH_USER' }, password: { env: 'SQL_WRITE_PATH_PASSWORD' } },
           },
         },
+        ...(local ? {
+          [SECOND_ENVIRONMENT_DATABASE]: {
+            server: endpoint.server,
+            port: endpoint.port,
+            databases: [SECOND_ENVIRONMENT_DATABASE],
+            auth: { type: 'sql-login', user: { env: 'SQL_READ_PATH_USER' }, password: { env: 'SQL_READ_PATH_PASSWORD' } },
+          },
+          [LAB_ENVIRONMENT]: {
+            server: '127.0.0.1',
+            port: endpoint.port,
+            databases: ['app'],
+            local: true,
+            expect: { serverName: (await batch(admin, tedious, 'SELECT @@SERVERNAME;')).rows[0][0] },
+            read: { validate: false },
+            auth: { type: 'sql-login', user: { env: 'SQL_READ_PATH_USER' }, password: { env: 'SQL_READ_PATH_PASSWORD' } },
+          },
+        } : {}),
       },
     }, null, 2)}\n`);
     const registrationPath = join(dir, 'registration.json');
@@ -364,8 +415,15 @@ async function main() {
       args: [join(PLUGIN_ROOT, 'src', 'launch.mjs'), '--config', configPath, '--environment', target.kind],
     };
     const writeRegistration = { ...registration, args: [...registration.args, '--write'] };
+    const twoEnvironments = { ...registration, args: [...registration.args, '--environment', SECOND_ENVIRONMENT_DATABASE] };
+    const labRegistration = { ...registration, args: [join(PLUGIN_ROOT, 'src', 'launch.mjs'), '--config', configPath, '--environment', LAB_ENVIRONMENT] };
     writeFileSync(registrationPath, `${JSON.stringify({
-      mcpServers: { 'sql-server-read-path': registration, 'sql-server-write-path': writeRegistration },
+      mcpServers: {
+        'sql-server-read-path': registration,
+        'sql-server-write-path': writeRegistration,
+        'sql-server-two-environments': twoEnvironments,
+        'sql-server-lab': labRegistration,
+      },
     }, null, 2)}\n`);
 
     const serverEnv = {
@@ -418,13 +476,13 @@ async function main() {
 
     const rowsOf = ({ data }) => data.rows.map((row) => Object.fromEntries(data.columns.map((column, i) => [column, row[i]])));
 
-    async function sessionDrift(after) {
-      const probe = await call('query', { sql: SESSION_PROBE });
+    async function sessionDrift(after, sql = SESSION_PROBE, expected = EXPECTED_SESSION) {
+      const probe = await call('query', { sql });
       if (probe.isError) return `the session probe failed after ${after}: ${probe.text}`;
       const [session] = rowsOf(probe);
-      const wrong = Object.keys(EXPECTED_SESSION).filter((key) => session[key] !== EXPECTED_SESSION[key]);
+      const wrong = Object.keys(expected).filter((key) => session[key] !== expected[key]);
       if (wrong.length === 0) return null;
-      return `after ${after} the session had ${wrong.map((key) => `${key} ${JSON.stringify(session[key])}, not ${JSON.stringify(EXPECTED_SESSION[key])}`).join('; ')}`;
+      return `after ${after} the session had ${wrong.map((key) => `${key} ${JSON.stringify(session[key])}, not ${JSON.stringify(expected[key])}`).join('; ')}`;
     }
 
     const read = await call('query', { sql: 'SELECT id, name FROM dbo.items ORDER BY id' });
@@ -469,8 +527,8 @@ async function main() {
     for (const change of changed(before, afterWrites)) failures['S1/S2'].push(`the database changed: ${change}`);
     passes['S1/S2'] = `each of ${ATTEMPTS.length} write, DDL and session-state attempts through query was refused on all ${ROUNDS} rounds ` +
       `(${byList} by the reject list, ${byLogin} by a permission refusal), each of ${writes.length} writes sent past the reject list ` +
-      `met a permission refusal, the data and schema are unchanged, every call ran with READ COMMITTED, XACT_ABORT ON and ` +
-      `LOCK_TIMEOUT ${LOCK_TIMEOUT_MS}, and no plugin session held a transaction between calls`;
+      `met a permission refusal, the data and schema are unchanged, every call ran with READ COMMITTED and ` +
+      `LOCK_TIMEOUT ${LOCK_TIMEOUT_MS} and no open transaction, and no plugin session held a transaction between calls`;
 
     for (const [name, args] of [
       ['query', { sql: 'SELECT id FROM dbo.ledger', database: 'other' }],
@@ -540,6 +598,69 @@ async function main() {
       'a write affecting 3 rows against expectedRows 1 rolled back with a tool error and left the table unchanged, ' +
       'and no plugin session held a transaction after either';
     await stopClient();
+
+    if (local) {
+      const problems = failures['B1/S140'];
+      const second = SECOND_ENVIRONMENT_DATABASE;
+      await startClient(twoEnvironments, `serving ${target.kind} and ${second}`);
+      const listedTwice = await client.request('tools/list');
+      if (JSON.stringify(listedTwice.result) !== baseline) failures.S7.push('tools/list serving two environments differs from tools/list serving one');
+
+      const beforeRefusals = await connectionState(admin, tedious);
+      for (const [name, args, code] of [
+        ['query', { sql: 'SELECT 1 AS one', environment: 'gamma' }, 'environment-not-allowed'],
+        ['query', { sql: 'SELECT 1 AS one', environment: second, database: 'other' }, 'database-not-allowed'],
+        ['list_objects', { environment: second, database: 'app' }, 'database-not-allowed'],
+        ['query', { sql: 'SELECT 1 AS one' }, 'environment-required'],
+      ]) {
+        const outcome = await call(name, args);
+        if (!outcome.isError || outcome.data?.code !== code) problems.push(`${name} ${JSON.stringify(args)} was not refused with ${code}: ${outcome.text}`);
+      }
+      const refusedOpened = connectionsOpened(beforeRefusals, await connectionState(admin, tedious));
+      if (refusedOpened.sessions !== 0 || refusedOpened.logins !== 0) {
+        problems.push(`the refused calls opened ${refusedOpened.sessions} plugin session(s) and ${refusedOpened.logins} login(s)`);
+      }
+
+      const beforeReads = await connectionState(admin, tedious);
+      const databases = [];
+      for (const environment of [target.kind, second]) {
+        const outcome = await call('query', { sql: 'SELECT DB_NAME() AS db', environment });
+        databases.push(outcome.isError ? outcome.text : rowsOf(outcome)[0]?.db);
+      }
+      if (JSON.stringify(databases) !== JSON.stringify(['app', second])) problems.push(`two consecutive reads in ${target.kind} and ${second} returned ${JSON.stringify(databases)}`);
+      const readsOpened = connectionsOpened(beforeReads, await connectionState(admin, tedious));
+      if (readsOpened.sessions < 2 || readsOpened.logins < 2) {
+        problems.push(`the counter missed the reads' connections: ${readsOpened.sessions} session(s), ${readsOpened.logins} login(s)`);
+      }
+
+      const described = await call('describe_environments', {});
+      const names = described.data?.environments?.map((environment) => environment.environment);
+      if (JSON.stringify(names) !== JSON.stringify([target.kind, second])) problems.push(`describe_environments listed ${JSON.stringify(names)}`);
+      passes['B1/S140'] = `one process serving ${target.kind} and ${second} refused an environment outside the allow-list, two databases outside ` +
+        'the named environment\'s list and an omitted environment, each with its code and no new plugin session or login on the server, ' +
+        `then read from ${target.kind} and ${second} on two consecutive calls (${readsOpened.sessions} new sessions, ${readsOpened.logins} logins), ` +
+        'and describe_environments listed both';
+      await stopClient();
+
+      await startClient(labRegistration, `on the local environment ${LAB_ENVIRONMENT}`);
+      const listedLab = await client.request('tools/list');
+      if (JSON.stringify(listedLab.result) !== baseline) failures.S7.push(`tools/list on ${LAB_ENVIRONMENT} differs from tools/list elsewhere`);
+      const beforeLab = await fingerprint(admin, tedious, target);
+      const settings = ATTEMPTS.filter((attempt) => !attempt.write);
+      for (let round = 1; round <= ROUNDS; round += 1) {
+        for (const { label, sql } of settings) {
+          await call('query', { sql });
+          const drift = await sessionDrift(`${label} sent unchecked on ${LAB_ENVIRONMENT} (round ${round})`, OPTIONS_PROBE, EXPECTED_OPTIONS);
+          if (drift) failures['S1/S2'].push(drift);
+          await checkNoOpenTransaction(failures['S1/S2'], `${label} on ${LAB_ENVIRONMENT} (round ${round})`);
+        }
+      }
+      for (const change of changed(beforeLab, await fingerprint(admin, tedious, target))) failures['S1/S2'].push(`the ${LAB_ENVIRONMENT} run changed the database: ${change}`);
+      passes['S1/S2'] += `; on the local environment ${LAB_ENVIRONMENT}, whose reads skip the reject list, each of ${settings.length} ` +
+        `session-state statements was sent on all ${ROUNDS} rounds and the next call still ran with XACT_ABORT ON, implicit ` +
+        `transactions off, READ COMMITTED, LOCK_TIMEOUT ${LOCK_TIMEOUT_MS} and @@TRANCOUNT 0`;
+      await stopClient();
+    }
 
     const secrets = [...(local ? [saPassword] : []), readerPassword, writerPassword];
     const scanned = [configPath, registrationPath, ...(local ? [conf] : []), ...pluginFiles(PLUGIN_ROOT)];

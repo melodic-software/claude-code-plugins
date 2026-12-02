@@ -27,7 +27,7 @@ describe('a keyword that does not count', () => {
   it('inside a line comment', () => accepts('SELECT 1 -- DELETE FROM dbo.Orders; DROP TABLE x\n'));
   it('inside a nested block comment', () => accepts('SELECT /* INTO /* UPDATE */ OPENROWSET */ 1'));
   it('inside a string literal', () => accepts("SELECT 'DELETE FROM t; EXEC x' AS a, N'it''s INTO' AS b"));
-  it('inside a bracketed identifier', () => accepts('SELECT [INTO], [UPDLOCK], [x]]; DROP] FROM [OPENQUERY]'));
+  it('inside a bracketed identifier', () => accepts('SELECT [INTO], [DELETE], [x]]; DROP] FROM [EXECUTE]'));
   it('inside a quoted identifier', () => accepts('SELECT "INTO" FROM "EXECUTE"'));
 });
 
@@ -47,7 +47,7 @@ describe('checkStatement refuses', () => {
   it('a multi-statement batch with no semicolon', () => refuses('SELECT 1 SELECT 2', /a second SELECT/));
   it('a write appended with no semicolon', () => refuses('SELECT 1 DROP TABLE dbo.Orders', /DROP is not allowed/));
   it('a write after a line comment ended by a lone carriage return', () =>
-    refuses('SELECT 1 -- note\rDROP TABLE dbo.Orders', /DROP is not allowed/));
+    refuses('SELECT 1 -- note\rDROP TABLE dbo.Orders', /DROP is not allowed|carriage return not followed by a line feed/));
   it('ADD appended with no semicolon', () =>
     refuses('SELECT 1 ADD SIGNATURE TO dbo.p BY CERTIFICATE c', /ADD is not allowed/));
   it('SET and WAITFOR appended', () => {

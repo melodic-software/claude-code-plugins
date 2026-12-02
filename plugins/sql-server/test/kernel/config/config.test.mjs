@@ -47,8 +47,8 @@ describe('loadConfig refuses', () => {
     refuses('connection-string-property.json', /literal connection string/);
   });
 
-  it('an unknown schemaVersion', () => {
-    refuses('unknown-schema-version.json', /unknown schemaVersion 2/);
+  it('an unknown schemaVersion, naming only the supported one', () => {
+    refuses('unknown-schema-version.json', /^unsupported schemaVersion; this plugin reads schemaVersion 1$/);
   });
 
   it('an unknown property', () => {

@@ -1,4 +1,5 @@
-import { databaseProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
+import { withDefaultLimits } from '../../kernel/config/defaults.mjs';
+import { databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
 import {
   DESCRIBE_COLUMNS,
   DESCRIBE_INDEXES,
@@ -10,6 +11,42 @@ import {
 } from './sql.mjs';
 
 const withSchema = (request, schema) => (schema === undefined ? request : { ...request, schema });
+
+/** @param {import('../../kernel/config/registration.mjs').BoundEnvironment} binding */
+const describeEnvironment = (binding) => ({
+  environment: binding.environment,
+  databases: [...binding.databases],
+  defaultDatabase: binding.defaultDatabase ?? null,
+  readMode: binding.readMode,
+  local: binding.local,
+  expect: binding.expect === undefined ? null : { serverName: binding.expect.serverName, engineEdition: binding.expect.engineEdition ?? null },
+  read: { validate: binding.read.validate },
+  write: {
+    enabled: binding.write !== undefined && binding.write.mode !== 'off',
+    mode: binding.write?.mode ?? null,
+    maxRows: binding.write?.maxRows ?? null,
+  },
+  scripts: { mode: 'off' },
+  limits: withDefaultLimits(binding.limits),
+});
+
+/** @type {import('../../kernel/policy/tool-registry.mjs').ToolEntry} */
+export const DESCRIBE_ENVIRONMENTS = {
+  definition: {
+    name: 'describe_environments',
+    title: 'Describe the environments this registration serves',
+    description:
+      'Lists each environment in this registration\'s allow-list with its database names and patterns, its default database, ' +
+      'its read mode, whether it is local and its reads are checked by the reject list, its write and script modes, ' +
+      'and the limits in force. It reaches no database. Pass one of these names as environment to the other tools.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  statementClass: 'registration',
+  handler: async ({ environments }) => ({
+    environments: [...environments.values()].map(({ binding }) => describeEnvironment(binding)),
+  }),
+};
 
 /** @type {import('../../kernel/policy/tool-registry.mjs').ToolEntry[]} */
 export const DISCOVERY_TOOLS = [
@@ -25,6 +62,7 @@ export const DISCOVERY_TOOLS = [
         type: 'object',
         additionalProperties: false,
         properties: {
+          environment: environmentProperty,
           database: databaseProperty,
           schema: nonEmptyString('List only objects in this schema.'),
         },
@@ -46,6 +84,7 @@ export const DISCOVERY_TOOLS = [
         additionalProperties: false,
         required: ['name'],
         properties: {
+          environment: environmentProperty,
           database: databaseProperty,
           schema: schemaProperty,
           name: nonEmptyString('The table or view name.'),
@@ -68,6 +107,7 @@ export const DISCOVERY_TOOLS = [
         additionalProperties: false,
         required: ['name'],
         properties: {
+          environment: environmentProperty,
           database: databaseProperty,
           schema: schemaProperty,
           name: nonEmptyString('The table the write targets.'),

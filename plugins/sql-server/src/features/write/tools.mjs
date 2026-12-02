@@ -1,5 +1,5 @@
 import { ToolInputError } from '../../kernel/policy/refusals.mjs';
-import { REQUIRES_USER_INTERACTION, databaseProperty, nonEmptyString } from '../../kernel/policy/tool-registry.mjs';
+import { REQUIRES_USER_INTERACTION, databaseProperty, environmentProperty, nonEmptyString } from '../../kernel/policy/tool-registry.mjs';
 import { checkWriteStatement } from './statement.mjs';
 
 const MAX_INT = 2_147_483_647;
@@ -29,15 +29,21 @@ export const WRITE_TOOLS = [
             maximum: MAX_INT,
             description: 'How many rows of the target table the statement must affect for the batch to commit.',
           },
+          environment: environmentProperty,
           database: databaseProperty,
         },
       },
       _meta: { [REQUIRES_USER_INTERACTION]: true },
     },
     statementClass: 'write',
-    handler: async ({ writeExecutor, database, args }) => {
+    handler: async ({ writeExecutor, binding, database, args }) => {
       const verdict = checkWriteStatement(args.sql);
-      if (!verdict.ok) throw new ToolInputError(`the write reject list refused the statement: ${verdict.reason}`);
+      if (!verdict.ok) {
+        throw new ToolInputError(`the write reject list refused the statement: ${verdict.reason}`, {
+          code: 'statement-refused',
+          environment: binding.environment,
+        });
+      }
       const sql = verdict.terminated ? args.sql : `${args.sql}\n;`;
       return writeExecutor.write({ database, sql, expectedRows: args.expectedRows });
     },
