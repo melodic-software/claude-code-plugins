@@ -137,7 +137,8 @@ Answer one verdict:
   abandoned work; publish only a change worth a person's review. The lane, not the judge, scans,
   pushes and opens the pull request, in the mode the repository's `worktree_review_publish_mode`
   names: `held` (the default) opens a draft labeled `do-not-merge`; `ready` files one issue for
-  the change and opens a ready pull request that closes it. The lane records a publish answer on
+  the change and opens a ready pull request that closes it, falling back to `held` when the
+  repository's `/source-control:pull-request ready` gates are not all covered. The lane records a publish answer on
   work with no commit in 30 days, or whose branch no longer merges cleanly into the base, as
   `release`, and keeps the row with reason `publish-disabled`, `foreign-owner`,
   `merge-check-failed`, `scan-hit`, `scan-unavailable`, `label-missing` (held), `issue-failed`

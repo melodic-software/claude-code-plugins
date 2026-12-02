@@ -40,6 +40,11 @@ fallback for an unknown value, which is logged) or ready.
   ignore files disregarded) over <base>..<run HEAD> finds a secret, or any
   commit's added lines or message hold a home-directory path: keep scan-hit;
   gitleaks missing or failing: keep scan-unavailable;
+- ready, unless the pull-request ready flow's gates are already covered
+  (read-pre-ready.sh reads pre_ready, not fail-closed, with verify disabled,
+  and code-review and security-review each disabled or reviewed in CI per
+  review-venue.sh; any script failure counts as uncovered): publish this
+  worktree held instead and log the uncovered gate;
 - held: origin has no do-not-merge label: keep label-missing, nothing pushed;
 - otherwise lane-push.sh pushes the scanned commit (never a later HEAD);
 - ready: gh issue create then files one issue for the change, titled
@@ -71,6 +76,10 @@ Environment seams:
   WORKTREE_REVIEW_JUDGE   Judge executable (default: claude).
   WORKTREE_REVIEW_GITLEAKS  gitleaks executable (default: gitleaks).
   WORKTREE_REVIEW_PUSH    Push script (default: lane-push.sh beside this one).
+  WORKTREE_REVIEW_PRE_READY  pre_ready reader (default: the pull-request
+                          skill's read-pre-ready.sh).
+  WORKTREE_REVIEW_VENUE   Review-venue reader (default: the pull-request
+                          skill's review-venue.sh).
   SOURCE_CONTROL_GH       gh executable (lib/gh.sh).
   WORKTREE_REAP_SCRIPTS   Override the source-control scripts directory.
   WORKTREE_REAP_NOW       Override current epoch seconds (testing).
@@ -137,6 +146,8 @@ scripts="${WORKTREE_REAP_SCRIPTS:-$SCRIPT_DIR}"
 judge_bin="${WORKTREE_REVIEW_JUDGE:-claude}"
 gitleaks_bin="${WORKTREE_REVIEW_GITLEAKS:-gitleaks}"
 push_bin="${WORKTREE_REVIEW_PUSH:-$scripts/lane-push.sh}"
+pre_ready_bin="${WORKTREE_REVIEW_PRE_READY:-$SCRIPT_DIR/../skills/pull-request/scripts/read-pre-ready.sh}"
+venue_bin="${WORKTREE_REVIEW_VENUE:-$SCRIPT_DIR/../skills/pull-request/scripts/review-venue.sh}"
 gitleaks_toml="$SCRIPT_DIR/lib/worktree-publish.gitleaks.toml"
 rubric="$(awk '/^## Lane verdicts$/ { f = 1 } f' "$SCRIPT_DIR/../skills/worktree/context/review.md" 2>/dev/null)"
 [[ -n "$rubric" ]] || {
@@ -365,6 +376,36 @@ publish_mode() {
       ;;
   esac
 }
+ready_uncovered() {
+  local pre venue="" step
+  if ! pre="$(bash "$pre_ready_bin" --repo "$slug" --base "$1" 2>/dev/null)"; then
+    printf 'pre_ready (read-pre-ready.sh failed)'
+    return
+  fi
+  step_state() { awk -v s="$1" '$1 == s { print $2; exit }' <<<"$pre"; }
+  case "$(step_state source)" in
+    "" | fail-closed)
+      printf 'pre_ready (read fail-closed)'
+      return
+      ;;
+    *) ;;
+  esac
+  if [[ "$(step_state verify)" != disabled ]]; then
+    printf verify
+    return
+  fi
+  for step in code-review security-review; do
+    [[ "$(step_state "$step")" != disabled ]] || continue
+    if [[ -z "$venue" ]] && ! venue="$(bash "$venue_bin" --repo "$slug" 2>/dev/null)"; then
+      printf '%s (review-venue.sh failed)' "$step"
+      return
+    fi
+    grep -q "^$step ci " <<<"$venue" || {
+      printf '%s (no healthy CI review lane)' "$step"
+      return
+    }
+  done
+}
 merge_check() {
   local rc=0
   [[ -n "$base" ]] || return 0
@@ -380,7 +421,7 @@ merge_check() {
   fi
 }
 publish() {
-  local newest slug owner login out base_branch title issue="" mode draft_args=()
+  local newest slug owner login out base_branch title issue="" mode uncovered draft_args=()
   newest="$(unlanded log -1 --format=%ct)"
   if [[ ! "$newest" =~ ^[0-9]+$ ]] || ((now - newest > LANE_RELEASE_DAYS * 86400)); then
     verdict=release keep_reason=""
@@ -418,6 +459,15 @@ publish() {
       ;;
   esac
   mode="$(publish_mode)"
+  base_branch="$(git -C "$repo" rev-parse --abbrev-ref "$base")"
+  base_branch="${base_branch#origin/}"
+  if [[ "$mode" == ready ]]; then
+    uncovered="$(ready_uncovered "$base_branch")"
+    if [[ -n "$uncovered" ]]; then
+      printf '  ready-flow gate %s is not covered in %s; publishing %s held\n' "$uncovered" "$slug" "$path"
+      mode=held
+    fi
+  fi
   title="$(unlanded log --reverse --format=%s | head -n 1)"
   if [[ "$mode" == held ]]; then
     if ! gh_present || ! has_hold_label; then
@@ -445,9 +495,8 @@ publish() {
     fi
   fi
   write_body >"$jdir/body"
-  base_branch="$(git -C "$repo" rev-parse --abbrev-ref "$base")"
   out="$(cd "$jdir/cwd" && gh pr create -R "$slug" ${draft_args[@]+"${draft_args[@]}"} \
-    --base "${base_branch#origin/}" --head "$branch" \
+    --base "$base_branch" --head "$branch" \
     --title "$title" --body-file "$jdir/body" 2>&1)"
   pr_url="$(printf '%s\n' "$out" | grep -oE 'https://github\.com/[^ ]+/pull/[0-9]+' | tail -n 1)"
   if [[ -z "$pr_url" ]]; then

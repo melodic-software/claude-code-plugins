@@ -94,7 +94,24 @@ for ((i = 1; i < \$#; i++)); do [[ "\${!i}" == --dir ]] && { j=\$((i + 1)); dir=
 git -C "\$dir" rev-parse HEAD >"$STUB/pushed.\$n" 2>&1
 git -C "\$dir" cat-file -t HEAD >>"$STUB/pushed.\$n" 2>&1
 EOF
-chmod +x "$STUB/gitleaks" "$STUB/gh" "$STUB/push"
+cat >"$STUB/pre-ready" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$@" >"$STUB/pre-ready.args"
+case "\$(cat "$STUB/pre-mode")" in
+  fail) exit 2 ;;
+  fail-closed) printf 'source\tfail-closed\tpre_ready is not a list\n' ;;
+  verify-on) printf 'source\tbase\nbase-merge\tenabled\nverify\tenabled\ncode-review\tdisabled\nsecurity-review\tdisabled\n' ;;
+  *) printf 'source\tbase\nbase-merge\tenabled\nverify\tdisabled\ncode-review\tenabled\nsecurity-review\tenabled\n' ;;
+esac
+EOF
+cat >"$STUB/venue" <<EOF
+#!/usr/bin/env bash
+case "\$(cat "$STUB/venue-mode")" in
+  local) printf 'code-review local absent: no recent pull_request run calls the code-review lane\nsecurity-review ci healthy: run 2 succeeded\n' ;;
+  *) printf 'code-review ci healthy: run 1 succeeded\nsecurity-review ci healthy: run 2 succeeded\n' ;;
+esac
+EOF
+chmod +x "$STUB/gitleaks" "$STUB/gh" "$STUB/push" "$STUB/pre-ready" "$STUB/venue"
 lane_sha() { sha256sum 2>/dev/null || shasum -a 256; }
 unset GHX_READ_WRAPPER
 
@@ -139,6 +156,7 @@ write_run() {
 lane() {
   CLAUDE_CONFIG_DIR="$CFG" WORKTREE_REVIEW_JUDGE="$JUDGE" WORKTREE_REVIEW_GITLEAKS="${GL-$STUB/gitleaks}" \
     WORKTREE_REVIEW_PUSH="$STUB/push" SOURCE_CONTROL_GH="$STUB/gh" \
+    WORKTREE_REVIEW_PRE_READY="$STUB/pre-ready" WORKTREE_REVIEW_VENUE="$STUB/venue" \
     CLAUDE_PLUGIN_OPTION_WORKTREE_REVIEW_PUBLISH_OWNERS="${OWNERS-}" WORKTREE_REAP_NOW="${LANE_NOW:-$NOW_TS}" \
     bash "$LANE" "$@" >"$STUB/out" 2>&1
 }
@@ -250,6 +268,8 @@ publish_reset() {
   reset_stub "$1"
   rm -f "$STUB"/push.* "$STUB"/create.* "$STUB"/body.* "$STUB"/issue.* "$STUB"/issue-body.* "$STUB"/gl.* "$STUB"/gl-ignore.* "$STUB/gl-count"
   printf '%s' "${2:-clean}" >"$STUB/gl-mode"
+  printf covered >"$STUB/pre-mode"
+  printf ci >"$STUB/venue-mode"
 }
 plane() { OWNERS="${OWNERS-acme}" lane "$@"; }
 
@@ -397,6 +417,20 @@ done
 assert_contains "publish (ready): the issue has acceptance criteria" "$ISSUE_BODY" "## Acceptance criteria"
 assert_eq "publish (ready): the verdict is publish with the PR URL" "publish https://github.com/acme/demo/pull/1" \
   "$(verdict_of pub-a '"\(.verdict) \(.pr)"')"
+assert_eq "publish (ready): the ready-flow gates are read for the origin repository and its default branch" \
+  "--repo acme/demo --base main" "$(paste -sd ' ' "$STUB/pre-ready.args")"
+
+for gate in "verify enabled:verify-on:ci:verify" "code-review not in CI:covered:local:code-review" \
+  "pre_ready fail-closed:fail-closed:ci:fail-closed" "read-pre-ready failing:fail:ci:failed"; do
+  IFS=: read -r label pre venue named <<<"$gate"
+  publish_reset publish
+  printf '%s' "$pre" >"$STUB/pre-mode"
+  printf '%s' "$venue" >"$STUB/venue-mode"
+  plane --cap 1
+  assert_eq "publish (ready, $label): the worktree is published as a held draft and no issue is filed" \
+    "publish --draft --label do-not-merge 0" "$(verdict_of pub-a .verdict) $(sed -n '5,7p' "$STUB/create.1" | paste -sd ' ') $(issues)"
+  assert_contains "publish (ready, $label): the fallback logs the uncovered gate" "$(grep 'not covered' "$STUB/out")" "$named"
+done
 
 publish_reset publish
 touch "$STUB/issue-fail"

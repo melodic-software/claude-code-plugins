@@ -359,6 +359,12 @@ reads the file itself, through a script where the key names one below.
   - `ready`: after the push, one filed issue describing the change, then a ready pull request
     whose body's first line is `Closes #<issue>`, so the repository's own review and merge lanes
     can finish it; a failed issue keeps the worktree as `issue-failed`, with no pull request.
+    `ready` applies only when the `/source-control:pull-request ready` gates are already
+    covered for the repository: `pre_ready` reads cleanly (not fail-closed) with `verify` off, and
+    `code-review` and `security-review` are each off or reviewed in CI, as
+    `skills/pull-request/scripts/read-pre-ready.sh` and `review-venue.sh` report them. Otherwise,
+    or when either script fails, the lane publishes that worktree `held` and logs the uncovered
+    gate.
 
   Resolution: the default, then the key in `docs/conventions/source-control.yaml` at the
   repository's default branch as the clone last fetched it. No `userConfig` option, since the
