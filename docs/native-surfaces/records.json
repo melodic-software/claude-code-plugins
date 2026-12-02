@@ -2452,6 +2452,50 @@
     },
     {
       "native": {
+        "name": "output-style",
+        "class": "builtin-command",
+        "markers": [
+          "hidden",
+          "gated",
+          "model-invocation-disabled"
+        ]
+      },
+      "component": {
+        "plugin": "adhd",
+        "skill": "shape",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "`/output-style` switches the response style and saves the choice in settings, so a terse built-in style such as Concise stays on across sessions; ours is a per-session posture with ADHD-specific rules (numbered steps, restated state, capped lists, concrete sizing) no built-in style carries. User-only, so ours suggests it for a standing terse baseline. Ruled 2026-12-02 by operator direction on the orchestrator's recommendation.",
+      "evidence": [
+        "`output-style` present in the extraction as builtin-command",
+        "markers: hidden, gated, model-invocation-disabled",
+        "native description: List output styles or switch to one",
+        "argument hint: [style]",
+        "invocation mode (2026-11-30, Claude Code 2.1.333): user-invocable only, model invocation disabled (command type `local`)",
+        "detect: no candidate for this pair; paired by the 2026-11-30 native-surface review, invocable_by user-only, recommended integration suggest",
+        "docs cross-check (commands reference, 2026-11-30): documented, example `/output-style concise`"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-11-30 (the /harness-ops:inventory extraction of the installed native build; the builtin_commands lane ok, other lanes degraded)",
+        "date": "2026-11-30"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes `/output-style`, drops or renames the Concise style, stops saving the choice in settings, or makes it model-invocable",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": true
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
         "name": "permissions",
         "class": "builtin-command",
         "markers": [
