@@ -415,17 +415,33 @@ page_file() {
   if [[ "$1" == /* || -f "$1" ]]; then printf '%s' "$1"; else printf '%s' "$ROOT/$1"; fi
 }
 
+OWN="${GITHUB_REPOSITORY:-}"
+own_pinned() {
+  [[ "$MODE" != links ]] && grep -qE 'https://github\.com/[^/]+/[^/]+/blob/[0-9a-f]{40}/[^#[:space:]]+#L[0-9]' "$1" || return 1
+  if [[ -z "$OWN" ]] && url="$(git -C "$ROOT" remote get-url origin 2>/dev/null)" &&
+    [[ "$url" =~ github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]]; then
+    OWN="${BASH_REMATCH[1]%.git}"
+  fi
+  [[ -n "$OWN" ]] && grep -qiF "https://github.com/$OWN/blob/" "$1"
+}
+
 GIT_PAGES=()
+OWN_PAGES=()
 for page in ${PAGES[@]+"${PAGES[@]}"}; do
   file="$(page_file "$page")"
   [[ -f "$file" ]] || die "$page: no such file"
+  own=0
+  own_pinned "$file" && own=1 && OWN_PAGES+=("$page")
   parse_marker "$file"
   case $? in
   0) GIT_PAGES+=("$page") ;;
   2) die "$page: marker line names a pin but does not match the git form (see docs/contracts/upstream-drift/README.md, \"Pinned git upstreams\")" ;;
-  *) ((EXPLICIT)) && die "$page: no git pin marker" ;;
+  *) ((EXPLICIT && !own)) && die "$page: no git pin marker" ;;
   esac
 done
+declare -A COUNTED=() DRIFTED=()
+for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"} ${OWN_PAGES[@]+"${OWN_PAGES[@]}"}; do COUNTED[$page]=1; done
+pages=${#COUNTED[@]}
 
 FINDINGS=()
 REPORT=()
@@ -435,7 +451,6 @@ unreachable_page() {
   UNREACHABLE+=("$page: $o/$r refused the token (IP allow list) and an anonymous git read failed ($PAGE_UNREACH); not checked")
   REPORT+=("page repo=$o/$r pin=${pin:0:12} head=unknown status=unreachable path=$page")
 }
-drifted=0
 links_checked=0
 
 for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"}; do
@@ -576,7 +591,7 @@ for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"}; do
   status=clean
   if ((${#page_events[@]} > 0)); then
     status=drift
-    drifted=$((drifted + 1))
+    DRIFTED[$page]=1
     FINDINGS+=("${page_events[@]}")
   fi
   REPORT+=("page repo=$o/$r pin=${pin:0:12} head=${head:0:12} status=$status path=$page")
@@ -586,6 +601,21 @@ for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"}; do
     done
   done
 done
+
+if ((${#OWN_PAGES[@]} > 0)); then
+  own_report="$(bash "$SCRIPT_DIR/upstream-drift-own-pins.sh" "$OWN" "${OWN_PAGES[@]}")" || exit 2
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    REPORT+=("$line")
+    if [[ "$line" =~ ^page\ .*\ status=([a-z]+)\ path=(.+)$ ]]; then
+      page="${BASH_REMATCH[2]}"
+      [[ "${BASH_REMATCH[1]}" == drift ]] && DRIFTED[$page]=1
+    elif [[ "$line" =~ ^row\ line=([0-9]+)\ status=([MD])\ path=(.+)$ ]]; then
+      FINDINGS+=("$page:${BASH_REMATCH[1]}: $OWN ${BASH_REMATCH[2]} ${BASH_REMATCH[3]}")
+    fi
+  done <<<"$own_report"
+fi
+drifted=${#DRIFTED[@]}
 
 if ((${#UNREACHABLE[@]} > 0)); then
   printf '%s: %s\n' "$SELF" "${UNREACHABLE[@]}" >&2
@@ -609,9 +639,9 @@ fi
 if ((drifted > 0)); then
   printf '%s\n' "${FINDINGS[@]}" >&2
   printf '%s: %d of %d page(s) show upstream drift; re-audit the rows named above (docs/contracts/upstream-drift/README.md, "Pinned git upstreams").\n' \
-    "$SELF" "$drifted" "${#GIT_PAGES[@]}" >&2
+    "$SELF" "$drifted" "$pages" >&2
   exit 1
 fi
 
-[[ "$MODE" == report ]] || printf 'upstream records: %d pages, no drift\n' "${#GIT_PAGES[@]}"
+[[ "$MODE" == report ]] || printf 'upstream records: %d pages, no drift\n' "$pages"
 exit 0

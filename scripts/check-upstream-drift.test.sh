@@ -58,7 +58,7 @@ page_lines() {
 }
 
 new_root() {
-  fixture_tree::build f --sut "$SUT_SRC" --label upstream-drift || return 2
+  fixture_tree::build f --sut "$SUT_SRC" --sut "$SCRIPT_DIR/upstream-drift-own-pins.sh" --label upstream-drift || return 2
   mkdir -p "$f/docs/upstream" "$f/fx/acme__widgets"
 }
 
@@ -735,6 +735,106 @@ shape "root file row, control below a top folder" 2 0 "" blob/README.md --report
 shape "root file row, control in a top name" 2 2 "" blob/README.md "" README.md "c${TAB}d"
 shape "scoped page, control elsewhere in the scope" 2 2 skills tree/skills/alpha "" skills/alpha/SKILL.md "skills/beta/a${TAB}b"
 shape "scoped page, control outside the scope" 2 0 skills tree/skills/alpha --report skills/alpha/SKILL.md "c${TAB}d"
+
+OWN_PAGE=docs/upstream/self.md
+OPIN=""
+ogit() { git -c user.name=t -c user.email=t@example.invalid -C "$f" "$@"; }
+own_page() {
+  {
+    printf '# Self\n\n'
+    printf -- '- [beta](https://github.com/acme/self/blob/%s/lib/code.sh%s#L2-L3)\n' "$1" "${2:-}"
+    printf -- '- [other](https://github.com/elsewhere/thing/blob/%s/gone.sh#L1)\n' "$PIN"
+  } >"$f/$OWN_PAGE"
+}
+own_setup() {
+  new_root || return 2
+  git init -q -b main "$f" || return 2
+  mkdir -p "$f/lib"
+  printf 'alpha\nbeta\ngamma\ndelta\n' >"$f/lib/code.sh"
+  ogit add lib/code.sh && ogit commit -qm pin || return 2
+  OPIN="$(ogit rev-parse HEAD)"
+  own_page "$OPIN"
+  if (($# > 0)); then
+    printf '%b' "$1" >"$f/lib/code.sh"
+    ogit add lib/code.sh && ogit commit -qm head || return 2
+  fi
+}
+own_rm() {
+  ogit rm -q lib/code.sh && ogit commit -qm gone
+}
+run_own() { GITHUB_REPOSITORY=acme/self run "$@"; }
+own_page_line() {
+  printf 'page repo=acme/self pin=%s head=%s status=%s path=%s' "${OPIN:0:12}" "$(ogit rev-parse --short=12 HEAD)" "$1" "$OWN_PAGE"
+}
+
+own_setup
+run_own --report
+want_rc "own pin intact" 0
+want_out_line "own pin intact" "$(own_page_line clean)"
+want_out_line "own pin intact" "row line=3 status=unchanged path=lib/code.sh#L2-L3"
+out_lacks "own pin intact: other repository ignored" "elsewhere"
+run_own
+want_rc "own pin intact, default mode" 0
+want_out_line "own pin intact, default mode" "upstream records: 1 pages, no drift"
+run_own --page "$OWN_PAGE"
+want_rc "own pin, --page without a marker" 0
+
+own_setup 'alpha\nBETA\ngamma\ndelta\n'
+run_own --report
+want_rc "own pin lines changed" 1
+want_out_line "own pin lines changed" "$(own_page_line drift)"
+want_out_line "own pin lines changed" "row line=3 status=M path=lib/code.sh#L2-L3"
+want_err "own pin lines changed" "$OWN_PAGE:3: acme/self M lib/code.sh#L2-L3"
+
+own_setup 'alpha\nBETA\ngamma\ndelta\n'
+own_page "$OPIN" '?plain=1'
+run_own --report
+want_rc "own pin with ?plain=1, lines changed" 1
+want_out_line "own pin with ?plain=1, lines changed" "row line=3 status=M path=lib/code.sh#L2-L3"
+want_err "own pin with ?plain=1, lines changed" "$OWN_PAGE:3: acme/self M lib/code.sh#L2-L3"
+
+own_setup
+own_page "$OPIN" '?plain=1'
+run_own --report
+want_rc "own pin with ?plain=1, intact" 0
+want_out_line "own pin with ?plain=1, intact" "row line=3 status=unchanged path=lib/code.sh#L2-L3"
+
+own_setup 'new\nalpha\n  beta\ngamma \ndelta\n'
+run_own --report
+want_rc "own pin lines moved" 0
+want_out_line "own pin lines moved" "$(own_page_line clean)"
+want_out_line "own pin lines moved" "row line=3 status=moved path=lib/code.sh#L2-L3"
+no_err "own pin lines moved"
+
+own_setup
+own_rm || exit 2
+run_own --report
+want_rc "own pin file gone" 1
+want_out_line "own pin file gone" "$(own_page_line drift)"
+want_out_line "own pin file gone" "row line=3 status=D path=lib/code.sh#L2-L3"
+want_err "own pin file gone" "$OWN_PAGE:3: acme/self D lib/code.sh#L2-L3"
+
+own_setup 'alpha\nBETA\ngamma\ndelta\n'
+run_own --links
+want_rc "own pins are not link inputs" 0
+
+own_setup 'alpha\nbeta\ngamma\ndelta\nepsilon\n'
+git clone -q --bare "$f" "$f.remote.git" || exit 2
+MIRRORS+=("$f.remote.git")
+rm -rf "${f:?}/.git"
+git init -q -b main "$f" || exit 2
+ogit remote add origin "file://$f.remote.git" || exit 2
+ogit fetch -q --depth=1 origin main && ogit reset -q FETCH_HEAD || exit 2
+if ogit cat-file -e "$OPIN^{commit}" 2>/dev/null; then bad "shallow checkout lacks the pin" "pin present"; else pass "shallow checkout lacks the pin"; fi
+run_own --report
+want_rc "own pin fetched into a shallow checkout" 0
+want_out_line "own pin fetched into a shallow checkout" "row line=3 status=unchanged path=lib/code.sh#L2-L3"
+
+own_page "$NEW"
+run_own --report
+want_rc "own pin commit not on origin" 2
+no_out "own pin commit not on origin"
+want_err "own pin commit not on origin" "$OWN_PAGE:3: cannot fetch pinned commit $NEW from origin"
 
 setup
 path_without gh

@@ -3,6 +3,14 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.4] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+- The guard dispatcher (`run-guards.sh`) looks jq up on PATH once per call, so each guard's jq check reads bash's hash table instead of searching PATH again. On a Windows host with a long PATH that search cost about 27 ms per guard, 11 times per Bash call. Every verdict is unchanged; `hooks/bash-row-parity.test.sh` pins the Bash, PowerShell and Monitor rows' decisions on 246 payloads (#20556).
+
 ## [6.0.3] - 2026-12-02
 
 ### Fixed
