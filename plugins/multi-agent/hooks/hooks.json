@@ -28,21 +28,7 @@
               "platform.claude.com",
               "docs.claude.com",
               "docs.anthropic.com",
-              "www.anthropic.com"
-            ],
-            "timeout": 10,
-            "onFailure": "block"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs",
+              "www.anthropic.com",
               "multi-agent:registry-fetcher",
               "arena.ai",
               "artificialanalysis.ai",

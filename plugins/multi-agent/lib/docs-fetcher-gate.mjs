@@ -128,8 +128,32 @@ export function judge(raw, { agentType, root, hosts = [], cut = '', claim = clai
   return 'docs-fetcher denied: this agent has already run docs-raw.sh once'
 }
 
+// Arguments: `<agent> [<host>...]`, repeated. A plugin-scoped agent name holds a colon and a host
+// never does, so each colon starts the next agent's group.
+export function parseGroups(args) {
+  const groups = []
+  for (const arg of args) {
+    if (arg.includes(':') || !groups.length) groups.push({ agentType: arg, hosts: [] })
+    else groups[groups.length - 1].hosts.push(arg.toLowerCase())
+  }
+  return groups
+}
+
+function judgeAll(raw, groups, { root, cut }) {
+  for (const { agentType, hosts } of groups) {
+    let reason
+    try {
+      reason = judge(raw, { agentType, root, hosts, cut })
+    } catch {
+      reason = agentType && agentTypeIn(raw) === agentType ? 'docs-fetcher denied: the gate failed' : null
+    }
+    if (reason) return reason
+  }
+  return null
+}
+
 function main() {
-  const [agentType, ...hosts] = process.argv.slice(2)
+  const groups = parseGroups(process.argv.slice(2))
   const chunks = []
   let size = 0
   let done = false
@@ -137,12 +161,7 @@ function main() {
     if (done) return
     done = true
     const raw = Buffer.concat(chunks).toString('utf8')
-    let reason
-    try {
-      reason = judge(raw, { agentType, root: process.env.CLAUDE_PLUGIN_ROOT, hosts: hosts.map(h => h.toLowerCase()), cut })
-    } catch {
-      reason = agentType && agentTypeIn(raw) === agentType ? 'docs-fetcher denied: the gate failed' : null
-    }
+    const reason = judgeAll(raw, groups, { root: process.env.CLAUDE_PLUGIN_ROOT, cut })
     if (reason) {
       process.stdout.write(JSON.stringify({
         hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },

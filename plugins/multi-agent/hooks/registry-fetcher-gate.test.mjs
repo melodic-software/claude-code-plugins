@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { decide, judge } from '../lib/docs-fetcher-gate.mjs'
+import { decide, judge, parseGroups } from '../lib/docs-fetcher-gate.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const plugin = join(here, '..')
@@ -26,10 +26,10 @@ function findBashGate(agentType) {
         h.type === 'command' &&
         h.command === 'node' &&
         Array.isArray(h.args) &&
-        h.args[0] === '${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs' &&
-        h.args[1] === agentType
+        h.args[0] === '${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs'
       ) {
-        return h
+        const group = parseGroups(h.args.slice(1)).find(g => g.agentType === agentType)
+        if (group) return { ...h, hosts: group.hosts }
       }
     }
   }
@@ -42,14 +42,14 @@ test('docs-fetcher Bash gate entry and host list stay unchanged', () => {
   const h = findBashGate('multi-agent:docs-fetcher')
   assert.ok(h, 'multi-agent:docs-fetcher Bash hook must be registered')
   assert.equal(h.onFailure, 'block')
-  assert.deepEqual(h.args.slice(2), EXPECTED_DOCS_HOSTS)
+  assert.deepEqual(h.hosts, EXPECTED_DOCS_HOSTS)
 })
 
 test('registry-fetcher Bash gate host list equals reference/benchmarks.json hosts exactly', () => {
   const h = findBashGate('multi-agent:registry-fetcher')
   assert.ok(h, 'multi-agent:registry-fetcher Bash hook must be registered')
   assert.equal(h.onFailure, 'block')
-  const hookHosts = h.args.slice(2).map(s => s.toLowerCase())
+  const hookHosts = h.hosts
   assert.equal(hookHosts.length, new Set(hookHosts).size, 'hook host list has no duplicates')
   assert.deepEqual([...hookHosts].sort(), benchmarkHosts)
 })
@@ -62,7 +62,7 @@ test('registry-audit workflow uses the same host list as reference/benchmarks.js
 
 test('docs-fetcher-gate allows each benchmark row URL for registry-fetcher and denies off-host or malformed calls', () => {
   const h = findBashGate('multi-agent:registry-fetcher')
-  const hosts = h.args.slice(2).map(s => s.toLowerCase())
+  const hosts = h.hosts
   const root = '/opt/plugins/multi-agent'
   const call = (cmd, agentType = 'multi-agent:registry-fetcher', agentId = 'a1') => ({
     agent_type: agentType,
@@ -102,7 +102,7 @@ test('docs-fetcher-gate allows each benchmark row URL for registry-fetcher and d
 
 test('registry-fetcher gate allows docs-raw.sh only once per agent run', () => {
   const h = findBashGate('multi-agent:registry-fetcher')
-  const hosts = h.args.slice(2).map(s => s.toLowerCase())
+  const hosts = h.hosts
   const root = '/opt/plugins/multi-agent'
   const payload = JSON.stringify({
     agent_type: 'multi-agent:registry-fetcher',
