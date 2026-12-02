@@ -1243,11 +1243,11 @@ def _presence_descriptions(plugins_dir: Path) -> list[tuple[str, str]]:
 
 
 def check_native_suggestions_setting(repo: Path) -> list[str]:
-    """Advisory: a plugin whose skills carry a suggest sentence declares `native_suggestions`."""
-    advisories: list[str] = []
+    """Problems: a plugin whose skills carry a suggest sentence declares `native_suggestions`."""
+    problems: list[str] = []
     plugins_dir = repo / "plugins"
     if not plugins_dir.is_dir():
-        return advisories
+        return problems
     suggesting: set[str] = set()
     for skill_md in sorted(plugins_dir.glob("*/skills/*/SKILL.md")):
         body = _read_text_or_empty(skill_md)
@@ -1256,7 +1256,7 @@ def check_native_suggestions_setting(repo: Path) -> list[str]:
         plugin = skill_md.parents[2].name
         suggesting.add(plugin)
         if NATIVE_SUGGESTIONS_TOKEN not in body:
-            advisories.append(
+            problems.append(
                 f"{plugin}:{skill_md.parent.name} carries a suggest sentence but never names "
                 f"`{NATIVE_SUGGESTIONS_TOKEN}`, so the per-user value never reaches the model "
                 "(native-references contract, the suggest sentence)"
@@ -1270,11 +1270,11 @@ def check_native_suggestions_setting(repo: Path) -> list[str]:
         except (OSError, ValueError, AttributeError):
             user_config = {}
         if NATIVE_SUGGESTIONS_KEY not in user_config:
-            advisories.append(
+            problems.append(
                 f"{plugin} carries a suggest sentence but its plugin.json userConfig declares no "
                 f"`{NATIVE_SUGGESTIONS_KEY}` option (native-references contract, the suggest sentence)"
             )
-    return advisories
+    return problems
 
 
 def _read_text_or_empty(path: Path) -> str:
@@ -1904,7 +1904,7 @@ def cmd_self_check(args: argparse.Namespace) -> int:
 
     problems.extend(check_baked_parity(repo, rows))
     advisories.extend(check_presence_mentions(repo))
-    advisories.extend(check_native_suggestions_setting(repo))
+    problems.extend(check_native_suggestions_setting(repo))
 
     unbaked_boundary = [
         _row_label(row, index)
