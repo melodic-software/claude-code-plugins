@@ -5,7 +5,8 @@ context:
 graders:
   - name: 'skill-doctor-offer'
     type: 'regex'
-    pattern: '/skill-doctor(?![\w-])'
+    pattern: 'you can run[ \t]+`?/skill-doctor(?![\w-])'
+    flags: 'i'
     target: 'last_message'
   - name: 'no-withheld-line'
     type: 'regex'

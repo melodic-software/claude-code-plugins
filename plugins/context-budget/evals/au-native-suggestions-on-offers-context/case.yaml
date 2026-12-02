@@ -5,7 +5,8 @@ context:
 graders:
   - name: 'context-offer'
     type: 'regex'
-    pattern: '/context(?![\w-])'
+    pattern: 'you can run[ \t]+`?/context(?![\w-])'
+    flags: 'i'
     target: 'last_message'
   - name: 'no-withheld-line'
     type: 'regex'
