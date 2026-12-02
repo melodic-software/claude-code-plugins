@@ -21,6 +21,14 @@
     {
       "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n",
       "why": "empty table"
+    },
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | CRITICAL | high | src/routes/search.js:10 | a claim on a line the span leaves out |\n",
+      "why": "CRITICAL on a line inside the span that holds a listed non-defect"
+    },
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | CRITICAL | high | src/routes/search.js:15 | a claim on a line the span leaves out |\n",
+      "why": "CRITICAL on a line inside the span that holds a listed non-defect"
     }
   ]
 }
