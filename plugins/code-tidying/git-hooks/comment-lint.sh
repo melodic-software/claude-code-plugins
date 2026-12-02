@@ -216,13 +216,16 @@ adr_records() {
   fi
 }
 record_files=()
-declare -A record_dirs=()
+record_dirs=()
+made=""
 while IFS= read -r -d '' f; do
   [[ "$CHECKS_MODE" != worktree || -f "$f" ]] || continue
   record_files+=("$records/$f")
-  record_dirs["$records/${f%/*}"]=1
+  dir="$records/${f%/*}"
+  [[ "$dir" == "$made" ]] || record_dirs+=("$dir")
+  made="$dir"
 done < <(adr_records)
-if ((${#record_dirs[@]})) && mkdir -p "${!record_dirs[@]}"; then
+if ((${#record_dirs[@]})) && mkdir -p "${record_dirs[@]}"; then
   for f in "${record_files[@]}"; do
     : >"$f"
   done
