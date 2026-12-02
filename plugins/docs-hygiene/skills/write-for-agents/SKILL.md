@@ -225,7 +225,7 @@ stronger word: a more precise one, and a firm one only for a hard limit
 A request for a CLAUDE.md in a repository that has none can reach either surface.
 
 - **`init` (built-in command)**: generates a starter CLAUDE.md from the codebase and writes it.
-  The model and the person can both invoke it.
+  The model and the person can both invoke it ([record](reference/native-init.md)).
 - **This skill (marketplace plugin)**: writes and trims agent-consumed markdown against the
   doctrine above; it edits only the file or section it is given.
 
