@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh
+# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -51,6 +51,25 @@ fi
 expect "a plugin with no eval suite is skipped" 0 "::notice::plugins/none has no eval suite; skipped." \
   "$P" LIST=plugins/none ROOT="$T/root" DETERMINISTIC=false GITHUB_OUTPUT="$T/out3" -- "$S/plugin-eval/stage-suites.sh"
 if [[ "$(cat "$T/out3")" == go=false ]]; then ok "nothing staged writes go=false"; else fail "stage-suites wrote [$(cat "$T/out3")]"; fi
+
+mkdir -p "$T/src/demo/evals/c1" "$T/copies/demo"
+printf 'hi\n' >"$T/src/demo/evals/c1/prompt.md"
+printf 'stale\n' >"$T/copies/demo/stale.txt"
+expect "a plugin is copied and its copy's path printed" 0 "$T/copies/demo" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+if [[ -f "$T/copies/demo/evals/c1/prompt.md" && ! -e "$T/copies/demo/stale.txt" ]]; then
+  ok "the copy replaces an earlier one"
+else
+  fail "the copy kept stale files or missed the suite"
+fi
+expect "HOME/.ep is the default copy root" 0 "$T/home/.ep/demo" \
+  "$P" HOME="$T/home" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+expect "a relative copy root is refused" 1 "::error::PLUGIN_COPY_ROOT must be an absolute path" \
+  "$P" PLUGIN_COPY_ROOT=copies -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+expect "a copy root inside a repository is refused" 1 "::error::$ROOT/.ep sits inside the repository at $ROOT" \
+  "$P" PLUGIN_COPY_ROOT="$ROOT/.ep" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+expect "a missing plugin directory is refused" 1 "::error::$T/src/none is not a directory" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/none"
 
 expect "a missing bwrap is refused" 1 "::error::bwrap is not on PATH: the Bash sandbox needs it" \
   PATH="$T/empty" -- "$S/plugin-eval/check-bwrap.sh"

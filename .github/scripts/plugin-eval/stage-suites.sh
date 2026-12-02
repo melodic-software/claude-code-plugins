@@ -39,6 +39,7 @@ while IFS= read -r plugin; do
     echo "$split"
     eval_dir=evals-selected
   fi
+  dir=$(bash .base/.github/scripts/plugin-eval/copy-plugin.sh "$dir")
   staged+="$dir"$'\t'"$eval_dir"$'\n'
 done <<<"$LIST"
 if [ -z "$staged" ]; then

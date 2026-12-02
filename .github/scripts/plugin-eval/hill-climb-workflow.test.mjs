@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -118,11 +118,23 @@ test("only a compare pass drops cases that need an ungranted tool, so a hill-cli
     };
     stub(".base/.github/scripts/plugin-eval/deterministic-suite.mjs", "console.log(JSON.stringify({ kept: process.argv.slice(2) }));\n");
     stub(".base/plugins/evals/skills/validate/scripts/validate-cases.py", "");
+    stub(".base/.github/scripts/plugin-eval/copy-plugin.sh", readFileSync(new URL("./copy-plugin.sh", import.meta.url), "utf8"));
+    stub("plugin/evals/c1/prompt.md", "Say hi.\n");
+    const copies = join(work, "copies");
     for (const [compare, readOnly] of [["true", true], ["false", false]]) {
-      const out = spawnSync("bash", ["-e", "-c", script], { cwd: work, encoding: "utf8", env: { PATH: process.env.PATH, DIR: "plugin", CASE: "", CASES: "", COMPARE: compare } });
+      const ghOut = join(work, `gh-out-${compare}`);
+      writeFileSync(ghOut, "");
+      const out = spawnSync("bash", ["-e", "-c", script], {
+        cwd: work,
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, DIR: "plugin", CASE: "", CASES: "", COMPARE: compare, GITHUB_OUTPUT: ghOut, PLUGIN_COPY_ROOT: copies },
+      });
       assert.equal(out.status, 0, out.stderr);
       assert.equal(JSON.parse(out.stdout).kept.includes("--read-only"), readOnly, `COMPARE=${compare}`);
+      assert.equal(readFileSync(ghOut, "utf8"), `dir=${join(copies, "plugin")}\n`, "the pass runs the plugin's copy outside the checkout");
+      assert.ok(existsSync(join(copies, "plugin/evals/c1/prompt.md")));
     }
+    assert.match(step(leg, "Run the pass"), /\n {10}DIR: \$\{\{ steps\.stage-pass\.outputs\.dir \}\}\n/);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

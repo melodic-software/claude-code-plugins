@@ -390,6 +390,8 @@ jobs:
             echo "::error::the suite has no case with deterministic graders only"
             exit 1
           fi
+          copy=$(bash .base/.github/scripts/plugin-eval/copy-plugin.sh "$DIR")
+          echo "dir=$copy" >>"$GITHUB_OUTPUT"
 
       - name: Check out the pull request head
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite' && inputs.event-name == 'workflow_run'
@@ -622,7 +624,7 @@ jobs:
           LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
-          DIR: .base/plugins/${{ inputs.plugin }}
+          DIR: ${{ steps.stage-pass.outputs.dir }}
           TAGS: ${{ inputs.tags }}
           CASE: ${{ inputs.case }}
           MAX_COST: ${{ inputs.max-cost-usd }}
