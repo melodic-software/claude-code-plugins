@@ -2900,6 +2900,7 @@ jobs:
           MEDIA_RENDER_REQUIRE_DEPS: '1'
           INVENTORY_REQUIRE_ACORN: '1'
           CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
+          PLUGIN_TEST_REQUIRE_NODE: '1'
           VISUAL_COMPARE_REQUIRE: '1'
           VISUAL_COMPARE_DEPS_DIR: .work
           GUARDRAILS_REQUIRE_LEFTHOOK: '1'
@@ -3030,6 +3031,7 @@ jobs:
           ANIMATION_REQUIRE_DEPS: '1'
           INVENTORY_REQUIRE_ACORN: '1'
           CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
+          PLUGIN_TEST_REQUIRE_NODE: '1'
         run: |
           jq -r --arg leg "$LEG" '.[$leg] // [] | .[]' <<<"$PLAN" >"$RUNNER_TEMP/leg-suites.txt"
           if [ ! -s "$RUNNER_TEMP/leg-suites.txt" ]; then
