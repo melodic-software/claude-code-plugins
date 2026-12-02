@@ -35,8 +35,10 @@ export function meetsNodeFloor(version, engines) {
   return differs === -1 || have[differs] > floor[differs];
 }
 
+/** The server environment variables an auth block reads: an env ref's variable, or the names a command helper lists. */
 function credentialVariables(auth) {
-  return auth.type === 'sql-login' ? [auth.user.env, auth.password.env] : [];
+  if (auth.type !== 'sql-login') return [];
+  return [...new Set([auth.user, auth.password].flatMap((ref) => (Array.isArray(ref.command) ? ref.allowedEnv ?? [] : [ref.env])))];
 }
 
 export function registrationCommand({ environment, configPath, serverDir, auth }) {

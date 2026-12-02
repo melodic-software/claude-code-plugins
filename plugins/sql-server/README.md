@@ -26,7 +26,8 @@ every call. The plugin is off by default.
    `apply` installs the server into the plugin's data directory, which keeps its path across
    plugin updates, and prints one `claude mcp add` command per environment, which it runs once you
    confirm. The command names each credential by reference, `--env 'NAME=${NAME}'`, never by
-   value, and `apply` reads each registration back to confirm it. Project scope is refused, because
+   value (for a `command` reference, the names its `allowedEnv` lists), and `apply` reads each
+   registration back to confirm it. Project scope is refused, because
    the agent can edit the repository.
 
 The check is a script you can run on its own. From a checkout of this repository:
@@ -78,7 +79,7 @@ keeps its text and carries no code yet.
 
 | Code | Next step |
 |---|---|
-| `auth-failed` | check that the login the config names exists, is enabled and has its current password in the named variable |
+| `auth-failed` | check that the login the config names exists, is enabled and that its secret reference yields its current password; for entra-default, sign in again with the credential source it uses |
 | `busy` | every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs |
 | `committed` | nothing to do: the write committed |
 | `config-invalid` | fix the config file the message names, then restart the server |
@@ -106,7 +107,10 @@ keeps its text and carries no code yet.
 | `write-not-opted-in` | run the write from a registration started with --write on an environment whose write block names a write login |
 
 `phase` names where a call stopped: `queue` (waiting for a connection), `secret` (resolving the
-credentials), `connect`, `execute`, or `breaker` (the environment's breaker held the call off).
+credentials), `connect`, `execute`, or `breaker` (the environment's breaker held the call off). A
+`command` secret helper that runs past its timeout ends the call with `timeout` in the `secret`
+phase; any other helper failure is `auth-failed` there, and its message names the reference's
+config pointer and the provider's error code (see [Secret references](#secret-references)).
 `committed`, `failed-before-send`, `refused`, `rolled-back`, `rolled-back-count-mismatch`,
 `rolled-back-signature-mismatch` and `unknown` are reserved for the audited write and script
 outcomes; no call returns them yet.
@@ -137,7 +141,8 @@ the read principal in `auth` (see [Config](#config)). The read tools keep connec
 principal. Without `--write`, `write` refuses every call before it connects. The setup skill's
 registration commands leave `--write` out, so add it yourself to a registration you want to write
 through. They also forward only the read principal's credential variables. For a `sql-login`
-write principal, add one `--env 'NAME=${NAME}'` entry for each variable its `write.auth` names,
+write principal, add one `--env 'NAME=${NAME}'` entry for each variable its `write.auth` names
+(an env reference's variable, or the names a `command` reference's `allowedEnv` lists),
 such as `--env 'SQL_WRITER_USER=${SQL_WRITER_USER}' --env 'SQL_WRITER_PASSWORD=${SQL_WRITER_PASSWORD}'`,
 or the first approved `write` fails because the variable is not set. An `entra-default` write
 identity needs no extra `--env` entry: its `clientId` comes from the config.
@@ -237,10 +242,16 @@ its budget; a write never retries. After `breaker.failureThreshold` connect fail
 environment's breaker fails its calls at once with `unreachable` for `breaker.breakMs`, then lets
 one call try, doubling the break up to `breaker.maxBreakMs` while that call fails. Every session
 carries the application name `sql-server-plugin (agent session)`, or `connection.appName`, so a
-server's session list shows which sessions an agent opened. `sql-login` reads the user and
-password from the environment variables the config names when a connection opens. `entra-default`
-passes one `DefaultAzureCredential` (with `clientId` as its managed identity client id, when given)
-to `tedious`'s `token-credential` authentication.
+server's session list shows which sessions an agent opened. `sql-login` resolves the user and
+password through their [secret references](#secret-references) when a connection opens.
+`entra-default` passes a `DefaultAzureCredential` (with `clientId` as its managed identity client
+id and `tenantId` as its tenant, when given) to `tedious`'s `token-credential` authentication: one
+credential per identity for the process, shared by every environment with that identity and built
+again after a failed build. Pools are keyed by environment and principal, so two roles signing in
+as one login share a pool. When the server refuses a sign-in (error 18456), a principal with a
+`command` reference drops its remembered values and fetches them again, at most once per
+environment and role in each login-failure window; a read then retries its connect once with them, inside its budget
+and its one retry. A write never retries, but the next call uses the values fetched again.
 
 stderr gets one line per event: a connection discarded and why, a retry, a breaker opening, a
 cancel, a timeout and an unexpected error. A line about a statement names it by a 16-hex-digit
@@ -337,7 +348,7 @@ One JSON file, validated by [`schemas/config.v1.schema.json`](schemas/config.v1.
 path inside the project directory, a `schemaVersion` other than `1`, an unknown property, a
 `password` holding a value instead of a reference, a connection string property, and any value
 that looks like a password key-value pair or a connection string. Credentials are named by
-environment variable:
+reference, an environment variable or a helper command (see [Secret references](#secret-references)):
 
 ```json
 {
@@ -353,7 +364,7 @@ environment variable:
 }
 ```
 
-`auth.type` is `sql-login` or `entra-default` (an optional `clientId`). Each environment's
+`auth.type` is `sql-login` or `entra-default` (an optional `clientId` and `tenantId`). Each environment's
 `limits` takes `requestTimeoutMs`, `lockTimeoutMs` (below `requestTimeoutMs`), `rowCap`,
 `wallClockMs` (at least `requestTimeoutMs`), `deadlockPriority`, `maxDop`, `maxGrantPercent`,
 `maxQueue` and `maxResultChars`. `defaults` takes the same limits, at its top level or under
@@ -362,8 +373,12 @@ wins. Values neither sets take the chosen row of
 [reference/read-safety-measurement.md](reference/read-safety-measurement.md#chosen-defaults). An
 environment may
 add `"write": { "auth": { ... } }`, the write principal a `--write` registration's `write` tool
-connects as, in the same two shapes; the server refuses one that names the read principal's
-variables or Entra identity unless the environment is `filtered-admin`.
+connects as, in the same two shapes; the server refuses one that names the read principal unless
+the environment is `filtered-admin`. A `sql-login` principal is its `user` reference (the
+variable an env reference names, or a command reference's exact argv), so a write block whose user
+reference equals the read one's is refused whatever its password reference names; an
+`entra-default` principal is its `clientId` and `tenantId`, compared case-blind, so two blocks
+with neither are one principal.
 
 The rest of an environment's keys are optional:
 
@@ -400,6 +415,53 @@ limit in force and its connection settings (`caFile` only as set or not). A cred
 or still holds its own `${NAME}` reference is refused before any login, naming the variable. A
 config saved with a byte order mark or CRLF line ends loads the same as one without.
 
+### Secret references
+
+A `sql-login` `user` or `password` is a reference, never a value:
+
+- `{ "env": "NAME" }` reads the server's environment variable `NAME`.
+- `{ "command": ["/abs/path/helper", "arg", ...] }` runs a helper program and reads the value from
+  its stdout. Optional keys: `timeoutMs` (default `SECRET_COMMAND_TIMEOUT_MS`), `maxStdoutBytes`
+  (default `SECRET_COMMAND_MAX_STDOUT_BYTES`), and `allowedEnv`, server environment variables the
+  helper receives.
+
+Credentials resolve lazily, on the first connection that needs them, and a resolved value is kept
+in memory for the process. One helper per reference runs at a time, and concurrent calls share
+it; a call whose own budget runs out stops waiting without ending the shared fetch.
+
+The helper runs with no shell. The loader refuses a first element that is not an absolute path,
+and an argv element that looks like a password pair or a connection string: arguments name where
+the value lives, never the value. On Windows a `.bat` or `.cmd` target is refused before anything
+runs: point the reference at an executable, or at a script run by an absolute `node` or `pwsh`
+path. The helper's stdin is closed, so it must never prompt; it runs in the system temporary
+directory, outside the project; and its environment holds only the path, profile and system-root
+variables plus the names `allowedEnv` lists, never the server's other credential variables.
+
+#### Secret command exit-code contract
+
+| Helper does | Server result |
+|---|---|
+| exit 0, the value on stdout | the value, with one trailing `\n` or `\r\n` removed; empty output, a further line break or output over `maxStdoutBytes` is a hard failure |
+| exit 75 (`EX_TEMPFAIL` in sysexits) | a soft failure: a temporary one |
+| any other exit code, or death by a signal | a hard failure |
+| runs past `timeoutMs` | the helper's whole process tree is ended, and the call fails softly; when the kill cannot reach the tree, the failure is hard |
+
+stderr is discarded by the operating system and never shown, logged or stored, so a helper may
+write diagnostics there. A failure names the reference's config pointer, an error code (for
+example `secret-command-exit`, `secret-command-timeout` or `secret-command-batch`), the exit code
+or signal and whether it timed out; it never holds an argv element or any helper output.
+
+Every resolved password is registered with one redactor that every output passes through before
+it is written: each tool result, error and JSON-RPC message on stdout, and each stderr line. It
+removes the value in its raw, JSON-escaped, URL, base64 and other encoded forms, and the value of
+any password in connection-string, JSON or URL text. A login name is never registered, so a
+`SUSER_SNAME()` result stays readable.
+
+Residual risks: a descendant that leaves the helper's process tree (on POSIX one that calls
+`setsid` or `setpgid`; on Windows one that breaks away from the job or is orphaned before the kill
+walks the tree) escapes the timeout kill. The helper runs as the server's user, with everything
+that user can reach, and anyone who can edit the config chooses what runs.
+
 ## Tests
 
 The server, its setup scripts and its tests need Node.js 22.20 or later (`engines` in
@@ -435,7 +497,8 @@ It creates three databases, `app`, `other` and `beta`, a read-only login that ca
 registration confined to `app`, first without `--write` and then with it, then on one serving
 two environments, `local` (`app`) and `beta`, from a config whose environments name the variables
 that hold each login. Each password is generated for the run and reaches the plugin's
-server only through environment variables. It then checks the S1/S2, S4, S5, S6 and S7
+server only through environment variables; `beta`'s password reaches it through a `command`
+secret reference whose helper reads that variable, echoes it to its own stderr and prints it. It then checks the S1/S2, S4, S5, S6 and S7
 requirements of
 [#5940](https://github.com/melodic-software/claude-code-plugins/issues/5940), then the environment
 allow-list check B1/S140, and prints one line per check:

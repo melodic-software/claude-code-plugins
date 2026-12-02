@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { effectiveSettings } from '../../../src/kernel/config/defaults.mjs';
 import { DriverError } from '../../../src/kernel/session/driver-error.mjs';
 import { compareConnectionIdentity } from '../../../src/kernel/session/pool-registry.mjs';
-import { bind, flush, harness, requests, track } from './harness.mjs';
+import { READER, WRITER, bind, flush, harness, poolOf, requests, track } from './harness.mjs';
 
 const opens = (driver) => driver.log.filter((entry) => entry.event === 'open');
 
@@ -23,7 +23,7 @@ describe('isolation between environments in one process', () => {
         ['beta-db.example.test', 14331, 'shop_east', 'fake'],
       ],
     );
-    assert.deepEqual(Object.keys(h.registry.stats().pools).sort(), ['alpha\u0000read', 'beta\u0000read', 'beta\u0000write']);
+    assert.deepEqual(Object.keys(h.registry.stats().pools).sort(), [poolOf('alpha', READER), poolOf('beta', READER), poolOf('beta', WRITER)].sort());
     assert.deepEqual(h.identity.calls, [alpha.auth, beta.auth, beta.write.auth]);
   });
 
@@ -88,7 +88,7 @@ describe('isolation between environments in one process', () => {
     assert.deepEqual(h.driver.log.filter((entry) => entry.event === 'closed').map((entry) => entry.id), [1, 3]);
     await assert.rejects(h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]), { code: 'config-invalid', environment: 'alpha' });
     await h.session(beta).run('app', [{ sql: 'SELECT 2 AS n' }]);
-    assert.equal(h.registry.stats().pools['beta\u0000read'].open, 1);
+    assert.equal(h.registry.stats().pools[poolOf('beta', READER)].open, 1);
   });
 
   it('RETIRE the connection-identity comparison names what changed', () => {
@@ -319,6 +319,20 @@ describe('the login-failure hook', () => {
     });
     await h.session(bind('alpha')).run('app', [{ sql: 'SELECT 1 AS n' }]);
     assert.equal(h.driver.attempts(), 2);
+  });
+
+  it('LOGIN-HOOK the retry after a re-fetch signs in with the re-fetched credential', async () => {
+    let password = 'before-refetch';
+    const h = harness({
+      driver: { connectError: (attempt) => (attempt === 1 ? { kind: 'login', number: 18456, message: 'Login failed.' } : undefined) },
+      authentication: () => ({ type: 'default', options: { userName: 'reader', password } }),
+      onLoginFailure: async () => {
+        password = 'after-refetch';
+        return true;
+      },
+    });
+    await h.session(bind('alpha')).run('app', [{ sql: 'SELECT 1 AS n' }]);
+    assert.deepEqual(opens(h.driver).map(({ target }) => target.authentication.options.password), ['before-refetch', 'after-refetch']);
   });
 
   it('LOGIN-HOOK a write never retries its connect, even when the hook re-fetched', async () => {

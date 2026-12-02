@@ -37,5 +37,18 @@ export function mergeDefaults(defaults, entry) {
   };
 }
 
-export const samePrincipal = (a, b) =>
-  a.type === b.type && a.user?.env === b.user?.env && a.clientId?.toLowerCase() === b.clientId?.toLowerCase();
+/** What a secret reference names: the variable for env, the exact argv for command. */
+const secretRefKey = (ref) => (Array.isArray(ref?.command) ? ['command', ...ref.command] : ['env', ref?.env]);
+
+/**
+ * The login an auth block signs in as, as one comparable string. A sql-login principal is its
+ * user reference, so a password change keeps the principal; an entra-default principal is its
+ * client id and tenant, case-blind.
+ */
+export function principalKey(auth) {
+  if (auth?.type === 'sql-login') return JSON.stringify([auth.type, ...secretRefKey(auth.user)]);
+  if (auth?.type === 'entra-default') return JSON.stringify([auth.type, auth.clientId?.toLowerCase() ?? null, auth.tenantId?.toLowerCase() ?? null]);
+  return JSON.stringify([auth?.type ?? null]);
+}
+
+export const samePrincipal = (a, b) => principalKey(a) === principalKey(b);

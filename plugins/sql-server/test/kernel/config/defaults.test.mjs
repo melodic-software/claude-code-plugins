@@ -27,6 +27,8 @@ describe('defaults match the chosen row of reference/read-safety-measurement.md'
       'RETRY_BASE_DELAY_MS',
       'RETRY_MAX_DELAY_MS',
       'RETRY_MAX_RETRIES',
+      'SECRET_COMMAND_MAX_STDOUT_BYTES',
+      'SECRET_COMMAND_TIMEOUT_MS',
       'isolation',
       'lockTimeoutMs',
       'requestTimeoutMs',

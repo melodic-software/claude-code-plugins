@@ -36,10 +36,15 @@
  *   Opens and signs in one connection; an abort closes the half-open connection.
  *
  * @typedef {object} SecretProvider
- * @property {(name: string) => string} read The named secret's value; throws, naming the secret and never a value, when it is not set.
+ * @property {(ref: object, options?: { key?: string, label?: string, signal?: AbortSignal }) => Promise<string>} resolve
+ *   The value a secret reference names; rejects naming the reference (label) and never a value. key keys any
+ *   memo or single flight the provider keeps.
+ * @property {(ref: object) => object} describe What the reference is, for setup; never a value or an argv element.
  *
  * @typedef {object} IdentityProvider
- * @property {(auth: object) => Promise<object>} authentication The driver's authentication block for one config auth entry.
+ * @property {(environment: string, principal: object, options?: { role?: 'read' | 'write', signal?: AbortSignal }) => Promise<object>} authFor
+ *   The driver's authentication block for one config auth entry of one environment.
+ * @property {(principal: object) => string} principalKey The login an auth entry signs in as, comparable across entries.
  *
  * @typedef {object} Clock
  * @property {(callback: () => void, ms: number) => unknown} setTimeout
@@ -59,8 +64,8 @@
 
 export const PORTS = Object.freeze({
   driver: Object.freeze(['open']),
-  secret: Object.freeze(['read']),
-  identity: Object.freeze(['authentication']),
+  secret: Object.freeze(['resolve', 'describe']),
+  identity: Object.freeze(['authFor', 'principalKey']),
   clock: Object.freeze(['setTimeout', 'clearTimeout', 'now', 'monotonic']),
   config: Object.freeze(['read']),
   audit: Object.freeze(['record']),

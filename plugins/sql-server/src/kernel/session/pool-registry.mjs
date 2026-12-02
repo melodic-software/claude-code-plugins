@@ -20,7 +20,13 @@ export class CallCancelled extends Error {
   }
 }
 
-export const poolKey = (environment, role) => `${environment}\u0000${role}`;
+/** One pool per environment and principal: two roles signing in as one login share it. */
+export const poolKey = (environment, principal) => `${environment}\u0000${principal}`;
+
+const roleKey = (environment, role) => `${environment}\u0000${role}`;
+
+const retiredError = (environment) =>
+  new ToolInputError(`${environment}: its connections were retired by a config change; retry the call`, { code: 'config-invalid', environment });
 
 const hostKey = ({ server, port }) => `${server.toLowerCase()}:${port ?? ''}`;
 
@@ -51,7 +57,7 @@ export function compareConnectionIdentity(before, after, role, settingsBefore, s
 }
 
 /**
- * The connections of every environment one process serves: a pool per (environment, role)
+ * The connections of every environment one process serves: a pool per (environment, principal)
  * with FIFO waiters, each holding the deadline its call started with; idle and lifetime
  * closes; per-pool, process and per-host caps; one breaker per environment; and a connect
  * that retries a transient failure once, inside the budget, for reads only.
@@ -71,6 +77,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   const inFlightByHost = new Map();
   const breakers = new Map();
   const loginFailures = new Map();
+  const retiredRoles = new Set();
   let closed = false;
   let nextEntry = 0;
 
@@ -79,9 +86,10 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   function poolFor(key, binding, role, settings) {
     let pool = pools.get(key);
     if (pool === undefined) {
-      pool = { key, environment: binding.environment, role, settings, host: hostKey(binding), open: 0, idle: [], retired: false, closing: 0 };
+      pool = { key, environment: binding.environment, role, roles: new Set(), settings, host: hostKey(binding), open: 0, idle: [], retired: false, closing: 0 };
       pools.set(key, pool);
     }
+    pool.roles.add(role);
     return pool;
   }
 
@@ -336,21 +344,17 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     const { binding, settings, role, deadline, signal, identity, auth } = request;
     const environment = binding.environment;
     const trial = passBreaker(environment, settings);
-    const authentication = await within(
-      () => identity.authentication(auth),
-      deadline,
-      'secret',
-      environment,
-      signal,
-    ).catch((error) => {
-      if (trial) breakerFor(environment, settings).trial = false;
-      if (error instanceof OutcomeError || error instanceof CallCancelled) throw error;
-      throw new OutcomeError(error instanceof Error ? error.message : `${environment}: the identity provider failed`, {
-        code: 'auth-failed',
-        phase: 'secret',
-        environment,
+    const signIn = () =>
+      within(() => identity.authFor(environment, auth, { role, signal }), deadline, 'secret', environment, signal).catch((error) => {
+        if (trial) breakerFor(environment, settings).trial = false;
+        if (error instanceof OutcomeError || error instanceof CallCancelled) throw error;
+        throw new OutcomeError(error instanceof Error ? error.message : `${environment}: the identity provider failed`, {
+          code: 'auth-failed',
+          phase: 'secret',
+          environment,
+        });
       });
-    });
+    let authentication = await signIn();
 
     let tries = 0;
     const mayRetry = () => role === 'read' && tries <= settings.retry.maxRetries;
@@ -368,7 +372,10 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
           if (trial) breakerFor(environment, settings).trial = false;
           throw error;
         }
-        if (raw?.kind === 'login' && raw.number === LOGIN_FAILED && (await loginHook(environment, role)) && mayRetry()) continue;
+        if (raw?.kind === 'login' && raw.number === LOGIN_FAILED && (await loginHook(environment, role)) && mayRetry()) {
+          authentication = await signIn();
+          continue;
+        }
         const left = deadline - clock.monotonic();
         if (transient(raw) && mayRetry()) {
           const floor = raw.number === THROTTLED ? Math.max(settings.retry.baseDelayMs, THROTTLED_FLOOR_MS) : settings.retry.baseDelayMs;
@@ -395,7 +402,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
 
   async function loginHook(environment, role) {
     if (onLoginFailure === undefined) return false;
-    const key = poolKey(environment, role);
+    const key = roleKey(environment, role);
     const last = loginFailures.get(key);
     if (last !== undefined && clock.monotonic() - last < LOGIN_FAILURE_WINDOW_MS) return false;
     loginFailures.set(key, clock.monotonic());
@@ -453,9 +460,9 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       const environment = binding.environment;
       if (closed) throw new OutcomeError(`${environment}: the server is shutting down`, { code: 'unreachable', phase: 'queue', environment });
       if (signal?.aborted) throw new CallCancelled();
-      const key = poolKey(environment, role);
-      const pool = poolFor(key, binding, role, settings);
-      if (pool.retired) throw new ToolInputError(`${environment}: its connections were retired by a config change; retry the call`, { code: 'config-invalid', environment });
+      if (retiredRoles.has(roleKey(environment, role))) throw retiredError(environment);
+      const pool = poolFor(poolKey(environment, request.identity.principalKey(request.auth)), binding, role, settings);
+      if (pool.retired) throw retiredError(environment);
       const queuedAhead = waiters.some((waiter) => waiter.pool === pool);
       const grant = queuedAhead ? undefined : tryGrant(pool, database);
       const granted = grant ? admit(pool, grant) : await wait(pool, database, deadline, signal, environment);
@@ -476,22 +483,18 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     },
 
     /**
-     * Retires one key: idle connections close now, in-use ones on release, waiters and new
-     * checkouts are refused. Resolves once the key holds no connection.
+     * Retires one environment and role: idle connections of its pools close now, in-use ones on
+     * release, waiters and new checkouts are refused. Resolves once its idle connections closed.
      */
     retire(environment, role) {
-      const key = poolKey(environment, role);
-      const pool = pools.get(key);
-      if (pool === undefined) {
-        pools.set(key, { key, environment, role, settings: undefined, host: '', open: 0, idle: [], retired: true });
-        return Promise.resolve();
-      }
-      pool.retired = true;
-      for (const waiter of waiters.filter((candidate) => candidate.pool === pool)) {
+      retiredRoles.add(roleKey(environment, role));
+      const retiring = [...pools.values()].filter((pool) => pool.environment === environment && pool.roles.has(role));
+      for (const pool of retiring) pool.retired = true;
+      for (const waiter of waiters.filter((candidate) => retiring.includes(candidate.pool))) {
         waiters.splice(waiters.indexOf(waiter), 1);
-        waiter.settle(() => waiter.reject(new ToolInputError(`${environment}: its connections were retired by a config change; retry the call`, { code: 'config-invalid', environment })));
+        waiter.settle(() => waiter.reject(retiredError(environment)));
       }
-      return Promise.all([...pool.idle].map((entry) => closeEntry(pool, entry, 'retired'))).then(() => undefined);
+      return Promise.all(retiring.flatMap((pool) => [...pool.idle].map((entry) => closeEntry(pool, entry, 'retired')))).then(() => undefined);
     },
 
     /** Open connections, idle connections and waiters per key, and calls in flight per host. */

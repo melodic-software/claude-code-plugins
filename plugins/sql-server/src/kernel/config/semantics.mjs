@@ -14,6 +14,17 @@ const LOOPBACK_HOST = new RegExp(`^(localhost|127(\\.${OCTET}){3}|::1)$`, 'iu');
  */
 export const isLoopback = (server) => LOOPBACK_HOST.test(server.split('\\')[0]);
 
+/** A POSIX absolute path, a drive-qualified Windows path, or a UNC path; never one resolved against a directory. */
+const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/]|\\\\)/u;
+
+/** Each command secret reference of an auth block whose program is not named by an absolute path. */
+function relativeCommands(auth, at) {
+  if (auth?.type !== 'sql-login') return [];
+  return ['user', 'password']
+    .filter((field) => Array.isArray(auth[field]?.command) && !ABSOLUTE_PATH.test(auth[field].command[0]))
+    .map((field) => `${at}/${field}/command/0: must be an absolute path, so the helper never resolves against the project or PATH`);
+}
+
 /**
  * Rules that span keys, checked after the schema passes. Each message is a JSON
  * pointer of property names and the rule it breaks, never a property value.
@@ -29,6 +40,7 @@ export function validateSemantics(config) {
     const { limits, readMode, read, connection, retry } = mergeDefaults(config.defaults, entry);
     const effective = withDefaultLimits(limits);
     const local = entry.local === true;
+    errors.push(...relativeCommands(entry.auth, `${at}/auth`), ...relativeCommands(entry.write?.auth, `${at}/write/auth`));
 
     entry.databases.forEach((item, i) => {
       const reason = allowListItemReason(item);

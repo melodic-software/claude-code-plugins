@@ -269,11 +269,19 @@
         "clientId": {
           "type": "string",
           "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "tenantId": {
+          "description": "The tenant the credential signs in to, when it is not the default one.",
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
         }
       }
     },
     "secretRef": {
       "description": "Names where a credential lives; the value itself never appears in the config.",
+      "oneOf": [{ "$ref": "#/$defs/envSecretRef" }, { "$ref": "#/$defs/commandSecretRef" }]
+    },
+    "envSecretRef": {
       "type": "object",
       "additionalProperties": false,
       "required": ["env"],
@@ -282,6 +290,27 @@
           "description": "The environment variable that holds the value.",
           "type": "string",
           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        }
+      }
+    },
+    "commandSecretRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command"],
+      "properties": {
+        "command": {
+          "description": "A helper run with no shell: an absolute program path, then its arguments. It prints the value on stdout and exits 0 (README, Secret command exit-code contract). Arguments never carry a secret.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "timeoutMs": { "description": "How long the helper may run before its process tree is ended.", "type": "integer", "minimum": 1 },
+        "maxStdoutBytes": { "description": "The most bytes the helper may print.", "type": "integer", "minimum": 1, "maximum": 1048576 },
+        "allowedEnv": {
+          "description": "Server environment variables the helper receives beyond the path, profile and system-root ones.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
         }
       }
     }

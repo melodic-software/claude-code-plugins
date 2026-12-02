@@ -53,6 +53,8 @@ schema refuses, can serve as the no-control baseline.
 | `BREAKER_FAILURE_THRESHOLD` | 5 | The default for `breaker.failureThreshold`, consecutive connect failures (judgment; [circuit breaker pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker)) |
 | `BREAKER_BREAK_MS` | 30000 | The default for `breaker.breakMs`, doubled after each failed trial (judgment, after the same pattern) |
 | `BREAKER_MAX_BREAK_MS` | 300000 | The default for `breaker.maxBreakMs` (judgment) |
+| `SECRET_COMMAND_TIMEOUT_MS` | 8000 | The default `timeoutMs` of a `command` secret reference: the bound the server the plugin replaces put on a secret store fetch (judgment from its observed behavior) |
+| `SECRET_COMMAND_MAX_STDOUT_BYTES` | 65536 | The default `maxStdoutBytes` of a `command` secret reference: far above a password or token, still a small bound on what one helper can make the server hold (judgment) |
 
 The basis above cites the tables in Results by name rather than by figure, so a rerun that moves the
 numbers leaves it accurate. If a rerun breaks one of these statements, revisit the chosen row.

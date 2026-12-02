@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { after, describe, it } from 'node:test';
+import { systemClock } from '../../src/adapters/clock/system.mjs';
+import { createFakeDriver } from '../../src/adapters/driver/fake.mjs';
+import { main } from '../../src/main.mjs';
+
+const SENTINEL = 'sentinel-7c-"q\\5d1e';
+const FORMS = [SENTINEL, JSON.stringify(SENTINEL).slice(1, -1), JSON.stringify(JSON.stringify(SENTINEL).slice(1, -1)).slice(1, -1)];
+
+const dir = mkdtempSync(join(tmpdir(), 'sql-server-sentinel-'));
+const projectDir = mkdtempSync(join(tmpdir(), 'sql-server-sentinel-project-'));
+after(() => {
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(projectDir, { recursive: true, force: true });
+});
+
+/** A helper that prints the value to stderr and stdout, then ends as the script says. */
+const helper = (tail = '') => ({
+  command: [process.execPath, '-e', `process.stderr.write(process.env.S7_SECRET);process.stdout.write(process.env.S7_SECRET);${tail}`],
+  allowedEnv: ['S7_SECRET'],
+});
+
+const HELPERS = {
+  'exit-0': helper(),
+  'exit-1': helper('process.exitCode=1'),
+  'soft-exit': helper('process.exitCode=75'),
+  hang: { ...helper('setTimeout(()=>{},60000)'), timeoutMs: 300 },
+  'extra-lines': helper('process.stdout.write("\\nmore")'),
+};
+
+function configFile() {
+  const environments = Object.fromEntries(
+    Object.entries(HELPERS).map(([name, password]) => [
+      name,
+      { server: `${name}.example.test`, databases: ['app'], auth: { type: 'sql-login', user: { env: 'S7_USER' }, password } },
+    ]),
+  );
+  const path = join(dir, 'config.json');
+  writeFileSync(path, JSON.stringify({ schemaVersion: 1, environments }));
+  return path;
+}
+
+async function serve(driver, messages) {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const stderr = new PassThrough();
+  let out = '';
+  let err = '';
+  output.on('data', (chunk) => (out += chunk));
+  stderr.on('data', (chunk) => (err += chunk));
+  const argv = ['--config', configFile(), ...Object.keys(HELPERS).flatMap((name) => ['--environment', name])];
+  const running = main({ argv, input, output, stderr, projectDir, driver, clock: systemClock, env: { ...process.env, S7_USER: 'reader', S7_SECRET: SENTINEL } });
+  input.end(messages.map((message) => `${JSON.stringify(message)}\n`).join(''));
+  assert.equal(await running, 0);
+  return { out, err };
+}
+
+const query = (id, environment, sql = 'SELECT 1 AS one') => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'query', arguments: { environment, sql } } });
+
+describe('S85 no resolved secret reaches any server output', () => {
+  it('S85 a helper echoing its value to stderr, a refused sign-in quoting the password, its re-fetch, a result holding it, and every helper failure leave no value on stdout or stderr', async () => {
+    const seen = [];
+    const refusing = createFakeDriver({
+      connectError: (attempt, target) => {
+        seen.push(target.authentication.options.password);
+        return { kind: 'login', number: 18456, message: `Login failed; the password ${target.authentication.options.password} was refused` };
+      },
+    });
+    const failed = await serve(refusing, [query(1, 'exit-0'), query(3, 'exit-1'), query(4, 'soft-exit'), query(5, 'hang'), query(6, 'extra-lines')]);
+    assert.deepEqual(seen, [SENTINEL, SENTINEL], 'the helper handed its value to the sign-in, and the refusal re-fetched it for one retry');
+
+    const answering = createFakeDriver({ answer: (sql) => (sql.includes('leak') ? [{ value: SENTINEL, note: `Password=${SENTINEL};` }] : undefined) });
+    const answered = await serve(answering, [query(2, 'exit-0', 'SELECT leak AS value')]);
+
+    const responses = [failed, answered].flatMap(({ out }) => out.trim().split('\n').map((line) => JSON.parse(line)));
+    const byId = Object.fromEntries(responses.map((response) => [response.id, response.result]));
+    assert.deepEqual(Object.keys(byId).sort(), ['1', '2', '3', '4', '5', '6']);
+    assert.equal(byId[1].structuredContent.code, 'auth-failed');
+    assert.equal(byId[2].isError, false);
+    assert.deepEqual(byId[2].structuredContent.rows, [['[redacted]', 'Password=[redacted];']]);
+    assert.match(byId[3].content[0].text, /secret-command-exit \(exit code 1,/);
+    assert.match(byId[4].content[0].text, /secret-command-soft-exit \(exit code 75,/);
+    assert.deepEqual([byId[5].structuredContent.code, byId[5].structuredContent.phase], ['timeout', 'secret']);
+    assert.match(byId[6].content[0].text, /secret-command-output-lines/);
+    for (const { out, err } of [failed, answered]) {
+      for (const form of FORMS) {
+        assert.equal(out.includes(form), false, `stdout holds the value as ${JSON.stringify(form)}`);
+        assert.equal(err.includes(form), false, `stderr holds the value as ${JSON.stringify(form)}`);
+      }
+    }
+  });
+});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { call, cancel, stack, stdio, until } from './stack.mjs';
+import { ALPHA_READ, call, cancel, stack, stdio, until } from './stack.mjs';
 
 const hangStatements = { answer: (sql, { batch }) => (batch ? undefined : 'hang') };
 const events = (fake, event) => fake.log.filter((entry) => entry.event === event);
@@ -13,9 +13,9 @@ describe('notifications/cancelled', () => {
     io.send(call(1, 'query', { sql: 'SELECT 1 AS n' }));
     await until(() => events(s.fake, 'request').some((entry) => !entry.batch), 'the first statement');
     io.send(call(2, 'query', { sql: 'SELECT 2 AS n' }));
-    await until(() => s.registry.stats().pools['alpha\u0000read'].waiters === 1, 'the second call to queue');
+    await until(() => s.registry.stats().pools[ALPHA_READ].waiters === 1, 'the second call to queue');
     io.send(cancel(2));
-    await until(() => s.registry.stats().pools['alpha\u0000read'].waiters === 0, 'the queue to empty');
+    await until(() => s.registry.stats().pools[ALPHA_READ].waiters === 0, 'the queue to empty');
     assert.equal(s.fake.attempts(), 1, 'the cancelled call never connected');
     io.send(cancel(1));
     io.end();

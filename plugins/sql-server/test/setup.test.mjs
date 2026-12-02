@@ -87,6 +87,20 @@ describe('check-setup.mjs', () => {
     }
   });
 
+  it('prints a registration for a command ref that passes only the names the helper lists', () => {
+    const helper = { command: ['/opt/helper/fetch', 'alpha'], allowedEnv: ['FETCH_TOKEN'] };
+    const config = {
+      schemaVersion: 1,
+      environments: { alpha: { server: 'localhost', databases: ['app'], auth: { type: 'sql-login', user: { env: 'SQL_READER_USER' }, password: helper } } },
+    };
+    const result = check('--config', writeConfig('command-ref.json', JSON.stringify(config)), '--environment', 'alpha');
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const command = /^INFO {2}register alpha: (.*)$/m.exec(result.stdout)?.[1];
+    assert.ok(command?.startsWith('claude mcp add '), result.stdout);
+    assert.ok(!command.includes('undefined'), command);
+    assert.deepEqual([...command.matchAll(/--env '?([A-Z_]+)=/g)].map((match) => match[1]), ['SQL_READER_USER', 'FETCH_TOKEN']);
+  });
+
   it('fails a server copy of another version, and one missing its dependencies', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'sql-server-setup-data-'));
     const manifest = join(dataDir, 'server', '.claude-plugin');
