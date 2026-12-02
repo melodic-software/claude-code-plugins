@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/scripts/tests/fixtures/projects/-work-repo/*.jsonl plugins/session-flow/scripts/save_point.py
+# test-scope: plugins/session-flow/scripts/tests/fixtures/projects/-work-repo/*.jsonl plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json
 
 from __future__ import annotations
 
