@@ -1304,9 +1304,9 @@ actually enforces, never "read-only" (Pointer: for plugin agent frontmatter, see
 - **Decision:** this agent has one dispatch site, the Trust section of the `/planning:interview`
   shared lane, and its description says not to invoke it directly, so the multiple-sites clause is
   unmet; the enforced tool restriction carries it. An upload is a file no one has reviewed, and the
-  `Read`-only cage is what contains a plant the reader obeys: it cannot write, run commands, fetch,
-  or spawn agents. Inline instructions can only ask a generic subagent not to use a tool, so only
-  a definition's `tools` list enforces the cage. The site passes no `model` or `effort`, so the pins hold,
+  `Read`-only tools list limits what a planted instruction can do if the reader obeys it: the agent
+  cannot write, run commands, fetch, or spawn agents. Inline instructions can only ask a generic
+  subagent not to use a tool, so only a definition's `tools` list enforces the restriction. The site passes no `model` or `effort`, so the pins hold,
   and names no generic fallback: the plugin ships the agent, so there is nothing to presence-gate.
   Model: `opus` keeps the reader at least as strong as the text trying to steer it. Effort:
   `medium` bounds one file's read, and `maxTurns` bounds it further.
