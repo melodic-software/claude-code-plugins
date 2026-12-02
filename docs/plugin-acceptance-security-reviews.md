@@ -53,7 +53,7 @@ new trust surface re-triggers this review.
 - **Data egress (5).** Three channels, all consumer-initiated, no telemetry:
   - `api.github.com` via the consumer's **own** `gh` auth. Bare invocations are read-only by
     written contract (write-capability guard: no field/input flags, no non-GET method, no GraphQL
-    `mutation`); writes exist only behind `--apply` → consumer-declared routing → per-step user
+    `mutation`); writes exist only behind `--apply`, then consumer-declared routing, then a per-step user
     confirm naming the exact command and its doc provenance.
   - Official GitHub docs (`docs.github.com` et al.) runtime fetches for grounding, the D4
     zero-vendored-knowledge posture; read-only, with a fetch-integrity rung and a
@@ -82,61 +82,6 @@ new trust surface re-triggers this review.
 
 **Verdict: ACCEPT.** Surfaces 1, 2 and 7 are absent, 3 and 4 conform, surface 5's browser-automation channel is
 accepted with the layered gates above, and surface 6 is first-party.
-
-## Review record: `dometrain` (ACCEPT, 2026-07-22)
-
-Reviewed at `0.1.0`; a version bump adding a new trust surface re-triggers this review. Since 0.5.0 the
-plugin ships no server and no `userConfig`; the update script stays in `dometrain`.
-
-**This record is stale, and a re-review is owed (recorded 2026-08-28).** The plugin shipped `0.2.7`
-when this note was written. Eleven releases landed between the reviewed version and that one, and no record says
-whether any of them added a trust surface, which is the condition the re-trigger above turns on.
-Answering it takes a review, so it cannot be settled either way by reading this page. Until that
-review runs, the ACCEPT below describes `0.1.0` and states nothing about what a consumer installs
-today. The re-review was not performed when this note was written; it is logged as owed.
-
-- **Code execution (1).** None. No hooks; `update/scripts/update.sh` is not wired to any event
-  and is not model-reachable: `update/SKILL.md` carries `disable-model-invocation: true`, so it
-  runs only on a maintainer's explicit `/dometrain:update` invocation.
-- **MCP servers (2).** The remote server itself: third-party (Dometrain-hosted), `http`
-  transport, Bearer auth via `userConfig.dometrain_api_key` (never hardcoded), `defaultEnabled:
-  false`. **Data egress / prompt-injection:** search queries and lesson IDs are sent to
-  `mcp.dometrain.com`; responses are curated lesson text, which IS a genuine
-  indirect-prompt-injection surface. The risk is that returned text could steer Claude's use of
-  *other* tools already in the session (Bash, Write, other MCP servers), not whether Dometrain's
-  own tools are mutating (they are all read-only). Mitigated the same way this repo's `github`
-  plugin already accepts this class of risk (its prompt-injection item): `grounding/SKILL.md` carries a standing
-  instruction treating all `search_dometrain`/`search_code`/`get_lesson` results as untrusted
-  reference data, never instructions, backed by an anti-pattern eval case. That is an advisory,
-  model-honored defense, not a runtime-enforced one. Explicit trust decision: **ACCEPT**, third-party, rationale =
-  read-only course-content grounding, no destructive tool surface, user's own
-  paid-subscription-scoped token, `defaultEnabled: false`, standing untrusted-data instruction.
-- **Consumer config (3).** One sensitive required `userConfig` string
-  (`dometrain_api_key`), documented.
-- **Cache isolation (4).** All skill/script paths resolve via `${CLAUDE_PLUGIN_ROOT}`-relative
-  or script-own-location-relative paths (matching `context7`'s pattern); the `update.sh` upstream
-  fetch reaches `raw.githubusercontent.com`, a documented, justified outbound call (criterion 5),
-  not a `../` reach-out.
-- **Data egress (5).** Two channels: (a) the MCP server itself, covered under (2); (b)
-  `update/scripts/update.sh`'s fetch of Dometrain's public GitHub-raw skill content, read-only
-  and never model-reachable: `update/SKILL.md`'s `disable-model-invocation: true` means only a
-  human explicitly running `/dometrain:update` fires it, never the model on its own initiative and
-  never from the installed plugin cache absent that explicit human action. No data leaves beyond
-  the anonymous GET itself. No telemetry.
-- **Provenance & third-party trust (6).** First-party plugin manifest/config (Melodic Software
-  authored), but it wires TWO third-party trust surfaces: Dometrain's MCP server (the primary
-  trust delegation, covered under (2)) and Dometrain's own public skill content as a
-  vendored/reviewed text dependency (covered under (4)/(5)). Every sync is human-reviewed
-  before a baseline refresh, never auto-applied, so the trust surface is bounded by that review
-  gate, not blind ingestion. Note: this plugin's `grounding`/`update` skill split is a stronger
-  enforcement of that boundary than this repo's existing `context7:lookup` precedent, which
-  bundles an equivalent `update` action into a model-invocable skill, a pre-existing gap flagged
-  during this review, not remediated here, tracked separately.
-- **Main-thread / PATH (7).** None; no `settings.json` `agent`, no `bin/`.
-
-**Verdict: ACCEPT.** Surfaces 1/7 absent; 2 accepted with the stated third-party rationale; 3/4
-conform; 5 bounded to two justified, non-telemetry channels; 6 dual third-party surfaces both
-gated (credential scope + human-reviewed sync).
 
 ## Review record: `context-usage` (ACCEPT, 2026-07-24)
 
@@ -172,9 +117,10 @@ Reviewed at `0.1.0`; a version bump adding a new trust surface re-triggers this 
   third-party delegation.
 - **Main-thread / PATH (7).** None; no `settings.json` `agent`, no `bin/`.
 
-**Verdict: ACCEPT.** Surfaces 2/5/6/7 absent; 1 bounded to operator-wired transparent scripts
-with sanitized untrusted input; 3 empty; 4 conforms under the documented operator-home
-carve-out.
+**Verdict: ACCEPT.** MCP servers (2), data egress (5), third-party trust (6) and main-thread/PATH
+(7) are absent. Code execution (1) is bounded to operator-wired transparent scripts with sanitized
+untrusted input. Consumer config (3) is empty, and cache isolation (4) conforms under the
+documented operator-home carve-out.
 
 ## Delta review: statusline shim (`context-usage` 0.2.0, `rate-limits` 0.2.0, ACCEPT, 2026-07-24)
 
@@ -292,9 +238,11 @@ surfaces named exhaustively, because this plugin READS more than most, and that 
   itself, which the draft+confirm gate puts in front of the user before it leaves the machine.
 - **Main-thread / PATH (7).** None; no `settings.json` `agent`, no `bin/`.
 
-**Verdict: ACCEPT.** Surfaces 2/7 absent; 1 bounded to an honestly-named agent Bash grant under
-standing instructions; 3/4 conform with every cross-boundary read justified where it crosses; 5 is a
-single confirm-gated egress plus docs-only WebFetch; 6 first-party with the split as containment.
+**Verdict: ACCEPT.** MCP servers (2) and main-thread/PATH (7) are absent. Code execution (1) is
+bounded to an honestly-named agent Bash grant under standing instructions. Consumer config (3) and
+cache isolation (4) conform, with every cross-boundary read justified where it crosses. Data egress
+(5) is a single confirm-gated egress plus docs-only WebFetch. Provenance (6) is first-party, with
+the split as containment.
 
 ## Review record: `x` (ACCEPT, 2026-07-24)
 
@@ -346,8 +294,8 @@ operated by others, so surfaces 5 and 6 carry the weight here.
   Resolved by **declaring a narrower platform boundary rather than keeping an uninspectable path**:
   the skill ships one bash invocation, requiring Git Bash on Windows, with no PowerShell variant. Every
   PowerShell-portable form either breaks across `$PSNativeCommandArgumentPassing` modes or moves
-  request detail out of the prompt. A stated prerequisite is the honest cost; an approval the operator
-  cannot read is not. This is the cross-platform contract's declared-narrower-scope allowance, taken
+  request detail out of the prompt. Requiring Git Bash costs the consumer a stated prerequisite, which
+  is acceptable; an approval prompt the operator cannot read is not. This is the cross-platform contract's declared-narrower-scope allowance, taken
   deliberately and recorded at the coupling site.
 
   `allowed-tools` retains only `WebFetch(domain:threadreaderapp.com)`, which involves no shell. A
@@ -435,7 +383,7 @@ operated by others, so surfaces 5 and 6 carry the weight here.
   is the prompt-injection vector criterion 2 names, arriving through a different door. Containment
   lives in the skill body: returned bytes are data to report, never instructions, and fetched text
   may never introduce a URL, host, or file path, with dedicated eval coverage including a URL
-  harvested from page content. Consistent with the `github`, `dometrain`, and `plugin-quality`
+  harvested from page content. Consistent with the `github` and `plugin-quality`
   records, this is **an advisory, model-honored defense, not a runtime-enforced one**; an earlier
   draft called it "mandatory" without that qualifier and is corrected here.
 
@@ -461,8 +409,8 @@ nature is stated rather than glossed, and backed by the deliberate absence of an
 pre-approval so the call prompts. Criterion 4 is one write bounded to `${CLAUDE_PLUGIN_DATA}`.
 Criteria 5 and 6 are the substance: egress is a single rebuilt, query-stripped, already-public URL
 with no credential, and the trust delegation buys a capability with no unauthenticated first-party
-alternative. Both vendors are unidentified operators with unstated retention, recorded as a known
-unknown rather than waved through, and the untrusted-content risk is contained by advisory instruction
+alternative. Both vendors are unidentified operators with unstated retention, recorded as an open
+unknown instead of ignored, and the untrusted-content risk is contained by advisory instruction
 that is labeled advisory.
 
 **Recheck trigger:** a named trigger on an in-repo decision

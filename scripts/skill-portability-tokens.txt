@@ -133,7 +133,7 @@ origin/(main|master)
 # reach a doc it does not bundle, so behavior depends on repo name, branch, and
 # network) versus a PROVENANCE citation of a third-party upstream in a
 # sync/drift script that is inherently locked to that upstream (context7 →
-# upstash/context7, dometrain → Dometrain/mcp), which is a `portability-scope`
+# upstash/context7), which is a `portability-scope`
 # declaration, not a fix. Splitting those needs #432's bundle-vs-pin ruling
 # first; activating before it would push a `portability-scope` declaration onto
 # files whose correct disposition is still open.

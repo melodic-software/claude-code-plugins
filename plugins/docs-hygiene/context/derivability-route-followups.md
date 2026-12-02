@@ -40,7 +40,6 @@ scanner; remaining real cite relocated.
 | `/harness-ops:known-issues` `context/registry-schema.md` | clean (pointer-converted in #2695, re-verified present) |
 | `plugins/disk-hygiene/CHANGELOG.md` | basename-exempt |
 | `plugins/domain-driven-design/README.md` | clean |
-| `plugins/dometrain/README.md` | clean |
 | `plugins/education/CHANGELOG.md` | basename-exempt |
 | `plugins/education/README.md` | clean |
 | `plugins/eol-normalizer/CHANGELOG.md` | basename-exempt |

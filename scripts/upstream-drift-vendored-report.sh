@@ -11,7 +11,6 @@ ROWS=(
   "firecrawl/update|plugins/firecrawl/skills/update/scripts/update.sh|--check"
   "playbooks/boris|plugins/playbooks/skills/boris/scripts/update.sh|--check|files-only"
   "playbooks/skill-authoring|plugins/playbooks/skills/skill-authoring/scripts/update.sh|--check|files-only"
-  "Dometrain/mcp|plugins/dometrain/skills/update/scripts/update.sh|--check|files-only"
   "upstash/context7|plugins/context7/skills/lookup/scripts/update.sh|"
   "vojtaholik/good-css|plugins/user-interface/scripts/check-good-css-drift.sh|--check"
 )
