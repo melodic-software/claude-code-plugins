@@ -734,6 +734,8 @@ expect_both 'tree: "${HOME:?}/x" blocks like "${HOME}/x"' 2 "${RDT_CWD[@]}" --co
 expect_both 'tree: "${HOME:-/tmp}/x" blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf "${HOME:-/tmp}/x"'
 expect_both 'tree: mv "${HOME:?}/x" y blocks' 2 "${RDT_CWD[@]}" --command 'mv "${HOME:?}/x" y'
 expect_both 'tree: "${X:?}/x" with X unset allowed like "$X/x"' 0 "${RDT_CWD[@]}" --command 'rm -rf "${X:?}/x"'
+expect_both 'tree: "${D:?}/docs" bound to a literal outside blocks' 2 "${RDT_CWD[@]}" --command 'D=/opt/nonexistent-rdt; rm -rf "${D:?}/docs"'
+expect_both 'tree: a quoted brace in a default word does not bind the name to its first value' 0 "${RDT_CWD[@]}" --command "D=/opt/nonexistent-rdt; : \${D:-'\${'}; D=build; rm -rf \"\${D:?}/docs\" # }"
 expect_both 'tree: a delete through a launcher blocks' 2 "${RDT_CWD[@]}" --command 'sudo -u bob rm -rf /opt/nonexistent-rdt/x'
 expect_both 'tree: a delete in a child shell blocks' 2 "${RDT_CWD[@]}" --command "bash -c 'rm -rf ../rdt-sibling'"
 expect_both 'tree: cd / && rm -rf * blocks' 2 "${RDT_CWD[@]}" --command 'cd / && rm -rf *'

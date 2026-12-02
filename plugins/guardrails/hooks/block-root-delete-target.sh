@@ -4258,6 +4258,10 @@ rdt_set_reading_to() {
     fi
     __ua_in="${__ua_s:0:__ua_i}"
     if [[ "$__ua_in" =~ $__ua_re ]]; then
+      # Quotes, escapes and substitutions can close the expansion before this brace count does.
+      if [[ -n "${3:-}" ]]; then
+        [[ "${__ua_in:${#BASH_REMATCH[0]}}" == *[\'\"\\\`]* || "$__ua_in" == *'$('* ]] && return 2
+      fi
       __ua_in="${BASH_REMATCH[1]}"
       __ua_hit=0
     fi
@@ -4272,7 +4276,7 @@ rdt_lit_shape "$COMMAND"
 RDT_LIT_ALT_NAME="$RDT_LIT_NAME"
 RDT_LIT_ALT_VAL="$RDT_LIT_VAL"
 rdt_alt_cmd=""
-if [[ -z "$RDT_LIT_NAME" ]] && rdt_set_reading_to rdt_alt_cmd "$COMMAND"; then
+if [[ -z "$RDT_LIT_NAME" ]] && rdt_set_reading_to rdt_alt_cmd "$COMMAND" strict; then
   rdt_lit_shape "$rdt_alt_cmd"
   RDT_LIT_ALT_NAME="$RDT_LIT_NAME"
   RDT_LIT_ALT_VAL="$RDT_LIT_VAL"
