@@ -70,6 +70,33 @@ export function isConfigManifestFile(relPath) {
   );
 }
 
+export function isNonCodeEnvReaderFile(relPath) {
+  const base = basenameLower(relPath);
+  if (base.startsWith(".env") || isConfigSchemaFile(relPath)) return false;
+  if (base === "config.example.json" || base === "config.default.json") return false;
+  return (
+    /^(docker-)?compose(\.[^/]+)?\.ya?ml$/i.test(base) ||
+    /^dockerfile(\..+)?$/i.test(base) ||
+    /^containerfile(\..+)?$/i.test(base) ||
+    /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(relPath) ||
+    base.endsWith(".prisma") ||
+    base.endsWith(".tf") ||
+    base.endsWith(".tfvars") ||
+    base === "makefile" ||
+    base === "procfile" ||
+    base.endsWith(".toml")
+  );
+}
+
+export function isReferencedInNonCodeText(key, text) {
+  const esc = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(
+    `\\$\\{${esc}(?=[}:?+-])|\\$${esc}\\b|\\b(?:env|vars|secrets)\\.${esc}\\b|\\benv\\(\\s*["']${esc}["']\\s*\\)|^\\s*(?:ARG|ENV)\\s+${esc}\\b`,
+    "m",
+  );
+  return re.test(text);
+}
+
 function commentPartOf(line) {
   const hashIdx = line.indexOf("#");
   const slashIdx = line.indexOf("//");
@@ -352,37 +379,77 @@ export function extractConfigKeysOnly(relPath, content) {
   }
 
   if (/^(docker-)?compose(\.[^/]+)?\.ya?ml$/i.test(base)) {
+    let inServices = false;
+    let servicesIndent = 0;
+    let serviceIndent = -1;
+    let hasImage = false;
+    let hasBuild = false;
+    let serviceEnvKeys = [];
     let inEnv = false;
     let envIndent = 0;
+
+    const flushService = () => {
+      if (serviceEnvKeys.length > 0 && (!hasImage || hasBuild)) {
+        keys.push(...serviceEnvKeys);
+      }
+      serviceEnvKeys = [];
+      hasImage = false;
+      hasBuild = false;
+      inEnv = false;
+    };
+
     for (let i = 0; i < lines.length; i += 1) {
       const noComment = lines[i].replace(/#.*$/, "");
       if (!noComment.trim()) continue;
       const indent = noComment.length - noComment.trimStart().length;
-      if (!inEnv) {
-        if (/^\s*environment:\s*$/.test(noComment)) {
-          inEnv = true;
-          envIndent = indent;
-        }
+
+      if (indent === 0) {
+        flushService();
+        serviceIndent = -1;
+        inServices = /^services:\s*$/.test(noComment);
+        servicesIndent = indent;
         continue;
       }
-      if (indent <= envIndent) {
+
+      if (!inServices || indent <= servicesIndent) continue;
+
+      if (serviceIndent === -1 || indent <= serviceIndent) {
+        flushService();
+        serviceIndent = indent;
+        continue;
+      }
+
+      if (inEnv && indent <= envIndent) {
         inEnv = false;
+      }
+
+      if (!inEnv) {
+        if (/^\s*image:\s*\S+/.test(noComment)) {
+          hasImage = true;
+          continue;
+        }
+        if (/^\s*build:(?:\s|$)/.test(noComment)) {
+          hasBuild = true;
+          continue;
+        }
         if (/^\s*environment:\s*$/.test(noComment)) {
           inEnv = true;
           envIndent = indent;
         }
         continue;
       }
+
       const listKey = /^\s*-\s*([A-Za-z_][A-Za-z0-9_]{2,})(?:=|$)/.exec(noComment);
       if (listKey) {
-        keys.push({ key: listKey[1], path: relPath, line: i + 1, sourceKind: "compose-env" });
+        serviceEnvKeys.push({ key: listKey[1], path: relPath, line: i + 1, sourceKind: "compose-env" });
         continue;
       }
       const mapKey = /^\s*([A-Za-z_][A-Za-z0-9_]{2,}):/.exec(noComment);
       if (mapKey) {
-        keys.push({ key: mapKey[1], path: relPath, line: i + 1, sourceKind: "compose-env" });
+        serviceEnvKeys.push({ key: mapKey[1], path: relPath, line: i + 1, sourceKind: "compose-env" });
       }
     }
+    flushService();
   }
 
   return keys;

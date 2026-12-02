@@ -230,7 +230,7 @@ test("ci-health queries bounded created date windows using captured workflow_run
         id: 1003,
         name: "CI",
         workflow_id: 418733306,
-        event: "pull_request",
+        event: "push",
         status: "completed",
         conclusion: "failure",
         run_attempt: 1,
@@ -242,7 +242,7 @@ test("ci-health queries bounded created date windows using captured workflow_run
         id: 1004,
         name: "CI",
         workflow_id: 418733306,
-        event: "pull_request",
+        event: "push",
         status: "completed",
         conclusion: "success",
         run_attempt: 2,
@@ -437,6 +437,177 @@ test("ci-health emits file-limit-reached gap and status=partial when repo walk t
     assertValidCandidateHandoff(env);
     assert.equal(env.status, "partial");
     assert.ok(env.gaps.some((g) => g.code === "file-limit-reached"));
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("ci-health does not flag repeated first-attempt issue_comment or workflow_dispatch runs on the same SHA as retries", () => {
+  const fx = createFixtureDir("ci-health-multi-event-");
+  try {
+    fx.git(["init", "-q", "-b", "main"]);
+    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
+    fx.write(
+      ".github/workflows/ci.yml",
+      [
+        "name: CI",
+        "on:",
+        "  push:",
+        "    paths-ignore: ['**.md']",
+        "jobs:",
+        "  test:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+      ].join("\n"),
+    );
+
+    const sameSha = "2222222222222222222222222222222222222222";
+    const runs = buildCapturedResponse([
+      buildCapturedRun({
+        id: 3001,
+        name: "CI",
+        workflow_id: 418733306,
+        event: "issue_comment",
+        status: "completed",
+        conclusion: "success",
+        run_attempt: 1,
+        head_sha: sameSha,
+        run_started_at: "2026-07-24T00:00:00Z",
+        updated_at: "2026-07-24T00:02:00Z",
+      }),
+      buildCapturedRun({
+        id: 3002,
+        name: "CI",
+        workflow_id: 418733306,
+        event: "issue_comment",
+        status: "completed",
+        conclusion: "success",
+        run_attempt: 1,
+        head_sha: sameSha,
+        run_started_at: "2026-07-24T01:00:00Z",
+        updated_at: "2026-07-24T01:02:00Z",
+      }),
+      buildCapturedRun({
+        id: 3003,
+        name: "CI",
+        workflow_id: 418733306,
+        event: "workflow_dispatch",
+        status: "completed",
+        conclusion: "success",
+        run_attempt: 1,
+        head_sha: sameSha,
+        run_started_at: "2026-07-25T00:00:00Z",
+        updated_at: "2026-07-25T00:02:00Z",
+      }),
+      buildCapturedRun({
+        id: 3004,
+        name: "CI",
+        workflow_id: 418733306,
+        event: "workflow_dispatch",
+        status: "completed",
+        conclusion: "success",
+        run_attempt: 1,
+        head_sha: sameSha,
+        run_started_at: "2026-07-25T02:00:00Z",
+        updated_at: "2026-07-25T02:02:00Z",
+      }),
+    ]);
+    const emptyPayload = buildCapturedResponse([], 0);
+
+    const env = runCiHealth(
+      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
+      {
+        runCmd: (bin, args) => {
+          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
+          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
+          if (bin === "gh" && args[0] === "api") {
+            const payload = args[1].includes("2026-07-22..2026-07-28") ? runs : emptyPayload;
+            return { status: 0, stdout: JSON.stringify(payload), stderr: "" };
+          }
+          throw new Error(`unexpected ${bin} ${args.join(" ")}`);
+        },
+      },
+    );
+    assertValidCandidateHandoff(env);
+    assert.equal(env.candidates.filter((c) => c.id === "ci-health:retry-rate").length, 0);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("ci-health emits slow-duration without duration-trend grew wording when median falls from 1200s to 650s", () => {
+  const fx = createFixtureDir("ci-health-falling-slow-");
+  try {
+    fx.git(["init", "-q", "-b", "main"]);
+    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
+    fx.write(
+      ".github/workflows/ci.yml",
+      [
+        "name: CI",
+        "on:",
+        "  push:",
+        "    paths-ignore: ['**.md']",
+        "jobs:",
+        "  test:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+      ].join("\n"),
+    );
+
+    const w1 = buildCapturedResponse([
+      buildCapturedRun({
+        id: 4001,
+        name: "CI",
+        workflow_id: 418733306,
+        event: "push",
+        status: "completed",
+        conclusion: "success",
+        run_attempt: 1,
+        head_sha: "3333333333333333333333333333333333333333",
+        run_started_at: "2026-07-02T00:00:00Z",
+        updated_at: "2026-07-02T00:20:00Z",
+      }),
+    ]);
+    const w4 = buildCapturedResponse([
+      buildCapturedRun({
+        id: 4002,
+        name: "CI",
+        workflow_id: 418733306,
+        event: "push",
+        status: "completed",
+        conclusion: "success",
+        run_attempt: 1,
+        head_sha: "4444444444444444444444444444444444444444",
+        run_started_at: "2026-07-25T00:00:00Z",
+        updated_at: "2026-07-25T00:10:50Z",
+      }),
+    ]);
+    const emptyPayload = buildCapturedResponse([], 0);
+
+    const env = runCiHealth(
+      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
+      {
+        runCmd: (bin, args) => {
+          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
+          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
+          if (bin === "gh" && args[0] === "api") {
+            let payload = emptyPayload;
+            if (args[1].includes("2026-07-01..2026-07-07")) payload = w1;
+            else if (args[1].includes("2026-07-22..2026-07-28")) payload = w4;
+            return { status: 0, stdout: JSON.stringify(payload), stderr: "" };
+          }
+          throw new Error(`unexpected ${bin} ${args.join(" ")}`);
+        },
+      },
+    );
+    assertValidCandidateHandoff(env);
+    assert.equal(env.candidates.filter((c) => c.id === "ci-health:duration-trend").length, 0);
+    const slow = env.candidates.find((c) => c.id === "ci-health:slow-duration");
+    assert.ok(slow, "expected ci-health:slow-duration candidate");
+    assert.equal(slow.metrics.last_median_sec, 650);
+    assert.doesNotMatch(slow.summary, /\bgrew\b/i);
   } finally {
     fx.cleanup();
   }

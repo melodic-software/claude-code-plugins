@@ -254,3 +254,59 @@ test("dependency-staleness emits file-limit-reached gap and status=partial when 
     fx.cleanup();
   }
 });
+
+test("dependency-staleness ignores open semver range specs vs higher lockfile major and deduplicates multi-file major-lag", () => {
+  const fx = createFixtureDir("dep-stale-range-dedup-");
+  try {
+    fx.write(
+      "package.json",
+      JSON.stringify({
+        name: "range-app",
+        dependencies: {
+          openRange: ">=1.0.0",
+          unionRange: "^1.0.0 || ^5.0.0",
+        },
+      }),
+    );
+    fx.write(
+      "package-lock.json",
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          "node_modules/openRange": { version: "5.1.0" },
+          "node_modules/unionRange": { version: "5.2.0" },
+        },
+      }),
+    );
+    fx.write("npm-audit.json", JSON.stringify({ vulnerabilities: {} }));
+    fx.write(
+      ".github/workflows/a.yml",
+      "name: A\non: [push]\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v1\n",
+    );
+    fx.write(
+      ".github/workflows/b.yml",
+      "name: B\non: [push]\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v2\n",
+    );
+    fx.write(
+      ".github/workflows/c.yml",
+      "name: C\non: [push]\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n",
+    );
+
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-01T00:00:00Z"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+
+    assert.ok(!env.candidates.some((c) => c.id === "dependency-staleness:major-lag:openRange"));
+    assert.ok(!env.candidates.some((c) => c.id === "dependency-staleness:major-lag:unionRange"));
+
+    const checkoutCands = env.candidates.filter((c) => c.id === "dependency-staleness:major-lag:actions/checkout");
+    assert.equal(checkoutCands.length, 1, "must emit exactly one candidate per lagging package");
+    const locPaths = checkoutCands[0].locations.map((l) => l.path).sort();
+    assert.deepEqual(locPaths, [".github/workflows/a.yml", ".github/workflows/b.yml"]);
+    assert.equal(checkoutCands[0].metrics.major_lag, 3);
+    assert.equal(checkoutCands[0].metrics.occurrences.length, 2);
+  } finally {
+    fx.cleanup();
+  }
+});

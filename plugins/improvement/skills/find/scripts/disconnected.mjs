@@ -31,6 +31,8 @@ import {
   isConfigSchemaFile,
   isExampleEnvFile,
   isFlagConfigFile,
+  isNonCodeEnvReaderFile,
+  isReferencedInNonCodeText,
   isSecretEnvFile,
 } from "./disconnected-config.mjs";
 
@@ -102,6 +104,9 @@ const KNOWN_NON_CODE_EXTS = new Set([
   ".nvmrc",
   ".dockerignore",
   ".jsonl",
+  ".prisma",
+  ".tf",
+  ".tfvars",
 ]);
 
 const ENTRY_POINT_BASENAMES = new Set([
@@ -205,7 +210,7 @@ export function extractJsSymbols(relPath, content) {
 
   const importRe = /^\s*import\s+([^;\n]+?)\s+from\s+["'][^"']+["']/gm;
   for (const m of clean.matchAll(importRe)) {
-    const clause = m[1].trim();
+    const clause = m[1].trim().replace(/^type(?:of)?\s+/, "");
     const importLine = lineNumberAt(clean, m.index);
     const importEnd = m.index + m[0].length;
     const before = clean.slice(0, m.index);
@@ -360,6 +365,7 @@ export function runDisconnected(opts) {
   const unknownCodeFiles = [];
   const flagFiles = [];
   const configFiles = [];
+  const nonCodeReaderTexts = [];
 
   const allFilesAreTestPaths =
     files.length > 0 && files.every((f) => isTestFilePath(f.rel) || !EXT_TO_LANG.has(extname(f.name).toLowerCase()));
@@ -382,6 +388,10 @@ export function runDisconnected(opts) {
 
     if (isFlagConfigFile(f.rel)) flagFiles.push(f);
     if (isConfigSchemaFile(f.rel) || isConfigManifestFile(f.rel)) configFiles.push(f);
+    if (isNonCodeEnvReaderFile(f.rel)) {
+      const readerText = readTextSafe(f.full);
+      if (readerText !== null) nonCodeReaderTexts.push({ rel: f.rel, text: readerText });
+    }
 
     const lang = EXT_TO_LANG.get(ext);
     if (lang) {
@@ -670,6 +680,15 @@ export function runDisconnected(opts) {
         if (keyRe.test(src.text)) {
           foundInProd = true;
           break;
+        }
+      }
+      if (!foundInProd) {
+        for (const reader of nonCodeReaderTexts) {
+          if (reader.rel === entry.path) continue;
+          if (isReferencedInNonCodeText(entry.key, reader.text)) {
+            foundInProd = true;
+            break;
+          }
         }
       }
       if (foundInProd) continue;

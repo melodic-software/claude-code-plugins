@@ -489,7 +489,7 @@ export function runDependencyStaleness(opts) {
 
   const safeRelOrDot = (absPath) => {
     const relPath = relative(root, absPath).replaceAll("\\", "/");
-    if (!relPath || relPath === "." || relPath.startsWith("..") || isAbsolute(relPath)) return ".";
+    if (!relPath || relPath === "." || relPath === ".." || relPath.startsWith("../") || isAbsolute(relPath)) return ".";
     return toRelPosixPath(root, absPath);
   };
 
@@ -677,6 +677,7 @@ export function runDependencyStaleness(opts) {
     }
   }
 
+  const singleMajorSpecRe = /^(?:v|=|\^|~)?(\d+)(?:\.\d+|\.x|\.\*)*(?:-[A-Za-z0-9.-]+)?$/;
   const rootPkg = classified.manifests.find((m) => m.rel === "package.json");
   const rootLock = classified.lockfiles.find((l) => l.rel === "package-lock.json");
   if (rootPkg && rootLock) {
@@ -690,16 +691,14 @@ export function runDependencyStaleness(opts) {
         for (const section of ["dependencies", "devDependencies"]) {
           for (const [dep, spec] of Object.entries(pkgJson?.[section] ?? {})) {
             const locked = lockPackages[`node_modules/${dep}`]?.version ?? lockJson?.dependencies?.[dep]?.version;
-            if (typeof spec === "string" && typeof locked === "string") {
+            if (typeof spec === "string" && typeof locked === "string" && singleMajorSpecRe.test(spec.trim())) {
               const s = parseSemver(spec);
               const l = parseSemver(locked);
-              if (s && l && Math.abs(s.major - l.major) >= opts.majorLag) {
-                const lowVer = s.major < l.major ? spec : locked;
-                const highVer = s.major < l.major ? locked : spec;
+              if (s && l && s.major - l.major >= opts.majorLag) {
                 outdatedInputs.push({
                   pkg: dep,
-                  current: lowVer,
-                  latest: highVer,
+                  current: locked,
+                  latest: spec.trim(),
                   path: rootLock.rel,
                 });
               }
@@ -712,28 +711,60 @@ export function runDependencyStaleness(opts) {
   }
 
   const majorLagged = evaluateOutdatedEntries(outdatedInputs, opts.majorLag);
-  const seenLag = new Set();
+  const lagByPkg = new Map();
   for (const item of majorLagged) {
-    const k = `${item.pkg}:${item.current}:${item.latest}`;
-    if (seenLag.has(k)) continue;
-    seenLag.add(k);
-    const loc = item.line ? { path: item.path, line: item.line } : { path: item.path };
+    let group = lagByPkg.get(item.pkg);
+    if (!group) {
+      group = [];
+      lagByPkg.set(item.pkg, group);
+    }
+    group.push(item);
+  }
+
+  for (const [pkg, items] of [...lagByPkg.entries()].sort((a, b) => cmp(a[0], b[0]))) {
+    items.sort(
+      (a, b) =>
+        b.majorLag - a.majorLag ||
+        cmp(a.path, b.path) ||
+        (a.line ?? 0) - (b.line ?? 0) ||
+        cmp(a.current, b.current),
+    );
+    const worst = items[0];
+    const locMap = new Map();
+    for (const it of items) {
+      const locKey = `${it.path}:${it.line ?? ""}`;
+      if (!locMap.has(locKey)) {
+        locMap.set(locKey, it.line ? { path: it.path, line: it.line } : { path: it.path });
+      }
+    }
+    const locations = [...locMap.values()];
+    const observedCurrents = [...new Set(items.map((it) => it.current))];
     candidates.push(
       makeCandidate({
-        id: `${DIMENSION}:major-lag:${item.pkg}`,
+        id: `${DIMENSION}:major-lag:${pkg}`,
         dimension: DIMENSION,
-        summary: `${item.pkg} lags by ${item.majorLag} major versions (${item.current} vs ${item.latest})`,
-        locations: [loc],
-        evidence: `${item.pkg} is at ${item.current} while ${item.latest} is available (${item.majorLag} major versions behind, threshold >= ${opts.majorLag}) - rung 2`,
+        summary:
+          observedCurrents.length > 1
+            ? `${pkg} lags by up to ${worst.majorLag} major versions (${observedCurrents.join(", ")} vs ${worst.latest})`
+            : `${pkg} lags by ${worst.majorLag} major versions (${worst.current} vs ${worst.latest})`,
+        locations,
+        evidence: `${pkg} is at ${observedCurrents.join(", ")} while ${worst.latest} is available (up to ${worst.majorLag} major versions behind across ${locations.length} location(s), threshold >= ${opts.majorLag}) - rung 2`,
         rung: 2,
         confidence: "medium-high",
         metrics: {
           kind: "major-lag",
-          package: item.pkg,
-          current: item.current,
-          latest: item.latest,
-          major_lag: item.majorLag,
+          package: pkg,
+          current: worst.current,
+          latest: worst.latest,
+          major_lag: worst.majorLag,
           threshold: opts.majorLag,
+          occurrences: items.map((it) => ({
+            path: it.path,
+            ...(it.line ? { line: it.line } : {}),
+            current: it.current,
+            latest: it.latest,
+            major_lag: it.majorLag,
+          })),
         },
         size_hint: "M",
         human_gated: false,

@@ -25,7 +25,6 @@ const DEFAULT_WINDOW_DAYS = 28;
 const DEFAULT_BUCKET_DAYS = 7;
 const DEFAULT_MAX_FILES = 5000;
 const MAX_PAGES_PER_WINDOW = 3;
-const INDEPENDENT_MULTI_RUN_EVENTS = new Set(["schedule", "workflow_run"]);
 const FLOATING_ACTION_REFS = new Set([
   "main",
   "master",
@@ -420,18 +419,18 @@ export function evaluateRunHistory(windowResults) {
   const failures = completedRuns.filter((r) => r.conclusion === "failure" || r.conclusion === "timed_out");
   const failureRatio = failures.length / totalCompleted;
 
-  const byWorkflowShaEvent = new Map();
+  const byPushWorkflowSha = new Map();
   let attemptRetries = 0;
   for (let i = 0; i < completedRuns.length; i += 1) {
     const r = completedRuns[i];
     if (Number(r.run_attempt) > 1) attemptRetries += 1;
     const ev = typeof r.event === "string" ? r.event.toLowerCase() : "";
-    if (r.head_sha && !INDEPENDENT_MULTI_RUN_EVENTS.has(ev)) {
-      const wfKey = `${r.workflow_id ?? r.name ?? "workflow"}::${r.head_sha}::${ev}`;
-      let list = byWorkflowShaEvent.get(wfKey);
+    if (r.head_sha && ev === "push") {
+      const wfKey = `${r.workflow_id ?? r.name ?? "workflow"}::${r.head_sha}`;
+      let list = byPushWorkflowSha.get(wfKey);
       if (!list) {
         list = [];
-        byWorkflowShaEvent.set(wfKey, list);
+        byPushWorkflowSha.set(wfKey, list);
       }
       list.push(i);
     }
@@ -441,7 +440,7 @@ export function evaluateRunHistory(windowResults) {
     if (Number(completedRuns[i].run_attempt) > 1) retriedIndices.add(i);
   }
   let unchangedShaReruns = 0;
-  for (const indices of byWorkflowShaEvent.values()) {
+  for (const indices of byPushWorkflowSha.values()) {
     if (indices.length > 1) {
       unchangedShaReruns += indices.length - 1;
       for (let k = 1; k < indices.length; k += 1) retriedIndices.add(indices[k]);
@@ -516,7 +515,7 @@ export function evaluateRunHistory(windowResults) {
     const last = windowMedians[windowMedians.length - 1];
     const deltaSec = last.medianSec - first.medianSec;
     const ratio = first.medianSec > 0 ? last.medianSec / first.medianSec : last.medianSec > 0 ? Infinity : 1;
-    if ((deltaSec >= 30 && ratio >= 1.25) || last.medianSec >= 600) {
+    if (deltaSec >= 30 && ratio >= 1.25) {
       candidates.push(
         makeCandidate({
           id: `${DIMENSION}:duration-trend`,
@@ -532,6 +531,30 @@ export function evaluateRunHistory(windowResults) {
             first_median_sec: first.medianSec,
             last_median_sec: last.medianSec,
             delta_sec: deltaSec,
+          },
+          size_hint: "M",
+          human_gated: false,
+        }),
+      );
+    }
+  }
+
+  if (windowMedians.length >= 1) {
+    const last = windowMedians[windowMedians.length - 1];
+    if (last.medianSec >= 600) {
+      candidates.push(
+        makeCandidate({
+          id: `${DIMENSION}:slow-duration`,
+          dimension: DIMENSION,
+          summary: `CI median run duration is ${last.medianSec}s in ${last.window}`,
+          locations: [{ path: ".github/workflows" }],
+          evidence: `ci: median duration ${last.medianSec}s (>= 600s threshold, updated_at - run_started_at) in ${last.window} via gh - rung 2`,
+          rung: 2,
+          confidence: "medium-high",
+          metrics: {
+            window: last.window,
+            buckets: windowMedians,
+            last_median_sec: last.medianSec,
           },
           size_hint: "M",
           human_gated: false,

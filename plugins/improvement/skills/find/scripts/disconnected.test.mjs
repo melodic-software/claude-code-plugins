@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { toRelPosixPath } from "./stage1-lib.mjs";
 import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -244,6 +246,53 @@ test("disconnected flushes multiple object-valued flags inside a flags: section 
     assert.ok(ids.has("disconnected:dark-flag:first"), "expected dark-flag candidate for first");
     assert.ok(!ids.has("disconnected:stale-on-flag:second"), "kill_switch second must be excluded");
     assert.ok(ids.has("disconnected:stale-on-flag:third"), "expected stale-on-flag candidate for third");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("disconnected honors non-code env readers, skips third-party compose image env vars, handles import type, @generated, and ..env paths", () => {
+  const fx = createFixtureDir("disconnected-regressions-");
+  const SECRET_DB = "FAKE_DB_PASSWORD_SECRET_VALUE_777";
+  try {
+    fx.write(
+      "compose.yml",
+      [
+        "services:",
+        "  db:",
+        "    image: postgres:16",
+        "    environment:",
+        "      POSTGRES_PASSWORD: ${DB_PASSWORD}",
+        "  app:",
+        "    build: .",
+        "    environment:",
+        "      DEAD_APP_COMPOSE_KEY: 1",
+      ].join("\n"),
+    );
+    fx.write("prisma/schema.prisma", 'datasource db {\n  url = env("DATABASE_URL")\n}\n');
+    fx.write(".env", `DB_PASSWORD=${SECRET_DB}\n`);
+    fx.write(".env.example", "DATABASE_URL=postgres://localhost/db\nTRULY_DEAD_ENV_KEY=1\n");
+    fx.write("src/types.ts", "export interface Foo { id: string; }\n");
+    fx.write("src/consumer.ts", 'import type { Foo } from "./types.ts";\nexport function useFoo(x: Foo) { return x.id; }\n');
+    fx.write("src/gen.ts", "// @generated\nexport const generatedUnusedValue = 1;\n");
+
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    assert.equal(res.status, 0, res.stderr);
+    assert.ok(!res.stdout.includes(SECRET_DB), "must never leak secret value from .env");
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    const ids = new Set(env.candidates.map((c) => c.id));
+
+    assert.ok(!ids.has("disconnected:dead-config-key:POSTGRES_PASSWORD"), "third-party image compose env must be skipped");
+    assert.ok(!ids.has("disconnected:dead-config-key:DB_PASSWORD"), "compose ${DB_PASSWORD} interpolation must count as read");
+    assert.ok(!ids.has("disconnected:dead-config-key:DATABASE_URL"), "prisma env() read must count as read");
+    assert.ok(ids.has("disconnected:dead-config-key:TRULY_DEAD_ENV_KEY"));
+    assert.ok(ids.has("disconnected:dead-config-key:DEAD_APP_COMPOSE_KEY"));
+    assert.ok(!ids.has("disconnected:unused-import:src/consumer.ts:type"), "import type must not treat type as identifier");
+    assert.ok(!ids.has("disconnected:unreferenced-export:src/gen.ts:generatedUnusedValue"), "// @generated file must be skipped");
+
+    assert.equal(toRelPosixPath(fx.dir, join(fx.dir, "..env")), "..env");
+    assert.throws(() => toRelPosixPath(fx.dir, join(fx.dir, "..", "outside")));
   } finally {
     fx.cleanup();
   }
