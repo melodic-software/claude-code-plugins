@@ -72,17 +72,22 @@ export const pendingRecord = (fields) => build('pending', PENDING_FIELDS, fields
 /** The record that closes a pending record; `outcome` is a kebab-case outcome code. */
 export const outcomeRecord = (fields) => build('outcome', OUTCOME_FIELDS, fields);
 
-/** The audit sink cannot record; the message names the cause class and the directory, never a record value. */
+/**
+ * The audit sink cannot record; the message names the cause class and the directory, never a
+ * record value. `pendingId` is set when a pending line was written before the failure, so the
+ * caller can close it with an outcome.
+ */
 export class AuditUnavailableError extends Error {
   /**
    * @param {'missing directory' | 'inside a refused root' | 'write failed' | 'fsync failed' | 'read failed'} causeClass
    * @param {string} dir
-   * @param {{ cause?: unknown }} [options]
+   * @param {{ cause?: unknown, pendingId?: string }} [options]
    */
-  constructor(causeClass, dir, options) {
-    super(`the audit directory ${dir} cannot record: ${causeClass}`, options);
+  constructor(causeClass, dir, { cause, pendingId } = {}) {
+    super(`the audit directory ${dir} cannot record: ${causeClass}`, cause === undefined ? undefined : { cause });
     this.name = 'AuditUnavailableError';
     this.code = 'audit-unavailable';
     this.causeClass = causeClass;
+    if (pendingId !== undefined) this.pendingId = pendingId;
   }
 }
