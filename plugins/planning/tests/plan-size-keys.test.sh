@@ -2,7 +2,7 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/lib/resolve-convention-home.sh plugins/planning/skills/setup/scripts/parse-concern-value.sh plugins/planning/skills/setup/scripts/yaml-subset.awk
 # test-scope: plugins/planning/schemas/planning.schema.json
 # test-scope: plugins/planning/reference/config.md
-# test-scope: plugins/planning/skills/plan/SKILL.md
+# test-scope: plugins/planning/skills/plan/SKILL.md plugins/planning/skills/plan/context/create.md
 # test-scope: plugins/planning/skills/plan/context/plan-template.md
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -65,11 +65,11 @@ else
   fail 'config.md states the rising-order rule'
 fi
 
-step2="$(section "$PLUGIN_DIR/skills/plan/SKILL.md" '### Step 2: Formulate the Plan' '### ')"
+step2="$(section "$PLUGIN_DIR/skills/plan/context/create.md" '## Step 2: Formulate the Plan' '## ')"
 for needle in 'plan_size_bands' 'plan_inventory_min_files' '"Convention-home keys"' '| Small (2-5 files, clear scope) |' '| Medium (5-15 files, some unknowns) |'; do
   if grep -qF -- "$needle" <<<"$step2"; then ok "plan Step 2 carries: $needle"; else fail "plan Step 2 carries: $needle"; fi
 done
-if grep -qE '≥ ?10 files|<10 files' "$PLUGIN_DIR/skills/plan/SKILL.md" "$PLUGIN_DIR/skills/plan/context/plan-template.md"; then
+if grep -qE '≥ ?10 files|<10 files' "$PLUGIN_DIR/skills/plan/SKILL.md" "$PLUGIN_DIR/skills/plan/context/create.md" "$PLUGIN_DIR/skills/plan/context/plan-template.md"; then
   fail 'no hard-coded ≥10 inventory threshold remains'
 else
   ok 'no hard-coded ≥10 inventory threshold remains'

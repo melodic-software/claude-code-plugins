@@ -193,6 +193,48 @@
     },
     {
       "native": {
+        "name": "run-skill-generator",
+        "class": "bundled-skill",
+        "markers": [
+          "model-invocation-disabled"
+        ]
+      },
+      "component": {
+        "plugin": "app-control",
+        "skill": "map",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "The bundled skill writes a project run-<unit> skill that records how to build, launch and drive the app; map writes the control skill, whose hub names a launch recipe and never copies or writes into one. When create finds no recipe and Launch falls back to the documented start command, map offers /run-skill-generator to the person in its report and never runs it (REPORT.md row C43 of the native-surface review, owner ruling \"go with recommendations\").",
+      "evidence": [
+        "`run-skill-generator` present in the v2.1.333 extraction as bundled-skill",
+        "markers: model-invocation-disabled",
+        "native description: Author or improve the run-<unit> skill - a per-project skill that tells agents how to build, launch, and drive this project's app. Use when the user asks to set up the project, get it running, write run instructions, or verify build/run steps work from a clean environment.",
+        "invocation mode (2026-12-01, Claude Code 2.1.333): user-invocable only, model invocation disabled (`invocable_by` user-only, `model_invocable` false)",
+        "docs cross-check (commands reference, v2.1.333 inventory): documented",
+        "app-control:map already offered /run-skill-generator for the person to type when Launch had no recipe (plugins/app-control/skills/map/SKILL.md, create step 4 Hub)",
+        "REPORT.md row C43 of the native-surface review"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok)",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the bundled `run-skill-generator` skill, changes where it writes, or makes it model-invocable",
+        "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": true
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
         "name": "doctor",
         "class": "bundled-skill",
         "markers": [
@@ -514,6 +556,42 @@
     },
     {
       "native": {
+        "name": "frontend-design",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "user-interface",
+        "skill": "design",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The official plugin's skill imposes a distinctive aesthetic direction on new or reshaped UI; user-interface:design lets the project's own system decide look and conventions and offers a style-imposing tool such as frontend-design only as its 'Project first' principle allows, both in Step 2 and in the route filter of Step 4. No description phrase or Boundary section names it. Ruled 2026-12-02 by a session acting on owner direction (\"go with recommendations\", native-surface review).",
+      "evidence": [
+        "upstream SKILL.md (plugins/frontend-design/skills/frontend-design/SKILL.md, installed copy 1.1.1 read 2026-12-02): 'Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.'",
+        "plugins/user-interface/skills/design/SKILL.md Step 2: 'A style-imposing tool (frontend-design, design-taste-frontend, ui-ux-pro-max) is offered only as ... \"Project first\" allows'; Step 4 excludes those ids from routes unless 'Project first' allows one",
+        "REPORT.md row D54 of the native-surface review: already handled in the skill body; record the row"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "anthropics/claude-plugins-official plugins/frontend-design at commit f8c5e7a1dcb71b10cb74586224b5401f3de5db28 (version 1.1.1, the installed copy read 2026-12-02)",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the plugin moves past the pinned commit with changes to skills/frontend-design, is renamed, removed or absorbed into the CLI as a bundled surface, or user-interface:design's 'Project first' rule changes",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": false,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
         "name": "design",
         "class": "bundled-skill",
         "markers": [
@@ -595,45 +673,6 @@
         "boundary_section": true,
         "native_step": false,
         "suggest_sentence": true
-      },
-      "budget_caveat": false
-    },
-    {
-      "native": {
-        "name": "design-sync",
-        "class": "bundled-skill",
-        "markers": [
-          "gated",
-          "model-invocation-disabled"
-        ]
-      },
-      "component": {
-        "plugin": "visualization",
-        "skill": "visualize",
-        "kind": "skill"
-      },
-      "verdict": "defer",
-      "integration": "route",
-      "reason": "Deferred: the commands page now documents /design-sync as a bundled skill that publishes a repository's React design system to claude.ai, and no operator of this marketplace uses claude.ai/design; visualize keeps its own rendering. Re-rule when an operator adopts claude.ai/design design-system projects.",
-      "evidence": [
-        "binary extraction v2.1.251 (2026-08-31): design-sync registered with disableModelInvocation true; design-consent/design-revoke registered as hidden commands ('Grant/Revoke Claude agent access to your Design projects'); design-login flow strings present",
-        "commands page, read 2026-11-30 against Claude Code 2.1.333: lists /design-sync as a bundled skill that publishes a repository's React design system to claude.ai, and /design-login (https://code.claude.com/docs/en/commands#all-commands); supersedes the 2026-08-31 reading that the docs named none of the four",
-        "no claude.ai/design usage among this marketplace's operators (user-confirmed 2026-09-01)"
-      ],
-      "observation": {
-        "class": "extraction",
-        "detail": "extracted from binary v2.1.251 at node_modules/@anthropic-ai/claude-code/bin/claude.exe (design-family registrations read from the bundle strings)",
-        "date": "2026-08-31"
-      },
-      "recheck": {
-        "trigger": "an operator of this marketplace adopts claude.ai/design design-system projects, or a Claude Code release removes or renames design-sync",
-        "verified": "2026-11-30"
-      },
-      "baked": {
-        "description_phrase": false,
-        "boundary_section": false,
-        "native_step": false,
-        "suggest_sentence": false
       },
       "budget_caveat": false
     },
@@ -924,6 +963,78 @@
         "suggest_sentence": false
       },
       "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "skill-creator",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "evals",
+        "skill": "design",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "skill-creator writes and runs a skill's legacy evals/evals.json cases with its own viewer; evals:design writes `claude plugin eval` suite cases. evals:design's description routes skill-creator JSON work away, its Phase 2 leaves an existing skill-creator file alone unless asked to convert it, and it points at the upstream page for choosing between the two. Ruled 2026-12-02 by a session acting on owner direction (\"go with recommendations\", native-surface review).",
+      "evidence": [
+        "upstream SKILL.md (plugins/skill-creator/skills/skill-creator/SKILL.md, read 2026-12-02): 'Create new skills, modify and improve existing skills, and measure skill performance ... run evals to test a skill, benchmark skill performance with variance analysis'; it saves test cases to `evals/evals.json`",
+        "plugins/evals/skills/design/SKILL.md description: 'Not for theory: /evals:methodology; checks: /evals:validate or skill-creator JSON'; Phase 2: 'Leave an existing skill-creator eval file for the skill as it is unless the consumer asks to convert it' and a pointer for choosing between `claude plugin eval` and skill-creator",
+        "REPORT.md row D63 of the native-surface review: already routed; record the row"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "anthropics/claude-plugins-official plugins/skill-creator at commit 9555ab2ea7f859f614e6302923fc9a4b559c3f99 (the installed copy read 2026-12-02)",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the plugin moves past the pinned commit with changes to its evals.json format or eval runner, is renamed, removed or absorbed into the CLI, or `claude plugin eval` takes over the evals.json format, or evals:design drops its skill-creator route",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": false,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
+        "name": "skill-creator",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "skill-quality",
+        "skill": "check",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "skill-creator writes and runs a skill's legacy evals/evals.json; skill-quality:check validate-evals only checks that file against a bundled schema and sends new suite cases to /evals:design and /evals:validate. It never writes or runs skill-creator cases. Ruled 2026-12-02 by a session acting on owner direction (\"go with recommendations\", native-surface review).",
+      "evidence": [
+        "upstream SKILL.md (plugins/skill-creator/skills/skill-creator/SKILL.md, read 2026-12-02): 'Create new skills, modify and improve existing skills, and measure skill performance ... run evals to test a skill, benchmark skill performance with variance analysis'; it saves test cases to `evals/evals.json`",
+        "plugins/skill-quality/skills/check/SKILL.md, Action: validate-evals: 'This action reads only the skill-creator JSON file a skill may still carry'; a skill without one is reported as shipping no skill-creator file, not a failure",
+        "REPORT.md row D63 of the native-surface review: already routed; record the row"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "anthropics/claude-plugins-official plugins/skill-creator at commit 9555ab2ea7f859f614e6302923fc9a4b559c3f99 (the installed copy read 2026-12-02)",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the plugin moves past the pinned commit with changes to its evals.json format or eval runner, is renamed, removed or absorbed into the CLI, or `claude plugin eval` takes over the evals.json format, or skill-quality:check drops validate-evals",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": false,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
     },
     {
       "native": {
@@ -2786,6 +2897,44 @@
     },
     {
       "native": {
+        "name": "SendUserFile",
+        "class": "builtin-tool",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "playbooks",
+        "skill": "repo-sweep",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in tool sends session files to the person's device (rendered or as a download) when a Remote Control client is connected or in a cloud session; playbooks:repo-sweep plan writes its HTML selection page on this machine, opens it and prints its path. When the tool resolves in this session, plan also sends the selection page with it, rendered; the selection still comes back as the pasted repo-sweep-selection line. Owner-approved row D34 of the 2.1.333 native surface review ('go with recommendations', interview Q10); its visualization:visualize and education:teach pairs ship in their own plugins' changes.",
+      "evidence": [
+        "`SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'",
+        "docs: https://code.claude.com/docs/en/tools-reference.md, the SendUserFile row of the tools table, read 2026-12-02: a `display` input (`render` or `attach`), available with a Remote Control client or in a cloud session, delivery through Anthropic-hosted infrastructure",
+        "our plan procedure, step 3.2: writes W/plan-page.html from render.sh --page, gives the absolute path and opens it with wslview, xdg-open or open"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 (the /harness-ops:inventory extraction of the installed native build; builtin_tools lane) for the 2.1.333 native surface review",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it user-only, or the tools reference changes where it is available, its display options, or where delivery runs",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
         "name": "SetGoal",
         "class": "builtin-tool",
         "markers": [
@@ -2816,6 +2965,120 @@
       "recheck": {
         "trigger": "a Claude Code release renames or removes the built-in `SetGoal` tool or its `ProposeGoal` alias, changes its `ask_user` approval default, its condition limit, or its session restrictions, or the tools reference starts documenting it",
         "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "SendUserFile",
+        "class": "builtin-tool",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "education",
+        "skill": "teach",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in tool sends a file to the person's device; ours writes the lesson file or primer page, hands back its path, and offers a local open command only on a host with a display. When the tool resolves in this session, ours also sends the lesson file or primer page with it (display render), on any host, so a learner on Remote Control or in a cloud session gets the page instead of a path they cannot open; a resolved medium whose publishes is false keeps the lesson on the machine. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).",
+      "evidence": [
+        "`SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'",
+        "docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry",
+        "our route: context/lessons.md 'Open-lesson affordance' and the primer bullet, plus the SKILL.md Boundary section"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "SendUserFile",
+        "class": "builtin-tool",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "education",
+        "skill": "illustrate",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in tool sends a file to the person's device; ours builds the record and the page and gives their paths (or publishes the page when the medium resolver says so). When a page was built, the resolver decided no medium, and the tool resolves in this session, ours also sends the page with it (display render); a resolved medium whose publishes is false keeps the page on the machine, and a published page is not sent again. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).",
+      "evidence": [
+        "`SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'",
+        "docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry",
+        "our route: SKILL.md Step 4 and its Boundary section"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "SendUserFile",
+        "class": "builtin-tool",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "education",
+        "skill": "quiz-me",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in tool sends a file to the person's device; ours writes the report to the retained library and gives its path. When the tool resolves in this session, ours also sends the report with it (display render); the library copy stays the one recall reads. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).",
+      "evidence": [
+        "`SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'",
+        "docs cross-check (tools reference, read live 2026-12-02): documented; its row says the tool sends files to the person's device with an optional caption and a `display` input (`render`, `attach`, or client choice by file type), available when a Remote Control client is connected or in a cloud session, and not on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry",
+        "our route: SKILL.md 'Retention mechanics' Delivery bullet and its Boundary section"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build), cross-checked against the live tools reference on 2026-12-02",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it not model-invocable, changes its `display` input, or the tools reference row changes where it is available",
+        "verified": "2026-12-02"
       },
       "baked": {
         "description_phrase": false,
@@ -3245,6 +3508,42 @@
     },
     {
       "native": {
+        "name": "claude-code-setup",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "harness-config",
+        "skill": "audit-automation-gaps",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "Both recommend Claude Code automations for a repository. The official claude-code-setup plugin's claude-automation-recommender skill reads the codebase and suggests the top one or two automations per type, read-only, which suits a repository with no Claude Code setup yet. audit-automation-gaps proves each gap against the enforcement hierarchy with REJECT-default gated verdicts and implements approved items with --implement. Its Boundary section routes a first pass on an unconfigured repository to /claude-code-setup:claude-automation-recommender (if enabled) and keeps the gated verdicts and --implement. It never starts the plugin itself.",
+      "evidence": [
+        "upstream SKILL.md description: 'Analyze a codebase and recommend Claude Code automations (hooks, subagents, skills, plugins, MCP servers). Use when ... asks how to first set up Claude Code for a project'; body: 'This skill is read-only' and 'Recommend 1-2 of each type'",
+        "our description: Audit a repo's Claude Code automation vs enforcement hierarchy with PASS/REJECT/CONDITIONAL verdicts (REJECT default); --implement applies",
+        "REPORT.md row C48 of the native-surface review: route a first pass on a repository with no Claude Code setup to the recommender (if enabled); ours keeps the REJECT-default verdicts and --implement"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "anthropics/claude-plugins-official plugins/claude-code-setup at commit 9555ab2ea7f859f614e6302923fc9a4b559c3f99 (HEAD of main, 2026-12-02; last change under the plugin fc49e6815f5562bbfd692e65ab6a9b4d7edb0a5f), skills/claude-automation-recommender/SKILL.md blob 07712a231e19c498391dd819417136c89e142b81, matching the installed 1.0.0 copy",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the upstream repository's default branch moves past the pinned commit with changes under plugins/claude-code-setup, or the plugin is renamed, removed or absorbed into the CLI as a bundled surface",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
         "name": "slides",
         "class": "bundled-skill",
         "markers": [
@@ -3280,6 +3579,44 @@
         "suggest_sentence": true
       },
       "budget_caveat": false
+    },
+    {
+      "native": {
+        "name": "init",
+        "class": "builtin-command",
+        "markers": []
+      },
+      "component": {
+        "plugin": "docs-hygiene",
+        "skill": "write-for-agents",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "`/init` generates a starter CLAUDE.md from the codebase; ours writes and trims agent-consumed markdown and does not generate a starter file. A repository with no CLAUDE.md or AGENTS.md, or a from-scratch CLAUDE.md request, goes to `/init` first and this skill trims the result; every other write stays with ours. Ruled 2026-12-01 by the owner's direction (\"go with recommendations\") on the native-surface review rows D1 and D13.",
+      "evidence": [
+        "`init` present in the extraction as builtin-command",
+        "native description: Initialize a new CLAUDE.md file with codebase documentation",
+        "invocation mode (2026-12-01, Claude Code 2.1.333): model-invocable and user-invocable (command type `prompt`), not gated, not hidden",
+        "our description (abridged): Write or trim agent-consumed markdown (CLAUDE.md, AGENTS.md sections, rules, agent references); model-invocable",
+        "docs cross-check (commands reference, All commands, 2026-12-01): `/init` row present"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction behind the native-surface review; advisories note 2.1.333 differs from the last validated build, so counts are believed, not verified)",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes `/init`, changes its invocability, or widens it to trim or audit existing instruction files",
+        "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": true,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": true
     },
     {
       "native": {
@@ -3433,6 +3770,80 @@
         "suggest_sentence": false
       },
       "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "figma:figma-generate-diagram",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "visualization",
+        "skill": "visualize",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The official figma plugin's skill turns Mermaid into an editable FigJam diagram through the Figma MCP server; visualization:visualize picks a form and medium and renders inline, to a local page, a published Artifact or a diagram file, and has no FigJam medium. They meet only when the person asks for a diagram in FigJam: route that request to /figma:figma-generate-diagram (if enabled) and keep every other medium here. FigJam is treated as a hosted canvas, so `hosted_canvas: deny` or a medium whose publishes is false holds the route. Route, not suggest, because the skill is model-invocable. Owner-approved row C49 of the 2.1.333 native surface review ('go with recommendations', interview Q10), with the owner's integration ruling of route over the report's suggest.",
+      "evidence": [
+        "upstream SKILL.md (skills/figma-generate-diagram/SKILL.md) at figma/mcp-server-guide commit 43a06ff1738935ad5c3d9b0437b5373aaf45cdc3, the source the claude-plugins-official marketplace entry pins: '`generate_diagram` takes Mermaid.js syntax and produces an editable FigJam diagram'",
+        "invoked by the user or the model: the upstream frontmatter sets no disable-model-invocation, and its description triggers on diagram requests visualized in FigJam",
+        "our description: Decide the best visual form (mermaid, table, chart, sketch, page) and medium, then render"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "figma/mcp-server-guide at commit 43a06ff1738935ad5c3d9b0437b5373aaf45cdc3 (pinned by the claude-plugins-official marketplace's figma entry, installed as figma 2.2.211; path confirmed by the GitHub contents API 2026-12-02)",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "the claude-plugins-official marketplace's figma entry pins a commit with changes under skills/figma-generate-diagram, or the skill is renamed, removed, made user-only, or stops writing to FigJam",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
+    },
+    {
+      "native": {
+        "name": "SendUserFile",
+        "class": "builtin-tool",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "visualization",
+        "skill": "visualize",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in tool sends session files to the person's device (rendered or as a download) when a Remote Control client is connected or in a cloud session; visualization:visualize writes a local HTML page and opens it on this machine. When the tool resolves in this session, send the local page with it, rendered, as well as reporting the path; a resolved medium whose publishes is false keeps the page on the machine. Owner-approved row D34 of the 2.1.333 native surface review ('go with recommendations', interview Q10); its education:teach and playbooks:repo-sweep pairs ship in their own plugins' changes.",
+      "evidence": [
+        "`SendUserFile` present in the 2.1.333 extraction's builtin_tools lane as builtin-tool: model_invocable true, user_invocable false, gated true; description 'Send one or more files to the user'; search hint 'deliver files (screenshots, reports, artifacts) to the user'",
+        "docs: https://code.claude.com/docs/en/tools-reference.md, the SendUserFile row of the tools table, read 2026-12-02: a `display` input (`render` or `attach`), available with a Remote Control client or in a cloud session, delivery through Anthropic-hosted infrastructure",
+        "our Local-file placement step writes the page to a private temp directory, opens it with the platform opener and reports the absolute path"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 (the /harness-ops:inventory extraction of the installed native build; builtin_tools lane) for the 2.1.333 native surface review",
+        "date": "2026-12-02"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the built-in `SendUserFile` tool, makes it user-only, or the tools reference changes where it is available, its display options, or where delivery runs",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
     }
   ],
   "dismissals": [
@@ -4518,6 +4929,24 @@
     },
     {
       "native": {
+        "name": "cc-plugin-keep-awake",
+        "class": "plugin-backed-builtin"
+      },
+      "component": {
+        "plugin": "session-flow",
+        "skill": "keep-going",
+        "kind": "skill"
+      },
+      "reason": "The built-in mod keeps the computer awake while Claude works; ours resumes work after an interruption, rate limit or crash. Shared words only. Ruled 2026-12-02 by a session acting on owner direction (\"go with recommendations\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-02",
+      "fingerprint": {
+        "native": "c36e3c7b5eaf939ed44681a38260e583",
+        "component": "8e37b4ed892f683f61cfb28a387396a1"
+      }
+    },
+    {
+      "native": {
         "name": "cc-plugin-mermaid",
         "class": "plugin-backed-builtin"
       },
@@ -5018,6 +5447,24 @@
       "fingerprint": {
         "native": "707c44e38322e6acf473ee6d5847f231",
         "component": "32338c2bec163b0d3071689aec19f45a"
+      }
+    },
+    {
+      "native": {
+        "name": "design-sync",
+        "class": "bundled-skill"
+      },
+      "component": {
+        "plugin": "visualization",
+        "skill": "visualize",
+        "kind": "skill"
+      },
+      "reason": "Publishes a repository's React design system to claude.ai as a Design System artifact; ours picks and renders a visual form for conversation content and publishes no design system. No overlap. Ruled 2026-12-02 by a session acting on owner direction (\"go with recommendations\").",
+      "as_of": "2.1.333",
+      "date": "2026-12-02",
+      "fingerprint": {
+        "native": "707c44e38322e6acf473ee6d5847f231",
+        "component": "897277dcc24b57737df684451415e234"
       }
     },
     {

@@ -61,12 +61,13 @@ retried_refusal() {
   rounds=$(gh api "repos/$GITHUB_REPOSITORY/commits/${HEAD_SHA:-}/check-runs?check_name=pr-unblock-address-feedback%20%2F%20address-feedback&per_page=100") || return 1
   earlier_rounds=$(gh api "repos/$GITHUB_REPOSITORY/commits/${HEAD_SHA:-}/check-runs?check_name=pr-unblock%20%2F%20address-feedback&per_page=100") || return 1
   # shellcheck disable=SC2016 # a JavaScript template literal, not a shell expansion
-  REFIRE_MODULE="$(dirname "${BASH_SOURCE[0]}")/../pr-merge/refire-refused.mjs" DISPATCH_MODULE="$(dirname "${BASH_SOURCE[0]}")/feedback-dispatch.mjs" JOBS="$jobs" ANNOTATIONS="$annotations" ROUNDS="[$rounds,$earlier_rounds]" node --input-type=module -e '
+  REFIRE_MODULE="$(dirname "${BASH_SOURCE[0]}")/../pr-merge/refire-refused.mjs" WORKFLOW_REF="${GITHUB_WORKFLOW_REF:-}" DISPATCH_MODULE="$(dirname "${BASH_SOURCE[0]}")/feedback-dispatch.mjs" JOBS="$jobs" ANNOTATIONS="$annotations" ROUNDS="[$rounds,$earlier_rounds]" node --input-type=module -e '
     const { pathToFileURL } = await import("node:url");
-    const { tokenRefusal } = await import(pathToFileURL(process.env.REFIRE_MODULE).href);
+    const { LANES, tokenRefusal } = await import(pathToFileURL(process.env.REFIRE_MODULE).href);
     const { DEFAULTS, SWEEP_HEAD_CAP } = await import(pathToFileURL(process.env.DISPATCH_MODULE).href);
     const notes = JSON.parse(process.env.ANNOTATIONS);
-    const why = await tokenRefusal({ jobs: JSON.parse(process.env.JOBS).jobs, readAnnotations: async (id) => notes[id] ?? [], activity: "address-feedback" });
+    const lane = LANES[/\.github\/workflows\/([^/@]+)@/.exec(process.env.WORKFLOW_REF)?.[1]];
+    const why = await tokenRefusal({ jobs: JSON.parse(process.env.JOBS).jobs, readAnnotations: async (id) => notes[id] ?? [], lane, activity: "address-feedback" });
     if (why === null || why.kind === "transient") process.exit(1);
     // The URLs name the checks; a renamed one reads no rounds, so post.
     if (DEFAULTS.checkName !== "pr-unblock-address-feedback / address-feedback" || DEFAULTS.earlierCheckName !== "pr-unblock / address-feedback") process.exit(1);
@@ -146,7 +147,7 @@ esac
 
 bot=${LANES_BOT_LOGIN:-melodic-automation-lanes[bot]}
 issue="repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER"
-dispatch="gh workflow run pr-unblock.yml -R $GITHUB_REPOSITORY -f pr-number=$PR_NUMBER -f activity=$activity"
+dispatch="gh workflow run pr-unblock-$activity.yml -R $GITHUB_REPOSITORY -f pr-number=$PR_NUMBER"
 tracker=${TRACKER_CONFIG:-.base/docs/conventions/work-items.yaml}
 label=needs-human
 if [[ -f $tracker ]]; then
@@ -280,7 +281,7 @@ $run_line
 $details
 $next_text$more
 
-To run it again on this head now, dispatch the \`pr-unblock\` workflow:
+To run it again on this head now, dispatch the \`pr-unblock-$activity\` workflow:
 
 \`\`\`sh
 $dispatch
@@ -308,7 +309,7 @@ EOF
 fi
 
 if [[ -n $activity ]]; then
-  resume="- To resume: deal with the reason above, remove the \`$label\` label (and \`do-not-merge\`, if set), then dispatch the \`pr-unblock\` workflow:"$'\n\n```sh\n'"$dispatch"$'\n```'
+  resume="- To resume: deal with the reason above, remove the \`$label\` label (and \`do-not-merge\`, if set), then dispatch the \`pr-unblock-$activity\` workflow:"$'\n\n```sh\n'"$dispatch"$'\n```'
 else
   resume="- To resume: deal with the reason above, then remove the \`$label\` label (and \`do-not-merge\`, if set)."
 fi

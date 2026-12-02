@@ -18,9 +18,16 @@ screens, so that scan is a backstop behind this rule and never shows a capture h
 
 ## Contents
 
+- [Action contract](#action-contract)
 - Inputs
 - Steps
 - Report
+
+## Action contract
+
+| Action | Entry point | Use case |
+|--------|-------------|----------|
+| `evidence <pr> --evidence <file> [--before <file>] [--attach <path>]... [--summary <file>] [--verified-by <name>] [--issues <file>] [--artifact-url <url> [--retention-days <n>]]` | Evidence | After the verifier passed for the PR's head, post one evidence comment, or update it in place for a new head, with `gh pr comment --edit-last --create-if-none --attach`: the text result first, then publishable captures only, laid out by `../templates/evidence-comment.md` as a Before/After table for a small change (`evidence_inline_max_captures`) or collapsed sections otherwise, an optional who/when/issues record block (`evidence_record_fields`, off by default), and the CI capture artifact link with its expiry. A file outside the `publishable` lists, or a leak-scan hit on the body, posts nothing. See [evidence.md](evidence.md) |
 
 ## Inputs
 
