@@ -408,7 +408,7 @@ export function fetchSnapshot({
       onTruncated: (msg) => truncated.push(msg),
     });
   } catch (error) {
-    if (unattended && (error instanceof RateLimited || error instanceof BudgetExhausted)) {
+    if (error instanceof BudgetExhausted || (unattended && error instanceof RateLimited)) {
       gaps.push({
         code: error instanceof RateLimited ? "rate-limited" : "call-budget-exhausted",
         surface: "github api",
@@ -513,7 +513,7 @@ export function parseArgs(argv, now = Date.now()) {
   return opts;
 }
 
-export function main(argv, { now = Date.now(), ghRunner = runGh, stdout = process.stdout, stderr = process.stderr } = {}) {
+export function main(argv, { now = Date.now(), ghRunner = runGh, budget = CALL_BUDGET, stdout = process.stdout, stderr = process.stderr } = {}) {
   const startMs = Date.now();
   let opts;
   try {
@@ -545,6 +545,7 @@ export function main(argv, { now = Date.now(), ghRunner = runGh, stdout = proces
         repo: repoName,
         since: opts.since,
         until: opts.until,
+        budget,
         ghRunner,
         cwd: opts.dir,
         unattended: failOpen,

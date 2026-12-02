@@ -9,6 +9,7 @@ import {
   RateLimited,
   buildHandoffEnvelope,
   compute,
+  createBudgetedGh,
   fetchSnapshot,
   main,
   percentile,
@@ -261,17 +262,20 @@ test("fetchSnapshot adaptively splits overflowing slices, respects CALL_BUDGET, 
   assert.equal(snap.truncated.length, 0);
   assert.equal(snap.prs.length, 1200);
   assert.ok(queriesSeen.length > 2, "must split the overflowing 7-day slice");
-  assert.throws(
-    () =>
-      fetchSnapshot({
-        repo: "example-org/example-repo",
-        since,
-        until,
-        budget: 2,
-        ghRunner: () => JSON.stringify({ data: { search: { issueCount: 1500, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }),
-      }),
-    BudgetExhausted,
-  );
+  const limited = createBudgetedGh({ budget: 1, ghRunner: () => "{}" });
+  limited.ghCall(["api", "graphql"]);
+  assert.throws(() => limited.ghCall(["api", "graphql"]), BudgetExhausted);
+
+  const attendedBudget = fetchSnapshot({
+    repo: "example-org/example-repo",
+    since,
+    until,
+    budget: 2,
+    ghRunner: () => JSON.stringify({ data: { search: { issueCount: 1500, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }),
+  });
+  assert.ok(attendedBudget.gaps.some((g) => g.code === "call-budget-exhausted"));
+  assert.ok(attendedBudget.gaps.some((g) => g.code === "ready-to-merge-budget-skipped"));
+
   const unattendedBudget = fetchSnapshot({
     repo: "example-org/example-repo",
     since,
@@ -282,6 +286,58 @@ test("fetchSnapshot adaptively splits overflowing slices, respects CALL_BUDGET, 
   });
   assert.ok(unattendedBudget.gaps.some((g) => g.code === "call-budget-exhausted"));
   assert.ok(unattendedBudget.gaps.some((g) => g.code === "ready-to-merge-budget-skipped"));
+});
+
+test("attended BudgetExhausted returns partial PRs as a Markdown table with PARTIAL notice and exits 0", () => {
+  const dir = mkdtempSync(join(tmpdir(), "prct-budget-"));
+  try {
+    let searchCalls = 0;
+    const partialGh = (args) => {
+      if (args[0] === "repo" && args[1] === "view") return JSON.stringify({ nameWithOwner: "example-org/example-repo" });
+      searchCalls += 1;
+      if (searchCalls === 1) {
+        return JSON.stringify({
+          data: {
+            search: {
+              issueCount: 2,
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [
+                {
+                  number: 10,
+                  title: "feat: first week",
+                  createdAt: "2026-01-05T00:00:00Z",
+                  mergedAt: "2026-01-05T04:00:00Z",
+                  timelineItems: { pageInfo: { hasPreviousPage: false }, nodes: [] },
+                },
+                {
+                  number: 11,
+                  title: "feat: second",
+                  createdAt: "2026-01-06T00:00:00Z",
+                  mergedAt: "2026-01-06T06:00:00Z",
+                  timelineItems: { pageInfo: { hasPreviousPage: false }, nodes: [] },
+                },
+              ],
+            },
+          },
+        });
+      }
+      throw new Error("should not run after budget is exhausted");
+    };
+    const out = makeWriter();
+    const err = makeWriter();
+    const rc = main(["--repo", dir, "--since", "2026-01-05", "--until", "2026-01-18", "--format", "md"], {
+      budget: 1,
+      ghRunner: partialGh,
+      stdout: out,
+      stderr: err,
+    });
+    assert.equal(rc, 0);
+    assert.match(out.text(), /PARTIAL \(call-budget-exhausted\):/);
+    assert.match(out.text(), /\| 2026-01-05 \| 2 \| 5 \| 5\.8 \| 5 \| 5\.8 \| 0 \| 0% \|/);
+    assert.match(out.text(), /\| Window \| 2 \| 5 \| 5\.8 \| 5 \| 5\.8 \| 0 \| 0% \|/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("RateLimited and missing forge access exit non-zero interactively and emit gap envelopes under --unattended --json", () => {

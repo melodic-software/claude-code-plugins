@@ -1,6 +1,6 @@
 ---
 description: "Read-only report of the five DORA delivery metrics (deployment frequency, change lead time, change fail rate, failed deployment recovery time, rework rate) as a team trend from default-branch history, with opt-in PR open-to-merged cycle time and candidate-handoff/v1 output, never per person. Use when: 'measure delivery', 'DORA metrics', 'PR cycle time', 'how fast do we ship'. Not for backlog counts: /work-items:track stats."
-argument-hint: "[--since YYYY-MM-DD] [--until YYYY-MM-DD] [--bucket week|month] [--branch <ref>] [--merge-risk]"
+argument-hint: "[--repo <dir>] [--since <d>] [--until <d>] [--pr-cycle-time] [--merge-risk] [--unattended] [--json]"
 user-invocable: true
 disable-model-invocation: false
 metadata:

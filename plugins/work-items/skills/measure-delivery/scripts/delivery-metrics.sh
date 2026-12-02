@@ -435,6 +435,9 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
 | (reduce $reported[] as $d ({}; .[$d.period] += [$d])) as $by_period
 | (($until - $since) / 86400) as $days
 | ($reported | stats + {deployments_per_week: ((length * 7 / $days * 100 | round) / 100)}) as $totals
+| (reduce range($since; $until; 86400) as $day ({};
+     ([($day + 86400), $until] | min) as $end
+     | .[$day | period] += (($end - $day) / 86400))) as $period_days
 | ([range($since; $until; 86400) | period] | unique
    | map(. as $p | {period: $p} + (($by_period[$p] // []) | stats))) as $trend
 | (if $totals.squash_same_timestamp_share != null and $totals.squash_same_timestamp_share >= 0.5
@@ -471,8 +474,11 @@ def strip_own_ref: sub(" *\\(#[0-9]+\\)$"; "");
          | $trend[($trend | length) - $cal_half:] as $cal_recent
          | ($cal_early | map(.deployments) | add // 0) as $ce_dep
          | ($cal_recent | map(.deployments) | add // 0) as $cr_dep
-         | (($ce_dep / $cal_half * 100 | round) / 100) as $e_freq
-         | (($cr_dep / $cal_half * 100 | round) / 100) as $r_freq
+         | ($cal_early | map($period_days[.period] // 0) | add // 0) as $ce_days
+         | ($cal_recent | map($period_days[.period] // 0) | add // 0) as $cr_days
+         | (if $bucket == "week" then 7 else 30 end) as $unit_days
+         | (if $ce_days > 0 then (($ce_dep / $ce_days * $unit_days) * 100 | round) / 100 else 0 end) as $e_freq
+         | (if $cr_days > 0 then (($cr_dep / $cr_days * $unit_days) * 100 | round) / 100 else 0 end) as $r_freq
          | (if ($active | length) >= 2 then
               (($active | length) / 2 | floor) as $half
               | $active[0:$half] as $early

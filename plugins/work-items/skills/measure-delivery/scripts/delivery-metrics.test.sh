@@ -247,6 +247,24 @@ expect "decline handoff: emits deployment-frequency candidate for [4,4,0,0]" \
   '[.candidates[] | select(.id == "delivery-throughput:deployment-frequency") | [.rung, .human_gated, .metrics.early_deployments_per_period, .metrics.recent_deployments_per_period]]' \
   '[[2,true,4,0]]'
 
+R_STEADY="$TMP/repo-steady"
+mkdir -p "$R_STEADY"
+git init -q -b main "$R_STEADY"
+gs() { git -C "$R_STEADY" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+T_STEADY=1788220800
+for ((d = 0; d < 93; d++)); do
+  printf 'd-%s\n' "$d" >"$R_STEADY/d-$d.txt"
+  gs add -- "d-$d.txt"
+  ts=$((T_STEADY + d * 86400 + 3600))
+  GIT_AUTHOR_DATE="$((ts - 3600)) +0000" GIT_COMMITTER_DATE="$ts +0000" gs commit -q -m "feat: day-$d"
+done
+OUT="$(bash "$S" --repo "$R_STEADY" --branch main --bucket month --since 2026-09-01 --until 2026-12-02)" || fail "steady mid-month window exited non-zero"
+expect "steady mid-month: monthly counts reflect 2-day final month" '[.trend[].deployments]' '[30,31,30,2]'
+OUT="$(bash "$S" --repo "$R_STEADY" --branch main --bucket month --since 2026-09-01 --until 2026-12-02 --json --unattended)" || fail "steady mid-month handoff exited non-zero"
+expect "steady mid-month handoff: no false deployment-frequency candidate" \
+  '[.candidates[] | select(.id == "delivery-throughput:deployment-frequency")] | length' \
+  '0'
+
 SCHEMA="$(dirname "$S")/../../../schemas/work-items.schema.json"
 SCHEMA_DEFAULT="$(jq -r '.properties.delivery_deploy_signal.default // empty' "$SCHEMA" 2>/dev/null)"
 if [[ "$SCHEMA_DEFAULT" == merge-to-default-branch ]]; then
