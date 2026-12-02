@@ -289,7 +289,7 @@ a user-scoped temp under
 `%LOCALAPPDATA%\Temp`. One file per run. The path is handed back to the user, so
 do not delete it. It must still be readable when they open it. Open it for the
 user (`start <path>` on Windows, `open <path>` on macOS, `xdg-open <path>` on
-Linux) and report the absolute path.
+Linux) and report the absolute path. When the `SendUserFile` tool resolves in this session, also send the page with it, as the Boundary section below says.
 
 A **mermaid diagram** is the sharp case. A local HTML file renders it only if the
 page **embeds** a mermaid renderer inline. What a published Artifact page may load
@@ -479,12 +479,11 @@ an approval or refuses a write, report it and never retry around it. The approva
 cases are probed behavior recorded in
 [context/claude-design-tool.md](context/claude-design-tool.md#the-built-in-claudedesign-tool-verification-record).
 
-The **charts mod**, built-in `cc-plugin-easel`, overlaps this skill on one form: a chart in the
-transcript. Where it loads and how it is turned off live on the upstream pages that
-[context/easel-mod.md](context/easel-mod.md) points to, beside the records behind this routing.
-**Routing:** when a transcript chart of quantities is asked for and the mod's chart tool resolves
-in this session, use that tool; this skill keeps every other form and medium, and draws its own
-chart wherever the mod is absent. It never switches the mod on or off.
+The **charts mod**, built-in `cc-plugin-easel`, overlaps this skill on one form: a chart in the transcript. Where it loads and how it is turned off live on the upstream pages that [context/easel-mod.md](context/easel-mod.md) points to, beside the records behind this routing.
+**Routing:** when a transcript chart of quantities is asked for and the mod's chart tool resolves in this session, use that tool; this skill keeps every other form and medium, and draws its own chart wherever the mod is absent. It never switches the mod on or off.
+
+- **`figma-generate-diagram` (marketplace plugin)**: the official `figma` plugin's skill, which turns Mermaid into an editable FigJam diagram; the model or the person invokes it ([records](context/figma-generate-diagram.md)). **Routing:** when the person asks for FigJam as the medium, route to `/figma:figma-generate-diagram` (if enabled); this skill keeps every other medium, and when it is not enabled says so in one line and renders here. **Mutation gate:** it writes a FigJam file in the person's Figma account, so route only on the person's own FigJam request, never as a default.
+- **`SendUserFile` (built-in tool)**: sends files from the session to the person's device; the model calls it ([records](context/send-user-file.md)). **Routing:** when `SendUserFile` resolves in this session, send a page this skill wrote as a local HTML file (Step 3) with it, rendered, as well as reporting its path. **Mutation gate:** sending copies the page off this machine, so when the resolved medium keeps delivery on the machine (its `publishes` is false), do not send it.
 
 ## What this skill does NOT do
 
