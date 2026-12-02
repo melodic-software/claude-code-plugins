@@ -793,6 +793,8 @@ jobs:
         id: stage
         if: steps.lane-token.outputs.token != ''
         uses: ./.base/.github/actions/collect-base-activity # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        env:
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         with:
           kind: ${{ steps.config.outputs.kind }}
           script: ${{ steps.config.outputs.script }}
