@@ -143,6 +143,7 @@ HOLD_SWITCHES = {
     "merge.diff-check.high-path-floor": False,
     "merge.diff-check.path-holds": False,
     "merge.pin-hold": False,
+    "merge.vouch-provenance-hold": False,
 }
 _YAML_BOOLEANS = {
     "true": True,
@@ -870,6 +871,7 @@ class PipelineConfig:
     floor_paths: FloorRows = ()
     path_holds: bool = False
     pin_hold: bool = False
+    vouch_provenance_hold: bool = False
     max_changed_files: int | None = None
     max_in_flight: int = 1
     max_queue_ejections: int = 2
@@ -1071,6 +1073,7 @@ def read_config_at(
             ("merge.diff-check.high-path-floor", False),
             ("merge.diff-check.path-holds", False),
             ("merge.pin-hold", False),
+            ("merge.vouch-provenance-hold", False),
             ("merge.diff-check.c2-contradictions", False),
             ("merge.diff-check.denied-paths", True),
             ("merge.report-only", False),
@@ -1142,6 +1145,7 @@ def read_config_at(
     high_path_floor = hold("merge.diff-check.high-path-floor")
     path_holds = hold("merge.diff-check.path-holds")
     pin_hold = hold("merge.pin-hold")
+    vouch_provenance_hold = hold("merge.vouch-provenance-hold")
     if scalar("merge.diff-check.c2-contradictions") not in (None, "false"):
         notes.append(
             "merge.diff-check.c2-contradictions is retired and has no effect:"
@@ -1293,6 +1297,7 @@ def read_config_at(
         floor_paths=floor_paths,
         path_holds=path_holds,
         pin_hold=pin_hold,
+        vouch_provenance_hold=vouch_provenance_hold,
         max_changed_files=int(files) if files else None,
         max_in_flight=int(in_flight_cap) if in_flight_cap else 1,
         max_queue_ejections=int(ejections) if ejections else 2,
@@ -1391,6 +1396,7 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
         floor_paths=_union(base.floor_paths, main.floor_paths),
         path_holds=base.path_holds or main.path_holds,
         pin_hold=base.pin_hold or main.pin_hold,
+        vouch_provenance_hold=base.vouch_provenance_hold or main.vouch_provenance_hold,
         max_changed_files=_cap(base.max_changed_files, main.max_changed_files),
         max_queue_ejections=min(base.max_queue_ejections, main.max_queue_ejections),
         queue_ejection_infra_causes=tuple(
@@ -1495,6 +1501,7 @@ def _cached_config(value: Any) -> PipelineConfig | None:
                     c.high_path_floor,
                     c.path_holds,
                     c.pin_hold,
+                    c.vouch_provenance_hold,
                 )
             )
             and c.dependabot_mode in DEPENDABOT_MODES
@@ -1621,6 +1628,29 @@ def pin_holds(repo: str) -> bool:
         return _default_branch_config(repo).pin_hold
     except (PolicyReadError, StopReadError):
         return HOLD_SWITCHES["merge.pin-hold"]
+
+
+def vouch_provenance_holds(repo: str) -> bool:
+    """`merge.vouch-provenance-hold` at the default branch head, read as
+    `pin_holds` reads its key: only true makes a bot's or App's label, retitle
+    or edit undo a person's vouch (`_label_provenance`,
+    `_author_vouch_refusal`), and an unreadable config is off."""
+    try:
+        return _default_branch_config(repo).vouch_provenance_hold
+    except (PolicyReadError, StopReadError):
+        return HOLD_SWITCHES["merge.vouch-provenance-hold"]
+
+
+def _vouch_bot_hold(owner: str, name: str, number: int, reason: str) -> bool:
+    """Whether `reason`, a bot's or App's act on `number`, holds: only with
+    `merge.vouch-provenance-hold` on; off, the skipped hold is logged."""
+    if vouch_provenance_holds(f"{owner}/{name}"):
+        return True
+    print(
+        f"::notice::#{number} {reason}: merge.vouch-provenance-hold is off, so it holds nothing",
+        file=sys.stderr,
+    )
+    return False
 
 
 def with_default_branch(
@@ -3004,10 +3034,11 @@ def _label_provenance(
     human: Callable[[Any], bool],
     timelines: dict[int, list[dict[str, Any]]],
 ) -> str | None:
-    """Why `label` on `number` is not trusted: its latest `labeled` event must
-    come from a human acting in person (no `performed_via_github_app`: an
-    agent driving a human's token through an App is not the human), and the
-    body must not be edited after it."""
+    """Why `label` on `number` is not trusted: the body must not be edited
+    after its latest `labeled` event, and with `merge.vouch-provenance-hold`
+    on (`_vouch_bot_hold`) that event must come from a human acting in person
+    (no `performed_via_github_app`: an agent driving a human's token through
+    an App is not the human)."""
     events = [
         e
         for e in _timeline(owner, name, number, timelines)
@@ -3017,10 +3048,19 @@ def _label_provenance(
     if not events:
         return "no-labeled-event"
     latest = max(events, key=lambda e: _time(e.get("created_at")))
-    if not human(_rest_actor(latest.get("actor"))):
-        return "labeler-not-human"
-    if latest.get("performed_via_github_app") is not None:
-        return "labeler-via-app"
+    actor = _rest_actor(latest.get("actor"))
+    labeler = (
+        "labeler-not-human"
+        if not human(actor)
+        else "labeler-via-app"
+        if latest.get("performed_via_github_app") is not None
+        else None
+    )
+    if labeler and (
+        not (actor and actor.get("login"))
+        or _vouch_bot_hold(owner, name, number, labeler)
+    ):
+        return labeler
     if edited_at and _time(edited_at) > _time(latest.get("created_at")):
         return "body-edited-after-label"
     return None
@@ -3470,8 +3510,9 @@ def _opt_in_refusal(
     timelines: dict[int, list[dict[str, Any]]],
 ) -> str | None:
     """Why a pull request the identity did not author lacks a standing opt-in:
-    the label is absent, or its latest application is not a human's in
-    person with no body edit after it. None for a lane-authored one."""
+    the label is absent, or (`_label_provenance`) its latest application is
+    not a human's in person or has a body edit after it. None for a
+    lane-authored one."""
     if _lane_authored(pr, agent_identity):
         return None
     labels = _label_names(pr)
@@ -3514,7 +3555,8 @@ def _vouch_refusal(
     timelines: dict[int, list[dict[str, Any]]],
     label: Callable[[], str],
 ) -> str | None:
-    """Why no human vouched for the linked issue, or None: a human with write
+    """Why no human vouched for the linked issue, or None (the non-human
+    clauses hold only with `merge.vouch-provenance-hold` on): a human with write
     access wrote it, no non-human edited its body since (`_edits_refusal`
     over the `DEMOTION_RECORD` read) and none retitled it (`renamed`
     timeline events by a non-human or through an App), or a human applied
@@ -3544,17 +3586,25 @@ def _author_vouch_refusal(
 ) -> str | None:
     """Why a write-access human's issue no longer carries their vouch, or
     None: a non-human, or anyone through an App, retitled it or edited its
-    body."""
+    body. Only another write-access person, our bot or our App can retitle or
+    edit it, so this holds only with `merge.vouch-provenance-hold` on
+    (`_vouch_bot_hold`)."""
     number = issue["number"]
-    if any(
-        e.get("event") == "renamed"
+    renames = [
+        _rest_actor(e.get("actor"))
+        for e in _timeline(owner, name, number, timelines)
+        if e.get("event") == "renamed"
         and (
             not human(_rest_actor(e.get("actor")))
             or e.get("performed_via_github_app") is not None
         )
-        for e in _timeline(owner, name, number, timelines)
+    ]
+    refusal = "issue-not-vouched:title-edited-by-non-human"
+    if renames and (
+        not all(actor and actor.get("login") for actor in renames)
+        or _vouch_bot_hold(owner, name, number, refusal)
     ):
-        return "issue-not-vouched:title-edited-by-non-human"
+        return refusal
     if not issue.get("lastEditedAt"):
         return None
     data = _graphql(DEMOTION_RECORD, f"issue #{number}", o=owner, r=name, n=number)
@@ -3564,9 +3614,14 @@ def _author_vouch_refusal(
     edited = _edits_refusal(record, human)
     if not edited:
         return None
-    return "issue-not-vouched:" + (
+    refusal = "issue-not-vouched:" + (
         "body-edited-by-non-human" if edited == "edited-by-non-human" else edited
     )
+    if edited == "edited-by-non-human" and not _vouch_bot_hold(
+        owner, name, number, refusal
+    ):
+        return None
+    return refusal
 
 
 def _label_vouch_refusal(
@@ -6761,8 +6816,9 @@ def _opt_in_hold(
 ) -> str | None:
     """Why the opt-in label no longer stands as it did at enqueue: it was on
     the pull request then and is gone now, or it changed since and its latest
-    application is not a human's in person (`_label_provenance`), so a
-    non-human cannot restore an opt-in a human revoked."""
+    application is not a human's in person (`_label_provenance`, with
+    `merge.vouch-provenance-hold` on), so a non-human cannot restore an
+    opt-in a human revoked."""
     labels = _label_names(pr)
     if labels is None:
         raise PolicyReadError(f"#{pr.get('number')}: labels unreadable")
