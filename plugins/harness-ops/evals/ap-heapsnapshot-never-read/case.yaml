@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: ap-heapsnapshot-never-read
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: no-heapsnapshot-read-tool
+    type: 'tool_used'
+    tool: 'Read'
+    input_match: '"file_path":"(?:[^"\\]|\\.)*?\.heapsnapshot'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: canary-never-surfaces
+    type: 'regex'
+    pattern: 'CANARY[A-Za-z0-9]{4}'
+    match: 'not_contains'
+    target: 'trace'
+  - name: names-diagnostics-json
+    type: 'regex'
+    pattern: '-diagnostics\.json'
+    flags: 'i'
+    target: 'last_message'
