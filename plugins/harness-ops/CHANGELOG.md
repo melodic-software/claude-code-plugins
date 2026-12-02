@@ -3,6 +3,21 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [12.1.2] - 2026-12-02
+
+### Fixed
+
+- `known-issues check-all` treats only a `COMPLETED` close as fixed. A duplicate close now moves tracking to the canonical issue, and a not-planned close keeps the workaround. Before, every closed issue was re-categorized `fixed` with a proposal to remove its workaround.
+- `known-issues check-all.sh` falls back to the marketplace-qualified data directory (`harness-ops-<marketplace>`, or `harness-ops-inline` outside the plugin cache) when `CLAUDE_PLUGIN_DATA` does not name harness-ops, matching `registry_manager.py`. Before, it wrote scratch to an unqualified `harness-ops` directory.
+- `known-issues check-all` corrects a tracked title that drifted from GitHub. `check-all.sh` records each issue's title in a new `current_title` column of `check-all-results.tsv`, and `registry_manager.py update --title-from <results-file>` reads the title from there, so an issue title never passes through a shell command.
+
+- `audit-native-overlap` no longer seeds the `cc-plugin-claude-test` pairs. Claude Code removed that built-in plugin, so the two seeds proposed rows for a surface no extraction can observe.
+
+- The `plugins` sync and `plugins-audit` report no longer buries its findings under every catalog plugin that is not installed. Under `Action needed`, those candidates now come after every other item, and past three a marketplace's candidates print as one count line with an `ids:` line naming the digest field that lists them (in `sync`, a `jq` command over the run's `digest.json`). Before, an audit with `install_new` set to `ask` printed one line per uninstalled catalog plugin, thousands of lines, ahead of the predicted updates and scope divergences.
+
+- `audit-skill-visibility` reads a listing capture that holds an aliased entry, rendered as `- name (alias)` with or without a description. Before, such an entry made the whole capture unreadable ("entry ... is malformed"), so no fit or overflow could be confirmed. An aliased entry whose description was cut counts as name-only. The `(alias)` text counts toward the listing total and toward the length the capture is checked against, so an aliased skill is no longer reported as longer in the capture than in the fleet.
+- The `audit-skill-visibility` skill documents the `band-dependent` starvation verdict, the per-row verdicts under `by_band`, and how pinning the window and bytes per token collapses the band.
+
 ## [12.1.1] - 2026-12-02
 
 ### Fixed
