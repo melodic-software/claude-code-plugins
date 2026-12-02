@@ -755,17 +755,18 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `code-review` → `review:quality-gate`
 
-- **Verdict:** `complementary`: Both review the session's diff, but they ground differently. The bundled skill is a correctness pass grounded in CLAUDE.md that fans out its own agents; quality-gate's self and code modes ground in the project's standards and REVIEW.md, stay report-only, and verify every finding into one severity vocabulary. The owner's ruling (Q11/H1, 2026-11-30) is that the native pass runs first in those modes, so quality-gate wraps it as a Native step and keeps its own reviewer; neither replaces the other.
+- **Verdict:** `complementary`: Both review the session's diff, and from 2.1.333 both follow a REVIEW.md committed in the reviewed repository. quality-gate's self and code modes also resolve the organization's REVIEW.md, its citations and subscribed standards layers, apply the loosened-check criterion, stay report-only, and verify every finding, the native pass's included, into one severity vocabulary. The owner's ruling (Q11/H1, 2026-11-30) stands: the native pass runs first in those modes, so quality-gate wraps it as a Native step and keeps its own reviewer; neither replaces the other. Keep re-confirmed 2026-12-02 by a session acting under the owner's standing direction, on changelog issues #20281 and #20413.
 - **Integration:** `wrap`
 - **Native surface:** `code-review` (bundled skill; markers: none)
 - **Our component:** `review:quality-gate` (skill)
 - **Evidence:**
   - `code-review` present in the v2.1.333 extraction as bundled-skill, aliases: review, user- and model-invocable
   - native description: Review the current diff, or a PR number/branch/path target, for correctness bugs ... Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review
-  - the bundled review reads CLAUDE.md and not REVIEW.md (code-review-local#what-the-review-reads-and-edits, read 2026-12-01)
+  - changelog 2.1.333-001 and 2.1.334-007: local /code-review follows the root REVIEW.md on the default branch and folder-level REVIEW.md files above a change; the code-review-local page still says it does not read REVIEW.md (read 2026-12-02)
+  - this repository commits no REVIEW.md; its review criteria come from the organization's REVIEW.md, which quality-gate resolves; the two changelog items name only REVIEW.md files in the reviewed repository, and no page read 2026-12-02 says native /code-review reads an organization layer
   - owner ruling Q11/H1 in the native-surface review interview, 2026-11-30
 - **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok) (2026-12-01)
-- **Recheck trigger:** a Claude Code release lets the bundled `code-review` skill read `REVIEW.md` or a standards index, makes a bare run edit or post, or drops its target argument (verified 2026-12-01)
+- **Recheck trigger:** a Claude Code release lets the bundled `code-review` skill resolve standards outside the reviewed repository (an organization layer or included files), makes a bare run edit or post, or drops its target argument (verified 2026-12-02)
 - **Baked:** description phrase yes · Boundary section yes · Native step yes · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
