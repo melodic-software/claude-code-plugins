@@ -178,9 +178,10 @@ own key. Each rule is a migration line, like an earlier name.
 A plugin that dropped an entry with no successor adds an optional top-level `retiredEntries` array
 (`"retiredEntries": [{"name": "lint", "event": "pre-commit", "script": "lint.sh", "assets": [...]}]`),
 never naming a current entry or an `earlierEntries` `from`; `assets` are the retired entry's own, so
-its stamp can be checked. An optional `carriedBy` names the current entry that now runs the retired
-check; the report then says the check runs only through that entry, and that it no longer runs at
-commit while that entry is declined. The installer reports what an install of it left, under the plugin's own
+its stamp can be checked. An optional `carriedBy` names the current entry, on the same event, that now
+runs the retired check; the report then says the check runs only through that entry, that it does
+not run until that entry is installed, or that it no longer runs at commit while that entry is
+declined. The installer reports what an install of it left, under the plugin's own
 name, on its own row: a copy carrying its stamp (`modified` when edited after install), its
 `<event>.d` marker, a lefthook job `<plugin>-<name>` that runs its copy, a husky line running its
 copy, a git config hook, a copy under the global config-hook directory. `copy` deletes the marker and the stamped
