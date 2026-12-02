@@ -33,7 +33,8 @@ under "Override skill visibility". This skill audits every way a plugin skill lo
 alone, and apply `skillOverrides` only to the non-plugin skills `--installed` enumerates; it is
 never cited as a cause for a plugin skill. Our binary reading on Claude Code 2.1.283
 agrees: its listing resolver returns `on` for every plugin-sourced skill before it reads the
-override map. A `skillOverrides` entry already in an operator's settings that names a plugin skill
+override map. As of 2026-09-27. Recheck trigger: a release note saying plugin skills honor
+`skillOverrides`. A `skillOverrides` entry already in an operator's settings that names a plugin skill
 therefore never takes effect; `harness-config:audit`, when installed, reports those entries.
 
 - **Pointer**: when deciding whether `skillOverrides` can affect a plugin skill, fetch [skills: override skill visibility from settings](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings) live.

@@ -129,10 +129,10 @@ bad argument/config · `4` prerequisite missing or repo/config unresolved.
 
 **Execution target.** `start` and `restart` fetch origin's default branch and read the consumer's
 `docs/conventions/execution-target.yaml` from that commit, printing the SHA, then place each lane:
-`local-worktree` (default, today's launch), `local-background` (`claude --bg` from the lane's linked
+`local-worktree` (the default launch, from the repository root), `local-background` (`claude --bg` from the lane's linked
 worktree), `cloud-session` (`claude --cloud` with the stage-start probe, only under the cloud launch
-rule; a lane whose stage may read untrusted input, which today is every local-lane stage and any lane
-without a `stage`, is skipped with an error naming `/work-items:attend-queue` (if enabled) instead), or `cloud-routine`/`cloud-project` (setup steps printed, nothing launched). A lane's optional
+rule; a lane whose stage's "Reads untrusted input" cell in the contract's "Required plugins per
+stage" table is anything but "never", whose stage is outside that table, or that has no `stage`, is skipped with an error naming `/work-items:attend-queue` (if enabled) instead), or `cloud-routine`/`cloud-project` (setup steps printed, nothing launched). A lane's optional
 `stage` (`<plugin>:<skill>`) selects its `skill.<plugin>.<skill>` key. What the launcher does per
 value is in [context/config.md](context/config.md), "Execution target"; the contract is the
 execution-target convention, `docs/contracts/execution-target/` in the marketplace repository.
@@ -227,12 +227,12 @@ escape hatch is what covers the remaining case.
 
 **Compatibility with the pre-move layout.** A checkout whose config is still the
 bare `<repo>/.work/lanes.json` keeps working: when the `lanes/` home holds no
-config, the launcher reads the old path and prints a one-line deprecation
-warning naming the move. Only the **default** falls back, so `--config` and
+config, the launcher and the restart consumer read the old path and print a
+two-line warning naming the move. Only the **default** falls back, so `--config` and
 `$HARNESS_OPS_LANES_CONFIG` keep meaning exactly what they say. A config resolved
 at the old path also keeps the old `prompt_dir` default (`.work`), so prompts
 that never moved still resolve. Move both into `.work/lanes/` to clear the
-warning; the fallback is temporary.
+warning.
 
 **Prompt storage is sanctioned, not durable.** Prompt files live in `prompt_dir`,
 default `.work/lanes`. That is a sanctioned placement, and it is still

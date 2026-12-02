@@ -180,9 +180,9 @@ runs, what pauses it, and when it skips are read live from
 [claude directory: cleaned up automatically](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically).
 
 **Suspect 2. Version regression.** Evidence: `cli.version` against the bundled
-[reference/known-performance-issues.md](reference/known-performance-issues.md). Several 2.1.2xx
-releases fixed quadratic long-session slowdowns, per-turn CPU regressions, and keystroke lag, so
-an out-of-date binary is a complete alternative explanation. Always capture the version *before*
+[reference/known-performance-issues.md](reference/known-performance-issues.md), which lists the
+releases that fixed known slowness and when that list was last checked. A binary below one of
+them is a complete alternative explanation. Always capture the version *before*
 any reinstall; after one, the confound is permanent. Cross-check current symptoms via
 `/harness-ops:known-issues` when it is enabled; otherwise search the upstream issue tracker
 directly.
