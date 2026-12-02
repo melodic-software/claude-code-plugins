@@ -11,7 +11,7 @@ metadata:
 ---
 
 **Arguments.** `[vary [<variant>]|combine [<base>]|controls [<variant>]] [--medium <value>] [--level <name>] [scope]`, in full `[vary [<variant>]|combine [<base>]|controls [<variant>]] [--unattended] [--medium <value>] [--level <name>] [scope]`. e.g.,
-/prototype:explore-directions settings page. `--medium <value>`: [reference/medium.md](reference/medium.md), whose `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`. `--level <name>`: [reference/levels.md](reference/levels.md).
+/prototype:explore-directions settings page. `--medium <value>`: [`${CLAUDE_SKILL_DIR}/reference/medium.md`](reference/medium.md), whose `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`. `--level <name>`: [`${CLAUDE_SKILL_DIR}/reference/levels.md`](reference/levels.md).
 
 | Invocation | Behavior |
 | --- | --- |
@@ -163,7 +163,7 @@ hand over the local mockup.
 
 ### 1. Report the level, then write the plan
 
-1. Resolve the level by [reference/levels.md](reference/levels.md) (`<plugin-root>` is
+1. Resolve the level by [`${CLAUDE_SKILL_DIR}/reference/levels.md`](reference/levels.md) (`<plugin-root>` is
    `${CLAUDE_PLUGIN_ROOT}`, `<option>` is `${user_config.level}`). It sets the variant count, screens,
    states, screenshots and offers; this file states the `standard` values.
 2. Then type its report line (`level: <name> (<layer>)`) and every `notice:` line yourself as your
@@ -256,7 +256,7 @@ Side-by-side thumbnails distort spacing and scale; never judge UI at postage-sta
 
 Sub-shape A runs a live wire through code you ship, and the real-stack switcher has its own
 parts (URL, keyboard, states, buttons, label, reuse, production gate, look). Read
-[reference/real-stack.md](reference/real-stack.md) before building on the real stack: it holds
+[`${CLAUDE_SKILL_DIR}/reference/real-stack.md`](reference/real-stack.md) before building on the real stack: it holds
 sub-shape A's four rules, the switcher table and the notes harness (its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`).
 
 **When the brief has numbers in it** (a duration, an easing, a spring, a blur, a radius, an
@@ -273,7 +273,7 @@ layout properties, missing reduced motion).
 
 The handover message has five parts, in this order:
 
-1. **Where to look.** The mockup's `file://` path (one per screen), plus its notes URL when the person wants to pin notes in the page ([reference/feedback.md](reference/feedback.md), whose `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`), or the real-stack route URL,
+1. **Where to look.** The mockup's `file://` path (one per screen), plus its notes URL when the person wants to pin notes in the page ([`${CLAUDE_SKILL_DIR}/reference/feedback.md`](reference/feedback.md), whose `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`), or the real-stack route URL,
    and the keys that flip it, on one line per path, and under each one line per variant: its key,
    its name, its states and, when evidence was captured, its screenshot paths. When every variant
    of a path has the same states, give them once instead, as a sentence on a line of its own

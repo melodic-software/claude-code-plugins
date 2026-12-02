@@ -383,7 +383,7 @@ only durable copy, and an uninstall can delete it.
 
 ## Phase 4: Implement (if `--implement` or user requests)
 
-Runs only with `--implement` or when the user picks items: read [context/implement.md](context/implement.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and its `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`.
+Runs only with `--implement` or when the user picks items: read [`${CLAUDE_SKILL_DIR}/context/implement.md`](context/implement.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and its `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`.
 
 ## Quality Principles
 

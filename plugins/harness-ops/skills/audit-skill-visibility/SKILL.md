@@ -107,7 +107,7 @@ plugin root use.
 
 ### Auditing the installed fleet
 
-To measure what is installed rather than a `--plugins-root` directory, read [reference/installed-fleet.md](reference/installed-fleet.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`, its `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`, and its `<sources-file>` is `${user_config.transcript_sources_file}`.
+To measure what is installed rather than a `--plugins-root` directory, read [`${CLAUDE_SKILL_DIR}/reference/installed-fleet.md`](reference/installed-fleet.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`, its `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`, and its `<sources-file>` is `${user_config.transcript_sources_file}`.
 
 ### The listing budget's inputs
 
