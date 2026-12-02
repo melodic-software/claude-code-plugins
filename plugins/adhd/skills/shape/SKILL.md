@@ -183,6 +183,30 @@ Before sending, delete:
 4. Any hedging adverb that adds no information ("perhaps," "might," "could
    possibly").
 
+## Boundary, the built-in `/output-style` command
+
+Both set a standing response style, so "cut the preamble" can land on either.
+
+- **`/output-style` (built-in command)**: the person's own command. It switches the output style
+  and saves the choice, so a terse style lasts across sessions. This skill never runs it.
+  - **Pointer**: for the built-in styles and where the choice is saved, read
+    [Change your output style](https://code.claude.com/docs/en/output-styles#change-your-output-style).
+- **This skill (marketplace plugin).** The ADHD rules above for one session: action first,
+  numbered steps, restated state, capped lists, concrete sizing.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/adhd.local.yaml` value wins over the team `docs/conventions/adhd.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); read both files under rule 6's repository-root guard. With none set they are on. A value other than `on` or `off` is named with its file or option, the key and the value, and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+
+**Routing.** Once, in the response that starts the posture, offer it to the person:
+
+If /output-style is available in your session (gate basis: the records in [reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing terse baseline across sessions, such as `/output-style concise`.
+
+Keep this skill for the ADHD rules no built-in style carries; the two can run together. When the
+caller passes `--unattended`, make no offer and write
+`Withheld suggestion (unattended): /output-style` in the output.
+
+**Mutation gate.** `/output-style` writes the person's settings; this skill never runs it on the
+person's behalf.
+
 ## Gotchas
 
 - **The standing posture erodes across context compaction.** Re-invoke
