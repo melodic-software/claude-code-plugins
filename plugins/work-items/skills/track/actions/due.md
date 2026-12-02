@@ -15,7 +15,8 @@ Show recurring items that are past their `next_due` date.
    entry and resolve
    `config.role_labels["recurring-maintenance"]`; use `recurring` when the file or entry is
    absent (the documented default, no warning). Stop on a malformed, empty, or non-string
-   configured value. Use the resolved string in every adapter filter below.
+   configured value. Use the resolved string in every adapter filter below, and never also query
+   the default `recurring` literal once a remap resolves.
 
 1. **Read the recurring schedule:**
 
@@ -40,7 +41,8 @@ For days-overdue computation, calculate `(today - next_due)` in days when presen
 
 1. **Cross-reference with open items.** For each due recurring item, check if one already exists
    (adapter: "List items", `--label <resolved recurring-maintenance label>`, with bodies, bare
-   read). An item matches the row whose `id` its body's `<!-- recurring-schedule id=<id> -->` line
+   read; on local-markdown, `work-item-tracker.sh list-items --label <label>` lists the items
+   without bodies, so read each one's body from its file, `<storage_dir>/<number>.md`). An item matches the row whose `id` its body's `<!-- recurring-schedule id=<id> -->` line
    names, exactly, never by title
    ([`reference/issue-conventions.md`](../../../reference/issue-conventions.md)
    "Recurring marker"). List an open labeled item with no marker under the orphaned entries as

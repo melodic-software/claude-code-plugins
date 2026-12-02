@@ -3,7 +3,7 @@
 The **lane output format** is the one shape for what a lane posts: a short part a person reads,
 plus the lane-outcome record where the surface carries it. The **lane-outcome record** is only the
 structured part, a JSON object after the `lane-outcome` marker and a space
-(`.github/scripts/lib/lane-outcome.mjs:1`), defined by ci-workflows `docs/lane-outcome.md` and
+([`.github/scripts/lib/lane-outcome.mjs` L1](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/scripts/lib/lane-outcome.mjs#L1)), defined by ci-workflows `docs/lane-outcome.md` and
 adopted for every lane by
 [ADR 0087](../../adr/0087-keep-one-public-safe-lane-record-for-every-lane.md).
 
@@ -22,7 +22,7 @@ untouched paths alone.
 Every surface below uses the same order:
 
 1. **Heading**: the lane and activity, as `<lane> / <activity>`, the name the check run already
-   carries (`.github/scripts/pr-unblock/limit-stop.mjs:9`).
+   carries ([`.github/scripts/pr-unblock/limit-stop.mjs` L24](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/scripts/pr-unblock/limit-stop.mjs#L24)).
 2. **Verdict line**: the first line under the heading says the result in plain words, a verb
    first: `Passed: no findings.`, `Stopped: usage limit, resets at 14:00 UTC.`,
    `Fixed: 2 failing tests, pushed abc1234.` A reader who stops here knows what happened.
@@ -54,7 +54,7 @@ answer to a question.
 **Structure**:
 
 - First line: the HTML marker that names the writer, such as `<!-- post-merge-test-mutation -->`
-  (`posting-lanes.md:38`) or `<!-- check-contract:linkage -->` (`posting-lanes.md:28`). A lane
+  ([`posting-lanes.md`](posting-lanes.md#workflow-lanes)) or `<!-- check-contract:linkage -->` ([`posting-lanes.md`](posting-lanes.md#workflow-lanes)). A lane
   finds and edits its own comment by that marker.
 - Then the heading, the verdict line and the bullets.
 - Long lists (every finding, every file) go in one `<details>` block at the end.
@@ -76,11 +76,11 @@ GitHub limits: [REST API, issue comments](https://docs.github.com/en/rest/issues
 - `output.title`: the verdict line.
 - `output.summary`: the verdict line again only if the title had to cut it, then the bullets.
 - `output.text`: the records first, then a blank line, then any detail, as
-  `.github/actions/report-check-run/report-check-run.mjs:117-120` writes it today.
+  [`.github/actions/report-check-run/report-check-run.mjs` L117-L120](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/actions/report-check-run/report-check-run.mjs#L117-L120) writes it today.
 
 **Record**: the first line of `output.text`, after the `lane-outcome` marker and a space, written by
-`report-check-run` (`.github/actions/report-check-run/action.yml:80-89`) and read by
-`.github/scripts/pr-unblock/limit-stop.mjs:7-13`. Readers read that line, not annotation text
+`report-check-run` ([`.github/actions/report-check-run/action.yml` L80-L89](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/actions/report-check-run/action.yml#L80-L89)) and read by
+[`.github/scripts/pr-unblock/limit-stop.mjs` L22-L28](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/scripts/pr-unblock/limit-stop.mjs#L22-L28). Readers read that line, not annotation text
 ([ADR 0087](../../adr/0087-keep-one-public-safe-lane-record-for-every-lane.md), Consequences).
 
 GitHub limits: [REST API, check runs](https://docs.github.com/en/rest/checks/runs).
@@ -95,7 +95,7 @@ run text beyond the verdict.
 **Structure**:
 
 - One `###` heading per job, naming the lane and activity. A job that appends several blocks
-  writes the heading once (`.github/scripts/maintenance-reconcile-lost-runs/reconcile.mjs:1475`
+  writes the heading once ([`.github/scripts/maintenance-reconcile-lost-runs/reconcile.mjs` L1489](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/scripts/maintenance-reconcile-lost-runs/reconcile.mjs#L1489)
   writes one `###` heading per run).
 - The verdict line, then the bullets.
 - A table only for rows a person compares (one row per item); a long list in `<details>`.

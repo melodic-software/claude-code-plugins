@@ -1,8 +1,7 @@
 # markdown-format
 
 A Claude Code plugin that formats and lints Markdown with
-[`markdownlint-cli2`](https://github.com/DavidAnson/markdownlint-cli2), as two separate
-concerns. In a session it formats the `.md` and `.mdc` files a batch of tool calls wrote with
+[`markdownlint-cli2`](https://github.com/DavidAnson/markdownlint-cli2). In a session it formats the `.md` and `.mdc` files a batch of tool calls wrote with
 `markdownlint-cli2 --fix`, once per batch, and says nothing. At `git commit` one `format` entry
 rewrites the staged Markdown, re-stages it, and blocks the commit only on a finding `--fix` left
 on a line the commit adds. The entry covers every author, people and other agents included, so

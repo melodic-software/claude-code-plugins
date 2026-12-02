@@ -297,7 +297,7 @@ hand-tweakable layouts, so a request for a mockup or a one-pager can mean either
 - **This skill (marketplace plugin)**: picks the form and medium and renders a throwaway or
   plain-static page.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/visualization.local.yaml` value wins over the team `docs/conventions/visualization.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `/design` sentence below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/visualization.local.yaml` value wins over the team `docs/conventions/visualization.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `/design` sentence below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing:** when the form is a hand-tweakable layout and Step 3's medium permits publishing,
 render this skill's page and tell the person: If /design is available in your session (gate
