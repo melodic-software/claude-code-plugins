@@ -37,6 +37,27 @@ function frontmatterLines(text) {
 
 const toolShapedTokens = (text) => [...text.matchAll(/`([^`\n]+)`/g)].map(([, token]) => token).filter((token) => /^[a-z]+(_[a-z]+)+$/.test(token));
 
+const defaultNumbersIn = (text) => numbersIn(text).filter((number) => defaultNumbers.some((value) => spellings(value).includes(number)));
+const refusalCodesIn = (text) => Object.keys(REFUSALS).filter((code) => text.includes(code));
+const unknownToolsIn = (text) => {
+  const known = new Set([...listedTools, ...LATER_TOOLS]);
+  return toolShapedTokens(text).filter((token) => !known.has(token));
+};
+
+describe('usage-skill detectors catch a planted violation', () => {
+  it('finds a default number in milliseconds, in seconds and with a thousands separator', () => {
+    assert.deepEqual(defaultNumbersIn('wait 30,000 ms, that is 30 seconds, for 1000 rows'), ['30000', '30', '1000']);
+  });
+
+  it('finds a refusal code from the catalog', () => {
+    assert.deepEqual(refusalCodesIn('the call came back statement-refused'), ['statement-refused']);
+  });
+
+  it('finds a backticked tool name the server does not list', () => {
+    assert.deepEqual(unknownToolsIn('call `drop_table` after `query` and `list_objects`'), ['drop_table']);
+  });
+});
+
 describe('usage skills served over MCP', () => {
   for (const name of SKILLS) {
     describe(name, () => {
@@ -56,24 +77,15 @@ describe('usage skills served over MCP', () => {
       });
 
       it('states no default number from the defaults module', () => {
-        const found = numbersIn(readSkill(name)).filter((number) => defaultNumbers.some((value) => spellings(value).includes(number)));
-        assert.deepEqual(found, []);
+        assert.deepEqual(defaultNumbersIn(readSkill(name)), []);
       });
 
       it('names no refusal code', () => {
-        const text = readSkill(name);
-        assert.deepEqual(
-          Object.keys(REFUSALS).filter((code) => text.includes(code)),
-          [],
-        );
+        assert.deepEqual(refusalCodesIn(readSkill(name)), []);
       });
 
       it('backticks only tools the server lists or the script and config tools', () => {
-        const known = new Set([...listedTools, ...LATER_TOOLS]);
-        assert.deepEqual(
-          toolShapedTokens(readSkill(name)).filter((token) => !known.has(token)),
-          [],
-        );
+        assert.deepEqual(unknownToolsIn(readSkill(name)), []);
       });
 
       it('names the script and config tools only in run-scripts, behind the tool-list gate', () => {

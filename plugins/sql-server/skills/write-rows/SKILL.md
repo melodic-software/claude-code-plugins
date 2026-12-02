@@ -44,7 +44,8 @@ disable-model-invocation: false
 - After a timeout, or when a trigger returns more rows than the row cap, whether the write
   committed is not known. Read the table to learn its state and tell the person before anything
   else; never resend the write blind.
-- On a refusal or any other error, read the message and do its `next` step.
+- On a refusal, read the message and do its `next` step. On any other error, report the message
+  to the person.
 
 ## Next
 

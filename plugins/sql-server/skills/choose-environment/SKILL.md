@@ -16,16 +16,18 @@ disable-model-invocation: false
 - Name `environment` on every data call unless the registration serves only one environment.
   With more than one, a call that leaves it out is refused before it connects.
 - Name `database` whenever the task is about a particular database. A read that names none runs
-  in the environment's default database, which may not be the one the person means. A write must
-  name it when the environment allows more than one database, and a pattern counts as more than
-  one.
+  in the environment's default database when it has one, which may not be the one the person
+  means; without a default the read is refused until it names one. `describe_environments` shows
+  the default. A write must name it when the environment allows more than one database, and a
+  pattern counts as more than one.
 - When the environment lists a pattern, use the concrete database name the person or the data
   gave you. Never invent a name to fit the pattern.
 - Take the limits in force from `describe_environments` and from each result, never from memory:
   they can differ per environment.
 
-The tools are written here by their bare names. A client shows them under its own prefix for the
-registration, in Claude Code `mcp__<registration>__<tool>`.
+The tools are written here by their bare names. A client shows them under a prefix formed from
+the name the consumer gave the registration; for the form Claude Code uses, see
+[MCP permission rules](https://code.claude.com/docs/en/permissions#mcp).
 
 ## Read the environment's modes
 
@@ -65,7 +67,8 @@ Every refusal carries a `next` step: read the message and do that step.
 
 ## Gotchas
 
-- A read that leaves out `database` runs in the default database, so a table the person meant in
-  another database comes back as an invalid object or as the wrong rows. Name the database.
+- A read that leaves out `database` runs in the default database when the environment has one,
+  so a table the person meant in another database comes back as an invalid object or as the
+  wrong rows. Name the database.
 - Databases matched by a pattern are not listed one by one. `describe_environments` shows the
   pattern; the concrete name has to come from the person or from data already read.
