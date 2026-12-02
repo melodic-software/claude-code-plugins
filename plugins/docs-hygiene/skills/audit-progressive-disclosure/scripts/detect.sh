@@ -195,14 +195,14 @@ pointer_paths() {
   case "$target" in
     \$\{CLAUDE_*\}/*)
       rest="${target#*\}/}"
-      # shellcheck disable=SC2016  # the patterns match literal, unexpanded tokens
+      # shellcheck disable=SC2016,SC2310  # literal-token patterns; a missing root is not fatal
       case "$target" in
-        '${CLAUDE_PLUGIN_ROOT}/'*) base="$(ancestor_with "$dir" .claude-plugin/plugin.json)" ;;
-        '${CLAUDE_SKILL_DIR}/'*) base="$(ancestor_with "$dir" SKILL.md)" ;;
-        '${CLAUDE_PROJECT_DIR}/'*) base="$(ancestor_with "$dir" .git)" ;;
+        '${CLAUDE_PLUGIN_ROOT}/'*) base="$(ancestor_with "$dir" .claude-plugin/plugin.json)" || : ;;
+        '${CLAUDE_SKILL_DIR}/'*) base="$(ancestor_with "$dir" SKILL.md)" || : ;;
+        '${CLAUDE_PROJECT_DIR}/'*) base="$(ancestor_with "$dir" .git)" || : ;;
         *) return 0 ;;
       esac
-      printf '%s\n' "${base:-$dir}/$rest"
+      if [[ -n "$base" ]]; then printf '%s\n' "$base/$rest"; else printf '%s\n' "$dir/$target"; fi
       ;;
     *)
       printf '%s\n' "$dir/$target"

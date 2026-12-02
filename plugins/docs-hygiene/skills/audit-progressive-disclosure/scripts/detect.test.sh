@@ -347,6 +347,11 @@ assert_contains "skill-dir token with no skill root is unresolved" "$out" \
   $'\t3\t${CLAUDE_SKILL_DIR}/context/x.md\tresolved=no'
 assert_contains "plugin-root token with no plugin root is unresolved" "$out" \
   $'\t3\t${CLAUDE_PLUGIN_ROOT}/reference/y.md\tresolved=no'
+mkdir -p "$dloose/reference"
+printf '# Y\n' >"$dloose/reference/y.md"
+out="$(cd /tmp && bash "$SCRIPT" "$dloose/CLAUDE.md")"
+assert_contains "rootless token never resolves beside the citing file" "$out" \
+  $'\t3\t${CLAUDE_PLUGIN_ROOT}/reference/y.md\tresolved=no'
 out="$(cd "$drepo" && bash "$SCRIPT" plugins/p/skills/s)"
 assert_not_contains "relative scan: token spoke is not an orphan" "$out" $'orphan\tplugins/p/skills/s/reference/rooted.md'
 
