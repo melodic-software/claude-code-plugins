@@ -8,7 +8,7 @@ metadata:
   summary: Sweep source comments for TODO and FIXME markers, resolve or file each
 ---
 
-# Scan todos
+# Scan TODOs
 
 ## Variables
 

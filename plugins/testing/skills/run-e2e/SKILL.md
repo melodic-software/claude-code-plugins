@@ -8,7 +8,7 @@ metadata:
   summary: Start the app, drive real flows, capture evidence
 ---
 
-# Run e2e
+# Run E2E
 
 ## Purpose
 
