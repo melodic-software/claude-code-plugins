@@ -21,8 +21,8 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Built-in CLI commands | 27 | 26 | route 4, suggest 23 | complementary 26, defer 1 |
 | Bundled skills | 31 | 27 | route 18, suggest 10, wrap 3 | complementary 28, defer 3 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
-| Plugin-backed built-ins | 5 | 4 | route 4, wrap 1 | complementary 5 |
-| Built-in subagents | 3 | 2 | route 3 | complementary 3 |
+| Plugin-backed built-ins | 6 | 5 | route 5, wrap 1 | complementary 6 |
+| Built-in subagents | 4 | 3 | route 4 | complementary 4 |
 | Built-in tools | 7 | 7 | route 7 | complementary 7 |
 | Session-provided skills (observation-only) | 1 | 0 | route 1 | defer 1 |
 | First-party marketplace plugins | 3 | 3 | route 3 | complementary 3 |
@@ -1115,6 +1115,24 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
+### `claude-platform` → `discovery:read-docs`
+
+- **Verdict:** `complementary`: The built-in plugin gives the model tools to search and read the platform.claude.com developer docs; ours reads one named page from any vendor through the shared lookup and cache, checks it against raw bytes, and marks what the page does not state. They share a job only on platform.claude.com pages. Route: for such a page, prefer the claude-platform tools when they resolve in this session; keep read-docs for raw-byte verification and silences. Ruled 2026-12-01 by owner direction ('go with recommendations', native-surface review interview Q10, REPORT.md row D2).
+- **Integration:** `route`
+- **Native surface:** `claude-platform` (plugin-backed built-in; markers: gated)
+- **Our component:** `discovery:read-docs` (skill)
+- **Evidence:**
+  - `claude-platform` present in the extraction as plugin-backed-builtin (the `builtin_plugins` lane), id claude-platform@builtin, version 0.1.0
+  - markers: gated; load conditional; mcp_servers present; partial fields default_enabled, gate_flags, skills, so its component list is a floor and it may also ship skills
+  - native description: Connects Claude to the Claude Platform developer docs (platform.claude.com) so it can search and read them while building with the Claude API (/claude-api)
+  - invocation: model-only (MCP tools)
+  - docs: no code.claude.com page describes it (search 2026-12-02)
+  - our description (abridged): Read an upstream docs page through the shared docs lookup and cache, with the page's silences marked and inference kept apart; model-invocable
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_plugins lane degraded: claude-platform among the built-in plugins whose component lists are floors) (2026-12-01)
+- **Recheck trigger:** an extraction stops reporting `claude-platform` in the builtin_plugins lane, resolves its skills or gate flags, or a docs page starts describing it; or its tools stop covering platform.claude.com page reads (verified 2026-12-02)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
 ### `security-review` → `review:quality-gate`
 
 - **Verdict:** `complementary`: The plugin-backed command is a single security pass over the session's current branch with no target; quality-gate's security mode dispatches a diff-scoped security-reviewer grounded in the project's standards and folds P1-P5 findings into the gate's report. Running the native pass first adds an independent second reading at no routing cost; the mode keeps its reviewer and skips the native pass whenever the diff under review is not the session's own branch.
@@ -1217,6 +1235,24 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - docs cross-check (sub-agents page, 2026-09-29): documented as a built-in subagent used during plan mode to gather context before presenting a plan
 - **Observation:** extraction: extracted from binary v2.1.285 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, degraded overall only because 2.1.285 is past the extractor's last validated build 2.1.284, so counts are floors) (2026-09-29)
 - **Recheck trigger:** a Claude Code release renames or removes the built-in `Plan` agent, lets it write files, or changes its gating (verified 2026-09-29)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `claude-code-guide` → `discovery:read-docs`
+
+- **Verdict:** `complementary`: The built-in agent answers 'how do I' questions about Claude Code, the Agent SDK and the Claude API; ours reads one named upstream page and grounds the answer in that page's text with silences marked. Route: plain Claude Code Q&A with no citation need goes to the claude-code-guide agent when it resolves in this session; read-docs stays for verified, cited reads. Ruled 2026-12-01 by owner direction ('go with recommendations', native-surface review interview Q10, REPORT.md row D7).
+- **Integration:** `route`
+- **Native surface:** `claude-code-guide` (built-in subagent; markers: gated)
+- **Our component:** `discovery:read-docs` (skill)
+- **Evidence:**
+  - `claude-code-guide` present in the extraction as builtin-agent
+  - markers: gated; roster conditional; model haiku; permission mode dontAsk
+  - native description: Use this agent when the user asks questions ("Can Claude...", "Does Claude...", "How do I...") about Claude Code, the Claude Agent SDK, the Claude API, Claude Tag, and claude plugin eval
+  - invocation mode (2026-12-01, Claude Code 2.1.333): model-invocable and user-invocable
+  - docs cross-check (sub-agents page, Built-in subagents section): documented as a built-in subagent for questions about Claude Code features
+  - our description (abridged): Read an upstream docs page through the shared docs lookup and cache, with the page's silences marked and inference kept apart; model-invocable
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_agents lane ok; overall degraded because 2.1.333 is past the extractor's last validated build 2.1.318) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the built-in `claude-code-guide` agent, makes it model-disabled, or narrows its job; or the sub-agents page's Built-in subagents section changes it (verified 2026-12-02)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
