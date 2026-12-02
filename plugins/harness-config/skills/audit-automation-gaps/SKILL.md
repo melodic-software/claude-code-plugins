@@ -247,6 +247,20 @@ a PASS, or an affirmative claim that the concern is frequent, has to pay for a s
 
 When a candidate deliberately duplicates a check a higher rung already runs, read [context/shift-left-carve-out.md](context/shift-left-carve-out.md) before rejecting it as Already enforced.
 
+These gates answer *should* we mechanize. Whether a candidate *can* be, and how far up the hierarchy
+it climbs, is a separate enforceability question: the **Not scriptable** gate maps to concerns no
+hook type reaches, **Already enforced** to a deterministic finding already escalated. `prompt` and
+`agent` hooks do evaluate reasoning-only concerns.
+
+- **Pointer**: before proposing a `prompt` or `agent` hook, fetch its status and fields live at
+  [hooks: prompt and agent hook fields](https://code.claude.com/docs/en/hooks#prompt-and-agent-hook-fields).
+
+Produce a verdict per candidate:
+
+- **PASS**: clears all gates, provides genuine value
+- **CONDITIONAL**: value exists but only under specific conditions (document the condition)
+- **REJECT**: fails one or more gates (cite which gates and evidence)
+
 ## Phase 3: Present Results
 
 ### Summary Table

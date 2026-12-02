@@ -283,7 +283,7 @@ Before changing `lane-launcher.sh` or a flag it passes to `claude`, read [contex
 ## Spoke paths
 
 The `context/` files write this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`.
-Put that path in place of the placeholder before running a command or writing it into a brief. `<lane-app-slug>` there is `${user_config.lane_app_slug}`. Those
+Put that path in place of the placeholder before running a command or writing it into a brief. `<lane-app-slug>` there is `${user_config.lane_app_slug}`, and `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`. Those
 files arrive through the Read tool as plain bytes, so a `${…}` token in them would reach the Bash
 tool unsubstituted, and the Bash tool's environment has no `CLAUDE_SKILL_DIR` to expand it from.
 Basis: the plugins reference,

@@ -57,7 +57,7 @@ pwsh -NoProfile -File "${CLAUDE_PLUGIN_ROOT}/skills/dlss5/scripts/Invoke-Dlss5Mo
 | `-RestoreComputeSignature` | apply | Also sets `[Hotfix] RestoreComputeSignature=true` for a game with no preset; `reference/tuning-guide.md` names the titles that need it |
 | `-AllowUnknownRuntime` | apply | Accepts an NVIDIA-signed runtime whose hash is not the known one. Only on the user's explicit request |
 | `-Finish` | remove | Drops the manifest even when drift remains. Only after the user has seen the drift and asked |
-| `-ConfirmRefresh` | remove | The token a `game updated by` line printed. Removes the mod, drops the manifest, then applies again with the manifest's build, proxy, preset and `-RestoreComputeSignature`. Only after the user has seen that drift and said yes; see Refresh after a game update |
+| `-ConfirmRefresh` | remove | The token a `game updated by` line printed. Removes the mod, drops the manifest, then applies again with the manifest's build, proxy, preset and `-RestoreComputeSignature`. Only after the user has seen that drift and said yes; see Refresh after a game update in [reference/action-remove.md](reference/action-remove.md) |
 | `-ConfirmReset` | reset | The token the preview run printed. Writes the reset, and refuses if `OptiScaler.ini` changed since that preview. Only after the user has seen the printed list of discarded values and said yes |
 | `-Force` | apply | Lifts only the over-2000-files guard. Only when the user confirms the directory is the exe directory. It has no effect on the anti-cheat gate |
 | `-AcceptAntiCheatRisk` | apply | The game name exactly as the user typed it, after the anti-cheat review below. Never filled in by you |

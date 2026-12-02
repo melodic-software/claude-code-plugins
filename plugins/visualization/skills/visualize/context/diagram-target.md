@@ -14,7 +14,7 @@ when layer 2 resolves none, in place of layer 3. A layer 2 that cannot run resol
 resolved medium overrides it, say so in one line, such as
 `diagram_target: local-page overridden by medium terminal`. An explicit medium argument still
 wins, and the committed-diagram rule (Step 2), the pull-request diff exception (SKILL.md
-"Code-shape sketches") and the mermaid gate ([rich-page.md](rich-page.md)) still apply. `terminal` draws an inline fence, `local-page` a local HTML file, and
+"Code-shape sketches") and the mermaid gate (SKILL.md Step 3) still apply. `terminal` draws an inline fence, `local-page` a local HTML file, and
 `excalidraw` or `tldraw` that canvas server, only where the canvas rule ([collaborative-canvas.md](collaborative-canvas.md) "Canvas server") would draw on it;
 `excalidraw-file` writes a file, below. When the chosen target is unavailable (no such server
 connected, a surface that does not render it, `hosted_canvas` forbids it, or a file target's step

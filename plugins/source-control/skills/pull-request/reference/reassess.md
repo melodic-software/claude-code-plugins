@@ -19,7 +19,7 @@ for.
 
 ## At a glance
 
-From SKILL.md "Arguments", the `reassess` row: Judge whether one open PR should still land, even when green and mergeable, and return `continue`, `rework` or `close` with its evidence: report-only unless `--act` carries out the verdict. Runs on one PR and is no merge prerequisite. `--state-dir` defaults to `${CLAUDE_PLUGIN_DATA}/state/babysit-prs`.
+From SKILL.md "Arguments", the `reassess` row: Judge whether one open PR should still land, even when green and mergeable, and return `continue`, `rework` or `close` with its evidence: report-only unless `--act` carries out the verdict. Runs on one PR and is no merge prerequisite. `--state-dir` defaults to the path that row states.
 
 ## 1. Read the limits
 

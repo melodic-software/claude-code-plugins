@@ -185,7 +185,7 @@ Off unless the plan's execution shape or the user turns it on for the run; never
 
 With no human to escalate to, stop-and-escalate on Moderate divergence deadlocks the run. There: pick the conservative option, the one truest to the plan's intent (the Brief's `- Intent (why, in the user's words):` line) with the smallest blast radius, log it to a `DEVIATIONS.md` beside the plan artifact at deviation time (what was planned, what was done instead, why, blast radius), and keep going; the log is the escalation, reviewed at PR time.
 
-A non-interactive run, or an interactive one that opts into the log, reads [reference/non-interactive-divergence.md](reference/non-interactive-divergence.md) before its first `DEVIATIONS.md` entry: the log's rules, its entry types, and the trail review an autonomous run dispatches before Step 5.
+A non-interactive run, or an interactive one that opts into the log, reads [reference/non-interactive-divergence.md](reference/non-interactive-divergence.md) before its first `DEVIATIONS.md` entry: the log's rules and its entry types. Every run, with or without an entry, reads its **Trail review** paragraph before Step 5.
 
 ## Phase boundaries
 

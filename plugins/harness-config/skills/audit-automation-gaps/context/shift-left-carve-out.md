@@ -41,17 +41,3 @@ addresses whether a check belongs in CI or in a hook.
 - **Pointer**: when an argument for placing a check in a hook or in CI is offered as upstream
   guidance, read the absence record in [context/hook-timing.md](hook-timing.md)
   "Upstream-fact records".
-
-These gates answer *should* we mechanize. Whether a candidate *can* be, and how far up the hierarchy
-it climbs, is a separate enforceability question: the **Not scriptable** gate maps to concerns no
-hook type reaches, **Already enforced** to a deterministic finding already escalated. `prompt` and
-`agent` hooks do evaluate reasoning-only concerns.
-
-- **Pointer**: before proposing a `prompt` or `agent` hook, fetch its status and fields live at
-  [hooks: prompt and agent hook fields](https://code.claude.com/docs/en/hooks#prompt-and-agent-hook-fields).
-
-Produce a verdict per candidate:
-
-- **PASS**: clears all gates, provides genuine value
-- **CONDITIONAL**: value exists but only under specific conditions (document the condition)
-- **REJECT**: fails one or more gates (cite which gates and evidence)

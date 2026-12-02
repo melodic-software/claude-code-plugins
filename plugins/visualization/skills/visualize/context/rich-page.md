@@ -38,33 +38,3 @@ does not render. So if no mermaid-capable surface is reachable and no trusted
 renderer can be embedded, deliver the mermaid **source** fence in the terminal and
 say it is unrendered. Never open a page that shows source instead of the promised
 picture.
-
-Parse every mermaid block before it is emitted, whatever the medium. Write each diagram to a
-`.mmd` file (or use the markdown file holding the ` ```mermaid ` fence) and run:
-
-```bash
-node "<plugin-root>/lib/mermaid-gate.mjs" [--svg-dir "<dir>"] <file>...
-```
-
-Stdout is one JSON report; each block has `file`, `line`, `status` (`ok` or `error`) and `render`
-(`svg` or `source`). Exit 1 means a block failed to parse. For a local file, pass `--svg-dir` and
-embed the SVG a block names in place of the fence. For an Artifact, omit `--svg-dir` and run the parse
-only (why: [the catalog's Published Artifact entry](decision-matrix.md#published-artifact)).
-
-- `status: error`: do not write the page. Report the block's `file`, `line` and `error`, fix the
-  diagram, run the gate again.
-- `render: source`: keep the mermaid source and print the block's `reason` beside it. Never call
-  such a page rendered.
-- Without `mmdc` the parse is a structural check (unknown diagram type, unterminated quote,
-  unbalanced flowchart brackets), so say an `ok` does not prove every syntax error is absent.
-- The gate uses `mmdc` only at the minimum version in `prerequisites.json` or newer, found on PATH
-  or at `node_modules/.bin/mmdc` under the working directory. An older one is treated as absent.
-  A failure that is not a parse error (no Chrome) falls back to source with the failure as the
-  reason. Pointer: <https://github.com/mermaid-js/mermaid-cli/releases>. Recheck when the
-  Artifact runtime's Mermaid version (see `context/decision-matrix.md`) moves to a different major.
-- Check the prerequisites with
-  `node "<plugin-root>/lib/prerequisites.mjs" check "<plugin-root>" --data-dir "<plugin-data>"`.
-
-Honor a preference without overproducing: a publishing medium still renders a trivial
-three-row table inline, and a medium with no page degrades a rich form to its best
-terminal approximation with a visible note rather than dropping detail silently.
