@@ -248,7 +248,7 @@ When the person publishes, add the piece to the corpus, write its note and add i
 
 ## Rules and warnings
 
-These are hard-won lessons from real distillation sessions:
+Rules:
 
 1. **Never batch reads before writes.** Reading the entire book first produces shallow, unfocused output. The read-write interleave is the core mechanism that makes this work
 
