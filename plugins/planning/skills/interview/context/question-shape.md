@@ -136,7 +136,8 @@ and name `/planning:wayfind chart` with its path. Declined: raise it again only 
 prototype, an internal tool, or production. Survey evidence for one in a cited source (who runs the
 result, what data it touches, whether it ships) makes it a decision question recommending that bar,
 with a `Flips if:` line; the request's wording alone is not evidence. Otherwise it is a discovery
-question whose Context names the three bars and what each changes. It stays `open` until the user
+question whose Context names the three bars and what each changes, its title naming none ("What
+quality bar should this work meet?"). It stays `open` until the user
 answers, never settled by evidence or default; a user who cannot judge it gets a recommendation from
 that evidence next round. A prototype gets scoping questions only, production concerns named as
 deferred; production gets full depth (failure handling, data correctness, security, monitoring,
@@ -190,7 +191,10 @@ source. No lane puts a terms table atop a round instead.
 
 **Read each question alone before the round goes out.** For each question after the first, cover
 the others and copy into its Context every definition it lacks and the line stating what exists
-today.
+today. List the terms first: each coined or source term in its title, Context, recommendation and
+alternatives, every form of it (lane, lane pool, lane slot), and each term a definition leans on
+(a session defined by its lease token needs the lease token defined too). Each needs a
+definition in this question's own Context, however recently another question gave one.
 
 Each line ends with one parenthesized source label in plain words, never nested, never a bare id:
 
@@ -198,7 +202,8 @@ Each line ends with one parenthesized source label in plain words, never nested,
   keeps the path and the lane prints it;
 - a page: its title and section as a link, `([Audit log guide, Writes](https://example.com/audit#writes))`,
   with a timestamp for a video;
-- the user's answer: `(your answer to Q4, retry budget)`; the opening request is `(your request)`;
+- the user's answer: `(your answer to Q4, retry budget)`, two as `(your answer to Q1, problem; your
+  answer to Q2, users)`; the opening request is `(your request)`;
 - a remark that answered no question: quoted, at most twelve words, `…` where cut, labeled with its
   reply, `"we never delete rows" (your reply after round 2)`;
 - a claim with no source: `(judgment)`.
@@ -210,9 +215,11 @@ would not change a reasonable decision; long material goes behind a link.
 ## Plain names
 
 **Name every code; define every term where it is used.** In everything a person reads (rounds,
-restatements, recaps, the page, labels, reports) show the human name: the name alone when it stands
-(`scoped change`, not `C3`), code and name only where the code must be quoted (`question Q14, retry
-budget`). `Checked against:` names constraints in words; the ledger may keep bare ids. Record
+the lines around them, restatements, recaps, the page, labels, reports) show the human name at
+every use, not only the first: the name alone when it stands (`scoped change`, not `C3`), code and
+name only where the code must be quoted (`question Q14, retry budget`), each code in a list named
+(`your answer to Q3, retry budget; your answer to Q4, alert channel`, never `Q3 and Q4`).
+`Checked against:` names constraints in words; the ledger may keep bare ids. Record
 session shorthand, coined labels, abbreviations and cross-repo jargon in the ledger's shorthand
 glossary ([`loop.md`](loop.md) "Session-shorthand glossary") and define each inline in every question
 using it (`head SHA (the commit the PR points at)`). Self-contained is not simplified: expand a code
@@ -311,7 +318,8 @@ text. It is registered like any question.
 **A discovery question carries no recommendation.** It asks what only the user knows, so a proposal
 would put words in their mouth: its Context, then `No recommendation:` and `Your answer settles:`,
 no alternatives, never on a card, registered `open` with `kind:: discovery`, and no accept-shorthand
-resolves it. A choice its answer leaves open is a decision question next round.
+resolves it. Its title lists no answers to pick from (not "web, mobile or chat?"); example answers
+go in Context. A choice its answer leaves open is a decision question next round.
 
 **Record the evidence-settled decisions as facts.** A decision whose evidence leaves one viable
 answer gets no question and no `Q<N>`: write `- F<N> | answered-from-evidence | <decision> | <answer>

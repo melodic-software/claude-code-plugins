@@ -47,7 +47,8 @@ states its justification in one line ([`loop.md`](loop.md) "Where a round may fi
    (`--pacing single` before the file when paced so). Exit 1 prints each failure with a `fix=` line
    saying what to change; fix each, save, rerun until it passes. Each `check=<line>:<name>` is a
    self-check that never fails the round: answer it against the round and fix a no
-   (`own-context-terms`: does this question's own Context define every term it relies on?
+   (`own-context-terms`: does this question's own Context define every term it relies on, as
+   [`question-shape.md`](question-shape.md) "Read each question alone" lists them?
    `flips-if-fact`: does `Flips if:` name a fact the user can confirm? `existing-control`: is the
    existing control covering this answer's added mechanism named, and the mechanism dropped when it
    does? `single-pacing`: does the message name, count or preview no other question of the round?).

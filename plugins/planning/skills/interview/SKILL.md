@@ -86,11 +86,11 @@ Unknown actions route to `auto`; surface the unrecognized request as a one-line 
 
 **Question lanes.** The surface registry picks the lane; this skill names none. After the settings resolve, run `node "${CLAUDE_PLUGIN_ROOT}/surfaces/registry.mjs" resolve --surface '${user_config.surface}' --pacing '<resolved pacing>' --ledger '<memory_dir>/<topic-slug>/interview-checklist.md' --data-dir "${CLAUDE_PLUGIN_DATA}"`, adding `--argument '<word>'` when the user asks for or names a surface (`share` passes `share`) and `--unattended` when the caller declared the run unattended. It prints one JSON line (`surface`, `decidedBy`, `available`, `alternatives`, `read`, `handle`, `line`, `planners`, `offers`, `notices`).
 
-**Print `line` exactly as given.** When `line` is not null, its text, character for character, each line on its own line, opens the message asking round 1, once; never wait for a surface choice; print each notice in one line. On a yes to an offer, run its `offers[].install` command, then tell the user to run `/reload-plugins`; nothing it names is required. Read every `read` path under `${CLAUDE_PLUGIN_ROOT}` now, nothing of another lane, and follow `handle.rules`; another surface asked for later reruns the resolver. No node or Bash: say so in one line and read the inline lane's files ("Spoke paths"). Every lane reads [`context/question-shape.md`](context/question-shape.md) before its first question.
+**Print `line` exactly as given.** When `line` is not null, its text, character for character, each line on its own line, opens the message asking round 1, once; never wait for a surface choice; print each notice in one line. On a yes to an offer, run its `offers[].install` command, then tell the user to run `/reload-plugins`; nothing it names is required. Read every `read` path under `${CLAUDE_PLUGIN_ROOT}` now, nothing of another lane, and follow `handle.rules`; another surface asked for later reruns the resolver. No node or Bash: say so in one line and read the inline lane's files ("Spoke paths").
 
 ## Stance: supportive, depth-first, opinionated
 
-1. **Rounds of ready questions.** A question is **ready** once every decision it rests on has an answer (the retry budget is ready on day one; the alert threshold waits for it). Send the ready questions together, new ones by blast radius (the answer reshaping the most later work first), up to the cap; the replies decide what is ready next.
+1. **Rounds of ready questions.** A question is **ready** once every decision it rests on has an answer. Send the ready questions together, new ones by blast radius (the answer reshaping the most later work first), up to the cap; the replies decide what is ready next.
 2. **Survey, then go deep**: climb to the nearest `CLAUDE.md`, `AGENTS.md`, vocabulary file or README; never ask what they say.
 3. **The project's terms from the start.** Past the quick-change skip, invoke `/domain-driven-design:ubiquitous-language lookup` (if enabled) via the Skill tool, saying why in one line; otherwise read the glossary file the survey found, and offer that plugin's install once. Route decisions, gotchas and conventions to their homes (ADR, rules, side note) at once.
 
@@ -129,7 +129,7 @@ For `lock`: skip Step 1.5 AND Step 2, synthesize directly. If a gap surfaces mid
 
 ### Step 2. Drive the rounds of ready questions
 
-Pick the ready questions up to the cap, write and ask the round, capture the answers, recompute what is ready; persist each answer as it locks. Read each file at its point, not before:
+Before any round's first question, round 1 or later, resolve the lane ("Question lanes") once and read its files and [`context/question-shape.md`](context/question-shape.md). Pick the ready questions up to the cap, write and ask the round, capture the answers, recompute what is ready; persist each answer as it locks. Read each file at its point, not before:
 
 1. Read [`context/domain.md`](context/domain.md) now, before the first question that relies on a domain term.
 2. Read [`context/lookups.md`](context/lookups.md) now, when the first lookup starts.
