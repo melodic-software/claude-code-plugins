@@ -5,6 +5,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=test-git-helpers.sh
+. "$ROOT/scripts/test-git-helpers.sh"
 
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
@@ -72,7 +74,7 @@ expect "a missing plugin directory is refused" 1 "::error::$T/src/none is not a 
   "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/none"
 
 mkdir -p "$T/repo/plugins/demo/evals"
-git -C "$T/repo" init -q
+git_init_safe "$T/repo"
 expect "a plugin in a checkout is copied" 0 "$T/copies/demo" \
   "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/repo/plugins/demo"
 repo="$(cd "$T/repo" && pwd -P)"

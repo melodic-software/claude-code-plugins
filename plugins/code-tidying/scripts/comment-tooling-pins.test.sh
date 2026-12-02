@@ -63,8 +63,8 @@ grep -qF -- "--hash=$new_hash" <(bash "$seed" --print-requirements "$moved") ||
   fail "a tree-sitter bump in the CI file alone does not reach the seed"
 
 copy="$scratch/copies/code-tidying"
-mkdir -p "$copy/evals" "$scratch/checkout/.github"
-cp -R "$(dirname "$seed")" "$copy/evals/fixtures"
+mkdir -p "$copy/evals/fixtures" "$scratch/checkout/.github"
+cp "$seed" "$copy/evals/fixtures/"
 cp "$moved" "$scratch/checkout/.github/requirements-ci.txt"
 printf '%s\n' "$scratch/checkout" >"$copy.checkout"
 grep -qF -- "--hash=$new_hash" <(bash "$copy/evals/fixtures/comment-tooling-seed.sh" --print-requirements) ||
