@@ -1966,14 +1966,53 @@ hook::wsl_operand() {
 hook::git_is_bin() {
   local b="${1##*/}"
   b="${b##*\\}"
+  local lc="${b,,}"
+  # WSL runs a Windows git.exe from Linux too:
+  # https://learn.microsoft.com/en-us/windows/wsl/filesystems#run-windows-tools-from-linux
+  [[ "$lc" == git.exe || "$lc" == git.cmd ]] && return 0
   case "${OSTYPE:-}" in
-    msys* | cygwin* | win32)
-      local lc="${b,,}"
-      lc="${lc%.exe}"
-      [[ "$lc" == "git" ]]
-      ;;
-    *) [[ "$b" == "git" ]] ;;
+    msys* | cygwin* | win32) [[ "$lc" == git ]] ;;
+    *) [[ "$b" == git ]] ;;
   esac
+}
+
+# Records the literal value a segment binds to a variable; '$' marks one no literal holds.
+hook::shell_vars_note() {
+  local a name val
+  if [[ -z "${HOOK_SHELL_VARS_ARMED:-}" ]]; then
+    declare -gA HOOK_SHELL_VARS=()
+    HOOK_SHELL_VARS_ARMED=1
+  fi
+  case "${1-}" in
+    [A-Za-z_]*=*)
+      for a in "$@"; do
+        [[ "$a" =~ ^[A-Za-z_][A-Za-z0-9_]*\+?= ]] || return 0
+      done
+      ;;
+    export | declare | typeset | local | readonly) shift ;;
+    read | unset | mapfile | readarray | getopts | for | select | printf)
+      for a in "${@:2}"; do
+        [[ "$a" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && HOOK_SHELL_VARS[$a]='$'
+      done
+      return 0
+      ;;
+    eval | source | .)
+      for a in "${!HOOK_SHELL_VARS[@]}"; do HOOK_SHELL_VARS[$a]='$'; done
+      return 0
+      ;;
+    *) return 0 ;;
+  esac
+  for a in "$@"; do
+    name="${a%%=*}"
+    [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*\+?$ ]] || continue
+    val="${a#*=}"
+    if [[ "$a" != *=* || "$name" == *+ || "$val" == *[\$\`\(]* ]] ||
+      [[ -n "${HOOK_SHELL_VARS[$name]+x}" && "${HOOK_SHELL_VARS[$name]}" != "$val" ]]; then
+      HOOK_SHELL_VARS[${name%+}]='$'
+    else
+      HOOK_SHELL_VARS[$name]="$val"
+    fi
+  done
 }
 
 hook::wrapper_chdir_record() {
@@ -1992,6 +2031,7 @@ hook::wrapper_chdir_record() {
 # shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
 # shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
 hook::git_resolve_index() {
+  [[ -n "${HOOK_SHELL_VARS_FROZEN:-}" ]] || hook::shell_vars_note "$@"
   HOOK_GIT_RESOLVED_WORDS=("$@")
   HOOK_GIT_RESOLVED_GI=-1
   HOOK_GIT_RESOLVED_WRAPPER_DIRS=()
@@ -2001,7 +2041,8 @@ hook::git_resolve_index() {
 
   while ((i < n)); do
     tok="${w[i]}"
-    if [[ "$tok" == *=* ]]; then
+    if [[ "$tok" == *=* ]] &&
+      [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?= || "$tok" != *[\$\`]* ]]; then
       ((i++))
       continue
     fi
@@ -2129,7 +2170,27 @@ hook::git_resolve_index() {
           HOOK_GIT_RESOLVED_GI=$i
           return 0
         fi
-        return 1
+        [[ "$tok" == *[\$\`\(]* ]] || return 1
+        [[ "${tok##*[/\\]}" =~ ^[A-Za-z0-9._+-]+$ ]] && return 1
+        if [[ "$tok" =~ ^\$(\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$ ]]; then
+          local var="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
+          if [[ -n "${HOOK_SHELL_VARS[$var]+x}" && "${HOOK_SHELL_VARS[$var]}" != '$' ]]; then
+            local -a split=() saved=("${w[@]}") saved_dirs=(${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]+"${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]}"})
+            read -r -d '' -a split <<<"${HOOK_SHELL_VARS[$var]}"
+            HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${saved[@]:0:i}" ${split[@]+"${split[@]}"} "${saved[@]:i+1}" &&
+              return 0
+            w=("${saved[@]}")
+            HOOK_GIT_RESOLVED_WRAPPER_DIRS=(${saved_dirs[@]+"${saved_dirs[@]}"})
+            HOOK_GIT_RESOLVED_GI=-1
+          fi
+        fi
+        # The segment stream has no scope, so a binding that names no git cannot clear the word.
+        if ((i + 1 < n)) && hook::git_is_bin "${w[i + 1]}"; then
+          ((i++))
+          continue
+        fi
+        HOOK_GIT_RESOLVED_GI=$i
+        return 0
         ;;
     esac
   done
@@ -2314,6 +2375,7 @@ hook::git_alias_admit() {
 hook::reset_analysis_state() {
   unset HOOK_ALIAS_ADMIT_ARMED HOOK_ALIAS_MEMO HOOK_ALIAS_WORK
   unset HOOK_ALIAS_SEEN HOOK_SHELL_ALIAS_SEEN HOOK_EFFECTIVE_BASE
+  unset HOOK_SHELL_VARS_ARMED HOOK_SHELL_VARS
 }
 
 hook::_bps_chars() {

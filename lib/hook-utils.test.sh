@@ -1926,6 +1926,28 @@ gitinv_is "no git at the command position returns 1" \
 gitinv_is "git with globals but no subcommand returns 2" \
   "rc=2 gi=0 words=[git|--version] dirs=[] sub= sub_idx=-1 cfg=[] kinds=[] alias=none exps=[]" \
   git --version
+gitinv_is "git.cmd is git on every platform" \
+  "rc=0 gi=0 words=[git.cmd|push] dirs=[] sub=push sub_idx=1 cfg=[] kinds=[] alias=none exps=[]" \
+  git.cmd push
+# shellcheck disable=SC2016  # the words are shell text the resolver reads, never expanded here
+{
+  hook::reset_analysis_state
+  gitinv_is "an unbound variable at the command position is judged as git" \
+    'rc=0 gi=0 words=[$G|push] dirs=[] sub=push sub_idx=1 cfg=[] kinds=[] alias=none exps=[]' \
+    '$G' push
+  gitinv_is "an expansion ending in another tool's name is not git" \
+    "rc=1 gi=-1 words=[] dirs=[] sub= sub_idx=-1 cfg=[] kinds=[] alias=none exps=[]" \
+    '$(npm bin)/tool' push
+  hook::git_invocation 'G=git -C d'
+  gitinv_is "a variable bound to git and -C earlier splits into its words" \
+    "rc=0 gi=0 words=[git|-C|d|push] dirs=[] sub=push sub_idx=3 cfg=[] kinds=[] alias=none exps=[]" \
+    '$G' push
+  hook::git_invocation 'E=echo'
+  gitinv_is "a variable bound to another tool stays judged as git" \
+    'rc=0 gi=0 words=[$E|push] dirs=[] sub=push sub_idx=1 cfg=[] kinds=[] alias=none exps=[]' \
+    '$E' push
+  hook::reset_analysis_state
+}
 
 gitinv_shell_c_sub=""
 gitinv_shell_c_cb() {

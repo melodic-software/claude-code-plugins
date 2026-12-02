@@ -22,6 +22,11 @@ run() {
 
 NL=$'\n'
 run "git commit -m with a \$ in double quotes (blocked)" "git commit -m \"feat: x \$body\"" 2
+run "git bound to a variable: commit -m with a \$ in double quotes (blocked)" \
+  "G=git; \$G commit -m \"feat: x \$body\"" 2
+run "a command substitution as git: commit -m with a \$ in double quotes (blocked)" \
+  "\"\$(which git)\" commit -m \"feat: x \$body\"" 2
+run "an unbound variable as git: commit -m 'feat: x' (allowed)" "\$G commit -m 'feat: x'" 0
 run "git commit -m with backticks in double quotes (blocked)" \
   "git commit -m \"fix: rename \`foo\` to \`bar\`\"" 2
 run "git commit -m with a \$(...) in double quotes (blocked)" \
