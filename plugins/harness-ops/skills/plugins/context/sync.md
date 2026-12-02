@@ -157,11 +157,13 @@ There is no separate lock this skill manages.
 immediately before each mutating step rather than mutating off a snapshot taken several steps ago; a
 background `autoUpdate` sweep or a concurrent session can change installed/enabled state between
 steps. Inside a step, the loop body is deliberately snapshot-driven: Step 3 reads its id list once
-and then issues one `claude plugin update` per line. That is the intended design, not a violation of
-the rule above. Re-reading state before each of sixty-odd calls would not close the race: an
-external writer can still land between the read and the call, and the lost write is silent. The
-step-boundary snapshots (`mid` and `post`, and the `moved during this run:` row the gotchas
-Concurrency section points to) are what detect it.
+and then issues one `claude plugin update` per id, in parallel where Step 3 allows it. That is the
+intended design, not a violation of the rule above. Re-reading state before each of sixty-odd calls
+would not close the race: an external writer can still land between the read and the call, and the
+lost write is silent. A parallel sweep re-reads the registry once, after its last call, and reruns
+alone each update that exited 0 and is still behind. The step-boundary snapshots (`mid` and `post`,
+and the `moved during this run:` row the gotchas Concurrency section points to) are what detect a
+change by another writer.
 
 A re-read whose inputs did not change reuses the last report instead of running `fleet-state.sh`
 again. `fleet-state.sh` lists every path it read, absent ones included, and `sync-run.sh` reuses
