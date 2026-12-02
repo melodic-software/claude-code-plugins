@@ -63,7 +63,8 @@ standard elsewhere in the Brief does not replace it.
 Stumble: `/planning:plan` grounds in the consumer's standards, the interview did not, so a Brief
 could lock a default the plan then had to overturn.
 
-**The variation-intent question.** Asked in every engineering session once the bar is settled, in three
+**The variation-intent question.** Asked in every engineering session, first in the first decision
+round after the bar is settled ([`question-shape.md`](question-shape.md) "The intake round"), in three
 parts:
 
 1. **Repeat or vary**: is a second variant known, a category, or speculative (the vocabulary of
@@ -76,8 +77,9 @@ parts:
    through the self-answer gate and the skill that owns each source.
 
 When the request or an upstream artifact already states part 1, ask it as a one-line confirmation.
-A prototype gets one line. Classify a bug fix or refactor from the request and confirm it in one
-line, "Variation intent: not applicable?"; a refactor that extracts a new abstraction asks the full question.
+A prototype gets one line, `<the named system> only, kept specific?`, recommending yes, its one
+alternative the other answer, and the same round states quality requirements as deferred.
+Classify a bug fix or refactor from the request and confirm it in one line, "Variation intent: not applicable?"; a refactor that extracts a new abstraction asks the full question.
 Under `lock`, a part 1 answer the user's own request states, or a bug fix or refactor it names as
 such, is recorded directly with no confirmation question, since invoking `lock` is the
 confirmation. One stated only upstream, missing, or contradictory is a gap: attended, stop and surface it; unattended, the Unattended bullets below apply.

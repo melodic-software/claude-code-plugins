@@ -109,6 +109,11 @@ for the Intent line; `reported`-only evidence gets one question for the restated
 last instance, what it cost and who hit it ("Reported-only evidence"); a Problem field that would
 read `unknown` gets candidates, with sources, to confirm ("Candidates for an unknown field").
 
+**Fixed in the first decision round.** In an engineering session, the first decision round after
+the bar is stated or answered asks the variation-intent question first ([`loop.md`](loop.md) "The
+variation-intent question"), and the first decision round with a criterion known asks the coverage
+prompt (read [`coverage-prompt.md`](coverage-prompt.md) then). Neither waits for `Later:`.
+
 **Intake the starting point.** Route by where the intake shows the user starts. Recommend, never
 auto-switch, in one plain line after the questions and before the probe: `Suggested next: /planning:prd, because who uses this and how success
 is measured are not settled (your request). Say yes to run it first.` An idea stage gets
