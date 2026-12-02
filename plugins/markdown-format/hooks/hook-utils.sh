@@ -1979,13 +1979,16 @@ hook::git_is_bin() {
 }
 
 unset HOOK_SHELL_VARS
-# declare -g needs bash 4.2 and -A 4.0; every plugin sources this file, some on bash 3.2:
-# https://tiswww.case.edu/php/chet/bash/NEWS
+HOOK_SHELL_VARS_ON=""
+# declare -g needs bash 4.2 and -A 4.0; an indexed array would evaluate its subscripts, taken
+# from the command, as arithmetic: https://tiswww.case.edu/php/chet/bash/NEWS
 if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 2))); then
   declare -gA HOOK_SHELL_VARS=()
+  HOOK_SHELL_VARS_ON=1
 fi
 
 hook::shell_vars_note() {
+  [[ -n "$HOOK_SHELL_VARS_ON" ]] || return 0
   local a name val
   if [[ -n "${HOOK_SHELL_VARS_STALE:-}" ]]; then
     for a in "${!HOOK_SHELL_VARS[@]}"; do HOOK_SHELL_VARS[$a]='$'; done
@@ -2189,10 +2192,9 @@ hook::git_resolve_index() {
           HOOK_GIT_RESOLVED_GI=$fb
           return 0
         fi
-        if ((! spliced)) && [[ -z "${HOOK_SHELL_VARS_FROZEN:-}${HOOK_SHELL_VARS[IFS]+x}" &&
+        if ((! spliced)) && [[ -n "$HOOK_SHELL_VARS_ON" && -z "${HOOK_SHELL_VARS_FROZEN:-}${HOOK_SHELL_VARS[IFS]+x}" &&
           "$tok" =~ ^\$(\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$ ]]; then
           local var="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
-          # Bash binds these without a NAME= word the segments would show.
           case "$var" in
             _ | REPLY | MAPFILE | OPTARG | OPTIND | PWD | OLDPWD | COPROC | BASH*) var="" ;;
             *) ;;
@@ -2205,7 +2207,6 @@ hook::git_resolve_index() {
             HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${_gri_saved[@]}" &&
               hook::git_resolve_subcommand "$HOOK_GIT_RESOLVED_GI" "${HOOK_GIT_RESOLVED_WORDS[@]}" &&
               ((HOOK_GIT_SUB_IDX > i)) && opaque_sub=$((HOOK_GIT_SUB_IDX - 1 + ${#split[@]}))
-            # The splice may add wrappers and global options, never move the subcommand.
             if HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${_gri_saved[@]:0:i}" ${split[@]+"${split[@]}"} "${_gri_saved[@]:i+1}" &&
               { ((opaque_sub < 0)) ||
                 { hook::git_resolve_subcommand "$HOOK_GIT_RESOLVED_GI" "${HOOK_GIT_RESOLVED_WORDS[@]}" &&

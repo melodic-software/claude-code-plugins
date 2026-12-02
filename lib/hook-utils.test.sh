@@ -1958,6 +1958,22 @@ gitinv_is "git.cmd is git on every platform" \
     fail "git_invocation (400 bound wrappers): rc=$? gi=$HOOK_GIT_RESOLVED_GI"
   fi
   hook::reset_analysis_state
+  hook::git_invocation "val=a[\$(touch $WORK/gitinv-pwned)]"
+  hook::git_invocation "a=x[\$(touch $WORK/gitinv-pwned)]" git status
+  if [[ -e "$WORK/gitinv-pwned" ]]; then
+    fail "git_invocation: a binding's value ran a command substitution"
+  else
+    ok "git_invocation: a binding's value is recorded, never evaluated"
+  fi
+  hook::reset_analysis_state
+  gitinv_vars_on="$HOOK_SHELL_VARS_ON"
+  HOOK_SHELL_VARS_ON=""
+  hook::git_invocation 'G=git -C d'
+  gitinv_is "without the binding table a bound variable stays judged as git, unspliced" \
+    'rc=0 gi=0 words=[$G|push] dirs=[] sub=push sub_idx=1 cfg=[] kinds=[] alias=none exps=[]' \
+    '$G' push
+  HOOK_SHELL_VARS_ON="$gitinv_vars_on"
+  hook::reset_analysis_state
 }
 
 gitinv_shell_c_sub=""
