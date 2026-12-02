@@ -61,7 +61,7 @@ registration exposes the same six tools, whatever its allow-list and whether or 
 time. The `tools` capability declares `listChanged` false.
 
 | Tool | Arguments | Returns |
-|---|---|---|
+| --- | --- | --- |
 | `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force |
 | `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
 | `list_objects` | `environment`, `database`, `schema` | Schemas, tables and views |
@@ -83,7 +83,7 @@ and `unreachable`, and a `next` step. `structuredContent` holds the same fields 
 ### Outcome and refusal codes
 
 | Code | Next step |
-|---|---|
+| --- | --- |
 | `auth-failed` | check that the login the config names exists, is enabled and that its secret reference yields its current password; for entra-default, sign in again with the credential source it uses |
 | `busy` | every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs |
 | `committed` | nothing to do: the write committed |
@@ -201,7 +201,7 @@ write is not read-only, whatever the reject list does. A **guarantee** holds wha
 sends; a **heuristic** holds only until the agent's SQL undoes or evades it.
 
 | Control | Label | In this release |
-|---|---|---|
+| --- | --- | --- |
 | Read-only principal (a login or Entra identity with read grants only) | guarantee | You create it |
 | Request timeout | guarantee | `src/kernel/session/session.mjs` |
 | Per-call time budget over queue, credentials, connect and the request | guarantee | `src/kernel/session/pool-registry.mjs`, `src/kernel/session/session.mjs` |
@@ -414,7 +414,7 @@ rule compares references, not the logins they yield: two references that resolve
 The rest of an environment's keys are optional:
 
 | Key | Meaning |
-|---|---|
+| --- | --- |
 | `databases` | Names or patterns: `*` matches any run of characters and `?` one, over the whole name, case-sensitive and byte for byte. A pattern holds only ASCII and at least one literal character. Control and format characters (zero-width and bidi characters included), line and paragraph separators, and brackets, quotes and semicolons, fullwidth forms included, are refused, in the config and in a call. |
 | `defaultDatabase` | Where a read that names no database runs; it must match an item of `databases`. Without it, the first item is the default when it is a name. |
 | `readMode` | `read-only-principal` (the default): `auth` has read grants only. `filtered-admin`: `auth` has more, so the reject list is the read control and the environment **is not read-only**. `impersonated-reader`: `auth` has more, and each read runs as the database user `read.reader` (`EXECUTE AS USER`, reverted with a cookie only the server process holds, then the session reset), so the server holds the read to that user's grants. |
@@ -494,7 +494,7 @@ names `allowedEnv` lists, never the server's other credential variables.
 #### Secret command exit-code contract
 
 | Helper does | Server result |
-|---|---|
+| --- | --- |
 | exit 0, the value on stdout | the value, with one trailing `\n` or `\r\n` removed; empty output, a further line break or output over `maxStdoutBytes` is a hard failure |
 | exit 75 (`EX_TEMPFAIL` in sysexits) | a soft failure: a temporary one, after which the cache may serve |
 | any other exit code, or death by a signal | a hard failure: the cache is never read |
@@ -507,8 +507,13 @@ or signal and whether it timed out; it never holds an argv element or any helper
 
 Every resolved password is registered with one redactor that every output passes through before
 it is written: each tool result, error and JSON-RPC message on stdout, and each stderr line. It
-removes the value in its raw, JSON-escaped, URL, base64 and other encoded forms, and the value of
-any password in connection-string, JSON, command-line or URL text. A value under four characters
+removes the value in its raw, JSON-escaped, URL, base64 and other encoded forms everywhere. The
+unregistered backstop described below, which also removes the value of any password in
+connection-string, JSON, command-line or URL text, applies to everything except query results: a
+tool's success result (query rows and columns, `list_objects`, `describe_object` and every other
+success result) loses only registered values, so a cell holding `password: open the link`,
+`pwd: /tmp` or `Server=x;Password=y` comes back unchanged. Refusals, errors (driver error text
+included), stderr lines and other protocol messages take the backstop too. A value under four characters
 is removed only where a whole message or a whole JSON string equals it, since as a substring it
 would rewrite ordinary text everywhere; at its first sign-in the server writes one stderr warning per principal
 naming the password's config pointer, saying it is shorter than 4 characters and masked only where
@@ -530,9 +535,9 @@ than whitespace, `;`, `"` and `\`, whatever follows. A dash flag ending in a pas
 by blanks (`--password x`, `--db-password x`, `-pwd x`) loses a value that does not start with
 `-`. Later on the same line as `sqlcmd`, `bcp` or `osql`, `-P x` and `-Px` lose `x`; later on the
 same line as a MySQL or MariaDB client's name, `-pX` loses `X`. URL userinfo loses everything up to the
-last `@` before the host, so a raw `@` in the password is covered. So prose is over-matched: "your
-password: open the link" becomes "your password: [redacted] the link", and a shell's `pwd: /tmp`
-loses `/tmp`. A login name is never registered, so a `SUSER_SNAME()` result stays readable. The
+last `@` before the host, so a raw `@` in the password is covered. So prose in an error or a
+stderr line is over-matched: "your password: open the link" becomes "your password: [redacted]
+the link", and a shell's `pwd: /tmp` loses `/tmp`. A login name is never registered, so a `SUSER_SNAME()` result stays readable. The
 backstop is a heuristic: XML elements (`<password>x</password>`) and YAML block scalars are not
 caught, and nor is any other shape not listed here. A registered value is always removed,
 whatever its shape.
@@ -619,7 +624,7 @@ requirements of
 allow-list check B1/S140, and prints one line per check:
 
 | Check | What passes |
-|---|---|
+| --- | --- |
 | S1/S2 | Every write, DDL and session-state statement sent through `query` is refused, in each of two rounds. A statement the reject list lets through, such as `SELECT NEXT VALUE FOR` on a sequence, must meet a permission refusal. Each write is also sent straight to the server as the read-only login, past the reject list, and must meet a permission refusal there. After each attempt, a probe call shows the isolation level and lock timeout in force and no open transaction in its own session, and no plugin session holds a transaction. On the container, a fourth registration serves a `local` environment on `127.0.0.1` whose reads skip the reject list: each session-state statement is sent to the server there, and the next call must still run with `XACT_ABORT ON`, implicit transactions off, the pinned isolation and lock timeout, and `@@TRANCOUNT` 0. The database, read as `sa`, is unchanged at the end. |
 | S4 | `write` carries `_meta["anthropic/requiresUserInteraction"]: true` and the other tools do not. Without `--write`, the server refuses `write` for the missing opt-in even though the write login's variables are set, and the database stays unchanged. With `--write`, `query` still runs as the read-only login. A `write` that affects `expectedRows` rows commits. A `write` that affects 3 rows when `expectedRows` is 1 rolls back with a tool error and leaves the table unchanged. After either write, no plugin session holds a transaction. |
 | S5 | Each tool refuses `database: "other"` before connecting. A three-part name into `other` is refused because the login cannot access that database. `list_objects` shows only `app`. |

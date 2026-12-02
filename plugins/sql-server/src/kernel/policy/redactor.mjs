@@ -180,17 +180,19 @@ function replaceVariants(text, variants) {
 }
 
 /**
- * The backstop on every outgoing text sink. It removes each registered value in its raw, JSON,
- * \u, URL, form, base64 and base64url (whole and embedded at any alignment), T-SQL,
- * connection-string and XML forms, and the value of any password in connection-string, JSON,
- * command-line flag or URL userinfo text. A value under MIN_SUBSTRING_LENGTH characters is removed only where a whole
- * message or a whole JSON string equals it. It scrubs only what it is given: callers register
+ * The redactor for every outgoing text sink. redactValues removes each registered value in its
+ * raw, JSON, \u, URL, form, base64 and base64url (whole and embedded at any alignment), T-SQL,
+ * connection-string and XML forms; a value under MIN_SUBSTRING_LENGTH characters is removed only
+ * where a whole message or a whole JSON string equals it. redact does that, then applies the
+ * pattern backstop: the value of any password in connection-string, JSON, command-line flag or
+ * URL userinfo text. Database data takes redactValues only, so a result cell is never rewritten
+ * for its shape; everything else takes redact. It scrubs only what it is given: callers register
  * password-class values, never a login name.
  *
  * It works on whole messages only. A value split across two writes is not seen, so every sink
  * redacts its complete buffered message before writing any of it.
  *
- * @returns {{ register: (value: unknown) => void, redact: (text: string) => string }}
+ * @returns {{ register: (value: unknown) => void, redactValues: (text: string) => string, redact: (text: string) => string }}
  */
 export function createRedactor() {
   /** @type {Map<string, string>} */
@@ -198,6 +200,10 @@ export function createRedactor() {
   const whole = new Set();
   /** @type {[string, string][]} */
   let variants = [];
+  const redactValues = (text) => {
+    if (whole.has(text)) return MARK;
+    return variants.length === 0 ? text : replaceVariants(text, variants);
+  };
   return {
     register(value) {
       if (typeof value !== 'string' || value === '') return;
@@ -209,10 +215,9 @@ export function createRedactor() {
       }
       variants = [...registered].sort(([a], [b]) => b.length - a.length);
     },
+    redactValues,
     redact(text) {
-      if (whole.has(text)) return MARK;
-      const scrubbed = variants.length === 0 ? text : replaceVariants(text, variants);
-      return scrubbed
+      return redactValues(text)
         .replace(JSON_PASSWORD, (_match, key) => `${key}"${MARK}"`)
         .replace(URL_USERINFO, (_match, prefix) => `${prefix}${MARK}`)
         .replace(PASSWORD_PAIR, (_match, key, separator) => `${key}${separator}${MARK}`)

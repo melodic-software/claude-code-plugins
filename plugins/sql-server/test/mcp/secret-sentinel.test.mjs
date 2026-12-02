@@ -7,6 +7,7 @@ import { PassThrough } from 'node:stream';
 import { after, describe, it } from 'node:test';
 import { systemClock } from '../../src/adapters/clock/system.mjs';
 import { createFakeDriver } from '../../src/adapters/driver/fake.mjs';
+import { DriverError } from '../../src/kernel/session/driver-error.mjs';
 import { fatalLine, main } from '../../src/main.mjs';
 import { until } from './stack.mjs';
 
@@ -87,7 +88,7 @@ describe('S85 no resolved secret reaches any server output', () => {
     const { message: refusalMessage, ...refusalFields } = byId[1].structuredContent;
     assert.equal(byId[1].content[0].text, `${refusalMessage}\n${JSON.stringify(refusalFields)}`, 'the scrubbed refusal text is its scrubbed message and fields');
     assert.equal(byId[2].isError, false);
-    assert.deepEqual(JSON.parse(byId[2].content[0].text).rows, [['[redacted]', 'Password=[redacted];', 'password: [redacted]']], 'the text block is the scrubbed result, still valid JSON');
+    assert.deepEqual(JSON.parse(byId[2].content[0].text).rows, [['[redacted]', 'Password=[redacted];', 'password: x']], 'the text block is the scrubbed result, still valid JSON');
     assert.equal(Object.hasOwn(byId[2], 'structuredContent'), false, 'a success result is its text only');
     assert.match(byId[3].content[0].text, /secret-command-exit \(exit code 1,/);
     assert.match(byId[4].content[0].text, /secret-command-soft-exit \(exit code 75,/);
@@ -103,6 +104,32 @@ describe('S85 no resolved secret reaches any server output', () => {
         assert.equal(err.includes(form), false, `stderr holds the value as ${JSON.stringify(form)}`);
       }
     }
+  });
+
+  it('REDACT-DATA a result cell shaped like a password keeps every byte, while the same text in a driver error is redacted', async () => {
+    const CELLS = ['password: open the link', 'pwd: /tmp', 'Server=alpha;Password=x;Database=app'];
+    const driver = createFakeDriver({
+      answer: (sql) => {
+        if (sql.includes('cells')) return [{ prose: CELLS[0], shell: CELLS[1], connection: CELLS[2] }];
+        if (sql.includes('fails')) return new DriverError(`Invalid object name. ${CELLS.join(' | ')}`, { kind: 'server', number: 208 });
+        return undefined;
+      },
+    });
+    const { out } = await serve(driver, [query(1, 'exit-0', 'SELECT cells FROM t'), query(2, 'exit-0', 'SELECT fails FROM t')]);
+    const byId = Object.fromEntries(out.trim().split('\n').map((line) => JSON.parse(line)).map((response) => [response.id, response.result]));
+
+    assert.equal(byId[1].isError, false);
+    const text = byId[1].content[0].text;
+    assert.deepEqual(JSON.parse(text).rows, [CELLS]);
+    assert.ok(text.includes(JSON.stringify(CELLS)), `the cells are written byte for byte in ${text}`);
+
+    assert.equal(byId[2].isError, true);
+    const error = byId[2].content[0].text;
+    assert.ok(error.includes('Invalid object name.'), `the driver message reaches the error text: ${error}`);
+    assert.ok(error.includes('password: [redacted] the link'), error);
+    assert.ok(error.includes('pwd: [redacted]'), error);
+    assert.ok(error.includes('Password=[redacted];'), error);
+    for (const cell of CELLS) assert.equal(error.includes(cell), false, `the error text holds ${cell}`);
   });
 
   it('REDACT-SHORT a password under four characters gets one stderr warning at sign-in, naming its pointer and never the value', async () => {

@@ -200,28 +200,39 @@ const EOF_GRACE_MS = 1_000;
 
 const isCancel = (message) => isObject(message) && message.method === 'notifications/cancelled' && !Object.hasOwn(message, 'id');
 
+/** A copy of a JSON value with every string passed through redact. */
+const mapStrings = (value, redact) => {
+  if (typeof value === 'string') return redact(value);
+  if (Array.isArray(value)) return value.map((item) => mapStrings(item, redact));
+  return isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapStrings(item, redact)])) : value;
+};
+
 /**
  * A copy of a message with every string value passed through redact. Each string is redacted
  * whole and on its own, so the line written stays valid JSON whatever redact replaces. A tool
  * result's text is rebuilt from its scrubbed parts, so its JSON stays valid too: a success text
- * from its parsed value, a refusal text from its scrubbed structuredContent.
+ * from its parsed value, each string of which (database data) takes redactValues only, and a
+ * refusal text from its scrubbed structuredContent.
+ *
+ * @param {unknown} value
+ * @param {{ redact: (text: string) => string, redactValues: (text: string) => string }} redactor
  */
-function scrubStrings(value, redact) {
-  if (typeof value === 'string') return redact(value);
-  if (Array.isArray(value)) return value.map((item) => scrubStrings(item, redact));
+function scrubStrings(value, redactor) {
+  if (typeof value === 'string') return redactor.redact(value);
+  if (Array.isArray(value)) return value.map((item) => scrubStrings(item, redactor));
   if (!isObject(value)) return value;
-  const scrubbed = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, scrubStrings(item, redact)]));
-  const text = scrubbedResultText(value, scrubbed, redact);
+  const scrubbed = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, scrubStrings(item, redactor)]));
+  const text = scrubbedResultText(value, scrubbed, redactor);
   return text === undefined ? scrubbed : { ...scrubbed, content: [{ ...scrubbed.content[0], text }, ...scrubbed.content.slice(1)] };
 }
 
 /** The scrubbed text of a toolResult or toolError result, or undefined for any other value. */
-function scrubbedResultText(value, scrubbed, redact) {
+function scrubbedResultText(value, scrubbed, redactor) {
   const text = value.content?.[0]?.text;
   if (typeof text !== 'string') return undefined;
   if (value.isError === false && !Object.hasOwn(value, 'structuredContent')) {
     try {
-      return JSON.stringify(scrubStrings(JSON.parse(text), redact));
+      return JSON.stringify(mapStrings(JSON.parse(text), redactor.redactValues));
     } catch {
       return undefined;
     }
@@ -235,12 +246,14 @@ function scrubbedResultText(value, scrubbed, redact) {
 
 /**
  * Serves newline-delimited JSON-RPC. With redact, every string of every message is redacted
- * before the message is written. A tools/call in flight is cancelled by
+ * before the message is written, except the data of a tool success result, which takes
+ * redactValues (redact when omitted). A tools/call in flight is cancelled by
  * notifications/cancelled naming its raw id (no _meta needed), and its response is never
  * written. At stdin's end the calls in flight get EOF_GRACE_MS to answer, then are cancelled.
  */
-export function serveStdio(server, { input = process.stdin, output = process.stdout, redact } = {}) {
-  const write = (message) => output.write(`${JSON.stringify(redact === undefined ? message : scrubStrings(message, redact))}\n`);
+export function serveStdio(server, { input = process.stdin, output = process.stdout, redact, redactValues = redact } = {}) {
+  const redactor = { redact, redactValues };
+  const write = (message) => output.write(`${JSON.stringify(redact === undefined ? message : scrubStrings(message, redactor))}\n`);
   const lines = createInterface({ input, crlfDelay: Infinity });
   output.on('error', () => lines.close());
   const inFlight = new Set();

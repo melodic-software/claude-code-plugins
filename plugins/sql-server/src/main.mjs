@@ -305,7 +305,7 @@ export async function main({
   const skills = loadSkillCatalog(fileURLToPath(new URL('../skills/', import.meta.url)), { log: writeLine });
   const server = createServer({ state, serverInfo: { name: 'sql-server', version }, log: writeLine, clock, skills });
   try {
-    await serveStdio(server, { input, output, redact: redactor.redact });
+    await serveStdio(server, { input, output, redact: redactor.redact, redactValues: redactor.redactValues });
   } finally {
     await Promise.all([...state.environments.values()].flatMap(({ executor, writeExecutor }) => [executor.close?.(), writeExecutor?.close?.()]));
     await registry?.close();

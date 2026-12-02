@@ -89,6 +89,34 @@ describe('the output redactor', () => {
   });
 });
 
+describe('the output redactor: registered values only, for database data', () => {
+  const shaped = ['password: open the link', 'pwd: /tmp', 'Server=alpha;Password=x;Database=app', '{"password":"x"}', 'sqlcmd -S alpha -P x'];
+
+  for (const text of shaped) {
+    it(`REDACT-DATA redactValues leaves the password-shaped text ${JSON.stringify(text)} unchanged, where redact rewrites it`, () => {
+      const redactor = redactorWith('sentinel-7c-pw');
+      assert.equal(redactor.redactValues(text), text);
+      assert.notEqual(redactor.redact(text), text);
+    });
+  }
+
+  it('REDACT-DATA redactValues still removes a registered value and its encoded forms', () => {
+    const redactor = redactorWith(SECRET);
+    assert.equal(redactor.redactValues(`note: ${SECRET} and ${escapeOnce(SECRET)}`), 'note: [redacted] and [redacted]');
+  });
+
+  it('REDACT-DATA redactValues removes a short registered value only where the whole text equals it', () => {
+    const redactor = redactorWith('q7z');
+    assert.equal(redactor.redactValues('q7z'), '[redacted]');
+    assert.equal(redactor.redactValues('q7z is short'), 'q7z is short');
+  });
+
+  it('REDACT-DATA redactValues works unbound, as serveStdio receives it', () => {
+    const { redactValues } = redactorWith('sentinel-7c-pw');
+    assert.equal(redactValues('x sentinel-7c-pw y'), 'x [redacted] y');
+  });
+});
+
 describe('the output redactor: encoded forms of a registered value', () => {
   const encoded = [
     ['URL-encoded', 'sentinel-7c p&w/x', 'GET /fetch?token=sentinel-7c%20p%26w%2Fx&next=1', 'GET /fetch?token=[redacted]&next=1'],
