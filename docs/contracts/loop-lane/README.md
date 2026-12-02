@@ -1019,7 +1019,7 @@ item, one each, and no instance ever edits another's.
 (`/work-items:morning-brief` reads the same surface); an installed plugin cannot invoke a sibling plugin's
 script, so each lane **inlines** the small `gh api` upsert and the coupling to `harness-ops` stays
 one-directional. An inlined upsert is bound by the `@path`-as-body rule in `/harness-ops:lanes`,
-section "Never pass a body as an `@path` string", and encodes that rule mechanically in its own
+section "Never pass a body as an `@path` string" of its `context/per-cycle-scripts.md`, and encodes that rule mechanically in its own
 block (#943) as three checks. A **pre-write gate** refuses a body that is empty, a literal `@path`,
 not sentinel-prefixed, or under a 16-byte payload floor measured below the sentinel line, before any
 API call. The **write's own exit status** is then checked, because a failed write leaves the previous

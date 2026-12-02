@@ -1,8 +1,8 @@
 # Prompt-only path checklist
 
-The post-write checklist for the prompt-only path. Tick each item in the response; the output order,
-the full-path checklist and the prompt-only `/export` box are in `SKILL.md` ("Post-write
-enforcement checklist").
+The post-write checklist for the prompt-only path. Tick each item in the response; the output order
+and the prompt-only `/export` box are in `SKILL.md` ("Post-write enforcement checklist"), and the
+full-path checklist is [full-path-checklist.md](full-path-checklist.md).
 
 - [ ] Prompt-only justified (all auto-detect criteria hold, or `prompt` explicitly passed)
 - [ ] In-flight work settled before the rails prompt, as on the full path

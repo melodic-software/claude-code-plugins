@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.3.3] - 2026-12-02
+
+### Fixed
+
+- Reverted the code-review closing-issue-purpose and scope rules from #20172 after its post-merge eval scored at or below the no-plugin arm.
+
 ## [13.3.2] - 2026-12-02
 
 ### Fixed

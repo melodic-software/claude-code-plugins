@@ -73,7 +73,8 @@ BeforeAll {
 
     $script:AuditBlocks = Get-PowerShellBlock (Join-Path $script:SkillRoot 'SKILL.md')
     $script:AuditTokens = @('${CLAUDE_PLUGIN_ROOT}', '${CLAUDE_PLUGIN_DATA}', '${user_config.report_dir}')
-    $script:SetupBlocks = Get-PowerShellBlock (Join-Path $script:SkillRoot '..\setup\SKILL.md')
+    $script:SetupBlocks = @(@('SKILL.md', 'reference\apply.md', 'reference\picks.md', 'reference\schedule.md') |
+        ForEach-Object { Get-PowerShellBlock (Join-Path $script:SkillRoot "..\setup\$_") })
     $script:SetupTokens = @('${CLAUDE_PLUGIN_ROOT}', '${CLAUDE_PLUGIN_DATA}', '${user_config.report_dir}', '<payload file>')
 }
 

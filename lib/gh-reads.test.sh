@@ -183,28 +183,34 @@ fresh
 probe api -X POST repos/acme/app/issues/7/comments -f body=hi >/dev/null 2>&1
 probe api graphql -f 'query=mutation { addStar(input: {}) { clientMutationId } }' >/dev/null 2>&1
 probe api graphql --input "$TEST_TMPDIR/m.json" >/dev/null 2>&1
-probe pr merge 7 --squash >/dev/null 2>&1
-assert_eq "writes: plain gh with the arguments unchanged" \
-  "api -X POST repos/acme/app/issues/7/comments -f body=hi
-api graphql -f query=mutation { addStar(input: {}) { clientMutationId } }
-api graphql --input $TEST_TMPDIR/m.json
+out=$(probe pr merge 7 --squash 2>/dev/null)
+assert_eq "writes: an api write goes out with -i, other commands unchanged" \
+  "api -i -X POST repos/acme/app/issues/7/comments -f body=hi
+api -i graphql -f query=mutation { addStar(input: {}) { clientMutationId } }
+api -i graphql --input $TEST_TMPDIR/m.json
 pr merge 7 --squash" "$(cat "$STUB/calls")"
-assert_file_absent "writes: no call log" "$LOG"
+assert_eq "writes: one log line each" 4 "$(wc -l <"$LOG")"
+assert_eq "writes: an api write logs its status and rate-limit pool" "200 core" "$(log_field 1 5) $(log_field 1 7)"
+assert_eq "writes: a command's output reaches the caller" "$BODY" "$out"
+: >"$STUB/calls"
+probe api -X POST repos/acme/app/issues/7/comments -f body=hi >/dev/null 2>&1
+assert_eq "writes: never sent conditionally" "api -i -X POST repos/acme/app/issues/7/comments -f body=hi" "$(cat "$STUB/calls")"
+assert_file_absent "writes: never cached" "$ST/gh-etag"
 
 fresh
 for form in -XPOST -fbody=hi -Fbody=hi --raw-field=body=hi --field=title=x "--input=$TEST_TMPDIR/m.json"; do
   probe api repos/acme/app/issues/7/comments "$form" >/dev/null 2>&1
 done
 probe api graphql '-fquery=mutation { addStar(input: {}) { clientMutationId } }' >/dev/null 2>&1
-assert_eq "writes with the value attached to the flag: plain gh, no -i" \
-  "api repos/acme/app/issues/7/comments -XPOST
-api repos/acme/app/issues/7/comments -fbody=hi
-api repos/acme/app/issues/7/comments -Fbody=hi
-api repos/acme/app/issues/7/comments --raw-field=body=hi
-api repos/acme/app/issues/7/comments --field=title=x
-api repos/acme/app/issues/7/comments --input=$TEST_TMPDIR/m.json
-api graphql -fquery=mutation { addStar(input: {}) { clientMutationId } }" "$(cat "$STUB/calls")"
-assert_file_absent "writes with the value attached to the flag: no call log" "$LOG"
+assert_eq "writes with the value attached to the flag: -i added, arguments kept" \
+  "api -i repos/acme/app/issues/7/comments -XPOST
+api -i repos/acme/app/issues/7/comments -fbody=hi
+api -i repos/acme/app/issues/7/comments -Fbody=hi
+api -i repos/acme/app/issues/7/comments --raw-field=body=hi
+api -i repos/acme/app/issues/7/comments --field=title=x
+api -i repos/acme/app/issues/7/comments --input=$TEST_TMPDIR/m.json
+api -i graphql -fquery=mutation { addStar(input: {}) { clientMutationId } }" "$(cat "$STUB/calls")"
+assert_file_absent "writes with the value attached to the flag: never cached" "$ST/gh-etag"
 : >"$STUB/calls"
 probe api -XGET repos/acme/app/pulls/7 >/dev/null 2>&1
 probe api graphql '-fquery=query Q { viewer { login } }' >/dev/null 2>&1
@@ -261,8 +267,10 @@ GH_TOKEN=other-token probe api repos/acme/app/pulls/8 >/dev/null 2>&1
 assert_eq "this token's cool-down does not stop another token's read" "api -i repos/acme/app/pulls/8" "$(cat "$STUB/calls")"
 : >"$STUB/calls"
 probe api -X POST repos/acme/app/issues/7/comments -f body=hi >/dev/null 2>&1
-assert_exit "during the cool-down: a write still runs" 0 "$?"
-assert_eq "during the cool-down: the write reaches gh" "api -X POST repos/acme/app/issues/7/comments -f body=hi" "$(cat "$STUB/calls")"
+assert_exit "during the cool-down: a write exits 75" 75 "$?"
+probe pr merge 7 --squash >/dev/null 2>&1
+assert_exit "during the cool-down: a command write exits 75" 75 "$?"
+assert_eq "during the cool-down: no write reaches gh" "" "$(cat "$STUB/calls")"
 : >"$STUB/calls"
 probe api --hostname ghe.example.com repos/acme/app/pulls/8 >/dev/null 2>&1
 probe auth status --hostname=GHE.example.com >/dev/null 2>&1
@@ -339,9 +347,65 @@ fresh
 now=$(date -u +%s)
 printf server >"$STUB/mode"
 REMAINING=3000 RETRY=20 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-within "server-error: a 503 with Retry-After cools down for the Retry-After" "$ST/cooldown-core" $((now + 20)) $((now + 21))
+within "server-error: a first hold lasts the 60 s floor over a shorter Retry-After" "$ST/cooldown-core" $((now + 60)) $((now + 61))
 assert_contains "server-error: the cool-down's tag says server error" "$(cat "$ST/cooldown-core")" probe.sh_server-error
 assert_eq "server-error: logged as a server error" 503-server-error "$(log_field 1 5)"
+read -r se_start se_chain _ <"$ST/server-error-last"
+assert_eq "server-error: the chain records its start and length" "60" "$se_chain"
+printf server >"$STUB/mode"
+REMAINING=3000 RETRY=20 GHX_SE_PASS=1 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+within "server-error: a sighting during the hold does not double it" "$ST/cooldown-core" $((now + 60)) $((now + 61))
+REMAINING=3000 RETRY=300 GHX_SE_PASS=1 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+within "server-error: a later named time during the hold extends it" "$ST/cooldown-core" $((now + 300)) $((now + 301))
+assert_eq "server-error: an extension keeps the chain length" "$se_start 60" "$(cut -d' ' -f1,2 "$ST/server-error-last")"
+
+fresh
+now=$(date -u +%s)
+mkdir -p "$ST"
+printf '%s 60 %s\n' $((now - 100)) $((now - 40)) >"$ST/server-error-last"
+printf server >"$STUB/mode"
+REMAINING=3000 RETRY=20 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+within "server-error-doubles: a new hold within an hour of the last one doubles it" "$ST/cooldown-core" $((now + 120)) $((now + 121))
+printf '%s 600 %s\n' $((now - 1000)) $((now - 400)) >"$ST/server-error-last"
+rm -f "$ST"/cooldown*
+REMAINING=3000 RETRY=20 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+within "server-error-cap: doubling stops at 900 s" "$ST/cooldown-core" $((now + 900)) $((now + 901))
+printf '%s 600 %s\n' $((now - 4000)) $((now - 3400)) >"$ST/server-error-last"
+rm -f "$ST"/cooldown*
+REMAINING=3000 RETRY=20 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+within "server-error-restart: a hold over an hour after the last one starts at the floor" "$ST/cooldown-core" $((now + 60)) $((now + 61))
+
+fresh
+mkdir -p "$ST"
+printf '%s probe.sh_server-error\n' $(($(date -u +%s) + 600)) >"$ST/cooldown-core"
+probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_exit "se-pass: a server-error hold stops a call" 75 "$?"
+GHX_SE_PASS=1 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_exit "se-pass: GHX_SE_PASS=1 passes a server-error hold" 0 "$?"
+printf '%s probe.sh\n' $(($(date -u +%s) + 600)) >"$ST/cooldown-core"
+GHX_SE_PASS=1 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_exit "se-pass: GHX_SE_PASS=1 never passes a rate-limit hold" 75 "$?"
+
+fresh
+now=$(date -u +%s)
+printf server >"$STUB/mode"
+REMAINING=3000 RETRY=300 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+printf ratelimit >"$STUB/mode"
+RESET=$((now + 100)) GHX_SE_PASS=1 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "se-pass-retag: a rate limit inside a longer server-error hold keeps the later epoch, tagged rate limit" \
+  "$(head -c 10 "$ST/cooldown-core") probe.sh" "$(cat "$ST/cooldown-core")"
+GHX_SE_PASS=1 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_exit "se-pass-retag: GHX_SE_PASS=1 no longer passes it" 75 "$?"
+
+fresh
+now=$(date -u +%s)
+mkdir -p "$ST"
+printf '%s probe.sh\n' $((now + 100)) >"$ST/cooldown-core"
+printf 'HTTP/2.0 503 Service Unavailable\r\nX-Ratelimit-Remaining: 3000\r\nX-Ratelimit-Resource: core\r\nRetry-After: 300\r\n\r\n' >"$TEST_TMPDIR/h"
+printf 'gh: HTTP 503: Service Unavailable\n' >"$TEST_TMPDIR/e"
+reads --record 1 "$TEST_TMPDIR/e" "$TEST_TMPDIR/h" -- api repos/acme/app/pulls/7 2>/dev/null
+within "se-pass-keep: a later server error over a live rate-limit hold extends it" "$ST/cooldown-core" $((now + 300)) $((now + 301))
+assert_eq "se-pass-keep: the live rate-limit hold keeps its tag" probe.sh "$(cut -d' ' -f2 "$ST/cooldown-core")"
 fresh
 printf server >"$STUB/mode"
 REMAINING=3000 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
@@ -420,11 +484,11 @@ now=$(date -u +%s)
 reads --gate -- api repos/acme/app/pulls/7
 assert_exit "gate: no cool-down, exit 0" 0 "$?"
 mkdir -p "$ST"
-printf '%s ghx\n' $((now + 100)) >"$ST/cooldown-core"
+printf '%s gate.sh\n' $((now + 100)) >"$ST/cooldown-core"
 reads --gate -- api repos/acme/app/pulls/7 2>/dev/null
 assert_exit "gate: a core cool-down stops a core read" 75 "$?"
 reads --gate -- issue edit 7 --add-label x 2>/dev/null
-assert_exit "gate: a cool-down also stops a write ghx asks about" 75 "$?"
+assert_exit "gate: a cool-down also stops a write a caller asks about" 75 "$?"
 reads --gate -- api graphql -f 'query=query Q { viewer { login } }' 2>/dev/null
 assert_exit "gate: a core cool-down leaves graphql running" 0 "$?"
 assert_eq "gate: gh is never called" "" "$(cat "$STUB/calls")"
@@ -435,11 +499,11 @@ fresh
 now=$(date -u +%s)
 printf 'HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: %s\r\nX-Ratelimit-Resource: search\r\n\r\n' $((now + 50)) >"$TEST_TMPDIR/h"
 printf 'gh: API rate limit exceeded (HTTP 403)\n' >"$TEST_TMPDIR/e"
-GHX_TAG=ghx reads --record 1 "$TEST_TMPDIR/e" "$TEST_TMPDIR/h" -- api --hostname ghe.example.com 'search/issues?q=x' 2>/dev/null
+GHX_TAG=gate.sh reads --record 1 "$TEST_TMPDIR/e" "$TEST_TMPDIR/h" -- api --hostname ghe.example.com 'search/issues?q=x' 2>/dev/null
 assert_exit "record-argv: recording exits 0" 0 "$?"
 within "record-argv: the cool-down is the argv's host and the headers' pool" "$ST/cooldown-search-ghe.example.com" $((now + 50)) $((now + 50))
 assert_eq "record-argv: gh is not called" "" "$(cat "$STUB/calls")"
-assert_eq "record-argv: logged under ghx's tag" "ghx 403-ratelimited" "$(log_field 1 2) $(log_field 1 5)"
+assert_eq "record-argv: logged under the caller's tag" "gate.sh 403-ratelimited" "$(log_field 1 2) $(log_field 1 5)"
 
 fresh
 now=$(date -u +%s)
@@ -725,7 +789,7 @@ assert_contains "config-invalid-dropped: an invalid environment value is named t
 cfg_reset
 printf 'cooldown_search_s: 120\n' >"$CONV/github-access.local.yaml"
 out=$(GHX_COOLDOWN_FILE="$TEST_TMPDIR/hub-stop" cfg)
-assert_eq "config-provenance: every key is listed" 12 "$(wc -l <<<"$out" | tr -d ' ')"
+assert_eq "config-provenance: every key is listed" 14 "$(wc -l <<<"$out" | tr -d ' ')"
 assert_eq "config-provenance: each line names its layer" \
   "cooldown_file env GHX_COOLDOWN_FILE|cooldown_search_s personal $CONV/github-access.local.yaml" \
   "$(awk -F'\t' '$1 == "cooldown_file" || $1 == "cooldown_search_s" {printf "%s%s %s %s", s, $1, $3, $4; s = "|"}' <<<"$out")"
