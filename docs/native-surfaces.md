@@ -18,7 +18,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
-| Built-in CLI commands | 26 | 25 | route 4, suggest 22 | complementary 25, defer 1 |
+| Built-in CLI commands | 27 | 26 | route 5, suggest 22 | complementary 26, defer 1 |
 | Bundled skills | 31 | 27 | route 18, suggest 10, wrap 3 | complementary 28, defer 3 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 5 | 4 | route 4, wrap 1 | complementary 5 |
@@ -262,6 +262,23 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
 - **Recheck trigger:** a Claude Code release renames or removes `/goal`, changes its condition contract or length limit, or makes it model-invocable (verified 2026-09-29)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `init` → `docs-hygiene:write-for-agents`
+
+- **Verdict:** `complementary`: `/init` generates a starter CLAUDE.md from the codebase; ours writes and trims agent-consumed markdown and does not generate a starter file. A repository with no CLAUDE.md or AGENTS.md, or a from-scratch CLAUDE.md request, goes to `/init` first and this skill trims the result; every other write stays with ours. Ruled 2026-12-01 by the owner's direction ("go with recommendations") on the native-surface review rows D1 and D13.
+- **Integration:** `route`
+- **Native surface:** `init` (built-in command; markers: none)
+- **Our component:** `docs-hygiene:write-for-agents` (skill)
+- **Evidence:**
+  - `init` present in the extraction as builtin-command
+  - native description: Initialize a new CLAUDE.md file with codebase documentation
+  - invocation mode (2026-12-01, Claude Code 2.1.333): model-invocable and user-invocable (command type `prompt`), not gated, not hidden
+  - our description (abridged): Write or trim agent-consumed markdown (CLAUDE.md, AGENTS.md sections, rules, agent references); model-invocable
+  - docs cross-check (commands reference, All commands, 2026-12-01): `/init` row present
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction behind the native-surface review; advisories note 2.1.333 differs from the last validated build, so counts are believed, not verified) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes `/init`, changes its invocability, or widens it to trim or audit existing instruction files (verified 2026-12-01)
+- **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
 ### `insights` → `session-flow:audit-sessions`
