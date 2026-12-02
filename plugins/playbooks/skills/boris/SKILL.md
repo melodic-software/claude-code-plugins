@@ -101,7 +101,7 @@ Read the reference file matching the user's question. Multi-topic question = rea
 | Routines | Scheduled / event-driven Claude Code, runs on Anthropic infra |
 | /rewind | Drop failed attempts from context instead of correcting |
 | /compact vs /clear | Lossy LLM summary vs hand-written brief, know which to use |
-| Auto-compact window | `CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000` to dodge context rot (Opus 4.7-era; see §64's amendment, premise does not carry to Opus 5). For the accepted values, see [Set the auto-compact window](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window) |
+| Auto-compact window | `CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000` to dodge context rot (Opus 4.7-era; see §64's amendment, premise does not carry to Opus 5). Check the [default thresholds](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds) first: the default may already match. For the accepted values, see [Set the auto-compact window](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window) |
 | Delegation over Guidance | Treat Opus 4.7 like an engineer, not a pair programmer |
 | Full Task Context Upfront | Goal + constraints + acceptance criteria in the first turn |
 | xhigh effort | An effort level above high (tip 67); for per-model defaults, see [model config](https://code.claude.com/docs/en/model-config#adjust-effort-level) |
