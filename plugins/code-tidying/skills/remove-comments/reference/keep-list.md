@@ -1,7 +1,14 @@
+<!-- GENERATED from docs/contracts/comment-keep-list/README.md by scripts/sync-shared-copies.sh. Do not edit this copy:
+edit the canonical source, then rerun the script. -->
+
 # What `necessary` keeps above the floor
 
 The shipped keep list. A repository replaces it through the `comment_keep_list` setting
-([SKILL.md](../SKILL.md#settings)); the floor is kept under every list.
+(`/code-tidying:remove-comments`, setting `comment_keep_list`); the floor is kept under every list.
+
+This file is copied into plugins by `scripts/sync-shared-copies.sh`, its text unchanged under a
+generated header, so it contains no relative markdown links; neighboring files are named in
+backticks instead. `scripts/shared-copies.txt` lists the copies.
 
 - public-API doc comments in the language's structured doc-comment form (a docstring, an XML doc,
   JSDoc or TSDoc, a GoDoc sentence) on a public declaration;

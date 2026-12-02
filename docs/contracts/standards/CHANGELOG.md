@@ -1,5 +1,10 @@
 # Changelog for the standards convention
 
+## 2.0.2 - 2026-12-02
+
+Clarification. A linked `## Contents` block lists the contract's sections. The layers, the
+schema, the index shape and the rungs are unchanged.
+
 ## 2.0.1 - 2026-11-29
 
 Clarification. "Reading it" documents `org-standards.sh --cached` for `dir`, `index` and

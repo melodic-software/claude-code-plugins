@@ -33,8 +33,7 @@ bash and a POSIX awk.
 3. Adapter files use a restricted YAML subset, read by an awk loader (`adapter-load.awk`). The
    loader accepts only that subset and only regexes every supported awk (BSD awk, mawk, gawk)
    handles the same way; on anything else it stops with exit code 2 and reports the file and line
-   number. [`plugins/testing/skills/audit/reference/adapter-format.md`](../../plugins/testing/skills/audit/reference/adapter-format.md)
-   defines the format.
+   number. `/testing:audit`'s adapter-format reference defines the format.
 
 ## Alternatives considered
 

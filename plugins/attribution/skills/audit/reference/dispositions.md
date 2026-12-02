@@ -1,7 +1,18 @@
+<!-- GENERATED from docs/contracts/link-dispositions/README.md by scripts/sync-shared-copies.sh. Do not edit this copy:
+edit the canonical source, then rerun the script. -->
+
 # Dispositions: what `fix` is allowed to do, and what guards each edit
 
 Read this whole file inside `fix` or `sweep`. The default `audit` action never edits, so it reads
-only "Fix eligibility" below, to report which findings `fix` could reach.
+only "Fix eligibility" below, to report which findings `fix` could reach. `fix`, `sweep` and
+`audit` are actions of `/attribution:audit`.
+
+This file is copied into plugins by the marketplace repository's `scripts/sync-shared-copies.sh`,
+its text unchanged under a generated header, so it contains no relative markdown links;
+`scripts/shared-copies.txt` there lists the copies. Every other path in backticks is relative to
+the `/attribution:audit` skill folder (`plugins/attribution/skills/audit/`), except
+`skills/audit/evals/...` and `CHANGELOG.md`, which are relative to the plugin root
+(`plugins/attribution/`).
 
 ## Fix eligibility
 

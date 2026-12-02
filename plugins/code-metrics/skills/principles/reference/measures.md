@@ -98,8 +98,8 @@ type-3 structural clones that an AST comparison would find. For a percentage of 
 that is the right trade, and it is also the reason a report of zero duplication is not a report of
 zero repetition.
 
-`duplication.min_tokens` (default 50) and `duplication.min_lines` (default 5) are the floor passed
-to the collector: a repeated region smaller than that is not reported as a clone. Raising
+`duplication.min_tokens` and `duplication.min_lines` (defaults in the plugin's `reference/config.md`)
+are the floor passed to the collector: a repeated region smaller than that is not reported as a clone. Raising
 `min_tokens` yields fewer and larger clone groups, and the number moves with the setting, so a
 duplication percentage is only comparable against another run with the same floor.
 

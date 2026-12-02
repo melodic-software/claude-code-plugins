@@ -6,6 +6,20 @@ Every Phase 2 category has a table here. What *governs* a category, the reasonin
 table row cannot carry, lives alongside it in
 [context/validation-categories.md](../context/validation-categories.md).
 
+## Contents
+
+- [A. Schema & Structure](#a-schema--structure)
+- [B. Permissions](#b-permissions)
+- [C. MCP Servers](#c-mcp-servers)
+- [D. Hooks](#d-hooks)
+- [E. Plugins](#e-plugins)
+- [F. Environment Variables](#f-environment-variables)
+- [G. Skill-listing budget](#g-skill-listing-budget)
+- [H. Model and effort settings](#h-model-and-effort-settings)
+- [I. Deep-link registration](#i-deep-link-registration)
+- [J. Known-issues fix versions](#j-known-issues-fix-versions)
+- [K. Suppression age](#k-suppression-age)
+
 ## A. Schema & Structure
 
 | Check | Severity | How to verify |

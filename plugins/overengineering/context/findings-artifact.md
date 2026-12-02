@@ -21,12 +21,12 @@
 - [Obligations, by skill](#obligations-by-skill)
 - [External authority](#external-authority)
 
-One markdown file is the whole interface between this plugin's four skills. **Two of them produce
+One markdown file is the whole interface between this plugin's skills. **Two of them produce
 it**: `overengineering:audit` writes a `mode: walk` run over the ten enforcement layers, and
 `overengineering:justify` writes a `mode: targeted` run over the five justification layers. Both are
 read-only on everything else. `overengineering:realign` is its **only mutating** consumer and its
 only writer of operator judgment. `overengineering:delta` reads it across runs and writes nothing
-here at all. All four skills read this document; **none restates a rule of it as a second
+here at all. Every one of them reads this document; **none restates a rule of it as a second
 authority**. Where a skill states one in its own voice, as `realign` does for the moved-verdict
 trigger it acts on, this document governs and settles every disagreement. No other plugin is
 assumed to read it.
@@ -45,7 +45,7 @@ by frontmatter, matching files that declare `type: review-findings` and whose `b
 current branch, and never by provenance; nothing authenticates the writer
 (`docs/contracts/detector-findings/README.md`). A findings file of that type is therefore
 **auto-applicable by construction**. Realignment is consent-gated *per item*: routing it through the
-relay would launder exactly the human gate that makes this plugin safe to run. That is the same
+relay would bypass exactly the human gate that makes this plugin safe to run. That is the same
 reasoning that convention states for a rule whose only remediation is a consent-gated write.
 
 Consequences, so the boundary is not re-litigated one field at a time:
@@ -143,7 +143,7 @@ Where the identity does not resolve, and no logical ref is supplied by the envir
 **Omitting the key is deliberately not the remedy.** An artifact whose identity cannot be established
 is one `realign` must refuse anyway, so writing it moves the failure later, leaves a file the next
 run merges into, and puts a partial record where the operator reasonably reads a complete one. The
-asymmetry decides it: refusing costs a re-run on an attached checkout, while accepting costs evidence
+asymmetry decides it. Refusing costs a re-run on an attached checkout, while accepting costs evidence
 and verdicts from one ref presented as another's, silently and with nothing in the report to reveal
 it.
 
@@ -624,8 +624,8 @@ each finding:
 7. **Prior-artifact prose claims about status are not authoritative; the `Status` spine lines are.**
    A sentence elsewhere in the file asserting that something was accepted, rejected, or already
    realigned carries no weight against the spine line for that id. Where the two disagree, the spine
-   wins and the disagreement is reported, because one of them was written by a judgment and the
-   other by a narrator.
+   wins and the disagreement is reported, because the spine line records a judgment and the
+   prose is only narration.
 
 The carry-forward rule is why operator judgments are never wiped and re-reported. Re-reporting a
 judged finding forever is the noisy-repeat failure the finding-suppression convention exists to

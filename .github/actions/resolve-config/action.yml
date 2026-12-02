@@ -15,16 +15,13 @@ inputs:
     default: ""
   model-route:
     description: >
-      A run that is no lane activity (verify-pr for pr-verify.yml,
-      merge-risk for pr-rate-merge-risk.yml,
-      review-code and review-security for pr-review-main.yml,
-      triage-issue for intake-triage.yml,
-      summarize-reuse for work-resolve-issue's summary pass,
-      adjudicate-feedback for pr-unblock.yml's adjudicate-feedback job,
-      resolve-issue for the model jobs of maintenance-tidy-code-upkeep.yml and
-      upstream-apply-changelog.yml):
-      resolve only its model profile, for the profile, claude-args,
-      settings-json, max-turns, model and effort outputs. Set it or lane, not both.
+      A run that is no lane activity: a run route (verify-pr, merge-risk,
+      review-code, review-security, triage-issue, summarize-reuse or
+      adjudicate-feedback; the schema's `models` description names the run
+      each serves) or a skill activity name such as resolve-issue, which the
+      maintenance and work workflows' model jobs pass. Resolves only its
+      model profile, for the profile, claude-args, settings-json, max-turns,
+      model and effort outputs. Set it or lane, not both.
     required: false
     default: ""
   activity:
@@ -54,11 +51,11 @@ inputs:
     description: Where to write the ResolvedConfig JSON file, normally under $RUNNER_TEMP.
     required: true
   event-name:
-    description: The triggering event name.
+    description: The triggering event name. Used to decide an `events` predicate.
     required: false
     default: ${{ github.event_name }}
   event-path:
-    description: Path to the event payload file.
+    description: Path to the event payload file. Used to decide an `events` predicate.
     required: false
     default: ${{ github.event_path }}
   pr-number:

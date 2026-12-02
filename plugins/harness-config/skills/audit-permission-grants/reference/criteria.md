@@ -1,5 +1,16 @@
 # Permission Hygiene Criteria
 
+## Contents
+
+- [The denominator, and the limits of the exclusion set](#the-denominator-and-the-limits-of-the-exclusion-set)
+- [P1: Interpreter-wildcard / blanket allow rule [warning]](#p1-interpreter-wildcard--blanket-allow-rule-warning)
+- [P2: Hardcoded absolute machine/user path [error]](#p2-hardcoded-absolute-machineuser-path-error)
+- [P4: Inert substitution token in a `Bash(...)` rule [error]](#p4-inert-substitution-token-in-a-bash-rule-error)
+- [P3: Plugin self-granted permissions [warning]](#p3-plugin-self-granted-permissions-warning)
+- [P5: Malformed Tool(content) rule [error]](#p5-malformed-toolcontent-rule-error)
+- [Related but out of scope (route elsewhere)](#related-but-out-of-scope-route-elsewhere)
+- [Output format](#output-format)
+
 Version: 1.4.0
 Synced from: permission-rule-hygiene convention 1.4.0 (`0a9bae33`)
 

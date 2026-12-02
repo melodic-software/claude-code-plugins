@@ -228,6 +228,14 @@ lib/setup-apply.mjs
 lib/setup-apply.mjs -> plugins/*/lib/setup-apply.mjs
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/setup-apply.md, the shared defaults, diff, convention-home offer and
+# verify steps of each setup skill that writes through lib/setup-apply.mjs.
+reference/setup-apply.md
+# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for
+# the duplication audit: the root canonical and its copies.
+lib/setup-apply.md -> plugins/*/reference/setup-apply.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/recommendation-basis.md
 context/recommendation-basis.md
 # Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for

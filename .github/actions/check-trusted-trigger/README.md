@@ -9,32 +9,7 @@ condition 1 and the actor and author parts of condition 2).
 
 ## Inputs
 
-| Input | Default | Meaning |
-|---|---|---|
-| `event-name` | `${{ github.event_name }}` | The triggering event |
-| `event-path` | `${{ github.event_path }}` | The event payload file |
-| `standards-path` | empty | A standards checkout (`download-standards`' `path`), made before head code ran. The list is read only from its `components/trusted-actors/trusted-actors.json`: unset, or without the list, the action fails closed |
-| `pr-number` | empty | The PR on `workflow_dispatch`; ignored otherwise |
-| `github-token` | `${{ github.token }}` | Reads this run's own record on every path, the PR on `workflow_dispatch` and `workflow_run`, and its branch ref on `workflow_dispatch` |
-| `denied-actor-ids` | empty | Comma- or space-separated user ids that stop the lane with `bot-actor` |
-| `triggering-actor` | `${{ github.triggering_actor }}` | The login that started this run attempt; only routes `github-actions[bot]` to the reconciler check |
-| `dispatcher-run-id` | empty | The dispatcher run that sent a `github-actions[bot]` `workflow_dispatch`; empty leaves the sender check in place |
-| `dispatcher-workflow` | empty | The workflow path that run must have; empty stops every dispatcher-sent run |
-| `run-dispatcher-workflow` | empty | The workflow path a dispatcher run started by `workflow_run` must have; empty stops every such run |
-| `run-dispatcher-upstreams` | empty | Space-separated workflow paths that dispatcher's upstream run may have; empty stops every such run |
-| `run-dispatcher-relay` | empty | The workflow path of a review-comment relay that dispatcher's upstream run may have instead; empty accepts no relay |
-| `expected-upstream-head` | empty | For a job after pr-unblock's model job, the head that job gated; set on any path but a `workflow_run` dispatcher, it stops the run |
-| `pushed-commit` | empty | With `expected-upstream-head`, the commit apply-feedback-patch pushed onto it, the one other head the PR may be at; set without it, or not a lowercase SHA, it stops the run |
-| `lanes-app-id` | empty | The lanes App bot's user id: an upstream it started vouches |
-| `dispatched-workflow` | empty | The workflow path this dispatched run must have; empty stops every dispatcher-sent run |
-| `require-pr` | `true` | `false` checks only the actors and reads no PR |
-| `require-kind` | empty | `human` narrows the actor-only checks to actors listed as `kind: human` |
-| `app-label` | empty | With `require-kind: human`, the one label the lanes App may apply to an issue to start the lane |
-| `app-field-id`, `app-field-option` | empty | With `require-kind: human`, the issue field and single-select option the lanes App may set (`field_added`) to start the lane; both or neither |
-| `bot-sender-ids` | empty | With `require-pr: false`, bot ids whose sender, of type Bot, the actor check admits beside the `require-kind` pool (the intake lane's `github-actions[bot]` and lanes App); such a sender is also its first attempt's triggering actor, and a re-run stays with the pool; malformed stops with `list-unreadable` |
-| `issue-author` | empty | `true`, with `require-pr: false`: an `issues` event proceeds only when its action is `opened` and its sender is the issue's author, else it stops with `untrusted-actor` |
-| `fault-reason` | empty | `true` writes reason `read-fault` for a stop that a read GitHub failed to answer caused (a 5xx or 429, a rate-guard stop, or no answer); `proceed` stays `false`, and a refusal on an answer GitHub gave keeps its reason |
-| `reconciler-workflow` | empty | The lost-run reconciler's workflow path: a `github-actions[bot]` re-run proceeds only as its recorded re-run; empty stops every such re-run |
+[`action.yml`](action.yml) declares each input with its default and description.
 
 ## Rules
 
@@ -299,12 +274,7 @@ that cannot stops it with `untrusted-rerunner`.
 
 ## Outputs
 
-| Output | Values |
-|---|---|
-| `proceed` | `true` or `false` |
-| `reason` | `ok`, `fork`, `no-pr`, `head-lag`, `untrusted-base`, `bot-actor`, `untrusted-actor`, `untrusted-rerunner`, `untrusted-author`, `list-unreadable`, or `read-fault` with `fault-reason: true` |
-| `pr-number`, `head-ref`, `head-sha`, `base-sha` | The resolved PR; empty unless `proceed` is `true` |
-| `pr-base-sha` | The PR's own `base.sha`, a diff base only, never checked out; for a stack layer the unmerged layer below, otherwise equal to `base-sha`. Empty unless `proceed` is `true` |
+[`action.yml`](action.yml) declares each output and its description.
 
 Reasons are checked in the order list and denied ids, event and PR, head lag, fork, base, denied actor, actor,
 re-runner, author. Every failure, including

@@ -6,24 +6,8 @@ conclusion is `success`, `failure`, or `neutral` with one skip reason.
 
 ## Inputs
 
-| Input | Default | Meaning |
-|---|---|---|
-| `lane` | required | The lane, from the report job's own `workflow_call` input |
-| `activity` | required | The activity, from the report job's own `workflow_call` input |
-| `run-result` | required | `needs.run.result`; in the read file, the `check-broker` job's result when that is not `success` |
-| `pr-head-sha` | `''` | The PR's current head SHA, read from the API by the report job at report time |
-| `act-outcome` | `''` | The run job's `act-outcome` output (`steps.act.outcome`) |
-| `run-failure` | `''` | The run job's `run-failure` output: the reason a step before the act step failed with |
-| `not-run-reason` | `''` | A skip reason the caller's own workflow gives for an activity job that never ran |
-| `gate-reason` | `''` | The run job's gate stop reason output; empty when every gate proceeded |
-| `head-sha` | `''` | The run job's `head-sha` output; the check is posted on it |
-| `can-commit` | `''` | The run job's `can-commit` output; only `false` skips the signed-commit requirement |
-| `all-verified` | `''` | The `check-signed-commits` `all-verified` output |
-| `unverified` | `''` | The `check-signed-commits` `unverified` output; empty on a failed check means the commits could not be verified |
-| `verdict-path` | `''` | The downloaded `verdict.json`; a missing file is a failure |
-| `base-path` | `.base` | Base-SHA checkout; the skip-reason enum is read from its pr-pipeline schema |
-| `head-sha-fallback` | `${{ github.sha }}` | Head SHA when `head-sha` is empty |
-| `github-token` | required | The report job's `GITHUB_TOKEN` |
+[`action.yml`](action.yml) declares each input with its default and description.
+In the read file, `run-result` carries the `check-broker` job's result when that is not `success`.
 
 ## Trust rule
 

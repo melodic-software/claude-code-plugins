@@ -68,7 +68,7 @@ your notes and compare by hand.
 Everything tunable resolves through the code-metrics layers (team
 `docs/conventions/code-metrics.yaml`, personal override `docs/conventions/code-metrics.local.yaml`;
 per-key override; keys in `<plugin-root>/reference/config.md`): the reference
-(`type_debt.reference`, `null` by default), scope exclusions (`scope.exclude`), a per-language opt-out
+(`type_debt.reference`), scope exclusions (`scope.exclude`), a per-language opt-out
 (`languages.<language>.enabled: false`, which drops that language even under `--all`), and the per-language
 collector order (`languages.<language>.collectors.type_coverage`). The report names the layer that
 supplied any value a personal layer changed. `/code-metrics:setup` writes the team file and probes

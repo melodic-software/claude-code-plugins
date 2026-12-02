@@ -3,6 +3,15 @@
 Comprehensive post-session analysis. The default mode and the most thorough. Use it at end of
 session or after a PR merges.
 
+## Contents
+
+- [Phase 1: Extract (automated metrics)](#phase-1-extract-automated-metrics)
+- [Session type detection](#session-type-detection)
+- [Phase 2: Analyze (qualitative assessment)](#phase-2-analyze-qualitative-assessment)
+- [Phase 3: Recommend (improvements)](#phase-3-recommend-improvements)
+- [Phase 4: Act (with user approval)](#phase-4-act-with-user-approval)
+- [Phase 5: Summary](#phase-5-summary)
+
 ## Phase 1: Extract (automated metrics)
 
 > Skip this phase if the user explicitly requests it, or if the parser errors (exit 2). Report the

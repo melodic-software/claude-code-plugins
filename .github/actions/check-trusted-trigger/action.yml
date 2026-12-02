@@ -23,7 +23,8 @@ inputs:
       A melodic-software/standards checkout (download-standards' `path`
       output), checked out before any head code ran. The trusted-actor list
       is read from it only: unset, or without the list,
-      the action fails closed.
+      the action fails closed. The list is its
+      `components/trusted-actors/trusted-actors.json`.
     required: false
     default: ""
   pr-number:
@@ -37,7 +38,8 @@ inputs:
       workflow_dispatch and workflow_run, and on a dispatcher-sent run or a
       reconciler re-run reads the run records and artifacts and compares
       commits. A token that cannot read this run stops the lane with
-      untrusted-rerunner.
+      untrusted-rerunner. On workflow_dispatch it also reads the PR's branch
+      ref.
     required: false
     default: ${{ github.token }}
   denied-actor-ids:
@@ -170,7 +172,8 @@ inputs:
       With require-pr false, bot ids (comma- or space-separated positive
       integers) whose sender, of type Bot, the actor check admits beside the
       pool require-kind picks: the intake lane's github-actions[bot] and
-      lanes App. Re-runners are still held to that pool. Malformed stops the
+      lanes App. Such a sender is also its first attempt's triggering actor.
+      Re-runners are still held to that pool. Malformed stops the
       run with list-unreadable.
     required: false
     default: ""

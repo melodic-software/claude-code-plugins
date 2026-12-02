@@ -7,7 +7,7 @@ hold and ordering; this file holds the commands and the GitHub and `gh` facts be
 `<owner>/<repo>` is the repository
 `bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>"` prints, `<checkout>` being the
 checkout of the PR's repository the session works on, as
-[ready-for-review 2.5.3](../../../../skills/pull-request/reference/ready-for-review.md#253-review-and-verify-the-updated-head)
+[ready-for-review 2.5.3](../../../../skills/pull-request/reference/ready-for-review.md), "2.5.3 Review and verify the updated head"
 defines it. Every command below names it, so none depends on the shell's directory. On a
 triangular flow (the branch pushed to a fork, the PR opened on its upstream base), the script
 resolves the checkout to the fork, so the base repository takes its place, named explicitly, as in
@@ -17,6 +17,22 @@ target, not the push destination.
 Run every block below that waits (a `sleep` loop) in the background, with the Bash tool's
 `run_in_background` or under the Monitor tool, never in the foreground; the
 [API budget](../README.md#api-budget) sets the 90 s floor.
+
+## Contents
+
+- [Re-check checks and comments before merge](#re-check-checks-and-comments-before-merge)
+- [Stale-base guard](#stale-base-guard)
+- [Behind-branch exceptions](#behind-branch-exceptions)
+- [Check merge readiness](#check-merge-readiness)
+- [Wait for a known merge state](#wait-for-a-known-merge-state)
+- [Merge command](#merge-command)
+- [Squash merge in a regular checkout](#squash-merge-in-a-regular-checkout)
+- [Squash merge in a linked worktree](#squash-merge-in-a-linked-worktree)
+- [Async merge API](#async-merge-api)
+- [Merge after AI review](#merge-after-ai-review)
+- [Confirm queue entry](#confirm-queue-entry)
+- [Latest run on the default branch](#latest-run-on-the-default-branch)
+- [Delete the event subscriptions of a merged or closed PR](#delete-the-event-subscriptions-of-a-merged-or-closed-pr)
 
 ## Re-check checks and comments before merge
 

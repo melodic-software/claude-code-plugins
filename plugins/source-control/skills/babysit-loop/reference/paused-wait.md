@@ -1,3 +1,6 @@
+<!-- GENERATED from lib/paused-wait.md by scripts/sync-shared-copies.sh. Do not edit this copy:
+edit the canonical source, then rerun the script. -->
+
 # Paused wait and account switch
 
 `SKILL.md`'s inlined floor owns the **Account switch** rule; this file owns how the paused lane
@@ -23,8 +26,8 @@ fp() { jq -er "$1"' | strings | select(length >= 3 and length <= 254 and contain
 fp .oauthAccount.emailAddress < "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
 ```
 
-The file goes in on stdin because a native Windows `jq` cannot open an MSYS-style path argument.
-`sha256sum` is absent on stock macOS, so the pipeline falls back to `shasum -a 256`. The `select`
+The file goes in on stdin, never as a path argument, so the read does not depend on how a `jq`
+build resolves paths. The hash step falls back to `shasum -a 256` where `sha256sum` is absent. The `select`
 is the snapshot writer's shape whitelist (reader contract, "Snapshot file shape"), so a corrupt value such as
 `logged-out` is not an account. A non-zero exit (file absent, unparsable, key missing, not a string,
 or not email-shaped) means **cannot attribute**; discard the output. A failed `jq` still leaves the
@@ -44,8 +47,7 @@ provenance only).
 
 The Monitor armed on the snapshot file fires on each write by rate-limits's mod, headless sessions
 included, under the mod's machine-wide write floor. Between writes a paused lane still wakes on its
-`ScheduleWakeup` schedule, whose ceiling (with its verification record in `SKILL.md`, "Stop modes")
-bounds how late a switch is seen.
+`ScheduleWakeup` schedule, whose maximum delay ([let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval)) bounds how late a switch is seen.
 
 ## At pause entry
 
@@ -70,8 +72,8 @@ bounds how late a switch is seen.
    the per-window rule from `SKILL.md`: a window that is absent or absurd is unknown, and the other
    window still counts.
    - Every plausible window below the inlined floor's **Pause threshold (fixed)**: **resume**.
-     Clear `rate_limit_latch`, `paused_until`, and `latched_account` together, and resume mutating
-     work and the normal schedule.
+     Clear `rate_limit_latch`, `paused_until`, and `latched_account` together, and resume the
+     lane's normal work and schedule.
    - Any plausible window at or above that threshold: **re-latch**. Stay paused, rewrite
      `paused_until` to the new account's pause end (the floor's Pause end rule) and
      `latched_account` to the new fingerprint. `rate_limit_latch` stays set.

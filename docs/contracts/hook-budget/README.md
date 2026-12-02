@@ -470,8 +470,7 @@ shell, so it adds to the hook's k only the processes it starts:
 
 Hook, statusline, and Bash-tool spawns add to a Windows kernel Token-object leak. The leak per
 spawn differs by binary and by host, so this doc states no rate. The section "The host-level floor:
-a kernel Token-object leak" of
-[known-performance-issues.md](../../../plugins/harness-ops/skills/audit-performance/reference/known-performance-issues.md#the-host-level-floor-a-kernel-token-object-leak-suspect-5-windows)
+a kernel Token-object leak" of `/harness-ops:audit-performance`'s known performance issues
 owns the reference host's per-binary measurements, sources, and recheck triggers.
 [#4372](https://github.com/melodic-software/claude-code-plugins/issues/4372) holds the melo-lap-001
 rows, and [#4373](https://github.com/melodic-software/claude-code-plugins/issues/4373) tracks

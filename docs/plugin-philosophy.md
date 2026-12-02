@@ -154,7 +154,7 @@ repository's and organization's own rules, conventions and agent instructions, w
 enrich the skill, and with `/discovery:research` for the current idiomatic form when the repository
 does not settle it. The order is the [ecosystem-resolution contract](contracts/ecosystem-resolution/README.md)
 and the skill standard's
-[Stack-specific tools](../plugins/playbooks/skills/skill-authoring/reference/skill-criteria.md#stack-specific-tools);
+`/playbooks:skill-authoring`'s "Stack-specific tools" criterion;
 this rule restates neither. Detail that must persist between runs goes into the consumer's
 configuration first; only where configuration cannot express the difference does the skill
 generate a repository-specific skill in the consumer repository, as `/app-control:map` generates a
@@ -865,7 +865,7 @@ subaction and carries no `install-` prefix: guardrails `identity-domains` and `r
 **Refusal template.** A setup whose hook only calls a tool on the consumer's files, and which has no
 install path recorded in the consumer's repo, declines to install. It uses this shape, not a
 plugin-specific rationale: print the consumer-run command; do not invent `apply install-<tool>` to
-paper over the gap; name every reason that applies; at least one always does.
+work around the gap; name every reason that applies; at least one always does.
 
 1. The hook resolves the tool on `PATH`, so the install it can use is machine-level (a global bin
    directory such as `$GOPATH/bin`, cargo, Homebrew, a pre-built binary); a dependency recorded
@@ -886,9 +886,8 @@ current refusals. They stay; they are not defects against a missing subaction.
   dependency, machine-global CLI, plugin-owned dependencies, hook file); names are not converged;
   a refusal names the reasons that apply from the list and never excludes a sanctioned subaction.
 - **Pointer:** #3574. What each live subaction installs, and where, is stated in the setup skill
-  that declares it: each `plugins/*/skills/setup/SKILL.md` naming an `install-*` subaction. The
-  refusals: `plugins/go-format/skills/setup/SKILL.md` and
-  `plugins/spelling/skills/setup/SKILL.md`. Tokens such as `install-hint` and
+  that declares it: each `/<plugin>:setup` skill naming an `install-*` subaction. The
+  refusals: `/go-format:setup` and `/spelling:setup`. Tokens such as `install-hint` and
   `install-browser` are not setup subactions.
 - **Recheck trigger:** a setup skill adds an install subaction that fits none of the four shapes, a live
   subaction changes what or where it installs, or a maintainer converges the fleet onto one
@@ -1288,7 +1287,7 @@ actually enforces, never "read-only" (Pointer: for plugin agent frontmatter, see
   is the tier the plan was written at, so it meets the [Capability tiers](#capability-tiers) rule that a
   judgment verdict is never on a weaker model than the work it checks.
 - **Pointer:** the frontmatter of `plugins/planning/agents/plan-reviewer.md` (`model: opus`,
-  `effort: medium`, `maxTurns: 25`) and `plugins/planning/skills/plan/context/create.md` Step 3;
+  `effort: medium`, `maxTurns: 25`) and `/planning:plan` Step 3 (its create route);
   [#4256](https://github.com/melodic-software/claude-code-plugins/issues/4256), which measured a
   nested plan review at 31.6 minutes and 277k tokens at session effort; the closing comment on
   [#4849](https://github.com/melodic-software/claude-code-plugins/pull/4849), which kept
@@ -1312,7 +1311,7 @@ actually enforces, never "read-only" (Pointer: for plugin agent frontmatter, see
   `medium` bounds one file's read, and `maxTurns` bounds it further.
 - **Pointer:** the frontmatter of `plugins/planning/agents/upload-reader.md` (`tools: "Read"`,
   `model: opus`, `effort: medium`, `maxTurns: 6`) and the Trust section of
-  `plugins/planning/skills/interview/context/lane-shared.md`; for how a `tools` list withholds
+  `/planning:interview` (its shared lane); for how a `tools` list withholds
   tools, fetch
   [create custom subagents: available tools](https://code.claude.com/docs/en/sub-agents#available-tools)
   live.

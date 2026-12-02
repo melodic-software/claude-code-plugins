@@ -107,7 +107,7 @@ disagree on whether to rebase at all.
 
 `push-branch.sh`'s `sync_stale_base` step still merges under a forced rebase: it carries out a merge
 already chosen and never reads this decision.
-[The update sequence](../skills/pull-request/reference/ready-for-review.md#decide-and-carry-out-the-update)
+[The update sequence](../skills/pull-request/reference/ready-for-review.md), "Decide and carry out the update"
 says when a push passes `--no-sync-stale-base`, so that step cannot update a branch the decision
 left alone. `none` needs no
 flag, because `branch-update-signals.sh` reports no base change needed only when the overlap check
