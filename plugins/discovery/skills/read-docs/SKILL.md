@@ -63,8 +63,8 @@ Both answer questions this skill is also asked: one reads Claude Platform docs, 
 Claude Code questions.
 
 - **`claude-platform` (plugin-backed built-in)**: gives the model tools to search and read the
-  platform.claude.com developer docs. Its full component list is unconfirmed, so it may ship
-  skills as well as MCP tools. The model invokes it.
+  platform.claude.com developer docs ([record](reference/native-docs-routes.md)). The model invokes
+  it.
 - **`claude-code-guide` (built-in subagent)**: answers "how do I" questions about Claude Code. The
   model dispatches it.
 
