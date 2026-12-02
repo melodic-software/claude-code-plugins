@@ -7,6 +7,14 @@ pre-commit:
           - name: python-format-remote-format
             script: python-format-format.sh
             runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.{py,pyi}"
+              - "**/*.{py,pyi}"
           - name: python-format-remote-lint
             script: python-format-lint.sh
             runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.{py,pyi}"
+              - "**/*.{py,pyi}"

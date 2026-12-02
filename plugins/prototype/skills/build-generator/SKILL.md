@@ -8,6 +8,8 @@ metadata:
   summary: Throwaway generating tool the person tunes, whose saved output goes into the project
 ---
 
+# Build generator
+
 **Arguments.** `[save-output [path/to/config.json]|add-controls [<description>]|export <format>] [<subject>]`. e.g.,
 /prototype:build-generator torn paper edge for the report cover
 

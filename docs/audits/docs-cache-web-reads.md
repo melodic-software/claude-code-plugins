@@ -49,7 +49,7 @@ Each path is relative to `plugins/<plugin>/`, and line numbers are as of the com
 | context7 | `skills/lookup/scripts/update.sh:95` | curl of upstream `SKILL.md` files at a pinned SHA | kept | Drift check: compares exact upstream bytes against a baseline, so a copy another session cached is no evidence; a skill source file, not a docs page |
 | context7 | `lib/cli-version-check.mjs:104` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
 | discovery | `agents/research-verifier.md:4` | WebFetch grant | kept | Read-only verifier with no Bash; reads the parent's snapshot from disk and uses WebFetch only for a cited page the snapshot lacks |
-| discovery | `agents/researcher.md:176` | curl download of artifacts too large to read in context | kept | Same as the `discipline.md:256` row: the artifact's bytes are kept as downloaded |
+| discovery | `agents/researcher.md:179` | curl download of artifacts too large to read in context | kept | Same as the `discipline.md:256` row: the artifact's bytes are kept as downloaded |
 | discovery | `agents/sweep-worker.md:4` | WebFetch grant | kept | No shell by design; docs pages reach it as slices (page sections) that the docs-fetcher agent read through the cache |
 | discovery | `workflows/research-sweep.js:195` | Workers WebFetch a page the slices do not cover | kept | The workers have no shell; every page the slices hold came through the cache |
 | discovery | `skills/research/context/source-categories.md:12` | Docs site read when no docs MCP server is connected | migrated | Now reads through `<plugin-root>/scripts/fetch-docs.sh --cache` per `docs-lookup-procedure.md` |
@@ -63,7 +63,7 @@ Each path is relative to `plugins/<plugin>/`, and line numbers are as of the com
 | external-agents | `scripts/lib/update.mjs:16` | Read of the provider's config reference docs page (called at `:68`) | migrated | Now reads via `readCachedPage()` through `scripts/fetch-docs.sh --cache --profile generic` |
 | external-agents | `scripts/lib/update.mjs:79` | HEAD request to the provider's docs index | kept | Reachability probe; reads no body |
 | external-agents | `lib/cli-version-check.mjs:104` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
-| firecrawl | `skills/firecrawl/SKILL.md:78` | Prefer WebFetch for a simple page, the Firecrawl CLI otherwise | kept | Routing for any page, including pages that block plain HTTP clients or need JavaScript; the cache's curl read is blocked the same way |
+| firecrawl | `skills/firecrawl/SKILL.md:80` | Prefer WebFetch for a simple page, the Firecrawl CLI otherwise | kept | Routing for any page, including pages that block plain HTTP clients or need JavaScript; the cache's curl read is blocked the same way |
 | firecrawl | `skills/update/scripts/update.sh:53` | curl of the npm registry's latest-version JSON | kept | Registry API, not a page |
 | firecrawl | `skills/update/scripts/update.sh:60` | curl of the upstream `SKILL.md` | kept | Drift check against a baseline; a skill source file, not a docs page |
 | firecrawl | `lib/cli-version-check.mjs:104` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
@@ -73,8 +73,8 @@ Each path is relative to `plugins/<plugin>/`, and line numbers are as of the com
 | gaming | `skills/dlss5/scripts/Invoke-Dlss5Mod.ps1:1175` | `Invoke-WebRequest` download of a release file | kept | Binary download |
 | guardrails | `hooks/cloud-shfmt.sh:42` | curl download of the pinned `shfmt` binary | kept | Binary download checked against a SHA-256 |
 | harness-config | `skills/audit/scripts/check-plugin-drift.sh:206` | curl of a marketplace's `marketplace.json` | kept | JSON manifest compared against installed state, so it must be fresh; not a page |
-| harness-ops | `skills/audit-plugin-landscape/SKILL.md:90` | Fallback page read when the discovery plugin is not enabled | migrated | Now reads through `scripts/fetch-docs.sh --cache --profile generic` |
-| harness-ops | `skills/changelog/SKILL.md:135` | Research subagents read a changelog entry (cached) or a GitHub issue (`curl`) | migrated / kept | Changelog read now uses `scripts/fetch-docs.sh --cache --profile generic`; GitHub issue read stays on `curl` (an issue is not a docs page) |
+| harness-ops | `skills/audit-plugin-landscape/SKILL.md:92` | Fallback page read when the discovery plugin is not enabled | migrated | Now reads through `scripts/fetch-docs.sh --cache --profile generic` |
+| harness-ops | `skills/changelog/SKILL.md:137` | Research subagents read a changelog entry (cached) or a GitHub issue (`curl`) | migrated / kept | Changelog read now uses `scripts/fetch-docs.sh --cache --profile generic`; GitHub issue read stays on `curl` (an issue is not a docs page) |
 | harness-ops | `skills/known-issues/context/action-quality.md:11` | WebFetch or curl of Marginlab and status.claude.com | kept | The data sits in the pages' script objects, which the cache's HTML-to-markdown conversion drops |
 | harness-ops | `skills/known-issues/context/action-search.md:37` | curl of status.claude.com | kept | Live status page, read fresh each time; not a docs page |
 | harness-ops | `skills/known-issues/context/action-status.md:26` | curl of status.claude.com | kept | Live status page, read fresh each time; not a docs page |
@@ -94,16 +94,16 @@ Each path is relative to `plugins/<plugin>/`, and line numbers are as of the com
 | miro | `server/src/miro-client.ts:31` | Miro REST API through the `@mirohq/miro-api` SDK | kept | Authenticated API, not a page |
 | multi-agent | `agents/drift-checker.md:4` | WebFetch grant | kept | WebFetch-only judge by design, held to first-party docs hosts by a hook; pages reach it as slices read through the cache |
 | multi-agent | `workflows/drift-audit.js:289` | Checkers WebFetch a page the slices do not cover, also at line 291 | kept | The checkers have no shell; every page the slices hold came through the cache |
-| multi-agent | `skills/audit-defaults/SKILL.md:110` | WebFetch when the cached read fails | kept | Fallback for when the cached read fails |
+| multi-agent | `skills/audit-defaults/SKILL.md:112` | WebFetch when the cached read fails | kept | Fallback for when the cached read fails |
 | performance | `agents/go-faster-sweeper.md:4` | WebFetch grant | kept | Fallback for a pointer `fetch-docs.sh` records unread |
 | performance | `skills/go-faster/reference/areas.md:53` | WebFetch when the manifest records a page unread | kept | Fallback; the primary read is already on the cache |
-| planning | `skills/devils-advocate/SKILL.md:146` | WebSearch and WebFetch | kept | Open research on search results, not docs pages |
-| planning | `skills/draft-goal-condition/SKILL.md:118` | WebFetch when the manifest records the page unread | kept | Fallback; the primary read is already on the cache |
+| planning | `skills/devils-advocate/SKILL.md:148` | WebSearch and WebFetch | kept | Open research on search results, not docs pages |
+| planning | `skills/draft-goal-condition/SKILL.md:120` | WebFetch when the manifest records the page unread | kept | Fallback; the primary read is already on the cache |
 | planning | `offers/offer-source.mjs:19` | fetch of the GitHub REST API | kept | Forge API, not a page |
 | planning | `shared/cfdns.py:95` | Cloudflare DNS API | kept | Authenticated API call, not a page |
 | planning | `shared/server.py:522` | HTTPS probe through the user's tunnel address | kept | Probes the user's own tunnel, not a page |
 | planning | `shared/share.py:289` | HTTPS lease probe to the user's tunnel host | kept | Probes the user's own tunnel, not a page |
-| playbooks | `skills/fable-5/SKILL.md:142` | WebFetch when the manifest records the page unread | kept | Fallback; the primary read is already on the cache |
+| playbooks | `skills/fable-5/SKILL.md:144` | WebFetch when the manifest records the page unread | kept | Fallback; the primary read is already on the cache |
 | playbooks | `skills/boris/scripts/update.sh:75` | curl of the upstream version JSON | kept | API, not a page |
 | playbooks | `skills/boris/scripts/update.sh:84` | curl of the upstream skill file | kept | Drift check that vendors the bytes verbatim; a skill source file, not a docs page |
 | playbooks | `skills/boris/vendor/upstream-skill.md:45` | Upstream text telling a session to WebFetch a version URL | kept | Vendored third-party text treated as data; the skill never runs it (`skills/boris/scripts/update.sh:190`) |
@@ -112,7 +112,7 @@ Each path is relative to `plugins/<plugin>/`, and line numbers are as of the com
 | plugin-quality | `agents/auditor.md:6` | WebFetch grant | kept | Fallback for when `fetch-docs.sh` records a page unread or writes no manifest |
 | session-flow | `skills/workflow/context/continuation.md:233` | Fallback pointer read when the discovery plugin is not enabled | migrated | Now reads through `scripts/fetch-docs.sh --cache` per `reference/docs-lookup-procedure.md` |
 | session-flow | `skills/retro/reference/ecosystem-improvement-catalog.md:14` | WebFetch when the manifest records the page unread | kept | Fallback; the primary read is already on the cache |
-| songwriting | `skills/suno/SKILL.md:213` | WebFetch for BPM and key | kept | One-fact lookups that WebFetch's prompt pulls from encyclopedia and lyrics pages |
+| songwriting | `skills/suno/SKILL.md:215` | WebFetch for BPM and key | kept | One-fact lookups that WebFetch's prompt pulls from encyclopedia and lyrics pages |
 | songwriting | `skills/suno/context/research-recipes.md:25` | WebFetch on canonical sources, also at line 157 | kept | Same as the SKILL.md row |
 | songwriting | `context/pat-pattison/scripts/datamuse.sh:48` | curl of the Datamuse API | kept | API, not a page |
 | source-control | `skills/pull-request/reference/dependency-ci.md:18` | WebFetch on upstream changelogs and release notes | kept | The reviewer runs with no shell, so it cannot run `fetch-docs.sh` |
@@ -131,7 +131,7 @@ Each path is relative to `plugins/<plugin>/`, and line numbers are as of the com
 | work-items | `tools/work-item-tracker/conformance/bindings/linear.sh:15` | Linear GraphQL API | kept | Authenticated tracker API, not a page |
 | work-items | `tools/work-item-tracker/seeds/linear/schema-check/fetch-schema.sh:8` | curl of Linear's `schema.graphql` | kept | Schema file compared against the adapter, not a page |
 | x | `skills/read/SKILL.md:6` | WebFetch grant for threadreaderapp.com, used at line 252 | kept | Fallback rendering of an X thread, presented as a summary; not a docs page |
-| x | `skills/read/SKILL.md:154` | curl POST to the xtomd converter, also in `context/sources.md:61` to 75 | kept | POST-only converter endpoint; the cache fetches with GET |
+| x | `skills/read/SKILL.md:156` | curl POST to the xtomd converter, also in `context/sources.md:61` to 75 | kept | POST-only converter endpoint; the cache fetches with GET |
 
 ## Plugins with migrated reads
 

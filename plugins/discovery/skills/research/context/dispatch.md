@@ -10,6 +10,7 @@
 - [Recovery ladder](#recovery-ladder)
 - [Truncation](#truncation)
 - [What dispatch does and does not buy](#what-dispatch-does-and-does-not-buy)
+- [Topic caveats for a dispatched run](#topic-caveats-for-a-dispatched-run)
 
 `SKILL.md` carries the routing mandate. This file carries what the **parent** owes around a
 dispatched run **that is specific to research**, and why each obligation exists. The agent's own side
@@ -500,3 +501,9 @@ in
   "Harness facts the dispatch design rests on". The artifact and the payload are the
   evidence; that is why `status`, `coverage`, `preload_token`, and `preload` are mandatory fields
   rather than nice-to-haves. `preload_token` is file-identity; `preload` is provenance.
+
+## Topic caveats for a dispatched run
+
+**A dispatched run does not read the `Research the following topic:` line**, so **do not rely on seeing an unfilled slot**. Whatever the `## Topic` line renders as, a dispatched run takes its topic from the dispatch prompt, and an absent one is a parent-envelope failure the agent reports rather than repairs. A leading `deep` token in that topic is not part of the subject: `topic_as_received` quotes the topic as sent, token included, and the research works on the topic without it. What argument substitution fills is [skills: available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)'s to say; what we found documented about that path: [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md), "Scope and topic do not arrive by argument substitution".
+
+**Caveat, a `${CLAUDE_…}`-shaped token in a topic may not arrive as you typed it**, which is a different question from the paragraph above and not evidence for or against it. What was observed, what is documented, what is not, and the practical rule: [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md) ("A different question"). The `topic_as_received` echo-back in the acceptance gate is what catches it whichever way the substitution actually runs.

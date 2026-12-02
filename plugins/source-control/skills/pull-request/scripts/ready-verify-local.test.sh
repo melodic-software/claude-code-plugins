@@ -12,11 +12,12 @@ REF="$SKILL_DIR/reference/ready-for-review.md"
 # shellcheck source=../../../scripts/test-helpers.sh
 source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
 
-skill=$(cat "$SKILL")
 ref=$(cat "$REF")
+contract="$(cat "$SKILL")
+$(awk '/^## Action contract$/ {on=1; next} on && /^## / {exit} on' "$REF")"
 
-assert_contains "SKILL.md names the --verify-local flag" "$skill" "ready --verify-local"
-assert_contains "SKILL.md names the skip line" "$skill" "skipped (CI covers it)"
+assert_contains "the ready action contract names the --verify-local flag" "$contract" "ready --verify-local"
+assert_contains "the ready action contract names the skip line" "$contract" "skipped (CI covers it)"
 assert_contains "the ready reference names the --verify-local flag" "$ref" "ready --verify-local"
 assert_contains "the ready reference names the skip line" "$ref" "skipped (CI covers it)"
 # shellcheck disable=SC2016 # the literal command text, not an expansion

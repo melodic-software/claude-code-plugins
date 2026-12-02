@@ -3075,9 +3075,17 @@ def cmd_register(d, a):
     want = [f"Q{top + k}" for k in range(1, len(new) + 1)]
     got = [e[0] for e in new]
     if got != want:
+        first = int(got[0][1:])
+        hint = (
+            f"; if Q{top + 1}-Q{first - 1} were asked with no row (a legacy ledger, or rounds "
+            f"before this session), declare them first with `- gap | Q{top + 1}-Q{first - 1} | "
+            f"<why>` in the register"
+            if first > top + 1
+            else ""
+        )
         sys.exit(
             f"refused: new ids {', '.join(got)} do not continue the register from Q{top} "
-            f"(expected {', '.join(want)}); take ids from next-id, in {a.round_file}"
+            f"(expected {', '.join(want)}); take ids from next-id, in {a.round_file}{hint}"
         )
     rows = [
         f"- {q} | {status} | round {a.round} | {title} | "

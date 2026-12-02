@@ -16,7 +16,6 @@
 # Blank lines and `#` lines are ignored.
 
 plugins/ai-briefing/skills/generate/reference/build-pipeline.md 2
-plugins/architecture/skills/map-deployment/SKILL.md 2
 plugins/autonomy/skills/setup/context/agent-session-telemetry.md 1
 plugins/autonomy/skills/setup/context/guardrail-slice.md 1
 plugins/autonomy/skills/setup/context/windows-surfaces.md 2
@@ -40,7 +39,7 @@ plugins/evals/skills/plugin-eval/reference/records.md 3
 plugins/evals/skills/plugin-eval/reference/sandboxes.md 1
 plugins/firecrawl/skills/firecrawl/SKILL.md 1
 plugins/firecrawl/skills/update/SKILL.md 1
-plugins/harness-config/skills/audit-automation-gaps/SKILL.md 3
+plugins/harness-config/skills/audit-automation-gaps/SKILL.md 2
 plugins/harness-config/skills/audit-automation-gaps/context/hook-timing.md 1
 plugins/harness-config/skills/audit-instructions/reference/bundled-claude-api.md 1
 plugins/harness-config/skills/audit-instructions/reference/criteria.md 50
@@ -62,7 +61,7 @@ plugins/harness-ops/skills/audit-native-overlap/SKILL.md 1
 plugins/harness-ops/skills/audit-performance/SKILL.md 1
 plugins/harness-ops/skills/audit-performance/reference/known-performance-issues.md 6
 plugins/harness-ops/skills/changelog/context/read-actions.md 1
-plugins/harness-ops/skills/lanes/SKILL.md 2
+plugins/harness-ops/skills/lanes/SKILL.md 1
 plugins/harness-ops/skills/observability/SKILL.md 1
 plugins/harness-ops/skills/observability/context/otel-queries.md 1
 plugins/harness-ops/skills/observability/context/output-format.md 1

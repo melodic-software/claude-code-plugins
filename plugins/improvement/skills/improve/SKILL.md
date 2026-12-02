@@ -8,6 +8,8 @@ metadata:
   summary: Find one gap in a target against a stated standard and ship the fix as one PR
 ---
 
+# Improve
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

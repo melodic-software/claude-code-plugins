@@ -280,7 +280,7 @@ new_md_repo "$REPO_OK" NO_CONFIG
 printf 'module.exports = { config: { default: true, MD013: false } };\n' >"$REPO_OK/.markdownlint-cli2.cjs"
 printf '%s' "$NO_NL" >"$REPO_OK/a.md"
 git -C "$REPO_OK" add a.md
-MARKER="$(cd "$REPO_OK" && env -u CLAUDECODE -u AI_AGENT CLAUDE_PLUGIN_DATA="$DATA" bash "$PLUGIN_ROOT/git-hooks/lint.sh" 2>&1 >/dev/null |
+MARKER="$(cd "$REPO_OK" && env -u CLAUDECODE -u AI_AGENT CLAUDE_PLUGIN_DATA="$DATA" bash "$PLUGIN_ROOT/git-hooks/markdown-lint.sh" 2>&1 >/dev/null |
   sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
 expect "the lint entry names an approval marker in the git directory" yes \
   "$([[ "$MARKER" == "$(cd "$REPO_OK" && pwd -P)"/.git/markdown-format/trust-approvals/md-* ]] && echo yes)"

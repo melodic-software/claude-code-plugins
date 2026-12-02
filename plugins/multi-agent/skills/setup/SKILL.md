@@ -7,6 +7,8 @@ allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/setup.sh:*)"]
 shell: bash
 ---
 
+# Setup
+
 ## Purpose
 
 `/multi-agent:route` resolves the role map through four layers: the bundled

@@ -9,17 +9,15 @@ metadata:
   summary: Audit the repo's automation landscape for hook, MCP, skill, and subagent gaps worth adding
 ---
 
+# Audit automation gaps
+
 **Arguments.** `[--recommend-only] [--implement] [hooks|mcp|skills|subagents|scheduled|all]`. default: all
 
 ## Pre-computed context
 
 Automation inventory: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-automation-gaps/scripts/inventory.sh" 2>/dev/null || echo "inventory unavailable"`
 
-That block counts files present separately from handlers registered, and marks a scope it could
-not read as `unreadable`, not zero. Treat it as a starting point, never a finding. Re-derive any
-count a verdict leans on; where your count disagrees with the block, report both and say which the
-verdict used. A partial inventory that reads as complete is this skill's recorded failure: see
-[context/gotchas.md](context/gotchas.md).
+That block counts files present separately from handlers registered, and marks a scope it could not read as `unreadable`, not zero. Treat it as a starting point, never a finding. Re-derive any count a verdict leans on; where your count disagrees with the block, report both and say which the verdict used. A partial inventory that reads as complete is this skill's recorded failure: see [context/gotchas.md](context/gotchas.md).
 
 ## Purpose
 
@@ -41,12 +39,7 @@ earns a PASS verdict.
 
 ## Boundary: no machine-readable hook enumerator
 
-This skill ships no hook-enumeration mode, by decision. The native `/hooks` menu already reports the
-harness's resolved set, with each hook's source; a script here would restate that set from the
-settings files instead of the harness's own resolution, the weaker source. Revisiting the decision
-first requires recording a native-surface verdict for `/hooks` in whatever registry the repository
-keeps for native-overlap decisions, because whether such a reference should exist is a human's
-call. This paragraph is a boundary, not a routing verdict.
+This skill ships no hook-enumeration mode, by decision. The native `/hooks` menu already reports the harness's resolved set, with each hook's source; a script here would restate that set from the settings files instead of the harness's own resolution, the weaker source. Revisiting the decision first requires recording a native-surface verdict for `/hooks` in whatever registry the repository keeps for native-overlap decisions, because whether such a reference should exist is a human's call. This paragraph is a boundary, not a routing verdict.
 
 - **Pointer**: when you need what `/hooks` lists, or what it shows for a selected hook, fetch
   [the /hooks menu](https://code.claude.com/docs/en/hooks#the-/hooks-menu) live.
@@ -55,6 +48,11 @@ call. This paragraph is a boundary, not a routing verdict.
 
 [`audit`'s Boundary](../audit/SKILL.md#boundary-the-bundled-update-config-skill) owns the surfaces and mutation gate.
 Phase 4 makes each approved settings-file edit through `update-config` when it resolves; other files it writes directly.
+
+## Boundary, the `claude-code-setup` marketplace plugin
+
+- **`claude-code-setup` (official marketplace plugin, opt-in)**: recommends automations for a repository, invoked as `/claude-code-setup:claude-automation-recommender`; read what it covers and writes through [reference/native-surfaces.md](reference/native-surfaces.md) before relying on it. **This skill (marketplace plugin)** proves each gap against the enforcement hierarchy, REJECT by default, and implements approved items with `--implement`.
+- **Routing:** for a repository with no Claude Code setup yet, route a first pass to `/claude-code-setup:claude-automation-recommender` (if enabled); this skill keeps the gated verdicts and `--implement`. **Mutation gate:** this skill never starts the plugin; the person does. Pointers: [reference/native-surfaces.md](reference/native-surfaces.md).
 
 ## Adapting to your environment (graceful degrade)
 
@@ -245,47 +243,7 @@ a PASS, or an affirmative claim that the concern is frequent, has to pay for a s
 
 #### Shift-left carve-out to Already enforced
 
-A candidate that deliberately duplicates a check a higher rung already runs, at edit time, is not
-rejected by **Already enforced** alone. Duplication earns a hearing only when all three conjuncts
-below hold, each stated with its evidence. Any conjunct that cannot produce its evidence fails, and
-the candidate returns to REJECT. The carve-out changes which gate decides, never the REJECT-by-
-default posture: a candidate that clears all three is handed to **Too slow** and the remaining
-gates, not passed.
-
-1. **Sampled frequency, never incident history.** The concern clears **Zero incidents** and
-   **YAGNI** on a count sampled from the current tree, not from `git log`. A check the higher rung
-   already runs suppresses its own incidents, so zero incidents in history is evidence about the
-   incumbent check, not about the concern. Sample instead: run the check over a stated N of files
-   or of recent edits and report hits over that N. Falsified when the sampled hit rate is under
-   5 percent, which is the **YAGNI** threshold read against the sampled denominator. State N and
-   the hit count, so the arithmetic is checkable rather than asserted.
-2. **Placed where the check-placement rubric puts it.** A report-only duplicate (one that only
-   prints findings) goes in a git `pre-commit` hook that blocks the commit on findings in changed
-   lines, or the pre-PR check when its measured run is over the commit budget, never in
-   a per-edit `PostToolUse` hook; a formatter duplicate may also rewrite once per batch from
-   `PostToolBatch`, sending the model nothing. CI keeps re-running the check on the change.
-   Falsified by a per-edit hook that sends findings to the model, a Claude Code hook that blocks a
-   tool call to enforce a report-only check, or documentation presenting the local hook as a
-   replacement for the CI check. The rubric is this marketplace's house rule, not upstream
-   guidance: [check-placement](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md#the-rubric).
-3. **Fits the remaining budget, as a hard gate.** Resolve the budget through the two-rung ladder in
-   [context/hook-timing.md](context/hook-timing.md), then report four things: the measurement, the
-   budget row judged against, which rung supplied it, and the headroom arithmetic. Falsified when
-   the measured cost exceeds the stated headroom. Where the consuming repository documents a budget
-   and its own accounting records no headroom on that row, the verdict is REJECT at **Too slow**
-   whatever conjuncts 1 and 2 returned; the carve-out does not reopen a budget the consumer says is
-   already overspent.
-
-Why the carve-out is scoped this narrowly: the one reason we accept for duplicating a check into a
-hook is that the hook then runs it for every author, whatever the model would have chosen. No
-latency or placement argument may be offered as an upstream one, because no official page
-addresses whether a check belongs in CI or in a hook.
-
-- **Pointer**: when weighing what a hook guarantees that an instruction does not, fetch the opening
-  of [Automate actions with hooks](https://code.claude.com/docs/en/hooks-guide) live.
-- **Pointer**: when an argument for placing a check in a hook or in CI is offered as upstream
-  guidance, read the absence record in [context/hook-timing.md](context/hook-timing.md)
-  "Upstream-fact records".
+When a candidate deliberately duplicates a check a higher rung already runs, read [context/shift-left-carve-out.md](context/shift-left-carve-out.md) before rejecting it as Already enforced.
 
 These gates answer *should* we mechanize. Whether a candidate *can* be, and how far up the hierarchy
 it climbs, is a separate enforceability question: the **Not scriptable** gate maps to concerns no
@@ -427,49 +385,7 @@ only durable copy, and an uninstall can delete it.
 
 ## Phase 4: Implement (if `--implement` or user requests)
 
-Recover the prior run's verdicts first, rather than re-deriving them:
-
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-automation-gaps/scripts/findings-state.sh" read \
-  --plugin-data "${CLAUDE_PLUGIN_DATA}" --root <audited-repo-root>
-```
-
-That serves this project's newest run, a light run included. Never implement or offer a candidate
-whose verdict is `unverified`: when the newest run holds only those, run a full audit first, or
-take an earlier verified run's id from `list` and read it with `--run-id`. Implement the candidates
-whose `approved` is `true`. Where
-no candidate carries `approved: true`, the stored run predates the human's selection, so ask which
-items to implement rather than treating every passing candidate as chosen: a `PASS` verdict is this
-skill's judgment, not the operator's consent.
-
-Exit 4 means this project has no stored run, which is the cue to audit first rather than to
-implement from memory; the script never falls back to another project's artifact. Exit 5 is the different answer: stored state exists but cannot be trusted,
-because a file is unreadable or a previous write half landed. Treat 5 as a state to repair or
-re-audit, never as an absence, and say which of the two you got. `list` shows the earlier runs when
-a specific one is wanted.
-
-For each user-selected item:
-
-1. **Explore**: re-read current state (may have changed since evaluation)
-2. **Research + Validate**: verify the implementation approach against current docs. The audit
-   already ran one batched fetch for Claude Code surfaces in Phase 2.2, so re-fetch only what the
-   stored evidence does not already settle, or what has plausibly moved since the run was written.
-   For a mod, load the built-in `plugin-authoring` skill before planning: its type declarations
-   are the authority for the running build, and they win where a docs page disagrees
-3. **Plan**: detailed implementation steps
-4. **Implement**: execute with incremental validation and commit checkpoints; make settings-file
-   edits through `update-config` per the Boundary section above
-5. **Test**: verify the automation works (run hooks, test skills, etc.)
-6. **Review**: dispatch a fresh-context reviewer to check the change against existing patterns,
-   since the context that wrote it is a biased judge of it. It lists only problems that should
-   block the change, each with file and line, why it is wrong, and how to show it fails. Where no subagent surface exists,
-   review inline and record that the review was same-context. Under a `light` or `off`
-   verification level (2.3), dispatch no reviewer and review nothing inline: write
-   `verification: skipped (<level>)` in the review's place
-7. **Verify**: build/test the repo if code changed, confirm no regressions
-
-Route steps 2-7 through the consuming environment's own workflow skills when it has them; the inline
-steps stand on their own otherwise.
+Runs only with `--implement` or when the user picks items: read [`${CLAUDE_SKILL_DIR}/context/implement.md`](context/implement.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and its `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`.
 
 ## Quality Principles
 

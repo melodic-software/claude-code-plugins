@@ -8,9 +8,9 @@ metadata:
   summary: Lay out the skills that fit this moment as a ranked, nothing-hidden menu
 ---
 
-**Arguments.** `[topic-slug|question]`. e.g. /session-flow:recommend-skills, /session-flow:recommend-skills my-topic, /session-flow:recommend-skills which skill finds why the build is slow?
-
 # Recommend skills
+
+**Arguments.** `[topic-slug|question]`. e.g. /session-flow:recommend-skills, /session-flow:recommend-skills my-topic, /session-flow:recommend-skills which skill finds why the build is slow?
 
 **The human decides.** This skill's judgment goes into *rank* and *annotations*. It never goes into
 *presence*.

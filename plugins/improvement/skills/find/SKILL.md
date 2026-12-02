@@ -8,6 +8,8 @@ metadata:
   summary: Rank evidence-cited improvement candidates across dimensions; execution goes to the pipeline
 ---
 
+# Find
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

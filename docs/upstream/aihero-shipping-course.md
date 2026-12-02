@@ -226,7 +226,7 @@ given, and one disposal venue does not exist.
   converting the inline mentions to citations would **strip the presence gates from the invocation
   sites** (a seam-phrasing violation — the gate belongs where the invocation is instructed); and
   only 2 of 7 mentions actually overlap. The acceptance criterion is served as it stands by
-  `implement/SKILL.md:186` + `:199` with gates intact. The genuine find — `session-flow`'s
+  `implement/SKILL.md:188` + `:201` with gates intact. The genuine find — `session-flow`'s
   `pre-pr.md` owning an ordered pre-PR sequence in a **different** order, declared unreorderable —
   **is settled, not deferred.** `pre-pr.md`'s order is doctrine: outcome verification renders on
   the code that ships, and steps 4–6 (simplify, review the simplify diff, re-test) mutate the diff
@@ -234,7 +234,7 @@ given, and one disposal venue does not exist.
   exists at PR time. The competing reading ("confirm it works before spending review effort") is
   already served earlier — by `pre-pr.md` step 1 and by `implement`'s own build check and full test
   pass. Decisive evidence that this was a one-surface correction rather than a coin flip:
-  `verification`'s **own** chaining table (`skills/confirm/SKILL.md:125,128`) already fires on
+  `verification`'s **own** chaining table (`skills/confirm/SKILL.md:127,130`) already fires on
   "review gate passes" → suggest `confirm`, then PR after CONFIRMED. The skill that renders the
   verdict, the skill that lists the sequence, and the plugin that opens the PR all agreed;
   `implement`'s handoff step alone put review, verification and the PR in a different order. Landed: a new owner doc
@@ -243,7 +243,7 @@ given, and one disposal venue does not exist.
   it" — had already fired); `pre-pr.md` cites the owner for the order and keeps ownership of what
   each step does; its override-boundary paragraph corrected from "fixed plugin identity" to fleet
   identity, since the seam it denied was being exercised by a sibling plugin at the handoff point;
-  and `implement/SKILL.md:186` + `:199` rewritten to review → verify → PR with every presence gate
+  and `implement/SKILL.md:188` + `:201` rewritten to review → verify → PR with every presence gate
   intact.
 - **Issue premise recorded UNVERIFIED, not STALE.** The issue's "`/tdd:principles` exists but
   rarely gets invoked during implementation (known behavioral gap)" was initially judged STALE on
@@ -379,7 +379,7 @@ condition) belongs to the invocation-reach tracked strand in
 - **C21 ADOPTED**: the one-skill-per-call authoring line — a step needing two skills is two
   Skill-tool calls, not one call naming two — landed at
   `plugins/playbooks/skills/skill-authoring/SKILL.md:180` and
-  `plugins/skill-quality/skills/check/SKILL.md:161`.
+  `plugins/skill-quality/skills/check/SKILL.md:163`.
 - **C22 ADOPTED**: the fleet audit of the invocation-reach invariant enumerated 57 skills
   carrying `disable-model-invocation: true` and found **zero** explicit "via the Skill tool"
   violations. A follow-up pass reworded operative slash-command instructions aimed at
@@ -396,7 +396,7 @@ condition) belongs to the invocation-reach tracked strand in
   it now fires when the talk turns to codebase terms, or when a `GLOSSARY.md` or an ADR is being written or changed. C23 holds
   for the glossary half. The ADR clause is a deliberate REJECT: `ubiquitous-language` owns no ADRs and
   leaves them to `/architecture:adr`
-  (`plugins/domain-driven-design/skills/ubiquitous-language/SKILL.md:84-85`).
+  (`plugins/domain-driven-design/skills/ubiquitous-language/SKILL.md:86-87`).
 
 ## Lane E (#2949)
 

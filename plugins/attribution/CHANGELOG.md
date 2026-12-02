@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.23.9] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
 ## [0.23.8] - 2026-11-30
 
 ### Fixed

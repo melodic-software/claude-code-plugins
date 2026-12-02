@@ -10,6 +10,8 @@ metadata:
   cadence: continuous
 ---
 
+# Babysit PRs
+
 **Arguments.** `[worker|autopilot|help] [--unattended] [owner/repo|#n|owner/repo#n]`. Full form: [worker|autopilot|help] [--unattended] [owner/repo|#n|owner/repo#n] · default: configured default_tier (safe) over your own PRs; worker=fix+resolve-outdated+merge-ready; autopilot=max autonomy all authors; 'help' lists flows
 
 ## Pre-computed context
@@ -23,9 +25,7 @@ Branch and working tree: gather with two separate Bash calls, `git branch --show
 
 ## Purpose
 
-Keep pull requests moving without taking unsafe forge actions. Guarantees are enforced in
-deterministic gate scripts; judgment stays with the agent. The safe default discovers your own
-open PRs, author is one of your self logins, under the current repo's owner (or the configured
+Keep pull requests moving without taking unsafe forge actions. Guarantees are enforced in deterministic gate scripts; judgment stays with the agent. The safe default discovers your own open PRs, author is one of your self logins, under the current repo's owner (or the configured
 watched owners), works each to readiness, and reports. **The safe tier never resolves threads
 and never merges**; merging exists only behind the explicit `worker`/`autopilot` opt-in and a
 deterministic merge gate. Designed for `/loop /source-control:babysit-prs` continuous coverage.
@@ -483,7 +483,7 @@ The `reference/` files write this skill's directory as `<skill-dir>`, which is `
 
 | File | Load when |
 |---|---|
-| [reference/safety.md](reference/safety.md) | Before any mutating action, in every tier. The two gates, role boundaries, stop-ask and never-do lists. |
+| [reference/safety.md](reference/safety.md) | Before any mutating action, in every tier. The two gates, role boundaries, stop-ask and never-do lists. Which entry point enforces each guard: [reference/guard-contract.md](reference/guard-contract.md). |
 | [reference/runbook-cycle.md](reference/runbook-cycle.md) | Starting an engine-backed queue or worker cycle; it is the numbered sequence that cycle follows. |
 | [reference/loop.md](reference/loop.md) | Running the safe tier, or the engine is unavailable and every tier degrades to the Python-free loop. |
 | [reference/orchestration.md](reference/orchestration.md) | An acting cycle is about to dispatch workers or resolve a conflict: gate arms, concurrency cap, leases, prompt template. |

@@ -1,5 +1,14 @@
 # Changelog: session-flow plugin
 
+## [10.21.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+- `/session-flow:handoff` names its full-path checklist by its full skill-folder path, so it is read from the skill's own `reference/` folder instead of a `reference/` folder under the plugin root, which does not exist.
+
 ## [10.21.1] - 2026-12-02
 
 ### Fixed

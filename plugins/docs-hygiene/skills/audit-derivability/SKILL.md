@@ -10,6 +10,8 @@ metadata:
   summary: Judge whether a doc earns its existence or should become a pointer
 ---
 
+# Audit derivability
+
 ## Pre-computed context
 
 Uncommitted .md files (first 20; empty = none matched or the probe returned nothing): !`"${CLAUDE_SKILL_DIR}/scripts/uncommitted-md.sh" 20 2>/dev/null || echo "(status unavailable)"`
