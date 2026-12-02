@@ -1015,7 +1015,7 @@ async function staleHoldMoved({ github, repo, number, label, result, check }) {
 }
 
 async function verdict({ github, checks, checkRunsAt, repo, number, label, bot, mainSha, lanePrs, verify, reads, reader, trusted, ownIds = null, checkerFor, freezeOnComment = true, trustedPush = true }) {
-  const ownActor = (actor) => ownIds?.has(actor?.id) === true || isApp(actor, bot);
+  const ownActor = (actor) => ownIds !== null && (ownIds.has(actor?.id) || isApp(actor, bot));
   const spoke = (speaker) => spokeStop(number, speaker, label, freezeOnComment);
   const timeline = await laneTimeline(github, repo, number, checkerFor(number));
   const { labeled, since, lifted, reviewLabeled } = labelHistory(timeline, label, trusted ?? new Set());

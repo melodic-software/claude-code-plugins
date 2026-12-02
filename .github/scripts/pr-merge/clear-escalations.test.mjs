@@ -1380,6 +1380,12 @@ test("with merge.escalation-trusted-push false, a push by an account that is not
   }
 });
 
+test("with merge.escalation-trusted-push false and a trusted-actor list that does not read, even the lanes App's push keeps the label", async () => {
+  const w = world({ timeline: stagedTimeline(), mainFiles: WORKFLOW_MAIN, reader: readerFor({ pushes: [pushedBy(APP_ACTOR)] }) });
+  await run(w, { ...TRUST_ENV, TRUSTED_ACTORS_PATH: join(TRUSTED_DIR, "absent.json"), ...switchesOff() });
+  assert.deepEqual(w.writes(), []);
+});
+
 test("workflow-staged stays when the head does not contain main as it was at the escalation", async () => {
   const w = world({ timeline: stagedTimeline(), mainFiles: WORKFLOW_MAIN, reader: readerFor({ contains: false }) });
   await run(w, TRUST_ENV);
