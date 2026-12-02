@@ -496,7 +496,11 @@ jobs:
       ${{ !cancelled() && needs.intake-triage.result != 'skipped'
       && needs.intake-triage.outputs.skip-reason == ''
       && needs.intake-triage-subscription.outputs.skip-reason == ''
-      && needs.intake-triage-fallback.outputs.skip-reason == '' }}
+      && needs.intake-triage-fallback.outputs.skip-reason == ''
+      && (needs.intake-triage.outputs.triage-verdict-sha256 != ''
+      || needs.intake-triage-subscription.outputs.triage-verdict-sha256 != ''
+      || needs.intake-triage-fallback.outputs.triage-verdict-sha256 != ''
+      || !failure()) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
