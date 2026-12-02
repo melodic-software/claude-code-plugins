@@ -149,9 +149,9 @@ a percentage claim.
 **Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/writing.local.yaml` value wins over the team `<home>/writing.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
 
 **Routing.** After a bare call sets the posture, relay the line below to the person; it is
-reserved for the person to run. Name the terse style the records point at.
+reserved for the person to run.
 
-If /output-style is available in your session (gate basis: the records in [reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing terse baseline.
+If /output-style is available in your session (gate basis: the records in [reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing terse baseline, picking the style yourself.
 
 When the caller passes `--unattended`, omit the offer, write
 `Withheld suggestion (unattended): /output-style` in the output, and do not ask.
