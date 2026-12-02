@@ -58,7 +58,10 @@ error.
    of the last one's start doubles that one's length, up to `cooldown_server_cap_s` (900 s).
    One arriving while the last still runs only extends it to a later Retry-After.
    `<state_dir>/server-error-last` stores `<start epoch> <seconds> <until epoch>`.
-   `GHX_SE_PASS=1` lets one call through a server-error cool-down, never a rate-limit one.
+   `GHX_SE_PASS=1` lets one call through a server-error cool-down, never a rate-limit one. So a
+   live rate-limit cool-down always carries a rate-limit tag: a rate limit inside a longer
+   server-error cool-down re-tags it, and a server error over a live rate-limit cool-down keeps
+   that cool-down's tag.
 
 The owner set items 2 and 3 on 2026-11-29 (10:10 AM and 10:47 AM EST, relayed by the GitHub
 Support session). Items 6 and 7 bring the hub CLI's remaining rules into the module, so the module

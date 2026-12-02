@@ -437,7 +437,7 @@ now=$(date -u +%s)
 [[ $mode == gate ]] && exit 0
 
 settle() {
-  local rc=$1 ef=$2 sl set='' secs='' d p ps f t line sa='' sc='' su='' c u
+  local rc=$1 ef=$2 sl set='' secs='' d dt p ps f t line sa='' sc='' su='' c u
   ((rc == 0)) && ef=''
   [[ -n $status || -z $ef ]] || status=$(grep -oE 'HTTP [0-9]{3}' "$ef" | tail -1 | cut -c6-)
   [[ -n $status || -n $ef ]] || return 0
@@ -474,20 +474,33 @@ settle() {
     ((lk)) && flock -u 9
     until=$u
   fi
-  line="$until $tag"
-  ((server)) && line+=_server-error
   ps=$pool
   [[ $pool == '*' ]] && ps=$all_pools
   [[ -n $cdf ]] && ps=cooldown_file
   for p in $ps legacy; do
     f=$st/cooldown-$p$sfx
     [[ $p == cooldown_file ]] && f=$cdf
-    [[ $p == legacy ]] && f=$st/cooldown$sfx line+=" ${pool/\*/all}"
+    [[ $p == legacy ]] && f=$st/cooldown$sfx
     if [[ -L $f ]] && t=$(readlink "$f"); then
       [[ $t == /* ]] || t=${f%/*}/$t
       f=$t
     fi
-    { read -r d _ <"$f"; } 2>/dev/null && d=${d%$'\r'} && [[ $d =~ ^[0-9]{1,12}$ ]] && ((10#$d >= until)) && continue
+    u=$until line=$tag
+    ((server)) && line+=_server-error
+    d='' dt=''
+    { read -r d dt _ <"$f"; } 2>/dev/null
+    d=${d%$'\r'} dt=${dt%$'\r'}
+    if [[ $d =~ ^[0-9]{1,12}$ ]] && ((10#$d > now)); then
+      d=$((10#$d))
+      if ((d >= u)); then
+        { ((server)) || [[ $dt != *_server-error ]]; } && continue
+        u=$d
+      elif ((server)) && [[ $dt != *_server-error ]]; then
+        line=${dt:-$tag}
+      fi
+    fi
+    line="$u $line"
+    [[ $p == legacy ]] && line+=" ${pool/\*/all}"
     printf '%s\n' "$line" >"$f.tmp$$" && mv -f "$f.tmp$$" "$f"
   done
   printf 'gh-reads: GitHub %s pause %ss for a %s (%s pool%s, until epoch %s from %s)\n' \

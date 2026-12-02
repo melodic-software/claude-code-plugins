@@ -385,6 +385,27 @@ assert_exit "se-pass: GHX_SE_PASS=1 passes a server-error hold" 0 "$?"
 printf '%s probe.sh\n' $(($(date -u +%s) + 600)) >"$ST/cooldown-core"
 GHX_SE_PASS=1 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_exit "se-pass: GHX_SE_PASS=1 never passes a rate-limit hold" 75 "$?"
+
+fresh
+now=$(date -u +%s)
+printf server >"$STUB/mode"
+REMAINING=3000 RETRY=300 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+printf ratelimit >"$STUB/mode"
+RESET=$((now + 100)) GHX_SE_PASS=1 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "se-pass-retag: a rate limit inside a longer server-error hold keeps the later epoch, tagged rate limit" \
+  "$(head -c 10 "$ST/cooldown-core") probe.sh" "$(cat "$ST/cooldown-core")"
+GHX_SE_PASS=1 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_exit "se-pass-retag: GHX_SE_PASS=1 no longer passes it" 75 "$?"
+
+fresh
+now=$(date -u +%s)
+mkdir -p "$ST"
+printf '%s probe.sh\n' $((now + 100)) >"$ST/cooldown-core"
+printf 'HTTP/2.0 503 Service Unavailable\r\nX-Ratelimit-Remaining: 3000\r\nX-Ratelimit-Resource: core\r\nRetry-After: 300\r\n\r\n' >"$TEST_TMPDIR/h"
+printf 'gh: HTTP 503: Service Unavailable\n' >"$TEST_TMPDIR/e"
+reads --record 1 "$TEST_TMPDIR/e" "$TEST_TMPDIR/h" -- api repos/acme/app/pulls/7 2>/dev/null
+within "se-pass-keep: a later server error over a live rate-limit hold extends it" "$ST/cooldown-core" $((now + 300)) $((now + 301))
+assert_eq "se-pass-keep: the live rate-limit hold keeps its tag" probe.sh "$(cut -d' ' -f2 "$ST/cooldown-core")"
 fresh
 printf server >"$STUB/mode"
 REMAINING=3000 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
