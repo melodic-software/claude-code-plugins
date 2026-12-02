@@ -24,15 +24,18 @@ inputs:
       A melodic-software/standards checkout (download-standards' `path`
       output), checked out before any head code ran. The trusted-actor list
       is read from it only: unset, or without the list,
-      the action fails closed.
+      the action fails closed. The list is its
+      `components/trusted-actors/trusted-actors.json`.
     required: false
     default: ""
   lanes-app-id:
-    description: The lanes App bot's numeric user id. Empty trusts listed humans only.
+    description: >
+      The lanes App bot's numeric user id. Empty trusts listed humans only.
+      Normally `${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}`.
     required: false
     default: ""
   github-token:
-    description: Token that can read the issue.
+    description: "Token that can read the issue. Needs `issues: read`."
     required: false
     default: ${{ github.token }}
   born-triaged:
@@ -58,7 +61,7 @@ outputs:
     description: "The trusted-actor list's `kind: human` ids, comma-joined; empty when the list is unreadable."
     value: ${{ steps.check.outputs.human-ids }}
   rate-limited:
-    description: "`true` when the rate guard holds a stop on the issue read's pool; callers then make no more GitHub calls with the token. Otherwise `false`."
+    description: "`true` when the rate guard holds a stop on the issue read's pool; callers then make no more GitHub calls with the token. Otherwise `false`. The stop may come from this read or an earlier step of the job."
     value: ${{ steps.check.outputs.rate-limited }}
 
 runs:
