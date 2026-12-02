@@ -6093,8 +6093,11 @@ jobs:
             held_paths
             pr=$(READER=pr_read read_api "#$PR_NUMBER" "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || exit 1
             if [ "$(grep -c . <<<"$files")" -lt "$(jq '.changed_files // 0' <<<"$pr")" ]; then
-              echo "::error::GitHub listed fewer files than #$PR_NUMBER changes, so its hold-paths cannot be checked; a person merges it."
-              exit 1
+              if [ "${#hold_patterns[@]}" -gt 0 ]; then
+                echo "::error::GitHub listed fewer files than #$PR_NUMBER changes, so its hold-paths cannot be checked; a person merges it."
+                exit 1
+              fi
+              echo "GitHub listed fewer files than #$PR_NUMBER changes, but path holds are off (merge.diff-check.path-holds), so no unlisted file holds it."
             fi
             if [ -n "$held" ]; then
               if head_approver; then

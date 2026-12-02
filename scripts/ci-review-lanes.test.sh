@@ -769,6 +769,9 @@ for changed in .github/standards/other.json CODEOWNERS.md docs/gitmodules.md .gi
 done
 STUB_FILES="$(files README.md)" STUB_CHANGED=3
 AUTHOR_ID=49699333 expect "a short file listing fails closed" 1 "::error::GitHub listed fewer files than #77 changes"
+BODY="$TMP_ROOT/body.live.sh" AUTHOR_ID=49699333 expect "with path-holds off Dependabot's short file listing still fails closed" 1 "::error::GitHub listed fewer files than #77 changes"
+BODY="$TMP_ROOT/body.live.sh" AUTHOR_ID=300666570 expect "with path-holds off another exempt author's short file listing passes and says why" 0 \
+  "GitHub listed fewer files than #77 changes, but path holds are off (merge.diff-check.path-holds), so no unlisted file holds it." "::error::"
 STUB_CHANGED=1 STUB_FILES_FAIL=1 AUTHOR_ID=49699333 expect "an unreadable file listing fails closed" 1 "::error::could not read the files of #77"
 STUB_FILES_FAIL=1 STUB_CHANGED=3 SHARED_FILES="$(files README.md)$(files docs/a.md 'docs/b.md<docs/c.md')" \
 AUTHOR_ID=49699333 expect "the broker step's file pages, across pages, are reused" 0 "no trust-gate path changed"
