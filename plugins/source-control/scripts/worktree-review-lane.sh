@@ -42,8 +42,8 @@ fallback for an unknown value, which is logged) or ready.
   gitleaks missing or failing: keep scan-unavailable;
 - held: origin has no do-not-merge label: keep label-missing, nothing pushed;
 - otherwise lane-push.sh pushes the scanned commit (never a later HEAD);
-- ready: gh issue create then files one issue for the change, titled by the
-  first unlanded commit's subject; failing: keep issue-failed (pushed, no PR);
+- ready: gh issue create then files one issue for the change, titled
+  "Land recovered work from branch <branch>"; failing: keep issue-failed (pushed, no PR);
 - gh pr create opens the PR, titled by the first unlanded commit's subject:
   held, a draft labeled do-not-merge; ready, a ready PR whose body's first
   line closes the issue. The verdict is publish with the PR URL, or keep
@@ -435,7 +435,7 @@ publish() {
   fi
   if [[ "$mode" == ready ]]; then
     write_issue_body >"$jdir/issue-body"
-    out="$(cd "$jdir/cwd" && gh issue create -R "$slug" --title "$title" --body-file "$jdir/issue-body" 2>&1)"
+    out="$(cd "$jdir/cwd" && gh issue create -R "$slug" --title "Land recovered work from branch $branch" --body-file "$jdir/issue-body" 2>&1)"
     issue="$(printf '%s\n' "$out" | grep -oE 'https://github\.com/[^ ]+/issues/[0-9]+' | tail -n 1)"
     issue="${issue##*/}"
     if [[ -z "$issue" ]]; then

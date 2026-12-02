@@ -377,7 +377,7 @@ set_base "$CONV" "worktree_review_publish_mode: ready"
 write_run pub-a
 publish_reset publish
 plane --cap 1
-assert_eq "publish (ready): one issue is filed, titled by the first unlanded commit" "1 --title pub-a" \
+assert_eq "publish (ready): one issue is filed, titled as plain work to do with no type prefix" "1 --title Land recovered work from branch feat/pub-a" \
   "$(issues) $(grep -A1 -- '--title' "$STUB/issue.1" | paste -sd ' ')"
 ISSUE_BODY="$(cat "$STUB/issue-body.1")"
 assert_contains "publish (ready): the issue names the branch" "$ISSUE_BODY" "feat/pub-a"
