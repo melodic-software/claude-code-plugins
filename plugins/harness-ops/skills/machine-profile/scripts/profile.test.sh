@@ -53,6 +53,8 @@ cat >"$HOME/.gitconfig" <<'EOF'
     path = .gitconfig-oss
 [includeIf "gitdir:~/lab/**"]
     path = ~/.gitconfig-lab
+[worktreeroot]
+    path = ~/wt
 EOF
 printf '[user]\n\temail = work@example.invalid\n' >"$HOME/.gitconfig-work"
 printf '[user]\n\temail = oss@example.invalid\n' >"$HOME/.gitconfig-oss"
@@ -132,6 +134,18 @@ with_decoy="$(GIT_CONFIG="$FIX/decoy" run discover --prerequisites "$FIX/prereq.
 expect_eq "discovery gives the same document from another directory" "$first" "$from_home"
 expect_eq "discovery gives the same document under an exported GIT_CONFIG" "$first" "$with_decoy"
 expect_lacks "a repository-local includeIf is not a machine domain" "scratch" "$first"
+expect_eq "worktree_root is read from the global worktreeroot.path" "$HOME/wt set" "$(jq -r '.machine.facts[] | select(.key == "worktree_root") | "\(.value) \(.verdict)"' <<<"$first")"
+
+CRLF="$OUT/crlf"
+mkdir -p "$CRLF"
+cat >"$CRLF/jq" <<EOF
+#!/usr/bin/env bash
+set -o pipefail
+"$(command -v jq)" "\$@" | awk '{ printf "%s\r\n", \$0 }'
+EOF
+chmod +x "$CRLF/jq"
+crlf="$(PATH="$CRLF:$PATH" run discover --prerequisites "$FIX/prereq.tsv" </dev/null)"
+expect_eq "discover under a jq that writes CRLF matches the LF document" "$(jq -S . <<<"$first")" "$(jq -S . <<<"$crlf")"
 
 expect_eq "one domain per includeIf tree" "$HOME/lab $HOME/oss $HOME/work" "$(jq -r '.domains | keys | join(" ")' <<<"$first")"
 expect_eq "git_include resolves relative to the including file" "$HOME/.gitconfig-oss" "$(jq -r --arg d "$HOME/oss" '.domains[$d].identity.git_include.value' <<<"$first")"
@@ -167,6 +181,7 @@ cred="$(HOME="$CRED/home" GIT_CONFIG_GLOBAL="$CRED/gitconfig" run discover </dev
 rc=$?
 expect_eq "an include path naming secret or token still discovers" 0 "$rc"
 expect_eq "both include trees are recorded" 2 "$(jq '.domains | length' <<<"$cred")"
+expect_eq "an unset worktreeroot.path leaves worktree_root default-unexamined" "default-unexamined" "$(jq -r '.machine.facts[] | select(.key == "worktree_root") | .verdict' <<<"$cred")"
 expect_eq "an include path with a credential word keeps its fact" "writable" "$(jq -r '.domains[] | .facts[] | select(.key | startswith("git_include_file:")) | .value' <<<"$cred" | head -n 1)"
 expect_eq "no include-path fact key matches the credential pattern" "0" "$(jq '[.domains[].facts[].key | select(test("token|secret|password|credential"; "i"))] | length' <<<"$cred")"
 expect_has "the include path stays readable in its key" "[T]oken_dir/gitconfig" "$(jq -r '.domains[].facts[].key' <<<"$cred")"
@@ -339,6 +354,7 @@ expect_has "apply --confirm hands the machine option to its setup" "handoff plug
 expect_has "apply stops for a per-domain identity option" "conflict plug-b.profile" "$out"
 expect_lacks "apply never hands off a per-domain identity" "handoff plug-b.profile" "$out"
 expect_has "apply skips an option with no non-default value" "skipped plug-a.unset_option" "$out"
+expect_eq "apply under a jq that writes CRLF prints the same lines" "$out" "$(PATH="$CRLF:$PATH" run apply --data-dir "$DATA" --option plug-a.registry_dir --option plug-b.profile --option plug-a.unset_option --confirm)"
 run apply --data-dir "$DATA" --option plug-a.missing >/dev/null
 expect_eq "apply refuses an unknown option" 1 "$?"
 run apply --data-dir "$DATA" >/dev/null 2>&1

@@ -1059,10 +1059,10 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Native surface:** `slides` (bundled skill; markers: model-invocation-disabled)
 - **Our component:** `visualization:present` (skill)
 - **Evidence:**
-  - targeted string search of the 2.1.285 binary (2026-09-30), recorded on the `design` row: the `slides` sibling registers with disableModelInvocation true
+  - targeted string search of the 2.1.333 binary (2026-12-01): the Slides artifact object is registered by `a(y)`, whose registration sets userInvocable true and disableModelInvocation true
   - v2.1.333 inventory (2026-12-01): `slides` listed by the docs as a skill, 'Make a new presentation as a Claude Slides artifact filled from your brief', and not resolved in the binary extraction (docs_only)
   - REPORT.md row A16 of the native-surface review
-- **Observation:** extraction: string search of binary v2.1.285 on 2026-09-30 (the `slides` registration's model-invocation flag), with the v2.1.333 inventory's docs_only listing on 2026-12-01 (2026-12-01)
+- **Observation:** extraction: string search of binary v2.1.333 on 2026-12-01 (the `slides` registration's model-invocation flag); the inventory's name-based extraction misses it because the name is a variable (docs_only) (2026-12-01)
 - **Recheck trigger:** a Claude Code release makes the `slides` registration model-invocable, renames or removes it, or changes what it publishes (verified 2026-12-01)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 

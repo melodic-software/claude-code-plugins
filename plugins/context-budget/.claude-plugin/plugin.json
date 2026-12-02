@@ -24,6 +24,13 @@
       "description": "Where the live context breakdown shows. pane opens it in a pane when you run /context-budget live; band keeps it above the prompt; off shows nothing and measures nothing. /context-budget live pane, band or off changes it for the session.",
       "default": "pane",
       "options": ["pane", "band", "off"]
+    },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /skill-doctor. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in context-budget.yaml beats this option.",
+      "default": "on",
+      "options": ["on", "off"]
     }
   },
   "keywords": [
