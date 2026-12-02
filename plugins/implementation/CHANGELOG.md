@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and an `implementation.yaml` key, turns off the line in `/implementation:implement-dispatch` that offers `/batch`. A run called with `--unattended` writes `Withheld suggestion (unattended): /batch` instead of the offer.
+
 ## [1.0.0] - 2026-12-01
 
 ### Removed

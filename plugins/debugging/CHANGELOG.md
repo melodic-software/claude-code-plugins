@@ -3,6 +3,12 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `debugging.yaml` key, turns off the line in `/debugging:debug` that offers `/debug` when the broken thing is Claude Code itself. A run called with `--unattended` writes `Withheld suggestion (unattended): /debug` instead of the offer.
+
 ## [3.2.8] - 2026-12-01
 
 ### Changed
