@@ -8,7 +8,10 @@ extraction of the installed 2.1.284 binary, 2026-09-29.
 | Claim | Basis | As of | Recheck when |
 |---|---|---|---|
 | `pause-memory` (aliases `memory-pause`, `toggle-memory`) is a built-in command described as "Pause automemory for this session". User-invocable only (not model-invocable), hidden, gated | The extraction | 2026-09-29 | A release un-hides or ungates it, changes its invocability, or renames or removes it |
-| The commands reference does not document it, so its gate is the only basis for the offer | The commands reference, [All commands](https://code.claude.com/docs/en/commands#all-commands) | 2026-09-29 | That page lists `/pause-memory` |
+
+The commands reference does not list `/pause-memory`, so the offer rests on the extraction row's gate alone.
+
+- **Pointer**: when deciding whether to offer `/pause-memory`, fetch [All commands](https://code.claude.com/docs/en/commands#all-commands) live; once it lists the command, base the offer on that page.
 
 ## Why the verdict is complementary
 
