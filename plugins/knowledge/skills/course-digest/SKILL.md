@@ -118,15 +118,21 @@ Script uses Playwright's bundled Chromium with a fresh temp context, never the i
 - SIGINT handler saves progress on Ctrl+C. No work lost on interruption
 
 **Long-running extractions (50+ lessons):** a large course can outlast a single Bash call, so run the
-extraction in the background; it resumes by rerunning the same command:
+extraction as a background task through the Bash tool's background mode (`run_in_background`),
+which the harness tracks: `/tasks` lists and stops it. It resumes by rerunning the same command. The
+log goes to `<work-root>/.work/<slug>/`, which is never committed, so the shell creates no file in
+the course directory before `run.mjs` has checked its visibility. Start this command as one
+background call:
 
 ```bash
-# Run in the background so the extraction does not hold a foreground call. The log goes to
-# <work-root>/.work/<slug>/, which never commits, so the shell creates no file in the course
-# directory before run.mjs has checked its visibility.
-nohup node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" extract-course.js --course-dir <course-dir> > <work-root>/.work/<slug>/extraction.log 2>&1 &
-echo $!  # save PID
+node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" extract-course.js --course-dir <course-dir> > <work-root>/.work/<slug>/extraction.log 2>&1
+```
 
+In an unattended session (a `-p` run, an Agent SDK application, a CI job, a cloud session) a
+background command stops at a time limit; pass a `timeout` with `run_in_background` to raise it,
+up to its maximum. Then run each of these as its own foreground call while the task runs:
+
+```bash
 # Monitor progress periodically
 tail -20 <work-root>/.work/<slug>/extraction.log
 
@@ -134,10 +140,13 @@ tail -20 <work-root>/.work/<slug>/extraction.log
 cat <course-dir>/run-report.json
 ```
 
-If the run is stopped, start the same command again: it skips lessons already extracted.
+If the run is stopped, or reaches the background time limit, start the same command again: it skips
+lessons already extracted.
 
-- **Pointer**: for the current foreground timeout and background time limits, fetch
-  <https://code.claude.com/docs/en/tools-reference#timeout-and-output-limits> live.
+- **Pointer**: for the current foreground timeout, fetch
+  <https://code.claude.com/docs/en/tools-reference#timeout-and-output-limits> live; for the
+  background time limit's default and maximum, fetch
+  <https://code.claude.com/docs/en/tools-reference#time-limit-for-background-commands> live.
 
 ## Platform detection and adapter architecture
 

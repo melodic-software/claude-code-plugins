@@ -315,22 +315,22 @@ manager, or one of the fallbacks below.
   micromamba, which installs into a user directory without root. Prefer a release build to a
   nightly, since the floor check reads only a release version number (builds:
   [ffmpeg download](https://ffmpeg.org/download.html#get-packages)).
-- **yt-dlp from pip**: install the `default` and `curl-cffi` extras, not bare `yt-dlp`; a run
-  without them met the bot check where one with them did not. The skill already passes a
-  JavaScript runtime (`--js-runtimes node`). What each extra provides and which runtime YouTube
-  needs: the yt-dlp README's [Dependencies](https://github.com/yt-dlp/yt-dlp#dependencies)
+- **yt-dlp from pip**: install the `default` and `curl-cffi` extras, not bare `yt-dlp`.
+  The skill already passes a JavaScript runtime (`--js-runtimes node`). What each extra provides
+  and which runtime YouTube needs: the yt-dlp README's [Dependencies](https://github.com/yt-dlp/yt-dlp#dependencies)
   section and the [EJS wiki page](https://github.com/yt-dlp/yt-dlp/wiki/EJS).
 - A tool installed outside the system path must be on `PATH` for the shell that runs `run.mjs`.
 
-**Use the newest safe release.** The floors are minimums, not targets. Before a run, compare each
-tool with its latest stable release and upgrade when a newer one exists, yt-dlp above all (each
-install route's update step: its README's [Update](https://github.com/yt-dlp/yt-dlp#update)).
-Upgrade only when both hold: the release comes from
+**Floors are minimums.** When a tool meets its floor but is older than its latest stable release,
+the run continues: name the upgrade and its install route to the user, yt-dlp above all (yt-dlp's
+update step for each install route: its README's [Update](https://github.com/yt-dlp/yt-dlp#update)).
+The skill installs and upgrades no tool itself; `setup-deps.mjs` installs only the pipeline's node
+dependencies. Advise an upgrade only when both hold: the release comes from
 the project's own channel or a well-known distribution (PyPI, conda-forge, the OS package manager,
 the project's releases page) over verified TLS, checked against a published checksum where one
 exists; and its release notes and security advisories (the project's GitHub Security Advisories,
-<https://osv.dev>) show nothing open against that version. Never disable TLS verification to get a
-download through.
+<https://osv.dev>) show nothing open against that version. Never advise disabling TLS verification
+to get a download through.
 
 **No video, no watch.** When the source has a video, a `watch` needs the file itself. When
 acquisition cannot download it (an HTTP 403 on the media stream, a bot check that cookies do not
@@ -381,5 +381,5 @@ drop the pin.
 | `reference/variation-matrix-backlog.json` | Manual variation smoke-test backlog (code screencast / slide talk / talking-head / mixed). Tracking only, not a graded fixture | planning manual coverage work |
 
 Driver video: `https://www.youtube.com/watch?v=7zZy1QTvokM`. Slug
-`stop-prompting-claude-use-karpathy-s-met-7zZy1QTvokM`. D9 starting defaults:
-`${CLAUDE_PLUGIN_ROOT}/vendor/video-digestion/TUNING.md`. Retune after the first host watch.
+`stop-prompting-claude-use-karpathy-s-met-7zZy1QTvokM`. Starting defaults:
+`${CLAUDE_PLUGIN_ROOT}/vendor/video-digestion/TUNING.md`.
