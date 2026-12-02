@@ -149,4 +149,4 @@ The model never runs it; it prints it filled in. Give the person:
    merges it.
 
 When the person also keeps `monitor` running here, both push to one branch; the Mutation gate in
-[SKILL.md](../SKILL.md) covers that.
+[monitor.md](monitor.md) "Operating rules" covers that.
