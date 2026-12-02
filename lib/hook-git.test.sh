@@ -144,7 +144,7 @@ printf '#!/bin/sh\necho "\044GIT_CONFIG_COUNT" >>"%s"\nexec "%s" "\044@"\n' "$T/
 chmod +x "$T/gitbin/git"
 for hook in actionlint/hooks/actionlint-check.sh:lint bash-format/hooks/bash-format.sh:lint \
   go-format/hooks/go-format.sh:format javascript-format/hooks/javascript-format.sh:lint \
-  markdown-format/hooks/markdown-format.sh:lint powershell-format/hooks/powershell-format.sh:lint \
+  markdown-format/hooks/markdown-format.sh:markdown-lint powershell-format/hooks/powershell-format.sh:lint \
   python-format/hooks/python-format.sh:lint spelling/hooks/spelling.sh:lint; do
   script="${hook%:*}" entry="${script%%/*}/git-hooks/${hook##*:}.sh"
   rm -f "$MARK"

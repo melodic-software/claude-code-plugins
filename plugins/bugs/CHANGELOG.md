@@ -3,6 +3,12 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.2.1] - 2026-12-02
+
+### Fixed
+
+- `/bugs:write` and the config reference: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value. `/bugs:setup` now reports and, when asked, writes `native_suggestions`.
+
 ## [2.2.0] - 2026-12-02
 
 ### Added
