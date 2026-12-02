@@ -93,8 +93,7 @@ Fields:
 ## Disposition
 
 Disposition is the filter pass: you decide what each reported item becomes, and you write the
-results, not the sub-agent, each new row taking the next id from `round.sh next-id` ([`question-shape.md`](question-shape.md) "Ids and the scope check"
-`Q<N>` numbering paragraph). `S<N>` never reaches the register. Merge identical items first: two
+results, not the sub-agent, each new row taking the next id from `round.sh next-id` ([`question-shape.md`](question-shape.md) "Ids and the scope check"). `S<N>` never reaches the register. Merge identical items first: two
 items that name the same gap in the same source are one item, recorded once under the lower
 `S<N>`, its disposition covering both; an item that repeats one an earlier sweep recorded is not
 recorded again.

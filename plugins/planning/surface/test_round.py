@@ -7098,6 +7098,12 @@ class TestInit(LedgerCase):
         )
         self.assertEqual(rc, 0, out + err)
 
+    def test_a_session_id_the_owner_line_cannot_hold_is_refused(self):
+        for bad in ("s one", "s|one"):
+            rc, out, err = self.init(bad)
+            self.assertEqual(rc, 2, out + err)
+        self.assertFalse(self.ledger.exists())
+
     def test_creates_a_missing_topic_folder(self):
         ledger = self.tmp / "new-topic" / "interview-checklist.md"
         rc, out, err = self.run_cmd(

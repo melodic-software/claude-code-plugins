@@ -2873,6 +2873,11 @@ def create_whole(path, text):
 
 
 def cmd_init(d, a):
+    if not re.fullmatch(r"[^\s|]+", a.session):
+        print(
+            "refused: --session must be one token with no spaces or |", file=sys.stderr
+        )
+        sys.exit(2)
     path = Path(a.ledger)
     host = platform.node() or "unknown-host"
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -2893,7 +2898,18 @@ def cmd_init(d, a):
         )
         sys.exit(1)
     a.qid = "owner session"
-    edit_ledger(a, lambda t, where: with_owner(t, owner))
+
+    def claim(t, where):
+        now = owner_of(t)
+        if not a.takeover and now and now.group(2) != a.session:
+            same = "yes" if now.group(1) == host else "no"
+            print(
+                f"owner={now.group(1)}|{now.group(2)}|{now.group(3)} same-host={same} age-min=0"
+            )
+            sys.exit(1)
+        return with_owner(t, owner)
+
+    edit_ledger(a, claim)
     if m:
         print(f"previous owner {m.group(1)} | {m.group(2)} | {m.group(3)}")
 
