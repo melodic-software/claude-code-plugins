@@ -134,7 +134,7 @@ export function parseGroups(args) {
   const groups = []
   for (const arg of args) {
     if (arg.includes(':') || !groups.length) groups.push({ agentType: arg, hosts: [] })
-    else groups[groups.length - 1].hosts.push(arg.toLowerCase())
+    else groups[groups.length - 1].hosts.push(arg)
   }
   return groups
 }
@@ -143,7 +143,7 @@ function judgeAll(raw, groups, { root, cut }) {
   for (const { agentType, hosts } of groups) {
     let reason
     try {
-      reason = judge(raw, { agentType, root, hosts, cut })
+      reason = judge(raw, { agentType, root, hosts: hosts.map(h => h.toLowerCase()), cut })
     } catch {
       reason = agentType && agentTypeIn(raw) === agentType ? 'docs-fetcher denied: the gate failed' : null
     }
