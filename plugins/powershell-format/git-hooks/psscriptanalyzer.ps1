@@ -357,6 +357,7 @@ foreach ($rel in $targets) {
 }
 
 if ($mode -eq "format") {
+    $env:PSModulePath = Join-Path $PSHOME "Modules"
     $rangesByFile = readRanges
     $formatFailed = $false
     foreach ($t in $files) {
