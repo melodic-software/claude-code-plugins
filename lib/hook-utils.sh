@@ -1977,7 +1977,11 @@ hook::git_is_bin() {
 }
 
 unset HOOK_SHELL_VARS
-declare -gA HOOK_SHELL_VARS=()
+# declare -g needs bash 4.2 and -A 4.0; every plugin sources this file, some on bash 3.2:
+# https://tiswww.case.edu/php/chet/bash/NEWS
+if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 2))); then
+  declare -gA HOOK_SHELL_VARS=()
+fi
 
 # Records the literal value a segment binds to a variable; '$' marks one no literal holds.
 hook::shell_vars_note() {
@@ -2044,8 +2048,11 @@ hook::git_resolve_index() {
 
   while ((i < n)); do
     tok="${w[i]}"
-    if [[ "$tok" == *=* ]] &&
-      [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?= || "$tok" != *[\$\`]* ]]; then
+    # Every word holding '=' is skipped; one that also holds an expansion is no assignment, so it
+    # may expand to git and is the fallback git unless a later word resolves.
+    if [[ "$tok" == *=* ]]; then
+      [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?= || "$tok" != *[\$\`]* ]] ||
+        ((fb >= 0)) || fb=$i
       ((i++))
       continue
     fi

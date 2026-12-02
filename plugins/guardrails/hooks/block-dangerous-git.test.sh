@@ -2227,6 +2227,9 @@ same_verdict() {
   run "an expansion ending in a path to another tool" '$(npm bin)/tool push --force' 0
   run "an assignment-shaped expansion before git is skipped to git" '${A=x} git push --force' 2
   run "a dotted assignment word before git is still skipped" 'a.b=c git push --force' 2
+  run "an expansion holding '=' before git is skipped to git" "X='env A'; \$X=/a git push --force origin main" 2
+  run "an expansion holding '=' and ending in /git is skipped to git" "X='env A'; \$X=/git git reset --hard" 2
+  run "an expansion holding '=' alone is the fallback git" '$X=/a push --force' 2
 
   expect "attended: a variable bound to git asks like the plain form" 0 \
     --command 'GIT=git; $GIT reset --hard origin/main' --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- \
