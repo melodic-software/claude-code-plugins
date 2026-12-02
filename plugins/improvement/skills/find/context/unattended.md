@@ -251,7 +251,7 @@ Steps 2 and 3 run once per source label the ranked candidates need ("Source labe
    value-to-effort rationale travel into the item body, so triage ranks over evidence, not anecdote.
    Include an explicit structured provenance marker line in every filed item body:
 
-   ```html
+   ```text
    <!-- improvement-signal: producer=<producer> dimension=<dimension> -->
    ```
 
