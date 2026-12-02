@@ -470,6 +470,10 @@ naming each changed plugin, its version and whether it should now be on or off, 
 plugin installed, updated or enabled, a skill from it resolves instead of `Unknown skill`; for one
 disabled or uninstalled, its skills no longer resolve. Give the user that step in the below-rail
 note the engine doc's "Plugin reload" bullet prescribes. Never write that `/clear` or the resume prompt loads the new version.
+Never tell the user to quit and relaunch Claude Code for it either: a skill loaded before
+`/reload-plugins` keeps the hooks it registered until `/clear`
+([Hooks in skills and agents](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents)),
+so the restore step's order already loads the new version and its hooks.
 No plugin changed: say so.
 
 **Plugin profile.** When `/plugin-profiles:profile` is among the available skills (enabled),
