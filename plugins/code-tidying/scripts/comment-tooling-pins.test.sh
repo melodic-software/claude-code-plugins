@@ -62,5 +62,13 @@ check "$moved"
 grep -qF -- "--hash=$new_hash" <(bash "$seed" --print-requirements "$moved") ||
   fail "a tree-sitter bump in the CI file alone does not reach the seed"
 
+copy="$scratch/copies/code-tidying"
+mkdir -p "$copy/evals" "$scratch/checkout/.github"
+cp -R "$(dirname "$seed")" "$copy/evals/fixtures"
+cp "$moved" "$scratch/checkout/.github/requirements-ci.txt"
+printf '%s\n' "$scratch/checkout" >"$copy.checkout"
+grep -qF -- "--hash=$new_hash" <(bash "$copy/evals/fixtures/comment-tooling-seed.sh" --print-requirements) ||
+  fail "a plugin copy's seed does not read the checkout its <copy>.checkout names"
+
 [[ "$rc" -eq 0 ]] && printf 'ok: the eval seed installs the pygments and tree-sitter pins of %s, and a bump there alone reaches it\n' "$ci_req"
 exit "$rc"

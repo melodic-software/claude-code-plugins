@@ -71,6 +71,24 @@ expect "a copy root inside a repository is refused" 1 "::error::$ROOT/.ep sits i
 expect "a missing plugin directory is refused" 1 "::error::$T/src/none is not a directory" \
   "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/none"
 
+mkdir -p "$T/repo/plugins/demo/evals"
+git -C "$T/repo" init -q
+expect "a plugin in a checkout is copied" 0 "$T/copies/demo" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/repo/plugins/demo"
+repo="$(cd "$T/repo" && pwd -P)"
+if [[ "$(cat "$T/copies/demo.checkout" 2>&1)" == "$repo" ]]; then
+  ok "the copy's .checkout names the checkout it came from"
+else
+  fail "demo.checkout holds [$(cat "$T/copies/demo.checkout" 2>&1)], not $repo"
+fi
+expect "a plugin outside any checkout is copied" 0 "$T/copies/demo" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+if [[ ! -e "$T/copies/demo.checkout" ]]; then
+  ok "a copy from outside any checkout leaves no .checkout behind"
+else
+  fail "demo.checkout outlived a copy from outside any checkout"
+fi
+
 expect "a missing bwrap is refused" 1 "::error::bwrap is not on PATH: the Bash sandbox needs it" \
   PATH="$T/empty" -- "$S/plugin-eval/check-bwrap.sh"
 

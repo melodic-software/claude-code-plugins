@@ -15,7 +15,12 @@ if top=$(git -C "$(dirname "$root")" rev-parse --show-toplevel 2>/dev/null); the
   exit 1
 fi
 dest="$root/$(basename "$src")"
-rm -rf "$dest"
+rm -rf "$dest" "$dest.checkout"
 mkdir -p "$root"
 cp -a "$src" "$dest"
+# A scaffold script gets none of this shell's environment, so fixtures read the checkout from here:
+# https://code.claude.com/docs/en/plugin-evals#add-setup-or-history-with-case-yaml
+if checkout=$(git -C "$src" rev-parse --show-toplevel 2>/dev/null); then
+  printf '%s\n' "$checkout" >"$dest.checkout"
+fi
 printf '%s\n' "$dest"
