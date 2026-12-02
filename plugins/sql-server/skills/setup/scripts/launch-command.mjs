@@ -1,0 +1,78 @@
+import { isAbsolute } from 'node:path';
+
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const BASH_BARE = /^[A-Za-z0-9_@%+=:,./-]+$/;
+// PowerShell reads a bare comma as the array operator and a leading @ as splatting, so both are quoted there.
+const POWERSHELL_BARE = /^[A-Za-z0-9_%+=:./-][A-Za-z0-9_@%+=:./-]*$/;
+const WINDOWS_PATH = /^[A-Za-z]:\\/;
+
+/**
+ * The `claude` argv (without `claude`) that registers one sql-server stdio server at user scope.
+ * `${NAME}` stays literal so Claude Code, not a shell, resolves each variable when it starts the server.
+ *
+ * @param {object} input
+ * @param {string} [input.name] The registration name.
+ * @param {string[]} [input.envNames] Variables the server reads, forwarded by reference.
+ * @param {string} input.nodePath Absolute path of the node that runs the server.
+ * @param {string} input.launchPath Absolute path of the installed copy's launch.mjs.
+ * @param {string} input.configPath Absolute path of the consumer config.
+ * @param {string[]} input.environments The allow-list, in order.
+ * @param {boolean} [input.write]
+ * @returns {{ ok: true, argv: string[] } | { ok: false, reason: string }}
+ */
+export function registrationArgv({ name = 'sql-server', envNames = [], nodePath, launchPath, configPath, environments = [], write = false }) {
+  const refuse = (reason) => ({ ok: false, reason });
+  if (typeof name !== 'string' || name === '' || name.startsWith('-')) return refuse(`the registration name ${JSON.stringify(name)} is empty or starts with -`);
+  const badName = envNames.find((envName) => !ENV_NAME.test(envName));
+  if (badName !== undefined) return refuse(`the env name ${JSON.stringify(badName)} is not a variable name ([A-Za-z_][A-Za-z0-9_]*)`);
+  for (const [label, path] of [['nodePath', nodePath], ['launchPath', launchPath], ['configPath', configPath]]) {
+    if (typeof path !== 'string' || !isAbsolute(path)) return refuse(`${label} ${JSON.stringify(path)} is not an absolute path`);
+  }
+  if (environments.length === 0) return refuse('no environment is given; pass at least one');
+  const badEnvironment = environments.find((environment) => environment === '' || environment.startsWith('-'));
+  if (badEnvironment !== undefined) return refuse(`the environment name ${JSON.stringify(badEnvironment)} is empty or starts with -`);
+  const repeated = environments.find((environment, i) => environments.indexOf(environment) !== i);
+  if (repeated !== undefined) return refuse(`the environment ${repeated} is given more than once`);
+
+  return {
+    ok: true,
+    argv: [
+      'mcp',
+      'add',
+      ...envNames.flatMap((envName) => ['--env', `${envName}=\${${envName}}`]),
+      '--scope',
+      'user',
+      '--transport',
+      'stdio',
+      name,
+      '--',
+      nodePath,
+      launchPath,
+      '--config',
+      configPath,
+      ...environments.flatMap((environment) => ['--environment', environment]),
+      ...(write ? ['--write'] : []),
+    ],
+  };
+}
+
+const quote = (bare, escapeQuote) => (text) => (bare.test(text) && !text.includes('${') ? text : `'${text.replaceAll("'", escapeQuote)}'`);
+const bashQuote = quote(BASH_BARE, "'\\''");
+const powershellQuote = quote(POWERSHELL_BARE, "''");
+
+/**
+ * The argv as a command a person can paste, once per shell. On win32 a drive path prints with
+ * forward slashes, which Git Bash leaves unconverted.
+ *
+ * @param {string[]} argv
+ * @param {{ platform?: string }} [options]
+ * @returns {Array<{ shell: 'bash' | 'powershell', text: string, note?: string }>}
+ */
+export function printedCommands(argv, { platform = process.platform } = {}) {
+  const shown = platform === 'win32' ? argv.map((arg) => (WINDOWS_PATH.test(arg) ? arg.replaceAll('\\', '/') : arg)) : argv;
+  const bash = { shell: 'bash', text: ['claude', ...shown.map(bashQuote)].join(' ') };
+  if (platform === 'win32') {
+    bash.note = 'In Git Bash, prefix the command with MSYS_NO_PATHCONV=1 if an argument still reaches claude converted';
+  }
+  return [bash, { shell: 'powershell', text: ['claude', ...shown.map(powershellQuote)].join(' ') }];
+}

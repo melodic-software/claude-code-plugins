@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, describe, it } from 'node:test';
+import { registerServer, resolveClaude, spawnRunner } from '../../skills/setup/scripts/register.mjs';
+
+const root = mkdtempSync(join(tmpdir(), 'sql-server-setup-register-'));
+after(() => rmSync(root, { recursive: true, force: true }));
+
+/** A directory under the test root holding empty marker files; none is ever run. */
+function binDir(name, files) {
+  const dir = join(root, name);
+  mkdirSync(dir, { recursive: true });
+  for (const file of files) writeFileSync(join(dir, file), '');
+  return dir;
+}
+
+describe('resolveClaude searches only the PATH directories', () => {
+  const empty = binDir('empty', []);
+  const native = binDir('native', ['claude.exe']);
+
+  it('finds claude.exe in a PATH directory on win32', () => {
+    const result = resolveClaude({ env: { PATH: [empty, native].join(';') }, platform: 'win32' });
+    assert.deepEqual(result, { path: join(native, 'claude.exe') });
+  });
+
+  it('reads the Path key on win32 when PATH is absent', () => {
+    assert.deepEqual(resolveClaude({ env: { Path: native }, platform: 'win32' }), { path: join(native, 'claude.exe') });
+  });
+
+  it('never finds a claude.exe that sits only in the working directory', () => {
+    const cwdOnly = binDir('cwd-only', ['claude.exe']);
+    const before = process.cwd();
+    process.chdir(cwdOnly);
+    try {
+      const result = resolveClaude({ env: { PATH: ['', '.', empty].join(';') }, platform: 'win32' });
+      assert.deepEqual(result, { refused: 'claude is not on PATH' });
+    } finally {
+      process.chdir(before);
+    }
+  });
+
+  for (const shim of ['claude.cmd', 'claude.ps1']) {
+    it(`refuses a ${shim} launcher on win32, naming it`, () => {
+      const dir = binDir(`shim-${shim}`, [shim]);
+      const result = resolveClaude({ env: { PATH: dir }, platform: 'win32' });
+      assert.equal(result.path, undefined);
+      assert.ok(result.refused.includes(join(dir, shim)), result.refused);
+    });
+  }
+
+  it('refuses when nothing is found', () => {
+    assert.deepEqual(resolveClaude({ env: { PATH: empty }, platform: 'win32' }), { refused: 'claude is not on PATH' });
+    assert.deepEqual(resolveClaude({ env: {}, platform: 'win32' }), { refused: 'claude is not on PATH' });
+  });
+
+  it('finds claude on a POSIX PATH', () => {
+    const wanted = join('/opt/tools/bin', 'claude');
+    const result = resolveClaude({ env: { PATH: '/usr/bin:/opt/tools/bin' }, platform: 'linux', exists: (path) => path === wanted });
+    assert.deepEqual(result, { path: wanted });
+  });
+});
+
+const CLAUDE = join(root, 'no-such-dir', 'claude.exe');
+const ARGV = ['mcp', 'add', '--scope', 'user', '--transport', 'stdio', 'sql-server', '--', '/n/node', '/d/server/src/launch.mjs', '--config', '/c/sql.json', '--environment', 'alpha'];
+const ADDED = { status: 0, stdout: 'Added stdio MCP server sql-server with command: /n/node to user config\n', stderr: '' };
+
+/** A run that answers each call from the queue and records it. */
+function scripted(...answers) {
+  const calls = [];
+  const run = (file, args) => {
+    calls.push({ file, args });
+    return answers.shift() ?? { status: 0, stdout: '', stderr: '' };
+  };
+  return { run, calls };
+}
+const presence = (...values) => {
+  const asked = [];
+  return { exists: (name) => (asked.push(name), values.shift()), asked };
+};
+
+describe('registerServer adds, or removes then adds, at user scope', () => {
+  it('adds once and reads the entry back when none is present', () => {
+    const { run, calls } = scripted(ADDED);
+    const { exists, asked } = presence(false, true);
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists });
+    assert.equal(result.ok, true, result.reason);
+    assert.deepEqual(calls, [{ file: CLAUDE, args: ARGV }]);
+    assert.deepEqual(asked, ['sql-server', 'sql-server']);
+    assert.deepEqual(result.steps, [{ args: ARGV, status: 0 }]);
+  });
+
+  it('removes the present entry at user scope before adding', () => {
+    const { run, calls } = scripted({ status: 0, stdout: '', stderr: '' }, ADDED);
+    const { exists } = presence(true, true);
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists });
+    assert.equal(result.ok, true, result.reason);
+    assert.deepEqual(calls.map((call) => call.args), [['mcp', 'remove', '--scope', 'user', 'sql-server'], ARGV]);
+    for (const call of calls) {
+      assert.equal(call.file, CLAUDE);
+      assert.ok(Array.isArray(call.args));
+    }
+  });
+
+  it('fails at add on a non-zero exit, naming the status', () => {
+    const { run } = scripted({ status: 1, stdout: '', stderr: 'boom' });
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists: presence(false, false).exists });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /add .*status 1/);
+  });
+
+  it('fails at add when stdout holds no Added line', () => {
+    const { run } = scripted({ status: 0, stdout: 'nothing happened\n', stderr: '' });
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists: presence(false, true).exists });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /add .*Added/);
+  });
+
+  it('fails at the read-back when the entry is not there after add', () => {
+    const { run } = scripted(ADDED);
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists: presence(false, false).exists });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /read-back/);
+  });
+
+  it('stops at a failed remove without adding', () => {
+    const { run, calls } = scripted({ status: 1, stdout: '', stderr: '' });
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists: presence(true).exists });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /remove .*status 1/);
+    assert.equal(calls.length, 1);
+  });
+
+  it('says removed, not re-added, and prints the add, when add fails after a remove', () => {
+    const { run } = scripted({ status: 0, stdout: '', stderr: '' }, { status: 1, stdout: '', stderr: '' });
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run, exists: presence(true, false).exists });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /removed, not re-added/);
+    assert.match(result.reason, /sql-server/);
+    assert.deepEqual(result.printedCommands.map((entry) => entry.shell), ['bash', 'powershell']);
+    for (const { text } of result.printedCommands) assert.ok(text.startsWith('claude mcp add '), text);
+  });
+
+  it('decides presence with claude mcp get through the injected run when no exists is given', () => {
+    const { run, calls } = scripted({ status: 1, stdout: '', stderr: '' }, ADDED, { status: 0, stdout: '', stderr: '' });
+    const result = registerServer({ claudePath: CLAUDE, argv: ARGV, name: 'sql-server', run });
+    assert.equal(result.ok, true, result.reason);
+    assert.deepEqual(calls.map((call) => call.args), [['mcp', 'get', 'sql-server'], ARGV, ['mcp', 'get', 'sql-server']]);
+  });
+});
+
+describe('spawnRunner runs a file with an argv array and no shell', () => {
+  it('passes shell false, windowsHide and utf8 to spawnSync', () => {
+    const seen = [];
+    const spawn = (file, args, options) => {
+      seen.push({ file, args, options });
+      return { status: 0, stdout: 'out', stderr: 'err' };
+    };
+    const result = spawnRunner(spawn)(CLAUDE, ['mcp', 'get', 'sql-server']);
+    assert.deepEqual(result, { status: 0, stdout: 'out', stderr: 'err', error: undefined });
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].file, CLAUDE);
+    assert.deepEqual(seen[0].args, ['mcp', 'get', 'sql-server']);
+    assert.equal(seen[0].options.shell, false);
+    assert.equal(seen[0].options.windowsHide, true);
+    assert.equal(seen[0].options.encoding, 'utf8');
+  });
+});
