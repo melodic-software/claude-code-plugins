@@ -132,7 +132,7 @@ prune needs; the grant includes no service-configuration or ACL-writing rights.
 
 The task runs a launcher, not a fixed path. On every run it reads the user-scope entry for this
 plugin (key `harness-ops@<marketplace>`) in `installed_plugins.json` (under `CLAUDE_CONFIG_DIR`,
-else `~/.claude/plugins/`) and runs `skills/observability/scripts/prune-otel-store.sh` from that
+else `~/.claude/plugins/`) and runs `skills/observability/otel/prune-otel-store.sh` from that
 `installPath` through Git Bash (a machine or a user-scope Git for Windows install). A plugin
 update therefore needs no re-registration, and the orphan sweep of an old version directory
 ([plugins loading: cleanup of previous versions](https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions))
@@ -140,11 +140,12 @@ cannot strand the task. The log is `%LOCALAPPDATA%\provisioning\logs\ClaudeCodeO
 UTC timestamp line per run, the prune's output, then `done: <plugin key> <version>` or
 `failed: <reason>`. A missing plugin, a missing script and a failed prune each exit 1.
 
-The contract between the two repositories is three names: the plugin key, the public path
-`skills/observability/scripts/prune-otel-store.sh`, and `CC_OTEL_STORE`. Renaming or moving that
-entry, or publishing the plugin from another marketplace, breaks the task. The plugin key is
-`harness-ops@<marketplace>`. The probe also accepts the older
-`skills/observability/otel/prune-otel-store.sh` path until provisioning moves to the public entry. Basis:
+The contract between the two repositories is three names: the plugin key, the in-plugin path
+`skills/observability/otel/prune-otel-store.sh`, and `CC_OTEL_STORE`. Renaming or moving that
+script, or publishing the plugin from another marketplace, breaks the task. The plugin key is
+`harness-ops@<marketplace>`. The launcher is moving to the public entry
+`skills/observability/scripts/prune-otel-store.sh`, which runs the same prune; until it has, both
+paths must stay, and the probe accepts either. Basis:
 `Get-OtelStorePruneArgument` in provisioning's `common/Provisioning.psm1` and the
 `ClaudeCodeOtelPrune` rows of `hosts/*/Set-MachineConfiguration.ps1`
 (melodic-software/provisioning#669, merged as `16aefbe`; the `harness-ops@` key from
