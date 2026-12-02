@@ -289,7 +289,28 @@ layers and any problems; for each round its file path and finding counts by tier
 proof stage ran its counts by evidence label and its `## Dismissed` lines; with scores on, the mark table; unresolved rows; files changed outside fix;
 other producers' Not applied rows listed, not reviewed; the run file path. A run whose fix pass
 changed any file adds: "Fixes from the council's rounds are unbuilt and untested; run
-/verification:confirm (if enabled) before committing."
+/verification:confirm (if enabled) before committing." End with the `/ultrareview` line in
+Boundary below.
+
+## Boundary, the built-in `/ultrareview` command
+
+- **`/ultrareview` (built-in command)**: a deep multi-agent bug review of the branch in a cloud
+  session, typed as `/code-review ultra`. Reserved for the person to run; it can bill past the
+  plan's included free runs. Records in
+  [reference/native-ultrareview.md](reference/native-ultrareview.md).
+- **This skill (marketplace plugin).** A local panel over the change, findings on disk, optional
+  fix rounds.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/review.yaml` value, read by `${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs --check` as [config.md](../../reference/config.md) "Resolution" says, wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
+
+**Routing.** If /ultrareview is available in your session (gate basis: account and provider
+requirements in [reference/native-ultrareview.md](reference/native-ultrareview.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run `/code-review ultra` for a deep cloud bug review of this branch; past the plan's
+included free runs it bills usage credits
+([ultrareview: pricing and free runs](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs)).
+In an unattended run, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
+
+**Mutation gate.** This skill never starts `/code-review ultra` or `/ultrareview`; only the
+person's own run does.
 
 ## Next
 
