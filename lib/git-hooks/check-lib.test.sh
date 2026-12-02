@@ -316,6 +316,25 @@ expect "pre-push: with 40 text files, every text file keeps its line and the bin
   "$(printf '%s\n' "$MANY_PUSH" | in_repo "$MANY" pre-push 'checks_changed_lines; printf "%s|" "$(grep -c . "$CHECKS_TMP/ranges")"; grep -q "^bin.dat" "$CHECKS_TMP/ranges" && echo yes || echo no' origin url)"
 
 new_repo
+LONG="$REPO"
+printf 'seed\n' >"$LONG/seed.txt"
+git -C "$LONG" add seed.txt
+git -C "$LONG" commit -q -m seed
+printf -v long_stem '%0110d' 0
+for ((i = 1; i <= 300; i++)); do printf 'line\n' >"$LONG/$long_stem$i.txt"; done
+git -C "$LONG" add .
+count_ranges='checks_changed_lines; printf "%s|" "$(grep -c . "$CHECKS_TMP/ranges")"; grep -q "^bin.dat" "$CHECKS_TMP/ranges" && echo yes || echo no'
+expect "pre-commit: 300 changed text files and no binary keep all 300 lines" "300|no" \
+  "$(in_repo "$LONG" pre-commit "$count_ranges")"
+printf 'b\0in\n' >"$LONG/bin.dat"
+git -C "$LONG" add bin.dat
+expect "pre-commit: paths too long for one command line still drop the binary and keep 300 lines" "300|no" \
+  "$(in_repo "$LONG" pre-commit "$count_ranges" 2>&1)"
+LONG_PUSH="$(push_head "$LONG")"
+expect "pre-push: paths too long for one command line still drop the binary and keep 300 lines" "300|no" \
+  "$(printf '%s\n' "$LONG_PUSH" | in_repo "$LONG" pre-push "$count_ranges" origin url 2>&1)"
+
+new_repo
 M="$REPO"
 printf 'one\ntwo\n' >"$M/a.txt"
 git -C "$M" add a.txt
