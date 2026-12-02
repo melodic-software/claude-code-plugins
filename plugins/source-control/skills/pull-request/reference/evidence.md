@@ -18,6 +18,7 @@ screens, so that scan is a backstop behind this rule and never shows a capture h
 
 ## Contents
 
+- [Action contract](#action-contract)
 - Inputs
 - Steps
 - Report

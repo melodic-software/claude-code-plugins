@@ -1,0 +1,23 @@
+# implement-dispatch: divergence in non-interactive runs
+
+The log is the only record of an unwatched run, so:
+
+- **Append; never edit or delete.** A call that later proves wrong gets a new entry superseding the old one, naming what it supersedes, so the reversal stays visible to the PR reviewer.
+- **Evidence is a pointer, not prose**: a commit SHA, a `file:line`, a test name, an artifact path. Prefer evidence a committed script produced, so the reviewer can re-run it. A command result ("tests pass", "build green") cites a run the harness recorded, never a worker's or the orchestrator's prose about it; [reference/command-evidence.md](command-evidence.md) says what counts and what a hook-written log needs first.
+- **Carry the outcome, not just the choice.** An entry whose result is still unknown says `unverified`; an entry claiming a result names the check that produced it. State which work is unverified rather than omitting the distinction, the same grounding rule `work-items:work-loop` and `source-control:babysit-loop` apply to their cycle reports.
+- **One entry is one decision.** If it does not fit on a line or two, split it, or say plainly that it is still open.
+- **Separate sessions with a run-boundary entry.** When this session writes into a `DEVIATIONS.md` holding entries from elsewhere (a resume after a clear, a crash or a handoff), its own first entry is a run-boundary entry identifying this session (the session id when you can read it, otherwise when the session started) and the span of entries above it another session wrote, given as the timestamps or headings of the first and last. Before each append, look at the bottom of the log; if another session has written since your previous entry, add a run-boundary entry before your own.
+- **Entries are typed.** Each entry is one of: run-boundary (above), plan-confirmed (a load-bearing plan assumption checked out), discovery (something learned the plan never spoke to), deviation (the plan said X, the run did Y), or human-decision (a call only a person can make, marked blocking or non-blocking). A deviation entry answers: plan said / found / chose / revisit. This taxonomy is this plugin's own output contract for its own log file, never a format imposed on consumer repos.
+
+Interactive sessions may opt into this same log (see `/implementation:implement` "Step 3: Divergence Detection"); the house posture lives in `docs/finding-your-unknowns.md` in the marketplace repository. An entry whose evidence does not resolve, or whose result was never verified, is the PR review catching a gap. Major divergence still stops the run (Gates): park it with a handoff note rather than improvising a new design. Interactive sessions keep the Step 3 escalation ladder unchanged.
+
+**Trail review (autonomous runs only).** Once the last phase is `[DONE]` and any post-phase verifier (Phase boundaries) has returned, and before `/implementation:implement` Step 5, an autonomous run dispatches `implementation:phase-verifier` one more time, to check the run's own record. Withhold your rationale; hand it the `DEVIATIONS.md` path, the run's diff (the base ref the run started from and the current head), and these binary criteria:
+
+1. Every change in the diff that differs from what the plan called for is accounted for by an entry.
+2. Every deviation entry answers plan said, found, chose and revisit.
+3. Every entry names its outcome or carries `unverified`.
+4. Every entry's evidence pointer (a commit, `file:line`, test or artifact) exists.
+
+When the run wrote no `DEVIATIONS.md`, criterion 1 is the only one. **Model:** invoke `/multi-agent:route verifier session=<alias>` (if enabled) and take its `single` variant, where `inherit` means the session model; otherwise start from the session model. Raise that to the strongest model any worker of this run ran on, ranking `haiku` below `sonnet` below `opus` below `fable`, and set the Agent `model` parameter to it. Effort is the agent's frontmatter, so pass no per-call `effort`. Append one `discovery` entry giving the verdict and the model the review ran on, and list each failed criterion in Step 5's report. Gates covers an `INCONCLUSIVE` verdict here too. An interactive run never dispatches it, even when it opted into the log, and states in Step 5's report that no trail review ran; no setting changes either case.
+
+- **Pointer**: for the per-invocation `model` parameter ranking above an agent's `model` frontmatter, see <https://code.claude.com/docs/en/sub-agents#choose-a-model>; for what effort a subagent runs at with and without a per-invocation `effort`, see <https://code.claude.com/docs/en/sub-agents#choose-an-effort-level>.

@@ -9,6 +9,7 @@ refusal below posts nothing and names its reason in the report.
 
 ## Contents
 
+- [Action contract](#action-contract)
 - The section
 - Inputs
 - Steps

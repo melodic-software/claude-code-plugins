@@ -67,7 +67,7 @@ activities:
     reads-untrusted: true
     inputs: [pr, head-sha]
 lanes:
-  pr-unblock:
+  pr-unblock-address-feedback:
     stage: fix
     slots:
       - activity: resolve-conflicts
@@ -182,7 +182,8 @@ async function run(slot, text = config(slot)) {
 test("a lane whose resolve-conflicts slot has a mergeable predicate dispatches once address-feedback applies at the PR", async () => {
   const { dispatched, reads } = await run("      - activity: address-feedback");
   assert.equal(dispatched.length, 1);
-  assert.equal(dispatched[0].inputs.activity, "address-feedback");
+  assert.equal(dispatched[0].workflow, "pr-unblock-address-feedback.yml");
+  assert.equal(Object.hasOwn(dispatched[0].inputs, "activity"), false, "the activity's own workflow file takes no activity input");
   assert.deepEqual(reads, [`GET /repos/${REPOSITORY}/pulls/42`]);
 });
 
@@ -200,7 +201,8 @@ test("a config the resolver refuses fails the run even when the lane has no addr
 test("this repository's own config dispatches address-feedback", async () => {
   const { dispatched, lines } = await run(null, readFileSync(join(ROOT, "docs/conventions/pr-pipeline.yaml"), "utf8"));
   assert.equal(dispatched.length, 1);
-  assert.equal(dispatched[0].inputs.activity, "address-feedback");
+  assert.equal(dispatched[0].workflow, "pr-unblock-address-feedback.yml");
+  assert.equal(Object.hasOwn(dispatched[0].inputs, "activity"), false, "the activity's own workflow file takes no activity input");
   assert.match(lines.at(-1), /^dispatched #42 /);
 });
 

@@ -1288,7 +1288,7 @@ actually enforces, never "read-only" (Pointer: for plugin agent frontmatter, see
   is the tier the plan was written at, so it meets the [Capability tiers](#capability-tiers) rule that a
   judgment verdict is never on a weaker model than the work it checks.
 - **Pointer:** the frontmatter of `plugins/planning/agents/plan-reviewer.md` (`model: opus`,
-  `effort: medium`, `maxTurns: 25`) and `plugins/planning/skills/plan/SKILL.md` Step 3;
+  `effort: medium`, `maxTurns: 25`) and `plugins/planning/skills/plan/context/create.md` Step 3;
   [#4256](https://github.com/melodic-software/claude-code-plugins/issues/4256), which measured a
   nested plan review at 31.6 minutes and 277k tokens at session effort; the closing comment on
   [#4849](https://github.com/melodic-software/claude-code-plugins/pull/4849), which kept

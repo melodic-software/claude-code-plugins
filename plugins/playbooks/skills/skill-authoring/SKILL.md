@@ -197,7 +197,8 @@ stack-specific tools, reference files, metadata, history and provenance, agents,
 (with the route for cutting text and the re-audit on each model release), including the
 pre-share checklist whose rows are tagged mechanical (with the `skill-quality:check` number),
 judgment, or attestation. It is the house standard other skills cite by heading, and its Sources
-section holds the record behind every figure.
+section holds the record behind every figure. To rewrite a whole plugin to these criteria, follow
+[`reference/rewrite-a-plugin.md`](reference/rewrite-a-plugin.md).
 
 ## Skill `model` (Melodic Software addition)
 

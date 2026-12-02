@@ -77,81 +77,11 @@ moves. Phase 4 survivor classification still runs in fresh context on every surv
 
 ## The exercised scope (`--exercised`)
 
-The diff scope asks whether the suite checks the changed code. `--exercised` asks whether the
-changed tests check the code they call. Each mutant runs against those tests only, so a strong
-existing test cannot kill it and hide a weak new one, and the verdict is for the tests as one set:
-a mutant is killed when any test in the set fails. Each paragraph below replaces the named step of
-the diff scope for this run only.
-
-**The test set.** The changed files are the committed range, `git diff --name-only
-<diff-target>...HEAD`, plus the working tree, `git status --porcelain --untracked-files=all`
-(tracked modified files and untracked files, each listed by path), so tests an agent has just
-written count before they are committed. A scope path narrows them. With `--exercised <test-path>`
-the files under that test file or folder replace the changed files, the mapping starts from them,
-and every step below that reads "the test set" means the tests under that path. That is not the scope path, which only narrows the changed files.
-
-**Which files are tests.** For each candidate file, invoke `/testing:audit --file <path>` (if enabled) through
-the Skill tool and read the `adapter:` line of its coverage block:
-
-- `adapter: <id>`: a test, in the set.
-- `adapter: none (no adapter claims this file)`: not a test.
-- `adapter: none (<id> claims this file and is off in the testing config)`: not in the set. The
-  report lists it as skipped with that reason, because the team turned that adapter off.
-
-When the `testing` plugin is not enabled, refuse: `--exercised` needs the `testing` plugin to
-recognize test files. Never guess from file names. A set with no tests ends the run as `no changed
-tests: scope empty`, a result, never a clean run.
-
-**The mapping.** Read each test in the set and list the functions it calls directly that are defined
-in files inside the `mutate` globs. The mapped-line set is the bodies of those functions. Only direct
-calls from the test body count, not callees of callees, so a call through dependency injection, an
-interface, HTTP or a test helper maps nothing. The scope report lists the mapped functions. Zero
-functions ends the run as `no mapping: scope empty`, a result, never a clean run. The mapped-line
-set is the scope `--exercised` resolves to, so a mode that takes `--paths` can take `--exercised`
-or `--exercised <test-path>` instead and inherit these limits; `--record-mutants` records over it.
-
-**Runner and regime.** Use the configured tool's own test restriction only where
-[`context/tool-test-restriction.md`](context/tool-test-restriction.md) reads `yes` in its
-no-coverage column, with that row's option and source cited in the scope report. Otherwise run the
-manual protocol ([Phase 2](#phase-2-generate)) with the config's `test-command`, replacing the
-`{tests}` word with the test paths, each wrapped in single quotes with every `'` inside it written
-as `'\''`, so no character in a file name reaches the shell unquoted. When `test-command` starts with `dotnet test`, run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/dotnet-test-selection.sh" <test path>...` <!-- portability-ok: R6 kept-adapter operation - dotnet-test-selection.sh -->
-over the test set instead, as [`context/tool-test-restriction.md`](context/tool-test-restriction.md) "Running a .NET test set" says. No `test-command`, one where `{tests}` is not a standalone unquoted word, or another <!-- portability-ok: R6 kept-adapter operation - dotnet-test-selection.sh -->
-runner that only filters by name: refuse, naming `/mutation-testing:setup apply`. This is decided in Phase 0 and never switched mid-run.
-
-**Phase 0, in this order:** config; tool availability; the test set; which files are tests; the
-mapping; runner and regime; the dirty-target stop, on the mapped files; the regime gate with its
-refusal rule; one baseline run of the test set alone, which replaces the full-suite baseline (red
-stops the run); then the Phase 0 snapshot. A red test outside the set cannot kill these mutants, so
-it does not stop the run.
-
-**Phase 1.** Steps 2 and 3 key on the mapped-line set instead of the changed lines, so an arid
-record on a mapped node still applies. Step 4's selection is the test set, not every covering test.
-The effort cap, `--max` and `max-mutants` apply unchanged, and step 5 times the test set.
-
-**Phase 3.** Each mutant runs against the whole test set. There is no rerun after the loop; the
-flaky-test gotcha below states that limit.
-
-**Phase 4.** The brief hands over the whole test set for every survivor, not only the tests that
-reached it.
-
-**Phase 5.** The report carries the scope line, coverage and gap labeled with the same tests, and
-the blind-spot line ([`templates/report.md`](templates/report.md)). Coverage and gap come from the
-tool's no-coverage state only where the restriction keeps it; under the manual protocol both print
-`unknown` and files are listed in path order, never ranked on an assumed coverage. The blind spot
-is the one stated in the `principles` skill's
-[`theory.md`](../principles/reference/theory.md) "What a mutation score is evidence for": a test
-that copies the production formula kills the same mutants as one that states a literal, so a clean
-run does not clear a restated or copied expected value. That check belongs to the `testing`
-plugin's task-end judge rule `testing/judge/rule-restated-expectation`.
+With `--exercised`, `--record-mutants` or `--replay-mutants`, read [context/exercised-scope.md](context/exercised-scope.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## Record and replay
 
-`--record-mutants <file>` writes the mutants an exercised run applied, with their states.
-`--replay-mutants <before> --record-mutants <after>` applies exactly those mutants again after the
-tests changed and compares the records with `bash "${CLAUDE_PLUGIN_ROOT}/scripts/compare-records.sh" <before> <after>`:
-every mutant detected before must still be detected. Read [`context/mutant-record.md`](context/mutant-record.md)
-before either run: it owns the record format, the refusals, the replay's Phase 0, and the `Gate:` lines.
+With `--record-mutants` or `--replay-mutants`, read [context/exercised-scope.md](context/exercised-scope.md) "Record and replay"; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## The contract this skill holds
 
@@ -372,45 +302,8 @@ only by a run whose restoration Phase 3 verified; a failed restore ended it ther
 ## Phase 6: Persist (opt-in)
 
 Runs **only** under `--persist-findings`, and only on a run whose restoration Phase 3 verified.
-Without the flag this phase does not exist and Phase 5 is the end of the run; without a verified
-restoration there is no Phase 5 either, because the run already ended in failure. The flag is not the
-only gate, and treating it as one is the defect: it decides whether *conforming* findings are
-persisted, never whether the tree they describe still exists.
 
-**This gate reads Phase 3's verdict; it never re-derives one.** The comparison against the Phase 0
-snapshot has already run by the time this phase is reachable, so a run that persists over a failed
-restore is not missing a check. It is declining to read one it already holds.
-
-The flag exists because the survivors this skill detects are real findings with no route to a
-remediation surface: writing one conforming file is that route, and it needs no wiring on the
-consuming side, the `review:fanout` `fix` action locates its input by frontmatter, never by provenance.
-
-The mechanics are owned by [`context/persist-findings.md`](context/persist-findings.md), which reads
-the detector-findings producer contract for this plugin. Six things there are easy to get wrong and
-are not optional: the destination is the contract's `<memory_dir>/reviews/<branch-slug>/`, never a hardcoded path outside it;
-**each** write this phase makes, the findings file and the self-ignore guard's `.gitignore` where a
-governing checkout was found, is proven outside tracked space before **that** write is made, against
-the checkout that governs the destination rather than the invoking worktree, with the guard's own
-write proven before the guard heals rather than reported afterwards, and with **nothing written at
-all** where a resolved root has no governing checkout, the guard's create-when-absent rule could
-land on a tracked-but-deleted `.gitignore` with no check having been possible, and the findings file
-on a tracked deletion it would modify rather than create (a memory root inside tracked space leaves `git status`
-identical either way and so cannot detect itself, while a root outside the worktree is a layout the
-consumer supports and a worktree-anchored probe could only ever refuse); the Phase 4 **verdict
-class** selects the contract rule and the rule decides `Tier`, never the finding's prose, with
-`Confidence: low` never emitted; every cell describes a mutant this run
-actually executed, never an illustrative one; a run that examined mutants writes even when it found
-nothing, while a run that examined **none** writes nothing at all; and an existing path is never
-overwritten.
-
-Persisting does not trade away the property in "The contract this skill holds": this phase is
-reachable only from a run whose restoration verified, and a destination that cannot be proven
-outside tracked space is not written to at all.
-
-**This producer's remediation is off-site**, the missing assertion belongs in the covering test, not
-at the mutated node the row's `Location` names. Every emitted row names that target in `Action`, and
-the consumer surfaces such a row to a human rather than auto-applying it. The spoke records why
-`Location` is never retargeted and no column is invented.
+Read [context/persist-findings.md](context/persist-findings.md).
 
 ## Remediation. Delegated
 
