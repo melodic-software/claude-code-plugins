@@ -11300,6 +11300,47 @@ class GuardTests(unittest.TestCase):
                     current._engine_gate_relevant(command, "Bash"), command
                 )
 
+    def test_denial_of_another_cached_version_says_how_to_load_the_current_guard(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(os.path.realpath(tmp))
+            engines = self._install_cached_versions(base, ("0.9.0", "0.10.2"))
+            older = load_module(
+                "guard_cache_install_stale_belt",
+                engines["0.9.0"] / "destructive_guard.py",
+            )
+            python = Path(sys.executable).resolve().as_posix()
+            newer = (engines["0.10.2"] / "hygiene.py").as_posix()
+            reason = older._engine_mismatch_reason(
+                f'"{python}" "{newer}" scan --target /x --output /y', None
+            )
+            self.assertIn("is not the bundled engine", reason)
+            self.assertIn("run /reload-plugins, then /clear", reason)
+
+            outside = base / "consumer"
+            outside.mkdir()
+            (outside / "hygiene.py").write_text("", encoding="utf-8")
+            reason = older._engine_mismatch_reason(
+                f'"{python}" "{(outside / "hygiene.py").as_posix()}" scan', None
+            )
+            self.assertIn("is not the bundled engine", reason)
+            self.assertNotIn("/reload-plugins", reason)
+
+            current = load_module(
+                "guard_cache_install_current_belt",
+                engines["0.10.2"] / "destructive_guard.py",
+            )
+            for path in (
+                engines["0.9.0"] / "hygiene.py",
+                engines["0.10.2"] / "destructive_guard.py",
+            ):
+                reason = current._engine_mismatch_reason(
+                    f'"{python}" "{path.as_posix()}" scan', None
+                )
+                self.assertIn("is not the bundled engine", reason, path)
+                self.assertNotIn("/reload-plugins", reason, path)
+
     def test_cache_family_narrowing_is_inert_for_a_checkout_install(self) -> None:
         """A --plugin-dir checkout has no cached siblings, so nothing narrows.
 
