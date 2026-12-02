@@ -50,7 +50,7 @@ sh_only() {
 }
 
 entry_scripts() {
-  sed -n 's/.*"script"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1"
+  node -e 'for (const e of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).entries) console.log(e.script)' "$1"
 }
 
 entries=0
