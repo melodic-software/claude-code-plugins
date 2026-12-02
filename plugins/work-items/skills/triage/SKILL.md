@@ -458,17 +458,17 @@ Read [context/apply-outcome.md](context/apply-outcome.md) once the category and 
 
 Both triage bug reports; they meet when the bound tracker is `jira` and a new ticket is wanted.
 
-- **`atlassian:triage-issue` (official marketplace plugin, opt-in)**: searches Jira for duplicates
-  and offers to file a ticket or comment on one; what it reads and writes is in the pointer records.
+- **`atlassian:triage-issue` (official marketplace plugin, opt-in)**: triages a bug report against
+  Jira and can write Jira issues, invoked as `/atlassian:triage-issue`
+  ([records](reference/native-surfaces.md)).
 - **This skill (marketplace plugin)**: moves existing raw intake through the triage states; through
   the `jira` adapter it creates nothing.
 
 **Routing:** with a `jira` binding, a request to create a ticket goes to `/atlassian:triage-issue`
 (if enabled); triaging existing items stays here.
 
-**Mutation gate:** that skill creates or comments on Jira issues, so it runs only when the person
-asks for a ticket, never from an autonomous lane. The pointers behind these decisions are in
-[reference/native-surfaces.md](reference/native-surfaces.md).
+**Mutation gate:** that skill writes Jira issues, so it runs only when the person asks for a
+ticket, never from an autonomous lane.
 
 **Objection window.** When `triage_objection_window_hours` resolved above 0, every outcome that
 applies the autonomous-eligible role label also posts an "Objection window until `<UTC>`" comment

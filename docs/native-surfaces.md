@@ -1350,7 +1350,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `atlassian:spec-to-backlog` → `work-items:decompose`
 
-- **Verdict:** `complementary`: Both turn a spec into a backlog. Our jira adapter is consume-only and creates no items, so decompose cannot publish to Jira. With a jira binding, decompose keeps slicing, classification and approval, and routes the publish step to /atlassian:spec-to-backlog (if enabled), which creates the Jira epic and tickets; every other tracker publishes through the seam.
+- **Verdict:** `complementary`: Both turn a spec into a backlog. Our jira adapter is consume-only and creates no items, so decompose cannot publish to Jira. With a jira binding, decompose keeps slicing, classification and approval; when the source is a Confluence page, the one input that skill's workflow starts from, it routes the publish step to /atlassian:spec-to-backlog (if enabled) with the approved slices as the breakdown to keep, and any other source is reported for manual entry. Every other tracker publishes through the seam.
 - **Integration:** `route`
 - **Native surface:** `atlassian:spec-to-backlog` (first-party marketplace plugin; markers: none)
 - **Our component:** `work-items:decompose` (skill)

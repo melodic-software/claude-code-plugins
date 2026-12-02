@@ -192,8 +192,9 @@ Iterate one question at a time until the user approves, never publish an unappro
 ### 4. Publish items
 
 When the bound tracker is `jira`, this step cannot run: that adapter is consume-only and creates no
-items. Hand the approved breakdown to `/atlassian:spec-to-backlog` (if enabled) to publish, else
-report it for manual entry ("Boundary" below).
+items. When the source is a Confluence page, hand that page to `/atlassian:spec-to-backlog` (if
+enabled) with the slices approved at Step 3 as the breakdown to keep; otherwise report the approved
+breakdown for manual entry ("Boundary" below).
 
 For each approved item, create a work item via the seam (`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/work-item-tracker.sh create-item`; `/work-items:track add` is the canonical creation path), applying the house style read at Step 3 to the container and every item. When a spec container was approved, create the **container first** ("Container lifecycle" below) and add `--parent "<container-id>"` to every item's `create-item` so each is a native sub-item. When the source is a tracker item (`#<item-number>`, or a map an accepted `Source map:` line names), attach native sub-items to it too: with no container, add `--parent "<source-item-id>"` to every item's `create-item`, so the created items become children of the source item; with a container, add it to the container's `create-item`, so the container sits under the source item and the items under the container. **Publish every blocker before the items that wait on it**, so real IDs exist to fill the `--blocked-by` edges of dependents (native dependency edges, not just body text):
 
@@ -361,17 +362,17 @@ up from the frontier.
 
 Both turn a spec into a backlog; they meet when the bound tracker is `jira`.
 
-- **`atlassian:spec-to-backlog` (official marketplace plugin, opt-in)**: builds a Jira epic and
-  its tickets from a spec; what it reads and creates is in the pointer records.
+- **`atlassian:spec-to-backlog` (official marketplace plugin, opt-in)**: creates Jira issues from a
+  Confluence spec, invoked as `/atlassian:spec-to-backlog`
+  ([records](reference/native-surfaces.md)).
 - **This skill (marketplace plugin)**: slices, classifies and publishes through the bound tracker,
   whose `jira` adapter publishes nothing.
 
-**Routing:** with a `jira` binding, this skill keeps Steps 1 to 3 and routes publishing to
-`/atlassian:spec-to-backlog` (if enabled); every other tracker publishes here.
+**Routing:** with a `jira` binding, this skill keeps Steps 1 to 3; for a Confluence page source it
+routes publishing to `/atlassian:spec-to-backlog` (if enabled), and any other source is reported for
+manual entry. Every other tracker publishes here.
 
-**Mutation gate:** that skill creates Jira issues, so it runs only on the approved breakdown, never
-before Step 3's approval. The pointers behind these decisions are in
-[reference/native-surfaces.md](reference/native-surfaces.md).
+**Mutation gate:** that skill creates Jira issues, so it runs only after Step 3's approval.
 
 ## Spoke paths
 
