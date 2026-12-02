@@ -47,8 +47,9 @@ fi
 ```
 
 List recurring items (adapter: "List items", `--label <resolved recurring-maintenance label>`,
-`--state all`, with bodies, bare read; on local-markdown that is `work-item-tracker.sh list-items
---label <label> --state all`, never a direct read of the item files) and cross-reference by each body's
+`--state all`, with bodies, bare read; on local-markdown, `work-item-tracker.sh list-items
+--label <label> --state all` lists the items without bodies, so read each one's body from its file,
+`<storage_dir>/<number>.md`) and cross-reference by each body's
 `<!-- recurring-schedule id=<id> -->` line, never by title
 ([`reference/issue-conventions.md`](../../../reference/issue-conventions.md)
 "Recurring marker"): schedule ids no item's marker names are orphaned. Report a labeled item with

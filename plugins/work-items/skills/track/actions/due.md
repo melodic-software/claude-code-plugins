@@ -41,8 +41,8 @@ For days-overdue computation, calculate `(today - next_due)` in days when presen
 
 1. **Cross-reference with open items.** For each due recurring item, check if one already exists
    (adapter: "List items", `--label <resolved recurring-maintenance label>`, with bodies, bare
-   read; on local-markdown that is `work-item-tracker.sh list-items --label <label>`, never a
-   direct read of the item files). An item matches the row whose `id` its body's `<!-- recurring-schedule id=<id> -->` line
+   read; on local-markdown, `work-item-tracker.sh list-items --label <label>` lists the items
+   without bodies, so read each one's body from its file, `<storage_dir>/<number>.md`). An item matches the row whose `id` its body's `<!-- recurring-schedule id=<id> -->` line
    names, exactly, never by title
    ([`reference/issue-conventions.md`](../../../reference/issue-conventions.md)
    "Recurring marker"). List an open labeled item with no marker under the orphaned entries as
