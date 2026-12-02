@@ -28,7 +28,7 @@ starts. The plugin has two kinds of configuration:
 
 Action routing: no argument or `check` runs the check; `apply` runs the check, then writes the
 repository file, plus, on an explicit yes to the convention-home offer, the instruction-file region
-and the `.gitignore` line (`apply` step 5). Re-running either reads the current state again. With complete
+and the `.gitignore` line (`apply` step 4). Re-running either reads the current state again. With complete
 `<key>=<value>` arguments, nothing asks a question; the one confirmation is a diff to an existing
 file (`apply` step 4).
 
@@ -105,7 +105,7 @@ Report a PASS/INFO/WARN table. Write nothing.
    same-session `check` can still show the old value. Then report the observed effective settings,
    never an unobserved change.
 
-## `apply` (writes `docs/conventions/education.yaml`, and the step 5 region and ignore line on a yes)
+## `apply` (writes `docs/conventions/education.yaml`, and the step 4 region and ignore line on a yes)
 
 1. Run `check` and show its table.
 2. **Resolve the values.** With complete `<key>=<value>` arguments, use them. Otherwise ask one key at
@@ -120,11 +120,7 @@ Report a PASS/INFO/WARN table. Write nothing.
    "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" explain_starting_rung=peer
    ```
 
-   Pass a key the operator accepts at the plugin default as `--default <key>` instead of
-   `<key>=<value>`, so a later change to that default reaches it; `<key>=<value>` records the
-   team's choice, which the script never changes. The script also records `written_against` and
-   `provenance:`, so a file with no record, or one written against another plugin version, shows a
-   diff even when no value changes.
+   Pass `--default <key>` as `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` "Defaults" says.
 
    The script writes only the keys named on the command line and keeps every other line of an
    existing file. It validates the existing file first, and over it fixes only a value that is
@@ -141,33 +137,9 @@ Report a PASS/INFO/WARN table. Write nothing.
    goes to a new temp file beside the target and is renamed over it. A directory or file in the way
    is a one-line refusal. A missing file is created. A value already in place prints
    `already configured` and writes nothing.
-4. **An existing file that would change** exits 3 and prints a unified diff without writing. Show
-   the operator that diff and ask whether to write it. Only on an explicit yes, re-run the same
-   call with `--yes`; on anything else, stop with the file unchanged. A request to "set it" is not
-   a yes to a diff the operator has not seen.
-   When the convention-home offer prints below the diff, ask about it too (the next step) before
-   any re-run, since `--yes` writes both.
-5. **The convention-home offer.** When the repository's `AGENTS.md` or `CLAUDE.md` binds no
-   convention home, the script prints an offer: with the operator's confirmation it adds a
-   convention-home pointer region to that instruction file (creating `AGENTS.md` when neither
-   exists or `CLAUDE.md` only imports it) and the personal override ignore line
-   `docs/conventions/**/*.local.*` to `.gitignore`, the only files `apply` writes outside
-   `docs/conventions/`. It prints the offer at the end of an exit 0 run and below the diff of an
-   exit 3 run, so show the operator stdout on exit 0 too. Ask whether to add the region and the
-   ignore line. Only on an explicit yes, re-run the same call with `--yes`, which also writes any
-   diff shown with it. On a no, run `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --decline`
-   alone: it records the decline in the instruction file, and the next run does not offer again.
-   To write a shown diff without the region, run `--decline` first, then the same call with
-   `--yes`. When the instruction file or `.gitignore` is a symlink or hard link the script will
-   not write through, it prints a one-line refusal in place of the offer, with the same exit
-   code: show it, and do not re-run with `--yes`, which that refusal stops with exit 1. A refused
-   instruction file refuses `--decline` too, so the operator fixes the link or adds the region by
-   hand.
-6. **Verify.** Re-run `check` and report the value from its table, not from the write. Then the
-   tracked-file pair: `git check-ignore -v docs/conventions/education.yaml` reports no match (a
-   match means the team never receives the file: say so, and leave `.gitignore` to the operator),
-   and `git ls-files --error-unmatch docs/conventions/education.yaml` exits 0. Non-zero right after
-   a fresh write means "written but untracked: commit it to share with the team", never success.
+4. **Diff, convention-home offer and verify.** Follow `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` from "A file that would
+   change" through "Verify", with `<file>` = `docs/conventions/education.yaml` and `<apply-script>` =
+   `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs"`.
 
 ## Output
 
@@ -188,6 +160,6 @@ rerun observes it.
 - Do not write the plugin cache, Claude Code user settings, or `pluginConfigs`, per the uniform
   setup contract (`docs/plugin-philosophy.md` "Setup is explicit and repeatable" in the
   marketplace repository).
-- Write no file other than `docs/conventions/education.yaml`, except the `apply` step 5 region and
+- Write no file other than `docs/conventions/education.yaml`, except the `apply` step 4 region and
   ignore line on an explicit yes, and never commit.
 - Do not invent an organization, repository, marketplace, or environment-variable prefix.

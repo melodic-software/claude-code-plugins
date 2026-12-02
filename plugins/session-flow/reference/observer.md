@@ -13,6 +13,20 @@ one per kind of session, and one switch, `observer_enabled`:
 `running-retro` owns the analysis method, the finding taxonomy, redaction and the ledger; both parts
 write to that ledger and add no second format.
 
+## Contents
+
+- [Live checks](#live-checks)
+- [Catch-up](#catch-up)
+- [Redaction and the untrusted-data boundary](#redaction-and-the-untrusted-data-boundary)
+- [The analysis run: flags and the `--bare` / auth coupling](#the-analysis-run-flags-and-the---bare--auth-coupling)
+- [Model and effort](#model-and-effort)
+- [When a run counts as failed](#when-a-run-counts-as-failed)
+- [Short sessions and run usage](#short-sessions-and-run-usage)
+- [Config (userConfig)](#config-userconfig)
+- [Self-trigger guard](#self-trigger-guard)
+- [Findings-return channel](#findings-return-channel)
+- [Deferred alternatives (with triggers)](#deferred-alternatives-with-triggers)
+
 ## Live checks
 
 **When.** On the main thread only (never a subagent's steps), on every `observer_step_every`th

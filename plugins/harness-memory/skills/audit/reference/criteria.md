@@ -141,7 +141,7 @@ future session instead of relocating them.
 
 Rather than reading a single scope, resolve the **effective** state with the algorithm the sibling
 `stateless` skill already owns in
-[Step 3: Resolve the effective state](../../stateless/context/status.md#step-3-resolve-the-effective-state),
+[status](../../stateless/context/status.md), "Step 3: Resolve the effective state",
 which also holds the precedence it applies and its pointers. A `false` in a lower-precedence scope
 does not by itself disable the destination.
 When the resolved state is off, either name a destination that does load or state that enabling auto

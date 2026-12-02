@@ -7,7 +7,7 @@ in the order SKILL.md "The exercised scope" gives.
 ## Config
 
 Read every layer the setup skill's
-[config merge model](../../setup/SKILL.md#the-config-merge-model) names, in its order, and merge
+[config merge model](../../setup/SKILL.md), "The config merge model" names, in its order, and merge
 them as it says: a later layer overrides a scalar and unions a list. The user layer is the two
 `userConfig` values SKILL.md "Variables" renders, `operators` and `max_mutants` (read as
 `max-mutants`); an invalid one is named with its value and dropped, as the merge model says. A layer that cannot be read is reported unreadable and skipped. The scope

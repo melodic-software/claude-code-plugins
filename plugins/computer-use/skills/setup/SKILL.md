@@ -67,7 +67,7 @@ is not.
 This is why the skill exists. In our measurement, Claude's synthesized input did not hold off
 the OS idle timeout, so a session dies on schedule regardless of how busy Claude is (the
 measurement:
-[failure-diagnostics.md](../diagnose/reference/failure-diagnostics.md#the-idle-timer-does-not-see-claude),
+[failure-diagnostics.md](../diagnose/reference/failure-diagnostics.md), "The idle timer does not see Claude",
 measured 2026-08-10 on Windows 11; recheck when a release changes how synthesized input
 interacts with the OS idle timer). Probe and report the **measured numbers**:
 
@@ -109,7 +109,7 @@ class of confusion, and knowing it up front is cheaper than diagnosing it later.
 If any known focus-stealing utility is running (peripheral suites, overlays, launchers), report
 it as INFO with the retry pattern from the diagnostics reference. This is a nuisance, not a
 blocker: in our measurement the gate refused the action rather than sending it to the wrong app
-([failure-diagnostics.md](../diagnose/reference/failure-diagnostics.md#x-is-not-in-the-allowed-applications-and-is-currently-in-front)).
+([failure-diagnostics.md](../diagnose/reference/failure-diagnostics.md), "'X is not in the allowed applications and is currently in front'").
 
 - **Pointer**: for the per-app approval gate such a window runs into, see
   [Computer use: Approve apps per session](https://code.claude.com/docs/en/computer-use#approve-apps-per-session).

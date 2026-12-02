@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.1
+standards-contract: 2.0.2
 ---
 
 <!-- GENERATED from docs/contracts/standards/README.md by scripts/sync-shared-copies.sh. Do not edit this copy:
@@ -24,6 +24,24 @@ copy or a consumer index conforms to.
 
 This file is synced into plugin binding copies, its text unchanged under a generated header, so it contains no
 relative markdown links; neighboring files are named in backticks instead.
+
+## Contents
+
+- [Layers and precedence](#layers-and-precedence)
+- [The index](#the-index)
+- [Standards files](#standards-files)
+- [Paved paths](#paved-paths)
+- [Personal overrides (in-root only)](#personal-overrides-in-root-only)
+- [User-global layer](#user-global-layer)
+- [Personal subscriptions](#personal-subscriptions)
+- [Org layer](#org-layer)
+- [Guidance layer](#guidance-layer)
+- [Review criteria: `REVIEW.md`](#review-criteria-reviewmd)
+- [Concern file: `docs/conventions/standards.yaml`](#concern-file-docsconventionsstandardsyaml)
+- [Resolution ladder](#resolution-ladder)
+- [`.claude/rules` seam (division of content)](#clauderules-seam-division-of-content)
+- [Setup and migration (normative)](#setup-and-migration-normative)
+- [Versioning](#versioning)
 
 ## Layers and precedence
 
@@ -242,7 +260,7 @@ index, so the standards they follow reach every repository they work in.
 
   ```yaml
   ---
-  standards-contract: 2.0.1
+  standards-contract: 2.0.2
   trusted_owners:
     - my-org
   standards_repositories:

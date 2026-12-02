@@ -6,6 +6,15 @@ Full detail for `/source-control:worktree cleanup [<path>...] [--dry-run]`. SKIL
 
 The nightly reap (`<scripts-dir>/worktree-reap.sh`) records why it kept or removed each worktree in its run file, `${XDG_STATE_HOME:-~/.local/state}/worktree-reap/runs/<utc>.jsonl`. When a worktree you are cleaning up is in the newest run file, read its row first: the facts there are why the reap did not remove it. A row with `"cache":"hit"` in its `worktree-reap` facts reused an earlier run's verdict; its `cached_from` names the run file that holds the full facts. A row marked `review` goes to the `review` action ([review.md](review.md)), which makes its work durable before a cleanup removes it.
 
+## Contents
+
+- [Scope: explicit paths or the whole repository](#scope-explicit-paths-or-the-whole-repository)
+- [Step 1: Prune orphaned metadata](#step-1-prune-orphaned-metadata)
+- [Step 2: Identify cleanup candidates](#step-2-identify-cleanup-candidates)
+- [Step 3: Present candidates](#step-3-present-candidates)
+- [Step 4: Execute or report](#step-4-execute-or-report)
+- [Step 5: Verify physical deletion, prune, and report](#step-5-verify-physical-deletion-prune-and-report)
+
 ## Scope: explicit paths or the whole repository
 
 Settle the scope before Step 1. Strip `--dry-run` from the arguments; what remains are worktree paths.

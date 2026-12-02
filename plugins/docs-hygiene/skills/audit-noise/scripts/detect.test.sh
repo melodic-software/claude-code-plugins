@@ -1279,6 +1279,11 @@ table_out="$(bash "$DETECT" "$TABLE")"
 assert_contains "table consumer row flags as enum-list" "$table_out" "Finding shape: enum-list"
 assert_not_contains "table separator is not a finding excerpt" "$table_out" "Finding excerpt: |---|"
 
+TABLE_PATH="$TEST_TMPDIR/table-path.md"
+printf '%s\n' '| File | Role |' '|---|---|' '| plugins/foo/SKILL.md | reads it |' >"$TABLE_PATH"
+table_path_out="$(bash "$DETECT" "$TABLE_PATH")"
+assert_not_contains "table repository path is not enum-list" "$table_path_out" "Finding shape: enum-list"
+
 PLUGINS_NOUN="$TEST_TMPDIR/plugins-noun.md"
 printf '%s\n' 'The following three plugins consume this rule.' >"$PLUGINS_NOUN"
 plugins_out="$(bash "$DETECT" "$PLUGINS_NOUN")"
