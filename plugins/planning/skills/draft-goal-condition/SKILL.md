@@ -226,7 +226,10 @@ doctrine and is out of scope.
 
 Emit the final, counter-passed condition as a paste region the person copies after typing `/goal` and a space
 themselves, since the copied text holds the condition only. One instruction line, then the
-condition alone; no line of the region starts with `/goal`:
+condition alone; no line of the region starts with `/goal`. The instruction line is the `/goal`
+suggestion: when native suggestions are off (Routing below), or under `--unattended`, leave it out
+and emit the condition between the rails alone, writing `Withheld suggestion (unattended): /goal`
+under `--unattended`:
 
 ```text
 Type `/goal ` (with a trailing space), then paste everything between the dashed lines. Confirm the `◎ /goal active` indicator appears after you send it; if it is missing, redo it:
@@ -247,7 +250,7 @@ When the `ProposeGoal` tool resolves in this session, also propose the condition
 the conditions the Routing paragraph below lists. The tool has its own, lower cap: read it from
 [reference/native-goal.md](reference/native-goal.md) at run time, re-run the Step 3 counter with
 `--limit <that cap>` first, and propose only a condition that passes it and contains no tab
-character (why: [reference/native-goal.md](reference/native-goal.md)). The paste-ready line is
+character (why: [reference/native-goal.md](reference/native-goal.md)). The condition is
 emitted either way.
 
 When Step 0.5 ran, emit the run contract in `reference/run-contract.md` beside the condition.
