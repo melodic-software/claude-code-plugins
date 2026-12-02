@@ -453,14 +453,14 @@ test("intake-triage.yml: each job keeps its own least-privilege permissions", ()
     "intake-triage-fallback": READ_CALL,
     "post-triage": { actions: "read", contents: "read", issues: "write" },
     "apply-verdict": { contents: "read", "id-token": "write" },
-    "refine-select": { contents: "read", issues: "read", "pull-requests": "read" },
-    "refine-key-credit": { actions: "read" },
-    "refine-issue": { contents: "read" },
-    "refine-issue-handoff": {},
-    "refine-issue-subscription": { contents: "read" },
-    "refine-issue-fallback": { contents: "read" },
-    "apply-refinement": { contents: "read", "id-token": "write" },
-    "dispatch-refined-triage": { actions: "write" },
+    "elaborate-select": { contents: "read", issues: "read", "pull-requests": "read" },
+    "elaborate-key-credit": { actions: "read" },
+    "elaborate-issue": { contents: "read" },
+    "elaborate-issue-handoff": {},
+    "elaborate-issue-subscription": { contents: "read" },
+    "elaborate-issue-fallback": { contents: "read" },
+    "apply-elaboration": { contents: "read", "id-token": "write" },
+    "dispatch-elaborated-triage": { actions: "write" },
     "triage-split-children": { actions: "write" },
   });
 });
@@ -513,7 +513,7 @@ test("intake-triage.yml: apply-verdict writes as the lanes App only after a post
     .map(([id]) => id);
   assert.deepEqual(
     minting,
-    ["intake-triage", "intake-triage-subscription", "intake-triage-fallback", "apply-verdict", "apply-refinement"],
+    ["intake-triage", "intake-triage-subscription", "intake-triage-fallback", "apply-verdict", "apply-elaboration"],
     "only the read runner's calls, for its check-broker job, and the two script writers can request an OIDC token",
   );
   assert.deepEqual(workflow("intake-triage.yml").permissions, {}, "no workflow-level grant");
@@ -558,18 +558,18 @@ test("maintenance-tidy-code-upkeep.yml, pr-refine.yml, pr-unblock.yml and work-r
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
 
-test("intake-triage.yml: a thin issue's refinement runs its model with no write token and writes through the lanes App only", () => {
+test("intake-triage.yml: a thin issue's elaboration runs its model with no write token and writes through the lanes App only", () => {
   const { jobs } = workflow("intake-triage.yml");
-  const leg = workflow("intake-triage-refine-leg.yml").jobs.leg;
-  const select = jobs["refine-select"];
-  const model = jobs["refine-issue"];
-  const handoff = jobs["refine-issue-handoff"];
-  const sub = jobs["refine-issue-subscription"];
-  const fallback = jobs["refine-issue-fallback"];
-  const credit = jobs["refine-key-credit"];
-  const apply = jobs["apply-refinement"];
-  const again = jobs["dispatch-refined-triage"];
-  const LEG = "./.github/workflows/intake-triage-refine-leg.yml";
+  const leg = workflow("intake-triage-elaborate-leg.yml").jobs.leg;
+  const select = jobs["elaborate-select"];
+  const model = jobs["elaborate-issue"];
+  const handoff = jobs["elaborate-issue-handoff"];
+  const sub = jobs["elaborate-issue-subscription"];
+  const fallback = jobs["elaborate-issue-fallback"];
+  const credit = jobs["elaborate-key-credit"];
+  const apply = jobs["apply-elaboration"];
+  const again = jobs["dispatch-elaborated-triage"];
+  const LEG = "./.github/workflows/intake-triage-elaborate-leg.yml";
   assert.deepEqual(select.permissions, { contents: "read", issues: "read", "pull-requests": "read" });
   for (const job of [model, sub, fallback]) {
     assert.equal(job.uses, LEG);
@@ -582,12 +582,12 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   assert.deepEqual(apply.permissions, { contents: "read", "id-token": "write" });
   assert.deepEqual(again.permissions, { actions: "write" }, "the dispatch grant is not on the job with the App token");
   assert.deepEqual(select.needs, ["check-born-triaged", "apply-verdict"]);
-  assert.deepEqual(model.needs, ["refine-select", "refine-key-credit"]);
-  assert.deepEqual(handoff.needs, ["refine-select", "refine-key-credit", "refine-issue"]);
-  assert.deepEqual(sub.needs, ["refine-select", "refine-key-credit", "refine-issue", "refine-issue-handoff"]);
-  assert.deepEqual(fallback.needs, ["refine-select", "refine-issue-subscription"]);
-  assert.deepEqual(apply.needs, ["check-born-triaged", "refine-select", "refine-issue", "refine-issue-subscription", "refine-issue-fallback"]);
-  assert.deepEqual(again.needs, ["apply-refinement"]);
+  assert.deepEqual(model.needs, ["elaborate-select", "elaborate-key-credit"]);
+  assert.deepEqual(handoff.needs, ["elaborate-select", "elaborate-key-credit", "elaborate-issue"]);
+  assert.deepEqual(sub.needs, ["elaborate-select", "elaborate-key-credit", "elaborate-issue", "elaborate-issue-handoff"]);
+  assert.deepEqual(fallback.needs, ["elaborate-select", "elaborate-issue-subscription"]);
+  assert.deepEqual(apply.needs, ["check-born-triaged", "elaborate-select", "elaborate-issue", "elaborate-issue-subscription", "elaborate-issue-fallback"]);
+  assert.deepEqual(again.needs, ["apply-elaboration"]);
 
   const groups = Object.values(jobs)
     .map((job) => job.concurrency?.group)
@@ -601,8 +601,8 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
     evaluate(select.if, { "needs.apply-verdict.result": result, "needs.apply-verdict.outputs.stopped": stopped, "needs.apply-verdict.outputs.held": held });
   assert.equal(selects("success", ""), true);
   assert.equal(selects("failure", ""), false);
-  assert.equal(selects("success", "kill-switch"), false, "a kill-switch stop of apply-verdict refines nothing");
-  assert.equal(selects("success", "", "true"), false, "a verdict a fault held refines nothing");
+  assert.equal(selects("success", "kill-switch"), false, "a kill-switch stop of apply-verdict elaborates nothing");
+  assert.equal(selects("success", "", "true"), false, "a verdict a fault held elaborates nothing");
   assert.equal(jobs["apply-verdict"].outputs.held, "${{ steps.verdict.outputs.held }}");
   assert.equal(jobs["apply-verdict"].steps.find((s) => s.id === "verdict")?.run, 'node ".base/$SCRIPT"');
   assert.equal(jobs["apply-verdict"].steps.find((s) => s.id === "verdict")?.env?.API_BUDGET_HOLD, "1", "a rate-guard stop holds the verdict green");
@@ -610,20 +610,20 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   const creditRead = credit.steps.find((s) => s.id === "credit");
   assert.match(creditRead.uses, SELECT);
   assert.equal(creditRead["continue-on-error"], true);
-  assert.deepEqual(creditRead.with, { leg: "start", role: "intake", "key-job": "refine-issue", "window-hours": "${{ vars.KEY_CREDIT_WINDOW_HOURS }}", "reset-at": "${{ vars.KEY_CREDIT_RESET_AT }}", "probe-minutes": "0" });
+  assert.deepEqual(creditRead.with, { leg: "start", role: "intake", "key-job": "elaborate-issue", "window-hours": "${{ vars.KEY_CREDIT_WINDOW_HOURS }}", "reset-at": "${{ vars.KEY_CREDIT_RESET_AT }}", "probe-minutes": "0" });
   assert.deepEqual(credit.outputs, { "next-leg": "${{ steps.credit.outputs.next-leg }}", "next-reason": "${{ steps.credit.outputs.next-reason }}", marker: "${{ steps.credit.outputs.marker }}" });
   assert.equal(credit.steps.find((s) => s.name === "Report the skipped key leg").if, "steps.credit.outputs.next-leg == 'subscription'");
-  const picked = (refine, mode = "refine", gate = "") => ({
-    "needs.refine-select.outputs.refine": refine,
-    "needs.refine-select.outputs.mode": mode,
-    "needs.refine-key-credit.outputs.next-leg": gate,
+  const picked = (elaborate, mode = "elaborate", gate = "") => ({
+    "needs.elaborate-select.outputs.elaborate": elaborate,
+    "needs.elaborate-select.outputs.mode": mode,
+    "needs.elaborate-key-credit.outputs.next-leg": gate,
   });
   assert.equal(evaluate(model.if, picked("true")), true, "a failed credit read runs the key");
   assert.equal(evaluate(model.if, picked("true", "size-split")), true);
   assert.equal(evaluate(model.if, picked("false")), false);
   assert.equal(evaluate(model.if, picked("true", "size-decline")), false, "a size-split decline runs no model");
-  assert.equal(evaluate(model.if, picked("true", "refine", "subscription")), false, "a credit-stopped key is skipped");
-  assert.equal(evaluate(model.if, picked("true", "refine", "key")), true);
+  assert.equal(evaluate(model.if, picked("true", "elaborate", "subscription")), false, "a credit-stopped key is skipped");
+  assert.equal(evaluate(model.if, picked("true", "elaborate", "key")), true);
   const legStep = (id) => leg.steps.find((s) => s.id === id);
   for (const name of ["key", "subscription", "fallback"]) {
     assert.match(legStep(`credential-${name}`).uses, SELECT);
@@ -647,10 +647,10 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
     ],
     "each leg is passed its own credential and no other",
   );
-  assert.equal(model.with.marker, "${{ needs.refine-key-credit.outputs.marker }}");
-  assert.equal(sub.with.reason, "${{ needs.refine-issue.outputs.next-reason || needs.refine-key-credit.outputs.next-reason }}");
-  assert.equal(sub.with["fallback-set"], "${{ needs.refine-issue-handoff.outputs.fallback-set == 'true' }}");
-  assert.equal(fallback.with.reason, "${{ needs.refine-issue-subscription.outputs.next-reason }}");
+  assert.equal(model.with.marker, "${{ needs.elaborate-key-credit.outputs.marker }}");
+  assert.equal(sub.with.reason, "${{ needs.elaborate-issue.outputs.next-reason || needs.elaborate-key-credit.outputs.next-reason }}");
+  assert.equal(sub.with["fallback-set"], "${{ needs.elaborate-issue-handoff.outputs.fallback-set == 'true' }}");
+  assert.equal(fallback.with.reason, "${{ needs.elaborate-issue-subscription.outputs.next-reason }}");
   assert.deepEqual(stepSecrets(handoff), ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"]);
   const steps = leg.steps.map((s) => s.name);
   const next = legStep("next");
@@ -664,21 +664,21 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   assert.equal(leg.steps.find((s) => s.name === "Record the leg").with["fallback-reason"], "${{ inputs.leg != 'key' && steps.credential.outputs.fallback-reason || '' }}");
   assert.match(legStep("credit-marker").if, /inputs\.leg == 'key'/, "only the key leg writes the key's credit-stop marker");
   assert.equal(legStep("credit-marker-upload").with.name, "key-credit-stop-INTAKE_CLAUDE_API_KEY");
-  const leg2 = (refine, keyNext, mode = "refine", gate = "") => ({ ...picked(refine, mode, gate), "needs.refine-issue.outputs.next-leg": keyNext });
+  const leg2 = (elaborate, keyNext, mode = "elaborate", gate = "") => ({ ...picked(elaborate, mode, gate), "needs.elaborate-issue.outputs.next-leg": keyNext });
   for (const job of [handoff, sub]) {
-    assert.equal(evaluate(job.if, leg2("true", "", "refine", "subscription")), true, "a skipped key goes straight to the subscription");
+    assert.equal(evaluate(job.if, leg2("true", "", "elaborate", "subscription")), true, "a skipped key goes straight to the subscription");
     assert.equal(evaluate(job.if, leg2("true", "", "size-decline", "subscription")), false);
     assert.equal(evaluate(job.if, leg2("true", "subscription")), true, "a key handoff or an empty key");
     assert.equal(evaluate(job.if, leg2("true", "")), false, "a key leg that hands nothing on");
-    assert.equal(evaluate(job.if, leg2("true", "", "refine", "key")), false);
+    assert.equal(evaluate(job.if, leg2("true", "", "elaborate", "key")), false);
     assert.equal(evaluate(job.if, leg2("false", "subscription")), false);
     assert.equal(evaluate(job.if, leg2("true", "subscription", "size-decline")), false);
   }
-  const third = (refine, next) => ({ ...picked(refine), "needs.refine-issue-subscription.outputs.next-leg": next });
+  const third = (elaborate, next) => ({ ...picked(elaborate), "needs.elaborate-issue-subscription.outputs.next-leg": next });
   assert.equal(evaluate(fallback.if, third("true", "fallback")), true);
   assert.equal(evaluate(fallback.if, third("true", "")), false, "a subscription leg that hands nothing on");
   assert.equal(evaluate(fallback.if, third("false", "fallback")), false);
-  const failStep = leg.steps.find((s) => s.name === "Fail without a refinement");
+  const failStep = leg.steps.find((s) => s.name === "Fail without an elaboration");
   const fails = (present, ready, which = "subscription") =>
     evaluate(failStep.if, {
       "inputs.leg": which,
@@ -692,22 +692,22 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   assert.equal(fails("false", "false"), false, "every token empty ends with the credential call's warning");
   assert.equal(fails("true", "true"), true, "a leg that ran and left nothing fails");
   assert.equal(fails("false", "", "fallback"), true, "an empty fallback token fails the last leg");
-  const refined = (key, subscription, mode = "refine", third = "") => ({
+  const elaborated = (key, subscription, mode = "elaborate", third = "") => ({
     ...picked("true", mode),
-    "needs.refine-issue.outputs.refined": key,
-    "needs.refine-issue-subscription.outputs.refined": subscription,
-    "needs.refine-issue-fallback.outputs.refined": third,
+    "needs.elaborate-issue.outputs.elaborated": key,
+    "needs.elaborate-issue-subscription.outputs.elaborated": subscription,
+    "needs.elaborate-issue-fallback.outputs.elaborated": third,
   });
-  assert.equal(evaluate(apply.if, refined("", "false", "refine", "true")), true);
-  assert.equal(evaluate(apply.if, refined("true", "")), true);
-  assert.equal(evaluate(apply.if, refined("false", "true")), true);
-  assert.equal(evaluate(apply.if, refined("false", "")), false);
-  assert.equal(evaluate(apply.if, refined("", "false")), false);
-  assert.equal(evaluate(apply.if, refined("", "", "size-decline")), true);
-  assert.equal(evaluate(apply.if, { ...refined("", "", "size-decline"), "needs.refine-select.outputs.refine": "false" }), false);
-  assert.match(apply.steps.find((step) => step.name === "Download the refinement").if, /needs\.refine-select\.outputs\.mode != 'size-decline'/);
-  assert.equal(evaluate(again.if, { "needs.apply-refinement.outputs.redispatch": "true" }), true);
-  assert.equal(evaluate(again.if, { "needs.apply-refinement.outputs.redispatch": "" }), false);
+  assert.equal(evaluate(apply.if, elaborated("", "false", "elaborate", "true")), true);
+  assert.equal(evaluate(apply.if, elaborated("true", "")), true);
+  assert.equal(evaluate(apply.if, elaborated("false", "true")), true);
+  assert.equal(evaluate(apply.if, elaborated("false", "")), false);
+  assert.equal(evaluate(apply.if, elaborated("", "false")), false);
+  assert.equal(evaluate(apply.if, elaborated("", "", "size-decline")), true);
+  assert.equal(evaluate(apply.if, { ...elaborated("", "", "size-decline"), "needs.elaborate-select.outputs.elaborate": "false" }), false);
+  assert.match(apply.steps.find((step) => step.name === "Download the elaboration").if, /needs\.elaborate-select\.outputs\.mode != 'size-decline'/);
+  assert.equal(evaluate(again.if, { "needs.apply-elaboration.outputs.redispatch": "true" }), true);
+  assert.equal(evaluate(again.if, { "needs.apply-elaboration.outputs.redispatch": "" }), false);
 
   for (const job of [select, leg, apply]) {
     const checkout = job.steps.find((s) => s.uses?.startsWith("actions/checkout@"));
@@ -722,10 +722,10 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   assert.equal(run.with.role, "intake");
   assert.equal(run.with["permission-mode"], "dontAsk");
   assert.deepEqual(run.with.tools.trim().split("\n"), ["Read", "Grep", "Glob", "WebFetch"]);
-  assert.deepEqual(run.with["allowed-tools"].trim().split("\n"), ["Read(./refine-data/**)", ...domains.map((d) => `WebFetch(domain:${d})`)]);
+  assert.deepEqual(run.with["allowed-tools"].trim().split("\n"), ["Read(./elaborate-data/**)", ...domains.map((d) => `WebFetch(domain:${d})`)]);
   assert.deepEqual(run.with["disallowed-tools"].trim().split("\n"), ["Bash", "Edit", "Write", "NotebookEdit", "WebSearch", "Agent", "Skill", "mcp__*"]);
-  assert.equal(run.with["prompt-file"], "${{ runner.temp }}/refine-prompt.md");
-  assert.equal(run.with["json-schema-file"], "${{ runner.temp }}/refine-schema.json");
+  assert.equal(run.with["prompt-file"], "${{ runner.temp }}/elaborate-prompt.md");
+  assert.equal(run.with["json-schema-file"], "${{ runner.temp }}/elaborate-schema.json");
   assert.doesNotMatch(JSON.stringify(leg), /bypassPermissions|dangerously|--bare|setting-sources/);
   assert.ok(!leg.steps.some((s) => s.uses?.startsWith("anthropics/claude-code-action@")));
   const collect = legStep("collect");
@@ -743,17 +743,17 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   const step = (job, id) => job.steps.find((s) => s.id === id);
   assert.match(step(select, "who").run, /apply-verdict\.mjs --check$/);
   assert.match(step(apply, "who").run, /apply-verdict\.mjs --check$/);
-  assert.equal(step(apply, "config").with.activity, "apply-refinement");
+  assert.equal(step(apply, "config").with.activity, "apply-elaboration");
   const token = step(apply, "lane-token");
   assert.equal(token.with.lane, "intake-triage");
-  assert.equal(token.with.activity, "apply-refinement");
+  assert.equal(token.with.activity, "apply-elaboration");
   assert.equal(token.with["issue-number"], "${{ format('{0}', github.event.issue.number || inputs.issue-number) }}");
   for (const job of [model, sub, fallback]) assert.equal(job.with["issue-number"], token.with["issue-number"]);
   assert.equal(step(apply, "apply").run, 'node ".base/$SCRIPT" --apply');
   assert.equal(step(select, "select").env.BASE_PATH, ".base");
   assert.equal(step(apply, "apply").env.BASE_PATH, ".base");
-  assert.ok(prompt.includes('schema=$(<"$REPO_DIR/.github/scripts/intake-triage/refine-schema.json")'));
-  assert.deepEqual(JSON.parse(read("../../scripts/intake-triage/refine-schema.json")).required, ["exact", "outcome", "criteria", "dependencies", "related", "questions", "sources", "split", "external"]);
+  assert.ok(prompt.includes('schema=$(<"$REPO_DIR/.github/scripts/intake-triage/elaborate-schema.json")'));
+  assert.deepEqual(JSON.parse(read("../../scripts/intake-triage/elaborate-schema.json")).required, ["exact", "outcome", "criteria", "dependencies", "related", "questions", "sources", "split", "external"]);
 });
 
 const CI_MODE = read("../../../plugins/work-items/skills/triage/context/ci-mode.md");
@@ -2238,7 +2238,7 @@ function ifTerms(condition) {
 const SAME_REPO = "github.event.workflow_run.head_repository.full_name == github.repository";
 const DISPATCH = "github.event_name == 'workflow_dispatch'";
 const TRUSTED_TRIGGER = "./.base/.github/actions/check-trusted-trigger";
-const REFINE_SELECT = "node .base/.github/scripts/intake-triage/refine.mjs --select";
+const ELABORATE_SELECT = "node .base/.github/scripts/intake-triage/elaborate.mjs --select";
 const INTAKE_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/intake-triage\.yml@main$/;
 function orBranches(expression) {
   const branches = [];
@@ -2281,8 +2281,8 @@ function jobGates(doc, job) {
     const [, stepId] =
       String(gateJob.outputs?.[output] ?? "").match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.proceed\s*(?:== 'true' && [^|]+)?\}\}$/) ?? [];
     if (stepId && (gateJob.steps ?? []).some((step) => step.id === stepId && step.uses === TRUSTED_TRIGGER)) gates.add("author");
-    const [, selectId] = String(gateJob.outputs?.[output] ?? "").match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.refine\s*\}\}$/) ?? [];
-    if (selectId && (gateJob.steps ?? []).some((step) => step.id === selectId && String(step.run ?? "").split("\n").some((line) => line.trim() === REFINE_SELECT))) gates.add("author");
+    const [, selectId] = String(gateJob.outputs?.[output] ?? "").match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.elaborate\s*\}\}$/) ?? [];
+    if (selectId && (gateJob.steps ?? []).some((step) => step.id === selectId && String(step.run ?? "").split("\n").some((line) => line.trim() === ELABORATE_SELECT))) gates.add("author");
   }
   if (INTAKE_REUSABLE.test(String(job.uses ?? "")) && String(job.with?.["allowed-author-ids"] ?? "").trim() !== "") gates.add("author");
   if (job.uses === READ_RUNNER && job.with?.["issue-verdict"] === true) gates.add("author");
@@ -2348,7 +2348,7 @@ const evalLegReadsFallback = (job) => {
   const readers = (job.steps ?? []).filter((step) => claudeReads(withoutPresenceChecks(step)).includes(FALLBACK_SECRET));
   return readers.length > 0 && readers.every((step) => isEvalLegStep(step, job) && step.env?.CLAUDE_CODE_OAUTH_TOKEN === FALLBACK_VALUE);
 };
-const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-refine-leg.yml", "./.github/workflows/maintenance-scan-architecture-find-leg.yml"]);
+const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-elaborate-leg.yml", "./.github/workflows/maintenance-scan-architecture-find-leg.yml"]);
 const readsFallback = (job) =>
   (FALLBACK_REUSABLE.test(String(job.uses ?? "")) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (LEG_REUSABLES.has(job.uses) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
@@ -8622,7 +8622,7 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
     }
   }
   assert.deepEqual(callers.sort(), withUnblockSplit([
-    "intake-triage.yml:apply-refinement",
+    "intake-triage.yml:apply-elaboration",
     "intake-triage.yml:apply-verdict",
     "intake-triage.yml:intake-triage -> pr-run-activity-read.yml",
     "intake-triage.yml:intake-triage-subscription -> pr-run-activity-read.yml",
@@ -9146,8 +9146,8 @@ test("every job that runs or reads untrusted head content has a read-only Action
     "pr-run-plugin-evals-leg.yml": ["run-eval"],
     "maintenance-measure-skill-edit.yml": ["generate-edit", "scan", "compare-passes", "push-branch", "publish"],
     "maintenance-measure-skill-edit-pass.yml": ["run-eval", "run-eval-subscription"],
-    "intake-triage.yml": ["refine-issue", "refine-issue-subscription", "refine-issue-fallback"],
-    "intake-triage-refine-leg.yml": ["leg"],
+    "intake-triage.yml": ["elaborate-issue", "elaborate-issue-subscription", "elaborate-issue-fallback"],
+    "intake-triage-elaborate-leg.yml": ["leg"],
     "pr-review-main.yml": ["review", "review-subscription", "review-fallback"],
     "pr-review-main-leg.yml": ["review"],
     "pr-verify.yml": ["check-intent", "check-intent-subscription", "check-intent-fallback"],
