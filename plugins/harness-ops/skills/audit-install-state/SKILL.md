@@ -170,6 +170,13 @@ is a report, not a deletion list, and removing anything stays with `/disk-hygien
 skill treats the cache as managed state and leaves version directories to the product's own sweep;
 do not remove them by hand.
 
+`temp_git_clones` measures the depth-1 `plugins/cache/temp_git_*` staging clones apart from the
+versions: `total`, `bytes`, and the 25 largest under `clones` (`truncated` when cut), each with
+`bytes`, `files`, `newest` mtime, `name_epoch_utc` (the creation time in the name, or null) and
+`orphaned_at_marker` (a stat, never a read). Its reading is `unclassified-report-only` with
+`no-upstream-row`: report the count and bytes, never as a deletion list; removal stays with
+`/disk-hygiene:clean` (if enabled).
+
 Hook, guard, and denial messages that name the previous version's path after an update are
 expected, not a defect (running-session behavior: pointer below). Restart the session to pick up
 the new version.
