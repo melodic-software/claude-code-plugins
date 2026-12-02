@@ -222,8 +222,7 @@ Constraints:
 
 ### Design-canvas alternative (bundled `design` skill, run by the person)
 
-When the intent selector lands on the HTML mockup substrate and `medium` allows it (resolve it first per [reference/medium.md](reference/medium.md)), tell the user before building, except
-under `--unattended`, that the design canvas is an alternative they can run themselves; this skill builds the HTML mockup
+When the intent selector lands on the HTML mockup substrate and `medium` allows it (resolve it first per [reference/medium.md](reference/medium.md)), tell the user before building that the design canvas is an alternative they can run themselves, by the `design` row of "Boundary" below (its **Native suggestions** paragraph and `--unattended` line govern whether the offer is made); this skill builds the HTML mockup
 either way and never invokes `design`. Read [reference/design-canvas.md](reference/design-canvas.md)
 before making the offer: it holds the two options, the lifecycle difference the offer names, and the
 capture discipline. The verification record for the `design` registration is
@@ -440,10 +439,18 @@ as [real-stack.md](reference/real-stack.md#the-notes-harness) says: `git grep -n
 Before acting on a row, read [reference/boundaries.md](reference/boundaries.md) for the full rule.
 
 - **`design` (bundled skill)**: only the person runs `/design`; never run or publish the canvas or
-  cite it in tracked files. Before building on the mockup host, unless the medium keeps the view on
-  this machine or `--unattended` is set (then make no suggestion and record nothing), tell the user:
+  cite it in tracked files. **Native suggestions** are on unless `native_suggestions` resolves
+  `off`: a personal `<home>/prototype.local.yaml` value wins over the team `<home>/prototype.yaml`
+  value, which wins over the per-user value `${user_config.native_suggestions}` (a literal
+  unexpanded token means unset; any value but `on` or `off` is named and that layer dropped), with
+  `<home>` resolved and the file layers skipped as
+  [reference/config.md](../../reference/config.md#layers) says; with none set they are on. When off, skip the offer below
+  and write nothing in its place. Before building on the mockup host, unless the medium keeps the
+  view on this machine, tell the user (under `--unattended`, omit the offer and write
+  `Withheld suggestion (unattended): /design` in the output instead):
   If /design is available in your session (gate basis: the verification record in
-  [reference/bundled-design.md](reference/bundled-design.md)), you can run `/design <scope>` instead
+  [reference/bundled-design.md](reference/bundled-design.md)) and native suggestions are on
+  (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/design <scope>` instead
   of or alongside this skill for a hand-editable design canvas.
   Every offer adds that `/design`'s description should read "Make a new Design artifact from a
   brief", so the user can tell the bundled canvas from a same-named local skill; the string is
