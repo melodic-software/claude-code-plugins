@@ -798,6 +798,88 @@
     },
     {
       "native": {
+        "name": "claude-platform",
+        "class": "plugin-backed-builtin",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "discovery",
+        "skill": "read-docs",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in plugin gives the model tools to search and read the platform.claude.com developer docs; ours reads one named page from any vendor through the shared lookup and cache, checks it against raw bytes, and marks what the page does not state. They share a job only on platform.claude.com pages. Route: for such a page, prefer the claude-platform tools when they resolve in this session; keep read-docs for raw-byte verification and silences. Ruled 2026-12-01 by owner direction ('go with recommendations', native-surface review interview Q10, REPORT.md row D2).",
+      "evidence": [
+        "`claude-platform` present in the extraction as plugin-backed-builtin (the `builtin_plugins` lane), id claude-platform@builtin, version 0.1.0",
+        "markers: gated; load conditional; mcp_servers present; partial fields default_enabled, gate_flags, skills, so its component list is a floor and it may also ship skills",
+        "native description: Connects Claude to the Claude Platform developer docs (platform.claude.com) so it can search and read them while building with the Claude API (/claude-api)",
+        "invocation: model-only (MCP tools)",
+        "docs: no code.claude.com page describes it (search 2026-12-02)",
+        "our description (abridged): Read an upstream docs page through the shared docs lookup and cache, with the page's silences marked and inference kept apart; model-invocable"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_plugins lane degraded: claude-platform among the built-in plugins whose component lists are floors)",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "an extraction stops reporting `claude-platform` in the builtin_plugins lane, resolves its skills or gate flags, or a docs page starts describing it; or its tools stop covering platform.claude.com page reads",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "claude-code-guide",
+        "class": "builtin-agent",
+        "markers": [
+          "gated"
+        ]
+      },
+      "component": {
+        "plugin": "discovery",
+        "skill": "read-docs",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "The built-in agent answers 'how do I' questions about Claude Code, the Agent SDK and the Claude API; ours reads one named upstream page and grounds the answer in that page's text with silences marked. Route: plain Claude Code Q&A with no citation need goes to the claude-code-guide agent when it resolves in this session; read-docs stays for verified, cited reads. Ruled 2026-12-01 by owner direction ('go with recommendations', native-surface review interview Q10, REPORT.md row D7).",
+      "evidence": [
+        "`claude-code-guide` present in the extraction as builtin-agent",
+        "markers: gated; roster conditional; model haiku; permission mode dontAsk",
+        "native description: Use this agent when the user asks questions (\"Can Claude...\", \"Does Claude...\", \"How do I...\") about Claude Code, the Claude Agent SDK, the Claude API, Claude Tag, and claude plugin eval",
+        "invocation mode (2026-12-01, Claude Code 2.1.333): model-invocable and user-invocable",
+        "docs cross-check (sub-agents page, Built-in subagents section): documented as a built-in subagent for questions about Claude Code features",
+        "our description (abridged): Read an upstream docs page through the shared docs lookup and cache, with the page's silences marked and inference kept apart; model-invocable"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_agents lane ok; overall degraded because 2.1.333 is past the extractor's last validated build 2.1.318)",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes the built-in `claude-code-guide` agent, makes it model-disabled, or narrows its job; or the sub-agents page's Built-in subagents section changes it",
+        "verified": "2026-12-02"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
         "name": "plugin eval",
         "class": "builtin-command",
         "markers": [
