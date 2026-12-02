@@ -381,11 +381,12 @@ or primer page is written:
   and offers a local open command (context/lessons.md "Open-lesson affordance").
 
 **Routing:** when `SendUserFile` resolves in this session, send the lesson file or primer page
-with it as well as handing back the path; otherwise hand back the path and make the open offer
-only. The workspace file stays the source of truth either way.
+with it as well as handing back the path, unless the mutation gate below keeps it on the machine;
+otherwise hand back the path and make the open offer only. The workspace file stays the source of truth either way.
 
-**Mutation gate:** sending changes no file on this host; it delivers a copy to the person's
-device, so send only the lesson file or primer page, never a learning record or other workspace file.
+**Mutation gate:** sending changes no file on this host but delivers a copy off it, so a resolved
+medium whose `publishes` is false keeps the lesson on the machine, and only the lesson file or
+primer page is ever sent, never a learning record or other workspace file.
 
 ## Next
 

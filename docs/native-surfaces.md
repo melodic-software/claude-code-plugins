@@ -1313,7 +1313,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `SendUserFile` → `education:illustrate`
 
-- **Verdict:** `complementary`: The built-in tool sends a file to the person's device; ours builds the record and the page and gives their paths (or publishes the page when the medium resolver says so). When a page was built and not published and the tool resolves in this session, ours also sends the page with it (display render). Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).
+- **Verdict:** `complementary`: The built-in tool sends a file to the person's device; ours builds the record and the page and gives their paths (or publishes the page when the medium resolver says so). When a page was built, the resolver decided no medium, and the tool resolves in this session, ours also sends the page with it (display render); a resolved medium whose publishes is false keeps the page on the machine, and a published page is not sent again. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).
 - **Integration:** `route`
 - **Native surface:** `SendUserFile` (built-in tool; markers: gated)
 - **Our component:** `education:illustrate` (skill)
@@ -1343,7 +1343,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `SendUserFile` → `education:teach`
 
-- **Verdict:** `complementary`: The built-in tool sends a file to the person's device; ours writes the lesson file or primer page, hands back its path, and offers a local open command only on a host with a display. When the tool resolves in this session, ours also sends the lesson file or primer page with it (display render), on any host, so a learner on Remote Control or in a cloud session gets the page instead of a path they cannot open. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).
+- **Verdict:** `complementary`: The built-in tool sends a file to the person's device; ours writes the lesson file or primer page, hands back its path, and offers a local open command only on a host with a display. When the tool resolves in this session, ours also sends the lesson file or primer page with it (display render), on any host, so a learner on Remote Control or in a cloud session gets the page instead of a path they cannot open; a resolved medium whose publishes is false keeps the lesson on the machine. Ruled by the owner's 'go with recommendations' on native-surface review U15 (REPORT.md row D34).
 - **Integration:** `route`
 - **Native surface:** `SendUserFile` (built-in tool; markers: gated)
 - **Our component:** `education:teach` (skill)

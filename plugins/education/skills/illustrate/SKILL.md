@@ -147,8 +147,8 @@ Deliver by the JSON line's `page` and `publishes`:
   Artifact tool is absent, give both paths and say why in one line.
 - Otherwise: give the page's path and the record's path.
 
-When a page was built and not published, and `SendUserFile` resolves in this session, also send
-the page with it (`display: "render"`), as the Boundary section below says.
+When a page was built, the JSON line's `medium` is null, and `SendUserFile` resolves in this
+session, also send the page with it (`display: "render"`), as the Boundary section below says.
 
 The `markdown` format delivers the record by the same rules, with no page.
 
@@ -192,11 +192,13 @@ Both surfaces put a built page in front of the reader, so they get conflated at 
   model invokes it. Record: [reference/native-senduserfile.md](reference/native-senduserfile.md).
 - **This skill (marketplace plugin)**: builds the record and the page and gives their paths.
 
-**Routing:** when `SendUserFile` resolves in this session, send the built page with it as well as
-giving the paths; otherwise give the paths only. The page stays the copy on disk either way.
+**Routing:** when `SendUserFile` resolves in this session and no medium was resolved, send the
+built page with it as well as giving the paths; otherwise give the paths only. The page stays the
+copy on disk either way.
 
-**Mutation gate:** sending changes no file on this host; it delivers a copy to the person's device,
-so send only the built page, never the model file or the record folder.
+**Mutation gate:** sending changes no file on this host but delivers a copy off it, so a resolved
+medium whose `publishes` is false keeps the page on the machine, a published page is not sent
+again, and only the built page is ever sent, never the model file or the record folder.
 
 ## What this skill does not do
 

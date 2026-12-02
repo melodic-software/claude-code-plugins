@@ -162,7 +162,8 @@ After writing a lesson file (either format), offer to open it with one permissio
 Offer, don't auto-open. The command runs only with the user's go-ahead.
 
 When `SendUserFile` resolves in this session, also send the lesson file with it
-(`display: "render"`), on any host, as SKILL.md "Boundary, the built-in `SendUserFile` tool" says.
+(`display: "render"`), on any host, unless step 0 of "Lesson format" resolved a medium whose
+`publishes` is false, as SKILL.md "Boundary, the built-in `SendUserFile` tool" says.
 
 ## Artifact share (flavor)
 
