@@ -161,7 +161,7 @@ and then issues one `claude plugin update` per id, in parallel where Step 3 allo
 intended design, not a violation of the rule above. Re-reading state before each of sixty-odd calls
 would not close the race: an external writer can still land between the read and the call, and the
 lost write is silent. A parallel sweep re-reads the registry once, after its last call, and reruns
-alone each update that exited 0 and is still behind. The step-boundary snapshots (`mid` and `post`,
+alone each update reported `updated` whose registry version has not changed. The step-boundary snapshots (`mid` and `post`,
 and the `moved during this run:` row the gotchas Concurrency section points to) are what detect a
 change by another writer.
 
@@ -365,7 +365,9 @@ Then, for the rest of the run:
   backward move, and reports that interval and its rows in the digest's `catalog_regression`.
   The render's `catalog regression:` row reads it and is absent when the field is null.
 - **Append every mutating CLI call and its output** to `$run_dir/journal.log` as it runs, so the
-  `<new>` values that only the CLI reports survive the step that produced them:
+  `<new>` values that only the CLI reports survive the step that produced them. A parallel user sweep
+  writes each call's output to `$run_dir/.sweep.<n>.out` as it runs, names the id behind each `<n>` in
+  the journal at launch, and journals the calls once all have finished:
 
   ```bash
   { echo "\$ claude plugin update $id -s user"; claude plugin update "$id" -s user 2>&1; } \
@@ -775,9 +777,11 @@ bulk flag ([plugins CLI reference: plugin update](https://code.claude.com/docs/e
 Loop it; a single plugin's update failure is reported inline (under
 "Action needed") and does not abort the sweep for the rest.
 
-When the CLI meets the script's version gate (`PARALLEL_CLI_MIN`) the calls run `SWEEP_JOBS` at a time,
-the journal still listing one entry per id in id order. The script then re-reads the registry
-(`sweep.<mp>.json`) and reruns alone each update that exited 0 and is still behind
+When the CLI meets the script's version gate (`PARALLEL_CLI_MIN`) and more than one id is behind, the
+calls run `SWEEP_JOBS` at a time, the journal listing the calls in id order. The script then re-reads
+the registry (`sweep.<mp>.json`) and reruns alone, as a second journal entry, each update the CLI
+reported `updated` whose registry version has not changed. When that re-read fails, the report says
+lost updates were not checked. The journal names the choice on a `# user sweep:` line
 ([gotchas.md](gotchas.md), "Concurrent plugin CLI writes: only the user sweep, and it repairs lost writes").
 
 Take the ids from `fleet-state.sh --ids`, never from a hand-written `jq` over its JSON, and use the

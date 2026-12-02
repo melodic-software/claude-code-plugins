@@ -123,6 +123,22 @@ case "$verb" in
 "plugin update")
   id="${3:-}"
   scope="${5:-user}"
+  # CLAUDE_STUB_PEAK: hold each update until that many are in flight at once (at
+  # most 5 s), then log how many it saw.
+  if [[ -n "${CLAUDE_STUB_PEAK:-}" ]]; then
+    flight="$CLAUDE_STUB_LOG.flight"
+    mkdir -p "$flight/$$"
+    for ((held = 0; held < 100; held++)); do
+      in_flight=("$flight"/*)
+      ((${#in_flight[@]} < CLAUDE_STUB_PEAK)) || : >"$CLAUDE_STUB_LOG.peak"
+      [[ ! -f "$CLAUDE_STUB_LOG.peak" ]] || break
+      sleep 0.05
+    done
+    sleep 0.3
+    in_flight=("$flight"/*)
+    echo "${#in_flight[@]}" >>"$CLAUDE_STUB_LOG.flights"
+    rmdir "$flight/$$"
+  fi
   if [[ -n "${CLAUDE_STUB_UPDATE_FAIL_ID:-}" && "$id" == "$CLAUDE_STUB_UPDATE_FAIL_ID" ]]; then
     echo "Checking for updates for plugin \"$id\" at ${scope} scope…"
     echo "✘ Failed to update plugin \"$id\": Plugin not found"
@@ -484,8 +500,8 @@ sweep_case() {
   CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   local n installed="" catalog="" enabled=""
-  for n in alpha beta gamma; do
-    catalog_plugin "$case_dir" market1 "$n" 0.3.0
+  for n in alpha beta delta epsilon gamma zeta; do
+    [[ "$n" == delta ]] || catalog_plugin "$case_dir" market1 "$n" 0.3.0
     installed+=",\"$n@market1\": [{\"scope\": \"user\", \"installPath\": \"y\", \"version\": \"0.1.0\"}]"
     catalog+=",{\"name\": \"$n\", \"source\": \"$n\"}"
     enabled+=",\"$n@market1\": true"
@@ -496,16 +512,30 @@ sweep_case() {
   write "$case_dir/user_settings.json" "{\"enabledPlugins\": {${enabled#,}}}"
   setup_case "$case_dir"
   EXTRA_ENV=(CLAUDE_STUB_VERSION="$1" CLAUDE_STUB_NEW_VERSION=0.3.0 CLAUDE_STUB_LOSE_ID=gamma@market1
-    CLAUDE_STUB_UPDATE_FAIL_ID=beta@market1)
+    CLAUDE_STUB_UPDATE_FAIL_ID=beta@market1 CLAUDE_STUB_PEAK="${2:-}")
   out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal")
-  journal_calls=$(grep -o '^\$ claude plugin update [a-z]*' "$(jq -r '.run_dir' <<<"$out")/journal.log" | sed 's/.* //' | tr '\n' ' ')
+  journal="$(jq -r '.run_dir' <<<"$out")/journal.log"
+  journal_calls=$(grep -o '^\$ claude plugin update [a-z]*' "$journal" | sed 's/.* //' | tr '\n' ' ')
 }
-sweep_case 2.1.330
-assert_eq "parallel sweep: the good and the lost update both land" "alpha@market1 gamma@market1" \
+sweep_case 2.1.330 4
+assert_eq "parallel sweep: four updates run at once, never more" "4" \
+  "$(sort -n "$case_dir/claude.log.flights" | tail -n 1)"
+assert_contains "parallel sweep: the journal records the choice" "$(cat "$journal")" "# user sweep: parallel, 4 at a time"
+assert_eq "parallel sweep: an id with an unreadable catalog version is updated by one call" "1" \
+  "$(grep -c '^plugin update delta@market1' "$case_dir/claude.log")"
+assert_eq "parallel sweep: no update is reported as moved by something else" "0" \
+  "$(jq -r '.marketplaces[0].moved_during_run | length' <<<"$out")"
+assert_eq "parallel sweep: cli.calls counts every journaled call" "$(grep -c '^\$ claude ' "$journal")" \
+  "$(jq -r '.marketplaces[0].cli.calls' <<<"$out")"
+assert_eq "parallel sweep: cli.seconds counts overlapping calls once" "true" \
+  "$(sed -n 's/^# elapsed \([0-9.]*\)s, .*/\1/p' "$journal" | jq -s --argjson wall "$(jq '.marketplaces[0].cli.seconds' <<<"$out")" 'add > $wall' | tr -d '\r')"
+assert_eq "parallel sweep: the good and the lost updates all land" \
+  "alpha@market1 delta@market1 epsilon@market1 gamma@market1 zeta@market1" \
   "$(jq -r '.marketplaces[0].user_sweep.updated | map(.id) | sort | join(" ")' <<<"$out")"
 assert_eq "parallel sweep: a failed call is recorded with its own exit" "beta@market1 1" \
   "$(jq -r '.marketplaces[0].user_sweep.failed | map("\(.id) \(.rc)") | join(" ")' <<<"$out")"
-assert_eq "parallel sweep: the journal lists one entry per id in id order" "alpha beta gamma " "$journal_calls"
+assert_eq "parallel sweep: the journal lists every call in id order" \
+  "alpha beta delta epsilon gamma gamma zeta " "$journal_calls"
 assert_eq "parallel sweep: a lost registry write is rerun alone" "2" \
   "$(grep -c '^plugin update gamma@market1' "$case_dir/claude.log")"
 assert_eq "parallel sweep: the registry holds the rerun's version" "0.3.0" \
@@ -513,8 +543,13 @@ assert_eq "parallel sweep: the registry holds the rerun's version" "0.3.0" \
 assert_eq "parallel sweep: a failed call is not rerun" "1" \
   "$(grep -c '^plugin update beta@market1' "$case_dir/claude.log")"
 sweep_case 2.1.329
-assert_eq "older CLI: each update runs once, serially" "3" \
+assert_eq "older CLI: each update runs once" "6" \
   "$(grep -c '^plugin update' "$case_dir/claude.log")"
+assert_contains "older CLI: the sweep is serial" "$(cat "$journal")" '# user sweep: serial, CLI version "2.1.329 (Claude Code)"'
+sweep_case unknown
+assert_eq "unreadable CLI version: each update runs once" "6" \
+  "$(grep -c '^plugin update' "$case_dir/claude.log")"
+assert_contains "unreadable CLI version: the sweep is serial" "$(cat "$journal")" "# user sweep: serial, "
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)

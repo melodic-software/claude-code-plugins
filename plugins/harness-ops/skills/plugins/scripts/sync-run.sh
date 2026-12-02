@@ -395,10 +395,11 @@ version_rank_to() {
   [[ "$2" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]] || return 1
   printf -v "$1" '%s' "$(((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]}) * 1000000 + 10#${BASH_REMATCH[3]}))"
 }
+SWEEP_CLI_VERSION=""
 parallel_cli_ok() {
-  local out have need
-  out=$("$CLAUDE_BIN" --version 2>/dev/null </dev/null) || return 1
-  version_rank_to have "$out" && version_rank_to need "$PARALLEL_CLI_MIN" && ((have >= need))
+  local have need
+  SWEEP_CLI_VERSION=$("$CLAUDE_BIN" --version 2>/dev/null </dev/null) || return 1
+  version_rank_to have "$SWEEP_CLI_VERSION" && version_rank_to need "$PARALLEL_CLI_MIN" && ((have >= need))
 }
 prefetch_updates() {
   local i=0 running=0 id t_s t_e
@@ -408,6 +409,7 @@ prefetch_updates() {
       wait -n
       running=$((running - 1))
     fi
+    echo "# parallel sweep: .sweep.$i is $id" >>"$JOURNAL_LOG"
     {
       clock_into t_s
       "$CLAUDE_BIN" plugin update "$id" -s user --json >"$RUN_DIR/.sweep.$i.out" 2>&1 </dev/null
@@ -426,14 +428,17 @@ prefetch_updates() {
 }
 lost_updates_to() {
   local -n __lu_out="$1"
-  local __lu_id
-  fleet_read "$2" "$RUN_DIR/sweep.$2.json" sweep || return 0
+  local __lu_id __lu_version
+  if ! fleet_read "$2" "$RUN_DIR/sweep.$2.json" sweep; then
+    mp_error "sweep re-read failed, lost updates not checked"
+    return 0
+  fi
   if ! project_ids update-candidates-user "$RUN_DIR/sweep.$2.json" "$RUN_DIR/ids.sweep.$2.txt"; then
     mp_error "sweep projection failed, lost updates not checked: $(proj_err)"
     return 0
   fi
-  while IFS=$'\t' read -r __lu_id _; do
-    [[ -z "$__lu_id" ]] || __lu_out["$__lu_id"]=1
+  while IFS=$'\t' read -r __lu_id __lu_version; do
+    [[ -z "$__lu_id" ]] || __lu_out["$__lu_id"]="$__lu_version"
   done <"$RUN_DIR/ids.sweep.$2.txt"
 }
 CLI_REPLAY=""
@@ -1589,22 +1594,21 @@ step_user_sweep() {
     while IFS=$'\t' read -r id old; do
       [[ -z "$id" ]] || ids+=("$id")
     done <"$RUN_DIR/ids.mid.$mp.txt"
-    if [[ "$MODE" == "sync" ]] && ((${#ids[@]} > 1)) && parallel_cli_ok; then
-      prefetch_updates "${ids[@]}"
-      prefetched=1
-      lost_updates_to behind "$mp"
+    if [[ "$MODE" == "sync" ]] && ((${#ids[@]} > 1)); then
+      if parallel_cli_ok; then
+        echo "# user sweep: parallel, $SWEEP_JOBS at a time" >>"$JOURNAL_LOG"
+        prefetch_updates "${ids[@]}"
+        prefetched=1
+        lost_updates_to behind "$mp"
+      else
+        echo "# user sweep: serial, CLI version \"${SWEEP_CLI_VERSION%%$'\n'*}\"" >>"$JOURNAL_LOG"
+      fi
     fi
     while IFS=$'\t' read -r id old; do
       [[ -n "$id" ]] || continue
       if ((prefetched == 1)); then
         CLI_REPLAY="$RUN_DIR/.sweep.$n"
         n=$((n + 1))
-        if [[ -n "${behind[$id]+set}" ]] && read -r rc _ <"$CLI_REPLAY.meta" && ((rc == 0)); then
-          echo "# concurrent update of $id did not reach the registry, rerun alone" >>"$JOURNAL_LOG"
-          CLI_CALLS=$((CLI_CALLS + 1))
-          rm -f "$CLI_REPLAY.out" "$CLI_REPLAY.meta"
-          CLI_REPLAY=""
-        fi
       fi
       cli_call "claude plugin update $id -s user --json" plugin update "$id" -s user --json
       if [[ "$CLI_PREDICTED" == "true" ]]; then
@@ -1617,6 +1621,15 @@ step_user_sweep() {
         continue
       fi
       cli_update_result result new "$CLI_OUT"
+      if [[ "$result" == "updated" && -n "${behind[$id]+set}" && "${behind[$id]}" == "$old" ]]; then
+        echo "# concurrent update of $id did not reach the registry, rerun alone" >>"$JOURNAL_LOG"
+        cli_call "claude plugin update $id -s user --json" plugin update "$id" -s user --json
+        if ((CLI_RC != 0)); then
+          us_failed_add "$id"
+          continue
+        fi
+        cli_update_result result new "$CLI_OUT"
+      fi
       printf 'user_sweep\t%s\t%s\t%s\t%s\t%s\n' "$id" user "${old:--}" "${new:--}" "$result" \
         >>"$RUN_DIR/moves.$mp.tsv"
     done <"$RUN_DIR/ids.mid.$mp.txt"

@@ -128,7 +128,7 @@ a time on an older or unreadable version. Every other mutating plugin CLI call t
 serial. A concurrent call can lose its registry write while it exits 0 and prints success, so neither
 the exit code nor the output shows the loss: the probe below lost many on 2.1.310 and one on Windows
 2.1.334. So after a parallel sweep `sync-run.sh` re-reads the registry and runs alone, again, each
-update that reported success and is still behind.
+update the CLI reported `updated` whose registry version has not changed.
 
 Probe: a scratch `CLAUDE_CONFIG_DIR` and a local git marketplace of 12 plugins, all installed at
 1.0.0 at user scope; the marketplace moved to 2.0.0, then N distinct
