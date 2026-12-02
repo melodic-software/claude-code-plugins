@@ -179,6 +179,10 @@ The reproduction is: arm 1 count greater than 0 **and** arm 2 count equal to 0. 
 filed on macOS at 2.1.263 with one independent Windows comment at 2.1.272; this run is a **second**
 Windows reproduction, at 2.1.278.
 
+Rerun 2026-12-01 at 2.1.334 on Windows: **does not reproduce**; both arms return 0 and both
+subagents return the worktree path. The record is in
+[go-no-go.md](go-no-go.md#criterion-3-state-change-2026-12-01).
+
 Two limits:
 
 - **The parent session's cwd did not move**, in either arm. The #92533 report's cwd-migration side
