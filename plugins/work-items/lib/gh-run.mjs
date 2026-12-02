@@ -22,11 +22,10 @@ export function seamBash(env = process.env, platform = process.platform) {
   return null;
 }
 
-/** The argv prefix for one gh call: lib/gh-reads.sh by lib/gh.sh's rule, never in CI. */
+/** The argv prefix for one gh call: lib/gh-reads.sh by lib/gh.sh's rule, never in CI; GHX_BIN names the CLI. */
 export function ghCommand(env = process.env) {
-  const wrapper = env.GHX_READ_WRAPPER || env.SOURCE_CONTROL_GH;
-  const bash = !env.RUNNER_TEMP && wrapper === "reads" && existsSync(SEAM) ? seamBash(env) : null;
-  return bash ? [bash, SEAM] : ["gh"];
+  const bash = !env.RUNNER_TEMP && existsSync(SEAM) ? seamBash(env) : null;
+  return bash ? [bash, SEAM] : [env.GHX_BIN || "gh"];
 }
 
 /** Run gh once; a rate-limit answer or the seam's cool-down throws RateLimited. */

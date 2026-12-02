@@ -4,19 +4,11 @@
 _gh_seam_reads="${BASH_SOURCE[0]%/*}"
 [[ "$_gh_seam_reads" == "${BASH_SOURCE[0]}" ]] && _gh_seam_reads=.
 _gh_seam_reads="$(cd "$_gh_seam_reads" 2>/dev/null && pwd)/gh-reads.sh"
-[[ -r "$_gh_seam_reads" ]] || _gh_seam_reads=''
-_gh_seam_cmd="${GHX_READ_WRAPPER:-${SOURCE_CONTROL_GH:-gh}}"
-if [[ "$_gh_seam_cmd" == reads ]]; then
-  _gh_seam_cmd=gh
-else
-  _gh_seam_reads=''
-fi
-if [[ "$_gh_seam_cmd" != gh ]] && ! type -P "$_gh_seam_cmd" >/dev/null 2>&1; then
-  printf 'gh-reads: %s=%s is not an executable command; using gh\n' "$([[ -n ${GHX_READ_WRAPPER:-} ]] && echo GHX_READ_WRAPPER || echo SOURCE_CONTROL_GH)" "$_gh_seam_cmd" >&2
-  _gh_seam_cmd=gh
-fi
-if [[ "$_gh_seam_cmd" == */* && "$_gh_seam_cmd" != /* ]]; then
-  _gh_seam_cmd="$PWD/$_gh_seam_cmd"
+[[ -r "$_gh_seam_reads" && -z "${RUNNER_TEMP:-}" ]] || _gh_seam_reads=''
+_gh_seam_bin="${GHX_BIN:-gh}"
+if [[ "$_gh_seam_bin" != gh ]] && ! type -P "$_gh_seam_bin" >/dev/null 2>&1; then
+  printf 'gh-reads: GHX_BIN=%s is not an executable command; using gh\n' "$_gh_seam_bin" >&2
+  _gh_seam_bin=gh
 fi
 # One set for every PR event stream: reference/providers/github/pull-request/monitor.md
 # shellcheck disable=SC2034 # read by the scripts that source this file
@@ -26,12 +18,12 @@ gh() {
     GHX_TAG="${GHX_TAG:-${0##*/}}" "$BASH" "$_gh_seam_reads" "$@"
     return
   fi
-  command "$_gh_seam_cmd" "$@"
+  command "$_gh_seam_bin" "$@"
 }
-gh_present() { type -P "$_gh_seam_cmd" >/dev/null 2>&1; }
+gh_present() { type -P "$_gh_seam_bin" >/dev/null 2>&1; }
 gh_require() {
   gh_present && return 0
   local name="${0##*/}"
-  printf '%s: %s not found on PATH\n' "${name%.sh}" "$_gh_seam_cmd" >&2
+  printf '%s: %s not found on PATH\n' "${name%.sh}" "$_gh_seam_bin" >&2
   exit "${1:-5}"
 }

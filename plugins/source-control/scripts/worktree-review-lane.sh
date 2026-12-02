@@ -62,7 +62,7 @@ Environment seams:
   WORKTREE_REVIEW_JUDGE   Judge executable (default: claude).
   WORKTREE_REVIEW_GITLEAKS  gitleaks executable (default: gitleaks).
   WORKTREE_REVIEW_PUSH    Push script (default: lane-push.sh beside this one).
-  SOURCE_CONTROL_GH       gh executable (lib/gh.sh).
+  GHX_BIN                 gh CLI binary (lib/gh.sh).
   WORKTREE_REAP_SCRIPTS   Override the source-control scripts directory.
   WORKTREE_REAP_NOW       Override current epoch seconds (testing).
 EOF

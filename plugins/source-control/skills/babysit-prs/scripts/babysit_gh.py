@@ -428,7 +428,10 @@ def _send_once(
         env["GH_DEBUG"] = "1"
     if seam:
         env["GHX_TAG"] = os.environ.get("GHX_TAG") or "babysit"
-    argv = [*(seam or ["gh"]), *(["api", "-i", *args[1:]] if include else args)]
+    argv = [
+        *(seam or [os.environ.get("GHX_BIN") or "gh"]),
+        *(["api", "-i", *args[1:]] if include else args),
+    ]
     proc = run_command(
         argv,
         allowed_executables=(argv[0],),
@@ -463,16 +466,9 @@ _WINDOWS = os.name == "nt"
 
 
 def _seam_argv() -> list[str] | None:
-    """`[bash, gh-reads.sh]` when an agent-side read goes through the seam,
-    by lib/gh.sh's rule (GHX_READ_WRAPPER, else SOURCE_CONTROL_GH, is
-    `reads`); None in CI, where RUNNER_TEMP's stop file is the contract."""
-    wrapper = os.environ.get("GHX_READ_WRAPPER") or os.environ.get("SOURCE_CONTROL_GH")
-    if (
-        os.environ.get("RUNNER_TEMP")
-        or wrapper != "reads"
-        or _SEAM is None
-        or not _SEAM.is_file()
-    ):
+    """`[bash, gh-reads.sh]` for every agent-side call, by lib/gh.sh's rule;
+    None in CI, where RUNNER_TEMP's stop file is the contract."""
+    if os.environ.get("RUNNER_TEMP") or _SEAM is None or not _SEAM.is_file():
         return None
     bash = _seam_bash()
     return None if bash is None else [bash, str(_SEAM)]

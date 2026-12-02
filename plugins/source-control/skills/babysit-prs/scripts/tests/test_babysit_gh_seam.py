@@ -1,10 +1,10 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
 """Agent-side babysit reads go through lib/gh-reads.sh, the seam gh.sh uses.
 
-Expected values come from lib/gh.sh (the seam runs when GHX_READ_WRAPPER, else
-the legacy SOURCE_CONTROL_GH, is `reads`), lib/gh-reads.sh (exit 75 and its
-`until epoch <n>` message) and ADR 0143 (CI keeps its own stop file, so a job
-with RUNNER_TEMP never runs the seam).
+Expected values come from lib/gh.sh (the seam runs for every call outside CI;
+GHX_BIN names the CLI), lib/gh-reads.sh (exit 75 and its `until epoch <n>`
+message) and ADR 0143 (CI keeps its own stop file, so a job with RUNNER_TEMP
+never runs the seam).
 """
 
 from __future__ import annotations
@@ -51,10 +51,8 @@ class SeamCase(unittest.TestCase):
         env = {
             k: v
             for k, v in os.environ.items()
-            if k
-            not in {"RUNNER_TEMP", "GHX_READ_WRAPPER", "SOURCE_CONTROL_GH", "GHX_TAG"}
+            if k not in {"RUNNER_TEMP", "GHX_BIN", "GHX_TAG"}
         }
-        env["GHX_READ_WRAPPER"] = "reads"
         for patcher in (
             mock.patch.object(gh, "run_command", fake),
             mock.patch.dict(os.environ, env, clear=True),
@@ -72,14 +70,13 @@ class SeamPath(SeamCase):
         self.assertEqual(tuple(kwargs["allowed_executables"]), (argv[0],))
         self.assertEqual(kwargs["env_overrides"]["GHX_TAG"], "babysit")
 
-    def test_legacy_name_also_routes_and_other_values_do_not(self) -> None:
-        del os.environ["GHX_READ_WRAPPER"]
-        os.environ["SOURCE_CONTROL_GH"] = "reads"
-        gh.gh_capture(READ)
-        self.assertEqual(self.calls[-1][0][1], str(SEAM))
-        os.environ["SOURCE_CONTROL_GH"] = "gh"
-        gh.gh_capture(READ)
-        self.assertEqual(self.calls[-1][0][0], "gh")
+    def test_ci_runs_the_named_binary(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            mock.patch.dict(os.environ, {"RUNNER_TEMP": temp, "GHX_BIN": "ghx-cli"}),
+        ):
+            gh.gh_capture(READ)
+        self.assertEqual(self.calls[0][0][:2], ["ghx-cli", "api"])
 
     def test_ci_unchanged_with_runner_temp(self) -> None:
         with (

@@ -89,7 +89,8 @@ git -C "\$dir" cat-file -t HEAD >>"$STUB/pushed.\$n" 2>&1
 EOF
 chmod +x "$STUB/gitleaks" "$STUB/gh" "$STUB/push"
 lane_sha() { sha256sum 2>/dev/null || shasum -a 256; }
-unset GHX_READ_WRAPPER
+export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+unset GHX_BIN
 
 IFS=$'\t' read -r REPO _ORIGIN <<<"$(mkrepo_with_origin)"
 printf '.work/\n' >"$REPO/.gitignore"
@@ -131,7 +132,7 @@ write_run() {
 }
 lane() {
   CLAUDE_CONFIG_DIR="$CFG" WORKTREE_REVIEW_JUDGE="$JUDGE" WORKTREE_REVIEW_GITLEAKS="${GL-$STUB/gitleaks}" \
-    WORKTREE_REVIEW_PUSH="$STUB/push" SOURCE_CONTROL_GH="$STUB/gh" \
+    WORKTREE_REVIEW_PUSH="$STUB/push" GHX_BIN="$STUB/gh" \
     CLAUDE_PLUGIN_OPTION_WORKTREE_REVIEW_PUBLISH_OWNERS="${OWNERS-}" WORKTREE_REAP_NOW="${LANE_NOW:-$NOW_TS}" \
     bash "$LANE" "$@" >"$STUB/out" 2>&1
 }
