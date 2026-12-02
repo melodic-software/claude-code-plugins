@@ -3,6 +3,12 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.3.2] - 2026-12-02
+
+### Changed
+
+- `/visualization:visualize` routes a diagram the person asks to have in FigJam to `/figma:figma-generate-diagram` (if enabled), unless `hosted_canvas` is `deny` or the resolved medium keeps delivery on the machine, and, when the `SendUserFile` tool resolves in the session, also sends a local HTML page to the person unless the resolved medium keeps delivery on the machine.
+
 ## [2.3.1] - 2026-12-02
 
 ### Fixed
