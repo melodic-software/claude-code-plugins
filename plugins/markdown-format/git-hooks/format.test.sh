@@ -138,6 +138,15 @@ b.md:7: MD033/no-inline-html Inline HTML [Element: b]
 $HINT" "$(check "$REPO")"
 
 new_repo
+printf '# T\n\npara1\n\npara2\n\npara3\n' >"$REPO/a.md"
+git -C "$REPO" add a.md
+git -C "$REPO" commit -q -m paragraphs --no-verify
+printf '# T\n\nx\n\n\n\npara1\n\npara2\n\npara3\n\n<b>y</b>\n' >"$REPO/a.md"
+git -C "$REPO" add a.md
+expect "a finding on an added line still blocks after a fix above it removes lines" "1|a.md|a.md:11: MD033/no-inline-html Inline HTML [Element: b]
+$HINT" "$(check "$REPO")"
+
+new_repo
 printf '# T\n\ntext\n\n\n\nend\n' >"$REPO/a.md"
 git -C "$REPO" add a.md
 expect "extra blank lines are removed at commit" "0|a.md|" "$(check "$REPO")"
@@ -351,6 +360,13 @@ err="$(git -C "$REPO" commit -q -m finding 2>&1)"
 expect "git commit fails on a finding on an added line" "1" "$?"
 expect "the commit failure names the line" "a.md:3: MD033/no-inline-html Inline HTML [Element: b]" "$(printf '%s\n' "$err" | head -1)"
 expect "verify reports the format entry ok after the install" "ok	format" "$(node "$INSTALL" verify --repo "$REPO")"
+git -C "$REPO" restore --source=HEAD --staged --worktree -- a.md
+printf '# T\n\n<b>x</b>\n' >"$REPO/gone.md"
+git -C "$REPO" add gone.md
+rm "$REPO/gone.md"
+err="$(git -C "$REPO" commit -q -m gone 2>&1)"
+expect "an installed copy checks a staged file deleted from the work tree, naming its finding" \
+  "1|gone.md:3: MD033/no-inline-html Inline HTML [Element: b]" "$?|$(printf '%s\n' "$err" | head -1)"
 
 new_repo
 printf '# T\n\nAllow Bash(git *) and Bash(npm *) here.\n\nMiddle paragraph.\n\n\n\nExisting paragraph.\n' >"$REPO/a.md"

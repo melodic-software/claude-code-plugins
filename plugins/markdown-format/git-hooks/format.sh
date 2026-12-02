@@ -472,7 +472,8 @@ fi
 
 checks_restage "${written[@]}" || tool_failed=1
 ((gone)) && lint_child
-checks_filter_findings <"$CHECKS_TMP/mapped" >"$CHECKS_TMP/blocking"
+checks_changed_lines "$CHECKS_TMP/ranges-written" || exit 1
+checks_filter_findings "$CHECKS_TMP/ranges-written" <"$CHECKS_TMP/mapped" >"$CHECKS_TMP/blocking"
 if [[ -s "$CHECKS_TMP/blocking" ]]; then
   cat "$CHECKS_TMP/blocking" >&2
   printf 'markdown-format: fix the findings markdownlint-cli2 reported above, or adjust the repository markdownlint config.\n' >&2

@@ -15,7 +15,7 @@
       "tools": ["markdownlint-cli2"],
       "rewrites": true,
       "resolved": true,
-      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/markdown-gates.sh"]
+      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/markdown-gates.sh", "git-hooks/lint.sh"]
     }
   ]
 }
