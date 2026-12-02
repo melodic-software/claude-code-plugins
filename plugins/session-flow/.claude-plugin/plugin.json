@@ -462,6 +462,16 @@
         "factory"
       ]
     },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /export. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in session-flow.yaml beats this option.",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
     "recommend_skills_exclude": {
       "type": "string",
       "title": "Recommend-skills exclusions",
