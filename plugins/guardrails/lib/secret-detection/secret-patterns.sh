@@ -63,19 +63,11 @@ unset _secret_alnum20 _secret_needle
 # SECRET_NEEDLE_MAX_LEN, where the globs cost more than a grep process.
 SECRET_NEEDLE_MAX_LEN=32768
 secrets::may_match() {
-  local text="$1" needle rc=1 lc_set=${LC_ALL+x} lc=${LC_ALL-} attr=r
+  local text="$1" needle rc=1 lc_set=${LC_ALL+x} lc=${LC_ALL-}
   ((${#text} <= SECRET_NEEDLE_MAX_LEN)) || return 0
-  if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404)); then
-    case $- in
-      *u*)
-        set +u
-        eval 'attr=${LC_ALL@a}'
-        set -u
-        ;;
-      *) eval 'attr=${LC_ALL@a}' ;;
-    esac
-  fi
-  [[ $attr != *r* ]] || return 0
+  # POSIX mode exits the shell when unset fails on a readonly variable.
+  case :${SHELLOPTS-}: in *:posix:*) return 0 ;; esac
+  unset LC_ALL 2>/dev/null || return 0
   LC_ALL=C
   for needle in "${SECRET_NEEDLE_GLOBS[@]}"; do
     if [[ $text == *$needle* ]]; then

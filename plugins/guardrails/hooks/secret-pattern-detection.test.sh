@@ -1159,6 +1159,11 @@ assert_exit "prefilter: a readonly LC_ALL leaves the decision to grep" 0 \
     readonly LC_ALL=C
     secrets::may_match hello
   ) && echo 0 || echo 1)"
+assert_exit "prefilter: POSIX mode leaves the decision to grep" 0 \
+  "$( (
+    set -o posix
+    secrets::may_match hello
+  ) && echo 0 || echo 1)"
 
 GREP_SHIM="$TEST_TMPDIR/grep-shim"
 GREP_LOG="$TEST_TMPDIR/grep-shim.log"
