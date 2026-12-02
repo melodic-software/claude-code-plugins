@@ -10,8 +10,6 @@ case "$job" in
   guardrails-remote-pre-commit-content | guardrails-remote-pre-push-content) exit "$rc" ;;
   bash-format-remote-format | bash-format-remote-lint) group=bash-format-remote ;;
   javascript-format-remote-format | javascript-format-remote-lint) group=javascript-format-remote ;;
-  markdown-format-remote-format | markdown-format-remote-lint) group=markdown-format-remote ;;
-  powershell-format-remote-format | powershell-format-remote-lint) group=powershell-format-remote ;;
   python-format-remote-format | python-format-remote-lint) group=python-format-remote ;;
   *) ;;
 esac
