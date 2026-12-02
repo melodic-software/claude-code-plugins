@@ -106,6 +106,17 @@ run "a bare shorthand term fails" 1 bare.md '^bare=2:lane$'
 run "a code beside another code is bare" 1 bare.md '^bare=3:C1$'
 run "the last code in a list is bare" 1 bare.md '^bare=3:C3$'
 run "the summary counts each bare code" 1 bare.md 'bare=4 status=fail'
+run "a bare code prints one fix hint for its kind" 1 bare.md '^fix=bare: give each listed code its name'
+if [[ "$(bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/bare.md" | grep -c '^fix=bare:')" -eq 1 ]]; then
+  pass "four bare codes print the bare fix hint once"
+else
+  fail "four bare codes print the bare fix hint once"
+fi
+if grep -q '^fix=' < <(bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/named.md"); then
+  fail "a passing round prints no fix hint"
+else
+  pass "a passing round prints no fix hint"
+fi
 
 round blocks.md \
   'Q15: Retry budget, C3 (scoped change), applies here?' \
@@ -308,6 +319,7 @@ round no-scope.md \
   '❓ Q15: **Should a failed retry page the on-call?**' \
   '➡️ **My recommendation:** no; a retry stays silent (verified, src/retry.ts:12).'
 run "a header with no Scope check: line fails" 1 no-scope.md '^missing=1:scope-check$'
+run "a missing Scope check: line prints its own fix hint" 1 no-scope.md '^fix=missing:scope-check: add the header'
 run "a bold recommendation label after a marker counts" 1 no-scope.md 'structure=1$'
 round two-recs.md \
   'Scope check: 2 of 27 questions registered' \
@@ -377,7 +389,6 @@ runx "under round pacing the same header note passes" 0 ledger.md single-preambl
 round single-header.md \
   '## Round 2, one question at a time' \
   'Scope check: 4 of 27 questions registered' \
-  'Wayfind: the last two rounds each opened more questions than they settled; /planning:wayfind chart can map what is left.' \
   'Open: the alert threshold, waiting on the principle map' \
   'Next round (over the cap of 4): the log format' \
   'Later: replay controls' \
@@ -390,6 +401,16 @@ round single-header.md \
 runx "under single pacing the prescribed header lines pass" 0 ledger.md single-header.md 'structure=0$' --pacing single
 runx "single pacing prints its self-check at line 1" 0 ledger.md single-header.md '^check=1:single-pacing$' --pacing single
 nox "round pacing prints no single-pacing self-check" ledger.md single-header.md 'single-pacing'
+round wayfind-header.md \
+  'Round 3' \
+  'Scope check: 4 questions asked so far' \
+  'Wayfind: the last two rounds each opened more questions than they settled.' \
+  '' \
+  '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
+  'Context:' \
+  '- Webhooks are delivered at least once (user, round 1).' \
+  '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+runx "a Wayfind: header line is no longer an allowed label" 1 ledger.md wayfind-header.md '^extra=3:header$'
 Q4_BLOCK=(
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**'
   'Context:'
