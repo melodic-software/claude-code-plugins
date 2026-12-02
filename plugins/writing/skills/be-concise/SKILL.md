@@ -137,26 +137,27 @@ a percentage claim.
 
 ## Boundary, the built-in `/output-style` command
 
-A bare call and `/output-style` both make replies terser, so "be concise from now on" can land on
-either.
+"Be concise from now on" can land on this skill's bare posture or on `/output-style`.
 
-- **`/output-style` (built-in command)**: the person's own command; it switches the session's
-  output style and saves the choice for later sessions. This skill never runs it.
+- **`/output-style` (built-in command)**: sets Claude Code's output style; the person types it, and
+  this skill never runs it. Records:
+  [reference/native-output-style.md](reference/native-output-style.md).
 - **This skill (marketplace plugin).** The bare posture lasts for this session only and covers all
   reader-facing prose (tickets, pull-request bodies, changelogs), not only replies; a target
   reshapes one text and guards its meaning.
 
 **Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/writing.local.yaml` value wins over the team `<home>/writing.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
 
-**Routing.** After a bare call sets the posture, relay this to the person; it is reserved for the
-person to run: If /output-style is available in your session (gate basis: the records in
-[reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing
-terse baseline across sessions (`/output-style concise` selects the built-in Concise style). When
-the caller passes `--unattended`, omit the offer, write
+**Routing.** After a bare call sets the posture, relay the line below to the person; it is
+reserved for the person to run. Name the terse style the records point at.
+
+If /output-style is available in your session (gate basis: the records in [reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing terse baseline.
+
+When the caller passes `--unattended`, omit the offer, write
 `Withheld suggestion (unattended): /output-style` in the output, and do not ask.
 
-**Mutation gate.** `/output-style` writes the person's settings; this skill never runs it on the
-person's behalf and writes no settings.
+**Mutation gate.** `/output-style` changes the person's settings (where: the records above); this
+skill never runs it on the person's behalf and writes no settings.
 
 ## Gotchas
 

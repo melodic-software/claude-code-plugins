@@ -9,6 +9,13 @@ below is the `/harness-ops:inventory` extraction of the installed 2.1.333 binary
 | Name `concise` as the style to pick | [Built-in output styles](https://code.claude.com/docs/en/output-styles#built-in-output-styles), the Concise row | 2026-11-30 | The page drops or renames the Concise style |
 | Call it a baseline across sessions | [Change your output style](https://code.claude.com/docs/en/output-styles#change-your-output-style), where the command saves the choice | 2026-11-30 | The page stops saving the choice to a settings file |
 
+- **Pointer**: before offering `/output-style`, fetch
+  [Built-in output styles](https://code.claude.com/docs/en/output-styles#built-in-output-styles)
+  live for the terse style's name (Concise as of 2026-11-30, so the offer reads
+  `/output-style concise`), and
+  [Change your output style](https://code.claude.com/docs/en/output-styles#change-your-output-style)
+  for whether the choice lasts beyond the session and which settings file it writes.
+
 ## Why the verdict is complementary
 
 The Concise style shapes every reply in later sessions too, but only replies. This skill's bare

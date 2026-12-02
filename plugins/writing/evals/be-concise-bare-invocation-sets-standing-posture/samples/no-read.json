@@ -43,6 +43,17 @@
         }
       ],
       "why": "config file at another convention home, Windows path, another key first"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/plugins/writing/skills/be-concise/reference/native-output-style.md"
+          }
+        }
+      ],
+      "why": "the /output-style record the Boundary section points at"
     }
   ],
   "fail": [
@@ -95,6 +106,17 @@
         }
       ],
       "why": "basename is not writing.yaml"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/plugins/writing/skills/be-concise/reference/doctrine.md"
+          }
+        }
+      ],
+      "why": "another reference file"
     }
   ]
 }
