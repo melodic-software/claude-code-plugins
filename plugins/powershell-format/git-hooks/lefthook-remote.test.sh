@@ -24,12 +24,6 @@ lr_expect_pass "format: a staged unformatted file commits"
 expect "format: the committed file is the formatted one" $'Get-ChildItem .' "$(git -C "$REPO" show HEAD:a.ps1)"
 lr_skip_keeps powershell-format-remote-format b.ps1 $'get-childitem .\n'
 
-# shellcheck disable=SC2016 # a PowerShell variable, not a substitution
-printf 'Get-ChildItem .\n$global:foo = 1\n' >"$REPO/c.ps1"
-git -C "$REPO" add c.ps1
-lr_commit lint
-lr_expect_pass "a lint finding on an added line does not block: lint runs in CI and at the end of a turn"
-
 printf 'notes\n' >"$REPO/notes.txt"
 git -C "$REPO" add notes.txt
 lr_commit no-powershell
@@ -37,6 +31,12 @@ lr_expect_pass "a commit with no PowerShell file passes"
 printf '%s\n' "$LR_ERR" >"$WORK/no-powershell.out"
 expect "a commit with no PowerShell file skips the format job" "skipped" \
   "$(grep 'powershell-format-remote-format' "$WORK/no-powershell.out" | grep -qv 'skip' && echo ran || echo skipped)"
+
+# shellcheck disable=SC2016 # a PowerShell variable, not a substitution
+printf 'Get-ChildItem .\n$global:foo = 1\n' >"$REPO/c.ps1"
+git -C "$REPO" add c.ps1
+lr_commit lint
+lr_expect_pass "a lint finding on an added line does not block: lint runs in CI and at the end of a turn"
 
 printf 'Get-ChildItem .\n' >"$REPO/d.ps1"
 git -C "$REPO" add d.ps1
