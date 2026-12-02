@@ -31,7 +31,7 @@ before any reinstall. Our reading of why each matters, in our words:
 | [v2.1.207](https://code.claude.com/docs/en/changelog#2-1-207) | Direct keystroke-lag fix, plus a Windows process-creation change that bears on per-spawn security-tool cost |
 | [v2.1.203](https://code.claude.com/docs/en/changelog#2-1-203) | A per-turn CPU and memory regression |
 | [v2.1.221](https://code.claude.com/docs/en/changelog#2-1-221) | Event-loop stalls and Windows startup |
-| [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333) | A wide set of fixes: idle CPU from file watching (a deleted or unreadable watched path, `FileChanged` hooks, a settings file linked into a huge folder, a `--plugin-dir` mod beside build output, Remote Control retrying rejected credentials), memory growing by gigabytes (Linux builds that churn files, unbroken output from a `-p` hook, MCP server or language server, a workflow script logging in a loop, OTel content logging with a slow or down collector, idle diagnostics republishing), freezes (Ctrl+O over heavy IDE diagnostics), and input lag (agents view, many hooks, slow disks, mods' unmatched hooks). Below it, upgrade before attributing any of these to configuration |
+| [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333) | Idle CPU, memory growth, freezes and input lag across many paths: below it, upgrade before attributing any of the four to configuration |
 
 - **Pointer**: when telling an operator what a release fixed, fetch its linked changelog entry
   live. **As of**: 2026-12-02. **Recheck trigger**: a later release note names a performance
@@ -303,10 +303,9 @@ Population trend matters as much as population size, and needs two samples: `con
 not accumulation. A single sample cannot tell the two apart, and the first reading of that bash
 series was written up as accumulation and had to be retracted.
 
-On a version below [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333), two
-leftovers are the product's own: a shell stuck in start-up files that outlives its session,
-often on a full core, and background sessions that a finished task woke and nothing retired.
-Count them as a version suspect before attributing them to a plugin or hook.
+On a version below [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333), count
+leftover shells and background sessions as a version suspect before attributing them to a plugin
+or hook; that release entry names which.
 
 ### Kernel threads are not workload, and only PF_KTHREAD identifies them
 
@@ -749,9 +748,8 @@ coverage is unmeasured until someone takes readings there.
 - A leaked kernel reference to Token objects, from a driver or service path, fills paged pool and
   taxes every process creation system-wide at idle CPU; see "The host-level floor" above. A
   reboot restores the floor, and only attribution of the minter ends the leak.
-- Below [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333), most command hooks
-  started slower under Git Bash and PowerShell commands waited longer on slow machines; upgrade
-  before taking the per-spawn cost on Windows.
+- Below [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333), upgrade before taking a
+  Windows hook or shell spawn cost as given; that release entry names the fixes.
 - Claude **Desktop** (Electron) has its own distinct lag bugs (unbounded LocalStorage sync,
   anthropics/claude-code#55149; idle disk-write churn, anthropics/claude-code#58799). Do not import Desktop evidence into a CLI diagnosis
   or vice versa; say which surface the symptom was observed on.
