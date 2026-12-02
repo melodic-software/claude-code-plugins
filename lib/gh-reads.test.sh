@@ -230,6 +230,11 @@ assert_silent "ci: with RUNNER_TEMP set, no warning" "$(printf '%s\n' "$out" | g
 assert_file_absent "ci: with RUNNER_TEMP set, no call log" "$LOG"
 
 fresh
+GHX_STATE_DIR=/dev/null/gh-reads probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "no-state: with no writable state folder, plain gh with the arguments unchanged" "api repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+assert_file_absent "no-state: with no writable state folder, no call log" "$LOG"
+
+fresh
 cat >"$TEST_TMPDIR/named-gh" <<EOF
 #!$BASH
 printf '%s\n' "named \$*" >>"\$STUB/calls"

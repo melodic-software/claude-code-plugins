@@ -31,6 +31,8 @@ source "$WIT_GH_ADAPTER_DIR/../../lib/binding.sh"
 wit_gh_require_seam_lib "$WIT_GH_ADAPTER_DIR/../../lib/gh-version.sh"
 # shellcheck source=../../lib/gh-version.sh
 source "$WIT_GH_ADAPTER_DIR/../../lib/gh-version.sh"
+WIT_GH_SEAM="$WIT_GH_ADAPTER_DIR/../../../../lib/gh.sh"
+readonly WIT_GH_SEAM
 # shellcheck source=/dev/null
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 
@@ -85,6 +87,15 @@ gh_write() {
   fi
 }
 
+wit_gh_read() {
+  ! declare -F gh >/dev/null && [[ -r "$WIT_GH_SEAM" ]] || {
+    gh "$@"
+    return
+  }
+  # shellcheck source=../../../../lib/gh.sh
+  (source "$WIT_GH_SEAM" && gh "$@")
+}
+
 wit_map_gh_error() {
   local err="$1"
   case "$err" in
@@ -111,7 +122,7 @@ wit_run_gh() {
   if [[ "$writer" == "write" ]]; then
     WIT_GH_OUT="$(gh_write "$@" 2>"$errfile")"
   else
-    WIT_GH_OUT="$(gh "$@" 2>"$errfile")"
+    WIT_GH_OUT="$(wit_gh_read "$@" 2>"$errfile")"
   fi
   rc=$?
   err="$(<"$errfile")"
@@ -121,6 +132,7 @@ wit_run_gh() {
       return 10
     fi
     printf '%s\n' "$err" >&2
+    ((rc == 75)) && exit "$EX_UNAVAILABLE"
     exit "$(wit_map_gh_error "$err")"
   fi
   WIT_GH_OUT="$(printf '%s' "$WIT_GH_OUT" | wit_strip_cr)"
@@ -137,7 +149,7 @@ wit_gh_capture() {
   if [[ "$writer" == "write" ]]; then
     WIT_GH_OUT="$(gh_write "$@" 2>"$errfile")"
   else
-    WIT_GH_OUT="$(gh "$@" 2>"$errfile")"
+    WIT_GH_OUT="$(wit_gh_read "$@" 2>"$errfile")"
   fi
   rc=$?
   WIT_GH_ERR="$(<"$errfile")"

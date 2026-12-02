@@ -342,7 +342,7 @@ lib/resolve-convention-home.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
 # duplication audit: the root canonical and the copies.
-lib/resolve-convention-home.sh -> plugins/*/lib/resolve-convention-home.sh
+lib/resolve-convention-home.sh -> plugins/*/lib/resolve-convention-home.sh plugins/guardrails/hooks/resolve-convention-home.sh plugins/source-control/skills/pull-request/scripts/resolve-convention-home.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/context-zone.sh. The plugin-quality audit and setup skills call their own
@@ -1063,7 +1063,7 @@ lib/gh.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
 # duplication audit: the root canonical and the copies.
-lib/gh.sh -> plugins/*/lib/gh.sh
+lib/gh.sh -> plugins/*/lib/gh.sh plugins/guardrails/hooks/gh.sh plugins/source-control/skills/pull-request/scripts/gh.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/gh-reads.sh, the guarded gh read wrapper.
@@ -1071,4 +1071,4 @@ lib/gh-reads.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
 # duplication audit: the root canonical and the copies.
-lib/gh-reads.sh -> plugins/*/lib/gh-reads.sh
+lib/gh-reads.sh -> plugins/*/lib/gh-reads.sh plugins/guardrails/hooks/gh-reads.sh plugins/source-control/skills/pull-request/scripts/gh-reads.sh

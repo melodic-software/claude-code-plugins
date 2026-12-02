@@ -1221,6 +1221,13 @@ lib/gh-reads.sh plugins/source-control/lib/gh-reads.sh
 lib/gh.sh plugins/harness-ops/lib/gh.sh
 lib/gh-reads.sh plugins/harness-ops/lib/gh-reads.sh
 lib/gh-reads.sh plugins/work-items/lib/gh-reads.sh
+lib/gh.sh plugins/work-items/lib/gh.sh
+lib/gh.sh plugins/guardrails/hooks/gh.sh
+lib/gh-reads.sh plugins/guardrails/hooks/gh-reads.sh
+lib/resolve-convention-home.sh plugins/guardrails/hooks/resolve-convention-home.sh
+lib/gh.sh plugins/source-control/skills/pull-request/scripts/gh.sh
+lib/gh-reads.sh plugins/source-control/skills/pull-request/scripts/gh-reads.sh
+lib/resolve-convention-home.sh plugins/source-control/skills/pull-request/scripts/resolve-convention-home.sh
 lib/gh-run.mjs plugins/work-items/lib/gh-run.mjs
 lib/recommendation-basis.md plugins/architecture/context/recommendation-basis.md
 lib/recommendation-basis.md plugins/code-tidying/context/recommendation-basis.md
