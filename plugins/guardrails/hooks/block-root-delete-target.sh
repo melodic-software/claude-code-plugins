@@ -4226,12 +4226,15 @@ rdt_lit_shape() {
     c="${c#"$stmt"}"
   done
 }
-# ${NAME:?w}, ${NAME?w}, ${NAME:-w}, ${NAME-w}, ${NAME:=w} and ${NAME=w} expand to $NAME whenever
-# NAME is set and non-empty, so a word holding one is also judged with each such unit read as ${NAME}.
+# Mode `set`: ${NAME:?w}, ${NAME?w}, ${NAME:-w}, ${NAME-w}, ${NAME:=w} and ${NAME=w} expand to $NAME
+# whenever NAME is set and non-empty, so each such unit is read as ${NAME}.
+# Mode `word`: ${NAME:-w}, ${NAME-w}, ${NAME:=w}, ${NAME=w}, ${NAME:+w} and ${NAME+w} can expand to w,
+# so each such unit is read as w with its quotes and backslashes dropped.
 # shellcheck disable=SC2016,SC2329  # literal `${` patterns; called at load and from rdt_check_operand
-rdt_set_reading_to() {
+rdt_reading_to() {
   local __ua_s="$2" __ua_o="" __ua_in __ua_i __ua_d __ua_n __ua_hit=1
   local __ua_re='^([A-Za-z_][A-Za-z0-9_]*):?[-?=]'
+  [[ "$3" == word ]] && __ua_re='^([A-Za-z_][A-Za-z0-9_]*):?[-=+]'
   while [[ "$__ua_s" == *'${'* ]]; do
     __ua_o+="${__ua_s%%'${'*}"
     __ua_s="${__ua_s#*'${'}"
@@ -4259,24 +4262,48 @@ rdt_set_reading_to() {
     __ua_in="${__ua_s:0:__ua_i}"
     if [[ "$__ua_in" =~ $__ua_re ]]; then
       # Quotes, escapes and substitutions can close the expansion before this brace count does.
-      if [[ -n "${3:-}" ]]; then
+      if [[ -n "${4:-}" ]]; then
         [[ "${__ua_in:${#BASH_REMATCH[0]}}" == *[\'\"\\\`]* || "$__ua_in" == *'$('* ]] && return 2
       fi
-      __ua_in="${BASH_REMATCH[1]}"
+      if [[ "$3" == word ]]; then
+        __ua_in="${__ua_in:${#BASH_REMATCH[0]}}"
+        __ua_o+="${__ua_in//[\'\"\\]/}"
+      else
+        __ua_o+="\${${BASH_REMATCH[1]}}"
+      fi
       __ua_hit=0
+    else
+      __ua_o+="\${$__ua_in}"
     fi
-    __ua_o+="\${$__ua_in}"
     __ua_s="${__ua_s:__ua_i+1}"
   done
   printf -v "$1" '%s' "$__ua_o$__ua_s"
   return "$__ua_hit"
 }
 
+# shellcheck disable=SC2016,SC2329  # literal `$` patterns; called at load
+rdt_join_split_to() {
+  local __js_s="$2" __js_hit=1
+  local __js_re='"(\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\})"(/'"$RDT_LIT_CH"'*)'
+  while [[ "$__js_s" =~ $__js_re ]]; do
+    __js_s="${__js_s/"${BASH_REMATCH[0]}"/\"${BASH_REMATCH[1]}${BASH_REMATCH[2]}\"}"
+    __js_hit=0
+  done
+  printf -v "$1" '%s' "$__js_s"
+  return "$__js_hit"
+}
+
 rdt_lit_shape "$COMMAND"
 RDT_LIT_ALT_NAME="$RDT_LIT_NAME"
 RDT_LIT_ALT_VAL="$RDT_LIT_VAL"
-rdt_alt_cmd=""
-if [[ -z "$RDT_LIT_NAME" ]] && rdt_set_reading_to rdt_alt_cmd "$COMMAND" strict; then
+rdt_alt_cmd="$COMMAND"
+rdt_alt_rc=1
+if [[ -z "$RDT_LIT_NAME" ]]; then
+  rdt_reading_to rdt_alt_cmd "$COMMAND" set strict
+  rdt_alt_rc=$?
+  ((rdt_alt_rc == 2)) || { rdt_join_split_to rdt_alt_cmd "$rdt_alt_cmd" && rdt_alt_rc=0; }
+fi
+if ((rdt_alt_rc == 0)); then
   rdt_lit_shape "$rdt_alt_cmd"
   RDT_LIT_ALT_NAME="$RDT_LIT_NAME"
   RDT_LIT_ALT_VAL="$RDT_LIT_VAL"
@@ -4286,11 +4313,17 @@ fi
 
 # shellcheck disable=SC2329  # invoked from rdt_check_segment, itself a parser callback
 rdt_check_operand() {
-  local alt
+  local alt k
   rdt_check_reading "$1" "$2" "$1" "$RDT_LIT_NAME" "$RDT_LIT_VAL"
-  if { [[ "$TOOL_NAME" != "PowerShell" ]] || ((RDT_PS_BASHC)); } && rdt_set_reading_to alt "$1"; then
+  [[ "$TOOL_NAME" != "PowerShell" ]] || ((RDT_PS_BASHC)) || return 0
+  if rdt_reading_to alt "$1" set || [[ "$RDT_LIT_ALT_NAME" != "$RDT_LIT_NAME" ]]; then
     rdt_check_reading "$alt" "$2" "$1" "$RDT_LIT_ALT_NAME" "$RDT_LIT_ALT_VAL"
   fi
+  alt="$1"
+  for ((k = 0; k < 8; k++)); do
+    rdt_reading_to alt "$alt" word || break
+    rdt_check_reading "$alt" "$2" "$1" "$RDT_LIT_ALT_NAME" "$RDT_LIT_ALT_VAL"
+  done
   return 0
 }
 
