@@ -134,11 +134,11 @@
 {"id":134,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '/').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
 {"id":135,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '~').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
 {"id":136,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '$home').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
-{"id":137,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$X'), whose value is not known until it runs.","Fix: write the path out literally, or use \"${NAME:?}/sub\" so an unset or empty value aborts the command before rm runs."]}
-{"id":138,"decision":"pass","lines":[]}
+{"id":137,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$X'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":138,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('${X:?}'), whose value is not known until it runs.","Fix: write the path out literally."]}
 {"id":139,"decision":"pass","lines":[]}
-{"id":140,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('${X}'), whose value is not known until it runs.","Fix: write the path out literally, or use \"${NAME:?}/sub\" so an unset or empty value aborts the command before rm runs."]}
-{"id":141,"decision":"pass","lines":[]}
+{"id":140,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('${X}'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":141,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('${X:?missing}/*'), whose value is not known until it runs.","Fix: write the path out literally."]}
 {"id":142,"decision":"deny","lines":["BLOCKED: recursive delete of '/etc/x' (the operand '/etc/x'), outside the working tree, the temp directories, the session scratchpad and the roots in block_root_delete_target_allowed_roots.","Fix: delete only strictly under one of those (put scratch work under the working tree, for example a gitignored .work/), and do not retry the delete with another tool (find -delete, rmtree, git clean).","Otherwise the user runs it, or lists its root in block_root_delete_target_allowed_roots (only the user can)."]}
 {"id":143,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to 'c:').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
 {"id":144,"decision":"deny","lines":["BLOCKED: recursive delete of '@T@/plain' (the operand '.'), a directory holding a .git. A protected tree is refused even under the working tree, a temp root or an allowed root.","Fix: name only the paths inside it you mean to remove, and do not retry the delete with another tool (find -delete, rmtree, git clean); remove a worktree with git worktree remove.","Otherwise the user runs it, or drops it from block_root_delete_target_protected_trees when it is listed there (only the user can)."]}
@@ -159,7 +159,7 @@
 {"id":159,"decision":"pass","lines":[]}
 {"id":160,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to 'c:').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
 {"id":161,"decision":"pass","lines":[]}
-{"id":162,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$TEMP'), whose value is not known until it runs.","Fix: write the path out literally, or use \"${NAME:?}/sub\" so an unset or empty value aborts the command before rm runs."]}
+{"id":162,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$TEMP'), whose value is not known until it runs.","Fix: write the path out literally."]}
 {"id":163,"decision":"pass","lines":[]}
 {"id":164,"decision":"pass","lines":[]}
 {"id":165,"decision":"pass","lines":[]}
@@ -227,7 +227,7 @@
 {"id":227,"decision":"pass","lines":[]}
 {"id":228,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
 {"id":229,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
-{"id":230,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$f'), whose value is not known until it runs.","Fix: write the path out literally, or use \"${NAME:?}/sub\" so an unset or empty value aborts the command before rm runs."]}
+{"id":230,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$f'), whose value is not known until it runs.","Fix: write the path out literally."]}
 {"id":231,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
 {"id":232,"decision":"pass","lines":[]}
 {"id":233,"decision":"pass","lines":[]}
