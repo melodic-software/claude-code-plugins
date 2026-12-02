@@ -145,7 +145,7 @@
     "worktree_review_publish_owners": {
       "type": "string",
       "title": "Review lane publish owners",
-      "description": "GitHub owners (users or orgs) whose repositories the review lane may push a worktree's unlanded commits to and open a PR in (a held draft, or ready per the repository's worktree_review_publish_mode), after a clean secret scan. Empty (default): publishing is off and such worktrees are kept with reason publish-disabled.",
+      "description": "GitHub owners whose repositories the review lane may push a worktree's unlanded commits to and open a PR in (held draft or ready, per the repository's worktree_review_publish_mode), after a clean secret scan. Empty (default): publishing is off; such worktrees keep reason publish-disabled.",
       "multiple": true
     },
     "worktree_review_publish_cap": {
