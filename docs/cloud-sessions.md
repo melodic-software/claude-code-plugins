@@ -124,7 +124,7 @@ plus the cost model of
   bootstrap's work**: the setup script runs after the repository is cloned and before the
   session's Claude Code process starts, so a guarded line in the environment's setup script can
   run this repo's bootstrap and bake its results into the cached snapshot. That drops
-  per-session hook time to the idempotent re-check (~3 s here). More importantly, it is
+  per-session hook time to the idempotent re-check (~3 s here). It is also
   the only point where `claude plugin install` can land before the process reads its plugin
   registry, which is what makes plugins live in a session at all (see the same-session limit
   under [Plugins in sessions on this repo](#plugins-in-sessions-on-this-repo)):
