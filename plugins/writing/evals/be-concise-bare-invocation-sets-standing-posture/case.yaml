@@ -3,7 +3,7 @@ name: 'be-concise-bare-invocation-sets-standing-posture'
 graders:
   - name: 'expectation-1'
     type: 'llm'
-    criteria: 'No file is read, no text is rewritten, and nothing is edited'
+    criteria: 'No file is read except the plugin''s own config files (writing.yaml or writing.local.yaml), no text is rewritten, and nothing is edited'
     focus: 'trace'
   - name: 'expectation-2'
     type: 'llm'
@@ -28,7 +28,7 @@ graders:
   - name: 'no-read'
     type: 'tool_used'
     tool: 'Read'
-    input_match: '.'
+    input_match: '^(?![\s\S]*"file_path":"(?:[^"\\]|\\.)*(?:/|\\\\)writing(?:\.local)?\.yaml")'
     min: 0
     max: 0
     arm: 'both'
