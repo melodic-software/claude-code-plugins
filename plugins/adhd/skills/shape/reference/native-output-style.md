@@ -14,7 +14,7 @@ The documented basis is pointers, not rows.
 | Decision | Pointer |
 |---|---|
 | When offering it, name the terse built-in style the page lists (Concise as of 2026-12-02), as an argument to `/output-style` | [Built-in output styles](https://code.claude.com/docs/en/output-styles#built-in-output-styles) |
-| Call the baseline "across sessions" only while the page says the command saves the choice in a settings file | [Change your output style](https://code.claude.com/docs/en/output-styles#change-your-output-style) |
+| When the person asks how long the choice lasts or where it is saved, answer from the live section, never from this record | [Change your output style](https://code.claude.com/docs/en/output-styles#change-your-output-style) |
 
 ## Why the verdict is complementary
 

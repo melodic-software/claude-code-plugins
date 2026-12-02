@@ -196,7 +196,7 @@ Both set a standing response style, so "cut the preamble" can land on either.
 
 **Routing.** Once, in the response that starts the posture, offer it to the person:
 
-If /output-style is available in your session (gate basis: the records in [reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing terse baseline across sessions.
+If /output-style is available in your session (gate basis: the records in [reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing terse baseline.
 
 Keep this skill for the ADHD rules no built-in style carries; the two can run together. When the
 caller passes `--unattended`, make no offer and write
