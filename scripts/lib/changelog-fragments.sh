@@ -396,7 +396,7 @@ changelog_fragments::standards_sync_only() {
 
 # shellcheck disable=SC2034 # CF_BOT_BLOCKER is read by the sourcing script
 changelog_fragments::bot_only() {
-  local base="$1" login="$2" email="$3" lane="${4:-}" lane_email="${5:-}" activity="${6:-}" tip=HEAD from commits sha an ae ce act verified
+  local base="$1" login="$2" email="$3" also="${4:-}" also_email="${5:-}" activity="${6:-}" tip=HEAD from commits sha an ae ce act verified
   [[ "${CHANGELOG_PR_AUTHOR:-}" == "$login" && -n "${GITHUB_REPOSITORY:-}" ]] || return 1
   CF_BOT_BLOCKER=""
   if [[ -n "${CHANGELOG_PR_HEAD:-}" ]]; then
@@ -413,7 +413,7 @@ changelog_fragments::bot_only() {
     CF_BOT_BLOCKER="commit ${sha:0:12} by $an <$ae>"
     [[ "$ce" == 'noreply@github.com' ]] || return 1
     [[ "$an" == "$login" && "$ae" == "$email" ]] ||
-      [[ -n "$lane" && "$an" == "$lane" && "$ae" == "$lane_email" && "$act" == "$activity" ]] || return 1
+      [[ -n "$also" && "$an" == "$also" && "$ae" == "$also_email" && "$act" == "$activity" ]] || return 1
     CF_BOT_BLOCKER=""
     verified="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.commit.verification.verified' 2>/dev/null)" || return 1
     CF_BOT_BLOCKER="commit ${sha:0:12} carries $an's name but no signature GitHub verified"
