@@ -52,7 +52,7 @@ every other row. A **guarantee** holds whatever SQL the agent sends, because the
 or the engine enforces it. A **heuristic** holds only until the agent's SQL undoes or evades it.
 
 | Control | What it addresses | Label | Why |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Read-only principal | Data or schema change | guarantee | The engine refuses the statement; it is only as strong as the grants the consumer gives |
 | Request timeout | A runaway query | guarantee | The plugin cancels the request on the client side |
 | Streaming row cap with prompt cancel | A huge result; a paused partial read holding locks | guarantee | The plugin counts rows as they stream and cancels at the cap |
@@ -468,3 +468,34 @@ Sources read on 2026-12-01:
 [Skills Extension beta specification](https://github.com/modelcontextprotocol/ext-skills/blob/c040fe23ec084fbb540390f994a50c8c75e72f7b/specification/beta/skills.mdx),
 [SEP-2640](https://modelcontextprotocol.io/seps/2640-skills-extension),
 [Claude Code MCP, "Use skills from MCP servers"](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers).
+
+## Amendment I (2026-12-02): fail-closed rules the code keeps
+
+Amends sections 1 and 5 and amendment D. Each rule picks the strict direction on purpose; loosening
+one is a change to this record, not a cleanup.
+
+- **Read statements: an allow-list, not a deny-list** (`features/read/statement.mjs`). After a
+  complete term inside one SELECT, only a word in `OPERAND_KEYWORDS` continues it; any other word is
+  an alias, at most one per term, and past that, or a reserved word, it is refused as a second
+  statement. An omission from the list refuses a valid read, which is visible and fixable; a
+  deny-list omission would run a second statement.
+- **Outside-reaching names refused by family** (`features/read/statement.mjs`). Names that compile
+  text, read a file or share, or reach another host are matched as prefixes, so a new member of a
+  family is refused without a list change.
+- **The redaction backstop errs toward redaction** (`kernel/policy/redactor.mjs`). The password-key
+  pattern counts any prefix, a camelCase boundary or an all-capitals run before the password word.
+  Over-matching ordinary text costs readability; missing a key leaks a password.
+- **Two redaction tiers by sink** (`kernel/policy/redactor.mjs`, `mcp/server.mjs`). Error text,
+  stderr and every other outgoing string take registered-value removal plus the pattern backstop.
+  Query results take registered-value removal only, so a result cell is never rewritten for its
+  shape; a success text that does not parse as JSON falls back to the full backstop.
+- **A literal password in a helper command is refused broadly** (`kernel/config/model.mjs`). Any
+  flag whose name ends in a password word counts, whatever prefix it carries; only a value shaped
+  `env:` or `file:` passes, since it names where the secret lives.
+- **Only a soft secret failure may serve the cache** (`adapters/secret/command.mjs`). A timeout
+  whose kill did not reach every descendant is hard, because a surviving process may still hold the
+  value, and a hard failure never reads the last-known-good entry. A sign-in refused while the cache
+  read was pending rejects that entry, and it is not served.
+- **An existing cache directory is checked, not trusted** (`adapters/secret/cache.mjs`). Creating
+  the directory leaves an existing one's mode unchanged, so on POSIX the server refuses a directory
+  another user owns and tightens a group- or world-accessible one before writing.
