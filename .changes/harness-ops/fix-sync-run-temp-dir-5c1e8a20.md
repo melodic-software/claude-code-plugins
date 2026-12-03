@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- `/harness-ops:plugins` audit runs create their scratch directory under `/tmp` when neither `TMPDIR` nor `TEMP` is set, instead of in the working directory, where a run from a repository checkout left `plugins-audit.*` for other checks to trip on.
+- `/harness-ops:plugins` audit runs no longer create their scratch directory in the working directory when `TMPDIR` and `TEMP` are unset. They fall back to `TMP`, then to the system temp directory (a native path on Windows), so a run from a repository checkout no longer leaves `plugins-audit.*` behind for other checks to trip on.
