@@ -1120,7 +1120,7 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
       }
     }
   }
-  const stoppedSince = Math.max(now - RERUN_WINDOW_DAYS * 86_400_000, Math.min(...openChecks.map((c) => c.done)) - MATCH_BEFORE_MS);
+  const stoppedSince = Math.max(now - RERUN_WINDOW_DAYS * 86_400_000, Math.min(...openChecks.map((c) => c.starts.get(VERIFY) ?? c.done)) - MATCH_BEFORE_MS);
   const oldStops = new Set();
   if (stoppedSince < since && !laneFailures.has(VERIFY)) {
     const span = `${isoSecond(stoppedSince)}..${isoSecond(since)}`;

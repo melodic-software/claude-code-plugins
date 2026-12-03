@@ -879,6 +879,17 @@ test("a verify run the kill switch stopped past the lookback is re-run within th
   assert.ok(calls.some((c) => c.includes("/workflows/pr-verify.yml/runs?created=%3E%3D2026-10-18T20%3A00%3A00Z&status=failure&")), "the lookback's failures are listed as before");
 });
 
+test("the older verify listing starts from the time a head's checks started pr-verify, not from a later checks run on that head", async () => {
+  const later = run(111, sha(1), { conclusion: "cancelled", created: "2026-10-11T11:50:00Z", updated: "2026-10-11T12:00:00Z" });
+  const { code, reruns, calls } = await reconcile({
+    pulls: [pr(1)],
+    runs: [checksAt(101, 1, "2026-10-10T12:00:00Z"), later, oldVerify(201, "2026-10-10T12:00:30Z", switchStopped())],
+  });
+  assert.equal(code, 0);
+  assert.ok(reruns.includes(201), "the stopped verify run head 1's checks started is listed and re-run");
+  assert.ok(calls.some((c) => c.includes("/workflows/pr-verify.yml/runs?created=2026-10-10T11%3A59%3A00Z..2026-10-18T20%3A00%3A00Z&status=failure&")), "the listing starts a minute before the start, not before the cancelled run");
+});
+
 test("a verify listing of older failures past its page cap drops only the older runs", async () => {
   const dir = tempDir("reconcile-summary-");
   try {
