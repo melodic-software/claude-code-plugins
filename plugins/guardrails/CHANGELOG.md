@@ -3,6 +3,36 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.1.0] - 2026-12-03
+
+### Added
+
+- `block-dangerous-git` now stops a `git push` refspec with an empty source (`git push origin :feature`), which deletes that ref on the remote; a lone `:` (the matching-branches push) and a dry run pass. An attended session asks, an unwatched one blocks, and the new `push-delete` token in `block_dangerous_git_allow` permits it. This replaces the `Bash(git push * :**)` permission ask rules, whose mid-pattern `:*` drew a Claude Code syntax warning when a desktop WSL `claude -p` session started.
+
+### Changed
+
+- Git hooks start fewer processes per check: the binary-content test lists only the changed
+  paths instead of the whole index or pushed tree, a check with no binary file keeps its
+  changed-line list without another awk, and reading a staged file no longer pipes its index
+  entry through tr.
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+### Fixed
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads a copy stamped over an older, shorter asset list as `stale`, not `modified`, when at most 8 of the entry's assets are installed, the stamp matches a subset of them, and each asset the stamp leaves out has an mtime no newer than the script copy. A hand edit to the script, `check-lib.sh`, a stamped asset, or a left-out asset with a newer mtime still reads `modified`. `copy` and `config-hook` judge every entry they copy before the first write, so refreshing one entry's shared `check-lib.sh` no longer makes the other entries in the same run read `modified` and get refused.
+
+- The `block-main-checkout-edit` hook's headless hint runs `git worktree add --no-track`, so the worktree's new branch no longer tracks the default branch; its test asserts the flag.
+
+- The vendored git-hook installer's `config-hook` no longer deletes a file the same run wrote when a retired entry's script name equals a current entry's script or asset name: it deletes a retired copy only while the file still holds that retired copy or its stub.
+- `config-hook` replaces a retired copy with a stub that exits 0, and reports `stubbed`, while a `hook.<plugin>-<entry>.*` git config key outside its own include still runs it, so that hook no longer fails on a missing file; it deletes the stub once no such key remains.
+- A retired check whose carrying entry is installed and wired but edited or out of date is said to run through that entry, naming the copy's state, instead of not running until the entry is installed; a carrier no longer wired into its hook manager is still said not to run it. `plan`'s retired `superseded` decision carries the carrier's state as `carrierState` (`missing` for an unwired carrier).
+- A lefthook job for a retired entry under a quoted hook key (`"pre-commit":`) or a dotted top-level block (`.common:`) is credited to that key instead of the hook above it.
+
+- `block-root-delete-target` judges a recursive delete or move operand written with `${NAME:?}`, `${NAME:?msg}`, `${NAME?}`, `${NAME:-word}`, `${NAME-word}`, `${NAME:=word}` or `${NAME=word}` the way it judges `$NAME`, because each expands to `$NAME` whenever `NAME` is set. So `rm -rf "${HOME:?}"` is refused as a root delete, `D=/elsewhere; rm -rf "${D:?}/docs"` is judged as a delete of `/elsewhere/docs`, and `"${X:?}/"`, `"${X:?}"/*` and an unquoted `${S:?}/x` are refused like `"$X/"`, `"$X"/*` and `${S}/x`. It also judges each operand with every name unset, so `${NAME:-word}`, `${NAME-word}`, `${NAME:=word}` and `${NAME=word}` read as `word` and `${NAME:+word}` and `${NAME+word}` as nothing, and with every name set, where `${NAME:+word}` reads as `word`. So `rm -rf "${X:-/etc}/x"` is judged as a delete of `/etc/x` and `rm -rf "${X:+y}/etc"` as a delete of `/etc`. A default word written with `$'...'` or `$"..."` is refused as a bare variable. It judges `"$NAME"/x` as `"$NAME/x"`, and resolves a name bound to a literal inside a default word, so `D=/elsewhere; rm -rf "$D"/docs` and `D=/elsewhere; rm -rf "${A:-$D}/docs"` are judged as deletes of `/elsewhere/docs`. These operands used to pass unchecked. The old reading still applies too, so no operand that was refused before is let through. The bare-variable refusal's Fix line now says only to write the path out literally.
+
+- The `block-convention-violation` hook checks a `git -C <dir> commit` subject against the convention of the repository at `<dir>`, resolving a relative `-C` from the earlier ones as git does. Before, it always used the session directory's convention, so the wrong pattern blocked or allowed a commit to another repository. A commit with no `-C` still uses the session repository's convention. When one command holds several stdin-form commits, the first one takes the first heredoc subject even when it is not checked (its repository has no convention, it is an `--amend`, or a merge or rebase is in progress), so a later commit never judges that subject by its own repository's pattern.
+
 ## [6.0.4] - 2026-12-02
 
 ### Changed

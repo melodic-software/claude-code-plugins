@@ -1,5 +1,15 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.21] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+- `audit-encapsulation` now says directly that `.claude/skills/` is scanned only with `--include-skills`, in place of a "behave as before" sentence.
+- `audit-derivability` drops a pull-request link from its pre-computed-context pointer and the dated sweep pointer from its output schema.
+- The plugin README links `context/derivability-route-followups.md`, the open follow-ups from the 2026-08-15 derivability sweep, so the file has a reader outside the skill body.
+
 ## [5.0.20] - 2026-12-02
 
 ### Changed
