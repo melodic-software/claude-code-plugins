@@ -13,12 +13,16 @@ eot_record_file() {
   EOT_FILE="$EOT_DIR/$plugin.$session"
 }
 
+eot_refresh() {
+  touch -c -- "$EOT_FILE" 2>/dev/null
+}
+
 eot_seen_before() {
   local plugin="$1" hash
   eot_record_file "$plugin" "$2" || return 1
   hash=$(printf '%s' "$3" | git hash-object --stdin 2>/dev/null) || return 1
   if [[ -f "$EOT_FILE" && "$(<"$EOT_FILE")" == "$hash" ]]; then
-    printf '%s\n' "$hash" >"$EOT_FILE" 2>/dev/null
+    eot_refresh
     return 0
   fi
   mkdir -p "$EOT_DIR" 2>/dev/null && printf '%s\n' "$hash" >"$EOT_FILE" 2>/dev/null

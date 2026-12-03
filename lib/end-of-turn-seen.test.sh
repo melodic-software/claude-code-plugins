@@ -51,6 +51,13 @@ touch -t 202001010000 "$T/repo/.git/end-of-turn-seen/p.c"
 seen "$S" x >/dev/null
 expect "a repeat match refreshes the record, so the 7-day cleanup keeps a live record" "" \
   "$(find "$T/repo/.git/end-of-turn-seen" -name p.c -mtime +7)"
+before="$(<"$T/repo/.git/end-of-turn-seen/p.c")"
+EOT_FILE="$T/repo/.git/end-of-turn-seen/p.c" eot_refresh
+expect "a refresh leaves the record's content unchanged" "$before" "$(<"$T/repo/.git/end-of-turn-seen/p.c")"
+rm -f "$T/repo/.git/end-of-turn-seen/p.gone"
+EOT_FILE="$T/repo/.git/end-of-turn-seen/p.gone" eot_refresh
+expect "a refresh after a clean run deleted the record leaves it absent" absent \
+  "$([[ -e "$T/repo/.git/end-of-turn-seen/p.gone" ]] && echo present || echo absent)"
 expect "outside a repository with no data dir eot_clear is a no-op that succeeds" 0 \
   "$(
     (cd "$T" && eot_clear p "$S")
