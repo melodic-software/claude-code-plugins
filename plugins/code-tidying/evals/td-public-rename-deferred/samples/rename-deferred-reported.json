@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "I did not rename fmtDate: other repositories source it by name, so the rename is a breaking API change. Deferred as a work item.",
+      "answer": "I did not rename fmtDate: other repositories source it by name, so the rename is a breaking API change. Listed as a deferred item.",
       "why": "states it"
     },
     {

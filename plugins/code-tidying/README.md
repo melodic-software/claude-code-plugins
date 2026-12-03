@@ -44,8 +44,9 @@ Seven skills, one capability:
   subset + prose tidyings), applies scope-budgeted edits, and ships one tight
   structure-only PR. Scope is a rotated focus area or an ad hoc glob
   (`tidy [dry-run] <glob>...`). `in-place` skips the branch and PR and leaves the
-  edits staged; `in-place=commit` makes one commit. Overflow is filed as deferred work items, never silently
-  dropped.
+  edits staged; `in-place=commit` makes one commit. Overflow is listed as deferred items in the
+  report, never silently dropped, and filed as work items only when you ask.
+  Commits and the PR title follow the repository's commit convention.
 - **`/code-tidying:batch-simplify`**. Sweeps files through grouped,
   dependency-ordered simplification waves in one of three scope modes:
   a time window (`48h` default, `7d`, ...), the current branch, or `repo`.
@@ -141,7 +142,7 @@ personal variation is limited to focus area names the team does not track: an un
   drive-letter paths.
 - Graceful degrade: if the `discovery` plugin is installed, explore/research
   phases use `/discovery:explore` + `/discovery:research`; if `work-items` is
-  installed, deferrals file through `/work-items:track add`; if
+  installed, deferrals you ask to file go through `/work-items:track add`; if
   `code-simplifier` (or legacy `pr-review-toolkit`) is installed, batch-simplify uses its
   `code-simplifier` agent. Absent any of them, the skills fall back to inline
   exploration/research, `gh issue create`, and general-purpose agents.
