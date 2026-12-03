@@ -22,8 +22,8 @@ The testing config resolves across the config-cascade layers, in order: the team
 `<root>/<home>/testing.local.yaml`, where `<root>` is the scanned file's git toplevel, else
 `${CLAUDE_PROJECT_DIR}`, and `<home>` is the convention home (`docs/conventions` by default). The
 team layer is `<root>/<home>/testing.yaml`. Without it, the team layer is the `yaml config` block
-in `<root>/<home>/testing.md` (read for one more release); when both exist, `testing.yaml` wins
-and the resolver prints a warning naming both. Lists concatenate across layers; a later layer's
+in `<root>/<home>/testing.md`, a legacy layer: when both exist, `testing.yaml` wins and the
+resolver prints a warning naming both. Lists concatenate across layers; a later layer's
 scalar overrides. The format is the adapters' YAML subset in every file; a glob that starts with
 `*` must be single-quoted. `<home>/testing.yaml` also holds `/testing:run-e2e`'s `e2e_driver`,
 `reuse_running_instance`, `browser_driver`, `map_unit`, `map_entry_points`, `map_report_order`,
