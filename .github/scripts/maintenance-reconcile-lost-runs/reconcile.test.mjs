@@ -3171,18 +3171,54 @@ test("a deferred verify run shares DEFER_MAX with deferred reviews and takes its
 
 test("a deferred verify run is recovered even when more deferred reviews wait than DEFER_MAX, and the reviews past the cap overflow as before", async (t) => {
   const log = t.mock.method(console, "log", () => {});
-  const heads = [1, 2, 3, 4, 5, 6, 7];
+  const heads = Array.from({ length: DEFER_MAX / 2 + 1 }, (_, i) => i + 1);
   const runs = [...heads.flatMap((n) => bothDeferred(n)), deferredVerify(371)];
   const { code, reruns, outputs } = await reconcile({ pulls: heads.map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
   assert.equal(code, 0);
-  assert.deepEqual(reruns, [371, 201, 301, 202, 302, 203, 303, 204, 304, 205, 305], "the verify run takes 1 of the 12 places, five review heads the other 10");
+  const placed = heads.slice(0, DEFER_MAX / 2 - 1);
+  assert.deepEqual(reruns, [371, ...placed.flatMap((n) => [200 + n, 300 + n])], `the verify run takes 1 of the ${DEFER_MAX} places, ${placed.length} review heads the next ${DEFER_MAX - 2}`);
   assert.ok(Object.values(outputs).includes(`reconcile-rerun-371-2-${MAIN_TIP}`), "the verify run's record is named");
   assert.equal(outputs.clean, "");
   const said = log.mock.calls.map((c) => c.arguments[0]);
-  for (const n of [6, 7]) {
-    assert.ok(said.includes(`reconcile: #${n}: its deferred reviews wait, only 1 of 12 recovery places left this pass`), `#${n}'s reviews overflow`);
+  for (const n of heads.slice(placed.length)) {
+    assert.ok(said.includes(`reconcile: #${n}: its deferred reviews wait, only 1 of ${DEFER_MAX} recovery places left this pass`), `#${n}'s reviews overflow`);
   }
   assert.ok(!said.some((line) => String(line).includes("lane run 371 (.github/workflows/pr-verify.yml): its deferred run waits")), "the verify run never waits behind the reviews");
+});
+
+const HALF = Math.floor(DEFER_MAX / 2);
+const verifyIds = (count) => Array.from({ length: count }, (_, i) => 371 + i);
+
+test("at most half of DEFER_MAX deferred verify runs go first; the rest follow the re-run places as before", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const ids = verifyIds(HALF + 2);
+  const runs = [windowsLost(1), ...ids.map((id) => deferredVerify(id))];
+  const { code, reruns } = await reconcile({ pulls: [pr(1)], runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  assert.equal(code, 0);
+  assert.deepEqual(reruns, [...ids.slice(0, HALF), 401, ...ids.slice(HALF)], `${HALF} verify runs, then the lost Windows run, then the other 2 verify runs`);
+});
+
+test("a deferred verify run on a head whose deferred reviews wait is not placed first, so the reviews go before it", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const ownHead = { ...deferredVerify(371), head_sha: sha(1) };
+  const runs = [...bothDeferred(1), ownHead, deferredVerify(372)];
+  const { code, reruns } = await reconcile({ pulls: [pr(1)], runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  assert.equal(code, 0);
+  assert.deepEqual(reruns, [372, 201, 301, 371], "the verify run on a head with no waiting reviews first, then #1's reviews, then #1's verify run");
+});
+
+test("with more deferred verify runs than DEFER_MAX, deferred review sets still get recovery places", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const ids = verifyIds(DEFER_MAX + 2);
+  const heads = Array.from({ length: Math.floor((DEFER_MAX - HALF) / 2) }, (_, i) => i + 1);
+  const runs = [...heads.flatMap((n) => bothDeferred(n)), ...ids.map((id) => deferredVerify(id))];
+  const { code, reruns } = await reconcile({ pulls: heads.map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  assert.equal(code, 0);
+  const left = DEFER_MAX - HALF - 2 * heads.length;
+  assert.deepEqual(reruns, [...ids.slice(0, HALF), ...heads.flatMap((n) => [200 + n, 300 + n]), ...ids.slice(HALF, HALF + left)], `${HALF} verify runs, then every review head's two reviews`);
+  const said = log.mock.calls.map((c) => c.arguments[0]);
+  assert.ok(!said.some((line) => /^reconcile: #\d+: its deferred reviews wait/.test(String(line))), "no review set waits");
+  assert.ok(said.includes(`reconcile: lane run ${ids.at(-1)} (.github/workflows/pr-verify.yml): its deferred run waits, only 0 of ${DEFER_MAX} recovery places left this pass`), "the verify runs past the band wait");
 });
 
 test("pr-verify's deferral step prints the notice the reconciler reads, and runs only on a defer stop", () => {

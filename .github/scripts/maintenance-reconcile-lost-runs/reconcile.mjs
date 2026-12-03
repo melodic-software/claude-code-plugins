@@ -1374,17 +1374,20 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
   };
   const flakeOnly = (set) => set.every((item) => item.kind === "flake");
   const { order, superseded } = laneOrder(lanes, openChecks, everyHeadRead);
-  const verifyFirst = (lane) => lane.kind === "fault-held" && lane.path === VERIFY && lane.conclusion === DEFERRED;
-  for (const lane of order.filter(verifyFirst)) {
+  for (const lane of superseded) {
+    say(`lane run ${lane.id} (${lane.path}) ended ${lane.conclusion}; it follows no open pull request's newest checks run, so it judges no open head (its PR closed, its head moved, or its head's checks completed again since); not re-run`);
+  }
+  const reviewsWait = new Set(ready.flatMap((set) => set.filter((item) => isReview(item) && item.conclusion === DEFERRED).map((item) => item.head)));
+  const verifyFirst = order
+    .filter((lane) => lane.kind === "fault-held" && lane.path === VERIFY && lane.conclusion === DEFERRED && !reviewsWait.has(lane.head))
+    .slice(0, Math.floor(DEFER_MAX / 2));
+  for (const lane of verifyFirst) {
     place(`lane run ${lane.id} (${lane.path})`, [lane]);
   }
   for (const set of ready.filter((s) => !flakeOnly(s))) {
     place(`#${set[0].pr}`, set);
   }
-  for (const lane of superseded) {
-    say(`lane run ${lane.id} (${lane.path}) ended ${lane.conclusion}; it follows no open pull request's newest checks run, so it judges no open head (its PR closed, its head moved, or its head's checks completed again since); not re-run`);
-  }
-  for (const lane of order.filter((l) => !verifyFirst(l))) {
+  for (const lane of order.filter((l) => !verifyFirst.includes(l))) {
     place(`lane run ${lane.id} (${lane.path})`, [lane]);
   }
   for (const set of ready.filter(flakeOnly)) {
