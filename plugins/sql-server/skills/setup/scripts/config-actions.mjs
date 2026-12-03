@@ -166,25 +166,23 @@ const canonical = (path) => {
   return file;
 };
 
-const configArgOf = (args) => {
-  for (const [i, arg] of args.entries()) {
-    if (arg === '--config') return args[i + 1];
-    if (typeof arg === 'string' && arg.startsWith('--config=')) return arg.slice('--config='.length);
-  }
-  return undefined;
-};
+const configArgsOf = (args) =>
+  args
+    .flatMap((arg, i) => (arg === '--config' ? [args[i + 1]] : typeof arg === 'string' && arg.startsWith('--config=') ? [arg.slice('--config='.length)] : []))
+    .filter((path) => typeof path === 'string' && path !== '');
 
 /**
- * Whether a stored registration names this config: its arguments hold `--config <path>` or
- * `--config=<path>` for the same file, compared by real path (Gap 3). A config a registration
- * names changes only through apply_config (B12).
+ * Whether a stored registration names this config: any `--config <path>` or `--config=<path>` in
+ * its arguments is the same file, compared by real path (Gap 3), or is relative, which the server
+ * resolves against a working directory setup cannot know. Any rather than the first, since the
+ * server keeps the last of a repeated --config. A config a registration names changes only
+ * through apply_config (B12).
  *
  * @param {{ args?: string[] } | undefined} entry
  * @param {string} configPath
  */
 export function namesConfig(entry, configPath, platform = process.platform) {
-  const named = configArgOf(Array.isArray(entry?.args) ? entry.args : []);
-  if (typeof named !== 'string' || named === '') return false;
   const norm = (path) => canonical(path).replaceAll('\\', '/');
-  return platform === 'win32' ? norm(named).toLowerCase() === norm(configPath).toLowerCase() : norm(named) === norm(configPath);
+  const same = (path) => (platform === 'win32' ? norm(path).toLowerCase() === norm(configPath).toLowerCase() : norm(path) === norm(configPath));
+  return configArgsOf(Array.isArray(entry?.args) ? entry.args : []).some((path) => !isAbsolute(path) || same(path));
 }

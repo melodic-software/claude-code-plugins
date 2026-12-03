@@ -67,6 +67,14 @@ describe('script_dry_run and script_commit', () => {
     assert.equal(s.fake.connects(), connects + 1, 'only the second dry run connected');
   });
 
+  it('a token commits one millisecond short of SCRIPT_TOKEN_LIFETIME_MS, the one script token lifetime', async () => {
+    const clock = createFakeClock();
+    const s = scriptStack({ clock });
+    const dry = await result(s, 'script_dry_run', at());
+    clock.advance(SCRIPT_TOKEN_LIFETIME_MS - 1);
+    assert.equal((await result(s, 'script_commit', at({ token: dry.data.token }))).data.outcome, 'committed');
+  });
+
   it('refuses a script a static rule catches with script-refused, naming the rule, and sends nothing', async () => {
     const s = scriptStack();
     const { data } = await result(s, 'script_dry_run', at({ scriptText: "ROLLBACK; SEND ON CONVERSATION @h (N'x')" }));

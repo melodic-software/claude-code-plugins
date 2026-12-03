@@ -828,7 +828,8 @@ describe('the refusal text', () => {
     ]),
   };
   const alphaWith = (change) => ({ write: true, environments: new Map([served('alpha', true, change)]) });
-  const confirming = (fields = {}) => alphaWith((binding) => ({ ...binding, write: { ...binding.write, confirmAbove: 0, ...fields } }));
+  /** Local, so a write needs no audit sink and reaches the token check, which runs after the audit checks. */
+  const confirming = (fields = {}) => alphaWith((binding) => ({ ...binding, local: true, write: { ...binding.write, confirmAbove: 0, ...fields } }));
   const DELETE_ONE = { sql: 'DELETE FROM orders WHERE id = 1', expectedRows: 1, environment: 'alpha', database: 'app' };
   /** A token preview_write issued for DELETE_ONE with a 1 ms lifetime, past it. */
   const expiredToken = async () => {

@@ -36,7 +36,6 @@ export function scriptSettings(binding) {
   return Object.freeze({
     mode: scripts.mode ?? 'off',
     maxBytes: scripts.maxBytes ?? SCRIPT_MAX_BYTES,
-    tokenLifetimeMs: SCRIPT_TOKEN_LIFETIME_MS,
     limits: Object.freeze({
       batchTimeoutMs: SCRIPT_BATCH_TIMEOUT_MS,
       totalMs: SCRIPT_TOTAL_MS,

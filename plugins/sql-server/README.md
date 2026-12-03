@@ -252,6 +252,12 @@ reload attempt rewrites the file, keeping it while any environment is closed eve
 pending, and removes it when nothing is held or closed; a start does not touch it, so after a
 restart it still describes the previous process until the first reload attempt.
 
+Known issue: because a start leaves the file alone, it can outlive the restart that applied what it
+lists, and setup's check then reports a widening as still held, or an environment as still closed,
+when it is already in force or open again. The file is for reporting only: the server never reads
+it, so it changes nothing the server allows. Registrations that share a data directory also share
+the file. Keying it per registration is a follow-up.
+
 `apply_config` is setup's path for writing the config. It takes the whole new file as
 `configText` and the fingerprint of the file the change was made from: the `configHeld` or
 `configInvalid` note's fingerprint while a result carries one (the file on disk then differs from the
@@ -367,6 +373,10 @@ write identity needs no `--env` entry: its `clientId` comes from the config.
   Above `write.confirmAbove`, a `write` needs the `previewToken` that `preview_write` returns when
   given the same `sql` and `expectedRows`: the token is held in memory, good once, for that
   environment, database, statement and count, until `write.previewTokenLifetimeMs`.
+  `preview_write` is a read-class tool by design: it runs as the read principal and carries no
+  approval flag, so its token approves nothing. The token only binds what a later `write` must
+  match, and that `write` carries the approval. A write refused before it is sent, for a missing
+  audit directory or an audit line that cannot be written, leaves the token unspent.
 - **Accepted clients.** `acceptedClients` refuses a `write` from a client whose self-reported
   name (`clientInfo.name`, sent per request on 2026-07-28 and at `initialize` on 2025-11-25) it
   does not list, or that reports none. Any client can report any name, so this is a heuristic,
@@ -408,6 +418,17 @@ database from `sys.dm_tran_session_transactions` and `sys.dm_tran_database_trans
 that leaves `@@TRANCOUNT` below the runner's levels ends the run. The connection is discarded when
 the call ends, so no transaction stays open while a person decides whether to commit.
 
+**What the module check does not read.** It never reads a user-defined function the script calls.
+A function can call an extended procedure, whose effect no rollback undoes, and after the script's
+own `ROLLBACK` a statement allowed there (`ROLLBACK; PRINT dbo.f()`) runs such a function outside
+any transaction. That needs a function that already calls an extended procedure and `EXECUTE` on
+that procedure, which already lets the login do the same through any `write` or `script_commit`.
+It also never reads objects that already exist in the target database and reach another one: a view
+or synonym over another database's table, or a trigger or procedure that writes one. A write through
+them can fire triggers in that other database, which the check does not read either. The static
+rule covers the script's own text only, and reads one level of stand-in: a chained common table
+expression or a derived table over another database's table still passes it.
+
 **Outcomes.** A refusal before the first batch is sent changes nothing (`script-refused`,
 `scripts-not-opted-in`, a token code, or `refused` for the module check and the linked-server
 guard). Once any batch is sent, every failure is `unknown`, a dry run's included: read the database
@@ -447,7 +468,13 @@ from the text that runs), a script over `scripts.maxBytes`, `GO` with a count, s
 strict lexer cannot read, four-part names, `OPENROWSET`, `OPENQUERY` and `OPENDATASOURCE`, the
 external REST procedure, `EXECUTE` of a system or extended procedure or of a name in a variable, a
 synonym for one, a call to a procedure named with a database part (`db.dbo.p` or `db..p`, the
-target database's own name included), statements that cannot run in a transaction (`BACKUP`, `RESTORE`, `RECONFIGURE`,
+target database's own name included), a write or DDL on a table named with a database part (the
+table `INSERT`, `UPDATE`, `DELETE`, `MERGE`, any `INTO`, `TRUNCATE TABLE`, `BULK INSERT`, `CREATE`,
+`ALTER` or `DROP TABLE` or `UPDATE STATISTICS` names, or an `INDEX`, `STATISTICS` or `TRIGGER`
+statement names after `ON`; an alias, common table expression or exposed name of such a name
+counts), a synonym, view or inline table-valued function over one (any name of three or more
+parts counts, the target database's own name and a `schema.table.column` reference included),
+statements that cannot run in a transaction (`BACKUP`, `RESTORE`, `RECONFIGURE`,
 database DDL), `USE`, dynamic SQL, `WHILE` and `GOTO`, `BEGIN DISTRIBUTED TRANSACTION`, a `COMMIT`
 beyond the script's `BEGIN TRAN` count, transaction control in a module body, `SET
 IMPLICIT_TRANSACTIONS ON` and `SET ANSI_DEFAULTS ON`, `EXECUTE AS LOGIN` or `USER` and `SETUSER`

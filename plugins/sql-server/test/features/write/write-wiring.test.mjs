@@ -129,6 +129,32 @@ describe('the preview token, accepted clients and stats', () => {
     assert.equal((await resultOf(s, 'write', { ...WRITE, previewToken: fresh })).structuredContent.code, 'preview-token-mismatch', 'a token is good once');
   });
 
+  it('a write the audit sink refuses before send leaves its token unspent, so the same token commits once the sink recovers', async () => {
+    let failing = true;
+    const fake = createFakeAuditSink();
+    const audit = {
+      pending: async (record) => {
+        if (failing) throw new Error('disk full');
+        return fake.pending(record);
+      },
+      outcome: (record) => fake.outcome(record),
+    };
+    const s = stack({ driver: verdicts, environments: { alpha: confirming }, audit });
+    const { previewToken } = dataOf(await resultOf(s, 'preview_write', { ...WRITE, name: 'shop_orders' }));
+    assert.equal((await resultOf(s, 'write', { ...WRITE, previewToken })).structuredContent.code, 'audit-unavailable');
+    failing = false;
+    assert.equal(dataOf(await resultOf(s, 'write', { ...WRITE, previewToken })).outcome, 'committed');
+  });
+
+  it('a token refused after the pending record opened closes that record as failed-before-send and sends nothing', async () => {
+    const audit = createFakeAuditSink();
+    const s = stack({ driver: verdicts, environments: { alpha: confirming }, audit });
+    assert.equal((await resultOf(s, 'write', { ...WRITE, previewToken: 'never-issued' })).structuredContent.code, 'preview-token-mismatch');
+    assert.deepEqual(audit.events.at(-1), { type: 'outcome', pendingId: 'pending-1', outcome: 'failed-before-send' });
+    assert.deepEqual((await audit.unresolved()).records, []);
+    assert.equal(writeBatches(s.fake), 0);
+  });
+
   it('preview_write issues no token where write.confirmAbove does not ask for one, and refuses a statement the write tool refuses', async () => {
     const s = stack({ driver: verdicts });
     assert.equal(Object.hasOwn(dataOf(await resultOf(s, 'preview_write', { ...WRITE, name: 'shop_orders' })), 'previewToken'), false);

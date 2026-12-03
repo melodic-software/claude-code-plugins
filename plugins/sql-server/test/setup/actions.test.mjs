@@ -338,6 +338,10 @@ describe('no flag lets a non-interactive run widen what a running registration s
           return {};
         }),
       '--config=<path>': (box) => box.restore((entry) => ({ mcpServers: { 'sql-server': withConfig(entry, box.configPath) } })),
+      'a second --config, which the server keeps over the first': (box) =>
+        box.restore((entry) => ({ mcpServers: { 'sql-server': { ...entry, args: [entry.args[0], '--config', join(box.dirs.project, 'other.json'), ...entry.args.slice(1)] } } })),
+      'a relative --config, which setup cannot resolve as the server would': (box) =>
+        box.restore((entry) => ({ mcpServers: { 'sql-server': withConfig(entry, 'sql-server.json') } })),
       'a directory link to the config directory': (box) => {
         const alias = join(box.dirs.project, '..', 'config-link');
         symlinkSync(box.dirs.config, alias, 'junction');

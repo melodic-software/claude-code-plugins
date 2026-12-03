@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { scriptSettings } from '../../kernel/config/defaults.mjs';
+import { SCRIPT_TOKEN_LIFETIME_MS, scriptSettings } from '../../kernel/config/defaults.mjs';
 import { ToolInputError } from '../../kernel/policy/refusals.mjs';
 import { REQUIRES_USER_INTERACTION, databaseProperty, environmentProperty, nonEmptyString } from '../../kernel/policy/tool-registry.mjs';
 import { configFingerprint } from '../../kernel/session/config-fingerprint.mjs';
@@ -9,10 +9,13 @@ import { createTokenStore, scriptDigest } from './token-store.mjs';
 /** The clock of a call whose server was given none. */
 const PROCESS_CLOCK = Object.freeze({ monotonic: () => performance.now() });
 
-/** One token store per clock: a process has one clock, so one store, and a restart knows no earlier token. */
+/**
+ * One token store per clock: a process has one clock, so one store, and a restart knows no earlier
+ * token. Every token lives SCRIPT_TOKEN_LIFETIME_MS; no config sets another lifetime.
+ */
 const STORES = new WeakMap();
-const storeFor = (clock = PROCESS_CLOCK, lifetimeMs) => {
-  if (!STORES.has(clock)) STORES.set(clock, createTokenStore({ monotonicNow: () => clock.monotonic(), lifetimeMs }));
+const storeFor = (clock = PROCESS_CLOCK) => {
+  if (!STORES.has(clock)) STORES.set(clock, createTokenStore({ monotonicNow: () => clock.monotonic(), lifetimeMs: SCRIPT_TOKEN_LIFETIME_MS }));
   return STORES.get(clock);
 };
 
@@ -166,7 +169,7 @@ export const SCRIPT_TOOLS = [
       return runCall(context, 'script_dry_run', {
         run: async ({ batches, settings, pendingId }) => {
           const run = await writeExecutor.runScript({ database, batches, limits: settings.limits, clock, unapproved }, { signal, startedAt });
-          const store = storeFor(clock, settings.tokenLifetimeMs);
+          const store = storeFor(clock);
           const { token } = store.issue(tokenBinding(binding, database, args.scriptText));
           store.complete(token, { ...run.signature, ...(pendingId === undefined ? {} : { dryRunId: pendingId }) });
           return {
@@ -208,7 +211,7 @@ export const SCRIPT_TOOLS = [
       const { writeExecutor, binding, database, args, signal, startedAt, clock = PROCESS_CLOCK, unapproved = false } = context;
       return runCall(context, 'script_commit', {
         redeem: async () => {
-          const store = storeFor(clock, scriptSettings(binding).tokenLifetimeMs);
+          const store = storeFor(clock);
           const verdict = store.redeem(args.token, tokenBinding(binding, database, args.scriptText));
           if (!verdict.ok) {
             const [code, message] = TOKEN_REFUSALS[verdict.kind];

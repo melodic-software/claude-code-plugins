@@ -68,6 +68,17 @@ export const SCRIPT_RULES = Object.freeze({
     reason: 'a call to a procedure named with a database part is not allowed; the module check reads the target database only',
     basis: 'judgment: the module check never reads a procedure another database holds, so a three-part call could reach transaction control it did not see; a three-part name of the target database is refused too',
   }),
+  'cross-database-write': Object.freeze({
+    reason:
+      'a write or DDL on a table named with a database part, or a synonym, view or inline function over one, is not allowed; the module check reads the target database only',
+    basis:
+      'judgment: the module check never reads the triggers another database holds, so a write or DDL there could fire transaction control it did not see; ' +
+      'targets are what INSERT, UPDATE, DELETE, MERGE, INTO, TRUNCATE TABLE and BULK INSERT name, what CREATE, ALTER or DROP TABLE names, ' +
+      'the table after ON in an INDEX, STATISTICS or TRIGGER statement, what UPDATE STATISTICS names, and what CREATE SYNONYM names after FOR; ' +
+      'a one- or two-part target that is the alias, the exposed name or a common table expression of a name with a database part counts; ' +
+      'a view or inline table-valued function whose definition holds such a name is refused, since a later batch can write through it; ' +
+      'any name of three or more parts counts, so a three-part name of the target database and a schema.table.column reference are refused too',
+  }),
   'not-in-transaction': Object.freeze({
     reason: 'a statement that cannot run inside a user transaction is not allowed',
     basis: [
@@ -253,13 +264,14 @@ const isPunct = (t, value) => t?.kind === 'punct' && t.value === value;
 const isWord = (t, ...values) => t?.kind === 'word' && values.includes(t.value);
 
 /**
- * Reads a dotted name starting at a name token; an empty part sits only between two dots.
+ * Reads a dotted name starting at a name token, and the index after it; an empty part sits only
+ * between two dots.
  * @param {Token[]} tokens
  * @param {number} start
- * @returns {string[]}
+ * @returns {{ parts: string[], next: number }}
  */
-function readName(tokens, start) {
-  if (!isName(tokens[start])) return [];
+function readNameAt(tokens, start) {
+  if (!isName(tokens[start])) return { parts: [], next: start };
   const parts = [tokens[start].value.toUpperCase()];
   let i = start + 1;
   while (isPunct(tokens[i], '.')) {
@@ -273,8 +285,11 @@ function readName(tokens, start) {
       break;
     }
   }
-  return parts;
+  return { parts, next: i };
 }
+
+/** @param {Token[]} tokens @param {number} start */
+const readName = (tokens, start) => readNameAt(tokens, start).parts;
 
 /** @param {string[]} parts */
 function isSystemProcedure(parts) {
@@ -475,16 +490,35 @@ const firstStatement = (tokens) => {
 };
 
 /**
+ * Index of the object kind word in a batch that starts with CREATE, ALTER or CREATE OR ALTER, or
+ * the batch length when it starts otherwise.
+ * @param {Token[]} tokens
+ */
+function createdKindAt(tokens) {
+  const i = firstStatement(tokens);
+  if (isWord(tokens[i], 'CREATE') && isWord(tokens[i + 1], 'OR') && isWord(tokens[i + 2], 'ALTER')) return i + 3;
+  return isWord(tokens[i], 'CREATE', 'ALTER') ? i + 1 : tokens.length;
+}
+
+/**
+ * Whether a batch creates or alters a view or an inline table-valued function, either of which a
+ * later batch can write through, whose definition holds a name with a database part.
+ * @param {Token[]} tokens
+ */
+function createsRemoteView(tokens) {
+  const i = createdKindAt(tokens);
+  const inlineFunction = isWord(tokens[i], 'FUNCTION') && tokens.some((t, j) => isWord(t, 'RETURNS') && isWord(tokens[j + 1], 'TABLE'));
+  return (isWord(tokens[i], 'VIEW') || inlineFunction) && holdsDatabasePart(tokens, i + 1, tokens.length);
+}
+
+/**
  * Index where a module body starts: a batch that creates or alters a procedure, function or
  * trigger holds that one statement, and everything after its first AS is the body. A batch that
  * creates no module has no body.
  * @param {Token[]} tokens
  */
 function bodyStart(tokens) {
-  let i = firstStatement(tokens);
-  if (isWord(tokens[i], 'CREATE') && isWord(tokens[i + 1], 'OR') && isWord(tokens[i + 2], 'ALTER')) i += 3;
-  else if (isWord(tokens[i], 'CREATE', 'ALTER')) i += 1;
-  else return tokens.length;
+  const i = createdKindAt(tokens);
   if (!isWord(tokens[i], ...MODULE_KINDS)) return tokens.length;
   const as = tokens.findIndex((t, j) => j > i && isWord(t, 'AS'));
   return as === -1 ? tokens.length : as + 1;
@@ -524,6 +558,16 @@ const BATCH_RULES = [
     },
   ],
   ['cross-database-call', (tokens) => (callNames(tokens).some((parts) => parts.length >= 3) ? true : undefined)],
+  [
+    'cross-database-write',
+    (tokens) => {
+      if (createsRemoteView(tokens)) return true;
+      const { names, exposed } = remoteStandIns(tokens);
+      const bound = (parts) => exposed.has(parts.join('.')) || (parts.length === 2 && exposed.has(`.${parts[1]}`));
+      const remote = ({ parts, binds }) => parts.length >= 3 || (parts.length === 1 && names.has(parts[0])) || (binds && bound(parts));
+      return writeTargets(tokens).some(remote) ? true : undefined;
+    },
+  ],
   [
     'not-in-transaction',
     (tokens) => {
@@ -683,6 +727,106 @@ function callNames(tokens) {
     calls.push(readName(tokens, isVariable(tokens[i + 1]) && isPunct(tokens[i + 2], '=') ? i + 3 : i + 1));
   }
   return calls.filter((parts) => parts.length > 0 && parts.at(-1) !== '');
+}
+
+const DML_WORDS = ['INSERT', 'UPDATE', 'DELETE', 'MERGE'];
+
+/** Index after TOP (n) [PERCENT] at i, or i when no TOP stands there. */
+function skipTop(tokens, i) {
+  if (!isWord(tokens[i], 'TOP') || !isPunct(tokens[i + 1], '(')) return i;
+  const group = skipGroup(tokens, i + 1);
+  if ('bad' in group) return i;
+  return isWord(tokens[group.next], 'PERCENT') ? group.next + 1 : group.next;
+}
+
+/**
+ * The comma-separated names starting at i, and the index after the last.
+ * @param {Token[]} tokens
+ * @param {number} i
+ * @returns {{ names: string[][], next: number }}
+ */
+function readNameList(tokens, i) {
+  const names = [];
+  for (;;) {
+    const { parts, next } = readNameAt(tokens, i);
+    names.push(parts);
+    if (!isPunct(tokens[next], ',')) return { names, next };
+    i = next + 1;
+  }
+}
+
+/**
+ * The name parts of every object a batch writes, changes by DDL or aliases by synonym: the name
+ * after INSERT, UPDATE, DELETE or MERGE (past TOP and an optional FROM, INTO or STATISTICS), after
+ * any INTO, the names after CREATE, ALTER, DROP [IF EXISTS] or TRUNCATE TABLE, the table after the
+ * ON that follows INDEX, STATISTICS or TRIGGER and their names, and the name after FOR in CREATE
+ * SYNONYM. BULK INSERT is read as INSERT. `binds` marks an UPDATE or DELETE target, which binds to
+ * the FROM entry it names by exposed name.
+ * @param {Token[]} tokens
+ * @returns {{ parts: string[], binds: boolean }[]}
+ */
+function writeTargets(tokens) {
+  const targets = [];
+  const add = (parts, binds = false) => targets.push({ parts, binds });
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (isWord(tokens[i], 'INTO')) {
+      add(readName(tokens, i + 1));
+    } else if (isWord(tokens[i], 'TABLE') && isWord(tokens[i - 1], 'CREATE', 'ALTER', 'DROP', 'TRUNCATE')) {
+      const j = isWord(tokens[i + 1], 'IF') && isWord(tokens[i + 2], 'EXISTS') ? i + 3 : i + 1;
+      for (const parts of readNameList(tokens, j).names) add(parts);
+    } else if (isWord(tokens[i], 'INDEX', 'STATISTICS', 'TRIGGER')) {
+      const { next } = readNameList(tokens, i + 1);
+      if (isWord(tokens[next], 'ON')) add(readName(tokens, next + 1));
+    } else if (isWord(tokens[i], ...DML_WORDS)) {
+      let j = skipTop(tokens, i + 1);
+      if (isWord(tokens[j], 'FROM', 'INTO', 'STATISTICS')) j += 1;
+      add(readName(tokens, j), isWord(tokens[i], 'UPDATE', 'DELETE'));
+    } else if (isWord(tokens[i], 'SYNONYM') && isWord(tokens[i - 1], 'CREATE')) {
+      const { next } = readNameAt(tokens, i + 1);
+      if (isWord(tokens[next], 'FOR')) add(readName(tokens, next + 1));
+    }
+  }
+  return targets.filter(({ parts }) => parts.length > 0);
+}
+
+/** Whether a name with a database part starts in tokens [from, to). */
+function holdsDatabasePart(tokens, from, to) {
+  for (let i = from; i < to; i += 1) if (!isPunct(tokens[i - 1], '.') && readName(tokens, i).length >= 3) return true;
+  return false;
+}
+
+/**
+ * Names that stand for a name with a database part. `names`: the one-part alias written after
+ * one, and a common table expression whose definition holds one. `exposed`: its last part and its
+ * last two parts dot-joined (`.T` for an empty schema part), which an UPDATE or DELETE target binds
+ * to when no alias follows; both are added whether or not an alias follows.
+ * @param {Token[]} tokens
+ * @returns {{ names: Set<string>, exposed: Set<string> }}
+ */
+function remoteStandIns(tokens) {
+  const names = new Set();
+  const exposed = new Set();
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (isPunct(tokens[i - 1], '.') || !isName(tokens[i])) continue;
+    const { parts, next } = readNameAt(tokens, i);
+    if (parts.length >= 3) {
+      const alias = isWord(tokens[next], 'AS') ? next + 1 : next;
+      if (isName(tokens[alias])) names.add(tokens[alias].value.toUpperCase());
+      exposed.add(parts.at(-1)).add(parts.slice(-2).join('.'));
+      continue;
+    }
+    if (parts.length !== 1) continue;
+    let j = next;
+    if (isPunct(tokens[j], '(')) {
+      const columns = skipGroup(tokens, j);
+      if ('bad' in columns) continue;
+      j = columns.next;
+    }
+    if (!isWord(tokens[j], 'AS') || !isPunct(tokens[j + 1], '(')) continue;
+    const body = skipGroup(tokens, j + 1);
+    if (holdsDatabasePart(tokens, j + 2, 'bad' in body ? tokens.length : body.next)) names.add(parts[0]);
+  }
+  return { names, exposed };
 }
 
 /**

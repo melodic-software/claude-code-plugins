@@ -36,15 +36,19 @@ function acceptClient({ environment, acceptedClients }, client) {
   );
 }
 
+/** Refuses a write that needs a preview token and names none; spends nothing. */
+function requireToken(binding, args) {
+  if (!needsToken(binding, args.expectedRows) || args.previewToken !== undefined) return;
+  throw new ToolInputError(`environment ${binding.environment} asks for a preview token for a write above ${binding.write.confirmAbove} rows (write.confirmAbove)`, {
+    code: 'preview-token-required',
+    environment: binding.environment,
+  });
+}
+
+/** Spends the preview token; run only once every check before send has passed, so a refused write keeps it. */
 function takeToken(binding, database, args, now) {
   const { environment } = binding;
   if (!needsToken(binding, args.expectedRows)) return;
-  if (args.previewToken === undefined) {
-    throw new ToolInputError(`environment ${environment} asks for a preview token for a write above ${binding.write.confirmAbove} rows (write.confirmAbove)`, {
-      code: 'preview-token-required',
-      environment,
-    });
-  }
   const verdict = PREVIEW_TOKENS.take(args.previewToken, { environment, database, sql: args.sql, expectedRows: args.expectedRows }, { now });
   if (verdict === 'expired') throw new ToolInputError('the preview token is past its lifetime', { code: 'preview-token-expired', environment });
   if (verdict !== 'ok') {
@@ -155,7 +159,7 @@ export const WRITE_TOOLS = [
       const { environment } = binding;
       const statement = prepared(binding, args.sql, args.expectedRows);
       acceptClient(binding, client);
-      takeToken(binding, database, args, nowOf(clock));
+      requireToken(binding, args);
       if (audit === undefined && !binding.local) {
         throw new ToolInputError(`environment ${environment} does not declare local true, so its writes need an audit directory (audit.dir), and the config names none`, {
           code: 'audit-unavailable',
@@ -176,6 +180,12 @@ export const WRITE_TOOLS = [
               expectedRows: args.expectedRows,
               ...(binding.expect === undefined ? {} : { serverIdentity: { ...binding.expect } }),
             });
+      try {
+        takeToken(binding, database, args, nowOf(clock));
+      } catch (error) {
+        await closeRecord(audit, pendingId, { outcome: 'failed-before-send' });
+        throw error;
+      }
       const sql = statement.terminated ? statement.statement : `${statement.statement}\n;`;
       let result;
       try {
