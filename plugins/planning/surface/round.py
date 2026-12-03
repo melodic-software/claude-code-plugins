@@ -2920,7 +2920,7 @@ def cmd_init(d, a):
         skeleton = ledger_skeleton(owner)
         while not create_whole(path, skeleton):
             with ledger_lock(path):
-                if os.path.lexists(path):
+                if path.is_symlink() or path.exists():
                     claim_existing(path, a, host, owner)
                     return
         print(f"created {path}; owner {host} | {a.session}")
