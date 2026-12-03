@@ -31,7 +31,7 @@
     "filing_posture": {
       "enum": ["manual-only", "allowed"],
       "deprecated": true,
-      "description": "Deprecated: set filing_posture in docs/conventions/work-items.yaml instead (plugins/work-items/schemas/work-items.schema.json). /bugs:scan reads this key for one more release, with a notice, only when the work-items file does not set it. manual-only files nothing; allowed permits --track to file."
+      "description": "Deprecated: set filing_posture in docs/conventions/work-items.yaml instead (plugins/work-items/schemas/work-items.schema.json). /bugs:scan still reads this key, with a notice, only when the work-items file does not set it. manual-only files nothing; allowed permits --track to file."
     },
     "native_suggestions": {
       "enum": ["on", "off"],

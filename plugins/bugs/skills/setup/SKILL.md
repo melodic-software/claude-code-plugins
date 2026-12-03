@@ -96,7 +96,7 @@ merged result:
    Exit 0 → PASS. Exit 1 → one finding per TSV row: `migrate` is FAIL, `delete`/`remove-line`
    WARN, `report-only` INFO. Exit 2 → FAIL, never silent. Bash
    unavailable → report the step UNKNOWN with remediation, never green. Record `bugs-r001`
-   (`.claude/bugs.local.md`) is `report-only`: bugs no longer reads that file.
+   (`.claude/bugs.local.md`) is `report-only`: bugs does not read that file.
 
 ## `apply` (idempotent, bounded to `docs/conventions/bugs.yaml`)
 

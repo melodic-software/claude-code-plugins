@@ -7,4 +7,4 @@ path: .claude/bugs.local.md
 action: migrate
 status: report-only
 successor: "the personal override is now docs/conventions/bugs.local.md, same format: copy any remaining gotchas or keys into docs/conventions/bugs.local.md by hand and delete .claude/bugs.local.md"
-note: "retired personal override path; bugs no longer reads it"
+note: "retired personal override path; bugs does not read it"
