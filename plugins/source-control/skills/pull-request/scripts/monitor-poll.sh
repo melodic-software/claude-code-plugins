@@ -24,7 +24,7 @@ reference/providers/github/pull-request/monitor.md "Poll checks over REST" in th
   --repo              the PR's base repository, named explicitly (a triangular flow); wins over --checkout
   --interval          seconds between polls in fallback mode, default 90. The script's own reads are
                       conditional requests; the three check reads (lib/gh-reads-checks.sh) are conditional
-                      only when the lib/gh.sh seam runs lib/gh-reads.sh (GHX_READ_WRAPPER=reads) on bash 4
+                      when the lib/gh.sh seam runs lib/gh-reads.sh (every call outside CI) on bash 4
                       or later. Then a poll where nothing changed counts nothing against the REST rate limit
   --safety-interval   max seconds between safety polls while gh event listen is active, default 600
                       (clamped up to --interval if --interval is larger)
