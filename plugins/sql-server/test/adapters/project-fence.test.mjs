@@ -65,13 +65,35 @@ describe('resolveProjectRoot and projectInsideRoots', () => {
     assert.equal(allowed(outside, [`${root}${sep}..`]), true, 'a root written with .. means the directory it resolves to');
   });
 
-  it('refuses a project directory that does not resolve, and a list holding a root that does not resolve or is relative', () => {
+  it('refuses a project directory that does not resolve, and skips a relative root', () => {
     assert.deepEqual(projectInsideRoots(join(base, 'missing'), [base]), { allowed: false, projectDir: join(base, 'missing') });
-    assert.equal(resolveProjectRoot(join(base, 'missing')), undefined);
     assert.equal(resolveProjectRoot(relative(process.cwd(), root) || '.'), undefined);
-    assert.equal(allowed(project, [join(base, 'missing')]), false);
-    assert.equal(allowed(project, [relative(process.cwd(), root) || '.']), false);
-    assert.equal(allowed(project, [join(base, 'missing'), root]), false, 'a root that does not resolve refuses the environment, whatever the others hold');
+    assert.equal(allowed(project, [relative(process.cwd(), root) || '.']), false, 'a list whose only root is skipped refuses every project');
+  });
+
+  it('keeps a root that does not resolve as its path text: it holds what lies under that text, and the other roots still work', () => {
+    const missing = join(base, 'not-yet');
+    assert.deepEqual(resolveProjectRoot(`${missing}${sep}x${sep}..`), { path: missing, real: false });
+    assert.deepEqual(resolveProjectRoot(root), { path: root, real: true });
+    assert.equal(allowed(project, [missing]), false);
+    assert.equal(allowed(project, [missing, root]), true, 'a missing root next to one that holds the project');
+    const fence = resolveFences({ environments: { e: { allowedProjectRoots: [missing] } } }, resolveProjectRoot).get('e');
+    mkdirSync(join(missing, 'repo'), { recursive: true });
+    assert.equal(fenceRefusal('e', fence, (resolved) => projectInsideRoots(join(missing, 'repo'), resolved)), undefined, 'a folder created after the roots resolved is inside by text');
+  });
+
+  it('on Windows, compares a root kept as its text without regard to case', { skip: !WINDOWS }, () => {
+    const missing = join(base, 'Cased-Later');
+    const fence = resolveFences({ environments: { e: { allowedProjectRoots: [missing.toUpperCase()] } } }, resolveProjectRoot).get('e');
+    mkdirSync(join(missing, 'repo'), { recursive: true });
+    assert.equal(fenceRefusal('e', fence, (resolved) => projectInsideRoots(join(missing, 'repo'), resolved)), undefined);
+  });
+
+  it('refuses every project when no root is usable, naming counts and never a root', () => {
+    const refusal = fenceRefusal('e', { roots: [], unresolved: [], count: 0 }, () => ({ allowed: true, projectDir: project }));
+    assert.equal(refusal?.code, 'project-not-allowed');
+    const fence = resolveFences({ environments: { e: { allowedProjectRoots: ['relative-a', 'relative-b'] } } }, resolveProjectRoot).get('e');
+    assert.equal(fenceRefusal('e', fence, () => ({ allowed: true, projectDir: project }))?.code, 'project-not-allowed');
   });
 
   it('reads a relative project directory against the working directory', () => {

@@ -181,7 +181,7 @@ function policyDecision(state, statementClass, args) {
 function projectRefusal(binding, state, context) {
   const roots = binding.allowedProjectRoots;
   if (roots === undefined) return undefined;
-  const fence = state.fences?.get(binding.environment) ?? { unresolved: roots.length, count: roots.length };
+  const fence = state.fences?.get(binding.environment) ?? { roots: [], unresolved: [], count: roots.length };
   return fenceRefusal(binding.environment, fence, context.fence);
 }
 

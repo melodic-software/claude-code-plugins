@@ -436,6 +436,28 @@ describe('offline check rows for remote filtered-admin and write environments', 
   });
 });
 
+describe('check and status name each allowedProjectRoots entry that does not resolve', () => {
+  it('check warns with the position and path; status gives the position and count, never the path', async () => {
+    const present = freshDir('fence-present');
+    const missing = join(freshDir('fence-parent'), 'not-yet');
+    const box = sandbox({
+      schemaVersion: 1,
+      allowedProjectRoots: [present],
+      environments: { alpha: { ...environment(), allowedProjectRoots: [present, missing] }, beta: environment() },
+    });
+    const check = await box.run('check');
+    const warnings = check.stdout.split('\n').filter((line) => line.includes('allowedProjectRoots'));
+    assert.deepEqual(warnings, [`WARN  allowedProjectRoots alpha: root 2, ${missing}, does not resolve now; the server compares it by its text until it does`]);
+    const status = await box.run('status');
+    const fences = status.stdout.split('\n').map((text) => JSON.parse(text)).filter(({ kind }) => kind === 'project-fence');
+    assert.deepEqual(fences, [
+      { kind: 'project-fence', environment: 'alpha', roots: 2, unresolved: [2] },
+      { kind: 'project-fence', environment: 'beta', roots: 1, unresolved: [] },
+    ]);
+    assert.doesNotMatch(status.stdout, /not-yet/);
+  });
+});
+
 describe('setup and the server reach the same verdict on a config (S130)', () => {
   const fixtures = readdirSync(join(PLUGIN_ROOT, 'test', 'fixtures')).filter((name) => name.endsWith('.json') && name !== 'tools-list.json');
   const verdicts = [];

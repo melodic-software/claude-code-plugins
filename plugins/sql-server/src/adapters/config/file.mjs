@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch as watchDirectory, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ConfigError, createConfigParser, parseConfigText } from '../../kernel/config/model.mjs';
 
 const parseConfig = createConfigParser(
@@ -62,21 +62,27 @@ const realOrUndefined = (path) => {
 };
 
 /**
- * An allowedProjectRoots entry resolved through its links, junctions and short names, read once
- * per config in force; undefined when it is relative or does not resolve.
+ * An allowedProjectRoots entry as a config in force compares it, read once per config: its real
+ * path through links, junctions and short names, or, when it does not resolve, its normalized
+ * text (real: false), so a directory created there later holds what lies under that text.
+ * Undefined when it is relative.
  *
  * @param {string} root
- * @returns {string | undefined}
+ * @returns {{ path: string, real: boolean } | undefined}
  */
-export const resolveProjectRoot = (root) => (isAbsolute(root) ? realOrUndefined(root) : undefined);
+export function resolveProjectRoot(root) {
+  if (!isAbsolute(root)) return undefined;
+  const real = realOrUndefined(root);
+  return real === undefined ? { path: resolve(root), real: false } : { path: real, real: true };
+}
 
 /**
  * Whether the project directory, resolved through its links on this call, lies inside one of the
- * roots resolveProjectRoot returned. A project directory that does not resolve is outside every
- * root; nothing is ever compared as written.
+ * root paths resolveProjectRoot returned, without regard to case on Windows. A project directory
+ * that does not resolve is outside every root.
  *
  * @param {string} projectDir
- * @param {readonly string[]} roots Resolved paths.
+ * @param {readonly string[]} roots
  * @returns {{ allowed: boolean, projectDir: string }} projectDir: the resolved path, or the given one when it does not resolve.
  */
 export function projectInsideRoots(projectDir, roots) {

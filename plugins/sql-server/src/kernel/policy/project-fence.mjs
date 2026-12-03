@@ -1,11 +1,13 @@
 import { ToolInputError } from './refusals.mjs';
 
 /**
- * @typedef {{ roots: readonly string[] } | { unresolved: number, count: number }} Fence
- *   An environment's allowedProjectRoots as they resolved when its config was loaded, or how many of them did not.
- * @typedef {(root: string) => string | undefined} ResolveRoot A root's real path; undefined when it is relative or does not resolve.
+ * @typedef {{ roots: readonly string[], unresolved: readonly number[], count: number }} Fence
+ *   An environment's allowedProjectRoots as they resolved when its config was loaded: the paths a call compares
+ *   against, the 1-based positions of the roots that did not resolve (compared by their text), and how many it lists.
+ * @typedef {(root: string) => { path: string, real: boolean } | undefined} ResolveRoot A root's real path, else its
+ *   normalized text (real: false); undefined when it is relative, which leaves it out.
  * @typedef {(roots: readonly string[]) => { allowed: boolean, projectDir: string }} ProjectInside
- *   Whether the session's project directory, resolved on each call, lies inside one of the resolved roots.
+ *   Whether the session's project directory, resolved on each call, lies inside one of the roots.
  */
 
 /**
@@ -13,7 +15,7 @@ import { ToolInputError } from './refusals.mjs';
  * list, else the top-level one; an environment with neither is left out, so it is not fenced.
  *
  * @param {object} config A parsed config.
- * @param {ResolveRoot} [resolve] Without it, every root is unresolved.
+ * @param {ResolveRoot} [resolve] Without it, every root is left out, so every fenced environment refuses.
  * @returns {ReadonlyMap<string, Fence>}
  */
 export function resolveFences(config, resolve) {
@@ -21,17 +23,23 @@ export function resolveFences(config, resolve) {
   for (const [name, entry] of Object.entries(config.environments)) {
     const listed = entry.allowedProjectRoots ?? config.allowedProjectRoots;
     if (listed === undefined) continue;
-    const roots = listed.map((root) => resolve?.(root));
-    const unresolved = roots.filter((root) => root === undefined).length;
-    fences.set(name, Object.freeze(unresolved === 0 ? { roots: Object.freeze(roots) } : { unresolved, count: roots.length }));
+    const resolved = listed.map((root) => resolve?.(root));
+    fences.set(
+      name,
+      Object.freeze({
+        roots: Object.freeze(resolved.filter((root) => root !== undefined).map((root) => root.path)),
+        unresolved: Object.freeze(resolved.flatMap((root, index) => (root?.real === false ? [index + 1] : []))),
+        count: listed.length,
+      }),
+    );
   }
   return fences;
 }
 
 /**
  * Why the session's project directory may not reach the environment, or undefined when it may. A
- * fence with a root that did not resolve refuses every call. It names the project directory and
- * how many roots there are, never the roots.
+ * fence with no root left to compare refuses every call. It names the project directory and how
+ * many roots there are, never the roots.
  *
  * @param {string} environment
  * @param {Fence | undefined} fence
@@ -40,13 +48,13 @@ export function resolveFences(config, resolve) {
 export function fenceRefusal(environment, fence, inside) {
   if (fence === undefined) return undefined;
   const refuse = (why) => new ToolInputError(`${why}, so nothing was sent`, { code: 'project-not-allowed', environment });
-  if (fence.roots === undefined) {
-    return refuse(`${fence.unresolved} of the ${fence.count} allowedProjectRoots environment ${environment} lists did not resolve when the config was loaded, so it refuses every call until a config change applies or the server restarts`);
+  if (fence.roots.length === 0) {
+    return refuse(`none of the ${fence.count} allowedProjectRoots environment ${environment} lists can be compared on this machine, so it refuses every call`);
   }
   const verdict = inside?.(fence.roots);
   if (verdict?.allowed === true) return undefined;
   const where = verdict?.projectDir === undefined ? 'the project directory' : `the project directory ${verdict.projectDir}`;
-  return refuse(`${where} is not inside any of the ${fence.roots.length} allowedProjectRoots environment ${environment} lists`);
+  return refuse(`${where} is not inside any of the ${fence.count} allowedProjectRoots environment ${environment} lists`);
 }
 
 /** The first refusal any environment's fence gives the project, or undefined. */

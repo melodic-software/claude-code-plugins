@@ -3,13 +3,14 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createJsonlAuditSink } from '../../../src/adapters/audit/jsonl.mjs';
-import { RELOAD_STATE_FILE, loadConfig, projectDirOf } from '../../../src/adapters/config/file.mjs';
+import { RELOAD_STATE_FILE, loadConfig, projectDirOf, resolveProjectRoot } from '../../../src/adapters/config/file.mjs';
 import { createCommandSecretProvider } from '../../../src/adapters/secret/command.mjs';
 import { createEnvSecretProvider } from '../../../src/adapters/secret/env.mjs';
 import { createWindowsAcl } from '../../../src/adapters/secret/windows-acl.mjs';
 import { SECRET_CACHE_ACL_TIMEOUT_MS } from '../../../src/kernel/config/defaults.mjs';
 import { ConfigError } from '../../../src/kernel/config/model.mjs';
 import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
+import { resolveFences } from '../../../src/kernel/policy/project-fence.mjs';
 import { parseRegistrationArgs } from '../../../src/mcp/launch-args.mjs';
 import {
   applyRequest,
@@ -185,6 +186,11 @@ function environmentRows(config, names, env) {
       const mode = entry.write?.mode ?? '(not set: legacy write block)';
       rows.push({ status: 'INFO', item: `write ${name}`, detail: `write.mode ${mode}, scripts.mode ${entry.scripts?.mode ?? 'off'}, expect ${entry.expect ? Object.entries(entry.expect).map(([key, value]) => `${key} ${value}`).join(', ') : 'not set'}` });
     }
+    (entry.allowedProjectRoots ?? config.allowedProjectRoots ?? []).forEach((root, index) => {
+      if (resolveProjectRoot(root)?.real === false) {
+        rows.push({ status: 'WARN', item: `allowedProjectRoots ${name}`, detail: `root ${index + 1}, ${root}, does not resolve now; the server compares it by its text until it does` });
+      }
+    });
     rows.push(...secretRows(name, 'read', entry.auth, env));
     if (entry.write?.auth) rows.push(...secretRows(name, 'write', entry.write.auth, env));
   }
@@ -244,6 +250,9 @@ function statusLines({ configPath, dataDir, name, projectDir, env, platform }) {
     }
   })();
   lines.push({ kind: 'config', path: resolve(configPath), valid: config !== undefined });
+  for (const [environment, { count, unresolved }] of config === undefined ? [] : resolveFences(config, resolveProjectRoot)) {
+    lines.push({ kind: 'project-fence', environment, roots: count, unresolved: [...unresolved] });
+  }
   if (dataDir !== undefined) {
     const { state, liveVersion, previousVersion, interrupted } = serverCopyState({ dataDir, pluginVersion: pluginVersion() });
     lines.push({ kind: 'server-copy', state, liveVersion, previousVersion, ...(interrupted ? { interrupted } : {}) });

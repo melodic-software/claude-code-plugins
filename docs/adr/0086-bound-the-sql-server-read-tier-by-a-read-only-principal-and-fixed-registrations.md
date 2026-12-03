@@ -646,9 +646,10 @@ exactly, so these rules follow it.
 - **A project fence, `allowedProjectRoots`.** Today's server refuses a session whose project lies
   outside listed roots, so the config may list roots at the top level and per environment (the
   environment's list replaces the top-level one). The roots resolve through links once per config
-  load or applied reload, and a root that does not resolve refuses its environment; every call
-  resolves the project directory and refuses with `project-not-allowed` before connecting unless the
-  project lies inside one root. A fenced environment is not listed by `describe_environments`, and
+  load or applied reload; a root that does not resolve is kept as its path text, as today's server
+  compares every root, so it matches once that directory exists and the other roots keep working.
+  Every call resolves the project directory and refuses with `project-not-allowed` before connecting
+  unless the project lies inside one root. A fenced environment is not listed by `describe_environments`, and
   `apply_config` refuses while any environment of the config in force fences the project, served or
   not, or, with none in force, any environment of the new config would. Adding the key or dropping a
   root narrows and applies on the next call; adding a root or removing the key widens and waits for

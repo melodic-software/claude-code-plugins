@@ -121,18 +121,21 @@ describe('allowedProjectRoots fences each call by the session project directory'
     await s.stop();
   });
 
-  it('refuses every call to an environment one of whose roots did not resolve at load, until a reload applies, and leaves the others alone', async () => {
-    const later = join(base, 'later');
-    const s = start(config({}, { allowedProjectRoots: [allowedRoot, later] }), inside);
-    const refused = await s.read('alpha');
-    assert.equal(code(refused), 'project-not-allowed');
-    assert.match(refused.content[0].text, /1 of the 2 allowedProjectRoots environment alpha lists did not resolve/);
-    assert.doesNotMatch(refused.content[0].text, /later/);
-    assert.equal(code(await s.read('beta')), 'ok');
-    mkdirSync(later);
-    assert.equal(code(await s.read('alpha')), 'project-not-allowed', 'a root created after load is not resolved until a reload');
-    s.source.set(config({}, { allowedProjectRoots: [allowedRoot, later] }, { allowedProjectRoots: [allowedRoot] }));
+  it('keeps a root that did not resolve at load as its path text: the other roots still admit calls', async () => {
+    const s = start(config({}, { allowedProjectRoots: [join(base, 'never'), allowedRoot] }), inside);
     assert.equal(code(await s.read('alpha')), 'ok');
+    await s.stop();
+  });
+
+  it('admits a project created under a root that did not resolve at load, without a reload, and never names that root', async () => {
+    const later = join(base, 'later');
+    const s = start(config({}, { allowedProjectRoots: [later, join(base, 'never')] }), join(later, 'repo'));
+    const refused = await s.read('alpha');
+    assert.equal(code(refused), 'project-not-allowed', 'a project directory that does not exist yet is outside every root');
+    assert.doesNotMatch(refused.content[0].text, /never/, 'the refusal names the project directory, never a root');
+    mkdirSync(join(later, 'repo'), { recursive: true });
+    assert.equal(code(await s.read('alpha')), 'ok');
+    assert.equal(code(await s.read('beta')), 'ok');
     await s.stop();
   });
 
