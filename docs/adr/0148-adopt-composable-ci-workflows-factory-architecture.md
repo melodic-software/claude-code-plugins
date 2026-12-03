@@ -156,7 +156,9 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
      when superseded by a newer PR head; `outcome` and `run-url` are unused), while verdict fields
      decide check outcomes and titles (`config: invalid` fails; a schema-enum `skip-reason` with
      `run-result: success` and `act-outcome` `success` or `skipped` posts neutral
-     `Skipped: <reason>`; `patch` `written` or `empty` sets the success title). In
+     `Skipped: <reason>`; `patch` `written` or `empty` sets the success title; and success requires
+     `run-result` `success`, `act-outcome` `success`, and verified commits when checked, otherwise
+     the check fails). In
      `pr-run-activity-write.yml`, the report job runs inline `git merge-base --is-ancestor` on
      `base-sha` to check it out when on the default branch (falling back to the default-branch tip)
      and runs `check-signed-commits` with `GITHUB_TOKEN` when `can-commit != 'false'` and
