@@ -134,7 +134,7 @@ Before any round's first question, round 1 or later, resolve the lane ("Question
 
 1. Read [`context/domain.md`](context/domain.md) now, before the first question that relies on a domain term.
 2. Read [`context/lookups.md`](context/lookups.md) now, when the first lookup starts.
-3. Read [`context/replies.md`](context/replies.md) now, before recording the first reply or resuming a ledger.
+3. Read [`context/replies.md`](context/replies.md) now, before handling the first reply, a correction included, or resuming a ledger.
 4. **Acceptance-criteria capture.** Read [`context/coverage-prompt.md`](context/coverage-prompt.md) and [`context/ears.md`](context/ears.md) now, once the first acceptance criterion is known; `<project-root>` there is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty: unset).
 5. Read [`context/prototype-questions.md`](context/prototype-questions.md) once the bar is a throwaway prototype or the next step builds one, and [`context/term-clash.md`](context/term-clash.md) when a term clashes with one the code or glossary names.
 

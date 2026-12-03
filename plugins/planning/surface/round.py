@@ -3260,7 +3260,10 @@ def cmd_fmt(d, a):
             )
             count = len(exporters.parse_register(ledger)) + new
             heads = [i for i in range(first) if lines[i].strip()]
-            keep = 2 if a.pacing == "single" else 1
+            restated = len(heads) > 1 and lines[heads[1]].lstrip().startswith(
+                "Problem, as I read it"
+            )
+            keep = 2 if a.pacing == "single" or restated else 1
             pos = heads[min(keep, len(heads)) - 1] + 1 if heads else 0
             lines.insert(pos, f"Scope check: {count} questions asked so far")
             fixed.append(f"fixed={pos + 1}:scope-check")

@@ -273,7 +273,7 @@ A question whose recommendation, option or `Commits you to:` part coins a name w
 
 ### Terminology matrix
 
-The ledger's `## Terminology matrix` holds one row per sourced term the rounds rely on, added when the question that first relies on it is registered ([`domain.md`](domain.md) "Agree a term where it first appears"):
+The ledger's `## Terminology matrix` holds one row per sourced term the rounds rely on, added when the round that first relies on it is written ([`domain.md`](domain.md) "Agree a term where it first appears"):
 
 ```markdown
 | Term | Definition | Source | Status |

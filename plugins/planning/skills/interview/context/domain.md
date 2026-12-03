@@ -23,8 +23,8 @@ question, before invoking the writer; `off` writes neither and records the term 
 resolving row's resolution. A session request ("don't touch the glossary") overrides it.
 
 **Agree a term where it first appears.** Nothing is asked about terms before round 1. The question
-that first relies on a sourced term defines it in its Context with its source, and registering that
-question adds the term's `proposed` row to `## Terminology matrix` ([`loop.md`](loop.md) "Terminology
+that first relies on a sourced term defines it in its Context with its source, and writing its
+round adds the term's `proposed` row to `## Terminology matrix` ([`loop.md`](loop.md) "Terminology
 matrix"). Once answers settle a term, restate it with its definition in one line atop the next
 message ("Term: billing account, the household that pays for several members (your answer to Q3, who
 pays). Confirm or correct it."): a question registered at ask-time

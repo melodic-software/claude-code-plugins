@@ -7502,6 +7502,20 @@ class TestFmt(LedgerCase):
         self.assertEqual(Path(path).read_text(encoding="utf-8"), ROUND_TWO)
         self.assertRegex(out, r"fixed=0$")
 
+    def test_round_pacing_keeps_the_problem_line_under_the_title(self):
+        broken = ROUND_TWO.replace(
+            "Scope check: 6 questions asked so far\n",
+            "Problem, as I read it: retries stop on the first network error.\n",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            lines[1], "Problem, as I read it: retries stop on the first network error."
+        )
+        self.assertEqual(lines[2], "Scope check: 6 questions asked so far")
+
     def test_single_pacing_keeps_the_restate_line_under_the_title(self):
         single = (
             "Round 2\n"
