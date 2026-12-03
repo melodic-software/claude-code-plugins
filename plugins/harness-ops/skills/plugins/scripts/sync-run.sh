@@ -695,7 +695,7 @@ setup_run_dir() {
     return 0
   fi
   if [[ "$MODE" == "audit" ]]; then
-    RUN_DIR=$(mktemp -d "${TMPDIR:-${TEMP:-.}}/plugins-audit.XXXXXX") || {
+    RUN_DIR=$(mktemp -d "${TMPDIR:-${TEMP:-/tmp}}/plugins-audit.XXXXXX") || {
       echo "ERROR: could not create the audit scratch directory" >&2
       exit 2
     }

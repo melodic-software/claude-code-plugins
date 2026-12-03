@@ -424,6 +424,12 @@ assert_eq "audit: nothing recorded as updated" "0" \
   "$(jq -r '.marketplaces[0].user_sweep.updated | length' <<<"$out")"
 assert_eq "audit: the scratch run directory is removed on exit" "absent" \
   "$([[ -d "$(jq -r '.run_dir' <<<"$out")" ]] && echo present || echo absent)"
+out3=$(
+  unset TMPDIR TEMP
+  run_sync "$case_dir" --marketplace market1 --audit
+)
+assert_eq "audit: with TMPDIR and TEMP unset, the scratch run directory is not under the working directory" \
+  "elsewhere" "$([[ "$(jq -r '.run_dir' <<<"$out3")" == ./* ]] && echo cwd || echo elsewhere)"
 assert_eq "audit: a run with no project context reports zero in-repo records" "0" \
   "$(jq -r '.marketplaces[0].in_repo_records' <<<"$out")"
 assert_eq "audit: the predicted marketplace update has no timing" "null" \
