@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/maintenance-audit-lane-runs/fixtures/rate-limit-annotations.json
+// test-scope: .github/scripts/maintenance-audit-lane-runs/fixtures/rate-limit-annotations.json .github/scripts/maintenance-audit-lane-runs/fixtures/intake-triage-run-jobs.json .github/scripts/maintenance-audit-lane-runs/fixtures/issue-lane-budget-hold-jobs.json
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -929,6 +929,40 @@ for (const [shape, jobs22, annotations] of [
     assert.ok(gh.writes.at(-1).body.body.startsWith("<!-- claude-lane triage-sweep runs=11+,22~,901 filed= -->"));
   });
 }
+
+const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8")).jobs;
+const INTAKE_RUN = fixture("intake-triage-run-jobs.json");
+const [ISSUE_LANE_HOLD] = fixture("issue-lane-budget-hold-jobs.json");
+const BUDGET_STEP = /^Stop on a low GITHUB_TOKEN budget until/;
+const realHoldStep = ISSUE_LANE_HOLD.steps.find((s) => BUDGET_STEP.test(s.name));
+const heldAt = (broker, renamed = broker) =>
+  INTAKE_RUN.map((j) =>
+    j.name === broker
+      ? { ...j, name: renamed, steps: j.steps.map((s) => (BUDGET_STEP.test(s.name) ? { ...s, name: realHoldStep.name, conclusion: realHoldStep.conclusion } : s)) }
+      : j,
+  );
+
+for (const [leg, broker, renamed] of [
+  ["Intake Triage", "Intake Triage / Check Broker"],
+  ["Intake Triage Subscription", "Intake Triage Subscription / Check Broker"],
+  ["Intake Triage Fallback", "Intake Triage Subscription / Check Broker", "Intake Triage Fallback / Check Broker"],
+]) {
+  const derived = `captured burst run 46824419196 with only ${broker}'s budget step name and conclusion taken from run 46889786587's captured hold${renamed === broker ? "" : `, the job renamed ${renamed} since the skipped fallback call has no broker job in the capture`}`;
+  test(`a run whose ${leg} leg held on a low GITHUB_TOKEN budget is no attempt: the sweep dispatches it again and marks it transient (${derived})`, async () => {
+    const gh = twoRuns({ 11: RAN, 22: heldAt(broker, renamed) });
+    const result = await sweep(gh);
+    assert.deepEqual([result.dispatched, result.handed], [[1], []]);
+    assert.ok(gh.writes.at(-1).body.body.startsWith("<!-- claude-lane triage-sweep runs=11+,22~,901 filed= -->"));
+  });
+}
+
+test("a budget step that did not run, or a hold outside an intake leg's broker, leaves the run an attempt", async () => {
+  assert.equal(realHoldStep.conclusion, "success", "the captured hold ran its budget step");
+  const notHeld = await sweep(twoRuns({ 11: RAN, 22: INTAKE_RUN }));
+  assert.deepEqual([notHeld.dispatched, notHeld.handed], [[], [1]]);
+  const other = await sweep(twoRuns({ 11: RAN, 22: [...INTAKE_RUN, ISSUE_LANE_HOLD] }));
+  assert.deepEqual([other.dispatched, other.handed], [[], [1]]);
+});
 
 test("a run from before the job rename, its jobs named by id, is classified the same way", async () => {
   const old = (jobs) => jobs.map((j) => ({ ...j, name: j.name.replace("Kill Switch", "kill-switch").replace("Intake Triage", "intake-triage").replace("Apply Verdict", "apply-verdict") }));

@@ -82,6 +82,27 @@ else
   fail "disjoint behind-base: rc=$rc out='$out'"
 fi
 
+repo="$scratch/collation"
+make_repo "$repo"
+cd "$repo" || exit 1
+mkdir -p docs
+printf 'z\n' >docs/z.md
+git add -A && git commit -qm 'add docs'
+git checkout -qb feature
+printf 'feature\n' >docs/z.md
+git add -A && git commit -qm 'feature edits docs'
+git checkout -q main
+printf 'main\n' >docs/z.md
+printf 'R\n' >README.md
+git add -A && git commit -qm 'main edits docs and adds README'
+git checkout -q feature
+out="$(LC_ALL=en_US.UTF-8 bash "$SCRIPT" --check main 2>&1)" && rc=0 || rc=$?
+if [[ $rc -eq 1 && "$out" == *"docs/z.md"* && "$out" != *"not in sorted order"* ]]; then
+  ok "an overlap is found when an uppercase path sorts differently in the caller's locale"
+else
+  fail "locale collation overlap: rc=$rc out='$out'"
+fi
+
 repo="$scratch/rename"
 make_repo "$repo"
 cd "$repo" || exit 1

@@ -148,8 +148,7 @@ call's.
 We bind `sonnet` at `effort: medium` for a well-scoped implementation phase, and keep Opus as the
 binding for complex work. A clear spec alone does not make a phase well-scoped: a migration or a
 performance optimization stays on `opus` or above even with a precise spec. Where an organization's `availableModels` allowlist blocks `sonnet`, we
-accept the substitute model the harness picks and keep `effort: medium` on it. The effort pin is
-the effort-pin owner's ruling of 2026-10-01.
+accept the substitute model the harness picks and keep `effort: medium` on it.
 
 - **Pointer**: for the model split, see
   <https://platform.claude.com/docs/en/about-claude/models/choosing-a-model#model-selection-matrix>

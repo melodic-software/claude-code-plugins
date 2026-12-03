@@ -96,12 +96,13 @@ is not an entry:
   printed as `<path>:<line>: <message>`. A partly staged or deleted script is linted as staged, from
   the index. A ShellCheck that exits non-zero with no such line fails the commit and shows its
   output. Identical staged scripts are linted once when nothing path-dependent can differ. A script
-  over 2,000 lines is linted with `--extended-analysis=false`, on ShellCheck 0.10 or later, which
-  keeps the commit fast and leaves its dataflow checks to `lint-full`.
+  over 2,000 lines, counting the files ShellCheck follows from its `source` lines and
+  `# shellcheck source=` directives, is linted with `--extended-analysis=false`, on ShellCheck 0.10
+  or later, which keeps the commit fast and leaves its dataflow checks to `lint-full`.
 - `git-hooks/lint-full.sh` reports, in `/source-control:pull-request`'s pre-PR check and in
   this marketplace's CI (its Lint Shell job), since it is over the 3 s push budget (11.8 s on a
   44-file change). `lint-full.sh --base <default branch>` runs ShellCheck with dataflow analysis
-  on each script over 2,000 lines the branch changes from its merge-base with that ref, as the
+  on each script over 2,000 lines (sources counted as at commit) the branch changes from its merge-base with that ref, as the
   branch tip holds it, and fails only on a finding on a line the branch adds. A script the branch
   does not change, or one of 2,000 lines or fewer, is not linted again.
 

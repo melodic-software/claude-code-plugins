@@ -393,9 +393,7 @@ other account can move that point past an answer given on older lines. A thread 
 the summary then carries `manifest <field>: settled by <login>, <thread>`, `<login>` from the
 `Reply by` heading of the person's answer and `<thread>` the thread's `## <path>, <lines>`
 heading. Post no inline comment for it. It adds nothing to the findings total or `critical-findings: <n>` and never
-sets `hold`, and "Prior findings" below does not apply to it. Basis: owner decision Q191,
-2026-11-16: a repeated manifest flag is settled only when a trusted person answered it and its
-lines are unchanged.
+sets `hold`, and "Prior findings" below does not apply to it.
 **Prior findings.** Do not post a candidate again when it is the same finding (same problem, same
 code) as an entry in the prior-findings file ("Inputs") at the same path marked
 `lines changed since posted: no`. Give it one summary line, `already posted: <entry link>`, in

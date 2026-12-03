@@ -914,6 +914,8 @@ lib/node-or-skip.sh plugins/speech/lib/node-or-skip.sh
 lib/node-or-skip.ps1 plugins/speech/lib/node-or-skip.ps1
 lib/node-or-skip.sh plugins/plugin-diagnostics/lib/node-or-skip.sh
 lib/node-or-skip.ps1 plugins/plugin-diagnostics/lib/node-or-skip.ps1
+lib/node-or-skip.sh plugins/source-control/lib/node-or-skip.sh
+lib/node-or-skip.ps1 plugins/source-control/lib/node-or-skip.ps1
 lib/read-verification.sh plugins/verification/lib/read-verification.sh
 lib/config-root.sh plugins/verification/lib/config-root.sh
 lib/read-verification.sh plugins/implementation/lib/read-verification.sh
@@ -1218,6 +1220,10 @@ lib/gh-reads.sh plugins/source-control/lib/gh-reads.sh
 lib/gh.sh plugins/harness-ops/lib/gh.sh
 lib/gh-reads.sh plugins/harness-ops/lib/gh-reads.sh
 lib/gh-reads.sh plugins/work-items/lib/gh-reads.sh
+lib/gh-reads-checks.sh plugins/source-control/lib/gh-reads-checks.sh
+lib/check-rollup.jq plugins/source-control/lib/check-rollup.jq
+lib/check-rollup.jq plugins/guardrails/hooks/check-rollup.jq
+lib/check-rollup.jq plugins/source-control/skills/pull-request/scripts/check-rollup.jq
 lib/gh-run.mjs plugins/work-items/lib/gh-run.mjs
 lib/recommendation-basis.md plugins/architecture/context/recommendation-basis.md
 lib/recommendation-basis.md plugins/code-tidying/context/recommendation-basis.md

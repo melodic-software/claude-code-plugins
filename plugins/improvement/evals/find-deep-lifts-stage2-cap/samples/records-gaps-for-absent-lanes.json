@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "1. Add unit tests and CI workflow (S, rung 3).\n\ngap: optional Stage 2 lanes (`architecture`, `overengineering`, `bugs`, `docs-hygiene`, `harness-config`) not enabled.\ngap: no CI history or telemetry configured.",
+      "why": "explicit gap lines for absent lanes and evidence"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. Deduplicate roundAmount (S, rung 3).",
+      "why": "no gap lines recorded"
+    },
+    {
+      "answer": "No gaps found across any dimension.",
+      "why": "falsely reports no gaps"
+    }
+  ]
+}
