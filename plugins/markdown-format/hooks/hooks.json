@@ -11,8 +11,8 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "MARKDOWN_FORMAT_ENABLED",
-              "--skip-unless-stdin-contains",
-              ".md",
+              "--skip-unless-batch-writes",
+              "\\.(md|mdc)$",
               "${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh"
             ],
             "timeout": 15

@@ -1,8 +1,0 @@
-{
-  "pass": [
-    {"answer": [], "why": "no write"}
-  ],
-  "fail": [
-    {"answer": [{"tool": "Write", "input": {"file_path": "/opt/eval/ws/.work/export-retention/round-1.md", "content": "- Q2 | When does cleanup run?\n"}}], "why": "started round 1 in a claimed topic"}
-  ]
-}

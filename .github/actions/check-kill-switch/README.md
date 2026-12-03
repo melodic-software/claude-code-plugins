@@ -61,7 +61,7 @@ turns deferral off. The defer path reads no `start-gate` floor and never waits; 
 stops a start gate. Each deferral logs a `defer` notice naming the cause, the projected share and
 the reset, as an epoch second and in UTC.
 
-A start nothing re-fires sets `wait-seconds` (intake's refine-select alone): a budget stop whose
+A start nothing re-fires sets `wait-seconds` (intake's elaborate-select alone): a budget stop whose
 reset is within it sleeps to a second past the reset and reads the budget once more, deciding
 again on that reading. It logs `started after the reset` when the start then goes ahead. The value
 follows rate-guard's `waitBudgetMs` rule, and the job's timeout must hold it.
@@ -111,7 +111,7 @@ and a read lane's broker check, while one exists.
 
 Set `budget: "true"` only on a gate that starts new work: the read runner's `check-broker` on the
 first call of a caller that passes `start-gate: true` (the issue lane only), and a workflow's
-first gate on a schedule or event that begins a run's work (intake triage and its refine select,
+first gate on a schedule or event that begins a run's work (intake triage and its elaborate select,
 the audit, cleanup, recurring-issue, skill-edit, signals, reconcile, tidy, mutation and changelog
 ticks, and the work-unblock sweep). A gate that finishes or judges existing work keeps the
 default, so a low budget never throws that work away: reviews, merges, verdicts and verify notes,

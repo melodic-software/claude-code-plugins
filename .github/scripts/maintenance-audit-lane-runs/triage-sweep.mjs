@@ -4,6 +4,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { BORN_TRIAGED_MARKER, humanIds, readRouting, ROUTING_DEFAULTS, routingLabel } from "../../actions/check-born-triaged/check-born-triaged.mjs";
+import { SIGNALS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHub } from "../lib/github-client.mjs";
 import { budgetedCall, createBudget } from "./collect.mjs";
 import { UNTRUSTED_LABELS } from "../pr-merge/merge-holds.mjs";
@@ -94,12 +95,20 @@ export const renderState = ({ runs, filed, runUrl, repoUrl, details = [], reache
   `<!-- claude-lane triage-sweep runs=${runs.map(runEntry(reached)).join(",")} filed=${filed ?? ""} -->\n` +
   (filed === HANDED
     ? [
-        `Intake triage did not triage this issue after ${runs.length} dispatches, ${HANDED_TEXT} and set its Work status to needs-triage for a maintainer. Triage it by hand, and read the runs for why intake did not:`,
+        "### Triage sweep / Hand off",
+        "",
+        `Handed to a maintainer: intake did not triage this issue after ${runs.length} dispatches, ${HANDED_TEXT} and set its Work status to needs-triage.`,
+        "",
+        "- Triage it by hand; the runs below show why intake did not.",
+        "",
+        `<details><summary>Dispatched runs (${runs.length})</summary>`,
         "",
         ...details.map(
           (r) =>
-            `- ${repoUrl}/actions/runs/${r.id} (${r.reached === "~" ? "a transient stop: a GitHub 5xx, a network error, a deferred triage or a kill switch" : `${r.conclusion ?? "unknown"}${r.reached === "-" ? ", intake did not run" : ""}`})`,
+            `- ${repoUrl}/actions/runs/${r.id} (${r.reached === "~" ? "a transient stop: a GitHub 5xx or rate limit, a network error, a deferred triage or a kill switch" : `${r.conclusion ?? "unknown"}${r.reached === "-" ? ", intake did not run" : ""}`})`,
         ),
+        "",
+        "</details>",
       ].join("\n")
     : filed === FILING
     ? `Intake triage did not triage this issue after ${runs.length} dispatches; the sweep set its Work status to needs-triage for a maintainer.`
@@ -120,10 +129,27 @@ const applyJob = (jobs) => {
 
 const TRANSIENT = /failed with status 5\d\d\b|GitHub answered 5\d\d\b|\bfetch failed\b|aborted due to timeout/;
 const STATUS = /(?:failed with status|GitHub answered) (\d{3})\b/g;
+const RATE_LIMITED = SIGNALS.message;
 const transientNote = (message) => {
   const statuses = [...message.matchAll(STATUS)].map((m) => m[1]);
-  return statuses.length > 0 ? statuses.every((code) => code.startsWith("5")) : TRANSIENT.test(message);
+  return statuses.length > 0 ? statuses.every((code) => code.startsWith("5")) : TRANSIENT.test(message) || RATE_LIMITED.test(message);
 };
+const FOLLOW_ON = /^leak-scan: no finished scan \(HttpError\)/;
+const failureNotes = (notes) => notes.filter((a) => a?.annotation_level === "failure" && !EXIT_LINE.test(String(a.message ?? "")));
+async function everyFailedLegRateLimited(jobs, annotations) {
+  const failed = jobs.filter((j) => j.conclusion === "failure");
+  const legs = failed.filter((j) => !INTAKE_APPLY_JOB.test(String(j.name ?? "")));
+  const read = legs.length > 0 ? legs : failed;
+  if (read.length === 0) return false;
+  for (const job of read) {
+    const path = checkRunPath(job);
+    if (!path) return false;
+    const notes = failureNotes((await annotations(path)) ?? []);
+    const messages = notes.map((a) => String(a.message ?? ""));
+    if (!messages.some((m) => RATE_LIMITED.test(m)) || !messages.every((m) => transientNote(m) || FOLLOW_ON.test(m))) return false;
+  }
+  return true;
+}
 const DEFERRED = "permission denial(s) on an otherwise clean triage";
 const HELD = /^held: /;
 const EXIT_LINE = /^Process completed with exit code \d+\.$/;
@@ -140,7 +166,7 @@ export async function classifyRun(jobs, annotations) {
   if (apply?.conclusion === "skipped") {
     const reusable = jobs.find((j) => INTAKE_APPLY_JOB.test(String(j.name ?? "")) && j.conclusion === "success");
     const path = checkRunPath(reusable);
-    if (!path) return "+";
+    if (!path) return (await everyFailedLegRateLimited(jobs, annotations)) ? "~" : "+";
     const notes = (await annotations(path)) ?? [];
     return notes.some((a) => a?.annotation_level === "warning" && String(a.message ?? "").includes(DEFERRED)) ? "~" : "+";
   }

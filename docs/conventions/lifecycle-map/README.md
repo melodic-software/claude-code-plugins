@@ -29,7 +29,7 @@ request.
   - `orchestrator`: decides which run starts next and starts it, doing none of its work;
   - `observability`: reads runs and state and writes only reports, digests or incident issues.
 
-  These five values are the points where a provider plugs into the factory. Tracker and git host
+  These five values are the points where a provider supplies one component of the delivery system. Tracker and git host
   are wired-up providers, and the work-items tracker adapters are the pattern for bringing your own.
 - **Model**: `yes` when the task runs a Claude model, `no` when it runs scripts only.
 - **Trigger**, **Inputs** and **Outputs**: the events that start it, what it reads and what it
@@ -64,8 +64,8 @@ So the table has only the step and what it produces.
 | Intake gate | step in `intake-triage.yml` | tracker | no | `issues` opened or reopened; `workflow_dispatch` with an issue number | issue labels; kill switch | skips an issue that has a routing label | no record of its own; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run | none: no model |
 | Triage verdict | step in `intake-triage.yml` | tracker | yes | the gate passes | issue; trusted comments | labels, triage comment, Size, Complexity and Uncertainty fields and Work status, written by the lanes App | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | `triage-issue`: 194 transcripts: skills work-items:triage ×193; `intake-triage`: 185 transcripts: no skill or subagent call |
 | Admission | step in `intake-triage.yml` | orchestrator | no | the verdict is applied | `admission-rules.json`; lane caps | Work status `agent-ready`, which starts `work-resolve-issue.yml`, or `deferred` | no record of its own; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run | none: no model |
-| Refinement (`intake-triage-refine-leg.yml`) | step in `intake-triage.yml` | tracker | yes | a thin issue, or done-when items admission parked | issue body | refinement comment; a re-triage dispatch | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | 131 transcripts: no skill or subagent call |
-| Size split | step in `intake-triage.yml` | tracker | yes | an issue with Size Large | issue done-when items | sub-issues, each dispatched to triage, or a comment declining the split | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | no transcript of its own: the refine-issue run decides the split, so the Refinement row carries it |
+| Elaboration (`intake-triage-elaborate-leg.yml`) | step in `intake-triage.yml` | tracker | yes | a thin issue, or done-when items admission parked | issue body | elaboration comment; a re-triage dispatch | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | 131 transcripts: no skill or subagent call |
+| Size split | step in `intake-triage.yml` | tracker | yes | an issue with Size Large | issue done-when items | sub-issues, each dispatched to triage, or a comment declining the split | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | no transcript of its own: the elaborate-issue run decides the split, so the Elaboration row carries it |
 | Hourly triage sweep | step in `maintenance-audit-lane-runs.yml` | tracker | no | schedule, hourly | issues waiting for intake | `needs-triage` and a comment; `intake-triage.yml` dispatches | no record of its own; the whole `maintenance-audit-lane-runs.yml` run: 176 runs, median 0.6 min per run | none: no model |
 
 ## Work on an issue
@@ -197,7 +197,6 @@ on their own change, which runs the `bash-format`, `code-metrics`, `code-tidying
 | `context7` | File upstream drift runs its `lookup` skill's `update.sh` drift check |
 | `discovery` | Resolve an issue loads it for web reads |
 | `docs-hygiene` | Resolve an issue loads `write-for-agents` and `write-for-humans` as tidy passes |
-| `dometrain` | File upstream drift runs its `update` skill's `update.sh --check` |
 | `evals` | Plugin evals, One skill-edit eval pass and Measure a skill edit run its case validator and scoring scripts; Required CI runs its `validate-cases.py` |
 | `firecrawl` | File upstream drift runs its `update` skill's `update.sh --check` |
 | `formal-verification` | Required CI runs its `check.mjs` |

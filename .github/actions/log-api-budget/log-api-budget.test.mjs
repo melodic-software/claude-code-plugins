@@ -1232,7 +1232,7 @@ test("with two tokens, many counters and a content write, every counting line is
 
 test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-budget step", () => {
   const jobs = {
-    "intake-triage.yml": { "check-born-triaged": "github-token", "apply-verdict": ["lanes-app", "lanes-app github-token"], "refine-select": "github-token", "apply-refinement": "lanes-app" },
+    "intake-triage.yml": { "check-born-triaged": "github-token", "apply-verdict": ["lanes-app", "lanes-app github-token"], "elaborate-select": "github-token", "apply-elaboration": "lanes-app" },
     "work-resolve-issue.yml": { "check-admission": "github-token", "pick-slot": "github-token", "report-statuses": "github-token" },
     "pr-verify.yml": { "check-intent": "github-token", "check-intent-subscription": "github-token", "check-intent-fallback": "github-token" },
     "work-unblock.yml": { "label-unblocked": ["lanes-app", "lanes-app github-token"] },
@@ -1362,7 +1362,7 @@ test("intake-triage's dispatch jobs end with their own api-calls notice in the e
   withDir((dir) => {
     const shape = execFileSync("bash", ["-c", `. "${LIB}"; api_budget_emit_calls github-token`], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP: dir, TMPDIR: dir } });
     const env = { RUNNER_TEMP: dir, TMPDIR: dir };
-    for (const job of ["dispatch-refined-triage", "triage-split-children"]) {
+    for (const job of ["dispatch-elaborated-triage", "triage-split-children"]) {
       rmSync(join(dir, "intake-dispatch-calls"), { force: true });
       assert.equal(lastRun("intake-triage.yml", job, env), shape, `${job}: no count file is 0`);
       writeFileSync(join(dir, "intake-dispatch-calls"), "3\n");
@@ -1374,7 +1374,7 @@ test("intake-triage's dispatch jobs end with their own api-calls notice in the e
     const bin = join(dir, "bin");
     mkdirSync(bin);
     for (const [job, step, extra, sent, gh] of [
-      ["dispatch-refined-triage", "Triage the refined issue again", { ISSUE_NUMBER: "7" }, "1", "exit 0"],
+      ["dispatch-elaborated-triage", "Triage the elaborated issue again", { ISSUE_NUMBER: "7" }, "1", "exit 0"],
       ["triage-split-children", "Triage each sub-issue", { CHILDREN: "4 5 6" }, "3", "exit 0"],
       ["triage-split-children", "Triage each sub-issue", { CHILDREN: "4 5 6" }, "1", "exit 1"],
     ]) {

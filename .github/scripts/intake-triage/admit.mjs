@@ -14,9 +14,9 @@ import { PERSON_REASONS, personReasonLines } from "../lib/stop-reason.mjs";
 import { SCHEDULE_MARKER } from "../recurring-schedule/file-due.mjs";
 import { closingPulls } from "../work-resolve-issue/report-outcome.mjs";
 import { splitParentClosed, splitParentOf } from "./size-split.mjs";
-import { appAuthored, appRefinement, bodyVersion, countedRefinement, driftIssue, driftShape, fenceBlocks, here, INVISIBLE, LANES_APP_IDENTITY, names, OWN_AGENT_DEFAULTS, ownAgentText, PAID_EVAL, parentOf, personChecks, plainText, RECURRING, repoOf, SPEC_COMMENTS, specOf, SPLIT_CHILD_MARKER, SPLIT_ITEMS, splitChildBody, taskItems, trustedSpecTexts, unrunnableCriteria, withoutItems, writtenBy } from "./issue-spec.mjs";
+import { appAuthored, appElaboration, bodyVersion, countedElaboration, driftIssue, driftShape, fenceBlocks, here, INVISIBLE, LANES_APP_IDENTITY, names, OWN_AGENT_DEFAULTS, ownAgentText, PAID_EVAL, parentOf, personChecks, plainText, RECURRING, repoOf, SPEC_COMMENTS, specOf, SPLIT_CHILD_MARKER, SPLIT_ITEMS, splitChildBody, taskItems, trustedSpecTexts, unrunnableCriteria, withoutItems, writtenBy } from "./issue-spec.mjs";
 
-export { actionsBotOnly, baseAdmissionRules, bodyVersion, countedRefinement, DRIFT_TITLE, driftIssue, driftLead, driftSpecText, EVAL_RUN, here, humanActor, issueUnrunnableRules, LANES_APP_IDENTITY, loadRules, names, OWN_AGENT_DEFAULTS, ownAgentText, ownedLines, PAID_EVAL, parentOf, personChecks, RECURRING, refinementSpec, repoOf, SPEC_COMMENTS, specOf, taskItems, taskLinesOf, trustedDriftSpec, trustedSpecTexts, trustedTaskLines, unrunnableCriteria, unrunnableRulesOf, vendoredDriftLead, vendoredDriftSpecText, vendoredRows, withoutItems } from "./issue-spec.mjs";
+export { actionsBotOnly, baseAdmissionRules, bodyVersion, countedElaboration, DRIFT_TITLE, driftIssue, driftLead, driftSpecText, EVAL_RUN, here, humanActor, issueUnrunnableRules, LANES_APP_IDENTITY, loadRules, names, OWN_AGENT_DEFAULTS, ownAgentText, ownedLines, PAID_EVAL, parentOf, personChecks, RECURRING, elaborationSpec, repoOf, SPEC_COMMENTS, specOf, taskItems, taskLinesOf, trustedDriftSpec, trustedSpecTexts, trustedTaskLines, unrunnableCriteria, unrunnableRulesOf, vendoredDriftLead, vendoredDriftSpecText, vendoredRows, withoutItems } from "./issue-spec.mjs";
 export { ACTIONS_BOT_ID, ADMIT_MARKER, AGENT_READY, ATTENDED, HOST_RUN, NEEDS_DECISION, READY, REFINE_MARKER, refusalText };
 
 export const INTAKE_LANE = "intake-triage";
@@ -31,7 +31,7 @@ export function heldRefusalText(reasons, code) {
 }
 
 export const DEFERRED = "admission-deferred";
-export const REFINE_FOOTERS = {
+export const ELABORATION_FOOTERS = {
   questions: "<sub>Automated refinement by the lanes App. Answer with a comment whose first line is `**Decision recorded.**`.</sub>",
   retriage: "<sub>Automated refinement by the lanes App. Intake triages the issue again with it.</sub>",
   confirm:
@@ -42,7 +42,7 @@ export const REFINE_FOOTERS = {
 export const AGENT_DECISION = "**Agent decision recorded.**";
 export const AGENT_DECIDED = "agent-decided";
 export const AGENT_UNSETTLED =
-  "its refinement's open questions were answered by an agent, but no lanes App `**Agent decision recorded.**` comment for this body stands: it must be the App's, unedited, name this body's version, and have no newer listed human's `**Decision recorded.**`";
+  "its elaboration's open questions were answered by an agent, but no lanes App `**Agent decision recorded.**` comment for this body stands: it must be the App's, unedited, name this body's version, and have no newer listed human's `**Decision recorded.**`";
 export const VERDICT_MARKER = "<!-- intake-triage verdict -->";
 export const VERDICT_HEADING = "### intake-triage / apply-verdict";
 export const VERDICT_CLEAR = "The latest triage verdict holds nothing: ";
@@ -196,9 +196,9 @@ export function mergedRefsAfter(node, number, repository, humans, appId) {
       { comment: { user: { id: comment.author.databaseId }, body: comment.body }, lastEditedAt: comment.lastEditedAt ?? null, lastEditorId: comment.editor?.databaseId },
       humans,
     );
-  const refinement = (comment) =>
+  const elaboration = (comment) =>
     appId !== undefined && comment?.author?.__typename === "Bot" && comment.author.databaseId === appId && String(comment.body ?? "").startsWith(REFINE_MARKER);
-  const since = Math.max(at(node?.createdAt), ...(node?.comments?.nodes ?? []).filter((comment) => decision(comment) || refinement(comment)).map((comment) => at(comment.createdAt)));
+  const since = Math.max(at(node?.createdAt), ...(node?.comments?.nodes ?? []).filter((comment) => decision(comment) || elaboration(comment)).map((comment) => at(comment.createdAt)));
   const pulls = (node?.timelineItems?.nodes ?? [])
     .map((event) => event?.source)
     .filter(
@@ -264,7 +264,7 @@ export function mergedRefsReader({ github, repository, numbers = [], humans, app
 }
 
 export const doneReason = (pulls) =>
-  `merged pull request ${pulls.map((n) => `#${n}`).join(", ")} names it with \`Refs:\` after its newest decision or refinement comment, so its work may already be done: close the issue if it is, or post a comment whose first line is \`**Decision recorded.**\` saying what is left, which sends it back through intake`;
+  `merged pull request ${pulls.map((n) => `#${n}`).join(", ")} names it with \`Refs:\` after its newest decision or elaboration comment, so its work may already be done: close the issue if it is, or post a comment whose first line is \`**Decision recorded.**\` saying what is left, which sends it back through intake`;
 
 export async function openPullsFor(github, repository, number) {
   const [owner, name] = repository.split("/");
@@ -563,12 +563,12 @@ export function attendedHold(events, humans) {
 }
 
 export function externalState(spec, humans, appId) {
-  const refinement = countedRefinement(spec, humans, appId);
-  const text = String(refinement?.body ?? "")
+  const elaboration = countedElaboration(spec, humans, appId);
+  const text = String(elaboration?.body ?? "")
     .split("\n")
     .find((row) => row.startsWith(EXTERNAL_STATE));
   const match = /^(none)$|^(iac|manual) \((.+)\)$/.exec(text?.slice(EXTERNAL_STATE.length) ?? "");
-  return match ? { state: match[1] ?? match[2], detail: match[3] ?? "", at: refinement.createdAt } : null;
+  return match ? { state: match[1] ?? match[2], detail: match[3] ?? "", at: elaboration.createdAt } : null;
 }
 
 const liftedSince = (events, humans, at) =>
@@ -736,10 +736,10 @@ export function decide({ issue, verdict, rules, parent, blockers, trustedCloses,
   if ((spec?.commentCount ?? 0) > (spec?.comments?.length ?? 0)) {
     refuse.push(`it has ${spec.commentCount} comments, more than the ${SPEC_COMMENTS} pr-verify reads, so pr-verify cannot verify a pull request for it`);
   }
-  const agentAnswers = agentAnswered(countedRefinement(spec, humans, appId)?.body);
+  const agentAnswers = agentAnswered(countedElaboration(spec, humans, appId)?.body);
   const overridden = agentAnswers && agentOverridden(spec, appId, humans);
   if (overridden) {
-    spec = { ...spec, comments: spec.comments.filter((comment) => !appRefinement(comment, appId)) };
+    spec = { ...spec, comments: spec.comments.filter((comment) => !appElaboration(comment, appId)) };
   }
   const ownSpec = ownAgent ? ownIds : undefined;
   const texts = trustedSpecTexts(spec, humans, appId, taskList, ownSpec);
@@ -758,7 +758,7 @@ export function decide({ issue, verdict, rules, parent, blockers, trustedCloses,
       refuse.push(AGENT_UNSETTLED);
       holdFor("intent");
     } else {
-      skip("agent-decision-record", "its refinement's agent answers count with no lanes App `**Agent decision recorded.**` comment");
+      skip("agent-decision-record", "its elaboration's agent answers count with no lanes App `**Agent decision recorded.**` comment");
     }
   }
   const criteria = unrunnableCriteria(texts.join("\n"), taskList, webHosts);
@@ -803,7 +803,7 @@ export function decide({ issue, verdict, rules, parent, blockers, trustedCloses,
   }
   const external = externalState(spec, humans, appId);
   if (external?.state === "manual" && !labels.includes(ATTENDED) && !liftedSince(events, humans, external.at)) {
-    refuse.push(`its refinement records External state: manual (${external.detail}), a step that needs the owner present (${ATTENDED})`);
+    refuse.push(`its elaboration records External state: manual (${external.detail}), a step that needs the owner present (${ATTENDED})`);
     attended = true;
   }
   for (const label of rules["refuse-labels"]) {
@@ -867,8 +867,8 @@ export function decide({ issue, verdict, rules, parent, blockers, trustedCloses,
     return { verdict: "wait", reasons: wait, pulls, ...logged };
   }
   const criteriaOnly = refuse.length === 1 && refuse[0] === noTrustedSpec(taskList);
-  if (criteriaOnly && !hold && parked.length === 0 && wait.length === 0 && verdict.writtenAt !== undefined && !labels.includes("needs-human") && refineDue(spec, humans, appId, taskList)) {
-    return { verdict: "wait", reasons: [`${refuse[0]}; intake's refinement of this body is due and may supply them`], pulls: [], ...logged };
+  if (criteriaOnly && !hold && parked.length === 0 && wait.length === 0 && verdict.writtenAt !== undefined && !labels.includes("needs-human") && elaborateDue(spec, humans, appId, taskList)) {
+    return { verdict: "wait", reasons: [`${refuse[0]}; intake's elaboration of this body is due and may supply them`], pulls: [], ...logged };
   }
   if (refuse.length === 1 && refuse[0] === BODY_EDITED && !hold && !attended && wait.length === 0 && parked.length === 0 && verdict.writtenAt === undefined) {
     return { verdict: "wait", reasons: refuse, pulls: [], retriage: [], ...logged };
@@ -997,12 +997,12 @@ export async function decisionStays(github, base, comments, appId, events = () =
   return stops.length > 0 ? `its ${NEEDS_DECISION} stands for flagged: ${stops.join(", ")}` : null;
 }
 
-export const refinementExact = (body) => {
+export const elaborationExact = (body) => {
   const last = String(body ?? "").trimEnd().split("\n").at(-1);
-  return last === REFINE_FOOTERS.retriage || last === REFINE_FOOTERS.confirm;
+  return last === ELABORATION_FOOTERS.retriage || last === ELABORATION_FOOTERS.confirm;
 };
 
-export const agentAnswered = (body) => String(body ?? "").trimEnd().split("\n").at(-1) === REFINE_FOOTERS.agent;
+export const agentAnswered = (body) => String(body ?? "").trimEnd().split("\n").at(-1) === ELABORATION_FOOTERS.agent;
 
 const restComment = (node) => ({
   comment: { user: { id: node?.author?.__typename === "User" ? node.author.databaseId : undefined }, performed_via_github_app: null, body: node?.body },
@@ -1035,11 +1035,11 @@ export async function parentDecisionOpen({ github, repository, parent, humans, a
     if ((await decisionStays(github, base, comments, appId, events)) !== null) {
       return true;
     }
-    const refinement = comments.findLast(
+    const elaboration = comments.findLast(
       (comment) => comment?.user?.id === appId && String(comment.body ?? "").startsWith(REFINE_MARKER),
     );
-    const asking = refinement ?? (earlierFlags(comments, appId)?.includes("intent") ? ownVerdict(comments, appId) : undefined);
-    if (asking === undefined || (refinement !== undefined && refinementExact(refinement.body))) {
+    const asking = elaboration ?? (earlierFlags(comments, appId)?.includes("intent") ? ownVerdict(comments, appId) : undefined);
+    if (asking === undefined || (elaboration !== undefined && elaborationExact(elaboration.body))) {
       return false;
     }
     const since = Date.parse(asking.created_at);
@@ -1052,22 +1052,22 @@ export async function parentDecisionOpen({ github, repository, parent, humans, a
 
 export const sayWhy = (github, repository, base, comments, text) => writeWhy(github, repository, base, comments, text, LANES_APP_LOGIN);
 
-const REFINE_TASK = "- [ ] ";
+const ELABORATION_TASK = "- [ ] ";
 
-export function refineDue(spec, humans, appId, taskList) {
-  if (!spec || taskList !== REFINE_TASK || appId === undefined || !writtenBy(humans)(spec) || !(spec.commentCount + 2 <= SPEC_COMMENTS)) {
+export function elaborateDue(spec, humans, appId, taskList) {
+  if (!spec || taskList !== ELABORATION_TASK || appId === undefined || !writtenBy(humans)(spec) || !(spec.commentCount + 2 <= SPEC_COMMENTS)) {
     return false;
   }
   const body = String(spec.body ?? "");
-  if (body.split("\n").some((line) => line.trimStart().startsWith(REFINE_TASK))) {
+  if (body.split("\n").some((line) => line.trimStart().startsWith(ELABORATION_TASK))) {
     return false;
   }
   const version = bodyVersion(body);
-  return !(spec.comments ?? []).some((comment) => appRefinement(comment, appId) && String(comment.body).split("\n")[1] === version);
+  return !(spec.comments ?? []).some((comment) => appElaboration(comment, appId) && String(comment.body).split("\n")[1] === version);
 }
 
 export const noTrustedSpec = (taskList) =>
-  `no trusted-human acceptance criteria: a listed human must put the confirmed \`${taskList.trim()}\` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest refinement comment must hold them unedited`;
+  `no trusted-human acceptance criteria: a listed human must put the confirmed \`${taskList.trim()}\` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest elaboration comment must hold them unedited`;
 
 export function briefedIssue(issue, appId) {
   const labels = issue?.labels;

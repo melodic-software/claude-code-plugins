@@ -26,8 +26,8 @@ says when one exists.
 ## Behavior
 
 - **One rewrite per batch.** `hooks.json` registers one `PostToolBatch` row. The event has
-  no matcher, so the launcher flag `--skip-unless-stdin-contains .md` ends the row before
-  bash starts when the batch never mentions `.md`. The script then reads the `Write`,
+  no matcher, so the launcher flag `--skip-unless-batch-writes` ends the row before
+  bash starts unless the batch writes a `.md` or `.mdc` file. The script then reads the `Write`,
   `Edit` and `MultiEdit` calls in the batch, rewrites the `.md` and `.mdc` files they
   named, once per repository root, and prints nothing. A file that only a `Read` named is
   never rewritten.
@@ -92,7 +92,12 @@ covers the batch row, the pre-commit entry, the end-of-turn row, an agent's comm
 The marker is content-addressed over the repository, every governing code-capable config,
 and every repository file those configs reference by a string literal or path-shaped
 token (transitively, bounded at 64 files), so a change to any of them, including a branch
-switch that swaps module bytes under an unchanged config, revokes the approval. Detection
+switch that swaps module bytes under an unchanged config, revokes the approval. A Markdown
+file named in a JSON or YAML file that names no `customRules`, `markdownItPlugins` or
+`outputFormatters` key is pinned, but the scan does not read it for further references and it
+does not count toward the bound; a file such a key could name is read, and checked as JavaScript
+when it is JavaScript or, whatever its extension, contains a `require(`, `import`, `eval(` or
+`exports` form. Detection
 is a text scan, so some states get no approval route and stay skipped: a config with a
 backslash inside a quoted string or, in YAML, an escaped line join or a `!!` tag (it can
 spell a key the scan cannot see); a JavaScript config or module that builds a path (the
@@ -176,19 +181,21 @@ about it.
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch
-of every session. Its launcher flag `--skip-unless-stdin-contains .md` closes before bash
-starts when the payload never mentions `.md`. Measured on WSL2 Ubuntu (bash 5.3.9,
-markdownlint-cli2 0.23.3, node 24) on 2026-10-15, with the row launched as `hooks.json`
-registers it, ten fires per case; spawns are from `scripts/hook-census.sh`:
+of every session. Its launcher flag `--skip-unless-batch-writes` closes before bash starts
+unless a `Write`, `Edit` or `MultiEdit` call in the batch names a `.md` or `.mdc` file, so a
+batch that only reads Markdown costs the `node` launcher alone. Measured on WSL2 Ubuntu (bash
+5.3.9, markdownlint-cli2 0.23.3, node 24) on 2026-10-15, before that flag, with the row
+launched as `hooks.json` registers it, ten fires per case; spawns are from
+`scripts/hook-census.sh`:
 
 | Batch | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
 | No `.md` in the payload | 0.057 s | 0.050-0.062 s | 1 (the `node` launcher) |
-| A `Read` of a `.md` file, nothing to rewrite | 0.076 s | 0.060-0.096 s | 6 |
+| A `Read` of a `.md` file, nothing to rewrite | 0.076 s | 0.060-0.096 s | 6 (1 with the flag, counted from the code) |
 | One `Edit` of a `.md` file that needs a rewrite | 0.446 s | 0.389-0.623 s | 21 |
 
 The ceiling for a per-batch formatter row is 1 s median per fire, so the row ships.
-`.performance/ratchets.json` holds the no-Markdown row at 1 spawn, and the `Stop` row with
+`.performance/ratchets.json` holds a batch that only reads a `.md` file at 1 spawn, and the `Stop` row with
 `markdown_format_end_of_turn` set to `false` at 1 spawn. The remaining time of the
 rewrite case is `markdownlint-cli2` itself, one Node process per root. With the format and lint
 split, the census's rewrite path (one `Edit` of a `.md` file under a root config) measured 25

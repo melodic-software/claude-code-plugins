@@ -152,12 +152,12 @@ PROMPT="Spawn exactly one subagent with the Agent tool using isolation set to wo
 # ARM 1: with the mod
 env -C "$D" CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1 claude --debug \
   --debug-file "$P/out/e2-with-mod.txt" --plugin-dir "$P/e2" --model haiku \
-  --allowedTools Agent Bash Task -p "$PROMPT"
+  --allowedTools "Agent,Bash,Task" -p "$PROMPT"
 
 # ARM 2: control, no --plugin-dir
 env -C "$D" CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1 claude --debug \
   --debug-file "$P/out/e2-control.txt" --model haiku \
-  --allowedTools Agent Bash Task -p "$PROMPT"
+  --allowedTools "Agent,Bash,Task" -p "$PROMPT"
 
 grep -c "blocked shell exec after cwd-override loss" "$P/out/e2-with-mod.txt"
 grep -c "blocked shell exec after cwd-override loss" "$P/out/e2-control.txt"

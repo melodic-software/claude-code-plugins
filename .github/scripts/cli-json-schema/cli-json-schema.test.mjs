@@ -1,5 +1,5 @@
 // test-scope: package.json package-lock.json .github/actions/collect-base-activity/action.yml docs/conventions/pr-pipeline.yaml
-// test-scope: plugins/work-items/skills/triage/schemas/ci-verdict.schema.json .github/scripts/intake-triage/refine-schema.json
+// test-scope: plugins/work-items/skills/triage/schemas/ci-verdict.schema.json .github/scripts/intake-triage/elaborate-schema.json
 // test-scope: .github/scripts/maintenance-audit-lane-runs/lane-sweep.schema.json
 
 import assert from "node:assert/strict";
@@ -74,7 +74,7 @@ function dependencySchema() {
 const LANE_SCHEMAS = {
   "triage verdict copy collect-base-activity writes": triageCopy,
   "dependency verdict schema collect-base-activity writes": dependencySchema,
-  "intake-triage refine schema": () => read(".github/scripts/intake-triage/refine-schema.json"),
+  "intake-triage elaborate schema": () => read(".github/scripts/intake-triage/elaborate-schema.json"),
   "maintenance-audit-lane-runs lane-sweep schema": () => read(".github/scripts/maintenance-audit-lane-runs/lane-sweep.schema.json"),
 };
 
