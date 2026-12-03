@@ -779,12 +779,13 @@ async function commitFiles(github, repo, sha) {
   return null;
 }
 
-const isSignificantLine = (text) => text.length >= 8 && !/^(\/\/|#|\/\*|\*|\*\/|[{}()[\],;]+)$/.test(text);
+const isCodeLine = (text) => text !== "" && !/^(\/\/|#|\/\*|\*|\*\/|[{}()[\],;]+)$/.test(text);
 
 function scanPatch(patch, [first, last]) {
   let old = 0;
   let touched = false;
-  const removed = [];
+  const removedLong = [];
+  const removedAny = [];
   const addedOutside = new Set();
   for (const line of String(patch).split("\n")) {
     const hunk = /^@@ -(\d+)/.exec(line);
@@ -794,23 +795,26 @@ function scanPatch(patch, [first, last]) {
       if (old >= first && old <= last) {
         touched = true;
         const text = line.slice(1).trim();
-        if (isSignificantLine(text)) {
-          removed.push(text);
+        if (isCodeLine(text)) {
+          removedAny.push(text);
+          if (text.length >= 8) {
+            removedLong.push(text);
+          }
         }
       }
       old += 1;
-    } else if (line.startsWith("+") && !line.startsWith("+++ ")) {
+    } else if (line.startsWith("+")) {
       const text = line.slice(1).trim();
       if (old >= first && old - 1 <= last) {
         touched = true;
-      } else if (isSignificantLine(text)) {
+      } else if (isCodeLine(text)) {
         addedOutside.add(text);
       }
     } else if (!line.startsWith("\\")) {
       old += 1;
     }
   }
-  return { touched, removed, addedOutside };
+  return { touched, removed: removedLong.length > 0 ? removedLong : removedAny, addedOutside };
 }
 
 export const patchTouches = (patch, range) => scanPatch(patch, range).touched;
@@ -818,9 +822,9 @@ export const patchTouches = (patch, range) => scanPatch(patch, range).touched;
 function addedLineSet(patch) {
   const lines = new Set();
   for (const line of String(patch).split("\n")) {
-    if (line.startsWith("+") && !line.startsWith("+++ ")) {
+    if (line.startsWith("+")) {
       const text = line.slice(1).trim();
-      if (isSignificantLine(text)) {
+      if (isCodeLine(text)) {
         lines.add(text);
       }
     }

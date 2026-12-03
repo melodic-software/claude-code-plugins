@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 
 import { bound, fakeActions, laneRun, recordEntry } from "../lib/lane-binding.fixtures.mjs";
 import { chain, DIFF_TEXT, LISTED } from "./capped-compare.fixture.mjs";
-import { main } from "./clear-escalations.mjs";
+import { main, patchTouches } from "./clear-escalations.mjs";
 import { DIFF } from "./merge-holds.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
@@ -636,5 +636,23 @@ test("a fix that renames the held file still matches the held finding's previous
   assert.deepEqual(
     withTestFile.writes().map(({ method }) => method),
     ["POST", "DELETE"],
+  );
+
+  const plusPlusPatch = "@@ -8,6 +8,8 @@\n a = 1\n+++ b\n+++ c\n b = 2\n c = 3\n-    run(user_input)\n+    run(quote(user_input))\n d = 4";
+  assert.equal(patchTouches(plusPlusPatch, [11, 11]), true);
+  assert.equal(patchTouches(plusPlusPatch, [13, 13]), false);
+
+  await assertKept(
+    world({
+      fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/z.py", { status: "added" })],
+      heldCompare: {
+        ...baseHeldCompare(),
+        files: [
+          { filename: "plugins/x/y.py", status: "modified", patch: "@@ -12,1 +12,1 @@\n-    eval(q)\n+    pass" },
+          { filename: "plugins/x/z.py", status: "added", patch: "@@ -0,0 +1,2 @@\n+def moved_eval(q):\n+    eval(q)" },
+        ],
+      },
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
 });
