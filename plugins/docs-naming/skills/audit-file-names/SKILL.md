@@ -53,7 +53,11 @@ form selects several repositories, resolved, counted and listed as
   `git -C <root> config --get-all --type=path worktreeroot.path | tail -n 1`
   prints, after `git -C <root> rev-parse --git-dir` succeeds, never scoping the
   read without `--includes` (the source-control plugin's worktree root
-  convention owns the key and requires a root outside every repository). With the key unset, the gate failing, or the root
+  convention owns the key and requires a root outside every repository), in
+  the directory `<owner>-<name>-docs-naming-file-names` named for that
+  repository's `owner/name`. One root can serve every repository in the run,
+  all on the same branch name, so a directory named for the branch alone
+  collides at the second repository. With the key unset, the gate failing, or the root
   inside a working tree, place it by that repository's convention. Run "Facts
   before judgment" there with `--root` set to it, one subagent per repository
   ("Fan-out" there). A detached worktree would key the plan by a short SHA that
