@@ -417,7 +417,8 @@ unless its output is a person-facing safety alert:
   comes back wakes Claude again, and a run that skipped a missing tool leaves it. Two known
   limits, kept because ordering runs by time broke more than it fixed (wrong wakes and hidden
   findings on bash 3.2 and when the clock moves): runs are not serialized, so a late, older clean
-  run can clear a newer record, which costs at most one repeat wake for the same findings; and a
+  run can clear a newer record, which costs at most one repeat wake for the same findings, and a
+  slow older run can wake Claude once about findings a newer run already saw fixed; and a
   hook cannot see whether its wake was delivered, so a wake lost at a `-p` teardown or a session
   exit still counts as reported, and resuming that session does not repeat it until the findings
   change or a clean check clears the record. Neither plugin has a `pre-commit` lint entry: go-format's
