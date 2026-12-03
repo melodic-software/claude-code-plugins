@@ -3485,6 +3485,12 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
 
+    def test_the_verdict_line_names_each_warned_own_copy_search_by_path(self):
+        verdict = self.self_search("self-search-finished.jsonl").stdout.splitlines()[-1]
+        self.assertTrue(verdict.startswith("verdict: VALID (warnings: "), verdict)
+        self.assertIn("own plugin copy searches warned: with-arm Grep `", verdict)
+        self.assertIn(self.COPY, verdict)
+
     def test_a_finished_runs_denied_read_or_glob_of_its_copy_warns_only_with_the_flag(
         self,
     ):
