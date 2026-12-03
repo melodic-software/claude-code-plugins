@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { buildDateWindows, parseArgs, runCiHealth } from "./ci-health.mjs";
-import { runReadOnlyCmd } from "./stage1-lib.mjs";
+import { runReadOnlyCmd, runReadOnlyCmdAsync } from "./stage1-lib.mjs";
 import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -92,7 +92,7 @@ test("ci-health records non-github-forge gap on non-GitHub remotes", () => {
   }
 });
 
-test("ci-health detects unpinned workflow actions, container images, doc-only triggers, and cache issues with missing gh gap", () => {
+test("ci-health detects unpinned workflow actions, container images, doc-only triggers, and cache issues with missing gh gap", async () => {
   const fx = createFixtureDir("ci-health-static-");
   try {
     fx.git(["init", "-q", "-b", "main"]);
@@ -146,7 +146,7 @@ test("ci-health detects unpinned workflow actions, container images, doc-only tr
     );
 
     const before = snapshotTree(fx.dir);
-    const env = runCiHealth(parseArgs(["--repo", fx.dir, "--json", "--unattended"]), {
+    const env = await runCiHealth(parseArgs(["--repo", fx.dir, "--json", "--unattended"]), {
       runCmd: (bin) => {
         if (bin === "gh") return { status: null, error: new Error("ENOENT"), stdout: "", stderr: "" };
         throw new Error(`unexpected bin ${bin}`);
@@ -157,7 +157,7 @@ test("ci-health detects unpinned workflow actions, container images, doc-only tr
     assert.equal(env.repo, "github.com/acme/widget");
     assert.ok(env.gaps.some((g) => g.code === "tool-missing" && g.surface === "gh"));
 
-    const authEnv = runCiHealth(parseArgs(["--repo", fx.dir, "--json", "--unattended"]), {
+    const authEnv = await runCiHealth(parseArgs(["--repo", fx.dir, "--json", "--unattended"]), {
       runCmd: (bin, args) => {
         if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
         if (bin === "gh" && args[0] === "auth") return { status: 1, stdout: "", stderr: "not logged in\n" };
@@ -306,8 +306,10 @@ process.exit(1);
     const calls = readFileSync(logFile, "utf8").trim().split("\n");
     assert.ok(!calls.some((c) => c.includes("/timing")), "must NEVER call /timing endpoint");
     const apiCalls = calls.filter((c) => c.startsWith("api "));
-    assert.equal(apiCalls.length, 4, "must query 4 bounded weekly created windows");
     assert.ok(apiCalls.every((c) => /created=\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}/.test(c)));
+    const windowsQueried = new Set(apiCalls.map((c) => /created=([^&\s]+)/.exec(c)[1]));
+    assert.equal(windowsQueried.size, 4, "must query 4 bounded weekly created windows");
+    assert.equal(apiCalls.length, 12, "each window is read up to the 3-page cap");
 
     const failCand = env.candidates.find((c) => c.id === "ci-health:failure-ratio");
     assert.ok(failCand, "expected failure-ratio candidate");
@@ -329,7 +331,7 @@ process.exit(1);
   }
 });
 
-test("ci-health does not flag healthy first-attempt runs across push, pull_request, and schedule on the same SHA as retries", () => {
+test("ci-health does not flag healthy first-attempt runs across push, pull_request, and schedule on the same SHA as retries", async () => {
   const fx = createFixtureDir("ci-health-events-");
   try {
     fx.git(["init", "-q", "-b", "main"]);
@@ -402,7 +404,7 @@ test("ci-health does not flag healthy first-attempt runs across push, pull_reque
     ]);
     const emptyPayload = buildCapturedResponse([], 0);
 
-    const env = runCiHealth(
+    const env = await runCiHealth(
       parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
       {
         runCmd: (bin, args) => {
@@ -447,7 +449,7 @@ test("ci-health emits file-limit-reached gap and status=partial when repo walk t
   }
 });
 
-test("ci-health does not flag repeated first-attempt issue_comment or workflow_dispatch runs on the same SHA as retries", () => {
+test("ci-health does not flag repeated first-attempt issue_comment or workflow_dispatch runs on the same SHA as retries", async () => {
   const fx = createFixtureDir("ci-health-multi-event-");
   try {
     fx.git(["init", "-q", "-b", "main"]);
@@ -520,7 +522,7 @@ test("ci-health does not flag repeated first-attempt issue_comment or workflow_d
     ]);
     const emptyPayload = buildCapturedResponse([], 0);
 
-    const env = runCiHealth(
+    const env = await runCiHealth(
       parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
       {
         runCmd: (bin, args) => {
@@ -541,7 +543,7 @@ test("ci-health does not flag repeated first-attempt issue_comment or workflow_d
   }
 });
 
-test("ci-health emits slow-duration without duration-trend grew wording when median falls from 1200s to 650s", () => {
+test("ci-health emits slow-duration without duration-trend grew wording when median falls from 1200s to 650s", async () => {
   const fx = createFixtureDir("ci-health-falling-slow-");
   try {
     fx.git(["init", "-q", "-b", "main"]);
@@ -591,7 +593,7 @@ test("ci-health emits slow-duration without duration-trend grew wording when med
     ]);
     const emptyPayload = buildCapturedResponse([], 0);
 
-    const env = runCiHealth(
+    const env = await runCiHealth(
       parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
       {
         runCmd: (bin, args) => {
@@ -618,7 +620,7 @@ test("ci-health emits slow-duration without duration-trend grew wording when med
   }
 });
 
-test("ci-health does not flag branch push and tag push on the same SHA as retries", () => {
+test("ci-health does not flag branch push and tag push on the same SHA as retries", async () => {
   const fx = createFixtureDir("ci-health-ref-push-");
   try {
     fx.git(["init", "-q", "-b", "main"]);
@@ -682,7 +684,7 @@ test("ci-health does not flag branch push and tag push on the same SHA as retrie
     ]);
     const emptyPayload = buildCapturedResponse([], 0);
 
-    const env = runCiHealth(
+    const env = await runCiHealth(
       parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
       {
         runCmd: (bin, args) => {
@@ -724,4 +726,71 @@ test("runReadOnlyCmd merges caller env without dropping process.env or GIT_TERMI
   assert.equal(parsed.prompt, "0");
   assert.equal(parsed.extra, "merged-value");
   assert.equal(parsed.pathPresent, true);
+});
+
+test("ci-health reads every window page in one concurrent round and keeps only pages up to the last full one", async () => {
+  const fx = createFixtureDir("ci-health-concurrent-");
+  try {
+    fx.git(["init", "-q", "-b", "main"]);
+    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
+    const fullPage = buildCapturedResponse(
+      Array.from({ length: 100 }, (_, i) => buildCapturedRun({ id: i + 1, head_sha: `sha-${i}` })),
+      250,
+    );
+    const emptyPayload = buildCapturedResponse([], 0);
+    const quietPage = buildCapturedResponse([buildCapturedRun({ id: 9001, head_sha: "quiet" })], 1);
+    const requested = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+
+    const env = await runCiHealth(
+      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
+      {
+        runCmd: async (bin, args) => {
+          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
+          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
+          if (bin !== "gh" || args[0] !== "api") throw new Error(`unexpected ${bin} ${args.join(" ")}`);
+          requested.push(args[1]);
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          inFlight -= 1;
+          const page = new URL(args[1], "https://x/").searchParams.get("page");
+          if (args[1].includes("2026-07-22..2026-07-28")) {
+            return { status: 0, stdout: JSON.stringify(fullPage), stderr: "" };
+          }
+          if (args[1].includes("2026-07-15..2026-07-21")) {
+            if (page === "1") return { status: 0, stdout: JSON.stringify(quietPage), stderr: "" };
+            return { status: 1, stdout: "", stderr: "HTTP 502\n" };
+          }
+          return { status: 0, stdout: JSON.stringify(emptyPayload), stderr: "" };
+        },
+      },
+    );
+    assertValidCandidateHandoff(env);
+    assert.equal(requested.length, 12, "four windows times the three-page cap");
+    assert.equal(maxInFlight, 12, "every page request is in flight at once");
+    assert.ok(
+      requested.every((e) => new URL(e, "https://x/").searchParams.get("exclude_pull_requests") === "true"),
+    );
+    assert.ok(
+      !env.gaps.some((g) => g.code === "forge-query-failed"),
+      "a failed page after a window's last full page is discarded, not reported",
+    );
+    assert.ok(!env.gaps.some((g) => g.code === "window-truncated"), "300 runs read cover the 250 total");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("runReadOnlyCmdAsync returns the runReadOnlyCmd result shape for exit codes and missing binaries", async () => {
+  const ok = await runReadOnlyCmdAsync(process.execPath, ["-e", "process.stdout.write(process.env.GIT_TERMINAL_PROMPT)"]);
+  assert.deepEqual([ok.status, ok.stdout, ok.error], [0, "0", undefined]);
+
+  const failed = await runReadOnlyCmdAsync(process.execPath, ["-e", "process.stderr.write('boom'); process.exit(3)"]);
+  assert.deepEqual([failed.status, failed.stderr, failed.error], [3, "boom", undefined]);
+
+  const missing = await runReadOnlyCmdAsync("stage1-no-such-binary-xyz", []);
+  assert.equal(missing.status, null);
+  assert.equal(missing.error?.code, "ENOENT");
 });

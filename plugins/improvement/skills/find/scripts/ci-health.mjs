@@ -15,7 +15,7 @@ import {
   resolveGitRemoteInfo,
   resolveReadRoot,
   resolveRepoIdentity,
-  runReadOnlyCmd,
+  runReadOnlyCmdAsync,
   walkRepoFiles,
 } from "./stage1-lib.mjs";
 
@@ -25,6 +25,7 @@ const DEFAULT_WINDOW_DAYS = 28;
 const DEFAULT_BUCKET_DAYS = 7;
 const DEFAULT_MAX_FILES = 5000;
 const MAX_PAGES_PER_WINDOW = 3;
+const PAGE_SIZE = 100;
 const FLOATING_ACTION_REFS = new Set([
   "main",
   "master",
@@ -576,42 +577,46 @@ export function evaluateRunHistory(windowResults) {
   };
 }
 
-function queryGitHubRuns(owner, repoName, windows, runCmd) {
+async function fetchRunsPage(owner, repoName, w, page, runCmd) {
+  const endpoint = `repos/${owner}/${repoName}/actions/runs?created=${w.range}&exclude_pull_requests=true&per_page=${PAGE_SIZE}&page=${page}`;
+  const res = await runCmd("gh", ["api", endpoint]);
+  if (res.error || res.status !== 0) {
+    const detail = (res.stderr || res.error?.message || `exit ${res.status}`).trim().split(/\r?\n/)[0];
+    return { gap: makeGap("forge-query-failed", "github-actions", `gh api failed for window ${w.range}: ${detail}`) };
+  }
+  let payload;
+  try {
+    payload = JSON.parse(res.stdout);
+  } catch (err) {
+    return {
+      gap: makeGap("forge-query-failed", "github-actions", `invalid JSON from gh api for ${w.range}: ${err.message}`),
+    };
+  }
+  const batch = Array.isArray(payload.workflow_runs) ? payload.workflow_runs : [];
+  return { batch, totalCount: Number.isFinite(payload.total_count) ? payload.total_count : batch.length };
+}
+
+async function queryGitHubRuns(owner, repoName, windows, runCmd) {
   const gaps = [];
   const windowResults = [];
+  const pageNumbers = Array.from({ length: MAX_PAGES_PER_WINDOW }, (_, k) => k + 1);
+  const fetched = await Promise.all(
+    windows.map((w) => Promise.all(pageNumbers.map((page) => fetchRunsPage(owner, repoName, w, page, runCmd)))),
+  );
 
-  for (const w of windows) {
+  for (const [i, w] of windows.entries()) {
     const runs = [];
-    let totalCount = null;
-    for (let page = 1; page <= MAX_PAGES_PER_WINDOW; page += 1) {
-      const endpoint = `repos/${owner}/${repoName}/actions/runs?created=${w.range}&per_page=100&page=${page}`;
-      const res = runCmd("gh", ["api", endpoint]);
-      if (res.error || res.status !== 0) {
-        const detail = (res.stderr || res.error?.message || `exit ${res.status}`).trim().split(/\r?\n/)[0];
-        gaps.push(
-          makeGap(
-            "forge-query-failed",
-            "github-actions",
-            `gh api failed for window ${w.range}: ${detail}`,
-          ),
-        );
+    let totalCount = 0;
+    for (const page of fetched[i]) {
+      if (page.gap) {
+        gaps.push(page.gap);
         return { ok: false, windowResults, gaps };
       }
-      let payload;
-      try {
-        payload = JSON.parse(res.stdout);
-      } catch (err) {
-        gaps.push(
-          makeGap("forge-query-failed", "github-actions", `invalid JSON from gh api for ${w.range}: ${err.message}`),
-        );
-        return { ok: false, windowResults, gaps };
-      }
-      const batch = Array.isArray(payload.workflow_runs) ? payload.workflow_runs : [];
-      totalCount = Number.isFinite(payload.total_count) ? payload.total_count : batch.length;
-      runs.push(...batch);
-      if (runs.length >= totalCount || batch.length < 100) break;
+      totalCount = page.totalCount;
+      runs.push(...page.batch);
+      if (runs.length >= totalCount || page.batch.length < PAGE_SIZE) break;
     }
-    if (totalCount !== null && runs.length < totalCount) {
+    if (runs.length < totalCount) {
       gaps.push(
         makeGap(
           "window-truncated",
@@ -626,7 +631,7 @@ function queryGitHubRuns(owner, repoName, windows, runCmd) {
   return { ok: true, windowResults, gaps };
 }
 
-export function runCiHealth(opts, { runCmd = runReadOnlyCmd } = {}) {
+export async function runCiHealth(opts, { runCmd = runReadOnlyCmdAsync } = {}) {
   const startedMs = Date.now();
   const root = resolveReadRoot(opts.repo);
   const remoteInfo = resolveGitRemoteInfo(root);
@@ -765,13 +770,13 @@ export function runCiHealth(opts, { runCmd = runReadOnlyCmd } = {}) {
       makeGap("remote-invalid", "git remote", "could not resolve owner/repo from remote URL"),
     );
   } else {
-    const ghVer = runCmd("gh", ["--version"]);
+    const ghVer = await runCmd("gh", ["--version"]);
     if (ghVer.error || ghVer.status !== 0) {
       gaps.push(
         makeGap("tool-missing", "gh", "gh CLI not found on PATH; GitHub Actions run history unavailable"),
       );
     } else {
-      const ghAuth = runCmd("gh", ["auth", "status"]);
+      const ghAuth = await runCmd("gh", ["auth", "status"]);
       if (ghAuth.error || ghAuth.status !== 0) {
         gaps.push(
           makeGap("auth-missing", "gh", "gh CLI is not authenticated; GitHub Actions run history unavailable"),
@@ -779,7 +784,7 @@ export function runCiHealth(opts, { runCmd = runReadOnlyCmd } = {}) {
       } else {
         const nowMs = opts.now ?? Date.now();
         const windows = buildDateWindows(nowMs, opts.windowDays, opts.bucketDays);
-        const query = queryGitHubRuns(remoteInfo.parsed.owner, remoteInfo.parsed.repoName, windows, runCmd);
+        const query = await queryGitHubRuns(remoteInfo.parsed.owner, remoteInfo.parsed.repoName, windows, runCmd);
         gaps.push(...query.gaps);
         if (query.ok) {
           ranAnyCheck = true;
@@ -810,7 +815,7 @@ export function runCiHealth(opts, { runCmd = runReadOnlyCmd } = {}) {
   });
 }
 
-function main(argv) {
+async function main(argv) {
   let opts;
   try {
     opts = parseArgs(argv);
@@ -818,7 +823,7 @@ function main(argv) {
       process.stdout.write(`${usage()}\n`);
       return 0;
     }
-    const envelope = runCiHealth(opts);
+    const envelope = await runCiHealth(opts);
     process.stdout.write(opts.json ? `${JSON.stringify(envelope, null, 2)}\n` : formatEnvelopeText(envelope));
     return 0;
   } catch (err) {
@@ -840,5 +845,5 @@ const isEntry = (() => {
 })();
 
 if (isEntry) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }
