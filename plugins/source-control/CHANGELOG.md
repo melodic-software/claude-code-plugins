@@ -3,6 +3,15 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.1.2] - 2026-12-03
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+- Guard `git show '<sha>:docs/conventions/workspace-environment.md'` with `git ls-tree --name-only` in `/source-control:worktree` so repositories without that optional file do not hit exit-128 errors.
+- Clarify in the GitHub provider reference that `isInMergeQueue`, `mergeQueueEntry`, and `reviewThreads` are GraphQL-only (`gh api graphql`) and are not valid `gh pr view --json` fields.
+
 ## [19.1.1] - 2026-12-03
 
 ### Fixed
