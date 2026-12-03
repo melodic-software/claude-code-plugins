@@ -29,16 +29,20 @@ export function ghxBin(env = process.env) {
   return /[\\/]/.test(bin) && !isAbsolute(bin) ? resolve(bin) : bin;
 }
 
-/** ghxBin for the seam: Git Bash's `type -P` splits a path only at `/`, so Windows gets forward slashes. */
+/** A path for Git Bash, which splits only at `/`: forward slashes on Windows. */
+export function seamPath(path, platform = process.platform) {
+  return platform === "win32" ? path.replaceAll("\\", "/") : path;
+}
+
+/** ghxBin as the seam reads it. */
 export function seamGhxBin(env = process.env, platform = process.platform) {
-  const bin = ghxBin(env);
-  return platform === "win32" ? bin.replaceAll("\\", "/") : bin;
+  return seamPath(ghxBin(env), platform);
 }
 
 /** The argv prefix for one gh call: lib/gh-reads.sh by lib/gh.sh's rule, never in CI; GHX_BIN names the CLI. */
-export function ghCommand(env = process.env) {
-  const bash = !env.RUNNER_TEMP && existsSync(SEAM) ? seamBash(env) : null;
-  return bash ? [bash, SEAM] : [ghxBin(env)];
+export function ghCommand(env = process.env, platform = process.platform) {
+  const bash = !env.RUNNER_TEMP && existsSync(SEAM) ? seamBash(env, platform) : null;
+  return bash ? [bash, seamPath(SEAM, platform)] : [ghxBin(env)];
 }
 
 /** Run gh once; a rate-limit answer or the seam's cool-down throws RateLimited. */

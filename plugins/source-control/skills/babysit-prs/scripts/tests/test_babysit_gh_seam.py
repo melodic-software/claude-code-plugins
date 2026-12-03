@@ -70,6 +70,13 @@ class SeamPath(SeamCase):
         self.assertEqual(tuple(kwargs["allowed_executables"]), (argv[0],))
         self.assertEqual(kwargs["env_overrides"]["GHX_TAG"], "babysit")
 
+    def test_seam_gets_ghx_bin_resolved_against_the_starting_directory(self) -> None:
+        with mock.patch.dict(os.environ, {"GHX_BIN": "tools/ghx"}):
+            gh.gh_capture(READ)
+        self.assertEqual(
+            self.calls[0][1]["env_overrides"]["GHX_BIN"], os.path.abspath("tools/ghx")
+        )
+
     def test_ci_runs_the_named_binary(self) -> None:
         with (
             tempfile.TemporaryDirectory() as temp,
@@ -127,6 +134,19 @@ class SeamBash(SeamCase):
                 bash.unlink()
                 gh.gh_capture(READ)
                 self.assertEqual(self.calls[-1][0][0], "gh")
+
+    def test_windows_seam_paths_use_forward_slashes(self) -> None:
+        """Git Bash splits a path only at `/`, so the seam and GHX_BIN reach it that way."""
+        with (
+            mock.patch.object(gh, "_WINDOWS", True),
+            mock.patch.object(gh, "_seam_bash", return_value="bash.exe"),
+            mock.patch.dict(os.environ, {"GHX_BIN": "tools\\ghx.exe"}),
+        ):
+            gh.gh_capture(READ)
+        argv, kwargs = self.calls[-1]
+        bin_ = kwargs["env_overrides"]["GHX_BIN"]
+        self.assertNotIn("\\", argv[1])
+        self.assertTrue(bin_.endswith("/tools/ghx.exe") and "\\" not in bin_, bin_)
 
 
 if __name__ == "__main__":

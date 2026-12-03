@@ -428,8 +428,10 @@ def _send_once(
         env["GH_DEBUG"] = "1"
     if seam:
         env["GHX_TAG"] = os.environ.get("GHX_TAG") or "babysit"
+        if os.environ.get("GHX_BIN"):
+            env["GHX_BIN"] = _seam_path(_ghx_bin())
     argv = [
-        *(seam or [os.environ.get("GHX_BIN") or "gh"]),
+        *(seam or [_ghx_bin()]),
         *(["api", "-i", *args[1:]] if include else args),
     ]
     proc = run_command(
@@ -471,7 +473,19 @@ def _seam_argv() -> list[str] | None:
     if os.environ.get("RUNNER_TEMP") or _SEAM is None or not _SEAM.is_file():
         return None
     bash = _seam_bash()
-    return None if bash is None else [bash, str(_SEAM)]
+    return None if bash is None else [bash, _seam_path(str(_SEAM))]
+
+
+def _ghx_bin() -> str:
+    """GHX_BIN, a relative path resolved against the starting directory as lib/gh.sh does."""
+    name = os.environ.get("GHX_BIN") or "gh"
+    has_dir = "/" in name or "\\" in name
+    return os.path.abspath(name) if has_dir and not os.path.isabs(name) else name
+
+
+def _seam_path(path: str) -> str:
+    """A path for Git Bash, which splits only at `/`: forward slashes on Windows."""
+    return path.replace("\\", "/") if _WINDOWS else path
 
 
 def _seam_bash() -> str | None:
