@@ -84,7 +84,7 @@ assert_eq "rerun: reads the commit's runs, check runs and statuses, each paged i
 api --paginate repos/$REPO/commits/$sha/check-runs?per_page=100
 api --paginate repos/$REPO/commits/$sha/status?per_page=100" "$(<"$STUB_CALLS")"
 : >"$STUB_CALLS"
-run commit-checks "$REPO" "${sha^^}"
+run commit-checks "$REPO" "$(printf '%s' "$sha" | tr 'a-f' 'A-F')"
 assert_eq "an uppercase SHA is read as the lowercase SHA actions/runs?head_sha= matches" \
   "api --paginate repos/$REPO/actions/runs?head_sha=$sha&per_page=100
 api --paginate repos/$REPO/commits/$sha/check-runs?per_page=100
@@ -213,5 +213,8 @@ status - - error fail
 status - - pending pending
 status - - EXPECTED pending
 EOF
+
+assert_eq "no case-modifying expansion, which bash 3.2 lacks (lib/config-root.sh supports 3.2)" "" \
+  "$(grep -n -e ',,}' -e '\^\^}' "$CHECKS" "${BASH_SOURCE[0]}" | grep -v 'grep -n -e')"
 
 report
