@@ -324,8 +324,7 @@ scanner's explicit filing argument, such as `/bugs:scan --track`. With
 `manual-only`, the default, the scanner files nothing and says why, and a
 standing autonomous lane must not file into the tracker. `allowed` lets the
 explicit argument file. Neither value makes a bare invocation file. The key
-used to live in `docs/conventions/bugs.yaml`; `/bugs:scan` still reads it there
-for one release, with a notice, when this file does not set it.
+used to live in `docs/conventions/bugs.yaml`; `/bugs:scan` ignores it there.
 
 Everything else is project-specific behavior that routes through the consuming
 repo's own surfaces: the bound provider in `<home>/work-items.yaml` (including
