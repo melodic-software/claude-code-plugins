@@ -119,10 +119,11 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
      (retaining the historical rule cited by `ADR 0018`, `ADR 0025`, and `ADR 0048`):
      `lib/<shared-file>` is the single source of truth; `scripts/sync-shared-copies.sh` generates
      copies (`--check` is read-only in CI and never writes); `--check-bump` requires a manifest
-     `version` bump plus the fragment-mode changelog entry (2026-10-04 amendment) so installed
-     caches update; vendored Node packages ship via `file:` + `--install-links`; and
-     intra-plugin `vendor/` sharing requires a manifest `version` bump enforced by
-     `scripts/check-vendor-version-bump.sh`.
+     `version` bump, or, for a plugin in `scripts/fragment-plugins.txt`, a non-`none` changelog
+     fragment instead (2026-10-04 amendment and ADR 0048, where the release PR bumps the version);
+     vendored Node packages ship via `file:` + `--install-links`; and intra-plugin `vendor/` sharing
+     similarly requires a manifest `version` bump, or, for a plugin in `scripts/fragment-plugins.txt`,
+     a patch changelog fragment instead, enforced by `scripts/check-vendor-version-bump.sh`.
    - **Per-push mandatory review and `ci-status` gate (formerly `ADR 0038`):** Until
      `factory-pr-pipeline.yml` replaces legacy `pr-review-hosted.yml` and
      `pr-review-security-hosted.yml`, both review lanes keep running on every push and gate merges
@@ -132,15 +133,24 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
    - **Two-job read/write privilege split and per-leaf `never-rules` (formerly `ADR 0053`,
      `ADR 0066`, `ADR 0067`):** Model jobs in `pr-run-activity-read.yml`, `pr-run-activity-write.yml`,
      and `pr-unblock-*.yml` receive only a read-only token and model credential with zero write
-     scope (`checks: write` and `workflows` forbidden); any `verdict.json` written after untrusted
-     processing inside a model job is never trusted by downstream write or report steps;
-     `ci-status` and activity checks are written strictly by scripted report jobs with no model
-     step (`report-check-run` refuses any check name part `ci-status` per `decide.mjs`), trusting
-     only runner-computed outputs (`needs.run.result`, `base-sha`, `head-sha`, `pr-number`,
-     `gate-reason`, `can-commit`, `act-outcome`); the report job checks out the default-branch tip,
-     accepts `base-sha` only when held by the default branch (`check-trusted-base`), and runs
-     `check-signed-commits` with its own `GITHUB_TOKEN` unless `can-commit` is `false`; lanes chain
-     by `workflow_dispatch`/`repository_dispatch` (never `check_run`) with non-cancelling per-PR
+     scope (`checks: write` and `workflows` forbidden). The run job accepts only a PR into the
+     default branch whose `base-sha` is held by the default branch (`check-trusted-base`, ADR 0053
+     point 1), except when a caller passes `trusted-base: default-tip` for a conflicting PR
+     ([ADR 0069](0069-trust-the-default-branch-tip-for-a-conflicting-pr.md)). The scripted report
+     job has no model step, refuses any check name part `ci-status` (`decide.mjs`), trusts only
+     runner-computed `workflow_call` and pre-head step outputs (`needs.run.result`, `base-sha`,
+     `head-sha`, `head-ref`, `pr-number`, `gate-reason`, `can-commit`, `run-failure`, `skip-reason`,
+     plus `act-outcome`, noting that a gate skill's `act-outcome` verdict step runs *after* the
+     skill so a gate skill must not execute head code per
+     [ADR 0055](0055-load-nothing-head-controlled-into-a-pipeline-skill-activity.md)), reads
+     `verdict.json` strictly as a cross-check (missing, malformed, or mismatched `lane`, `activity`,
+     gate stop reason, or `head-sha` fails; `dirty-tree: true` fails; a cancelled run job posts
+     neutral `superseded-sha` only when superseded by a newer PR head; success requires
+     `act-outcome` == `success`; verdict outcome text never reaches the check), runs inline
+     `git merge-base --is-ancestor` on `base-sha` and checks out `base-sha` only when held by the
+     default branch (falling back to the default-branch tip), and runs `check-signed-commits` with
+     its own `GITHUB_TOKEN` unless `can-commit` is `false`. Lanes chain by
+     `workflow_dispatch`/`repository_dispatch` (never `check_run`) with non-cancelling per-PR
      queue concurrency; `activities:` uses one flat map where effects, inputs, and grants belong
      strictly to leaves (zero composite jobs, grants, or checks per `resolve.mjs`); and
      `.github/actions/resolve-config/activity-rules.json` is a trust-root path read from the
@@ -148,15 +158,17 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
      (`mutate-branch` and `merge` forbidden on `report-escalation`, etc.) until Wave 2.3 retires
      those workflows.
    - **Central `lane-grants.json`, `trusted-actors.json`, and patch refusal (formerly `ADR 0085`
-     Decisions 2, 3, 6, and 8):** `.github/actions/resolve-config/lane-grants.json` mirrors each
-     repository's grant row keyed by repository id (`repository`, `lanes`, `trusted-actors`);
-     per [ADR 0129](0129-reference-first-party-actions-at-main-and-vendor-actions-by-major-tag.md),
-     the deployed broker never reads `lane-grants.json`; the planned Decision 7 broker cutover was
-     dropped in favor of `repo_property_lanes_broker` per Decision 1 above. Trusted actors continue
-     to be judged against this repository's central list plus grant-row additions so a consumer's
-     default branch cannot admit its own actors (Decision 3); consumers outside the organization
-     receive no token from this App and supply their own write token (Decision 8); and every
-     `patch-rules.json` row continues to refuse `lane-grants.json` and
+     Decisions 2, 6, and 8; Decision 3 unshipped):** `.github/actions/resolve-config/lane-grants.json`
+     mirrors each repository's grant row keyed by repository id (`repository`, `lanes`,
+     `trusted-actors`); per
+     [ADR 0129](0129-reference-first-party-actions-at-main-and-vendor-actions-by-major-tag.md), the
+     deployed broker never reads `lane-grants.json`, and the planned Decision 7 broker cutover was
+     dropped in favor of `repo_property_lanes_broker` per Decision 1 above. Because Decision 3
+     (central `trusted-actors` additions in `lane-grants.json`) depended on that unshipped cutover,
+     it is not an active guarantee and is dropped: the deployed broker reads `trusted-actors.json`
+     from the caller's own default branch. Consumers outside the organization receive no token from
+     this App and supply their own write token (Decision 8); and every `patch-rules.json` row
+     continues to refuse `lane-grants.json` and
      `.github/standards/trusted-actors/trusted-actors.json` (`lane-grants` refusal class,
      Decision 6) while legacy token-broker lanes remain in service.
    - **No C4 rung and verifier-verdict merge (formerly `ADR 0082`):** No `merge.rung` reaches C4
