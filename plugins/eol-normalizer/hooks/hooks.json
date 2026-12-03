@@ -1,8 +1,9 @@
 {
-  "description": "Normalizes the line endings of the files a batch of tool calls wrote, once per batch, so a checkout's own EOL policy holds in the working tree.",
+  "description": "Normalizes the line endings of each file a Write or Edit changed, so a checkout's own EOL policy holds in the working tree.",
   "hooks": {
-    "PostToolBatch": [
+    "PostToolUse": [
       {
+        "matcher": "Write|Edit|MultiEdit",
         "hooks": [
           {
             "type": "command",
@@ -11,8 +12,6 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "EOL_NORMALIZER_ENABLED",
-              "--skip-unless-batch-writes",
-              "^",
               "${CLAUDE_PLUGIN_ROOT}/hooks/eol-normalizer.sh"
             ],
             "timeout": 15

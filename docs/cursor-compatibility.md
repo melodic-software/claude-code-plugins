@@ -46,8 +46,7 @@ is planned, per the [decision on #12484](https://github.com/melodic-software/cla
 Each hook on these events is an accepted no-op in Cursor.
 
 | Event | Plugins | Basis |
-|---|---|---|
-| `PostToolBatch` | bash-format, eol-normalizer, go-format, javascript-format, markdown-format, python-format | Not in the Cursor docs' event table |
+| --- | --- | --- |
 | `Notification` | desktop-notification | Marked not supported in the Cursor docs |
 | `PostCompact` | context-usage | Not in the Cursor docs' event table |
 | `StopFailure` | harness-ops, rate-limits | Not in the Cursor docs' event table |
@@ -55,8 +54,10 @@ Each hook on these events is an accepted no-op in Cursor.
 | `ConfigChange`, `InstructionsLoaded`, `PermissionDenied`, `PostToolUseFailure` | harness-ops | Not in the Cursor docs' event table |
 | `WorktreeCreate`, `WorktreeRemove` | source-control | Not in the Cursor docs' event table |
 
-The six formatters do not rewrite files in Cursor. They stay on `PostToolBatch`, since moving
-them to `PostToolUse` would make them run after every edit in Claude Code. Cursor maps `Stop`, so
+The six formatters register `PostToolUse` on `Write|Edit` (eol-normalizer adds `MultiEdit`), which
+Cursor maps. The five per-type formatters gate each handler with an `if` such as `Edit(//**/*.py)`;
+the Cursor docs say nothing about `if`, so whether those handlers run in Cursor, never or on
+every write, is unknown and accepted either way. Cursor maps `Stop`, so
 the opt-in end-of-turn check that bash-format, go-format, javascript-format, markdown-format and
 python-format register on `Stop` is expected to run. (Cursor docs)
 
@@ -69,8 +70,9 @@ page says nothing about MCP tool names either, so whether an `mcp__*` matcher fi
 unknown, and is accepted either way.
 
 | Matcher | Plugins |
-|---|---|
+| --- | --- |
 | `NotebookEdit` | context-budget, guardrails |
+| `MultiEdit` | eol-normalizer |
 | `PowerShell` | disk-hygiene, guardrails |
 | `Skill` | disk-hygiene, harness-ops |
 | `Workflow` | guardrails |
@@ -90,7 +92,7 @@ docs), and the #7556 probe did not test them, so whether these hooks run in Curs
 Only Claude Code acts on these frontmatter keys. Treat each as having no effect in Cursor:
 
 | Key | Where | What it does in Claude Code | Cursor basis |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `disallowed-tools` | Skill | Removes tools while the skill is active | Ignored in the #7556 probe |
 | `disallowedTools` | Plugin agent | Removes tools from the agent | Ignored in the #7556 probe |
 | `tools` | Plugin agent | Limits the agent to the listed tools | Not a field in the Cursor subagents docs; not probed |

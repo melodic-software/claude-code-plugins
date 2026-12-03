@@ -1,8 +1,9 @@
 {
-  "description": "Formats Markdown with markdownlint-cli2 once per batch of tool calls; harness-ops reports a missing markdownlint-cli2 or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "description": "Formats Markdown with markdownlint-cli2 after each Write or Edit of a .md or .mdc file; harness-ops reports a missing markdownlint-cli2 or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
   "hooks": {
-    "PostToolBatch": [
+    "PostToolUse": [
       {
+        "matcher": "Write|Edit",
         "hooks": [
           {
             "type": "command",
@@ -11,10 +12,45 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "MARKDOWN_FORMAT_ENABLED",
-              "--skip-unless-batch-writes",
-              "\\.(md|mdc)$",
               "${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh"
             ],
+            "if": "Edit(//**/*.md)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "MARKDOWN_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh"
+            ],
+            "if": "Write(//**/*.md)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "MARKDOWN_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh"
+            ],
+            "if": "Edit(//**/*.mdc)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "MARKDOWN_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh"
+            ],
+            "if": "Write(//**/*.mdc)",
             "timeout": 15
           }
         ]

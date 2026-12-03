@@ -1,8 +1,9 @@
 {
-  "description": "Formats shell scripts with the shfmt adapter once per batch of tool calls; harness-ops reports a missing adapter tool or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "description": "Formats shell scripts with the shfmt adapter after each Write or Edit of a .sh or .bash file; harness-ops reports a missing adapter tool or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
   "hooks": {
-    "PostToolBatch": [
+    "PostToolUse": [
       {
+        "matcher": "Write|Edit",
         "hooks": [
           {
             "type": "command",
@@ -11,10 +12,45 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "BASH_FORMAT_ENABLED",
-              "--skip-unless-batch-writes",
-              "\\.(sh|bash)$",
               "${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh"
             ],
+            "if": "Edit(//**/*.sh)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "BASH_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh"
+            ],
+            "if": "Write(//**/*.sh)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "BASH_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh"
+            ],
+            "if": "Edit(//**/*.bash)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "BASH_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh"
+            ],
+            "if": "Write(//**/*.bash)",
             "timeout": 15
           }
         ]
