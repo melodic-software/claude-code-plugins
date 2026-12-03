@@ -1,8 +1,8 @@
 # Native permission surfaces, as this skill relates to them
 
 Four-part records behind the `## Boundary` section in `SKILL.md`. The section carries the
-conclusion; this file carries what it rests on. Nothing here asserts that any of these surfaces is
-present in any session.
+conclusion; this file carries what it rests on. Nothing here asserts that either surface is present
+in any session.
 
 ## The bundled `fewer-permission-prompts` skill
 
@@ -30,16 +30,18 @@ present in any session.
 
 ## Why the verdict is complementary
 
-Two native surfaces write rules: one derives an allowlist from transcripts, the other edits rules
-by hand in a live session. `/status` lists, in a live session, settings Claude Code ignored. None
-reports the merged outcome across every scope with the rule that outranked each beaten entry, which
-scopes could not be read, or what auto mode drops, and none runs outside a session. This skill
-reports exactly that with its evidence and writes nothing, so the useful order is to read this
-report first and then make the change with the surface that fits.
+Both native surfaces write rules: one derives an allowlist from transcripts, the other edits rules
+by hand in a live session. Neither reports the merged outcome across every scope, which scopes
+could not be read, or what auto mode drops, and neither runs outside a session. This skill reports
+exactly that and writes nothing, so the useful order is to read this report first and then make the
+change with the surface that fits.
+
+`/status` also lists, in a live session, settings Claude Code ignored, but it does not name the rule
+that outranked each beaten entry and does not run outside a session, so the same order holds.
 
 ## Presence
 
-Bundled skills can be removed by `disableBundledSkills` or hidden by `skillOverrides`, and all three
+Bundled skills can be removed by `disableBundledSkills` or hidden by `skillOverrides`, and both
 surfaces vary by version and host, so the routing reads "when the surface resolves in this session"
 and never that it is present. Recheck when a release or docs change adds, removes, or renames a
 gating axis.
