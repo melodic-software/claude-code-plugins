@@ -68,7 +68,7 @@ reported_ms() {
     err="$(cd "$f" && push_line | env "${deadline[@]}" bash scripts/pre-push-branch-checks.sh origin 2>&1 >/dev/null)"
     if [[ "$err" =~ $2 ]]; then
       runs+=("${BASH_REMATCH[1]}")
-    elif [[ -z "$1" ]]; then
+    elif [[ -z "$1" && "$err" != *"report it so the slow check"* ]]; then
       runs+=("$BUDGET_DESK_MS")
     else
       return 1
@@ -160,7 +160,7 @@ else
 fi
 if [[ -n "${ref_ms:-}" ]]; then
   push_at_hook_budget
-  if [[ "$out" == *"whole-branch checks "*" ms), over the ${BUDGET_DESK_MS} ms hook budget"* &&
+  if [[ "$out" == *"checks took "*" ms (git state and fragment checks "*"whole-branch checks "*" ms), over the ${BUDGET_DESK_MS} ms hook budget"* &&
     "$out" == *"changelog-parity is left to CI (over the ${BUDGET_DESK_MS} ms hook budget)"* ]]; then
     ok "a push slowed past the hook's ${BUDGET_DESK_MS} ms budget warns with the time split by phase and leaves the slow check to CI"
   else
