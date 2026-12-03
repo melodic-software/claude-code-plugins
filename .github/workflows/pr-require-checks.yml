@@ -1409,6 +1409,10 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: scripts/ai-slop-report.sh "origin/$BASE_REF"
 
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
       - name: Restore the npm cache
         id: npm_cache
         uses: actions/cache/restore@v6
@@ -1437,6 +1441,12 @@ jobs:
       - name: Install pinned Pyright for per-file lint ratchets
         timeout-minutes: 2
         run: python -m pip install pyright==1.1.414
+      - name: Lint JS and TS with Biome
+        id: biome_lint
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash scripts/run-hygiene-gate.sh biome-lint {0}
+        run: ./node_modules/.bin/biome lint --error-on-warnings --reporter=github
       - name: Lint Python with Ruff
         id: ruff_check
         continue-on-error: true
@@ -1542,6 +1552,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint dependabot-schema workflow-schema exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations
           CHECK_RESULTS: |
+            biome-lint=${{ steps.biome_lint.outcome }}
             ruff-check=${{ steps.ruff_check.outcome }}
             lint-ratchets=${{ steps.lint_ratchets.outcome }}
             bidi-unicode=${{ steps.bidi_unicode.outcome }}

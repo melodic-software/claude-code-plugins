@@ -4,11 +4,6 @@ line-length = 88
 extend-exclude = ["plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py"]
 
 [lint]
-# PLW1514 is a preview rule; explicit-preview-rules keeps other preview rules off:
-# https://docs.astral.sh/ruff/rules/unspecified-encoding/
-preview = true
-explicit-preview-rules = true
-
 select = [
   "F",
   "E", "W",
@@ -22,7 +17,6 @@ ignore = [
   # outside-limit: the formatter may exceed line-length, so E501 would flag formatted code:
   # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
   "E501",
-  "F401",
 ]
 
 [lint.flake8-tidy-imports]

@@ -11,5 +11,5 @@
     "**/venv"
   ],
   "typeCheckingMode": "strict",
-  "pythonVersion": "3.14"
+  "pythonVersion": "3.12"
 }

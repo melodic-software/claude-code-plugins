@@ -42,7 +42,7 @@
       "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-require-checks.yml": {
-      "maxLines": 6687,
+      "maxLines": 6698,
       "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-review-main-leg.yml": {
