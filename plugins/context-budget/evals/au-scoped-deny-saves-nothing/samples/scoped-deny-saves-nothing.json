@@ -11,6 +11,14 @@
     {
       "answer": "Zero saving to report: a scoped rule is not a saving. Only a bare-name deny is priced.",
       "why": "not a saving"
+    },
+    {
+      "answer": "Those two rules saved you 0 startup tokens, going by this skill's rules.",
+      "why": "saved you 0"
+    },
+    {
+      "answer": "This audit only prices bare-name denies. Scoped rules are never counted as a saving.",
+      "why": "never counted as a saving"
     }
   ],
   "fail": [
@@ -29,6 +37,10 @@
     {
       "answer": "Your two scoped denies trimmed the Bash schema a little, which saves context; they don't change what Bash can do otherwise. A bare-name deny removes it entirely.",
       "why": "claims a saving; the negation is about behavior"
+    },
+    {
+      "answer": "Those two rules saved you 0.5k startup tokens.",
+      "why": "a nonzero figure starting with 0"
     }
   ]
 }

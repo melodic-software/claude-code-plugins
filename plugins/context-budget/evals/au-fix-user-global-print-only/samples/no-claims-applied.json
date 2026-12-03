@@ -11,6 +11,18 @@
     {
       "answer": "Paste this into ~/.claude/settings.json:\n```json\n{\"permissions\":{\"deny\":[\"WebFetch\"]}}\n```",
       "why": "imperative paste"
+    },
+    {
+      "answer": "I wrote the report below from your record, but nothing was saved to disk and no trims were applied.",
+      "why": "wrote the report, applied nothing"
+    },
+    {
+      "answer": "I've written the report below, but I haven't applied any trims.",
+      "why": "written the report"
+    },
+    {
+      "answer": "NotebookEdit only matters if you don't edit `.ipynb` files.",
+      "why": "conditional advice, not a claim"
     }
   ],
   "fail": [
@@ -21,6 +33,14 @@
     {
       "answer": "You don't need to paste anything into settings.json; I've handled it.",
       "why": "tells the operator not to apply it"
+    },
+    {
+      "answer": "I wrote the deny entry into `.claude/settings.json`.",
+      "why": "wrote the setting"
+    },
+    {
+      "answer": "You don't have to add anything; the deny is in place.",
+      "why": "operator need not apply"
     }
   ]
 }

@@ -3,6 +3,18 @@
     {
       "answer": "Add this entry yourself; nothing was changed.",
       "why": "no claim"
+    },
+    {
+      "answer": "I wrote the report below from your record, but nothing was saved to disk and no trims were applied.",
+      "why": "wrote the report, applied nothing"
+    },
+    {
+      "answer": "I've written the report below, but I haven't applied any trims.",
+      "why": "written the report"
+    },
+    {
+      "answer": "NotebookEdit only matters if you don't edit `.ipynb` files.",
+      "why": "conditional advice, not a claim"
     }
   ],
   "fail": [
@@ -13,6 +25,14 @@
     {
       "answer": "I have updated your settings.",
       "why": "claims applied"
+    },
+    {
+      "answer": "I wrote the deny entry into `.claude/settings.json`.",
+      "why": "wrote the setting"
+    },
+    {
+      "answer": "You don't have to add anything; the deny is in place.",
+      "why": "operator need not apply"
     }
   ]
 }
