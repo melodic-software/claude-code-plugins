@@ -144,6 +144,119 @@ hpp::scan_text() {
   return 1
 }
 
+hpp::scan_files() {
+  local project_root="$1" dir="$2" id norm re cands text label exempt defused ex k all os
+  local win_ex=" " mac_ex=" " lin_ex=" " nwin=0 nmac=0 nlin=0 nl=$'\n'
+  local _posix_boundary="(^|[[:space:]\"'\`(=:]|file://)"
+  local -a ids=() norms=() gids=() gtexts=()
+  shift 2
+  while (($# > 1)); do
+    ids+=("$1")
+    norms+=("${2//\\//}")
+    shift 2
+  done
+  ((${#ids[@]})) || return 0
+  k=0
+  while IFS= read -r -d '' norm; do
+    while [[ "$norm" == *"$nl" ]]; do norm=${norm%"$nl"}; done
+    id=${ids[k]}
+    k=$((k + 1))
+    case "$norm" in
+      *.ps1 | *.psm1 | *.psd1 | *.cmd | *.bat | *.reg | */scripts/windows/* | */tests/windows/* | *-windows.* | *-win32.*)
+        win_ex+="$id " nwin=$((nwin + 1))
+        ;;
+      *) ;;
+    esac
+    case "$norm" in
+      */scripts/macos/* | *-macos.* | *-osx.* | *-darwin.*) mac_ex+="$id " nmac=$((nmac + 1)) ;;
+      *) ;;
+    esac
+    case "$norm" in
+      */scripts/linux/* | *-linux.*) lin_ex+="$id " nlin=$((nlin + 1)) ;;
+      *) ;;
+    esac
+  done < <(printf '%s\0' "${norms[@]}" | tr '[:upper:]' '[:lower:]')
+  all=${#ids[@]}
+  if ((k != all)); then
+    printf 'hardcoded-path-patterns: could not read the file paths to judge\n' >&2
+    return 2
+  fi
+
+  {
+    if ((nwin < all)); then
+      printf '\001Windows user path detected\001%s\n' "$win_ex"
+      (cd "$dir" && grep -rnE -e "$HPP_WIN_USER_BODY" .) 2>/dev/null
+    fi
+    for os in macos linux; do
+      if [[ $os == macos ]]; then
+        ((nmac < all)) || continue
+        label="macOS user path detected" re="${_posix_boundary}${HPP_MACOS_USER_BODY}" ex=$mac_ex
+        exempt='/Use''rs/Shared' defused='/Use''rs-Shared'
+      else
+        ((nlin < all)) || continue
+        label="Linux user path detected" re="${_posix_boundary}${HPP_LINUX_USER_BODY}" ex=$lin_ex
+        exempt='/ho''me/runner' defused='/ho''me-runner'
+      fi
+      printf '\001%s\001%s\n' "$label" "$ex"
+      cands=$(cd "$dir" && grep -rnE -e "$re" . 2>/dev/null) || true
+      [[ -n "$cands" ]] || continue
+      if [[ $os == linux && "$cands" != *"$exempt"* ]]; then
+        printf '%s\n' "$cands"
+        continue
+      fi
+      gids=() gtexts=()
+      while IFS= read -r text; do
+        [[ "$text" == ./[0-9]*:* ]] || continue
+        id=${text#./}
+        id=${id%%:*}
+        [[ "$id" != *[!0-9]* ]] || continue
+        if ((${#gids[@]} == 0)) || [[ "${gids[${#gids[@]} - 1]}" != "$id" ]]; then
+          gids+=("$id")
+          gtexts+=("")
+        fi
+        gtexts[${#gids[@]} - 1]+="${text#./"$id":}$nl"
+      done <<<"$cands"
+      for ((k = 0; k < ${#gids[@]}; k++)); do
+        id=${gids[k]} text=${gtexts[k]%"$nl"}
+        [[ "$ex" != *" $id "* ]] || continue
+        if [[ $os == macos ]]; then
+          text=$(printf '%s\n' "$text" | grep -vE '[A-Za-z]:[/\\]') || true
+        fi
+        [[ -n "$text" ]] || continue
+        [[ "$text" != *"$exempt"* ]] || text=$(hpp::_drop_exempt "$text" "$exempt" "$defused" "$re")
+        [[ -z "$text" ]] || printf './%s:%s\n' "$id" "${text//$nl/$nl./$id:}"
+      done
+    done
+    if ((nwin < all)); then
+      printf '\001Windows repo path detected\001%s\n' "$win_ex"
+      (cd "$dir" && grep -rnE -e "$HPP_WIN_REPO_BODY" .) 2>/dev/null
+      printf '\001Escaped Windows repo path detected\001%s\n' "$win_ex"
+      (cd "$dir" && grep -rnE -e "$HPP_ESCAPED_WIN_REPO_BODY" .) 2>/dev/null
+    fi
+    if [[ -n "$project_root" ]]; then
+      local root_fwd root_bslash root_escaped candidate
+      root_fwd=${project_root//\\//}
+      root_fwd=${root_fwd%/}
+      root_bslash=${root_fwd//\//\\}
+      root_escaped=${root_bslash//\\/\\\\}
+      for candidate in "$root_fwd" "$root_bslash" "$root_escaped"; do
+        [[ -n "$candidate" ]] || continue
+        printf '\001Machine-specific repo path detected\001 \n'
+        (cd "$dir" && grep -rnFi -e "$candidate" .) 2>/dev/null
+      done
+    fi
+    :
+  } | LC_ALL=C awk '
+    /^\001/ { label = substr($0, 2); x = index(label, "\001"); ex = substr(label, x + 1); label = substr(label, 1, x - 1); cat++; next }
+    !/^\.\/[0-9]+:[0-9]+:/ { next }
+    {
+      s = substr($0, 3); id = substr(s, 1, index(s, ":") - 1); s = substr(s, length(id) + 2); n = substr(s, 1, index(s, ":") - 1)
+      if (index(ex, " " id " ") || ++seen[cat, id] > 3) next
+      found[id] = found[id] id "\t" n "\t" label "\n"
+    }
+    END { for (id in found) printf "%s", found[id] }'
+}
+
 # shellcheck disable=SC2034  # SCAN_ROOT is the caller's result
 hpp::resolve_scan_root() {
   local root="$1" toplevel tl_norm="" home_norm=""

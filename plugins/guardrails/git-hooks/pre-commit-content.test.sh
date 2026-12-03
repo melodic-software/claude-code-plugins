@@ -338,6 +338,17 @@ expect "files judged together keep each file's findings" "$want
 $HINT" "$(check "$REPO")"
 
 new_repo
+for n in 1 2 3 4; do printf 'p%s %s\n' "$n" "$FAKE_LINUX"; done >"$REPO/x.md"
+printf 'ci %shome%srunner%swork\nsee %s\n' "$SL" "$SL" "$SL" "$FAKE_LINUX" >"$REPO/y.md"
+git -C "$REPO" add -A
+expect "files judged in one batch each keep their first three path lines and their own exemptions" \
+  "1|x.md:1: machine-specific path (Linux user path detected)
+x.md:2: machine-specific path (Linux user path detected)
+x.md:3: machine-specific path (Linux user path detected)
+y.md:2: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO")"
+
+new_repo
 git -C "$REPO" checkout -q -b side
 printf 'line one\nside change\nsee %s here\n' "$FAKE_LINUX" >"$REPO/notes.md"
 printf 'token=%s\n' "$FAKE_GHP" >"$REPO/side.txt"
@@ -424,7 +435,7 @@ for c in \
   'the changed-line ranges|/^\+\+\+ /|token=%s\n' \
   'the added-lines filter|left == 1|token=%s\n' \
   'the findings filter|match($0, /:[0-9]+: /)|token=%s\n' \
-  'the path findings|tag=|see '"$FAKE_LINUX"' here %.0s\n' \
+  'the path findings|found[id]|see'"$FAKE_LINUX"' here %.0s\n' \
   'the macOS Shared re-test|keep=|a '"$FAKE_MAC_SHARED"' b '"$FAKE_MAC"' %.0s\n' \
   'the secret prefilter grep|-qE|token=%s\n' \
   'the secret findings sed|(line|token=%s\n' \
