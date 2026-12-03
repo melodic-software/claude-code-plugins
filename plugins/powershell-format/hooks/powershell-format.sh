@@ -13,7 +13,6 @@ source "$HOOK_DIR/hook-utils.sh"
 hook::git_untrusted_env || exit 0
 # shellcheck source=end-of-turn-seen.sh
 source "$HOOK_DIR/end-of-turn-seen.sh"
-eot_start
 err="$("${BASH:-bash}" "$HOOK_DIR/../git-hooks/lint.sh" --worktree 2>&1 >/dev/null)" && {
   eot_clear powershell-format "$INPUT" "$err"
   exit 0

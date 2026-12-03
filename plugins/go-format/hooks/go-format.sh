@@ -14,7 +14,6 @@ if [[ "${1:-}" == --end-of-turn ]]; then
   hook::git_untrusted_env || exit 0
   # shellcheck source=end-of-turn-seen.sh
   source "$HOOK_DIR/end-of-turn-seen.sh"
-  eot_start
   err="$("${BASH:-bash}" "$HOOK_DIR/../git-hooks/format.sh" --worktree 2>&1 >/dev/null)" && {
     eot_clear go-format "$INPUT" "$err"
     exit 0

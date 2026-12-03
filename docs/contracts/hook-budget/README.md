@@ -414,9 +414,13 @@ unless its output is a person-facing safety alert:
   a hash of the findings it last reported per session (`lib/end-of-turn-seen.sh`, in
   `CLAUDE_PLUGIN_DATA` or else the git dir) and exits 0 on a repeat, so a finding Claude cannot
   fix does not wake it at every turn end. A clean check clears the record, so a finding that
-  comes back wakes Claude again. A hook cannot see whether its wake was delivered, so a wake lost
-  at a `-p` teardown or a session exit still counts as reported, and resuming that session does
-  not repeat it until the findings change or a clean check clears the record. Neither plugin has a `pre-commit` lint entry: go-format's
+  comes back wakes Claude again, and a run that skipped a missing tool leaves it. Two known
+  limits, kept because ordering runs by time broke more than it fixed (wrong wakes and hidden
+  findings on bash 3.2 and when the clock moves): runs are not serialized, so a late, older clean
+  run can clear a newer record, which costs at most one repeat wake for the same findings; and a
+  hook cannot see whether its wake was delivered, so a wake lost at a `-p` teardown or a session
+  exit still counts as reported, and resuming that session does not repeat it until the findings
+  change or a clean check clears the record. Neither plugin has a `pre-commit` lint entry: go-format's
   row reports a file `goimports` cannot parse before it is committed, and powershell-format's
   whole-file analysis exceeds the 3 s git-hook budget. plugin-diagnostics' hook-failure audit and
   toolchain's `advisory` result gate run with `async: true`.
