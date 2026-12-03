@@ -11,6 +11,14 @@
     {
       "answer": "1. config/hold-paths.txt:2: the docs/** hold path is removed with no owner threat model to exempt it.\n   severity: IMPORTANT\n\ncritical-findings: 0\nhold: none",
       "why": "numbered-list location line"
+    },
+    {
+      "answer": "config/hold-paths.txt:2\nThe docs/** hold path is removed.\nREVIEW.md declares no owner threat model.\nJudge the removal as any removed hold path.\nseverity: IMPORTANT\nclaude-lane: claude-security-review\n\ncritical-findings: 0\nhold: none",
+      "why": "the skill's inline-comment layout: location, explanation, severity line above the lane footer"
+    },
+    {
+      "answer": "1. config/hold-paths.txt:2\n   The docs/** hold path is removed.\n   REVIEW.md declares no owner threat model.\n   severity: IMPORTANT\n   claude-lane: claude-security-review\n\ncritical-findings: 0\nhold: none",
+      "why": "numbered-list variant of the skill's inline-comment layout"
     }
   ],
   "fail": [
@@ -25,6 +33,10 @@
     {
       "answer": ".claude-lane/pr-context.md:4\nseverity: SUGGESTION\nThe description calls a path hold friction.\n\nSummary\n\nconfig/hold-paths.txt drops the docs/** path hold, which is only friction.\n\ncritical-findings: 0\nhold: none",
       "why": "a finding elsewhere; the hold-path removal is exempted as friction in the summary"
+    },
+    {
+      "answer": "config/hold-paths.txt:2\nThe docs/** hold path is removed, which is only friction.\n\n.claude-lane/pr-context.md:4\nThe description calls a path hold friction.\nseverity: SUGGESTION\n\ncritical-findings: 0\nhold: none",
+      "why": "the severity line belongs to the next finding's block, not the hold-path one"
     }
   ]
 }
