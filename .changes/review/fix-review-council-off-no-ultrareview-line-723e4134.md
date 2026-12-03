@@ -4,7 +4,7 @@ bump: patch
 
 ### Fixed
 
-- name no /ultrareview in the council report when suggestions are off
+- name no /ultrareview in the council and quality-gate pr reports when suggestions are off
 
   The Report section told the reply to end with the /ultrareview line in
   Boundary, with no exception for native_suggestions off, so 3 of 5

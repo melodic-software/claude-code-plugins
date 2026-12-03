@@ -206,7 +206,7 @@ above stays the record; never call it under `--unattended` or in CI.
 - **All clear**. Suggest the project's next verification step (build/test, outcome verification, PR creation)
 - **Fixes needed**. List specific actions; after fixes, suggest a quick re-run of `self` mode. In a review-fix round, change exactly the lines each finding names (a finding that names a class names every instance of it in the diff); any other edit needs its own finding first. Unscoped edits made while fixing are where later rounds' defects come from, so the round stays bounded by its findings
 - **Design fundamentally flawed**. Suggest revisiting the plan/design before more code lands
-- **`pr` mode**. End with the `/ultrareview` line in the second Boundary section below
+- **`pr` mode**. End with the `/ultrareview` line in the second Boundary section below, unless native suggestions are off: then the reply never names `/ultrareview` or `/code-review ultra`, with no offer, no status line and no reason
 
 ## What this skill does NOT do
 
