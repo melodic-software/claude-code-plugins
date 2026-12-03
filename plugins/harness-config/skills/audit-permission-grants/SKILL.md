@@ -84,6 +84,13 @@ test-only seam; `$PERMISSION_HYGIENE_FIXTURE_DIR` is an alias for it, and
 found" on an exit 2.
 `settings.local.json` is parsed for its `permissions.allow` array only, never echoed wholesale.
 
+**Search scope.** Search plugin sources with the Grep or Glob tool rooted at the installed version
+directory of the plugin in question (its `installPath` in `plugins/installed_plugins.json` under the
+config directory), never the whole plugin cache; search transcripts with Grep rooted at one session
+directory; bound any shell walk with `timeout` below the Bash tool's own. Hand this rule to any
+subagent this run starts: a recursive search of `~/.claude/plugins/cache` walks every marketplace and cached
+version, and a walk the tool times out on can keep running with no parent.
+
 ### Report the denominator, always
 
 Every run ends with a **coverage block**. It is what makes a clean result readable. Carry its

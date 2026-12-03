@@ -122,6 +122,13 @@ independently invocable and composes on its own, which is what `draft-auto-mode-
 the stage saw every scope; `status=incomplete` means at least one could not be opened and the counts
 cover only what was read. A finding count of zero under `status=incomplete` is not a clean bill.
 
+**Search scope.** Search plugin sources with the Grep or Glob tool rooted at the installed version
+directory of the plugin in question (its `installPath` in `plugins/installed_plugins.json` under the
+config directory), never the whole plugin cache; search transcripts with Grep rooted at one session
+directory; bound any shell walk with `timeout` below the Bash tool's own. Hand this rule to any
+subagent this run starts: a recursive search of `~/.claude/plugins/cache` walks every marketplace and cached
+version, and a walk the tool times out on can keep running with no parent.
+
 ## Phase 1: Discover and inventory
 
 Stage: `permission-state.sh`, the deterministic spine every other stage consumes. It emits one record
