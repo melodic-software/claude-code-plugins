@@ -224,6 +224,31 @@ const refuseRows = [
   ],
   ['cross-database-write', 'CREATE FULLTEXT INDEX on a table named with a database part', 'CREATE FULLTEXT INDEX ON zeta_db.dbo.zeta_t (a) KEY INDEX zeta_pk'],
   ['cross-database-write', 'ALTER FULLTEXT INDEX on a table named with a database part', 'ALTER FULLTEXT INDEX ON zeta_db.dbo.zeta_t ENABLE'],
+  [
+    'cross-database-write',
+    'an UPDATE through an alias listed after a CASE in a JOIN condition',
+    'UPDATE zeta_x SET c = 1 FROM dbo.zeta_a JOIN dbo.zeta_b ON CASE WHEN zeta_a.id = zeta_b.id THEN 1 ELSE 0 END = 1, zeta_db.dbo.zeta_t AS zeta_x;',
+  ],
+  [
+    'cross-database-write',
+    'a DELETE through an alias listed after a CASE in a JOIN condition',
+    'DELETE zeta_x FROM dbo.zeta_a JOIN dbo.zeta_b ON CASE WHEN zeta_a.id = zeta_b.id THEN 1 ELSE 0 END = 1, zeta_db.dbo.zeta_t AS zeta_x;',
+  ],
+  [
+    'cross-database-write',
+    'an UPDATE through an alias listed after a MERGE join hint',
+    'UPDATE zeta_x SET c = 1 FROM dbo.zeta_a INNER MERGE JOIN dbo.zeta_b ON zeta_a.id = zeta_b.id, zeta_db.dbo.zeta_t AS zeta_x;',
+  ],
+  [
+    'cross-database-write',
+    'an UPDATE through a common table expression listing a table after a MERGE join hint',
+    'WITH zeta_c AS (SELECT zeta_x.* FROM dbo.zeta_a INNER MERGE JOIN dbo.zeta_b ON zeta_a.id = zeta_b.id, zeta_db.dbo.zeta_t AS zeta_x) UPDATE zeta_c SET c = 1;',
+  ],
+  [
+    'cross-database-write',
+    'a view listing a table with a database part after a MERGE join hint',
+    'CREATE VIEW dbo.zeta_v AS SELECT zeta_x.* FROM dbo.zeta_a INNER MERGE JOIN dbo.zeta_b ON zeta_a.id = zeta_b.id, zeta_db.dbo.zeta_t AS zeta_x',
+  ],
   ['cross-database-write', 'CREATE STATISTICS on a table named with a database part', 'CREATE STATISTICS zeta_s ON zeta_db.dbo.zeta_t (a)'],
   ['cross-database-write', 'UPDATE STATISTICS of a table named with a database part', 'UPDATE STATISTICS zeta_db.dbo.zeta_t'],
   ['cross-database-write', 'DISABLE TRIGGER of two triggers on a table named with a database part', 'DISABLE TRIGGER zeta_a, zeta_b ON zeta_db.dbo.zeta_t'],
@@ -629,6 +654,11 @@ describe('checkScript accepts', () => {
     ['an index, statistics and a trigger toggle on a two-part table', 'CREATE UNIQUE INDEX ix ON dbo.orders (a); CREATE STATISTICS s ON dbo.orders (a); DISABLE TRIGGER tr ON dbo.orders'],
     ['an index on a filegroup and on a partition scheme', 'CREATE INDEX ix ON dbo.orders (a) WITH (FILLFACTOR = 80) ON [PRIMARY]; CREATE INDEX ix2 ON dbo.orders (a) ON ps_orders (a)'],
     ['DROP INDEX of a list on two-part tables', 'DROP INDEX IF EXISTS ix1 ON dbo.orders, ix2 ON dbo.items WITH (ONLINE = ON)'],
+    [
+      'an UPDATE of a local table listed after a CASE join condition and after a MERGE join hint',
+      'UPDATE dbo.l SET c = 1 FROM dbo.a JOIN dbo.b ON CASE WHEN a.id = b.id THEN 1 ELSE 0 END = 1, dbo.l;\nUPDATE l SET c = 1 FROM dbo.a INNER MERGE JOIN dbo.b ON a.id = b.id, dbo.l AS l;',
+    ],
+    ['a MERGE whose ON holds a CASE, then a WHEN MATCHED', 'MERGE dbo.t AS t USING dbo.s AS s ON CASE WHEN t.id = s.id THEN 1 ELSE 0 END = 1 WHEN MATCHED THEN UPDATE SET t.a = s.a;'],
     [
       'a full-text index on a two-part table with its key index and catalog',
       'CREATE FULLTEXT INDEX ON dbo.orders (a) KEY INDEX pk_orders ON ft_cat; CREATE FULLTEXT INDEX ON dbo.items (a) KEY INDEX pk_items ON (ft_cat, FILEGROUP fg)',

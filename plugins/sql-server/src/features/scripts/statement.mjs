@@ -904,14 +904,18 @@ function layout(tokens) {
       level = stack.pop() ?? { scope: -1, inFrom: false };
     } else if (isWord(t, 'FROM')) {
       level.inFrom = true;
-    } else if (isPunct(t, ';') || isWord(t, ...FROM_ENDS)) {
+    } else if (isWord(t, 'CASE')) {
+      level.cases = (level.cases ?? 0) + 1;
+    } else if (isWord(t, 'END') && level.cases > 0) {
+      level.cases -= 1;
+    } else if (isPunct(t, ';') || (isWord(t, ...FROM_ENDS) && !(isWord(t, 'WHEN') && level.cases > 0) && !(isWord(t, 'MERGE') && isWord(tokens[i + 1], 'JOIN')))) {
       level.inFrom = false;
     }
   }
   return { scope, tableAt };
 }
 
-/** Words that end a FROM list, so a comma after one starts no table source. */
+/** Words that end a FROM list, so a comma after one starts no table source; WHEN inside a CASE and the MERGE of a MERGE JOIN hint do not. */
 const FROM_ENDS = ['WHERE', 'GROUP', 'HAVING', 'ORDER', 'OPTION', 'UNION', 'EXCEPT', 'INTERSECT', 'SELECT', 'SET', 'WHEN', 'VALUES', ...DML_WORDS];
 
 /**
