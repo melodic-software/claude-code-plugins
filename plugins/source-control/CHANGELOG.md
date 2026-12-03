@@ -3,6 +3,16 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.3.4] - 2026-12-03
+
+### Changed
+
+- babysit-prs classifies status checks with the shared rule, `lib/check-rollup.jq`, run through `jq`: of overlapping runs of one check the last started now stands (not the last completed), and two apps posting one check name stay two checks. Without `jq` on PATH, or when the rule fails, the PR is held with an error naming `jq` rather than read as pending.
+
+### Fixed
+
+- babysit-prs's REST check rollup reads every page of the commit's workflow runs, so a check run whose workflow run falls past the first 100 keeps its workflow name and event.
+
 ## [18.3.3] - 2026-12-03
 
 ### Fixed

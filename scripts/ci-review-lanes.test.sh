@@ -32,28 +32,15 @@ if [[ "$step" == *$'\n          PR_NUMBER: ${{ github.event.pull_request.number 
 else
   fail "step env does not set PR_NUMBER from github.event.pull_request.number"
 fi
-if [[ "$step" == *"REVIEW_WAIT_SECONDS: \${{ (steps.draft_rerun.outputs.ready != 'true' && github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('[\"labeled\",\"unlabeled\"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && '0' || '900' }}"* ]]; then
-  ok "a contract-only run does not wait, but a draft run re-run on a ready pull request waits the full 900 s"
+if [[ "$step" == *"REVIEW_WAIT_SECONDS"* || "$step" == *"REVIEW_POLL_SECONDS"* ]]; then
+  fail "step must not poll or wait for review lanes inside ci-status"
 else
-  fail "REVIEW_WAIT_SECONDS lost its contract-only zero or gives a ready draft re-run no wait"
+  ok "step carries no review wait or poll loop"
 fi
 ci_job="$(awk '/^  ci-status:$/ { on = 1; next } on && /^  [a-z-]+:$/ { exit } on { print }' "$WORKFLOW")"
-timeout_seconds=$(($(sed -nE 's/^    timeout-minutes: ([0-9]+)$/\1/p' <<<"$ci_job") * 60))
-export GH_READ_JOB_SECONDS GH_READ_MARGIN_SECONDS REVIEW_JOB_SECONDS REVIEW_STOP_MARGIN_SECONDS
+export GH_READ_JOB_SECONDS GH_READ_MARGIN_SECONDS
 GH_READ_JOB_SECONDS="$(sed -nE 's/^      GH_READ_JOB_SECONDS: ([0-9]+)$/\1/p' <<<"$ci_job")"
 GH_READ_MARGIN_SECONDS="$(sed -nE 's/^      GH_READ_MARGIN_SECONDS: ([0-9]+)$/\1/p' <<<"$ci_job")"
-REVIEW_JOB_SECONDS="$(sed -nE 's/^          REVIEW_JOB_SECONDS: ([0-9]+)$/\1/p' <<<"$step")"
-REVIEW_STOP_MARGIN_SECONDS="$(sed -nE 's/^          REVIEW_STOP_MARGIN_SECONDS: ([0-9]+)$/\1/p' <<<"$step")"
-if [[ -n "$REVIEW_JOB_SECONDS" && "$REVIEW_JOB_SECONDS" == "$timeout_seconds" ]]; then
-  ok "the wait's job limit, REVIEW_JOB_SECONDS ($REVIEW_JOB_SECONDS), is ci-status's timeout-minutes in seconds"
-else
-  fail "REVIEW_JOB_SECONDS '$REVIEW_JOB_SECONDS' is not ci-status's timeout-minutes in seconds ($timeout_seconds)"
-fi
-if [[ -n "$REVIEW_STOP_MARGIN_SECONDS" && $((628 + 900 + REVIEW_STOP_MARGIN_SECONDS)) -le "$timeout_seconds" ]]; then
-  ok "a 900 s wait from the latest measured start, 628 s, and the ${REVIEW_STOP_MARGIN_SECONDS}s stop margin fit the ${timeout_seconds}s timeout"
-else
-  fail "a 900 s wait from 628 s with margin '$REVIEW_STOP_MARGIN_SECONDS' does not fit the ${timeout_seconds}s timeout"
-fi
 if [[ "$step" == *"continue-on-error"* ]]; then
   fail "step must not continue on error: its exit code is the gate"
 else
@@ -420,78 +407,14 @@ RUNS_CODE="$(runs "$(run 11 $CODE in_progress)" "$(run 10 $CODE)")" JOBS_11="$(j
 expect "a newer run whose review jobs are not listed yet is pending" 1 "'$CODE_CHECK' has not finished"
 export RUN_11 RUNS_CODE_LATER
 RUN_11="$(run 11 $CODE in_progress)"
-expect "a review still running at the cap fails pending, naming the automatic re-run" 1 \
-  "has not finished on $HEAD (https://github.com/o/r/actions/runs/11). ci-status waited 900s for it; pr-dispatch-feedback re-runs ci-status"
-run_reads() { grep -cE " repos/o/r/actions/runs/$1\$" "$TMP_ROOT/log"; }
-if [[ "$(run_reads 11)" == 15 ]]; then
-  ok "the wait reads the waiting run once a poll, 15 polls at most"
-else
-  fail "the wait read run 11 $(run_reads 11) times: '$(sort "$TMP_ROOT/log" | uniq -c)'"
-fi
-etag_11="W/\"$(cksum <<<"$RUN_11" | cut -d' ' -f1)\""
-if [[ "$(grep -cxF 'api -i repos/o/r/actions/runs/11' "$TMP_ROOT/log")" == 1 &&
-"$(grep -cxF "api -i -H If-None-Match: $etag_11 repos/o/r/actions/runs/11" "$TMP_ROOT/log")" == 14 ]]; then
-  ok "the first poll of a run sends no condition, and each later one sends the ETag of its 200 verbatim"
-else
-  fail "the wait's conditions on run 11: '$(grep -E '/actions/runs/11$' "$TMP_ROOT/log" | uniq -c)'"
-fi
-saved_deadline="$(cat "$TMP_ROOT/gh-read.deadline")"
-echo "$(($(date +%s) + 150))" >"$TMP_ROOT/gh-read.deadline"
-expect "a gh_read deadline 150 s away does not cut the wait: it runs the full 900 s" 1 "ci-status waited 900s for it"
-echo "$(($(date +%s) + GH_READ_JOB_SECONDS - GH_READ_MARGIN_SECONDS - REVIEW_JOB_SECONDS + REVIEW_STOP_MARGIN_SECONDS + 30))" >"$TMP_ROOT/gh-read.deadline"
-expect "a job 30 s from its stop margin waits no poll of 60 s" 1 "ci-status waited 0s for it" "Waited"
-rm -f "$TMP_ROOT/gh-read.deadline"
-expect "with no gh_read deadline file the step does not wait" 1 "ci-status waited 0s for it" "Waited"
-echo "$saved_deadline" >"$TMP_ROOT/gh-read.deadline"
-export RUN_11_DONE STUB_DONE_AT STUB_RUN_FAIL_AT STUB_RUN_FAIL_STATUS
-RUN_11_DONE="$(run 11 $CODE)" STUB_DONE_AT=3 RUNS_CODE_LATER="$(runs "$(run 11 $CODE)" "$(run 10 $CODE)")"
-JOBS_11="$(jobs "$(kill_job success skipped)" "$(status "$CODE_CHECK" completed success)")"
-expect "a 304 keeps waiting and a 200 for the finished run ends the wait" 0 "Waited 180s for the review lanes on $HEAD." "::error::"
-if [[ "$(run_reads 11)" == 3 && "$(grep -c "If-None-Match: $etag_11 " "$TMP_ROOT/log")" == 2 ]]; then
-  ok "the wait read run 11 three times, the last two conditional"
-else
-  fail "the wait's reads of run 11: '$(grep -E '/actions/runs/11$' "$TMP_ROOT/log" | uniq -c)'"
-fi
-unset STUB_DONE_AT
-RUNS_CODE_LATER="$(runs "$(run 11 $CODE in_progress)" "$(run 10 $CODE)")"
 JOBS_11="$(jobs "$(kill_job success skipped)" "$(status "$CODE_CHECK" in_progress '')")"
-STUB_RUN_FAIL_AT=3 expect "a 5xx on a conditional read ends the wait and fails closed as before" 1 \
-  "::error::could not read run 11; re-run this run."
-if [[ "$(run_reads 11)" == 5 ]]; then
-  ok "the failed conditional read was sent 3 times after a 200 and a 304"
+expect "a review still running fails pending immediately without polling, naming the automatic re-run" 1 \
+  "has not finished on $HEAD (https://github.com/o/r/actions/runs/11). ci-status re-runs when the review finishes." "Waited"
+if grep -qE '/actions/runs/[0-9]+$' "$TMP_ROOT/log"; then fail "a running review polled a run"; else ok "a running review polls nothing"; fi
+if [[ "$(listings head) $(listings file)" == "1 0" && ! -s "$TMP_ROOT/log.sleeps" ]]; then
+  ok "a running review lists the head's runs once and sleeps nothing"
 else
-  fail "the failed conditional read took $(run_reads 11) reads of run 11, want 5"
-fi
-STUB_RUN_FAIL_AT=3 STUB_RUN_FAIL_STATUS=404 expect "a 404 on a conditional read ends the wait, and the judgment still reads the lane" 1 \
-  "has not finished on $HEAD (https://github.com/o/r/actions/runs/11). ci-status waited 180s for it"
-if [[ "$(run_reads 11)" == 3 ]]; then
-  ok "a 4xx on a conditional read is sent once"
-else
-  fail "a 4xx on a conditional read took $(run_reads 11) reads of run 11, want 3"
-fi
-unset STUB_RUN_FAIL_AT STUB_RUN_FAIL_STATUS RUN_11_DONE
-RUN_11="$(run 11 $CODE)" RUNS_CODE_LATER="$(runs "$(run 11 $CODE)" "$(run 10 $CODE)")"
-JOBS_11="$(jobs "$(kill_job success skipped)" "$(status "$CODE_CHECK" completed success)")"
-expect "a review that finishes during the wait passes without a re-run" 0 "Waited 60s for the review lanes on $HEAD." "::error::"
-if [[ "$(listings head) $(listings file)" == "2 0" ]]; then
-  ok "after a wait the head's runs are listed again, once for both lanes"
-else
-  fail "a wait listed the head's runs $(listings head) times and a file's $(listings file) times, want 2 and 0"
-fi
-export JOBS_12
-SAVED_RUNS_CODE=$RUNS_CODE
-RUNS_CODE="$(runs "$(run 11 $CODE in_progress)")" RUNS_CODE_LATER="$(runs "$(run 12 $CODE)" "$(run 11 $CODE)")"
-JOBS_11="$(jobs "$(kill_job success skipped)" "$(status "$CODE_CHECK" completed failure)")" JOBS_12="$PASS_CODE"
-expect "after a wait the judgment reads the head's runs fresh, not the listing from before it" 0 \
-  "'$CODE_CHECK' passed on $HEAD (https://github.com/o/r/actions/runs/12)." "ended failure"
-RUNS_CODE=$SAVED_RUNS_CODE RUNS_CODE_LATER="$(runs "$(run 11 $CODE)" "$(run 10 $CODE)")"
-JOBS_11="$(jobs "$(kill_job success skipped)" "$(status "$CODE_CHECK" in_progress '')")"
-REVIEW_WAIT_SECONDS=0 expect "a contract-only run (no wait) fails a running review at once" 1 "ci-status waited 0s for it" "Waited"
-if grep -qE '/actions/runs/[0-9]+$' "$TMP_ROOT/log"; then fail "a run with no wait polled a run"; else ok "a run with no wait polls nothing"; fi
-if [[ "$(listings head) $(listings file)" == "1 0" ]]; then
-  ok "a contract-only run lists the head's runs once for both lanes"
-else
-  fail "a contract-only run listed the head's runs $(listings head) times and a file's $(listings file) times, want 1 and 0"
+  fail "a running review listed the head's runs $(listings head) times and a file's $(listings file) times, want 1 and 0"
 fi
 RUNS_CODE_LATER='' RUN_11=''
 RUNS_CODE="$(runs "$(run 10 $CODE)" "$(run 11 $CODE completed "${HEAD//0/f}")" "$(run 12 pr-review-shadow.yml)" "$(run 13 $CODE completed "$HEAD" push)")"
@@ -523,7 +446,7 @@ fi
 for shape in no-total text-total null-runs; do
   STUB_HEAD_SHAPE=$shape expect "a $shape listing is read from each lane's own runs" 0 \
     "'$SEC_CHECK' passed on $HEAD (https://github.com/o/r/actions/runs/20)." "is missing"
-  if [[ "$(listings head) $(listings file)" == "1 4" ]]; then ok "a $shape listing falls back to each lane's own runs, for the wait and the judgment"; else fail "a $shape listing read: '$(sort "$TMP_ROOT/log" | uniq -c)'"; fi
+  if [[ "$(listings head) $(listings file)" == "1 2" ]]; then ok "a $shape listing falls back to each lane's own runs once per lane"; else fail "a $shape listing read: '$(sort "$TMP_ROOT/log" | uniq -c)'"; fi
 done
 
 for c in failure cancelled timed_out; do
@@ -1190,12 +1113,12 @@ if [[ "$(runs_reads)" -eq 2 ]] && waits_within 5; then
 else
   fail "a run list that fails once took $(runs_reads) reads and waits '$(paste -sd' ' "$TMP_ROOT/log.sleeps")', want 2 reads and one wait of 0 to 5 s"
 fi
-export STUB_RUNS_FAILS=6
+export STUB_RUNS_FAILS=3
 expect "an unreadable run list fails closed" 1 "::error::could not read the pull_request runs on $HEAD; re-run this run."
-if [[ "$(runs_reads)" -eq 6 ]] && waits_within 5 10 5 10; then
+if [[ "$(runs_reads)" -eq 3 ]] && waits_within 5 10; then
   ok "each failed run-list read is sent 3 times, after waits of 0 to 5 and 0 to 10 s"
 else
-  fail "the failed run-list reads took $(runs_reads) sends and waits '$(paste -sd' ' "$TMP_ROOT/log.sleeps")', want 6 sends and waits within 5 10 5 10"
+  fail "the failed run-list reads took $(runs_reads) sends and waits '$(paste -sd' ' "$TMP_ROOT/log.sleeps")', want 3 sends and waits within 5 10"
 fi
 unset STUB_RUNS_FAILS
 export STUB_JOBS_FAIL=1

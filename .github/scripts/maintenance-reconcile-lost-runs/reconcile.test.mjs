@@ -3654,7 +3654,7 @@ test("a job read that is not whole and final, or is empty, is not carried", asyn
   }
 });
 
-const RERUN_NOTE = "ci-status waited 480s for it; pr-dispatch-feedback re-runs ci-status a few minutes after the review finishes, so no manual re-run is needed.";
+const RERUN_NOTE = "ci-status re-runs when the review finishes.";
 const PENDING_LINE = (check = "pr-review / claude-review-status", head = sha(1), tail = RERUN_NOTE) =>
   `'${check}' has not finished on ${head} (https://github.com/${REPO}/actions/runs/201). ${tail}`;
 const MISSING_NOTE = "ci-status does not wait for a lane with no run; pr-dispatch-feedback re-runs ci-status a few minutes after the review finishes, so no manual re-run is needed.";

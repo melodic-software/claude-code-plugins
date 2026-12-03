@@ -20,7 +20,7 @@ const ACTIVITIES = {
   "pr-unblock-fix-test-scope": ["fix-test-scope", "apply-test-scope", "report-escalation"],
 };
 
-const RETIRED_BLOCK = { stage: "fix", "max-open": 10, "open-label": "needs-human", "open-kind": "all" };
+const RETIRED_BLOCK = { stage: "fix" };
 const RETIRED_RULE = { stage: "fix", "forbidden-effects": ["merge"], never: "Merges" };
 const RETIRED_NEEDS = {
   "apply-conflict-patch": ["resolve-conflicts"],
@@ -53,12 +53,13 @@ const RETIRED_EFFECTS = {
   "report-escalation": "publish-artifact",
 };
 
-test("each pr-unblock-<activity> lane block holds only its own slots, with the retired lane's needs cut to them, and its stage and cap", () => {
+test("each pr-unblock-<activity> lane block holds only its own slots, with the retired lane's needs cut to them, its stage, and no global needs-human cap", () => {
   assert.deepEqual(CONFIG.lanes["pr-unblock"], { stage: "fix" }, "pr-unblock is only the sandbox's lane here: a stage, no slots");
   for (const [lane, activities] of Object.entries(ACTIVITIES)) {
     const block = CONFIG.lanes[lane];
     assert.ok(block, `${lane} has a lanes block`);
     for (const [key, value] of Object.entries(RETIRED_BLOCK)) assert.equal(block[key], value, `${lane} ${key}`);
+    for (const key of ["max-open", "open-label", "open-kind"]) assert.equal(block[key], undefined, `${lane} ${key} omitted`);
     assert.deepEqual(block.slots.map((slot) => slot.activity), activities, lane);
     for (const slot of block.slots) {
       const own = (RETIRED_NEEDS[slot.activity] ?? []).filter((need) => activities.includes(need));
