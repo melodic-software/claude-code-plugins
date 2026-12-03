@@ -2979,11 +2979,17 @@ def _goal_condition(prompt_text: str) -> str | None:
     if not prompt_text.startswith("/goal "):
         return None
     body = prompt_text[len("/goal ") :].lstrip()
+    parts: list[str] = []
     for line in body.splitlines():
         trimmed = line.strip()
-        if trimmed and not trimmed.startswith("Read @"):
-            return trimmed
-    return ""
+        if trimmed.startswith("Read @"):
+            break
+        if trimmed:
+            parts.append(trimmed)
+    return " ".join(parts)
+
+
+_UNSAFE_GOAL_ARGV_CHARS = re.compile(r'["%!^&|<>]')
 
 
 def _launch_command(
@@ -3009,7 +3015,7 @@ def _launch_command(
         }
         shell = "powershell" if windows or powershell else "posix"
     prompt_path = prompt.absolute().as_posix()
-    if goal_condition:
+    if goal_condition and not _UNSAFE_GOAL_ARGV_CHARS.search(goal_condition):
         pointer = (
             f"/goal {goal_condition} (Read {prompt_path} and resume from that handoff.)"
         )

@@ -363,6 +363,73 @@ Next: merge after green.
     assert goal_launch.returncode == 0, goal_launch.stderr
     assert f"claude '{goal_pointer}'" in goal_launch.stdout
 
+    multi_handoff = tmp_path / "20261203T120001Z-handoff-goal-multi.md"
+    multi_handoff.write_text(
+        f"""---
+type: handoff
+shape: 5
+session_id: 11111111-2222-3333-4444-555555555555
+created: 2026-12-03T12:00:00Z
+---
+
+# Handoff: goal-multi
+
+## Resume prompt
+
+Type `/goal ` (with a trailing space), then paste everything between the dashed lines. Confirm the `◎ /goal active` indicator appears after you send it; if it is missing, redo it:
+
+────────────────────────────────────────
+All tests pass on PR #1.
+CI is green on main.
+
+Read @{multi_handoff.as_posix()}
+
+Next: merge after green.
+────────────────────────────────────────
+""",
+        encoding="utf-8",
+    )
+    multi_emit = run_sp(
+        "emit",
+        str(multi_handoff),
+        "--relay",
+        "--checkout",
+        str(tmp_path),
+        "--shell",
+        "posix",
+        cwd=tmp_path,
+    )
+    assert multi_emit.returncode == 0, multi_emit.stderr
+    multi_prompt_file = multi_handoff.with_suffix(".prompt.txt")
+    multi_pointer = (
+        "/goal All tests pass on PR #1. CI is green on main. "
+        f"(Read {multi_prompt_file.absolute().as_posix()} and resume from that handoff.)"
+    )
+    assert f"claude '{multi_pointer}'" in multi_emit.stdout
+
+    unsafe_prompt = tmp_path / "unsafe-goal.prompt.txt"
+    unsafe_prompt.write_text(
+        '/goal Tests pass "a & calc & b" %USERNAME%\n\nRead @/tmp/h.md\n',
+        encoding="utf-8",
+    )
+    unsafe_pwsh = run_sp(
+        "launch",
+        str(unsafe_prompt),
+        "--checkout",
+        str(tmp_path),
+        "--start-command",
+        "claude.cmd",
+        "--shell",
+        "powershell",
+        "--relay",
+        cwd=tmp_path,
+    )
+    assert unsafe_pwsh.returncode == 0, unsafe_pwsh.stderr
+    fallback_pointer = f"/goal Read {unsafe_prompt.absolute().as_posix()} and resume from that handoff."
+    assert f"claude.cmd '{fallback_pointer}'" in unsafe_pwsh.stdout
+    assert "calc" not in unsafe_pwsh.stdout
+    assert "%USERNAME%" not in unsafe_pwsh.stdout
+
     outside = tmp_path / "outside-git"
     outside.mkdir()
     checkout = tmp_path / "explicit-checkout"
