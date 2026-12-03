@@ -57,7 +57,10 @@ mode; the displayed fraction in cli-parse mode).
 6. **Routes.** The catalogue's route-outs (`/skill-doctor` and `/doctor`, both of which the
    operator runs; what each covers is read at their rows in
    [commands § All commands](https://code.claude.com/docs/en/commands#all-commands); memory
-   files, hooks, live occupancy to their owners), each in one line.
+   files, hooks, live occupancy to their owners), each in one line. The two user-only commands
+   follow the SKILL.md `native_suggestions` rule: left out with nothing in their place when it
+   resolves `off` (`--unattended` included), and a withheld line each when it is `on` under
+   `--unattended`.
 7. **Degradations and caveats.** Every `caveats[]` entry from the records used, plus anything the
    engine could not measure and why. The attribution record already merges the baseline with
    each deny run and the combined additivity run, so a deny-run disclosure is in that list and
