@@ -559,4 +559,17 @@ test("a fix that renames the held file still matches the held finding's previous
     }),
     `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
+
+  const movedAway = { filename: "plugins/x/z.py", previous_filename: "plugins/x/y.py", status: "renamed", patch: untouched };
+  const replacedFromOther = { filename: "plugins/x/y.py", previous_filename: "plugins/x/w.py", status: "renamed", patch: FIX_PATCH };
+  await assertKept(
+    world({
+      fixFiles: [
+        commitFile("plugins/x/z.py", { previous_filename: "plugins/x/y.py", status: "renamed" }),
+        commitFile("plugins/x/y.py", { previous_filename: "plugins/x/w.py", status: "renamed" }),
+      ],
+      heldCompare: { ...baseHeldCompare(), files: [replacedFromOther, movedAway] },
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
 });

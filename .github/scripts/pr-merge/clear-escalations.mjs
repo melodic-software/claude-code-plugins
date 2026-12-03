@@ -826,16 +826,19 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
       return `the files of ${sha} did not read whole`;
     }
     for (const file of files) {
-      changed.add(file?.filename);
-      if (file?.status === "renamed" && typeof file?.previous_filename === "string") {
-        changed.add(file.previous_filename);
+      if (file?.status === "renamed") {
+        if (typeof file.previous_filename === "string") {
+          changed.add(file.previous_filename);
+        }
+      } else if (file?.status !== "copied" && file?.status !== "added") {
+        changed.add(file?.filename);
       }
     }
   }
   let diff;
   const findFile = (files, filename) =>
-    files?.find((file) => file?.filename === filename) ??
-    files?.find((file) => file?.status === "renamed" && file?.previous_filename === filename);
+    files?.find((file) => file?.status === "renamed" && file?.previous_filename === filename) ??
+    files?.find((file) => file?.filename === filename && file?.status !== "renamed" && file?.status !== "copied" && file?.status !== "added");
   const patchOf = async (filename) => {
     const listed = findFile(since.files, filename);
     if (typeof listed?.patch === "string") {
