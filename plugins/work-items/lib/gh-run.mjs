@@ -2,7 +2,7 @@
 // edit the canonical source, then rerun the script.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export class RateLimited extends Error {}
@@ -23,10 +23,16 @@ export function seamBash(env = process.env, platform = process.platform) {
   return null;
 }
 
-/** GHX_BIN, a path resolved against the starting directory as lib/gh.sh does (on Windows also its drive), so a cwd option keeps it. */
-export function ghxBin(env = process.env) {
+/**
+ * GHX_BIN by lib/gh.sh's rule, so a cwd option keeps it: a relative path gets the starting directory
+ * in front, unnormalized; a rooted one (`/c/tools/ghx` in Git Bash form included) stays as given.
+ * On Windows, `\tools\ghx.exe` takes the starting directory's drive.
+ */
+export function ghxBin(env = process.env, platform = process.platform, cwd = process.cwd()) {
   const bin = env.GHX_BIN || "gh";
-  return /[\\/]/.test(bin) ? resolve(bin) : bin;
+  if (platform !== "win32") return bin.includes("/") && !bin.startsWith("/") ? `${cwd}/${bin}` : bin;
+  if (!/[\\/]/.test(bin) || /^([A-Za-z]:|\/|\\\\)/.test(bin)) return bin;
+  return bin.startsWith("\\") ? `${cwd.slice(0, 2)}${bin}` : `${cwd}\\${bin}`;
 }
 
 /** A path for Git Bash, which splits only at `/`: forward slashes on Windows. */
@@ -35,14 +41,14 @@ export function seamPath(path, platform = process.platform) {
 }
 
 /** ghxBin as the seam reads it. */
-export function seamGhxBin(env = process.env, platform = process.platform) {
-  return seamPath(ghxBin(env), platform);
+export function seamGhxBin(env = process.env, platform = process.platform, cwd = process.cwd()) {
+  return seamPath(ghxBin(env, platform, cwd), platform);
 }
 
 /** The argv prefix for one gh call: lib/gh-reads.sh by lib/gh.sh's rule, never in CI; GHX_BIN names the CLI. */
 export function ghCommand(env = process.env, platform = process.platform) {
   const bash = !env.RUNNER_TEMP && existsSync(SEAM) ? seamBash(env, platform) : null;
-  return bash ? [bash, seamPath(SEAM, platform)] : [ghxBin(env)];
+  return bash ? [bash, seamPath(SEAM, platform)] : [ghxBin(env, platform)];
 }
 
 /** Run gh once; a rate-limit answer or the seam's cool-down throws RateLimited. */

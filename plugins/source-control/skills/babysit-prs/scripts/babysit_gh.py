@@ -476,10 +476,17 @@ def _seam_argv() -> list[str] | None:
     return None if bash is None else [bash, _seam_path(str(_SEAM))]
 
 
-def _ghx_bin() -> str:
-    """GHX_BIN, a path resolved against the starting directory as lib/gh.sh does (on Windows also its drive)."""
+def _ghx_bin(cwd: str | None = None) -> str:
+    """GHX_BIN by lib/gh.sh's rule: a relative path gets the starting directory in
+    front, unnormalized; a rooted one (`/c/tools/ghx` in Git Bash form included)
+    stays as given. On Windows, `\\tools\\ghx.exe` takes the starting directory's drive."""
     name = os.environ.get("GHX_BIN") or "gh"
-    return os.path.abspath(name) if "/" in name or "\\" in name else name
+    cwd = cwd or os.getcwd()
+    if not _WINDOWS:
+        return f"{cwd}/{name}" if "/" in name and not name.startswith("/") else name
+    if not re.search(r"[\\/]", name) or re.match(r"[A-Za-z]:|/|\\\\", name):
+        return name
+    return f"{cwd[:2]}{name}" if name.startswith("\\") else f"{cwd}\\{name}"
 
 
 def _seam_path(path: str) -> str:

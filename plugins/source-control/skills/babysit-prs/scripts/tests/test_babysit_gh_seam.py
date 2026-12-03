@@ -73,9 +73,36 @@ class SeamPath(SeamCase):
     def test_seam_gets_ghx_bin_resolved_against_the_starting_directory(self) -> None:
         with mock.patch.dict(os.environ, {"GHX_BIN": "tools/ghx"}):
             gh.gh_capture(READ)
-        self.assertEqual(
-            self.calls[0][1]["env_overrides"]["GHX_BIN"], os.path.abspath("tools/ghx")
+        self.assertTrue(
+            self.calls[0][1]["env_overrides"]["GHX_BIN"].startswith(os.getcwd())
         )
+
+    def test_ghx_bin_follows_gh_sh(self) -> None:
+        """A bare name or a rooted path stays as given; a relative path gets the
+        starting directory; on Windows a drive-less rooted path gets its drive."""
+        cases = {
+            False: {
+                "ghx-cli": "ghx-cli",
+                "/opt/current/../bin/ghx": "/opt/current/../bin/ghx",
+                "tools/ghx": "/w/tools/ghx",
+            },
+            True: {
+                "C:\\tools\\ghx.exe": "C:\\tools\\ghx.exe",
+                "/c/tools/ghx": "/c/tools/ghx",
+                "\\\\host\\share\\ghx.exe": "\\\\host\\share\\ghx.exe",
+                "tools\\ghx.exe": "D:\\w\\tools\\ghx.exe",
+                "\\tools\\ghx.exe": "D:\\tools\\ghx.exe",
+            },
+        }
+        for windows, table in cases.items():
+            cwd = "D:\\w" if windows else "/w"
+            for given, want in table.items():
+                with (
+                    self.subTest(windows=windows, given=given),
+                    mock.patch.object(gh, "_WINDOWS", windows),
+                    mock.patch.dict(os.environ, {"GHX_BIN": given}),
+                ):
+                    self.assertEqual(gh._ghx_bin(cwd), want)
 
     def test_ci_runs_the_named_binary(self) -> None:
         with (
