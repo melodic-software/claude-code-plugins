@@ -64,7 +64,7 @@ Stumble: `/planning:plan` grounds in the consumer's standards, the interview did
 could lock a default the plan then had to overturn.
 
 **The variation-intent question.** Asked in every engineering session, first in the first decision
-round after the bar is settled ([`question-shape.md`](question-shape.md) "The intake round"), in three
+round after the bar is settled ([`question-shape.md`](question-shape.md) "Fixed in the first decision round"), in three
 parts:
 
 1. **Repeat or vary**: is a second variant known, a category, or speculative (the vocabulary of

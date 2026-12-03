@@ -8,7 +8,7 @@ confirmation still run. It changes how a round prints, never what is decided or 
 
 - It is the `lightning` value of `question_detail`, which resolves once, before round 1, per
   [`../../../reference/config.md`](../../../reference/config.md) "Convention-home keys" (its user
-  layer named in [`lane-terminal.md`](lane-terminal.md) "Detail levels"); `minimal` reads
+  layer named in `SKILL.md` "Settings"); `minimal` reads
   as `lightning`, and so does `interview_style: lightning` in a `planning.yaml` that sets no
   `question_detail` at the same or a higher layer.
 - `lightning` as the first argument word turns it on for the session; the words after it route as
