@@ -24,8 +24,6 @@ Run `S/state.sh` and act on its exit code:
 - 10 or 11: no open sweep. Continue.
 - Anything else: show the error and stop.
 
-State the repo order rule once: alphabetical from `.github`, the chezmoi dotfiles source last.
-
 ## 2. Recommend
 
 1. Run `S/history.sh C` and write its stdout to `W/recs.tsv` with the Write tool, not a shell

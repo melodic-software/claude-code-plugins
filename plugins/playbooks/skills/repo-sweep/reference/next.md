@@ -167,13 +167,17 @@ not, restore the block from the previous body.
 
 ## Dotfiles
 
-The chezmoi source sweep runs in a worktree under `~/.local/share/chezmoi-worktrees/`. After each
-step commit:
+Sweep a dotfiles source, a repository whose files a dotfile manager renders to targets on this
+machine, in a worktree of that source. After each step commit:
 
-1. Apply every changed or added target: `chezmoi --source <worktree> apply <target>` per target
-   (`chezmoi --source <worktree> target-path <source-file>` maps a source file to its target).
+1. Apply every changed or added target, one at a time, with the manager's apply command pointed
+   at the worktree as its source, not at its default source checkout, which would render the
+   unswept files. List the source files with
+   `git diff --name-only --no-renames --diff-filter=AM <base>`; the manager's source-to-target
+   mapping names the target of each.
 2. Deleted source files leave their rendered file behind: list them with `git diff --name-status
-   --diff-filter=D <base>`, map each to its target, and remove it after the user approves.
+   --no-renames --diff-filter=D <base>`, map each to its target, and remove it after the user
+   approves.
 3. For settings and hook targets under `~/.claude`, the step report says whether each change
    reaches the running session or waits for a restart.
    - **Pointer**: when deciding which applied settings or hook edits need a restart, fetch
