@@ -309,7 +309,6 @@ jobs:
         .github/scripts/pr-unblock/test-scope.mjs
         .github/scripts/pr-unblock/declare-test-scope.mjs
         plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py
-        .github/workflows/factory-dossier.yml
         .github/workflows/factory-intake.yml
         .github/workflows/factory-pr-pipeline.yml
         .github/workflows/factory-sweep.yml

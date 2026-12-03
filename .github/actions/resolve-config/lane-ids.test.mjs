@@ -20,7 +20,6 @@ const STEMS = new Set(readdirSync(new URL("../../workflows/", import.meta.url)).
 const LANES = new Set(Object.keys(LANE_RULES));
 
 const NOT_LANES = {
-  "factory-dossier": "a thin caller of ci-workflows' composable factory-dossier facade",
   "factory-intake": "a thin caller of ci-workflows' composable factory-intake facade",
   "factory-pr-pipeline": "a thin caller of ci-workflows' composable factory-pr-pipeline facade",
   "factory-sweep": "a thin caller of ci-workflows' composable factory-sweep facade",
