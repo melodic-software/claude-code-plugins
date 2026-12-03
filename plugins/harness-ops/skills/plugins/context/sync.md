@@ -402,8 +402,9 @@ same algorithm, and it writes reports: Step 1 saves its pre-refresh snapshot, an
 their id lists with `--from` against a saved report. So it does need somewhere to put them, and that
 somewhere has to exist before Step 1. `--audit` makes one under `${TMPDIR:-${TEMP:-$TMP}}` and removes
 it on exit, including on the error paths. An audit that leaks one scratch directory per invocation
-is its own drift. With all three unset, `mktemp -d -t` picks the system temp directory, converted
-with `cygpath -m` where it exists. Never a hardcoded POSIX temp literal: on Windows the literal is
+is its own drift. With all three unset, `mktemp -d -t` picks the system temp directory. Either way
+the path is converted with `cygpath -m` where that exists, so Windows consumers get a native path.
+Never a hardcoded POSIX temp literal: on Windows the literal is
 an MSYS mount alias a native consumer resolves against the current drive root. Never `.` either: a
 run from a checkout would leave its scratch directory there.
 
