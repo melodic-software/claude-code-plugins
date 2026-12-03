@@ -1,3 +1,4 @@
+# test-scope: lib/fixtures/gh-reads-checks/*
 from __future__ import annotations
 
 import argparse

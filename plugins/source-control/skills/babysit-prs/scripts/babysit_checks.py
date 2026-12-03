@@ -43,7 +43,6 @@ def jq_path() -> str | None:
     return shutil.which("jq")
 
 
-# The rule's answer per serialized row list: snapshot and delta classify one rollup twice.
 ROLLUP_MEMO: dict[str, tuple[tuple[int, str], ...]] = {}
 ROLLUP_MEMO_LIMIT = 1024
 
