@@ -864,7 +864,8 @@ function stalePin(comments, bot, head) {
 
 function judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold, verifyAuthors = "lane-or-owner") {
   const none = (reason) => ({ action: "none", reason });
-  if (verifyAuthors === "lane") {
+  const isLanesBot = Boolean(bot && pull.author?.__typename === "Bot" && pull.author?.login === bot);
+  if (verifyAuthors === "lane" && !isLanesBot) {
     return none("verify-authors is lane, so pr-verify does not judge its author");
   }
   if (!("files" in facts)) {
@@ -1243,8 +1244,8 @@ export async function main({ env = process.env, github, actions, laneReads, veri
     const switches = readHoldSwitches(env.RESOLVED_CONFIG ?? "");
     const pathHolds = switches["merge.diff-check.path-holds"];
     const pinHold = switches["merge.pin-hold"];
-    const rawVerifyAuthors = env.VERIFY_AUTHORS?.trim() || "lane";
-    const verifyAuthors = VERIFY_AUTHORS.includes(rawVerifyAuthors) ? rawVerifyAuthors : "lane";
+    const rawVerifyAuthors = env.VERIFY_AUTHORS?.trim() || "lane-or-owner";
+    const verifyAuthors = VERIFY_AUTHORS.includes(rawVerifyAuthors) ? rawVerifyAuthors : "lane-or-owner";
     const trustedSwitches = { pinHold, laneSourceHold: switches["merge.lane-source-hold"], verifyAuthors };
     const freezeOnComment = switches["merge.escalation-freeze-on-comment"];
     if (holdPaths === null && pathHolds === false) {

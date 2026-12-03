@@ -2328,7 +2328,7 @@ jobs:
           config=.base/docs/conventions/pr-pipeline.yaml
           REPORT_ONLY=$(yq '.merge."report-only"' "$config")
           LANES_BOT_LOGIN=$(yq '.merge."agent-identity" // ""' "$config")
-          VERIFY_AUTHORS=$(yq '.merge."verify-authors" // "lane"' "$config")
+          VERIFY_AUTHORS=$(yq '.merge."verify-authors" // "lane-or-owner"' "$config")
           RISK_ESCALATION_MINUTES=$(yq '.merge."risk-escalation-minutes" // ""' "$config")
           SKIP_MAX_MINUTES=$(yq '.merge."skip-unchanged"."max-minutes" // ""' "$config")
           SKIP_MAX_SKIPS=$(yq '.merge."skip-unchanged"."max-skips" // ""' "$config")
