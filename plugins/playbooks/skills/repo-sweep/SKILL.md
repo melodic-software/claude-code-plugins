@@ -132,8 +132,8 @@ One `Playbook-Step` per skill the step ran.
 
 ## Repo order
 
-Alphabetical from `.github`, the chezmoi dotfiles source last. `plan` states this; nothing
-tracks which repo is next.
+The order across repositories is the operator's; `plan` does not choose it, and nothing tracks
+which repository is next.
 
 ## Boundary, the built-in `SendUserFile` tool
 
@@ -188,5 +188,6 @@ After the last step, to update the branch from its base, verify, and mark the sw
   that switches branch or opens a PR stops the step (exit 10); run `review` to file it.
 - `review` never reuses the session that ran the step: dispatch a separate reviewer with procedure
   files and artifacts only, then merge its list with what the user reports.
-- Dotfiles sweeps run in a chezmoi source worktree and apply each changed target right after the
-  step commit; see [reference/next.md](reference/next.md).
+- Dotfiles sweeps run in a worktree of the dotfile manager's source, and right after each step
+  commit apply each changed or added target and remove the targets of deleted sources; see
+  [reference/next.md](reference/next.md).

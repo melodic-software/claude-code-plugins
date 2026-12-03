@@ -203,7 +203,8 @@ rewrites only; moves belong to the instruction-placement step.
 #### Notes
 
 Apply repo-scope delete and rewrite findings only; moves belong to the instruction-placement step.
-Drop findings on `~/.claude`; the dotfiles sweep handles them.
+Drop findings on `~/.claude` when a swept dotfiles source renders it, since that sweep handles
+them; otherwise list them in the step report.
 
 ### harness-memory
 
@@ -217,7 +218,8 @@ Drop findings on `~/.claude`; the dotfiles sweep handles them.
 Run the audit, then `fix`. Apply deletes and rewrites only; skip C1 and C3 moves, which belong to
 the instruction-placement step. C9 additions are in scope too: one line per missing build or test
 command, verified against the repo's manifest or task runner. Drop findings on `~/.claude` and
-auto-memory; the dotfiles sweep handles them.
+auto-memory when a swept dotfiles source renders them, since that sweep handles them; otherwise
+list them in the step report.
 
 ### prompting-postures
 
