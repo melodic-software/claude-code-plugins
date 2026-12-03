@@ -138,7 +138,7 @@ hook::git_resolve_index() {
               hook::wrapper_chdir_record sudo_ci "${stok#-D}"
               ((i++))
               ;;
-            -u | -g | -h | -p | -r | -t | -C | -R | -T | --user | --group | --host | --prompt | --role | --type | --close-from | --chroot | --other-user | --command-timeout) ((i += 2)) ;;
+            -u | -g | -h | -p | -C | -R | -T | --user | --group) ((i += 2)) ;;
             *) ((i++)) ;;
           esac
         done

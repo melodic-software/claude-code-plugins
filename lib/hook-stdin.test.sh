@@ -63,5 +63,17 @@ else
   fail "sourcing modules after hook-utils.sh collided or reset state"
 fi
 
+if bash -c '
+  set -euo pipefail
+  source "$1/hook-stdin.sh"
+  source "$1/hook-lifecycle.sh"
+  source "$1/hook-utils.sh"
+  [[ "$HOOK_STDIN_READ_TIMEOUT_MIN_MICROS" == "10" ]]
+' _ "$LIB_DIR"; then
+  ok "sourcing modules before hook-utils.sh succeeds without readonly collision"
+else
+  fail "sourcing modules before hook-utils.sh failed"
+fi
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))
