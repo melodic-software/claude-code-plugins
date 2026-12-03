@@ -180,8 +180,11 @@ condition 1 and the actor and author parts of condition 2).
     attempt's `run_started_at`, whose `workflow_run.id` names a run that has that `id`, this
     repository, `path` equal to `reconciler-workflow`, `head_branch` the default branch, `event`
     `schedule` or `workflow_dispatch` by an `actor` listed as `kind: human`, any re-run of it by a
-    `triggering_actor` listed as `kind: human`, and a `run_started_at` no later than the attempt's
-    and at most ten minutes before it;
+    `triggering_actor` listed as `kind: human` or by `github-actions[bot]` at an attempt this same
+    reconciler record check vouches for (that is, its own
+    `reconcile-rerun-<recording run id>-<attempt>-<head_sha>` record from a reconciler run at
+    attempt 1 or re-run by a listed human; one hop, never chained further), and a
+    `run_started_at` no later than the attempt's and at most ten minutes before it;
   - that run's `head_sha` passes the same tag and ancestry checks as a dispatcher run.
 
   Any run can upload an artifact with that name, so each listed artifact's run is read and
