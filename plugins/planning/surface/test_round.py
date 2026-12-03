@@ -7241,6 +7241,14 @@ class TestInit(LedgerCase):
             )
         self.assertIn("| s-two |", self.text())
 
+    def test_a_dangling_symlink_ledger_exits_2_instead_of_retrying(self):
+        try:
+            self.ledger.symlink_to(self.tmp / "missing.md")
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+
     def test_another_session_is_refused_and_the_file_is_unchanged(self):
         self.init("s-one")
         before = self.ledger.read_bytes()
