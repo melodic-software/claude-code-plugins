@@ -765,8 +765,8 @@ async function commitFiles(github, repo, sha) {
   if (first.length < COMPARE_FILES) {
     return first;
   }
-  const all = [];
-  for (let page = 1; page <= FILES_CAP / 100; page += 1) {
+  const all = first.length === COMPARE_FILES ? [...first] : [];
+  for (let page = all.length / 100 + 1; page <= FILES_CAP / 100; page += 1) {
     const batch = (await github("GET", `/repos/${repo}/commits/${sha}?per_page=100&page=${page}`))?.files;
     if (!Array.isArray(batch)) {
       return null;
@@ -827,19 +827,27 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
     }
     for (const file of files) {
       changed.add(file?.filename);
+      if (typeof file?.previous_filename === "string") {
+        changed.add(file.previous_filename);
+      }
     }
   }
   let diff;
+  const matchesPath = (file, filename) => file?.filename === filename || file?.previous_filename === filename;
   const patchOf = async (filename) => {
-    const listed = since.files.find((file) => file?.filename === filename)?.patch;
-    if (typeof listed === "string" || since.files.length < COMPARE_FILES) {
-      return listed;
+    const listed = since.files.find((file) => matchesPath(file, filename));
+    if (typeof listed?.patch === "string") {
+      return listed.patch;
+    }
+    if (listed === undefined && since.files.length < COMPARE_FILES) {
+      return undefined;
     }
     if (diff === undefined) {
-      const parsed = diffFiles(await github("GET", `/repos/${repo}/compare/${held}...${head}`, undefined, { Accept: DIFF }));
+      const text = await github("GET", `/repos/${repo}/compare/${held}...${head}`, undefined, { Accept: DIFF }).catch(() => null);
+      const parsed = diffFiles(text);
       diff = parsed !== null && diffCovers(since, parsed) ? parsed : null;
     }
-    return diff?.find((file) => file?.filename === filename)?.patch;
+    return diff?.find((file) => matchesPath(file, filename))?.patch;
   };
   for (const { lane } of holds) {
     const findings = threads.filter((thread) => thread.lane === lane && thread.commit === held && thread.severity.includes("CRITICAL"));

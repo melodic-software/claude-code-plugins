@@ -141,7 +141,7 @@ function world({ later = {}, timeline = baseTimeline(), reviews = [], threads = 
     }
     if (method === "GET" && route === `/repos/${REPO}/commits/${HEAD}`) {
       const files = page === null ? fixFiles.slice(0, 300) : fixFiles.slice((page - 1) * 100, page * 100);
-      return { sha: HEAD, files };
+      return { ...COMMIT_SAMPLE, sha: HEAD, files };
     }
     if (method === "POST" && path === "/graphql") {
       return { data: { repository: { pullRequest: { reviewThreads: { nodes: threads, pageInfo: { hasNextPage: false } } } } } };
@@ -275,6 +275,8 @@ test("a person's review after the label keeps a stale review hold with merge.esc
 });
 
 const LISTING = JSON.parse(readFileSync(new URL("./fixtures/contents-listing.json", import.meta.url), "utf8"));
+const COMMIT_SAMPLE = JSON.parse(readFileSync(new URL("./fixtures/commit-sample.json", import.meta.url), "utf8"));
+const commitFile = (filename, extra = {}) => ({ ...COMMIT_SAMPLE.files[0], filename, ...extra });
 const relisted = (changes) => LISTING.workflows.flatMap((entry) => (!(entry.name in changes) ? [entry] : changes[entry.name] === null ? [] : [{ ...entry, sha: changes[entry.name] }]));
 
 test("past the compare API's 300-file list, the head's lane runs count when its review-lane workflows match at its merge base", async () => {
@@ -462,8 +464,8 @@ test("stale-hold clearing paginates compare commits past 250 commits", async () 
 });
 
 test("stale critical-security hold clears past 300 commit files and 300 compare files, up to GitHub's 3,000-file cap", async () => {
-  const extraFiles = Array.from({ length: 349 }, (_, index) => ({ filename: `docs/f-${index}.md` }));
-  const fixFiles = [...extraFiles, { filename: "plugins/x/y.py" }];
+  const extraFiles = Array.from({ length: 349 }, (_, index) => commitFile(`docs/f-${index}.md`));
+  const fixFiles = [...extraFiles, commitFile("plugins/x/y.py", { status: "modified" })];
   const heldFiles = LISTED.files;
   const targetDiff = `diff --git a/plugins/x/y.py b/plugins/x/y.py\nindex 1111111..2222222 100644\n--- a/plugins/x/y.py\n+++ b/plugins/x/y.py\n${FIX_PATCH}\n`;
   const w = world({
@@ -477,9 +479,9 @@ test("stale critical-security hold clears past 300 commit files and 300 compare 
     w.writes().map(({ method }) => method),
     ["POST", "DELETE"],
   );
-  assert.equal(
-    w.calls.filter((call) => call.path.startsWith(`/repos/${REPO}/commits/${HEAD}?per_page=100&page=`)).length,
-    4,
+  assert.deepEqual(
+    w.calls.filter((call) => call.path.startsWith(`/repos/${REPO}/commits/${HEAD}?per_page=100&page=`)).map((call) => call.path),
+    [`/repos/${REPO}/commits/${HEAD}?per_page=100&page=4`],
   );
   assert.equal(
     w.calls.filter((call) => call.path === `/repos/${REPO}/compare/${OLD}...${HEAD}` && call.headers?.Accept === DIFF).length,
@@ -496,6 +498,47 @@ test("stale critical-security hold clears past 300 commit files and 300 compare 
     `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
 
-  const capped = Array.from({ length: 3000 }, (_, index) => ({ filename: `docs/f-${index}.md` }));
+  await assertKept(
+    world({
+      fixFiles,
+      heldCompare: { total_commits: 1, commits: [{ sha: HEAD, parents: [{ sha: OLD }] }], files: heldFiles },
+      heldDiff: null,
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  const capped = Array.from({ length: 3000 }, (_, index) => commitFile(`docs/f-${index}.md`));
   await assertKept(world({ fixFiles: capped }), `the files of ${HEAD} did not read whole`);
+});
+
+test("a <300-file compare whose listed file omits patch falls back to the diff and clears the hold", async () => {
+  const targetDiff = `diff --git a/plugins/x/y.py b/plugins/x/y.py\nindex 1111111..2222222 100644\n--- a/plugins/x/y.py\n+++ b/plugins/x/y.py\n${FIX_PATCH}\n`;
+  const w = world({
+    heldCompare: { ...baseHeldCompare(), files: [{ filename: "plugins/x/y.py", status: "modified" }] },
+    heldDiff: targetDiff,
+  });
+  const { code } = await run(w);
+  assert.equal(code, 0);
+  assert.deepEqual(
+    w.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
+  assert.equal(
+    w.calls.filter((call) => call.path === `/repos/${REPO}/compare/${OLD}...${HEAD}` && call.headers?.Accept === DIFF).length,
+    1,
+  );
+});
+
+test("a fix that renames the held file still matches the held finding's previous_filename", async () => {
+  const renamed = { filename: "plugins/x/y_renamed.py", previous_filename: "plugins/x/y.py", status: "renamed", patch: FIX_PATCH };
+  const w = world({
+    fixFiles: [commitFile("plugins/x/y_renamed.py", { previous_filename: "plugins/x/y.py", status: "renamed" })],
+    heldCompare: { ...baseHeldCompare(), files: [renamed] },
+  });
+  const { code } = await run(w);
+  assert.equal(code, 0);
+  assert.deepEqual(
+    w.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
 });
