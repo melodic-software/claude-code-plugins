@@ -580,17 +580,19 @@ export function evaluateRunHistory(windowResults) {
 
 async function fetchRunsPage(owner, repoName, w, page, runCmd) {
   const endpoint = `repos/${owner}/${repoName}/actions/runs?created=${w.range}&exclude_pull_requests=true&per_page=${PAGE_SIZE}&page=${page}`;
-  const res = await runCmd("gh", ["api", endpoint]);
+  const where = `window ${w.range} page ${page}`;
+  let res = await runCmd("gh", ["api", endpoint]);
+  if (res.error || res.status !== 0) res = await runCmd("gh", ["api", endpoint]);
   if (res.error || res.status !== 0) {
     const detail = (res.stderr || res.error?.message || `exit ${res.status}`).trim().split(/\r?\n/)[0];
-    return { gap: makeGap("forge-query-failed", "github-actions", `gh api failed for window ${w.range}: ${detail}`) };
+    return { gap: makeGap("forge-query-failed", "github-actions", `gh api failed for ${where}: ${detail}`) };
   }
   let payload;
   try {
     payload = JSON.parse(res.stdout);
   } catch (err) {
     return {
-      gap: makeGap("forge-query-failed", "github-actions", `invalid JSON from gh api for ${w.range}: ${err.message}`),
+      gap: makeGap("forge-query-failed", "github-actions", `invalid JSON from gh api for ${where}: ${err.message}`),
     };
   }
   const batch = Array.isArray(payload.workflow_runs) ? payload.workflow_runs : [];

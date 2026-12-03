@@ -4,4 +4,4 @@ bump: patch
 
 ### Changed
 
-- `ci-health.mjs` reads every GitHub Actions runs page in one concurrent round with `exclude_pull_requests=true`, so a busy repository's run history returns in about one page's latency instead of up to twelve sequential pages (32s to 3-4s on this repository); a quiet repository now spends up to the same 12-call ceiling instead of 4 (#20701).
+- `ci-health.mjs` reads GitHub Actions run history through a pool of at most 12 concurrent requests with `exclude_pull_requests=true`, retrying a failed page once, so the default four weekly windows return in about one page's latency instead of up to twelve sequential pages (32s to 3-4s on this repository). Every run now reads all 3 pages of each window, 12 run-history calls by default, where a quiet repository used to need as few as 4 (#20701).

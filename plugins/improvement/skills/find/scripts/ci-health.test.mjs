@@ -768,7 +768,7 @@ test("ci-health reads every window page in one concurrent round and keeps only p
       },
     );
     assertValidCandidateHandoff(env);
-    assert.equal(requested.length, 12, "four windows times the three-page cap");
+    assert.equal(requested.length, 14, "four windows times the three-page cap, plus one retry for each failed page");
     assert.equal(maxInFlight, 12, "every page request is in flight at once");
     assert.ok(
       requested.every((e) => new URL(e, "https://x/").searchParams.get("exclude_pull_requests") === "true"),
@@ -817,6 +817,68 @@ test("ci-health keeps at most 12 page requests in flight when the options produc
   } finally {
     fx.cleanup();
   }
+});
+
+test("ci-health retries a failed page once and keeps the run history when the retry succeeds", async () => {
+  const fx = createFixtureDir("ci-health-retry-");
+  try {
+    fx.git(["init", "-q", "-b", "main"]);
+    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
+    const page = JSON.stringify(buildCapturedResponse([buildCapturedRun({ id: 1, head_sha: "a" })], 1));
+    const attempts = new Map();
+
+    const env = await runCiHealth(
+      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
+      {
+        runCmd: (bin, args) => {
+          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
+          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
+          const n = (attempts.get(args[1]) ?? 0) + 1;
+          attempts.set(args[1], n);
+          if (args[1].includes("2026-07-22..2026-07-28") && args[1].endsWith("page=1") && n === 1) {
+            return { status: 1, stdout: "", stderr: "HTTP 502\n" };
+          }
+          return { status: 0, stdout: page, stderr: "" };
+        },
+      },
+    );
+    assertValidCandidateHandoff(env);
+    assert.ok(!env.gaps.some((g) => g.code === "forge-query-failed"));
+    assert.equal(env.status, "ok");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("ci-health names the window and page of a page that fails twice", async () => {
+  const fx = createFixtureDir("ci-health-fail-");
+  try {
+    fx.git(["init", "-q", "-b", "main"]);
+    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
+    const env = await runCiHealth(
+      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
+      {
+        runCmd: (bin, args) => {
+          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
+          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
+          return { status: 1, stdout: "", stderr: "HTTP 502\n" };
+        },
+      },
+    );
+    assertValidCandidateHandoff(env);
+    const gap = env.gaps.find((g) => g.code === "forge-query-failed");
+    assert.equal(gap?.detail, "gh api failed for window 2026-07-01..2026-07-07 page 1: HTTP 502");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("runReadOnlyCmdAsync gives the child an ended stdin so a stdin reader exits", async () => {
+  const res = await runReadOnlyCmdAsync(process.execPath, [
+    "-e",
+    "let n = 0; process.stdin.on('data', (d) => { n += d.length; }); process.stdin.on('end', () => process.stdout.write(String(n)));",
+  ]);
+  assert.deepEqual([res.status, res.stdout], [0, "0"]);
 });
 
 test("runReadOnlyCmdAsync returns the runReadOnlyCmd result shape for exit codes and missing binaries", async () => {

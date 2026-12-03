@@ -99,7 +99,7 @@ export function runReadOnlyCmd(bin, args, options = {}) {
 
 export function runReadOnlyCmdAsync(bin, args) {
   return new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       bin,
       args,
       { encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
@@ -113,6 +113,7 @@ export function runReadOnlyCmdAsync(bin, args) {
         });
       },
     );
+    child.stdin?.end();
   });
 }
 
