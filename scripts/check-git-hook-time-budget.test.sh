@@ -11,7 +11,7 @@ SCRIPT="$SELF_DIR/check-git-hook-time-budget.sh"
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-gate() { bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 "$@"; }
+gate() { bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 "$@"; }
 
 x=1
 case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) x=10 ;; *) ;; esac
@@ -78,14 +78,14 @@ RECORD_RANGE='git diff --name-only "$(git symbolic-ref --short refs/remotes/orig
 r="$TMP/linked"
 # shellcheck disable=SC2016
 make_root "$r" 'touch "${0%/*}/seen-through-link"' ':'
-env -u MSYS bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 >/dev/null 2>&1
+env -u MSYS bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 >/dev/null 2>&1
 if [[ -e "$r/.lefthook/pre-commit/seen-through-link" ]]; then
   ok "a remote entry runs from a link to the real root, not a copy of it, with MSYS unset as on an Actions runner"
 else
   fail "the remote entry should run through a link to $r; its write did not land there, so the root was copied"
 fi
 rm -f "$r/.lefthook/pre-commit/seen-through-link"
-env MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' timeout 120 bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 </dev/null >/dev/null 2>&1
+env MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' timeout 120 bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 </dev/null >/dev/null 2>&1
 if [[ -e "$r/.lefthook/pre-commit/seen-through-link" ]]; then
   ok "the remote root is still linked when MSYS argument conversion is off (MSYS_NO_PATHCONV=1, MSYS2_ARG_CONV_EXCL='*')"
 else
@@ -101,8 +101,8 @@ for i in $(seq 1 1500); do printf 'file %d\n' "$i" >"$r/plugins/wide/f$i.txt"; d
 g "$r" add -A
 g "$r" commit -q -m "a 1500-file change past origin/main"
 gate --root "$r" --force --runs 1 >/dev/null 2>&1
-if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 1 ]]; then
-  ok "a 1500-file change past origin/main still gives the pre-push entry a one-file range"
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 10 ]]; then
+  ok "a 1500-file change past origin/main still gives the pre-push entry only the fixture commit's 10 files"
 else
   fail "the pre-push range should hold the one fixture file whatever the change's size, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
@@ -123,10 +123,10 @@ for i in $(seq 1 1500); do printf 'file %d\n' "$i" >"$r/plugins/wide/f$i.txt"; d
 g "$r" add -A
 g "$r" commit -q -m "a 1500-file change past origin/main"
 gate --root "$r" --force --runs 1 >/dev/null 2>&1
-if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 1 ]]; then
-  ok "a run: entry whose script checks its own tree runs from the push clone, so it sees only the fixture range"
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 10 ]]; then
+  ok "a run: entry whose script checks its own tree runs from the push clone, so it sees only the fixture commit's 10 files"
 else
-  fail "the run: entry should check the push clone's one-file range, not the real checkout's change, held: $(cat "$r/rec/range" 2>/dev/null)"
+  fail "the run: entry should check the push clone's 10-file fixture range, not the real checkout's change, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
 
 excluded_case() {
@@ -166,18 +166,34 @@ r="$TMP/excluded-ci"
 make_root "$r" ':' 'echo "left to CI"; exit 1'
 printf '%s\n' 'pre-commit:' '  exclude_tags:' '    - skip-entry' 'pre-push:' '  exclude_tags:' '    - push-entry' >>"$r/lefthook.yml"
 g "$r" commit -q -am "exclude the entries that would fail in CI"
-if out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" && [[ "$out" != *FAIL:* ]]; then
+if out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" && [[ "$out" != *FAIL:* ]]; then
   ok "in CI, an excluded entry whose tool is missing or that exits 1 with 'left to CI' neither fails the hook nor prints FAIL"
 else
   fail "excluded entries must not fail the gate in CI or print FAIL: $out"
 fi
 rm -f "$r/.lefthook/pre-push/push-entry.sh"
-out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
 rc=$?
 if ((rc == 1)) && [[ "$out" == *"FAIL: push-entry could not start (exit 127)"* ]]; then
   ok "an excluded entry whose script is missing still fails the hook, since the plugin's other consumers run it"
 else
   fail "a missing excluded script should fail with exit 127 named (exit $rc): $out"
+fi
+
+r="$TMP/sized"
+# shellcheck disable=SC2016
+make_root "$r" 'if [ "$(git show :src/one.sh | wc -l)" -gt 300 ]; then sleep 5; fi' ':'
+if gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) >/dev/null 2>&1; then
+  ok "an entry that is fast on small files passes at the default test size"
+else
+  fail "the size-dependent entry should pass on 120-line files"
+fi
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) --sizes "120 400" 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"10 staged files of 400 lines each"*"FAIL: pre-commit took"* ]]; then
+  ok "a hook that fits on small files but not on large ones fails on its largest size"
+else
+  fail "the 400-line size should fail the hook (exit $rc): $out"
 fi
 
 r="$TMP/slow"
@@ -202,7 +218,7 @@ fi
 
 r="$TMP/scaled"
 make_root "$r" "sleep $((6 * x))e-1" ':'
-out="$(bash "$SCRIPT" --root "$r" --force --runs 1 --budget-ms $((500 * x)) --ref-ms 2000 --ref-host-ms 1000 2>&1)"
+out="$(bash "$SCRIPT" --sizes 120 --root "$r" --force --runs 1 --budget-ms $((500 * x)) --ref-ms 2000 --ref-host-ms 1000 2>&1)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"ratio 2.00; scaled budget ${x}.000 s"* ]]; then
   ok "a runner twice as slow as the reference host doubles the budget, so 0.6 s passes a 0.5 s budget"
@@ -224,7 +240,7 @@ r="$TMP/leftci"
 make_root "$r" ':' 'echo "changelog-fragments: origin/main is not fetched; fragment checks left to CI." >&2'
 rm -r "$r/plugins/absent"
 g "$r" commit -q -am "no absent tool"
-out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"FAIL: push-entry did not run every check on the pushed range"* ]]; then
   ok "in CI a pre-push entry that leaves a check to CI fails the gate"
@@ -235,7 +251,7 @@ r="$TMP/winonly"
 make_root "$r" ':' 'echo "pre-push-branch-checks.sh: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2'
 rm -r "$r/plugins/absent"
 g "$r" commit -q -am "no absent tool"
-out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
 rc=$?
 want=1
 ((x == 1)) || want=0
@@ -249,7 +265,7 @@ r="$TMP/lookalike"
 make_root "$r" ':' 'echo "other-check: on Windows only the quick scan runs; the full scan is left to CI." >&2'
 rm -r "$r/plugins/absent"
 g "$r" commit -q -am "no absent tool"
-out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"FAIL: push-entry did not run every check"* ]]; then
   ok "in CI another entry's 'on Windows only ... left to CI' line still fails the gate"
@@ -270,7 +286,7 @@ fi
 WHOLE_TREE='git ls-files | while read -r f; do git hash-object "$f" >/dev/null; done'
 r="$TMP/small"
 make_root "$r" ':' "$WHOLE_TREE"
-small="$(bash "$SCRIPT" --root "$r" --force --runs 1 --budget-ms $((300 * x)) 2>&1)"
+small="$(bash "$SCRIPT" --sizes 120 --root "$r" --force --runs 1 --budget-ms $((300 * x)) 2>&1)"
 small_rc=$?
 r="$TMP/big"
 make_root "$r" ':' "$WHOLE_TREE"
@@ -278,7 +294,7 @@ mkdir -p "$r/plugins/bulk"
 for i in $(seq 1 1500); do printf 'file %d\n' "$i" >"$r/plugins/bulk/f$i.txt"; done
 g "$r" add -A
 g "$r" commit -q -m "a bigger repository"
-big="$(bash "$SCRIPT" --root "$r" --force --runs 1 --budget-ms $((300 * x)) 2>&1)"
+big="$(bash "$SCRIPT" --sizes 120 --root "$r" --force --runs 1 --budget-ms $((300 * x)) 2>&1)"
 big_rc=$?
 ref_small="$(sed -n 's/^reference workload: \([0-9]*\) ms.*/\1/p' <<<"$small")"
 ref_big="$(sed -n 's/^reference workload: \([0-9]*\) ms.*/\1/p' <<<"$big")"
@@ -312,7 +328,7 @@ fi
 
 r="$TMP/ci"
 make_root "$r" ':' ':'
-out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"skip-entry"*"FAIL: no-such-tool is not installed on this runner"* ]]; then
   ok "in CI an entry whose tool is missing fails the gate with the tool's name"
