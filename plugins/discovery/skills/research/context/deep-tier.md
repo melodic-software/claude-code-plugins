@@ -152,9 +152,11 @@ the bundled workflow, none of the steps below run.
    and move it to Gaps, split a content claim from a behavior claim), and re-run until both exit
    0. A failure you cannot fix from the result, such as a value it leaves `unstated`, stays for
    the gate. Neither check sees a Summary or handoff sentence, or an index catalog or table cell,
-   that restates a claim, accepted or Gap, with no ID, so before running them, reread those lines
-   and rewrite each such one as the claim's pointer with its label (a Gap's `MEDIUM` or `LOW`),
-   leaving the claim's `claim:` text as written; run both checks again after any rewrite
+   that restates a claim, accepted, Gap or unresolved Conflicts, with no ID, so before running
+   them, reread those lines and rewrite each such one as the claim's pointer with its label (a
+   Gap's `MEDIUM` or `LOW`), moving a pointer to a claim that is not accepted from the Settled list
+   to the open decisions and leaving the claim's `claim:` text as written; run both checks again
+   after any rewrite
    (artifact-shape.md, "An index line that draws on a claim and names no ID is a bare fact").
 6. **Close the post-dispatch boundary below**, as for any other dispatch. A gate that fails routes
    the topic to the researcher fallback.

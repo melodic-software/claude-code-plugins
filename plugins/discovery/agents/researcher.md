@@ -312,10 +312,12 @@ Write the artifact in stages:
    `Run status: complete` and sets the frontmatter's `accepted:` count, which counts the
    claims in neither Gaps nor an unresolved Conflicts entry. Before the write-time checks above,
    reread each Summary and handoff sentence and each index catalog or table cell: one that draws
-   on a claim, accepted or Gap, without its ID becomes that claim's ID pointer with its label
-   (a Gap's `MEDIUM` or `LOW`), never a bare fact. Change only the index line, never the claim's
-   `claim:` text, and run both checks again after any rewrite. Neither check sees the line before
-   that rewrite; the verifier fails it on row 12 for an accepted claim and on row 7 for a Gap claim
+   on a claim, accepted, Gap or unresolved Conflicts, without its ID becomes that claim's ID
+   pointer with its label (a Gap's `MEDIUM` or `LOW`), never a bare fact, and a pointer to a claim
+   that is not accepted moves from the Settled list to the open decisions. Change only the index
+   line, never the claim's `claim:` text, and run both checks again after any rewrite. Neither
+   check sees the line before that rewrite; the verifier fails it on row 12 for an accepted claim
+   and on row 7 for a Gap claim, and no row grades it for an unresolved Conflicts claim
    (`${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md`, "An index line that draws
    on a claim and names no ID is a bare fact").
    Nothing earlier sets the marker or the count. The parent's gate

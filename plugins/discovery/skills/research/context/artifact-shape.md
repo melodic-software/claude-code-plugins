@@ -93,16 +93,18 @@ word on a pointer widens the claim it names.
 **An index line that draws on a claim and names no ID is a bare fact.**
 Before running the restatement and eligibility checks, reread each sentence of the Summary and the
 Next-stage-handoff, and each index catalog or table cell, for one that draws on a claim without
-naming its ID, accepted or Gap, whatever the claim's kind and however faithful its wording. Rewrite
-it as that claim's ID pointer with its label, as above; a Gap claim's pointer carries its `MEDIUM`
-or `LOW` label, so it never reads as settled. A content claim drifts this way most often: the line
-states what a page or file says as product behavior, or drops a qualifier the claim records. The
-rewrite changes only the index line; the claim's `claim:` text, which already carries the
-attribution ("`<publisher>` states", "per `<source>`"), stays as written. Run both checks again
-after any rewrite: they grade the pointer but cannot see the line before it, and the verifier
-fails one left in place on row 12 for an accepted claim and on row 7 for a Gap claim. This reread
-covers the index only: an ID-less sidecar line or cell that draws on a claim takes the
-verbatim-quote form below instead.
+naming its ID, accepted, Gap or left unresolved in Conflicts, whatever the claim's kind and however
+faithful its wording. Rewrite it as that claim's ID pointer with its label, as above; a Gap claim's
+pointer carries its `MEDIUM` or `LOW` label, and the pointer to a claim that is not accepted moves
+from the Settled list to the open decisions, so it never reads as settled. A content claim drifts
+this way most often: the line states what a page or file says as product behavior, or drops a
+qualifier the claim records. The rewrite changes only the index line; the claim's `claim:` text,
+which already carries the attribution ("`<publisher>` states", "per `<source>`"), stays as
+written. Run both checks again after any rewrite: they grade the pointer but cannot see the line
+before it, and the verifier fails one left in place on row 12 for an accepted claim and on row 7
+for a Gap claim; no row grades one for an unresolved Conflicts claim, so this reread is its only
+catch. This reread covers the index only: an ID-less sidecar line or cell that draws on a claim
+stays with the verifier, as below.
 
 **A sidecar line that cites a claim quotes it verbatim.** A paraphrase in a decision or evidence
 bullet, a process table cell, a conflict note or a sidecar abstract can drop a condition or turn
@@ -131,11 +133,11 @@ exits 0, and the parent re-runs it in the acceptance gate ([`dispatch.md`](dispa
 restatement and eligibility checks").
 
 The check finds a claim only by its ID, so two cases stay with the verifier under row 12: a table
-row or sentence that restates a claim without its ID or a quote of it, even on a line that cites
-another claim, which the check cannot tie to the claim it restates and cannot tell from a process
-or source line that restates none; and an index lead-in whose scope
-outruns the claims it points at, where a cited claim's qualifier rules the sentence out. The
-verifier, not the check, grades both.
+row or sentence that restates a claim without its ID or a quote of it (row 7 for a Gap claim), even
+on a line that cites another claim, which the check cannot tie to the claim it restates and cannot
+tell from a process or source line that restates none; and an index lead-in whose scope outruns
+the claims it points at, where a cited claim's qualifier rules the sentence out. The verifier, not
+the check, grades both.
 
 ## The sidecars: `RESEARCH-<section>.md`
 
