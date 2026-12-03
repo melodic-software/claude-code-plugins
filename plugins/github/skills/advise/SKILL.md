@@ -27,9 +27,17 @@ Route the request through the area router at `${CLAUDE_PLUGIN_ROOT}/reference/ar
   `--unattended`, report that no topic was given instead.
 - `--unattended`, anywhere in the arguments, is not the topic: it is the caller declaring that nobody is present.
   Take it out before mapping. The reply then asks nothing: state each open decision as a decision
-  point (the options and the evidence that would settle it), never phrased as a question. A blocked
-  doc fetch or `gh` read is reported under step 2 and the reply still finishes. It also governs the
-  `/install-github-app` offer under "Boundary".
+  point (the options and the evidence that would settle it), never phrased as a question. That
+  covers every place this skill or its references would ask or confirm:
+  - An ambiguous mapping is reported with its candidate area keys; a request for every area is
+    reported as one, not swept.
+  - `--apply` resolves to `propose`, and a target it would ask for is a decision point.
+  - No browser-automation offer; fall through to the guided manual steps.
+  - A proactive suggestion is a statement, not an offer.
+  - A missing `gh` ends the run at the method ladder's preflight stop, which is the reply. A
+    denied or unauthenticated `gh` read is a gate under step 2's Honest degradation: name it, leave
+    the step 3 anchor unread, and finish. A blocked doc fetch takes step 2's Refusal branch.
+  - The `/install-github-app` offer, under "Boundary".
 
 ## 2. Ground every recommendation
 
@@ -122,7 +130,8 @@ enterprise targets are asked, never silently inferred), then the consumer's effe
 `propose` (emit exact commands/diff, execute nothing), `guided-apply` (per-step user confirms,
 each step naming the exact command/payload and its doc provenance, post-write read-back), or
 `handoff` (emit a change request for the consumer's declared channel). Unconfigured consumers
-resolve to `propose`. Every path keeps the user in the loop.
+resolve to `propose`, and so does every target under `--unattended` (step 1). Every path keeps the
+user in the loop.
 
 ## Read-only contract (hard)
 
@@ -146,7 +155,7 @@ When the method ladder lands on a UI-only surface, a browser-automation **offer*
 The gates, preference order, offer template, and read-back verification live in
 `${CLAUDE_PLUGIN_ROOT}/reference/browser-automation.md`. The consumer's standing offer gate
 `offer_browser_automation` is currently `${user_config.offer_browser_automation}`; when `false`,
-extend no offer and fall through to guided manual steps with a deep link. An executable offer
+or under `--unattended`, extend no offer and fall through to guided manual steps with a deep link. An executable offer
 additionally requires the consumer's resolved change routing for the target to be `guided-apply`.
 Under `propose` or `handoff` (including the unconfigured default), report the UI-only status
 and route per that posture instead; never execute.
