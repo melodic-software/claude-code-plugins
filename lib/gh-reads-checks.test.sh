@@ -102,11 +102,11 @@ export CASE=startup-failure
 sf_sha=$(sha_of startup-failure)
 run commit-checks "$REPO" "$sf_sha"
 assert_exit "startup-failure: the read succeeds" 0 "$rc"
-assert_eq "startup-failure: of four CI Status runs from re-pushes, the last to complete stands" \
+assert_eq "startup-failure: of four CI Status runs from re-pushes, the last started stands" \
   '{"kind":"run","name":"CI Status","workflow":"PR Require Checks","event":"pull_request","app":"github-actions","id":"143588516759","bucket":"fail"}' \
   "$(line_for 'CI Status')"
-assert_eq "startup-failure: a run cancelled after a newer run's skip completed stands over the skip (D5: by completion, not start)" \
-  '{"kind":"run","name":"Mark Lanes","workflow":"PR Require Checks","event":"pull_request","app":"github-actions","id":"143584096971","bucket":"cancel"}' \
+assert_eq "startup-failure: the newest run's skip stands over an older run's cancellation that completed later (D5: by start)" \
+  '{"kind":"run","name":"Mark Lanes","workflow":"PR Require Checks","event":"pull_request","app":"github-actions","id":"143585414231","bucket":"skipping"}' \
   "$(line_for 'Mark Lanes')"
 assert_eq "startup-failure: a check run outside Actions has no workflow and keeps its failure" \
   '{"kind":"run","name":"GitGuardian Security Checks","workflow":"","event":"","app":"gitguardian","id":"143583567549","bucket":"fail"}' \
@@ -130,8 +130,8 @@ assert_eq "edit conclusion-null: a completed run with no conclusion is pending" 
   '{"kind":"run","name":"CI Status","workflow":"PR Require Checks","event":"pull_request","app":"github-actions","id":"143910097588","bucket":"pending"}' \
   "$(line_for 'CI Status')"
 EDIT=context-pr-verify-state-failure run commit-checks "$REPO" "$sha"
-assert_eq "edit context-pr-verify-state-failure: of two statuses for one context, the first in API order stands (D10)" \
-  '{"kind":"status","name":"pr-verify","workflow":"","event":"","app":"","id":"60504523908","bucket":"pass"}' \
+assert_eq "edit context-pr-verify-state-failure: of two statuses for one context, the later created stands (D10)" \
+  '{"kind":"status","name":"pr-verify","workflow":"","event":"","app":"","id":"60504712911","bucket":"fail"}' \
   "$(jq -c 'select(.kind == "status")' <<<"$out")"
 
 export CASE=main-push-events
@@ -144,9 +144,12 @@ assert_eq "main-push-events: one workflow's push and workflow_run runs stay two 
 assert_eq "main-push-events: a check run on page 7 takes its workflow from runs page 2" \
   '{"kind":"run","name":"Report Review Counts","workflow":"PR Review Main #20779 e23f600f01ffbd5709917043f42fe64253e2dd6a","event":"workflow_run","app":"github-actions","id":"143915134391","bucket":"skipping"}' \
   "$(line_for 'Report Review Counts' | jq -c 'select(.workflow | startswith("PR Review Main #20779 "))')"
-assert_eq "main-push-events: six runs of one check across pages collapse to the last completed" \
+assert_eq "main-push-events: six runs of one check across pages collapse to the last started" \
   '{"kind":"run","name":"Check Intent","workflow":"PR Verify","event":"workflow_run","app":"github-actions","id":"143916651921","bucket":"skipping"}' \
   "$(line_for 'Check Intent')"
+assert_eq "main-push-events: the newer dispatch's failure stands over an older dispatch that completed later (D5: by start)" \
+  '{"kind":"run","name":"Run Eval Subscription / Run Eval","workflow":"PR Run Plugin Evals","event":"workflow_dispatch","app":"github-actions","id":"143917323516","bucket":"fail"}' \
+  "$(line_for 'Run Eval Subscription / Run Eval')"
 
 : >"$STUB_CALLS"
 STUB_MODE=cooldown run commit-checks "$REPO" "$sha"

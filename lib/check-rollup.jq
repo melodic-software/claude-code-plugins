@@ -11,13 +11,14 @@ def bucket:
      TIMED_OUT: "fail", ACTION_REQUIRED: "fail", STALE: "fail", STARTUP_FAILURE: "fail"}[.]
   // "pending";
 
-# GitHub's own "latest" check run is the last completed: https://docs.github.com/en/rest/checks/runs
-def at: [.completed_at, .started_at, .created_at | select(. != null and . != "")][0] // "";
+# The latest-started run stands, as in gh's eliminateDuplicates:
+# https://github.com/cli/cli/blob/trunk/pkg/cmd/pr/checks/aggregate.go
+def at: [.started_at, .created_at, .completed_at | select(. != null and . != "")][0] // "";
 
-# Runs of one workflow on two events, or from two apps, are separate checks. A context's first status is its
-# latest: https://docs.github.com/en/rest/commits/statuses
+# Runs of one workflow on two events, or from two apps, are separate checks. A context's latest-created status
+# stands, since the combined-status endpoint states no order: https://docs.github.com/en/rest/commits/statuses
 [to_entries[] | .value + {i: .key}]
 | group_by(if .kind == "status" then [.kind, .name] else [.kind, .name, .workflow, .event, .app] end)
-| map(if .[0].kind == "status" then min_by(.i) else max_by([at, .i]) end)
+| map(if .[0].kind == "status" then max_by([.created_at // "", -.i]) else max_by([at, .i]) end)
 | sort_by(.i)
 | map({i, bucket: bucket})
