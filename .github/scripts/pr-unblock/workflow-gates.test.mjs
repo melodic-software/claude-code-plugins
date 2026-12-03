@@ -496,7 +496,12 @@ test("pr-review-approved.yml relays only an approval of a same-repository PR, wi
   assert.match(text, /\non:\n  pull_request_review:\n    types: \[submitted\]\n\npermissions: \{\}\n/);
 });
 
-const UNBLOCK = "pr-unblock.yml";
+const UNBLOCK_FILES = ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"].map((activity) => `pr-unblock-${activity}.yml`);
+const unblockOf = (job) => {
+  const files = UNBLOCK_FILES.filter((file) => workflowText(read(file)).ids.includes(job));
+  assert.equal(files.length, 1, `${job} is a job of exactly one pr-unblock-<activity>.yml`);
+  return files[0];
+};
 const JOBS = [
   "address-feedback-select",
   "address-feedback-not-run",
@@ -513,22 +518,22 @@ const JOBS = [
 
 // A job whose needs include a skipped job is skipped unless its if: uses always() or !cancelled().
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
-test("pr-unblock.yml: every address-feedback job after a model call starts its if: with !cancelled()", () => {
-  const after = JOBS.filter((job) => jobGate(UNBLOCK, job).needs.some((need) => need === "address-feedback" || need === "address-feedback-subscription" || need === "address-feedback-fallback"));
+test("pr-unblock-<activity>.yml: every address-feedback job after a model call starts its if: with !cancelled()", () => {
+  const after = JOBS.filter((job) => jobGate(unblockOf(job), job).needs.some((need) => need === "address-feedback" || need === "address-feedback-subscription" || need === "address-feedback-fallback"));
   assert.deepEqual(after, ["address-feedback-handoff", "address-feedback-subscription", "address-feedback-subscription-handoff", "address-feedback-fallback", "apply-feedback-patch", "check-adjudicator-key-credit", "adjudicate-feedback", "publish-feedback"]);
   for (const job of [...after, "address-feedback", "address-feedback-not-run"]) {
-    assert.match(jobGate(UNBLOCK, job).gate, /^\$\{\{ !cancelled\(\) && /, job);
+    assert.match(jobGate(unblockOf(job), job).gate, /^\$\{\{ !cancelled\(\) && /, job);
   }
 });
 
-test("pr-unblock.yml: each key call is skipped while API keys are off and runs as before otherwise, and its subscription call starts on the handoff's no-post", () => {
+test("pr-unblock-<activity>.yml: each key call is skipped while API keys are off and runs as before otherwise, and its subscription call starts on the handoff's no-post", () => {
   for (const [key, select] of [
     ["resolve-conflicts", "resolve-conflicts-select"],
     ["address-feedback", "address-feedback-select"],
     ["review-dependency", "review-dependency-select"],
     ["fix-ci", "fix-ci-context"],
   ]) {
-    const { gate, needs } = jobGate(UNBLOCK, key);
+    const { gate, needs } = jobGate(unblockOf(key), key);
     assert.deepEqual(needs, [select], key);
     const proceed = `needs.${select}.outputs.proceed`;
     for (const [keysOff, runs] of [
@@ -539,10 +544,10 @@ test("pr-unblock.yml: each key call is skipped while API keys are off and runs a
       assert.equal(evaluate(gate, { [proceed]: "true", "vars.CLAUDE_API_KEYS_DISABLED": keysOff }), runs, `${key} keys-off=${keysOff}`);
     }
     assert.equal(evaluate(gate, { [proceed]: "false", "vars.CLAUDE_API_KEYS_DISABLED": "" }), false, `${key} not proceeding`);
-    const handoff = jobGate(UNBLOCK, `${key}-handoff`);
+    const handoff = jobGate(unblockOf(`${key}-handoff`), `${key}-handoff`);
     assert.ok(handoff.needs.includes(key), `${key}-handoff needs ${key}`);
     assert.doesNotMatch(handoff.gate, new RegExp(`needs\\.${key}\\.result`), `${key}-handoff runs whatever ${key}'s result`);
-    const subscription = jobGate(UNBLOCK, `${key}-subscription`);
+    const subscription = jobGate(unblockOf(`${key}-subscription`), `${key}-subscription`);
     assert.doesNotMatch(subscription.gate, new RegExp(`needs\\.${key}\\.result`), `${key}-subscription runs whatever ${key}'s result`);
     for (const [posted, runs] of [
       ["false", true],
@@ -554,8 +559,8 @@ test("pr-unblock.yml: each key call is skipped while API keys are off and runs a
   }
 });
 
-test("pr-unblock.yml: publish-feedback runs exactly when the select job proceeded or listed stale fail notes, whatever a model call reports", () => {
-  const { gate, needs } = jobGate(UNBLOCK, "publish-feedback");
+test("pr-unblock-<activity>.yml: publish-feedback runs exactly when the select job proceeded or listed stale fail notes, whatever a model call reports", () => {
+  const { gate, needs } = jobGate(unblockOf("publish-feedback"), "publish-feedback");
   assert.deepEqual(needs, ["address-feedback-select", "address-feedback", "address-feedback-subscription", "address-feedback-fallback", "apply-feedback-patch", "adjudicate-feedback"]);
   for (const [proceed, resolveOnly, runs] of [
     ["true", "", true],
@@ -571,8 +576,8 @@ test("pr-unblock.yml: publish-feedback runs exactly when the select job proceede
   }
 });
 
-test("pr-unblock.yml: resolve-feedback-threads starts no job on a PR no listed person opened or a relayed reply", () => {
-  const { gate } = jobGate(UNBLOCK, "resolve-feedback-threads");
+test("pr-unblock-<activity>.yml: resolve-feedback-threads starts no job on a PR no listed person opened or a relayed reply", () => {
+  const { gate } = jobGate(unblockOf("resolve-feedback-threads"), "resolve-feedback-threads");
   const runs = (overrides = {}) =>
     evaluate(gate, {
       "needs.publish-feedback.result": "success",
@@ -596,11 +601,11 @@ test("pr-unblock.yml: resolve-feedback-threads starts no job on a PR no listed p
   assert.equal(runs({ "needs.address-feedback-select.outputs.person-opened": "" }), false, "an unread author");
   assert.equal(runs({ "inputs.upstream-relay": "true" }), false, "a relayed person's reply");
   assert.equal(runs({ "needs.address-feedback-select.outputs.person-opened": "false", "inputs.upstream-relay": "true" }), false, "a relay on a lanes App PR");
-  assert.match(readFileSync(new URL(`../../workflows/${UNBLOCK}`, import.meta.url), "utf8"), /\n      upstream-relay:\n        description: .+\n        required: false\n        type: string\n        default: ""\n/);
+  assert.match(read("pr-unblock-address-feedback.yml"), /\n      upstream-relay:\n        description: .+\n        required: false\n        type: string\n        default: ""\n/);
 });
 
-test("pr-unblock.yml: a pass-only select uploads its context but never proceeds to a model", () => {
-  const caller = jobBlock(UNBLOCK, "address-feedback-select").join("\n");
+test("pr-unblock-<activity>.yml: a pass-only select uploads its context but never proceeds to a model", () => {
+  const caller = jobBlock(unblockOf("address-feedback-select"), "address-feedback-select").join("\n");
   assert.match(caller, /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m);
   assert.match(caller, /^ {6}activity: address-feedback$/m);
   const outputs = (upload, select) =>
@@ -631,8 +636,8 @@ test("pr-unblock.yml: a pass-only select uploads its context but never proceeds 
   );
 });
 
-test("pr-unblock.yml: adjudicate-feedback runs on an INCORRECT reply from the leg that answered, whatever its patch", () => {
-  const { gate } = jobGate(UNBLOCK, "adjudicate-feedback");
+test("pr-unblock-<activity>.yml: adjudicate-feedback runs on an INCORRECT reply from the leg that answered, whatever its patch", () => {
+  const { gate } = jobGate(unblockOf("adjudicate-feedback"), "adjudicate-feedback");
   const runs = (proceed, subResult, replies, disputed = "true", other = "", fbResult = "skipped") => {
     const leg = fbResult !== "skipped" ? "fb" : subResult !== "skipped" ? "sub" : "key";
     return evaluate(gate, {
@@ -657,15 +662,15 @@ test("pr-unblock.yml: adjudicate-feedback runs on an INCORRECT reply from the le
   assert.equal(runs("false", "skipped", "1"), false, "a select job that did not proceed");
 });
 
-test("pr-unblock.yml: adjudicate-feedback logs the API budget its prepare step spends", () => {
-  const block = jobBlock(UNBLOCK, "adjudicate-feedback").join("\n");
+test("pr-unblock-<activity>.yml: adjudicate-feedback logs the API budget its prepare step spends", () => {
+  const block = jobBlock(unblockOf("adjudicate-feedback"), "adjudicate-feedback").join("\n");
   assert.match(block, /\n {6}- name: Stage the disputed threads\n(?: {8}.*\n)*? {10}API_BUDGET_TOKEN: github-token\n/);
   assert.match(block, /\n {6}- name: Log the API budget at the end\n {8}if: always\(\)\n {8}continue-on-error: true\n(?: {8}.*\n)*? {8}uses: \.\/\.base\/\.github\/actions\/log-api-budget.*\n {8}with:\n {10}tokens: github-token\n/);
 });
 
-test("pr-unblock.yml: adjudicate-feedback judges every slot prepare stages, each with the same grants", () => {
+test("pr-unblock-<activity>.yml: adjudicate-feedback judges every slot prepare stages, each with the same grants", () => {
   const steps = [];
-  for (const line of jobBlock(UNBLOCK, "adjudicate-feedback")) {
+  for (const line of jobBlock(unblockOf("adjudicate-feedback"), "adjudicate-feedback")) {
     if (line.startsWith("      - ")) steps.push([]);
     steps.at(-1)?.push(line);
   }
@@ -714,8 +719,8 @@ test("pr-unblock.yml: adjudicate-feedback judges every slot prepare stages, each
   }
 });
 
-test("pr-unblock.yml: apply-feedback-patch runs only on a written patch with replies from the leg that answered, not after a skip or an empty patch", () => {
-  const { gate } = jobGate(UNBLOCK, "apply-feedback-patch");
+test("pr-unblock-<activity>.yml: apply-feedback-patch runs only on a written patch with replies from the leg that answered, not after a skip or an empty patch", () => {
+  const { gate } = jobGate(unblockOf("apply-feedback-patch"), "apply-feedback-patch");
   const runs = (subResult, sub, first, replies = "1", fbResult = "skipped", fb = "") =>
     evaluate(gate, {
       "needs.address-feedback-fallback.result": fbResult,
@@ -751,28 +756,27 @@ const DEPENDENCY_JOBS = [
 
 // A job whose needs include a skipped job is skipped unless its if: uses always() or !cancelled().
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
-test("pr-unblock.yml: every review-dependency job after a model call starts its if: with !cancelled()", () => {
-  const after = DEPENDENCY_JOBS.filter((job) => jobGate(UNBLOCK, job).needs.some((need) => need === "review-dependency" || need === "review-dependency-subscription" || need === "review-dependency-fallback"));
+test("pr-unblock-<activity>.yml: every review-dependency job after a model call starts its if: with !cancelled()", () => {
+  const after = DEPENDENCY_JOBS.filter((job) => jobGate(unblockOf(job), job).needs.some((need) => need === "review-dependency" || need === "review-dependency-subscription" || need === "review-dependency-fallback"));
   assert.deepEqual(after, ["review-dependency-handoff", "review-dependency-subscription", "review-dependency-subscription-handoff", "review-dependency-fallback", "apply-dependency-patch", "apply-dependency-verdict"]);
   for (const job of [...after, "review-dependency", "review-dependency-not-run"]) {
-    assert.match(jobGate(UNBLOCK, job).gate, /^\$\{\{ !cancelled\(\) && /, job);
+    assert.match(jobGate(unblockOf(job), job).gate, /^\$\{\{ !cancelled\(\) && /, job);
   }
 });
 
-test("pr-unblock.yml: apply-dependency-verdict runs exactly when the select job proceeded, whatever a model call reports", () => {
-  const { gate, needs } = jobGate(UNBLOCK, "apply-dependency-verdict");
+test("pr-unblock-<activity>.yml: apply-dependency-verdict runs exactly when the select job proceeded, whatever a model call reports", () => {
+  const { gate, needs } = jobGate(unblockOf("apply-dependency-verdict"), "apply-dependency-verdict");
   assert.deepEqual(needs, ["review-dependency-select", "review-dependency", "review-dependency-subscription", "review-dependency-fallback", "apply-dependency-patch"]);
   for (const [proceed, runs] of [["true", true], ["false", false], ["", false]]) {
     assert.equal(evaluate(gate, { "needs.review-dependency-select.outputs.proceed": proceed }), runs, JSON.stringify(proceed));
   }
 });
 
-test("pr-unblock.yml: review-dependency-not-run posts only when the select job decided not to proceed on a head it read", () => {
-  const { gate, needs } = jobGate(UNBLOCK, "review-dependency-not-run");
+test("pr-unblock-<activity>.yml: review-dependency-not-run posts only when the select job decided not to proceed on a head it read", () => {
+  const { gate, needs } = jobGate(unblockOf("review-dependency-not-run"), "review-dependency-not-run");
   assert.deepEqual(needs, ["review-dependency-select"]);
-  const runs = (proceed, head, activity = "review-dependency") =>
+  const runs = (proceed, head) =>
     evaluate(gate, {
-      "inputs.activity": activity,
       "needs.review-dependency-select.outputs.proceed": proceed,
       "needs.review-dependency-select.outputs.head-sha": head,
     });
@@ -780,11 +784,10 @@ test("pr-unblock.yml: review-dependency-not-run posts only when the select job d
   assert.equal(runs("true", "a".repeat(40)), false);
   assert.equal(runs("", ""), false, "a kill-switch stop reads no head");
   assert.equal(runs("false", ""), false);
-  assert.equal(runs("false", "a".repeat(40), "fix-ci"), false);
 });
 
-test("pr-unblock.yml: apply-dependency-patch runs only on a written patch beside a fix verdict from the leg that answered", () => {
-  const { gate } = jobGate(UNBLOCK, "apply-dependency-patch");
+test("pr-unblock-<activity>.yml: apply-dependency-patch runs only on a written patch beside a fix verdict from the leg that answered", () => {
+  const { gate } = jobGate(unblockOf("apply-dependency-patch"), "apply-dependency-patch");
   const runs = (subResult, sub, first, fbResult = "skipped", fb = []) =>
     evaluate(gate, {
       "needs.review-dependency-fallback.result": fbResult,
@@ -821,15 +824,15 @@ const CONFLICT_JOBS = [
 
 // A job whose needs include a skipped job is skipped unless its if: uses always() or !cancelled().
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
-test("pr-unblock.yml: every resolve-conflicts job after the select job starts its if: with !cancelled()", () => {
+test("pr-unblock-<activity>.yml: every resolve-conflicts job after the select job starts its if: with !cancelled()", () => {
   for (const job of CONFLICT_JOBS.slice(1)) {
-    assert.match(jobGate(UNBLOCK, job).gate, /^\$\{\{ !cancelled\(\) && /, job);
+    assert.match(jobGate("pr-unblock-resolve-conflicts.yml", job).gate, /^\$\{\{ !cancelled\(\) && /, job);
   }
-  assert.deepEqual(jobGate(UNBLOCK, "apply-conflict-patch").needs, ["resolve-conflicts-select", "resolve-conflicts", "resolve-conflicts-subscription", "resolve-conflicts-fallback"]);
+  assert.deepEqual(jobGate(unblockOf("apply-conflict-patch"), "apply-conflict-patch").needs, ["resolve-conflicts-select", "resolve-conflicts", "resolve-conflicts-subscription", "resolve-conflicts-fallback"]);
 });
 
-test("pr-unblock.yml: apply-conflict-patch runs on a clean merge or a conflicted one with the answering leg's patch, whatever else a model call reports", () => {
-  const { gate } = jobGate(UNBLOCK, "apply-conflict-patch");
+test("pr-unblock-<activity>.yml: apply-conflict-patch runs on a clean merge or a conflicted one with the answering leg's patch, whatever else a model call reports", () => {
+  const { gate } = jobGate(unblockOf("apply-conflict-patch"), "apply-conflict-patch");
   const runs = (state, proceed, subResult = "skipped", sub = "", first = "", fbResult = "skipped", fb = "") =>
     evaluate(gate, {
       "needs.resolve-conflicts-select.outputs.merge-state": state,
@@ -852,16 +855,8 @@ test("pr-unblock.yml: apply-conflict-patch runs on a clean merge or a conflicted
   assert.equal(runs("conflicted", "true", "skipped", "", "garbage"), false);
 });
 
-test("pr-unblock.yml: report-stop-status posts on the commit the activity's push job pushed, else its select head", () => {
-  const step = stepBlock(UNBLOCK, "report-stop-status", "Post the stop status");
-  const at = step.indexOf("          HEAD_SHA: >-");
-  assert.notEqual(at, -1, "the step folds HEAD_SHA");
-  const end = step.findIndex((line, i) => i > at && !line.startsWith("            "));
-  const expression = step
-    .slice(at + 1, end)
-    .map((line) => line.trim())
-    .join(" ");
-  const activities = [
+test("pr-unblock-<activity>.yml: report-stop-status posts on the commit the activity's push job pushed, else its select head", () => {
+  const all = [
     ["apply-conflict-patch", "resolve-conflicts-select"],
     ["apply-feedback-patch", "address-feedback-select"],
     ["apply-dependency-patch", "review-dependency-select"],
@@ -872,7 +867,19 @@ test("pr-unblock.yml: report-stop-status posts on the commit the activity's push
     [null, "sync-shared-copies-select"],
     [null, "fix-test-scope-select"],
   ];
-  const block = jobBlock(UNBLOCK, "report-stop-status");
+  for (const file of UNBLOCK_FILES) {
+  const ids = workflowText(read(file)).ids;
+  const activities = all.filter(([, select]) => ids.includes(select));
+  assert.ok(activities.length > 0, file);
+  const step = stepBlock(file, "report-stop-status", "Post the stop status");
+  const at = step.indexOf("          HEAD_SHA: >-");
+  assert.notEqual(at, -1, "the step folds HEAD_SHA");
+  const end = step.findIndex((line, i) => i > at && !line.startsWith("            "));
+  const expression = step
+    .slice(at + 1, end)
+    .map((line) => line.trim())
+    .join(" ");
+  const block = jobBlock(file, "report-stop-status");
   const needs = block.slice(block.indexOf("    needs:") + 1, block.findIndex((line) => /^ {4}if: /.test(line))).map((line) => line.replace(/^ {6}- /, ""));
   const blank = {};
   for (const [push, select] of activities) {
@@ -886,13 +893,14 @@ test("pr-unblock.yml: report-stop-status posts on the commit the activity's push
     const selected = { ...blank, [`needs.${select}.outputs.head-sha`]: "before" };
     assert.equal(evaluate(expression, selected), "before", `${select} with no push`);
     if (push) {
-      assert.equal(evaluate(expression, { ...selected, [`needs.${push}.outputs.pushed-commit`]: "pushed" }), "pushed", `${push} over ${select}`);
+      assert.equal(evaluate(expression, { ...selected, [`needs.${push}.outputs.pushed-commit`]: "pushed" }), "pushed", `${file}: ${push} over ${select}`);
     }
+  }
   }
 });
 
-test("pr-unblock.yml: the resolve-conflicts model calls run only when the select job found a conflicted merge", () => {
-  const { gate, needs } = jobGate(UNBLOCK, "resolve-conflicts");
+test("pr-unblock-<activity>.yml: the resolve-conflicts model calls run only when the select job found a conflicted merge", () => {
+  const { gate, needs } = jobGate(unblockOf("resolve-conflicts"), "resolve-conflicts");
   assert.deepEqual(needs, ["resolve-conflicts-select"]);
   for (const [proceed, runs] of [["true", true], ["false", false], ["", false]]) {
     assert.equal(evaluate(gate, { "needs.resolve-conflicts-select.outputs.proceed": proceed, "vars.CLAUDE_API_KEYS_DISABLED": "" }), runs, JSON.stringify(proceed));
@@ -919,8 +927,8 @@ const FIX_CI_CALLS = ["fix-ci", "fix-ci-subscription", "fix-ci-fallback", "fix-c
 
 // A job whose needs include a skipped job is skipped unless its if: uses always() or !cancelled().
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
-test("pr-unblock.yml: every fix-ci job after a model call starts its if: with !cancelled()", () => {
-  const after = FIX_CI_JOBS.filter((job) => jobGate(UNBLOCK, job).needs.some((need) => FIX_CI_CALLS.includes(need)));
+test("pr-unblock-<activity>.yml: every fix-ci job after a model call starts its if: with !cancelled()", () => {
+  const after = FIX_CI_JOBS.filter((job) => jobGate(unblockOf(job), job).needs.some((need) => FIX_CI_CALLS.includes(need)));
   assert.deepEqual(after, [
     "fix-ci-handoff",
     "fix-ci-subscription",
@@ -934,10 +942,10 @@ test("pr-unblock.yml: every fix-ci job after a model call starts its if: with !c
     "apply-patch-rung-up",
     "fix-ci-unreported",
   ]);
-  for (const job of after) assert.match(jobGate(UNBLOCK, job).gate, /^\$\{\{ !cancelled\(\) && /, job);
+  for (const job of after) assert.match(jobGate(unblockOf(job), job).gate, /^\$\{\{ !cancelled\(\) && /, job);
 });
 
-test("pr-unblock.yml: fix-ci's fallback calls and unreported post decide on base jobs alone, whatever a model call reports", () => {
+test("pr-unblock-<activity>.yml: fix-ci's fallback calls and unreported post decide on base jobs alone, whatever a model call reports", () => {
   const forged = /needs\.fix-ci(?:-rung-up)?(?:-subscription|-fallback)?\.outputs\./;
   for (const job of [
     "fix-ci-handoff",
@@ -950,15 +958,15 @@ test("pr-unblock.yml: fix-ci's fallback calls and unreported post decide on base
     "fix-ci-rung-up-fallback",
     "fix-ci-unreported",
   ]) {
-    assert.doesNotMatch(jobGate(UNBLOCK, job).gate, forged, job);
+    assert.doesNotMatch(jobGate(unblockOf(job), job).gate, forged, job);
   }
   const sub = (posted, proceed = "true") =>
-    evaluate(jobGate(UNBLOCK, "fix-ci-subscription").gate, { "needs.fix-ci-context.outputs.proceed": proceed, "needs.fix-ci-handoff.outputs.posted": posted });
+    evaluate(jobGate(unblockOf("fix-ci-subscription"), "fix-ci-subscription").gate, { "needs.fix-ci-context.outputs.proceed": proceed, "needs.fix-ci-handoff.outputs.posted": posted });
   assert.equal(sub("false"), true);
   assert.equal(sub("true"), false);
   assert.equal(sub("false", "false"), false);
   const rungUp = (result, posted) =>
-    evaluate(jobGate(UNBLOCK, "fix-ci-rung-up-subscription").gate, {
+    evaluate(jobGate(unblockOf("fix-ci-rung-up-subscription"), "fix-ci-rung-up-subscription").gate, {
       "needs.fix-ci-context.outputs.proceed": "true",
       "needs.fix-ci-rung-up.result": result,
       "needs.fix-ci-rung-up-handoff.outputs.posted": posted,
@@ -967,12 +975,12 @@ test("pr-unblock.yml: fix-ci's fallback calls and unreported post decide on base
   assert.equal(rungUp("success", "true"), false);
   assert.equal(rungUp("skipped", ""), false, "no rung-up call, no rung-up fallback");
   for (const [proceed, runs] of [["true", true], ["false", false], ["", false]]) {
-    assert.equal(evaluate(jobGate(UNBLOCK, "fix-ci-unreported").gate, { "needs.fix-ci-context.outputs.proceed": proceed }), runs, JSON.stringify(proceed));
+    assert.equal(evaluate(jobGate(unblockOf("fix-ci-unreported"), "fix-ci-unreported").gate, { "needs.fix-ci-context.outputs.proceed": proceed }), runs, JSON.stringify(proceed));
   }
 });
 
-test("pr-unblock.yml: apply-patch runs on a written or empty patch, or a refused collection, from the leg that answered", () => {
-  const { gate } = jobGate(UNBLOCK, "apply-patch");
+test("pr-unblock-<activity>.yml: apply-patch runs on a written or empty patch, or a refused collection, from the leg that answered", () => {
+  const { gate } = jobGate(unblockOf("apply-patch"), "apply-patch");
   const runs = (subResult, sub, first, fbResult = "skipped", fb = []) =>
     evaluate(gate, {
       "needs.fix-ci-fallback.result": fbResult,
@@ -1009,9 +1017,9 @@ function jobOutput(file, job, name) {
     .join(" ");
 }
 
-test("pr-unblock.yml: fix-ci-context hands a stale head to apply-base-merge only on a clean merge, else to the fixer as before", () => {
+test("pr-unblock-<activity>.yml: fix-ci-context hands a stale head to apply-base-merge only on a clean merge, else to the fixer as before", () => {
   const TIP = "b".repeat(40);
-  const caller = jobBlock(UNBLOCK, "fix-ci-context").join("\n");
+  const caller = jobBlock(unblockOf("fix-ci-context"), "fix-ci-context").join("\n");
   assert.match(caller, /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m);
   assert.match(caller, /^ {6}activity: fix-ci$/m);
   const outputs = (stale, state, proceed = "false", skip = "") => {
@@ -1051,13 +1059,13 @@ test("pr-unblock.yml: fix-ci-context hands a stale head to apply-base-merge only
   assert.equal(upload(TIP, "clean", "false"), false);
 });
 
-test("pr-unblock.yml: apply-base-merge pushes the clean merge through the merge-base row as a fix-ci commit, and only on base-merge", () => {
-  const { gate, needs } = jobGate(UNBLOCK, "apply-base-merge");
+test("pr-unblock-<activity>.yml: apply-base-merge pushes the clean merge through the merge-base row as a fix-ci commit, and only on base-merge", () => {
+  const { gate, needs } = jobGate(unblockOf("apply-base-merge"), "apply-base-merge");
   assert.deepEqual(needs, ["fix-ci-context"]);
   for (const [value, runs] of [["true", true], ["false", false], ["", false]]) {
     assert.equal(evaluate(gate, { "needs.fix-ci-context.outputs.base-merge": value }), runs, JSON.stringify(value));
   }
-  const block = jobBlock(UNBLOCK, "apply-base-merge").join("\n");
+  const block = jobBlock(unblockOf("apply-base-merge"), "apply-base-merge").join("\n");
   for (const line of ["activity: apply-patch", "patch-activity: fix-ci", "patch-prepare: merge-base", "patch-merge-state: clean"]) {
     assert.match(block, new RegExp(`^ {6}${line}$`, "m"), line);
   }
@@ -1065,13 +1073,13 @@ test("pr-unblock.yml: apply-base-merge pushes the clean merge through the merge-
   assert.doesNotMatch(block, /secrets:/);
 });
 
-test("pr-unblock.yml: address-feedback's and review-dependency's fallback calls start on base jobs alone, whatever a model call reports", () => {
+test("pr-unblock-<activity>.yml: address-feedback's and review-dependency's fallback calls start on base jobs alone, whatever a model call reports", () => {
   for (const [first, handoff, sub, select] of [
     ["address-feedback", "address-feedback-handoff", "address-feedback-subscription", "address-feedback-select"],
     ["review-dependency", "review-dependency-handoff", "review-dependency-subscription", "review-dependency-select"],
   ]) {
     const forged = new RegExp(`needs\\.${first}(?:-subscription)?\\.outputs\\.`);
-    assert.doesNotMatch(jobGate(UNBLOCK, sub).gate, forged, sub);
+    assert.doesNotMatch(jobGate(unblockOf(sub), sub).gate, forged, sub);
     const forgeries = [
       { "lane-class": "credit-stop", "credential-present": "true", "handed-off": "true" },
       { "lane-class": "", "credential-present": "false", "handed-off": "true" },
@@ -1084,14 +1092,14 @@ test("pr-unblock.yml: address-feedback's and review-dependency's fallback calls 
         [`needs.${handoff}.outputs.posted`]: posted,
       });
       const label = JSON.stringify(outputs);
-      assert.equal(evaluate(jobGate(UNBLOCK, sub).gate, context("true")), false, `${sub} after a posted check, ${label}`);
-      assert.equal(evaluate(jobGate(UNBLOCK, sub).gate, context("false")), true, `${sub} after no posted check, ${label}`);
-      assert.equal(evaluate(jobGate(UNBLOCK, sub).gate, context("false", "false")), false, `${sub} with no proceed, ${label}`);
+      assert.equal(evaluate(jobGate(unblockOf(sub), sub).gate, context("true")), false, `${sub} after a posted check, ${label}`);
+      assert.equal(evaluate(jobGate(unblockOf(sub), sub).gate, context("false")), true, `${sub} after no posted check, ${label}`);
+      assert.equal(evaluate(jobGate(unblockOf(sub), sub).gate, context("false", "false")), false, `${sub} with no proceed, ${label}`);
     }
-    assert.deepEqual(jobGate(UNBLOCK, sub).needs, [select, first, handoff]);
-    assert.doesNotMatch(jobGate(UNBLOCK, handoff).gate, forged, handoff);
+    assert.deepEqual(jobGate(unblockOf(sub), sub).needs, [select, first, handoff]);
+    assert.doesNotMatch(jobGate(unblockOf(handoff), handoff).gate, forged, handoff);
     for (const [proceed, runs] of [["true", true], ["false", false], ["", false]]) {
-      assert.equal(evaluate(jobGate(UNBLOCK, handoff).gate, { [`needs.${select}.outputs.proceed`]: proceed }), runs, `${handoff} ${JSON.stringify(proceed)}`);
+      assert.equal(evaluate(jobGate(unblockOf(handoff), handoff).gate, { [`needs.${select}.outputs.proceed`]: proceed }), runs, `${handoff} ${JSON.stringify(proceed)}`);
     }
   }
 });
@@ -1121,24 +1129,18 @@ const ACTIVITY_FIRST_JOBS = [
   "fix-ci-context",
 ];
 
-test("pr-unblock.yml: a dispatcher on an older copy of its file reads no PR in any activity's first job", () => {
-  const text = read(UNBLOCK);
-  const blocks = text.slice(text.indexOf("\njobs:\n")).split(/\n {2}(?=[a-z-]+:\n)/).slice(1);
-  const starts = blocks.filter((block) => !/^ {4}needs:/m.test(block)).map((block) => block.split(":")[0]);
-  assert.deepEqual(starts, ["check-dispatcher-current", ...ACTIVITY_FIRST_JOBS], "every other job waits on a job");
-  const wf = workflowText(text);
-  const current = wf.job("check-dispatcher-current");
+test("pr-unblock-<activity>.yml: a dispatcher on an older copy of its file reads no PR in any activity's first job", () => {
+  const startsOf = (file) => {
+    const text = read(file);
+    const blocks = text.slice(text.indexOf("\njobs:\n")).split(/\n {2}(?=[a-z-]+:\n)/).slice(1);
+    return blocks.filter((block) => !/^ {4}needs:/m.test(block)).map((block) => block.split(":")[0]);
+  };
+  assert.deepEqual(startsOf("pr-unblock-review-dependency.yml"), ["check-dispatcher-current"], "review-dependency keeps the separate job: its select job holds no actions: read for dispatcher-current.sh's run read");
+  for (const job of ACTIVITY_FIRST_JOBS) assert.deepEqual(startsOf(unblockOf(job)), [job], `${job} is its file's only first job`);
+  const current = workflowText(read("pr-unblock-review-dependency.yml")).job("check-dispatcher-current");
   assert.match(current, /^ {8}run: bash \.base\/\.github\/scripts\/pr-unblock\/dispatcher-current\.sh$/m);
-  const separate = ifOf(current, 4);
-  assert.equal(
-    evaluate(separate, { "inputs.activity": "review-dependency" }),
-    true,
-    "review-dependency keeps the separate job: its select job holds no actions: read for dispatcher-current.sh's run read",
-  );
-  for (const activity of ["resolve-conflicts", "sync-shared-copies", "fix-test-scope", "address-feedback", "fix-ci"]) {
-    assert.equal(evaluate(separate, { "inputs.activity": activity }), false, `${activity} starts no separate job`);
-  }
-  const dependency = jobGate(UNBLOCK, "review-dependency-select");
+  const wf = { job: (job) => workflowText(read(unblockOf(job))).job(job) };
+  const dependency = jobGate(unblockOf("review-dependency-select"), "review-dependency-select");
   assert.deepEqual(dependency.needs, ["check-dispatcher-current"]);
   assert.match(dependency.gate, /needs\.check-dispatcher-current\.outputs\.stale != 'true'/);
   for (const job of ACTIVITY_FIRST_JOBS) {
@@ -1263,11 +1265,11 @@ test("pr-unblock-dispatch.yml: only a push cancels the dispatcher run going; a t
 });
 
 const THIRD_HOPS = [
-  ["pr-unblock.yml", "resolve-conflicts"],
-  ["pr-unblock.yml", "address-feedback"],
-  ["pr-unblock.yml", "review-dependency"],
-  ["pr-unblock.yml", "fix-ci"],
-  ["pr-unblock.yml", "fix-ci-rung-up"],
+  ["pr-unblock-resolve-conflicts.yml", "resolve-conflicts"],
+  ["pr-unblock-address-feedback.yml", "address-feedback"],
+  ["pr-unblock-review-dependency.yml", "review-dependency"],
+  ["pr-unblock-fix-ci.yml", "fix-ci"],
+  ["pr-unblock-fix-ci.yml", "fix-ci-rung-up"],
   ["pr-refine.yml", "fix-docs"],
   ["work-resolve-issue.yml", "resolve-issue"],
 ];
@@ -1318,7 +1320,7 @@ test("every read-runner lane starts its fallback call only on its handoff jobs' 
     assert.match(subBlock, new RegExp(`\\n {6}fallback-ready: \\$\\{\\{ needs\\.${handoff}\\.outputs\\.fallback-ready \\}\\}\\n`), sub);
     assert.doesNotMatch(subBlock, /FALLBACK_CLAUDE_CODE_OAUTH_TOKEN/, sub);
     const handoffBlock = jobBlock(file, handoff).join("\n");
-    if (file === UNBLOCK) {
+    if (UNBLOCK_FILES.includes(file)) {
       assert.match(handoffBlock, /\n {4}uses: \.\/\.github\/workflows\/pr-unblock-handoff\.yml\b/, handoff);
       assert.match(handoffBlock, /\n {6}fallback-claude-code-oauth-token: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}\n/, handoff);
       assert.doesNotMatch(handoffBlock.replace("secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN", ""), /secrets\./, `${handoff} passes only the fallback token`);
@@ -1525,7 +1527,7 @@ for (const [job, written] of [
   ["resolve-conflicts-select", "\ndefault-base=true\n"],
   ["address-feedback-select", "\n"],
   ["review-dependency-select", "\n"],
-]) test(`pr-unblock.yml: ${job} stops on a head outside this repository, before any sha output`, () => {
+]) test(`pr-unblock-<activity>.yml: ${job} stops on a head outside this repository, before any sha output`, () => {
   const script = headRun(job);
   const repo = "melodic-software/claude-code-plugins";
   const sha = "a".repeat(40);
@@ -1562,7 +1564,7 @@ for (const [job, written] of [
   }
 });
 
-test("pr-unblock.yml: address-feedback-select hands the head step's PR read to the select step", () => {
+test("pr-unblock-<activity>.yml: address-feedback-select hands the head step's PR read to the select step", () => {
   const file = (step) => /^ {8}PULL_FILE: (.+)$/m.exec(actionStepBlock("select-pr-unblock-activity", step).join("\n"))?.[1];
   assert.match(file("Read the PR head") ?? "", /^\$\{\{ runner\.temp \}\}\/pr-head\.json$/);
   assert.equal(file("Select the review threads"), file("Read the PR head"));
@@ -1573,7 +1575,7 @@ const HEAD_SCRIPT = readFileSync(new URL("./check-pr-head.sh", import.meta.url),
 
 function headRun(job) {
   const activity = job.replace(/-select$/, "");
-  const caller = jobBlock(UNBLOCK, job).join("\n");
+  const caller = jobBlock(unblockOf(job), job).join("\n");
   assert.match(caller, /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m, `${job} calls pr-unblock-select.yml`);
   assert.match(caller, new RegExp(`^ {6}activity: ${activity}$`, "m"), `${job} passes activity ${activity}`);
   const headStep = actionStepBlock("select-pr-unblock-activity", "Read the PR head");
@@ -1589,7 +1591,7 @@ function placeReader(dir) {
 }
 
 for (const job of ["resolve-conflicts-select", "sync-shared-copies-select", "address-feedback-select", "review-dependency-select", "fix-test-scope-select"]) {
-  test(`pr-unblock.yml: ${job} reads the PR head through the shared helper from the default branch checkout`, () => {
+  test(`pr-unblock-<activity>.yml: ${job} reads the PR head through the shared helper from the default branch checkout`, () => {
     const activity = headRun(job).split(" ").at(-1);
     const branch = new RegExp(`^ {2}${activity}\\)\\n([\\s\\S]*?)^ {4};;$`, "m").exec(HEAD_SCRIPT)?.[1] ?? "";
     assert.match(branch, /^ {4}read_pr_fields "\$PR_NUMBER" '[^']+' \|\| exit 1$/m, `${activity} reads through read_pr_fields`);
@@ -1598,7 +1600,7 @@ for (const job of ["resolve-conflicts-select", "sync-shared-copies-select", "add
   });
 }
 
-test("pr-unblock.yml: resolve-conflicts-select classifies a failed PR read and retries only a transient one", () => {
+test("pr-unblock-<activity>.yml: resolve-conflicts-select classifies a failed PR read and retries only a transient one", () => {
   const script = headRun("resolve-conflicts-select");
   const repo = "melodic-software/claude-code-plugins";
   const sha = "a".repeat(40);
@@ -1681,8 +1683,8 @@ for (const [activity, select] of [
   ["address-feedback", "address-feedback-select"],
   ["review-dependency", "review-dependency-select"],
   ["fix-ci", "fix-ci-context"],
-]) test(`pr-unblock.yml: ${activity}-not-run posts nothing with no head-sha output`, () => {
-  const { gate } = jobGate(UNBLOCK, `${activity}-not-run`);
+]) test(`pr-unblock-<activity>.yml: ${activity}-not-run posts nothing with no head-sha output`, () => {
+  const { gate } = jobGate(unblockOf(`${activity}-not-run`), `${activity}-not-run`);
   for (const proceed of ["", "false"]) {
     assert.equal(
       evaluate(gate, {
@@ -1964,17 +1966,17 @@ test("refine: the dispatch waits out a rate-limit reset for WAIT_BUDGET_SECONDS.
 });
 
 test("the CDN pins sync runs in a digest-pinned container without a token, as the runner user that owns the result directory", () => {
-  const sync = workflowText(read(UNBLOCK)).job("review-cdn-pins-sync");
+  const sync = workflowText(read("pr-unblock-review-dependency.yml")).job("review-cdn-pins-sync");
   assert.match(sync, /^    permissions: \{\}$/m);
   assert.match(sync, /docker run --rm -i --user "\$\(id -u\):\$\(id -g\)" --cap-drop ALL --security-opt no-new-privileges /);
   assert.match(sync, /^          CDN_SYNC_IMAGE: node:[\d.]+-slim@sha256:[a-f0-9]{64}$/m);
   assert.match(sync, /"\$request:\/request:ro"/);
   assert.match(sync, /\[script, "sync", work\]/);
   assert.doesNotMatch(sync, /token|secrets\.|actions\/checkout|--env|-e /i);
-  const patch = workflowText(read(UNBLOCK)).job("review-cdn-pins-sync-patch");
+  const patch = workflowText(read("pr-unblock-review-dependency.yml")).job("review-cdn-pins-sync-patch");
   assert.match(patch, /sha256sum/);
   assert.match(patch, /name: patch-pr-unblock-review-dependency-/);
-  const apply = workflowText(read(UNBLOCK)).job("apply-cdn-pins-sync");
+  const apply = workflowText(read("pr-unblock-review-dependency.yml")).job("apply-cdn-pins-sync");
   assert.match(apply, /patch-prepare: cdn-pins-sync/);
   assert.match(apply, /patch-sha256: .*review-cdn-pins-sync-patch\.outputs\.pin-sha256/);
 });

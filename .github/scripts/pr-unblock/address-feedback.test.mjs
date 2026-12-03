@@ -807,7 +807,7 @@ test("REVIEW_ROUNDS sets the cap, an unset one falls back to 2, and a bad one th
 });
 
 test("model-job check runs count rounds the reply job never recorded", async () => {
-  const check = (conclusion, slug = "github-actions", name = "pr-unblock / address-feedback") => ({ name, conclusion, app: { slug } });
+  const check = (conclusion, slug = "github-actions", name = "pr-unblock-address-feedback / address-feedback") => ({ name, conclusion, app: { slug } });
   const checks = (...perCommit) => Object.fromEntries(perCommit.map((runs, i) => [String(i).repeat(40), runs]));
   const capped = await run(fakeApi({ checks: checks([check("success")], [check("failure")]) }));
   assert.equal(capped.decision, "proceed");
@@ -816,7 +816,7 @@ test("model-job check runs count rounds the reply job never recorded", async () 
   for (const ignored of [
     checks([check("success")], [check("neutral")]),
     checks([check("success")], [check("success", "other-app")]),
-    checks([check("success")], [check("success", "github-actions", "pr-unblock / publish-feedback")]),
+    checks([check("success")], [check("success", "github-actions", "pr-unblock-address-feedback / publish-feedback")]),
   ]) {
     const result = await run(fakeApi({ checks: ignored }));
     assert.equal(result.decision, "proceed");
@@ -853,7 +853,7 @@ test("below the cap, a fix request changes nothing: every kept thread runs", asy
   assert.deepEqual(result.file.threads.map((row) => row.id), ["PRRT_1", "PRRT_2"]);
 });
 
-const check = (completedAt, conclusion = "success") => ({ name: "pr-unblock / address-feedback", conclusion, app: { slug: "github-actions" }, completed_at: completedAt });
+const check = (completedAt, conclusion = "success") => ({ name: "pr-unblock-address-feedback / address-feedback", conclusion, app: { slug: "github-actions" }, completed_at: completedAt });
 for (const [label, overrides] of [
   ["a fix request older than the last round marker", { minute: 5 }],
   ["a fix request older than the last round's model check run", { checks: { [HEAD]: [check(at(25))] } }],
@@ -1069,43 +1069,6 @@ test("model-job check runs count toward the fresh fixer's bound as round markers
     select({ api: fakeApi({ reviewComments, reviews, checks: runs(n) }), pr: 42, headSha: HEAD, repository: "o/r", appId: APP, reviewerId: REVIEWER, maxRounds: 3 });
   assert.equal((await after(3)).decision, "proceed");
   assert.equal((await after(4)).escalationReason, "feedback-not-converging");
-});
-
-test("model rounds under the old and the new check name add up to the fresh fixer's bound", async () => {
-  const NEW = "pr-unblock-address-feedback / address-feedback";
-  const OLD = "pr-unblock / address-feedback";
-  const reviewComments = [comment(100, ACTIONS_BOT, { body: CODE_FINDING, created_at: at(0) })];
-  const reviews = [{ id: 10, user: { id: ACTIONS_BOT }, commit_id: HEAD }];
-  const shas = (n) => Array.from({ length: n }, (_, i) => String(i + 1).repeat(40));
-  const listing = (commits, ran) => commits.map((sha) => ({ sha, runs: ran.includes(sha) ? [{ ...check(at(10)) }] : [] }));
-  const after = (listings) => {
-    const named = (name) => (listing) => listing.map(({ sha, runs }) => ({ sha, runs: runs.map((run) => ({ ...run, name })) }));
-    const byName = { [NEW]: named(NEW)(listings.new), [OLD]: named(OLD)(listings.old) };
-    const api = { ...fakeApi({ reviewComments, reviews }), listModelRounds: async (pr, name) => byName[name] ?? [] };
-    return select({ api, pr: 42, headSha: HEAD, repository: "o/r", appId: APP, reviewerId: REVIEWER, maxRounds: 3 });
-  };
-  const [c1, c2, c3, c4] = shas(4);
-  const split = (commits, oldRan, newRan) => after({ old: listing(commits, oldRan), new: listing(commits, newRan) });
-  assert.equal((await split([c1, c2, c3], [c1, c2], [c3])).decision, "proceed", "three rounds split across names stay under the bound");
-  assert.equal((await split([c1, c2, c3, c4], [c1, c2], [c3, c4])).escalationReason, "feedback-not-converging", "two old-name plus two new-name rounds reach the bound");
-  assert.equal((await split([c1, c2, c3, c4], [], [c1, c2, c3, c4])).escalationReason, "feedback-not-converging", "four new-name rounds reach the bound");
-  assert.equal((await split([c1, c2, c3], [c1, c2], [c1, c3])).decision, "proceed", "a commit with a run under both names is one round");
-});
-
-test("model rounds count per commit when the two name listings walk different commits in a different order", async () => {
-  const NEW = "pr-unblock-address-feedback / address-feedback";
-  const OLD = "pr-unblock / address-feedback";
-  const reviewComments = [comment(100, ACTIONS_BOT, { body: CODE_FINDING, created_at: at(0) })];
-  const reviews = [{ id: 10, user: { id: ACTIONS_BOT }, commit_id: HEAD }];
-  const [c1, c2, c3, c4] = Array.from({ length: 4 }, (_, i) => String(i + 1).repeat(40));
-  const ran = (name) => [{ ...check(at(10)), name }];
-  const byName = {
-    [OLD]: [{ sha: c1, runs: ran(OLD) }, { sha: c2, runs: ran(OLD) }, { sha: c3, runs: [] }],
-    [NEW]: [{ sha: c4, runs: ran(NEW) }, { sha: c3, runs: ran(NEW) }, { sha: c2, runs: [] }, { sha: c1, runs: [] }],
-  };
-  const api = { ...fakeApi({ reviewComments, reviews }), listModelRounds: async (pr, name) => byName[name] ?? [] };
-  const result = await select({ api, pr: 42, headSha: HEAD, repository: "o/r", appId: APP, reviewerId: REVIEWER, maxRounds: 3 });
-  assert.equal(result.escalationReason, "feedback-not-converging", "c1 and c2 (old name) plus c3 and c4 (new name) are four rounds");
 });
 
 test("round markers count only when the lanes App posted them as the first line", async () => {
@@ -1713,7 +1676,7 @@ test("after a Codex finding, a trusted person's reply follows the reviewer bot's
 
 const modelRounds = (n) => ({
   [HEAD]: [],
-  ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`c${i + 1}`, [{ name: "pr-unblock / address-feedback", app: { slug: "github-actions" }, conclusion: "success", completed_at: at(10) }]])),
+  ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`c${i + 1}`, [{ name: "pr-unblock-address-feedback / address-feedback", app: { slug: "github-actions" }, conclusion: "success", completed_at: at(10) }]])),
 });
 
 test("at the round cap a Codex finding is a bot finding: it gets the fresh fixer's round, not a person", async () => {
@@ -2001,7 +1964,7 @@ test("select asks for model rung 1 only after a lane stop on the head's reply ch
   const withReply = (replyRuns) => {
     const api = fakeApi();
     const base = api.listCheckRuns;
-    return { ...api, listCheckRuns: async (sha, name) => (name === "pr-unblock / publish-feedback" ? replyRuns : base(sha, name)) };
+    return { ...api, listCheckRuns: async (sha, name) => (name === "pr-unblock-address-feedback / publish-feedback" ? replyRuns : base(sha, name)) };
   };
   const rungOf = async (replyRuns) => (await select({ api: withReply(replyRuns), pr: 42, headSha: HEAD, repository: "o/r", appId: APP, reviewerId: REVIEWER, maxRounds: 3 })).modelRung;
   assert.equal(await rungOf([stop]), "1");
@@ -2010,14 +1973,13 @@ test("select asks for model rung 1 only after a lane stop on the head's reply ch
   assert.equal(await rungOf([{ ...stop, output: { title: "Skipped: no-model-turn" } }]), "");
 });
 
-test("select asks for model rung 1 after a lane stop on the head's reply check under either name", async () => {
+test("select asks for model rung 1 after a lane stop on the head's reply check, not on its model check", async () => {
   const stop = { status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, app: { id: 15368 } };
   const rungOf = async (stoppedName) => {
     const api = { ...fakeApi(), listCheckRuns: async (sha, name) => (name === stoppedName ? [{ ...stop, name }] : []) };
     return (await select({ api, pr: 42, headSha: HEAD, repository: "o/r", appId: APP, reviewerId: REVIEWER, maxRounds: 3 })).modelRung;
   };
-  assert.equal(await rungOf("pr-unblock-address-feedback / publish-feedback"), "1", "a stop under the new name");
-  assert.equal(await rungOf("pr-unblock / publish-feedback"), "1", "a stop under the old name");
+  assert.equal(await rungOf("pr-unblock-address-feedback / publish-feedback"), "1", "a stop on the reply check");
   assert.equal(await rungOf("pr-unblock-address-feedback / address-feedback"), "", "a stop on the model check is not a reply stop");
 });
 
@@ -2903,21 +2865,21 @@ const roundsApi = (answer, rest = {}) => {
   };
   return { urls, api: createGitHubApi({ token: "t", repository: "o/r", apiUrl: "https://api", graphqlUrl: "https://gql", fetch }) };
 };
-const restRuns = (sha) => `https://api/repos/o/r/commits/${sha}/check-runs?check_name=pr-unblock%20%2F%20address-feedback&filter=all&per_page=100`;
+const restRuns = (sha) => `https://api/repos/o/r/commits/${sha}/check-runs?check_name=pr-unblock-address-feedback%20%2F%20address-feedback&filter=all&per_page=100`;
 
 test("listModelRounds reads every commit's model runs in one GraphQL query, in listCheckRuns' shape, once each when a suite repeats", async () => {
   const { urls, api } = roundsApi(
     roundsAnswer([
-      { oid: "a".repeat(40), runs: [{ databaseId: 1, name: "pr-unblock / address-feedback", conclusion: "SUCCESS", completedAt: "2026-11-21T15:19:12Z" }, { databaseId: 2, name: "pr-unblock / address-feedback", conclusion: null, completedAt: null }], repeats: 2 },
+      { oid: "a".repeat(40), runs: [{ databaseId: 1, name: "pr-unblock-address-feedback / address-feedback", conclusion: "SUCCESS", completedAt: "2026-11-21T15:19:12Z" }, { databaseId: 2, name: "pr-unblock-address-feedback / address-feedback", conclusion: null, completedAt: null }], repeats: 2 },
       { oid: "b".repeat(40) },
     ]),
   );
-  assert.deepEqual(await api.listModelRounds(17939, "pr-unblock / address-feedback"), [
+  assert.deepEqual(await api.listModelRounds(17939, "pr-unblock-address-feedback / address-feedback"), [
     {
       sha: "a".repeat(40),
       runs: [
-        { id: 1, name: "pr-unblock / address-feedback", app: { slug: "github-actions" }, conclusion: "success", completed_at: "2026-11-21T15:19:12Z" },
-        { id: 2, name: "pr-unblock / address-feedback", app: { slug: "github-actions" }, conclusion: null, completed_at: null },
+        { id: 1, name: "pr-unblock-address-feedback / address-feedback", app: { slug: "github-actions" }, conclusion: "success", completed_at: "2026-11-21T15:19:12Z" },
+        { id: 2, name: "pr-unblock-address-feedback / address-feedback", app: { slug: "github-actions" }, conclusion: null, completed_at: null },
       ],
     },
     { sha: "b".repeat(40), runs: [] },
@@ -2927,12 +2889,12 @@ test("listModelRounds reads every commit's model runs in one GraphQL query, in l
 
 test("listModelRounds reads a commit over REST when its suites or runs run past a page", async () => {
   const [a, b, c] = ["a", "b", "c"].map((x) => x.repeat(40));
-  const kept = { name: "pr-unblock / address-feedback", app: { slug: "github-actions" }, conclusion: "failure" };
+  const kept = { name: "pr-unblock-address-feedback / address-feedback", app: { slug: "github-actions" }, conclusion: "failure" };
   const { urls, api } = roundsApi(roundsAnswer([{ oid: a, suitesMore: true }, { oid: b, runsMore: true }, { oid: c }]), {
     [restRuns(a)]: { check_runs: [kept] },
     [restRuns(b)]: { check_runs: [] },
   });
-  assert.deepEqual(await api.listModelRounds(1, "pr-unblock / address-feedback"), [{ sha: a, runs: [kept] }, { sha: b, runs: [] }, { sha: c, runs: [] }]);
+  assert.deepEqual(await api.listModelRounds(1, "pr-unblock-address-feedback / address-feedback"), [{ sha: a, runs: [kept] }, { sha: b, runs: [] }, { sha: c, runs: [] }]);
   assert.deepEqual(urls, ["https://gql", restRuns(a), restRuns(b)]);
 });
 
@@ -2943,6 +2905,6 @@ test("listModelRounds reads every commit over REST for a PR past 100 commits", a
     [restRuns(shas[0])]: { check_runs: [{ name: "x" }] },
     [restRuns(shas[1])]: { check_runs: [] },
   });
-  assert.deepEqual(await api.listModelRounds(7, "pr-unblock / address-feedback"), [{ sha: shas[0], runs: [{ name: "x" }] }, { sha: shas[1], runs: [] }]);
+  assert.deepEqual(await api.listModelRounds(7, "pr-unblock-address-feedback / address-feedback"), [{ sha: shas[0], runs: [{ name: "x" }] }, { sha: shas[1], runs: [] }]);
   assert.deepEqual(urls, ["https://gql", "https://api/repos/o/r/pulls/7/commits?per_page=100", restRuns(shas[0]), restRuns(shas[1])]);
 });

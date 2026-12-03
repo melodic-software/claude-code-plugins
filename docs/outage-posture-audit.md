@@ -162,7 +162,7 @@ cites #13671's head, the change that made `gh_read` the one retry layer.
 
 ## pr-unblock
 
-The lane runs from `.github/workflows/pr-unblock.yml`, with the dispatchers
+The lane runs from the six `.github/workflows/pr-unblock-<activity>.yml` files, with the dispatchers
 `.github/workflows/pr-unblock-dispatch.yml` and `.github/workflows/pr-dispatch-feedback.yml`.
 
 | Element | Verdict | Evidence | Why |
@@ -397,8 +397,8 @@ cron, but two hourly sweeps take a held issue up again: work-unblock's `readmitR
 admission on a `status: ready` issue in no queue, and the triage sweep dispatches intake on one with
 no `status:` label. The triage sweep reads a `held:` notice as it reads a failure annotation
 (`triage-sweep.mjs` `classifyRun`), so a hold on a 5xx stays forgiven and a hold on any other
-status counts. A hold also sets the apply-verdict job's `held` output, and `refine-select` runs only
-when it is empty (`.github/workflows/intake-triage.yml`), so no refinement acts on a verdict whose
+status counts. A hold also sets the apply-verdict job's `held` output, and `elaborate-select` runs only
+when it is empty (`.github/workflows/intake-triage.yml`), so no elaboration acts on a verdict whose
 result is unknown.
 
 Part 2 also fixed pr-verify's element 2 fault gap, with tests. When `resolve-pr.mjs` throws on a
@@ -449,7 +449,7 @@ no verdict is the retry signal. `fix-docs-dispatch.mjs` `docsRunsEnded`
 dispatches again after a red run but counts a green run that did not hold on a handoff read or an
 unread head as done, so a green hold that posts nothing
 would stop the retry a red run gets. pr-unblock's `fix-ci-unreported` reads the same failure
-(`.github/workflows/pr-unblock.yml`, `fix-ci-unreported`). A neutral check is no fix either, since
+(`.github/workflows/pr-unblock-fix-ci.yml`, `fix-ci-unreported`). A neutral check is no fix either, since
 babysit counts neutral as passing. A broker failure on pr-refine does not reach `decide.mjs`: off
 `pull_request` the report job posts no check on it (`.github/workflows/pr-run-activity-read.yml`,
 `Choose the head the check is posted on`).

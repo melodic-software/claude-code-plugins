@@ -3,6 +3,16 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.2] - 2026-12-03
+
+### Changed
+
+- `/implementation:implement` creates a missing feature branch the way the consuming project's instructions say (its worktree tool, a script, or `git checkout -b`), with `git checkout -b <branch>` as the fallback when they name no route.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
 ## [1.1.1] - 2026-12-02
 
 ### Fixed

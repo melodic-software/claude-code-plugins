@@ -567,10 +567,10 @@ const GATES = {
   "intake-triage.yml": {
     "check-kill-switch": "start",
     "apply-verdict": "switch",
-    "refine-select": "start",
-    "apply-refinement": "switch",
+    "elaborate-select": "start",
+    "apply-elaboration": "switch",
   },
-  "intake-triage-refine-leg.yml": { leg: "switch" },
+  "intake-triage-elaborate-leg.yml": { leg: "switch" },
   "maintenance-audit-lane-runs.yml": {
     collect: "start",
     "assess-units": "switch",
@@ -605,9 +605,6 @@ const GATES = {
   "pr-unblock-address-feedback.yml": { "adjudicate-feedback": "switch" },
   "pr-unblock-dispatch.yml": { dispatch: "switch", refine: "switch" },
   "pr-unblock-select.yml": { select: "switch" },
-  "pr-unblock.yml": {
-    "adjudicate-feedback": "switch",
-  },
   "pr-verify.yml": { "check-intent": ["switch", "defer"], "check-intent-subscription": "switch", "check-intent-fallback": "switch" },
   "upstream-apply-changelog.yml": {
     "select-release": "start",
@@ -624,7 +621,7 @@ const GATES = {
     "push-branches": "switch",
     publish: "switch",
   },
-  "work-resolve-issue.yml": { "check-admission": "switch", "pick-slot": "switch" },
+  "work-resolve-issue.yml": { "check-admission": "admission", "pick-slot": "switch" },
   "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch" },
 };
 
@@ -704,6 +701,10 @@ test("every gate in the workflows is classified, and only start gates read the b
       if (kind === "start") {
         assert.match(step, /^ {10}budget: "true"$/m, `${file} ${job} starts new work`);
         assert.doesNotMatch(step, /project:/, `${file} ${job}: the projection gate is the issue lane's alone`);
+      } else if (kind === "admission") {
+        assert.match(step, /^ {10}budget: "true"$/m, `${file} ${job} stops a budget-short run before its first API call`);
+        assert.match(step, /^ {10}project: "true"$/m, `${file} ${job} projects the window before its first API call`);
+        assert.doesNotMatch(step, /^ {10}(?:defer|wait-seconds|lane):/m, `${file} ${job} reads the budget once and never waits`);
       } else if (kind === "first-call") {
         assert.match(step, FIRST_CALL, `${file} ${job} starts new work on a starting caller's first call only`);
         assert.match(step, FIRST_CALL_PROJECT, `${file} ${job} projects the window on a starting caller's first call only`);
@@ -771,7 +772,7 @@ const budgetJobs = () =>
       const gates = (steps ?? []).flatMap((step, at) => (KILL_STEP.test(step) ? [at] : []));
       return kindsOf(kind)
         .map((each, index) => ({ file, job, cause: each === "defer" ? "defer" : "budget", steps, at: gates[index] ?? gates[0], each }))
-        .filter(({ each }) => each === "start" || each === "first-call" || each === "defer");
+        .filter(({ each }) => each === "start" || each === "admission" || each === "first-call" || each === "defer");
     }),
   );
 
@@ -886,7 +887,7 @@ async function runWaiting(env, answers) {
 const lowUntil = (resetIn) => () => rateLimitResponse({ headers: headersOf(5000, 313, NOW_S + resetIn) });
 const freshWindow = () => rateLimitResponse({ headers: headersOf(5000, 5000, NOW_S + 4000) });
 
-test("tonight's refine-select stop, 313 left and the reset 467 s out, waits for the reset and starts once after it", async () => {
+test("tonight's elaborate-select stop, 313 left and the reset 467 s out, waits for the reset and starts once after it", async () => {
   const { calls, lines, sleeps, outputs } = await runWaiting({ ...START, WAIT_SECONDS: String(WAIT_BUDGET_SECONDS.workResolveIssue) }, [lowUntil(467), freshWindow]);
   assert.deepEqual(sleeps, [468_000], "one wait, to a second past the reset");
   assert.equal(calls.length, 2, "one read before the wait and one after it");
@@ -919,7 +920,7 @@ test("a switch stop never waits", async () => {
   assert.deepEqual([calls.length, sleeps.length, outputs.cause], [0, 0, "switch"]);
 });
 
-test("only intake's refine-select waits, for WAIT_BUDGET_SECONDS.workResolveIssue, inside its timeout", () => {
+test("only intake's elaborate-select waits, for WAIT_BUDGET_SECONDS.workResolveIssue, inside its timeout", () => {
   const waiting = [];
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     for (const [job, steps] of Object.entries(stepsByJob(file))) {
@@ -927,10 +928,10 @@ test("only intake's refine-select waits, for WAIT_BUDGET_SECONDS.workResolveIssu
       if (gate) waiting.push({ file, job, seconds: /^ {10}wait-seconds: "?(\d+)"?$/m.exec(gate)?.[1] });
     }
   }
-  assert.deepEqual(waiting, [{ file: "intake-triage.yml", job: "refine-select", seconds: String(WAIT_BUDGET_SECONDS.workResolveIssue) }]);
+  assert.deepEqual(waiting, [{ file: "intake-triage.yml", job: "elaborate-select", seconds: String(WAIT_BUDGET_SECONDS.workResolveIssue) }]);
   const text = readFileSync(path.join(WORKFLOWS, "intake-triage.yml"), "utf8");
-  const minutes = Number(/^ {2}refine-select:\n(?: {4}.*\n)*? {4}timeout-minutes: (\d+)$/m.exec(text)?.[1]);
-  assert.ok(minutes * 60 >= 600 + WAIT_BUDGET_SECONDS.workResolveIssue, `refine-select's ${minutes} min hold ten minutes of work and the wait`);
+  const minutes = Number(/^ {2}elaborate-select:\n(?: {4}.*\n)*? {4}timeout-minutes: (\d+)$/m.exec(text)?.[1]);
+  assert.ok(minutes * 60 >= 600 + WAIT_BUDGET_SECONDS.workResolveIssue, `elaborate-select's ${minutes} min hold ten minutes of work and the wait`);
 });
 
 test("CLI writes proceed=true when both switches are exactly false and exits 0", () => {

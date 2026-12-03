@@ -9,7 +9,7 @@ import { loadTrustedList } from "../../actions/check-trusted-trigger/check-trust
 import { isDecisionComment, selectTrustedIssueComments } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { fieldEvents, issueStatusFromBase } from "../../actions/resolve-config/resolve-config.mjs";
 import { ACTIONS_BOT_ID, authorAdmitted, carriesSplit, closedByTrusted, driftShaped, finishedParent, humanWritten, REFINE_MARKER, webHostsFrom } from "../intake-triage/admit.mjs";
-import { driftIssue, loadRules, parentOf, personChecks, refinementSpec, specOf, SPLIT_CHILD_MARKER, splitChildBody, splitScope, taskItems, trustedDriftSpec } from "../intake-triage/issue-spec.mjs";
+import { driftIssue, loadRules, parentOf, personChecks, elaborationSpec, specOf, SPLIT_CHILD_MARKER, splitChildBody, splitScope, taskItems, trustedDriftSpec } from "../intake-triage/issue-spec.mjs";
 import { splitParentOf } from "../intake-triage/size-split.mjs";
 import { admittedAt, contentHash, matchesRecord, timeOf } from "../lib/admission-record.mjs";
 import { laneBranchPattern, WORK_RESOLVE_ISSUE } from "../lib/lane-branch.mjs";
@@ -168,7 +168,7 @@ export async function main({ env = process.env, github, log = console.log, write
       spec.commentCount === spec.comments.length && spec.body === (data.body ?? "")
         ? personChecks({ ...spec, comments: before }, humans, lanesAppId, taskList, () => webHostsFrom(env.ISSUE_LANE_WEB_HOSTS))
         : [];
-    const standing = moved.length > 0 ? refinementSpec(before, lanesAppId)?.databaseId : undefined;
+    const standing = moved.length > 0 ? elaborationSpec(before, lanesAppId)?.databaseId : undefined;
     let splitParent;
     let scope = null;
     if (spec.author?.__typename === "Bot" && spec.author.databaseId === lanesAppId && spec.body.startsWith(SPLIT_CHILD_MARKER)) {

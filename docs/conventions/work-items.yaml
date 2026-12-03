@@ -23,7 +23,6 @@ morning_brief:
     - pr-rate-merge-risk.yml
     - pr-verify.yml
     - pr-refine.yml
-    - pr-unblock.yml
     - pr-unblock-resolve-conflicts.yml
     - pr-unblock-address-feedback.yml
     - pr-unblock-review-dependency.yml

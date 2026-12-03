@@ -11,8 +11,8 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "PYTHON_FORMAT_ENABLED",
-              "--skip-unless-stdin-contains",
-              ".py",
+              "--skip-unless-batch-writes",
+              "\\.pyi?$",
               "${CLAUDE_PLUGIN_ROOT}/hooks/python-format.sh"
             ],
             "timeout": 15

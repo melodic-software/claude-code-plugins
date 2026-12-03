@@ -11,8 +11,8 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "GO_FORMAT_ENABLED",
-              "--skip-unless-stdin-contains",
-              ".go",
+              "--skip-unless-batch-writes",
+              "\\.go$",
               "${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh"
             ],
             "timeout": 15

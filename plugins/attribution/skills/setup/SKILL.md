@@ -48,7 +48,7 @@ deliberate human choice.
 | Argument | Action |
 |---|---|
 | *(empty)* or `check` | **Read-only.** Report the effective config, which layer supplies each value, and what a proposed change would alter. Writes nothing |
-| `apply` | Write the agreed keys to `<home>/attribution.yaml`, the team layer, or to `<home>/attribution.local.yaml` when the user asks for the personal override, and move the old user-global file (below) |
+| `apply` | Write the agreed keys to `<home>/attribution.yaml`, the team layer, or to `<home>/attribution.local.yaml` when the user asks for the personal override, and migrate the retired `.claude/` JSON files (Retired conventions below) |
 
 `check` is the default and never writes. `apply` writes only after the user has seen a `check`
 report naming every key it will change and the layer it will change it in. On a first run in a
@@ -96,7 +96,7 @@ an earlier one:
 | 2 | team | `<repo>/<home>/attribution.yaml` | the repository, tracked |
 | 3 | personal override | `<repo>/<home>/attribution.local.yaml` | one operator in one repo, gitignored |
 
-This plugin still reads, or reports as retired, the `.claude/` paths named here; until the plugin migrates, keep config where this page says it is read, then move it where [config locations](../../reference/config-locations.md) says.
+The detectors never read the retired JSON layers under `.claude/`; [Retired conventions](#retired-conventions) reports them, and `apply` migrates them into the YAML layers above.
 
 `apply` writes only the team layer and the personal override, never `userConfig`. Before it
 writes the personal override, `git check-ignore -q "<root>/<home>/attribution.local.yaml"` must exit 0; when

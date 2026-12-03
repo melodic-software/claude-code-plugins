@@ -835,7 +835,7 @@ test("an intake-triage.yml dispatch's check sends lane, activity and issue_numbe
 });
 
 test("any other caller's check sends only lane and activity", () => {
-  const run = request({ ...CHECK, CALLER_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-unblock.yml@refs/heads/main", CALLER_EVENT: "workflow_dispatch" }, CHECK_ALLOW);
+  const run = request({ ...CHECK, CALLER_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-unblock-fix-ci.yml@refs/heads/main", CALLER_EVENT: "workflow_dispatch" }, CHECK_ALLOW);
   assert.equal(run.status, 0, run.stdout);
   assert.deepEqual(Object.keys(JSON.parse(run.body)).sort(), ["activity", "lane"]);
 });

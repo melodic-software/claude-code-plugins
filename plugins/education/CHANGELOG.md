@@ -3,6 +3,12 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.10] - 2026-12-03
+
+### Changed
+
+- `/education:teach` points course-grounded claims at `/dometrain:dometrain-grounding`, the skill in Dometrain's official plugin, since this marketplace no longer ships a `dometrain` plugin.
+
 ## [3.2.9] - 2026-12-02
 
 ### Changed

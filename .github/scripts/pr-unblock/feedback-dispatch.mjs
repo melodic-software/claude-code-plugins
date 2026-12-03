@@ -13,16 +13,13 @@ import { LANES as REFIRE_LANES, tokenRefusal } from "../pr-merge/refire-refused.
 import { answeredIds, anyListed, askedComments, fixRequesters, humanGatedLabelFrom, isFixRequest, laneReader, MARKER_AUTHOR_ID, NO_ADOPTION, onReviewedHead, ownerAdoption, ownerAuthored, ownerPull, readTriggers, REQUEST_HISTORY_QUERY, requestHistoryOf, requestSkip, requestSkipLine, restMentions, reviewedHeads, reviewerIdsFrom, threadAuthors, trustedHumansFrom, VERIFY_NOTE_MARKER, withLaneBinding } from "./address-feedback.mjs";
 
 export { NO_ADOPTION, ownerAdoption, ownerAuthored };
-import { commentItems, gateSource, listLabelEvents, prHold, reviewReader, unblockCheckNames, unblockLane } from "./gate-source.mjs";
+import { commentItems, gateSource, listLabelEvents, prHold, reviewReader, unblockCheckName, unblockLane } from "./gate-source.mjs";
 import { emptyRecord, isHandled, markHandled, readRecord, RUN_ID, sendDispatch, startOf, writeRecord } from "./dispatch-record.mjs";
-import { anyHandles, KILL_SWITCH_STOP, LANE_STOP, laneStop, limitResetsAt, permanentlyHandles, staleStopHold, SWEEP_HEAD_CAP, unblockRuns, unblockWorkflow } from "./limit-stop.mjs";
+import { anyHandles, KILL_SWITCH_STOP, LANE_STOP, laneStop, limitResetsAt, permanentlyHandles, staleStopHold, SWEEP_HEAD_CAP, unblockWorkflow } from "./limit-stop.mjs";
 import { laneRecordStore } from "./lane-record-cache.mjs";
 import { clearable, clearedRoots, laneClearedFrom } from "./resolve-threads.mjs";
 import { budgetedFetch } from "./request-budget.mjs";
 import { FAIL as VERIFY_FAIL, final as capFinal, deadlineWarning, verifyReader } from "./verify-cap.mjs";
-
-const [checkName, earlierCheckName] = unblockCheckNames("address-feedback", "address-feedback");
-const [replyCheckName, earlierReplyCheckName] = unblockCheckNames("address-feedback", "publish-feedback");
 
 export const DEFAULTS = Object.freeze({
   base: "main",
@@ -30,10 +27,8 @@ export const DEFAULTS = Object.freeze({
   lane: unblockLane("address-feedback"),
   activity: "address-feedback",
   replyActivity: "publish-feedback",
-  checkName,
-  earlierCheckName,
-  replyCheckName,
-  earlierReplyCheckName,
+  checkName: unblockCheckName("address-feedback", "address-feedback"),
+  replyCheckName: unblockCheckName("address-feedback", "publish-feedback"),
   reviewWorkflows: Object.freeze([
     ".github/workflows/pr-review-hosted.yml",
     ".github/workflows/pr-review-security-hosted.yml",
@@ -67,11 +62,10 @@ export { SWEEP_HEAD_CAP };
 const newestStarted = (runs) => runs.reduce((a, b) => (startOf(b) > startOf(a) ? b : a), runs[0]);
 const isoSeconds = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const heldLabels = (pull, settings) => (pull.labels ?? []).map((label) => label.name).filter((name) => settings.holdLabels.includes(name));
-const namedRuns = async (api, sha, appId, names) => (await Promise.all(names.map((checkName) => api.listCheckRuns({ sha, checkName, appId })))).flat();
-const roundRuns = (api, settings, sha) => namedRuns(api, sha, settings.appId, [settings.checkName, settings.earlierCheckName]);
-const replyRuns = (api, settings, sha) => namedRuns(api, sha, settings.appId, [settings.replyCheckName, settings.earlierReplyCheckName]);
+const roundRuns = (api, settings, sha) => api.listCheckRuns({ sha, checkName: settings.checkName, appId: settings.appId });
+const replyRuns = (api, settings, sha) => api.listCheckRuns({ sha, checkName: settings.replyCheckName, appId: settings.appId });
 const slotEnabled = (resolved, name) => resolved?.lane.slots.some((slot) => slot.name === name && slot.enabled === true);
-const listRuns = (api, settings) => unblockRuns(api, "listWorkflowRuns", settings.workflow);
+const listRuns = (api, settings) => api.listWorkflowRuns(settings.workflow);
 const runSince = async ({ api, settings }, number, since) =>
   (await listRuns(api, settings)).find(
     (run) => isPrUnblockTitle(run.display_title, settings.activity, number) && !(Date.parse(run.created_at ?? "") < since),
@@ -311,7 +305,7 @@ export async function dispatchFeedback({
   }
   const head = upstream.head_sha;
   const cutoff = notesSince ?? requestSince;
-  if (cutoff === null && (isHandled(record, settings.checkName, head) || isHandled(record, settings.earlierCheckName, head))) {
+  if (cutoff === null && isHandled(record, settings.checkName, head)) {
     return skip(`head ${head} already has a ${settings.checkName} check run (recorded)`);
   }
   const titled = (run, number) => isPrUnblockTitle(run.display_title, settings.activity, number);
@@ -988,7 +982,7 @@ export async function recoverLost({ api, repository, appSenderId, log, settings 
   const context = { api, repository, appSenderId, log, settings, rest };
   let finished;
   const sentSince = async (number) => {
-    finished ??= unblockRuns(api, "listFinishedRunsSince", settings.workflow, lost.created_at);
+    finished ??= api.listFinishedRunsSince(settings.workflow, lost.created_at);
     return (await finished).find((run) => isPrUnblockTitle(run.display_title, settings.activity, number));
   };
   const dispatched = await sweepPulls(context, async (pull) => {

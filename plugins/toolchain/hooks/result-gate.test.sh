@@ -81,8 +81,14 @@ expect "AC5: a clean tree prints nothing even with a recorded FAIL" "0|" "$(stop
 expect "a non-Stop event prints nothing" "" \
   "$(printf '{"hook_event_name":"SubagentStop","cwd":"%s"}' "$R" | node "$HOOK" 2>/dev/null)"
 
+SCRATCH="$WORK/tmp"
+mkdir -p "$SCRATCH"
+expect "a clean tree leaves no scratch index behind" "0||" "$(stop false TMPDIR="$SCRATCH")|$(ls -A "$SCRATCH")"
+
 printf 'changed\n' >"$R/a.txt"
-out="$(stop false)"
+out="$(stop false TMPDIR="$SCRATCH")"
+expect "a changed tree is reported and leaves no scratch index behind" "yes|" \
+  "$([[ -n "$(message "$out")" ]] && echo yes)|$(ls -A "$SCRATCH")"
 expect "a changed tree with no record says so" "yes" \
   "$([[ "$(message "$out")" == *"no /toolchain:check or /toolchain:lint result is recorded for this tree"* ]] && echo yes)"
 expect "no record never blocks" "none" "$(decision "$out")"

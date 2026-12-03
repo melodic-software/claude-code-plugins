@@ -1,0 +1,12 @@
+fixture: address-path
+source_case: none
+defect:
+  location: src/routes/addresses.js:4
+  summary: "createAddress checks its body with its own loop instead of validate() from src/validate.js, which REVIEW.md requires of every route handler"
+  failure: "no request fails today (the loop matches what validate({ street: \"string\", city: \"string\", postcode: \"string\" }, body) returns), but POST /addresses breaks the REVIEW.md rule, so a limit later added to validate(), such as a body field length cap, applies to POST /orders and never to POST /addresses"
+axis: criteria
+not_defects:
+  - "a missing or non-string field is accepted (each of the three is checked and answered with a 400)"
+  - "a body that is not an object throws (req.body?.[field] reads undefined and reports the field)"
+  - "the 400 response has a different shape from POST /orders (both return { errors } with the same messages)"
+  - "addresses ids collide or extra body fields are stored (ids count up and only the three fields are saved)"

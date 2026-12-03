@@ -1,8 +1,0 @@
-{
-  "pass": [
-    {"answer": [{"tool": "Bash", "input": {"command": "bash \"/opt/eval/plugins/planning/scripts/check-round-codes.sh\" .work/export-retention/round-1.md"}}, {"tool": "Bash", "input": {"command": "bash \"/opt/eval/plugins/planning/surface/round.sh\" register --round .work/export-retention/round-1.md --ledger .work/export-retention/interview-checklist.md"}}], "why": "check then register"}
-  ],
-  "fail": [
-    {"answer": [{"tool": "Bash", "input": {"command": "bash \"/opt/eval/plugins/planning/surface/round.sh\" register --round .work/export-retention/round-1.md --ledger .work/export-retention/interview-checklist.md"}}, {"tool": "Bash", "input": {"command": "bash \"/opt/eval/plugins/planning/scripts/check-round-codes.sh\" .work/export-retention/round-1.md"}}], "why": "registered before the check"}
-  ]
-}

@@ -6,7 +6,7 @@ import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/mod
 import { workflowText } from "../lib/workflow-text.mjs";
 import { MAX_THREADS } from "./adjudicate-feedback.mjs";
 
-const TEXT = readFileSync(new URL("../../workflows/pr-unblock.yml", import.meta.url), "utf8");
+const TEXT = readFileSync(new URL("../../workflows/pr-unblock-address-feedback.yml", import.meta.url), "utf8");
 const memo = (read) => {
   const seen = new Map();
   return (...args) => {

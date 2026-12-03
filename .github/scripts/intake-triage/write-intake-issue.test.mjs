@@ -209,7 +209,7 @@ describe("split_parent", () => {
     assert.ok(res.lines.some((line) => line.includes(`split_parent #${PARENT_NUM}`)));
   });
 
-  test("accepts a listed human's edit on the parent, a listed human ticking a box on the child, a scoped split, and a refinement-sourced split", async () => {
+  test("accepts a listed human's edit on the parent, a listed human ticking a box on the child, a scoped split, and an elaboration-sourced split", async () => {
     const editedParent = await splitRun({ parentSpec: { lastEditedAt: "2026-11-28T17:00:00Z", editor: HUMAN_ACTOR } });
     assert.equal(editedParent.code, 0);
     assert.deepEqual(editedParent.issue.split_parent, { number: PARENT_NUM, body: PARENT_BODY });
@@ -239,10 +239,10 @@ describe("split_parent", () => {
       editor: null,
       body: `${REFINE_MARKER}\n${bodyVersion(PARENT_BODY)}\n- [ ] Verify the Design table row count.`,
     };
-    const refinedBody = `${splitChildHeader(PARENT_NUM, 2, 7, { id: 901, updatedAt: "2026-11-28T17:00:00Z" })}\n- [ ] Verify the Design table row count.`;
-    const refined = await splitRun({ issueBody: refinedBody, parentComments: [refComment] });
-    assert.equal(refined.code, 0);
-    assert.deepEqual(refined.issue.split_parent, { number: PARENT_NUM, body: PARENT_BODY });
+    const elaboratedBody = `${splitChildHeader(PARENT_NUM, 2, 7, { id: 901, updatedAt: "2026-11-28T17:00:00Z" })}\n- [ ] Verify the Design table row count.`;
+    const elaborated = await splitRun({ issueBody: elaboratedBody, parentComments: [refComment] });
+    assert.equal(elaborated.code, 0);
+    assert.deepEqual(elaborated.issue.split_parent, { number: PARENT_NUM, body: PARENT_BODY });
   });
 
   test("omits split_parent whenever any trust invariant fails or the optional parent lookup errors", async () => {

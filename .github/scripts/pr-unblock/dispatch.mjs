@@ -11,28 +11,23 @@ import { DEPENDABOT_ID, policyPath } from "./dependency-classify.mjs";
 import { dispatchDependencyReviews } from "./dependency-dispatch.mjs";
 import { emptyRecord, isHandled, markHandled, pruneRecord, readRecord, RUN_ID, sendDispatch, writeRecord } from "./dispatch-record.mjs";
 import { laneReader, withLaneBinding } from "./address-feedback.mjs";
-import { prHold, reviewReader, unblockCheckNames } from "./gate-source.mjs";
+import { prHold, reviewReader, unblockCheckName } from "./gate-source.mjs";
 import { shareWorkflowRuns } from "./feedback-dispatch.mjs";
 import { adoptableOwnerIds, DEFAULTS as CI_FIX_DEFAULTS, dispatchCiFixes, dispatchTestScope, humanGatedLabel } from "./fix-ci-dispatch.mjs";
 import { TRACKER_BINDING_PATH, trackerBindingText } from "../pr-merge/merge-holds.mjs";
 import { DEFAULTS as DOCS_FIX_DEFAULTS, HISTORY_QUERY as DOCS_FIX_HISTORY_QUERY } from "./fix-docs-dispatch.mjs";
-import { anyHandles, cappedAt, headLagStop, laneStop, limitStop, pendingStop, permanentlyHandles, releasedBy, stopRelease, unblockRuns, unblockWorkflow } from "./limit-stop.mjs";
+import { anyHandles, cappedAt, headLagStop, laneStop, limitStop, pendingStop, permanentlyHandles, releasedBy, stopRelease, unblockWorkflow } from "./limit-stop.mjs";
 import { budgetedFetch } from "./request-budget.mjs";
 import { readConflictRecord } from "../lib/conflict-record.mjs";
 import { verifyCapReader } from "./verify-cap.mjs";
 import { readConfig, readPolicy } from "./review-dependency.mjs";
 
-const [CHECK, EARLIER_CHECK] = unblockCheckNames("resolve-conflicts", "resolve-conflicts");
-const [STOP_CHECK, EARLIER_STOP_CHECK] = unblockCheckNames("resolve-conflicts", "apply-conflict-patch");
-
 export const DEFAULTS = Object.freeze({
   base: "main",
   workflow: unblockWorkflow("resolve-conflicts"),
   activity: "resolve-conflicts",
-  checkName: CHECK,
-  earlierCheckName: EARLIER_CHECK,
-  stopCheckName: STOP_CHECK,
-  earlierStopCheckName: EARLIER_STOP_CHECK,
+  checkName: unblockCheckName("resolve-conflicts", "resolve-conflicts"),
+  stopCheckName: unblockCheckName("resolve-conflicts", "apply-conflict-patch"),
   appId: 15368,
   maxDispatch: 3,
   unknownRetries: 5,
@@ -43,9 +38,7 @@ export const DEFAULTS = Object.freeze({
 const SHA = /^[0-9a-f]{40}$/;
 export const COUNTED_PAGES = 20;
 
-const listNamed = async (api, { sha, names, appId }) => (await Promise.all(names.map((checkName) => api.listCheckRuns({ sha, checkName, appId })))).flat();
-const handledUnder = (record, names, head) => names.some((name) => isHandled(record, name, head));
-const activeRuns = async (api, workflow) => (await unblockRuns(api, "listWorkflowRuns", workflow)).filter((run) => run.status !== "completed");
+const activeRuns = async (api, workflow) => (await api.listWorkflowRuns(workflow)).filter((run) => run.status !== "completed");
 
 const handleOptions = (limits) => ({ limits, failuresRetry: true, heldSkipsRelease: true, lagStopsRelease: true });
 
@@ -133,9 +126,7 @@ export async function dispatchConflicting({
   workflow = DEFAULTS.workflow,
   activity = DEFAULTS.activity,
   checkName = DEFAULTS.checkName,
-  earlierCheckName = DEFAULTS.earlierCheckName,
   stopCheckName = DEFAULTS.stopCheckName,
-  earlierStopCheckName = DEFAULTS.earlierStopCheckName,
   appId = DEFAULTS.appId,
   maxDispatch = DEFAULTS.maxDispatch,
   unknownRetries = DEFAULTS.unknownRetries,
@@ -148,7 +139,6 @@ export async function dispatchConflicting({
   gateLabel = "needs-human",
   appSenderId,
 }) {
-  const names = [checkName, earlierCheckName];
   const nodes = listed ?? (await listAll(api, base));
   let tipRead = null;
   const readTip = () => (tipRead ??= api.readBaseTip(base));
@@ -167,7 +157,7 @@ export async function dispatchConflicting({
     }
   }
   const recorded = (node) => {
-    if (!handledUnder(record, names, node.headRefOid) || moved.has(node.headRefOid)) {
+    if (!isHandled(record, checkName, node.headRefOid) || moved.has(node.headRefOid)) {
       return false;
     }
     log(`skip #${node.number}: head ${node.headRefOid} already has a ${checkName} check run (recorded)`);
@@ -225,11 +215,11 @@ export async function dispatchConflicting({
         log(`skip #${node.number}: ${why}`);
         continue;
       }
-      let existing = await listNamed(api, { sha: node.headRefOid, names, appId });
+      let existing = await api.listCheckRuns({ sha: node.headRefOid, checkName, appId });
       const options = handleOptions(limits);
       if (anyHandles(existing, { now, ...options })) {
         const cap = (limits ?? LIMIT_DEFAULTS)["limit-stops-per-head"];
-        const { cut, stops, newest } = stopRelease(await listNamed(api, { sha: node.headRefOid, names: [stopCheckName, earlierStopCheckName], appId }), cap);
+        const { cut, stops, newest } = stopRelease(await api.listCheckRuns({ sha: node.headRefOid, checkName: stopCheckName, appId }), cap);
         existing = releasedBy(existing, cut, limits);
         conflict = cut === null ? null : readConflictRecord(newest?.output?.text);
         if (cut === null && stops >= cap) {
@@ -291,13 +281,10 @@ export async function dispatchConflicting({
   return { dispatched, failed };
 }
 
-const [SHARED_COPY_CHECK, EARLIER_SHARED_COPY_CHECK] = unblockCheckNames("sync-shared-copies", "sync-shared-copies");
-
 export const SHARED_COPY_DEFAULTS = Object.freeze({
   workflow: unblockWorkflow("sync-shared-copies"),
   activity: "sync-shared-copies",
-  checkName: SHARED_COPY_CHECK,
-  earlierCheckName: EARLIER_SHARED_COPY_CHECK,
+  checkName: unblockCheckName("sync-shared-copies", "sync-shared-copies"),
   maxDispatch: 3,
 });
 
@@ -316,8 +303,7 @@ export async function dispatchSharedCopies({
   limits,
   now = Date.now(),
 }) {
-  const { activity, checkName, earlierCheckName } = SHARED_COPY_DEFAULTS;
-  const names = [checkName, earlierCheckName];
+  const { activity, checkName } = SHARED_COPY_DEFAULTS;
   const dispatched = [];
   let failed = 0;
   if (gateLabel === null || !Number.isSafeInteger(appSenderId)) {
@@ -331,7 +317,7 @@ export async function dispatchSharedCopies({
         node.baseRefName === base &&
         node.author?.databaseId === appSenderId &&
         (node.labels?.nodes ?? []).some((label) => label?.name === gateLabel) &&
-        !handledUnder(record, names, node.headRefOid),
+        !isHandled(record, checkName, node.headRefOid),
     )
     .sort((a, b) => a.number - b.number);
   let active = null;
@@ -347,7 +333,7 @@ export async function dispatchSharedCopies({
         log(`skip #${node.number}: no shared-copy refusal at head ${node.headRefOid} to answer${why ? ` (${why})` : ""}`);
         continue;
       }
-      const existing = await listNamed(api, { sha: node.headRefOid, names, appId });
+      const existing = await api.listCheckRuns({ sha: node.headRefOid, checkName, appId });
       const options = handleOptions(limits);
       if (permanentlyHandles(existing, options)) {
         const capped = cappedAt(existing, options);
@@ -552,8 +538,8 @@ export function createGitHubApi({
       const node = data.repository.pullRequest;
       return { rateLimit: data.rateLimit, pullRequests: { nodes: node?.state === "OPEN" ? [node] : [], pageInfo: { hasNextPage: false } } };
     },
-    async readDocsFixHistory({ number, appId, checkName, earlierCheckName }) {
-      const data = await graphql(DOCS_FIX_HISTORY_QUERY, { owner, name, number, appId, checkName, earlierCheckName });
+    async readDocsFixHistory({ number, appId, checkName }) {
+      const data = await graphql(DOCS_FIX_HISTORY_QUERY, { owner, name, number, appId, checkName });
       return { rateLimit: data.rateLimit, pullRequest: data.repository.pullRequest };
     },
     async getPulls(numbers) {
