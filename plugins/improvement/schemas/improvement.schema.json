@@ -65,6 +65,13 @@
       "type": "boolean",
       "default": true
     },
+    "find_dismissal_breaker_percent": {
+      "description": "Per-signal dismissal-rate percentage threshold (minimum 10 decisions) above which unattended /improvement:find demotes a signal from filing to report-only.",
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 100,
+      "default": 15
+    },
     "evidence_sources": {
       "description": "Tier 2 application-telemetry declarations, one entry per source name. A null or empty entry in a later layer removes the inherited source.",
       "type": "object",

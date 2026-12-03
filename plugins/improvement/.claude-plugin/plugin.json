@@ -76,6 +76,13 @@
       "title": "Suppress dismissed candidates",
       "description": "Whether an unattended run leaves out candidates an operator dismissed before. Unset: true."
     },
+    "find_dismissal_breaker_percent": {
+      "type": "number",
+      "title": "Dismissal breaker threshold (percent)",
+      "description": "Per-signal dismissal-rate percentage above which unattended /improvement:find demotes a signal to report-only once 10 decisions exist (5 to 100). Unset: 15.",
+      "min": 5,
+      "max": 100
+    },
     "evidence_sources_file": {
       "type": "file",
       "title": "Evidence sources file",

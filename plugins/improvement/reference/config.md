@@ -88,6 +88,7 @@ find_run_item_cap_ceiling: 5
 find_size_band: all
 find_scope: repo
 find_suppress_dismissed: true
+find_dismissal_breaker_percent: 15
 evidence_sources:
   app-telemetry:
     mcp_server: my-observability-mcp
@@ -109,12 +110,13 @@ evidence_sources:
 | `find_size_band` | `all` \| `small` \| `medium` \| `large` | `all` | The candidate sizes an unattended run ranks. |
 | `find_scope` | `repo`, or a target in the form `/improvement:find` accepts | `repo` | What an unattended run scans. |
 | `find_suppress_dismissed` | boolean (`true` \| `false`) | `true` | Whether an unattended run suppresses candidates an operator dismissed before. |
+| `find_dismissal_breaker_percent` | integer (`5` to `100`) | `15` | Per-signal dismissal-rate percentage threshold (minimum 10 decisions) above which unattended `/improvement:find` demotes that `(producer, dimension)` signal from filing to report-only with a `breaker:` notice. |
 | `evidence_sources` | mapping of named source declarations | `{}` | Tier 2 application-telemetry declarations, one entry per source (sub-keys below). Empty or absent means Tier 2 is an evidence gap. |
 
-The run cap, size band, scope and dismissed-candidate keys apply to unattended runs and resolve in
-the order invocation prompt, then config, then default. A value outside a key's stated type is
-malformed: that layer's value is ignored and reported. Cadence and time of day have no key: the
-scheduler that fires the run owns them.
+The run cap, size band, scope, dismissed-candidate, and dismissal-breaker keys apply to unattended
+runs and resolve in the order invocation prompt, then config, then default. A value outside a key's
+stated type or range is malformed: that layer's value is ignored and reported. Cadence and time of
+day have no key: the scheduler that fires the run owns them.
 
 ### `evidence_sources.<name>` sub-keys
 
