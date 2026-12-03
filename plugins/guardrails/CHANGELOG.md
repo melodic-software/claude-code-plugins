@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.3.0] - 2026-12-03
+
+### Added
+
+- `warn-plugin-cache-walk` warns, and never blocks, when a Bash or PowerShell command runs `grep -r`, `rg`, `find` or `du` over the whole plugin cache: the `.claude/plugins` directory, its `cache`, or a marketplace or plugin directory in it, rather than one `<marketplace>/<plugin>/<version>` directory. The warning, in `additionalContext` with no permission decision, points at the Grep or Glob tool rooted at the plugin's `installPath` and at `timeout` on shell walks. On a Windows host, audit subagents running such walks left grep processes with no parent when the Bash tool timed out, which kept CPU near 99% for hours. It runs inside the existing Bash/PowerShell guard row, with pure bash string tests and no extra process. An `rg --files` listing of the cache warns too. A `find` with `-maxdepth` 4 or less passes. Kill switch: `warn_plugin_cache_walk_enabled`, on by default.
+
 ## [6.2.0] - 2026-12-03
 
 ### Added

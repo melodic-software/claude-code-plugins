@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [10.21.7] - 2026-12-03
+
+### Changed
+
+- `audit-friction` states a search scope for every agent brief: search transcripts with the skill's own scripts or Grep rooted at one session directory, never a recursive `grep` over a transcript folder; search plugin sources with Grep or Glob rooted at one installed plugin version, never the whole plugin cache; and bound any shell walk with `timeout` below the Bash tool's own. It points at #20533 for the report behind the rule. Investigator subagents running `grep -r` over transcript folders had left grep processes with no parent on a Windows host.
+
 ## [10.21.6] - 2026-12-03
 
 ### Fixed

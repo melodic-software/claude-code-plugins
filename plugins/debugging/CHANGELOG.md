@@ -3,6 +3,13 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.5] - 2026-12-03
+
+### Changed
+
+- `/debugging:debug` no longer files tracker issues on its own. A sibling defect that needs another module, an architectural finding, or a prevention check with no owner plugin is now written in the post-mortem as a ready-to-file issue draft (a title and a body). It is filed only when the user says so or the caller's instructions allow filing. A run called with `--unattended` reports each draft and files nothing, whatever the caller allows.
+- The `check-shaped-prevention-without-owner-plugins` and `phase6-finds-sibling-and-proposes-signal` eval cases now accept a drafted issue in place of a filed one. The first also fails a run that files one unasked, including through a new `no-issue-filed` grader that rejects `gh issue create` and `glab issue create` calls.
+
 ## [3.3.4] - 2026-12-03
 
 ### Fixed
