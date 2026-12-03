@@ -274,7 +274,9 @@ run "$CWD_REPO" sess-none CLAUDE_PLUGIN_DATA="$WARM_DATA" PATH="$SHIM:$PATH" SPA
 assert_eq "a no-claim exit after --warm-roots runs no git or realpath" "0" "$(wc -l <"$TEST_TMPDIR/spawn.log" | tr -d ' ')"
 run "$CWD_REPO" sess-warm CLAUDE_PLUGIN_DATA="$WARM_DATA"
 assert_not_contains "the exit after --warm-roots releases the session's claim" "$(stanza "$WARM_REPO" mine-warm)" "locked"
-run "$CWD_REPO" sess-warm -- --warm-roots
+: >"$TEST_TMPDIR/spawn.log"
+run "$CWD_REPO" sess-warm PATH="$SHIM:$PATH" SPAWN_LOG="$TEST_TMPDIR/spawn.log" -- --warm-roots
 assert_exit "--warm-roots without a plugin data dir exits 0" 0 "$RC"
+assert_eq "--warm-roots without a plugin data dir runs no git or realpath" "0" "$(wc -l <"$TEST_TMPDIR/spawn.log" | tr -d ' ')"
 
 [[ $FAILED -eq 0 ]] || exit 1
