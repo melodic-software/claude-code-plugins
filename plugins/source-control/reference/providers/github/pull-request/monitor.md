@@ -55,9 +55,12 @@ wins over `--checkout`. Every read is a conditional request: each page goes out 
 its last answer, a `304 Not Modified` replays the cached body, and GitHub does not count an
 authorized 304 against the primary rate limit
 ([conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)),
-so a poll where nothing changed costs nothing. The comment reads keep `since` at the watch's start,
-because a changed query string gets a new ETag. With `--cache-dir`, each ETag and the body it
-replays are written together, by a rename, to one file per repository, PR and endpoint, and `since`
+so a poll where nothing changed costs nothing. The three check reads go through
+[`lib/gh-reads-checks.sh`](../../../../lib/gh-reads-checks.sh) `commit-checks`, whose pages the
+`lib/gh.sh` seam caches by ETag, one entry per page. The comment reads keep `since` at the watch's
+start, because a changed query string gets a new ETag. With `--cache-dir`, the script's own reads
+(the PR, comments, reviews and verdicts) write each ETag and the body it replays together, by a
+rename, to one file per repository, PR and endpoint, and `since`
 stays at the first watch's start, so a restarted watch, `--snapshot` or `--verdict` run sends
 conditional requests from its first poll. An entry that fails its checksum is read in full. A PR's
 files are deleted once the watch sees it merged or closed, and any file older than 7 days at start. When watching (neither `--snapshot` nor `--verdict`,
@@ -102,11 +105,10 @@ while it ran `rm` on a stderr temp file (issue #16201). The reads' stderr collec
 same check later refused the inline script with no `rm` in it (issue #16353), so the watch runs it
 from the file, and the REST read of a PR's checks lives only there. For a one-off read, run the
 script once with `--snapshot <file>` and read the lines after the file's marker line: one
-`name: bucket` line per finished check, none for a pending one. The bucket mapping and the
-latest-per-name/workflow/event dedupe follow gh's `pkg/cmd/pr/checks/aggregate.go`, except that
-the terminal `stale` and `startup_failure` conclusions read as `fail`, since a required check
-passes only on success, skipped or neutral
-([about protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)).
+`name: bucket` line per finished check, none for a pending one. The buckets and which result
+stands for each check come from the shared rule,
+[`lib/check-rollup.jq`](../../../../lib/check-rollup.jq): runs are keyed by name, workflow, event
+and app, and the latest-started run wins; for each status context the latest-created status wins.
 
 ## Why polling uses REST
 
