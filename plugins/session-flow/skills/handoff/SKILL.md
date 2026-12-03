@@ -58,7 +58,7 @@ save-point engine, different delivery.
   `save_point.py launch <prompt-file> --checkout <abs checkout> [--start-command "<cmd>"] --relay` (for
   prompt-only handoffs) so the full prompt stays in `<handoff>.prompt.txt` and the one-line launch command
   passes a short pointer prompt (`Read <prompt-file> and resume from that handoff.`, or
-  `/goal Read <prompt-file> and resume from that handoff; its condition is in that file.` for `/goal` handoffs)
+  `/goal <condition> (Read <prompt-file> and resume from that handoff.)` for `/goal` handoffs)
   to interactive `claude` (keeping argv short on Windows while preserving an interactive TTY), with the manual
   `/clear`-then-paste rails block below as fallback. The bare word `relay` is not this flag.
 

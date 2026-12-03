@@ -32,9 +32,9 @@ once rather than stopping at an unstarted card; on CLI or when Desktop start is 
 `save_point.py emit <file> --relay` (or `save_point.py launch <prompt-file> --checkout <abs checkout> --relay`
 for prompt-only handoffs) to write the full prompt to `<handoff>.prompt.txt` and emit a one-line
 interactive launch command passing a short pointer prompt (`Read <prompt-file> and resume from that handoff.`,
-or `/goal Read <prompt-file> and resume from that handoff; its condition is in that file.` for `/goal`
-handoffs) alongside the manual `/clear`-then-paste fallback. Passing the pointer keeps argv short on Windows
-while preserving an interactive TTY.
+or `/goal <condition> (Read <prompt-file> and resume from that handoff.)` for `/goal` handoffs) alongside
+the manual `/clear`-then-paste fallback. Passing the pointer keeps argv short on Windows while preserving
+an interactive TTY.
 
 ## The brief is the rails prompt
 

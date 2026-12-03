@@ -821,6 +821,43 @@ test('the gate lets the command run on no finding, on a fork error, and for a co
   expect(live(w).filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['none', 'error'])
 })
 
+test('a background gate check isolates its usage row from a session switch', GATE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  let release = () => {}
+  w.replies.push(
+    () =>
+      new Promise(resolve => {
+        release = () => resolve({ isAnswered: true, text: FINDING, usage: USAGE })
+      }),
+  )
+  await push($)
+  await settle()
+  w.sid = 'sess-2'
+  await turn($, 't2')
+  await bash($)
+  release()
+  await settle()
+  expect(live(w, 'sess-1').filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['observed'])
+  expect(live(w, 'sess-2').filter(r => r.trigger === 'gate')).toEqual([])
+})
+
+test('a background gate check catches internal store failures cleanly and records error', GATE, async ($, on) => {
+  const w = world(on)
+  Object.defineProperty(w.store, 'seen', {
+    get() {
+      throw new Error('store read failed')
+    },
+  })
+  await start($)
+  await turn($, 't1')
+  const res = await push($)
+  expect(res).not.toHaveProperty('deny')
+  await settle()
+  expect(live(w).filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['error'])
+})
+
 test('the change check runs after a step that edited a file, not after one that only read', { options: { observer_change_check: true, observer_step_check: false } }, async ($, on) => {
   const w = world(on)
   await start($)

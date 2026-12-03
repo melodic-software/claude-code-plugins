@@ -345,8 +345,8 @@ Next: merge after green.
         "/goal All tests pass on PR #1."
     )
     goal_pointer = (
-        f"/goal Read {goal_prompt_file.absolute().as_posix()} "
-        "and resume from that handoff; its condition is in that file."
+        "/goal All tests pass on PR #1. "
+        f"(Read {goal_prompt_file.absolute().as_posix()} and resume from that handoff.)"
     )
     assert f"claude '{goal_pointer}'" in goal_emit.stdout
 
