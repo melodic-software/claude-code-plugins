@@ -707,6 +707,12 @@ out=$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB/bin:$NOJQ" "$BASH" "$PROBE" "$SEA
 assert_eq "paginate-cursor without jq: GraphQL keeps gh's own --paginate rather than stop after page 1" \
   "api graphql --paginate -f query=$GQL_Q" "$(cat "$STUB/calls")"
 
+fresh
+out=$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB/bin:$NOJQ" "$BASH" "$PROBE" "$SEAM" api repos/acme/app/pulls/7 2>&1)
+assert_exit "no-jq REST read: the read succeeds" 0 "$?"
+assert_eq "no-jq REST read: the caller gets the body" "$BODY" "$out"
+assert_eq "no-jq REST read: a JSON reply that cannot be checked is not stored" "- " "$(log_field 1 6) $(find "$ST/gh-etag" -type f 2>/dev/null)"
+
 pages
 probe api repos/octocat/Hello-World/branches --paginate >/dev/null
 assert_eq "paginate-per-page: a REST read without per_page asks for 100, as gh's own pager does" \
