@@ -96,9 +96,11 @@ data_root="${CLAUDE_PLUGIN_DATA:-}"
 [[ "$data_root" == *'${CLAUDE_PLUGIN_DATA'* ]] && data_root=""
 
 ROOTS_CACHE=""
-[[ -n "$data_root" && -d "$data_root" ]] && ROOTS_CACHE="$data_root/session-end-roots.cache"
+cache_slug="${PWD//[^A-Za-z0-9._-]/_}"
+((${#cache_slug} > 200)) && cache_slug="${cache_slug: -200}"
+[[ -n "$data_root" && -d "$data_root" ]] && ROOTS_CACHE="$data_root/session-end-roots.$cache_slug.cache"
 ROOTS_CACHE_KEY="v1"$'\t'"${HOME:-}"$'\t'"${GIT_CONFIG_GLOBAL-}"$'\t'"${XDG_CONFIG_HOME-}"$'\t'"$PWD"
-ROOTS_CACHE_TTL=3600
+ROOTS_CACHE_TTL=86400
 
 roots_cache_load() {
   local line now written="" key="" ended=0 path state
@@ -170,6 +172,15 @@ roots_cache_store() {
     done
     printf 'E\n'
   } >"$ROOTS_CACHE" 2>/dev/null || :
+  local -a expired=()
+  local tag written
+  for f in "${ROOTS_CACHE%/*}"/session-end-roots.*cache; do
+    [[ -f "$f" && "$f" != "$ROOTS_CACHE" ]] || continue
+    tag="" written=""
+    { read -r _ && read -r tag written; } <"$f" 2>/dev/null
+    [[ "$tag" == T && "$written" =~ ^[0-9]+$ ]] && ((now - written < ROOTS_CACHE_TTL)) || expired+=("$f")
+  done
+  ((${#expired[@]} == 0)) || rm -f -- "${expired[@]}" 2>/dev/null || :
 }
 
 if ! roots_cache_load; then

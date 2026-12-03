@@ -31,7 +31,7 @@ run() {
   shift 2
   payload=$(jq -n --arg cwd "$cwd" --arg sid "$sid" \
     '{session_id:$sid,cwd:$cwd,hook_event_name:"SessionEnd",reason:"other"}')
-  OUT=$(cd "$TEST_TMPDIR" && env -u CLAUDE_PLUGIN_OPTION_SESSION_END_RELEASE_CLAIMS_ENABLED \
+  OUT=$(cd "${RUN_PWD:-$TEST_TMPDIR}" && env -u CLAUDE_PLUGIN_OPTION_SESSION_END_RELEASE_CLAIMS_ENABLED \
     -u CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT -u CLAUDE_PLUGIN_DATA HOME="$FAKE_HOME" GIT_CONFIG_GLOBAL="$GLOBAL_CFG" "$@" bash "$HOOK" <<<"$payload" 2>&1)
   RC=$?
 }
@@ -186,7 +186,7 @@ else
 fi
 
 CACHE_DATA="$TEST_TMPDIR/cache-data"
-CACHE_FILE="$CACHE_DATA/session-end-roots.cache"
+CACHE_FILE="$CACHE_DATA/session-end-roots.${TEST_TMPDIR//[^A-Za-z0-9._-]/_}.cache"
 mkdir -p "$CACHE_DATA/worktrees"
 cached_spawns() {
   : >"$TEST_TMPDIR/spawn.log"
@@ -197,6 +197,29 @@ FIRST=$(cached_spawns sess-none)
 assert_file_exists "a fire with a plugin data dir writes the roots cache" "$CACHE_FILE"
 assert_eq "a fire on a fresh roots cache runs no git or realpath" "0" "$(cached_spawns sess-none)"
 if ((FIRST > 0)); then pass "the fire that builds the cache resolves roots ($FIRST processes)"; else fail "the fire that builds the cache resolves roots" "> 0" "$FIRST"; fi
+
+mkdir -p "$TEST_TMPDIR/other-pwd"
+RUN_PWD="$TEST_TMPDIR/other-pwd" run "$CWD_REPO" sess-none CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+assert_file_exists "a fire from another folder writes that folder's own roots cache" \
+  "$CACHE_DATA/session-end-roots.${TEST_TMPDIR//[^A-Za-z0-9._-]/_}_other-pwd.cache"
+assert_eq "a fire from another folder leaves this folder's roots cache in use" "0" "$(cached_spawns sess-none)"
+
+set_cache_age() {
+  local now
+  printf -v now '%(%s)T' -1
+  sed "s/^T\t.*/T\t$((now - $1))/" "$CACHE_FILE" >"$CACHE_FILE.aged" && mv "$CACHE_FILE.aged" "$CACHE_FILE"
+}
+set_cache_age 7200
+assert_eq "a roots cache written two hours ago is still used" "0" "$(cached_spawns sess-none)"
+set_cache_age 86401
+if (($(cached_spawns sess-none) > 0)); then pass "a roots cache older than a day is rebuilt"; else fail "a roots cache older than a day is rebuilt" "> 0" "0"; fi
+
+printf 'K\tv1\nT\t1\nE\n' >"$CACHE_DATA/session-end-roots.expired.cache"
+printf 'K\tv1\nT\t%(%s)T\nE\n' -1 >"$CACHE_DATA/session-end-roots.fresh.cache"
+set_cache_age 86401
+cached_spawns sess-none >/dev/null
+assert_file_absent "a rebuild removes another folder's roots cache older than a day" "$CACHE_DATA/session-end-roots.expired.cache"
+assert_file_exists "a rebuild keeps another folder's roots cache younger than a day" "$CACHE_DATA/session-end-roots.fresh.cache"
 
 NEW_ROOT="$TEST_TMPDIR/new-root"
 mkdir -p "$NEW_ROOT"
