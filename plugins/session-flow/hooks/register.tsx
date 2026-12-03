@@ -206,25 +206,32 @@ const deliver = async ($: EngineInterface, fx: Extract<Effect, { kind: 'deliver'
 const gate = async ($: EngineInterface, command: string, siblings: readonly BatchCall[]) => {
   const { effects } = await dispatch($, { kind: 'gate-requested', command, paused: (await $.store.get('paused')) === true })
   if (!effects.some(fx => fx.kind === 'gate-fork')) return undefined
-  await syncSession($)
-  const started = await $.clock.now()
-  const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
-  const prompt = buildPrompt(seen, disputed, undefined, notRelevant, (await count($, 'unclear')) > 0, {
-    autoSend: true,
-    kinds: optionalKinds(opts),
-    guidance: opts.guidance,
-    repoGuidance: st.repoGuidance,
-    guidanceMax: opts.guidanceMax,
-    fieldMax: opts.fieldMax,
-    override: opts.checkPrompt,
-    heldCommand: command,
-    batch: batchLines(siblings),
-  })
-  const timeout = new Promise<'timeout'>(resolve => $.clock.after(opts.gateTimeoutMs, () => resolve('timeout')))
-  const r = await Promise.race([$.model.fork({ prompt }), timeout]).catch(() => 'error' as const)
-  const reply = r === 'timeout' || r === 'error' ? { isAnswered: false as const, reason: r } : r.isAnswered ? { isAnswered: true as const, text: await $.session.redact(r.text) } : { isAnswered: false as const, reason: 'error' as const }
-  const usage = typeof r === 'object' && r.isAnswered ? r.usage : undefined
-  const done = await dispatch($, { kind: 'gate-replied', command, reply, latencyMs: (await $.clock.now()) - started, usage })
+  const runGate = async () => {
+    await syncSession($)
+    const started = await $.clock.now()
+    const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
+    const prompt = buildPrompt(seen, disputed, undefined, notRelevant, (await count($, 'unclear')) > 0, {
+      autoSend: true,
+      kinds: optionalKinds(opts),
+      guidance: opts.guidance,
+      repoGuidance: st.repoGuidance,
+      guidanceMax: opts.guidanceMax,
+      fieldMax: opts.fieldMax,
+      override: opts.checkPrompt,
+      heldCommand: command,
+      batch: batchLines(siblings),
+    })
+    const timeout = new Promise<'timeout'>(resolve => $.clock.after(opts.gateTimeoutMs, () => resolve('timeout')))
+    const r = await Promise.race([$.model.fork({ prompt }), timeout]).catch(() => 'error' as const)
+    const reply = r === 'timeout' || r === 'error' ? { isAnswered: false as const, reason: r } : r.isAnswered ? { isAnswered: true as const, text: await $.session.redact(r.text) } : { isAnswered: false as const, reason: 'error' as const }
+    const usage = typeof r === 'object' && r.isAnswered ? r.usage : undefined
+    return dispatch($, { kind: 'gate-replied', command, reply, latencyMs: (await $.clock.now()) - started, usage })
+  }
+  if (opts.gateRefusals === 0) {
+    void runGate()
+    return undefined
+  }
+  const done = await runGate()
   const deny = done.effects.find(fx => fx.kind === 'deny')
   return deny?.kind === 'deny' ? deny.text : undefined
 }

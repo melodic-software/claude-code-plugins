@@ -111,7 +111,7 @@
     "observer_gate_check": {
       "type": "boolean",
       "title": "Observer command gate",
-      "description": "Hold Bash commands matching observer_gate_pattern until a live check returns; records findings as observed without blocking when observer_gate_refusals is 0 (default), or refuses when 1 or higher. Timeout or error lets it run. Off by default.",
+      "description": "Check Bash commands matching observer_gate_pattern in the background without blocking while observer_gate_refusals is 0 (default), or hold and refuse when 1 or higher. Timeout or error lets it run. Off by default.",
       "default": false
     },
     "observer_gate_pattern": {

@@ -2967,6 +2967,14 @@ def _ps_quote(value: str) -> str:
     return "'" + re.sub("['‘’‚‛]", lambda m: m[0] * 2, value) + "'"
 
 
+_PS_QUOTED_CALL_RE = re.compile(r'^((?:Remove-Item\s+[^;]+;\s*)*)(["\'])')
+
+
+def _ps_invoke(command: str) -> str:
+    stripped = command.lstrip()
+    return _PS_QUOTED_CALL_RE.sub(r"\1& \2", stripped, count=1)
+
+
 def _launch_command(
     checkout: Path,
     command: str,
@@ -2974,6 +2982,7 @@ def _launch_command(
     shell: str | None,
     *,
     pointer_only: bool = False,
+    goal: bool = False,
 ) -> str:
     if not checkout.is_absolute() or not checkout.is_dir():
         raise ValueError(
@@ -2989,10 +2998,16 @@ def _launch_command(
         }
         shell = "powershell" if windows or powershell else "posix"
     prompt_path = prompt.absolute().as_posix()
-    pointer = f"Read {prompt_path} and resume from that handoff."
+    pointer = (
+        f"/goal Read {prompt_path} and resume from that handoff; its condition is in that file."
+        if goal
+        else f"Read {prompt_path} and resume from that handoff."
+    )
     if shell == "powershell" or command.startswith("Remove-Item "):
         if command.startswith("env "):
             command = "sh -c " + _ps_quote(command + ' "$1"') + " sh"
+        else:
+            command = _ps_invoke(command)
         if pointer_only:
             launch_ps = (
                 f"Get-Item -LiteralPath {_ps_quote(prompt_path)} -ErrorAction Stop | Out-Null; "
@@ -3014,14 +3029,19 @@ def _launch_command(
         quoted_prompt = shlex.quote(prompt_path)
         arg = shlex.quote(pointer) if pointer_only else f'"$(cat {quoted_prompt})"'
         invocation = f"{command} {arg}"
-        if not pointer_only and sys.platform == "win32":
+        if sys.platform == "win32" and (not pointer_only or goal):
             invocation = "MSYS2_ARG_CONV_EXCL='/goal ' " + invocation
         invocation = f": < {quoted_prompt} && {invocation}"
     return f"cd {shlex.quote(checkout.as_posix())} && {invocation}"
 
 
 def _relay_launch_command(
-    checkout: Path, command: str, prompt: Path, shell: str | None
+    checkout: Path,
+    command: str,
+    prompt: Path,
+    shell: str | None,
+    *,
+    goal: bool = False,
 ) -> str:
     """Build a sibling-relay launch command with a short pointer prompt.
 
@@ -3029,7 +3049,9 @@ def _relay_launch_command(
     `_launch_command` so argv stays under Windows length limits (ENAMETOOLONG) and
     stdin stays an interactive TTY.
     """
-    return _launch_command(checkout, command, prompt, shell, pointer_only=True)
+    return _launch_command(
+        checkout, command, prompt, shell, pointer_only=True, goal=goal
+    )
 
 
 def cmd_launch(args: argparse.Namespace) -> int:
@@ -3037,10 +3059,25 @@ def cmd_launch(args: argparse.Namespace) -> int:
     if not prompt.is_file():
         return _die(1, f"launch prompt file does not exist: {prompt}")
     try:
-        builder = (
-            _relay_launch_command if getattr(args, "relay", False) else _launch_command
-        )
-        print(builder(Path(args.checkout), args.start_command, prompt, args.shell))
+        if getattr(args, "relay", False):
+            is_goal = prompt.read_text(encoding="utf-8", errors="replace").startswith(
+                "/goal "
+            )
+            print(
+                _relay_launch_command(
+                    Path(args.checkout),
+                    args.start_command,
+                    prompt,
+                    args.shell,
+                    goal=is_goal,
+                )
+            )
+        else:
+            print(
+                _launch_command(
+                    Path(args.checkout), args.start_command, prompt, args.shell
+                )
+            )
     except ValueError as exc:
         return _die(1, str(exc))
     return 0
@@ -3122,7 +3159,13 @@ def _emit_relay(
     start_command = start_command_arg or saved_command or "claude"
     prompt_file = path.with_suffix(".prompt.txt")
     prompt = _extract_copy_prompt(lines)
-    launch = _relay_launch_command(checkout, start_command, prompt_file, shell)
+    launch = _relay_launch_command(
+        checkout,
+        start_command,
+        prompt_file,
+        shell,
+        goal=prompt.startswith("/goal "),
+    )
     if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
         raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
     display = ["```", launch, "```"] if markdown else [launch]

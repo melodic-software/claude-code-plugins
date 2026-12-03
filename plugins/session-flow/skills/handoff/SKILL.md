@@ -57,9 +57,10 @@ save-point engine, different delivery.
   a prompt file (such as `<handoff-dir>/<slug>.prompt.txt`) and run
   `save_point.py launch <prompt-file> --checkout <abs checkout> [--start-command "<cmd>"] --relay` (for
   prompt-only handoffs) so the full prompt stays in `<handoff>.prompt.txt` and the one-line launch command
-  passes a short pointer prompt (`Read <prompt-file> and resume from that handoff.`) to interactive `claude`
-  (keeping argv short on Windows while preserving an interactive TTY), with the manual `/clear`-then-paste rails
-  block below as fallback. The bare word `relay` is not this flag.
+  passes a short pointer prompt (`Read <prompt-file> and resume from that handoff.`, or
+  `/goal Read <prompt-file> and resume from that handoff; its condition is in that file.` for `/goal` handoffs)
+  to interactive `claude` (keeping argv short on Windows while preserving an interactive TTY), with the manual
+  `/clear`-then-paste rails block below as fallback. The bare word `relay` is not this flag.
 
 - **`--unattended`**, anywhere in the arguments: the caller declares that nobody is present. Take it out of
   `$ARGUMENTS` before method detection; the rules below read what is left. It changes only the steps that would

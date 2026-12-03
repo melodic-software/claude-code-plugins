@@ -274,8 +274,94 @@ def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checko
             cwd=tmp_path,
         )
         assert res.returncode == 0, res.stderr
-        assert f"{cmd} '{pointer}'" in res.stdout
-        assert "PSVersionTable.PSVersion" not in res.stdout
+        line = res.stdout.strip()
+        expected_cmd = f"& {cmd}" if cmd.startswith(('"', "'")) else cmd
+        assert f"{expected_cmd} '{pointer}'" in line
+        assert "PSVersionTable.PSVersion" not in line
+        pwsh_bin = shutil.which("pwsh")
+        if pwsh_bin:
+            probe = subprocess.run(
+                [pwsh_bin, "-NoProfile", "-Command", "exit 0"],
+                capture_output=True,
+                check=False,
+            )
+            if probe.returncode == 0:
+                parsed = subprocess.run(
+                    [
+                        pwsh_bin,
+                        "-NoProfile",
+                        "-Command",
+                        (
+                            "$errs = $null; "
+                            "[System.Management.Automation.Language.Parser]::ParseInput("
+                            "@'\n" + line + "\n'@, [ref]$null, [ref]$errs) | Out-Null; "
+                            "if ($errs.Count -gt 0) { $errs | ForEach-Object { $_.Message }; exit 1 }"
+                        ),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                assert parsed.returncode == 0, parsed.stderr + parsed.stdout
+
+    goal_handoff = tmp_path / "20261203T120000Z-handoff-goal-relay.md"
+    goal_handoff.write_text(
+        f"""---
+type: handoff
+shape: 5
+session_id: 11111111-2222-3333-4444-555555555555
+created: 2026-12-03T12:00:00Z
+---
+
+# Handoff: goal-relay
+
+## Resume prompt
+
+Type `/goal ` (with a trailing space), then paste everything between the dashed lines. Confirm the `◎ /goal active` indicator appears after you send it; if it is missing, redo it:
+
+────────────────────────────────────────
+All tests pass on PR #1.
+
+Read @{goal_handoff.as_posix()}
+
+Next: merge after green.
+────────────────────────────────────────
+""",
+        encoding="utf-8",
+    )
+    goal_emit = run_sp(
+        "emit",
+        str(goal_handoff),
+        "--relay",
+        "--checkout",
+        str(tmp_path),
+        "--shell",
+        "posix",
+        cwd=tmp_path,
+    )
+    assert goal_emit.returncode == 0, goal_emit.stderr
+    goal_prompt_file = goal_handoff.with_suffix(".prompt.txt")
+    assert goal_prompt_file.read_text(encoding="utf-8").startswith(
+        "/goal All tests pass on PR #1."
+    )
+    goal_pointer = (
+        f"/goal Read {goal_prompt_file.absolute().as_posix()} "
+        "and resume from that handoff; its condition is in that file."
+    )
+    assert f"claude '{goal_pointer}'" in goal_emit.stdout
+
+    goal_launch = run_sp(
+        "launch",
+        str(goal_prompt_file),
+        "--checkout",
+        str(tmp_path),
+        "--shell",
+        "powershell",
+        "--relay",
+        cwd=tmp_path,
+    )
+    assert goal_launch.returncode == 0, goal_launch.stderr
+    assert f"claude '{goal_pointer}'" in goal_launch.stdout
 
     outside = tmp_path / "outside-git"
     outside.mkdir()

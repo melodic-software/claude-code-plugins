@@ -715,13 +715,28 @@ test('the gate is off by default: a push runs with no check', async ($, on) => {
   expect(r).not.toHaveProperty('deny')
 })
 
-test('by default the gate records a finding as observed without denying the command', GATE, async ($, on) => {
+test('by default the gate records a finding as observed without blocking or denying the command', GATE, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
-  w.replies.push(answer(FINDING))
+  let release = () => {}
+  let released = false
+  w.replies.push(
+    () =>
+      new Promise(resolve => {
+        release = () => {
+          released = true
+          resolve({ isAnswered: true, text: FINDING, usage: USAGE })
+        }
+      }),
+  )
   const r = await push($)
   expect(r).not.toHaveProperty('deny')
+  await settle()
+  expect(w.forks.length).toBe(1)
+  expect(released).toBe(false)
+  release()
+  await settle()
   const gates = live(w).filter(row => row.trigger === 'gate')
   expect(gates.map(row => row.outcome)).toEqual(['observed'])
 })
@@ -767,6 +782,7 @@ test('the gate check lists the calls made before the held command in its message
   const held = $.tool.call({ tool: 'Grep', pattern: 'merge' })
   await settle()
   await push($)
+  await settle()
   expect(w.forks[0]).toContain('count a call as that step only when it is marked (ok)')
   expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md (ok)\n- Read: /repo/AGENTS.md (failed)\n- Bash: npm test (failed)\n- Grep: merge (pending)\n')
   expect(w.forks[0]).not.toContain('gh pr view 12')
@@ -775,6 +791,7 @@ test('the gate check lists the calls made before the held command in its message
   await held
   await step($, 't1', 1)
   await push($)
+  await settle()
   expect(w.forks[1]).toContain('git push origin feat/x')
   expect(w.forks[1]).not.toContain('the assistant also made these tool calls')
 })
@@ -793,10 +810,12 @@ test('the gate lets the command run on no finding, on a fork error, and for a co
   await start($)
   await turn($, 't1')
   expect(await push($)).not.toHaveProperty('deny')
+  await settle()
   w.replies.push(async () => {
     throw new Error('fork failed')
   })
   expect(await push($)).not.toHaveProperty('deny')
+  await settle()
   await bash($)
   expect(w.forks.length).toBe(2)
   expect(live(w).filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['none', 'error'])
