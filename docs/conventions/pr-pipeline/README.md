@@ -1,7 +1,15 @@
 # PR pipeline convention
 
+## Shared factory glossary
+
+Look up cross-repo factory terms (`Activity`, `Conveyor`, `Reconciler`, `Slot`, `Token broker`,
+`Trust root`, `Unblock`, `Upkeep`, `Verifier`) on demand before naming workflows, labels, or
+sections:
+[Shared factory glossary](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md).
+
 ## Contents
 
+- [Shared factory glossary](#shared-factory-glossary)
 - [Files](#files)
 - [Stages](#stages)
 - [Lanes](#lanes)
@@ -949,7 +957,7 @@ Every lane:
 - Never holds `checks: write` or `workflows` permission in a job that runs the model. `ci-status`
   and the `<lane> / <activity>` check runs are written by scripted jobs with no model step, and
   branch protection pins `ci-status` to the source that writes it
-  ([ADR 0053](../../adr/0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md)).
+  ([ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053).
   A base merge escalates to a human instead of being pushed when a path under
   `.github/workflows/` is left conflicted by the merge (before any model turn), or when the model
   staged a change under `.github/workflows/` (after it). A workflow change that comes cleanly from
@@ -1301,8 +1309,8 @@ token has no `workflows` permission), `CODEOWNERS` at the root, in `.github/` or
 ([`lane-grants.json`](../../../.github/actions/resolve-config/lane-grants.json)) and the
 trusted-actor list (`.github/standards/trusted-actors/trusted-actors.json`) in any case and through
 any `..` segment (`lane-grants`: they decide what every admitted repository's lanes may mint and
-who may start them, [ADR 0085](../../adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md)
-Decision 6), a symbolic link, a gitlink, and a rename into any of those.
+who may start them, [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md)
+Decision 6, formerly ADR 0085 Decision 6), a symbolic link, a gitlink, and a rename into any of those.
 The rest of `.github/`, `.claude/` and `.mcp.json` (outside the `issue` row, below), plugin hooks,
 `.claude-plugin/`, `lib/`, `scripts/`, `CLAUDE.md`, `AGENTS.md` and an executable bit reach review,
 and merge on it: only the
@@ -4224,7 +4232,7 @@ Which GitHub identity each workflow in `.github/workflows/` writes as. GitHub's 
 
 | Identity | Workflows | Why |
 |---|---|---|
-| `GITHUB_TOKEN` (`github-actions[bot]`) | every workflow not named below, and the reads and check runs of those that are | Its writes start no workflow run, except a dispatch and a pull request it opens or pushes to, whose `pull_request` runs wait for approval ([GitHub](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow)); the lane sweep's digest and the monitoring lane rely on this so their own issues start no lane; it has its own per-repository API quota ([ADR 0085](../../adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md)) |
+| `GITHUB_TOKEN` (`github-actions[bot]`) | every workflow not named below, and the reads and check runs of those that are | Its writes start no workflow run, except a dispatch and a pull request it opens or pushes to, whose `pull_request` runs wait for approval ([GitHub](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow)); the lane sweep's digest and the monitoring lane rely on this so their own issues start no lane; it has its own per-repository API quota (ADR 0085) |
 | Lanes App `melodic-automation-lanes`, minted per job by the broker (`.github/actions/request-lane-token`) | `pr-merge.yml`, `pr-run-activity-write.yml` (which the write jobs of `pr-unblock`, `pr-refine` and `work-resolve-issue` call), `intake-triage.yml`, `work-unblock.yml`, `upstream-apply-changelog.yml`, `maintenance-tidy-code-upkeep.yml`, `maintenance-measure-skill-edit.yml` | Its pushes, labels and auto-merge arms must start the next lane's runs unattended, which a `GITHUB_TOKEN` write does not (its pull request pushes start runs only after approval); one App identity also lets the person tests tell a lane from a person ([lane write identity](../loop-lane/README.md#lane-write-identity)) |
 | Release App `melodic-release` (`PLUGIN_RELEASE_APP_PRIVATE_KEY`, `actions/create-github-app-token`) | `release-publish-plugins.yml`, `release-generate-dependabot-changelog-fragments.yml` | A pull request `GITHUB_TOKEN` opens or updates gets its `pull_request` runs only after approval, and these pull requests need theirs unattended |
 | Owner token | none | Only the owner's own sessions use it; the babysit scripts count its calls as the `owner-token` API pool |

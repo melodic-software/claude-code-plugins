@@ -1845,7 +1845,7 @@ the verdict (`continue-on-error`: a missing verdict is already decided below), r
 apart, since it can lag the promote step's push), and posts the check with
 [`report-check-run`](../../../.github/actions/report-check-run/README.md), passing that SHA as
 `pr-head-sha`. Why the check is written by this job and not the run job:
-[ADR 0053](../../adr/0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md).
+[ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6 (formerly ADR 0053).
 
 Last, when there is a PR, it writes the lane run report,
 [`lane-run-report/post.mjs`](../../../.github/scripts/lane-run-report/post.mjs). A clean report
