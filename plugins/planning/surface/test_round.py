@@ -3550,6 +3550,17 @@ with r.sidecar_lock(Path(sys.argv[2])):
 """
 
 
+LEDGER_LOCK_HOLDER = """
+import sys, time
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import round as r
+with r.ledger_lock(Path(sys.argv[2])):
+    print("locked", flush=True)
+    time.sleep(3)
+"""
+
+
 class TestLock(DirCase):
     """The sidecar lock around every read-modify-write."""
 
@@ -7127,6 +7138,37 @@ class TestInit(LedgerCase):
         before = self.ledger.read_bytes()
         rc, out, err = self.init("s-one")
         self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.ledger.read_bytes(), before)
+
+    def test_claiming_an_existing_ledger_waits_on_its_lock(self):
+        self.ledger.write_text("# Interview ledger\n\n## Steps\n", encoding="utf-8")
+        before = self.ledger.read_bytes()
+        holder = subprocess.Popen(
+            [sys.executable, "-c", LEDGER_LOCK_HOLDER, str(HERE), str(self.ledger)],
+            stdout=subprocess.PIPE,
+            text=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        self.addCleanup(holder.wait, 30)
+        self.assertEqual(holder.stdout.readline().strip(), "locked")
+        p = subprocess.run(
+            [
+                sys.executable,
+                str(ROUND),
+                "init",
+                "--ledger",
+                str(self.ledger),
+                "--session",
+                "s-two",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+            env={**os.environ, "ROUND_LOCK_TIMEOUT": "1"},
+        )
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn(".lock", p.stdout + p.stderr)
         self.assertEqual(self.ledger.read_bytes(), before)
 
     def test_another_session_is_refused_and_the_file_is_unchanged(self):
