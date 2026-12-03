@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/hooks.json
+# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/secret-pattern-detection.sh
+# test-scope: plugins/guardrails/lib/secret-detection/secret-patterns.sh
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
