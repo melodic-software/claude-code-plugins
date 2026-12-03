@@ -27,7 +27,7 @@ CONSUMERS=(
   "exact plugins/source-control/skills/babysit-loop/SKILL.md"
   "exact plugins/source-control/skills/pull-request/reference/watch-handoff.md"
   "exact plugins/docs-hygiene/skills/extract-ssot/context/orchestrated-mode.md"
-  "values prompts/loops/loop-lane-prompts.md"
+  "values prompts/loops/parked-decisions-prompt.md"
 )
 
 DATA_CARRIERS=(

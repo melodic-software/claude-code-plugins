@@ -8,7 +8,7 @@
 Issue #6020 adds a cache of upstream documentation pages: fetched bytes, a section map per page,
 and the summaries and notes built on those sections. Several plugins fetch the same upstream pages,
 and each carries the cache code as a vendored copy of one `lib/` source
-([ADR 0019](0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md)). A page one plugin
+(ADR 0019). A page one plugin
 fetched is worth reusing in every other plugin and in later sessions; that reuse is the reason the
 cache exists.
 

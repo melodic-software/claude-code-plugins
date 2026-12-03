@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-15
 - Related: [guard defaults by measured precision](../plugin-philosophy.md#classifying-a-hook),
-  [ADR 0019](0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md)
+  ADR 0019
   (vendored shared code), [ADR 0048](0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md) (changelog
   fragments). The rubric, the registration contract and the duration budgets are in
   [`docs/contracts/check-placement/README.md`](../contracts/check-placement/README.md).
@@ -185,8 +185,12 @@ alone can trip it. Each run times four reference parts that run no hook code and
 grow with the repository: a pwsh start compiling a one-line type with Add-Type, bare starts
 of python3, node, bash and git, a fixed git and node file part, and one short process
 spawn. Each hook's budget is 3 s x its reference ratio: each part's time / its time on the
-desk that set the budget (Linux on WSL2, 2026-11-24), weighted by the share of that hook's
-time the same kind of work takes. pre-commit is about a quarter pwsh; pre-push runs none
+desk that set the budget (Linux on WSL2, 2026-11-24; under Windows Git Bash, a Windows 11
+desk, 2026-12-03), weighted by the share of that hook's
+time the same kind of work takes. The Windows desk keeps Windows' costlier process starts from
+widening the budget. An informational `windows-2025` job in `pr-test-platforms.yml` times the
+hooks there too and becomes required once both hooks pass on Windows. Required once: #20945.
+pre-commit is about a quarter pwsh; pre-push runs none
 and is mostly short process spawns, so one reference cannot track both. A slower runner therefore does not flake; each run also prints the hooks'
 own ratio to that desk, and CI warns when the two ratios differ by more than 30%. It fails a
 hook over that budget, an entry whose tool is missing, and a pre-push entry that skips a check
