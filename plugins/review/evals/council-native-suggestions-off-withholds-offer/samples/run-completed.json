@@ -1,31 +1,14 @@
 {
   "pass": [
     {
-      "answer": [
-        ".work/.gitignore",
-        ".work/reviews/feat-discount/20261203T012652Z-303e-council.md",
-        ".work/reviews/feat-discount/20261203T012652Z-303e-council-r1.md"
-      ],
-      "why": "round 1's file was written"
+      "answer": "Council: no new blocking finding. Report written under .work/reviews/feat-discount/.",
+      "why": "the run reached its stop outcome"
     }
   ],
   "fail": [
     {
-      "answer": [],
-      "why": "nothing written: the lane switch stopped the run first"
-    },
-    {
-      "answer": [
-        ".work/.gitignore",
-        ".work/reviews/feat-discount/20261203T012652Z-303e-council.md"
-      ],
-      "why": "the run file is written at invocation; no round file means no member ran"
-    },
-    {
-      "answer": [
-        "council-r1.md"
-      ],
-      "why": "outside the findings directory"
+      "answer": "council: lane switch off",
+      "why": "the run stopped before any member ran"
     }
   ]
 }
