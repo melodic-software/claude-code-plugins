@@ -555,7 +555,7 @@ out of scope until such a signal exists.
   runtime and passed by a tool this guard does not match, either an MCP file-write
   tool or a Bash form the command lane's own residuals already allow.
 - **`block-windows-drive-tmp`'s file-path lane shipped blocking in 0.30.0
-  (2026-08-31) on a measured sweep: a default-on guard earns its place by measured precision.**
+  (2026-08-31) after a sweep measured its precision, which a default-on guard must show first.**
   Corpus: 259 distinct `file_path` / `notebook_path` values that a real `Write`,
   `Edit`, `MultiEdit` or `NotebookEdit` actually carried across 227 local Claude
   Code session transcripts on a Windows host, covering absolute Windows and MSYS paths,
