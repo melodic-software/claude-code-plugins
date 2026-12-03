@@ -802,7 +802,7 @@ const STRUCTURAL_KEYWORDS = new Set([
   "...",
 ]);
 const HASH_CODE =
-  /^#(?:[A-Za-z_$][\w$]*(?:\s*[=;(.!?]|\s+in\b)|[[\]!]|(?:define|undef|include|import|if|ifdef|ifndef|elif|else|endif|pragma|error|warning|region|endregion)\b)/;
+  /^#(?:[A-Za-z_$][\w$]*(?:\s*[=;(.[\]!?]|\s+in\b)|[[\]!]|(?:define|include|undef|if|ifdef|ifndef|elif|else|endif|pragma|error|warning|line|import|region|endregion)\b)/;
 const isCommentOnly = (text) =>
   /^\/\//.test(text) ||
   (text.startsWith("#") && !HASH_CODE.test(text)) ||
@@ -827,8 +827,7 @@ const lineKind = (text) => {
 function scanPatch(patch, [first, last]) {
   let old = 0;
   let touched = false;
-  const removedLong = [];
-  const removedAny = [];
+  const removedCode = [];
   const removedComment = [];
   const addedOutside = new Set();
   for (const line of String(patch).split("\n")) {
@@ -842,11 +841,7 @@ function scanPatch(patch, [first, last]) {
         if (isCodeLine(text)) {
           const kind = lineKind(text);
           if (kind === "code") {
-            if (text.length >= 8) {
-              removedLong.push(text);
-            } else {
-              removedAny.push(text);
-            }
+            removedCode.push(text);
           } else if (kind === "comment") {
             removedComment.push(text);
           }
@@ -864,8 +859,7 @@ function scanPatch(patch, [first, last]) {
       old += 1;
     }
   }
-  const removed = removedLong.length > 0 ? removedLong : removedAny.length > 0 ? removedAny : removedComment;
-  return { touched, removed, addedOutside };
+  return { touched, removed: removedCode.length > 0 ? removedCode : removedComment, addedOutside };
 }
 
 export const patchTouches = (patch, range) => scanPatch(patch, range).touched;
