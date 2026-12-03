@@ -236,9 +236,10 @@ This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
   against its 1,980 ms scaled budget).
 - **The timing test scales only itself.** `scripts/pre-push-timing.test.sh` times the reference
   workload in `scripts/lib/host-reference.sh` to size its own expected time, so a slower host is
-  not held to the desk host's numbers. Where it times the hook with its deadline, it allows 3 s
-  plus the wall time of a push whose checks start and are stopped at once, since timing from
-  outside also counts bash starting, spawning the checks and tearing them down.
+  not held to the desk host's numbers. Where it checks the hook's deadline, it reads the time the
+  hook reports from its own start and allows 3 s plus the whole-branch time the hook reports when
+  its checks are stopped at once, the cost of starting and stopping them. Windows runs no
+  deadline, so a slower Windows host skips that check.
 - **A push that runs no check prints no warning.** A push from a dirty tree or on Windows runs
   no deadline and warns past 3 s.
 - **An override replaces it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
