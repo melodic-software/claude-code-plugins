@@ -1,6 +1,6 @@
 # Drop the C4 rung and merge on the verifier verdict
 
-- Status: accepted
+- Status: superseded by [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md)
 - Date: 2026-10-22
 - Amends: [ADR 0050](0050-let-merge-authority-reach-c4-by-evidence-and-drop-the-vendor-hosted-cap.md),
   Decision 2

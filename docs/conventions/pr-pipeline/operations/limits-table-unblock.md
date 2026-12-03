@@ -1,0 +1,11 @@
+# Limits: table unblock
+
+| Key | Default | What it sets |
+|---|---|---|
+| `stop-retries` | 2 | Restarts after a stop the issue lane's `stop-routes.json` routes to `retry` (or fewer, a row's own `retries`), and, counted apart, restarts after a `wait`, each since a listed human last set `agent-ready`, before report-outcome stops the issue on the `retry-spent` route; at most 5, and 0 never retries. A stop whose row sets `fault: true` holds at the cap instead when every counted retry was such a stop and the run made no branch of its own: that hold has no hard count, only the `stranded-backoff-hours` re-fire backoff, at most 24 hours between re-fires. |
+| `stranded-backoff-hours` | 3 each | Per cause, the base hours of work-unblock's re-fire backoff for a stranded `agent-ready` issue: the wait is these hours doubled once per re-fire already made on the same lane workflow files, up to 24, except `kill-switch`, which never doubles. Causes: `no-run` (no work-resolve-issue run started) and `no-report` (a run ended green with no report and no pull request), where it is also the wait before the first re-fire; `failed-again` (a re-fired run failed or was cancelled again), at least twice these hours; `failed-mint` (no lane token), backed off only past `limit-stops-per-issue` re-fires, so at least these hours doubled that many times; and `kill-switch` (a kill-switch refusal: past `limit-stops-per-issue` trips each re-fire waits these hours after the run ended, flat, with no cap on trips). Each 1 to 24. |
+| `fix-ci-per-run` | 2 | fix-ci dispatches one pr-unblock-dispatch run sends; at most 20. |
+| `fix-ci-restarts` | 1 | Further fix-ci dispatches on one PR head after its first fix-ci run failed; 0 to 5. |
+| `fix-docs-per-run` | 2 | fix-docs dispatches one pr-unblock-dispatch `refine` run sends for its PR's event; 0 to 20. Each event offers one PR, so 0 turns CI fix-docs off and any other value turns it on. |
+| `admission-factor` | 0.8 | Share of the lane's hourly merge rate admitted per hour for the queued cap ([WIP cap](wip-cap-thresholds.md)); greater than 0, at most 1. |
+| `admission-min-per-hour` | 1 | Admissions per hour the queued cap never falls below, so a day with no lane merges cannot hold admissions shut; 0 to 100, and 0 removes the floor. |

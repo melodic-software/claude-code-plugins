@@ -1,8 +1,9 @@
 # Share code across plugins by vendoring with a sync gate, not a shared package
 
-- Status: accepted; amended 2026-10-02 (copies are generated output, see the amendment below);
-  delivery amended by [ADR 0048](0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md)
-  for plugins in fragment mode (see the amendment at the end)
+- Status: superseded by [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md)
+  (previously accepted; amended 2026-10-02 and by
+  [ADR 0048](0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md)
+  for plugins in fragment mode)
 - Date: 2026-07-04
 
 ## Decision

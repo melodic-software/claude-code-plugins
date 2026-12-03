@@ -1,6 +1,6 @@
 # Restore the Claude review lanes on every push, beside the seat layer
 
-- Status: accepted
+- Status: superseded by [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md)
 - Date: 2026-09-24
 - Supersedes, for this repository: ADR 0037's decision 2 (both OAuth lanes retire) and the
   consequences that follow from it, and ADR 0002's once-per-PR trigger set. ADR 0037's seat layer
