@@ -9,6 +9,7 @@ sections:
 
 ## Contents
 
+- [Shared factory glossary](#shared-factory-glossary)
 - [Files](#files)
 - [Stages](#stages)
 - [Lanes](#lanes)
@@ -956,7 +957,7 @@ Every lane:
 - Never holds `checks: write` or `workflows` permission in a job that runs the model. `ci-status`
   and the `<lane> / <activity>` check runs are written by scripted jobs with no model step, and
   branch protection pins `ci-status` to the source that writes it
-  (ADR 0053).
+  ([ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053).
   A base merge escalates to a human instead of being pushed when a path under
   `.github/workflows/` is left conflicted by the merge (before any model turn), or when the model
   staged a change under `.github/workflows/` (after it). A workflow change that comes cleanly from
@@ -1308,8 +1309,8 @@ token has no `workflows` permission), `CODEOWNERS` at the root, in `.github/` or
 ([`lane-grants.json`](../../../.github/actions/resolve-config/lane-grants.json)) and the
 trusted-actor list (`.github/standards/trusted-actors/trusted-actors.json`) in any case and through
 any `..` segment (`lane-grants`: they decide what every admitted repository's lanes may mint and
-who may start them, ADR 0085
-Decision 6), a symbolic link, a gitlink, and a rename into any of those.
+who may start them, [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md)
+Decision 6, formerly ADR 0085 Decision 6), a symbolic link, a gitlink, and a rename into any of those.
 The rest of `.github/`, `.claude/` and `.mcp.json` (outside the `issue` row, below), plugin hooks,
 `.claude-plugin/`, `lib/`, `scripts/`, `CLAUDE.md`, `AGENTS.md` and an executable bit reach review,
 and merge on it: only the

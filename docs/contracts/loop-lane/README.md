@@ -9,6 +9,7 @@ sections:
 
 ## Contents
 
+- [Shared factory glossary](#shared-factory-glossary)
 - [1. Three-session topology](#1-three-session-topology)
 - [2. Escalation contract](#2-escalation-contract)
 - [When work stops for the owner](#when-work-stops-for-the-owner)

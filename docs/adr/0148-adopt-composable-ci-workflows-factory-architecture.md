@@ -28,17 +28,21 @@ Audits across `melodic-software/claude-code-plugins`, `melodic-software/ci-workf
 locked in latency, workflow proliferation, token waste, and cross-repository coupling:
 
 1. **Vendored copies and post-open sync unblock churn (`ADR 0019`):** Synchronizing shared libraries
-   into plugins accumulated 1,234 tracked copies and a post-open `pr-unblock-sync-shared-copies`
-   push cycle that invalidated open PR head SHAs and re-triggered review lanes.
-2. **Every-push non-cancellable reviews including docs-only security review (`ADR 0038`):** Calling
-   `pr-review-hosted` and `pr-review-security-hosted` with `cancel-in-progress: false` and empty
-   `docs-only-paths` queued stale head reviews behind newer pushes and ran security LLM sessions on
-   verified documentation-only changes.
+   into plugins accumulated 1,254 registered entries (`grep -cvE '^(#|$)' scripts/shared-copies.txt`)
+   and a post-open `pr-unblock-sync-shared-copies` push cycle that invalidated open PR head SHAs
+   and re-triggered review lanes.
+2. **Non-cancellable push reviews and docs-only security review (`pr-review-hosted.yml` /
+   `pr-review-security-hosted.yml` overrides to `ADR 0038`):** While `ADR 0038` restored per-push
+   reviews with `cancel-in-progress: true` and a docs-only skip, `.github/workflows/pr-review-hosted.yml`
+   and `.github/workflows/pr-review-security-hosted.yml` overrode `cancel-in-progress` to `false`
+   and `docs-only-paths` to `''`, queuing stale head reviews behind newer pushes and running
+   security LLM sessions on verified documentation-only changes.
 3. **Per-activity micro-jobs and repo-coupled central grants (`ADR 0053`, `ADR 0066`, `ADR 0067`,
-   `ADR 0085`):** Running every leaf activity as its own Actions model job plus scripted report job,
-   with trust-root policy JSON files pinned in `claude-code-plugins` `main`, inflated issue
-   resolution to 25-43 jobs and coupled the organization token broker and `ci-workflows` callers to
-   this plugin marketplace repository.
+   `ADR 0085`):** Running every leaf activity as its own Actions model job plus scripted report job
+   across 11 separate `pr-unblock-*.yml` workflows (`ls .github/workflows/pr-unblock-*.yml`), with
+   trust-root policy JSON files pinned in `claude-code-plugins` `main`, inflated workflow count
+   and coupled the organization token broker and `ci-workflows` callers to this plugin marketplace
+   repository.
 4. **Polling and first-push failure awaiting `pr-verify` (`ADR 0082`):** Requiring a downstream
    `pr-verify` verdict inside `ci-status` (which triggers `pr-verify` on completion) caused
    guaranteed first-push `CI Status` failures and long polling loops.
@@ -108,6 +112,27 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
    - Cross-repository factory vocabulary is owned centrally in
      [`standards/process/factory-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md)
      and loaded on demand via explicit lookup pointers in pipeline and loop-lane docs.
+
+6. **Transitional invariants retained while legacy `claude-code-plugins` workflows remain active:**
+   - **Per-push mandatory review and `ci-status` gate (formerly `ADR 0038`):** Until
+     `factory-pr-pipeline.yml` replaces legacy `pr-review-hosted.yml` and
+     `pr-review-security-hosted.yml`, both review lanes keep running on every push and gate merges
+     through `ci-status` (superseding `ADR 0037` Decision 2).
+   - **Two-job read/write privilege split and per-leaf `never-rules` (formerly `ADR 0053`,
+     `ADR 0066`, `ADR 0067`):** Model jobs in `pr-run-activity-read.yml`, `pr-run-activity-write.yml`,
+     and `pr-unblock-*.yml` hold zero `checks: write` or `workflows` scope; `ci-status` and
+     activity checks are written strictly by scripted report jobs with no model step; and
+     `.github/actions/resolve-config/activity-rules.json` per-leaf `never-rules` (`mutate-branch`
+     and `merge` forbidden on `report-escalation`, etc.) stay enforced until Wave 2.3 retires those
+     workflows.
+   - **Central `lane-grants.json` and `trusted-actors.json` patch refusal (formerly `ADR 0085`
+     Decision 6):** Every `patch-rules.json` row continues to refuse `.github/actions/resolve-config/lane-grants.json`
+     and `.github/standards/trusted-actors/trusted-actors.json` (`lane-grants` refusal class)
+     while legacy token-broker lanes remain in service.
+   - **No C4 rung and verifier-verdict merge (formerly `ADR 0082`):** No `merge.rung` reaches C4
+     (`merge.rung` stays `off`, `C2`, or `C3`), superseding [ADR 0050](0050-let-merge-authority-reach-c4-by-evidence-and-drop-the-vendor-hosted-cap.md)
+     Decision 2 while keeping ADR 0050 Decisions 1 and 3 in force. `pr-merge` reads no `work-class:`
+     label and merges on the verifier verdict within the configured rung.
 
 ## Alternatives considered
 

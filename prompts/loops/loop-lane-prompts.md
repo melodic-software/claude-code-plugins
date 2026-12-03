@@ -5,11 +5,6 @@ template (3b) for the parked-decision states the standing lanes deliberately
 exclude. Fill the variables, paste a block. Nothing below is specific to one
 repository except the profile you fill in yourself.
 
-## Shared factory glossary
-
-Look up canonical factory terms on demand before naming workflows, labels, or sections:
-[Shared factory glossary](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md).
-
 The table below names every owner of every open-item state the machinery
 produces, **including the states that carry more than one owner, and the
 states that are deliberately or currently unowned, so contention and absence
@@ -32,6 +27,11 @@ claims it, that is a gap to fix here, not a population to ignore.
 | Recurring-item creation on due date | The consuming repo's recurring-issues automation, **external**: a repo without that workflow has this state unowned; verify it exists |
 | Expired claims / leases | `/work-items:track audit`, run manually. **No scheduled sweep exists** |
 | Lane telemetry issues | Lane infrastructure, excluded from every population by construction |
+
+## Shared factory glossary
+
+Look up canonical factory terms on demand before naming workflows, labels, or sections:
+[Shared factory glossary](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md).
 
 ## Contents
 

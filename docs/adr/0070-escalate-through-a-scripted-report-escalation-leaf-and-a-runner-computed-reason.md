@@ -15,7 +15,7 @@ contract: the human-gated role label plus a machine-marked comment
 `mutate-branch` grant holds `pull-requests: read` and `issues: read`, so it cannot label or comment
 ([`effect-grants.json`](../../.github/actions/resolve-config/effect-grants.json)). The activity's
 `verdict.json` is written after untrusted processing in the same job and is never trusted
-(ADR 0053,
+([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053
 point 4).
 
 ## Decision
@@ -23,7 +23,7 @@ point 4).
 1. **A separate scripted leaf.** `report-escalation` is a script leaf with effect
    `publish-artifact`, no model, `reads-untrusted: false`. Its row in `activity-rules.json`
    forbids `mutate-branch` and `merge`
-   (ADR 0067). The pr-unblock caller
+   ([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0067). The pr-unblock caller
    runs it as its own job after `resolve-conflicts`, only when that job set a reason and was not
    cancelled. Basis: [`pr-pipeline.yaml:33-39`](../conventions/pr-pipeline.yaml);
    [`activity-rules.json:5-8`](../../.github/actions/resolve-config/activity-rules.json);

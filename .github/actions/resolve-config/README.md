@@ -23,7 +23,7 @@ own base checkout.
 ## Central lane grants
 
 [`lane-grants.json`](lane-grants.json) holds one row per repository the lanes token broker admits,
-keyed by repository id (ADR 0085
+keyed by repository id ([ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0085
 Decision 2): `repository` (a label for readers; the id is the key), `lanes` (each lane the
 repository may run, mapping each activity to its effect, which `effect-grants.json` turns into
 permissions) and `trusted-actors` (actors trusted in that repository beyond the trusted-actor

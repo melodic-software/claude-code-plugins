@@ -55,7 +55,7 @@ map (#6958, resolved on #6959) and declined a paid backstop (#6966).
 ### What this changes in ADR 0037
 
 ADR 0037's statement that the operator cannot use API keys is withdrawn. Its other text stands as
-amended by ADR 0038 and its own addendum.
+amended by [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) (formerly ADR 0038) and its own addendum.
 
 ## Alternatives considered
 
