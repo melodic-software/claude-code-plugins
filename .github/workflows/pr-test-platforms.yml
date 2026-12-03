@@ -91,7 +91,7 @@ jobs:
             .github/scripts/lib/install-pinned-goimports.sh >>"$GITHUB_OUTPUT"
       - name: Set up the pinned Go
         if: steps.hook_budget_scope.outputs.applies == 'true'
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@v7.1.0
         with:
           go-version: ${{ steps.go_pins.outputs.go }}
           cache: false
