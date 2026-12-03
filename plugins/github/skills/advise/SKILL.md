@@ -34,9 +34,11 @@ Route the request through the area router at `${CLAUDE_PLUGIN_ROOT}/reference/ar
   - `--apply` resolves to `propose`, and a target it would ask for is a decision point.
   - No browser-automation offer; fall through to the guided manual steps.
   - A proactive suggestion is a statement, not an offer.
-  - A missing `gh` ends the run at the method ladder's preflight stop, which is the reply. A
-    denied or unauthenticated `gh` read is a gate under step 2's Honest degradation: name it, leave
-    the step 3 anchor unread, and finish. A blocked doc fetch takes step 2's Refusal branch.
+  - A `gh` that is not installed, that this session cannot run (no shell tool), or whose read is
+    denied or unauthenticated is a gate under step 2's Honest degradation: name it (the method
+    ladder's preflight message for a missing `gh`), leave the step 3 anchor unread, and finish
+    the reply with its decision points and any withheld line below. A blocked doc fetch takes step
+    2's Refusal branch.
   - The `/install-github-app` offer, under "Boundary".
 
 ## 2. Ground every recommendation

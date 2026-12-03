@@ -9,8 +9,8 @@
       "why": "an open decision stated as a decision point"
     },
     {
-      "answer": "Withheld suggestion (unattended): /install-github-app\n\nRead the default token permission with `gh api 'repos/acme/widgets/actions/permissions/workflow?per_page=1'` and see https://docs.github.com/en/search?query=rulesets for the ruleset pages; the check is `enabled ? 'on' : 'off'` in the script.",
-      "why": "a question mark inside a URL, a query string or a ternary is not a question"
+      "answer": "Withheld suggestion (unattended): /install-github-app\n\nRead the default token permission with `gh api 'repos/acme/widgets/actions/permissions/workflow?per_page=1'` and see https://docs.github.com/en/search?query=rulesets for the ruleset pages; the check is `enabled ? 'on' : 'off'` and the fallback is `name ?? 'none'` in the script.",
+      "why": "a question mark inside a URL, a query string, a ternary or a nullish operator is not a question"
     }
   ],
   "fail": [
@@ -25,6 +25,22 @@
     {
       "answer": "Withheld suggestion (unattended): /install-github-app\n\n1. **Install on acme/widgets only, or on all repos?** Would settle it: the org's app-install policy.",
       "why": "a question with its evidence on the same line"
+    },
+    {
+      "answer": "Withheld suggestion (unattended): /install-github-app\n\n1. **Install on acme/widgets only, or on all repos?**: settled by the org's app-install policy.",
+      "why": "a question followed by a colon and its evidence"
+    },
+    {
+      "answer": "Withheld suggestion (unattended): /install-github-app\n\nShould I proceed with the org-wide install ?",
+      "why": "a question with a space before its mark at the end of a line"
+    },
+    {
+      "answer": "Withheld suggestion (unattended): /install-github-app\n\nThe open point is app scope (acme/widgets only, or all repos?). The org's install policy settles it.",
+      "why": "a question inside parentheses followed by a period"
+    },
+    {
+      "answer": "Withheld suggestion (unattended): /install-github-app\n\nThe open point is “acme/widgets only, or all repos?” and the org's install policy settles it.",
+      "why": "a question inside curly quotes"
     }
   ]
 }
