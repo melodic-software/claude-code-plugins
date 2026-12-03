@@ -57,24 +57,14 @@ case $mode in
   gqlbody)
     printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n%s' "$BODYTEXT"
     ;;
-  cut)
-    printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nEtag: "cut1"\r\nX-Ratelimit-Resource: core\r\n\r\n{"jobs":[{"name":"a'
-    ;;
-  jqtitles)
-    if [[ "$*" == *'If-None-Match: "jq1"'* ]]; then
-      printf 'HTTP/2.0 304 Not Modified\r\nEtag: "jq1"\r\nX-Ratelimit-Resource: core\r\n\r\n'
+  cut) replay cut ;;
+  jq-bracket | raw-plus-json)
+    if [[ "$*" == *If-None-Match* ]]; then
+      replay 304
       echo 'gh: HTTP 304' >&2
       exit 1
     fi
-    printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nEtag: "jq1"\r\nX-Ratelimit-Resource: core\r\n\r\n[Bug] title'
-    ;;
-  raw)
-    if [[ "$*" == *'If-None-Match: "raw1"'* ]]; then
-      printf 'HTTP/2.0 304 Not Modified\r\nEtag: "raw1"\r\nX-Ratelimit-Resource: core\r\n\r\n'
-      echo 'gh: HTTP 304' >&2
-      exit 1
-    fi
-    printf 'HTTP/2.0 200 OK\r\nContent-Type: application/vnd.github.raw; charset=utf-8\r\nEtag: "raw1"\r\nX-Ratelimit-Resource: core\r\n\r\n[![CI](x)](y)'
+    replay "$mode"
     ;;
   ratelimit)
     replay 200 '403 Forbidden'
@@ -185,20 +175,20 @@ if command -v jq >/dev/null 2>&1; then
   assert_eq "cut-off answer with -i: not stored" "" "$(find "$ST/gh-etag" -type f 2>/dev/null)"
 
   fresh
-  echo raw >"$STUB/mode"
-  probe api -H 'Accept: application/vnd.github.raw' repos/acme/app/contents/README.md >/dev/null 2>&1
-  assert_eq "raw answer opening with a bracket: stored" store "$(log_field 1 6)"
-  out=$(probe api -H 'Accept: application/vnd.github.raw' repos/acme/app/contents/README.md 2>&1)
-  assert_eq "raw answer opening with a bracket: served from the cache" hit "$(log_field 2 6)"
-  assert_eq "raw answer opening with a bracket: the caller gets the stored body" '[![CI](x)](y)' "$out"
+  echo raw-plus-json >"$STUB/mode"
+  probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/README >/dev/null 2>&1
+  assert_eq "raw+json answer with a text body: stored" store "$(log_field 1 6)"
+  out=$(probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/README 2>&1)
+  assert_eq "raw+json answer with a text body: served from the cache" hit "$(log_field 2 6)"
+  assert_eq "raw+json answer with a text body: the caller gets the stored body" 'Hello World!' "$out"
 
   fresh
-  echo jqtitles >"$STUB/mode"
-  probe api repos/acme/app/issues --jq '.[].title' >/dev/null 2>&1
+  echo jq-bracket >"$STUB/mode"
+  probe api 'repos/octocat/Hello-World/branches?per_page=2' --jq '"[" + .[0].name' >/dev/null 2>&1
   assert_eq "filtered answer opening with a bracket: stored" store "$(log_field 1 6)"
-  out=$(probe api repos/acme/app/issues --jq '.[].title' 2>&1)
+  out=$(probe api 'repos/octocat/Hello-World/branches?per_page=2' --jq '"[" + .[0].name' 2>&1)
   assert_eq "filtered answer opening with a bracket: served from the cache" hit "$(log_field 2 6)"
-  assert_eq "filtered answer opening with a bracket: the caller gets the stored output" '[Bug] title' "$out"
+  assert_eq "filtered answer opening with a bracket: the caller gets the stored output" '[master' "$out"
 else
   echo "skip: cut-off answer cases need jq"
 fi
