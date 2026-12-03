@@ -14,7 +14,7 @@ trap 'rm -rf "$TMP"' EXIT
 gate() { bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 "$@"; }
 
 x=1
-case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) x=10 ;; esac
+case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) x=10 ;; *) ;; esac
 
 g() { git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "${@:2}"; }
 
