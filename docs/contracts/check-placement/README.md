@@ -135,7 +135,7 @@ runs `verify`. Setup:
 - migrates local to shared on request, as an agent decision (D1).
 
 The rollout ships the installer as the vendored `lib/git-hooks/install.mjs` (canonical in `lib/`,
-copied into each check plugin per ADR 0019) and the check helpers as the vendored
+copied into each check plugin per [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0019) and the check helpers as the vendored
 `lib/git-hooks/check-lib.sh`; this section is the contract they implement. The check lib also
 provides the partly-staged refusal helper: every rewriting check calls it before it
 rewrites, so a file with unstaged changes fails with the Rewrites message below and is left alone.

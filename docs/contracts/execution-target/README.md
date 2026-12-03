@@ -227,7 +227,9 @@ The lanes launcher carries a copy of the plugin column (`stage_required_plugins`
 - A cloud-to-local fallback runs on this machine, below the `L2` floor the autonomy isolation ladder
   sets for unattended runs ("Unattended floor"), the same as every local lane today. The fallback is
   reported in telemetry and in the launcher's output, never silent.
-- No security binding reads a per-host isolation floor (ADR 0038); this setting only places stages.
+- No security binding reads a per-host isolation floor
+  ([ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0038);
+  this setting only places stages.
 - How `claude --cloud` picks a branch from a linked worktree on a detached HEAD at the pushed commit is
   not documented; the first live cloud run records it.
 

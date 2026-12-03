@@ -122,7 +122,7 @@ for plugin in "${changed_plugins[@]}"; do
 done
 
 if [[ "$stale" -ne 0 ]]; then
-  echo "Bump the version of every plugin whose vendor/ source changed — the version is the update cache key, so an unbumped plugin never delivers the change to consumers (ADR 0019, intra-plugin sharing)." >&2
+  echo "Bump the version of every plugin whose vendor/ source changed — the version is the update cache key, so an unbumped plugin never delivers the change to consumers (ADR 0148 Decision 6, formerly ADR 0019, intra-plugin sharing)." >&2
 fi
 if [[ "$stale_fragment" -ne 0 ]]; then
   echo "Add a patch fragment for every plugin in fragment mode whose vendor/ source changed; the release pull request bumps its version, which delivers the change to consumers (ADR 0048)." >&2
