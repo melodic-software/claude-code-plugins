@@ -2,7 +2,8 @@
 
 - Status: accepted; amended 2026-10-17 (a failed check on a stale base also starts a rebuild),
   2026-10-20 (a push run never rebuilds, and a release may merge past newer fragments) and
-  2026-10-31 (a push run rebuilds unless checks are running), see the amendments below
+  2026-10-31 (a push run rebuilds unless checks are running) and 2026-12-02 (a stale release
+  rebuilds at most once per settle window), see the amendments below
 - Date: 2026-10-03
 
 ## Context
@@ -407,3 +408,16 @@ it is stale, and nothing reads it. This risk is accepted: the window is the seco
 steps, and a run must start inside it.
 Refreshing the body from the merge job would need the release report only the build job produces,
 and a rebuild for a stale description would cancel checks to correct text.
+
+## Amendment (2026-12-02): a stale release rebuilds at most once per settle window
+
+When main changed a file the release pull request changes, a scheduled, push or `workflow_run` run
+rebuilds it only once its head commit is at least `settle_minutes` (120) old, read from that
+commit's committer time in `decide-rebuild.sh`; a younger head is deferred (`rebuild=false`,
+`deferred=true`) and the first run after the window rebuilds it. Main takes about 157 merges a day
+(median gap 4.4 minutes, p90 16.7, over the 7 days to 2026-12-02), and the release pull request got
+45 heads in one day, each restarting its gate, `pr-verify` and both review lanes. Two hours bounds
+rebuilds to about 10 a day and stays under the three-hour schedule, so a deferred rebuild waits at
+most for the next fragment push or scheduled run after the window. A merge conflict, a failed
+`ci-status` on a base behind main, and a dispatched run still rebuild at once, as before; a dispatch
+is a person asking for the build now.
