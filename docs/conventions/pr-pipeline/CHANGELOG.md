@@ -2,6 +2,11 @@
 
 ## [15.0.0] - 2026-12-03
 
+### Changed
+
+- `ci-status` (`pr-require-checks.yml`) no longer fails a first push when no `pr-verify` status exists on the head yet (foreign `pr-verify` statuses for another pull request and non-pass states still fail) and no longer polls in-progress review lanes for up to 15 minutes (relying on `pr-dispatch-feedback` event-driven re-runs).
+- `check-wip-cap` treats `wip.held-cap` as alert-only (`held_over` and `::warning::` stay active, `pause_reason` is `wip` only), and `pr-pipeline.yaml` removes `max-open: 10` (`needs-human`) from the six `pr-unblock-*` lanes and `post-merge-test-mutation` so parked escalations do not freeze unrelated runs.
+
 ### Removed
 
 - `pr-unblock.yml` is gone from this repository: each activity runs only in its own `pr-unblock-<activity>.yml`, and this repository's `pr-unblock` grant row and `lanes.pr-unblock` slots are removed. `lanes.pr-unblock` keeps only its stage, and lane-rules.json its row, for the sandbox repository's `pr-unblock` lane, as for the other sandbox-only lanes. Readers count only the `pr-unblock-<activity> / <leaf>` check runs, no longer the old `pr-unblock / <leaf>` name. The reusables' `lane` input is required, and the lane gate reads only the lane's own block, so turning the family off takes all six blocks or the global switches ([the pr-unblock activity workflows](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md#the-pr-unblock-activity-workflows)).

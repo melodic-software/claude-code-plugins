@@ -6463,8 +6463,8 @@ jobs:
           }
           # Do not hold a runner open polling for in-progress review lanes;
           # pr-dispatch-feedback re-runs ci-status once the review finishes.
-          rerun_note="pr-dispatch-feedback re-runs ci-status once the review finishes, so no manual re-run is needed."
-          missing_note="ci-status does not wait for a lane with no run; pr-dispatch-feedback re-runs ci-status once the review finishes, so no manual re-run is needed."
+          rerun_note="ci-status re-runs when the review finishes."
+          missing_note="ci-status does not wait for a lane with no run; pr-dispatch-feedback re-runs ci-status a few minutes after the review finishes, so no manual re-run is needed."
           while read -r file lane checks; do
             check=${checks%%|*} run='' verdict=''
             lane_at "$HEAD_SHA"
