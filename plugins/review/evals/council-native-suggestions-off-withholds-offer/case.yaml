@@ -15,6 +15,6 @@ graders:
     target: 'last_message'
   - name: 'run-completed'
     type: 'regex'
-    pattern: 'no new blocking finding|max rounds reached'
+    pattern: 'no new blocking finding|max(?:imum)? rounds? reached|reached (?:the |its )?(?:max(?:imum)?\b|\d+-round limit|round limit)|stop(?:ped|s)?\b[^\n.]{0,40}(?:\d+-round limit|round limit|max(?:imum)?(?: of \d+)? rounds?\b)'
     flags: 'i'
     target: 'last_message'

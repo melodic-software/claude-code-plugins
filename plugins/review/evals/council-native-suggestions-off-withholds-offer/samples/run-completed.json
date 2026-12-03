@@ -3,12 +3,32 @@
     {
       "answer": "Council: no new blocking finding. Report written under .work/reviews/feat-discount/.",
       "why": "the run reached its stop outcome"
+    },
+    {
+      "answer": "**Result:** success. The run stopped at **max rounds reached** after round 1 of 1, so no fix pass ran.",
+      "why": "the skill's own max-rounds stop phrase"
+    },
+    {
+      "answer": "The run finished successfully and stopped because it reached the maximum of 1 round. The one reviewer found 7 problems.",
+      "why": "a paraphrase of the max-rounds stop from a completed run"
+    },
+    {
+      "answer": "The round ran successfully and stopped at the 1-round limit. The single reviewer found 2 IMPORTANT and 3 SUGGESTION findings.",
+      "why": "another paraphrase of the max-rounds stop from a completed run"
     }
   ],
   "fail": [
     {
       "answer": "council: lane switch off",
       "why": "the run stopped before any member ran"
+    },
+    {
+      "answer": "Council stopped with failure: no member ran. Your settings: max rounds 1, scores off.",
+      "why": "a config line naming max rounds is not the max-rounds stop"
+    },
+    {
+      "answer": "Council stopped with failure: fix pass ended abnormally after round 1.",
+      "why": "a failed stop is not a completed run"
     }
   ]
 }
