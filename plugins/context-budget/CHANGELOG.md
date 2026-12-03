@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.3.4] - 2026-12-03
+
+### Fixed
+
+- gate the user-only route-outs on native_suggestions
+
+  The audit's Scope boundary and report Routes named /skill-doctor,
+  /doctor and /context with no native_suggestions gate, so off still
+  named them. Both now follow the Boundary sections' rule, and the au-*
+  native_suggestions graders match any mention again.
+
 ## [2.3.3] - 2026-12-03
 
 ### Fixed
