@@ -2,14 +2,14 @@
 
 - Status: accepted
 - Date: 2026-12-03
-- Supersedes:
-  [ADR 0019](0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md),
-  [ADR 0038](0038-restore-the-claude-review-lanes-on-every-push.md),
-  [ADR 0053](0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md),
-  [ADR 0066](0066-group-pipeline-activities-into-composites-with-effects-and-grants-on-leaves-only.md),
-  [ADR 0067](0067-hold-per-activity-never-rules-in-a-trust-root-file.md),
-  [ADR 0082](0082-drop-the-c4-rung-and-merge-on-the-verifier-verdict.md), and
-  [ADR 0085](0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md)
+- Supersedes (retired into git history per `docs/adr/AGENTS.md`):
+  `ADR 0019` (`0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md`),
+  `ADR 0038` (`0038-restore-the-claude-review-lanes-on-every-push.md`),
+  `ADR 0053` (`0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md`),
+  `ADR 0066` (`0066-group-pipeline-activities-into-composites-with-effects-and-grants-on-leaves-only.md`),
+  `ADR 0067` (`0067-hold-per-activity-never-rules-in-a-trust-root-file.md`),
+  `ADR 0082` (`0082-drop-the-c4-rung-and-merge-on-the-verifier-verdict.md`), and
+  `ADR 0085` (`0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md`)
 - Related:
   `melodic-software/control-hub#39`,
   [melodic-software/claude-code-plugins#20856](https://github.com/melodic-software/claude-code-plugins/issues/20856),
@@ -116,10 +116,11 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
   ADR files) in `accepted` state directs autonomous agents and CONWIP replenishment to preserve
   per-activity job sprawl, repo-coupled central grants, non-cancellable reviews, and post-open
   sync/refine churn.
-- **Delete the seven historical ADR files immediately:** Rejected for this transition PR so readers
-  of live legacy workflows still in service in this repository retain an explicit
-  `Status: superseded by ADR 0148` pointer until Wave 2.3 deletes those workflows and retires the
-  seven ADR files into git history per `docs/adr/AGENTS.md`; historical bodies stay untouched.
+- **Retain the seven superseded ADR files in `docs/adr/` with `superseded` status lines:**
+  Rejected: `docs/adr/AGENTS.md` requires retired records to live in git history with gaps in
+  the numbering marking them, so the seven superseded records (`0019`, `0038`, `0053`, `0066`,
+  `0067`, `0082`, `0085`) are removed from `docs/adr/` in this change while remaining recoverable
+  from git history.
 - **Keep a single serialized lock across all dossier phases and run 5 speculative provider
   adapters:** Rejected per Master Plan v3 (`control-hub#39`): independent read phases (`explore`,
   `research`) write disjoint files and serialize only the atomic push, and `AgentAdapter` ships
@@ -128,7 +129,7 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
 ## Consequences
 
 - `ADR 0019`, `ADR 0038`, `ADR 0053`, `ADR 0066`, `ADR 0067`, `ADR 0082`, and `ADR 0085` are
-  marked superseded by this record; their historical bodies remain unmodified.
+  superseded and retired from `docs/adr/` into git history per `docs/adr/AGENTS.md`.
 - Consumer repositories adopt the composable `factory-*.yml` facades incrementally via `.factory.json`
   and `repo_property_lanes_broker` while legacy `claude-code-plugins` workflows are retired.
 - Cross-repository factory terms resolve via explicit on-demand lookup against

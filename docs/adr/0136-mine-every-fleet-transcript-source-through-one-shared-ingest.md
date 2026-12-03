@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-26
-- Related: [ADR 0019](0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md) (the synced
+- Related: ADR 0019 (the synced
   copies the shared modules ship through);
   [consumer-agnostic plugins](../../.claude/rules/consumer-agnostic-plugins.md)
 

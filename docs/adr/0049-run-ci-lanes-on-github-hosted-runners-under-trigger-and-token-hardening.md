@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-03
 - Amended by [ADR 0058](0058-mint-lane-app-tokens-through-an-oidc-broker.md): condition 3; and
-  [ADR 0085](0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md):
+  ADR 0085:
   lane model steps hold no write token
 
 ## Context
@@ -100,7 +100,7 @@ third by a GitHub product change.
   and the second consequence say a lane holds its job's write token in the model step. Lane model
   steps now hold no write token: every model activity has a read effect and every write is a
   scripted job
-  ([ADR 0085](0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md),
+  (ADR 0085,
   "Lane model steps hold no write token"), and
   [`model-job-permissions.test.mjs`](../../.github/scripts/lib/model-job-permissions.test.mjs)
   fails a model job that holds a write scope.

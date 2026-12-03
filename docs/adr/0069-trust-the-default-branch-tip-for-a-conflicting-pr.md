@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-12
-- Amends: [ADR 0053](0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md),
+- Amends: ADR 0053,
   point 1, for callers that pass `trusted-base: default-tip`
 - Superseded in part by `.github/workflows/pr-refine.yml` and
   `.github/workflows/work-resolve-issue.yml`, which also pass `trusted-base: default-tip`:

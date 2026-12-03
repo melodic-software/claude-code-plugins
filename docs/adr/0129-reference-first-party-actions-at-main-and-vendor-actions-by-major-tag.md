@@ -6,7 +6,7 @@
   (retired `melodic-software/architecture#198`);
   [standards#1098](https://github.com/melodic-software/standards/pull/1098) (the zizmor `ref-pin`
   policy); supersedes Decision 4 of
-  [ADR 0085](0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md)
+  ADR 0085
 
 ## Context
 

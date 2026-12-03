@@ -6,7 +6,7 @@
   issue, its refinement questions Q1 to Q5, and the owner's decisions of 2026-11-17 and
   2026-11-24); [rendered-views](../contracts/rendered-views/README.md#the-shared-chrome-reference)
   (the contract this record amends);
-  [ADR 0019](0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md)
+  ADR 0019
   (generated shared copies); [ADR 0064](0064-home-plugin-customization-in-docs-conventions-yaml.md)
   and [ADR 0075](0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)
   (the convention home and the layer order)

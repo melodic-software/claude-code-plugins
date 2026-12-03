@@ -17,7 +17,7 @@ implementation per media concern.
 1. **`lib/media-render/` is Python ≥ 3.12** (tested on 3.12 to 3.14), standard library plus
    Playwright for Python, with ffmpeg and ffprobe run by subprocess. One file per concern: capture,
    frame templates, timeline, captions, encode, loudness, verify, size, contact sheet, scan.
-2. **Vendored per file** under [ADR 0019](0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md),
+2. **Vendored per file** under ADR 0019,
    each copy listed in `scripts/shared-copies.txt`. Library files import no plugin and name no voice
    provider.
 3. **Only the new still-frame renderer uses `media_capture.py`.** animation's `capture.mjs` (which

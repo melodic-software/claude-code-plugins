@@ -31,7 +31,7 @@ Disposition is `take`, `adapt`, `already have`, `reject` or `watch`, with the re
 
 | Idea | What it does | Disposition | Lands in |
 |---|---|---|---|
-| A model job holds no write access | The job that runs the model gets only its model credential and a read-only token; a later job with no model treats the output as untrusted and pushes it | **already have**: [ADR 0085](../adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md) states the rule for lane model steps. **adapt**: one repository-wide check fails a model-running job that gains a write scope, a write credential or a dependency cache; a write credential beside a model needs a new ADR | [`model-job-permissions.test.mjs`](../../.github/scripts/lib/model-job-permissions.test.mjs), beside `model-credential.mjs` and run by the affected-tests gate; landed |
+| A model job holds no write access | The job that runs the model gets only its model credential and a read-only token; a later job with no model treats the output as untrusted and pushes it | **already have**: ADR 0085 states the rule for lane model steps. **adapt**: one repository-wide check fails a model-running job that gains a write scope, a write credential or a dependency cache; a write credential beside a model needs a new ADR | [`model-job-permissions.test.mjs`](../../.github/scripts/lib/model-job-permissions.test.mjs), beside `model-credential.mjs` and run by the affected-tests gate; landed |
 
 ### Review and the human role
 

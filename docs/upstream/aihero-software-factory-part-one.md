@@ -13,7 +13,7 @@ lane ([`intake-triage.yml`](../../.github/workflows/intake-triage.yml)), the imp
 [`/autonomy:setup`](../../plugins/autonomy/skills/setup/SKILL.md), and the lane rules in
 [ADR 0049](../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md),
 [ADR 0058](../adr/0058-mint-lane-app-tokens-through-an-oidc-broker.md) and
-[ADR 0085](../adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md).
+ADR 0085.
 Rows hold our decisions and our own descriptions of each idea, under the upstream-drift
 convention's [What a row may describe](../contracts/upstream-drift/README.md#what-a-row-may-describe).
 The course is paid and account-gated, so no lesson text is recorded or linked here; the library
@@ -86,7 +86,7 @@ not linked.
 
 | Idea | What it does | Upstream problem | Our problem | Disposition | Landed |
 |---|---|---|---|---|---|
-| The model commits; scripted steps push and open the pull request | Keeps the push token out of the agent's step | Inference: the agent should not hold write power | Same, but his agent and push steps share one runner | **already have**, stronger: our model job holds no write token, leaves a patch, and a script with no model applies it in another job ([ADR 0053](../adr/0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md)) | none |
+| The model commits; scripted steps push and open the pull request | Keeps the push token out of the agent's step | Inference: the agent should not hold write power | Same, but his agent and push steps share one runner | **already have**, stronger: our model job holds no write token, leaves a patch, and a script with no model applies it in another job (ADR 0053) | none |
 | Protected paths held by prompt lines | Tells the agent not to touch workflows or hook files | Inference: an agent could rewrite its own checks | A prompt line is not enforcement | **reject** prompt-only guards: [`protected-paths.mjs`](../../.github/scripts/apply-patch/protected-paths.mjs) refuses those paths and the lane token cannot write workflows | none |
 | Every agent pull request opens as a draft | Marks agent output as unread | Inference: the person left the build but not the merge | A draft here skips the test and review lanes | **reject**: this repository opens ready pull requests ([`source-control.yaml`](../conventions/source-control.yaml)); the review lanes and verifier carry the unread meaning | none |
 | A fresh branch per run | Keeps retries from colliding | Inference: a retry must not reuse a branch | Same | **already have**: the implement lane's branch names carry the run id and attempt | none |
