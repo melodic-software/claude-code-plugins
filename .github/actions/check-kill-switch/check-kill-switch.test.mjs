@@ -631,14 +631,18 @@ const DEFER_INPUTS = {
   "pr-review-security-hosted.yml": /^ {10}defer: "true"$/m,
   "pr-verify.yml": /^ {10}defer: "true"$/m,
 };
-const FIRST_CALL = /^ {10}budget: \$\{\{ inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\) && 'true' \|\| 'false' \}\}$/m;
-const FIRST_CALL_PROJECT = /^ {10}project: \$\{\{ inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\) && 'true' \|\| 'false' \}\}$/m;
+const FIRST_CALL = /^ {10}budget: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m;
+const FIRST_CALL_PROJECT = /^ {10}project: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m;
 
 const START_CALLS = {
   "work-resolve-issue.yml": ["resolve-issue", "resolve-issue-subscription"],
 };
 
-test("only the issue lane's first-call read-runner calls pass start-gate", () => {
+const LEG_CALLS = {
+  "intake-triage.yml": ["intake-triage", "intake-triage-subscription", "intake-triage-fallback"],
+};
+
+function readCallsPassing(input) {
   const passing = {};
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     const lines = readFileSync(path.join(WORKFLOWS, file), "utf8").split("\n");
@@ -649,11 +653,19 @@ test("only the issue lane's first-call read-runner calls pass start-gate", () =>
       if (id) job = id[1];
       if (!/^ {4}uses: \.\/\.github\/workflows\/pr-run-activity-read\.yml\b/.test(line)) return;
       const next = lines.findIndex((other, j) => j > i && /^ {2}[a-z]/.test(other));
-      if (/^ {6}start-gate: true$/m.test(lines.slice(i, next < 0 ? undefined : next).join("\n"))) starting.push(job);
+      if (new RegExp(`^ {6}${input}: true$`, "m").test(lines.slice(i, next < 0 ? undefined : next).join("\n"))) starting.push(job);
     });
     if (starting.length) passing[file] = starting;
   }
-  assert.deepEqual(passing, START_CALLS);
+  return passing;
+}
+
+test("only the issue lane's first-call read-runner calls pass start-gate", () => {
+  assert.deepEqual(readCallsPassing("start-gate"), START_CALLS);
+});
+
+test("every intake triage leg, and no other read-runner call, passes leg-gate, so each leg reads the budget when it starts", () => {
+  assert.deepEqual(readCallsPassing("leg-gate"), LEG_CALLS);
 });
 
 const PREPARE_MAINTENANCE_WRITE = path.resolve(WORKFLOWS, "../actions/setup-maintenance-write/action.yml");

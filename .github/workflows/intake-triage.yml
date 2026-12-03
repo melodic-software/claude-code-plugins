@@ -236,6 +236,7 @@ jobs:
     cache-mode: read
     uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
+      leg-gate: true
       lane: intake-triage
       role: intake
       activity: triage-issue
@@ -400,6 +401,7 @@ jobs:
     cache-mode: read
     uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
+      leg-gate: true
       lane: intake-triage
       role: intake
       activity: triage-issue
@@ -416,7 +418,10 @@ jobs:
   intake-triage-subscription-handoff:
     name: Intake Triage Subscription Handoff
     needs: [intake-triage-handoff, intake-triage-subscription]
-    if: ${{ !cancelled() && needs.intake-triage-subscription.result != 'skipped' && needs.intake-triage-handoff.outputs.fallback-ready == 'true' }}
+    if: >-
+      ${{ !cancelled() && needs.intake-triage-subscription.result != 'skipped'
+      && needs.intake-triage-subscription.outputs.skip-reason != 'budget'
+      && needs.intake-triage-handoff.outputs.fallback-ready == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -477,6 +482,7 @@ jobs:
     cache-mode: read
     uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
+      leg-gate: true
       lane: intake-triage
       role: intake
       activity: triage-issue
