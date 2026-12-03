@@ -88,6 +88,17 @@ expect "a token one commit adds and a later commit removes still blocks" \
 $HINT" "$(new_push)"
 
 new_repo
+commit_text notes.md $'line one\nline two\nsee '"$FAKE_LINUX"$' here\n' "path"
+pathed="$(short HEAD)"
+commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "swap"
+swapped="$(short HEAD)"
+commit_text notes.md $'line one\nline two\n' "clean up"
+expect "each commit of one push blocks on the line it adds, in push order, naming that commit" \
+  "1|notes.md:3: machine-specific path (Linux user path detected) (commit $pathed)
+notes.md:3: secret or credential pattern: GitHub PAT (commit $swapped)
+$HINT" "$(new_push)"
+
+new_repo
 commit_text run.sh $'if x; then\nsee '"$FAKE_LINUX"$' here\ntoken='"$FAKE_GHP"$'\nfi\n' "old"
 git -C "$REPO" update-ref refs/remotes/origin/main HEAD
 commit_text run.sh $'if x; then\n  see '"$FAKE_LINUX"$' here\n  token='"$FAKE_GHP"$'\nfi\n' "reindent"

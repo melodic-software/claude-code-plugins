@@ -17,6 +17,7 @@ MAX_BYTES=1048576
 BINARY_WINDOW=8000
 scan_error=/dev/null
 other_parents=()
+scan_ids=()
 
 scan_tool() {
   local tool=$1 rc
@@ -249,7 +250,7 @@ secret_findings() {
 
 hpp_judge() {
   hpp::scan_text "${texts[$1]}" "$scan_root" "$PWD/${names[$1]}" |
-    awk -v f="${names[$1]}" -v tag="${order[$1]}" '
+    awk -v f="${shown[$1]}" -v tag="${order[$1]}" '
       /^[^ \t].*:$/ && !/^[0-9]+:/ { label = substr($0, 1, length($0) - 1); next }
       match($0, /^[0-9]+:/) { printf "%s\t1\t%s:%s: machine-specific path (%s)\n", tag, f, substr($0, 1, RLENGTH - 1), label }' >>"${sinks[$1]}"
 }
@@ -296,6 +297,7 @@ retyped_ranges() {
 content_scan() {
   local result=$1 i f s sink text meta rest p
   paths=()
+  labels=()
   keeps=()
   psizes=()
   rm -rf "$CHECKS_TMP/scan" "$CHECKS_TMP/nul"
@@ -306,11 +308,23 @@ content_scan() {
       s="$(wc -c <"$f" | tr -d ' ')"
       ((s <= MAX_BYTES)) || continue
       paths+=("$f")
+      labels+=("$f")
       psizes+=("$s")
     done < <(checks_files --include-exact-renames)
   else
-    local -a staged=() blobs=() sizes=() retyped=()
-    while IFS= read -r -d '' meta && IFS= read -r -d '' f; do
+    local -a staged=() blobs=() sizes=() retyped=() tagged=()
+    local tag="" k=0
+    while IFS= read -r -d '' meta; do
+      case "$meta" in
+        :* | $'\n':*) meta="${meta#$'\n'}" ;;
+        '' | $'\n') continue ;;
+        *)
+          while ((k < ${#scan_ids[@]})) && [[ "${scan_ids[k]}" != "$meta" ]]; do k=$((k + 1)); done
+          printf -v tag '%06d/' "$((k + 1))"
+          continue
+          ;;
+      esac
+      IFS= read -r -d '' f || break
       case "${meta##* }" in
         R* | C*) IFS= read -r -d '' f || break ;;
         *) ;;
@@ -325,7 +339,8 @@ content_scan() {
       rest="${rest#* }"
       staged+=("$f")
       blobs+=("${rest%% *}")
-    done < <(checks_diff --raw --no-abbrev -z --diff-filter=ACMRT)
+      tagged+=("$tag$f")
+    done < <(scan_raw)
     if [[ "$CHECKS_MODE" == pre-commit ]] && ((${#retyped[@]})); then
       retyped_ranges "${retyped[@]}"
     fi
@@ -342,6 +357,7 @@ content_scan() {
       [[ "$s" =~ ^[0-9]+$ ]] || s=0
       ((s <= MAX_BYTES)) || continue
       paths+=("${staged[i]}")
+      labels+=("${tagged[i]}")
       keeps+=("${blobs[i]}")
       psizes+=("$s")
     done
@@ -351,6 +367,7 @@ content_scan() {
   : >"$out"
   : >"$whole"
   names=()
+  shown=()
   texts=()
   sinks=()
   order=()
@@ -372,7 +389,7 @@ content_scan() {
   ((${#listed[@]} == 0)) || added_only <(
     for i in "${listed[@]}"; do
       byte_count "$i"
-      printf '%s\t%s\t%s\n%s\n' "$i" "${paths[i]}" "$blob_len" "${b_packed[i]}" || exit 1
+      printf '%s\t%s\t%s\n%s\n' "$i" "${labels[i]}" "$blob_len" "${b_packed[i]}" || exit 1
     done
   )
   for ((i = 0; i < ${#paths[@]}; i++)); do
@@ -388,6 +405,7 @@ content_scan() {
     fi
     [[ "$text" == *[![:space:]]* ]] || continue
     names[scanned]="$f"
+    shown[scanned]="${labels[i]}"
     texts[scanned]="$text"
     sinks[scanned]="$sink"
     order[scanned]="$i"
@@ -430,12 +448,12 @@ content_scan() {
     } | awk '$0 == "--" { p2 = 1; next }
       { l = $0; sub(/ \(line [0-9,]*\)$/, "", l) }
       p2 && (l in seen) { next }
-      !p2 { seen[l] } { print }' | secret_findings "${paths[i]}" "$i" >>"$whole"
+      !p2 { seen[l] } { print }' | secret_findings "${labels[i]}" "$i" >>"$whole"
   done
   for ((i = 0; i < scanned; i++)); do
     [[ -n "${hits[order[i]]:-}" ]] || continue
     secret_exempt "${names[i]}" && continue
-    secrets::scan_text "${texts[i]}" | secret_findings "${names[i]}" "${order[i]}" >>"${sinks[i]}"
+    secrets::scan_text "${texts[i]}" | secret_findings "${shown[i]}" "${order[i]}" >>"${sinks[i]}"
   done
 
   pool=()
@@ -456,6 +474,77 @@ content_scan() {
     awk -F "$tab" '$2 == 1' "$out" | untag - | checks_filter_findings "$CHECKS_TMP/path-ranges"
     untag "$whole"
   } | sort -u -t: -k1,1 -k2,2n >"$result"
+}
+
+scan_raw() {
+  if ((${#scan_ids[@]})); then
+    commits_log --format=%H --raw --no-abbrev -z
+  else
+    checks_diff --raw --no-abbrev -z --diff-filter=ACMRT
+  fi
+}
+
+commits_log() {
+  git -c core.quotePath=false log --no-walk=unsorted --stdin --root --no-show-signature --no-color --no-ext-diff \
+    --diff-filter=ACMRT "$@" <"$CHECKS_TMP/scan-ids" 2>/dev/null
+}
+
+commits_ranges() {
+  : >"$CHECKS_TMP/ranges"
+  : >"$CHECKS_TMP/path-ranges"
+  commits_log --format=%x01%H -p -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 |
+    LC_ALL=C awk -v ids="$CHECKS_TMP/scan-ids" -v all="$CHECKS_TMP/ranges" -v kept="$CHECKS_TMP/path-ranges" '
+      BEGIN { while ((got = (getline l < ids)) > 0) tag[l] = sprintf("%06d/", ++count); if (got < 0) exit 2 }
+      function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+      function flush(i, lo, hi, klo, khi) {
+        for (i = 1; i <= na; i++) {
+          if (lo && at[i] == hi + 1) hi++
+          else { if (lo) printf "%s\t%d\t%d\n", path, lo, hi > all; lo = at[i]; hi = lo }
+          if (gone[key[i]] > 0) { gone[key[i]]--; continue }
+          if (klo && at[i] == khi + 1) { khi++; continue }
+          if (klo) printf "%s\t%d\t%d\n", path, klo, khi > kept
+          klo = at[i]; khi = klo
+        }
+        if (lo) printf "%s\t%d\t%d\n", path, lo, hi > all
+        if (klo) printf "%s\t%d\t%d\n", path, klo, khi > kept
+        na = 0; split("", gone)
+      }
+      left > 0 || right > 0 {
+        c = substr($0, 1, 1)
+        if (c == " ") { left--; right--; line++; next }
+        if (c == "-") { left--; gone[bare($0)]++; next }
+        if (c == "+") { right--; if (path != "") { na++; at[na] = line; key[na] = bare($0) } line++; next }
+        if (c == "\\") next
+      }
+      substr($0, 1, 1) == "\001" { flush(); path = ""; pre = tag[substr($0, 2)]; next }
+      /^\+\+\+ / { flush(); path = substr($0, 5); sub(/\t$/, "", path); if (path ~ /^b\//) path = pre substr(path, 3); else path = ""; next }
+      /^@@ / {
+        split($2, o, ",")
+        left = (o[2] == "") ? 1 : o[2] + 0
+        split($3, n, ",")
+        line = substr(n[1], 2) + 0
+        right = (n[2] == "") ? 1 : n[2] + 0
+      }
+      END { flush() }'
+  local -a st=("${PIPESTATUS[@]}")
+  ((st[0] == 0 || st[0] == 141)) || checks_tool_failed git "${st[0]}" 'listing the changed lines'
+  ((st[1] == 0)) || checks_tool_failed awk "${st[1]}" 'listing the changed lines'
+}
+
+content_scan_commits() {
+  local result=$1 f k c
+  shift
+  scan_ids=("$@")
+  other_parents=()
+  printf '%s\n' "$@" >"$CHECKS_TMP/scan-ids" || scan_failed .
+  commits_ranges
+  content_scan "$CHECKS_TMP/scan-tagged"
+  scan_ids=()
+  while IFS= read -r f; do
+    k=$((10#${f%%/*}))
+    c="${!k}"
+    printf '%s (commit %s)\n' "${f#*/}" "${c:0:12}"
+  done <"$CHECKS_TMP/scan-tagged" >"$result"
 }
 
 parent_diff() {
@@ -488,6 +577,7 @@ drop_unchanged() {
     kept_blobs+=("${blobs[i]}")
   done
   staged=(${kept[@]+"${kept[@]}"})
+  tagged=(${kept[@]+"${kept[@]}"})
   blobs=(${kept_blobs[@]+"${kept_blobs[@]}"})
 }
 
