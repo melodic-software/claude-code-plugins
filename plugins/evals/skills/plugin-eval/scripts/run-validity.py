@@ -3247,10 +3247,15 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
                 ", ".join(warned_cases),
             )
         )
+    own_copy = [(r.arm, d) for r in denied for d in searched[r]]
     excused = (
         "; own eval root searches excused: %s"
         % root_searches(root_search, load_redactor())
         if root_search
+        else ""
+    ) + (
+        "; own plugin copy searches warned: %s" % named_calls(own_copy, load_redactor())
+        if own_copy
         else ""
     )
     if failed:

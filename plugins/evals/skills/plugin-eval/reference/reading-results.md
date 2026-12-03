@@ -84,7 +84,9 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   changes how the shell or a reader works, an unquoted glob, brace or `$`, or a path outside that
   directory), a write, or any other
   path in the config directory (`settings.json` included) keeps the rules below. The third applies
-  only under `--own-copy-search-warns`, which the broken side of a negative control passes: a
+  only under `--own-copy-search-warns`, which the broken side of a negative control passes, as
+  may a caller re-running an already merged plugin; the verdict line then names each such search
+  by path: a
   `Read`, `Grep` or `Glob` aimed only at or under the plugin copy the run's init line lists as loaded
   (a `suite.root` or `suite.plugins` path), in a run that finished, when no `tool_used` grader of its
   case names that tool. The gutted skill sends the session searching its own copy for the text it
