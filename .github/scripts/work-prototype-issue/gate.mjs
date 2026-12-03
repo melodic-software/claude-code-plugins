@@ -85,7 +85,7 @@ export async function gate({ env, github, config, readStatus, selectComments = s
   const { state } = await readStatus(number);
   if (state !== STATE) return stop("other-state", { state });
   const prefix = dossierPrefix(env.BASE_DIR);
-  const refs = await paginate(github, `/repos/${repository}/git/matching-refs/heads/${prefix}${number}-`);
+  const refs = await paginate(github, `/repos/${repository}/git/matching-refs/heads/${prefix}${number}`);
   const { branch, created } = branchFor(
     prefix,
     number,
