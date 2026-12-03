@@ -29,14 +29,15 @@ This document is the fleet checklist. Per-hook notices must:
 5. **Never** widen the probe into nvm/rbenv layout guesses. That is bootstrap work
    (#2739 / #2748), not a hook-side search expansion.
 
-The formatter and lint plugins below carry no per-edit `PostToolUse` rows. A formatter's
-`PostToolBatch` row rewrites silently and skips silently when its tool is missing; the git
+The formatter and lint plugins below carry no per-edit `PostToolUse` row that reports. A
+formatter's `if`-gated `PostToolUse` handlers rewrite silently and skip silently when the tool is
+missing; the git
 pre-commit entry is where a missing tool surfaces, under the check-placement contract: an agent
 commit fails with the install command and a `checks.skipmissing` key, a person gets a notice.
 The per-edit notice rules above apply only to hooks outside this table.
 
-| Plugin | Batch row / pre-commit entry | Probe order | Filesystem / repo-local route | Missing-tool report | Checker |
-|---|---|---|---|---|---|
+| Plugin | Session hook / pre-commit entry | Probe order | Filesystem / repo-local route | Missing-tool report | Checker |
+| --- | --- | --- | --- | --- | --- |
 | `markdown-format` | `hooks/markdown-format.sh` / `git-hooks/format.sh`, `git-hooks/markdown-lint.sh` (the markdownlint-cli2 adapter in `git-hooks/adapters.sh`; hooks never run an ecosystem record) | `command -v markdownlint-cli2`, then walk `node_modules/.bin` from the file up to the repo root | `npm i -D markdownlint-cli2` | pre-commit contract | `lib/prerequisites.mjs check`; SessionStart probe |
 | `javascript-format` | `hooks/javascript-format.sh` / `git-hooks/format.sh`, `git-hooks/lint.sh` (the Biome adapter in `git-hooks/adapters.sh`; hooks never run an ecosystem record) | `node_modules/.bin/biome` walking up from the file to the repo root, then `command -v biome` | `npm i -D @biomejs/biome` | pre-commit contract | `lib/prerequisites.mjs check`; SessionStart probe |
 | `python-format` | `hooks/python-format.sh` / `git-hooks/format.sh`, `git-hooks/lint.sh` (the Ruff adapter in `git-hooks/adapters.sh`; hooks never run an ecosystem record) | `.venv/{bin,Scripts}/ruff`, then `command -v ruff` | project `.venv` / `pip install ruff` | pre-commit contract | `lib/prerequisites.mjs check`; SessionStart probe |

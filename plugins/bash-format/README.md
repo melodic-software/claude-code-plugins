@@ -20,15 +20,17 @@ The plugin ships no rules of its own.
 
 ## Behavior
 
-- **One format run per batch, silent.** A `PostToolBatch` row runs after the tool calls of a turn
-  step resolve. It takes the `.sh` and `.bash` files that `Write`, `Edit` or `MultiEdit` calls in
-  the batch named, and runs shfmt once over each. It prints nothing and exits `0`: no finding and no
-  notice goes to Claude or the user. A file that `Read` named is never rewritten.
-  - The row has no matcher or `if` (neither applies to `PostToolBatch`). Its launcher skips the
-    script unless the payload holds a string ending in `sh` (which both extensions do), so a batch
-    without a shell file costs one `node` process.
-  - **Pointer**: when deciding what filters a `PostToolBatch` row, fetch
-    [hooks: PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) live.
+- **One format run per edit, silent.** `PostToolUse` handlers on `Write|Edit` run after a `Write`
+  or `Edit` of a `.sh` or `.bash` file and run shfmt on that file. They print nothing and exit `0`:
+  no finding and no notice goes to Claude or the user. A file that `Read` named is never rewritten.
+  - Each handler's `if` names one tool and one extension (`Edit(//**/*.sh)`, `Write(//**/*.bash)`,
+    and so on), so Claude Code starts no process for any other tool call, and at most one for a
+    matching edit. The `//**/` prefix matches the file at any path, inside or outside the working
+    directory.
+  - Parallel edits to one file in a single batch can see a rewrite between them; see
+    [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
+  - **Pointer**: when deciding what an `if` pattern matches, fetch
+    [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **Format is opt-in.** shfmt runs **only when an `.editorconfig` section names shell files**: a
   shell glob such as `[*.sh]`, `[*.bash]`, or `[*.{sh,bash}]` (including path-prefixed forms like
   `[**/*.sh]`), found by walking up from the file to the repository root. A bare `[*]` catch-all is
@@ -52,7 +54,7 @@ The plugin ships no rules of its own.
   file, both passes compare every subscript's source text before and after, including the blanks
   inside the brackets, since `${m[ key ]}` is a different key from the `${m[key]}` shfmt prints. If
   any differs, the file is restored byte for byte. The pre-commit entry names each changed
-  subscript and its line on stderr; the batch row stays silent. Quote the key (`${m["a-b"]}`) if
+  subscript and its line on stderr; the session hook stays silent. Quote the key (`${m["a-b"]}`) if
   the array is associative; if it is indexed, write it as shfmt prints it, which depends on the
   release: v3.13.0 printed `${a[i+1]}` where the releases around it print `${a[i + 1]}` (reverted
   in v3.13.1, per the [mvdan/sh changelog](https://github.com/mvdan/sh/blob/master/CHANGELOG.md)).
@@ -64,13 +66,13 @@ The plugin ships no rules of its own.
   `.shellcheckrc` for ShellCheck and `.editorconfig` for shfmt. For how each file is found, see
   [ShellCheck manual: RC FILES](https://github.com/koalaman/shellcheck/blob/master/shellcheck.1.md#rc-files)
   and the shfmt manual page linked above. Files under `.githooks/` (installed copies) are skipped.
-- **Gitignored files are skipped by default in the session.** The batch row does not rewrite a file
+- **Gitignored files are skipped by default in the session.** The session hook does not rewrite a file
   the repository gitignores, silently, since a rewrite of an ignored file has no git checkout to
   undo it. Set `bash_format_lint_gitignored` to `true` to act on them too. A tracked file that
   matches an ignore pattern stays in scope, and when git cannot decide (absent, no repository, an
   error) the hook acts as before.
 - **Scope: files inside the current project, when `CLAUDE_PROJECT_DIR` is set.** With
-  `CLAUDE_PROJECT_DIR` set, the batch row acts only on shell files under it (symlink-resolved): a
+  `CLAUDE_PROJECT_DIR` set, the session hook acts only on shell files under it (symlink-resolved): a
   `.sh`/`.bash` file written *outside* the project, e.g. to a temp or scratchpad directory, is
   silently skipped, deliberate defense-in-depth scoping inherited from the shared hook library. The
   OS temp tree (`TMPDIR`/`TMP`/`TEMP` and the POSIX defaults) is outside the project even when it
@@ -136,8 +138,8 @@ marketplace repository.
   [setup: Install with npm](https://code.claude.com/docs/en/setup#install-with-npm) and
   [System requirements](https://code.claude.com/docs/en/setup#system-requirements) live. A missing `node` shows no notice from this plugin. Check it with
   `/bash-format:setup check`. [Install Node.js](https://nodejs.org/en/download).
-- **jq** on `PATH`. Reads the file paths from the `PostToolBatch` payload and the syntax tree for
-  the subscript guard. Absent: the batch row does nothing, the `format` entry skips its rewrite,
+- **jq** on `PATH`. Reads the file path from the `PostToolUse` payload and the syntax tree for
+  the subscript guard. Absent: the session hook does nothing, the `format` entry skips its rewrite,
   and the SessionStart probe reports it. [Install jq](https://jqlang.org/download/).
 - **ShellCheck** on `PATH` for the `lint` entry.
 - **shfmt** on `PATH` for formatting (and an `.editorconfig` section naming shell files in your
@@ -152,21 +154,18 @@ to see which binaries resolve; it is read-only and installs nothing.
 ### Hook budget accounting
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
-the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch of every
-session. Its launcher flag `--skip-unless-batch-writes` closes before bash starts unless a
-`Write`, `Edit` or `MultiEdit` call in the batch names a `.sh` or `.bash` file, so a batch that
-only reads shell scripts costs the `node` launcher alone. Measured on WSL2 Ubuntu (bash 5.3.9,
-shfmt v3.14.1, node 24) on 2026-10-15, before that flag, with the row launched as `hooks.json`
-registers it, ten fires per case; spawns are from `scripts/hook-census.sh`:
+the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
+`.sh` or `.bash` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu
+(bash 5.3.9, shfmt v3.14.1, node 24) on 2026-10-15, ten fires, spawns from
+`scripts/hook-census.sh`:
 
-| Batch | Median wall | Min-max | Spawns |
+| Fire | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
-| No shell file in the payload | 0.068 s | 0.060-0.087 s | 1 (the `node` launcher) |
-| A `Read` of a `.sh` file, nothing to rewrite | 0.065 s | 0.058-0.086 s | 6 (1 with the flag, counted from the code) |
 | One `Edit` of a `.sh` file that needs a rewrite | 0.098 s | 0.089-0.122 s | 23 |
 
-The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds a batch that only reads a `.sh` file at 1 spawn. The shfmt adapter path (one `Edit` that
+The ceiling for an in-session formatter is 1 s median per fire. Fences:
+`.performance/ratchets.json` holds a `.sh` edit with `bash_format_enabled` off at 1 spawn, and
+`scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler's `if` admits. The shfmt adapter path (one `Edit` that
 needs a rewrite) measured 23 spawns before and after the resolver landed (2026-11-17, WSL2 Ubuntu,
 bash 5.3.9, shfmt v3.14.1).
 
@@ -208,7 +207,7 @@ Two `userConfig` options tune the hooks themselves:
 | Option | Default | Effect |
 |--------|---------|--------|
 | `bash_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
-| `bash_format_lint_gitignored` | `false` | Set `true` to format files the repository gitignores; by default the batch row skips them. |
+| `bash_format_lint_gitignored` | `false` | Set `true` to format files the repository gitignores; by default the session hook skips them. |
 
 Set them interactively with `/plugin configure bash-format@<marketplace>`, or headless on the
 install command:

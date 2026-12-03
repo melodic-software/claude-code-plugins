@@ -167,11 +167,11 @@ never stands in for the gate.
 
 A row whose Verdict ends "reporting moves to pre-commit" reports per edit today; under
 [check-placement](../check-placement/README.md) that reporting moves to a `pre-commit` entry on
-changed lines, and rewrites stay in session from one `PostToolBatch` row while within the
-per-batch ceiling.
+changed lines, and rewrites stay in session from `if`-gated `PostToolUse` handlers while within
+the in-session ceiling.
 
 | Hook | Acts on the file by | Gate | Verdict |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `markdown-format` | rewriting (`markdownlint-cli2 --fix`) and reporting | shared, `markdown_format_lint_gitignored` | conforms (#4671); local `file_is_gitignored` removed; reporting moves to pre-commit |
 | `bash-format` | rewriting (shfmt) and reporting (ShellCheck) | shared, `bash_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
 | `javascript-format` | rewriting and reporting (Biome) | shared, `javascript_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |

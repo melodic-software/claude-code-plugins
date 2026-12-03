@@ -82,12 +82,15 @@ fi
 
 if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
   # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
-  EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","MARKDOWN_FORMAT_ENABLED","--skip-unless-batch-writes","\\.(md|mdc)$","${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh"]'
-  expect "hooks.json: no PostToolUse row" "0" "$(jq '[.hooks.PostToolUse // [] | .[]] | length' "$HOOKS_JSON")"
-  expect "hooks.json: one PostToolBatch group with one handler" "1 1" "$(jq -r '.hooks.PostToolBatch | "\(length) \(.[0].hooks | length)"' "$HOOKS_JSON")"
-  expect "hooks.json: the batch handler has no matcher, no if, and runs the script behind the .md prefilter" \
-    "node true true $EXPECTED_ROW" \
-    "$(jq -r '.hooks.PostToolBatch[0] as $g | $g.hooks[0] | "\(.command) \($g | has("matcher") | not) \(has("if") | not) \(.args | tojson)"' "$HOOKS_JSON")"
+  EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","MARKDOWN_FORMAT_ENABLED","${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh"]'
+  expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
+  expect "hooks.json: one PostToolUse group on exactly Write and Edit" "1 Write|Edit" "$(jq -r '.hooks.PostToolUse | "\(length) \(.[0].matcher)"' "$HOOKS_JSON")"
+  expect "hooks.json: one handler per tool and extension, each gated by if" \
+    "Edit(//**/*.md) Write(//**/*.md) Edit(//**/*.mdc) Write(//**/*.mdc)" \
+    "$(jq -r '[.hooks.PostToolUse[0].hooks[].if] | join(" ")' "$HOOKS_JSON")"
+  expect "hooks.json: every handler runs node on the script behind the option gate only" \
+    "node $EXPECTED_ROW" \
+    "$(jq -r '[.hooks.PostToolUse[0].hooks[] | "\(.command) \(.args | tojson)"] | unique | join("\n")' "$HOOKS_JSON")"
   expect "hooks.json: no SessionStart row; harness-ops runs the probe" "false" "$(jq '.hooks | has("SessionStart")' "$HOOKS_JSON")"
 else
   fail "hooks.json assertions need jq and $HOOKS_JSON"
@@ -110,7 +113,7 @@ WORK="$(mktemp -d)"
 UNRELATED="$(mktemp -d)"
 trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
 
-mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolBatch[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
+mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
 
 new_md_repo() {
   local r="$1" cfg="${2:-}"
@@ -130,6 +133,10 @@ new_md_repo() {
 payload() {
   local tool="$1"
   shift
+  if (($# == 1)); then
+    jq -n --arg t "$tool" --arg f "$1" '{session_id: "s", hook_event_name: "PostToolUse", tool_name: $t, tool_input: {file_path: $f}, tool_use_id: "toolu_x"}'
+    return
+  fi
   jq -n --arg t "$tool" '{session_id: "s", hook_event_name: "PostToolBatch", tool_calls: [$ARGS.positional[] | {tool_name: $t, tool_input: {file_path: .}, tool_use_id: "toolu_x", tool_response: "ok"}]}' --args "$@"
 }
 
@@ -401,10 +408,10 @@ expect "the record command was not called" "no" "$([[ -e "$WORK/record-ran" ]] &
 
 CENSUS="$REPO_ROOT/scripts/hook-census.sh"
 if [[ -f "$CENSUS" ]] && command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve true 2>/dev/null; then
-  out="$(bash "$CENSUS" markdown-format PostToolBatch markdown-format.sh \
-    '{"session_id":"census","hook_event_name":"PostToolBatch","cwd":"@DIR@","tool_calls":[{"tool_name":"Read","tool_input":{"file_path":"@DIR@/README.md"},"tool_use_id":"toolu_census","tool_response":"1\t# readme"}]}' \
-    --check 'test ! -s "$HOOK_STDOUT"')"
-  expect "spawn budget: a batch that only reads a .md file costs only the node launcher" "spawns=1" "${out%% *}"
+  out="$(bash "$CENSUS" markdown-format PostToolUse markdown-format.sh \
+    '{"session_id":"census","hook_event_name":"PostToolUse","cwd":"@DIR@","tool_name":"Edit","tool_input":{"file_path":"@DIR@/README.md"},"tool_use_id":"toolu_census"}' \
+    --env CLAUDE_PLUGIN_OPTION_MARKDOWN_FORMAT_ENABLED=false --check 'test ! -s "$HOOK_STDOUT"')"
+  expect "spawn budget: with markdown_format_enabled off, a .md edit costs only the node launcher" "spawns=1" "${out%% *}"
 else
   echo "NOTE: a working strace or scripts/hook-census.sh is absent; the spawn budget case did not run."
 fi
