@@ -53,8 +53,18 @@ done < <(checks_files)
 rt_group lint "$PWD" "${candidates[@]}"
 ((RT_GN)) || exit 0
 
+tip_tree() {
+  tree="$CHECKS_TMP/tip.$1"
+  [[ -d "$tree" ]] && return 0
+  (export GIT_INDEX_FILE="$CHECKS_TMP/index.$1" && git read-tree "$1" && git checkout-index -a --prefix="$tree/") && return 0
+  checks_tool_failed git 1 "checking out $1 to lint $2"
+  rm -rf "${tree:?}"
+  return 1
+}
+
 roots=()
 targets=()
+clean_tips=" " dirty_tips=" "
 for ((i = 0; i < RT_GN; i++)); do
   rt_use "$i"
   for f in "${RT_FILES[@]}"; do
@@ -63,19 +73,21 @@ for ((i = 0; i < RT_GN; i++)); do
       tip="$(checks_range_tip "$f")" || continue
     fi
     checks_file_text --tip "$tip" "$f" >"$CHECKS_TMP/text" || continue
-    (($(bf_units -t "$CHECKS_TMP/text" "$f") > BF_SC_LARGE_LINES)) || continue
-    if [[ -z "$tip" || ("$(git hash-object --no-filters -- "$f" 2>/dev/null)" == "$(git hash-object --no-filters -- "$CHECKS_TMP/text")" && ! -L "$f") ]]; then
+    if [[ -n "$tip" && "$clean_tips$dirty_tips" != *" $tip "* ]]; then
+      if git diff --quiet "$tip" -- 2>/dev/null; then clean_tips+="$tip "; else dirty_tips+="$tip "; fi
+    fi
+    if [[ "$dirty_tips" == *" $tip "* ]]; then
+      tip_tree "$tip" "$f" || continue
+      (($(RT_DIR="$tree" bf_units "$tree/$f") > BF_SC_LARGE_LINES)) || continue
+    else
+      (($(bf_units -t "$CHECKS_TMP/text" "$f") > BF_SC_LARGE_LINES)) || continue
+    fi
+    if [[ -z "$tip" || ("$dirty_tips" != *" $tip "* && "$(git hash-object --no-filters -- "$f" 2>/dev/null)" == "$(git hash-object --no-filters -- "$CHECKS_TMP/text")" && ! -L "$f") ]]; then
       roots+=("$PWD")
       targets+=("$f")
       continue
     fi
-    tree="$CHECKS_TMP/tip.$tip"
-    if [[ ! -d "$tree" ]] && ! (export GIT_INDEX_FILE="$CHECKS_TMP/index.$tip" &&
-      git read-tree "$tip" && git checkout-index -a --prefix="$tree/"); then
-      checks_tool_failed git 1 "checking out $tip to lint $f"
-      rm -rf "${tree:?}"
-      continue
-    fi
+    tip_tree "$tip" "$f" || continue
     roots+=("$tree")
     targets+=("$tree/$f")
   done

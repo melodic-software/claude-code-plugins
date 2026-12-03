@@ -99,6 +99,9 @@ printf '%s\n# shellcheck source=lib.sh\nsource "$(dirname "$0")/lib.sh"\n' "$SHE
 commit
 expect "a pushed short script whose sources take it over 2,000 lines gets the full-analysis run" \
   "0||-x -f gcc -- uses-lib.sh" "$(stub "$REPO")"
+big "$REPO/lib.sh" 3
+expect "a source shrunk only in the work tree: the pushed script still gets the full-analysis run" \
+  "0||-x -f gcc -- uses-lib.sh" "$(stub "$REPO")"
 
 new_repo
 big "$REPO/big.sh" 2000
