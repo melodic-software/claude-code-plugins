@@ -8,7 +8,7 @@ source "$here/gh.sh"
 
 usage() {
   cat >&2 <<'EOF'
-usage: gh-reads-checks.sh commit-checks OWNER/REPO SHA
+usage: gh-reads-checks.sh commit-checks OWNER/REPO SHA (the full 40-character SHA)
   One JSON line per check on the commit: {kind, name, workflow, event, app, id, bucket}.
   Every page is read through lib/gh.sh; stdout is printed only when all of them were.
   Exit: 0 ok; 1 read, parse or page-cap failure; 2 usage; 75 rate-limit cool-down.
@@ -57,7 +57,7 @@ commit_checks() {
 
 case ${1:-} in
   commit-checks)
-    [[ $# == 3 && $2 =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && $3 =~ ^[0-9a-fA-F]{7,40}$ ]] || usage
+    [[ $# == 3 && $2 =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && $3 =~ ^[0-9a-fA-F]{40}$ ]] || usage
     out=$(commit_checks "$2" "$3") || exit
     ;;
   *) usage ;;

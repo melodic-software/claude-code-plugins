@@ -67,6 +67,8 @@ assert_exit "no arguments is a usage error" 2 "$rc"
 assert_contains "the usage text names the read" "$err" "commit-checks OWNER/REPO SHA"
 run commit-checks "$REPO"
 assert_exit "a missing SHA is a usage error" 2 "$rc"
+run commit-checks "$REPO" 7ae5944
+assert_exit "a short SHA is a usage error: actions/runs?head_sha= matches only the full SHA" 2 "$rc"
 run commit-checks not-a-repo 7ae59442206a17fe78ecbb52135196766e287e5c
 assert_exit "a repository without an owner is a usage error" 2 "$rc"
 run annotations "$REPO" 1

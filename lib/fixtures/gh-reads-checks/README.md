@@ -43,11 +43,3 @@ serves it in place of the recorded page.
 | `rerun/status-1.edit-context-pr-verify-state-failure.json` | status 60504712911: `context` `pr-verify` (a second status for that context), `state` `failure` |
 | `startup-failure/check-runs-1.edit-app-gitguardian.json` | check run 143588516759 (`CI Status`): `app` the GitGuardian app |
 | `startup-failure/check-runs-1.edit-status-in_progress-conclusion-completed_at-null.json` | check run 143588516759 (`CI Status`): `status` `in_progress`, `conclusion` and `completed_at` null, as a run still in progress reads |
-
-## Queue
-
-`queue-50-prs.json` is the 50 most recent pull requests' rollups, for timing a classifier over a queue. One
-50-PR read failed twice with HTTP 502, so it is two reads of 25 joined in order:
-
-- `gh pr list -R melodic-software/claude-code-plugins --state all -L 25 --json number,headRefOid,statusCheckRollup`
-- the same with `--search 'created:<2026-12-02T20:55:39Z'`, the creation time of the oldest pull request in the first
