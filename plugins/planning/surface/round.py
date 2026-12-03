@@ -2917,11 +2917,12 @@ def cmd_init(d, a):
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     owner = f"- {host} | {a.session} | {started}"
     try:
-        if create_whole(path, ledger_skeleton(owner)):
-            print(f"created {path}; owner {host} | {a.session}")
-            return
-        with ledger_lock(path):
-            claim_existing(path, a, host, owner)
+        while not create_whole(path, ledger_skeleton(owner)):
+            with ledger_lock(path):
+                if path.exists():
+                    claim_existing(path, a, host, owner)
+                    return
+        print(f"created {path}; owner {host} | {a.session}")
     except (OSError, SystemExit) as e:
         if isinstance(e, SystemExit) and not isinstance(e.code, str):
             raise

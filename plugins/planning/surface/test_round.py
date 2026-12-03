@@ -7226,6 +7226,21 @@ class TestInit(LedgerCase):
             r.create_whole(self.ledger, "# Interview ledger\n")
         self.assertFalse(self.ledger.exists())
 
+    def test_init_creates_the_ledger_when_a_failed_create_removed_it(self):
+        from argparse import Namespace
+        from unittest import mock
+
+        import round as r
+
+        real = r.create_whole
+        with mock.patch.object(r, "create_whole") as cw:
+            cw.side_effect = lambda p, t: cw.call_count > 1 and real(p, t)
+            r.cmd_init(
+                None,
+                Namespace(ledger=str(self.ledger), session="s-two", takeover=False),
+            )
+        self.assertIn("| s-two |", self.text())
+
     def test_another_session_is_refused_and_the_file_is_unchanged(self):
         self.init("s-one")
         before = self.ledger.read_bytes()
