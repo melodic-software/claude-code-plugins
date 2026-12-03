@@ -40,7 +40,7 @@ export const queryHash = (sql) => createHash('sha256').update(sql).digest('hex')
  * It also reports the engine edition, so the TargetProfile costs no extra round trip.
  *
  * @param {number} lockTimeoutMs
- * @param {{ deadlockPriority?: string, expect?: { serverName: string, engineEdition?: number } }} [options]
+ * @param {{ deadlockPriority?: string, expect?: { serverName?: string, engineEdition?: number } }} [options]
  */
 export function guardBatch(lockTimeoutMs, { deadlockPriority = DEADLOCK_PRIORITY, expect } = {}) {
   if (!Number.isInteger(lockTimeoutMs) || lockTimeoutMs < -1) throw new Error(`lockTimeoutMs must be an integer, not ${lockTimeoutMs}`);
@@ -55,8 +55,12 @@ export function guardBatch(lockTimeoutMs, { deadlockPriority = DEADLOCK_PRIORITY
     `IF ORIGINAL_LOGIN() <> SUSER_SNAME() THROW ${IDENTITY_DRIFT}, N'the connection is not signed in as its own login', 1;`,
   ];
   if (expect !== undefined) {
-    const edition = expect.engineEdition === undefined ? '' : ` OR CAST(SERVERPROPERTY('EngineEdition') AS int) <> ${Number(expect.engineEdition)}`;
-    lines.push(`IF @@SERVERNAME <> ${nString(expect.serverName)}${edition} THROW ${EXPECT_MISMATCH}, N'the server is not the one expect names', 1;`);
+    const checks = [
+      ...(expect.serverName === undefined ? [] : [`ISNULL(@@SERVERNAME, N'') <> ${nString(expect.serverName)}`]),
+      ...(expect.engineEdition === undefined ? [] : [`ISNULL(CAST(SERVERPROPERTY('EngineEdition') AS int), 0) <> ${Number(expect.engineEdition)}`]),
+    ];
+    if (checks.length === 0) throw new Error('expect names neither serverName nor engineEdition');
+    lines.push(`IF ${checks.join(' OR ')} THROW ${EXPECT_MISMATCH}, N'the server is not the one expect names', 1;`);
   }
   lines.push("SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS engineEdition;");
   return lines.join('\n');

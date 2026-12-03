@@ -14,6 +14,7 @@ bump: minor
 - The setup registration is one `sql-server` registration over every environment, with `--data-dir`, the write principal's variables and `--write` when an environment takes writes or scripts; the server and setup share one project-directory rule (`CLAUDE_PROJECT_DIR`, else the working directory).
 - `check` reads registrations from the Claude Code config file and renames nothing; it reports pending widening, unresolved audit records, whether Edit deny rules cover each file that controls a registration's reach, and fails a registration whose node or server path is missing.
 - `connection.trustServerCertificate: true` is allowed whenever the environment's server is a loopback host, `local: true` or not, so a loopback tunnel keeps today's setting; a non-loopback host and `encrypt: strict` still refuse it.
+- `expect` takes `serverName`, `engineEdition`, or both (at least one), and every rule that requires `expect` accepts either; the first batch checks each field given, and a server whose `@@SERVERNAME` is NULL no longer passes a `serverName` check.
 - Writes go through a strict re-lex that may refuse text the read-path lexer accepts, and the audit digest hashes the statement with every literal replaced.
 
 ### Removed

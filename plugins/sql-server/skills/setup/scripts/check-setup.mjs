@@ -183,7 +183,7 @@ function environmentRows(config, names, env) {
     }
     if (entry.write !== undefined || entry.scripts !== undefined) {
       const mode = entry.write?.mode ?? '(not set: legacy write block)';
-      rows.push({ status: 'INFO', item: `write ${name}`, detail: `write.mode ${mode}, scripts.mode ${entry.scripts?.mode ?? 'off'}, expect ${entry.expect ? `serverName ${entry.expect.serverName}` : 'not set'}` });
+      rows.push({ status: 'INFO', item: `write ${name}`, detail: `write.mode ${mode}, scripts.mode ${entry.scripts?.mode ?? 'off'}, expect ${entry.expect ? Object.entries(entry.expect).map(([key, value]) => `${key} ${value}`).join(', ') : 'not set'}` });
     }
     rows.push(...secretRows(name, 'read', entry.auth, env));
     if (entry.write?.auth) rows.push(...secretRows(name, 'write', entry.write.auth, env));

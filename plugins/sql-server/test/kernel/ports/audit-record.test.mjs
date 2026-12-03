@@ -63,6 +63,12 @@ describe('pendingRecord', () => {
     };
     for (const [key, value] of Object.entries(wrong)) rejects(pendingRecord, { ...PENDING, [key]: value }, key);
     rejects(pendingRecord, { ...PENDING, serverIdentity: { serverName: 'x', engineEdition: SENTINEL } }, 'serverIdentity');
+    rejects(pendingRecord, { ...PENDING, serverIdentity: {} }, 'serverIdentity');
+  });
+
+  it('AUDIT-RECORD keeps a server identity that names only the engine edition', () => {
+    const record = { ...PENDING, serverIdentity: { engineEdition: 3 } };
+    assert.deepEqual(pendingRecord(record), record);
   });
 
   it('AUDIT-RECORD refuses a missing required pending field', () => {

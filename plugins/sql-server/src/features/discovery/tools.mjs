@@ -11,7 +11,7 @@ const describeEnvironment = (binding) => ({
   defaultDatabase: binding.defaultDatabase ?? null,
   readMode: binding.readMode,
   local: binding.local,
-  expect: binding.expect === undefined ? null : { serverName: binding.expect.serverName, engineEdition: binding.expect.engineEdition ?? null },
+  expect: binding.expect === undefined ? null : { serverName: binding.expect.serverName ?? null, engineEdition: binding.expect.engineEdition ?? null },
   read: { validate: binding.read.validate, ...(binding.read.reader === undefined ? {} : { reader: binding.read.reader }) },
   write: {
     enabled: binding.write !== undefined && binding.write.mode !== 'off',

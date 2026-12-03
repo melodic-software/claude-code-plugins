@@ -638,3 +638,7 @@ exactly, so these rules follow it.
   `local: true`, so a loopback tunnel keeps today's setting; a non-loopback host and `encrypt:
   strict` still refuse it. `local: true` alone still allows `read.validate: false`, `encrypt:
   optional` and `--no-approval` writes.
+- **`expect` names a server name, an engine edition, or both.** Today's server takes writes when
+  either is configured, so `expect` needs at least one of the two and every rule that requires
+  `expect` accepts either; the first batch checks each one given, and a missing `@@SERVERNAME` never
+  matches a configured name.

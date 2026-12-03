@@ -37,7 +37,7 @@ function tokenBinding(binding, database, scriptText) {
     digest: scriptDigest(scriptText),
     environment: binding.environment,
     database,
-    serverIdentity: binding.expect?.serverName ?? 'unasserted',
+    serverIdentity: binding.expect === undefined ? 'unasserted' : JSON.stringify([binding.expect.serverName ?? null, binding.expect.engineEdition ?? null]),
     principalKey: sha(JSON.stringify(binding.write.auth)),
     configFingerprint: configFingerprint({ binding: data, scripts: scriptSettings(binding) }),
   };

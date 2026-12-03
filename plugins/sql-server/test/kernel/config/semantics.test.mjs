@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+import { ConfigError, createConfigParser } from '../../../src/kernel/config/model.mjs';
 import { isLoopback, validateSemantics } from '../../../src/kernel/config/semantics.mjs';
 
 const READER = { type: 'sql-login', user: { env: 'R_USER' }, password: { env: 'R_PASSWORD' } };
@@ -141,4 +143,18 @@ describe('isLoopback', () => {
     ['::2', false],
   ];
   for (const [server, expected] of cases) it(`${server} is ${expected ? '' : 'not '}loopback`, () => assert.equal(isLoopback(server), expected));
+});
+
+describe('expect names a server name, an engine edition, or both', () => {
+  const parse = createConfigParser(JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8')));
+  const writable = (expect) => config({ expect, write: { auth: WRITER, mode: 'approve' }, scripts: { mode: 'approve' } });
+  for (const expect of [{ serverName: 'alpha-host' }, { engineEdition: 3 }, { serverName: 'alpha-host', engineEdition: 3 }]) {
+    it(`${JSON.stringify(expect)} loads and satisfies every rule that requires expect`, () => {
+      assert.deepEqual(validateSemantics(parse(writable(expect))), []);
+      assert.deepEqual(validateSemantics(parse(config({ server: 'localhost', local: true, expect, read: { validate: false } }))), []);
+    });
+  }
+  it('an empty expect is refused by the schema', () => {
+    assert.throws(() => parse(writable({})), (error) => error instanceof ConfigError && /\/environments\/alpha\/expect: must hold at least 1 entry/.test(error.message));
+  });
 });

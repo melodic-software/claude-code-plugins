@@ -42,7 +42,8 @@ const KEBAB = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 const isServerIdentity = (value) =>
   isPlainObject(value) &&
   hasOnly(value, ['serverName', 'engineEdition']) &&
-  isString(value.serverName) &&
+  (value.serverName !== undefined || value.engineEdition !== undefined) &&
+  (value.serverName === undefined || isString(value.serverName)) &&
   (value.engineEdition === undefined || Number.isInteger(value.engineEdition));
 
 const isSqlError = (value) =>

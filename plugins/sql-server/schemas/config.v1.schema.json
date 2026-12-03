@@ -241,10 +241,10 @@
         },
         "read": { "$ref": "#/$defs/read" },
         "expect": {
-          "description": "The identity the server must report, checked in each call's first batch.",
+          "description": "The identity the server must report, checked in each call's first batch: serverName, engineEdition, or both, each one given checked.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["serverName"],
+          "minProperties": 1,
           "properties": {
             "serverName": { "description": "What @@SERVERNAME returns.", "type": "string", "minLength": 1, "maxLength": 256 },
             "engineEdition": { "description": "What SERVERPROPERTY('EngineEdition') returns.", "type": "integer", "minimum": 1 }

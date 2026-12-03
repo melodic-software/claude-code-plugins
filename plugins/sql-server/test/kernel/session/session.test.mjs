@@ -11,10 +11,34 @@ describe('the guard batch', () => {
   it('sets DEADLOCK_PRIORITY and, with expect, checks the server name and edition in the same batch', () => {
     const batch = guardBatch(5_000, { deadlockPriority: 'LOW', expect: { serverName: "o'brien", engineEdition: 5 } });
     assert.match(batch, /^SET DEADLOCK_PRIORITY LOW;$/m);
-    assert.match(batch, /^IF @@SERVERNAME <> N'o''brien' OR CAST\(SERVERPROPERTY\('EngineEdition'\) AS int\) <> 5 THROW 51001,/m);
+    assert.match(batch, /^IF ISNULL\(@@SERVERNAME, N''\) <> N'o''brien' OR ISNULL\(CAST\(SERVERPROPERTY\('EngineEdition'\) AS int\), 0\) <> 5 THROW 51001,/m);
     assert.match(batch, /^IF ORIGINAL_LOGIN\(\) <> SUSER_SNAME\(\) THROW 51000,/m);
     assert.doesNotMatch(guardBatch(5_000), /@@SERVERNAME/, 'no expect, no identity check');
     assert.throws(() => guardBatch(5_000, { deadlockPriority: 'LOW; DROP TABLE t' }), /deadlockPriority/);
+  });
+
+  it('checks only the fields expect names: an edition alone, or a name alone, and refuses to build a check from neither', () => {
+    const edition = guardBatch(5_000, { expect: { engineEdition: 3 } });
+    assert.match(edition, /^IF ISNULL\(CAST\(SERVERPROPERTY\('EngineEdition'\) AS int\), 0\) <> 3 THROW 51001,/m);
+    assert.doesNotMatch(edition, /@@SERVERNAME/);
+    const name = guardBatch(5_000, { expect: { serverName: 'ALPHA' } });
+    assert.match(name, /^IF ISNULL\(@@SERVERNAME, N''\) <> N'ALPHA' THROW 51001,/m);
+    assert.doesNotMatch(name, /AS int\), 0\) <>/);
+    assert.throws(() => guardBatch(5_000, { expect: {} }), /neither serverName nor engineEdition/);
+  });
+
+  it('an expect naming only an edition refuses a server reporting another edition as refused-identity, with nothing sent', async () => {
+    const reportedEdition = 3;
+    const answer = (sql, { batch }) => {
+      const asserted = /EngineEdition'\) AS int\), 0\) <> (\d+) THROW 51001/.exec(sql);
+      return batch && asserted && Number(asserted[1]) !== reportedEdition ? new DriverError('the server is not the one expect names', { kind: 'server', number: 51001 }) : undefined;
+    };
+    const h = harness({ driver: { answer } });
+    await assert.rejects(h.session(bind('alpha', { expect: { engineEdition: 5 } })).run('app', [{ sql: 'SELECT 1 AS n' }]), { code: 'refused-identity', environment: 'alpha' });
+    assert.equal(h.driver.sends(), 0);
+    const matching = harness({ driver: { answer } });
+    await matching.session(bind('alpha', { expect: { engineEdition: reportedEdition } })).run('app', [{ sql: 'SELECT 1 AS n' }]);
+    assert.equal(matching.driver.sends(), 1);
   });
 
   it('a server that is not the expected one is refused-identity, its connection discarded, and nothing else sent', async () => {
