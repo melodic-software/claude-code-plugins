@@ -2298,6 +2298,7 @@ const DISPATCH = "github.event_name == 'workflow_dispatch'";
 const TRUSTED_TRIGGER = "./.base/.github/actions/check-trusted-trigger";
 const ELABORATE_SELECT = "node .base/.github/scripts/intake-triage/elaborate.mjs --select";
 const INTAKE_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/intake-triage\.yml@main$/;
+const FACTORY_ISSUES_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/factory-(?:intake|dossier|work)\.yml@main$/;
 function orBranches(expression) {
   const branches = [];
   let depth = 0;
@@ -2343,6 +2344,7 @@ function jobGates(doc, job) {
     if (selectId && (gateJob.steps ?? []).some((step) => step.id === selectId && String(step.run ?? "").split("\n").some((line) => line.trim() === ELABORATE_SELECT))) gates.add("author");
   }
   if (INTAKE_REUSABLE.test(String(job.uses ?? "")) && String(job.with?.["allowed-author-ids"] ?? "").trim() !== "") gates.add("author");
+  if (FACTORY_ISSUES_REUSABLE.test(String(job.uses ?? ""))) gates.add("author");
   if (job.uses === READ_RUNNER && job.with?.["issue-verdict"] === true) gates.add("author");
   return [...gates].sort();
 }
@@ -2394,6 +2396,7 @@ test("every job that reads a Claude secret is a catalog lane, and every catalog 
 
 const FALLBACK_SECRET = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/(?:intake-triage|pr-review-cli)\.yml@main$/;
+const FACTORY_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/factory-(?:intake|dossier|work|pr-pipeline|sweep)\.yml@main$/;
 const EVAL_PASS_REUSABLE = "./.github/workflows/maintenance-measure-skill-edit-pass.yml";
 const EVAL_LEG_REUSABLE = "./.github/workflows/pr-run-plugin-evals-leg.yml";
 const LEG_REUSABLES = new Set([EVAL_PASS_REUSABLE, EVAL_LEG_REUSABLE, "./.github/workflows/maintenance-scan-architecture-find.yml", "./.github/workflows/work-prototype-issue-build.yml"]);
@@ -2409,6 +2412,7 @@ const evalLegReadsFallback = (job) => {
 const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-elaborate-leg.yml", "./.github/workflows/maintenance-scan-architecture-find-leg.yml"]);
 const readsFallback = (job) =>
   (FALLBACK_REUSABLE.test(String(job.uses ?? "")) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
+  (FACTORY_REUSABLE.test(String(job.uses ?? "")) && job.secrets?.FALLBACK_TOKEN === FALLBACK_VALUE) ||
   (LEG_REUSABLES.has(job.uses) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (job.uses === "./.github/workflows/pr-unblock-handoff.yml" &&
     job.secrets?.["fallback-claude-code-oauth-token"] === FALLBACK_VALUE &&
@@ -10366,7 +10370,7 @@ function creditWindowProblems(files, load, readText, rawText = readText) {
   return problems;
 }
 function keyLegGate(doc, id, job) {
-  if (GATED_REUSABLE.test(String(job.uses ?? "")) || LEG_REUSABLES.has(job.uses)) return "reusable";
+  if (GATED_REUSABLE.test(String(job.uses ?? "")) || FACTORY_REUSABLE.test(String(job.uses ?? "")) || LEG_REUSABLES.has(job.uses)) return "reusable";
   if (job.uses === READ_RUNNER) return job.with?.["key-credit-job"] === id ? "read-runner" : null;
   if (String(job.uses ?? "").startsWith("./.github/workflows/")) {
     const called = workflow(job.uses.slice("./.github/workflows/".length));

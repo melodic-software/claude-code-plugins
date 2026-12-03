@@ -1,0 +1,45 @@
+name: Factory Work
+
+on:
+  issues:
+    types: [labeled, field_added]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Optional explicit issue number; blank allocates next eligible WIP slot.
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+cache-mode: none
+
+concurrency:
+  group: factory-work-${{ inputs.issue-number || github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  work:
+    name: Work
+    if: >-
+      vars.CLAUDE_LANES_DISABLED != 'true' &&
+      vars.CLAUDE_LANES_REPO_DISABLED != 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+      ((github.event.sender.type == 'User' || format('{0}', github.event.sender.id) == vars.AUTOMATION_LANES_APP_SENDER_ID) &&
+      ((github.event.action == 'labeled' && github.event.label.name == 'agent-ready') ||
+      (github.event.action == 'field_added' && github.event.issue_field.id == 48484079 && github.event.issue_field_value.option.id == 84879220))))
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-work.yml@main
+    with:
+      runner: ubuntu-24.04
+      issue-number: ${{ inputs.issue-number || (github.event_name == 'issues' && format('{0}', github.event.issue.number) || '') }}
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+    secrets:
+      API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      SUBSCRIPTION_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
