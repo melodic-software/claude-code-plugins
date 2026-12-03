@@ -196,8 +196,8 @@ check "a typos finding fails the typos check" '[[ $RC == 1 && $ERR == *"FAIL typ
 check "typos gets the config, the exclusions and the changed files" \
   '[[ $ERR == *"typos ran: --config "*"/_typos.toml --force-exclude --exclude plugins/*/skills/*/vendor/**"*"-- notes.txt"* ]]'
 run PATH="$(path_without typos)" -- --base base
-check "a missing typos is a skip, not a failure" \
-  '[[ $RC == 0 && $ERR == *"SKIP typos (typos not installed)"* ]]'
+check "a missing typos is left to CI, not a skip or a failure" \
+  '[[ $RC == 0 && $ERR == *"CI only: typos (typos not installed here)"* && $ERR != *"SKIP typos"* ]]'
 run CI=true -- --base base
 check "in CI an unreadable standards org layer fails typos instead of falling back to the tree's config" \
   '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"standards org layer"* && $ERR != *"typos ran"* ]]'

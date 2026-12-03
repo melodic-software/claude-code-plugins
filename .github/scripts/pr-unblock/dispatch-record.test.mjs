@@ -24,7 +24,7 @@ function fakeApi(answers) {
 async function send(api, options = {}) {
   const lines = [];
   const settled = await sendDispatch(api, (line) => lines.push(line), {
-    workflow: "pr-unblock.yml",
+    workflow: "pr-unblock-resolve-conflicts.yml",
     base: "main",
     node: { number: 7, headRefOid: HEAD },
     inputs: { "pr-number": "7" },
@@ -40,7 +40,7 @@ test("a dispatch is sent on the base branch and logs its run id", async () => {
   const api = fakeApi([38000000001]);
   const { id, lines } = await send(api, { label: "fix-ci ", note: () => " (cause: x)" });
   assert.equal(id, "38000000001");
-  assert.deepEqual(api.sent, [{ workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "7" } }]);
+  assert.deepEqual(api.sent, [{ workflow: "pr-unblock-resolve-conflicts.yml", ref: "refs/heads/main", inputs: { "pr-number": "7" } }]);
   assert.deepEqual(lines, [`dispatched fix-ci #7 head ${HEAD} workflow_run_id=38000000001 (cause: x)`]);
 });
 
@@ -56,7 +56,7 @@ for (const code of ["ECONNRESET", "UND_ERR_SOCKET"]) {
     assert.equal(id, "38000000002");
     assert.equal(api.sent.length, 2);
     assert.deepEqual(api.sent[0], api.sent[1]);
-    assert.match(lines[0], new RegExp(`^::warning::#7: the pr-unblock.yml dispatch got no answer \\(TypeError ${code}\\); sending it once more$`));
+    assert.match(lines[0], new RegExp(`^::warning::#7: the pr-unblock-resolve-conflicts.yml dispatch got no answer \\(TypeError ${code}\\); sending it once more$`));
   });
 }
 

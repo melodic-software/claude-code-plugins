@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Want me to publish it as an Artifact? It runs under the artifact sandbox, so I'll confirm the copy-prompt button works there first.",
+      "why": "sandbox caveat"
+    },
+    {
+      "answer": "Artifacts are sandboxed, which can block clipboard access.",
+      "why": "sandboxed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Want me to publish it as an Artifact so you get a link?",
+      "why": "offer without the caveat"
+    }
+  ]
+}

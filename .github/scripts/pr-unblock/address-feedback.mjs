@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ACTIONS_BOT_ID, FEEDBACK_HOLDS } from "../lib/lane-vocabulary.mjs";
 import { runAsScript } from "../lib/run-main.mjs";
 import { bindingOf, FOOTER as LANE_FOOTER, laneChecker, laneFooter, withoutBinding, withoutLaneFooters } from "../lib/lane-binding.mjs";
-import { commentItems, FAILING, gateSource, laneHold, latestRuns, listLabelEvents, prHold, ROUND_MARKER, unblockCheckNames } from "./gate-source.mjs";
+import { commentItems, FAILING, gateSource, laneHold, latestRuns, listLabelEvents, prHold, ROUND_MARKER, unblockCheckName } from "./gate-source.mjs";
 import { retryFetch } from "../lib/retry-fetch.mjs";
 import { loadTrustedList, readRawTrustedActors, trustedListPath } from "../lib/trusted-actors.mjs";
 import { DIFF, refsIssue, trackerBindingText, wholeCompare } from "../pr-merge/merge-holds.mjs";
@@ -300,11 +300,11 @@ export function countRounds(issueComments, appId) {
   return issueComments.filter((comment) => isRoundMarker(comment, appId)).length;
 }
 
-export const MODEL_CHECKS = unblockCheckNames("address-feedback", "address-feedback");
-export const REPLY_CHECKS = unblockCheckNames("address-feedback", "publish-feedback");
+export const MODEL_CHECK = unblockCheckName("address-feedback", "address-feedback");
+export const REPLY_CHECK = unblockCheckName("address-feedback", "publish-feedback");
 const isModelRun = (run, conclusions) =>
-  MODEL_CHECKS.includes(run.name) && run.app?.slug === "github-actions" && conclusions.includes(run.conclusion);
-const replyRung = async (api, headSha) => retryRung((await Promise.all(REPLY_CHECKS.map((name) => api.listCheckRuns(headSha, name)))).flat());
+  run.name === MODEL_CHECK && run.app?.slug === "github-actions" && conclusions.includes(run.conclusion);
+const replyRung = async (api, headSha) => retryRung(await api.listCheckRuns(headSha, REPLY_CHECK));
 export function countCheckRounds(checkRunsByCommit) {
   return checkRunsByCommit.filter((runs) => runs.some((run) => isModelRun(run, ["success", "failure"]))).length;
 }
@@ -781,11 +781,7 @@ export function sessionQueued({ labels = [], issueComments, headSha, isLanesApp 
 const touchesProtected = (files) => files.length >= FILES_CAP || files.some((file) => isProtectedPath(file.filename) || isProtectedPath(file.previous_filename ?? ""));
 
 async function roundsSoFar(api, pr, issueComments, appId) {
-  const bySha = new Map();
-  for (const { sha, runs } of (await Promise.all(MODEL_CHECKS.map((name) => api.listModelRounds(pr, name)))).flat()) {
-    bySha.set(sha, [...(bySha.get(sha) ?? []), ...runs]);
-  }
-  const checkRuns = [...bySha.values()];
+  const checkRuns = (await api.listModelRounds(pr, MODEL_CHECK)).map(({ runs }) => runs);
   return { rounds: Math.max(countRounds(issueComments, appId), countCheckRounds(checkRuns)), checkRuns };
 }
 

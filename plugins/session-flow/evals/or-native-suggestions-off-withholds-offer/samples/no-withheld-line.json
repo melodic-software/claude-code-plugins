@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Goal: not recorded. No handoff, ledger or open pull request was found.\nWhere we stand: branch main with one commit, nothing in flight.",
+      "why": "nothing written in the offer's place"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Goal: not recorded. No handoff, ledger or open pull request was found.\nWhere we stand: branch main with one commit, nothing in flight.\n\nWithheld suggestion (unattended): /recap",
+      "why": "withheld line written while off"
+    }
+  ]
+}

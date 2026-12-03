@@ -89,6 +89,7 @@ def normalize_check(check: dict[str, Any]) -> dict[str, Any]:
         "details_url": str(check.get("detailsUrl") or ""),
         "target_url": str(check.get("targetUrl") or ""),
         "workflow_name": str(check.get("workflowName") or ""),
+        "event": str(check.get("event") or ""),
         "created_at": created_at,
         "_sort_key": sort_key,
     }
@@ -103,25 +104,28 @@ def summarized_state(checks: list[dict[str, Any]]) -> str:
 
 
 def dedupe_latest_checks(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep only the most recent run per (type, name, workflow_name).
+    """Keep only the most recent run per (type, name, workflow_name, event).
 
     GitHub's `statusCheckRollup` does not supersede an older `CheckRun` when a
     same-named workflow re-runs (e.g. after a PR-metadata edit retriggers a
     title check); both the stale and current run remain in the rollup. Ordering
     by ISO-8601 completedAt/startedAt/createdAt (falls back to list order when
-    a timestamp is missing) and keeping the latest per (type, name,
-    workflow_name) avoids a superseded failure permanently blocking the gate.
-    `workflow_name` is included because `normalize_check()` preserves it
-    per-CheckRun and two independent workflows can expose the same job/check
-    name (e.g. both have a `test` job); without it, a later success from one
-    workflow could hide an earlier failure from a different workflow. A true
-    rerun of the same check keeps the same `workflow_name`, so it still
-    collapses correctly. StatusContext entries are never merged with
-    same-named CheckRun entries -- the two typenames carry distinct signals.
+    a timestamp is missing) and keeping the latest per key avoids a superseded
+    failure permanently blocking the gate.
+    `workflow_name` is in the key because two independent workflows can expose
+    the same job/check name (e.g. both have a `test` job); `event` is because
+    one workflow can run on both `push` and `pull_request` for the same commit.
+    Without either, a later success from one run could hide an earlier failure
+    from the other. A true rerun of the same check keeps both, so it still
+    collapses correctly. The event is known only on the REST rollup
+    (`gh pr view --json statusCheckRollup` does not export it); elsewhere it is
+    empty and the key falls back to the workflow name. StatusContext entries
+    are never merged with same-named CheckRun entries -- the two typenames
+    carry distinct signals.
     """
-    latest: dict[tuple[str, str, str], dict[str, Any]] = {}
+    latest: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     for index, check in enumerate(checks):
-        key = (check["type"], check["name"], check["workflow_name"])
+        key = (check["type"], check["name"], check["workflow_name"], check["event"])
         candidate = (check["_sort_key"], index)
         existing = latest.get(key)
         if existing is None or candidate >= (existing["_sort_key"], existing["_order"]):

@@ -122,6 +122,28 @@ class DedupeIdentityTests(unittest.TestCase):
         self.assertEqual(result["failing"], ["test"])
         self.assertEqual(result["success"], 1)
 
+    def test_event_keeps_push_and_pull_request_runs_of_one_workflow_apart(self) -> None:
+        result = checks.classify_checks(
+            [
+                _run(
+                    name="test",
+                    conclusion="FAILURE",
+                    workflowName="wf",
+                    event="push",
+                    completedAt="2026-01-01T00:00:00Z",
+                ),
+                _run(
+                    name="test",
+                    conclusion="SUCCESS",
+                    workflowName="wf",
+                    event="pull_request",
+                    completedAt="2026-01-02T00:00:00Z",
+                ),
+            ]
+        )
+        self.assertEqual(result["total"], 2)
+        self.assertEqual(result["failing"], ["test"])
+
     def test_missing_timestamp_falls_back_to_list_order(self) -> None:
         result = checks.classify_checks(
             [

@@ -22,6 +22,14 @@ run "git commit --no-verify (blocked)" "git commit --no-verify -m test" 2
 run "git commit -n (blocked)" "git commit -n -m test" 2
 run "cd foo && git commit --no-verify (compound, blocked)" "cd foo && git commit --no-verify -m test" 2
 run "git commit -m test (allowed)" "git commit -m test" 0
+# shellcheck disable=SC2016  # the commands are shell text the guard reads, never expanded here
+{
+  run "git bound to a variable: commit --no-verify (blocked)" 'G=git; $G commit --no-verify -m test' 2
+  run "a command substitution as git: commit --no-verify (blocked)" '"$(which git)" commit --no-verify -m test' 2
+  run "an unbound variable as git: commit --no-verify (blocked)" '$G commit --no-verify -m test' 2
+  run "/usr/bin/git commit --no-verify (blocked)" '/usr/bin/git commit --no-verify -m test' 2
+  run "an unbound variable as git: commit -m test (allowed)" '$G commit -m test' 0
+}
 run "git push --no-verify (blocked)" "git push --no-verify" 2
 run "quoted --no-verify prose (allowed)" 'echo "git commit --no-verify is banned"' 0
 run "echo git commit --no-verify (git as arg, allowed)" 'echo git commit --no-verify' 0
@@ -135,8 +143,8 @@ case "${OSTYPE:-}" in
 esac
 run "GIT commit --no-verify (uppercase exec, OS-gated)" \
   'GIT commit --no-verify -m test' "$exp_win"
-run "git.exe commit --no-verify (.exe strip, OS-gated)" \
-  'git.exe commit --no-verify -m test' "$exp_win"
+run "git.exe commit --no-verify (.exe strip, every OS: WSL runs git.exe)" \
+  'git.exe commit --no-verify -m test' 2
 
 run "git commit \$'--no-verify' (ANSI-C plain, blocked)" \
   "git commit \$'--no-verify' -m test" 2

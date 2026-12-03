@@ -95,15 +95,16 @@ its bundled checker. It installs nothing.
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch of every
-session. Its launcher flag `--skip-unless-stdin-contains .go` closes before bash starts when the
-payload never mentions `.go`. Measured on WSL2 Ubuntu (bash 5.3.9, goimports 0.52.0, go 1.27.2,
-node 24) on 2026-10-15, with the row launched as `hooks.json` registers it, ten fires per case;
-spawns are from `scripts/hook-census.sh`:
+session. Its launcher flag `--skip-unless-batch-writes` closes before bash starts unless a
+`Write`, `Edit` or `MultiEdit` call in the batch names a `.go` file, so a batch that only reads Go
+costs the `node` launcher alone. Measured on WSL2 Ubuntu (bash 5.3.9, goimports 0.52.0, go 1.27.2,
+node 24) on 2026-10-15, before that flag, with the row launched as `hooks.json` registers it, ten
+fires per case; spawns are from `scripts/hook-census.sh`:
 
 | Batch | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
 | No `.go` in the payload | 0.042 s | 0.040-0.050 s | 1 (the `node` launcher) |
-| A `Read` of a `.go` file, nothing to rewrite | 0.052 s | 0.043-0.063 s | 6 |
+| A `Read` of a `.go` file, nothing to rewrite | 0.052 s | 0.043-0.063 s | 6 (1 with the flag, counted from the code) |
 | One `Edit` of a `.go` file that needs a rewrite | 0.129 s | 0.111-0.166 s | 24 |
 
 Spawn counts after the switch to the shared resolver (`scripts/hook-census.sh`, 2026-11-17,
@@ -111,7 +112,7 @@ same host, goimports 0.52.0, go 1.27.4): one batch editing two files of one modu
 spawns, down from 34, because `go list -m` now runs once per directory instead of once per file.
 The ceiling for a per-batch formatter row is 1 s median per fire. The pre-commit entry on one
 staged `.go` file that needs a rewrite takes a median 0.078 s (0.068-0.083 s). Fences:
-`.performance/ratchets.json` holds the no-Go row at 1 spawn, and the Stop row with
+`.performance/ratchets.json` holds a batch that only reads a `.go` file at 1 spawn, and the Stop row with
 `go_format_end_of_turn` off (its default) at 1 spawn.
 
 ## Install

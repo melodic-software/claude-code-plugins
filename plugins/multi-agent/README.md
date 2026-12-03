@@ -8,7 +8,7 @@ answer.
 ## The skills
 
 | Skill | What it does |
-|---|---|
+| --- | --- |
 | `/multi-agent:assess <task>` | Returns `workflow`, `subagent` or `single` with a one-line reason. Checks whether workflows are available in this session first; when they are not, `workflow` becomes `subagent`. Writes nothing. |
 | `/multi-agent:route <role\|all\|vendors <task>> [code\|research\|mechanical] [session=<alias>]` | Resolves the role map and `vendors` settings through the config cascade and prints them as fenced JSON: per role a `single` and a `fanout` variant, each with model, effort, source layer and basis, plus resolved `vendors` switches and preferences. `all` is the map a workflow reads from `args.roles`; `vendors <task>` chooses a vendor, model and effort for one delegated task via the benchmark trust model and `vendors` settings. |
 | `/multi-agent:audit-defaults [<role>\|fanout\|repo\|registry]` | Fetches each bundled default's pointer and reports which defaults have drifted, whose pointer does not state its value, or whose recheck trigger has fired, with evidence and a proposed diff. `repo` checks the repository's own model, effort, subagent and workflow statements against upstream. `registry` rechecks every shipped and team benchmark registry row (reachability, page date and age, work-type coverage, current-model testing) through `multi-agent:registry-audit` and proposes a diff to `reference/benchmarks.json`. Proposes only in its default modes; an explicit apply request in `registry` mode opens a PR in the marketplace repository only. |
@@ -91,8 +91,8 @@ that is not an https URL on a first-party docs host with no query string. Every
 other agent and the main thread pass through. The workflow drops any source
 outside those hosts before a stage runs.
 
-Two `PreToolUse` hooks on `Bash` (`lib/docs-fetcher-gate.mjs`) hold `docs-fetcher`
-and `registry-fetcher`: inside each subagent the gate denies every tool call except
+One `PreToolUse` hook on `Bash` (`lib/docs-fetcher-gate.mjs`, one host list per agent) holds
+`docs-fetcher` and `registry-fetcher`: inside each subagent the gate denies every tool call except
 one shape, `bash "<plugin root>/scripts/docs-raw.sh" '<url>' [<section id>...]`,
 with no query string. The URL must be on first-party docs hosts for `docs-fetcher`, and on the exact
 host set of `reference/benchmarks.json` for `registry-fetcher` (enforced by
@@ -198,8 +198,8 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 
 - **Bash 3.2 or later, awk and git.** The resolver parses the YAML subset with awk, so no
   `jq`, `yq` or Python is needed.
-- **Node.js** for the `drift-checker` fetch gate, the `docs-fetcher` gate and the
-  `registry-fetcher` gate. All three rows set `"onFailure": "block"`, and the rows fire on every
+- **Node.js** for the `drift-checker` fetch gate and the gate one row runs for the `docs-fetcher`
+  and the `registry-fetcher`. Both rows set `"onFailure": "block"`, and the rows fire on every
   `WebFetch` and every `Bash` call in any agent or the main thread, so a missing `node` can stop
   all of those calls. What a client does with the key is in the `onFailure` pointer above. Where a
   failed gate lets a call through, only the workflow's source filter and the agent's prompt hold

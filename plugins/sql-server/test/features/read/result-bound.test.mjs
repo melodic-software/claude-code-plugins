@@ -118,6 +118,18 @@ describe('the result bound', () => {
     assert.equal(fake.state.cancels, 1);
   });
 
+  it('S135 a result whose column names alone cross limits.maxResultChars refuses with result-too-wide, with or without rows, and reads no row', async () => {
+    const columns = Array.from({ length: 40 }, (_, i) => `column_${String(i).padStart(3, '0')}`);
+    for (const rows of [[], [columns.map((_, i) => i)]]) {
+      const { response, fake } = await callQuery(config({ rowCap: 1_000, maxResultChars: 200 }), { columns, rows }, 'SELECT * FROM shop_notes');
+      const text = response.result.content[0].text;
+      assert.equal(response.result.isError, true, text);
+      assert.equal(response.result.structuredContent.code, 'result-too-wide');
+      assert.ok(!text.includes('column_039'), 'no column name reaches the result');
+      assert.equal(fake.state.cancels, 1, 'the request was cancelled at the column metadata');
+    }
+  });
+
   it('S135 with no maxResultChars configured the default bound of 50000 characters applies', async () => {
     const { response } = await callQuery(config({ rowCap: 1_000 }), wide(400), 'SELECT id, body FROM shop_notes');
     const text = response.result.content[0].text;

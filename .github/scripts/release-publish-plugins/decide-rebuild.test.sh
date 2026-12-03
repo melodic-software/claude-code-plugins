@@ -86,7 +86,7 @@ new_fixture() {
   tg add -A
   commit base
   tg checkout -q -b release
-  commit release
+  GIT_COMMITTER_DATE="${2:-2026-10-18T00:00:00Z}" commit release
   HEAD_SHA=$(tg rev-parse HEAD)
   tg checkout -q main
   if [[ $1 == yes ]]; then commit 'main moves on'; fi
@@ -414,6 +414,50 @@ FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=workflow_dispatch G
 check 'dispatch stale: rebuild' true "$(val rebuild)"
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=workflow_dispatch GATE_RC=1 FAKE_RUNS="[$(run "$t1" success),$(lane in_progress)]"
 check 'dispatch stale+lane running: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
+
+built_ago() { printf '@%s +0000' "$(($(date +%s) - $1 * 60))"; }
+
+echo '# settle window: main changed a file it changes, built 30 min ago'
+new_fixture no "$(built_ago 30)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=1
+check 'settle schedule: exit 0' 0 "$RC"
+check 'settle schedule: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
+check 'settle schedule: notice names the window' 1 "$(grep -c '^::notice::.*#7 .*built 30 min ago.*120 min settle window' <<<"$OUT" || true)"
+check 'settle schedule: tree back on main' "$MAIN_SHA" "$(tg rev-parse HEAD)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=workflow_run GATE_RC=1
+check 'settle workflow_run: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=1
+check 'settle push, no checks running: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: built 119 min ago, still inside'
+new_fixture no "$(built_ago 119)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=1
+check 'settle 119 min: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: built 121 min ago, past it'
+new_fixture no "$(built_ago 121)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=1
+check 'settle 121 min: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: a dispatch rebuilds inside it'
+new_fixture no "$(built_ago 30)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=workflow_dispatch GATE_RC=1
+check 'settle dispatch: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: a merge conflict rebuilds inside it'
+new_fixture no "$(built_ago 30)"
+FAKE_PRS="$(pr_json CONFLICTING)" run_decide
+check 'settle conflict: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: ci-status failed on a base behind main rebuilds inside it'
+new_fixture yes "$(built_ago 30)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=failure
+check 'settle behind+failed: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: a current release is not deferred'
+new_fixture no "$(built_ago 30)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0
+check 'settle current: no rebuild, not deferred' 'false ' "$(val rebuild) $(val deferred)"
 
 new_fixture no
 tg checkout -q -b release-files

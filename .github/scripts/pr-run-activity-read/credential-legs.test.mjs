@@ -1,3 +1,4 @@
+// test-scope: .github/workflows/pr-unblock-resolve-conflicts.yml .github/workflows/pr-unblock-address-feedback.yml .github/workflows/pr-unblock-review-dependency.yml .github/workflows/pr-unblock-fix-ci.yml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -349,11 +350,12 @@ function evidence(jobs, calls, facts) {
   return Object.fromEntries(readFileSync(output, "utf8").trim().split("\n").map((line) => line.split("=")));
 }
 
-test("pr-unblock starts each subscription call on a skipped key-leg run exactly as on the run job's handoff", () => {
-  const UNBLOCK = readFileSync(new URL("../../workflows/pr-unblock.yml", import.meta.url), "utf8");
+test("each pr-unblock-<activity> lane starts each subscription call on a skipped key-leg run exactly as on the run job's handoff", () => {
+  for (const [activity, want] of [["resolve-conflicts", ["resolve-conflicts"]], ["address-feedback", ["address-feedback"]], ["review-dependency", ["review-dependency"]], ["fix-ci", ["fix-ci", "fix-ci-rung-up"]]]) {
+  const UNBLOCK = readFileSync(new URL(`../../workflows/pr-unblock-${activity}.yml`, import.meta.url), "utf8");
   const unblock = workflowText(UNBLOCK.slice(UNBLOCK.indexOf("\njobs:\n")));
   const legs = [...UNBLOCK.matchAll(/^ {2}([a-z0-9-]+):\n(?:(?! {2}\S).*\n)*? {6}key-credit-job: \1\n/gm)].map((m) => m[1]);
-  assert.deepEqual(legs, ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "fix-ci-rung-up"]);
+  assert.deepEqual(legs, want, activity);
   for (const leg of legs) {
     assert.doesNotMatch(unblock.job(leg), /post-decline/, `${leg} posts its declines`);
     const named = leg.replace(/[a-z0-9]+/g, (w) => (w === "ci" ? "CI" : w[0].toUpperCase() + w.slice(1))).replaceAll("-", " ");
@@ -371,6 +373,7 @@ test("pr-unblock starts each subscription call on a skipped key-leg run exactly 
     };
     assert.equal(runs(unblock.jobIf(`${leg}-handoff`), ctx), true, `${leg}-handoff`);
     assert.equal(runs(unblock.jobIf(`${leg}-subscription`), ctx), true, `${leg}-subscription`);
+  }
   }
 });
 

@@ -755,17 +755,18 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `code-review` → `review:quality-gate`
 
-- **Verdict:** `complementary`: Both review the session's diff, but they ground differently. The bundled skill is a correctness pass grounded in CLAUDE.md that fans out its own agents; quality-gate's self and code modes ground in the project's standards and REVIEW.md, stay report-only, and verify every finding into one severity vocabulary. The owner's ruling (Q11/H1, 2026-11-30) is that the native pass runs first in those modes, so quality-gate wraps it as a Native step and keeps its own reviewer; neither replaces the other.
+- **Verdict:** `complementary`: Both review the session's diff, and from 2.1.333 both follow a REVIEW.md committed in the reviewed repository. quality-gate's self and code modes also resolve the organization's REVIEW.md, its citations and subscribed standards layers, apply the loosened-check criterion, stay report-only, and verify every finding, the native pass's included, into one severity vocabulary. The owner's ruling (Q11/H1, 2026-11-30) stands: the native pass runs first in those modes, so quality-gate wraps it as a Native step and keeps its own reviewer; neither replaces the other. Keep re-confirmed 2026-12-02 by a session acting under the owner's standing direction, on changelog issues #20281 and #20413.
 - **Integration:** `wrap`
 - **Native surface:** `code-review` (bundled skill; markers: none)
 - **Our component:** `review:quality-gate` (skill)
 - **Evidence:**
   - `code-review` present in the v2.1.333 extraction as bundled-skill, aliases: review, user- and model-invocable
   - native description: Review the current diff, or a PR number/branch/path target, for correctness bugs ... Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review
-  - the bundled review reads CLAUDE.md and not REVIEW.md (code-review-local#what-the-review-reads-and-edits, read 2026-12-01)
+  - changelog 2.1.333-001 and 2.1.334-007: local /code-review follows the root REVIEW.md on the default branch and folder-level REVIEW.md files above a change; the code-review-local page still says it does not read REVIEW.md (read 2026-12-02)
+  - this repository commits no REVIEW.md; its review criteria come from the organization's REVIEW.md, which quality-gate resolves; the two changelog items name only REVIEW.md files in the reviewed repository, and no page read 2026-12-02 says native /code-review reads an organization layer
   - owner ruling Q11/H1 in the native-surface review interview, 2026-11-30
 - **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok) (2026-12-01)
-- **Recheck trigger:** a Claude Code release lets the bundled `code-review` skill read `REVIEW.md` or a standards index, makes a bare run edit or post, or drops its target argument (verified 2026-12-01)
+- **Recheck trigger:** a Claude Code release lets the bundled `code-review` skill resolve standards outside the reviewed repository (an organization layer or included files), makes a bare run edit or post, or drops its target argument (verified 2026-12-02)
 - **Baked:** description phrase yes · Boundary section yes · Native step yes · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -1632,7 +1633,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Native surface:** `atlassian:spec-to-backlog` (first-party marketplace plugin; markers: none)
 - **Our component:** `work-items:decompose` (skill)
 - **Evidence:**
-  - plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
+  - `/work-items:setup` provider comparison, `jira` row: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
   - the Atlassian plugin's spec-to-backlog skill description: 'convert Confluence specification documents into structured Jira backlogs with Epics and implementation tickets' (skills/spec-to-backlog/SKILL.md, installed copy read 2026-12-02)
   - REPORT.md row C46 of the native-surface review: route decompose's Jira publish step to /atlassian:spec-to-backlog (if enabled)
 - **Observation:** upstream-source: atlassian/atlassian-mcp-server at commit b74220d41142fae52b4f680c805b2ab81050991a (the sha anthropics/claude-plugins-official's marketplace.json pins for the atlassian plugin, installed copy read 2026-12-02); skills/spec-to-backlog/SKILL.md (2026-12-02)
@@ -1646,7 +1647,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Native surface:** `atlassian:triage-issue` (first-party marketplace plugin; markers: none)
 - **Our component:** `work-items:triage` (skill)
 - **Evidence:**
-  - plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
+  - `/work-items:setup` provider comparison, `jira` row: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'
   - the Atlassian plugin's triage-issue skill description: 'triage bug reports and error messages by searching for duplicates in Jira and offering to create new issues or add comments to existing ones' (skills/triage-issue/SKILL.md, installed copy read 2026-12-02)
   - REPORT.md row C47 of the native-surface review: in work-items:triage, route Jira ticket creation to /atlassian:triage-issue (if enabled)
 - **Observation:** upstream-source: atlassian/atlassian-mcp-server at commit b74220d41142fae52b4f680c805b2ab81050991a (the sha anthropics/claude-plugins-official's marketplace.json pins for the atlassian plugin, installed copy read 2026-12-02); skills/triage-issue/SKILL.md (2026-12-02)
@@ -1849,7 +1850,6 @@ Pairs ruled not an overlap by a person or a session acting on the owner's record
 | `SendUserMessage` | builtin-tool | `review:brief-reviewer (agent)` | SendUserMessage (alias Brief) sends the person a message; the agent runs the review brief it is dispatched with. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `SendUserMessage` | builtin-tool | `work-items:morning-brief` | SendUserMessage (alias Brief) sends the user a message; ours prints a repo's morning ops view. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `SetGoal` | builtin-tool | `performance:goal` | SetGoal sets a session /goal stop check; ours sets a measured performance target with a floor before optimization work. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
-| `TaskUpdate` | builtin-tool | `dometrain:update` | The TaskUpdate tool updates a task-list entry; ours drift-checks the dometrain plugin against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `TaskUpdate` | builtin-tool | `firecrawl:update` | The TaskUpdate tool updates a task-list entry; ours drift-checks the firecrawl wrapper against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `TaskUpdate` | builtin-tool | `playbooks:update` | The TaskUpdate tool updates a task-list entry; ours drift-checks and syncs the playbooks plugin's vendored packs. Shared word only, surfaced by a change in scoring weights, not by the built-in plugin lane. Ruled 2026-12-01 on owner direction. | 2.1.333 | 2026-12-01 |
 | `TodoWrite` | builtin-tool | `work-items:scan-todos` | TodoWrite updates the session task checklist; ours sweeps source comments for TODO/FIXME markers. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
@@ -1931,7 +1931,6 @@ Pairs ruled not an overlap by a person or a session acting on the owner's record
 | `rename` | builtin-command | `docs-naming:realign-file-names` | /rename renames the conversation; ours applies a file rename plan. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `rename` | builtin-command | `naming:name-it-better` | /rename renames the conversation; ours generates names for code and domain terms. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `request_computer` | builtin-tool | `computer-use:setup` | request_computer is a no-op placeholder that connects nothing here; ours checks the computer-use plugin's prerequisites. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
-| `restart` | builtin-command | `dometrain:update` | /restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the dometrain plugin against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `restart` | builtin-command | `firecrawl:update` | /restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the firecrawl wrapper against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `restart` | builtin-command | `playbooks:update` | /restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the playbooks plugin's vendored packs. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |
 | `resume` | builtin-command | `session-flow:continue-in-background` | /resume reopens a previous conversation; ours launches a new detached session to carry the current work. Shared word only. Ruled 2026-12-01 by a session acting on owner direction ("Yes fix everything, including bugs"). | 2.1.333 | 2026-12-01 |

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.23.11] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+### Fixed
+
+- `/attribution:setup` no longer tells you to wait for a config migration that already happened. It now says the detectors never read the retired `.claude/` JSON layers, that its Retired conventions section reports them, and that `apply` migrates them. The `apply` row of its action table no longer mentions moving an old user-global file, which the plugin stopped reading in 0.23.0.
+
 ## [0.23.10] - 2026-12-02
 
 ### Changed

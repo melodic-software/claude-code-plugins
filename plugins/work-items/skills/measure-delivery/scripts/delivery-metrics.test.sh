@@ -184,10 +184,86 @@ expect "revert week: unresolved count in the trend row" '[.trend[] | .unresolved
 
 OUT="$(run)" || OUT='{}'
 expect "git-form reverts all resolve" '.totals.unresolved_reverts' '0'
+expect "mixed window: squash_same_timestamp_share is low" '.totals.squash_same_timestamp_share' '0.125'
+expect "mixed window: no lead_time_caveat" '.lead_time_caveat' 'null'
+
+OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-16 --until 2026-03-22)" || OUT='{}'
+expect "squash window: squash_same_timestamp_share is 1" '.totals.squash_same_timestamp_share' '1'
+expect "squash window: lead_time_caveat is emitted" '(.lead_time_caveat | type == "string" and length > 0)' 'true'
 
 OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-02 --until 2026-03-08)" || fail "empty window exited non-zero"
 expect "empty window: nothing to measure is null" \
-  '[.totals.deployments, .totals.change_lead_time_hours_median, .totals.change_fail_rate]' '[0,null,null]'
+  '[.totals.deployments, .totals.change_lead_time_hours_median, .totals.squash_same_timestamp_share, .totals.change_fail_rate, .lead_time_caveat]' '[0,null,null,null,null]'
+
+OUT="$(run --json --unattended)" || fail "handoff ok exited non-zero"
+expect "handoff ok: envelope version and producer" \
+  '[.schema_version, .producer.plugin, .producer.skill, .status, (.gaps | length)]' \
+  '["candidate-handoff/v1","work-items","measure-delivery","ok",0]'
+expect "handoff ok: rung 2 candidates paired with counter-metrics" \
+  '([.candidates[] | select(.rung == 2 and .human_gated == true and .dimension == "delivery-throughput" and (.metrics.change_fail_rate != null) and (.metrics.deployment_rework_rate != null))] | length) >= 1' \
+  'true'
+if grep -Eqi 'ada|lovelace|grace|hopper|person\.example' <<<"$OUT"; then
+  fail "handoff output names a person"
+else
+  pass "handoff output names no person"
+fi
+
+OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-16 --until 2026-03-22 --handoff-json --unattended)" || fail "handoff squash partial exited non-zero"
+expect "handoff squash: partial status with squash-timestamps-collapsed gap" \
+  '[.schema_version, .status, (.gaps | map(.code))]' \
+  '["candidate-handoff/v1","partial",["squash-timestamps-collapsed"]]'
+
+OUT="$(bash "$S" --repo "$R" --json --unattended)" || fail "handoff missing origin/HEAD exited non-zero"
+expect "handoff missing origin/HEAD: gap status and exit 0" \
+  '[.schema_version, .status, (.candidates | length), .gaps[0].code]' \
+  '["candidate-handoff/v1","gap",0,"default-branch-unresolved"]'
+
+NONGIT="$TMP/not-a-repo"
+mkdir -p "$NONGIT"
+OUT="$(bash "$S" --repo "$NONGIT" --json --unattended)" || fail "handoff non-git exited non-zero"
+expect "handoff non-git: gap status and exit 0" \
+  '[.schema_version, .status, (.candidates | length), .gaps[0].code]' \
+  '["candidate-handoff/v1","gap",0,"not-a-repository"]'
+
+R_DEC="$TMP/repo-decline"
+mkdir -p "$R_DEC"
+git init -q -b main "$R_DEC"
+gd() { git -C "$R_DEC" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+T_DEC=1775433600
+for i in 0 1 2 3; do
+  printf 'w1-%s\n' "$i" >"$R_DEC/w1-$i.txt"
+  gd add -- "w1-$i.txt"
+  GIT_AUTHOR_DATE="$((T_DEC + i * H)) +0000" GIT_COMMITTER_DATE="$((T_DEC + (i + 2) * H)) +0000" gd commit -q -m "feat: w1-$i"
+done
+for i in 0 1 2 3; do
+  printf 'w2-%s\n' "$i" >"$R_DEC/w2-$i.txt"
+  gd add -- "w2-$i.txt"
+  GIT_AUTHOR_DATE="$((T_DEC + (168 + i) * H)) +0000" GIT_COMMITTER_DATE="$((T_DEC + (168 + i + 2) * H)) +0000" gd commit -q -m "feat: w2-$i"
+done
+OUT="$(bash "$S" --repo "$R_DEC" --branch main --since 2026-04-06 --until 2026-05-03)" || fail "decline window exited non-zero"
+expect "decline window: 4-week counts are [4,4,0,0]" '[.trend[].deployments]' '[4,4,0,0]'
+OUT="$(bash "$S" --repo "$R_DEC" --branch main --since 2026-04-06 --until 2026-05-03 --json --unattended)" || fail "decline handoff exited non-zero"
+expect "decline handoff: emits deployment-frequency candidate for [4,4,0,0]" \
+  '[.candidates[] | select(.id == "delivery-throughput:deployment-frequency") | [.rung, .human_gated, .metrics.early_deployments_per_period, .metrics.recent_deployments_per_period]]' \
+  '[[2,true,4,0]]'
+
+R_STEADY="$TMP/repo-steady"
+mkdir -p "$R_STEADY"
+git init -q -b main "$R_STEADY"
+gs() { git -C "$R_STEADY" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+T_STEADY=1788220800
+for ((d = 0; d < 93; d++)); do
+  printf 'd-%s\n' "$d" >"$R_STEADY/d-$d.txt"
+  gs add -- "d-$d.txt"
+  ts=$((T_STEADY + d * 86400 + 3600))
+  GIT_AUTHOR_DATE="$((ts - 3600)) +0000" GIT_COMMITTER_DATE="$ts +0000" gs commit -q -m "feat: day-$d"
+done
+OUT="$(bash "$S" --repo "$R_STEADY" --branch main --bucket month --since 2026-09-01 --until 2026-12-02)" || fail "steady mid-month window exited non-zero"
+expect "steady mid-month: monthly counts reflect 2-day final month" '[.trend[].deployments]' '[30,31,30,2]'
+OUT="$(bash "$S" --repo "$R_STEADY" --branch main --bucket month --since 2026-09-01 --until 2026-12-02 --json --unattended)" || fail "steady mid-month handoff exited non-zero"
+expect "steady mid-month handoff: no false deployment-frequency candidate" \
+  '[.candidates[] | select(.id == "delivery-throughput:deployment-frequency")] | length' \
+  '0'
 
 SCHEMA="$(dirname "$S")/../../../schemas/work-items.schema.json"
 SCHEMA_DEFAULT="$(jq -r '.properties.delivery_deploy_signal.default // empty' "$SCHEMA" 2>/dev/null)"
@@ -224,6 +300,9 @@ usage_error "since after until" --repo "$R" --branch main --since 2026-02-01 --u
 usage_error "unknown branch" --repo "$R" --branch nope
 usage_error "no origin/HEAD and no --branch" --repo "$R"
 usage_error "argument given twice" --repo "$R" --repo "$R"
+usage_error "--json given twice" --repo "$R" --branch main --json --json
+usage_error "--json and --handoff-json combined" --repo "$R" --branch main --json --handoff-json
+usage_error "--unattended given twice" --repo "$R" --branch main --unattended --unattended
 usage_error "unknown argument" --repo "$R" --verbose
 
 ((FAILED == 0)) || {

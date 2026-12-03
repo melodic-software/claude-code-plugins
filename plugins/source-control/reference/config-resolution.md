@@ -351,6 +351,25 @@ reads the file itself, through a script where the key names one below.
   name whose description sanitizes to nothing (`_`) keeps the name verbatim too. The derivation is
   many-to-one, though: `feat/login` and `feature/login` both give `feat/login`, so while one is
   checked out in a worktree the other exits 4, naming that worktree.
+- `worktree_review_publish_mode`: how
+  [`scripts/worktree-review-lane.sh`](../scripts/worktree-review-lane.sh) publishes a worktree it
+  judged `publish` in this repository. Two values:
+  - `held`, the default: a draft pull request labeled `do-not-merge`; a repository without that
+    label keeps the worktree as `label-missing`.
+  - `ready`: after the push, one filed issue describing the change, then a ready pull request
+    whose body's first line is `Closes #<issue>`, so the repository's own review and merge lanes
+    can finish it; a failed issue keeps the worktree as `issue-failed`, with no pull request.
+    `ready` applies only when the `/source-control:pull-request ready` gates are already
+    covered for the repository: `pre_ready` reads cleanly (not fail-closed) with `verify` off, and
+    `code-review` and `security-review` are each off or reviewed in CI, as
+    `skills/pull-request/scripts/read-pre-ready.sh` and `review-venue.sh` report them. Otherwise,
+    or when either script fails, the lane publishes that worktree `held` and logs the uncovered
+    gate.
+
+  Resolution: the default, then the key in `docs/conventions/source-control.yaml` at the
+  repository's default branch as the clone last fetched it. No `userConfig` option, since the
+  choice depends on whether the repository has lanes that finish such pull requests. An unknown
+  value uses `held` and logs a line.
 - `leave_merged_worktree_to_reaper`: `true` or `false`, default `false`, whether
   `/source-control:pull-request merge` step 4.3
   ([merge.md](../skills/pull-request/reference/merge.md), "4.3 Worktree transition and next-task setup")

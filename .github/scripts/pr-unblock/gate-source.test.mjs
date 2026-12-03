@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { escalationActivity, escalationRoute, gateSource, laneEscalationAllows, listLabelEvents, prHold, reviewReader, ROUTES, CREDENTIAL_HOLD, SIGNED_COMMITS_HOLD, unblockCheckNames } from "./gate-source.mjs";
+import { escalationActivity, escalationRoute, gateSource, laneEscalationAllows, listLabelEvents, prHold, reviewReader, ROUTES, CREDENTIAL_HOLD, SIGNED_COMMITS_HOLD, unblockCheckName } from "./gate-source.mjs";
 import { stopSkip } from "./escalation-routes.mjs";
 import { holdReasonMarker, PERSON_REASONS, personReasonLines } from "../lib/stop-reason.mjs";
 import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
@@ -512,7 +512,7 @@ test("sync-shared-copies stays held by a review-lane, signed-commits or credenti
   }
 });
 
-test("a check-name read covers the per-activity workflow's name first, then the pr-unblock.yml name it replaces", () => {
-  assert.deepEqual(unblockCheckNames("fix-ci", "apply-patch"), ["pr-unblock-fix-ci / apply-patch", "pr-unblock / apply-patch"]);
-  assert.deepEqual(unblockCheckNames("address-feedback", "address-feedback"), ["pr-unblock-address-feedback / address-feedback", "pr-unblock / address-feedback"]);
+test("a check name is the per-activity workflow's lane, then the job leaf", () => {
+  assert.equal(unblockCheckName("fix-ci", "apply-patch"), "pr-unblock-fix-ci / apply-patch");
+  assert.equal(unblockCheckName("address-feedback", "address-feedback"), "pr-unblock-address-feedback / address-feedback");
 });

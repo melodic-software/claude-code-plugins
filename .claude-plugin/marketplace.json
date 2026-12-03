@@ -1459,21 +1459,6 @@
       "defaultEnabled": false
     },
     {
-      "name": "dometrain",
-      "source": "./plugins/dometrain",
-      "category": "discovery",
-      "tags": [
-        "dometrain",
-        "courses",
-        "dotnet",
-        "csharp",
-        "learning",
-        "grounding",
-        "skill"
-      ],
-      "defaultEnabled": false
-    },
-    {
       "name": "autonomy",
       "source": "./plugins/autonomy",
       "category": "autonomy",

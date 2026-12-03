@@ -1,5 +1,20 @@
 # Changelog for the PR pipeline convention
 
+## [14.18.3] - 2026-12-03
+
+### Changed
+
+- `release-publish-plugins.yml` starts from `workflow_run` only when a PR Require Checks run on `release/plugins` completes. It no longer starts on PR Verify runs or on runs on `main`. The verdict re-runs ci-status, so the release queue still follows it.
+
+- Intake's issue refinement is now named elaboration: `refine.mjs` is `elaborate.mjs`, the `apply-refinement` activity is `apply-elaboration`, and the intake jobs and funding ids `refine-*` are `elaborate-*`. The `refine` stage and `pr-refine` keep their names, and the stored comment marker `<!-- intake-triage refinement -->` is unchanged. The comment's `**Elaboration.**` heading, its close question, the size-split decline and admission's reasons now say elaboration; the comment footers keep `Automated refinement`, since admission matches them on posted comments.
+
+- ci-status (`pr-require-checks.yml`) logs each trust-path hold that `merge.diff-check.path-holds` turned off: the agent App trust-path hold now prints that it reads nothing, and an exempt author's pass says path holds are off instead of "no trust-gate path changed".
+- With `merge.diff-check.path-holds` off, an exempt author other than Dependabot whose file listing is shorter than its change is no longer held for a person; ci-status logs the skip. Dependabot's trust-path hold stays.
+
+### Fixed
+
+- A lane's checks copy (`collect-base-activity`'s `stage_checks`) carries what `check-affected.sh` would otherwise fetch from inside the sandbox, which has no network: `lib/org-standards.sh` and the standards org layer's `.markdownlint-cli2.jsonc`, `.shellcheckrc` and `_typos.toml` (each check wrapper sets `STANDARDS_DIR` to that copy), and comment-hygiene's `check-comment-markers` files from ci-workflows at the base tip's pin (each wrapper sets `CHECK_COMMENT_HYGIENE_RAW_BASE` to a `file://` copy and `CHECK_COMMENT_HYGIENE_PIN` to that pin, which `check-comment-hygiene.sh` then uses in place of the pin at the merge-base). The copy also carries code-metrics' size check. A lane run that touches markdown no longer leaves markdown lint, comment-hygiene or size-check undone. The read and write legs pass the run's downloaded standards to the staging step as `STANDARDS_DIR`.
+
 ## [14.18.2] - 2026-12-02
 
 ### Changed

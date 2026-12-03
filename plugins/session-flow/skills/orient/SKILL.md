@@ -249,7 +249,7 @@ Both answer "where were we", so a request to catch up can land on either.
   does not hold: handoff save-points, workflow checklists, running-retro ledgers, open PRs and
   work items, git state, and off-thread work at a glance.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** When the person wants only a one-line reminder of this conversation, offer it to
 the person: If /recap is available in your session (gate basis: ungated, though some hosts decline

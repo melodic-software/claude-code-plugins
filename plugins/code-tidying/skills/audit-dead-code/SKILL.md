@@ -88,7 +88,7 @@ repository-wide, because a reference from anywhere saves a symbol.
 
 ## Over several repositories
 
-With no target form, the scan covers this checkout, as it always has. A target form (`--repo`,
+With no target form, the scan covers this checkout. A target form (`--repo`,
 `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words) selects several
 repositories, which resolve, count, fan out and merge as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target

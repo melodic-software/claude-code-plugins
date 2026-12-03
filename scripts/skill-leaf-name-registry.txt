@@ -258,10 +258,9 @@ shape adhd,user-experience
 # Fixed verb meaning: refreshes vendored upstream material (plugin-philosophy.md,
 # Naming verb table). firecrawl:update syncs the firecrawl wrapper skill against
 # the upstream firecrawl-cli release and SKILL.md source; playbooks:update syncs
-# each vendored pack against its own upstream; dometrain:update syncs the
-# vendored dometrain-grounding baseline. Same maintainer-facing sync contract;
-# the namespace supplies the object.
-update dometrain,firecrawl,playbooks
+# each vendored pack against its own upstream. Same maintainer-facing sync
+# contract; the namespace supplies the object.
+update firecrawl,playbooks
 
 # D19, kept on merit. session-flow:workflow routes a development session,
 # songwriting:workflow routes a writing session.

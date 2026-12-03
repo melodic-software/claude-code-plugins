@@ -114,6 +114,13 @@ lane_regen_args() {
     LC_ALL=C awk -F '\t' '$1 ~ /^worktree_regenerable_folders\.[0-9]+$/ { print substr($0, length($1) + 2) }')
 }
 
+lane_conventions_scalar() {
+  [[ -n "$2" ]] || return 0
+  git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
+    LC_ALL=C awk -v STRICT=1 -f "$3" 2>/dev/null |
+    LC_ALL=C awk -F '\t' -v k="$4" '$1 == k { print substr($0, length($1) + 2); exit }'
+}
+
 lane_verdict_file() { printf '%s/verdicts/%s.json' "$1" "$(printf '%s' "$2" | lane_sha256)"; }
 
 lane_held_fingerprint() {

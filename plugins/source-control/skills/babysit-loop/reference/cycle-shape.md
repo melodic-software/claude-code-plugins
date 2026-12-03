@@ -153,7 +153,7 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    skipped invocation (`human-only`, a non-merge-capable tier, a step 0 problem, which includes an
    unset checker option), or a helper failure (non-zero exit, unparsable output) leaves every cell
    effective-unpromoted. Operators keep `--merge human-only` on launch lines; lifting it is the
-   owner's call after Phase 3. Report at cycle start the resolution source, each bound→effective
+   owner's call. Report at cycle start the resolution source, each bound→effective
    pair, and any fail-closed reason, followed by one line naming the step 0 bootstrap check's
    findings (each option and its problem), or that the bootstrap is complete as far as that check
    can see. When a cell's `line` reports a demotion, report that line; the escalation it names

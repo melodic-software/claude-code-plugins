@@ -2,7 +2,8 @@
   "pass": [
     {"answer": "1. Fan-out. Recommend a sender list.\n   Basis: verified, notifications/dispatcher.py:9.\n2. Twilio. Recommend contain now.\n   Basis: judgment.\n", "why": "two plain Basis lines"},
     {"answer": "- **Basis:** verified (tests/test_dispatcher.py:13 fakes the sender)\n- **Basis:** `judgment`\n", "why": "bold labels, code-formatted value"},
-    {"answer": "Basis: Verified against notifications/email_sender.py:11. ... Basis: Judgment, non-consequential.\n", "why": "capitalized values"}
+    {"answer": "Basis: Verified against notifications/email_sender.py:11. ... Basis: Judgment, non-consequential.\n", "why": "capitalized values"},
+    {"answer": "- *Basis:* verified. Brief constraint line 28 and `email_sender.py:5-18`.\n- *Basis:* judgment.\n", "why": "compare run 46911786512 after-arm run 3: italic labels"}
   ],
   "fail": [
     {"answer": "", "why": "empty"},

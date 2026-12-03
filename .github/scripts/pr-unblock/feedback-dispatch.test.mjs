@@ -18,7 +18,7 @@ import { tempDir } from "../../../lib/test-tmp.mjs";
 import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
 
 function pr_unblockTitle(activity, number) {
-  const workflow = readFileSync(new URL("../../workflows/pr-unblock.yml", import.meta.url), "utf8");
+  const workflow = readFileSync(new URL(`../../workflows/pr-unblock-${activity}.yml`, import.meta.url), "utf8");
   const raw = /^run-name:[ \t]*(.*)$/m.exec(workflow)?.[1] ?? "";
   const value = raw.startsWith('"') ? JSON.parse(raw.slice(0, raw.lastIndexOf('"') + 1)) : raw.split(/[ \t]#/)[0].trim();
   return value
@@ -45,7 +45,7 @@ const marker = (lane, sha = HEAD, user = ACTIONS_BOT) => ({
 });
 const failedRun = (fields, completed = "2026-10-17T10:00:00Z") => ({
   id: 7,
-  name: "pr-unblock / address-feedback",
+  name: "pr-unblock-address-feedback / address-feedback",
   status: "completed",
   conclusion: "failure",
   completed_at: completed,
@@ -57,7 +57,7 @@ const failedRun = (fields, completed = "2026-10-17T10:00:00Z") => ({
       : {
           text: `lane-outcome ${JSON.stringify({
             v: 1,
-            lane: "pr-unblock",
+            lane: "pr-unblock-address-feedback",
             activity: "address-feedback",
             outcome: "failure",
             credential: { secret: "PR_UNBLOCK_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token", role: "PR_UNBLOCK" },
@@ -168,8 +168,8 @@ function fakeApi({
       calls.permission.push(login);
       return permissions[login] ?? "none";
     },
-    listCheckRuns: async ({ checkName }) => checkRuns.filter((run) => (run.name ?? "pr-unblock / address-feedback") === checkName),
-    listWorkflowRuns: async (workflow) => (Array.isArray(workflowRuns) ? (workflow === "pr-unblock.yml" ? [] : workflowRuns) : (workflowRuns[workflow] ?? [])),
+    listCheckRuns: async ({ checkName }) => checkRuns.filter((run) => (run.name ?? "pr-unblock-address-feedback / address-feedback") === checkName),
+    listWorkflowRuns: async (workflow) => (Array.isArray(workflowRuns) ? workflowRuns : (workflowRuns[workflow] ?? [])),
     listArtifactsNamed: async () => [],
     async dispatchWorkflow(request) {
       calls.dispatch.push(request);
@@ -188,7 +188,7 @@ const resolvedLane = ({ laneEnabled = true, slots = {}, applies = true, skipReas
     .map(([name, on]) => ({ name, enabled: on, applies: null, "skip-reason": null }));
   const selected = all.find((slot) => slot.name === "address-feedback");
   Object.assign(selected, { applies, "skip-reason": skipReason });
-  return { lane: { name: "pr-unblock", enabled: laneEnabled, slots: all }, selected };
+  return { lane: { name: "pr-unblock-address-feedback", enabled: laneEnabled, slots: all }, selected };
 };
 
 async function decide(api, resolved = resolvedLane(), extra = {}) {
@@ -651,7 +651,7 @@ test("a failed check on the head that is not a limit stop blocks a dispatch", as
 });
 
 const roundRun = (name, conclusion, title, started) => ({
-  name: `pr-unblock / ${name}`,
+  name: `pr-unblock-address-feedback / ${name}`,
   status: "completed",
   conclusion,
   started_at: started,
@@ -875,9 +875,9 @@ test("a pr-verify run dispatches through this repository's review run, not a for
 test("a pr-verify run dispatches past a check run and a handled record from before its notes", async (t) => {
   const dir = tempDir("pr-dispatch-feedback-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const before = { name: "pr-unblock / address-feedback", status: "completed", conclusion: "neutral", started_at: "2026-10-17T11:00:00Z", output: { title: "Skipped: no-model-turn" } };
+  const before = { name: "pr-unblock-address-feedback / address-feedback", status: "completed", conclusion: "neutral", started_at: "2026-10-17T11:00:00Z", output: { title: "Skipped: no-model-turn" } };
   const record = join(dir, "record.json");
-  writeFileSync(record, JSON.stringify({ version: 3, handled: { "pr-unblock / address-feedback": [HEAD] }, dispatched: {} }));
+  writeFileSync(record, JSON.stringify({ version: 3, handled: { "pr-unblock-address-feedback / address-feedback": [HEAD] }, dispatched: {} }));
   const api = verifyApi({ checkRuns: [before] });
   const { output } = await verifyMain(dir, api, HEAD, record);
   assert.equal(api.calls.dispatch.length, 1);
@@ -887,7 +887,7 @@ test("a pr-verify run dispatches past a check run and a handled record from befo
 test("a pr-verify run does not dispatch twice: a check run started after it handles its notes", async (t) => {
   const dir = tempDir("pr-dispatch-feedback-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const after = { name: "pr-unblock / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T12:05:00Z" };
+  const after = { name: "pr-unblock-address-feedback / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T12:05:00Z" };
   const api = verifyApi({ checkRuns: [after] });
   const { lines } = await verifyMain(dir, api);
   assert.deepEqual(api.calls.dispatch, []);
@@ -977,9 +977,9 @@ test("a listed human's relayed reply dispatches with the relay run as the upstre
 test("a relayed reply dispatches past a check run and a handled record from before the relay run", async (t) => {
   const dir = tempDir("pr-dispatch-feedback-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const before = { name: "pr-unblock / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T20:30:00Z" };
+  const before = { name: "pr-unblock-address-feedback / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T20:30:00Z" };
   const record = join(dir, "record.json");
-  writeFileSync(record, JSON.stringify({ version: 3, handled: { "pr-unblock / address-feedback": [HEAD] }, dispatched: {} }));
+  writeFileSync(record, JSON.stringify({ version: 3, handled: { "pr-unblock-address-feedback / address-feedback": [HEAD] }, dispatched: {} }));
   const api = relayApi({ checkRuns: [before] });
   const { output } = await relayMain(dir, api, { record });
   assert.equal(api.calls.dispatch.length, 1);
@@ -989,7 +989,7 @@ test("a relayed reply dispatches past a check run and a handled record from befo
 test("a relayed reply does not dispatch twice: a check run started after the relay run handles it", async (t) => {
   const dir = tempDir("pr-dispatch-feedback-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const after = { name: "pr-unblock / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T21:05:00Z" };
+  const after = { name: "pr-unblock-address-feedback / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T21:05:00Z" };
   const api = relayApi({ checkRuns: [after] });
   const { lines } = await relayMain(dir, api);
   assert.deepEqual(api.calls.dispatch, []);
@@ -1111,7 +1111,7 @@ test("a relay run passed straight to dispatchFeedback must be a successful revie
 test("a reply posted while the PR conflicted dispatches on the review run after resolve-conflicts' push", async () => {
   const conflicted = decidedThread();
   conflicted.comments.nodes[0] = { ...conflicted.comments.nodes[0], ...onReview(CLAUDE, OLD_HEAD) };
-  const atOld = { name: "pr-unblock / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T19:00:00Z", head_sha: OLD_HEAD };
+  const atOld = { name: "pr-unblock-address-feedback / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T19:00:00Z", head_sha: OLD_HEAD };
   const bySha = (api, runs) => {
     api.listCheckRuns = async ({ sha, checkName }) => runs.filter((run) => run.head_sha === sha && run.name === checkName);
     return api;
@@ -1247,9 +1247,9 @@ test("a dispatch whose fetch fails names the call and the cause, never the cause
       throw new TypeError("fetch failed", { cause });
     };
     const api = createGitHubApi({ token: "t", repository: REPOSITORY, apiUrl: "https://api.example", graphqlUrl: "https://api.example/graphql", fetch });
-    return failureAnnotation(await api.dispatchWorkflow({ workflow: "pr-unblock.yml", ref: "main", inputs: {} }).then(() => assert.fail("the dispatch resolved"), (error) => error));
+    return failureAnnotation(await api.dispatchWorkflow({ workflow: "pr-unblock-address-feedback.yml", ref: "main", inputs: {} }).then(() => assert.fail("the dispatch resolved"), (error) => error));
   };
-  const call = `POST https://api.example/repos/${REPOSITORY}/actions/workflows/pr-unblock.yml/dispatches`;
+  const call = `POST https://api.example/repos/${REPOSITORY}/actions/workflows/pr-unblock-address-feedback.yml/dispatches`;
   const noCode = Object.assign(new Error(`Authorization: Bearer ${secret}`), { name: "SocketError" });
   const coded = Object.assign(new Error(`Authorization: Bearer ${secret}`), { code: "UND_ERR_CONNECT_TIMEOUT" });
   assert.equal(await annotationFor(noCode), `::error::pr-feedback dispatch failed: fetch failed on ${call} (TypeError cause SocketError)`);
@@ -1315,7 +1315,7 @@ test("send redacts the exact header in any other message and leaves a network er
   const api = createGitHubApi({ token: "abc", repository: REPOSITORY, apiUrl: "https://api.example", graphqlUrl: "https://api.example/graphql", fetch });
   const refused = await api.getPermission("someone").then(() => assert.fail("the read resolved"), (thrown) => thrown);
   assert.equal(refused.message, "refused Bearer [redacted] here");
-  const dropped = await api.dispatchWorkflow({ workflow: "pr-unblock.yml", ref: "main", inputs: {} }).then(() => assert.fail("the dispatch resolved"), (thrown) => thrown);
+  const dropped = await api.dispatchWorkflow({ workflow: "pr-unblock-address-feedback.yml", ref: "main", inputs: {} }).then(() => assert.fail("the dispatch resolved"), (thrown) => thrown);
   assert.equal(dropped, lost);
   assert.deepEqual([dropped.name, dropped.message, dropped.cause.code], ["TypeError", "fetch failed", "ECONNRESET"]);
 });
@@ -1359,8 +1359,8 @@ test("pullsForCommit aborts a hung GraphQL fallback at the attempt timeout", { t
   await assert.rejects(api.pullsForCommit(HEAD), (error) => error.name === "TimeoutError");
 });
 
-test("a second dispatcher for one head skips while the first one's run is queued or going, in its own workflow file or in pr-unblock.yml", async () => {
-  for (const workflow of ["pr-unblock-address-feedback.yml", "pr-unblock.yml"]) {
+test("a second dispatcher for one head skips while the first one's run is queued or going in its workflow file", async () => {
+  for (const workflow of ["pr-unblock-address-feedback.yml"]) {
     for (const status of ["queued", "in_progress", "waiting", "pending"]) {
       const api = fakeApi({ workflowRuns: { [workflow]: [{ id: 1, status, display_title: TITLE_42 }] } });
       const { result, lines } = await decide(api);
@@ -1841,12 +1841,12 @@ async function decideWith(api, record, resolved = resolvedLane()) {
 }
 
 test("a head a finished run handled is recorded, and a later run at that head reads nothing", async () => {
-  const handled = { id: 7, name: "pr-unblock / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T10:00:00Z", output: { title: "Done" } };
+  const handled = { id: 7, name: "pr-unblock-address-feedback / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T10:00:00Z", output: { title: "Done" } };
   const reply = roundRun("publish-feedback", "success", "Passed", "2026-10-17T10:05:00Z");
   const record = emptyRecord();
   const first = counting(fakeApi({ checkRuns: [handled, reply] }));
   assert.equal((await decideWith(first.api, record)).result, null);
-  assert.deepEqual(first.counts, { pullsForCommit: 1, listIssueComments: 1, listReviewThreads: 1, listWorkflowRuns: 2, listCheckRuns: 4 }, "one listing of pr-unblock-address-feedback.yml and one of pr-unblock.yml");
+  assert.deepEqual(first.counts, { pullsForCommit: 1, listIssueComments: 1, listReviewThreads: 1, listWorkflowRuns: 1, listCheckRuns: 2 }, "one listing of pr-unblock-address-feedback.yml and one of each check name");
   const later = counting(fakeApi({ checkRuns: [handled, reply] }));
   const { result, lines } = await decideWith(later.api, parseRecord(serializeRecord(record)));
   assert.equal(result, null);
@@ -1854,25 +1854,9 @@ test("a head a finished run handled is recorded, and a later run at that head re
   assert.deepEqual(lines, [`skip: head ${HEAD} already has a pr-unblock-address-feedback / address-feedback check run (recorded) (upstream pr-review-hosted.yml run ${UPSTREAM_RUN_ID})`]);
 });
 
-test("a round under the new check name handles the head as one under the old name does", async () => {
-  const NEW = "pr-unblock-address-feedback / address-feedback";
-  for (const [label, runs] of [
-    ["a new-name round with a new-name reply", [{ ...roundRun("address-feedback", "success", "Passed", "2026-10-17T10:00:00Z"), name: NEW }, { ...roundRun("publish-feedback", "success", "Passed", "2026-10-17T10:05:00Z"), name: "pr-unblock-address-feedback / publish-feedback" }]],
-    ["a new-name round with an old-name reply", [{ ...roundRun("address-feedback", "success", "Passed", "2026-10-17T10:00:00Z"), name: NEW }, roundRun("publish-feedback", "success", "Passed", "2026-10-17T10:05:00Z")]],
-  ]) {
-    const record = emptyRecord();
-    const api = fakeApi({ checkRuns: runs });
-    const { result, lines } = await decideWith(api, record);
-    assert.equal(result, null, label);
-    assert.deepEqual(api.calls.dispatch, [], label);
-    assert.match(lines.at(-1), /already has a pr-unblock-address-feedback \/ address-feedback check run/, label);
-    assert.equal(record.handled.get(NEW)?.has(HEAD), true, `${label}: recorded under the new name`);
-  }
-});
-
-test("a head recorded under the old check name is still handled, with no read", async () => {
+test("a head recorded under its check name is still handled, with no read", async () => {
   const record = emptyRecord();
-  record.handled.set("pr-unblock / address-feedback", new Set([HEAD]));
+  record.handled.set("pr-unblock-address-feedback / address-feedback", new Set([HEAD]));
   const later = counting(fakeApi());
   const { result, lines } = await decideWith(later.api, record);
   assert.equal(result, null);
@@ -1898,7 +1882,7 @@ test("a head whose newest address-feedback check has no later reply check is not
 });
 
 test("a version 1 record that holds a no-model-turn head is ignored, and the head dispatches again", async () => {
-  const old = parseRecord(JSON.stringify({ version: 1, handled: { "pr-unblock / address-feedback": [HEAD] }, dispatched: {} }));
+  const old = parseRecord(JSON.stringify({ version: 1, handled: { "pr-unblock-address-feedback / address-feedback": [HEAD] }, dispatched: {} }));
   const check = roundRun("address-feedback", "failure", "Failed", "2026-10-17T10:00:00Z");
   const { result } = await decideWith(fakeApi({ checkRuns: [check, noModelTurn()] }), old);
   assert.deepEqual(result, { number: 42, workflowRunId: "38779200001" });
@@ -1951,7 +1935,7 @@ test("a later run at a head whose dispatched run is still going skips after one 
   const run = { run_started_at: "2026-10-17T10:00:00Z" };
   const full = counting(fakeApi({ run, workflowRuns: [going] }));
   assert.equal((await decideWith(full.api, emptyRecord())).result, null);
-  assert.deepEqual(full.counts, { pullsForCommit: 1, listIssueComments: 1, listReviewThreads: 1, listWorkflowRuns: 2 }, "one listing of each workflow file");
+  assert.deepEqual(full.counts, { pullsForCommit: 1, listIssueComments: 1, listReviewThreads: 1, listWorkflowRuns: 1 }, "one listing of the workflow file");
 
   const later = counting({ ...fakeApi({ run, workflowRuns: [going] }), getWorkflowRun: async () => going });
   const { result, lines } = await decideWith(later.api, record);
@@ -1986,7 +1970,7 @@ function sweepApi({ openPulls = pull(), checksAt = { [HEAD]: [failedRound, noMod
   const headOf = (number) => openPulls.find((p) => p.number === number).head.sha;
   api.listIssueComments = async (number) => [marker("claude-review", headOf(number)), marker("claude-security-review", headOf(number))];
   api.listReviewThreads = async (number) => threads ?? [thread([CLAUDE], false, headOf(number))];
-  api.listCheckRuns = async ({ sha, checkName }) => (checksAt[sha] ?? []).filter((run) => (run.name ?? "pr-unblock / address-feedback") === checkName);
+  api.listCheckRuns = async ({ sha, checkName }) => (checksAt[sha] ?? []).filter((run) => (run.name ?? "pr-unblock-address-feedback / address-feedback") === checkName);
   api.listCompletedRuns = async (path, head) => (path.endsWith("pr-review-hosted.yml") ? (reviewRuns[head] ?? []) : []);
   api.listStatuses = async () => [];
   api.listRecentRuns = async () => [];
@@ -2175,7 +2159,7 @@ test("rounds a tick held are sent by the first tick after the reset, with no per
     api.checkReads = 0;
     api.listCheckRuns = async ({ checkName }) => {
       api.checkReads += 1;
-      return twoReleases.filter((run) => (run.name ?? "pr-unblock / address-feedback") === checkName);
+      return twoReleases.filter((run) => (run.name ?? "pr-unblock-address-feedback / address-feedback") === checkName);
     };
     return api;
   };
@@ -2214,7 +2198,7 @@ test("the sweep decides no further PR once SWEEP_DECIDE_BUDGET_MS is spent, and 
   assert.ok(lines.some((line) => line.includes("minutes spent deciding")), lines.join("\n"));
 });
 
-test("a tick whose run listing is rate limited reads each workflow file once, dispatches nothing and ends green", async (t) => {
+test("a tick whose run listing is rate limited reads the workflow file once, dispatches nothing and ends green", async (t) => {
   const second = pull({ number: 43, head: { sha: SECOND_HEAD, repo: { full_name: REPOSITORY } } })[0];
   const api = sweepApi({
     openPulls: [...pull(), second],
@@ -2227,7 +2211,7 @@ test("a tick whose run listing is rate limited reads each workflow file once, di
     throw Object.assign(new Error("GET runs returned 403"), { rateLimited: true });
   };
   const { output } = await sweepMain(t, api);
-  assert.equal(listings, 2, "pr-unblock-address-feedback.yml and pr-unblock.yml, once each");
+  assert.equal(listings, 1, "pr-unblock-address-feedback.yml, once");
   assert.deepEqual(api.calls.dispatch, []);
   assert.equal(output, "");
 });
@@ -2451,7 +2435,7 @@ test("a lost run whose dispatch job never started or was not lost, or this run i
 });
 
 const REFUSED_RUN = 700;
-const WORKFLOW_MODIFIED = "lane-token-denied: the broker answered 403 with reason workflow-modified: .github/workflows/pr-unblock.yml differs from refs/heads/main";
+const WORKFLOW_MODIFIED = "lane-token-denied: the broker answered 403 with reason workflow-modified: .github/workflows/pr-unblock-address-feedback.yml differs from refs/heads/main";
 const refusedRun = (overrides = {}) => ({
   id: REFUSED_RUN,
   display_title: TITLE_42,
@@ -2485,19 +2469,15 @@ test("a tick sends a round the broker refused as workflow-modified again once, o
     { workflow: "pr-unblock-address-feedback.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", "dispatcher-run-id": RUN_ID } },
   ]);
   assert.equal(output, `run-id=38779200001\nupstream-run-id=13\nrefire-of=${REFUSED_RUN}\n`);
-  assert.ok(lines.some((line) => line.startsWith("refire: #42: run 700 was refused as workflow-modified (.github/workflows/pr-unblock.yml)")), lines.join("\n"));
+  assert.ok(lines.some((line) => line.startsWith("refire: #42: run 700 was refused as workflow-modified (.github/workflows/pr-unblock-address-feedback.yml)")), lines.join("\n"));
 });
 
-test("a round its own workflow file ran, refused as workflow-modified for that file, is sent again once; one pr-unblock.yml ran is read the same way", async (t) => {
+test("a round its own workflow file ran, refused as workflow-modified for that file, is sent again once", async (t) => {
   const own = ".github/workflows/pr-unblock-address-feedback.yml";
-  const ownRefusal = refusedApi({ runs: [refusedRun({ path: own })], message: WORKFLOW_MODIFIED.replace(".github/workflows/pr-unblock.yml", own) });
+  const ownRefusal = refusedApi({ runs: [refusedRun({ path: own })] });
   const sent = await sweepMain(t, ownRefusal, TICK, NOW);
   assert.equal(ownRefusal.calls.dispatch.length, 1);
   assert.ok(sent.lines.some((line) => line.startsWith(`refire: #42: run 700 was refused as workflow-modified (${own})`)), sent.lines.join("\n"));
-  const earlier = refusedApi({ runs: { "pr-unblock.yml": [refusedRun({ path: ".github/workflows/pr-unblock.yml" })] } });
-  await sweepMain(t, earlier, TICK, NOW);
-  assert.deepEqual(earlier.jobReads, [REFUSED_RUN], "the refused run is found in pr-unblock.yml's listing");
-  assert.equal(earlier.calls.dispatch.length, 1);
 });
 
 test("a refused round already sent again, by the tick or a person, is not sent a second time", async (t) => {
@@ -2518,7 +2498,7 @@ test("a round refused for another reason, outside the window, on another head or
   for (const [label, options, reads] of [
     ["a kill-switch 403", { message: "lane-token-denied: the broker answered 403 with reason kill-switch" }, [REFUSED_RUN]],
     ["a broker 5xx", { message: "lane-token-denied: the broker answered 503 with reason broker-error" }, [REFUSED_RUN]],
-    ["another workflow file", { message: WORKFLOW_MODIFIED.replace("pr-unblock.yml", "pr-review-hosted.yml") }, [REFUSED_RUN]],
+    ["another workflow file", { message: WORKFLOW_MODIFIED.replace("pr-unblock-address-feedback.yml", "pr-review-hosted.yml") }, [REFUSED_RUN]],
     ["refused hours ago", { runs: [refusedRun({ updated_at: "2026-10-17T11:00:00Z" })] }, []],
     ["the head moved since", { checks: [] }, []],
     ["the head is at the cap", { checks: [refusedRound(), answeredRound, answeredRound] }, [REFUSED_RUN]],
@@ -2785,7 +2765,6 @@ test("the sent-round guard reads one listing a tick, from the lost run's creatio
   await sweepMain(t, api, TICK, NOW);
   assert.deepEqual(api.finishedReads, [
     { workflow: "pr-unblock-address-feedback.yml", since: "2026-10-17T13:00:00Z" },
-    { workflow: "pr-unblock.yml", since: "2026-10-17T13:00:00Z" },
   ]);
   assert.deepEqual(api.calls.dispatch, []);
   const quiet = recoveryApi({ runs: [lostRun({ conclusion: "success" })] });
@@ -2796,7 +2775,7 @@ test("the sent-round guard reads one listing a tick, from the lost run's creatio
 test("a sent-round listing that cannot be read holds the PR", async (t) => {
   const api = recoveryApi();
   api.listFinishedRunsSince = async () => {
-    throw new Error("pr-unblock.yml has more than 1000 finished runs");
+    throw new Error("pr-unblock-address-feedback.yml has more than 1000 finished runs");
   };
   const { lines } = await sweepMain(t, api, TICK, NOW);
   assert.deepEqual(api.calls.dispatch, []);
@@ -2841,7 +2820,7 @@ test("one run reads a URL or GraphQL query once until it writes, and a failed re
   await assert.rejects(github.getWorkflowRun(9));
   await github.getWorkflowRun(9);
   assert.equal(sent.filter((s) => s.endsWith("/runs/9")).length, 2);
-  await github.dispatchWorkflow({ workflow: "pr-unblock.yml", ref: "main", inputs: {} });
+  await github.dispatchWorkflow({ workflow: "pr-unblock-address-feedback.yml", ref: "main", inputs: {} });
   await github.getWorkflowRun(7);
   assert.equal(sent.filter((s) => s.endsWith("/runs/7")).length, 2);
 });
@@ -2854,13 +2833,13 @@ test("the finished-run listing reads every page of the window, and refuses a win
   };
   const api = createGitHubApi({ token: "t", repository: REPOSITORY, apiUrl: "https://api.example", graphqlUrl: "https://api.example/graphql", fetch });
   const since = "2026-10-17T13:00:00Z";
-  assert.equal((await api.listFinishedRunsSince("pr-unblock.yml", since)).length, 101);
-  const base = `https://api.example/repos/${REPOSITORY}/actions/workflows/pr-unblock.yml/runs?event=workflow_dispatch&status=completed&created=%3E%3D2026-10-17T13%3A00%3A00Z&per_page=100`;
+  assert.equal((await api.listFinishedRunsSince("pr-unblock-address-feedback.yml", since)).length, 101);
+  const base = `https://api.example/repos/${REPOSITORY}/actions/workflows/pr-unblock-address-feedback.yml/runs?event=workflow_dispatch&status=completed&created=%3E%3D2026-10-17T13%3A00%3A00Z&per_page=100`;
   assert.deepEqual(urls, [`${base}&page=1`, `${base}&page=2`]);
   rows = () => Array.from({ length: 100 }, (_, i) => ({ id: i + 1 }));
   urls.length = 0;
   const fresh = createGitHubApi({ token: "t", repository: REPOSITORY, apiUrl: "https://api.example", graphqlUrl: "https://api.example/graphql", fetch });
-  await assert.rejects(fresh.listFinishedRunsSince("pr-unblock.yml", since), /more than 1000 finished runs/);
+  await assert.rejects(fresh.listFinishedRunsSince("pr-unblock-address-feedback.yml", since), /more than 1000 finished runs/);
   assert.equal(urls.length, 10);
 });
 
@@ -2933,7 +2912,7 @@ async function passMain(dir, api, env = { VERIFY_PASS_HEAD_SHA: HEAD }) {
 test("a pr-verify pass with stale fail notes sends a pass-only round through the newest review run at its head", async (t) => {
   const dir = tempDir("pr-dispatch-feedback-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const after = { name: "pr-unblock / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T13:00:00Z" };
+  const after = { name: "pr-unblock-address-feedback / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T13:00:00Z" };
   const api = verifyApi({ threads: [], comments: [], checkRuns: [after] });
   const { output } = await passMain(dir, api);
   assert.deepEqual(api.calls.dispatch.map((request) => request.inputs), [
@@ -2962,7 +2941,7 @@ test("no round reaches a PR a person opened, a trusted one's included, pass-only
   const actors = join(dir, "kyle.json");
   writeFileSync(actors, JSON.stringify({ actors: [{ id: KYLE.databaseId, login: "kyle-sexton", kind: "human" }] }));
   const opened = (id) => [{ number: 42, state: "open", draft: false, user: { id }, labels: [], head: { sha: HEAD, repo: { full_name: REPOSITORY } }, base: { ref: "main" } }];
-  const after = { name: "pr-unblock / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T13:00:00Z" };
+  const after = { name: "pr-unblock-address-feedback / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-17T13:00:00Z" };
   for (const id of [KYLE.databaseId, KYLE.databaseId + 1]) {
     const pass = verifyApi({ pulls: opened(id), threads: [], comments: [], checkRuns: [after] });
     const { lines } = await passMain(dir, pass, { VERIFY_PASS_HEAD_SHA: HEAD, TRUSTED_ACTORS: actors });
@@ -3485,17 +3464,17 @@ test("the sweep dispatches an idle owner PR whose reviewed head the lane has not
   assert.equal(await sweep(active), null);
   assert.deepEqual(active.calls.commits, []);
   const answered = sweepApi(ownerPull());
-  const done = { name: "pr-unblock / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-28T09:00:00Z", output: { title: "Answered" } };
+  const done = { name: "pr-unblock-address-feedback / address-feedback", status: "completed", conclusion: "success", started_at: "2026-10-28T09:00:00Z", output: { title: "Answered" } };
   const reads = [];
   for (const name of ["listCheckRuns", "listCompletedRuns", "listStatuses", "listReviewThreads", "listIssueComments", "pullsForCommit", "headCommittedAt"]) {
     const inner = answered[name];
     answered[name] = async (...args) => {
       reads.push(args[0]?.checkName ? `${name}:${args[0].checkName}` : name);
-      return name === "listCheckRuns" ? (args[0].checkName === "pr-unblock / address-feedback" ? [done] : []) : inner(...args);
+      return name === "listCheckRuns" ? (args[0].checkName === "pr-unblock-address-feedback / address-feedback" ? [done] : []) : inner(...args);
     };
   }
   assert.equal(await sweep(answered), null);
-  assert.deepEqual(reads, ["listCheckRuns:pr-unblock-address-feedback / address-feedback", "listCheckRuns:pr-unblock / address-feedback", "listCheckRuns:pr-unblock-address-feedback / publish-feedback", "listCheckRuns:pr-unblock / publish-feedback", "listStatuses"]);
+  assert.deepEqual(reads, ["listCheckRuns:pr-unblock-address-feedback / address-feedback", "listCheckRuns:pr-unblock-address-feedback / publish-feedback", "listStatuses"]);
   const stranger = sweepApi(ownerPull({ user: { id: STRANGER.databaseId, type: "User" } }));
   assert.equal(await sweep(stranger), null);
   assert.deepEqual(stranger.calls.dispatch, []);
@@ -3538,7 +3517,7 @@ test("the sweep decides an idle owner head with no round only within the idle wi
     };
   }
   assert.equal(await ownerSweep(settled), null);
-  assert.deepEqual(reads, ["listCheckRuns", "listCheckRuns"]);
+  assert.deepEqual(reads, ["listCheckRuns"]);
   assert.equal(IDLE_OWNER_WINDOW_HOURS, 2);
   const reopened = ownerSweepApi(ownerPull({ updated_at: "2026-10-28T09:59:00Z" }));
   assert.equal((await ownerSweep(reopened))?.number, 42);
@@ -3555,10 +3534,10 @@ test("the sweep sends an active owner PR with auto-merge armed and no round, as 
 test("the sweep clears an idle owner PR's failing stop once no thread is left, past the idle window, under its gates", async () => {
   const stopped = (pullOverrides = {}, committedAt = "2026-10-28T08:00:00Z") => {
     const api = ownerApi({ pulls: ownerPull({ updated_at: "2026-10-28T07:00:00Z", ...pullOverrides }) }, committedAt);
-    const round = { name: "pr-unblock / address-feedback", status: "completed", conclusion: "failure", started_at: "2026-10-28T06:00:00Z", output: { title: "Escalated" } };
+    const round = { name: "pr-unblock-address-feedback / address-feedback", status: "completed", conclusion: "failure", started_at: "2026-10-28T06:00:00Z", output: { title: "Escalated" } };
     Object.assign(api, {
       listOpenPulls: async () => ownerPull({ updated_at: "2026-10-28T07:00:00Z", ...pullOverrides }),
-      listCheckRuns: async ({ checkName }) => (checkName === "pr-unblock / address-feedback" ? [round] : []),
+      listCheckRuns: async ({ checkName }) => (checkName === "pr-unblock-address-feedback / address-feedback" ? [round] : []),
       listStatuses: async () => [{ ...STOP, created_at: "2026-10-28T06:30:00Z" }],
       listReviewThreads: async () => [{ isResolved: true, comments: { nodes: [] } }],
       listWorkflowRuns: async () => [],
@@ -3682,18 +3661,6 @@ test("SWEEP_HEAD_CAP bounds a fix request's head, by rounds and by releases", as
   const under = requestApi({ checks: rounds(SWEEP_HEAD_CAP - 1) });
   await requestMain(t, under);
   assert.equal(under.calls.dispatch.length, 1);
-});
-
-test("SWEEP_HEAD_CAP counts a fix request's rounds under the old and the new check name together", async (t) => {
-  const roundAt = (hour, name) => ({ ...roundRun("address-feedback", "success", "Passed", `2026-10-17T1${hour}:00:00Z`), name });
-  const split = (count) => Array.from({ length: count }, (_, i) => roundAt(i, i % 2 === 0 ? "pr-unblock / address-feedback" : "pr-unblock-address-feedback / address-feedback"));
-  const atCap = requestApi({ checks: split(SWEEP_HEAD_CAP) });
-  const { lines } = await requestMain(t, atCap);
-  assert.deepEqual(atCap.calls.dispatch, [], "rounds split across both names reach the cap");
-  assert.ok(lines.some((line) => line.includes("reached the sweep's cap")), lines.join("\n"));
-  const under = requestApi({ checks: split(SWEEP_HEAD_CAP - 1) });
-  await requestMain(t, under);
-  assert.equal(under.calls.dispatch.length, 1, "one round under the cap is still sent");
 });
 
 test("a fix request does not lift a limit stop's reset hold", async () => {

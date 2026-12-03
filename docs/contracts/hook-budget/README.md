@@ -102,8 +102,11 @@ figures below are spawn-equivalents (hook wall divided by the same-run S), which
 survives a change of host, with the reference-host conversion at S = 80 ms beside it. Every hook
 stays `type: command` in its plugin's `hooks/hooks.json`; the program removed no check, added no
 `async` row, and narrowed no matcher. The guardrails per-Bash-call guards and the per-Write
-verifier guards run through one dispatcher process per event; the six formatter plugins
-carry one `if: Edit(*.ext)` row per extension so a Write to any other file spawns nothing.
+verifier guards run through one dispatcher process per event. The formatter plugins carried one
+`if: Edit(*.ext)` row per extension when these figures were taken. Now bash-format, go-format,
+markdown-format, javascript-format, python-format and eol-normalizer each carry one `PostToolBatch`
+row behind `--skip-unless-batch-writes`, so a batch that writes no file of the row's type starts
+only the `node` launcher; powershell-format runs only from its `Stop` row.
 
 | Surface (benign payload) | Before (`main` 2026-09-02 morning, S = 33 ms) | After (`main` at `5e3d749cb`, 2026-09-03, S = 18 ms, quiet host) | After at S = 80 ms |
 | --- | --- | --- | --- |
@@ -182,10 +185,11 @@ Each flag sits before the script. Every gate flag must pass; a failed one exits 
 or starting bash.
 
 | Flag | Effect |
-|---|---|
+| --- | --- |
 | `--require-true NAME` | Run only when `CLAUDE_PLUGIN_OPTION_NAME` is exactly `true` (a default-off option). |
 | `--run-if-unset-or-true NAME` | Run unless that variable is set to something other than `true` (a default-on option). |
 | `--skip-unless-stdin-contains TEXT` | Buffer stdin; skip when the payload lacks TEXT, else pass the same bytes to the script. Advisory rows only: a stdin stall exits 0 without running the script. |
+| `--skip-unless-batch-writes REGEX` | For a `PostToolBatch` row: buffer stdin; run only when a `Write`, `Edit` or `MultiEdit` call in `tool_calls` names a `tool_input.file_path` the regular expression matches (`^` matches any), so a batch of reads starts no bash. An unparsable payload runs the script; a stall exits 0 without running it. Advisory rows only. |
 | `--run-if-any-set A,B,...` | Run when any named variable is non-empty. |
 | `--run-if-settings-mention TEXT` | Run when TEXT appears in the user `settings.json` of a `plugins/cache` install (found from the launcher's own path) or in `managed-settings.json` or a `managed-settings.d/*.json` drop-in. With `--run-if-any-set` it forms one any-of gate. |
 | `--skip-unless-marker SUBDIR` | Buffer stdin and read `session_id`; skip only when `<marker-root>/SUBDIR` exists and neither it nor the tmp fallback `disk-hygiene-SUBDIR` holds `<session>.launched`, or when each `<session>.launched` holds a launch token its `<session>.seen` repeats byte for byte. Anything missing, unreadable or malformed, or a stall, runs the script. |
@@ -309,7 +313,7 @@ them, and `plugins/guardrails/hooks/onfailure-rows.test.sh` fails when a row gai
 | guardrails | `PreToolUse` `Write\|Edit\|NotebookEdit`; the GitHub MCP file-write row; the MCP merge row; the GitHub MCP comment row; `Bash\|PowerShell`; `PreSkillShellCommand` `Bash\|PowerShell`, the same guards on a skill's injected commands ([#18985](https://github.com/melodic-software/claude-code-plugins/issues/18985)) | Each row runs the launcher with `--fail-closed --require-verdict`, which denies when the dispatcher's bash dies by a signal, exits with a status other than 0 or 2, or ends without a verdict. The launcher still exits 1 when no bash resolves, and it cannot act at all when `node` is missing or the hook times out. `block` denies in those three cases too |
 | disk-hygiene | `PreToolUse` `Bash(*hygiene.py*)` and `PowerShell(*hygiene.py*)` | The command names the clean engine. With no Python, the launcher already denies such a call. `block` also denies it when `node` or bash is missing, when the guard crashes, and on a timeout |
 | discovery | `PreToolUse` `Bash`, the docs-fetcher gate | If the gate fails, `discovery:docs-fetcher`, the agent that reads untrusted pages, gets a `Bash` with no gate on it |
-| multi-agent | `PreToolUse` `Bash`, the docs-fetcher gate; `PreToolUse` `Bash`, the registry-fetcher gate; `PreToolUse` `WebFetch`, the drift-checker gate | The same holds for `multi-agent:docs-fetcher` and `multi-agent:registry-fetcher`. If the fetch gate fails, the drift checker can fetch any URL |
+| multi-agent | `PreToolUse` `Bash`, the docs-fetcher gate, one row holding both the docs-fetcher's and the registry-fetcher's host groups; `PreToolUse` `WebFetch`, the drift-checker gate | The same holds for `multi-agent:docs-fetcher` and `multi-agent:registry-fetcher`. If the fetch gate fails, the drift checker can fetch any URL |
 
 The docs-fetcher, registry-fetcher and drift-checker gates match every `Bash` or `WebFetch` call in every session,
 and outside their agent they allow every call. With `block`, a gate that cannot start or times out
@@ -335,8 +339,8 @@ Launcher paths:
 - **A closed option gate** (`--require-true`, `--run-if-unset-or-true`, `--run-if-any-set`,
   `--run-if-settings-mention`) exits 0. That is not a failure, so a `block` row whose gate is off
   still lets the call through.
-- **`--skip-unless-stdin-contains`** exits 0 when stdin stalls. That fails open even under
-  `block`, so the flag never gates a `block` row.
+- **`--skip-unless-stdin-contains`** and **`--skip-unless-batch-writes`** exit 0 when stdin
+  stalls. That fails open even under `block`, so neither flag gates a `block` row.
 - **A launcher exit 1** (no bash or a usage error, and on a row without `--fail-closed` also a
   spawn error or a child killed by a signal) counts as a failure, so under `block` it denies.
 - **A guard's own abort boundary** turns every status it did not choose into 0 or 2 on exit
@@ -397,14 +401,19 @@ guardrails dispatcher denies with its own `jq is not on PATH` verdict, and that 
 
 A Stop row whose launcher gate is closed sits at its shape's floor, k = 1: `node` starts,
 `exec-bash.mjs` finds the gate closed and exits 0 before it reads stdin or starts bash. One process
-is the fewest such a row can cost, so it has no overage for Rule 2 to hold against it. Two gate
+is the fewest such a row can cost, so it has no overage for Rule 2 to hold against it. Three gate
 shapes cover the Stop rows this applies to:
 
 - the default-off end-of-turn checks of actionlint, bash-format, go-format, javascript-format,
   powershell-format, python-format and spelling (`--require-true <PLUGIN>_END_OF_TURN`,
   manifest default false), and markdown-format's once its option is `false`
   (`--run-if-unset-or-true MARKDOWN_FORMAT_END_OF_TURN`; unset, its default, runs the check);
-- autonomy's lane-stop gate (`--run-if-any-set` or `--run-if-settings-mention`, one any-of gate).
+- autonomy's lane-stop gate (`--run-if-any-set` or `--run-if-settings-mention`, one any-of gate);
+- session-flow's step-away Stop row (its UserPromptSubmit, PermissionRequest and Elicitation rows
+  share the gate): `hooks/away-gate.mjs` runs ahead of the launcher and exits when the plugin data
+  directory has no `away/`, or has one without `<session>/state.json`. Where `away/` exists it
+  reads stdin with no idle bound and passes the same bytes to the launcher, so an away session's
+  decisions never depend on a stall; that session pays one more node start.
 
 These rows stay synchronous Stop hooks. Stop has no matcher support and a hook with `if` set on a
 non-tool event never runs, so neither field can skip them. A shared dispatcher would cross plugin

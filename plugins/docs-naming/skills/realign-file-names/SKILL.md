@@ -78,7 +78,7 @@ renames, so an equality test on it would block the walk after the first one.
 
 ## Over several repositories
 
-With no target form, the run applies this checkout's plan, as it always has. A
+With no target form, the run applies this checkout's plan. A
 target form selects the repositories an audit over several of them planned,
 resolved as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md)

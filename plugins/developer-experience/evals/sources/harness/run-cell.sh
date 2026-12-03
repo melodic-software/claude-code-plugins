@@ -153,9 +153,11 @@ home_state() {
 UNSET=()
 while IFS= read -r name; do UNSET+=(-u "$name"); done < <(compgen -e | grep -E '^(CLAUDE|ANTHROPIC|OTEL_)')
 CLAUDE_ENV=(env "${UNSET[@]}" CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 DISABLE_AUTOUPDATER=1)
+ALLOWED="$(allowed_tools_value "${TOOLS[@]}")" ||
+  die 2 "no tool rules, or a rule holds a comma (check EVAL_RUNS_DIR): ${TOOLS[*]}"
 COMMON=(--setting-sources project --strict-mcp-config --permission-mode dontAsk
   --model "$MODEL" --output-format stream-json --verbose --max-budget-usd "$BUDGET"
-  "${PLUGIN_ARGS[@]}" "${DISALLOW_ARGS[@]}" --allowedTools "${TOOLS[@]}")
+  "${PLUGIN_ARGS[@]}" "${DISALLOW_ARGS[@]}" --allowedTools "$ALLOWED")
 
 if ((DRY_RUN)); then
   printf 'workspace: %s\nresults: %s\n' "$WS" "$OUT"

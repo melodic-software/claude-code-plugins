@@ -123,6 +123,15 @@ test("intake's field event passes the trigger check exactly when models.issue-st
   assert.deepEqual(who.with["app-field-option"] ? [String(who.with["app-field-option"])] : [], mapped, "set app-field-option and map its option id together; until both are set, no run starts (the PR's owner step)");
 });
 
+test("the Gate job starts only for the needs-prototype option models.issue-status maps, so no other status change starts a runner", () => {
+  const { parse } = createRequire(new URL("../../actions/resolve-config/package.json", import.meta.url))("yaml");
+  const read = (path) => parse(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8"));
+  const condition = read("../../workflows/work-prototype-issue.yml").jobs.gate.if;
+  const mapped = Object.entries(read("../../../docs/conventions/pr-pipeline.yaml").models["issue-status"].options).filter(([, state]) => state === "needs-prototype").map(([id]) => id);
+  const named = [...condition.matchAll(/github\.event\.issue_field_value\.option\.id == (\d+)/g)].map((match) => match[1]);
+  assert.deepEqual(named, mapped);
+});
+
 const CONFIG = { lanes: { "work-prototype-issue": {} }, models: { "issue-status": { options: { 1: "needs-prototype", 2: "ready" } } } };
 
 function fakeGitHub({ refs = [], tree = [], blobs = {}, issue = {} } = {}) {

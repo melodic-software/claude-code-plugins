@@ -99,7 +99,6 @@ test("a workflow names every job that calls a local workflow one of its named jo
     "pr-unblock-resolve-conflicts.yml",
     "pr-unblock-review-dependency.yml",
     "pr-unblock-sync-shared-copies.yml",
-    "pr-unblock.yml",
     "work-resolve-issue.yml",
   ]);
   for (const [file, { jobs }] of callingWorkflows) {

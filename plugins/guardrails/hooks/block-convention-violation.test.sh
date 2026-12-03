@@ -58,6 +58,10 @@ run "retired markdown: a tracked .claude/source-control.md pattern is not enforc
 
 r="$(newrepo "$TICKET")"
 run "ticket pattern: conforming subject allowed" "$r" "$GOOD_COMMIT" 0
+run "ticket pattern: git bound to a variable, conforming subject allowed" "$r" "G=git; \$G${GOOD_COMMIT#git}" 0
+run "ticket pattern: git bound to a variable, violating subject blocked" "$r" "G=git; \$G${BAD_COMMIT#git}" 2
+run "ticket pattern: a command substitution as git, violating subject allowed (unresolved)" "$r" \
+  "\"\$(which git)\"${BAD_COMMIT#git}" 0
 run "ticket pattern: violating subject blocked" "$r" "$BAD_COMMIT" 2
 run "ticket pattern: wsl-wrapped violating stdin subject blocked" "$r" "wsl ${BAD_COMMIT}" 2
 run "ticket pattern: wsl-wrapped conforming stdin subject allowed" "$r" "wsl ${GOOD_COMMIT}" 0
@@ -105,6 +109,31 @@ run "team yaml: conforming PR title allowed" "$r" \
   "gh pr create --title 'ABC-9: ship it' --body-file b.md" 0
 run "team yaml: violating PR title blocked" "$r" \
   "gh pr create --title 'junk title' --body-file b.md" 2
+
+session_a="$(newrepo "$TICKET")"
+target_b="$(newrepo "$CC")"
+CC_COMMIT=$'git commit -F - <<\'EOF\'\nfeat: add thing\nEOF'
+run "git -C target: a subject the target's convention allows passes" "$session_a" \
+  "git -C '$target_b' ${CC_COMMIT#git }" 0
+run "git -C target: a subject only the session's convention allows is blocked" "$session_a" \
+  "git -C '$target_b' ${GOOD_COMMIT#git }" 2
+target_b_ere="$(bash "$HOOK_DIR/resolve-convention-pattern.sh" "$target_b" subject_pattern 2>/dev/null)"
+assert_contains "git -C target: the block names the target's pattern" "$GUARD_ERR" \
+  "pattern: $target_b_ere"
+run "git -C relative target: resolved from the session directory" "$session_a" \
+  "git -C '../${target_b##*/}' ${GOOD_COMMIT#git }" 2
+run "git -C targets in one command: the first subject is judged once, by its own target" "$session_a" \
+  "git -C '$session_a' ${GOOD_COMMIT#git }"$'\n'"git -C '$target_b' ${CC_COMMIT#git }" 0
+no_conv="$(newrepo "")"
+WIP_COMMIT=$'git commit -F - <<\'EOF\'\nwip: unconventional subject\nEOF'
+run "git -C targets: a first target with no convention still claims the first subject" "$session_a" \
+  "git -C '$no_conv' ${WIP_COMMIT#git }"$'\n'"git -C '$session_a' ${GOOD_COMMIT#git }" 0
+run "git -C targets: an exempt --amend first commit still claims the first subject" "$session_a" \
+  "git -C '$session_a' commit --amend ${BAD_COMMIT#git commit }"$'\n'"git -C '$session_a' ${GOOD_COMMIT#git }" 0
+run "git -C targets: a later stdin commit alone is still checked by its own target" "$session_a" \
+  "git -C '$no_conv' commit -m 'wip'"$'\n'"git -C '$session_a' ${BAD_COMMIT#git }" 2
+run "no -C: the session's convention still allows its own subject" "$session_a" "$GOOD_COMMIT" 0
+run "no -C: the session's convention still blocks the target's subject" "$session_a" "$CC_COMMIT" 2
 
 personal_repo() {
   local d

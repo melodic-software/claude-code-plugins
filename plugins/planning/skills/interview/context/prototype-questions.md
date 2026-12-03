@@ -2,7 +2,7 @@
 
 Read this when the interview's outcome is a prototype to build: the user picked the throwaway
 prototype quality bar, or the work's next step is building one or more prototypes (SKILL.md
-Step 2). The mid-interview detour in [`composition.md`](composition.md)
+"Clashing terms, prototypes and fact lookups"). The mid-interview detour in [`composition.md`](composition.md)
 "Mid-interview composition" is a different case: there a throwaway answers one interview question
 and the interview resumes; here the prototype is what the interview hands off.
 

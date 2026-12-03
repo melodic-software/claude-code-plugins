@@ -315,6 +315,14 @@ export function createSession(binding, { registry, driver, identity, clock, role
             onColumns: (columns) => {
               result.columns = columns;
               if (index === 0 && charBound !== undefined) limit = charBound.max - charBound.envelope(columns);
+              if (limit < 0 && !state.rowError) {
+                state.rowError = new OutcomeError(
+                  `${environment}: the result's column names alone take more than limits.maxResultChars (${charBound.max}), so no row was read`,
+                  { code: 'result-too-wide', phase: 'execute', environment, sent: true },
+                );
+                state.capped = true;
+                cancel();
+              }
             },
             onRow: (values) => {
               if (result.truncated || state.rowError) return;
