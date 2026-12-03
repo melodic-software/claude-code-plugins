@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.13] - 2026-12-03
+
+### Changed
+
+- `/multi-agent:setup` and `reference/config.md` say the resolver "does not read" a retired team file, instead of "no longer reads". The `WARN team:` messages `setup.sh check` prints are unchanged.
+
 ## [6.0.12] - 2026-12-03
 
 ### Changed
