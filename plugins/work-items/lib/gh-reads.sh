@@ -360,7 +360,7 @@ bail() {
 mkdir -p "$st" 2>/dev/null && [[ -w $st ]] || bail "$@"
 v1=$st/gh-calls.v1.log cache=$st/gh-etag
 lk=0
-command -v flock >/dev/null 2>&1 && exec 9>>"$v1.lock" && lk=1
+command -v flock >/dev/null 2>&1 && exec 9>>"$st/gh-calls.log.lock" && lk=1
 tag=${GHX_TAG:-untagged}
 tag=${tag//[[:space:]]/_}
 sfx='' tk=-
