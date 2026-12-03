@@ -95,8 +95,8 @@ Before running the restatement and eligibility checks, reread each sentence of t
 Next-stage-handoff, and each index catalog or table cell, for one that draws on a claim without
 naming its ID, accepted, Gap or left unresolved in Conflicts, whatever the claim's kind and however
 faithful its wording. Rewrite it as that claim's ID pointer with its label, as above; a Gap claim's
-pointer carries its `MEDIUM` or `LOW` label. A rewritten Settled line whose claim is a Gap or
-unresolved Conflicts claim moves to the open decisions. A content claim drifts this way most often:
+pointer carries its `MEDIUM` or `LOW` label. Any Settled pointer to a Gap or unresolved Conflicts
+claim moves to the open decisions, rewritten or not. A content claim drifts this way most often:
 the line states what a page or file says as product behavior, or drops a qualifier the claim
 records. The rewrite changes only the index line; the claim's `claim:` text,
 which already carries the attribution ("`<publisher>` states", "per `<source>`"), stays as

@@ -154,8 +154,8 @@ the bundled workflow, none of the steps below run.
    the gate. Neither check sees a Summary or handoff sentence, or an index catalog or table cell,
    that restates a claim, accepted, Gap or unresolved Conflicts, with no ID, so before running
    them, reread those lines and rewrite each such one as the claim's pointer with its label (a
-   Gap's `MEDIUM` or `LOW`), moving a rewritten Settled line whose claim is a Gap or unresolved
-   Conflicts claim to the open decisions and leaving the claim's `claim:` text as written; run both checks again
+   Gap's `MEDIUM` or `LOW`), moving any Settled pointer to a Gap or unresolved Conflicts claim,
+   rewritten or not, to the open decisions and leaving the claim's `claim:` text as written; run both checks again
    after any rewrite (artifact-shape.md, "An index line that draws on a claim and names no ID is a bare fact").
 6. **Close the post-dispatch boundary below**, as for any other dispatch. A gate that fails routes
    the topic to the researcher fallback.
