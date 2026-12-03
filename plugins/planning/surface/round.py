@@ -2886,17 +2886,24 @@ def create_whole(path, text):
 
 
 def create_exclusive(path, text):
-    try:
-        fd = os.open(
-            path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
-        )
-    except FileExistsError:
-        return False
-    with os.fdopen(fd, "wb") as f:
-        f.write(text.encode("utf-8"))
-        f.flush()
-        os.fsync(f.fileno())
-    return True
+    """Create `path` holding `text` under the ledger lock, so a racing claim never reads it half
+    written; a failed write removes the file."""
+    with ledger_lock(path):
+        try:
+            fd = os.open(
+                path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+            )
+        except FileExistsError:
+            return False
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(text.encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        return True
 
 
 def cmd_init(d, a):

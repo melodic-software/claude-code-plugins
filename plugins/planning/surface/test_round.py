@@ -7188,8 +7188,43 @@ class TestInit(LedgerCase):
             self.assertFalse(r.create_whole(self.ledger, "# other\n"))
         self.assertEqual(self.text(), "# Interview ledger\n")
         self.assertEqual(
-            [p.name for p in self.tmp.iterdir()], ["interview-checklist.md"]
+            sorted(p.name for p in self.tmp.iterdir()),
+            [".interview-checklist.md.lock", "interview-checklist.md"],
         )
+
+    def test_the_fallback_create_waits_on_the_ledger_lock(self):
+        from unittest import mock
+
+        import round as r
+
+        holder = subprocess.Popen(
+            [sys.executable, "-c", LEDGER_LOCK_HOLDER, str(HERE), str(self.ledger)],
+            stdout=subprocess.PIPE,
+            text=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        self.addCleanup(holder.wait, 30)
+        self.assertEqual(holder.stdout.readline().strip(), "locked")
+        with (
+            mock.patch.dict(os.environ, {"ROUND_LOCK_TIMEOUT": "1"}),
+            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
+            self.assertRaises(SystemExit),
+        ):
+            r.create_whole(self.ledger, "# Interview ledger\n")
+        self.assertFalse(self.ledger.exists())
+
+    def test_a_failed_fallback_write_leaves_no_ledger(self):
+        from unittest import mock
+
+        import round as r
+
+        with (
+            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
+            mock.patch.object(r.os, "fsync", side_effect=OSError(28, "No space left")),
+            self.assertRaises(OSError),
+        ):
+            r.create_whole(self.ledger, "# Interview ledger\n")
+        self.assertFalse(self.ledger.exists())
 
     def test_another_session_is_refused_and_the_file_is_unchanged(self):
         self.init("s-one")
