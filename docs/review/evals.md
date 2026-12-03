@@ -204,7 +204,9 @@ statistics and grading are `/evals:methodology`'s.
   [#20797](https://github.com/melodic-software/claude-code-plugins/pull/20797)). In that test,
   a before-score from a compare record, which has no no-plugin arm, takes the post-merge suite
   run's no-plugin arm as its own when no merged change, this PR's included, touched the case's
-  files after the compare run, since that arm loads no plugin (owner decision, 2026-12-03, on
+  files after the compare run. That arm loads no plugin, but it still carries the model, eval CLI
+  and run-to-run drift between the two runs, which the bare at-or-below test does not absorb
+  (owner decision, 2026-12-03, on
   [#20870](https://github.com/melodic-software/claude-code-plugins/pull/20870)). Any other FAIL is
   a gain that misses the threshold: it keeps the PR and is fixed forward, with an issue filed,
   since a revert would throw the gain away (owner standing direction; Basis:
