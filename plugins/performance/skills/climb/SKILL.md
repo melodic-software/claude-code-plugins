@@ -80,15 +80,12 @@ before the first attempt.
      always sits at the last kept commit.
 
    When the baseline add fails, first undo the climb add: `git -C <checkout> worktree remove <climb-path>`,
-   then `git -C <checkout> branch -d climb/<goal-slug>`. When the climb add itself fails, git may
-   already have made the branch before the checkout failed, but a concurrent run with the same
-   goal slug may have made it instead. Delete it with `git -C <checkout> branch -d climb/<goal-slug>`
-   only when all three hold: the add's error does not say a branch named `climb/<goal-slug>`
-   already exists (then git made nothing for this run), the branch points at `<start-sha>`, and no
-   `branch refs/heads/climb/<goal-slug>` line appears in `git -C <checkout> worktree list --porcelain`.
-   Otherwise leave it and report it as not this run's. When either add
-   fails, `rmdir` the `mktemp` directory, then stop and report which add failed and anything left;
-   never retry into another directory.
+   then `git -C <checkout> branch -d climb/<goal-slug>`. When the climb add itself fails, delete
+   nothing, since a concurrent run with the same goal slug may own `climb/<goal-slug>`; report the
+   branch name and how to clear what is left once no run uses it: `git -C <checkout> worktree remove <climb-path>`
+   when `git -C <checkout> worktree list` shows it, then `git -C <checkout> branch -d climb/<goal-slug>`.
+   When either add fails, `rmdir` the `mktemp` directory, which stays when a worktree is left in
+   it, then stop and report which add failed and anything left; never retry into another directory.
 
    Every attempt happens in `<climb-path>`. Nothing in this skill edits, commits in or resets your
    checkout.
