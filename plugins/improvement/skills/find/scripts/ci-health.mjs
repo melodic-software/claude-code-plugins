@@ -582,7 +582,7 @@ async function fetchRunsPage(owner, repoName, w, page, runCmd) {
   const endpoint = `repos/${owner}/${repoName}/actions/runs?created=${w.range}&exclude_pull_requests=true&per_page=${PAGE_SIZE}&page=${page}`;
   const where = `window ${w.range} page ${page}`;
   let res = await runCmd("gh", ["api", endpoint]);
-  if (res.error || res.status !== 0) res = await runCmd("gh", ["api", endpoint]);
+  if (res.status && /\bHTTP 5\d\d\b/.test(res.stderr ?? "")) res = await runCmd("gh", ["api", endpoint]);
   if (res.error || res.status !== 0) {
     const detail = (res.stderr || res.error?.message || `exit ${res.status}`).trim().split(/\r?\n/)[0];
     return { gap: makeGap("forge-query-failed", "github-actions", `gh api failed for ${where}: ${detail}`) };

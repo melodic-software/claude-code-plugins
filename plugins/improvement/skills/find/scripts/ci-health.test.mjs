@@ -850,6 +850,31 @@ test("ci-health retries a failed page once and keeps the run history when the re
   }
 });
 
+test("ci-health does not retry a rate-limited page", async () => {
+  const fx = createFixtureDir("ci-health-ratelimit-");
+  try {
+    fx.git(["init", "-q", "-b", "main"]);
+    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
+    let apiCalls = 0;
+    const env = await runCiHealth(
+      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
+      {
+        runCmd: (bin, args) => {
+          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
+          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
+          apiCalls += 1;
+          return { status: 1, stdout: "", stderr: "gh: You have exceeded a secondary rate limit (HTTP 403)\n" };
+        },
+      },
+    );
+    assertValidCandidateHandoff(env);
+    assert.equal(apiCalls, 12, "each page is sent once");
+    assert.ok(env.gaps.some((g) => g.code === "forge-query-failed"));
+  } finally {
+    fx.cleanup();
+  }
+});
+
 test("ci-health names the window and page of a page that fails twice", async () => {
   const fx = createFixtureDir("ci-health-fail-");
   try {
