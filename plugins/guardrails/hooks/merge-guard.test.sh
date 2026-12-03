@@ -742,7 +742,7 @@ quiet "gh pr -R repo view is not a merge" 'gh pr -R acme/widgets view 42'
 
 SHORT="$TEST_TMPDIR/short-budget"
 mkdir -p "$SHORT"
-ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR/hook-utils.sh" "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" "$HOOK_DIR/pr-verify-run.jq" "$HOOK" "$SHORT/"
+ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR/hook-utils.sh" "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK" "$SHORT/"
 sed 's/^MG_BUDGET_S=35$/MG_BUDGET_S=2/' "$HOOK_DIR/merge-readiness.sh" >"$SHORT/merge-readiness.sh"
 assert_eq "the short-budget copy rewrote the budget line" "1" \
   "$(grep -c '^MG_BUDGET_S=2$' "$SHORT/merge-readiness.sh")"
@@ -755,7 +755,7 @@ assert_contains "budget -> fails open, saying so" "$OUT" "will run unchecked"
 if ((SECONDS < 8)); then ok "budget -> returned in ${SECONDS}s"; else bad "budget -> took ${SECONDS}s"; fi
 NOTIMEOUT="$TEST_TMPDIR/notimeout"
 mkdir -p "$NOTIMEOUT"
-for t in bash jq cat mktemp rm git dirname sleep kill shfmt; do
+for t in bash jq cat mktemp rm git dirname sleep kill shfmt pgrep; do
   p=$(command -v "$t") && ln -sf "$p" "$NOTIMEOUT/$t"
 done
 ln -sf "$BIN/gh" "$NOTIMEOUT/gh"

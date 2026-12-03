@@ -296,6 +296,8 @@ have jq || {
 CONFIG_SOURCES=()
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$SCRIPT_DIR" == "${BASH_SOURCE[0]}" ]] && SCRIPT_DIR=.
+# shellcheck source=../../../lib/gh.sh
+source "$SCRIPT_DIR/../../../lib/gh.sh" || exit 4
 config_home() {
   local root
   if [[ -n "$CONFIG_HOME_ARG" ]]; then
@@ -427,6 +429,7 @@ gh_read() {
   if ((rc != 0)); then
     LAST_ERR="$(first_error_line "$out" "$ERR_FILE")"
     [[ -n "$LAST_ERR" ]] || LAST_ERR="gh exited $rc"
+    ((rc == 75)) && LAST_ERR="GitHub rate limit, retry after the cool-down: $LAST_ERR"
     return 1
   fi
   local body_err
@@ -532,7 +535,7 @@ if ((NEEDS_LIVE_DECISIONS)) && [[ -n "$REPO_LABELS_JSON" ]]; then
   fi
 fi
 ANY_LIVE=$((NEEDS_LIVE_COUNTS || NEEDS_LIVE_PRS || NEEDS_LIVE_DECISIONS || NEEDS_LIVE_TELEMETRY || ((NEEDS_LIVE_MERGED || NEEDS_LIVE_STUCK || NEEDS_LIVE_TOUCH || NEEDS_LIVE_AGENT_DECIDED) && ${#REPO} > 0)))
-if ((ANY_LIVE)) && ! have gh; then
+if ((ANY_LIVE)) && ! gh_present; then
   printf 'morning-brief: gh required for live queries (pass fixtures to run offline)\n' >&2
   exit 4
 fi
@@ -2869,7 +2872,7 @@ billing_read() {
     LAST_ERR="$(body_error "$out")"
   elif ((! GH_COST_LIVE)); then
     return 3
-  elif ! have gh; then
+  elif ! gh_present; then
     LAST_ERR="gh not installed"
     return 1
   else
@@ -2951,7 +2954,7 @@ cost_github() {
   fi
   if [[ -n "$ORG_SCAN_JSON" ]]; then
     cp "$ORG_SCAN_JSON" "$scan" && scanned=1
-  elif ((GH_COST_LIVE)) && have gh; then
+  elif ((GH_COST_LIVE)) && gh_present; then
     fetch_org_scan "$scan" && scanned=1
   elif ((GH_COST_LIVE)); then
     LAST_ERR="gh not installed; install gh"
