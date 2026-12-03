@@ -86,14 +86,7 @@ restate a claim. The flag stays visible wherever the claim goes (`discipline.md`
 first-party content claims"), and a Gap never reads as a finding.
 
 So the Summary, the Settled list and the rest of the handoff are ID pointers with their labels and
-nothing else from the claim: `Settled: M1 (HIGH (single source)), K9.` The Settled list points at
-accepted claims and no others. A pointer to a Gap claim or to a claim left unresolved in Conflicts
-sits with the open decisions, never in the Settled list, whether the writer put it there or the
-reread below created it, so a contested or Gap claim never reads as settled. The restatement check
-passes such a pointer once it carries its label, and a slice root that adds no claims gets no
-verifier ([dispatch.md](dispatch.md)), so before hand-back check every Settled pointer against the
-Gaps and the unresolved Conflicts entries; a slice root checks its pointers against those of every
-sub-slice it cites. A line of `RESEARCH.md`
+nothing else from the claim: `Settled: M1 (HIGH (single source)), K9.` A line of `RESEARCH.md`
 that names a claim's ID carries no sweep word (`every`, `all`, `none`, `only`), because a sweep
 word on a pointer widens the claim it names.
 
@@ -102,18 +95,14 @@ Before running the restatement and eligibility checks, reread each sentence of t
 Next-stage-handoff, and each index catalog or table cell, for one that draws on a claim without
 naming its ID, accepted, Gap or left unresolved in Conflicts, whatever the claim's kind and however
 faithful its wording. Rewrite it as that claim's ID pointer with its label, as above; a Gap claim's
-pointer carries its `MEDIUM` or `LOW` label, and the pointer to a claim that is not accepted goes
-with the open decisions, as every such pointer does. A content claim drifts
-this way most often: the line states what a page or file says as product behavior, or drops a
-qualifier the claim records. The rewrite changes only the index line; the claim's `claim:` text,
+pointer carries its `MEDIUM` or `LOW` label. A content claim drifts this way most often: the line
+states what a page or file says as product behavior, or drops a qualifier the claim records. The rewrite changes only the index line; the claim's `claim:` text,
 which already carries the attribution ("`<publisher>` states", "per `<source>`"), stays as
 written. Run both checks again after any rewrite: they grade the pointer but cannot see the line
 before it, and the verifier fails one left in place on row 12 for an accepted claim and on row 7
 for a Gap claim; no row grades one for an unresolved Conflicts claim, so this reread is its only
-catch. This reread covers the index only: an ID-less sidecar line or cell that draws on an
-accepted or Gap claim stays with the verifier, as below. One that draws on a claim left unresolved
-in Conflicts has no verifier row to catch it, so rewrite it as you write it, in the verbatim-quote
-form below (`K9: "<claim>"`), and keep it out of settled wording.
+catch. This reread covers the index only: an ID-less sidecar line or cell follows the
+sidecar rules below.
 
 **A sidecar line that cites a claim quotes it verbatim.** A paraphrase in a decision or evidence
 bullet, a process table cell, a conflict note or a sidecar abstract can drop a condition or turn

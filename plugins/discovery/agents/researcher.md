@@ -307,9 +307,7 @@ Write the artifact in stages:
    task restatement and the section table naming each sidecar you plan. `research-checklist.md` keeps the timing the skill
    gives it, written in corpus enumeration before any query and marked as phases proceed.
 2. Write each `RESEARCH-<section>.md` sidecar as its section settles, and update its row in the
-   index. A sidecar line that draws on an unresolved Conflicts claim without its ID takes the
-   quote form `K9: "<claim>"`, with the claim's label when it has one, as you write it, since no
-   verifier row grades it.
+   index.
 3. The final write, after the outcome gate below, replaces the marker line with
    `Run status: complete` and sets the frontmatter's `accepted:` count, which counts the
    claims in neither Gaps nor an unresolved Conflicts entry. Before the write-time checks above,
@@ -320,12 +318,9 @@ Write the artifact in stages:
    check sees the line before that rewrite; the verifier fails it on row 12 for an accepted claim
    and on row 7 for a Gap claim, and no row grades it for an unresolved Conflicts claim
    (`${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md`, "An index line that draws
-   on a claim and names no ID is a bare fact"). Then check every Settled pointer, the ones you
-   wrote and the ones the reread made: a pointer to a Gap claim or to an unresolved Conflicts
-   claim moves to the open decisions, since the checks pass it once it carries its label.
-   Nothing earlier sets the marker or the count. The parent's gate
-   refuses an index still carrying the marker, which is how a stop at the limit reaches the parent
-   even when no payload does.
+   on a claim and names no ID is a bare fact"). Nothing earlier sets the marker or the count.
+   The parent's gate refuses an index still carrying the marker, which is how a stop at the limit
+   reaches the parent even when no payload does.
 
 A by-value `RESEARCH.md` body carries `Run status: complete`, because by-value means the work
 finished; the parent writes it and grades it like any other.
