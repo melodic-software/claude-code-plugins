@@ -41,16 +41,6 @@ layer rather than a list of findings. It gates every write on the operator just 
 and it is the `cutover-check` and `remove-shims` arguments below. Never delete a `CLAUDE.md` shim
 during `plan` or `apply`, however unnecessary it looks.
 
-## Invocation mode
-
-`disable-model-invocation: false`, the fleet default. No exception class in the
-[invocation-mode rubric](../../../../docs/contracts/invocation-mode/README.md) fits: this is not a
-`setup` skill (class ii), not maintainer-only (class iii), and not class (i) either, since the human
-already decides every write at the gate below rather than deciding the *timing* of an unattended
-mutation. It is also a chain target: the N1 fix route of `/harness-memory:audit` (if enabled) and this plugin's own
-`setup` remediation both point a repository here, and the invocation-reach invariant makes a `true`
-skill unreachable from another skill.
-
 ## The target shape
 
 - The root `CLAUDE.md` is exactly the one line `@AGENTS.md`. No heading, no comment, no other text.
@@ -187,10 +177,8 @@ between steps must leave content duplicated rather than deleted:
 5. **Retarget every `CITE` row** in the same change. A link into `CLAUDE.md` whose content moved is
    a dead link the moment the move lands, so it is not a follow-up.
 6. **Offer the index; never write it unasked.** The generated rules index is a *Claude-only* block
-   in the tool-agnostic `AGENTS.md`, and it is not free: in `medley` the render was 6,860 bytes,
-   +52% on the always-loaded file, pushing the worst Codex path to 28,870 bytes against its
-   budget. So run `render` first, report the byte cost and the resulting worst-path `BUDGET` row,
-   and write it only on the operator's acceptance:
+   in the tool-agnostic `AGENTS.md`, and it is not free, so run `render` first, report the byte
+   cost and the resulting worst-path `BUDGET` row, and write it only on the operator's acceptance:
 
    ```bash
    ${CLAUDE_PLUGIN_ROOT}/scripts/render-index.sh render --root <repo>
@@ -284,8 +272,7 @@ shadow the `AGENTS.md` it carries, at the root or in a subdirectory, and whereve
 lack direct `AGENTS.md` support (the CLI floor is in `reference/sources.md`, "The minimum CLI
 version"; the sessions that cannot read `AGENTS.md` directly are in `reference/shim-droppable.md`,
 condition D). It treats the import as safe to keep: the shim never makes Claude read the file
-twice. Canary runs on Claude Code 2.1.278 observed the shadowing (`reference/sources.md`, "The CI
-canary").
+twice. A CI canary observed the shadowing (`reference/sources.md`, "The CI canary").
 
 - **Pointer**: for when Claude Code reads `AGENTS.md`, when that support is unavailable, and what
   removing a shim involves, see
