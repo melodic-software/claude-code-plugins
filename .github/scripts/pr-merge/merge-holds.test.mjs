@@ -2144,9 +2144,8 @@ test("verifyState reads the head's pr-verify state for the pull request its desc
   }
 });
 
-test("verifyHold is null on this pull request's success or absent first-push status, and holds foreign statuses or non-pass states", () => {
+test("verifyHold is null on this pull request's success and its hold line otherwise", () => {
   assert.equal(holdsModule.verifyHold(headStatus(["success", "#41: pr-verify FAIL lifted: a-person approved this head"]), 41, HEAD), null);
-  assert.equal(holdsModule.verifyHold(headStatus(), 41, HEAD), null);
   assert.equal(holdsModule.verifyHold(headStatus(["success", "#7: pr-verify PASS on this head"]), 41, HEAD), holdsModule.verifyMissingLine(41, HEAD));
   for (const state of holdsModule.VERIFY_STATES) {
     assert.equal(holdsModule.verifyHold(headStatus([state, "#41: pr-verify FAIL on this head"]), 41, HEAD), holdsModule.verifyNotPassedLine(41, HEAD, state));

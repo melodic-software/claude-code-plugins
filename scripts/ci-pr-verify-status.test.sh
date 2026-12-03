@@ -279,27 +279,27 @@ else
   fail "baseline-only: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")', output '$LAST_OUTPUT'"
 fi
 MISSING_LINE="::error::$(merge_holds verifyMissingLine 41 "$SHA")"
-checked_alone() {
+held_alone() {
   verify_files "$1"
   AUTHOR="$2" CHANGED_FILES="${CHANGED_FILES:-1}" GH_STATUS="$(status '')" run_verify true
-  if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && -z "$LAST_ERRORS" ]]; then
-    ok "$3 reads the head's status once and passes when no pr-verify status exists yet"
+  if [[ $LAST_STATUS -eq 1 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && "$LAST_ERRORS" == "$MISSING_LINE" ]]; then
+    ok "$3 is held after one read of the head's status"
   else
     fail "$3: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")', errors '$LAST_ERRORS'"
   fi
 }
-checked_alone baseline "$PERSON" "a person's change to the baseline file alone"
-checked_alone other "$LANES_USER" "the lanes App's change to another file alone"
-CHANGED_FILES=2 checked_alone baseline "$LANES_USER" "the lanes App's change of two files whose file list holds only the baseline file"
+held_alone baseline "$PERSON" "a person's change to the baseline file alone"
+held_alone other "$LANES_USER" "the lanes App's change to another file alone"
+CHANGED_FILES=2 held_alone baseline "$LANES_USER" "the lanes App's change of two files whose file list holds only the baseline file"
 GH_STATUS="$(status success)" run_verify true
-if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && -z "$LAST_ERRORS" && "$LAST_OUTPUT" == *"pr-verify has no hold on $SHA for #41"* ]]; then
+if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && -z "$LAST_ERRORS" && "$LAST_OUTPUT" == *"is success for #41."* ]]; then
   ok "a pr-verify success for this pull request passes after one read of the head's status"
 else
   fail "success: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")', errors '$LAST_ERRORS'"
 fi
 GH_STATUS="$(status '')" run_verify true
-if [[ $LAST_STATUS -eq 0 && -z "$LAST_ERRORS" ]]; then
-  ok "absent pr-verify status on first push passes without circular failure"
+if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "$MISSING_LINE" ]]; then
+  ok "no pr-verify status fails with merge-holds.mjs's verifyMissingLine alone"
 else
   fail "no status: status $LAST_STATUS, errors '$LAST_ERRORS'"
 fi

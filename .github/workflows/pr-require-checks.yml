@@ -6619,7 +6619,7 @@ jobs:
           fi
           case $line in
             pass)
-              echo "pr-verify has no hold on $HEAD_SHA for #$PR_NUMBER (passed or awaiting first judgment after this run)."
+              echo "pr-verify's status on $HEAD_SHA is success for #$PR_NUMBER."
               exit 0
               ;;
             '')
