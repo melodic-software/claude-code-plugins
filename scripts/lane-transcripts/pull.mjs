@@ -79,6 +79,11 @@ export const TRANSCRIPT_JOB_IDS = {
   "pr-rate-merge-risk-leg.yml": legs("rate-merge-risk"),
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
   "ci-workflows/pr-review-cli.yml": ["code", "security"].flatMap((lane) => ["review-key", "review-subscription", "review-fallback"].flatMap((job) => CHUNKS.map((chunk) => `${lane}-${job}${chunk}`))),
+  "ci-workflows/factory-dossier.yml": ["dossier-explore-explore", "dossier-research-research"],
+  "ci-workflows/factory-intake.yml": ["api-key", "subscription", "fallback"].map((leg) => `intake-triage-${leg}`),
+  "ci-workflows/factory-pr-pipeline.yml": ["code-review-code-review", "security-review-security-review", "spec-verify-spec-verify"],
+  "ci-workflows/factory-sweep.yml": ["sweep-simplify-sweep-simplify"],
+  "ci-workflows/factory-work.yml": ["api-key", "subscription", "fallback"].map((leg) => `work-resolve-${leg}`),
 };
 export const ATTEMPTS = 3;
 export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).flatMap((ids) => ids.flatMap((id) => Array.from({ length: ATTEMPTS }, (_, i) => `lane-transcript-${id}-${i + 1}`))))];
@@ -105,6 +110,11 @@ export const TRANSCRIPT_CALLERS = {
     "work-resolve-issue.yml",
   ],
   "ci-workflows/pr-review-cli.yml": ["pr-review-hosted.yml", "pr-review-security-hosted.yml"],
+  "ci-workflows/factory-dossier.yml": ["factory-dossier.yml"],
+  "ci-workflows/factory-intake.yml": ["factory-intake.yml"],
+  "ci-workflows/factory-pr-pipeline.yml": ["factory-pr-pipeline.yml"],
+  "ci-workflows/factory-sweep.yml": ["factory-sweep.yml"],
+  "ci-workflows/factory-work.yml": ["factory-work.yml"],
 };
 const runWorkflowsOf = (key) => TRANSCRIPT_CALLERS[key]?.flatMap(runWorkflowsOf) ?? [key];
 /** The workflows whose runs upload transcripts: the pull lists each one's newest runs. */
