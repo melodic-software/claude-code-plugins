@@ -3875,6 +3875,49 @@ test("pr-run-activity-read.yml: the leak scan waits out a rate-limited read with
   assert.equal(other.reads, 1, "a throw that is no HttpError is not read again");
 });
 
+test("pr-run-activity-read.yml: stage-scanner waits out a rate-limited read within rate-limit-wait-seconds", async (t) => {
+  const root = tempDir("stage-wait-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { createRequire } = await import("node:module");
+  const step = scanSteps().find((s) => s.id === "stage-scanner");
+  assert.equal(step.env.WAIT_SECONDS, "${{ inputs.rate-limit-wait-seconds }}");
+  const run = async (env, answers) => {
+    const notices = [];
+    const branches = [];
+    const file = join(root, "scan-stage-calls");
+    rmSync(file, { force: true });
+    rmSync(join(root, "scan-gate"), { recursive: true, force: true });
+    const github = {
+      rest: {
+        repos: {
+          getBranch: async () => {
+            branches.push(answers.length);
+            const answer = answers.shift();
+            if (answer instanceof Error) throw answer;
+            return answer;
+          },
+          getContent: async () => ({ data: { content: Buffer.from("export const x = 1;\n").toString("base64") } }),
+        },
+      },
+    };
+    const core = { setOutput: () => {}, setFailed: () => {}, warning: () => {}, info: () => {}, notice: (line) => notices.push(line) };
+    await new AsyncFunction("require", "core", "github", "context", "process", step.with.script)(createRequire(import.meta.url), core, github, SCAN_CONTEXT, {
+      env: { RUNNER_TEMP: root, CALLS_FILE: file, ...env },
+    }).catch(() => {});
+    return { calls: existsSync(file) ? readFileSync(file, "utf8") : null, notices, reads: branches.length, staged: existsSync(join(root, "scan-gate", "lib", "publish-gate.mjs")) };
+  };
+  const limited = () => Object.assign(new Error("API rate limit exceeded for installation"), { name: "HttpError", status: 403, response: { headers: { "retry-after": "0" } } });
+  const tip = { data: { commit: { sha: GATE_TIP } } };
+  const waited = await run({ WAIT_SECONDS: String(WAIT_BUDGET_SECONDS.workResolveIssue) }, [limited(), tip]);
+  assert.equal(waited.reads, 2, "getBranch is read again after the wait");
+  assert.equal(waited.calls, "3\n", "both getBranch reads and the gate's getContent");
+  assert.equal(waited.staged, true, "publish-gate.mjs is staged after recovery");
+  assert.equal(waited.notices.length, 1);
+  const unset = await run({}, [limited(), tip]);
+  assert.equal(unset.reads, 1, "no budget: no second read");
+  assert.equal(unset.staged, false);
+});
+
 const gateReadTries = () => Number(/const GATE_READ_TRIES = (\d+);/.exec(scanSteps().find((s) => s.id === "leak-scan").with.script)?.[1]);
 const httpError = (status, headers = {}) => Object.assign(new Error(`HTTP ${status}`), { name: "HttpError", status, response: { headers } });
 function failingGateApi(gate, fails, error = () => httpError(502, { "retry-after": "0" })) {
